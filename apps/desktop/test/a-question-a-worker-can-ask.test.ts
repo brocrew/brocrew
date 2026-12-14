@@ -4,7 +4,7 @@ import { callOn } from './helpers/call-tool'
 import { waitFor } from './lib/f093-host'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,7 +24,6 @@ import { derivePieces } from '../src/shared/tasks'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import {
-  closeHostFixtureFailFast,
   RecordingSink,
   syntheticProviderHome,
   fixtureProviderConfig,
@@ -156,7 +155,11 @@ describe('437 · a question a worker can ask its parent', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
+  afterEach(async () => {
+    for (const built of hosts) await built.closeAll()
+    db.close()
+    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+  })
 
   const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
