@@ -88,11 +88,14 @@ export function phoneClient() {
     async chooseAttachment(input) {
       const picker = document.createElement('input')
       picker.type = 'file'
+      picker.hidden = true
+      // A detached picker can be collected while the browser is waiting for a selection.
+      document.body.append(picker)
       const file = await new Promise<File | undefined>((resolve) => {
         picker.onchange = () => resolve(picker.files?.[0])
         picker.oncancel = () => resolve(undefined)
         picker.click()
-      })
+      }).finally(() => picker.remove())
       if (!file) return null
       return (await handFile(file, file.name, input?.cwd))[0] ?? null
     },
