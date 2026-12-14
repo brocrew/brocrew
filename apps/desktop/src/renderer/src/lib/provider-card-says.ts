@@ -1,12 +1,7 @@
 import type { Provider, ProviderResources } from '../../../shared/runtime-ipc'
 import { modelField } from './model-field'
+import { processMemoryWords } from './process-memory'
 import { inTheListsSpelling, theFormStartsOn, type ModelLists } from './model-lists'
-
-/** Bytes as a person reads them: MB under a gigabyte, else GB to a tenth. */
-function memoryWords(bytes: number): string {
-  const mb = bytes / (1024 * 1024)
-  return mb < 1024 ? `${Math.round(mb)} MB` : `${(mb / 1024).toFixed(1)} GB`
-}
 
 /** "2 agents running · 1.2 GB memory · 34% CPU", or why it can't be said. */
 export function resourcesSays(
@@ -23,7 +18,7 @@ export function resourcesSays(
   const count = `${resources.running} ${resources.running === 1 ? 'agent' : 'agents'} running`
   if (resources.rssBytes === null) return { text: `${count}. ${resources.reason}`, tone: 'note' }
   return {
-    text: `${count} · ${memoryWords(resources.rssBytes)} memory · ${Math.round(resources.cpuPercent)}% CPU`,
+    text: `${count} · ${processMemoryWords(resources.rssBytes)} memory · ${Math.round(resources.cpuPercent)}% CPU`,
     tone: 'note',
   }
 }
@@ -38,7 +33,7 @@ export function resourcesInShort(
   const agents = `${resources.running} ${resources.running === 1 ? 'agent' : 'agents'}`
   return resources.rssBytes === null
     ? agents
-    : `${agents} · ${memoryWords(resources.rssBytes)} · ${Math.round(resources.cpuPercent)}% CPU`
+    : `${agents} · ${processMemoryWords(resources.rssBytes)} · ${Math.round(resources.cpuPercent)}% CPU`
 }
 
 /** What the Models part says over its list: reading, updating, or why there is no list. */
