@@ -13,7 +13,7 @@ interface Settings {
   /** Groups agents may read and send to, even while global reading is off, by group id. */
   writable: readonly string[]
 }
-export interface GroupSubscription extends ConversationContext {
+interface GroupSubscription extends ConversationContext {
   id: string
   group: string
   cursor: number
@@ -67,7 +67,7 @@ function parse(text: string): StoredSettings {
 }
 
 /** Settings actions also cancel an unfinished subscribe for the same group/conversation. */
-export type SubscriptionCancellation =
+type SubscriptionCancellation =
   'all' | 'unreadable' | { group: string; caller?: ConversationContext }
 export interface SettingsStore {
   get(): Settings
