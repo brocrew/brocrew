@@ -1,11 +1,11 @@
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
-import { pollUntil } from './helpers/test-timing'
+import { deferred, pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { type SessionHandle } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
@@ -31,6 +31,29 @@ const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/m
 
 const waitFor = (predicate: () => boolean, what: string, timeoutMs = 2000) =>
   pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
+
+async function observeTranscript(
+  sink: RecordingSink,
+  id: string,
+  matches: (event: TranscriptEvent) => boolean,
+  act: () => void | Promise<void>,
+): Promise<void> {
+  const published = deferred()
+  const send = sink.send.bind(sink)
+  const observation = vi.spyOn(sink, 'send').mockImplementation((message) => {
+    send(message)
+    if (message.sessionId === id && matches(message.event)) published.resolve()
+  })
+  onTestFinished(() => {
+    observation.mockRestore()
+  })
+  try {
+    await act()
+    await published.promise
+  } finally {
+    observation.mockRestore()
+  }
+}
 
 /**
  * A stand-in for the adapter's own credential watch, with the same two properties that matter: it
@@ -321,31 +344,39 @@ describe.each(['claude', 'codex'] as const)(
       const sender = await open({ approvalMode: 'auto' })
       const pm = await open({ approvalMode: 'auto' })
       const receiver = await open({ approvalMode: 'auto' })
-      receiver.handle.simulateBackgroundWork()
-      await quiet(50)
+      await observeTranscript(
+        window,
+        receiver.id,
+        (event) => event.type === 'background_work',
+        () => receiver.handle.simulateBackgroundWork(),
+      )
       watch.moved = true
-      const held = await send(sender.id, receiver.id, 'a note the landing needs now')
-      await quiet()
+      const note = 'a note the landing needs now'
+      const held = await send(sender.id, receiver.id, note)
+      expect(held.text).toContain('once the work it runs in the background has finished')
       expect(reopenedFor(receiver.id)).toEqual([])
 
       const interrupt = agentToolsFor(host, pm.id).tools.find(
         (one) => one.name === 'interrupt_agent',
       )!
-      await interrupt.call({ agent: receiver.id, reason: 'the landing train needs this now' })
+      const reason = 'the landing train needs this now'
+      const isEcho = (event: TranscriptEvent) =>
+        event.type === 'assistant_message' && event.text.includes(note)
+      await observeTranscript(window, receiver.id, isEcho, async () => {
+        const stopped = await interrupt.call({ agent: receiver.id, reason })
+        expect(stopped.structured).toMatchObject({ outcome: 'ok', reopening: true })
+      })
 
-      await waitFor(() => reopenedFor(receiver.id).length > 0, 'the reopen the interrupt asked for')
       expect(reopenedFor(receiver.id)).toEqual([
         { type: 'reopened', because: 'the-sign-in-moved-on' },
       ])
-      const echoed = (): string[] =>
-        ledger(receiver.id).flatMap((event) =>
-          event.type === 'assistant_message' && event.text.includes('a note the landing needs now')
-            ? [event.text]
-            : [],
-        )
-      await waitFor(() => echoed().length > 0, 'the held note to go in on the reopened life')
-      expect(echoed()).toHaveLength(1)
-      expect(echoed()[0]).toContain('the landing train needs this now')
+      const events = ledger(receiver.id)
+      expect(events.filter(isEcho)).toEqual([
+        expect.objectContaining({ text: expect.stringContaining(reason) }),
+      ])
+      expect(events.findIndex((event) => event.type === 'reopened')).toBeLessThan(
+        events.findIndex(isEcho),
+      )
       // The sender was told an agent may do this.
       expect(held.text).toContain(
         'A person can reopen it sooner, or an agent can with interrupt_agent.',
@@ -506,13 +537,22 @@ describe.each(['claude', 'codex'] as const)(
         const { id } = await opened({ planMode: true, approvalMode: 'auto' })
         watch.moved = true
 
-        await host.send(id, 'a thought for the plan', person)
-        await quiet()
+        const thought = 'a thought for the plan'
+        await host.send(id, thought, person)
+        expect(rows(id)).toContainEqual(
+          expect.objectContaining({ type: 'message_queued', text: thought }),
+        )
+        expect(host.whyWhatIsHeldWaits(id)).toContain('once a person ends its planning')
         expect(reopens(id), 'a reopen ended the plan').toEqual([])
 
-        await host.endPlanMode(id, person)
-        await waitFor(() => sentOnce(id, 'a thought for the plan'), 'the message to go in')
-        expect(afterTheReopen(id, 'a thought for the plan')).toBe(true)
+        await observeTranscript(
+          person,
+          id,
+          (event) => event.type === 'user_turn' && event.text.includes(thought),
+          () => host.endPlanMode(id, person),
+        )
+        expect(sentOnce(id, thought)).toBe(true)
+        expect(afterTheReopen(id, thought)).toBe(true)
       })
 
       it('⛔ a held message the person cancels leaves nothing to reopen for', async () => {
