@@ -18,6 +18,8 @@ interface RailRowViewProps {
     input: ConversationIdentityBatchInput,
   ) => Promise<readonly ConversationIdentity[]>
   identityRevision?: number
+  /** The form every row is drawn in unless the caller asks for another: the phone's narrow list. */
+  form?: 'phone'
 }
 
 /** How each rail row is drawn: its canonical identity, title, status line and the shared row's view. */
@@ -51,9 +53,13 @@ export function useRailRowViews(
   }
 
   const rowTitle = (row: RailSectionRow): string => conversationRowTitle(row, identityOf(row))
-  const railView = (row: RailSectionRow): ConversationRowView =>
+  const railView = (
+    row: RailSectionRow,
+    form: 'agent' | 'phone' | undefined = props.form,
+  ): ConversationRowView =>
     conversationRowView(row, {
       identity: identityOf(row),
+      form,
       agents: props.agents,
       minute: railMinute.value,
       workByHolder: workByHolder.value,

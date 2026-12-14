@@ -383,9 +383,9 @@ async function aConversationWhoseAnswerWaits(earlier = 0) {
     paneProps({
       record,
       cwd: '/work',
-      // ⚑ As `RuntimeScreen` wires it: `decide(requestId, decision)` → `store.respondPermission`.
-      onDecide: (requestId: string, decision: PermissionDecision) =>
-        void store.respondPermission('sess_1', requestId, decision),
+      // ⚑ As `RuntimeScreen` wires it: `decide(requestId, at, decision)` → `store.respondPermission`.
+      onDecide: (requestId: string, at: number, decision: PermissionDecision) =>
+        void store.respondPermission('sess_1', requestId, at, decision),
     }),
     { width: PANE_W, height: PANE_H },
   )

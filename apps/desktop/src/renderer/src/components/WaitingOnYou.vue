@@ -11,13 +11,8 @@ import { limitsDisplayLabel, limitsDisplayWords } from '../lib/limits-display'
 import { moveHorizontalTab } from '../lib/tab-stops'
 import { usePersistentChoice } from '../composables/usePersistentToggle'
 import type { AttentionDecision, AttentionRequest } from '../lib/attention'
-import AttentionQueue from './AttentionQueue.vue'
-import InstructionAsks from './InstructionAsks.vue'
 import LoadingCards from './LoadingCards.vue'
-import McpServerRequests from './McpServerRequests.vue'
-import WorkWaits from './WorkWaits.vue'
-import PersonsQueue from './PersonsQueue.vue'
-import WaitingProviderChoice from './WaitingProviderChoice.vue'
+import WaitingCard, { type WaitingCardEntry } from './WaitingCard.vue'
 import SinceYouWereLastHere from './SinceYouWereLastHere.vue'
 import type { SinceView } from '../lib/recent-activity'
 
@@ -41,6 +36,8 @@ const props = withDefaults(
     sinceLastHere?: { view: SinceView; since: number } | null
     /** The number the main process counts, shown in this page's header; `null` until it has said. */
     waitingCount?: number | null
+    /** Every list's cards in one stack, under a heading the caller draws: the phone's layout. */
+    stack?: boolean
   }>(),
   {
     needsYou: () => [],
@@ -48,6 +45,7 @@ const props = withDefaults(
     agents: null,
     sinceLastHere: null,
     waitingCount: null,
+    stack: false,
   },
 )
 
@@ -131,18 +129,7 @@ const PILLS: readonly { readonly id: Pill; readonly label: string; readonly none
 const liveQuestions = computed(() => props.needsYou.filter((one) => one.kind === 'question'))
 const livePermissions = computed(() => props.needsYou.filter((one) => one.kind === 'permission'))
 
-/**
- * Every card each list draws: which component draws it (`from`), its key, and when it began
- * waiting (`null` when no clock was kept).
- */
-type Aged = { readonly key: string; readonly at: number | null } & (
-  | { readonly from: 'live'; readonly request: AttentionRequest }
-  | { readonly from: 'not-chosen'; readonly agent: (typeof notChosen.value)[number] }
-  | {
-      readonly from:
-        'persons' | 'ask' | 'server' | 'todo' | 'incidents' | 'recoveries' | 'stalled' | 'stopped'
-    }
-)
+type Aged = WaitingCardEntry
 const live = (request: AttentionRequest): Aged => ({
   from: 'live',
   key: request.key,
@@ -304,7 +291,7 @@ watch(
 const drawn = computed<Readonly<Record<Pill, readonly Aged[]>>>(() => {
   const found = order.value
   const lists = Object.fromEntries(PILLS.map((pill) => [pill.id, inDateOrder(aged.value[pill.id])]))
-  if (found !== null)
+  if (found !== null && !props.stack)
     lists[shown.value] = aged.value[shown.value]
       .filter(({ key }) => found.has(key))
       .sort((a, b) => found.get(a.key)! - found.get(b.key)!)
@@ -368,6 +355,22 @@ const knownEmpty = computed<Readonly<Record<Pill, boolean>>>((before) => {
 /** Whether what a list holds is still to be read: before the first read, or never known empty. */
 const stillReading = (pill: Pill): boolean =>
   loading.value || (behind(pill) && !knownEmpty.value[pill])
+
+/** The lists on screen: the open one, or every one in the stack. */
+const onScreen = computed(() => (props.stack ? PILLS.map((pill) => pill.id) : [shown.value]))
+const nothingYet = computed(
+  () =>
+    onScreen.value.some(stillReading) &&
+    onScreen.value.every((one) => aged.value[one].length === 0),
+)
+const none = computed(() => {
+  if (!onScreen.value.every((one) => knownEmpty.value[one])) return null
+  return props.stack ? 'Nothing needs you.' : PILLS.find((pill) => pill.id === shown.value)?.none
+})
+const noticed = computed(
+  () =>
+    !!(props.sinceLastHere || limitsDisplay.value || walls.value.length > 0 || wallsUnread.value),
+)
 </script>
 
 <template>
@@ -377,19 +380,14 @@ const stillReading = (pill: Pill): boolean =>
     data-cy="waiting-on-you"
     data-chat-theme="light"
   >
-    <header class="page-head">
+    <header v-if="!props.stack || noticed" class="page-head">
       <div class="head-row">
-        <h1 class="bb-page-title">Waiting on you</h1>
-        <p v-if="intro" class="intro" data-cy="waiting-intro">{{ intro }}</p>
-        <span class="head-spacer"></span>
-        <div
-          class="head-chips"
-          role="group"
-          aria-label="Notices"
-          :tabindex="
-            props.sinceLastHere || limitsDisplay || walls.length > 0 || wallsUnread ? 0 : -1
-          "
-        >
+        <template v-if="!props.stack">
+          <h1 class="bb-page-title">Waiting on you</h1>
+          <p v-if="intro" class="intro" data-cy="waiting-intro">{{ intro }}</p>
+          <span class="head-spacer"></span>
+        </template>
+        <div class="head-chips" role="group" aria-label="Notices" :tabindex="noticed ? 0 : -1">
           <SinceYouWereLastHere
             v-if="props.sinceLastHere"
             :view="props.sinceLastHere.view"
@@ -441,7 +439,7 @@ const stillReading = (pill: Pill): boolean =>
           </span>
         </div>
       </div>
-      <div class="pills" role="tablist" aria-label="What is waiting on you">
+      <div v-if="!props.stack" class="pills" role="tablist" aria-label="What is waiting on you">
         <button
           v-for="(pill, index) in PILLS"
           :key="pill.id"
@@ -469,16 +467,26 @@ const stillReading = (pill: Pill): boolean =>
       ref="list"
       :id="`${id}-panel`"
       class="attention-list"
-      role="tabpanel"
-      :aria-labelledby="`${id}-tab-${shown}`"
-      :data-list="shown"
+      :role="props.stack ? undefined : 'tabpanel'"
+      :aria-labelledby="props.stack ? undefined : `${id}-tab-${shown}`"
+      :data-list="props.stack ? 'all' : shown"
     >
-      <div class="list-bar">
-        <p v-if="short[shown]" class="short" role="status" data-cy="waiting-list-short">
-          Couldn't read all of this list. Trying again…
+      <div v-if="!props.stack || anyShort || answered.length > 0" class="list-bar">
+        <p
+          v-if="props.stack ? anyShort : short[shown]"
+          class="short"
+          role="status"
+          data-cy="waiting-list-short"
+        >
+          {{
+            props.stack
+              ? "Couldn't read everything waiting. Trying again…"
+              : "Couldn't read all of this list. Trying again…"
+          }}
         </p>
         <span class="bar-spacer"></span>
         <select
+          v-if="!props.stack"
           v-model="sort"
           class="bb-input waiting-sort"
           aria-label="Sort by date"
@@ -488,7 +496,7 @@ const stillReading = (pill: Pill): boolean =>
           <option value="newest">Newest first</option>
         </select>
         <button
-          v-if="shown === 'todo' && answered.length > 0"
+          v-if="(props.stack || shown === 'todo') && answered.length > 0"
           type="button"
           class="clear"
           data-cy="waiting-clear-answered"
@@ -508,14 +516,12 @@ const stillReading = (pill: Pill): boolean =>
       </div>
 
       <div class="list-body">
-        <LoadingCards v-if="stillReading(shown) && aged[shown].length === 0" />
-        <p v-else-if="knownEmpty[shown]" class="none" data-cy="waiting-list-none">
-          {{ PILLS.find((pill) => pill.id === shown)?.none }}
-        </p>
+        <LoadingCards v-if="nothingYet" />
+        <p v-else-if="none" class="none" data-cy="waiting-list-none">{{ none }}</p>
 
         <div
           v-for="pill in PILLS"
-          v-show="shown === pill.id"
+          v-show="props.stack || shown === pill.id"
           :key="pill.id"
           class="one-list"
           :data-cy="`waiting-list-${pill.id}`"
@@ -526,36 +532,14 @@ const stillReading = (pill: Pill): boolean =>
             class="one-card"
             :data-at="one.at ?? ''"
           >
-            <AttentionQueue
-              v-if="one.from === 'live'"
-              :requests="[one.request]"
-              :now="props.clock"
+            <WaitingCard
+              :one="one"
+              :list="pill.id"
+              :clock="props.clock"
+              :agents="props.agents"
               @decide="(request, decision) => emit('decide', request, decision)"
-              @open="(request) => emit('openRequest', request)"
-            />
-            <PersonsQueue
-              v-else-if="one.from === 'persons'"
-              :part="pill.id === 'approvals' ? 'approvals' : 'questions'"
-              :only="one.key"
-            />
-            <PersonsQueue
-              v-else-if="one.from === 'stalled' || one.from === 'stopped'"
-              part="work"
-              :only="one.key"
-            />
-            <InstructionAsks v-else-if="one.from === 'ask'" :only="one.key" />
-            <McpServerRequests v-else-if="one.from === 'server'" :only="one.key" />
-            <WorkWaits v-else-if="one.from === 'todo'" part="todos" :only="one.key" />
-            <WorkWaits
-              v-else-if="one.from === 'incidents' || one.from === 'recoveries'"
-              :part="one.from"
-              :only="one.key"
-            />
-            <WaitingProviderChoice
-              v-else-if="one.from === 'not-chosen'"
-              :agent="one.agent"
-              :identities="props.agents"
-              @open="(slug) => emit('openAgent', slug)"
+              @open-request="(request) => emit('openRequest', request)"
+              @open-agent="(slug) => emit('openAgent', slug)"
             />
           </div>
         </div>
@@ -723,6 +707,10 @@ const stillReading = (pill: Pill): boolean =>
   overflow: auto;
   scrollbar-color: var(--scrollbar-thumb) transparent;
   scrollbar-width: thin;
+}
+
+.attention-list[data-list='all'] {
+  padding-inline: var(--space-3);
 }
 
 .attention-list > * {

@@ -216,6 +216,8 @@ export interface SessionStore {
   respondPermission(
     sessionId: string,
     requestId: string,
+    /** When the card pressed on was raised. */
+    at: number,
     decision: PermissionDecision,
   ): Promise<string | null>
   /** The host is asked even with no record of the asker. A thrown call resolves to a refusal. */
@@ -227,6 +229,8 @@ export interface SessionStore {
   respondUserInput(
     sessionId: string,
     requestId: string,
+    /** When the card answered was raised. */
+    at: number,
     response: UserInputResponse,
     /** Called when the host's ack is `taken`, including one that carries a reason. */
     onTaken?: () => void,

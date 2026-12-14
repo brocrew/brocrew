@@ -689,7 +689,10 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     readonly by: ActedBy | null
     readonly movedTo?: MoveReceipt
   } | null
-  theRequestRouted(sessionId: string, requestId: string): ProviderRequestEvent | null
+  theRequestRouted(
+    sessionId: string,
+    requestId: string,
+  ): { readonly asked: ProviderRequestEvent; readonly at: number } | null
   questionsRaisedIn(sessionId: string, unread?: RowsUnread): ReadonlyMap<string, RaisedQuestion>
   questionStatesIn(
     sessionId: string,

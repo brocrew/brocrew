@@ -4,7 +4,7 @@ import { answerToForward } from '@brobot2/runtime'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import type { ResumedSession } from '../src/shared/runtime-ipc'
-import { fakeBridge, hello } from './lib/session-store-double'
+import { drawnAt, fakeBridge, hello } from './lib/session-store-double'
 
 /**
  * The renderer's session store, continued: answering a card, a refusal that did not consume
@@ -85,7 +85,10 @@ describe('the session store', () => {
           : { outcome: 'refused', reason: NOT_USABLE, stillOpen: true }
       }
 
-      await store.respondUserInput(id, 'toolu_1', { kind: 'answer', answers: CLICKED })
+      await store.respondUserInput(id, 'toolu_1', drawnAt(store, id, 'toolu_1'), {
+        kind: 'answer',
+        answers: CLICKED,
+      })
 
       expect(cardOf(store, id).refused).toBe(NOT_USABLE)
       // ⛔ **THE DEFECT.** A note here is what removed Answer and Reject and unfroze the composer.
@@ -109,7 +112,10 @@ describe('the session store', () => {
         stillOpen: false,
       })
 
-      await store.respondUserInput(id, 'toolu_1', { kind: 'answer', answers: CLICKED })
+      await store.respondUserInput(id, 'toolu_1', drawnAt(store, id, 'toolu_1'), {
+        kind: 'answer',
+        answers: CLICKED,
+      })
 
       expect(cardOf(store, id).note).toBe(NOT_PENDING)
       expect(cardOf(store, id).refused).toBeNull()
@@ -132,7 +138,10 @@ describe('the session store', () => {
       const { bridge, store, id } = await openQuestion()
       bridge.respondUserInput = () => Promise.reject(new Error('the pipe closed'))
 
-      await store.respondUserInput(id, 'toolu_1', { kind: 'answer', answers: CLICKED })
+      await store.respondUserInput(id, 'toolu_1', drawnAt(store, id, 'toolu_1'), {
+        kind: 'answer',
+        answers: CLICKED,
+      })
 
       expect(cardOf(store, id).refused).toBe('answer not sent. Send it again.')
       expect(store.get(id)?.error).toContain('the pipe closed')
@@ -157,7 +166,7 @@ describe('the session store', () => {
       // what keeps a successful answer from acquiring a sentence about a refusal that never was.
       const { store, id } = await openQuestion()
 
-      await store.respondUserInput(id, 'toolu_1', {
+      await store.respondUserInput(id, 'toolu_1', drawnAt(store, id, 'toolu_1'), {
         kind: 'answer',
         answers: { q0: ['the real one'] },
       })

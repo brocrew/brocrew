@@ -22,6 +22,7 @@ import StorageSection from './StorageSection.vue'
 import SkillsSection from './SkillsSection.vue'
 import PluginsSection from './PluginsSection.vue'
 import RecoveryCopiesSection from './RecoveryCopiesSection.vue'
+import PhoneAccessSection from './PhoneAccessSection.vue'
 import type { PluginsClient } from '../../../shared/plugin-settings'
 
 export type SettingsTab =
@@ -267,6 +268,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
         /><span>Auto</span>
       </section>
       <RecoveryCopiesSection />
+      <PhoneAccessSection />
       <section class="setting-card" data-cy="attention-signals">
         <span class="setting-icon" aria-hidden="true"
           ><svg class="icon"><use href="#i-bang" /></svg
@@ -419,7 +421,8 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
   font-weight: var(--fw-bold);
 }
 .settings-icon,
-.setting-icon {
+.setting-icon,
+.general-panel :deep(.setting-icon) {
   display: grid;
   flex: none;
   place-items: center;
@@ -431,7 +434,8 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
   color: var(--accent);
 }
 .settings-icon .icon,
-.setting-icon .icon {
+.setting-icon .icon,
+.general-panel :deep(.setting-icon .icon) {
   width: var(--icon-display);
   height: var(--icon-display);
 }

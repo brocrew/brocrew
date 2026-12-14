@@ -324,6 +324,8 @@ export type ProviderRequestEvent = Extract<
 /** A request in a conversation no window holds, with what its card's words depend on. */
 export interface CardNobodyHolds {
   readonly asked: ProviderRequestEvent
+  /** When the provider raised it: the press names its card with this. */
+  readonly at: number
   readonly provider: Provider
   readonly profileId: string
 }
@@ -334,7 +336,6 @@ export interface CardNobodyHolds {
  */
 export interface PendingCard extends CardNobodyHolds {
   readonly sessionId: string
-  readonly at: number
   readonly cwd: string
   readonly hasACommander: boolean
   /** The person's queue lists it too, so Waiting on you draws it from there. */

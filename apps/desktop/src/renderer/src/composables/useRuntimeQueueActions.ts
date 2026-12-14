@@ -1,28 +1,12 @@
 import { closeWorkSays } from '../lib/close-work'
-import {
-  computed,
-  nextTick,
-  onScopeDispose,
-  provide,
-  reactive,
-  shallowRef,
-  watch,
-  watchEffect,
-  type Ref,
-} from 'vue'
+import { nextTick, onScopeDispose, provide, reactive, shallowRef, watchEffect, type Ref } from 'vue'
 import type { TranscriptTarget } from '../../../shared/transcript-target'
 import { cardJump } from './useCardJump'
-import type { AnswerAck, UserInputResponse } from '../../../shared/runtime-ipc'
+import type { AnswerAck } from '../../../shared/runtime-ipc'
 import { type AgentStore } from '../lib/agent-store'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
 import { readableError } from '../lib/session-record'
-import {
-  answerFor,
-  cardsNotHeldHere,
-  OPEN_REQUEST_MISSED,
-  type AttentionDecision,
-  type AttentionRequest,
-} from '../lib/attention'
+import { OPEN_REQUEST_MISSED, type AttentionRequest } from '../lib/attention'
 import { type PersonsQueue, type PersonsQueueRow } from '../lib/persons-queue'
 import { OPEN_BRIEF_MISSED } from '../lib/outgoing-card'
 import type { SessionStore } from '../lib/session-store'
@@ -30,6 +14,7 @@ import type CanonicalDocumentOverlay from '../components/CanonicalDocumentOverla
 import type ConversationPane from '../components/ConversationPane.vue'
 import type SideRail from '../components/SideRail.vue'
 import type { useRuntimeAttention } from './useRuntimeAttention'
+import { useQueueAnswers } from './useQueueAnswers'
 import type { screenFacts } from './useWhoCalledWhom'
 
 export function useRuntimeQueueActions({
@@ -89,20 +74,24 @@ export function useRuntimeQueueActions({
     escalated,
     decided,
     limitsDisplay,
-    stalledWork,
-    stoppedWork,
-    workIncidents,
     instructionAsks,
-    mcpServerRequests,
     lastLookAnswered,
     queueLooked,
-    lastStallLookAnswered,
-    lastStopLookAnswered,
-    lastIncidentLookAnswered,
-    lastAskLookAnswered,
-    lastServerRequestLookAnswered,
     lookForWhatIsYours,
   } = attention
+  const { heldHere, nobodyHolds, settleFromTheQueue, answerFromTheQueue, decideFromOverview } =
+    useQueueAnswers({
+      store: () => store,
+      needsYou,
+      pendingCards,
+      decided,
+      escalated,
+      pressed: pressedWhereNobodyHolds,
+      lastLookAnswered,
+      nameOf: agentHeadingFor,
+      look: lookForWhatIsYours,
+      say,
+    })
 
   const pendingJumps = reactive(new Set<string>())
   const destinationLoad = shallowRef<{
@@ -166,40 +155,6 @@ export function useRuntimeQueueActions({
     },
   })
 
-  /**
-   * An array; each reader builds its own Set, so the prop is easy to construct in a render test.
-   */
-  const heldHere = computed<readonly string[]>(() =>
-    store.live.value.map((record) => record.sessionId),
-  )
-
-  /** The cards of queue rows in conversations this window does not hold, as the host read them. */
-  const nobodyHolds = computed(() =>
-    cardsNotHeldHere(
-      decided.value?.rows ?? [],
-      pendingCards.value,
-      new Set(heldHere.value),
-      (key) => pressedWhereNobodyHolds.value.get(key),
-      agentHeadingFor,
-    ),
-  )
-
-  /** Whether the host still lists the card, as a queue decision or as a pending card. */
-  const stillAsked = (): Set<string> =>
-    new Set([
-      ...(decided.value?.rows ?? []).map(
-        (one) => `${one.request.askedBy}:${one.request.requestId}`,
-      ),
-      ...pendingCards.value.map((card) => `${card.sessionId}:${card.asked.id}`),
-    ])
-
-  watch([decided, pendingCards], () => {
-    const listed = stillAsked()
-    for (const key of [...pressedWhereNobodyHolds.value.keys()]) {
-      if (!listed.has(key)) pressedWhereNobodyHolds.value.delete(key)
-    }
-  })
-
   /** Cast cards read the rail's words rather than deriving their own, so the two agree. */
   watchEffect(() => {
     castFacts.update({ railSays: rail.value?.says ?? null })
@@ -258,97 +213,9 @@ export function useRuntimeQueueActions({
         lastLookAnswered: limitsDisplay.value.status === 'ready',
         display: limitsDisplay.value,
       },
-      { walked: stalledWork.value, lastLookAnswered: lastStallLookAnswered.value },
-      {
-        walked: instructionAsks.value,
-        lastLookAnswered: lastAskLookAnswered.value,
-        nameOf: agentHeadingFor,
-      },
-      {
-        walked: mcpServerRequests.value,
-        lastLookAnswered: lastServerRequestLookAnswered.value,
-        nameOf: agentHeadingFor,
-      },
-      { walked: stoppedWork.value, lastLookAnswered: lastStopLookAnswered.value },
-      {
-        incidents: workIncidents.value?.rows ?? null,
-        lastLookAnswered: lastIncidentLookAnswered.value,
-        rowsUnread: workIncidents.value?.rowsUnread ?? 0,
-        ...(workIncidents.value?.ledgersSkipped === undefined
-          ? {}
-          : { ledgersSkipped: workIncidents.value.ledgersSkipped }),
-      },
+      ...attention.lists(agentHeadingFor),
     )
   })
-
-  /** Re-finds the live card at press time, because queue rows can lag store.live. */
-  function settleFromTheQueue(row: PersonsQueueRow, decision: AttentionDecision): void {
-    const live = needsYou.value.find((request) => request.key === row.key)
-    if (live === undefined && nobodyHolds.value.has(row.key)) {
-      void answerWhereNobodyHolds(row, decision)
-      return
-    }
-    if (live === undefined) {
-      say('Card gone. Open the conversation to answer.')
-      return
-    }
-    decideFromOverview(live, decision)
-  }
-
-  /**
-   * A second press while one is sent does nothing. Refusal words stay on the row while it is
-   * still listed; otherwise they are said.
-   */
-  async function answerWhereNobodyHolds(
-    row: Pick<PersonsQueueRow, 'key' | 'sessionId' | 'requestId'>,
-    decision: AttentionDecision,
-  ): Promise<void> {
-    if (pressedWhereNobodyHolds.value.get(row.key)?.sent === true) return
-    pressedWhereNobodyHolds.value.set(row.key, { sent: true, refused: null })
-    const answer = answerFor(decision)
-    const said =
-      'permission' in answer
-        ? await store.respondPermission(row.sessionId, row.requestId, answer.permission)
-        : await store.respondUserInput(row.sessionId, row.requestId, answer.userInput)
-    await lookForWhatIsYours()
-    if (said === null) return
-    const stillListed = !lastLookAnswered.value.decisions || stillAsked().has(row.key)
-    if (stillListed) {
-      pressedWhereNobodyHolds.value.set(row.key, { sent: false, refused: said })
-      return
-    }
-    pressedWhereNobodyHolds.value.delete(row.key)
-    say(said)
-  }
-
-  /**
-   * row.sessionId is the asking conversation. Refusal words return to the card only while the
-   * question may still be listed; otherwise they are said.
-   */
-  async function answerFromTheQueue(
-    row: PersonsQueueRow,
-    response: UserInputResponse,
-  ): Promise<string | null> {
-    let taken = false
-    const said = await store.respondUserInput(row.sessionId, row.requestId, response, () => {
-      taken = true
-    })
-    await lookForWhatIsYours('action')
-    if (said === null) return null
-    // Taken but kept for later: its note is said, not returned as a refusal.
-    if (taken) {
-      say(said)
-      return null
-    }
-    const stillListed =
-      !lastLookAnswered.value.questions ||
-      (escalated.value?.rows ?? []).some(
-        (one) => `${one.request.askedBy}:${one.request.requestId}` === row.key,
-      )
-    if (stillListed) return said
-    say(said)
-    return null
-  }
 
   /** Drops the ask locally when taken or no longer open, since a refused look would keep it. */
   async function decideInstructionAsk(askId: string, approve: boolean): Promise<void> {
@@ -376,25 +243,6 @@ export function useRuntimeQueueActions({
     } catch (cause: unknown) {
       say(readableError(cause))
     }
-  }
-
-  /** False for a card drawn from the host's list: this window's transcript does not have it. */
-  const holdsTheCard = (request: AttentionRequest): boolean =>
-    store.get(request.sessionId)?.control.requestItems.has(request.requestId) === true
-
-  /** The host checks control on the way in. */
-  function decideFromOverview(request: AttentionRequest, decision: AttentionDecision): void {
-    if (!holdsTheCard(request)) {
-      void answerWhereNobodyHolds(request, decision)
-      return
-    }
-    // request.sessionId, not the active conversation: the card may be in another one.
-    const answer = answerFor(decision)
-    if ('permission' in answer) {
-      void store.respondPermission(request.sessionId, request.requestId, answer.permission)
-      return
-    }
-    void store.respondUserInput(request.sessionId, request.requestId, answer.userInput)
   }
 
   function openRequest(request: AttentionRequest): void {

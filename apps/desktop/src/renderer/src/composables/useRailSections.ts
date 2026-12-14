@@ -2,10 +2,11 @@ import { computed, ref, useId, watch, type ComputedRef, type Ref } from 'vue'
 import { railSectionHeading, RAIL_SECTION_REMEMBERED } from '../lib/rail-sections'
 import { groupWorkers, workerName } from '../lib/conversation-list'
 import { RECENT_CONVERSATION_PAGE_SIZE } from '../../../shared/listing-published'
-import type { AgentIdentities } from '../../../shared/runtime-ipc'
+import { libraryConversationTitle } from '../lib/conversation-row'
+import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 import type { AppInfo } from '@brobot2/shared'
 import { usePersistentToggle } from './usePersistentToggle'
-import type { RailRow } from './useRailRows'
+import type { RailRow, RailSectionRow } from '../lib/conversation-row-view'
 
 const sectionNames = {
   starred: 'Starred',
@@ -14,14 +15,32 @@ const sectionNames = {
   recent: 'Recent',
 } as const
 export type RailSectionKey = keyof typeof sectionNames
-export type RailSectionRow = Omit<
-  RailRow,
-  'facets' | 'standing' | 'initialIdentity' | 'section'
-> & {
-  readonly facets: RailRow['facets'] | null
-  readonly standing?: RailRow['standing']
-  /** A provider-only row has no recorded identity to look up. */
-  readonly initialIdentity?: RailRow['initialIdentity'] | null
+export type { RailSectionRow } from '../lib/conversation-row-view'
+
+/** Reuse list facts when present, or show the starred library entry on its own. */
+export function starredRailRows(
+  entries: ReadonlyMap<string, LibraryEntry>,
+  rows: readonly RailRow[],
+): RailSectionRow[] {
+  if (entries.size === 0) return []
+  const listedRows = new Map(rows.map((row) => [row.sessionId, row]))
+  return Array.from(entries, ([sessionId, entry]) => {
+    const row = listedRows.get(sessionId)
+    if (row) return row
+    return {
+      sessionId,
+      label: libraryConversationTitle(entry),
+      provider: entry.provider,
+      facets: null,
+      brobot: false,
+      named: null,
+      place: null,
+      word: '',
+      opening: null,
+      initialIdentity: entry.recordId === null ? null : undefined,
+      elsewhere: false,
+    }
+  })
 }
 
 /** What the rail's sections read. */

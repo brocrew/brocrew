@@ -323,7 +323,7 @@ describe('403 · a decision only a person can make', () => {
         'sentence',
         'work',
       ])
-      expect(Object.keys(row?.card ?? {}).sort()).toEqual(['asked', 'profileId', 'provider'])
+      expect(Object.keys(row?.card ?? {}).sort()).toEqual(['asked', 'at', 'profileId', 'provider'])
       expect(row?.card?.asked).toMatchObject({ type: 'permission_request', id: card })
       // 🔴 **And the census goes one level INTO `work`** (434), because that is where the next
       // field would be added. ⛔ A piece carries the work VERBATIM (`PieceRow.brief`) and this

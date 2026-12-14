@@ -5,6 +5,7 @@ import {
   RUNTIME_COMMAND_CHANNEL,
   RUNTIME_EVENT_CHANNEL,
   RUNTIME_LIVENESS_CHANNEL,
+  type ProviderAnswerAck,
   type RuntimeCommandKind,
   type RuntimeCommandResult,
 } from '../../shared/runtime-ipc'
@@ -22,6 +23,7 @@ import { libraryQueryFromCommand } from './ipc-conversation-commands'
 import { executeConnectionCommand } from './ipc-connection-commands'
 import { executeAgentGivenCommand } from './ipc-agent-given-commands'
 import { ANSWERED_DURING_A_QUIT, refusedDuringAQuit } from './ipc-doors'
+import { NO_LONGER_WAITING } from './host-split/server-requests'
 
 export { runtimeCommandSchema } from './ipc-schemas'
 export { refusedDuringAQuit } from './ipc-doors'
@@ -30,6 +32,16 @@ export { refusedDuringAQuit } from './ipc-doors'
 
 type Answer<K extends RuntimeCommandKind> =
   RuntimeCommandResult<K> | Promise<RuntimeCommandResult<K>>
+
+/** A press on an earlier card, where the provider has since asked again under the same id. */
+function aPressOnAnEarlierCard(
+  host: RuntimeHost,
+  press: { sessionId: string; requestId: string; at: number },
+): ProviderAnswerAck | null {
+  const open = host.openCardAt(press.sessionId, press.requestId)
+  if (open === undefined || open === press.at) return null
+  return { outcome: 'refused', reason: NO_LONGER_WAITING, stillOpen: false }
+}
 
 /**
  * Validate one command and run it. Setting breadcrumbs follow the call, since the new
@@ -131,24 +143,26 @@ export async function executeRuntimeCommand(
         sink,
       )) satisfies Answer<'takeBackAndStop'>
     case 'respondPermission':
-      return (await host.respondPermission(
-        command.sessionId,
-        command.requestId,
-        command.decision,
-        sink,
-      )) satisfies Answer<'respondPermission'>
+      return (aPressOnAnEarlierCard(host, command) ??
+        (await host.respondPermission(
+          command.sessionId,
+          command.requestId,
+          command.decision,
+          sink,
+        ))) satisfies Answer<'respondPermission'>
     case 'resolveLink':
       return host.resolveLink(command.target) satisfies Answer<'resolveLink'>
     case 'decideMoveRequest':
       if (!sink.aPersonIsBehindIt) throw new Error(MOVE_WORDS.personOnly)
       return (await host.decideMoveRequest(command, sink)) satisfies Answer<'decideMoveRequest'>
     case 'respondUserInput':
-      return (await host.respondUserInput(
-        command.sessionId,
-        command.requestId,
-        command.response,
-        sink,
-      )) satisfies Answer<'respondUserInput'>
+      return (aPressOnAnEarlierCard(host, command) ??
+        (await host.respondUserInput(
+          command.sessionId,
+          command.requestId,
+          command.response,
+          sink,
+        ))) satisfies Answer<'respondUserInput'>
     case 'answerAction':
       return (await host.answerAction(
         command.sessionId,
@@ -615,9 +629,14 @@ export async function executeRuntimeCommand(
   }
 }
 
+/**
+ * A sink that pushes events into one renderer and into `also`, the phone speaking as that window.
+ * It is alive while either one is.
+ */
 export function webContentsSink(
   contents: WebContents,
   timing?: Pick<MainThreadWork, 'start'>,
+  also?: Pick<RuntimeEventSink, 'send' | 'sendLiveness' | 'alive'>,
 ): RuntimeEventSink {
   const ownerId = sinkOwnerId(contents)
   return {
@@ -626,13 +645,13 @@ export function webContentsSink(
     // reports.
     aPersonIsBehindIt: true,
     get alive(): boolean {
-      return !contents.isDestroyed()
+      return !contents.isDestroyed() || also?.alive === true
     },
     send(message): void {
       const finish = timing?.start('window conversation event send')
       try {
-        if (contents.isDestroyed()) return
-        contents.send(RUNTIME_EVENT_CHANNEL, message)
+        if (!contents.isDestroyed()) contents.send(RUNTIME_EVENT_CHANNEL, message)
+        also?.send(message)
       } finally {
         finish?.()
       }
@@ -640,8 +659,8 @@ export function webContentsSink(
     sendLiveness(message): void {
       const finish = timing?.start('window liveness send')
       try {
-        if (contents.isDestroyed()) return
-        contents.send(RUNTIME_LIVENESS_CHANNEL, message)
+        if (!contents.isDestroyed()) contents.send(RUNTIME_LIVENESS_CHANNEL, message)
+        also?.sendLiveness(message)
       } finally {
         finish?.()
       }

@@ -41,6 +41,9 @@ import {
 import { LOGGING_CHANNELS } from '../shared/logging'
 import { broadcastRuntime } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
+import { desktopPhoneAccess } from './phone/desktop-phone-access'
+import { registerPhoneAccessIpc } from './phone/phone-access-ipc'
+import { PHONE_ACCESS_CHANNELS } from '../shared/phone-access-setting'
 import { inspect } from 'node:util'
 import { join } from 'node:path'
 import {
@@ -213,12 +216,25 @@ const recoveryCopies = createRetainedRecoveryCopies(
   () => startupRecovery.ownership,
 )
 
+let themes: ThemeStore | null = null
+declare const __BROCREW_PRIVATE_PHONE_BUILD__: boolean
+const privatePhone =
+  (app.isPackaged && __BROCREW_PRIVATE_PHONE_BUILD__) ||
+  app.commandLine.hasSwitch('brocrew-private-phone')
+    ? desktopPhoneAccess(join(__dirname, '../phone'), () => themes!)
+    : undefined
 const appWindows = createAppWindows({
   hidden: () => presentation.hidden,
   themes: () => themes,
   host: () => host,
+  phone: privatePhone,
 })
-let themes: ThemeStore | null = null
+privatePhone?.onAccess((state) => {
+  for (const window of BrowserWindow.getAllWindows())
+    if (!window.webContents.isDestroyed() && appWindows.isSetupWindow(window.webContents))
+      window.webContents.send(PHONE_ACCESS_CHANNELS.changed, state)
+})
+let showPhoneAccess: ReturnType<typeof registerPhoneAccessIpc>['show'] | undefined
 let stopThemeIpc: (() => void) | undefined
 let stopProviderSetup: (() => Promise<void>) | undefined
 let stopStorageIpc: (() => void) | undefined
@@ -289,6 +305,7 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     pluginSupervisor,
     pluginRoot: pluginRootNow,
     windowChangeNotices,
+    phoneNotices: privatePhone,
     migrationsAppliedOrNull,
     themes: () => themes,
     soleAtThisLaunch: () => soleAtThisLaunch,
@@ -306,7 +323,8 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
 const presentation = launchPresentation((name) => app.commandLine.hasSwitch(name))
 
 const windowChangeNotices = changeNotices(
-  (message) =>
+  (message) => {
+    privatePhone?.changed(message)
     broadcastRuntime(
       () => BrowserWindow.getAllWindows(),
       RUNTIME_CHANGED_CHANNEL,
@@ -314,7 +332,8 @@ const windowChangeNotices = changeNotices(
       (error) => console.error('BroCrew could not tell a window that something moved:', error),
       mainThreadWork,
       'window change broadcast',
-    ),
+    )
+  },
   (flush) => setImmediate(flush),
 )
 
@@ -437,6 +456,14 @@ function registerIpc(
   )
   recoveryCopies.registerRetentionIpc()
   ipcMain.handle('app:info', () => readAppInfo())
+  if (privatePhone) {
+    const phone = registerPhoneAccessIpc(ipcMain, {
+      start: (owner) => privatePhone.start(runtimeHost, owner),
+      stop: privatePhone.stop,
+      state: privatePhone.state,
+    })
+    showPhoneAccess = phone.show
+  }
   startAttentionSignals(presentation.hidden, appWindows.firstWindowLoad, runtimeHost)
   if (db === null) throw new Error('Database not initialised')
   appDrafts.register(drafts)
@@ -475,7 +502,9 @@ function registerIpc(
     },
     host: runtimeHost,
     sinkFor: (event) => {
-      const sink = webContentsSink(event.sender, mainThreadWork)
+      const sink = privatePhone
+        ? privatePhone.sinkFor(event.sender, mainThreadWork)
+        : webContentsSink(event.sender, mainThreadWork)
       if (!libraryWindows.has(event.sender)) {
         libraryWindows.add(event.sender)
         const closeLibrary = () => {
@@ -705,7 +734,10 @@ function start(ownership: HostGateVerdict): void {
     console.warn('BroCrew could not announce this open workspace:', error),
   )
 
-  app.on('before-quit', recoveryWindow.noteQuit)
+  app.on('before-quit', () => {
+    privatePhone?.stop()
+    recoveryWindow.noteQuit()
+  })
   app.on('before-quit', (event) => lifetime.beforeQuit(event))
   app.on('window-all-closed', () => lifetime.windowAllClosed(process.platform))
   app.on('will-quit', () => lifetime.noteQuitPhase('will-quit'))
@@ -726,6 +758,13 @@ function start(ownership: HostGateVerdict): void {
           appMenuTemplate({
             appName: PERSONS_TITLE,
             devTools: !app.isPackaged,
+            ...(privatePhone && {
+              phoneAccess: () => {
+                const window = BrowserWindow.getFocusedWindow()
+                if (window && appWindows.isSetupWindow(window.webContents))
+                  void showPhoneAccess?.(window.webContents)
+              },
+            }),
             defaultLook: () => {
               void themes?.showDefault().catch(() => undefined)
             },
@@ -749,6 +788,7 @@ function start(ownership: HostGateVerdict): void {
       if (recoveryWindow.closedWhileChecking || startupRecovery.aborted) return
       const startBegan = performance.now()
       const localZone = keepTheSystemZone((moved) => {
+        privatePhone?.zoneMoved(moved)
         for (const window of BrowserWindow.getAllWindows()) {
           try {
             if (!window.isDestroyed() && !window.webContents.isDestroyed()) {
@@ -787,6 +827,7 @@ function start(ownership: HostGateVerdict): void {
       if (memoryJournal.closing) return
       workspaceStartup(app)?.assertDatabase()
       stopThemeIpc = registerThemeIpc(ipcMain, themes, (change) => {
+        privatePhone?.themeChanged(change)
         for (const window of BrowserWindow.getAllWindows()) {
           if (window.isDestroyed() || window.webContents.isDestroyed()) continue
           try {

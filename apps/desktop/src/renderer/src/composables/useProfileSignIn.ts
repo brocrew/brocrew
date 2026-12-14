@@ -37,9 +37,10 @@ interface ProfileSignIns {
   readonly facts: SignInFacts
   readonly held: Map<string, ProfileSignIn>
 }
-let clients = new WeakMap<ClientProviderApi, ProfileSignIns>()
+type SignInFactsClient = Pick<ClientProviderApi, 'connectionKinds'>
+let clients = new WeakMap<SignInFactsClient, ProfileSignIns>()
 
-function signInsFor(api: ClientProviderApi): ProfileSignIns {
+function signInsFor(api: SignInFactsClient): ProfileSignIns {
   let shared = clients.get(api)
   if (shared === undefined) {
     const kinds = useConnectionKinds(api)
@@ -58,7 +59,7 @@ const keyOf = (pair: SignInPair): string => `${pair.provider}:${pair.profileId}`
  */
 export function signInFact(
   pair: SignInPair,
-  api: ClientProviderApi = useClientProviders(),
+  api: SignInFactsClient = useClientProviders(),
 ): SignInFact {
   return signInsFor(api).facts(pair)
 }

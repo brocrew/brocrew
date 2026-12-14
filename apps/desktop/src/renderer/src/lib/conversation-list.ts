@@ -18,7 +18,11 @@ import {
   foldProfileName,
 } from '../../../shared/runtime-ipc'
 
-import { theWorkThatNamesItSaid, type WorkThatNamesIt } from '../../../shared/piece-called'
+import {
+  theWorkThatNamesItSaid,
+  theWorkThatNamesItSaidWithoutItsLabel,
+  type WorkThatNamesIt,
+} from '../../../shared/piece-called'
 import { mergeProviderBlock, type ProviderBlockFacts } from './provider-limit-status'
 import { basenameOf } from './paths'
 import { waitOnSays } from './work-waits'
@@ -144,6 +148,18 @@ export function withConversationStates(
  */
 export function conversationTitle(label: string, named: WorkThatNamesIt | null): string {
   return named === null ? label : theWorkThatNamesItSaid(named)
+}
+
+/**
+ * What a narrow list draws for the work: its title without the label before it, then what
+ * {@link conversationTitle} adds after (a count of more, or how it ended); the conversation's own
+ * label when the work has no title yet.
+ */
+export function conversationTitleWithoutLabel(
+  label: string,
+  named: WorkThatNamesIt | null,
+): string {
+  return named === null ? label : theWorkThatNamesItSaidWithoutItsLabel(named, label)
 }
 
 export interface WorkerGroup<T> {

@@ -153,6 +153,9 @@ describe('an answer that never lands is bounded', () => {
     store.events(sessionId).map((entry) => entry.event)
   const decisions = (sessionId: string): TranscriptEvent[] =>
     ledger(sessionId).filter((event) => event.type === 'user_decision')
+  /** When the card was raised, as recorded with it: what a press on it carries. */
+  const drawnAt = (sessionId: string, card: string): number | undefined =>
+    store.events(sessionId).find(({ event }) => 'id' in event && event.id === card)?.at
 
   /** A conversation parked on a permission card, and the card's id. */
   const aCard = async (): Promise<{ id: string; card: string; handle: FakeSessionHandle }> => {
@@ -398,6 +401,7 @@ describe('an answer that never lands is bounded', () => {
         kind: 'respondPermission',
         sessionId: id,
         requestId: card,
+        at: drawnAt(id, card),
         decision: { outcome: 'allow' },
       })
       expect(await within(SOON_MS, answer)).toEqual({ state: 'resolved', value: UNACKNOWLEDGED })
@@ -410,6 +414,7 @@ describe('an answer that never lands is bounded', () => {
         kind: 'respondUserInput',
         sessionId: id,
         requestId: card,
+        at: drawnAt(id, card),
         response: { kind: 'answer', answers: { q0: 'this' } },
       })
       expect(await within(SOON_MS, answer)).toEqual({ state: 'resolved', value: UNACKNOWLEDGED })

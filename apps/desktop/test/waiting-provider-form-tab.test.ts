@@ -52,7 +52,7 @@ it('a server form stays under Questions in both windows, with answers only in th
       }),
       routedRequestsOf: () => [],
       rootOf: () => null,
-      theRequestRouted: () => form,
+      theRequestRouted: () => ({ asked: form, at: 1_000 }),
     },
     shown: (walk) => walk,
     oneNamingPerAnswer: () => nameOf,
@@ -63,7 +63,7 @@ it('a server form stays under Questions in both windows, with answers only in th
   }).decisionsForAPerson()
   const live = attentionToACardNobodyHolds(
     sessionId,
-    { ...identity, asked: form },
+    { ...identity, asked: form, at: 1_000 },
     { sent: false, refused: null },
     nameOf,
   )

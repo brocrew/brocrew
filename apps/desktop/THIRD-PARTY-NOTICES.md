@@ -149,8 +149,9 @@ with it inside the archive; a package that ships none says so.
 
 - `sax` 1.6.1 — copyright in it.
 
-#### ISC (20)
+#### ISC (27)
 
+- `cliui` 6.0.0 — Copyright (c) 2015, Contributors
 - `d3-color` 3.1.0 — Copyright 2010-2022 Mike Bostock
 - `d3-dispatch` 3.0.1 — Copyright 2010-2021 Mike Bostock
 - `d3-drag` 3.0.0 — Copyright 2010-2021 Mike Bostock
@@ -161,18 +162,24 @@ with it inside the archive; a package that ships none says so.
 - `d3-timer` 3.0.1 — Copyright 2010-2021 Mike Bostock
 - `d3-transition` 3.0.1 — Copyright 2010-2021 Mike Bostock
 - `d3-zoom` 3.0.0 — Copyright 2010-2021 Mike Bostock
+- `get-caller-file` 2.0.5 — Copyright 2018 Stefan Penner
 - `graceful-fs` 4.2.11 — Copyright (c) 2011-2022 Isaac Z. Schlueter, Ben Noordhuis, and Contributors
 - `inherits` 2.0.4 — Copyright (c) Isaac Z. Schlueter
 - `isexe` 2.0.0 — Copyright (c) Isaac Z. Schlueter and Contributors
 - `once` 1.4.0 — Copyright (c) Isaac Z. Schlueter and Contributors
 - `picocolors` 1.1.1 — Copyright (c) 2021-2024 Oleksii Raspopov, Kostiantyn Denysov, Anton Verinov
+- `require-main-filename` 2.0.0 — Copyright (c) 2016, Contributors
 - `semver` 7.7.4 — Copyright (c) Isaac Z. Schlueter and Contributors
+- `set-blocking` 2.0.0 — Copyright (c) 2016, Contributors
 - `setprototypeof` 1.2.0 — Copyright (c) 2015, Wes Todd
 - `which` 2.0.2 — Copyright (c) Isaac Z. Schlueter and Contributors
+- `which-module` 2.0.1 — Copyright (c) 2016, Contributors
 - `wrappy` 1.0.2 — Copyright (c) Isaac Z. Schlueter and Contributors
+- `y18n` 4.0.3 — Copyright (c) 2015, Contributors
+- `yargs-parser` 18.1.3 — Copyright (c) 2016, Contributors
 - `zod-to-json-schema` 3.25.2 — Copyright (c) 2020, Stefan Terdell
 
-#### MIT (128)
+#### MIT (159)
 
 - `@babel/helper-string-parser` 7.29.7 — Copyright (c) 2014-present Sebastian McKenzie and other contributors
 - `@babel/helper-validator-identifier` 7.29.7 — Copyright (c) 2014-present Sebastian McKenzie and other contributors
@@ -200,26 +207,36 @@ with it inside the archive; a package that ships none says so.
 - `accepts` 2.0.0 — Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `ajv` 8.20.0 — Copyright (c) 2015-2021 Evgeny Poberezkin
 - `ajv-formats` 3.0.1 — Copyright (c) 2020 Evgeny Poberezkin
+- `ansi-regex` 5.0.1 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+- `ansi-styles` 4.3.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `better-sqlite3` 13.0.1 — Copyright (c) 2017 Joshua Wise
 - `body-parser` 2.3.0 — Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2014-2015 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `builder-util-runtime` 9.7.0 — Copyright (c) 2015 Loopline Systems
 - `bytes` 3.1.2 — Copyright (c) 2012-2014 TJ Holowaychuk <tj@vision-media.ca> · Copyright (c) 2015 Jed Watson <jed.watson@me.com>
 - `call-bind-apply-helpers` 1.0.2 — Copyright (c) 2024 Jordan Harband
 - `call-bound` 1.0.4 — Copyright (c) 2024 Jordan Harband
+- `camelcase` 5.3.1 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+- `color-convert` 2.0.1 — Copyright (c) 2011-2016 Heather Arthur <fayearthur@gmail.com>
+- `color-name` 1.1.4 — Copyright (c) 2015 Dmitry Ivanov
 - `content-disposition` 1.1.0 — Copyright (c) 2014-2017 Douglas Christopher Wilson
 - `content-type` 1.0.5 — Copyright (c) 2015 Douglas Christopher Wilson
 - `content-type` 2.0.0 — Copyright (c) 2015 Douglas Christopher Wilson
 - `cookie` 0.7.2 — Copyright (c) 2012-2014 Roman Shtylman <shtylman@gmail.com> · Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
+- `cookie-signature` 1.0.7 — ships no license file
 - `cookie-signature` 1.2.2 — Copyright (c) 2012–2024 LearnBoost <tj@learnboost.com> and other contributors;
 - `cors` 2.8.6 — Copyright (c) 2013 Troy Goode <troygoode@gmail.com>
 - `cross-spawn` 7.0.6 — Copyright (c) 2018 Made With MOXY Lda <hello@moxy.studio>
 - `csstype` 3.2.3 — Copyright (c) 2017-2018 Fredrik Nicol
+- `debug` 2.6.9 — Copyright (c) 2014 TJ Holowaychuk <tj@vision-media.ca>
 - `debug` 4.4.3 — Copyright (c) 2014-2017 TJ Holowaychuk <tj@vision-media.ca> · Copyright (c) 2018-2021 Josh Junon
+- `decamelize` 1.2.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `depd` 2.0.0 — Copyright (c) 2014-2018 Douglas Christopher Wilson
+- `dijkstrajs` 1.0.3 — Copyright (C) 2008
 - `dunder-proto` 1.0.1 — Copyright (c) 2024 ECMAScript Shims
 - `ee-first` 1.1.1 — Copyright (c) 2014 Jonathan Ong me@jongleberry.com
 - `electron-log` 5.4.4 — Copyright (c) 2016 Alexey Prokhorov
 - `electron-updater` 6.8.10 — Copyright (c) 2015 Loopline Systems
+- `emoji-regex` 8.0.0 — Copyright Mathias Bynens <https://mathiasbynens.be/>
 - `encodeurl` 2.0.0 — Copyright (c) 2016 Douglas Christopher Wilson
 - `es-define-property` 1.0.1 — Copyright (c) 2024 Jordan Harband
 - `es-errors` 1.3.0 — Copyright (c) 2024 Jordan Harband
@@ -231,8 +248,10 @@ with it inside the archive; a package that ships none says so.
 - `eventsource-parser` 3.1.0 — Copyright (c) 2026 Espen Hovlandsdal <espen@hovlandsdal.com>
 - `express` 5.2.1 — Copyright (c) 2009-2014 TJ Holowaychuk <tj@vision-media.ca> · Copyright (c) 2013-2014 Roman Shtylman <shtylman+expressjs@gmail.com> · Copyright (c) 2014-2015 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `express-rate-limit` 8.6.0 — Copyright 2023 Nathan Friedly, Vedant K
+- `express-session` 1.19.0 — Copyright (c) 2010 Sencha Inc. · Copyright (c) 2011 TJ Holowaychuk <tj@vision-media.ca> · Copyright (c) 2014-2015 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `fast-deep-equal` 3.1.3 — Copyright (c) 2017 Evgeny Poberezkin
 - `finalhandler` 2.1.1 — Copyright (c) 2014-2022 Douglas Christopher Wilson <doug@somethingdoug.com>
+- `find-up` 4.1.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `forwarded` 0.2.0 — Copyright (c) 2014-2017 Douglas Christopher Wilson
 - `fresh` 2.0.0 — Copyright (c) 2012 TJ Holowaychuk <tj@vision-media.ca> · Copyright (c) 2016-2017 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `fs-extra` 10.1.0 — Copyright (c) 2011-2017 JP Richardson
@@ -247,6 +266,7 @@ with it inside the archive; a package that ships none says so.
 - `iconv-lite` 0.7.3 — Copyright (c) 2011 Alexander Shtuchkin
 - `ip-address` 10.2.0 — Copyright (C) 2011 by Beau Gunderson
 - `ipaddr.js` 1.9.1 — Copyright (C) 2011-2017 whitequark <whitequark@whitequark.org>
+- `is-fullwidth-code-point` 3.0.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `is-promise` 4.0.0 — Copyright (c) 2014 Forbes Lindesay
 - `jose` 6.2.4 — Copyright (c) 2018 Filip Skokan
 - `js-yaml` 4.3.1 — Copyright (C) 2011-2015 by Vitaly Puzrin
@@ -254,6 +274,7 @@ with it inside the archive; a package that ships none says so.
 - `jsonfile` 6.2.1 — Copyright (c) 2012-2015, JP Richardson <jprichardson@gmail.com>
 - `lazy-val` 1.0.5 — ships no license file
 - `linkify-it` 5.0.2 — Copyright (c) 2015 Vitaly Puzrin.
+- `locate-path` 5.0.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `lodash.escaperegexp` 4.1.2 — Copyright jQuery Foundation and other contributors <https://jquery.org/> · Copyright and related rights for sample code are waived via CC0. Sample
 - `lodash.isequal` 4.5.0 — Copyright JS Foundation and other contributors <https://js.foundation/> · Copyright and related rights for sample code are waived via CC0. Sample
 - `magic-string` 0.30.21 — Copyright 2018 Rich Harris
@@ -264,6 +285,7 @@ with it inside the archive; a package that ships none says so.
 - `merge-descriptors` 2.0.0 — Copyright (c) Jonathan Ong <me@jongleberry.com> · Copyright (c) Douglas Christopher Wilson <doug@somethingdoug.com> · Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (https://sindresorhus.com)
 - `mime-db` 1.54.0 — Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2015-2022 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `mime-types` 3.0.2 — Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
+- `ms` 2.0.0 — Copyright (c) 2016 Zeit, Inc.
 - `ms` 2.1.3 — Copyright (c) 2020 Vercel, Inc.
 - `nanoid` 3.3.16 — Copyright 2017 Andrey Sitnik <andrey@sitnik.ru>
 - `negotiator` 1.0.0 — Copyright (c) 2012-2014 Federico Romero · Copyright (c) 2012-2014 Isaac Z. Schlueter · Copyright (c) 2014-2015 Douglas Christopher Wilson
@@ -271,17 +293,27 @@ with it inside the archive; a package that ships none says so.
 - `object-assign` 4.1.1 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `object-inspect` 1.13.4 — Copyright (c) 2013 James Halliday
 - `on-finished` 2.4.1 — Copyright (c) 2013 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2014 Douglas Christopher Wilson <doug@somethingdoug.com>
+- `on-headers` 1.1.0 — Copyright (c) 2014 Douglas Christopher Wilson
+- `p-limit` 2.3.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+- `p-locate` 4.1.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+- `p-try` 2.2.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `parseurl` 1.3.3 — Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2014-2017 Douglas Christopher Wilson <doug@somethingdoug.com>
+- `path-exists` 4.0.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `path-key` 3.1.1 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `path-to-regexp` 8.4.2 — Copyright (c) 2014 Blake Embrey (hello@blakeembrey.com)
 - `pkce-challenge` 5.0.1 — Copyright (c) 2019
+- `pngjs` 5.0.0 — no copyright line in its `LICENSE`
 - `postcss` 8.5.22 — Copyright 2013 Andrey Sitnik <andrey@sitnik.es>
 - `proxy-addr` 2.0.7 — Copyright (c) 2014-2016 Douglas Christopher Wilson
 - `punycode.js` 2.3.1 — Copyright Mathias Bynens <https://mathiasbynens.be/>
+- `qrcode` 1.5.4 — Copyright (c) 2012 Ryan Day
+- `random-bytes` 1.0.0 — Copyright (c) 2016 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `range-parser` 1.3.0 — Copyright (c) 2012-2014 TJ Holowaychuk <tj@vision-media.ca> · Copyright (c) 2015-2016 Douglas Christopher Wilson <doug@somethingdoug.com
 - `raw-body` 3.0.2 — Copyright (c) 2013-2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2014-2022 Douglas Christopher Wilson <doug@somethingdoug.com>
+- `require-directory` 2.1.1 — Copyright (c) 2011 Troy Goode <troygoode@gmail.com>
 - `require-from-string` 2.0.2 — Copyright (c) Vsevolod Strukchinsky <floatdrop@gmail.com> (github.com/floatdrop)
 - `router` 2.2.0 — Copyright (c) 2013 Roman Shtylman · Copyright (c) 2014-2022 Douglas Christopher Wilson
+- `safe-buffer` 5.2.1 — Copyright (c) Feross Aboukhadijeh
 - `safer-buffer` 2.1.2 — Copyright (c) 2018 Nikita Skovoroda <chalkerx@gmail.com>
 - `send` 1.2.1 — Copyright (c) 2012 TJ Holowaychuk · Copyright (c) 2014-2022 Douglas Christopher Wilson
 - `serve-static` 2.2.1 — Copyright (c) 2010 Sencha Inc. · Copyright (c) 2011 LearnBoost · Copyright (c) 2011 TJ Holowaychuk
@@ -292,15 +324,21 @@ with it inside the archive; a package that ships none says so.
 - `side-channel-map` 1.0.1 — Copyright (c) 2024 Jordan Harband
 - `side-channel-weakmap` 1.0.2 — Copyright (c) 2019 Jordan Harband
 - `statuses` 2.0.2 — Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2016 Douglas Christopher Wilson <doug@somethingdoug.com>
+- `string-width` 4.2.3 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+- `strip-ansi` 6.0.1 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
 - `tiny-typed-emitter` 2.1.0 — Copyright (c) 2020 Zurab Benashvili (binier) <zura.bena@gmail.com>
 - `toidentifier` 1.0.1 — Copyright (c) 2016 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `type-is` 2.1.0 — Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2014-2015 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `uc.micro` 2.1.0 — Copyright Mathias Bynens <https://mathiasbynens.be/>
+- `uid-safe` 2.1.5 — Copyright (c) 2014 Jonathan Ong <me@jongleberry.com> · Copyright (c) 2015-2017 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `universalify` 2.0.1 — Copyright (c) 2017, Ryan Zimmerman <opensrc@ryanzim.com>
 - `unpipe` 1.0.0 — Copyright (c) 2015 Douglas Christopher Wilson <doug@somethingdoug.com>
 - `vary` 1.1.2 — Copyright (c) 2014-2017 Douglas Christopher Wilson
 - `vue` 3.5.40 — Copyright (c) 2018-present, Yuxi (Evan) You
 - `vue-demi` 0.14.10 — Copyright (c) 2020-present, Anthony Fu
+- `wrap-ansi` 6.2.0 — Copyright (c) Sindre Sorhus <sindresorhus@gmail.com> (sindresorhus.com)
+- `ws` 8.21.3 — Copyright (c) 2011 Einar Otto Stangvik <einaros@gmail.com> · Copyright (c) 2013 Arnout Kazemier and contributors · Copyright (c) 2016 Luigi Pinca and contributors
+- `yargs` 15.4.1 — Copyright 2010 James Halliday (mail@substack.net); Modified work Copyright 2014 Contributors (ben@npmjs.com)
 - `zod` 4.4.3 — Copyright (c) 2025 Colin McDonnell
 
 #### Python-2.0 (1)

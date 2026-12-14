@@ -10,6 +10,7 @@ import { NOT_REACHED_THIS_WINDOW, type SessionRecord } from '../src/renderer/src
 import { type RuntimeBridge, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { DemoWindow, IssuedSessionRuntime } from './lib/demo-runtime-window'
 import { waitFor } from './helpers/test-timing'
+import { drawnAt } from './lib/session-store-double'
 import {
   hostsOverAScratchDatabase,
   oneProviderHomeUnder,
@@ -118,6 +119,17 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
     }
     throw new Error('no permission request on the ledger')
   }
+  /** A person allows the card under this id, as drawn in their window. */
+  const aPersonAllows = (sessionId: string, requestId: string): Promise<string | null> =>
+    storeA.respondPermission(sessionId, requestId, drawnAt(storeA, sessionId, requestId), {
+      outcome: 'allow',
+    })
+  /** When the card under this id was raised, as recorded with it. */
+  const raisedAt = (sessionId: string, requestId: string): number =>
+    host
+      .latestHistory(sessionId)
+      .entries.find(({ event }) => event.type === 'permission_request' && event.id === requestId)!
+      .at
 
   const refusalOf = async (act: () => unknown): Promise<string> => {
     try {
@@ -165,6 +177,7 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
         agent.respondPermission({
           sessionId: spawned.sessionId,
           requestId,
+          at: raisedAt(spawned.sessionId, requestId),
           decision: { outcome: 'allow' },
         }),
       ),
@@ -191,7 +204,7 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
     expect(shown).not.toContain(NOT_REACHED_THIS_WINDOW)
 
     // ── 5 · …and answers it ──────────────────────────────────────────────────────────────────
-    await storeA.respondPermission(spawned.sessionId, requestId, { outcome: 'allow' })
+    await aPersonAllows(spawned.sessionId, requestId)
     await waitFor(
       () => echoedOnScreen(storeA.get(spawned.sessionId), 'touch a file'),
       'the turn to finish once a person allowed it',
@@ -230,13 +243,14 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
         agent.respondPermission({
           sessionId: spawned.sessionId,
           requestId: secondId,
+          at: raisedAt(spawned.sessionId, secondId),
           decision: { outcome: 'allow' },
         }),
       ),
     ).toBe(A_PERSON)
     // ⚑ …and the person watching CAN answer that same card, so the refusal above is about the
     // caller and not about the card having gone stale.
-    await storeA.respondPermission(spawned.sessionId, secondId, { outcome: 'allow' })
+    await aPersonAllows(spawned.sessionId, secondId)
     await waitFor(
       () => echoedOnScreen(storeA.get(spawned.sessionId), 'AND ANOTHER'),
       'the second commanded turn to finish once a person allowed it',
@@ -286,7 +300,7 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
     const card = recorded(spawned.sessionId).find((event) => event.type === 'permission_request')
     if (card === undefined || card.type !== 'permission_request') throw new Error('no card')
     expect(await storeA.claim(spawned.sessionId)).toBe(true)
-    await storeA.respondPermission(spawned.sessionId, card.id, { outcome: 'allow' })
+    await aPersonAllows(spawned.sessionId, card.id)
     await waitFor(
       () => recorded(spawned.sessionId).some((event) => event.type === 'turn'),
       'the turn to finish after the person answers',
@@ -375,6 +389,7 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
             kind: 'respondPermission',
             sessionId: spawned.sessionId,
             requestId,
+            at: received.find((message) => message.event.type === 'permission_request')!.at,
             decision: { outcome: 'allow' },
           }),
         ),
@@ -396,7 +411,7 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
       expect(await storeA.claim(spawned.sessionId)).toBe(true)
       const shown = onScreen(storeA.get(spawned.sessionId))
       expect(shown).toContain(requestId)
-      await storeA.respondPermission(spawned.sessionId, requestId, { outcome: 'allow' })
+      await aPersonAllows(spawned.sessionId, requestId)
       await waitFor(
         () => echoedOnScreen(storeA.get(spawned.sessionId), 'touch a file'),
         'the turn to finish once a person allowed it',

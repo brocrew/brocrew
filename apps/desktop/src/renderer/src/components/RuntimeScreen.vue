@@ -304,6 +304,7 @@ function readRailIdentities(input: ConversationIdentityBatchInput) {
 }
 
 let stopHearingNavigate: (() => void) | null = null
+let stopHearingPhoneAccess: (() => void) | undefined
 
 function agentHeadingFor(profileSlug: string): string {
   return agentName(profileSlug, agentStore.identities.value?.identities ?? null)
@@ -407,8 +408,8 @@ function select(sessionId: string): void {
   void openConversation(sessionId)
 }
 
-function decide(requestId: string, decision: PermissionDecision): void {
-  if (activeId.value) void store.respondPermission(activeId.value, requestId, decision)
+function decide(requestId: string, at: number, decision: PermissionDecision): void {
+  if (activeId.value) void store.respondPermission(activeId.value, requestId, at, decision)
 }
 
 async function moveRequest(
@@ -429,8 +430,8 @@ function moveFromConversation(requestId: string, decision: 'move' | 'here'): voi
   if (activeId.value !== null) void moveRequest(activeId.value, requestId, decision)
 }
 
-function respond(requestId: string, response: UserInputResponse): void {
-  if (activeId.value) void store.respondUserInput(activeId.value, requestId, response)
+function respond(requestId: string, at: number, response: UserInputResponse): void {
+  if (activeId.value) void store.respondUserInput(activeId.value, requestId, at, response)
 }
 
 const attention = useRuntimeAttention({
@@ -565,6 +566,8 @@ onMounted(async () => {
   stopHearingNavigate = desktop().onNavigate((direction) =>
     pressed(direction === 'back' ? -1 : 1, 'main'),
   )
+  // View, Phone access: the QR shows on Settings, General.
+  stopHearingPhoneAccess = desktop().phoneAccess?.onShow(() => openSettings('general'))
   // Not awaited and outside the settled group, so a slow, failed or refused identities read
   // does not delay the other startup reads.
   void agentStore.load()
@@ -594,6 +597,7 @@ onUnmounted(() => {
   window.removeEventListener('mouseup', onSideButton)
   window.removeEventListener('mousedown', onSideButton)
   stopHearingNavigate?.()
+  stopHearingPhoneAccess?.()
 })
 </script>
 

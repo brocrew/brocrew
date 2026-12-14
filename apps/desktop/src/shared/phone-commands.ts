@@ -1,0 +1,69 @@
+import type { LocalZone } from './local-time'
+import type { ThemeChanged } from './theme-library'
+import type {
+  ProvidersChangedMessage,
+  RuntimeChangeMessage,
+  RuntimeCommand,
+  RuntimeCommandKind,
+  RuntimeEventMessage,
+  RuntimeStatesMessage,
+  SessionLivenessMessage,
+} from './runtime-ipc'
+
+/** The commands the phone's page sends; the window's dispatcher checks each one. */
+type PhoneCommandKind = Extract<
+  RuntimeCommandKind,
+  | 'personsQueue'
+  | 'listConversations'
+  | 'listStarredConversations'
+  | 'currentEpoch'
+  | 'attachOpen'
+  | 'providerCatalogue'
+  | 'providerConnections'
+  | 'providerLaunchChoices'
+  | 'resolveProviderLaunch'
+  | 'addHandAddedModel'
+  | 'deleteHandAddedModel'
+  | 'connectionKinds'
+  | 'connectionViews'
+  | 'agentIdentities'
+  | 'setDefaultApprovalMode'
+  | 'look'
+  | 'latestHistory'
+  | 'earlierHistory'
+  | 'createSession'
+  | 'close'
+  | 'startAndSend'
+  | 'send'
+  | 'sendInterrupting'
+  | 'queueMessage'
+  | 'interrupt'
+  | 'cancelLaunch'
+  | 'processMemory'
+  | 'answerAction'
+  | 'respondPermission'
+  | 'respondUserInput'
+  | 'decideMoveRequest'
+  | 'decideMcpServerRequest'
+>
+
+export type PhoneCommand = Extract<RuntimeCommand, { kind: PhoneCommandKind }>
+
+export interface PhoneThemeCommand {
+  readonly kind: 'theme'
+}
+
+// Every command names the link it was made on; it runs only while that link is open.
+export const PHONE_LINK_HEADER = 'X-Phone-Link'
+
+export type PhoneNotice =
+  // Each link opens with the Mac's zone, so a phone that comes back reads it again.
+  | { kind: 'link'; id: string; beat: number; zone: LocalZone | null }
+  | { kind: 'beat' }
+  | { kind: 'theme'; message: ThemeChanged }
+  | { kind: 'zone'; zone: LocalZone }
+  | { kind: 'change'; message: RuntimeChangeMessage }
+  | { kind: 'providers'; message: ProvidersChangedMessage }
+  | { kind: 'event'; message: RuntimeEventMessage }
+  | { kind: 'states'; message: RuntimeStatesMessage }
+  | { kind: 'liveness'; message: SessionLivenessMessage }

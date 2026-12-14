@@ -1,12 +1,54 @@
 import type { Provider } from '@brobot2/shared'
 import type { ConversationIdentity } from '../../../shared/conversation-title'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
-import type { RailSectionRow } from '../composables/useRailSections'
+import type { PaletteOpenRow } from './command-palette'
+import type { AgentFacets, Standing } from './agent-state'
+import { agentStateWords } from '../../../shared/agent-state'
+import { theAgentCalled } from '../../../shared/piece-called'
+import { facetsOfState, standingOf } from './agent-state'
+import { railSectionOf, type RailSectionKey } from './rail-sections'
+import type { ProviderLimitDisplay } from './provider-limit-status'
 import { agoWords } from './clock'
-import { conversationTitle, workerName, workerState, workerSubtitles } from './conversation-list'
+import {
+  conversationTitle,
+  conversationTitleWithoutLabel,
+  workerName,
+  workerState,
+  workerSubtitles,
+  workerLabel,
+  onPurposeSaid,
+  type ListedConversation,
+} from './conversation-list'
 import type { ConversationRowView } from './conversation-row'
 import { OPEN_IN_ANOTHER_WINDOW } from './taking-over'
 import type { workByConversation } from './working-together'
+
+/** Listed row facts shared by the group, the phone and their view builder. */
+export interface RailRow extends PaletteOpenRow {
+  readonly section: RailSectionKey
+  readonly agentLabel?: string
+  readonly brobot: boolean
+  readonly initialIdentity?: ConversationIdentity
+  readonly activityAt?: number
+  readonly worker?: ListedConversation['worker']
+  readonly facets: AgentFacets
+  /** The state word with each conversation it names called by its agent alone, when that differs. */
+  readonly shortWord?: string
+  readonly detail?: string
+  readonly standing: Standing
+  /** Another window has it open — said on the row, because a message from here is refused. */
+  readonly elsewhere: boolean
+}
+
+export type RailSectionRow = Omit<
+  RailRow,
+  'facets' | 'standing' | 'initialIdentity' | 'section'
+> & {
+  readonly facets: RailRow['facets'] | null
+  readonly standing?: RailRow['standing']
+  /** A provider-only row has no recorded identity to look up. */
+  readonly initialIdentity?: RailRow['initialIdentity'] | null
+}
 
 export function conversationRowTitle(
   row: RailSectionRow,
@@ -27,8 +69,20 @@ export function conversationRowView(
     minute: number
     workByHolder: ReturnType<typeof workByConversation>
     providerLabel: (provider: Provider) => string
+    form?: 'agent' | 'phone'
   },
 ): ConversationRowView {
+  if (context.form === 'agent') {
+    const label = row.agentLabel ?? row.label
+    return {
+      id: row.sessionId,
+      facets: row.facets,
+      plateLabel: label,
+      head: 'plain',
+      title: label,
+      status: { word: row.named?.title ?? row.named?.label ?? null },
+    }
+  }
   const { identity, agents, minute, workByHolder, providerLabel } = context
   const rowTitle = (row: RailSectionRow) => conversationRowTitle(row, identity)
   function profileName(row: RailSectionRow): string {
@@ -50,9 +104,19 @@ export function conversationRowView(
       .join(' · ')
   }
 
+  // Who it runs as, without the work's label that a worker's own label carries beside its name.
+  const whoItRunsAs = (row: RailSectionRow): string =>
+    row.worker
+      ? workerLabel(
+          agents?.identities.some((one) => one.id === row.worker?.identity)
+            ? workerName(row.worker, agents.identities)
+            : (row.agentLabel ?? row.label),
+          row.worker,
+        )
+      : profileName(row)
   const worker = !!row.worker
   const workerTop = worker && !identity
-  return {
+  const view: ConversationRowView = {
     id: row.sessionId,
     facets: row.facets,
     plateLabel: row.label,
@@ -89,5 +153,63 @@ export function conversationRowView(
         ? workerSubtitles(row.sessionId, row.named, workByHolder.get(row.sessionId) ?? [])
         : [],
     opening: !row.brobot && !identity ? row.opening : null,
+  }
+  if (context.form !== 'phone') return view
+  // A narrow list says each state in its short words, and keeps the whole of them for a reader.
+  const short = row.shortWord ?? row.word
+  const said = {
+    word: short && row.worker && !row.brobot ? workerState(short, row.named) : (short ?? null),
+    ...(row.shortWord === undefined ? {} : { whole: row.word }),
+  }
+  if (row.brobot) return { ...view, status: { ...view.status, ...said } }
+  // The work's title first, workers included, then who and what it is doing; the whole title is
+  // the row's hover and its accessible name.
+  const name = whoItRunsAs(row)
+  return {
+    ...view,
+    head: 'plain',
+    title: conversationTitleWithoutLabel(name, row.named),
+    titleHint: rowTitle(row),
+    topWord: undefined,
+    topWordHint: undefined,
+    status: {
+      ...view.status,
+      profile: row.named?.title ? name : null,
+      ...said,
+      detail: row.detail ?? row.word,
+    },
+    pieces: [],
+  }
+}
+
+/** The host's listed facts, before the shared group and row choose their presentation. */
+export function listedConversationRow(
+  host: ListedConversation,
+  opening: string | null,
+  limit: ProviderLimitDisplay | null,
+): RailRow {
+  const facets = facetsOfState(host.state)
+  const section = railSectionOf(host.identity)
+  const purpose = onPurposeSaid(host.state.is === 'idle', host.waitingOnPurpose)
+  const word = limit?.short ?? purpose?.word ?? agentStateWords(host.state)
+  const short = limit?.short ?? purpose?.word ?? agentStateWords(host.state, theAgentCalled)
+  return {
+    ...(host.worker ? { worker: host.worker } : {}),
+    sessionId: host.sessionId,
+    section,
+    brobot: section === 'brobot',
+    activityAt: host.updatedAt,
+    provider: host.provider,
+    facets,
+    standing: standingOf(facets),
+    word,
+    ...(short === word ? {} : { shortWord: short }),
+    ...(limit ? { detail: limit.detail } : purpose ? { detail: purpose.detail } : {}),
+    agentLabel: host.label,
+    label: workerLabel(host.label, host.worker, host.named),
+    named: host.named,
+    place: host.place,
+    opening,
+    elsewhere: host.inAnotherWindow,
   }
 }

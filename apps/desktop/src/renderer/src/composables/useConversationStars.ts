@@ -3,7 +3,8 @@ import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { LibraryEntry } from '../../../shared/runtime-ipc'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 
-type StarApi = Pick<ClientSessionApi, 'listStarredConversations' | 'setStarredConversation'>
+type StarApi = Pick<ClientSessionApi, 'listStarredConversations'> &
+  Partial<Pick<ClientSessionApi, 'setStarredConversation'>>
 export type StarTarget = string | LibraryEntry
 
 interface ConversationStars {
@@ -17,7 +18,7 @@ const starsKey: InjectionKey<ConversationStars> = Symbol('conversation stars')
 
 export function provideConversationStars(
   api: StarApi | undefined,
-  writeFailed: () => void,
+  writeFailed?: () => void,
 ): ConversationStars {
   const entries = shallowRef<readonly LibraryEntry[]>()
   const starredIds = computed(
@@ -47,7 +48,7 @@ export function provideConversationStars(
   }
 
   async function set(conversation: StarTarget, starred: boolean): Promise<void> {
-    if (!api) return
+    if (!api?.setStarredConversation) return
     const target =
       typeof conversation === 'string'
         ? { recordId: conversation }
@@ -60,7 +61,7 @@ export function provideConversationStars(
     try {
       await api.setStarredConversation({ target, starred })
     } catch {
-      writeFailed()
+      writeFailed?.()
     }
   }
 

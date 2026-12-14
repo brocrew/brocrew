@@ -74,9 +74,9 @@ export function createTurnControls(
       await forSession(sessionId, () => bridge.takeBackAndStop({ sessionId, messageId }))
     },
 
-    async respondPermission(sessionId, requestId, decision) {
-      return sendAnswer(sessionId, requestId, () =>
-        bridge.respondPermission({ sessionId, requestId, decision }),
+    async respondPermission(sessionId, requestId, at, decision) {
+      return sendAnswer(sessionId, requestId, at, () =>
+        bridge.respondPermission({ sessionId, requestId, at, decision }),
       )
     },
 
@@ -100,11 +100,12 @@ export function createTurnControls(
       }
     },
 
-    async respondUserInput(sessionId, requestId, response, onTaken) {
+    async respondUserInput(sessionId, requestId, at, response, onTaken) {
       return sendAnswer(
         sessionId,
         requestId,
-        () => bridge.respondUserInput({ sessionId, requestId, response }),
+        at,
+        () => bridge.respondUserInput({ sessionId, requestId, at, response }),
         onTaken,
       )
     },

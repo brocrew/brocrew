@@ -11,7 +11,7 @@ import {
 import { limitsDisplayLane, type LimitsDisplayState } from '../src/renderer/src/lib/limits-display'
 import { readProviderLimit, type ProviderLimitSeen } from '../src/shared/provider-limit'
 import { oneReadAtATime } from '../src/renderer/src/lib/one-read-at-a-time'
-import { readScreenModules } from './lib/runtime-screen-source'
+import { queueReadingFor, readScreenModules } from './lib/runtime-screen-source'
 
 const screen = readScreenModules('useRuntimeAttention', 'useRuntimeScreenReadings')
 const NOW = Date.UTC(2026, 9, 8, 9)
@@ -126,6 +126,7 @@ function fixture() {
       actionableReadsClosed: false,
       lookAtLimits: limitsReadCadence(),
       ...state,
+      queueReading: queueReadingFor(state),
     },
   ) as (scheduled?: boolean) => Promise<void>
   const readTheWorkspace = vi.fn()

@@ -365,7 +365,8 @@ async function page(
     ConversationPane,
     paneProps({
       record: held,
-      onRespond: (id: string, response: UserInputResponse) => responded.push([id, response]),
+      onRespond: (id: string, _at: number, response: UserInputResponse) =>
+        responded.push([id, response]),
     }),
     { width: 1200, height: 808 },
   )

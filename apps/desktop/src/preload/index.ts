@@ -32,6 +32,7 @@ import { storageBridge } from './storage'
 import { voiceBridge } from './voice'
 import type { SkillsRequest, SkillsReply } from '../shared/skills-window'
 import { attentionBridge } from './attention'
+import { phoneAccessBridge } from './phone-access'
 import { DOCK_LABEL_CHANNELS, type DockLabel, type DockLabelChange } from '../shared/dock-label'
 import {
   APP_NAVIGATE_CHANNEL,
@@ -740,6 +741,7 @@ const api = Object.freeze({
     }
   },
   ...attentionBridge(ipcRenderer),
+  ...phoneAccessBridge(ipcRenderer, process.argv),
   recoveryRetention: Object.freeze({
     read: (): Promise<RetainedRecoveryCopy | null> =>
       ipcRenderer.invoke(RECOVERY_RETENTION_CHANNELS.read) as Promise<RetainedRecoveryCopy | null>,

@@ -4,6 +4,7 @@ import type { createLiveSessionRecords } from './live-session-records'
 import { readableError, requestDraft, type SessionRecord } from './session-record'
 import { ANSWER_NEVER_LEFT_THIS_WINDOW, A_COMMAND_IS_WAITED_ON_MS } from './session-store-wire'
 import { markAnswerRefused, markRequestFailed } from './transcript'
+import { itemById } from './transcript-parts/items'
 import { questionSent } from './transcript-parts/messages'
 /** What the store's command groups share from the store: the bridge, the records and the command runners. */
 export interface SessionCommands {
@@ -29,6 +30,7 @@ export interface SessionCommands {
   sendAnswer(
     sessionId: string,
     requestId: string,
+    at: number,
     ask: () => Promise<ProviderAnswerAck>,
     onTaken?: () => void,
   ): Promise<string | null>
@@ -37,6 +39,7 @@ export interface SessionCommands {
     requestId: string,
     ok: boolean,
     ack: ProviderAnswerAck | undefined,
+    at?: number,
   ): void
 }
 
@@ -179,6 +182,7 @@ export function createSessionCommands(
   async function sendAnswer(
     sessionId: string,
     requestId: string,
+    at: number,
     ask: () => Promise<ProviderAnswerAck>,
     onTaken?: () => void,
   ): Promise<string | null> {
@@ -203,17 +207,17 @@ export function createSessionCommands(
       // The conversation may be opened before the reply: the card it then shows is told too.
       try {
         const ack = await reply()
-        noteAnswer(sessionId, requestId, true, ack)
+        noteAnswer(sessionId, requestId, true, ack, at)
         if (ack.outcome === 'taken') onTaken?.()
         return whatAnAnswerAckSays(ack)
       } catch {
-        noteAnswer(sessionId, requestId, false, undefined)
+        noteAnswer(sessionId, requestId, false, undefined, at)
         return ANSWER_NEVER_LEFT_THIS_WINDOW
       }
     }
     markSent(sessionId, requestId)
     const { ok, value } = await forSession(sessionId, reply)
-    noteAnswer(sessionId, requestId, ok, value)
+    noteAnswer(sessionId, requestId, ok, value, at)
     if (!ok) return ANSWER_NEVER_LEFT_THIS_WINDOW
     if (value?.outcome === 'taken') onTaken?.()
     return value === undefined ? null : whatAnAnswerAckSays(value)
@@ -230,6 +234,8 @@ export function createSessionCommands(
     ok: boolean,
     // `unacknowledged` changes nothing, so the card stays marked sent.
     ack: ProviderAnswerAck | undefined,
+    /** When the card pressed on was raised; a card raised since under the same id is left alone. */
+    at?: number,
   ): void {
     // A taken answer with a reason is settled with the host's sentence.
     if (ok && ack?.outcome === 'taken' && ack.reason !== undefined) {
@@ -242,6 +248,13 @@ export function createSessionCommands(
     if (ok && ack?.outcome !== 'refused') return
     const record = sessions.get(sessionId)
     if (!record) return
+    const card = itemById(record.control, record.control.requestItems.get(requestId))
+    if (at !== undefined && card !== undefined && card.at !== at) {
+      const draft = requestDraft(record, requestId)
+      draft.sent = false
+      draft.answered = false
+      return
+    }
     const message = ack?.outcome === 'refused' ? ack.reason : ANSWER_NEVER_LEFT_THIS_WINDOW
     const mark =
       !ok || (ack?.outcome === 'refused' && ack.stillOpen) ? markAnswerRefused : markRequestFailed

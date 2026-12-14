@@ -266,6 +266,19 @@ export function theWorkThatNamesItSaid(named: WorkThatNamesIt): string {
 }
 
 /**
+ * {@link theWorkThatNamesItSaid} without the label before the title, for a narrow surface: the
+ * title, then what follows it (a count of more, or how it ended); `untitled` when the work has no
+ * title yet.
+ */
+export function theWorkThatNamesItSaidWithoutItsLabel(
+  named: WorkThatNamesIt,
+  untitled: string,
+): string {
+  const said = theWorkThatNamesItSaid(named)
+  return `${named.title ?? untitled}${said.slice(pieceLine(named.label, named.title).length)}`
+}
+
+/**
  * ⚑ **F033 · the work that names a conversation, as one piece alone** — its label and title, with no
  * count of more and no word on how it ended: for a sentence about one question, one message or one
  * wait, which says what became of its own subject itself (*"is waiting on an answer"*, a line's
@@ -275,12 +288,14 @@ export function theWorkAlone(named: WorkThatNamesIt | null): WorkThatNamesIt | n
   return named === null ? null : { label: named.label, title: named.title }
 }
 
+const OWNER_OF = 'the owner of '
+
 /**
  * ⚑ **R3 · a conversation named by the piece it owns** — `the owner of W1.2 · Build the pages` —
  * ⚑ F033 · with what {@link theWorkThatNamesItSaid} adds beside it.
  */
 export function theOwnerOf(named: WorkThatNamesIt): string {
-  return `the owner of ${theWorkThatNamesItSaid(named)}`
+  return `${OWNER_OF}${theWorkThatNamesItSaid(named)}`
 }
 
 /**
@@ -290,6 +305,15 @@ export function theOwnerOf(named: WorkThatNamesIt): string {
  */
 export function theConversationCalled(agent: string, named: WorkThatNamesIt | null): string {
   return named === null ? agent : `${agent} (${theOwnerOf(named)})`
+}
+
+/**
+ * The agent's name alone, from what {@link theConversationCalled} said: `Ada` for
+ * `Ada (the owner of W1.2 · Build the pages)`. A name that holds no piece is already alone.
+ */
+export function theAgentCalled(called: string): string {
+  const at = called.indexOf(` (${OWNER_OF}`)
+  return at < 0 ? called : called.slice(0, at)
 }
 
 /**

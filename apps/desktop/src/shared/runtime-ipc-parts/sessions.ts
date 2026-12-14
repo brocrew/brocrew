@@ -412,6 +412,8 @@ export interface RespondPermissionInput {
   sessionId: string
   /** The `permission_request` event's `id`. */
   requestId: string
+  /** When the card pressed on was raised: a provider can ask again under the same id. */
+  at: number
   decision: PermissionDecision
 }
 
@@ -419,6 +421,8 @@ export interface RespondUserInputInput {
   sessionId: string
   /** The `user_input_request` event's `id`. */
   requestId: string
+  /** When the card answered was raised, as on {@link RespondPermissionInput}. */
+  at: number
   response: UserInputResponse
 }
 
