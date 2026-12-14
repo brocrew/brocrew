@@ -9,10 +9,7 @@ import {
   whatItLeavesOut,
   notInTheRecord,
 } from '../../archive/turn-reading'
-import {
-  RECORDED_CHANGED_HEADERS,
-  RECORDED_WHOLE_HEADERS,
-} from '../../instruction-headings'
+import { RECORDED_CHANGED_HEADERS, RECORDED_WHOLE_HEADERS } from '../../instruction-headings'
 import { splitCodexMessage } from './codex-injected'
 import { messageText } from './import-transcript'
 import { isPlainRecord } from '@brobot2/runtime/wire-values'
