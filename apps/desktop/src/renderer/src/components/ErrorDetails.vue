@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
+import { copyText } from '../lib/copy-text'
 
 const props = defineProps<{ detail: string }>()
 const copied = ref(false)
@@ -12,11 +13,10 @@ watch(
   },
 )
 async function copy(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(props.detail)
+  if (await copyText(props.detail)) {
     copied.value = true
     trouble.value = ''
-  } catch {
+  } else {
     trouble.value = "Couldn't copy. Select the details."
   }
 }

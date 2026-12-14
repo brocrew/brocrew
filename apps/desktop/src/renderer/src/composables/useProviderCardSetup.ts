@@ -1,4 +1,5 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
+import { copyText } from '../lib/copy-text'
 import type {
   CapabilityStatus,
   Provider,
@@ -97,12 +98,9 @@ export function useProviderCardSetup(
   }
   async function copySetupCommand(): Promise<void> {
     if (!props.setup) return
-    try {
-      await navigator.clipboard.writeText(props.setup.signInCommand)
-      setupCopySays.value = 'Copied.'
-    } catch {
-      setupCopySays.value = 'Could not copy. Select the command and copy it yourself.'
-    }
+    setupCopySays.value = (await copyText(props.setup.signInCommand))
+      ? 'Copied.'
+      : 'Could not copy. Select the command and copy it yourself.'
   }
   function closeSetup(): void {
     if (setupBusy.value) return

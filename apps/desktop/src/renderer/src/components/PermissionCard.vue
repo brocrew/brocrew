@@ -36,6 +36,7 @@ import type { PermissionItem, PermissionOutcome, TranscriptItem } from '../lib/t
 import { escaped } from '../lib/named-in-a-reply'
 import { usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 import AnswerElsewhere from './AnswerElsewhere.vue'
+import CopyLinkButton from './CopyLinkButton.vue'
 import PathsInText from './PathsInText.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
@@ -119,17 +120,6 @@ const serversAsk = computed(() => serversAskOf(props.item.request))
 
 /** The link an MCP server asks the person to open, as the server sent it. */
 const serverLink = computed(() => props.item.request.mcpServerAsks?.url || null)
-const linkCopied = ref<'copied' | 'refused' | null>(null)
-
-async function copyServerLink(): Promise<void> {
-  if (serverLink.value === null) return
-  try {
-    await navigator.clipboard.writeText(serverLink.value)
-    linkCopied.value = 'copied'
-  } catch {
-    linkCopied.value = 'refused'
-  }
-}
 
 function labelOf(outcome: PermissionOutcome): string {
   if (outcome === 'allow' && serversAsk.value?.opensALink === true) return I_OPENED_IT
@@ -446,15 +436,12 @@ function decide(outcome: PermissionOutcome): void {
         class="request-summary server-link"
         data-cy="permission-server-link"
       >
-        <button type="button" data-cy="permission-copy-link" @click="copyServerLink">
-          Copy link
-        </button>
-        <span v-if="linkCopied === 'copied'" role="status">
-          Copied. Open it in your browser, then answer here.
-        </span>
-        <span v-else-if="linkCopied === 'refused'" role="status">
-          Couldn’t copy it. Select the link in the text below instead.
-        </span>
+        <CopyLinkButton
+          :link="serverLink"
+          copied="Copied. Open it in your browser, then answer here."
+          refused="Couldn’t copy it. Select the link in the text below instead."
+          data-cy="permission-copy-link"
+        />
       </p>
       <!-- 🔴 730 · R80 — who asks, and the server, the tool and the parameters, as Codex named
            them: beside the disclosure, never instead of it (the block below is the whole call). -->
