@@ -2,12 +2,12 @@
 
 One gate, four checks. Clone findings use native jscpd5.4.2 fingerprint multiplicity against an explicit source reference; the other three checks use committed debt baselines.
 
-| Check | Comparison |
-|---|---|
-| jscpd | Candidate config in scripts/code-health/jscpd.json, native --baseline-from-ref fullSHA; count native NEW records that overlap added or modified lines at either endpoint, excluding pairs that already existed on the base and proven import-only matches at both endpoints |
-| depcruise | Rule + from/to file; each native circular edge, against baseline/depcruise.json |
-| knip | Issue type + file + symbol, against baseline/knip.json |
-| size | Code file over1000lines and its allowed count, against baseline/size.json |
+| Check     | Comparison                                                                                                                                                                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| jscpd     | Candidate config in scripts/code-health/jscpd.json, native --baseline-from-ref fullSHA; count native NEW records that overlap added or modified lines at either endpoint, excluding pairs that already existed on the base and proven import-only matches at both endpoints |
+| depcruise | Rule + from/to file; each native circular edge, against baseline/depcruise.json                                                                                                                                                                                             |
+| knip      | Issue type + file + symbol, against baseline/knip.json                                                                                                                                                                                                                      |
+| size      | Code file over1000lines and its allowed count, against one file per allowance under baseline/size/                                                                                                                                                                          |
 
 Install the usual workspace/plugin dependencies and npm ci --prefix scripts/code-health. Run `node scripts/code-health/gate.mjs --clone-base <full40hexSHA>`. Use the piece's proven landed MAIN base, not a formatter parent or an arbitrary current checkout. The exact source objects must be available locally. Missing reference/report/markers, mismatched native counts or failed tools are execution errors, exit2. Valid new findings are exit1; no new findings is exit0.
 
@@ -24,6 +24,8 @@ Static import declarations are not duplicated implementation logic. The existing
 Dynamic import(), import.meta, require/import-equals, export-from, unsupported formats (including Vue SFC), parse errors and uncertain coordinates remain counted when an endpoint overlaps an edit, with their classification visible. Strings/comments that resemble imports do not qualify. Import-only matches remain visible in the full unmodified native JSON/SARIF and report classifications; for example, 52 native NEW with no untouched pairs and 9 import-only pairs leaves 43 counted NEW. This is a general syntax policy, never a path, record-index or changed-hunk allowlist, and does not waive existing source findings or establish newly copied-code causality.
 
 The other baseline checks retain existing behavior: a missing key is new; giants may shrink but cannot exceed their baselined size. A listed finding can return until its baseline is updated. `node scripts/code-health/gate.mjs --update` skips clones and rewrites only depcruise/knip/size baselines; it leaves clone debt data unchanged. Review those baseline diffs in an ordinary PR. --update cannot admit clone findings. If no-circular gains pathNot/dependencyTypesNot exceptions, apply the same filter to cycle keys.
+
+Each size allowance lives in `scripts/code-health/baseline/size/<source-path>.json` as a single line count. For example, the allowance for `src/example.ts` lives in `baseline/size/src/example.ts.json`. When you shrink an oversized file, lower its allowance to the new count. Remove its allowance when the source file reaches 1,000 lines or fewer or is deleted.
 
 ## CI references and reports
 

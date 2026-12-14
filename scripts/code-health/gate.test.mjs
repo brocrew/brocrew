@@ -20,6 +20,8 @@ import {
   existedOnBase,
   knipKeys,
   mergeOverlapping,
+  readSizeBaseline,
+  writeSizeBaseline,
 } from './gate.mjs'
 
 const clone = (isNew, line = 10) => ({
@@ -623,6 +625,34 @@ test('a listed giant may shrink but not grow, and no other file may pass the lim
     `max-lines|new.ts|${LINE_LIMIT + 1} lines, allowed ${LINE_LIMIT}`,
   ])
   assert.deepEqual(compareSizes(baseline, {}).resolved, ['max-lines|giant.ts'])
+})
+
+test('size allowances round-trip separately and resolved entries disappear', (t) => {
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'code-health-size-'))
+  t.after(() => fs.rmSync(temporary, { recursive: true, force: true }))
+  const directory = path.join(temporary, 'size')
+  assert.deepEqual(readSizeBaseline(directory), {})
+
+  const original = { 'src/one.ts': 1100, 'src/two.ts': 1200 }
+  writeSizeBaseline(directory, original)
+  const baseline = readSizeBaseline(directory)
+  assert.deepEqual(baseline, original)
+  assert.deepEqual(
+    compareSizes(baseline, { 'src/one.ts': 1101, 'src/two.ts': 1199, 'src/new.ts': 1001 }).added,
+    [
+      'max-lines|src/new.ts|1001 lines, allowed 1000',
+      'max-lines|src/one.ts|1101 lines, allowed 1100',
+    ],
+  )
+  const two = path.join(directory, 'src/two.ts.json')
+  assert.equal(fs.readFileSync(two, 'utf8'), '1200\n')
+
+  writeSizeBaseline(directory, { 'src/one.ts': 1099, 'src/two.ts': 1200 })
+  assert.equal(fs.readFileSync(two, 'utf8'), '1200\n')
+
+  writeSizeBaseline(directory, { 'src/two.ts': 1199 })
+  assert.equal(fs.existsSync(path.join(directory, 'src/one.ts.json')), false)
+  assert.deepEqual(readSizeBaseline(directory), { 'src/two.ts': 1199 })
 })
 
 // These fixtures use the installed pinned native detector, never a second clone engine.
