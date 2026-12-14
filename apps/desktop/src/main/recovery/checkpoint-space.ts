@@ -36,6 +36,7 @@ export function failureFrom(error: unknown): CheckpointFailed {
 }
 
 export function inWords(bytes: number): string {
+  if (bytes <= 0) return '0 MB'
   return bytes >= 1e9
     ? `${(bytes / 1e9).toFixed(1)} GB`
     : `${String(Math.max(1, Math.round(bytes / 1e6)))} MB`
