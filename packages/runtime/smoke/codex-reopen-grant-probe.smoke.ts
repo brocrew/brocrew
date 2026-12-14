@@ -12,7 +12,7 @@ import {
   type CodexIncoming,
   type CodexTransport,
 } from '../src/codex/codex-transport'
-import { CodexRuntime, type TransportFactory } from '../src/codex/codex-runtime'
+import { CodexRuntime, type TransportFactory } from '../src/codex/runtime-parts/codex-runtime-class'
 import type { RuntimeEvent } from '../src/events'
 import type { PermissionOutcome } from '../src/permission'
 import type { SessionHandle } from '../src/runtime'

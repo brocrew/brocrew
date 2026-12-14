@@ -20,7 +20,8 @@ import {
   type CodexIncoming,
   type CodexTransport,
 } from '../src/codex/codex-transport'
-import { CodexRuntime, codexAppServerArgs, type TransportFactory } from '../src/codex/codex-runtime'
+import { codexAppServerArgs, type TransportFactory } from '../src/codex/codex-runtime'
+import { CodexRuntime } from '../src/codex/runtime-parts/codex-runtime-class'
 import type { RuntimeEvent } from '../src/events'
 import type { SessionHandle } from '../src/runtime'
 import { bundledCodexBinary } from './bundled-codex'

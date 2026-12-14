@@ -16,8 +16,9 @@ export {
   type CodexLoginOutcome,
 } from './codex/codex-login'
 
+export { CodexRuntime } from './codex/runtime-parts/codex-runtime-class'
+
 export {
-  CodexRuntime,
   CodexSessionHandle,
   createSpawnTransportFactory,
   type TransportFactory,

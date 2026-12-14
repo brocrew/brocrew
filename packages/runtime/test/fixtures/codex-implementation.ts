@@ -2,6 +2,7 @@ export const CODEX_IMPLEMENTATION = [
   'next-turn.ts',
   'codex/codex-runtime.ts',
   'codex/runtime-parts/agent-tool-call.ts',
+  'codex/runtime-parts/codex-runtime-class.ts',
   'codex/runtime-parts/initial-observations.ts',
   'codex/runtime-parts/model-catalogue.ts',
   'codex/runtime-parts/notification-scope.ts',

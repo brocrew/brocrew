@@ -12,7 +12,8 @@ import {
   type CodexIncoming,
   type CodexTransport,
 } from '../src/codex/codex-transport'
-import { CodexRuntime, codexAppServerArgs, type TransportFactory } from '../src/codex/codex-runtime'
+import { codexAppServerArgs, type TransportFactory } from '../src/codex/codex-runtime'
+import { CodexRuntime } from '../src/codex/runtime-parts/codex-runtime-class'
 import { CODEX_PROTOCOL_VERSION } from '../src/codex/protocol-version'
 import type { RuntimeEvent } from '../src/events'
 import type { PermissionOutcome } from '../src/permission'
