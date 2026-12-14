@@ -16,11 +16,19 @@ onMounted(async () => {
 // Leaving Settings only stops listening: access stays on until Stop or quit.
 onUnmounted(() => stopHearing?.())
 
+const trouble = ref('')
 async function copyLink(): Promise<void> {
-  if (state.value.on) await navigator.clipboard.writeText(state.value.link).catch(() => {})
+  if (!state.value.on) return
+  try {
+    await navigator.clipboard.writeText(state.value.link)
+    trouble.value = ''
+  } catch {
+    trouble.value = "Couldn't copy the link."
+  }
 }
 
 async function press(): Promise<void> {
+  trouble.value = ''
   if (!phone) return
   state.value = await (state.value.on ? phone.stop() : phone.start())
 }
@@ -40,6 +48,7 @@ async function press(): Promise<void> {
       <h2>Phone access</h2>
       <p v-if="state.on">Scan with your phone on the same Wi-Fi. Keep this Mac awake.</p>
       <p v-else>Use BroCrew from your phone on the same Wi-Fi.</p>
+      <p v-if="trouble" role="status">{{ trouble }}</p>
       <img
         v-if="state.on"
         class="phone-access-qr"

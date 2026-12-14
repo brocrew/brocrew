@@ -161,4 +161,27 @@ it('Copy link beside Stop copies the link and shows no address', async () => {
   copy.click()
   await vi.waitFor(() => expect(written).toEqual([LINK]))
   expect(copy.textContent?.trim()).toBe('Copy link')
+  expect(m.q('phone-access').querySelector('[role=status]')).toBeNull()
+})
+
+it('a refused copy says so in the card, keeps the label, and clears when access stops', async () => {
+  const phone = phoneMain()
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: vi.fn(async () => Promise.reject(new Error('refused'))) },
+  })
+  const m = general(phone)
+  await vi.waitFor(() => expect(phone.bridge.read).toHaveBeenCalled())
+  button(m).click()
+  await vi.waitFor(() => expect(m.all('phone-access-copy')).toHaveLength(1))
+  const copy = m.q('phone-access-copy') as HTMLButtonElement
+  copy.click()
+  const card = m.q('phone-access')
+  await vi.waitFor(() =>
+    expect(card.querySelector('[role=status]')?.textContent).toBe("Couldn't copy the link."),
+  )
+  expect(copy.textContent?.trim()).toBe('Copy link')
+  expect(card.textContent).not.toContain(LINK)
+  button(m).click()
+  await vi.waitFor(() => expect(card.querySelector('[role=status]')).toBeNull())
 })
