@@ -1,5 +1,4 @@
 import { PLUGIN_STATES, type PluginState } from '../../shared/plugin-settings'
-import { PLUGIN_FILE_FIELDS } from './file-fields'
 
 /** Verified catalogue purpose plus the lifecycle/broker's current state; never tool names. */
 export interface PluginInstructionEntry {
@@ -27,28 +26,15 @@ const PLUGIN_TRUST =
   'Plugins run on the person’s computer with that computer user’s rights; they are not sandboxed.'
 
 /**
- * For a conversation whose program runs on another machine than the person's plugins. It names the
- * tools whose files are carried across, from the one table that carries them, and promises no more.
+ * For a conversation whose program runs on another machine than the person's plugins. Which tool
+ * takes a file is each tool's own word, so the line names none.
  */
-function pluginsRunElsewhere(entries: readonly PluginInstructionEntry[]): string {
-  const carried = entries
-    .filter((entry) => entry.tools !== 'none')
-    .flatMap((entry) =>
-      Object.keys(PLUGIN_FILE_FIELDS[entry.id] ?? {}).map(
-        (tool) => `${entry.name ?? entry.id} ${tool}`,
-      ),
-    )
-  return [
-    'Plugins run on the person’s computer, not on this one.',
-    ...(carried.length === 0
-      ? []
-      : [
-          `For these tools, give a file by its path on this computer, whatever folder the tool names, and BroCrew copies it over for the call: ${carried.join(', ')}.`,
-        ]),
-    `${carried.length === 0 ? 'A' : 'Any other'} plugin tool reads paths on the person’s computer.`,
-    'When a tool’s answer names a file it saved, BroCrew copies the file here where it can, and the answer then gives its path here.',
-  ].join(' ')
-}
+const PLUGINS_RUN_ELSEWHERE = [
+  'Plugins run on the person’s computer, not on this one.',
+  'When a plugin tool takes a file, give its path on this computer, whatever folder the tool names, and BroCrew copies it over for the call.',
+  'Any other path a plugin tool takes is read on the person’s computer.',
+  'When a tool’s answer names a file it saved, BroCrew copies the file here where it can, and the answer then gives its path here.',
+].join(' ')
 
 const line = (value: unknown, maximum: number): value is string =>
   typeof value === 'string' &&
@@ -99,7 +85,7 @@ export function pluginInstructionParagraphs(
   return [
     PLUGIN_SUGGESTION,
     PLUGIN_TRUST,
-    ...(elsewhere ? [pluginsRunElsewhere(entries)] : []),
+    ...(elsewhere ? [PLUGINS_RUN_ELSEWHERE] : []),
     ...entries.map((entry) => {
       const tools =
         entry.tools === 'none'

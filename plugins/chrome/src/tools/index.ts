@@ -8,6 +8,7 @@ import { ProfileInUseElsewhereError } from '../profiles/sharedStore.js'
 import { answerDialog, TabError } from '../tabs.js'
 import { randomBytes } from 'node:crypto'
 import type { ToolHandler, ToolResult } from '../shared/toolServer.js'
+import { fileFieldsMeta } from '../../../shared/tool-dispatch.js'
 import { MAX_TEXT, ToolError, jsonSchemaOf, parseArgs } from './schema.js'
 import {
   DEFAULT_NETWORK_LIMIT,
@@ -932,6 +933,7 @@ export function createAgentChromeTools(deps: ToolDeps): ToolHandler[] {
       name: def.spec.name,
       description: fill(def.spec.description),
       inputSchema: jsonSchemaOf(def.spec),
+      ...fileFieldsMeta(def.spec.files),
     },
     async execute(rawArgs, context): Promise<ToolResult> {
       try {

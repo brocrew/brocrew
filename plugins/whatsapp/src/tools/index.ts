@@ -7,6 +7,7 @@ import { createRefusal, type RefusalCode } from '../refusals.js'
 import { canReadChat, GROUP_ID, type SettingsStore } from '../settings.js'
 import { currentRequestSignal } from '../shared/requestSignal.js'
 import { PublicToolError, type ToolHandler, type ToolResult } from '../shared/toolServer.js'
+import { fileFieldsMeta } from '../../../shared/tool-dispatch.js'
 import { jsonSchemaOf, parseArgs, type PropSpec, type ToolSpec } from './schema.js'
 
 /** What begins every message an agent sends while the 🤖 option is on. */
@@ -450,6 +451,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
           },
         },
         required: ['group'],
+        files: ['file'],
       },
       async run(a) {
         const text = (a.text as string | undefined) ?? ''
@@ -505,7 +507,12 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
   ]
 
   return tools.map(({ spec, run }) => ({
-    definition: { name: spec.name, description: spec.description, inputSchema: jsonSchemaOf(spec) },
+    definition: {
+      name: spec.name,
+      description: spec.description,
+      inputSchema: jsonSchemaOf(spec),
+      ...fileFieldsMeta(spec.files),
+    },
     execute: (raw, signal, caller) => run(parseArgs(spec, raw), signal, caller),
   }))
 }

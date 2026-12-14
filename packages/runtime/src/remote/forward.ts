@@ -240,7 +240,8 @@ export interface PluginCallResult {
  */
 export interface PluginCallFiles {
   given(
-    plugin: string,
+    /** The plugin's route the call goes to. */
+    route: ForwardedServer & { readonly pluginId: string },
     tool: string,
     args: Readonly<Record<string, unknown>>,
     /** Ends with the call: a copy still running then is stopped. */
@@ -462,7 +463,7 @@ export function offerForwarding(
     const named = call.params.arguments ?? {}
     let given: Awaited<ReturnType<PluginCallFiles['given']>>
     try {
-      given = await files!.given(to.pluginId, tool, named, signal)
+      given = await files!.given(to, tool, named, signal)
     } catch (error) {
       // A call that ended while its files were being brought has nobody to answer.
       if (signal.aborted) throw error

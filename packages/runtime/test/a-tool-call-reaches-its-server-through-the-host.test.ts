@@ -308,8 +308,8 @@ const routeOf = (url: string): ManagedPluginMcpServer => ({
 function carriedFiles() {
   const heard: string[] = []
   const files: PluginCallFiles = {
-    async given(plugin, tool, args, signal) {
-      heard.push(`given ${plugin} ${tool}`)
+    async given(route, tool, args, signal) {
+      heard.push(`given ${route.pluginId} ${tool}`)
       if (tool === 'unreachable') throw new Error('Could not copy notes.txt from the server: gone')
       if (tool === 'slow-to-copy')
         await new Promise((_, stopped) =>

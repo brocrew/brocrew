@@ -41,6 +41,7 @@ export function buildFileToolDefs(): ToolDef[] {
           timeoutMs,
         },
         required: ['tabId', 'ref', 'paths'],
+        files: ['paths'],
       },
       async run(a, deps) {
         const ms = timeoutOf(a)

@@ -48,6 +48,8 @@ Before either provider integration ships, inert probes must prove authenticated 
 
 Each admitted MCP request starts at once on its own connection, so one slow call never delays another; the plugin orders its own work. At most 64 calls per plugin are in flight, counting running calls and calls whose completion is unknown. The transport owns call timeouts. A call that fails without completion proof stays counted until it proves quiescence or its exact host exits. Cancel stopped callers and reject overflow promptly. Person mutations coordinate with the same data lock. Attribute calls to authenticated agents; identity labels/session IDs/loopback alone grant nothing. Diagnostic fields are allowlisted, never raw SDK/plugin payloads.
 
+A tool that takes files says which of its arguments name them, in its tools/list entry: `_meta: { "brocrewFileFields": ["<argument>", …] }` (`plugins/shared/tool-dispatch.ts`). For an agent on another machine, BroCrew copies the file each such argument names into the plugin's `files` folder for the length of the call. The app keeps no list of plugins or tools for this.
+
 A pairing QR is plugin page data: the page draws it, and the host has no separate QR type or display. Curated server and page code must keep it out of tools, prompts and logs; renderer isolation does not sandbox the server.
 
 <div style="page-break-after: always;"></div>
@@ -72,7 +74,7 @@ The host’s words live in `shared/plugin-settings.ts` and the Plugins screen; t
 | States | “Available”; “Installed”; “Running”; “Needs setup”; “Unavailable”; “Update available”. |
 | Global effects | “Uninstall {plugin} from all workspaces. Its data will be kept.”; “Uninstall {plugin} from all workspaces and delete its local data.” |
 | Failures/login | “{plugin} can't start right now.”; “Try again”; “Restart BroCrew if this keeps happening.”; “Plugin unavailable. Try again.”; “Plugin busy. Try again.”; “Plugin recovery is required. Open Plugins.” |
-| Agent catalogue/trust | “{plugin} — {state}; tools: …; service: ….” followed by its description; “Plugins run on the person’s computer with that computer user’s rights; they are not sandboxed.” (agents). To a conversation on a server, also: “Plugins run on the person’s computer, not on this one. For these tools, give a file by its path on this computer, whatever folder the tool names, and BroCrew copies it over for the call: {plugin} {tool}, …. Any other plugin tool reads paths on the person’s computer. When a tool’s answer names a file it saved, BroCrew copies the file here where it can, and the answer then gives its path here.” The tools named are those in `plugins/file-fields.ts` whose plugin the profile has tools from; with none, the second sentence is left out and the third begins “A plugin tool”. |
+| Agent catalogue/trust | “{plugin} — {state}; tools: …; service: ….” followed by its description; “Plugins run on the person’s computer with that computer user’s rights; they are not sandboxed.” (agents). To a conversation on a server, also: “Plugins run on the person’s computer, not on this one. When a plugin tool takes a file, give its path on this computer, whatever folder the tool names, and BroCrew copies it over for the call. Any other path a plugin tool takes is read on the person’s computer. When a tool’s answer names a file it saved, BroCrew copies the file here where it can, and the answer then gives its path here.” It names no plugin or tool. |
 
 ## 7 Later lifts and acceptance
 
