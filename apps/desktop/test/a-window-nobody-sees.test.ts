@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -19,6 +19,8 @@ import {
   HIDDEN_LAUNCH_ARG,
   HIDDEN_TITLE as SCRIPTS_HIDDEN_TITLE,
 } from '../../../scripts/lib/hidden-launch.mjs'
+
+const APP_WINDOW = readFileSync(join(__dirname, '../src/main/app-window.ts'), 'utf8')
 
 class FakeWindow implements HideableWindow {
   title = 'unset'
@@ -68,24 +70,27 @@ describe('695 §1 · main/index.ts — every door a hidden launch could show its
       'const presentation = launchPresentation((name) => app.commandLine.hasSwitch(name))',
     )
     expect(INDEX).not.toMatch(/process\.env\[?['"]?BROBOT_HIDDEN/)
+    expect(bodyAfter('const appWindows = createAppWindows({')).toContain(
+      'hidden: () => presentation.hidden',
+    )
   })
 
   it('the window: kept out of sight when hidden, and shown on ready only when it is a person’s', () => {
-    const create = bodyAfter('function createWindow(): void')
-    expect(create).toContain('if (presentation.hidden) keepOutOfSight(window)')
-    const ready = bodyAfter("window.on('ready-to-show', () =>")
-    expect(ready.trim()).toBe('if (!presentation.hidden) window.show()')
+    const create = bodyAfter('function createWindow(): void', APP_WINDOW)
+    expect(create).toContain('if (hidden()) keepOutOfSight(window)')
+    const ready = bodyAfter("window.on('ready-to-show', () =>", APP_WINDOW)
+    expect(ready.trim()).toBe('if (!hidden()) window.show()')
     expect(create).toMatch(/(^|\s)show:\s*false/)
     expect(create).toMatch(/(^|\s)title:\s*'BroCrew'/)
   })
 
   it('shows the ordinary window at ready without starting recovery-copy work', async () => {
     let shown = false
-    const source = `function ready() {${bodyAfter("window.on('ready-to-show', () =>")}}
+    const source = `function ready() {${bodyAfter("window.on('ready-to-show', () =>", APP_WINDOW)}}
 ready()`
     const { code } = await transformWithEsbuild(source, 'window-copy-order.ts', { loader: 'ts' })
     const returned = runInNewContext(code, {
-      presentation: { hidden: false },
+      hidden: () => false,
       window: {
         show: () => {
           shown = true
@@ -109,8 +114,11 @@ ready()`
     )
     const show = bodyAfter('function showThisStartsWindow(): void')
     const activateAt = start.indexOf("app.on('activate',")
-    const registerActivation = start.slice(activateAt, start.indexOf('try {', activateAt))
-    const create = bodyAfter('function createWindow(): void')
+    const watchAt = start.indexOf('appWindows.startWatching(mainThreadWork)', activateAt)
+    expect(activateAt).toBeGreaterThan(-1)
+    expect(watchAt).toBeGreaterThan(activateAt)
+    const registerActivation = start.slice(activateAt, watchAt)
+    const create = bodyAfter('function createWindow(): void', APP_WINDOW)
     const registerWindow = 'appSetupWindows.add(window.webContents)'
     expect(create).toContain(registerWindow)
     const createAndRegister = create.slice(
@@ -120,7 +128,7 @@ ready()`
     const { code } = await transformWithEsbuild(
       `let theDataOpened = false
        function showThisStartsWindow() {${show}}
-       function createWindow() {${createAndRegister}}
+       const appWindows = { createWindow() {${createAndRegister}} }
        ${registerActivation}
        const finishStartup = async () => {
          let finishStartupPhase = () => undefined
@@ -158,7 +166,7 @@ ready()`
         options()
         return new WorkspaceWindow()
       },
-      themes: null,
+      themes: () => null,
       DEFAULT_THEME_BACKGROUND: '#000',
       join,
       __dirname,
@@ -174,6 +182,7 @@ ready()`
         isPackaged: true,
         commandLine: { getSwitchValue: () => '' },
       },
+      hidden: () => false,
       presentation: { hidden: false },
       process: { platform: 'darwin', resourcesPath: '/fictional/resources' },
       pluginRootNow: () => '/fictional/plugins',

@@ -1,0 +1,181 @@
+import { join } from 'node:path'
+import { BrowserWindow, Menu, powerMonitor, shell, type WebContents } from 'electron'
+import { installRightClickMenu } from './app-menu'
+import { installAppNavigation } from './app-navigation'
+import { keepOutOfSight } from './launch-presentation'
+import { logWarn } from './logging/log'
+import { nativeTitleBarOptions } from './native-title-bar'
+import { logWhenThePageStopsAnswering } from './page-answers'
+import { createPlacedWindow } from './placed-window'
+import { aPageReceipt, pageHeardSays, type PageReceipt } from './runtime/page-performance'
+import type { RuntimeHost } from './runtime/runtime-host'
+import { sinkOwnerId } from './runtime/window-caller'
+import {
+  startStallWatch,
+  startWatchHealth,
+  WhatTheAppWasDoing,
+  type MainThreadWork,
+} from './stall-watch'
+import { DEFAULT_THEME_BACKGROUND } from './themes/defaults'
+import type { ThemeStore } from './themes/store'
+import {
+  installNavigationGuard,
+  installSessionRelease,
+  type AppDocument,
+} from './window-navigation'
+
+interface AppWindowReaders {
+  hidden: () => boolean
+  themes: () => Pick<ThemeStore, 'titleBar' | 'background'> | null
+  host: () => Pick<RuntimeHost, 'closeSessionsForOwner'> | null
+}
+
+export function createAppWindows({ hidden, themes, host }: AppWindowReaders) {
+  let signalFirstWindowLoad!: () => void
+  const firstWindowLoad = new Promise<void>((resolve) => {
+    signalFirstWindowLoad = resolve
+  })
+  const appSetupWindows = new WeakSet<WebContents>()
+  const storageAppWindows = new WeakSet<WebContents>()
+
+  const whatTheAppWasDoing = new WhatTheAppWasDoing(true)
+
+  let thePageIsVisible = true
+
+  let theScreenIsLocked = false
+
+  let lookAtTheWindow: () => void = () => {}
+
+  let thePageReceipt: PageReceipt | null = null
+
+  function intoTheStallLog(line: string): void {
+    logWarn('stall', line)
+  }
+
+  function createWindow(): void {
+    if (BrowserWindow.getAllWindows().some((win) => appSetupWindows.has(win.webContents))) return
+    const window = createPlacedWindow(hidden(), () => ({
+      ...nativeTitleBarOptions(process.platform, themes()?.titleBar()),
+      show: false,
+      title: 'BroCrew',
+      backgroundColor: themes()?.background() ?? DEFAULT_THEME_BACKGROUND,
+      webPreferences: {
+        preload: join(__dirname, '../preload/index.js'),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    }))
+    appSetupWindows.add(window.webContents)
+    storageAppWindows.add(window.webContents)
+    if (hidden()) keepOutOfSight(window)
+    window.webContents.once('did-finish-load', () => signalFirstWindowLoad())
+    window.on('ready-to-show', () => {
+      if (!hidden()) window.show()
+    })
+    thePageIsVisible = true
+    const sight = (): void => {
+      if (window.isDestroyed()) return
+      const inUse =
+        window.isVisible() &&
+        !window.isMinimized() &&
+        window.isFocused() &&
+        thePageIsVisible &&
+        !theScreenIsLocked
+      if (inUse) whatTheAppWasDoing.inSight()
+      else whatTheAppWasDoing.outOfSight()
+    }
+    lookAtTheWindow = sight
+    window.on('show', sight)
+    window.on('hide', sight)
+    window.on('minimize', sight)
+    window.on('restore', sight)
+    window.on('focus', sight)
+    window.on('blur', sight)
+    window.on('closed', () => whatTheAppWasDoing.outOfSight())
+    installAppNavigation(window)
+    logWhenThePageStopsAnswering(window, intoTheStallLog)
+    const entry = appDocument()
+    installNavigationGuard(window.webContents, entry, (url) => void shell.openExternal(url))
+    installRightClickMenu(window.webContents, (menu) =>
+      Menu.buildFromTemplate(menu).popup({ window }),
+    )
+
+    const ownerId = sinkOwnerId(window.webContents)
+    const releaseSessions = (): void => {
+      void host()?.closeSessionsForOwner(ownerId)
+    }
+    installSessionRelease(window.webContents, releaseSessions, () => {
+      void host()?.closeSessionsForOwner(ownerId, 'it-comes-back')
+    })
+
+    if (entry.devServerUrl !== undefined) {
+      void window.loadURL(entry.devServerUrl)
+    } else {
+      void window.loadFile(entry.indexHtml)
+    }
+  }
+
+  function receivePageReports(closing: () => boolean): PageReceipt {
+    thePageReceipt = aPageReceipt({
+      closing,
+      log: intoTheStallLog,
+      visibility: (visible) => {
+        thePageIsVisible = visible
+        lookAtTheWindow()
+      },
+    })
+    return thePageReceipt
+  }
+
+  function startWatching(work: MainThreadWork): void {
+    try {
+      const watch = startStallWatch({
+        work,
+        log: intoTheStallLog,
+        lifecycle: whatTheAppWasDoing,
+      })
+      startWatchHealth({
+        watch,
+        log: intoTheStallLog,
+        andAlso: () =>
+          thePageReceipt === null
+            ? null
+            : pageHeardSays(thePageReceipt.takeHeard(), performance.now()),
+      })
+      powerMonitor.on('lock-screen', () => {
+        theScreenIsLocked = true
+        lookAtTheWindow()
+      })
+      powerMonitor.on('unlock-screen', () => {
+        theScreenIsLocked = false
+        lookAtTheWindow()
+      })
+      powerMonitor.on('suspend', () => whatTheAppWasDoing.asleep())
+      powerMonitor.on('resume', () => whatTheAppWasDoing.awake())
+    } catch (error) {
+      console.warn('the stall watch could not start:', error)
+    }
+  }
+
+  return {
+    firstWindowLoad,
+    createWindow,
+    receivePageReports,
+    startWatching,
+    isSetupWindow: (contents: WebContents) => appSetupWindows.has(contents),
+    isStorageWindow: (contents: WebContents) => storageAppWindows.has(contents),
+  }
+}
+
+function appDocument(): AppDocument {
+  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
+  return {
+    indexHtml: join(__dirname, '../renderer/index.html'),
+    ...(devServerUrl ? { devServerUrl } : {}),
+  }
+}
+
+export function isDevServer(): boolean {
+  return appDocument().devServerUrl !== undefined
+}
