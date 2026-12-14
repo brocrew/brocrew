@@ -96,14 +96,14 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           })
           phone.setDefaultTimeout(8_000)
           if (engine === webkit) {
-            await phone.addInitScript(() => {
-              const click = HTMLInputElement.prototype.click
-              HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
-                if (this.type === 'file') {
-                  Object.assign(window, { picturePicker: new WeakRef(this) })
+            await phone.addInitScript({
+              content: `
+                const click = HTMLInputElement.prototype.click
+                HTMLInputElement.prototype.click = function () {
+                  if (this.type === 'file') window.picturePicker = new WeakRef(this)
+                  click.call(this)
                 }
-                click.call(this)
-              }
+              `,
             })
           }
           await phone.goto(access.scanUrl)
@@ -118,10 +118,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
             // An intercepted FileChooser holds the input alive itself, masking this bug.
             await attach.click()
             await phone.requestGC()
-            const pickerSurvived = await phone.evaluate(() => {
-              const picker = Reflect.get(window, 'picturePicker') as WeakRef<HTMLInputElement>
-              return picker?.deref() !== undefined
-            })
+            const pickerSurvived = await phone.evaluate<boolean>(
+              'window.picturePicker?.deref() !== undefined',
+            )
             expect(pickerSurvived).toBe(true)
           } else {
             await Promise.all([phone.waitForEvent('filechooser'), attach.click()])
