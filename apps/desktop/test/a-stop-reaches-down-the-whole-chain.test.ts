@@ -153,6 +153,7 @@ describe('629 · a stop reaches down the whole chain', () => {
     it.each([
       'live',
       'live, with no reason given',
+      'live, direct host, with no reason given',
       'reopened',
       'stopped by the person as well',
       'reopened after both stops',
@@ -167,12 +168,16 @@ describe('629 · a stop reaches down the whole chain', () => {
         // The provider acknowledges the agent's request while the same turn is still running.
         vi.spyOn(aliHandle, 'interrupt').mockResolvedValueOnce(undefined)
       }
-      expect(
-        await callOn(adaTools, 'interrupt_agent', { agent: ali, reason: given }),
-      ).toMatchObject({
-        outcome: 'ok',
-        asked: true,
-      })
+      if (life.includes('direct host')) {
+        await world.host.interrupt(ali, asAgent(ada))
+      } else {
+        expect(
+          await callOn(adaTools, 'interrupt_agent', { agent: ali, reason: given }),
+        ).toMatchObject({
+          outcome: 'ok',
+          asked: true,
+        })
+      }
       expect(world.store.lastAskToStop(ali)).toMatchObject({ asker: ada, reason })
       if (personAlsoStops) {
         expect(aliHandle.status()).toBe('working')

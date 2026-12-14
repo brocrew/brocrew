@@ -287,20 +287,22 @@ export class StopAsks {
       return
     }
     const session = this.host.sessionFor(sessionId, () => {})
-    await this.interruptLiveSession(session, by)
+    const reason = whoDidIt(by).who === 'an-agent' ? NO_REASON_GIVEN : undefined
+    await this.interruptLiveSession(session, by, '', reason)
   }
 
   async interruptLiveSession(
     session: HostedSession,
     by: Caller,
     refusalPrefix = '',
+    reason?: string,
   ): Promise<void> {
     const refusal = this.nonPersonStopRefusal(session, by)
     if (refusal !== null) throw new Error(refusalPrefix + refusal.reason)
     // The server link is down: the ask is recorded, so the header says Stop requested, and Check
     // again sends it once the conversation is reattached. A second press joins the first.
     if (session.liveness.current.state === 'disconnected') {
-      if (!session.serverStopRequested) this.recordTheAsk(session, by)
+      if (!session.serverStopRequested) this.recordTheAsk(session, by, reason)
       return
     }
     const stillAsked = session.stopStillAsked
@@ -309,7 +311,7 @@ export class StopAsks {
       await settledWithin(stillAsked, this.interruptWaitMs)
       return
     }
-    const stopping = this.askTheWorkToStop(session, by)
+    const stopping = this.askTheWorkToStop(session, by, reason)
     this.followTheStop(session, stopping, this.whoseAsk(by), true)
     if (await settledWithin(stopping, this.interruptWaitMs)) await stopping
   }
