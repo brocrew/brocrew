@@ -42,6 +42,7 @@ import { supportsCallReceipts } from './receipt-slots'
 import { removeProvenRuns } from './supervisor/recovery-proof'
 import { writeReceipt } from '../../../resources/plugin-host/receipts.mjs'
 import { retrying } from '../recovery/files'
+import { PluginHostMessages } from './node-host-messages'
 
 export interface PluginNodeStart {
   package: VerifiedPluginPackage
@@ -211,6 +212,7 @@ export function createPluginNodeHost(options: {
     sharedDataOwner: options.sharedDataOwner ? structuredClone(options.sharedDataOwner) : undefined,
   })
   let closing = false
+  const messages = new PluginHostMessages()
   const starts = new Map<string, Promise<PluginNodeProcess>>()
   const readyMs = options.readyMs ?? 15000
   if (!Number.isFinite(readyMs) || readyMs < 10 || readyMs > 30000)
@@ -387,6 +389,7 @@ export function createPluginNodeHost(options: {
         timer = readyTimer(readyMs)
       },
     }
+    messages.attach(child, runId, manifest.id)
     child.on('message', (input: unknown) => {
       const value = input as {
         channel?: unknown
@@ -680,6 +683,7 @@ export function createPluginNodeHost(options: {
       const packages = await privateChild(root, 'packages')
       await removePrivateCode(packages, releaseDigest)
     },
+    messages,
     /** Deletes one stopped plugin's private data folder. */
     async removeData(id: string): Promise<void> {
       if (starts.has(id) || !/^[a-z][a-z0-9-]{0,63}$/.test(id)) throw new PluginHostError('cleanup')

@@ -132,7 +132,7 @@ export class ServerConversationRecovery {
    * plugin routes as they are now, each with its own capability, and the person's servers. Its
    * provider still holds the addresses and capabilities of its launch.
    */
-  private reaches(provider: Provider, profileId: string) {
+  private reaches(provider: Provider, profileId: string, conversation: string) {
     const external =
       externalMcpContext(this.deps.store, provider, profileId).externalMcp?.servers ?? []
     let source: ReturnType<NonNullable<RuntimeHostDeps['pluginAttachments']>['agent']> | undefined
@@ -142,10 +142,10 @@ export class ServerConversationRecovery {
         (read ??= (async () => {
           let routes: Awaited<ReturnType<NonNullable<typeof source>['read']>>['servers'] = []
           try {
-            source = this.deps.pluginAttachments?.agent([
-              AGENT_TOOL_SERVER,
-              ...external.map((one) => one.name),
-            ])
+            source = this.deps.pluginAttachments?.agent(
+              [AGENT_TOOL_SERVER, ...external.map((one) => one.name)],
+              { conversation, label: conversation },
+            )
             routes = (await source?.read())?.servers ?? []
           } catch {
             // Plugins that cannot be read now are not reached; the person's servers still are.
@@ -217,7 +217,7 @@ export class ServerConversationRecovery {
           launch.serverSessionKey,
           this.host.tools(sessionId),
           row.cwd,
-          this.reaches(row.provider, profileId),
+          this.reaches(row.provider, profileId, sessionId),
           live?.handle,
         )
         return { status: connected, server, session: connected.session }

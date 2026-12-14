@@ -12,6 +12,7 @@ import { createSupervisorLifecycle } from '../src/main/plugins/lifecycle/supervi
 import { connectPersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
 import { localEndpoint } from '../src/main/plugins/local-endpoint'
 import type { createPluginNodeHost } from '../src/main/plugins/node-host'
+import { PluginHostMessages } from '../src/main/plugins/node-host-messages'
 import { cleanupLifecycleFixtures, deferred, fixture } from './plugin-lifecycle-fixtures'
 import { supervisorFixtures } from './plugin-supervisor-fixtures'
 
@@ -40,9 +41,11 @@ describe.skipIf(process.platform === 'win32')('the lifecycle readiness publicati
     const create = () =>
       createSupervisorLifecycle({
         owner,
-        host: { start: vi.fn(), removePackage: vi.fn() } as unknown as ReturnType<
-          typeof createPluginNodeHost
-        >,
+        host: {
+          start: vi.fn(),
+          removePackage: vi.fn(),
+          messages: new PluginHostMessages(),
+        } as unknown as ReturnType<typeof createPluginNodeHost>,
         lifecycle: f.opts,
         personKey: 'a'.repeat(64),
         read: async () => ({}),

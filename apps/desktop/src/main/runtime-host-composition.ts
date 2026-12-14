@@ -336,11 +336,11 @@ export async function composeRuntimeHost(
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
     pluginAttachments: {
-      agent: (occupied) =>
+      agent: (occupied, caller) =>
         new WorkspacePluginAttachments(
           pluginSupervisor,
           pluginWorkspaceIdentity(app.getPath('userData')),
-        ).agent(occupied),
+        ).agent(occupied, caller),
     },
     skillImports: (from, to) => sharedSkills.recentImports(from, to),
     readPromptSkills: () => sharedDiscovery.promptSkillsAtHand(),
@@ -499,6 +499,7 @@ export async function composeRuntimeHost(
             'the process memory read',
           ),
   })
+  pluginController.receiveMessages(runtimeHost.messageFromPlugin)
   // Before any window or startup work can start or reopen a conversation.
   runtimeHost.linkOlderConversations()
   wiring.acquiredHost?.(runtimeHost)

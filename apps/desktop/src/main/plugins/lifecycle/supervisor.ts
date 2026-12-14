@@ -72,7 +72,9 @@ export async function createSupervisorLifecycle(options: {
     controller,
     read: options.read,
     restartPlugin: (id) => agents.restartPlugin(id),
+    workspaceConnected: (workspace) => options.host.messages.workspaceConnected(workspace),
   })
+  options.host.messages.receive = (plugin, message) => bridge.sendMessage(plugin, message)
   function close(): Promise<void> {
     closing ??= (async () => {
       // Start draining first, so the controller is already draining when agent routes and the

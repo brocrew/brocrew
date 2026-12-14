@@ -4,6 +4,8 @@ import type { AddedProviderConnection } from '../../shared/provider-connection-e
 import { type AskHandoffInput } from '../../shared/ask-delivery-contracts'
 import { ServerConversationRecovery } from './host-split/server-conversation-recovery'
 import { RecordWriteFailed } from './record-write'
+import { pluginConversationDelivery } from './plugin-messages'
+import { runtimePluginAttachments } from './plugin-runtime'
 import { InstructionDecisions } from './host-split/instruction-decisions'
 import { WorkspaceAnswers } from './host-split/workspace-answers'
 import { AgentCreation } from './agent-creation'
@@ -264,7 +266,7 @@ import {
   providerCatalogue as registeredProviderCatalogue,
 } from '../providers/index'
 import { transcriptMessageForDisplay } from '../error-presentation'
-import { withManagedPluginAttachments, type CompactResult } from '@brobot2/runtime'
+import { type CompactResult } from '@brobot2/runtime'
 import type { FilesLibraryRequest, FilesLibraryResult } from '../../shared/files-library'
 import type {
   TeamProfileGraphRequest,
@@ -301,7 +303,6 @@ import { returnedDocumentIndex } from '../resources/returned-document-index'
 import { CurrentProviderLimitFacts } from './current-provider-limit-facts'
 import type { PreparedBuiltInSkills } from '../skills/prepare-built-in-skills'
 import type {
-  AgentRuntime,
   AuthState,
   ContextReading,
   NotStartedBecause,
@@ -522,7 +523,7 @@ import type {
   WorkRow,
 } from '../db/session-store'
 import type { RowsUnread } from '../../shared/rows-unread'
-import { AGENT_TOOL_SERVER, agentToolsFor } from './agent-tools'
+import { agentToolsFor } from './agent-tools'
 import { type ExternalMcpServerReach, type ExternalMcpServerRow } from '../../shared/external-mcp'
 import type { RefusalFacts } from '../../shared/refusals'
 import type { ToolName, ToolRefusal } from './agent-tools'
@@ -5551,28 +5552,10 @@ export class RuntimeHost implements LiveHost {
     return { ...launched, loginRenewed: renewedForIt || launched.loginRenewed }
   }
 
-  private runtimeWithPlugins(
-    runtime: AgentRuntime,
-    connection: ProviderConnection,
-    profileId: string | null,
-  ): AgentRuntime {
-    if (!this.deps.pluginAttachments) return runtime
-    try {
-      return withManagedPluginAttachments(
-        runtime,
-        this.deps.pluginAttachments.agent([
-          AGENT_TOOL_SERVER,
-          ...(externalMcpContext(
-            this.deps.store,
-            connection.provider,
-            profileId,
-          ).externalMcp?.servers.map((one) => one.name) ?? []),
-        ]),
-      )
-    } catch {
-      return runtime
-    }
-  }
+  private readonly runtimeWithPlugins = runtimePluginAttachments(
+    () => this.deps,
+    (conversation) => this.nameByItsWork(conversation),
+  )
 
   private async startSessionInProfile(
     slot: SessionSlot,
@@ -5639,7 +5622,7 @@ export class RuntimeHost implements LiveHost {
       { provider: input.provider, kind: 'fresh' },
       (startPhases) => {
         if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
-        const runtime = this.runtimeWithPlugins(agent.runtime, connection, profileId)
+        const runtime = this.runtimeWithPlugins(agent.runtime, connection, profileId, slot.id)
         return runtime.start({
           startPhases,
           startedByAgent: parent !== null,
@@ -6555,6 +6538,18 @@ export class RuntimeHost implements LiveHost {
       onRecipient,
     )
   }
+
+  readonly messageFromPlugin = pluginConversationDelivery({
+    inLine: (...args) => this.inLineWithItsRails(...args),
+    conversationIds: (to) => this.theIdsItStandsFor(to),
+    evidence: (...args) => this.deps.store.whatBecameOfAMessage(...args),
+    waiting: (to, id) =>
+      this.deps.store
+        .messagesWaitingIn(to)
+        .some((one) => one.messageId === id || one.messageAct === id),
+    holdUntilItStarts: (...args) => this.holdUntilItStarts(...args),
+    start: (to) => this.ensureRunning(to, null),
+  })
 
   /** Keep the recipient's message before opening a stopped conversation. */
   holdAgentMessageForStart(

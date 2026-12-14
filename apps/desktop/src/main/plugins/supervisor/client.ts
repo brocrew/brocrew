@@ -6,6 +6,10 @@ import { createConnection, type Socket } from 'node:net'
 import { setTimeout as delay } from 'node:timers/promises'
 import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
+import {
+  CONVERSATION_MESSAGES_FEATURE,
+  type ConversationContext,
+} from '../../../../../../plugins/shared/conversation-messages'
 import { SupervisorStorage } from './storage'
 import { releasedDrainStalled } from './released-drain'
 import { isWithinOrSame } from '../private-files'
@@ -696,6 +700,7 @@ export class PluginWorkspaceLease {
   }
   /* The owner re-checks this lease, its generation and workspace on each agent-routes request. */
   async agentRoutes(input: {
+    caller?: Omit<ConversationContext, 'workspace'>
     workspaceId: string
     incarnation: string
     occupied: string[]
@@ -703,13 +708,15 @@ export class PluginWorkspaceLease {
   }): Promise<{ readonly format: 1 | 2; readonly value: unknown }> {
     if (this.ended) refuse()
     const format = 2
+    const { caller, ...route } = input
     const value = await supervisorRequest(
       this.storage,
       this.record,
       {
         kind: 'agent-routes',
         ...this.identity(),
-        ...input,
+        ...route,
+        ...(caller && this.features.includes(CONVERSATION_MESSAGES_FEATURE) ? { caller } : {}),
         release: input.release ?? false,
         format,
       },
@@ -866,6 +873,7 @@ export class PluginSupervisorAttachment {
     recordRouteAdmissionTrace(event)
   }
   async agentRoutes(input: {
+    caller?: Omit<ConversationContext, 'workspace'>
     workspaceId: string
     incarnation: string
     occupied: string[]

@@ -11,6 +11,28 @@ import {
 } from './fixtures/plugin-provider-fixture'
 
 const cleanup: Array<() => Promise<unknown>> = []
+
+it('supplies the real calling conversation and replaces caller-supplied identity metadata', async () => {
+  let observed: unknown
+  const f = await pluginProviderFixture({
+    onCall: (params) => {
+      observed = params._meta
+    },
+  })
+  cleanup.push(() => f.close())
+  const caller = {
+    workspace: 'fictional-workspace',
+    conversation: 'sess_real',
+    label: 'Real conversation',
+  }
+  const client = await connect(await f.route('caller-context', caller))
+  await client.callTool({
+    name: 'echo',
+    arguments: { profile: 'fern' },
+    _meta: { 'brocrew/conversation': { ...caller, conversation: 'sess_someone_else' } },
+  })
+  expect(observed).toMatchObject({ 'brocrew/conversation': caller })
+})
 afterEach(async () => {
   vi.useRealTimers()
   for (const close of cleanup.splice(0).reverse()) await close()

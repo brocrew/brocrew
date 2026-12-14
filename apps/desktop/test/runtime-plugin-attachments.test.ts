@@ -363,7 +363,10 @@ for (const provider of ['claude', 'codex'] as const)
       sendLiveness: () => {},
     }
     const created = await host.createSession({ provider }, sink)
-    expect(agent).toHaveBeenCalledWith(expect.arrayContaining(['brobot']))
+    expect(agent).toHaveBeenCalledWith(expect.arrayContaining(['brobot']), {
+      conversation: created.sessionId,
+      label: `conversation ${created.sessionId} · untitled`,
+    })
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({
         managedPluginMcp: [expect.objectContaining({ name: 'plugin-fern' })],

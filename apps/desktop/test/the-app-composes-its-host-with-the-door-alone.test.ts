@@ -50,7 +50,9 @@ afterEach(() => app.close())
 
 /** The app composed once, with what it handed its host. */
 async function composedApp() {
-  const host = await composeRuntimeHost(app.database, wiringOver(app.database))
+  const wiring = wiringOver(app.database)
+  const host = await composeRuntimeHost(app.database, wiring)
+  expect(wiring.pluginController.receiveMessages).toHaveBeenCalledWith(host.messageFromPlugin)
   expect(composed.deps).toHaveLength(1)
   const deps = composed.deps[0] as RuntimeHostDeps
   expect(deps.door, 'the app supplies the door').toBeDefined()

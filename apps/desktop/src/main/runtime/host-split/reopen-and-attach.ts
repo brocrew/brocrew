@@ -159,7 +159,12 @@ export class ReopenAndAttach {
               .catch(() => null)
           }
           if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
-          const runtime = this.host.runtimeWithPlugins(agent.runtime, connection, row.profileId)
+          const runtime = this.host.runtimeWithPlugins(
+            agent.runtime,
+            connection,
+            row.profileId,
+            sessionId,
+          )
           return runtime.resume(row.ref, {
             startPhases,
             startedByAgent: slot.spawnedBy !== null,
