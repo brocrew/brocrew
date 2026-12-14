@@ -16,6 +16,10 @@ onMounted(async () => {
 // Leaving Settings only stops listening: access stays on until Stop or quit.
 onUnmounted(() => stopHearing?.())
 
+async function copyLink(): Promise<void> {
+  if (state.value.on) await navigator.clipboard.writeText(state.value.link).catch(() => {})
+}
+
 async function press(): Promise<void> {
   if (!phone) return
   state.value = await (state.value.on ? phone.stop() : phone.start())
@@ -44,15 +48,30 @@ async function press(): Promise<void> {
         data-cy="phone-access-qr"
       />
     </div>
-    <button class="bb-button" type="button" data-cy="phone-access-button" @click="press">
-      {{ state.on ? 'Stop phone access' : 'Show QR code' }}
-    </button>
+    <div class="phone-access-buttons">
+      <button
+        v-if="state.on"
+        class="bb-button"
+        type="button"
+        data-cy="phone-access-copy"
+        @click="copyLink"
+      >
+        Copy link
+      </button>
+      <button class="bb-button" type="button" data-cy="phone-access-button" @click="press">
+        {{ state.on ? 'Stop phone access' : 'Show QR code' }}
+      </button>
+    </div>
   </section>
 </template>
 
 <style scoped>
 .setting-card.phone-access-on {
   align-items: flex-start;
+}
+.phone-access-buttons {
+  display: flex;
+  gap: var(--space-4);
 }
 .phone-access-qr {
   display: block;
