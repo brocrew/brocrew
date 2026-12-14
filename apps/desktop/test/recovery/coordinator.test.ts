@@ -179,6 +179,30 @@ describe('a copy before a migration', () => {
     ).toBe(true)
   })
 
+  it('admits a workspace bigger than the free space when its compressed copy fits', async () => {
+    const { userData } = await workspaceWithCopies([])
+    // 150 MB of data that compresses well: more than the 140 MB free, much less once compressed.
+    const db = new Database(databaseFile(userData))
+    db.exec('CREATE TABLE padding (b BLOB)')
+    const pad = db.prepare('INSERT INTO padding VALUES (zeroblob(1048576))')
+    for (let mb = 0; mb < 150; mb++) pad.run()
+    db.close()
+    const bytes = (await stat(databaseFile(userData))).size
+    const free = 140 * 1024 * 1024
+    expect(bytes).toBeGreaterThan(free)
+    const { deps } = checkOf(userData, {
+      buildMigrationsFolder: await aBuildWithOneMoreMigration(),
+      verifyCopy: checkTheCopyHere,
+      now: () => now,
+      fs: fullCopyFs,
+      freeBytes: () => free,
+    })
+
+    expect(await inspect(deps)).toEqual({ kind: 'open', checkpoint: 'made' })
+    const [made] = await listCheckpoints(userData)
+    expect(made!.manifest.database.bytes).toBeLessThan(free)
+  })
+
   it('a short preliminary budget keeps every recovery copy and the live data unchanged', async () => {
     const { userData } = await workspaceWithCopies([dated(9), dated(2), dated(1)])
     const before = await treeOf(userData)
