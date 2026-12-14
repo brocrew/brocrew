@@ -39,12 +39,10 @@ import {
   retainedCopyInfo,
   deleteRetainedCopy,
 } from './recovery/checkpoint'
-import { installAppNavigation } from './app-navigation'
 import { processesBelowThisApp, stopOrphanedCommands } from './command-cleanup'
 import {
   appLogFile,
   debugIsOn,
-  logWarn,
   openLog,
   readDebugChoice,
   saveDebugChoice,
@@ -69,7 +67,7 @@ import {
   session,
   shell,
 } from 'electron'
-import type { NativeImage, OpenDialogOptions, WebContents } from 'electron'
+import type { NativeImage, OpenDialogOptions } from 'electron'
 import { appInfoSchema, type AppInfo } from '@brobot2/shared'
 import { APP_CLOSING_CHANNEL, RUNTIME_CHANGED_CHANNEL } from '../shared/runtime-ipc'
 import { buildBranches, buildIdentity, shownVersion } from './build-identity'
@@ -78,7 +76,6 @@ import { armTheLastResort, indexesAtStart } from './indexes-at-start'
 import { runAsSoleInstance } from './single-instance'
 import {
   KEPT_OUT_OF_SIGHT,
-  keepOutOfSight,
   launchPresentation,
   otherDataFolder,
   PERSONS_TITLE,
@@ -86,14 +83,7 @@ import {
 } from './launch-presentation'
 import { publishWorkspacePresence, type HostGateVerdict } from './one-host-gate'
 import { startAppMemoryWatch } from './app-memory-watch'
-import { logWhenThePageStopsAnswering } from './page-answers'
-import { aPageReceipt, pageHeardSays, type PageReceipt } from './runtime/page-performance'
-import {
-  MainThreadWork,
-  startStallWatch,
-  startWatchHealth,
-  WhatTheAppWasDoing,
-} from './stall-watch'
+import { MainThreadWork } from './stall-watch'
 import { openDatabase, type AppDatabase } from './db/connection'
 import { workspaceListFile } from './workspaces'
 import { samePath } from './same-folder'
@@ -130,7 +120,6 @@ import {
 import { createRecoveryCalls, type RecoveryCalls } from './recovery/window-calls'
 import { openRecoveryWindow, registerRecoveryIpc, tellTheWindow } from './recovery-window'
 import { aCommandsKind, registerRuntimeIpc, webContentsSink } from './runtime/ipc'
-import { sinkOwnerId } from './runtime/window-caller'
 import { ASSET_SCHEME_PRIVILEGES, installAssetProtocol } from './asset-protocol'
 import { THEME_SCHEME_PRIVILEGES, installThemeProtocol } from './themes/asset-protocol'
 import {
@@ -147,8 +136,8 @@ import { themeProblem } from './themes/words'
 import { THEMES_CHANNELS } from '../shared/theme-library'
 import { installCspHeaders, rendererCsp } from '../shared/content-security-policy'
 import { RuntimeHost } from './runtime/runtime-host'
-import { appMenuTemplate, installRightClickMenu } from './app-menu'
-import { nativeTitleBarOptions, updateNativeTitleBar } from './native-title-bar'
+import { appMenuTemplate } from './app-menu'
+import { updateNativeTitleBar } from './native-title-bar'
 import type { DraftStorage } from './database/drafts'
 import { createSqliteDraftStorage } from './database/sqlite/workspace/drafts'
 import { conversationsHeld, migrationsRecorded } from './database/sqlite/workspace/app-counts'
@@ -157,11 +146,7 @@ import { restoreSavedDrafts, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { LAST_DRAFT_SAVE_CHANNEL } from '../shared/saved-drafts'
 import { keepTheSystemZone, readTheSystemZoneNow } from './system-zone'
 import { LOCAL_ZONE_MOVED_CHANNEL, readLocalTimeFrom, type LocalZone } from '../shared/local-time'
-import {
-  installNavigationGuard,
-  installSessionRelease,
-  type AppDocument,
-} from './window-navigation'
+import { createAppWindows, isDevServer } from './app-window'
 import { bringBackTheWindow } from './window-comes-back'
 import { startUpdates } from './updates-in-the-app'
 import { startWorkspaces } from './workspaces-in-the-app'
@@ -170,7 +155,6 @@ import {
   takeUpdateWorkspaces,
   updateAtLaunch,
 } from './update-settings'
-import { createPlacedWindow } from './placed-window'
 import {
   defaultDataFolder,
   nameTheAppToWindows,
@@ -311,17 +295,16 @@ function withRecoveryCopies<T>(work: () => Promise<T>): Promise<T> {
   return next
 }
 
-let signalFirstWindowLoad!: () => void
-const firstWindowLoad = new Promise<void>((resolve) => {
-  signalFirstWindowLoad = resolve
+const appWindows = createAppWindows({
+  hidden: () => presentation.hidden,
+  themes: () => themes,
+  host: () => host,
 })
 let themes: ThemeStore | null = null
 let stopThemeIpc: (() => void) | undefined
 let stopProviderSetup: (() => Promise<void>) | undefined
-const appSetupWindows = new WeakSet<WebContents>()
 let stopStorageIpc: (() => void) | undefined
 let stopVoiceIpc: (() => void) | undefined
-const storageAppWindows = new WeakSet<WebContents>()
 let dockLabel: Promise<DockLabelHost> | undefined
 
 let soleAtThisLaunch = false
@@ -453,7 +436,7 @@ const pluginRootNow = (): string | null =>
 
 function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
   return composeRuntimeHost(database, {
-    firstWindowLoad,
+    firstWindowLoad: appWindows.firstWindowLoad,
     firstListAccepted,
     mainThreadWork,
     pluginController,
@@ -493,20 +476,7 @@ const windowChangeNotices = changeNotices(
 
 const mainThreadWork = new MainThreadWork()
 
-const whatTheAppWasDoing = new WhatTheAppWasDoing(true)
-
-let thePageIsVisible = true
-
-let theScreenIsLocked = false
-
-let lookAtTheWindow: () => void = () => {}
-
-let thePageReceipt: PageReceipt | null = null
 let debugChoiceRead: Promise<void> = Promise.resolve()
-
-function intoTheStallLog(line: string): void {
-  logWarn('stall', line)
-}
 
 if (presentation.hidden) {
   process.on('uncaughtException', (error) => {
@@ -539,7 +509,7 @@ function registerIpc(
     }),
     (event) =>
       !event.sender.isDestroyed() &&
-      appSetupWindows.has(event.sender) &&
+      appWindows.isSetupWindow(event.sender) &&
       event.senderFrame === event.sender.mainFrame,
     (provider, kind) => runtimeHost.providerSetupCompleted(provider, kind),
   )
@@ -611,7 +581,7 @@ function registerIpc(
         return removed.length
       }),
     isAppWindow: (event) =>
-      storageAppWindows.has(event.sender) &&
+      appWindows.isStorageWindow(event.sender) &&
       !event.sender.isDestroyed() &&
       event.senderFrame === event.sender.mainFrame,
   })
@@ -625,7 +595,7 @@ function registerIpc(
       return runVoiceHelper(binary, state)
     }),
     (event) =>
-      storageAppWindows.has(event.sender) &&
+      appWindows.isStorageWindow(event.sender) &&
       !event.sender.isDestroyed() &&
       event.senderFrame === event.sender.mainFrame,
     (url) => shell.openExternal(url),
@@ -658,7 +628,7 @@ function registerIpc(
     }),
   )
   ipcMain.handle('app:info', () => readAppInfo())
-  startAttentionSignals(presentation.hidden, firstWindowLoad, runtimeHost)
+  startAttentionSignals(presentation.hidden, appWindows.firstWindowLoad, runtimeHost)
   if (db === null) throw new Error('Database not initialised')
   const writer = createDraftWriter(drafts)
   draftWriter = writer
@@ -694,14 +664,7 @@ function registerIpc(
   })
   ipcMain.handle('app:local-zone', () => localZone())
   registerPickerIpc(pick)
-  thePageReceipt = aPageReceipt({
-    closing: () => runtimeHost.closing,
-    log: intoTheStallLog,
-    visibility: (visible) => {
-      thePageIsVisible = visible
-      lookAtTheWindow()
-    },
-  })
+  const pageReceipt = appWindows.receivePageReports(() => runtimeHost.closing)
   const libraryWindows = new WeakSet<Electron.WebContents>()
   registerRuntimeIpc({
     ipc: {
@@ -746,84 +709,8 @@ function registerIpc(
       }
       return sink
     },
-    pageReceipt: thePageReceipt,
+    pageReceipt,
   })
-}
-
-function createWindow(): void {
-  if (BrowserWindow.getAllWindows().some((win) => appSetupWindows.has(win.webContents))) return
-  const window = createPlacedWindow(presentation.hidden, () => ({
-    ...nativeTitleBarOptions(process.platform, themes?.titleBar()),
-    show: false,
-    title: 'BroCrew',
-    backgroundColor: themes?.background() ?? DEFAULT_THEME_BACKGROUND,
-    webPreferences: {
-      preload: join(__dirname, '../preload/index.js'),
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-    },
-  }))
-  appSetupWindows.add(window.webContents)
-  storageAppWindows.add(window.webContents)
-  if (presentation.hidden) keepOutOfSight(window)
-  window.webContents.once('did-finish-load', () => signalFirstWindowLoad())
-  window.on('ready-to-show', () => {
-    if (!presentation.hidden) window.show()
-  })
-  thePageIsVisible = true
-  const sight = (): void => {
-    if (window.isDestroyed()) return
-    const inUse =
-      window.isVisible() &&
-      !window.isMinimized() &&
-      window.isFocused() &&
-      thePageIsVisible &&
-      !theScreenIsLocked
-    if (inUse) whatTheAppWasDoing.inSight()
-    else whatTheAppWasDoing.outOfSight()
-  }
-  lookAtTheWindow = sight
-  window.on('show', sight)
-  window.on('hide', sight)
-  window.on('minimize', sight)
-  window.on('restore', sight)
-  window.on('focus', sight)
-  window.on('blur', sight)
-  window.on('closed', () => whatTheAppWasDoing.outOfSight())
-  installAppNavigation(window)
-  logWhenThePageStopsAnswering(window, intoTheStallLog)
-  const entry = appDocument()
-  installNavigationGuard(window.webContents, entry, (url) => void shell.openExternal(url))
-  installRightClickMenu(window.webContents, (menu) =>
-    Menu.buildFromTemplate(menu).popup({ window }),
-  )
-
-  const ownerId = sinkOwnerId(window.webContents)
-  const releaseSessions = (): void => {
-    void host?.closeSessionsForOwner(ownerId)
-  }
-  installSessionRelease(window.webContents, releaseSessions, () => {
-    void host?.closeSessionsForOwner(ownerId, 'it-comes-back')
-  })
-
-  if (entry.devServerUrl !== undefined) {
-    void window.loadURL(entry.devServerUrl)
-  } else {
-    void window.loadFile(entry.indexHtml)
-  }
-}
-
-function appDocument(): AppDocument {
-  const devServerUrl = process.env['ELECTRON_RENDERER_URL']
-  return {
-    indexHtml: join(__dirname, '../renderer/index.html'),
-    ...(devServerUrl ? { devServerUrl } : {}),
-  }
-}
-
-function isDevServer(): boolean {
-  return appDocument().devServerUrl !== undefined
 }
 
 const SAY_WORKING_AFTER_MS = 2000
@@ -1172,7 +1059,7 @@ function handOverToTheAppWindow(): void {
 
 function showThisStartsWindow(): void {
   if (startFailed) return
-  if (theDataOpened) createWindow()
+  if (theDataOpened) appWindows.createWindow()
   else if (recoveryCalls !== null) openTheRecoveryWindow()
 }
 
@@ -1366,33 +1253,7 @@ function start(ownership: HostGateVerdict): void {
       app.on('activate', () =>
         bringBackTheWindow(BrowserWindow.getAllWindows()[0], showThisStartsWindow),
       )
-      try {
-        const watch = startStallWatch({
-          work: mainThreadWork,
-          log: intoTheStallLog,
-          lifecycle: whatTheAppWasDoing,
-        })
-        startWatchHealth({
-          watch,
-          log: intoTheStallLog,
-          andAlso: () =>
-            thePageReceipt === null
-              ? null
-              : pageHeardSays(thePageReceipt.takeHeard(), performance.now()),
-        })
-        powerMonitor.on('lock-screen', () => {
-          theScreenIsLocked = true
-          lookAtTheWindow()
-        })
-        powerMonitor.on('unlock-screen', () => {
-          theScreenIsLocked = false
-          lookAtTheWindow()
-        })
-        powerMonitor.on('suspend', () => whatTheAppWasDoing.asleep())
-        powerMonitor.on('resume', () => whatTheAppWasDoing.awake())
-      } catch (error) {
-        console.warn('the stall watch could not start:', error)
-      }
+      appWindows.startWatching(mainThreadWork)
       powerMonitor.on('resume', () => void host?.recheckDisconnectedServers())
       let finishStartupPhase = pluginStartupTrace.begin('workspace-recovery', 'startup')
       const verdict = await theVerdictBeforeTheData(ownership)
@@ -1448,7 +1309,7 @@ function start(ownership: HostGateVerdict): void {
           if (window.isDestroyed() || window.webContents.isDestroyed()) continue
           try {
             window.setBackgroundColor(themes?.background() ?? DEFAULT_THEME_BACKGROUND)
-            if (appSetupWindows.has(window.webContents))
+            if (appWindows.isSetupWindow(window.webContents))
               updateNativeTitleBar(window, process.platform, themes?.titleBar())
             window.webContents.send(THEMES_CHANNELS.changed, change)
           } catch {
@@ -1535,7 +1396,7 @@ function start(ownership: HostGateVerdict): void {
         pluginStartupTrace.failure('workspace-admission', error)
         console.warn('[plugins] plugin-initialization-failed')
       }
-      createWindow()
+      appWindows.createWindow()
       handOverToTheAppWindow()
 
       startRederive(host)

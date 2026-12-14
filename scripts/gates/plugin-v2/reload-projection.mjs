@@ -22,11 +22,12 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
     contents.set(m.name, bytes)
   }
   const mainPath = path.join(repo, 'apps/desktop/src/main/index.ts')
+  const appWindowPath = path.join(repo, 'apps/desktop/src/main/app-window.ts')
   const compositionPath = path.join(repo, 'apps/desktop/src/main/runtime-host-composition.ts')
   const preloadPath = path.join(repo, 'apps/desktop/src/preload/index.ts')
   const vitePath = path.join(repo, 'apps/desktop/electron.vite.config.ts')
   // A staged source from before card 74 has no composition file.
-  const sources = [mainPath, compositionPath, preloadPath, vitePath].filter(
+  const sources = [mainPath, appWindowPath, compositionPath, preloadPath, vitePath].filter(
     (p) => p !== compositionPath || fs.existsSync(p),
   )
   const originals = new Map(sources.map((p) => [p, readFile(p).toString()]))
@@ -81,7 +82,7 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
   entry = once(
     entry,
     'let host: RuntimeHost | null = null',
-    `// ${RELOAD_MARKER}\nlet reloadGateWindow: BrowserWindow | null = null;\nconst reloadGateToken=${JSON.stringify(token)};\nlet host: RuntimeHost | null = null`,
+    `// ${RELOAD_MARKER}\nconst reloadGateToken=${JSON.stringify(token)};\nlet host: RuntimeHost | null = null`,
   )
   const registerIpc =
     'function registerIpc(\n  runtimeHost: RuntimeHost,\n  localZone: () => LocalZone | null,\n  drafts: DraftStorage,\n): void {'
@@ -90,10 +91,17 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
     registerIpc,
     `${registerIpc}\n  // ${RELOAD_MARKER}\n  bindReloadGateHost(runtimeHost);\n  const authorizeReloadRequest=${authorizeReloadRequest.toString()};\n  pluginIpcMain.handle(${JSON.stringify(RELOAD_CHANNEL)}, (_event,payload:unknown)=>reloadGateCommand(authorizeReloadRequest(payload)));`,
   )
-  entry = once(
-    entry,
-    '  if (presentation.hidden) keepOutOfSight(window)',
-    `  // ${RELOAD_MARKER}\n  if(reloadGateWindow!==null)throw new Error('Reload gate requires one main window');\n  reloadGateWindow=window;\n  if (presentation.hidden) keepOutOfSight(window)`,
+  const windowFactory = 'export function createAppWindows('
+  let appWindow = once(
+    originals.get(appWindowPath),
+    windowFactory,
+    `// ${RELOAD_MARKER}\nlet reloadGateWindow: BrowserWindow | null = null;\n${windowFactory}`,
+  )
+  const rememberWindow = '    if (hidden()) keepOutOfSight(window)'
+  appWindow = once(
+    appWindow,
+    rememberWindow,
+    `    // ${RELOAD_MARKER}\n    if(reloadGateWindow!==null)throw new Error('Reload gate requires one main window');\n    reloadGateWindow=window;\n${rememberWindow}`,
   )
   entry = once(
     entry,
@@ -132,6 +140,7 @@ export function projectReload(repo, { root, token, appData, browser, modules }) 
     }
     fs.writeFileSync(mainPath, entry)
     if (projected.composition !== null) fs.writeFileSync(compositionPath, composition)
+    fs.writeFileSync(appWindowPath, appWindow)
     fs.writeFileSync(preloadPath, preload)
     fs.writeFileSync(vitePath, vite)
   } catch (error) {
