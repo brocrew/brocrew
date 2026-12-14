@@ -13,7 +13,7 @@ import {
 } from '../src/main/runtime/factory-text'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
-import { agentPreamble } from '../src/main/runtime/agent-preamble'
+import { agentPreamble } from '../src/main/agent-preamble'
 import { BROBOTS_ADDITION, howYouWork } from './lib/the-core'
 
 const roots: string[] = []

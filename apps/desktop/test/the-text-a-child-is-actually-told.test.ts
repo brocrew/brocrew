@@ -44,7 +44,7 @@ import {
 } from '../src/main/providers/codex/layout.mjs'
 import { workspaceInstructionFiles } from '../src/main/runtime/workspace'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import { agentPreamble } from '../src/main/runtime/agent-preamble'
+import { agentPreamble } from '../src/main/agent-preamble'
 import { APPROVALS_ARE_THE_PERSONS, howYouWork } from './lib/the-core'
 import { RecordingSink as Sink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'

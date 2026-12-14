@@ -12,7 +12,7 @@ import {
 import {
   RECORDED_CHANGED_HEADERS,
   RECORDED_WHOLE_HEADERS,
-} from '../../runtime/instruction-headings'
+} from '../../instruction-headings'
 import { splitCodexMessage } from './codex-injected'
 import { messageText } from './import-transcript'
 import { isPlainRecord } from '@brobot2/runtime/wire-values'

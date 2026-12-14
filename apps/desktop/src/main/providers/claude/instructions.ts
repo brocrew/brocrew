@@ -10,7 +10,7 @@ import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { AUTO_MEMORY_INDEX } from '@brobot2/runtime/claude'
 import { readClaudeAgentMemory, type ClaudeMemoryRead } from './memory'
-import { agentPreamble } from '../../runtime/agent-preamble'
+import { agentPreamble } from '../../agent-preamble'
 import type { InstructionInputs, SessionLaunchRead } from '../../../shared/instruction-types'
 
 import {

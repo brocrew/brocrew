@@ -3,8 +3,8 @@ import type {
   InjectedInstructionKind,
   RefusedInstruction,
 } from '../../shared/instruction-contracts'
-import { THIS_CONVERSATION_HEADER } from '../runtime/instruction-headings'
-import { agentPreamble } from '../runtime/agent-preamble'
+import { THIS_CONVERSATION_HEADER } from '../instruction-headings'
+import { agentPreamble } from '../agent-preamble'
 
 import type { InstructionSpan } from '../../shared/whose-text'
 import type {

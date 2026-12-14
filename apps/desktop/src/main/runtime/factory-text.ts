@@ -8,7 +8,7 @@ import type { InstructionSpan, WhoseText } from '../../shared/whose-text'
 import { PRODUCT_NAME } from '../../shared/product-name'
 import { DEFAULT_PROFILE_ID } from '../../shared/runtime-ipc'
 import type { Provider } from '@brobot2/shared'
-import { agentPreamble } from './agent-preamble'
+import { agentPreamble } from '../agent-preamble'
 import type { PromptIdentity } from '../../shared/instruction-types'
 
 /**

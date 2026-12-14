@@ -2,7 +2,7 @@ import type { InjectedInstruction, RefusedInstruction } from '../../../shared/in
 import { given } from './given'
 import { CODEX_MEMORY_SUMMARY } from '@brobot2/runtime/codex'
 import { readCodexAgentMemory, type CodexMemoryRead } from './memory'
-import { agentPreamble } from '../../runtime/agent-preamble'
+import { agentPreamble } from '../../agent-preamble'
 import type {
   BundlePublish,
   InstructionInputs,
