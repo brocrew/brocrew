@@ -18,7 +18,7 @@ Gmail drafts and Google Drive for agents, in the Google accounts the person link
 
 ## The Google client
 
-`oauth-client.json` holds the id and secret of the Desktop-app client in BroCrew's Google Cloud project. Google issues a secret to Desktop clients and says it is not confidential, and calls it optional at sign-in; it is sent only when set, and ships in the package. Both are empty in the source. The release workflow writes them from one repository secret (`GOOGLE_OAUTH_CLIENT`: the Desktop app client JSON from Google's console, or `clientId` and `clientSecret`) before it builds, so the public archive carries them. A build with no id (any build made from the source alone) says "Google sign-in is not set up in this build." and opens no browser. The archive is offered to Apple-silicon Macs only: Windows x64 builds and verifies, but has not been run on Windows.
+`oauth-client.json` holds the id and secret of the Desktop-app client in BroCrew's Google Cloud project. Google issues a secret to Desktop clients and says it is not confidential, and calls it optional at sign-in; it is sent only when set, and ships in the package. Both are empty in the source. The release workflow writes them from one repository secret (`GOOGLE_OAUTH_CLIENT`: the Desktop app client JSON that Google's console gives) before it builds, so the public archive carries them. A build with no id (any build made from the source alone) says "Google sign-in is not set up in this build." and opens no browser. The archive is offered to Apple-silicon Macs only: Windows x64 builds and verifies, but has not been run on Windows.
 
 ## Parts
 

@@ -1,15 +1,10 @@
 // Explicit local source export; never copies history, dependency folders or pushes a repository.
-import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { exportPluginRepository } from './plugin-source.mjs'
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 export function exportGooglePlugin(destination) {
   exportPluginRepository(root, destination, 'google', { readme, releaseTest, workflow })
-  fs.copyFileSync(
-    path.join(root, 'scripts/write-google-client.mjs'),
-    path.join(destination, 'scripts/write-google-client.mjs'),
-  )
 }
 const readme =
   '# Google plugin for BroCrew\n\nThis repository is a clean source export of the Google plugin maintained and integration-tested with BroCrew. It contains no app history, no Google sign-in and no mail or files. Its release workflow builds the archive for macOS arm64, runs the tests against made-up mailboxes and Drives, and emits the entry for BroCrew’s plugin list. Users install from Settings → Plugins and sign in with Google in their own browser; they run no commands and supply no key or token.\n\nThe Google client id and secret of BroCrew’s Desktop-app client are not in this source. The release workflow takes them from one repository secret and builds them into the archive. Google says a Desktop app’s secret is not confidential, and the archive is public.\n'
@@ -48,6 +43,7 @@ it.skipIf(!folder || !process.env.BROCREW_GOOGLE_REQUIRE_CLIENT)('builds the Goo
     const server = fs.readFileSync(path.join(folder!, name, 'package/server.mjs'), 'utf8')
     // Booleans only: a failing check must not print the server or the client into a log.
     expect(Boolean(client.clientId)).toBe(true)
+    expect(Boolean(client.clientSecret)).toBe(true)
     expect(server.includes(client.clientId)).toBe(true)
     expect(server.includes(client.clientSecret)).toBe(true)
   }
@@ -83,7 +79,7 @@ jobs:
       - name: Put the Google client in the source
         env:
           GOOGLE_OAUTH_CLIENT: \${{ secrets.GOOGLE_OAUTH_CLIENT }}
-        run: node scripts/write-google-client.mjs plugins/google/oauth-client.json
+        run: jq -e '{clientId: .installed.client_id, clientSecret: .installed.client_secret}' <<<"$GOOGLE_OAUTH_CLIENT" > plugins/google/oauth-client.json
       - run: npm run build -- artifact
       - run: npm test -- release-test
         env:
