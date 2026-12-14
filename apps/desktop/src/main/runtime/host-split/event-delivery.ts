@@ -399,9 +399,6 @@ export class EventDelivery {
         ? { ...event, receipt: { ...event.receipt, stamp: receiptStamp(this.host.itsCalendar()) } }
         : event,
     )
-    if (wire.type === 'permission_request' || wire.type === 'user_input_request') {
-      session.openCards.set(wire.id, { asked: wire, at })
-    }
     this.host.takeTheLevels(session, event)
     const wasReplying = session.beingDone.current.streaming
     session.beingDone.observe(event, at)
@@ -417,6 +414,9 @@ export class EventDelivery {
         ? this.host.theOpenTurnOf(session)
         : null
     const ordinal = this.host.takeLedgerOrdinal(session)
+    if (wire.type === 'permission_request' || wire.type === 'user_input_request') {
+      session.openCards.set(wire.id, { asked: wire, at, ordinal })
+    }
     session.workAncestry.remember({ event: wire, ordinal, at })
     if (wire.type === 'conversation_reset') session.workAncestryAfter = ordinal
     keepGoing(() => {

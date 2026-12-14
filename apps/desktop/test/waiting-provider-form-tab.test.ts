@@ -52,7 +52,7 @@ it('a server form stays under Questions in both windows, with answers only in th
       }),
       routedRequestsOf: () => [],
       rootOf: () => null,
-      theRequestRouted: () => form,
+      theRequestRouted: () => ({ asked: form, ordinal: 1 }),
     },
     shown: (walk) => walk,
     oneNamingPerAnswer: () => nameOf,

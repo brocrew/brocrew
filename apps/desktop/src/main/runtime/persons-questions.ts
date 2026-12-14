@@ -185,11 +185,11 @@ export class PersonsQuestions {
     const identity = this.reads.cardIdentity(request.askedBy)
     const serverRequest = request.went.because === 'a-server-asks-the-person'
     if (identity === null && !serverRequest) return {}
-    const asked = this.reads.store.theRequestRouted(request.askedBy, request.requestId)
-    if (asked === null) return {}
+    const card = this.reads.store.theRequestRouted(request.askedBy, request.requestId)
+    if (card === null) return {}
     return {
-      ...(serverRequest ? { recordedRequestType: asked.type } : {}),
-      ...(identity === null ? {} : { card: { asked, ...identity } }),
+      ...(serverRequest ? { recordedRequestType: card.asked.type } : {}),
+      ...(identity === null ? {} : { card: { ...card, ...identity } }),
     }
   }
 }

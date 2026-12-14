@@ -7,6 +7,10 @@ import { overTheWire } from './session-store-wire'
 import type { SessionCommands } from './session-store-commands'
 import type { SessionStore } from './session-store-contract'
 
+function ordinalOf(cardOrdinal: number | undefined): { cardOrdinal?: number } {
+  return cardOrdinal === undefined ? {} : { cardOrdinal }
+}
+
 /** Sending into a conversation and answering what it asks. */
 export function createTurnControls(
   commands: Pick<
@@ -74,9 +78,13 @@ export function createTurnControls(
       await forSession(sessionId, () => bridge.takeBackAndStop({ sessionId, messageId }))
     },
 
-    async respondPermission(sessionId, requestId, decision) {
-      return sendAnswer(sessionId, requestId, () =>
-        bridge.respondPermission({ sessionId, requestId, decision }),
+    async respondPermission(sessionId, requestId, decision, cardOrdinal) {
+      return sendAnswer(
+        sessionId,
+        requestId,
+        () => bridge.respondPermission({ sessionId, requestId, decision, ...ordinalOf(cardOrdinal) }),
+        undefined,
+        cardOrdinal,
       )
     },
 
@@ -100,12 +108,13 @@ export function createTurnControls(
       }
     },
 
-    async respondUserInput(sessionId, requestId, response, onTaken) {
+    async respondUserInput(sessionId, requestId, response, cardOrdinal, onTaken) {
       return sendAnswer(
         sessionId,
         requestId,
-        () => bridge.respondUserInput({ sessionId, requestId, response }),
+        () => bridge.respondUserInput({ sessionId, requestId, response, ...ordinalOf(cardOrdinal) }),
         onTaken,
+        cardOrdinal,
       )
     },
 

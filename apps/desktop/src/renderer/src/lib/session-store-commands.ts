@@ -1,7 +1,7 @@
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { ProviderAnswerAck } from '../../../shared/runtime-ipc'
 import type { createLiveSessionRecords } from './live-session-records'
-import { readableError, requestDraft, type SessionRecord } from './session-record'
+import { cardOrdinalIn, readableError, requestDraft, type SessionRecord } from './session-record'
 import { ANSWER_NEVER_LEFT_THIS_WINDOW, A_COMMAND_IS_WAITED_ON_MS } from './session-store-wire'
 import { markAnswerRefused, markRequestFailed } from './transcript'
 import { questionSent } from './transcript-parts/messages'
@@ -25,18 +25,20 @@ export interface SessionCommands {
     action: (record: SessionRecord) => Promise<T>,
   ): Promise<{ value?: T; refused: unknown }>
   noteFailure(record: SessionRecord, cause: unknown): void
-  markSent(sessionId: string, requestId: string): void
+  markSent(sessionId: string, requestId: string, cardOrdinal?: number): void
   sendAnswer(
     sessionId: string,
     requestId: string,
     ask: () => Promise<ProviderAnswerAck>,
     onTaken?: () => void,
+    cardOrdinal?: number,
   ): Promise<string | null>
   noteAnswer(
     sessionId: string,
     requestId: string,
     ok: boolean,
     ack: ProviderAnswerAck | undefined,
+    cardOrdinal?: number,
   ): void
 }
 
@@ -158,9 +160,10 @@ export function createSessionCommands(
    * The guard lives on the record, not the card, so a remounted card stays sent. Set before
    * any await so a second click sees it.
    */
-  function markSent(sessionId: string, requestId: string): void {
+  function markSent(sessionId: string, requestId: string, cardOrdinal?: number): void {
     const record = sessions.get(sessionId)
-    if (!record) return
+    if (!record || (cardOrdinal !== undefined && cardOrdinalIn(record.control, requestId) !== cardOrdinal))
+      return
     const draft = requestDraft(record, requestId)
     draft.sent = true
     // `sent` is the in-flight guard; `answered` says this window acted, and comes off only when
@@ -181,6 +184,7 @@ export function createSessionCommands(
     requestId: string,
     ask: () => Promise<ProviderAnswerAck>,
     onTaken?: () => void,
+    cardOrdinal?: number,
   ): Promise<string | null> {
     const out = answersOut.get(sessionId) ?? new Set<string>()
     answersOut.set(sessionId, out.add(requestId))
@@ -203,17 +207,17 @@ export function createSessionCommands(
       // The conversation may be opened before the reply: the card it then shows is told too.
       try {
         const ack = await reply()
-        noteAnswer(sessionId, requestId, true, ack)
+        noteAnswer(sessionId, requestId, true, ack, cardOrdinal)
         if (ack.outcome === 'taken') onTaken?.()
         return whatAnAnswerAckSays(ack)
       } catch {
-        noteAnswer(sessionId, requestId, false, undefined)
+        noteAnswer(sessionId, requestId, false, undefined, cardOrdinal)
         return ANSWER_NEVER_LEFT_THIS_WINDOW
       }
     }
-    markSent(sessionId, requestId)
+    markSent(sessionId, requestId, cardOrdinal)
     const { ok, value } = await forSession(sessionId, reply)
-    noteAnswer(sessionId, requestId, ok, value)
+    noteAnswer(sessionId, requestId, ok, value, cardOrdinal)
     if (!ok) return ANSWER_NEVER_LEFT_THIS_WINDOW
     if (value?.outcome === 'taken') onTaken?.()
     return value === undefined ? null : whatAnAnswerAckSays(value)
@@ -230,25 +234,27 @@ export function createSessionCommands(
     ok: boolean,
     // `unacknowledged` changes nothing, so the card stays marked sent.
     ack: ProviderAnswerAck | undefined,
+    cardOrdinal?: number,
   ): void {
+    const record = sessions.get(sessionId)
+    if (!record || (cardOrdinal !== undefined && cardOrdinalIn(record.control, requestId) !== cardOrdinal))
+      return
+    const readingShowsTheCard =
+      cardOrdinal === undefined || cardOrdinalIn(record.transcript, requestId) === cardOrdinal
     // A taken answer with a reason is settled with the host's sentence.
     if (ok && ack?.outcome === 'taken' && ack.reason !== undefined) {
-      const kept = sessions.get(sessionId)
-      if (!kept) return
-      markRequestFailed(kept.transcript, requestId, ack.reason)
-      if (kept.control !== kept.transcript) markRequestFailed(kept.control, requestId, ack.reason)
+      if (readingShowsTheCard) markRequestFailed(record.transcript, requestId, ack.reason)
+      if (record.control !== record.transcript) markRequestFailed(record.control, requestId, ack.reason)
       return
     }
     if (ok && ack?.outcome !== 'refused') return
-    const record = sessions.get(sessionId)
-    if (!record) return
     const message = ack?.outcome === 'refused' ? ack.reason : ANSWER_NEVER_LEFT_THIS_WINDOW
     const mark =
       !ok || (ack?.outcome === 'refused' && ack.stillOpen) ? markAnswerRefused : markRequestFailed
     // Both projections. They are the same object for every ordinary moment, and when they are not,
     // a refusal marked only on the one being read would leave the composer frozen on a request the
     // control state still believes is open.
-    mark(record.transcript, requestId, message)
+    if (readingShowsTheCard) mark(record.transcript, requestId, message)
     if (record.control !== record.transcript) mark(record.control, requestId, message)
     // Nothing is in flight now; clearing the guard lets a card left open be answered again.
     requestDraft(record, requestId).sent = false

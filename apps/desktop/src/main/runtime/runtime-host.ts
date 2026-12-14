@@ -290,11 +290,9 @@ import { CurrentProviderLimitFacts } from './current-provider-limit-facts'
 import type {
   AuthState,
   NotStartedBecause,
-  PermissionDecision,
   ReprovisionOutcome,
   RuntimeEvent,
   SessionRef,
-  UserInputResponse,
 } from '@brobot2/runtime'
 import { TurnInProgress, type AgentToolset, type AgentToolAnswer } from '@brobot2/runtime'
 import {
@@ -7024,13 +7022,8 @@ export class RuntimeHost implements LiveHost {
     theWorldMoved: (what) => this.theWorldMoved(what),
   })
 
-  respondPermission(
-    sessionId: string,
-    requestId: string,
-    decision: PermissionDecision,
-    by: Caller,
-  ): Promise<ProviderAnswerAck> {
-    return this.movesAndAnswers.respondPermission(sessionId, requestId, decision, by)
+  respondPermission(...args: Parameters<ProviderAnswers['respondPermission']>): Promise<ProviderAnswerAck> {
+    return this.providerAnswers.respondPermission(...args)
   }
 
   private readonly linkAnswers = new LinkAnswers(
@@ -7049,13 +7042,8 @@ export class RuntimeHost implements LiveHost {
     return this.movesAndAnswers.decideMoveRequest(input, by)
   }
 
-  respondUserInput(
-    sessionId: string,
-    requestId: string,
-    response: UserInputResponse,
-    by: Caller,
-  ): Promise<ProviderAnswerAck> {
-    return this.movesAndAnswers.respondUserInput(sessionId, requestId, response, by)
+  respondUserInput(...args: Parameters<ProviderAnswers['respondUserInput']>): Promise<ProviderAnswerAck> {
+    return this.providerAnswers.respondUserInput(...args)
   }
 
   interrupt(sessionId: string, by: Caller): Promise<void> {

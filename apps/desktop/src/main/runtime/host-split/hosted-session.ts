@@ -249,7 +249,7 @@ interface HostedSession extends LiveHistoryState {
    * The cards this life waits on, by request id, as its provider asked them: noted by
    * {@link RuntimeHost.deliver}, and let go of when answered, withdrawn or nothing waits any more.
    */
-  openCards: Map<string, { readonly asked: ProviderRequestEvent; readonly at: number }>
+  openCards: Map<string, { readonly asked: ProviderRequestEvent; readonly at: number; readonly ordinal: number }>
   stopStillAsked: Promise<void> | null
   handingOver: readonly QueuedMessage[]
   usageRefusableInput?: readonly QueuedMessage[]

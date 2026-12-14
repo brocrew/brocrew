@@ -217,6 +217,7 @@ export interface SessionStore {
     sessionId: string,
     requestId: string,
     decision: PermissionDecision,
+    cardOrdinal?: number,
   ): Promise<string | null>
   /** The host is asked even with no record of the asker. A thrown call resolves to a refusal. */
   decideMoveRequest(
@@ -228,6 +229,7 @@ export interface SessionStore {
     sessionId: string,
     requestId: string,
     response: UserInputResponse,
+    cardOrdinal?: number,
     /** Called when the host's ack is `taken`, including one that carries a reason. */
     onTaken?: () => void,
   ): Promise<string | null>

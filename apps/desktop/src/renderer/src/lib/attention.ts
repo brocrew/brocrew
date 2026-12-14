@@ -362,8 +362,9 @@ export function attentionToACardNobodyHolds(
   nameOf: (slug: string) => string,
 ): AttentionRequest | undefined {
   const control = createTranscript()
-  applyEvent(control, card.asked, card.at)
-  if (press.refused !== null) markAnswerRefused(control, card.asked.id, press.refused)
+  applyEvent(control, card.asked, card.at, card.ordinal)
+  const pressed = press.cardOrdinal === card.ordinal ? press : undefined
+  if (pressed?.refused != null) markAnswerRefused(control, card.asked.id, pressed.refused)
   const conversation: ConversationWithCards = {
     sessionId,
     meta: {
@@ -373,7 +374,7 @@ export function attentionToACardNobodyHolds(
       hasACommander: card.hasACommander,
     },
     control,
-    requests: new Map([[card.asked.id, { sent: press.sent }]]),
+    requests: new Map([[card.asked.id, { sent: pressed?.sent === true }]]),
   }
   const standing =
     NEEDING_WORD[card.asked.type === 'permission_request' ? 'permission' : 'question']
@@ -382,6 +383,7 @@ export function attentionToACardNobodyHolds(
 
 /** This window's last press on a card whose conversation it does not hold. */
 export interface CardPress {
+  readonly cardOrdinal?: number
   readonly sent: boolean
   readonly refused: string | null
 }

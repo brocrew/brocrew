@@ -412,6 +412,8 @@ export interface RespondPermissionInput {
   sessionId: string
   /** The `permission_request` event's `id`. */
   requestId: string
+  /** Ledger position of the card the person pressed. */
+  cardOrdinal?: number
   decision: PermissionDecision
 }
 
@@ -419,6 +421,8 @@ export interface RespondUserInputInput {
   sessionId: string
   /** The `user_input_request` event's `id`. */
   requestId: string
+  /** Ledger position for a provider card; app-raised questions have their own identity. */
+  cardOrdinal?: number
   response: UserInputResponse
 }
 

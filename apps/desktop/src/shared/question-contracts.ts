@@ -324,6 +324,7 @@ export type ProviderRequestEvent = Extract<
 /** A request in a conversation no window holds, with what its card's words depend on. */
 export interface CardNobodyHolds {
   readonly asked: ProviderRequestEvent
+  readonly ordinal?: number
   readonly provider: Provider
   readonly profileId: string
 }

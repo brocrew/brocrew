@@ -94,6 +94,7 @@ export const conversationCommands = [
     kind: z.literal('respondPermission'),
     sessionId,
     requestId,
+    cardOrdinal: z.number().int().nonnegative().optional(),
     decision: permissionDecisionSchema,
   }),
   z.object({ kind: z.literal('resolveLink'), target: z.string().max(LINK_TARGET_LIMIT) }),
@@ -107,6 +108,7 @@ export const conversationCommands = [
     kind: z.literal('respondUserInput'),
     sessionId,
     requestId,
+    cardOrdinal: z.number().int().nonnegative().optional(),
     response: userInputResponseSchema,
   }),
   z.object({
