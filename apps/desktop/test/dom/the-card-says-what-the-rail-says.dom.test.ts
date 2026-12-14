@@ -43,8 +43,8 @@ afterEach(() => {
   screenFacts().update({ railSays: null })
 })
 
-const NOW = Date.now()
-/** ⚑ Ana's job, three minutes out — the 21:07 / 21:10 of the finding. */
+const NOW = Date.parse('2026-12-14T04:36:08Z')
+/** Ana's job is due three minutes after the fixture's reading. */
 const DUE = NOW + 3 * 60_000
 
 /** ⚑ BroBot spawned both. Ana's process is not running; Ayo's is, parked on its question. */
@@ -139,21 +139,41 @@ describe('UI-004 · each chip says its profile and its state in words (F041)', (
     expect(profileEl(ana)!.getAttribute('title')).toBe('worker')
   })
 
-  it('⛔ §3 · a chip the rail does not name says no word, and keeps its profile — the named one beside it says its own', async () => {
-    // ⚑ W4.183 · at the panel's widest, where two cards share a row (one per row toward 360px).
-    const { band } = show(new Map([['sess_ana', RAIL.get('sess_ana')!]]), READ, null, DRAWER_W_MAX)
-    // Measured in the app's own font: until Inter has loaded, a line is laid out in the fallback's.
-    await drawnReady()
-    const ayo = chipOf(band, 'sess_ayo')
-    expect(profileOf(ayo)).toBe('worker')
-    expect(wordEl(ayo)).toBeNull()
-    const ana = chipOf(band, 'sess_ana')
-    expect(wordOf(ana)).toBe(agentStateWords({ is: 'scheduled', dueAt: DUE }))
-    // ⚑ Side by side, one with a word and one without, and still one row's height.
-    const [a, b] = [ana.getBoundingClientRect(), ayo.getBoundingClientRect()]
-    expect(a.top).toBe(b.top)
-    expect(a.height).toBe(b.height)
-  })
+  it.each(['2026-12-14T04:36:08Z', '2026-12-14T04:41:21Z'])(
+    '⛔ §3 · the visible cards line up when one chip wraps its word and the other keeps just its profile (%s)',
+    async (clock) => {
+      const dueAt = Date.parse(clock) + 3 * 60_000
+      const rail = new Map([['sess_ana', railOfTheTwo(dueAt).get('sess_ana')!]])
+      // A long profile puts the scheduled word on the next line at either fixture time.
+      const read: WhoCalledWhom = {
+        ...READ,
+        children: walk<SpawnEdge>(
+          [
+            spawn('sess_ana', {
+              running: 'not-running',
+              identity: 'release-planning-and-integration',
+            }),
+            spawn('sess_ayo'),
+          ],
+          'every-conversation-this-one-spawned',
+        ),
+      }
+      const { band } = show(rail, read, null, DRAWER_W_MAX)
+      await drawnReady()
+      const ayo = chipOf(band, 'sess_ayo')
+      expect(profileOf(ayo)).toBe('worker')
+      expect(wordEl(ayo)).toBeNull()
+      const ana = chipOf(band, 'sess_ana')
+      expect(wordOf(ana)).toBe(agentStateWords({ is: 'scheduled', dueAt }))
+      expect(wordEl(ana)!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        profileEl(ana)!.getBoundingClientRect().bottom,
+      )
+      const a = ana.closest('.chip-card')!.getBoundingClientRect()
+      const b = ayo.closest('.chip-card')!.getBoundingClientRect()
+      expect(a.top).toBe(b.top)
+      expect(a.height).toBe(b.height)
+    },
+  )
 
   it('⛔ §3 · with no rail above the drawer, no chip says a word — every profile still drawn', () => {
     const { band } = show(null)
