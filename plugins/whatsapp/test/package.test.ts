@@ -931,7 +931,52 @@ it('subscribes only to readable groups and rechecks access after the head lookup
     return answer
   })
   expect((await subscribe()).content).toEqual([
-    { type: 'text', text: refused(REFUSALS['read-off']) },
+    { type: 'text', text: JSON.stringify({ subscribed: false, group: ROWING.jid }) },
   ])
   expect(settings.subscriptions()).toEqual([])
 })
+
+it.each(['unsubscribe', 'group-off', 'read-off', 'logout'] as const)(
+  'does not recreate a watcher when %s occurs during the subscribe cursor read',
+  async (action) => {
+    const { client, settings, bridge } = await boot({ read: true })
+    const caller = {
+      workspace: 'fictional-workspace',
+      conversation: 'actual-conversation',
+      label: 'Assistant',
+    }
+    const call = (name: string, context = caller) =>
+      client.callTool({
+        name,
+        arguments: { group: ROWING.jid },
+        _meta: { 'brocrew/conversation': context },
+      })
+    const held = Promise.withResolvers<void>()
+    const began = Promise.withResolvers<void>()
+    const ask = bridge.call.bind(bridge)
+    vi.spyOn(bridge, 'call').mockImplementationOnce(async (route, body) => {
+      began.resolve()
+      await held.promise
+      return ask(route, body)
+    })
+    const subscribing = call('subscribe_group')
+    await began.promise
+    // Another conversation's unsubscribe must not cancel this call.
+    await call('unsubscribe_group', { ...caller, conversation: 'other-conversation' })
+    if (action === 'unsubscribe') await call('unsubscribe_group')
+    if (action === 'group-off') settings.setWritable(ROWING.jid, false) // Global reading stays on.
+    if (action === 'read-off') {
+      settings.setRead(false)
+      settings.setRead(true)
+    }
+    if (action === 'logout') settings.forgetGroups()
+    held.resolve()
+    expect((await subscribing).content).toEqual([
+      { type: 'text', text: JSON.stringify({ subscribed: false, group: ROWING.jid }) },
+    ])
+    expect(settings.subscriptions()).toEqual([])
+    // A later deliberate subscribe starts fresh, rather than inheriting a cancellation tombstone.
+    await call('subscribe_group')
+    expect(settings.subscriptions()).toHaveLength(1)
+  },
+)

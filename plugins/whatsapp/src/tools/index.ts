@@ -209,12 +209,31 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         if (!caller) throw new PublicToolError('Subscribe from an app conversation.')
         const group = a.group as string
         access('read', group)
-        const head = (await ask('/message-events', { chat: group, head: true }, { signal })) as {
-          cursor: number
+        let cancelled = false
+        const stop = settings.onChange((cancellation) => {
+          if (cancellation === undefined) return
+          if (cancellation === 'all') cancelled = true
+          else if (cancellation === 'unreadable') {
+            if (!canReadChat(settings.get(), group)) cancelled = true
+          } else if (
+            cancellation.group === group &&
+            (!cancellation.caller ||
+              (cancellation.caller.workspace === caller.workspace &&
+                cancellation.caller.conversation === caller.conversation))
+          )
+            cancelled = true
+        })
+        try {
+          const head = (await ask('/message-events', { chat: group, head: true }, { signal })) as {
+            cursor: number
+          }
+          if (cancelled) return json({ subscribed: false, group })
+          access('read', group)
+          settings.subscribeGroup(group, caller, head.cursor)
+          return json({ subscribed: true, group })
+        } finally {
+          stop()
         }
-        access('read', group)
-        settings.subscribeGroup(group, caller, head.cursor)
-        return json({ subscribed: true, group })
       },
     },
     {

@@ -66,6 +66,9 @@ function parse(text: string): StoredSettings {
   return { ...settings, subscriptions }
 }
 
+/** Settings actions also cancel an unfinished subscribe for the same group/conversation. */
+export type SubscriptionCancellation =
+  'all' | 'unreadable' | { group: string; caller?: ConversationContext }
 export interface SettingsStore {
   get(): Settings
   setRead(on: boolean): Settings
@@ -77,7 +80,7 @@ export interface SettingsStore {
   subscribeGroup(group: string, caller: ConversationContext, cursor: number): GroupSubscription
   unsubscribeGroup(group: string, caller: ConversationContext): void
   advanceSubscription(id: string, cursor: number): void
-  onChange(listener: () => void): () => void
+  onChange(listener: (cancellation?: SubscriptionCancellation) => void): () => void
 }
 
 /** settings.json in the plugin's private root. A missing or damaged file means the defaults. */
@@ -89,42 +92,54 @@ export function createSettingsStore(home: string): SettingsStore {
   } catch {
     current = DEFAULTS
   }
-  const listeners = new Set<() => void>()
+  const listeners = new Set<(cancellation?: SubscriptionCancellation) => void>()
   const view = (): Settings => ({
     read: current.read,
     prefix: current.prefix,
     writable: current.writable,
   })
-  const save = (next: StoredSettings, notify = true): Settings => {
+  const save = (
+    next: StoredSettings,
+    notify = true,
+    cancellation?: SubscriptionCancellation,
+  ): Settings => {
     writeAtomicallySync(file, JSON.stringify(next) + '\n')
     current = next
-    if (notify) for (const listener of listeners) listener()
+    if (notify) for (const listener of listeners) listener(cancellation)
     return view()
   }
   return {
     get: view,
     setRead: (on) =>
-      save({
-        ...current,
-        read: on,
-        subscriptions: current.subscriptions.filter((one) =>
-          canReadChat({ ...current, read: on }, one.group),
-        ),
-      }),
+      save(
+        {
+          ...current,
+          read: on,
+          subscriptions: current.subscriptions.filter((one) =>
+            canReadChat({ ...current, read: on }, one.group),
+          ),
+        },
+        true,
+        on ? undefined : 'unreadable',
+      ),
     setPrefix: (on) => save({ ...current, prefix: on }, false),
     setWritable(group, on) {
       if (!GROUP_ID.test(group)) throw new Error('group')
       const rest = current.writable.filter((one) => one !== group)
       if (on && rest.length >= MAX_GROUPS) throw new Error('group')
-      return save({
-        ...current,
-        writable: on ? [...rest, group] : rest,
-        subscriptions: on
-          ? current.subscriptions
-          : current.subscriptions.filter((one) => one.group !== group),
-      })
+      return save(
+        {
+          ...current,
+          writable: on ? [...rest, group] : rest,
+          subscriptions: on
+            ? current.subscriptions
+            : current.subscriptions.filter((one) => one.group !== group),
+        },
+        true,
+        on ? undefined : { group },
+      )
     },
-    forgetGroups: () => save({ ...current, writable: [], subscriptions: [] }),
+    forgetGroups: () => save({ ...current, writable: [], subscriptions: [] }, true, 'all'),
     subscriptions: () => current.subscriptions,
     subscribeGroup(group, caller, cursor) {
       const found = current.subscriptions.find(
@@ -139,15 +154,19 @@ export function createSettingsStore(home: string): SettingsStore {
       return subscription
     },
     unsubscribeGroup(group, caller) {
-      save({
-        ...current,
-        subscriptions: current.subscriptions.filter(
-          (one) =>
-            one.group !== group ||
-            one.workspace !== caller.workspace ||
-            one.conversation !== caller.conversation,
-        ),
-      })
+      save(
+        {
+          ...current,
+          subscriptions: current.subscriptions.filter(
+            (one) =>
+              one.group !== group ||
+              one.workspace !== caller.workspace ||
+              one.conversation !== caller.conversation,
+          ),
+        },
+        true,
+        { group, caller },
+      )
     },
     advanceSubscription(id, cursor) {
       if (!current.subscriptions.some((one) => one.id === id && one.cursor < cursor)) return

@@ -10,6 +10,7 @@ import type { ConversationMessage } from '../../shared/conversation-messages.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
 afterEach(async () => {
+  vi.restoreAllMocks()
   for (const close of cleanup.splice(0).reverse()) await close()
 })
 const caller = { workspace: 'fictional-workspace', conversation: 'one', label: 'Rowing assistant' }
@@ -108,11 +109,13 @@ it('resumes after closure for messages stored while closed and does not resend a
 it('leaves the cursor before an unacknowledged note and retries the same event after reconnect', async () => {
   const { settings, messages, listeners, sent, start, receive } = fixture()
   const subscription = settings.subscribeGroup(ROWING.jid, caller, 2)
+  const warning = vi.spyOn(silentLogger, 'warn')
   messages.send.mockRejectedValueOnce(new Error('reply lost'))
   start()
   receive()
   await vi.waitFor(() => expect(messages.send).toHaveBeenCalledTimes(1))
   expect(settings.subscriptions()[0].cursor).toBe(2)
+  expect(warning).toHaveBeenCalledWith('group notification pending', { error: 'reply lost' })
   for (const listener of listeners) listener(caller.workspace)
   await vi.waitFor(() => expect(sent).toHaveLength(1))
   expect(messages.send.mock.calls[0][0].id).toBe(sent[0].id)

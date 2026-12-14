@@ -53,8 +53,11 @@ export function watchGroupMessages(options: {
           }
           if (page.messages.length < 100) break
         }
-      } catch {
-        if (!closing.signal.aborted) logger.warn('group notification pending')
+      } catch (error) {
+        if (!closing.signal.aborted)
+          logger.warn('group notification pending', {
+            error: error instanceof Error ? error.message : String(error),
+          })
       }
     }
   }
