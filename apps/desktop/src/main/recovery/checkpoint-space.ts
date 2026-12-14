@@ -46,12 +46,14 @@ export function checkpointSpaceNeeded(databaseBytes: number): number {
   return Math.ceil(databaseBytes * HEADROOM_SHARE) + HEADROOM_BYTES
 }
 
+/** `credit` is what copies being replaced give back once the new one is complete. */
 export function checkFreeSpace(
   userData: string,
   databaseBytes: number,
   freeBytes: (path: string) => number | null,
+  credit = 0,
 ): void {
-  const needed = checkpointSpaceNeeded(databaseBytes)
+  const needed = checkpointSpaceNeeded(databaseBytes) - credit
   const free = freeBytes(userData)
   if (free === null)
     throw new CheckpointFailed(

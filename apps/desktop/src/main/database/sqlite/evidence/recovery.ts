@@ -13,7 +13,11 @@ import { nodeFs, type RecoveryFs } from '../../../recovery/files'
 
 interface DatabaseSnapshotPlan {
   readonly bytes: number
-  copyTo(copy: string): Promise<PlainDatabaseFacts & { migrations: readonly Migration[] }>
+  /** `copyBytes` is what the compressed copy is expected to take; the whole size by default. */
+  copyTo(
+    copy: string,
+    copyBytes?: number,
+  ): Promise<PlainDatabaseFacts & { migrations: readonly Migration[] }>
 }
 
 export function prepareDatabaseSnapshot(
@@ -24,6 +28,8 @@ export function prepareDatabaseSnapshot(
     readonly expectedMigrations?: readonly Migration[]
     readonly userData: string
     readonly freeBytes: (path: string) => number | null
+    /** What copies being replaced give back once this one is complete. */
+    readonly credit?: () => number
     readonly verifySource?: VerifyCopy
   },
 ): DatabaseSnapshotPlan {
@@ -43,7 +49,7 @@ export function prepareDatabaseSnapshot(
   }
   return {
     bytes,
-    copyTo: async (copy) => {
+    copyTo: async (copy, copyBytes = bytes) => {
       options.signal?.throwIfAborted()
       const checked = await verifySource?.(file, true)
       if (checked?.kind === 'damaged')
@@ -72,7 +78,7 @@ export function prepareDatabaseSnapshot(
           !sameMigrations(recorded.migrations, options.expectedMigrations)
         )
           throw new Error('The live database does not record the migrations admitted at startup.')
-        checkFreeSpace(options.userData, bytes, options.freeBytes)
+        checkFreeSpace(options.userData, copyBytes, options.freeBytes, options.credit?.() ?? 0)
         const plain = await gzipCheckpoint(file, copy, fs, options.signal)
         if (plain.bytes !== bytes)
           throw new Error(

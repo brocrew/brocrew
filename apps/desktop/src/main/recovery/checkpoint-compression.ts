@@ -107,6 +107,38 @@ export function gunzipCheckpoint(
   })
 }
 
+const SAMPLED_PIECES = 8
+/** What a sample can miss: the rest of the file may compress less well than the pieces read. */
+const SAMPLE_MARGIN = 1.25
+
+/**
+ * What the compressed copy of a database of `bytes` will take, from pieces spread through it and
+ * compressed as the copy compresses them. A small database is counted whole.
+ */
+export async function compressedBytesOf(
+  source: string,
+  bytes: number,
+  fs: RecoveryFs,
+): Promise<number> {
+  if (bytes <= SAMPLED_PIECES * PIECE_BYTES) return bytes
+  const input = await fs.open(source, 'r')
+  try {
+    let read = 0
+    let compressed = 0
+    const step = Math.floor((bytes - PIECE_BYTES) / (SAMPLED_PIECES - 1))
+    for (let piece = 0; piece < SAMPLED_PIECES; piece++) {
+      const buffer = Buffer.allocUnsafe(PIECE_BYTES)
+      const { bytesRead } = await input.read(buffer, 0, PIECE_BYTES, piece * step)
+      read += bytesRead
+      compressed += (await gzipPiece(buffer.subarray(0, bytesRead), { level: 1 })).length
+    }
+    if (read === 0) return bytes
+    return Math.min(bytes, Math.ceil((bytes * compressed * SAMPLE_MARGIN) / read))
+  } finally {
+    await input.close()
+  }
+}
+
 /** Opens both files, runs `work`, makes the target durable, and closes both whatever happens. */
 async function withFiles(
   source: string,
