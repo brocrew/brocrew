@@ -99,7 +99,8 @@ describe('a copy before a migration', () => {
     migrations: THIS_BUILD,
     createdAt: new Date(now - daysAgo * day).toISOString(),
   })
-  const noRoom = async (userData: string): Promise<string> => {
+  /** The bytes the database copy needs, less what the copies it replaces give back. */
+  const stillNeeded = async (userData: string): Promise<number> => {
     const bytes = (await stat(databaseFile(userData))).size
     const copies = await listCheckpoints(userData)
     const retiring = copies.reduce(
@@ -109,8 +110,13 @@ describe('a copy before a migration', () => {
         manifest.files.reduce((total, file) => total + (file.present ? file.bytes : 0), 0),
       0,
     )
-    return `BroCrew needs about ${inWords(Math.ceil(bytes * 1.1) + 64 * 1024 * 1024 - retiring)} more space to replace its recovery copy. Existing recovery files were kept.`
+    return Math.ceil(bytes * 1.1) + 64 * 1024 * 1024 - retiring
   }
+  const noRoom = async (userData: string): Promise<string> =>
+    `BroCrew needs about ${inWords(await stillNeeded(userData))} more space to replace its recovery copy. Existing recovery files were kept.`
+  /** The window's line names the space the copy needs and the space that is free (none here). */
+  const noRoomSummary = async (userData: string): Promise<string> =>
+    `Not enough free disk space: about ${inWords(await stillNeeded(userData))} needed, 0 MB free. Free some space, then open BroCrew again.`
 
   const workspaceWithCopies = async (checkpoints: RecoveryFixtureOptions['checkpoints']) => {
     const userData = join(await aRoot(), 'data')
@@ -195,7 +201,7 @@ describe('a copy before a migration', () => {
         reason: 'checkpoint-failed',
         canRetry: true,
         detail: await noRoom(userData),
-        summary: 'Not enough free disk space. Free some space, then open BroCrew again.',
+        summary: await noRoomSummary(userData),
       })
       for (const checkpoint of fixture.checkpoints) expect(existsSync(checkpoint.dir)).toBe(true)
       expect((await listCheckpoints(userData)).map(({ manifest }) => manifest.id)).toEqual(
