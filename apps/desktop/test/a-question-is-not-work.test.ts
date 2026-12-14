@@ -5,7 +5,7 @@ import { callOn } from './helpers/call-tool'
 import { waitFor } from './lib/f093-host'
 import { AGENT_MESSAGE_KINDS } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -25,7 +25,6 @@ import { composeProfileBundle } from '../src/main/runtime/factory-text'
 import { REPLY_DELIVERIES, REPLY_LANDED } from '../src/main/runtime/reply-rails'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import {
-  closeHostFixtureFailFast,
   fixtureProviderConfig,
   RecordingSink,
   syntheticProviderHome,
@@ -169,7 +168,11 @@ describe('415 · a question is not work', () => {
     claimed = new Set<string>()
   })
 
-  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
+  afterEach(async () => {
+    for (const built of hosts) await built.closeAll()
+    db.close()
+    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+  })
 
   const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 

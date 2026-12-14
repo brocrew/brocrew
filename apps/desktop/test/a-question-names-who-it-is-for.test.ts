@@ -10,7 +10,7 @@ import type {
   WhereARequestWent,
 } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -40,12 +40,7 @@ import {
   whereItWent,
 } from '../src/shared/questions'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import {
-  closeHostFixtureFailFast,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 
 /**
  * 🔴 **611 · a question names who it is for** — `HO-088` §2, §3 and §4.1, and `HO-090` §4.
@@ -148,7 +143,11 @@ describe('611 · a question names who it is for', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
+  afterEach(async () => {
+    for (const built of hosts) await built.closeAll()
+    db.close()
+    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+  })
 
   const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
