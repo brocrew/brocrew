@@ -161,6 +161,17 @@ export class WindowLooksAndClaims {
     return look
   }
 
+  /**
+   * The window that ran a conversation keeps drawing it from its ledger once it stops, so the rows
+   * written while nothing runs it ({@link LedgerWrites.showTheWindowsLookingAt}) reach it too.
+   */
+  keepLookingWhenItStops(sessionId: string, sink: RuntimeEventSink): void {
+    if (!sink.alive || !sink.aPersonIsBehindIt) return
+    const looking = this.host.lookingAtItsRecord().get(sessionId) ?? new Map<string, OneLook>()
+    if (!looking.has(sink.ownerId)) looking.set(sink.ownerId, { sink })
+    this.host.lookingAtItsRecord().set(sessionId, looking)
+  }
+
   private stopThisLook(sessionId: string, look: OneLook): void {
     const looking = this.host.lookingAtItsRecord().get(sessionId)
     if (looking?.get(look.sink.ownerId) !== look) return

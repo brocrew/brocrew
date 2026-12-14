@@ -79,6 +79,7 @@ interface FinalizeAndArchiveHost {
   aLaunchThatWroteNothing(session: HostedSession, ending: SessionEnding): string | null
   emitOurs(session: HostedSession, message: RuntimeEventMessage): void
   showTheWindowsLookingAt(sessionId: string, message: RuntimeEventMessage): void
+  keepLookingWhenItStops(sessionId: string, sink: RuntimeEventSink): void
 }
 
 type FinalizeAndArchiveDeps = {
@@ -182,6 +183,7 @@ export class FinalizeAndArchive {
     }
     // The reservation goes with the session: the id is free again only once nothing is left to own.
     this.host.slots().delete(session.id)
+    if (session.itsWindowLeft !== true) this.host.keepLookingWhenItStops(session.id, session.sink)
     void Promise.resolve(session.terminated).then(
       () => this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session)),
       () => undefined,

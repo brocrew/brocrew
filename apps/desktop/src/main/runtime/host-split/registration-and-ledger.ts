@@ -388,6 +388,8 @@ export class RegistrationAndLedger {
       if (slot.bornWithoutASurface || ending === 'it-comes-back') this.host.release(slot)
       else owned.push(slot)
     }
+    // The window is leaving: stopping these conversations must not enrol it as looking at them.
+    for (const slot of owned) if (slot.session !== null) slot.session.itsWindowLeft = true
     await Promise.all(owned.map((slot) => this.host.close(slot.id, THE_APP_ITSELF)))
   }
 

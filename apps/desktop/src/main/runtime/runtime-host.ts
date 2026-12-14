@@ -7524,6 +7524,8 @@ export class RuntimeHost implements LiveHost {
       emitOurs: (session, message) => this.emitOurs(session, message),
       showTheWindowsLookingAt: (sessionId, message) =>
         this.ledgerWrites.showTheWindowsLookingAt(sessionId, message),
+      keepLookingWhenItStops: (sessionId, sink) =>
+        this.windowLooksAndClaims.keepLookingWhenItStops(sessionId, sink),
     },
   )
 
