@@ -96,11 +96,12 @@ describe('a window holding a conversation the app stopped while it waited', () =
     return { host, window, mine, id }
   }
 
-  it("is given the answer's rows, so its record has every row and says nothing is missing", async () => {
-    const { host, window, mine, id } = await aWindowWaitingOnAnAnswer()
-
-    // The app stops it while it waits, as its idle stop does.
-    await host.close(id, THE_APP_ITSELF)
+  /** The person answers the question from the window while nothing runs the conversation. */
+  const thePersonAnswers = async (
+    host: Awaited<ReturnType<typeof aWindowWaitingOnAnAnswer>>['host'],
+    window: FixtureRuntimeWindow,
+    id: string,
+  ): Promise<void> => {
     const requestId =
       scratch.store.routedRequestsOf(id).find((one) => one.went.is === 'the-person-the-asker-named')
         ?.requestId ?? ''
@@ -118,6 +119,14 @@ describe('a window holding a conversation the app stopped while it waited', () =
           .some((row) => row.event.type === 'user_turn' && row.event.text.includes('blue')),
       'the answer to reach the conversation',
     )
+  }
+
+  it("is given the answer's rows, so its record has every row and says nothing is missing", async () => {
+    const { host, window, mine, id } = await aWindowWaitingOnAnAnswer()
+
+    // The app stops it while it waits, as its idle stop does.
+    await host.close(id, THE_APP_ITSELF)
+    await thePersonAnswers(host, window, id)
 
     const ledger = scratch.store.events(id)
     const record = mine.get(id)
@@ -157,5 +166,25 @@ describe('a window holding a conversation the app stopped while it waited', () =
       .lookingAtItsRecord
     expect(looking.get(other)?.has(window.ownerId)).toBe(true)
     expect(looking.has(id)).toBe(false)
+  })
+
+  it('follows the conversation when a delivery starts it again with no window, and keeps every row', async () => {
+    const { host, window, mine, id } = await aWindowWaitingOnAnAnswer()
+    await host.close(id, THE_APP_ITSELF)
+    // Something else starts it with no window, as a held batch for a busy agent does.
+    await host.resumeSession(id, null)
+    const ledger = () => scratch.store.events(id)
+    await waitFor(
+      () => ledger().some((row) => row.event.type === 'launched' && row.ordinal > 0),
+      'the restart',
+    )
+    // It stops again, and the person answers while nothing runs it.
+    await host.close(id, THE_APP_ITSELF)
+    await thePersonAnswers(host, window, id)
+    await waitFor(() => mine.get(id)?.nextOrdinal === ledger().length, 'the window to catch up')
+    expect(
+      warn.mock.calls.map((call) => String(call[0])).filter((line) => line.includes('ordinal')),
+    ).toEqual([])
+    expect(mine.get(id)?.missing.size).toBe(0)
   })
 })
