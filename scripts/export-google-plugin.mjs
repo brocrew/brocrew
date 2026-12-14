@@ -31,7 +31,8 @@ const workflow = releaseWorkflow({
   beforeBuild: `      - name: Put the Google client in the source
         env:
           GOOGLE_OAUTH_CLIENT: \${{ secrets.GOOGLE_OAUTH_CLIENT }}
-        run: jq -e '{clientId: .installed.client_id, clientSecret: .installed.client_secret}' <<<"$GOOGLE_OAUTH_CLIENT" > plugins/google/oauth-client.json
+        run: |
+          jq -e '{clientId: .installed.client_id, clientSecret: .installed.client_secret}' <<<"$GOOGLE_OAUTH_CLIENT" > plugins/google/oauth-client.json
 `,
   test: 'npm test -- release-test',
   testEnv: "          BROCREW_GOOGLE_REQUIRE_CLIENT: '1'\n",
