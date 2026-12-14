@@ -287,7 +287,8 @@ export class StopAsks {
       return
     }
     const session = this.host.sessionFor(sessionId, () => {})
-    const reason = whoDidIt(by).who === 'an-agent' ? NO_REASON_GIVEN : undefined
+    const reason =
+      whoDidIt(by).who === 'an-agent' && this.aTurnRunsIn(session) ? NO_REASON_GIVEN : undefined
     await this.interruptLiveSession(session, by, '', reason)
   }
 

@@ -3,6 +3,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import { expect, it, vi } from 'vitest'
 import type { PluginInstructionSource } from '../src/main/plugins/instructions'
 import { createSqliteDraftStorage } from '../src/main/database/sqlite/workspace/drafts'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand, registerRuntimeIpc } from '../src/main/runtime/ipc'
 import { readableError } from '../src/renderer/src/lib/session-record'
@@ -267,6 +268,29 @@ it('a Stop while disconnected says Stop requested and goes once Check again reat
 
     answer.release()
     await joined
+    await turn.stopped()
+  } finally {
+    answer.release()
+    await turn.done()
+  }
+})
+
+it('keeps a named agent Stop reason while a server turn is disconnected', async () => {
+  const answer = deferredRelease()
+  const turn = await aStoppableServerTurn(answer.promise)
+  const { app, sink, sessionId, handle, asks } = turn
+  const agent = 'fictional-supervisor'
+  try {
+    await turn.disconnect()
+    await app.interrupt(sessionId, { ownerId: agentCallerId(agent) })
+    expect(asks()).toHaveLength(1)
+    expect(asks()[0]?.event).toMatchObject({ by: 'an-agent', agent, reason: 'no reason given' })
+    expect(handle.interrupt).not.toHaveBeenCalled()
+
+    turn.nextLink()
+    await executeRuntimeCommand(app, sink, { kind: 'look', sessionId, checkStatus: true })
+    await vi.waitFor(() => expect(handle.interrupt).toHaveBeenCalledOnce())
+    answer.release()
     await turn.stopped()
   } finally {
     answer.release()

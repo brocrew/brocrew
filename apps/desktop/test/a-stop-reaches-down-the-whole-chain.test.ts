@@ -158,9 +158,10 @@ describe('629 · a stop reaches down the whole chain', () => {
       'stopped by the person as well',
       'reopened after both stops',
     ])('explains an explicit stop once when the target is %s', async (life) => {
-      const { ada, adaTools, ali, aliHandle } = await aChainOfThree()
+      const { brobot, ada, adaTools, ali, aliHandle } = await aChainOfThree()
       const given = life.includes('no reason') ? undefined : 'The copied clock face is enough'
       const reason = given ?? 'no reason given'
+      const directHostStop = life.includes('direct host')
       const personAlsoStops =
         life === 'stopped by the person as well' || life === 'reopened after both stops'
       await makeItWork(aliHandle)
@@ -168,7 +169,7 @@ describe('629 · a stop reaches down the whole chain', () => {
         // The provider acknowledges the agent's request while the same turn is still running.
         vi.spyOn(aliHandle, 'interrupt').mockResolvedValueOnce(undefined)
       }
-      if (life.includes('direct host')) {
+      if (directHostStop) {
         await world.host.interrupt(ali, asAgent(ada))
       } else {
         expect(
@@ -186,6 +187,7 @@ describe('629 · a stop reaches down the whole chain', () => {
         expect(world.store.lastAskToStop(ali)).toMatchObject({ by: 'a-person' })
       }
       await waitFor(() => aliHandle.status() === 'idle', 'the provider to finish the stopped turn')
+      if (directHostStop) await world.host.interrupt(ali, asAgent(brobot))
       if (life === 'reopened' || life === 'reopened after both stops') {
         await world.host.closeAll()
         world.host = world.buildHost()
