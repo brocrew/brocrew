@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runInNewContext } from 'node:vm'
@@ -12,6 +12,8 @@ import { restoreSavedDrafts } from '../src/main/saved-drafts'
 import { LAST_DRAFT_SAVE_CHANNEL, LAUNCHER_SLOT } from '../src/shared/saved-drafts'
 import { bodyAfter } from './lib/main-index-source'
 
+const APP_DRAFTS = readFileSync(new URL('../src/main/app-drafts.ts', import.meta.url), 'utf8')
+
 let folder: string | undefined
 let database: AppDatabase | undefined
 afterEach(() => {
@@ -20,7 +22,7 @@ afterEach(() => {
 })
 
 /**
- * Main's own pieces, as `index.ts` has them: the door a window reads its saved drafts through, the
+ * Main's own pieces, as the draft lifetime uses them: the door a window reads its saved drafts through, the
  * door it says it is listening through, and the quit's step that asks every window that said so.
  */
 async function mainsDraftDoors(window: unknown) {
@@ -30,9 +32,9 @@ async function mainsDraftDoors(window: unknown) {
   const drafts = createSqliteDraftStorage(database)
   const writer = createDraftWriter(drafts)
   const source = `
-const savedDrafts = () => {${bodyAfter("ipcMain.handle('app:saved-drafts', () =>")}}
-const answersTheLastSave = (event) => {${bodyAfter("ipcMain.on('app:answers-last-draft-save', (event) =>")}}
-async function theLastDraftSaves() {${bodyAfter('async function theLastDraftSaves(): Promise<void>')}}
+const savedDrafts = () => {${bodyAfter("ipcMain.handle('app:saved-drafts', () =>", APP_DRAFTS)}}
+const answersTheLastSave = (event) => {${bodyAfter("ipcMain.on('app:answers-last-draft-save', (event) =>", APP_DRAFTS)}}
+async function theLastDraftSaves() {${bodyAfter('async function theLastDraftSaves(): Promise<void>', APP_DRAFTS)}}
 ;({ savedDrafts, answersTheLastSave, theLastDraftSaves })`
   const { code } = await transformWithEsbuild(source, 'draft-doors.ts', { loader: 'ts' })
   const doors = runInNewContext(code, {

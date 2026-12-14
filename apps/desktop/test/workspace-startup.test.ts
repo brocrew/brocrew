@@ -25,6 +25,7 @@ import {
   themeDefaultsFor,
 } from '../src/main/themes/defaults'
 import { checkTheCopyHere } from './helpers/check-the-copy-here'
+import { index, parsed, recoveryFactory } from './helpers/entry-source'
 
 const hooks = vi.hoisted(() => ({
   afterStat: undefined as ((file: unknown) => void) | undefined,
@@ -90,14 +91,11 @@ function app(): PinnableApp {
     commandLine: { hasSwitch: (name) => name === 'brobot-hidden' },
   }
 }
-const index = readFileSync(new URL('../src/main/index.ts', import.meta.url), 'utf8')
-const parsed = ts.createSourceFile('index.ts', index, ts.ScriptTarget.ESNext, true)
-function declaration(name: string): string {
-  const node = parsed.statements.find(
-    (node) => ts.isFunctionDeclaration(node) && node.name?.text === name,
-  )
-  if (!node) throw new Error('missing startup function')
-  return node.getText(parsed)
+
+function declaration(name: string, statements = parsed.statements): string {
+  const node = statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === name)
+  if (!node) throw new Error(`missing startup function ${name}`)
+  return node.getText()
 }
 
 async function startup(
@@ -149,14 +147,10 @@ async function startup(
     buildLineage: async () => [],
     recoveryService: null,
     theOneAppAnswer: null,
-    checkingTheData: false,
-    workingTimer: null,
-    workingOnNow: null,
     thisBuildsMigrations: null,
-    closedWhileCheckingSaid: false,
+    recoveryWindow: { closedWhileChecking: false },
     startFailed: false,
     theDataOpened: false,
-    recoveryCalls: null,
     sayWorkingIfItTakesLong: () => {},
     performance,
     clearTimeout,
@@ -223,10 +217,20 @@ async function startup(
   if (exits.length) return { lines, exits, databaseStarts, exists: existsSync(workspace) }
   beforeCheck?.()
   const code =
-    ['theRecoveryService', 'theVerdictBeforeTheData', 'endAFailedStart', 'stopCheckingTheData']
-      .map(declaration)
-      .join('\n') +
-    `\n(async () => { const ownership = 'unknown'; try { ${index.slice(begin, end)} } catch(error) { pluginStartupTrace.failure('app-startup', error, 'all'); await endAFailedStart(error, ownership) } })()`
+    [
+      declaration('theRecoveryService', recoveryFactory.body!.statements),
+      declaration('theVerdictBeforeTheData', recoveryFactory.body!.statements),
+      declaration('endAFailedStart'),
+      `const checking = () => {}
+      const settled = () => {}
+      const working = sayWorkingIfItTakesLong
+      const progress = () => {}
+      const startupRecovery = {
+        theVerdictBeforeTheData, compactDataBeforeOpen, openTheDatabaseOffMain,
+        get aborted() { return recoveryCaptureAbort.signal.aborted }
+      }`,
+    ].join('\n') +
+    `\n;(async () => { const ownership = 'unknown'; try { ${index.slice(begin, end)} } catch(error) { pluginStartupTrace.failure('app-startup', error, 'all'); await endAFailedStart(error, ownership) } })()`
   try {
     await runInNewContext(
       ts.transpileModule(code, {

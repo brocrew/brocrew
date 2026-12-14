@@ -1,6 +1,5 @@
 import { closeStartedHostAfterFailedStart } from './failed-start-cleanup'
 import { createMemoryJournalLifetime } from './memory-journal-lifetime'
-import { resolveMigrationsFolder } from './migrations-folder'
 import { withWorkerMemory } from './worker-memory'
 import electronLog from 'electron-log/main'
 import { pluginStartupTrace } from './plugins/startup-failure'
@@ -16,29 +15,18 @@ import { PLUGIN_SCHEME } from './plugins/ui/assets'
 import { installPluginUiRpc } from './plugins/ui/host'
 import { ipcMain } from './app-ipc'
 import startStorageWorker from './db/storage.worker?nodeWorker'
-import startRecoveryVerifier from './recovery-verify.worker?nodeWorker'
-import { verifyInAWorker } from './recovery/copy-check'
 import { StorageService } from './storage/service'
 import { storageRoots, storageScope } from './storage/host-roots'
 import { startEventRetention } from './storage/event-retention'
 import { closeWorkspaceDatabaseAtQuit } from './db/start-checkpoint'
-import { workspaceCompaction } from './storage/workspace-compaction'
-import { workspaceOpening } from './storage/workspace-opening'
 import { clearHttpCache } from './storage/cache'
 import { registerStorageIpc } from './storage/ipc'
-import { StorageFailure } from './storage/engine'
 import { registerVoiceIpc } from './voice/ipc'
 import { VoiceService } from './voice/service'
 import { runVoiceHelper } from './voice/engine'
 import { databaseFile } from './recovery/layout'
-import { RECOVERY_RETENTION_CHANNELS } from '../shared/recovery-retention'
 import type { ListingAnswer } from '../shared/listing-published'
-import {
-  prune,
-  recordSuccessfulStart,
-  retainedCopyInfo,
-  deleteRetainedCopy,
-} from './recovery/checkpoint'
+import { createRetainedRecoveryCopies } from './retained-recovery-copies'
 import { processesBelowThisApp, stopOrphanedCommands } from './command-cleanup'
 import {
   appLogFile,
@@ -46,13 +34,13 @@ import {
   openLog,
   readDebugChoice,
   saveDebugChoice,
+  sayAtOnce,
   serviceLogFile,
   setDebug,
 } from './logging/log'
 import { LOGGING_CHANNELS } from '../shared/logging'
 import { broadcastRuntime } from './runtime/window-broadcast'
 import { changeNotices } from './runtime/change-notices'
-import { writeSync } from 'node:fs'
 import { inspect } from 'node:util'
 import { join } from 'node:path'
 import {
@@ -67,12 +55,12 @@ import {
   session,
   shell,
 } from 'electron'
-import type { NativeImage, OpenDialogOptions } from 'electron'
+import type { OpenDialogOptions } from 'electron'
 import { appInfoSchema, type AppInfo } from '@brobot2/shared'
 import { APP_CLOSING_CHANNEL, RUNTIME_CHANGED_CHANNEL } from '../shared/runtime-ipc'
 import { buildBranches, buildIdentity, shownVersion } from './build-identity'
 import { createAppLifetime } from './app-lifetime'
-import { armTheLastResort, indexesAtStart } from './indexes-at-start'
+import { armTheLastResort } from './indexes-at-start'
 import { runAsSoleInstance } from './single-instance'
 import {
   KEPT_OUT_OF_SIGHT,
@@ -85,40 +73,24 @@ import { publishWorkspacePresence, type HostGateVerdict } from './one-host-gate'
 import { startAppMemoryWatch } from './app-memory-watch'
 import { MainThreadWork } from './stall-watch'
 import { openDatabase, type AppDatabase } from './db/connection'
-import { workspaceListFile } from './workspaces'
 import { samePath } from './same-folder'
-import {
-  carefulWorkspaceName,
-  startDockLabel,
-  startingColourFromList,
-  type DockLabelHost,
-} from './dock-label'
-import { DOCK_LABEL_CHANNELS, isDockLabelChange } from '../shared/dock-label'
+import { carefulWorkspaceName } from './dock-label'
+import { createDockLabelLifetime } from './dock-label-lifetime'
 import { MigrationFailed } from './db/open-workspace-database'
 import { NewerDatabaseError, UnreadableDatabaseError } from './db/newer-database'
 import type { RecoveryService, StartupVerdict } from '../shared/recovery'
 import {
-  createRecoveryService,
-  createRecoveryServiceForTests,
-  faultsFromSwitch,
   KEEP_RECOVERY_WINDOW_SWITCH,
-  RECOVERY_FAULT_SWITCH,
   keepsTheRecoveryWindow,
   whyItDidNotStart,
-  type CoordinatorDeps,
-  type WorkingOn,
 } from './recovery/coordinator'
-import { buildLineage, type BuildMigration } from './recovery/database-facts'
-import { createHistoryReader } from './recovery/history-reader'
 import {
-  CLOSED_WHILE_CHECKING,
   FAIL_LINE,
   OPENED_FOR_RECOVERY_LINE,
   OPENED_NORMALLY_LINE,
   READY_LINE,
 } from './recovery/log-lines'
-import { createRecoveryCalls, type RecoveryCalls } from './recovery/window-calls'
-import { openRecoveryWindow, registerRecoveryIpc, tellTheWindow } from './recovery-window'
+import { createRecoveryWindowLifetime } from './recovery-window-lifetime'
 import { aCommandsKind, registerRuntimeIpc, webContentsSink } from './runtime/ipc'
 import { ASSET_SCHEME_PRIVILEGES, installAssetProtocol } from './asset-protocol'
 import { THEME_SCHEME_PRIVILEGES, installThemeProtocol } from './themes/asset-protocol'
@@ -141,10 +113,8 @@ import { updateNativeTitleBar } from './native-title-bar'
 import type { DraftStorage } from './database/drafts'
 import { createSqliteDraftStorage } from './database/sqlite/workspace/drafts'
 import { conversationsHeld, migrationsRecorded } from './database/sqlite/workspace/app-counts'
-import { createDraftWriter, requestLastDraftSaves, type DraftWriter } from './drafts-file'
-import { restoreSavedDrafts, type RestoreSavedDraftsDeps } from './saved-drafts'
-import { LAST_DRAFT_SAVE_CHANNEL } from '../shared/saved-drafts'
-import { keepTheSystemZone, readTheSystemZoneNow } from './system-zone'
+import { createAppDrafts } from './app-drafts'
+import { keepTheSystemZone } from './system-zone'
 import { LOCAL_ZONE_MOVED_CHANNEL, readLocalTimeFrom, type LocalZone } from '../shared/local-time'
 import { createAppWindows, isDevServer } from './app-window'
 import { bringBackTheWindow } from './window-comes-back'
@@ -164,8 +134,7 @@ import {
   workspaceOf,
 } from './data-folder'
 import { WorkspaceUnavailable } from './workspace-startup'
-import { nodeFs as recoveryFiles } from './recovery/files'
-import { prepareCheckpointReplacement, captureAfterCompaction } from './recovery/replace-checkpoint'
+import { createWorkspaceStartupRecovery } from './workspace-startup-recovery'
 import { composeRuntimeHost } from './runtime-host-composition'
 import { CHOOSE_WORKSPACE_OPTIONS, registerPickerIpc } from './desktop-pickers'
 import { attentionCounted, startAttentionSignals } from './attention-signals-ipc'
@@ -188,8 +157,6 @@ try {
 }
 nameTheAppToWindows(app)
 
-const STDERR_FD = 2
-
 protocol.registerSchemesAsPrivileged([
   ASSET_SCHEME_PRIVILEGES,
   THEME_SCHEME_PRIVILEGES,
@@ -200,78 +167,33 @@ let db: AppDatabase | null = null
 const memoryJournal = createMemoryJournalLifetime(() => db)
 let startFailed = false
 
-let recoveryService: RecoveryService | null = null
 let theDataOpened = false
-let recoveryCalls: RecoveryCalls | null = null
-let recoveryWindow: BrowserWindow | null = null
-let workingOnNow: WorkingOn | null = null
-let workingTimer: ReturnType<typeof setTimeout> | null = null
-let workingShown: WorkingOn | null = null
-let checkingTheData = false
-let closedWhileCheckingSaid = false
+const recoveryWindow = createRecoveryWindowLifetime({
+  hidden: () => presentation.hidden,
+  actions: (): RecoveryService => startupRecovery.windowActions(() => stoppingTheStart),
+  endProcess: endTheProcess,
+})
 let saidItDidNotStart = false
 let saidOpenedForRecovery = false
 let stoppingTheStart: Promise<void> | null = null
-const recoveryCopyVerifier = verifyInAWorker((request) =>
-  withWorkerMemory('recovery-verify', () =>
-    startRecoveryVerifier({
-      workerData: request,
-      resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-    }),
-  ),
-)
-const recoveryWork = new Set<Promise<unknown>>()
-const recoveryCaptureAbort = new AbortController()
-const storageWorker = (options: Parameters<typeof startStorageWorker>[0]) =>
-  withWorkerMemory('storage', () => startStorageWorker(options))
 const storageMaintenance = (maintenance: object) =>
-  storageWorker({
-    workerData: { maintenance },
-    resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-  })
-const launchCompaction = workspaceCompaction(storageMaintenance)
-const launchOpening = workspaceOpening(storageMaintenance)
-const recoveryCopyHasher = verifyInAWorker((request) =>
-  withWorkerMemory('recovery-verify', () =>
-    startRecoveryVerifier({
-      workerData: { ...request, hashOnly: true },
+  withWorkerMemory('storage', () =>
+    startStorageWorker({
+      workerData: { maintenance },
       resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
     }),
-  ),
-)
-
-let stoppingRecoveryWork: Promise<void> | null = null
-
-function withRecoveryWork<T>(work: () => Promise<T>): Promise<T> {
-  if (stoppingRecoveryWork !== null) {
-    return Promise.reject(new Error('BroCrew is closing, so recovery work cannot start'))
-  }
-  const admitted = Promise.resolve().then(work)
-  recoveryWork.add(admitted)
-  const finished = () => {
-    recoveryWork.delete(admitted)
-  }
-  void admitted.then(finished, finished)
-  return admitted
-}
-
-function stopRecoveryWork(): Promise<void> {
-  stoppingRecoveryWork ??= (async () => {
-    recoveryCaptureAbort.abort()
-    await Promise.all([
-      launchCompaction.stop(),
-      launchOpening.stop(),
-      recoveryCopyHasher.stop(),
-      recoveryCopyVerifier.stop(),
-    ])
-    await Promise.allSettled([...recoveryWork])
-  })()
-  return stoppingRecoveryWork
-}
+  )
+const startupRecovery = createWorkspaceStartupRecovery({
+  storageMaintenance,
+  withRecoveryCopies: <T>(work: () => Promise<T>): Promise<T> =>
+    recoveryCopies.withRecoveryCopies(work),
+  checking: recoveryWindow.checking,
+  settled: recoveryWindow.stopCheckingTheData,
+  working: recoveryWindow.sayWorkingIfItTakesLong,
+  progress: recoveryWindow.progress,
+})
 
 let keepTheRecoveryWindowHidden: boolean | null = null
-let theOneAppAnswer: HostGateVerdict = 'unknown'
-let thisBuildsMigrations: readonly BuildMigration[] | null = null
 
 /**
  * Provider sessions live in the main process. Create the host after `ready` for `userData`;
@@ -286,14 +208,10 @@ let signalFirstListAccepted!: () => void
 const firstListAccepted = new Promise<void>((resolve) => {
   signalFirstListAccepted = resolve
 })
-let recoveryMaintenance: Promise<unknown> = Promise.resolve()
-let recoveryStartSucceeded = false
-let recoveryStartRecorded: Promise<void> | undefined
-function withRecoveryCopies<T>(work: () => Promise<T>): Promise<T> {
-  const next = recoveryMaintenance.then(work)
-  recoveryMaintenance = next.catch(() => undefined)
-  return next
-}
+const recoveryCopies = createRetainedRecoveryCopies(
+  startupRecovery.theBuildsMigrations,
+  () => startupRecovery.ownership,
+)
 
 const appWindows = createAppWindows({
   hidden: () => presentation.hidden,
@@ -305,68 +223,11 @@ let stopThemeIpc: (() => void) | undefined
 let stopProviderSetup: (() => Promise<void>) | undefined
 let stopStorageIpc: (() => void) | undefined
 let stopVoiceIpc: (() => void) | undefined
-let dockLabel: Promise<DockLabelHost> | undefined
+const appDockLabel = createDockLabelLifetime(() => presentation.hidden)
 
 let soleAtThisLaunch = false
 
-let draftLookups: Pick<RestoreSavedDraftsDeps, 'exists' | 'openRequests'> | null = null
-
-let draftWriter: DraftWriter | null = null
-
-const draftReaders = new Map<number, string>()
-
-async function theLastDraftSaves(): Promise<void> {
-  const writer = draftWriter
-  if (writer === null) return
-  const readers = BrowserWindow.getAllWindows().flatMap((window) => {
-    if (window.isDestroyed()) return []
-    const contents = window.webContents
-    const token = draftReaders.get(contents.id)
-    return token === undefined ? [] : [{ contents, token }]
-  })
-  const outcome = await requestLastDraftSaves(writer, readers, LAST_DRAFT_SAVE_CHANNEL)
-  if (outcome === 'failed') throw new Error('the last unsent drafts could not be written to disk')
-}
-
-const indexes = indexesAtStart(() => sayWorkingIfItTakesLong('update'), stopCheckingTheData)
-
-/**
- * Open, refuse a newer database, migrate and import the side files on the storage worker, so the
- * window's main thread does none of it; main then opens the database that is ready.
- */
-async function openTheDatabaseOffMain(): Promise<void> {
-  const existing = workspaceStartup(app)
-  existing?.assertDatabase()
-  // The trace's migration phase spans the worker's migrations only, as it did on main.
-  const migration: { finish?: (error?: unknown) => void } = {}
-  try {
-    await launchOpening.open(
-      {
-        file: databaseFile(app.getPath('userData')),
-        folder: app.getPath('userData'),
-        existing: existing !== undefined,
-        migrationsFolder: resolveMigrationsFolder(),
-        build: theBuildsMigrations(),
-      },
-      {
-        begun: () => {
-          migration.finish = pluginStartupTrace.begin('database-migration', 'startup')
-        },
-        ended: () => {
-          migration.finish?.()
-          checkingTheData = true
-          indexes.began()
-        },
-      },
-    )
-  } catch (error) {
-    if (error instanceof MigrationFailed) migration.finish?.(error)
-    if (error instanceof WorkspaceUnavailable) existing?.assertDatabase()
-    throw error
-  } finally {
-    indexes.ended()
-  }
-}
+const appDrafts = createAppDrafts()
 
 function initDatabase(): AppDatabase {
   const existing = workspaceStartup(app)
@@ -382,24 +243,9 @@ function initDatabase(): AppDatabase {
     }
   })()
   db = database
-  recoveryStartRecorded = withRecoveryCopies(() =>
-    recordSuccessfulStart(app.getPath('userData'), theBuildsMigrations(), {
-      ownership: theOneAppAnswer,
-      currentAppVersion: app.getVersion(),
-    }),
-  )
-  void recoveryStartRecorded.catch((error) =>
-    console.warn('BroCrew could not record its successful start:', error),
-  )
+  recoveryCopies.recordOpened()
   if (presentation.hidden) sayAtOnce(OPENED_NORMALLY_LINE)
   return database
-}
-
-function theBuildsMigrations(): readonly BuildMigration[] {
-  if (thisBuildsMigrations === null) {
-    throw new Error("the start-up check never read this build's migrations")
-  }
-  return thisBuildsMigrations
 }
 
 function migrationsAppliedOrNull(): number | null {
@@ -452,9 +298,7 @@ function createRuntimeHost(database: AppDatabase): Promise<RuntimeHost> {
     acquiredHost: (started) => {
       host = started
     },
-    keepDraftLookups: (lookups) => {
-      draftLookups = lookups
-    },
+    keepDraftLookups: appDrafts.keepDraftLookups,
     waitingCountMoved: attentionCounted,
   })
 }
@@ -564,22 +408,7 @@ function registerIpc(
   stopStorageIpc = registerStorageIpc(ipcMain, storage, {
     reveal: (path) => shell.showItemInFolder(path),
     clearCache: () => clearHttpCache(storage, () => session.defaultSession.clearCache()),
-    pruneBackups: () =>
-      withRecoveryCopies(async () => {
-        if (!recoveryStartSucceeded || theOneAppAnswer !== 'sole')
-          throw new StorageFailure('unavailable')
-        let failed = false
-        const removed = await prune(app.getPath('userData'), theBuildsMigrations(), {
-          ownership: 'sole',
-          currentAppVersion: app.getVersion(),
-          warn: (line) => {
-            failed = true
-            console.warn(line)
-          },
-        })
-        if (failed) throw new StorageFailure('unavailable')
-        return removed.length
-      }),
+    pruneBackups: recoveryCopies.pruneBackups,
     isAppWindow: (event) =>
       appWindows.isStorageWindow(event.sender) &&
       !event.sender.isDestroyed() &&
@@ -606,62 +435,11 @@ function registerIpc(
     (event) => BrowserWindow.fromWebContents(event.sender),
     pluginController,
   )
-  ipcMain.handle(RECOVERY_RETENTION_CHANNELS.read, () =>
-    withRecoveryCopies(() =>
-      retainedCopyInfo(app.getPath('userData'), theBuildsMigrations(), {
-        ownership: theOneAppAnswer,
-        currentAppVersion: app.getVersion(),
-      }),
-    ),
-  )
-  ipcMain.handle(RECOVERY_RETENTION_CHANNELS.delete, (_event, id: unknown) =>
-    withRecoveryCopies(async () => {
-      if (
-        !recoveryStartSucceeded ||
-        typeof id !== 'string' ||
-        !(await deleteRetainedCopy(app.getPath('userData'), theBuildsMigrations(), id, {
-          ownership: theOneAppAnswer,
-          currentAppVersion: app.getVersion(),
-        }))
-      )
-        throw new Error('The recovery copy could not be deleted.')
-    }),
-  )
+  recoveryCopies.registerRetentionIpc()
   ipcMain.handle('app:info', () => readAppInfo())
   startAttentionSignals(presentation.hidden, appWindows.firstWindowLoad, runtimeHost)
   if (db === null) throw new Error('Database not initialised')
-  const writer = createDraftWriter(drafts)
-  draftWriter = writer
-  // The quit asks a window for its last book only once it listens; it waits for every one it asked.
-  ipcMain.on('app:answers-last-draft-save', (event) => {
-    const reader = event.sender
-    const frame = event.senderFrame
-    if (frame && !frame.isDestroyed() && !frame.detached && frame === reader.mainFrame) {
-      if (!draftReaders.has(reader.id)) {
-        const forget = (): void => {
-          draftReaders.delete(reader.id)
-          reader.removeListener('render-process-gone', forget)
-          reader.removeListener('destroyed', forget)
-          reader.removeListener('did-navigate', forget)
-        }
-        reader.once('render-process-gone', forget)
-        reader.once('destroyed', forget)
-        reader.once('did-navigate', forget)
-      }
-      draftReaders.set(reader.id, frame.frameToken)
-    }
-  })
-  ipcMain.handle('app:saved-drafts', () => {
-    return restoreSavedDrafts(drafts.read(), {
-      exists: (sessionId) => draftLookups?.exists(sessionId) ?? true,
-      openRequests: (requests) => draftLookups?.openRequests?.(requests) ?? null,
-      drop: (slots) => void writer.retire(slots),
-    })
-  })
-  ipcMain.handle('app:save-drafts', (event, saved: unknown) => {
-    const frame = event.senderFrame
-    return writer.write(saved, frame && !frame.isDestroyed() ? frame.frameToken : undefined)
-  })
+  appDrafts.register(drafts)
   ipcMain.handle('app:local-zone', () => localZone())
   registerPickerIpc(pick)
   const pageReceipt = appWindows.receivePageReports(() => runtimeHost.closing)
@@ -713,154 +491,8 @@ function registerIpc(
   })
 }
 
-const SAY_WORKING_AFTER_MS = 2000
-
-function sayAtOnce(line: string): void {
-  const bytes = Buffer.from(`${line}\n`, 'utf8')
-  try {
-    for (let written = 0; written < bytes.length;) {
-      written += writeSync(STDERR_FD, bytes, written, bytes.length - written)
-    }
-  } catch {
-    console.error(line)
-  }
-}
-
-function theRecoveryService(launchOwnership: HostGateVerdict): RecoveryService {
-  const existing = workspaceStartup(app)
-  existing?.assertDatabase()
-  const { commit } = buildIdentity()
-  const userData = app.getPath('userData')
-  theOneAppAnswer = launchOwnership
-  const deps: CoordinatorDeps = {
-    userData,
-    buildMigrationsFolder: resolveMigrationsFolder(),
-    appVersion: app.getVersion(),
-    build: commit === '' ? null : commit,
-    packaged: app.isPackaged,
-    ...(existing
-      ? {
-          requireExistingDatabase: true,
-          fs: { ...recoveryFiles, mkdir: existing.mkdir.bind(existing) },
-        }
-      : {}),
-    ownership: () => Promise.resolve(launchOwnership),
-    log: sayAtOnce,
-    working: (what) => sayWorkingIfItTakesLong(what),
-    progress: (done, total) => recoveryCalls?.progress(done, total),
-    verifyCopy: recoveryCopyVerifier.verify,
-    hashCopy: recoveryCopyHasher.verify,
-    signal: recoveryCaptureAbort.signal,
-  }
-  const asked = app.commandLine.getSwitchValue(RECOVERY_FAULT_SWITCH)
-  if (asked === '') return createRecoveryService(deps)
-  if (app.isPackaged) {
-    console.warn(`BroCrew ignored --${RECOVERY_FAULT_SWITCH}: a packaged build takes no test fault`)
-    return createRecoveryService(deps)
-  }
-  const faults = faultsFromSwitch(asked)
-  if (faults === null) {
-    console.warn(`BroCrew ignored --${RECOVERY_FAULT_SWITCH}=${asked}: it names no step it knows`)
-    return createRecoveryService(deps)
-  }
-  console.warn(
-    `BroCrew runs with a test fault in its recovery steps: --${RECOVERY_FAULT_SWITCH}=${asked}`,
-  )
-  const { buildMigrationsFolder, ...rest } = deps
-  return createRecoveryServiceForTests({ ...rest, migrationsFolder: buildMigrationsFolder, faults })
-}
-
-async function theVerdictBeforeTheData(launchOwnership: HostGateVerdict): Promise<StartupVerdict> {
-  const service = theRecoveryService(launchOwnership)
-  recoveryService = service
-  checkingTheData = true
-  try {
-    const verdict = await withRecoveryWork(() => service.inspect())
-    workspaceStartup(app)?.assertDatabase()
-    if (verdict.kind === 'open') {
-      thisBuildsMigrations = await buildLineage(resolveMigrationsFolder())
-    }
-    return verdict
-  } finally {
-    stopCheckingTheData()
-  }
-}
-
-async function compactDataBeforeOpen(): Promise<void> {
-  const userData = app.getPath('userData')
-  const existing = workspaceStartup(app)
-  existing?.assertDatabase()
-  const { commit } = buildIdentity()
-  const options = {
-    userData,
-    ownership: theOneAppAnswer,
-    appVersion: app.getVersion(),
-    signal: recoveryCaptureAbort.signal,
-    ...(existing ? { fs: { ...recoveryFiles, mkdir: existing.mkdir.bind(existing) } } : {}),
-  }
-  checkingTheData = true
-  const finishCompaction = pluginStartupTrace.begin('workspace-compaction', 'startup')
-  try {
-    await withRecoveryWork(() =>
-      withRecoveryCopies(() =>
-        launchCompaction.run(
-          databaseFile(userData),
-          (needed) => prepareCheckpointReplacement(options, theBuildsMigrations(), needed),
-          () => {
-            sayWorkingIfItTakesLong('checkpoint')
-            return captureAfterCompaction(
-              {
-                ...options,
-                build: commit === '' ? null : commit,
-                verifyCopy: recoveryCopyVerifier.verify,
-                hashCopy: recoveryCopyHasher.verify,
-                progress: (done, total) => recoveryCalls?.progress(done, total),
-              },
-              theBuildsMigrations(),
-            )
-          },
-          (done, total) => {
-            sayWorkingIfItTakesLong('compact')
-            recoveryCalls?.progress(done, total)
-          },
-        ),
-      ),
-    )
-    finishCompaction()
-  } catch (error) {
-    finishCompaction(error)
-    if (recoveryCaptureAbort.signal.aborted) throw error
-    console.warn('BroCrew could not make its workspace smaller at this launch:', error)
-  } finally {
-    stopCheckingTheData()
-  }
-  existing?.assertDatabase()
-}
-
-function stopCheckingTheData(): void {
-  checkingTheData = false
-  if (workingTimer !== null) clearTimeout(workingTimer)
-  workingTimer = null
-  workingOnNow = null
-}
-
-function sayWorkingIfItTakesLong(what: WorkingOn): void {
-  if (recoveryCalls !== null) {
-    if (workingShown !== null && workingShown !== what) showRecovery({ kind: 'working', what })
-    return
-  }
-  workingOnNow = what
-  if (presentation.hidden || workingTimer !== null) return
-  workingTimer = setTimeout(() => {
-    workingTimer = null
-    if (workingOnNow !== null && recoveryCalls === null) {
-      showRecovery({ kind: 'working', what: workingOnNow })
-    }
-  }, SAY_WORKING_AFTER_MS)
-}
-
 function endInRecovery(verdict: StartupVerdict): void {
-  if (closedWhileCheckingSaid) return
+  if (recoveryWindow.closedWhileChecking) return
   if (!saidItDidNotStart) {
     saidItDidNotStart = true
     sayAtOnce(FAIL_LINE)
@@ -883,14 +515,11 @@ function endInRecovery(verdict: StartupVerdict): void {
       return
     }
   }
-  showRecovery(verdict)
-  for (const window of BrowserWindow.getAllWindows()) {
-    if (window !== recoveryWindow) window.destroy()
-  }
+  recoveryWindow.showFailure(verdict)
 }
 
 async function endAFailedStart(error: unknown, ownership: HostGateVerdict): Promise<void> {
-  if (closedWhileCheckingSaid) return
+  if (recoveryWindow.closedWhileChecking) return
   try {
     workspaceStartup(app)?.assertDatabase()
   } catch (refusal) {
@@ -927,7 +556,7 @@ async function whatAFailedStartEndsOn(
     return { kind: 'failed', reason: 'migration-failed', canRetry: true, detail: error.message }
   }
   if (error instanceof NewerDatabaseError || error instanceof UnreadableDatabaseError) {
-    const again = await theVerdictBeforeTheData(ownership).catch(() => null)
+    const again = await startupRecovery.theVerdictBeforeTheData(ownership).catch(() => null)
     if (again !== null && again.kind !== 'open' && again.kind !== 'working') return again
     if (error instanceof NewerDatabaseError) {
       const { inTheDatabase, inTheBuild } = error.fit
@@ -957,7 +586,7 @@ function stopWindowServices(): void {
   stopStorageIpc = undefined
   stopVoiceIpc?.()
   stopVoiceIpc = undefined
-  void dockLabel?.then((label) => label.stop())
+  appDockLabel.stop()
 }
 
 function stopWhatTheStartStarted(): Promise<void> {
@@ -982,108 +611,17 @@ function stopWhatTheStartStarted(): Promise<void> {
   return stoppingTheStart
 }
 
-function sayClosedWhileChecking(): void {
-  if (closedWhileCheckingSaid) return
-  closedWhileCheckingSaid = true
-  sayAtOnce(FAIL_LINE)
-  sayAtOnce(CLOSED_WHILE_CHECKING)
-}
-
-function showRecovery(verdict: StartupVerdict): void {
-  workingShown = verdict.kind === 'working' ? verdict.what : null
-  if (recoveryCalls !== null) {
-    recoveryCalls.settle(verdict)
-  } else {
-    if (recoveryService === null) throw new Error('the start-up check never ran')
-    const service = recoveryService
-    recoveryCalls = createRecoveryCalls({
-      service: {
-        inspect: () => withRecoveryWork(() => service.inspect()),
-        restore: (checkpointId, progress) =>
-          withRecoveryWork(() => service.restore(checkpointId, progress)),
-        returnToNewer: (progress) => withRecoveryWork(() => service.returnToNewer(progress)),
-        retry: () =>
-          withRecoveryWork(async () => {
-            await stoppingTheStart
-            return service.retry()
-          }),
-      },
-      verdict,
-      openReader: (database) => createHistoryReader(database),
-      zone: () => readTheSystemZoneNow(),
-      sendVerdict: (settled) => tellTheWindow(recoveryWindow, { verdict: settled }),
-      sendProgress: (done, total) => tellTheWindow(recoveryWindow, { done, total }),
-      quit: () => quitFromRecovery(),
-      relaunch: () => relaunchIntoANormalStart(),
-      reveal: (path) => shell.showItemInFolder(path),
-    })
-    registerRecoveryIpc(ipcMain, () => recoveryWindow, recoveryCalls)
-  }
-  openTheRecoveryWindow()
-}
-
-function openTheRecoveryWindow(): void {
-  if (recoveryWindow !== null) return
-  const opened = openRecoveryWindow({
-    hidden: presentation.hidden,
-    openExternal: (url) => void shell.openExternal(url),
-    release: () => recoveryCalls?.close(),
-    onClosed: () => {
-      if (recoveryWindow !== opened) return
-      recoveryWindow = null
-      quitFromRecovery()
-    },
-  })
-  recoveryWindow = opened
-}
-
-function quitFromRecovery(): void {
-  if (checkingTheData) sayClosedWhileChecking()
-  recoveryCalls?.close()
-  endTheProcess(1)
-}
-
-function relaunchIntoANormalStart(): void {
-  recoveryCalls?.close()
-  app.relaunch()
-  endTheProcess(0)
-}
-
-function handOverToTheAppWindow(): void {
-  const handed = recoveryWindow
-  if (handed === null) return
-  recoveryWindow = null
-  recoveryCalls?.close()
-  handed.close()
-}
-
 function showThisStartsWindow(): void {
   if (startFailed) return
   if (theDataOpened) appWindows.createWindow()
-  else if (recoveryCalls !== null) openTheRecoveryWindow()
-}
-
-async function letGoOfOldCopies(): Promise<void> {
-  return withRecoveryCopies(async () => {
-    try {
-      await recoveryStartRecorded
-      const removed = await prune(app.getPath('userData'), theBuildsMigrations(), {
-        ownership: theOneAppAnswer,
-        currentAppVersion: app.getVersion(),
-      })
-      if (removed.length > 0) {
-        console.info(`BroCrew let go of ${String(removed.length)} old recovery copies`)
-      }
-    } catch (error) {
-      console.warn('BroCrew could not let go of its old recovery copies:', error)
-    }
-  })
+  else recoveryWindow.showAgain()
 }
 
 function endTheProcess(code: number): void {
   if (host === null && db === null) {
-    void stopRecoveryWork()
-      .then(() => indexes.exit(code))
+    void startupRecovery
+      .stopRecoveryWork()
+      .then(() => startupRecovery.exit(code))
       .catch((error: unknown) => {
         sayAtOnce(`BroCrew could not finish its recovery work before closing: ${inspect(error)}`)
       })
@@ -1138,60 +676,6 @@ function startRederive(runtimeHost: RuntimeHost): void {
     })
 }
 
-function showTheLogoInTheDock(): void {
-  if (!app.dock) return
-  const logo = join(__dirname, '../../build/icon-1024.png')
-  const image = nativeImage.createFromPath(logo)
-  if (image.isEmpty()) {
-    console.error(`BroCrew could not read its logo at ${logo}, so the Dock shows Electron's icon`)
-    return
-  }
-  app.dock.setIcon(image)
-}
-
-function startTheDockLabel(): void {
-  const userData = app.getPath('userData')
-  const dock = app.dock
-  const defaultFolder = defaultDataFolder(app.getPath('appData'))
-  const startingColour = startingColourFromList({
-    here: userData,
-    listFile: workspaceListFile({
-      appData: app.getPath('appData'),
-      userData,
-      hidden: presentation.hidden,
-      packaged: app.isPackaged,
-    }),
-    defaultFolder,
-  })
-  dockLabel = Promise.resolve(
-    startDockLabel({
-      folder: userData,
-      workspaceName: () => carefulWorkspaceName(userData, samePath(userData, defaultFolder)),
-      startingColour,
-      iconPath: app.isPackaged
-        ? join(process.resourcesPath, 'icon-1024.png')
-        : join(__dirname, '../../build/icon-1024.png'),
-      images: nativeImage,
-      ...(dock && !presentation.hidden
-        ? {
-            dock: {
-              show: (image: NativeImage) => dock.setIcon(image),
-              restore: () =>
-                app.isPackaged
-                  ? dock.setIcon(null as unknown as NativeImage)
-                  : showTheLogoInTheDock(),
-            },
-          }
-        : {}),
-    }),
-  )
-  ipcMain.handle(DOCK_LABEL_CHANNELS.read, async () => (await dockLabel!).read())
-  ipcMain.handle(DOCK_LABEL_CHANNELS.set, async (_event, change: unknown) => {
-    if (!isDockLabelChange(change)) throw new Error('Invalid Dock label change.')
-    return (await dockLabel!).set(change)
-  })
-}
-
 function start(ownership: HostGateVerdict): void {
   soleAtThisLaunch = ownership === 'sole'
   openLog(appLogFile(app.getPath('userData')))
@@ -1221,9 +705,7 @@ function start(ownership: HostGateVerdict): void {
     console.warn('BroCrew could not announce this open workspace:', error),
   )
 
-  app.on('before-quit', () => {
-    if (checkingTheData) sayClosedWhileChecking()
-  })
+  app.on('before-quit', recoveryWindow.noteQuit)
   app.on('before-quit', (event) => lifetime.beforeQuit(event))
   app.on('window-all-closed', () => lifetime.windowAllClosed(process.platform))
   app.on('will-quit', () => lifetime.noteQuitPhase('will-quit'))
@@ -1232,7 +714,7 @@ function start(ownership: HostGateVerdict): void {
   app
     .whenReady()
     .then(async () => {
-      if (!app.isPackaged) showTheLogoInTheDock()
+      if (!app.isPackaged) appDockLabel.showTheLogoInTheDock()
       if (presentation.hidden) app.dock?.hide()
       installCspHeaders(session.defaultSession.webRequest, rendererCsp(isDevServer()))
       app.setAboutPanelOptions({
@@ -1256,15 +738,15 @@ function start(ownership: HostGateVerdict): void {
       appWindows.startWatching(mainThreadWork)
       powerMonitor.on('resume', () => void host?.recheckDisconnectedServers())
       let finishStartupPhase = pluginStartupTrace.begin('workspace-recovery', 'startup')
-      const verdict = await theVerdictBeforeTheData(ownership)
+      const verdict = await startupRecovery.theVerdictBeforeTheData(ownership)
       finishStartupPhase(verdict.kind === 'open' ? undefined : verdict.kind)
-      if (closedWhileCheckingSaid) return
+      if (recoveryWindow.closedWhileChecking) return
       if (verdict.kind !== 'open') {
         endInRecovery(verdict)
         return
       }
-      await compactDataBeforeOpen()
-      if (closedWhileCheckingSaid || recoveryCaptureAbort.signal.aborted) return
+      await startupRecovery.compactDataBeforeOpen()
+      if (recoveryWindow.closedWhileChecking || startupRecovery.aborted) return
       const startBegan = performance.now()
       const localZone = keepTheSystemZone((moved) => {
         for (const window of BrowserWindow.getAllWindows()) {
@@ -1317,15 +799,15 @@ function start(ownership: HostGateVerdict): void {
           }
         }
       })
-      await openTheDatabaseOffMain()
-      if (memoryJournal.closing || closedWhileCheckingSaid) return
+      await startupRecovery.openTheDatabaseOffMain()
+      if (memoryJournal.closing || recoveryWindow.closedWhileChecking) return
       const database = initDatabase()
       const drafts = createSqliteDraftStorage(database)
       host = await createRuntimeHost(database)
       finishStartupPhase()
       if (memoryJournal.closing) return
       registerIpc(host, localZone, drafts)
-      startTheDockLabel()
+      appDockLabel.startTheDockLabel()
       updates = startUpdates({
         app,
         host,
@@ -1397,7 +879,7 @@ function start(ownership: HostGateVerdict): void {
         console.warn('[plugins] plugin-initialization-failed')
       }
       appWindows.createWindow()
-      handOverToTheAppWindow()
+      recoveryWindow.handOverToTheAppWindow()
 
       startRederive(host)
       startTitlingTheOlderFiles(host)
@@ -1409,8 +891,7 @@ function start(ownership: HostGateVerdict): void {
       }
 
       mainThreadWork.add('the start', performance.now() - startBegan)
-      recoveryStartSucceeded = true
-      void letGoOfOldCopies()
+      void recoveryCopies.startSucceeded()
       sayAtOnce(READY_LINE)
       eventRetention = startEventRetention(
         db!,
@@ -1453,10 +934,10 @@ const lifetime = createAppLifetime({
       await pluginSupervisor.quit(updates?.relaunching() ? 'relaunch' : reason)
     }
   },
-  keepUnsentDrafts: () => theLastDraftSaves(),
+  keepUnsentDrafts: appDrafts.theLastDraftSaves,
   stopArchiveWork: () => {
     void eventRetention?.stop()
-    void stopRecoveryWork()
+    void startupRecovery.stopRecoveryWork()
     if (stoppingTheStart === null) void stopProviderSetup?.()
     updates?.stop()
     host?.stopSweeping()
@@ -1465,7 +946,7 @@ const lifetime = createAppLifetime({
   },
   drainArchiveWork: async () => {
     await eventRetention?.stop()
-    await stopRecoveryWork()
+    await startupRecovery.stopRecoveryWork()
     await (stoppingTheStart ?? stopProviderSetup?.())
     await updates?.drain()
     await (stoppingTheStart ?? host?.drainArchiveWork() ?? Promise.resolve())
@@ -1480,7 +961,7 @@ const lifetime = createAppLifetime({
   quit: () => app.quit(),
   quitAfterShutdown: () => {
     if (!theDataOpened || startFailed) {
-      indexes.exit(1)
+      startupRecovery.exit(1)
       return
     }
     if (!updates?.finishQuit()) app.quit()

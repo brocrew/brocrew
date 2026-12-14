@@ -1,9 +1,11 @@
 import log from 'electron-log'
+import { writeSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { CommittedWrite } from '../database/index'
 
 export const LOG_MAX_BYTES = 5 * 1024 * 1024
+const STDERR_FD = 2
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug'
 
@@ -143,6 +145,18 @@ export function createDatabaseWriteLog(
       clearInterval(timer)
       flush()
     },
+  }
+}
+
+/** Writes startup and quit lines before the process can exit. */
+export function sayAtOnce(line: string): void {
+  const bytes = Buffer.from(`${line}\n`, 'utf8')
+  try {
+    for (let written = 0; written < bytes.length;) {
+      written += writeSync(STDERR_FD, bytes, written, bytes.length - written)
+    }
+  } catch {
+    console.error(line)
   }
 }
 

@@ -34,7 +34,7 @@ export function stopFailedStart(host: RuntimeHost, failure: Error) {
       stopThemeIpc: undefined,
       stopStorageIpc: undefined,
       stopVoiceIpc: undefined,
-      dockLabel: null,
+      appDockLabel: { stop: () => undefined },
       themes: null,
       pluginController: { close: async () => {} },
       pluginSupervisor: { quit: async () => {} },

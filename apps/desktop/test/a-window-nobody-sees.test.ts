@@ -170,9 +170,8 @@ ready()`
       DEFAULT_THEME_BACKGROUND: '#000',
       join,
       __dirname,
-      handOverToTheAppWindow: () => undefined,
+      recoveryWindow: { handOverToTheAppWindow: () => undefined, showAgain: () => undefined },
       startFailed: false,
-      recoveryCalls: null,
       updateReopenAtLaunch: null,
       ownership: 'sole',
       app: {
