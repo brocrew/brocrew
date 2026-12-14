@@ -236,14 +236,16 @@ it('keeps reading and the robot prefix above a short list with its controls outs
 
 it('shows watching conversations on their existing group row and removes the label when none remain', async () => {
   const p = await settingsPage()
-  p.fixture.snapshot.groups[0].watching = ['Rowing assistant', 'Second conversation']
+  const group = p.fixture.snapshot.groups[0]
+  if (!group) throw new Error('Expected the first settings group.')
+  group.watching = ['Rowing assistant', 'Second conversation']
   p.search('zulu')
   expect(p.doc.querySelectorAll('#groups li')).toHaveLength(1)
   expect(p.doc.querySelector('.group-watchers')?.textContent).toBe(
     'Watching: Rowing assistant, Second conversation',
   )
   expect(p.doc.querySelectorAll('#groups input[role="switch"]')).toHaveLength(1)
-  p.fixture.snapshot.groups[0].watching = []
+  group.watching = []
   p.search('zulu')
   expect(p.doc.querySelector('.group-watchers')).toBeNull()
 })
