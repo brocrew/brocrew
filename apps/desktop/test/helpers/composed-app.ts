@@ -54,7 +54,7 @@ export const wiringOver = (database: AppDatabase): RuntimeHostWiring => ({
   firstWindowLoad: new Promise<void>(() => {}),
   firstListAccepted: new Promise<void>(() => {}),
   mainThreadWork: new MainThreadWork(),
-  pluginController: {} as RuntimeHostWiring['pluginController'],
+  pluginController: { receiveMessages: vi.fn() } as unknown as RuntimeHostWiring['pluginController'],
   pluginSupervisor: {} as RuntimeHostWiring['pluginSupervisor'],
   windowChangeNotices: {
     announce: () => {},
