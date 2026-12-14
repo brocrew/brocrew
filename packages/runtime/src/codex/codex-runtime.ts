@@ -1,5 +1,6 @@
 import { CodexRequestLifecycle } from './runtime-parts/request-lifecycle'
 import { CodexLaunchCredential } from './runtime-parts/launch-credential'
+import { CodexToolOutputs } from './runtime-parts/tool-outputs'
 import { CodexTurnBinding } from './runtime-parts/turn-binding'
 import { CodexTurnEnding } from './runtime-parts/turn-ending'
 import { noteProviderBlock } from './provider-block'
@@ -85,8 +86,8 @@ import type { ExternalMcpReach } from '../external-mcp'
 import { McpCallsInFlight } from './external-mcp'
 import { keptToolApprovals } from './kept-tool-approvals'
 import { ApprovalModeSwitch, type ApprovalModeState } from '../approval-mode'
-import { CommandTails, type CommandTail } from '../command-output'
-import { ToolAnswers, type ToolAnswer } from '../tool-answer'
+import type { CommandTail } from '../command-output'
+import type { ToolAnswer } from '../tool-answer'
 import { NextTurnSetting, sessionSettings, requestPlanMode } from '../next-turn'
 import type { PlanStep, RuntimeEvent } from '../events'
 import type { LaunchSetting } from '../launch-settings'
@@ -97,7 +98,7 @@ import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
 import { isProviderWork } from '../internal/provider-work'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
-import { RateLimitWatch, codexToolAnswerParts, normalizeNotification } from './normalize'
+import { RateLimitWatch, normalizeNotification } from './normalize'
 import {
   CHILD_STATE_UNKNOWN,
   type ChildInputOutcome,
@@ -130,6 +131,7 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly eventQueue = new AsyncQueue<RuntimeEvent>()
   private readonly coalescer = new DeltaCoalescer((event) => this.deliver(event))
   private readonly machine = new SessionMachine((event) => this.emit(event))
+  private readonly outputs = new CodexToolOutputs()
   private readonly requests: CodexRequestLifecycle
   private readonly ending: CodexTurnEnding
   private readonly binding: CodexTurnBinding
@@ -141,15 +143,12 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly backgroundTerminals = new BackgroundTerminals({
     request: (method, params) => this.transport.request(method, params),
     emit: (event) => {
-      this.closeEndedCommandOutput(event)
+      this.outputs.closeEndedCommandOutput(event)
       this.emit(event)
     },
     threadId: () => this._ref?.sessionId,
     open: () => !this.terminated && !this.machine.isTerminal,
   })
-  private readonly commandTails = new CommandTails()
-  // Answers survive close for later readers; live command tails are swept during close.
-  private readonly toolAnswers = new ToolAnswers()
   private currentStatus: SessionStatus = 'idle'
   private currentTurn: CodexTurn | null = null
   private readonly managedPluginReadiness: ManagedPluginSessionReadiness
@@ -630,9 +629,8 @@ export class CodexSessionHandle implements SessionHandle {
       }
       return
     }
-    if (method === 'item/completed') this.noteToolAnswer(params)
-    if (method === 'item/commandExecution/outputDelta') this.noteCommandOutput(params)
-    if (method === 'item/completed') this.closeCommandOutput(params)
+    if (method === 'item/completed') this.outputs.itemCompleted(params)
+    if (method === 'item/commandExecution/outputDelta') this.outputs.noteCommandOutput(params)
     if (
       isTurnScopedContent(method) &&
       !this.binding.isCurrentProviderTurn(readString(params, 'turnId'))
@@ -910,38 +908,6 @@ export class CodexSessionHandle implements SessionHandle {
     return await this.backgroundTerminals.terminate(id)
   }
 
-  // Feed tails above the turn gate: detached commands print after completion and belong to this thread.
-  private noteCommandOutput(params: unknown): void {
-    this.commandTails.write(readString(params, 'itemId'), readString(params, 'delta'))
-  }
-
-  // A detached command may never emit item/completed; background-work endings also close its tail.
-  private closeCommandOutput(params: unknown): void {
-    const item = isRecord(params) ? params['item'] : undefined
-    this.commandTails.close(readString(item, 'id'))
-  }
-
-  private closeEndedCommandOutput(event: RuntimeEvent): void {
-    if (event.type !== 'background_work') return
-    const toolCallId = event.ended?.toolCallId
-    if (toolCallId !== undefined) this.commandTails.close(toolCallId)
-  }
-
-  commandOutput(toolCallId: string): CommandTail | null {
-    return this.commandTails.read(toolCallId)
-  }
-
-  private noteToolAnswer(params: unknown): void {
-    const item = isRecord(params) ? params['item'] : undefined
-    const parts = codexToolAnswerParts(item)
-    if (parts === null) return
-    this.toolAnswers.write(readString(item, 'id'), parts)
-  }
-
-  toolAnswer(toolCallId: string): ToolAnswer | null {
-    return this.toolAnswers.read(toolCallId)
-  }
-
   // thread/read reads the child without resuming it; absent fields stay unknown.
   async childState(childId: string): Promise<ChildThreadState> {
     if (this.terminated || this.machine.isTerminal || !this._ref) return CHILD_STATE_UNKNOWN
@@ -982,6 +948,14 @@ export class CodexSessionHandle implements SessionHandle {
     this.credential.noteLaunchAccount(account, copy)
   }
 
+  commandOutput(toolCallId: string): CommandTail | null {
+    return this.outputs.commandOutput(toolCallId)
+  }
+
+  toolAnswer(toolCallId: string): ToolAnswer | null {
+    return this.outputs.toolAnswer(toolCallId)
+  }
+
   endEverythingTheTurnStarted(): void {
     this.ending.endEverythingTheTurnStarted()
   }
@@ -996,7 +970,7 @@ export class CodexSessionHandle implements SessionHandle {
 
   private async doClose(): Promise<void> {
     this.managedPluginReadiness.cancel()
-    this.commandTails.clear()
+    this.outputs.clear()
     this.backgroundTerminals.close()
     if (!this.machine.beginClose()) {
       this.requests.settle()
