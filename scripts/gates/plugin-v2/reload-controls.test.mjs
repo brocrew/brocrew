@@ -111,7 +111,7 @@ test('real reload projection uses actual host/factory/preload and restores ordin
     assert.match(projectedWindow, /let reloadGateWindow: BrowserWindow \| null = null;/)
     assert.match(
       projectedWindow,
-      /reloadGateWindow=window;\n    if \(hidden\(\)\) keepOutOfSight\(window\)/,
+      /reloadGateWindow=window;\n {4}if \(hidden\(\)\) keepOutOfSight\(window\)/,
     )
     const composition = fs.readFileSync(
       path.join(target, 'apps/desktop/src/main/runtime-host-composition.ts'),
