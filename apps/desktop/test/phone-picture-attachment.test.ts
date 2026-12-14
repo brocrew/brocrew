@@ -95,15 +95,17 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
             viewport: { width: 390, height: 844 },
           })
           phone.setDefaultTimeout(8_000)
-          await phone.addInitScript(() => {
-            const click = HTMLInputElement.prototype.click
-            HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
-              if (this.type === 'file') {
-                Object.assign(window, { picturePicker: new WeakRef(this) })
+          if (engine === webkit) {
+            await phone.addInitScript(() => {
+              const click = HTMLInputElement.prototype.click
+              HTMLInputElement.prototype.click = function (this: HTMLInputElement) {
+                if (this.type === 'file') {
+                  Object.assign(window, { picturePicker: new WeakRef(this) })
+                }
+                click.call(this)
               }
-              click.call(this)
-            }
-          })
+            })
+          }
           await phone.goto(access.scanUrl)
           await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
           await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
@@ -111,15 +113,21 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           const composer = phone.locator('textarea')
           await composer.fill(draft)
 
-          await phone.getByRole('button', { name: 'Attach files' }).click()
-          // An intercepted FileChooser holds the input alive itself, masking this bug.
-          await phone.requestGC()
-          const pickerSurvived = await phone.evaluate(() => {
-            const picker = Reflect.get(window, 'picturePicker') as WeakRef<HTMLInputElement>
-            return picker?.deref() !== undefined
-          })
-          expect(pickerSurvived).toBe(true)
+          const attach = phone.getByRole('button', { name: 'Attach files' })
+          if (engine === webkit) {
+            // An intercepted FileChooser holds the input alive itself, masking this bug.
+            await attach.click()
+            await phone.requestGC()
+            const pickerSurvived = await phone.evaluate(() => {
+              const picker = Reflect.get(window, 'picturePicker') as WeakRef<HTMLInputElement>
+              return picker?.deref() !== undefined
+            })
+            expect(pickerSurvived).toBe(true)
+          } else {
+            await Promise.all([phone.waitForEvent('filechooser'), attach.click()])
+          }
           const picker = phone.locator('input[type="file"]')
+          expect(await picker.count()).toBe(1)
           const upload = phone.waitForRequest(
             (request) => new URL(request.url()).pathname === '/api/attachment',
           )
