@@ -65,37 +65,40 @@ export async function boot(
   const opened: string[] = []
   const visits: Visit[] = []
   const returned: Array<Promise<number>> = []
+  // The person's browser: the next planned visit comes back to the listener Google was given.
+  const browse = async (url: string): Promise<void> => {
+    const query = Object.fromEntries(new URL(url).searchParams)
+    google.authRequests.push(query)
+    const visit = visits.shift()
+    if (!visit || visit.stay) return
+    const code = randomCode()
+    google.codes.set(code, {
+      email: visit.email,
+      scope: visit.scope ?? ALL_SCOPES,
+      challenge: query.code_challenge,
+      redirect: query.redirect_uri,
+      refresh: visit.refresh ?? true,
+    })
+    const back = new URL(query.redirect_uri)
+    if (visit.error) back.searchParams.set('error', visit.error)
+    else back.searchParams.set('code', code)
+    back.searchParams.set('state', visit.wrongState ? 'not-the-state' : query.state)
+    // A listener closed on the browser while it waits ends that request: status 0.
+    returned.push(
+      fetch(back).then(
+        (r) => r.status,
+        () => 0,
+      ),
+    )
+  }
   const server = await startGoogle(config, {
     fetch: google.fetch,
     client: google.client,
     logger: silentLogger,
     now: () => google.now,
-    // The person's browser: the next planned visit comes back to the listener Google was given.
     openBrowser: async (url) => {
       opened.push(url)
-      const query = Object.fromEntries(new URL(url).searchParams)
-      google.authRequests.push(query)
-      const visit = visits.shift()
-      if (!visit || visit.stay) return
-      const code = randomCode()
-      google.codes.set(code, {
-        email: visit.email,
-        scope: visit.scope ?? ALL_SCOPES,
-        challenge: query.code_challenge,
-        redirect: query.redirect_uri,
-        refresh: visit.refresh ?? true,
-      })
-      const back = new URL(query.redirect_uri)
-      if (visit.error) back.searchParams.set('error', visit.error)
-      else back.searchParams.set('code', code)
-      back.searchParams.set('state', visit.wrongState ? 'not-the-state' : query.state)
-      // A listener closed on the browser while it waits ends that request: status 0.
-      returned.push(
-        fetch(back).then(
-          (r) => r.status,
-          () => 0,
-        ),
-      )
+      await browse(url)
     },
     ...options.deps,
   })
@@ -152,6 +155,7 @@ export async function boot(
     view,
     apply,
     opened,
+    browse,
     visits,
     settled,
   }

@@ -12,6 +12,7 @@ import {
 } from '../../plugins/whatsapp/src/localFileGuard.ts'
 import { exportChromePlugin } from '../export-chrome-plugin.mjs'
 import { exportWhatsAppPlugin } from '../export-whatsapp-plugin.mjs'
+import { exportGooglePlugin } from '../export-google-plugin.mjs'
 
 const repository = fileURLToPath(new URL('../..', import.meta.url))
 const folders = [],
@@ -53,6 +54,24 @@ for (const [id, exportPlugin] of [
     }
   })
 }
+
+it('google exports the shared page copy helper its page loads', () => {
+  const base = fs.mkdtempSync(path.join(tmpdir(), 'fictional-ui-export-'))
+  folders.push(base)
+  const root = path.join(base, 'export')
+  exportGooglePlugin(root)
+  const relative = 'plugins/shared/ui/copy-text.js'
+  expect(fs.readFileSync(path.join(root, relative))).toEqual(
+    execFileSync('git', ['-C', repository, 'show', `HEAD:${relative}`]),
+  )
+  expect(fs.readFileSync(path.join(root, 'plugins/google/ui/index.html'), 'utf8')).toContain(
+    'copy-text.js',
+  )
+  const template = JSON.parse(
+    fs.readFileSync(path.join(root, 'plugins/google/manifest-template.json'), 'utf8'),
+  )
+  expect(template.ui.assets).toContainEqual({ path: 'ui/copy-text.js', mime: 'text/javascript' })
+})
 
 function setup(data = Buffer.from('fictional bytes')) {
   const home = fs.mkdtempSync(path.join(tmpdir(), 'fictional-guarded-open-'))
