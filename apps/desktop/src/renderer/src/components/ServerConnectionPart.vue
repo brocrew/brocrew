@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { copyText } from '../lib/copy-text'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useClientProviders } from '../client-provider/injection'
 import type { ProviderAccess } from '../lib/provider-access'
@@ -53,12 +54,9 @@ const saysSomething = computed(() => Boolean(line.value || failed.value || comma
 const copySays = ref<string | null>(null)
 async function copy(): Promise<void> {
   if (command.value === undefined) return
-  try {
-    await navigator.clipboard.writeText(command.value)
-    copySays.value = 'Copied.'
-  } catch {
-    copySays.value = 'Could not copy. Select the command and copy it yourself.'
-  }
+  copySays.value = (await copyText(command.value))
+    ? 'Copied.'
+    : 'Could not copy. Select the command and copy it yourself.'
 }
 
 const confirming = ref(false)

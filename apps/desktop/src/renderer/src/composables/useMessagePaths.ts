@@ -1,6 +1,7 @@
 import { useClientApi } from '../client-provider/injection'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import { computed, ref, shallowReactive, watch, type ComputedRef, type Ref } from 'vue'
+import { copyText } from '../lib/copy-text'
 import {
   MAX_MESSAGE_PATH_LENGTH,
   MAX_MESSAGE_PATHS,
@@ -179,13 +180,11 @@ export function copyPressed(event: MouseEvent): Promise<string | null> | null {
   const hit = pathClicked(event.target)
   if (hit?.pressed !== 'copy') return null
   const what = hit.link ? 'link' : 'path'
-  return navigator.clipboard.writeText(hit.text).then(
-    () => {
-      showCopied(event.target)
-      return null
-    },
-    () => `That ${what} didn't copy. Select its text and copy it instead.`,
-  )
+  return copyText(hit.text).then((copied) => {
+    if (!copied) return `That ${what} didn't copy. Select its text and copy it instead.`
+    showCopied(event.target)
+    return null
+  })
 }
 
 /**

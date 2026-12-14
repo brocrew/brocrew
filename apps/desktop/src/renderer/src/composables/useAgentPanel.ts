@@ -1,5 +1,6 @@
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { copyText } from '../lib/copy-text'
 
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type {
@@ -134,13 +135,9 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     const path = panel.value.workspace.path.value
     folderSaid.value = null
     if (path === null) return false
-    try {
-      await navigator.clipboard.writeText(path)
-      return true
-    } catch {
-      folderSaid.value = `Couldn’t copy it. The folder is ${path}`
-      return false
-    }
+    if (await copyText(path)) return true
+    folderSaid.value = `Couldn’t copy it. The folder is ${path}`
+    return false
   }
 
   async function openFolder(): Promise<void> {
