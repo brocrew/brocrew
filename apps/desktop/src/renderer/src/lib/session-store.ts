@@ -233,7 +233,15 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       record.earlyEvents.push(message)
       return
     }
-    if (record.meta === null || record.phase !== 'recorded') return
+    if (record.meta === null) return
+    // The host runs it without this window, so the record this window still runs is over: as
+    // `release` does, draw it from its ledger and read it again.
+    if (record.phase === 'open') {
+      record.phase = 'recorded'
+      void store.look(record.sessionId, 'again')
+      return
+    }
+    if (record.phase !== 'recorded') return
     if (message.ordinal < record.nextOrdinal) return
     if (record.liveFrom === null && message.ordinal === record.nextOrdinal) {
       acceptEvent(record, message)
