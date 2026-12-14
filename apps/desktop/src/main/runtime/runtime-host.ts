@@ -211,7 +211,7 @@ import type {
   ConversationOnARecord,
   PieceOnARecord,
 } from './agent-records'
-export type { ProfileReading, WhoStartedIt, ConversationOnARecord } from './agent-records'
+export type { ProfileReading } from './agent-records'
 import {
   theGoAheadWasNotSent,
   approvalDisclosure,
