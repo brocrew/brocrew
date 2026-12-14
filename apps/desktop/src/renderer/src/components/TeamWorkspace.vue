@@ -552,9 +552,9 @@ function pressForest(row: ForestRow): void {
                   </p>
                   <p class="more-fact">
                     <span class="more-key">Recorded</span>
-                    <span :data-cy="`team-recorded-${member.identity.slug}`"
-                      >{{ counted(member.use.conversations, 'conversation') }}</span
-                    >
+                    <span :data-cy="`team-recorded-${member.identity.slug}`">{{
+                      counted(member.use.conversations, 'conversation')
+                    }}</span>
                   </p>
                   <div class="team-actions">
                     <input

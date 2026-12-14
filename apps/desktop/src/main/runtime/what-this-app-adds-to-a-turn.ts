@@ -356,9 +356,7 @@ export function howLongAgo(at: number, now: number, short = false): string {
   const minutes = Math.floor((now - at) / 60_000)
   if (minutes < 1) return 'just now'
   const ago = (count: number, unit: string): string =>
-    short
-      ? `${String(count)}${unit[0]!} ago`
-      : `${counted(count, unit)} ago`
+    short ? `${String(count)}${unit[0]!} ago` : `${counted(count, unit)} ago`
   if (minutes < 60) return ago(minutes, 'minute')
   const hours = Math.floor(minutes / 60)
   if (hours < 24) return ago(hours, 'hour')

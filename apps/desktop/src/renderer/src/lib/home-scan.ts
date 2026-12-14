@@ -92,13 +92,9 @@ export function scanSummary(report: AdoptionReport | null): string | null {
   if (report.imported > 0) parts.push(`${report.imported} transcript(s) imported`)
   // ⚑ And the one this task added — the reason the button is on Sessions at all.
   if (report.descentsLearned > 0)
-    parts.push(
-      `${counted(report.descentsLearned, 'descent')} recorded`,
-    )
+    parts.push(`${counted(report.descentsLearned, 'descent')} recorded`)
   // ⚑ 727 · R87 — a conversation this app started, which a reopen can reach again.
   if (report.named > 0)
-    parts.push(
-      `${counted(report.named, 'conversation')} this app started can be reopened again`,
-    )
+    parts.push(`${counted(report.named, 'conversation')} this app started can be reopened again`)
   return parts.join(', ')
 }

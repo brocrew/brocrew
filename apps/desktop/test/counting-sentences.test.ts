@@ -34,7 +34,11 @@ describe('the sentences that count with it keep their words', () => {
         builtins: [],
         unclaimed: [],
       }) as unknown as InventoryReading
-    expect(inventorySummary(reading(1))).toBe('0 of 0 BroCrew tools confirmed · 1 from 1 other server')
-    expect(inventorySummary(reading(2))).toBe('0 of 0 BroCrew tools confirmed · 2 from 2 other servers')
+    expect(inventorySummary(reading(1))).toBe(
+      '0 of 0 BroCrew tools confirmed · 1 from 1 other server',
+    )
+    expect(inventorySummary(reading(2))).toBe(
+      '0 of 0 BroCrew tools confirmed · 2 from 2 other servers',
+    )
   })
 })
