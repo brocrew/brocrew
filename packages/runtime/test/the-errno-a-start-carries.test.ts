@@ -21,7 +21,8 @@ vi.mock('node:child_process', async (importOriginal) => {
 })
 
 import { ClaudeRuntime } from '../src/claude/claude-runtime'
-import { CodexRuntime, createSpawnTransportFactory } from '../src/codex/codex-runtime'
+import { createSpawnTransportFactory } from '../src/codex/codex-runtime'
+import { CodexRuntime } from '../src/codex/runtime-parts/codex-runtime-class'
 import { transientSetupFailureOf } from '../src/runtime'
 import {
   aSpawnRefusedAfterItsPipes,

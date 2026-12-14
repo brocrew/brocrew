@@ -2,6 +2,7 @@ export const CODEX_IMPLEMENTATION = [
   'next-turn.ts',
   'codex/codex-runtime.ts',
   'codex/runtime-parts/agent-tool-call.ts',
+  'codex/runtime-parts/codex-runtime-class.ts',
   'codex/runtime-parts/initial-observations.ts',
   'codex/runtime-parts/model-catalogue.ts',
   'codex/runtime-parts/notification-scope.ts',
@@ -14,6 +15,7 @@ export const CODEX_IMPLEMENTATION = [
   'codex/runtime-parts/session-start.ts',
   'codex/runtime-parts/session-views.ts',
   'codex/runtime-parts/tool-approval-details.ts',
+  'codex/runtime-parts/turn-ending.ts',
   'codex/codex-transport.ts',
   'codex/runtime-parts/turn-state.ts',
 ] as const

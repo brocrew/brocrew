@@ -1,6 +1,6 @@
 import type { AgentToolset } from '../../src/agent-tools'
 import { ClaudeRuntime } from '../../src/claude/claude-runtime'
-import { CodexRuntime } from '../../src/codex/codex-runtime'
+import { CodexRuntime } from '../../src/codex/runtime-parts/codex-runtime-class'
 import { openOwnTools } from '../../src/remote/tools'
 import type { AgentRuntime, SessionHandle } from '../../src/runtime'
 

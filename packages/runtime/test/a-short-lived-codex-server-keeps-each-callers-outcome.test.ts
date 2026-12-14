@@ -9,7 +9,7 @@ import {
   probeCodexAuthInHome,
   startCodexLogin,
 } from '../src/codex/codex-login'
-import { CodexRuntime } from '../src/codex/codex-runtime'
+import { CodexRuntime } from '../src/codex/runtime-parts/codex-runtime-class'
 import { MODEL_PROBE_TIMEOUT_MS } from '../src/codex/runtime-parts/model-catalogue'
 import { beginCodexHomeBoot, resetCodexHomeBoots } from '../src/codex/home-boot'
 

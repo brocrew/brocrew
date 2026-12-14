@@ -1,6 +1,6 @@
 import { route, readinessHomes, tick, Wire } from './fixtures/plugin-readiness'
 import { expect, it } from 'vitest'
-import { CodexRuntime } from '../src/codex/codex-runtime'
+import { CodexRuntime } from '../src/codex/runtime-parts/codex-runtime-class'
 import {
   withManagedPluginAttachments,
   type ManagedPluginAttachment,
