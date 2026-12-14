@@ -907,3 +907,30 @@ it('fails a launch and refuses a call the same way, as the app reads a failure',
   const hosted = new StandIn()
   expect(await failures(throughTheLink(hosted), hosted)).toEqual(await failures(direct, direct))
 })
+
+/** What a reader of a handle's events gets from a stop that ends its stream, as both adapters do. */
+async function whatAStopLeaves(runtime: AgentRuntime, standIn: StandIn): Promise<unknown[]> {
+  const handle = await runtime.start(launchOptions([]))
+  const made = standIn.made as unknown as { queue: AsyncQueue<RuntimeEvent> }
+  Object.defineProperty(standIn.made!, 'close', {
+    value: async () => {
+      made.queue.push({ type: 'status', state: 'ended' })
+      made.queue.close()
+    },
+  })
+  const seen: unknown[] = []
+  const reading = (async () => {
+    for await (const event of handle.events()) seen.push(plain(event))
+  })()
+  await handle.close()
+  await reading
+  return seen
+}
+
+it('keeps the events a stop ends with, the same called directly or through the link', async () => {
+  const direct = new StandIn()
+  const hosted = new StandIn()
+  const directly = await whatAStopLeaves(direct, direct)
+  expect(directly).toEqual([{ type: 'status', state: 'ended' }])
+  expect(await whatAStopLeaves(throughTheLink(hosted), hosted)).toEqual(directly)
+})
