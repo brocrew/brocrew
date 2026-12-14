@@ -1,12 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import {
-  DRAWER_W_MAX,
-  DRAWER_W_MIN,
-  TRANSCRIPT_COMFORT,
-  TRANSCRIPT_MIN,
-} from '../../src/renderer/src/lib/drawer'
+import { DRAWER_W_MIN, TRANSCRIPT_MIN } from '../../src/renderer/src/lib/drawer'
+import { DRAWER_W_MAX, TRANSCRIPT_COMFORT } from '../lib/drawer-widths'
 import { mount, paneProps, unmountAll, type Mounted } from './harness'
 
 /**

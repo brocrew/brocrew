@@ -3,7 +3,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
 import { parseColour } from '../../src/shared/themes/colour'
 import { DEFAULT_SEEDS } from '../../src/shared/themes/derive'
-import { deriveZone } from '../../src/shared/themes/derive'
+import { deriveZone } from '../themes/derive-theme-colours'
 import { resolveTheme, type Theme } from '../../src/shared/themes/theme'
 import { validateTheme } from '../../src/shared/themes/validate'
 import BROCREW from '../../resources/themes/brocrew/theme.json'

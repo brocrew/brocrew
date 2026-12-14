@@ -4,7 +4,7 @@ import { nextTick } from 'vue'
 import WorkingTogether from '../../src/renderer/src/components/WorkingTogether.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { AgentPanelSubAgent } from '../../src/renderer/src/lib/agent-panel'
-import { DRAWER_W_MAX } from '../../src/renderer/src/lib/drawer'
+import { DRAWER_W_MAX } from '../lib/drawer-widths'
 
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
 import { META, mount, unmountAll } from './harness'
