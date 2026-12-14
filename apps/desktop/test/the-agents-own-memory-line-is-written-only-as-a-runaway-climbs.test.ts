@@ -369,7 +369,7 @@ describe('§3 · theAgentsDetail names the agents holding the most', () => {
 })
 
 // ═════════════════════════════════════════════════════════════════════════════════════════════
-// §4 · the wiring in index.ts
+// §4 · the app memory watch and its startup wiring
 // ═════════════════════════════════════════════════════════════════════════════════════════════
 
 /** Every comment blanked, newlines kept, so a docblock quoting the code cannot stand in for it. */
@@ -389,21 +389,32 @@ function code(file: string, source: string): string {
 
 function sliceOf(marker: string, closing: string, source: string): string {
   const at = source.indexOf(marker)
-  expect(at, `${JSON.stringify(marker)} is no longer in main/index.ts`).toBeGreaterThan(-1)
-  expect(source.indexOf(marker, at + 1), `${marker} is in main/index.ts twice`).toBe(-1)
+  expect(at, `${JSON.stringify(marker)} is no longer in the app memory watch`).toBeGreaterThan(-1)
+  expect(source.indexOf(marker, at + 1), `${marker} is in the app memory watch twice`).toBe(-1)
   const end = source.indexOf(closing, at)
   expect(end, `${marker} is never closed by ${JSON.stringify(closing)}`).toBeGreaterThan(at)
   return source.slice(at, end)
 }
 
-describe("§4 · index.ts runs the agents' own line", () => {
-  const main = code('main/index.ts', readFileSync(join(here, '../src/main/index.ts'), 'utf8'))
+describe("§4 · the app memory watch runs the agents' own line", () => {
+  const watch = code(
+    'main/app-memory-watch.ts',
+    readFileSync(join(here, '../src/main/app-memory-watch.ts'), 'utf8'),
+  )
   const agentsLine = sliceOf(
     'const agentsFloor = agentsMemoryFloorFor(totalmem())',
     '}, AGENTS_LINE_LAG_MS).unref()',
-    main,
+    watch,
   )
-  const appsLine = sliceOf('let itself = whatTheAppItselfHolds([])', 'const agentsFloor', main)
+  const appsLine = sliceOf('let itself = whatTheAppItselfHolds([])', 'const agentsFloor', watch)
+
+  it('§4 · the entry starts watching after backfills', () => {
+    const entry = code('main/index.ts', readFileSync(join(here, '../src/main/index.ts'), 'utf8'))
+    expect(entry).toContain("import { startAppMemoryWatch } from './app-memory-watch'")
+    expect(entry).toMatch(
+      /startRecordingWhatTheOlderOnesRan\(host\)\s+startAppMemoryWatch\(\(\) => host\)\s+for \(const signal of/,
+    )
+  })
 
   it("§4 · its floor, steps, episode and words are the agents' own", () => {
     expect(agentsLine).toContain('startMemoryWatch({')
@@ -434,7 +445,7 @@ describe("§4 · index.ts runs the agents' own line", () => {
     expect(from).toBeGreaterThan(-1)
     const detail = agentsLine.slice(from, agentsLine.indexOf('log:', from))
     expect(detail).toContain('theAgentsDetail(')
-    expect(detail).toContain('host?.whoseAgentsAre(heads)')
+    expect(detail).toContain('host()?.whoseAgentsAre(heads)')
     expect(detail).toContain('itself.bytes')
     // Both lines write to the same log.
     expect(agentsLine).toContain('log: intoTheMemoryLog,')
