@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { AppDatabase } from '../../../db/connection'
 import {
@@ -9,10 +9,8 @@ import {
 } from '../../../../shared/identity'
 import { agentName, foldProfileName } from '../../../../shared/runtime-ipc'
 import type { RulesAuthor } from '../../../../shared/own-instructions'
-import { ownNotesPage } from '../../../../shared/own-note-entries'
 import {
   ownNoteSaveFits,
-  ownNotesTextFits,
   type OwnNoteSave,
   type OwnNotesBaseline,
   type OwnNotesChange,
@@ -93,22 +91,22 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
     ),
     page: db.prepare('SELECT text FROM identity_own_notes WHERE identity_id = ? AND version = ?'),
     versions: db.prepare(
-      'SELECT * FROM identity_own_note_versions WHERE identity_id = ? ORDER BY version',
+      'SELECT * FROM identity_own_note_saves WHERE identity_id = ? ORDER BY version',
     ),
     notes: db.prepare(
       'SELECT * FROM identity_own_note_changes WHERE identity_id = ? ORDER BY version',
     ),
     newest: db.prepare(`SELECT max(
         coalesce((SELECT max(version) FROM identity_own_notes WHERE identity_id = @id), 0),
-        coalesce((SELECT max(version) FROM identity_own_note_versions WHERE identity_id = @id), 0)
+        coalesce((SELECT max(version) FROM identity_own_note_saves WHERE identity_id = @id), 0)
       ) AS version`),
     newestAgent: db.prepare(`SELECT max(
         coalesce((SELECT max(version) FROM identity_own_notes
           WHERE identity_id = @id AND json_extract(actor, '$.who') = 'an-agent'), 0),
-        coalesce((SELECT max(version) FROM identity_own_note_versions
+        coalesce((SELECT max(version) FROM identity_own_note_saves
           WHERE identity_id = @id AND json_extract(actor, '$.who') = 'an-agent'), 0)
       ) AS version`),
-    insertVersion: db.prepare(`INSERT INTO identity_own_note_versions
+    insertVersion: db.prepare(`INSERT INTO identity_own_note_saves
       (id, identity_id, version, note_order, author, actor, reason, restored_from_version, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`),
     insertNote: db.prepare(`INSERT INTO identity_own_note_changes
@@ -132,6 +130,12 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
     Number.isSafeInteger(baseline.expectedVersion) &&
     baseline.expectedVersion >= 0 &&
     baseline.expectedVersion === newestVersion(id)
+  /** The same id every time for a note a page added, so reads before a take-in agree. */
+  const pageNoteId = (target: Identity) => (version: number, title: string) =>
+    createHash('sha256')
+      .update(JSON.stringify([target.slug, version, title]))
+      .digest('hex')
+      .slice(0, 32)
   const pagesAfter = (id: string, version: number) =>
     (sql().pages.all(id, version) as PageRow[]).map(fromPage)
   const keptOf = (id: string): KeptNotes => ({
@@ -202,7 +206,7 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
       const pages = pagesAfter(target.id, through)
       if (pages.length === 0) return NO_NOTES
       const base = sql().page.get(target.id, through) as { text: string } | undefined
-      return replayPages(kept, base?.text ?? notesPage(kept), pages, randomUUID)
+      return replayPages(kept, base?.text ?? notesPage(kept), pages, pageNoteId(target))
     }
     const kept = keptOf(target.id)
     if (behind(kept).versions.length === 0) return kept
@@ -224,7 +228,8 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
   }
   /** The notes for reading: kept, or replayed from the pages when they could not be taken in. */
   const readable = (target: Identity): KeptNotes =>
-    caughtUp(target, false) ?? replayPages(NO_NOTES, '', pagesAfter(target.id, 0), randomUUID)
+    caughtUp(target, false) ??
+    replayPages(NO_NOTES, '', pagesAfter(target.id, 0), pageNoteId(target))
 
   const atomic = <T>(run: () => T): T | null => {
     try {
@@ -301,12 +306,6 @@ export function createOwnNotesStore(db: AppDatabase): OwnNotesStore {
           return { ...kept.versions.at(-1)!.change, text: notesPage(kept) }
         const order = notes.map((note) => note.id).filter((one) => one !== id || said.text !== null)
         if (said.text !== null && !shown) order.push(id)
-        const after = order.map((one) =>
-          one === id
-            ? { title: said.title, text: said.text! }
-            : notes.find((note) => note.id === one)!,
-        )
-        if (!ownNotesTextFits(ownNotesPage(after))) return null
         return append(
           target,
           kept,

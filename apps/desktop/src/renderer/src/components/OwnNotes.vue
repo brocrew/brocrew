@@ -14,6 +14,7 @@ import MarkdownWords from './MarkdownWords.vue'
 import SheetEntry from './SheetEntry.vue'
 import SheetTab from './SheetTab.vue'
 
+const TITLE_TAKEN = 'A note already has this title.'
 const props = defineProps<{ profileSlug: string; active: boolean }>()
 const client = useClientApi()
 const api = computed(() => client.sessions)
@@ -48,7 +49,7 @@ const problem = computed(() => {
   if (written === null) return null
   const title = ownNoteTitle(written.title)
   if (notes.value.some((note) => note.id !== written.was && ownNoteTitle(note.title) === title))
-    return 'A note already has this title.'
+    return TITLE_TAKEN
   if (!ownNotesTextFits(nextBook.value)) return 'All notes together are too long.'
   return null
 })
@@ -177,6 +178,11 @@ function remove(id: string, title: string) {
 /** The note as one change left it, or as it was before a removal. */
 const restorable = (one: OwnNoteHistoryEntry) => one.after ?? one.before ?? ''
 function restore(one: OwnNoteHistoryEntry) {
+  const title = ownNoteTitle(one.title)
+  if (notes.value.some((note) => note.id !== one.id && ownNoteTitle(note.title) === title)) {
+    error.value = TITLE_TAKEN
+    return
+  }
   return write({
     noteId: one.id,
     title: one.title,

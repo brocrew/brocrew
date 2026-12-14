@@ -750,8 +750,8 @@ export const identityOwnNotesSeen = sqliteTable(
  * after it, and a row per change of one note. Version numbers carry on from `identity_own_notes`,
  * whose whole pages older builds still read and write.
  */
-export const identityOwnNoteVersions = sqliteTable(
-  'identity_own_note_versions',
+export const identityOwnNoteSaves = sqliteTable(
+  'identity_own_note_saves',
   {
     id: text('id').primaryKey(),
     identityId: text('identity_id')
@@ -765,7 +765,7 @@ export const identityOwnNoteVersions = sqliteTable(
     restoredFromVersion: integer('restored_from_version'),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [uniqueIndex('identity_own_note_versions_uq').on(t.identityId, t.version)],
+  (t) => [uniqueIndex('identity_own_note_saves_uq').on(t.identityId, t.version)],
 )
 
 /** One change of one own note: its title and text as written, `text` null when removed. */

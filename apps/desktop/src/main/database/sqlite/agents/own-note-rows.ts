@@ -100,13 +100,14 @@ const pageTitle = (note: OwnNote): string =>
 
 /**
  * Whole pages (oldest first) taken in after `kept`, whose page is `base`: what each page changed
- * against the page before it, as note changes. A title a page adds is a new note.
+ * against the page before it, as note changes. A title a page adds is a new note, whose id
+ * `newId` makes from the version that added it and its title.
  */
 export function replayPages(
   kept: KeptNotes,
   base: string,
   pages: readonly OwnNotesVersion[],
-  newId: () => string,
+  newId: (version: number, title: string) => string,
 ): KeptNotes {
   const ids = new Map(currentNotes(kept).map((note) => [pageTitle(note), note.id]))
   const changed = ownNotePageChanges([...pages].reverse().concat({ ...pages[0]!, text: base }))
@@ -114,7 +115,7 @@ export function replayPages(
   const notes: NoteRecord[] = []
   for (const page of pages) {
     for (const { title, before, after } of changed.filter((one) => one.page === page)) {
-      const id = (before === null ? undefined : ids.get(title)) ?? newId()
+      const id = (before === null ? undefined : ids.get(title)) ?? newId(page.version, title)
       if (after === null) ids.delete(title)
       else ids.set(title, id)
       notes.push({ version: page.version, id, title, text: after })

@@ -19,6 +19,7 @@ import {
 import { currentRulesIn } from '../conversation-tasks'
 import { sha256Hex } from '../../resources/resources'
 import { foldProfileName } from '../../../shared/identity'
+import { ownNotesPage } from '../../../shared/own-note-entries'
 import { pluginInstructionSection, readPluginInstructions } from '../../plugins/instructions'
 import {
   savedMethodLine,
@@ -250,7 +251,13 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
         key: `note:${note.id}`,
         revision: String(note.version),
         description: `Your own note “${note.title}”`,
-        text: note.text === null ? 'This note was removed.' : note.text || 'This note has no text.',
+        // Quoted as the launch quotes it, so the note's own headings and fences stay inside it.
+        text:
+          note.text === null
+            ? 'This note was removed.'
+            : note.text === ''
+              ? 'This note has no text.'
+              : ownNotesPage([{ title: note.title, text: note.text }]),
         at: note.writtenAt,
         empty: note.text === null,
       })

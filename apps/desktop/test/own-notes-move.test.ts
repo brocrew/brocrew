@@ -16,7 +16,7 @@ import {
 import type { OwnNotesReading, OwnNotesVersion } from '../src/shared/own-notes'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
-const NEW_TABLES = ['identity_own_note_versions', 'identity_own_note_changes']
+const NEW_TABLES = ['identity_own_note_saves', 'identity_own_note_changes']
 const person = { who: 'a-person' } as const
 const agentOf = (profile: string) => ({ who: 'an-agent', agent: `ses-${profile}` }) as const
 
@@ -408,12 +408,21 @@ describe('own notes move from whole pages to one row per note, once and losing n
     open()
     const pages = oldPages('ana')
     const oldRows = oldTable()
-    db.exec(`CREATE TRIGGER refuse_move BEFORE INSERT ON identity_own_note_versions
+    db.exec(`CREATE TRIGGER refuse_move BEFORE INSERT ON identity_own_note_saves
       BEGIN SELECT RAISE(ABORT, 'refused for the test'); END`)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       expect(keptNotes('ana')).toEqual(splitOwnNotes(pages[0]!.text))
       expect(shownHistory('ana')).toEqual(pageHistory(pages))
+      // Read from the pages, a note keeps the same id from one read to the next.
+      const ids = () => reading('ana').notes.map((note) => note.id)
+      expect(ids()).toEqual(ids())
+      expect(
+        store
+          .currentOwnNotesOf('ana')!
+          .notes.map((note) => note.id)
+          .slice(0, 5),
+      ).toEqual(ids())
       expect(store.currentOwnNotesOf('ana')!.current).toEqual({
         ...pages[0],
         text: store.currentOwnNotesOf('ana')!.current!.text,

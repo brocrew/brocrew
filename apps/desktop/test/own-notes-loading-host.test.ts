@@ -313,6 +313,22 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
         { title: 'Odd', text: odd },
         { title: 'After', text: 'Still its own note.' },
       ])
+      // A later turn quotes the changed note the same way, so the update after it stays whole.
+      const id = store.ownNotesOf('lark')!.notes[0]!.id
+      const edited = `${odd}\nmore`
+      expect(
+        await host.saveOwnNotes(
+          'lark',
+          { expectedVersion: 2, noteId: id, title: 'Odd', text: edited, why: 'Fixture.' },
+          window,
+        ),
+      ).not.toBeNull()
+      await host.send(me, 'Read your notes.', window)
+      await vi.waitFor(() => expect(turns(me)).toHaveLength(1))
+      const update = turns(me)[0]!.sent
+      expect(update).toContain('Your own note “Odd” (changed at')
+      expect(update).toContain('## Odd\n### Not a note\n```\nopen\nmore\n```')
+      expect(store.ownNotesOf('lark')!.notes[0]!.text).toBe(edited)
     },
   )
 

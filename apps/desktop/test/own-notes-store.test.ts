@@ -160,7 +160,7 @@ describe('own notes belong to an identity and retain exact attributable history'
       expect(notes().ownNotesOf('lark')!.versions).toEqual([written])
       const raw = db
         .prepare(
-          `SELECT n.actor, n.author FROM identity_own_note_versions n
+          `SELECT n.actor, n.author FROM identity_own_note_saves n
            JOIN agent_identity i ON i.id = n.identity_id WHERE i.slug = 'lark' AND n.version = 1`,
         )
         .get() as { actor: string; author: string | null }
@@ -250,10 +250,10 @@ describe('own notes belong to an identity and retain exact attributable history'
 
   it('refuses an in-transaction version collision without reporting a save or leaving history', () => {
     notes()
-    db.exec(`CREATE TRIGGER notes_version_collision BEFORE INSERT ON identity_own_note_versions
+    db.exec(`CREATE TRIGGER notes_version_collision BEFORE INSERT ON identity_own_note_saves
       WHEN NEW.reason <> 'Injected version collision'
       BEGIN
-        INSERT INTO identity_own_note_versions
+        INSERT INTO identity_own_note_saves
           (id, identity_id, version, note_order, author, actor, reason, restored_from_version,
            created_at)
         VALUES

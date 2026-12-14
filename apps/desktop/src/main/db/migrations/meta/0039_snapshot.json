@@ -1417,8 +1417,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-    "identity_own_note_versions": {
-      "name": "identity_own_note_versions",
+    "identity_own_note_saves": {
+      "name": "identity_own_note_saves",
       "columns": {
         "id": {
           "name": "id",
@@ -1485,8 +1485,8 @@
         }
       },
       "indexes": {
-        "identity_own_note_versions_uq": {
-          "name": "identity_own_note_versions_uq",
+        "identity_own_note_saves_uq": {
+          "name": "identity_own_note_saves_uq",
           "columns": [
             "identity_id",
             "version"
@@ -1495,9 +1495,9 @@
         }
       },
       "foreignKeys": {
-        "identity_own_note_versions_identity_id_agent_identity_id_fk": {
-          "name": "identity_own_note_versions_identity_id_agent_identity_id_fk",
-          "tableFrom": "identity_own_note_versions",
+        "identity_own_note_saves_identity_id_agent_identity_id_fk": {
+          "name": "identity_own_note_saves_identity_id_agent_identity_id_fk",
+          "tableFrom": "identity_own_note_saves",
           "tableTo": "agent_identity",
           "columnsFrom": [
             "identity_id"
