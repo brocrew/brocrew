@@ -1,5 +1,6 @@
 import { CodexRequestLifecycle } from './runtime-parts/request-lifecycle'
-import { noteProviderBlock, blockedTurn } from './provider-block'
+import { CodexTurnEnding } from './runtime-parts/turn-ending'
+import { noteProviderBlock } from './provider-block'
 import {
   namesForeignThread,
   preserveCompletedToolResults,
@@ -90,7 +91,7 @@ import { ApprovalModeSwitch, type ApprovalModeState } from '../approval-mode'
 import { CommandTails, type CommandTail } from '../command-output'
 import { ToolAnswers, type ToolAnswer } from '../tool-answer'
 import { NextTurnSetting, sessionSettings, requestPlanMode } from '../next-turn'
-import type { PlanStep, ProviderTurnFailure, RuntimeEvent, TurnLimit } from '../events'
+import type { PlanStep, RuntimeEvent } from '../events'
 import type { LaunchSetting } from '../launch-settings'
 import { authStateReason, blocksLaunch } from '../auth-state'
 import { probeCodexAuth } from './auth-probe'
@@ -101,14 +102,7 @@ import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
 import { isProviderWork } from '../internal/provider-work'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
-import {
-  RateLimitWatch,
-  codexToolAnswerParts,
-  codexTurnHitItsUsageLimit,
-  codexTurnFailedOnItsCredential,
-  codexTurnOutcome,
-  normalizeNotification,
-} from './normalize'
+import { RateLimitWatch, codexToolAnswerParts, normalizeNotification } from './normalize'
 import {
   CHILD_STATE_UNKNOWN,
   type ChildInputOutcome,
@@ -143,6 +137,7 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly coalescer = new DeltaCoalescer((event) => this.deliver(event))
   private readonly machine = new SessionMachine((event) => this.emit(event))
   private readonly requests: CodexRequestLifecycle
+  private readonly ending: CodexTurnEnding
   readonly respondPermission: SessionHandle['respondPermission']
   readonly respondUserInput: SessionHandle['respondUserInput']
 
@@ -162,8 +157,6 @@ export class CodexSessionHandle implements SessionHandle {
   private currentStatus: SessionStatus = 'idle'
   private currentTurn: CodexTurn | null = null
   private readonly managedPluginReadiness: ManagedPluginSessionReadiness
-  // Keep the machine turn open while its command-ending passes drain; an explicit stop can widen them.
-  private completing: { readonly turn: CodexTurn; readonly done: Promise<void> } | null = null
   private lastBoundTurnId: string | null = null
   // A timed-out accepted compaction may still start. Block another until it appears or our turn ends.
   private compactionOutstanding = false
@@ -241,6 +234,19 @@ export class CodexSessionHandle implements SessionHandle {
       turn: () => this.currentTurn,
       emit: (event) => this.emit(event),
       stopTurn: (id) => this.askTheTurnToStop(id),
+    })
+    this.ending = new CodexTurnEnding({
+      machine: this.machine,
+      backgroundTerminals: this.backgroundTerminals,
+      rateLimits: this.rateLimits,
+      launchedOnAKey: () => this.launchedOnAKey,
+      currentTurn: () => this.currentTurn,
+      endCurrentTurn: () => {
+        this.currentTurn = null
+      },
+      closeMessageCalls: () => this.requests.closeMessageCalls(),
+      isCurrentProviderTurn: (turnId) => this.isCurrentProviderTurn(turnId),
+      isShuttingDown: () => this.isShuttingDown,
     })
     this.respondPermission = this.requests.respondPermission.bind(this.requests)
     this.respondUserInput = this.requests.respondUserInput.bind(this.requests)
@@ -644,7 +650,7 @@ export class CodexSessionHandle implements SessionHandle {
       return
     }
     if (method === 'turn/completed') {
-      const ours = this.onTurnCompleted(params)
+      const ours = this.ending.onTurnCompleted(params)
       if (ours) this.compactionOutstanding = false
       if (ours) this.backgroundTerminals.note(method)
       return
@@ -678,7 +684,7 @@ export class CodexSessionHandle implements SessionHandle {
     this.patches.note(method, params)
     noteProviderBlock(method, params, this.currentTurn)
     this.mcpCalls.note(method, params)
-    this.noteWhatTheTurnMovedOnTo(method, params)
+    noteTurnMovedOn(method, params, this.currentTurn)
     for (const normalized of normalizeNotification(method, params, this.rateLimits)) {
       const event = this.subAgents.note(
         this.requests.withMessageReceipt(normalized, method, params),
@@ -763,76 +769,6 @@ export class CodexSessionHandle implements SessionHandle {
     const turn = this.currentTurn
     if (!turn || turn.providerTurnId === null) return false
     return turnId === turn.providerTurnId
-  }
-
-  private onTurnCompleted(params: unknown): boolean {
-    const turn = readField(params, 'turn')
-    const completedTurnId = readString(turn, 'id')
-    if (!this.isCurrentProviderTurn(completedTurnId)) return false
-    const error = readField(turn, 'error')
-    const block =
-      readField(turn, 'status') === 'failed' ? blockedTurn(this.currentTurn, error) : undefined
-    const outcome = codexTurnOutcome(params, block !== undefined)
-    const ended = this.currentTurn
-    this.requests.closeMessageCalls()
-    this.currentTurn = null
-    const hitItsUsage = codexTurnHitItsUsageLimit(params)
-    const outOfQuota = hitItsUsage && this.launchedOnAKey
-    const limit = hitItsUsage && !outOfQuota ? this.rateLimits.reachedLimit() : undefined
-    const refused = codexTurnFailedOnItsCredential(params)
-      ? { loginRefused: true as const, ...(this.launchedOnAKey ? { onAKey: true as const } : {}) }
-      : outOfQuota
-        ? { billingRefused: true as const, onAKey: true as const }
-        : undefined
-    const refusalFacts = { ...refused, ...block }
-    const providerFailure =
-      readField(turn, 'status') === 'failed' && !hitItsUsage && refused === undefined
-        ? observedTurnFailure(error, readOptionalString(error, 'codexErrorInfo'))
-        : undefined
-    if (ended?.interruptAsked === true && ended.commands.size > 0) {
-      this.completing = {
-        turn: ended,
-        done: this.completeOnceItsCommandsEnd(ended, outcome, limit, refusalFacts, providerFailure),
-      }
-      return true
-    }
-    this.machine.completeTurn(
-      outcome.outcome,
-      outcome.message,
-      limit,
-      undefined,
-      refusalFacts,
-      providerFailure,
-    )
-    return true
-  }
-
-  // Wait for the last serialized ending pass, including a pass added by an explicit stop.
-  private async completeOnceItsCommandsEnd(
-    turn: CodexTurn,
-    outcome: ReturnType<typeof codexTurnOutcome>,
-    limit: TurnLimit | undefined,
-    refused: Parameters<SessionMachine['completeTurn']>[4],
-    providerFailure?: ProviderTurnFailure,
-  ): Promise<void> {
-    const giveUpAt = Date.now() + COMMANDS_END_WITHIN_MS
-    let waited: Promise<void> = this.endWhatTheTurnStarted(turn)
-    await withTimeout(waited, COMMANDS_END_WITHIN_MS)
-    while (waited !== turn.commandsEnding && Date.now() < giveUpAt) {
-      waited = turn.commandsEnding
-      await withTimeout(waited, giveUpAt - Date.now())
-    }
-    if (this.completing?.turn === turn) this.completing = null
-    if (this.machine.openTurnId === turn.localId) {
-      this.machine.completeTurn(
-        outcome.outcome,
-        outcome.message,
-        limit,
-        undefined,
-        refused,
-        providerFailure,
-      )
-    }
   }
 
   // Best-effort RPC: provider completion remains authoritative even if the interrupt is refused.
@@ -1071,8 +1007,9 @@ export class CodexSessionHandle implements SessionHandle {
   async interrupt(): Promise<void> {
     if (this.machine.isTerminal) return
     if (!this.machine.hasProviderWork && this.machine.waiting === 0) return
-    if (!this.currentTurn && this.completing !== null) {
-      await this.completing.done
+    const completing = this.ending.pendingCompletion
+    if (!this.currentTurn && completing !== null) {
+      await completing
       return
     }
     this.machine.requestInterrupt()
@@ -1090,7 +1027,7 @@ export class CodexSessionHandle implements SessionHandle {
     this.currentTurn.interruptAsked = true
     const turn = this.currentTurn
     if (turn.commands.size > 0) {
-      await withTimeout(this.endWhatTheTurnStarted(turn), COMMANDS_END_WITHIN_MS)
+      await withTimeout(this.ending.endWhatTheTurnStarted(turn), COMMANDS_END_WITHIN_MS)
     }
     const providerTurnId = turn.providerTurnId
     if (providerTurnId) {
@@ -1098,43 +1035,6 @@ export class CodexSessionHandle implements SessionHandle {
     } else {
       turn.interruptPending = true
     }
-  }
-
-  private endWhatTheTurnStarted(turn: CodexTurn): Promise<void> {
-    turn.commandsEnding = turn.commandsEnding.then(() => this.endTheCommandsOf(turn))
-    return turn.commandsEnding
-  }
-
-  // Read movedOn and endsAll when the command list answers, so a stop can widen a pass already running.
-  private async endTheCommandsOf(turn: CodexTurn): Promise<void> {
-    if (turn.commands.size === 0 || this.isShuttingDown) return
-    try {
-      const ended = await this.backgroundTerminals.endTheseCommands((toolCallId) => {
-        const command = turn.commands.get(toolCallId)
-        return command !== undefined && (turn.endsAll || !command.movedOn)
-      })
-      this.machine.noteWhatTheStopEnded(
-        turn.localId,
-        ended.map((one) => one.toolCallId),
-      )
-    } catch {
-      // A refused list ends nothing.
-    }
-  }
-
-  endEverythingTheTurnStarted(): void {
-    if (this.currentTurn !== null) {
-      this.currentTurn.endsAll = true
-      return
-    }
-    const ending = this.completing?.turn
-    if (ending === undefined || ending.endsAll) return
-    ending.endsAll = true
-    void this.endWhatTheTurnStarted(ending)
-  }
-
-  private noteWhatTheTurnMovedOnTo(method: string, params: unknown): void {
-    noteTurnMovedOn(method, params, this.currentTurn)
   }
 
   async stopBackgroundWork(id: string): Promise<boolean> {
@@ -1188,6 +1088,10 @@ export class CodexSessionHandle implements SessionHandle {
     if (refusal !== null) return { ok: false, reason: refusal, state }
     const result = await sendChildInput(this.transport, childId, text)
     return { ok: true, turnId: readOptionalString(readField(result, 'turn'), 'id') ?? null }
+  }
+
+  endEverythingTheTurnStarted(): void {
+    this.ending.endEverythingTheTurnStarted()
   }
 
   refreshBackgroundWork(): void {

@@ -1,0 +1,147 @@
+import { blockedTurn } from '../provider-block'
+import { COMMANDS_END_WITHIN_MS, type CodexTurn, observedTurnFailure } from './turn-state'
+import { readString, readOptionalString, readField } from '../../wire-values'
+import { withTimeout } from '../../internal/bounded'
+import type { ProviderTurnFailure, TurnLimit } from '../../events'
+import type { SessionMachine } from '../../internal/session-machine'
+import {
+  type RateLimitWatch,
+  codexTurnHitItsUsageLimit,
+  codexTurnFailedOnItsCredential,
+  codexTurnOutcome,
+} from '../normalize'
+import type { BackgroundTerminals } from '../background-terminals'
+
+export interface TurnEndingHost {
+  readonly machine: SessionMachine
+  readonly backgroundTerminals: BackgroundTerminals
+  readonly rateLimits: RateLimitWatch
+  launchedOnAKey(): boolean
+  currentTurn(): CodexTurn | null
+  endCurrentTurn(): void
+  closeMessageCalls(): void
+  isCurrentProviderTurn(turnId: string): boolean
+  isShuttingDown(): boolean
+}
+
+/** How a Codex turn ends: its completion, and the commands it started that must end first. */
+export class CodexTurnEnding {
+  // Keep the machine turn open while its command-ending passes drain; an explicit stop can widen them.
+  private completing: { readonly turn: CodexTurn; readonly done: Promise<void> } | null = null
+
+  /** Settles when the turn that is still waiting for its commands to end has completed. */
+  get pendingCompletion(): Promise<void> | null {
+    return this.completing?.done ?? null
+  }
+
+  constructor(private readonly host: TurnEndingHost) {}
+
+  onTurnCompleted(params: unknown): boolean {
+    const turn = readField(params, 'turn')
+    const completedTurnId = readString(turn, 'id')
+    if (!this.host.isCurrentProviderTurn(completedTurnId)) return false
+    const error = readField(turn, 'error')
+    const block =
+      readField(turn, 'status') === 'failed'
+        ? blockedTurn(this.host.currentTurn(), error)
+        : undefined
+    const outcome = codexTurnOutcome(params, block !== undefined)
+    const ended = this.host.currentTurn()
+    this.host.closeMessageCalls()
+    this.host.endCurrentTurn()
+    const hitItsUsage = codexTurnHitItsUsageLimit(params)
+    const outOfQuota = hitItsUsage && this.host.launchedOnAKey()
+    const limit = hitItsUsage && !outOfQuota ? this.host.rateLimits.reachedLimit() : undefined
+    const refused = codexTurnFailedOnItsCredential(params)
+      ? {
+          loginRefused: true as const,
+          ...(this.host.launchedOnAKey() ? { onAKey: true as const } : {}),
+        }
+      : outOfQuota
+        ? { billingRefused: true as const, onAKey: true as const }
+        : undefined
+    const refusalFacts = { ...refused, ...block }
+    const providerFailure =
+      readField(turn, 'status') === 'failed' && !hitItsUsage && refused === undefined
+        ? observedTurnFailure(error, readOptionalString(error, 'codexErrorInfo'))
+        : undefined
+    if (ended?.interruptAsked === true && ended.commands.size > 0) {
+      this.completing = {
+        turn: ended,
+        done: this.completeOnceItsCommandsEnd(ended, outcome, limit, refusalFacts, providerFailure),
+      }
+      return true
+    }
+    this.host.machine.completeTurn(
+      outcome.outcome,
+      outcome.message,
+      limit,
+      undefined,
+      refusalFacts,
+      providerFailure,
+    )
+    return true
+  }
+
+  // Wait for the last serialized ending pass, including a pass added by an explicit stop.
+  private async completeOnceItsCommandsEnd(
+    turn: CodexTurn,
+    outcome: ReturnType<typeof codexTurnOutcome>,
+    limit: TurnLimit | undefined,
+    refused: Parameters<SessionMachine['completeTurn']>[4],
+    providerFailure?: ProviderTurnFailure,
+  ): Promise<void> {
+    const giveUpAt = Date.now() + COMMANDS_END_WITHIN_MS
+    let waited: Promise<void> = this.endWhatTheTurnStarted(turn)
+    await withTimeout(waited, COMMANDS_END_WITHIN_MS)
+    while (waited !== turn.commandsEnding && Date.now() < giveUpAt) {
+      waited = turn.commandsEnding
+      await withTimeout(waited, giveUpAt - Date.now())
+    }
+    if (this.completing?.turn === turn) this.completing = null
+    if (this.host.machine.openTurnId === turn.localId) {
+      this.host.machine.completeTurn(
+        outcome.outcome,
+        outcome.message,
+        limit,
+        undefined,
+        refused,
+        providerFailure,
+      )
+    }
+  }
+
+  endWhatTheTurnStarted(turn: CodexTurn): Promise<void> {
+    turn.commandsEnding = turn.commandsEnding.then(() => this.endTheCommandsOf(turn))
+    return turn.commandsEnding
+  }
+
+  // Read movedOn and endsAll when the command list answers, so a stop can widen a pass already running.
+  private async endTheCommandsOf(turn: CodexTurn): Promise<void> {
+    if (turn.commands.size === 0 || this.host.isShuttingDown()) return
+    try {
+      const ended = await this.host.backgroundTerminals.endTheseCommands((toolCallId) => {
+        const command = turn.commands.get(toolCallId)
+        return command !== undefined && (turn.endsAll || !command.movedOn)
+      })
+      this.host.machine.noteWhatTheStopEnded(
+        turn.localId,
+        ended.map((one) => one.toolCallId),
+      )
+    } catch {
+      // A refused list ends nothing.
+    }
+  }
+
+  endEverythingTheTurnStarted(): void {
+    const current = this.host.currentTurn()
+    if (current !== null) {
+      current.endsAll = true
+      return
+    }
+    const ending = this.completing?.turn
+    if (ending === undefined || ending.endsAll) return
+    ending.endsAll = true
+    void this.endWhatTheTurnStarted(ending)
+  }
+}
