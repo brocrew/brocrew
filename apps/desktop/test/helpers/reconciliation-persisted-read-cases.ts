@@ -187,8 +187,9 @@ export function registerReconciliationPersistedReadCases(
       if (id !== holder || sweeping || !moved || typeof read === 'string') return read
       return { ...read, terminalOrdinal: read.terminalOrdinal + 1 }
     })
-    const host = inside(context.build())
-    context.replaceHost(host as unknown as RuntimeHost)
+    const host = context.build()
+    context.replaceHost(host)
+    const reconciliation = host['reconciliation']
     const failures = reconciliation.reconcileProviderFailureNotices.bind(reconciliation)
     reconciliation.reconcileProviderFailureNotices = (holders) => {
       sweeping = true
@@ -198,15 +199,16 @@ export function registerReconciliationPersistedReadCases(
         sweeping = false
       }
     }
-    await host.initialReconciliation
-    await host.workReconciler.run()
+    const { initialReconciliation, workReconciler } = inside(host)
+    await initialReconciliation
+    await workReconciler.run()
     await settle()
     expect(store.reconciliationReceiptsForOwner(holder)).toHaveLength(1)
     expect(queuedFor(asker, messageId)).toHaveLength(1)
 
     // Control: the same episode read again in the delivery turn replans the same notice.
     moved = false
-    await host.workReconciler.run()
+    await workReconciler.run()
     await waitFor(
       () => queuedFor(asker, messageId).length === 2,
       'the unchanged episode to queue the notice again',
