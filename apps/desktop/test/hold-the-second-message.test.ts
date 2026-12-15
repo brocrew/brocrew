@@ -700,9 +700,9 @@ describe('657 · hold the second message instead of refusing it', () => {
         ),
       'the needs-attention notice to wait for the holder',
     )
-    host.releaseSession(child, window)
     const added = join(work, 'added.txt')
     writeFileSync(added, 'fictional added input')
+    // Keep the reminder held so this latch belongs to the new files, not its flush.
     signInGate = latch()
     const updating = call('update_work', { piece: label, resources: [added] })
     await signInReached.promise

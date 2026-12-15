@@ -54,6 +54,9 @@ it.each(['cold', 'uncounted', 'counted'] as const)(
       )
       await host.resumeSession(owner, world.window)
 
+      // Finish the setup sweep before deliberately making only the kept work fold cold.
+      while (host['workReconciler']?.currentPass()) await host['workReconciler']!.currentPass()
+
       // A write past the store invalidates the kept fold without changing the piece.
       world.db
         .prepare("UPDATE events SET payload = payload WHERE session_id = ? AND type = 'work_given'")
