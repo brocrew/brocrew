@@ -65,7 +65,7 @@ export async function waitTabs(view, count, wait = waitFor) {
 export async function createProviderTurn(run, cwd, { deadline = 60000, wait = waitFor } = {}) {
   const evaluate = (body) => bounded(run.cdp.evaluate(body), deadline)
   const sessionId = await evaluate(`
-    const created = await window.api.runtime.createSession({provider:'claude', approvalMode:'auto',
+    const created = await window.api.runtime.createSession({provider:'claude', connectionId:'claude:sign-in', approvalMode:'auto',
       model:'fake-claude-a', cwd:${JSON.stringify(cwd)}});
     return created.sessionId;
   `)

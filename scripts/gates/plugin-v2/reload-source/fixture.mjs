@@ -343,7 +343,10 @@ async function hostQueueCase(home, skills, migrationsPath, mainBinding = null) {
         model: 'controlled-model', authNote: null, files: [] }),
     })
     if (mainBinding) assert.equal(host.sessionIds.length, 0, 'Main app must have no other sessions')
-    const created = await host.createSession({ provider: 'claude', cwd: home }, sink)
+    const created = await host.createSession(
+      { provider: 'claude', connectionId: 'claude:sign-in', model: 'controlled-model', cwd: home },
+      sink,
+    )
     await until(() => kit.queries.length === 1 && events.some(e => e.type === 'session'), 'host init')
     const old = kit.queries[0]
     const expectedResume = kit.handles[0].ref.sessionId
