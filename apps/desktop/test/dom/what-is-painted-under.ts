@@ -363,22 +363,46 @@ const css = (c: Rgba): string => `rgb(${c.r} ${c.g} ${c.b} / ${c.a})`
  * Every piece of text under `root` that is drawn on screen, with how it reads there. A fade the
  * window applies on purpose, an element matching `unfaded`, is lifted for both pictures: its text
  * is read at full strength on its real stack, so a theme that makes it unreadable still shows.
+ * The window is read again until no text moved while it was pictured: a layout still settling (a
+ * panel growing over a late answer) would otherwise read its texts where they no longer are.
  */
 export async function paintedReadings(
   root: Element,
   unfaded?: string,
 ): Promise<{ readonly node: Text; readonly reading: Reading }[]> {
+  for (;;) {
+    const readings = await readingsWhereNothingMoved(root, unfaded)
+    if (readings !== null) return readings
+  }
+}
+
+/** Two boxes the same to within half a pixel. */
+const sameBox = (a: DOMRect | undefined, b: DOMRect | undefined): boolean =>
+  a !== undefined &&
+  b !== undefined &&
+  [a.left - b.left, a.top - b.top, a.width - b.width, a.height - b.height].every(
+    (d) => Math.abs(d) <= 0.5,
+  )
+
+/** One reading of the window, or `null` where a text still on it moved while it was pictured. */
+async function readingsWhereNothingMoved(
+  root: Element,
+  unfaded?: string,
+): Promise<{ readonly node: Text; readonly reading: Reading }[] | null> {
   await drawnReady()
   const lift = document.createElement('style')
   lift.textContent = unfaded ? `${unfaded} { opacity: 1 !important; }` : ''
   document.head.append(lift)
-  const found = candidates(root)
-  const group = apart(found)
-  const groups = Math.max(0, ...group) + 1
-
+  // Stilled before the texts are found, so they are found where the pictures will show them.
   const still = document.createElement('style')
   still.textContent = STILL
   document.head.append(still)
+  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+  const found = candidates(root)
+  const group = apart(found)
+  const groups = Math.max(0, ...group) + 1
+  const placed = found.map(({ node }) => inkRects(node)[0])
+
   const hide = document.createElement('style')
   hide.textContent = HIDE_INK
   let real: Picture
@@ -432,6 +456,9 @@ export async function paintedReadings(
         bareFarIn[g] = await shot()
       }
     }
+    // A text redrawn as a new node is told apart below; one still here must be where it was found.
+    if (found.some(({ node }, i) => node.isConnected && !sameBox(inkRects(node)[0], placed[i])))
+      return null
   } finally {
     hideNamed.remove()
     for (const span of wraps) span.replaceWith(...span.childNodes)

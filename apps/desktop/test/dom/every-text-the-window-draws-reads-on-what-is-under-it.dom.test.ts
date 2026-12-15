@@ -663,6 +663,29 @@ describe('a state the sweep cannot bring about fails, rather than reading the wi
     ])
   })
 
+  it('⚑ a text that moves while it is pictured is read again where it settles', async () => {
+    const host = document.createElement('div')
+    host.innerHTML = '<p style="color: #111; background: #fff">Jobs</p>'
+    document.body.append(host)
+    onTestFinished(() => host.remove())
+    // As a panel grows over a late answer: a line appears above the text once the glyphs are hidden.
+    const grow = new MutationObserver((changes) => {
+      const hidden = changes.some((change) =>
+        [...change.addedNodes].some((node) => node.textContent?.includes('text-fill-color')),
+      )
+      if (!hidden) return
+      grow.disconnect()
+      const line = document.createElement('div')
+      line.style.height = '29px'
+      host.prepend(line)
+    })
+    grow.observe(document.head, { childList: true })
+    onTestFinished(() => grow.disconnect())
+    const readings = await paintedReadings(host)
+    expect(faintText(host, readings).faint).toEqual([])
+    expect(readings.map(({ reading }) => reading.is)).toEqual(['read'])
+  })
+
   it('⚑ every state says what proves it is brought about', () => {
     expect(STATES.map(([state]) => state).filter((state) => !PROOF[state])).toEqual([])
   })
