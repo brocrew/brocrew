@@ -41,6 +41,8 @@ it.each(['phone', 'agent'] as const)('uses the Mac conversation title in the %s 
   const phone = conversationRowView(row, { ...context, form })
   expect(phone.title).toBe(mac.title)
   expect(phone.title).toBe(identity.title)
+  expect(phone.address).toBeFalsy()
+  expect(phone.namedByYou).toBeFalsy()
 })
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
@@ -81,6 +83,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const header = phone.locator('[data-cy="conversation-title"]')
         const headerTitle = async () => (await header.textContent())?.trim()
         await expect.poll(headerTitle).toBe(title)
+        expect(await phone.locator('.session-header .title-detail').count()).toBe(0)
+        expect(await phone.locator('.session-header [data-cy="conversation-address"]').count()).toBe(0)
         await phone.getByRole('button', { name: 'Back', exact: true }).click()
         await expect.poll(() => row.locator('strong').textContent()).toBe(title)
         const starred = list.locator(`[data-cy="open-session-${starId}"]`)

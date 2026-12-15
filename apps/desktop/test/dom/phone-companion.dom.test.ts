@@ -60,6 +60,8 @@ it('reads the same canonical titles for the list and running rows, and rereads a
   const listTitle = () =>
     m.host.querySelector('[data-screen="conversations"] .conversation-row strong')?.textContent
   await expect.poll(listTitle).toBe(title)
+  expect(m.all(`rail-address-${row.sessionId}`)).toHaveLength(0)
+  expect(m.host.textContent).not.toContain('Named by you')
   m.host.querySelector<HTMLElement>('.phone-status-link')!.click()
   const runningTitle = () =>
     m.host.querySelector('[data-screen="status"] .conversation-row strong')?.textContent

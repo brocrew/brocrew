@@ -172,6 +172,9 @@ export function conversationRowView(
     titleHint: rowTitle(row),
     topWord: undefined,
     topWordHint: undefined,
+    address: null,
+    addressProvider: null,
+    namedByYou: false,
     status: {
       ...view.status,
       profile: row.named?.title ? name : null,

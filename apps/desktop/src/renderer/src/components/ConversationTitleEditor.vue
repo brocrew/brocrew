@@ -104,7 +104,7 @@ watch(renamable, stopRenaming, { flush: 'sync' })
       </button>
       <template v-else>{{ title }}</template>
     </h1>
-    <small v-if="identity || (renaming && task)" class="title-detail">
+    <small v-if="!props.compact && (identity || (renaming && task))" class="title-detail">
       <template v-if="identity">
         <template v-if="identity.author?.kind === 'person'">Named by you · </template>
         <span data-cy="conversation-address">Conversation {{ identity.address }}</span>
