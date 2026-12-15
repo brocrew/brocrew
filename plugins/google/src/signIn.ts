@@ -11,17 +11,25 @@ interface SignInState {
   waiting: boolean
   error: SignInError | null
 }
+/** What the page reads: the address the waiting sign-in sent, or would send, the browser to. */
+type SignInView = SignInState & { link?: string }
 interface Attempt {
   server: Server
   timer: NodeJS.Timeout
   cancel: AbortController
+  /** The Google address this sign-in is waiting on. */
+  link?: string
   /** A code exchange is under way: the browser came back and Google has not yet answered. */
   exchanging?: boolean
 }
 export interface SignIn {
-  /** Opens Google in the browser. Returns once the browser was asked, not when the person is done. */
-  start(hint?: string): Promise<void>
-  state(): SignInState
+  /**
+   * Starts a sign-in and, unless told not to, opens Google in the browser. Returns once the browser
+   * was asked, not when the person is done. Without the browser the sign-in waits all the same, and
+   * its address is in `state().link` for the person to open where they choose.
+   */
+  start(hint?: string, options?: { browser?: boolean }): Promise<void>
+  state(): SignInView
   /**
    * Ends any sign-in. True if, since this plugin started, a code exchange was cut short while Google
    * was answering: a grant may exist that we never saw.
@@ -108,12 +116,12 @@ export function createSignIn(deps: SignInDeps): SignIn {
   }
 
   return {
-    state: () => state,
+    state: () => (attempt?.link ? { ...state, link: attempt.link } : state),
     close: async () => {
       await end(state.error)
       return cutShort
     },
-    async start(hint) {
+    async start(hint, options) {
       await stop()
       const { client, endpoints } = google.deps
       if (!client.id) {
@@ -181,8 +189,10 @@ export function createSignIn(deps: SignInDeps): SignIn {
         prompt: 'consent',
         ...(hint ? { login_hint: hint } : {}),
       })
+      mine.link = `${endpoints.auth}?${query}`
+      if (options?.browser === false) return
       try {
-        await deps.openBrowser(`${endpoints.auth}?${query}`)
+        await deps.openBrowser(mine.link)
       } catch {
         if (attempt === mine) await end('failed')
       }

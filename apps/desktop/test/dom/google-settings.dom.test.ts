@@ -4,6 +4,7 @@ import script from '../../../../plugins/google/ui/app.js?raw'
 import css from '../../../../plugins/google/ui/style.css?raw'
 import loadScript from '../../../../plugins/shared/ui/settings-load-state.js?raw'
 import rpcScript from '../../../../plugins/shared/ui/rpc.js?raw'
+import copyScript from '../../../../plugins/shared/ui/copy-text.js?raw'
 import baseCss from '../../../../plugins/shared/ui/base.css?raw'
 
 const cleanup: Array<() => void> = []
@@ -20,10 +21,14 @@ const ALL = ['gmail-read', 'gmail-drafts', 'drive-read', 'drive-save']
 const ANA = 'ana.example@gmail.com'
 const STUDIO = 'ana@studio-example.org'
 const OLD = 'old.example@gmail.com'
+const SIGN_IN_LINK = 'https://accounts.example.test/auth?client_id=fictional&state=abc123'
 
 async function settingsPage(
   accounts: Account[],
-  signIn = { waiting: false, error: null as string | null },
+  signIn: { waiting: boolean; error: string | null; link?: string } = {
+    waiting: false,
+    error: null,
+  },
   notice: string | null = null,
 ) {
   const frame = document.createElement('iframe')
@@ -37,8 +42,12 @@ async function settingsPage(
       const packet = event.data
       if (packet?.channel !== 'brocrew-plugin-ui:v1' || typeof packet.ok === 'boolean') return
       window.fixture.requests.push(packet)
+      if (packet.method === 'proposeConfig' && packet.payload.action === 'copy-link' && !window.fixture.snapshot.signIn.waiting)
+        window.fixture.snapshot.signIn = { waiting: true, error: null, link: ${JSON.stringify(SIGN_IN_LINK)} }
       if (packet.method === 'proposeConfig' && packet.payload.action === 'disconnect')
         window.fixture.snapshot.accounts = window.fixture.snapshot.accounts.filter((a) => a.email !== packet.payload.email)
+      if (packet.method === 'read' && window.fixture.failReads)
+        return window.postMessage({ channel: packet.channel, requestId: packet.requestId, ok: false, error: 'unavailable' }, location.origin)
       window.postMessage({ channel: packet.channel, requestId: packet.requestId, ok: true, data: packet.method === 'read' ? window.fixture.snapshot : {} }, location.origin)
     })
   `
@@ -47,6 +56,7 @@ async function settingsPage(
     'base.css': `<style>${baseCss}</style>`,
     'style.css': `<style>${css}</style>`,
     'rpc.js': `<script>${rpcScript}</script>`,
+    'copy-text.js': `<script>${copyScript}</script>`,
     'settings-load-state.js': `<script>${loadScript}</script>`,
     'app.js': `<script>${fixture}</script><script>${script}</script>`,
   }
@@ -84,9 +94,21 @@ async function settingsPage(
     [...doc.querySelectorAll<HTMLButtonElement>(`${within} button`)]
       .find((b) => b.textContent === label)!
       .click()
+  // The page copies by selecting its link and asking the document to copy; a headless runner has
+  // no clipboard to read, so the assertion is the text selected at that moment.
+  const copied: string[] = []
+  let refuse = false
+  doc.execCommand = (command: string) => {
+    if (command !== 'copy' || refuse) return false
+    copied.push((doc.activeElement as HTMLTextAreaElement).value)
+    return true
+  }
   const sent = () =>
     fixtureState.requests.filter((r) => r.method === 'proposeConfig').map((r) => r.payload)
-  return { doc, text, rows, press, sent }
+  const failReads = () =>
+    ((frame.contentWindow as unknown as { fixture: { failReads: boolean } }).fixture.failReads =
+      true)
+  return { doc, text, rows, press, sent, copied, refuseCopy: () => (refuse = true), failReads }
 }
 
 const two: Account[] = [
@@ -152,4 +174,34 @@ it('starts with one Connect button and says what is happening or went wrong', as
 it('says plainly when Google did not confirm a Disconnect', async () => {
   const p = await settingsPage(two, { waiting: false, error: null }, 'unconfirmed')
   expect(p.text('#problem')).toContain('Google did not confirm')
+})
+
+it('has a Copy link beside Connect account that puts the sign-in link on the clipboard', async () => {
+  const p = await settingsPage([])
+  expect([...p.doc.querySelectorAll('.actions button')].map((b) => b.textContent)).toEqual([
+    'Connect account',
+    'Copy link',
+  ])
+  p.press('Copy link', '#accounts')
+  await vi.waitFor(() => expect(p.copied).toEqual([SIGN_IN_LINK]))
+  expect(p.sent()).toEqual([{ action: 'copy-link' }])
+  expect(p.text('#copied')).toBe('Copied.')
+  expect(p.doc.querySelector('textarea')).toBeNull()
+})
+
+it('copies the link of the sign-in already waiting, and says when it cannot copy', async () => {
+  const p = await settingsPage([], { waiting: true, error: null, link: SIGN_IN_LINK })
+  p.refuseCopy()
+  p.press('Copy link', '#accounts')
+  await vi.waitFor(() => expect(p.text('#copied')).toBe('Couldn’t copy it.'))
+  expect(p.copied).toEqual([])
+  expect(p.sent()).toEqual([{ action: 'copy-link' }])
+})
+
+it('copies nothing from an earlier read when the read after Copy link fails', async () => {
+  const p = await settingsPage([], { waiting: true, error: null, link: SIGN_IN_LINK })
+  p.failReads()
+  p.press('Copy link', '#accounts')
+  await vi.waitFor(() => expect(p.text('#copied')).toBe('Couldn’t copy it.'))
+  expect(p.copied).toEqual([])
 })

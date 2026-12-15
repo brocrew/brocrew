@@ -329,3 +329,38 @@ it('tells the person when Google could not confirm a Disconnect, until the next 
   await f.apply({ action: 'disconnect', email: STUDIO })
   expect((await f.view()).notice).toBeNull()
 })
+
+it('copies the address of the sign-in Connect is waiting on, and starts no second one', async () => {
+  const f = await boot()
+  f.visits.push({ email: ANA, stay: true })
+  await f.apply({ action: 'connect' })
+  expect(f.opened).toHaveLength(1)
+  expect(await f.apply({ action: 'copy-link' })).toEqual({ status: 200, body: { applied: true } })
+  expect((await f.view()).signIn).toEqual({ waiting: true, error: null, link: f.opened[0] })
+  expect(f.opened).toHaveLength(1)
+})
+
+it('copies an address without opening a browser, and signs in where the person pastes it', async () => {
+  const f = await boot()
+  await f.apply({ action: 'copy-link' })
+  const { signIn } = await f.view()
+  expect(signIn.waiting).toBe(true)
+  expect(f.opened).toEqual([])
+  const asked = Object.fromEntries(new URL(signIn.link).searchParams)
+  expect(asked.redirect_uri).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/$/)
+  f.visits.push({ email: ANA })
+  await f.browse(signIn.link)
+  await f.settled()
+  expect(f.google.authRequests[0]).toMatchObject({
+    client_id: f.google.client.id,
+    prompt: 'consent',
+  })
+  expect((await f.view()).accounts.map((one: { email: string }) => one.email)).toEqual([ANA])
+  expect((await f.view()).signIn).toEqual({ waiting: false, error: null })
+})
+
+it('has no address to copy where sign-in is not set up', async () => {
+  const f = await boot({ deps: { client: { id: '', secret: 'unused' } } })
+  await f.apply({ action: 'copy-link' })
+  expect((await f.view()).signIn).toEqual({ waiting: false, error: 'not-set-up' })
+})

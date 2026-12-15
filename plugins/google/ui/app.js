@@ -22,6 +22,8 @@ const NOTICES = {
   unconfirmed:
     'Disconnected here. Google did not confirm: remove BroCrew in your Google account’s third-party access.',
 }
+const COPIED = 'Copied.'
+const NOT_COPIED = 'Couldn’t copy it.'
 let drawn = ''
 let snapshot = null
 let confirming = null
@@ -160,6 +162,7 @@ function draw(next) {
     $('connect').textContent =
       next.accounts.length === 0 ? 'Connect account' : 'Add another account'
     $('waiting').hidden = !next.signIn.waiting
+    if (!next.signIn.waiting) $('copied').textContent = ''
     const problem = next.signIn.error ? PROBLEMS[next.signIn.error] : NOTICES[next.notice]
     $('problem').hidden = !problem
     $('problem').textContent = problem ?? ''
@@ -174,6 +177,25 @@ async function refresh() {
     window.settingsLoadState.fail()
   }
 }
+async function copyLink() {
+  const copied = $('copied')
+  copied.textContent = ''
+  let next
+  try {
+    await rpc('proposeConfig', { action: 'copy-link' })
+    // Only what this very request read: never a link kept from an earlier read.
+    next = await rpc('read', { surface: 'google' })
+    if (!validSnapshot(next)) throw new Error('invalid')
+  } catch {
+    copied.textContent = NOT_COPIED
+    return
+  }
+  if (closed) return
+  draw(next)
+  const link = next.signIn.link
+  if (typeof link === 'string') copied.textContent = window.copyText(link) ? COPIED : NOT_COPIED
+}
+$('copy-link').addEventListener('click', () => void copyLink())
 $('connect').addEventListener('click', () => propose({ action: 'connect' }))
 document.addEventListener('click', () => {
   if (confirming !== null) {

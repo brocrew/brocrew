@@ -72,6 +72,10 @@
         "mime": "text/javascript"
       },
       {
+        "path": "ui/copy-text.js",
+        "mime": "text/javascript"
+      },
+      {
         "path": "ui/settings-load-state.js",
         "mime": "text/javascript"
       }
@@ -117,7 +121,7 @@
         "properties": {
           "action": {
             "type": "string",
-            "enum": ["connect", "disconnect"],
+            "enum": ["connect", "copy-link", "disconnect"],
             "maxLength": 16
           },
           "email": {
@@ -157,6 +161,18 @@
       {
         "id": "add",
         "text": "Add another account"
+      },
+      {
+        "id": "copy-link",
+        "text": "Copy link"
+      },
+      {
+        "id": "copied",
+        "text": "Copied."
+      },
+      {
+        "id": "not-copied",
+        "text": "Couldn’t copy it."
       },
       {
         "id": "hint",

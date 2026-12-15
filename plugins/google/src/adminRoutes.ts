@@ -15,7 +15,7 @@ export interface AdminDeps {
 }
 interface AdminView {
   configured: boolean
-  signIn: { waiting: boolean; error: SignInError | null }
+  signIn: { waiting: boolean; error: SignInError | null; link?: string }
   accounts: Array<{ email: string; caps: Cap[]; reconnect: boolean }>
   /** Something the person should be told that no tool call will say. */
   notice: 'damaged' | 'unconfirmed' | null
@@ -54,6 +54,9 @@ export function registerAdminRoutes(app: Express, deps: AdminDeps): void {
       if (action === 'connect' && (given === undefined || email(given))) {
         unconfirmed = false
         await signIn.start(given as string | undefined)
+      } else if (action === 'copy-link' && given === undefined) {
+        // A sign-in already waiting keeps its address, so the copy is the link Connect opened.
+        if (!signIn.state().waiting) await signIn.start(undefined, { browser: false })
       } else if (action === 'disconnect' && email(given)) {
         const gone = accounts.remove(given)
         if (!gone) return bad(res)
