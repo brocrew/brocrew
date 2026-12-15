@@ -97,7 +97,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         ).toBe(0)
         await phone.getByRole('button', { name: 'Back', exact: true }).click()
         await expect.poll(() => row.locator('strong').textContent()).toBe(title)
-        const starred = list.locator(`[data-cy="open-session-${starId}"]`)
+        const starred = list.locator(`[data-cy="open-starred-${starId}"]`)
         await expect.poll(() => starred.locator('strong').textContent()).toBe('Kept garden notes')
         await starred.click()
         await expect.poll(headerTitle).toBe('Kept garden notes')
