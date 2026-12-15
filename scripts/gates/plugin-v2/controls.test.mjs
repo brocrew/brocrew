@@ -21,8 +21,9 @@ import { pressInPlugins } from '../plugin-packaged/cdp.mjs'
 import { stageSource } from './staging.mjs'
 import { esbuildInvocation, nativeEsbuildTarget } from './tool-entry.mjs'
 import { fileURLToPath } from 'node:url'
-import { hash, hosted, receipt, serviceReceipt } from './contract.mjs'
+import { hash, hosted, networkReceipt, receipt, serviceReceipt } from './contract.mjs'
 import { project } from './projection.mjs'
+import { JOURNEY_PLUGINS, TARGET_PLUGINS, pluginSetFailure } from './expected-plugins.mjs'
 import { verifyOperation } from './verify-operation.mjs'
 import { projectDiagnostics } from './diagnostics.mjs'
 
@@ -115,21 +116,22 @@ test('stage drain retries transient descendants and refuses persistent or failed
 })
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')
-function networkFixture() {
+// The public list's archives for one target; the mac target carries the Google plugin as well.
+function networkFixture(os = 'darwin', ids = ['chrome', 'google', 'whatsapp']) {
   return {
     v1: 'c'.repeat(64),
     v2: 'd'.repeat(64),
-    archives: 2,
+    archives: ids.length,
     synthetic: false,
-    archiveMeasurements: ['chrome', 'whatsapp'].map((id, i) => ({
+    archiveMeasurements: ids.map((id, i) => ({
       id,
       version: `0.1.${i + 1}`,
-      os: 'darwin',
-      cpu: 'arm64',
+      os,
+      cpu: os === 'darwin' ? 'arm64' : 'x64',
       bytes: 1000 + i,
       sha256: String(i + 1).repeat(64),
     })),
-    hops: ['v1', 'v2', 'chrome', 'whatsapp'].map((request) => ({
+    hops: ['v1', 'v2', ...ids].map((request) => ({
       request,
       host: 'raw.githubusercontent.com',
       status: 200,
@@ -145,6 +147,50 @@ function scratch(work) {
     fs.rmSync(root, { recursive: true, force: true })
   }
 }
+test('the network receipt expects the fixed plugin set of its own target', () => {
+  assert.doesNotThrow(() =>
+    networkReceipt(networkFixture('darwin', ['chrome', 'google', 'whatsapp'])),
+  )
+  assert.doesNotThrow(() => networkReceipt(networkFixture('win32', ['chrome', 'whatsapp'])))
+  for (const [os, ids, named] of [
+    ['darwin', ['chrome', 'whatsapp'], /missing google/],
+    ['darwin', ['google', 'whatsapp'], /missing chrome/],
+    ['darwin', ['chrome', 'google'], /missing whatsapp/],
+    ['win32', ['whatsapp'], /missing chrome/],
+    ['win32', ['chrome'], /missing whatsapp/],
+    ['win32', ['chrome', 'google', 'whatsapp'], /unexpected google/],
+    ['darwin', ['chrome', 'google', 'whatsapp', 'fictional'], /unexpected fictional/],
+  ])
+    assert.throws(() => networkReceipt(networkFixture(os, ids)), named, `${os}: ${ids}`)
+})
+
+test('the fixed plugin table names what is missing, unexpected or listed twice', () => {
+  assert.deepEqual(TARGET_PLUGINS['darwin/arm64'], ['chrome', 'google', 'whatsapp'])
+  assert.deepEqual(TARGET_PLUGINS['win32/x64'], ['chrome', 'whatsapp'])
+  assert.deepEqual(JOURNEY_PLUGINS, ['chrome', 'whatsapp'])
+  assert.equal(pluginSetFailure('darwin', 'arm64', ['whatsapp', 'google', 'chrome']), null)
+  assert.equal(pluginSetFailure('win32', 'x64', ['chrome', 'whatsapp']), null)
+  assert.match(pluginSetFailure('darwin', 'arm64', ['chrome']), /missing google, whatsapp/)
+  assert.match(
+    pluginSetFailure('win32', 'x64', ['chrome', 'google', 'whatsapp']),
+    /unexpected google/,
+  )
+  assert.match(
+    pluginSetFailure('darwin', 'arm64', ['chrome', 'chrome', 'google', 'whatsapp']),
+    /listed twice chrome/,
+  )
+  assert.match(
+    pluginSetFailure('linux', 'x64', []),
+    /No plugin set is defined for target linux\/x64/,
+  )
+})
+
+test('the network proof checks the plugin set against the shared per-target table', () => {
+  const source = fs.readFileSync(new URL('./network-entry.ts', import.meta.url), 'utf8')
+  assert.match(source, /from '\.\/expected-plugins\.mjs'/)
+  assert.doesNotMatch(source, /chrome,whatsapp/)
+})
+
 test('the hosted role takes a main push or a dispatch and refuses local or foreign runs', () => {
   const env = {
     GITHUB_ACTIONS: 'true',

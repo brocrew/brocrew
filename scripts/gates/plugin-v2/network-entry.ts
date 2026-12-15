@@ -6,6 +6,7 @@ import { loadRepoPluginList } from '../../../apps/desktop/src/main/plugins/catal
 import { createRepoAwarePluginVerifier } from '../../../apps/desktop/src/main/plugins/package-verifier'
 import { pluginSha256 } from '../../../apps/desktop/src/main/plugins/package-digests'
 import { releaseDisclosure } from '../../../apps/desktop/src/main/plugins/mutation-disclosure'
+import { pluginSetFailure } from './expected-plugins.mjs'
 
 export async function networkProof(root: string, appVersion: string) {
   const target =
@@ -55,6 +56,13 @@ export async function networkProof(root: string, appVersion: string) {
     const admitted = createRepoAwarePluginVerifier({
       target,
     }).verifyCatalogue(v2.bytes)
+    // The list must carry exactly this target's fixed plugin set, before anything is downloaded.
+    const setFailure = pluginSetFailure(
+      target.os,
+      target.cpu,
+      v2.releases.map((release) => release.id),
+    )
+    if (setFailure) throw new Error(setFailure)
     const expected: Record<string, unknown> = {}
     for (const release of v2.releases) {
       request = release.id
@@ -82,8 +90,6 @@ export async function networkProof(root: string, appVersion: string) {
         throw new Error('Disclosed package identity changed')
       expected[release.id] = details
     }
-    if (Object.keys(expected).sort().join(',') !== 'chrome,whatsapp')
-      throw new Error('Missing target archives')
     fs.writeFileSync(path.join(root, 'expected.json'), JSON.stringify(expected), {
       flag: 'wx',
       mode: 0o600,
@@ -93,7 +99,7 @@ export async function networkProof(root: string, appVersion: string) {
       JSON.stringify({
         v1: v1sha,
         v2: v2sha,
-        archives: 2,
+        archives: archives.length,
         archiveMeasurements: archives,
         hops,
         synthetic: false,

@@ -8,6 +8,7 @@ import {
   waitFor,
 } from '../plugin-packaged/cdp.mjs'
 import { demand, readFile } from './contract.mjs'
+import { JOURNEY_PLUGINS } from './expected-plugins.mjs'
 import { startApp, requestQuit, finishQuitCleanly, samples } from './processes.mjs'
 import { quitAppAndProveServiceStops, closeAfterFailure } from './service-contract.mjs'
 import { printPluginDiagnostics } from './diagnostics.mjs'
@@ -139,7 +140,7 @@ export async function journey(options, summary) {
     await waitForLaunchProviders(run.cdp)
     await openPlugins(run.cdp)
     demand((await cards(run)).every((c) => c.installed === false))
-    for (const id of ['chrome', 'whatsapp']) {
+    for (const id of JOURNEY_PLUGINS) {
       const p = (summary.plugins[id] = {})
       const before = (await samples(global, records, root))
         .map((r) => r.pid)
@@ -209,8 +210,8 @@ export async function journey(options, summary) {
     run = await startApp({ ...options, workspace: path.join(root, 'workspace') })
     await waitForLaunchProviders(run.cdp)
     await openPlugins(run.cdp)
-    for (const id of ['chrome', 'whatsapp']) await state(run, id, true)
-    for (const id of ['chrome', 'whatsapp']) {
+    for (const id of JOURNEY_PLUGINS) await state(run, id, true)
+    for (const id of JOURNEY_PLUGINS) {
       await configure(run, id)
       summary.plugins[id].configured = true
       await press(run.cdp, selector(id, 'plugin-uninstall'))

@@ -9,6 +9,7 @@ export const once = (text, before, after) => {
   return text.replace(before, after)
 }
 import { readOwnedFile } from './owned-files.mjs'
+import { JOURNEY_PLUGINS, pluginSetFailure } from './expected-plugins.mjs'
 export const readFile = (file, maximum = 16 * 1024 * 1024) => readOwnedFile(file, maximum)
 export function below(root, child) {
   const relative = path.relative(root, child)
@@ -38,14 +39,8 @@ export function networkReceipt(net) {
       Object.keys(net).sort().join(',') === 'archiveMeasurements,archives,hops,synthetic,v1,v2',
   )
   demand(/^[a-f0-9]{64}$/.test(net.v1) && /^[a-f0-9]{64}$/.test(net.v2))
-  demand(net.archives === 2 && net.synthetic === false)
-  demand(Array.isArray(net.archiveMeasurements) && net.archiveMeasurements.length === 2)
-  demand(
-    net.archiveMeasurements
-      .map((a) => a.id)
-      .sort()
-      .join(',') === 'chrome,whatsapp',
-  )
+  demand(net.synthetic === false)
+  demand(Array.isArray(net.archiveMeasurements) && net.archives === net.archiveMeasurements.length)
   let target
   for (const a of net.archiveMeasurements) {
     demand(Object.keys(a).sort().join(',') === 'bytes,cpu,id,os,sha256,version')
@@ -53,10 +48,15 @@ export function networkReceipt(net) {
     if (target) demand(target === a.os + '/' + a.cpu)
     target = a.os + '/' + a.cpu
   }
+  const ids = net.archiveMeasurements.map((a) => a.id)
+  const [os, cpu] = (target ?? '').split('/')
+  const setFailure = pluginSetFailure(os, cpu, ids)
+  if (setFailure) throw new Error(setFailure)
+  const requests = ['v1', 'v2', ...ids]
   demand(Array.isArray(net.hops) && net.hops.length >= 4 && net.hops.length <= 32)
   for (const hop of net.hops) {
     demand(Object.keys(hop).sort().join(',') === 'host,request,status')
-    demand(['v1', 'v2', 'chrome', 'whatsapp'].includes(hop.request))
+    demand(requests.includes(hop.request))
     demand(
       [
         'raw.githubusercontent.com',
@@ -67,7 +67,7 @@ export function networkReceipt(net) {
     )
     demand([200, 301, 302, 303, 307, 308].includes(hop.status))
   }
-  for (const key of ['v1', 'v2', 'chrome', 'whatsapp'])
+  for (const key of requests)
     demand(net.hops.filter((h) => h.request === key).at(-1)?.status === 200)
   return net
 }
@@ -94,7 +94,7 @@ export function receipt(value) {
   demand(value.packageSha256 === null || /^[a-f0-9]{64}$/.test(value.packageSha256))
   demand(value.cleanup?.directClosed === true && value.cleanup?.twoEmptySamples === true)
   serviceReceipt(value.service)
-  for (const id of ['chrome', 'whatsapp']) {
+  for (const id of JOURNEY_PLUGINS) {
     const p = value.plugins?.[id]
     demand(
       p &&
