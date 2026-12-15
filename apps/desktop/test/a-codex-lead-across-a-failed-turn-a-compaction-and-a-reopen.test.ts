@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { waitFor } from './lib/f093-host'
 import type { LaunchedEvent, TranscriptEvent } from '../src/shared/conversation-events'
 import { Wire } from './lib/scripted-codex-compaction'
@@ -30,7 +31,6 @@ import {
 } from '../../../packages/runtime/test/fixtures/codex-protocol'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import type { WindowReadResult } from '../src/main/database/window-read-protocol'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { toolsToldInTextFor } from '../src/main/runtime/agent-tools'
@@ -194,13 +194,14 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     userData: string
   }
 
-  /** `jammed`: the window's worker never answers, as when its queue is seconds deep. */
+  /** `jammed`: unrelated window queries never answer; the required footer query still does. */
   const anApp = (reader?: Reader, jammed?: 'jammed', now = Date.now): App => {
     const userData = mkdtempSync(join(tmpdir(), 'brobot2-w4205-lead-'))
     const root = mkdtempSync(join(tmpdir(), 'brobot2-w4205-lead-root-'))
     const db: AppDatabase = openDatabase(join(userData, 'brobot2.sqlite'))
     applyMigrations(db, migrationsFolder)
     const store = createSessionStore(db)
+    const snapshots = snapshotWindowReads(db.name, db)
     let counter = 0
     const theProductsReader: Reader = (provider, cwd, providerHome, context) => {
       const composed = profileBundleSpans(context)
@@ -252,12 +253,15 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
         readSavedMethods(join(userData, 'provider-homes', profile, 'runbooks'), at),
       readInstructions: reader ?? theProductsReader,
       ...(jammed === undefined
-        ? {}
+        ? snapshots
         : {
-            limitsWriterStamp: limitsWriterSampler(db, () => true),
+            ...snapshots,
             windowReader: {
-              read: () => new Promise<WindowReadResult>(() => {}),
-              close: async () => {},
+              read: (query) =>
+                query.kind === 'turn-block-candidates'
+                  ? snapshots.windowReader!.read(query)
+                  : new Promise<WindowReadResult>(() => {}),
+              close: () => snapshots.windowReader!.close(),
             },
           }),
     })
@@ -811,7 +815,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     return { c1, reopened, tookMs, two, block: wholeLeadOf(reopened) }
   }
 
-  it('§5 · a reopen keeps the lead and updates the footer, even when the window worker is jammed', async () => {
+  it('§5 · a reopen keeps the lead and updates the footer, when unrelated window queries never answer', async () => {
     const app = anApp(undefined, 'jammed')
     const { tookMs, two } = await reopenAfterAPeerArrives(app)
     expect(tookMs).toBeLessThan(3_000)
@@ -828,7 +832,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     expect(two?.event.lead).toEqual({ is: 'whole', chars: block.length })
   })
 
-  it('with saved methods and a jammed window worker, the model gets the lines and its rows keep them', async () => {
+  it('with saved methods and unanswered unrelated window queries, the model gets the lines and its rows keep them', async () => {
     script.echoInput = true
     const app = anApp(undefined, 'jammed')
     const folder = join(app.userData, 'provider-homes', 'ali', 'runbooks')

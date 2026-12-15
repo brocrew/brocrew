@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import type { SendReceipt } from '../src/shared/tool-outcome'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 import { latch } from './helpers/held-operation'
@@ -88,9 +89,10 @@ describe('657 · hold the second message instead of refusing it', () => {
   /** ⚑ **D-016** — the cards a person has allowed already, so a later turn's card is told apart. */
   let answeredCards: Set<string>
 
-  const buildHost = (deliveryWaitMs?: number): RuntimeHost =>
-    new RuntimeHost({
+  const buildHost = (deliveryWaitMs?: number): RuntimeHost => {
+    const built = new RuntimeHost({
       store,
+      ...snapshotWindowReads(db.name, db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
         const inner = new FakeRuntime(provider, { sessions })
@@ -166,6 +168,15 @@ describe('657 · hold the second message instead of refusing it', () => {
       }),
       ...(deliveryWaitMs === undefined ? {} : { deliveryWaitMs }),
     })
+    const prepare = built['prepareTurnBlock'].bind(built)
+    built['prepareTurnBlock'] = async (...args) => {
+      const started = args[0].personalHandover
+      const answer = await prepare(...args)
+      if (gateTheSecondAttempt && args[0].personalHandover !== started) signInGate = latch()
+      return answer
+    }
+    return built
+  }
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-657-'))
@@ -437,11 +448,10 @@ describe('657 · hold the second message instead of refusing it', () => {
     signInGate = null
     const answers = (await Promise.all([asking, giving])).map(payload)
 
-    // ⛔ **The premise, measured rather than assumed**: both texts were HANDED to the provider, so
-    // the second really did lose a handover — one of the two was refused by the adapter.
+    // The losing preparation is caught before a second adapter call; both inputs remain owned.
     expect(
       sends.filter((one) => one.includes('what are you on') || one.includes('then do this')),
-    ).toHaveLength(2)
+    ).toHaveLength(1)
     // 🔴 **Neither is refused.** One went straight out; the other is HELD — in its own verb's word,
     // whichever lost: `message_agent` says `queued`, `give_work` says `held` (D-022 · R3).
     expect(answers.map((one) => one.outcome)).toEqual(['ok', 'ok'])

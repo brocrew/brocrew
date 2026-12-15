@@ -420,6 +420,7 @@ export class SendBlock {
       // Held words that wait for the next input go with these: they are held, and the flush carries both.
       this.host.compactBeforeTheNextInput(session)
       if (
+        session.flushing !== null ||
         this.host.paused() ||
         session.explicitCompaction !== undefined ||
         session.compactionWhenIdle !== undefined ||

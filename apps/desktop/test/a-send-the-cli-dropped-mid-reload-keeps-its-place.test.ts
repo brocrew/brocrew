@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { EventEmitter } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -123,6 +124,7 @@ describe('a send the CLI dropped mid-reload keeps its place', () => {
     reloadsAsked = 0
     host = new RuntimeHost({
       store,
+      ...snapshotWindowReads(db.name, db),
       ...fixtureHostPaths(() => userData),
       createRuntime: () => runtime(),
       newSessionId: () => 'sess_reload_order',

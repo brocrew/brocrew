@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync } from 'node:fs'
@@ -66,6 +67,7 @@ describe("670 M2 · a second send is held behind the conversation's own start", 
     sessions = new FakeProviderSessions()
     let counter = 0
     host = scratch.host({
+      ...snapshotWindowReads(scratch.db.name, scratch.db),
       createRuntime: (provider: Provider) => new ResumesAfterOneFailure(provider, { sessions }),
       prepareProviderHome: (provider: Provider) => {
         const home = join(userData, 'provider-homes', RESUMED_HOME, provider)

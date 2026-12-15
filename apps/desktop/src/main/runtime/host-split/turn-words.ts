@@ -126,10 +126,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
   }
 
   /** Read current scoped facts, then stage their change markers for successful handover. */
-  private whatThisAppAddsAtItsEnd(
-    session: HostedSession,
-    facts: TurnBlockFacts,
-  ): string {
+  private whatThisAppAddsAtItsEnd(session: HostedSession, facts: TurnBlockFacts): string {
     const now = this.host.now()
     const aPersonStartedIt = session.aPersonsWordsOpenedIt
     const changed = turnBlockChanges(

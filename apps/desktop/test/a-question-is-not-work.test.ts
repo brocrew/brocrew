@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { newConversationGive } from './lib/give-fixture'
 import { permissionCardOn } from './helpers/permission-card-on'
 import { personOpener } from './helpers/person-opens-session'
@@ -138,6 +139,7 @@ describe('415 · a question is not work', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
+      ...snapshotWindowReads(db.name, db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
       prepareProviderHome: syntheticProviderHome(() => userData),
