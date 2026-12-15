@@ -82,9 +82,7 @@ it('draws the shared working count for a turn that needs a person', async () => 
   list[0] = { ...list[0]!, state: { is: 'needs-you', working: true } }
   railFacts().update({ runningConversations: list })
   const m = await screen()
-  await vi.waitFor(() =>
-    expect(words(m.q('connection-agents'))).toContain('2 agents · 1 working'),
-  )
+  await vi.waitFor(() => expect(words(m.q('connection-agents'))).toContain('2 agents · 1 working'))
   expect(m.q('connection-agents').querySelector('[data-working-count]')?.textContent?.trim()).toBe(
     '1 working',
   )
