@@ -4,7 +4,7 @@
  */
 
 import { ACTIVE_TRANSCRIPT_HISTORY } from '../lib/transcript-evidence.mjs'
-import { securityBlockWasCarried } from '../lib/permission-matrix-security.mjs'
+import { carrierOf, securityBlockWasCarried } from '../lib/permission-matrix-security.mjs'
 import { whatTheFrontDoorCannotCarry } from '../lib/front-door.mjs'
 import { placedDoorSends } from '../lib/app-source.mjs'
 import { waitFor } from './waits.mjs'
@@ -103,21 +103,14 @@ async function endTheConversationAndWait(cdp) {
  */
 async function carrySecurityBlock(cdp, identities, block) {
   const carrier = await cdp.evaluate(`
+    const carrierOf = ${carrierOf.toString()}
     const block = ${JSON.stringify(block)}
     const answers = []
     for (const profileId of ${JSON.stringify(identities)}) {
       const saved = await window.api.runtime.instructAgent({ profileId, text: block })
         .catch((error) => ({ error: String(error) }))
       const read = await window.api.runtime.agentInstructions({ profileId })
-      const newest = read.own.versions[0] ?? null
-      answers.push({
-        profileId,
-        saved: saved === null || saved.error ? saved : saved.own.versions.length,
-        versions: read.own.versions.length,
-        byteEqual: newest?.text === block,
-        onlyThisBlock: read.own.versions.every((one) => one.text === block),
-        whoWroteIt: newest?.whoWroteIt ?? null,
-      })
+      answers.push(carrierOf(profileId, block, saved, read))
     }
     return answers`)
   if (!securityBlockWasCarried(carrier, identities)) {

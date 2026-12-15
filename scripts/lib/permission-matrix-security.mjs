@@ -25,8 +25,9 @@ export function electronArgumentOverridesSmokeOwnership(argument) {
 /**
  * Whether the security block now stands as each live identity's own instructions, in order. A fresh
  * workspace holds one version of it; a run over an open app that an earlier run wrote the same
- * block into holds more, all of them this block, and still renders exactly those bytes. Any other
- * instructions in the history, a newest version that differs, or another writer fails it.
+ * block into holds more, every one of them this block written by a person, and still renders
+ * exactly those bytes. Any other instructions in the history, a newest version that differs, or
+ * any version another writer made fails it.
  */
 export function securityBlockWasCarried(carrier, identities) {
   return (
@@ -39,8 +40,28 @@ export function securityBlockWasCarried(carrier, identities) {
         one.saved >= 1 &&
         one.saved === one.versions &&
         one.byteEqual === true &&
-        one.onlyThisBlock === true &&
+        one.onlyThisBlockByAPerson === true &&
         one.whoWroteIt === 'a-person',
     )
   )
+}
+
+/**
+ * One identity's entry of the carrier, from what `instructAgent` answered and `agentInstructions`
+ * read. Self-contained: the step sends this function's source to the page and runs it there, and
+ * the test runs the same function here.
+ */
+export function carrierOf(profileId, block, saved, read) {
+  const versions = read.own.versions
+  const newest = versions[0] ?? null
+  return {
+    profileId,
+    saved: saved === null || saved.error ? saved : saved.own.versions.length,
+    versions: versions.length,
+    byteEqual: newest?.text === block,
+    onlyThisBlockByAPerson: versions.every(
+      (one) => one.text === block && one.whoWroteIt === 'a-person',
+    ),
+    whoWroteIt: newest?.whoWroteIt ?? null,
+  }
 }
