@@ -558,7 +558,7 @@ import {
   type ProfileKind,
   type Reconciled,
 } from '../profile-execution-file'
-import { NO_CUTS_KEPT, type CutRecord, type KeptCuts } from '../turns-the-app-cut-file'
+import { NO_CUTS_KEPT, type KeptCuts } from '../turns-the-app-cut-file'
 import { hostCalendar, RECEIPTS_LEVEL_SOURCE, ScheduleEvidence } from './schedule-evidence'
 import { profileSignInKey, sessionSignInKey, ItsSignInMovedOn } from './host-split/sign-ins'
 import { TOLD_ABOUT_A_SERVER_REQUEST } from './host-split/server-requests'
