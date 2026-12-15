@@ -1,4 +1,5 @@
 import { giveOpenWorkerTask } from './lib/give-fixture'
+import { GIVEN_WORK_FOOTER } from './lib/given-work-footer'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { readBuiltInSkills, prepareBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
@@ -682,7 +683,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           store.turnBlockCandidates = candidatesBefore
           store.turnBlockPiecesOwnedBy = piecesBefore
         }
-        expect(pages).toEqual([257, 257, 23])
+        expect(pages).toEqual([open.length])
         // Card 591: of the 15 helpers, only the owners of open pieces are opened.
         expect([...ownersRead.keys()].filter((owner) => owner !== pm).sort()).toEqual(
           [...new Set(open.map((row) => row.owner))].sort(),
@@ -704,7 +705,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         })
       }
       const firstPage = store.turnBlockCandidates(pm, 257)
-      expect(firstPage).toHaveLength(257)
+      expect(firstPage).toHaveLength(open.length)
       expect(firstPage?.slice(0, open.length).map((row) => row.piece)).toEqual(
         open.map((row) => row.piece).reverse(),
       )
@@ -720,6 +721,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const shown = (footer: string) =>
         [...footer.matchAll(/^ {2}- (\S+) · /gm)].map((match) => match[1])
       const first = render()
+      expect(first.replace(/^It is .+$/m, 'It is <local date and time>.')).toBe(GIVEN_WORK_FOOTER)
       expect(first).toContain('Work you gave, still open:')
       expect(first).toContain('and 7 more: list_tasks\nUpdate outdated work with update_work.')
       expect(shown(first)).toEqual(ordinary.slice(0, 5).map((row) => row.label))

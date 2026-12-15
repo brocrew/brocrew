@@ -141,15 +141,12 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   scheduledWork(): ScheduledWorkStore
   starredLibraryIds(): ReadonlySet<string>
   setStarredLibraryId(libraryId: string, starred: boolean, previousId?: string): boolean
-  /**
-   * `ended`: the owner's active ledger already has a reply, close, withdrawal or cancelled brief
-   * after the give.
-   */
+  /** Candidate pages exclude readable endings after the latest give in each owner's active ledger. */
   turnBlockCandidates(
     giver: string,
     limit: number,
     after?: string | null,
-  ): readonly { readonly piece: string; readonly owner: string; readonly ended?: boolean }[] | null
+  ): readonly { readonly piece: string; readonly owner: string }[]
   instructionAsksWaitingIn(
     conversation: string,
     unread: RowsUnread,
