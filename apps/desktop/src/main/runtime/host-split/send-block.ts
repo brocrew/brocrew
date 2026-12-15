@@ -127,7 +127,8 @@ interface SendBlockHost {
   requireToMessage(sessionId: string, by: Caller, messageAct?: string): HostedSession
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
   assertCanTakeTurn: TurnGate['assertCanTakeTurn']
-  assertPreparedTurnEligible: TurnGate['assertPreparedTurnEligible']
+  preparedTurnCanGo: TurnGate['preparedTurnCanGo']
+  aPressReachedHandoff(conversation: string, pressed: PressStamp | undefined): void
   originOf(by: Caller): TurnOrigin | null
   itStoppedUnder(session: HostedSession): boolean
   readonly homeCopies: ReadonlyMap<Provider, ReadonlyMap<string, { readonly state: string }>>
@@ -418,10 +419,8 @@ export class SendBlock {
       const prepared = this.host.needsTurnBlock(session, text, from)
         ? await this.host.prepareTurnBlock(session, drives ?? handing?.piece ?? null)
         : undefined
-      if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
-      if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt)
+      if (!this.host.preparedTurnCanGo(session, startedAt, endedAt, how.pressed))
         throw new TurnInProgress()
-      this.host.assertPreparedTurnEligible(session)
       const turnBlock = prepared?.atUse()
       if (
         facts.messageAct === undefined &&
@@ -471,6 +470,7 @@ export class SendBlock {
         onWaitingToSend,
         turnBlock,
       )
+      this.host.aPressReachedHandoff(sessionId, how.pressed)
       await handover.accepted
     } catch (error) {
       if (session.usageRefusableInput === usageRefusableInput) delete session.usageRefusableInput

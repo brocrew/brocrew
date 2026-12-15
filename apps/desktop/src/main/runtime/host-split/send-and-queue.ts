@@ -33,6 +33,12 @@ import type { ServiceStarts } from './service-starts'
 import type { StopAsks } from './stop-asks'
 import type { TurnGate } from './turn-gate'
 
+type PersonPress = {
+  readonly pressed: PressStamp
+  readonly kind: 'send' | 'queue'
+  preparing: boolean
+}
+
 /** What SendAndQueue reaches in RuntimeHost, each read only when called. */
 interface SendAndQueueHost {
   interruptWaitMs(): number
@@ -194,7 +200,7 @@ export class SendAndQueue {
     says: AgentMessageKind = WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
     onRecipient?: (recipient: string) => void,
   ): Promise<QueueOutcome> {
-    return this.withAPersonPress(sessionId, by, (pressed) =>
+    return this.withAPersonPress(sessionId, by, 'queue', (pressed) =>
       this.queueNow(sessionId, text, by, attachments, kind, facts, says, onRecipient, pressed),
     )
   }
@@ -203,15 +209,17 @@ export class SendAndQueue {
   async withAPersonPress<T>(
     sessionId: string,
     by: Caller,
+    kind: PersonPress['kind'],
     deliver: (pressed?: PressStamp) => Promise<T>,
   ): Promise<T> {
     if (!aPersonIsAsking(by)) return deliver()
     const pressed = this.stampAPress(sessionId)
-    this.unsettledPresses.set(sessionId, [...(this.unsettledPresses.get(sessionId) ?? []), pressed])
+    const press = { pressed, kind, preparing: true }
+    this.unsettledPresses.set(sessionId, [...(this.unsettledPresses.get(sessionId) ?? []), press])
     try {
       return await deliver(pressed)
     } finally {
-      const left = (this.unsettledPresses.get(sessionId) ?? []).filter((one) => one !== pressed)
+      const left = (this.unsettledPresses.get(sessionId) ?? []).filter((one) => one !== press)
       if (left.length === 0) this.unsettledPresses.delete(sessionId)
       else this.unsettledPresses.set(sessionId, left)
       const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session
@@ -219,19 +227,31 @@ export class SendAndQueue {
     }
   }
 
-  /** Per conversation, a person's Queue presses not yet held, sent or refused. */
-  private readonly unsettledPresses = new Map<string, readonly PressStamp[]>()
+  /** Per conversation, a person's presses not yet held, sent or refused. */
+  private readonly unsettledPresses = new Map<string, readonly PersonPress[]>()
   private presses = 0
 
   /** Whether a press made before `pressed` is not yet held, sent or refused. */
-  anEarlierPressIsUnsettled(conversation: string, pressed: PressStamp): boolean {
+  anEarlierPressIsUnsettled(
+    conversation: string,
+    pressed: PressStamp,
+    kind?: PersonPress['kind'],
+  ): boolean {
     return this.unsettledPressesOf(conversation).some(
-      (one) => heldOrder({ pressed: one, since: one.at }, { pressed, since: pressed.at }) < 0,
+      (one) =>
+        (kind === undefined || (one.kind === kind && one.preparing)) &&
+        heldOrder({ pressed: one.pressed, since: one.pressed.at }, { pressed, since: pressed.at }) <
+          0,
     )
   }
 
+  aPressReachedHandoff(conversation: string, pressed: PressStamp | undefined): void {
+    const press = this.unsettledPressesOf(conversation).find((one) => one.pressed === pressed)
+    if (press !== undefined) press.preparing = false
+  }
+
   /** Presses made to this conversation, or to one it took the place of. */
-  private unsettledPressesOf(conversation: string): PressStamp[] {
+  private unsettledPressesOf(conversation: string): PersonPress[] {
     const itself = this.host.theOneInItsPlace(conversation)
     return [...this.unsettledPresses].flatMap(([address, presses]) =>
       this.host.theOneInItsPlace(address) === itself ? presses : [],
@@ -244,7 +264,7 @@ export class SendAndQueue {
     const newest = Math.max(
       0,
       ...(held ?? []).map((one) => one.pressed?.at ?? one.since),
-      ...this.unsettledPressesOf(conversation).map((one) => one.at),
+      ...this.unsettledPressesOf(conversation).map((one) => one.pressed.at),
     )
     return { at: Math.max(this.host.now(), newest), n: ++this.presses }
   }
