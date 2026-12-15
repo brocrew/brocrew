@@ -1,5 +1,6 @@
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -20,8 +21,9 @@ import {
   type DeleteContext,
 } from '../src/main/delete-workspace'
 import { publishWorkspacePresence, whoIsOn } from '../src/main/one-host-gate'
-import { pastedImagesRoot } from '../src/main/runtime/pasted-image'
+import { pastedImagesRoot, saveSentFileStream } from '../src/main/runtime/pasted-image'
 import { readWorkspaceList, rememberWorkspace } from '../src/main/workspaces'
+import { deferred } from './helpers/test-timing'
 import { aShortFolder } from './lib/a-short-folder'
 const roots: string[] = []
 afterEach(() => {
@@ -536,6 +538,50 @@ describe('§2 · a delete: the Trash, and the row off the list', () => {
     const { taken, trash } = aTrash(root)
     const answer = await deleteWorkspace(doomed, { ...context, trash, listFile, now: 2 })
     expect(answer).toEqual({ deleted: true, trashed: [doomed, pasted], warning: null })
+    expect(taken).toEqual([doomed, pasted])
+  })
+
+  it('takes an interrupted upload left by a stopped app to the Trash with its workspace', async () => {
+    const root = aRoot()
+    const doomed = aWorkspace(root, 'Try')
+    const pasted = pastedImagesRoot(doomed)
+    const uploadRoot = join(root, 'receiving-attachments')
+    const staged = deferred()
+    const interrupted = deferred()
+    async function* bytes() {
+      yield Buffer.from('part')
+      staged.resolve()
+      await interrupted.promise
+      throw new Error('fictional upload interruption')
+    }
+
+    const upload = saveSentFileStream(uploadRoot, { name: 'plan.pdf', bytes: bytes() }, root)
+    try {
+      await staged.promise
+      // Capture what would be left if the app stopped before its cleanup could run.
+      cpSync(uploadRoot, pasted, { recursive: true })
+    } finally {
+      interrupted.resolve()
+      await upload
+    }
+
+    const context = aContext(root, [doomed])
+    expect(await deleteVerdict(doomed, context)).toMatchObject({
+      ok: true,
+      bytes: 100 + 2 + 5 + 50 + 2 + 14 + 4,
+      files: 7,
+      pastedImages: pasted,
+      warning: null,
+    })
+    const { taken, trash } = aTrash(root)
+    expect(
+      await deleteWorkspace(doomed, {
+        ...context,
+        trash,
+        listFile: join(root, 'workspaces.json'),
+        now: 2,
+      }),
+    ).toEqual({ deleted: true, trashed: [doomed, pasted], warning: null })
     expect(taken).toEqual([doomed, pasted])
   })
 
