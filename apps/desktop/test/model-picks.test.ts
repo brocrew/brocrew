@@ -117,7 +117,12 @@ describe('an effort named with a model is new only against what the model alone 
     rows: [row('opus', ['low', 'high']), row('haiku', ['low'])],
     notAsked: null,
   } as unknown as TheListAsked
-  const picks = new ModelPicks({} as PickCatalogues, () => 0, () => {}, String)
+  const picks = new ModelPicks(
+    {} as PickCatalogues,
+    () => 0,
+    () => {},
+    String,
+  )
   const named = (model: string) =>
     picks.whatAPickNames(
       { kind: 'model', model, effort: 'low' },
