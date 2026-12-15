@@ -476,7 +476,10 @@ class WindowReadCache {
         if (completed === undefined) continue
         result = completed
       }
-      if (answers || (oneWriter && !rewritten && attempt === 1)) {
+      // The relationship answer combines these edges with main's current facts.
+      const canUseOvertaken =
+        query.kind !== 'work-given-edges' && oneWriter && !rewritten && attempt === 1
+      if (answers || canUseOvertaken) {
         const stamp = current ? after! : origin
         if (query.kind === 'routes') this.windowRoutesKept = { stamp, result }
         if (query.kind === 'incidents') {
