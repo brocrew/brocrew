@@ -9,10 +9,10 @@ import { runEvidence } from '../../../packages/runtime/smoke/run-paths'
 import { AGENT_TOOL_SERVER } from '../src/main/runtime/tool-families/catalog'
 
 import {
+  aWorkerAndItsParent,
   boundedUntil,
   endSmokeWorld,
   smokeHost,
-  SmokeRecorder,
   smokeSay,
   smokeWorld,
 } from './live-smoke-kit'
@@ -74,35 +74,15 @@ it(
       prepareHome: copyMachineCodexSignIn,
     })
 
-    const window = new SmokeRecorder('webContents:1')
     try {
       // ── 1 · bring the identity into being, the only way anything can ────────────────────────
-      // ⛔ Started and closed with no turn sent: a handshake, and no model tokens spent.
-      const worker0 = await host.createSession(
-        {
-          provider: 'codex',
-          connectionId: 'codex:sign-in',
-          profileId: 'worker',
-          cwd: work,
-          model: CHEAP,
-        },
-        window,
-      )
-      await host.close(worker0.sessionId, window)
-      say(`1 · identity 'worker' exists (session ${worker0.sessionId}, closed), on ${CHEAP}`)
-
       // ── 2 · a parent that may give it work ──────────────────────────────────────────────────
-      const parentSink = new SmokeRecorder('webContents:2')
-      const parent = await host.createSession(
-        {
-          provider: 'codex',
-          connectionId: 'codex:sign-in',
-          profileId: 'pm',
-          cwd: work,
-          model: CHEAP,
-          approvalMode: 'auto',
-        },
-        parentSink,
+      // ⛔ The identity is started and closed with no turn sent: a handshake, and no model tokens spent.
+      const { parent, parentSink } = await aWorkerAndItsParent(
+        host,
+        { provider: 'codex', model: CHEAP },
+        work,
+        (worker) => say(`1 · identity 'worker' exists (session ${worker}, closed), on ${CHEAP}`),
       )
       say(`2 · parent ${parent.sessionId} running, pm may give worker work`)
 

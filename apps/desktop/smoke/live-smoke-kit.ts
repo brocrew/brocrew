@@ -139,9 +139,50 @@ export function smokeHost(
 }
 
 /**
- * The opening two smokes share: the `worker` identity brought into being with no turn sent and its
- * model chosen through a person's door (D-016: a give names none), then a `pm` parent in `auto` that
- * gives it one piece through the host's own door.
+ * The opening every parent-and-worker smoke shares: the `worker` identity brought into being on its
+ * provider's sign-in with no turn sent (a handshake, no model tokens spent) and closed, then a `pm`
+ * parent in `auto`. `auto` is said out loud: MCP tools reach `canUseTool` like every other
+ * consequential call, so under `ask` the exchange would stop on a permission prompt with nobody to
+ * answer it. `afterTheWorker` runs once the worker is closed and before the parent starts.
+ */
+export async function aWorkerAndItsParent(
+  host: RuntimeHost,
+  arm: { readonly provider: Provider; readonly model: string | undefined },
+  work: string,
+  afterTheWorker?: (workerSessionId: string) => void,
+): Promise<{ readonly parent: { readonly sessionId: string }; readonly parentSink: SmokeRecorder }> {
+  const window = new SmokeRecorder('webContents:1')
+  const worker0 = await host.createSession(
+    {
+      provider: arm.provider,
+      connectionId: `${arm.provider}:sign-in`,
+      profileId: 'worker',
+      cwd: work,
+      model: arm.model,
+    },
+    window,
+  )
+  await host.close(worker0.sessionId, window)
+  afterTheWorker?.(worker0.sessionId)
+  const parentSink = new SmokeRecorder('webContents:2')
+  const parent = await host.createSession(
+    {
+      provider: arm.provider,
+      connectionId: `${arm.provider}:sign-in`,
+      profileId: 'pm',
+      cwd: work,
+      model: arm.model,
+      approvalMode: 'auto',
+    },
+    parentSink,
+  )
+  return { parent, parentSink }
+}
+
+/**
+ * The opening two smokes share: the worker and its parent ({@link aWorkerAndItsParent}, the worker's
+ * model chosen through a person's door, D-016: a give names none), then the parent gives it one
+ * piece through the host's own door.
  */
 export async function aParentGivesTheWorkerAPiece(
   host: RuntimeHost,
@@ -157,30 +198,8 @@ export async function aParentGivesTheWorkerAPiece(
   readonly parent: { readonly sessionId: string }
   readonly given: Awaited<ReturnType<RuntimeHost['giveWork']>>
 }> {
-  const window = new SmokeRecorder('webContents:1')
-  const worker0 = await host.createSession(
-    {
-      provider: arm.provider,
-      connectionId: `${arm.provider}:sign-in`,
-      profileId: 'worker',
-      cwd: work,
-      model: arm.model,
-    },
-    window,
-  )
-  await host.close(worker0.sessionId, window)
-  say(`1 · ${arm.provider}: identity 'worker' exists (${worker0.sessionId}, closed)`)
-  const parentSink = new SmokeRecorder('webContents:2')
-  const parent = await host.createSession(
-    {
-      provider: arm.provider,
-      connectionId: `${arm.provider}:sign-in`,
-      profileId: 'pm',
-      cwd: work,
-      model: arm.model,
-      approvalMode: 'auto',
-    },
-    parentSink,
+  const { parent } = await aWorkerAndItsParent(host, arm, work, (worker) =>
+    say(`1 · ${arm.provider}: identity 'worker' exists (${worker}, closed)`),
   )
   // ⚑ A give names its conversation: `new` starts this giver's first one with the worker, and names
   // the job in conversation_title.
