@@ -26,6 +26,6 @@ history alone cannot account for live updates. The provider's verbatim commands
 and compaction requests retain their existing path; metadata is owed to the next
 ordinary framed turn. Updates use the existing replacement-section heading.
 
-The Release permits optional `description` (one nonempty line, ≤240 characters). Legacy catalogue entries still verify. Curators provide this field for agent suggestions; Chrome’s approved catalogue copy is kept in `plugins/chrome/catalogue-metadata.json`. No display name is duplicated into the wire schema.
+The Release permits optional `description` (one nonempty line, ≤240 characters). Legacy catalogue entries still verify. Curators provide this field for agent suggestions; each plugin's approved catalogue copy is kept in `plugins/<id>/catalogue-metadata.json`. No display name is duplicated into the wire schema.
 
 Older releases without a description still get their state line. No purpose is invented, and one legacy entry does not suppress the rest of the catalogue.
