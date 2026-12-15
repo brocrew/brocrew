@@ -5,7 +5,7 @@ import { ENDED_UNANSWERED } from '../../shared/persons-questions-read'
 import { RECENT_ACTIVITY_LINES, type RecentActivityReading } from '../../shared/recent-activity'
 import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
 import type { ForestFirstRead } from './forest-first-read'
-import type { SessionStore, ThreadLeadRow } from '../db/session-store'
+import type { SessionStore } from '../db/session-store'
 import type { SkipNote } from '../../shared/rows-unread'
 import type { WindowWorkReading } from './window-work-reading'
 
@@ -122,15 +122,6 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       reuse: foldReuse.optional(),
     })
     .strict(),
-  z
-    .object({
-      kind: z.literal('leads'),
-      sessionId: z.string().min(1).max(512),
-      opening: z.string().min(1).max(4096),
-      historicalOpening: z.string().min(1).max(4096),
-      before: z.number().int().nonnegative().safe(),
-    })
-    .strict(),
 ])
 export type WindowReadQuery = z.infer<typeof windowReadQuery>
 export type SkippedRow = Parameters<SkipNote>[0]
@@ -163,10 +154,6 @@ interface WindowPublication {
   readonly files: ReturnType<SessionStore['filesKept']>
   readonly failedFiles: readonly string[]
   readonly roster: ReturnType<SessionStore['agentIdentities']> | null
-}
-interface WindowLeads {
-  readonly kind: 'leads'
-  readonly rows: readonly ThreadLeadRow[]
 }
 interface WindowWorkGiven {
   readonly kind: 'work-given'
@@ -268,7 +255,6 @@ export type WindowReadResult =
   | WindowCheckpoint
   | WindowListingStates
   | WindowRoutes
-  | WindowLeads
   | WindowFiles
   | WindowActivity
   | WindowIncidents
@@ -476,7 +462,6 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       decisions: walk,
     })
     .strict(),
-  z.object({ kind: z.literal('leads'), rows: z.array(z.unknown()) }).strict(),
   z.object({ kind: z.literal('work-given'), work: walk }).strict(),
   z
     .object({

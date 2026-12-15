@@ -194,7 +194,6 @@ class WindowReadCache {
       ? null
       : {
           writer: stamp.writer,
-          watcher: 0,
           revision: stamp.totalChanges,
           dataVersion: stamp.dataVersion,
           at: stamp.at,
@@ -440,8 +439,6 @@ class WindowReadCache {
         after !== null &&
         origin.writer === before.writer &&
         origin.writer === after.writer &&
-        origin.watcher === before.watcher &&
-        origin.watcher === after.watcher &&
         origin.schemaVersion === before.schemaVersion &&
         origin.schemaVersion === after.schemaVersion &&
         Number.isFinite(origin.at) &&
@@ -464,8 +461,7 @@ class WindowReadCache {
         return compose(result, floor, !sameWindowWriter(origin, after))
       }
       const current = sameWindowWriter(origin, before) && sameWindowWriter(origin, after)
-      // An overtaken snapshot is kept under its origin stamp so the next read asks again. Leads
-      // are answered only from a current snapshot.
+      // An overtaken snapshot is kept under its origin stamp so the next read asks again.
       if (rewritten) rewriteSeen = true
       // When only rows the queue skips landed meanwhile, the answer is current for these reads.
       // Keep the original stamp for readers that still compare the broader revision.
@@ -477,7 +473,7 @@ class WindowReadCache {
         if (completed === undefined) continue
         result = completed
       }
-      if (answers || (query.kind !== 'leads' && oneWriter && !rewritten && attempt === 1)) {
+      if (answers || (oneWriter && !rewritten && attempt === 1)) {
         const stamp = current ? after! : origin
         if (query.kind === 'routes') this.windowRoutesKept = { stamp, result }
         if (query.kind === 'incidents') {

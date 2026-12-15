@@ -15,7 +15,7 @@ import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
-import type { WindowReadResult } from '../src/main/database/window-read-protocol'
+import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import type { StartAttemptLine } from '../src/main/start-attempt-line'
 
@@ -96,7 +96,7 @@ describe('a launch says where it waited', () => {
   let runtime: PhasedRuntime
   let host: RuntimeHost
   let db: ReturnType<typeof openDatabase>
-  let leadRead: (() => Promise<WindowReadResult>) | undefined
+  let withLead = false
   let buildHost: (bounds?: {
     launchTimeoutMs?: number
     resumeTimeouts?: Partial<Record<import('@brobot2/shared').Provider, number>>
@@ -109,7 +109,7 @@ describe('a launch says where it waited', () => {
     let clock = 8_000_000
     const store = createSessionStore(db, () => clock++)
     lines = []
-    leadRead = undefined
+    withLead = false
     runtime = new PhasedRuntime('codex', { sessions: new FakeProviderSessions() })
     let counter = 0
     buildHost = (bounds = { launchTimeoutMs: 80 }) =>
@@ -123,7 +123,7 @@ describe('a launch says where it waited', () => {
         newSessionId: () => `sess_${++counter}`,
         now: () => clock++,
         windowReader: {
-          read: async () => leadRead?.() ?? { kind: 'leads', rows: [] },
+          read: async () => Promise.reject(new WindowReadUnavailable()),
           close: async () => {},
         },
         limitsWriterStamp: limitsWriterSampler(db, () => true),
@@ -139,7 +139,7 @@ describe('a launch says where it waited', () => {
             composed: null,
           },
           systemHint: undefined,
-          ...(leadRead === undefined ? {} : { firstTurnLead: 'fictional conversation lead' }),
+          ...(withLead ? { firstTurnLead: 'fictional conversation lead' } : {}),
         }),
         readProviderConfig: (_provider, home) => ({
           home,
@@ -149,7 +149,6 @@ describe('a launch says where it waited', () => {
           files: [],
         }),
         ...bounds,
-        reopenLeadsGraceMs: 200,
         closeDrainTimeoutMs: 40,
         recordStartAttempt: (line) => lines.push(line),
       })
@@ -448,96 +447,63 @@ describe('a launch says where it waited', () => {
     },
   )
 
-  async function heldLead() {
+  /** A reopen of a closed Codex conversation whose launch composed a lead, so it reads its leads. */
+  async function aReopenWithALead(beforeReopen?: () => void) {
     const { sessionId } = await host.createSession({ provider: 'codex' }, new Sink())
     await host.close(sessionId, new Sink())
-    let finish!: (answer: WindowReadResult) => void
-    let entered!: () => void
-    const reading = new Promise<void>((resolve) => {
-      entered = resolve
-    })
-    leadRead = () =>
-      new Promise((resolve) => {
-        finish = resolve
-        entered()
-      })
+    beforeReopen?.()
+    withLead = true
     const resume = vi.spyOn(runtime, 'resume')
     const asked = host
       .resumeSession(sessionId, new Sink(), 'fictional-reopen')
       .catch((error: unknown) => error)
-    await reading
-    return { asked, resume, finish: () => finish({ kind: 'leads', rows: [] }) }
+    return { asked, resume }
   }
 
-  it('a lead read that never answers does not hold the resume: the provider is asked at once and the reopen is ready', async () => {
-    const held = await heldLead()
-    try {
-      // The provider was asked while the read was still out, and reached every phase in time.
-      expect(held.resume).toHaveBeenCalledOnce()
-      const opened = await Promise.race([
-        held.asked,
-        new Promise((resolve) => setTimeout(() => resolve('still waiting'), 1_000)),
-      ])
-      expect(opened).toMatchObject({ sessionId: 'sess_1' })
-      expect(ended().at(-1)).toMatchObject({
-        opening: 'resume',
-        outcome: 'ready',
-        lastPhase: 'validated',
-      })
-    } finally {
-      held.finish()
-      await held.asked
-    }
-  })
-
-  it('cancelling while the lead read is still out, after the provider answered, stops the provider at once', async () => {
-    const held = await heldLead()
-    // The provider has answered and the read is still out: the launch is in its grace.
-    const deadline0 = Date.now() + 2_000
-    while (Date.now() < deadline0 && runtime.handles.length === 0)
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    expect(runtime.handles).toHaveLength(1)
-    const asked = Date.now()
-    const cancelled = host.cancelLaunch('fictional-reopen', new Sink().ownerId)
-    try {
-      const failure = await Promise.race([
-        held.asked,
-        new Promise((resolve) => setTimeout(() => resolve('still waiting'), 1_000)),
-      ])
-      // The words a close during a start has always had; and the grace did not run to its end.
-      expect(failure).toMatchObject({ cause: { unavailable: 'lost-its-place' } })
-      expect((failure as Error).message).toContain('was closed while it was opening')
-      expect(Date.now() - asked).toBeLessThan(150)
-      expect(await cancelled).toBe(true)
-      // Whatever the provider handed back is not left running.
-      const deadline = Date.now() + 2_000
-      while (Date.now() < deadline && runtime.handles.some((handle) => handle.status() !== 'ended'))
-        await new Promise((resolve) => setTimeout(resolve, 5))
-      expect(runtime.handles.every((handle) => handle.status() === 'ended')).toBe(true)
-    } finally {
-      held.finish()
-      await held.asked
-      await cancelled
-    }
-  })
-
-  it('a completed lead read lets the same timed resume reach its provider phases', async () => {
-    const held = await heldLead()
-    held.finish()
-    await expect(held.asked).resolves.toMatchObject({ sessionId: 'sess_1' })
-    expect(held.resume).toHaveBeenCalledOnce()
+  it('a reopen that reads its leads reaches its provider phases and is ready', async () => {
+    const reopen = await aReopenWithALead()
+    await expect(reopen.asked).resolves.toMatchObject({ sessionId: 'sess_1' })
+    expect(reopen.resume).toHaveBeenCalledOnce()
     const resumed = lines.filter((one) => one.opening === 'resume')
     expect(resumed.map((one) => one.stage)).toEqual(['began', 'ended'])
     expect(resumed[1]).toMatchObject({ outcome: 'ready', lastPhase: 'validated' })
   })
 
+  it('cancelling while the leads read is still paging, after the provider answered, stops the provider when the read ends', async () => {
+    // The read is still paging when the person cancels; it ends with its pages, 400 ms here.
+    const inspection = host['conversationInspection']
+    vi.spyOn(inspection, 'readThreadLeads').mockImplementation(
+      () => new Promise((resolve) => setTimeout(() => resolve([]), 400)),
+    )
+    const held = await aReopenWithALead()
+    const deadline0 = Date.now() + 2_000
+    // The first start made one handle; the resume's answer is the second.
+    while (Date.now() < deadline0 && runtime.handles.length < 2)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(runtime.handles).toHaveLength(2)
+    const asked = Date.now()
+    const cancelled = host.cancelLaunch('fictional-reopen', new Sink().ownerId)
+    const failure = await Promise.race([
+      held.asked,
+      new Promise((resolve) => setTimeout(() => resolve('still waiting'), 1_000)),
+    ])
+    expect(failure).toMatchObject({ cause: { unavailable: 'lost-its-place' } })
+    expect((failure as Error).message).toContain('was closed while it was opening')
+    expect(Date.now() - asked).toBeLessThan(600)
+    expect(await cancelled).toBe(true)
+    const deadline = Date.now() + 2_000
+    while (Date.now() < deadline && runtime.handles.some((handle) => handle.status() !== 'ended'))
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(runtime.handles.every((handle) => handle.status() === 'ended')).toBe(true)
+  })
+
   it('a resume handle arriving after the deadline is still owned until it is stopped', async () => {
-    const held = await heldLead()
     let answer!: () => void
-    runtime.answerLate = new Promise<void>((resolve) => {
-      answer = resolve
+    const held = await aReopenWithALead(() => {
+      runtime.answerLate = new Promise<void>((resolve) => {
+        answer = resolve
+      })
     })
-    held.finish()
     try {
       await expect(held.asked).resolves.toMatchObject({ cause: { unavailable: 'took-too-long' } })
       expect(held.resume).toHaveBeenCalledOnce()

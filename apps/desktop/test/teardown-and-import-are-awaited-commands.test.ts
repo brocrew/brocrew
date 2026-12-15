@@ -100,7 +100,7 @@ function aCheckpointReader(
     keepTheWindowCheckpoint(): Promise<void>
   }
   const writer = {}
-  const stamp = () => ({ writer, watcher: 0, revision: 1n, dataVersion: seenAt(), at: 0 })
+  const stamp = () => ({ writer, revision: 1n, dataVersion: seenAt(), at: 0 })
   at.deps.windowReader = {
     read: async (): Promise<WindowReadResult> =>
       ({ kind: 'checkpoint', rows }) as unknown as WindowReadResult,

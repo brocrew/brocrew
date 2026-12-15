@@ -36,13 +36,6 @@ import type { ForestReading } from '../src/shared/the-whole-forest'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const opening = 'Composed by BroCrew for this conversation at this launch:'
-const query = {
-  kind: 'leads' as const,
-  sessionId: 'alpha',
-  opening,
-  historicalOpening: 'Composed by BroBot for this conversation at this launch:',
-  before: Number.MAX_SAFE_INTEGER,
-}
 
 describe('canonical window worker folds and independent live-store reads', () => {
   let directory: string
@@ -162,115 +155,6 @@ describe('canonical window worker folds and independent live-store reads', () =>
     db.prepare('UPDATE events SET generation = 3 WHERE session_id = ?').run('alpha')
     expect(routesMatch().questions.rows).toHaveLength(0)
   })
-
-  it('preserves lead rows, historical prefixes, failed turns, resets and ordinal bounds', () => {
-    row('alpha', 'launched', { given: { thisConversation: { text: 'fictional lead' } } })
-    row('alpha', 'user_turn', { sent: opening + '\n\nfictional message', lead: { text: 'lead' } })
-    row('alpha', 'user_turn', { sent: query.historicalOpening + '\n\nold message' })
-    row('alpha', 'turn', { state: 'failed', wordOf: 'this-app' })
-    row('alpha', 'conversation_reset', {})
-    row('alpha', 'user_turn', '{')
-    for (const before of [4, Number.MAX_SAFE_INTEGER]) {
-      const actual = engine.read({ ...query, before })
-      expect(actual).toEqual({
-        kind: 'leads',
-        rows: store.threadLeadRows?.('alpha', opening, before, query.historicalOpening),
-      })
-    }
-  })
-
-  it('returns a complete lead larger than the former reply budget', () => {
-    row('alpha', 'user_turn', { sent: opening + 'x'.repeat(5 * 1024 * 1024) })
-    expect(engine.read(query)).toEqual({
-      kind: 'leads',
-      rows: store.threadLeadRows?.('alpha', opening, query.before, query.historicalOpening),
-    })
-    expect(routesMatch().questions.rows).toHaveLength(1)
-  })
-
-  it('pages a long ledger without dropping lead rows, and an abandoned page releases its snapshot', () => {
-    db.transaction(() => {
-      for (let i = 0; i < 1200; i++)
-        row(
-          'alpha',
-          i % 3 === 0 ? 'user_turn' : 'text',
-          i % 3 === 0 ? { sent: opening + '\n\nfictional words' } : { text: 'noise' },
-        )
-    })()
-    expect(engine.read(query)).toEqual({
-      kind: 'leads',
-      rows: store.threadLeadRows?.('alpha', opening, query.before, query.historicalOpening),
-    })
-    let checked = 0
-    expect(() => engine.read(query, () => ++checked >= 2)).toThrow(WindowReadUnavailable)
-    expect(checked).toBe(2)
-    expect(routesMatch().questions.rows).toHaveLength(1)
-    expect(engine.read(query)).toEqual({
-      kind: 'leads',
-      rows: store.threadLeadRows?.('alpha', opening, query.before, query.historicalOpening),
-    })
-  })
-
-  it.each([16_384, 65_536])(
-    'streams %i text rows without retaining empty pages from a never-derived session',
-    (ledgerRows) => {
-      db.prepare('DELETE FROM events WHERE session_id = ?').run('alpha')
-      db.prepare('DELETE FROM derived_generation WHERE session_id = ?').run('alpha')
-      const insert = db.prepare(
-        "INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at) VALUES (?, 'alpha', 0, ?, 'text', ?, 1000)",
-      )
-      db.transaction(() => {
-        for (let n = 0; n < ledgerRows; n++)
-          insert.run(`fictional-text-${n}`, n, '{"type":"text","text":"Fictional noise"}')
-      })()
-      const NativeMap = Map
-      const retained: Map<unknown, unknown>[] = []
-      class ObservedMap extends NativeMap<unknown, unknown> {
-        override set(key: unknown, value: unknown): this {
-          if (
-            typeof key === 'string' &&
-            key.trimStart().startsWith('SELECT') &&
-            value instanceof NativeMap
-          )
-            retained.push(value)
-          return super.set(key, value)
-        }
-      }
-      const connection = (engine as unknown as { db: AppDatabase }).db
-      const prepare = connection.prepare.bind(connection)
-      let streamed = 0
-      vi.spyOn(connection, 'prepare').mockImplementation((sql: string) => {
-        const statement = prepare(sql)
-        if (!sql.startsWith('SELECT ordinal FROM events')) return statement
-        return new Proxy(statement, {
-          get(native, key) {
-            if (key === 'all')
-              return (...args: unknown[]) => {
-                const result = native.all(...args)
-                streamed += result.length
-                return result
-              }
-            const value: unknown = Reflect.get(native, key, native)
-            return typeof value === 'function' ? value.bind(native) : value
-          },
-        })
-      })
-      vi.stubGlobal('Map', ObservedMap)
-      try {
-        expect(engine.read(query)).toEqual({ kind: 'leads', rows: [] })
-      } finally {
-        vi.unstubAllGlobals()
-      }
-      expect(streamed).toBe(ledgerRows)
-      const entries = retained.reduce((n, map) => n + map.size, 0)
-      expect(entries).toBe(0)
-      expect(retained).toHaveLength(0)
-      console.log(
-        'Streamed lead cache',
-        JSON.stringify({ ledgerRows, streamed, cacheMaps: retained.length, entries }),
-      )
-    },
-  )
 
   it('uses one snapshot only during an answer and does not leak it into scheduled work', async () => {
     const snapshot = routesMatch()
@@ -904,7 +788,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
       expect(said()).toEqual([])
     })
 
-    it('a thread’s leads are never read on the main thread: a miss leaves them unread', async () => {
+    it('a thread’s leads are read on main, a page at a time, whatever the window worker does', async () => {
       /** What the host says a Codex thread holds, through the reader both its callers use. */
       const leadsOf = (reader: WindowStoreReader): Promise<unknown> =>
         hostWith(reader).host['turnHandover'].theLeadsItsThreadHolds(
@@ -937,9 +821,8 @@ describe('canonical window worker folds and independent live-store reads', () =>
           close: async () => {},
         },
       ]
-      for (const reader of misses) expect(await leadsOf(reader)).toBeNull()
-      expect(scan).not.toHaveBeenCalled()
-      expect(said().some((line) => line.startsWith('window read answered'))).toBe(false)
+      for (const reader of misses) expect(await leadsOf(reader)).not.toBeNull()
+      expect(scan).toHaveBeenCalled()
     })
 
     it.each(theSnapshotReads)(

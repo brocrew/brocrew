@@ -31,7 +31,7 @@ import {
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
-import type { WindowReadQuery, WindowReadResult } from '../src/main/database/window-read-protocol'
+import type { WindowReadResult } from '../src/main/database/window-read-protocol'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { toolsToldInTextFor } from '../src/main/runtime/agent-tools'
 import {
@@ -70,8 +70,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** Every scripted app-server this file made, so a test can read what each was sent. */
 const madeTransports: ScriptedCodex[] = []
-/** Each conversation whose leads the window's reader was asked for, in order. */
-const leadsAsked: string[] = []
 
 /** What the scripted app-server does next, shared by every transport so a test moves one fact. */
 interface Script {
@@ -182,7 +180,6 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   beforeEach(() => {
     script = { rejectTurnStarts: 0 }
     threads = 0
-    leadsAsked.length = 0
   })
 
   afterEach(async () => {
@@ -197,10 +194,8 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     userData: string
   }
 
-  type LeadsAnswer =
-    'at-once' | 'never' | 'fails' | { readonly afterMs: number; readonly useDefaultGrace?: true }
-
-  const anApp = (reader?: Reader, leads?: LeadsAnswer, now = Date.now): App => {
+  /** `jammed`: the window's worker never answers, as when its queue is seconds deep. */
+  const anApp = (reader?: Reader, jammed?: 'jammed', now = Date.now): App => {
     const userData = mkdtempSync(join(tmpdir(), 'brobot2-w4205-lead-'))
     const root = mkdtempSync(join(tmpdir(), 'brobot2-w4205-lead-root-'))
     const db: AppDatabase = openDatabase(join(userData, 'brobot2.sqlite'))
@@ -256,31 +251,12 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
       readSavedMethodsFor: (profile, at) =>
         readSavedMethods(join(userData, 'provider-homes', profile, 'runbooks'), at),
       readInstructions: reader ?? theProductsReader,
-      ...(leads === 'never' || (typeof leads === 'object' && leads.useDefaultGrace)
-        ? {}
-        : { reopenLeadsGraceMs: 60 }),
-      ...(leads === undefined
+      ...(jammed === undefined
         ? {}
         : {
             limitsWriterStamp: limitsWriterSampler(db, () => true),
             windowReader: {
-              read: (query: WindowReadQuery): Promise<WindowReadResult> => {
-                if (query.kind !== 'leads') return Promise.reject(new Error('not this rig'))
-                const rows = (): WindowReadResult => ({
-                  kind: 'leads',
-                  rows: store.threadLeadRows!(
-                    query.sessionId,
-                    query.opening,
-                    query.before,
-                    query.historicalOpening,
-                  ),
-                })
-                leadsAsked.push(query.sessionId)
-                if (leads === 'never') return new Promise<WindowReadResult>(() => {})
-                if (leads === 'fails') return Promise.reject(new Error('fictional worker failure'))
-                if (leads === 'at-once') return Promise.resolve(rows())
-                return new Promise((resolve) => setTimeout(() => resolve(rows()), leads.afterMs))
-              },
+              read: () => new Promise<WindowReadResult>(() => {}),
               close: async () => {},
             },
           }),
@@ -835,47 +811,26 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     return { c1, reopened, tookMs, two, block: wholeLeadOf(reopened) }
   }
 
-  it.each([0, 1_500])(
-    '§5 · a read after %i ms keeps the lead and updates the footer',
-    async (ms) => {
-      const app = anApp(undefined, ms === 0 ? 'at-once' : { afterMs: ms, useDefaultGrace: true })
-      const { c1, two } = await reopenAfterAPeerArrives(app)
-      expect(leadsAsked).toContain(c1)
-      expect(two?.event.lead).toBeUndefined()
-      expect(two?.event.sent).toContain('Other conversations of this profile')
-    },
-  )
-
-  it('§5 · a leads read that never answers does not hold the reopen: the whole text is owed', async () => {
-    const app = anApp(undefined, 'never')
-    const { c1, tookMs, two, block } = await reopenAfterAPeerArrives(app)
-    expect(leadsAsked).toContain(c1)
+  it('§5 · a reopen keeps the lead and updates the footer, even when the window worker is jammed', async () => {
+    const app = anApp(undefined, 'jammed')
+    const { tookMs, two } = await reopenAfterAPeerArrives(app)
     expect(tookMs).toBeLessThan(3_000)
-    expect(two?.event.lead).toEqual({ is: 'whole', chars: block.length })
-    expect(two?.event.sent?.startsWith(`${block}\n\n`)).toBe(true)
-  })
-
-  it('§5 · a leads read that answers after its grace is dropped, and no later turn takes it', async () => {
-    const app = anApp(undefined, { afterMs: 300 })
-    const { c1, reopened, two, block } = await reopenAfterAPeerArrives(app)
-    expect(two?.event.lead).toEqual({ is: 'whole', chars: block.length })
-    await new Promise((resolve) => setTimeout(resolve, 400))
-    await saying(app, c1, 'three')
-    const [, three] = messagesAfter(app, c1, reopened.ordinal)
-    expect(three?.event.lead).toBeUndefined()
-    expect(three?.event.sent?.startsWith(THIS_CONVERSATION_HEADER)).toBe(false)
-    expect(three?.event.sent?.startsWith(WHAT_CHANGED_HEADER)).toBe(false)
+    expect(two?.event.lead).toBeUndefined()
+    expect(two?.event.sent).toContain('Other conversations of this profile')
   })
 
   it('§5 · a leads read that fails owes the whole text, as before', async () => {
-    const app = anApp(undefined, 'fails')
+    const app = anApp()
+    app.store.threadLeadRows = () => {
+      throw new Error('fictional unreadable ledger')
+    }
     const { two, block } = await reopenAfterAPeerArrives(app)
     expect(two?.event.lead).toEqual({ is: 'whole', chars: block.length })
   })
 
-  it('with saved methods and a leads read that never answers, the model gets the lines and its rows keep them', async () => {
+  it('with saved methods and a jammed window worker, the model gets the lines and its rows keep them', async () => {
     script.echoInput = true
-    const app = anApp(undefined, 'never')
+    const app = anApp(undefined, 'jammed')
     const folder = join(app.userData, 'provider-homes', 'ali', 'runbooks')
     mkdirSync(folder, { recursive: true })
     writeFileSync(join(folder, 'rotate.md'), '# A fictional method\n')
@@ -907,7 +862,7 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     expect(sent).toContain(added)
     expect(sent).not.toContain(TITLE)
     const [two] = messagesAfter(app, c1, reopened.ordinal)
-    expect(two?.event.lead?.is).toBe('whole')
+    expect(two?.event.lead).toBeUndefined()
     expect(two?.event.sent).toContain(added)
     expect(rowsBesideTheLaunches(app, c1)).toContain(TITLE)
   })

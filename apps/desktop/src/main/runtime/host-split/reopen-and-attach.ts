@@ -138,10 +138,11 @@ export class ReopenAndAttach {
     const agentTools = this.host.agentToolsForSession(sessionId)
     // …and bounded as in `startSession` (102). Same bound for both: a reopen that never settles is
     // the same wedged slot as a launch that never settles, reached through the other button.
-    // What a reopened Codex thread already holds is read alongside the resume, never before it: on
-    // a long conversation the read takes seconds, and only what this life is owed depends on it.
+    // What a reopened Codex thread already holds is read alongside the resume, a page at a time on
+    // main, and only what this life is owed depends on it.
     let leadsRead: Promise<readonly ThreadLeadRow[] | null> = Promise.resolve(null)
-    const leadsDone = new AbortController()
+    // A resume that fails stops the read too: nobody waits for it then.
+    const resumeFailed = new AbortController()
     if (this.host.whyNotOurs(slot) !== null)
       throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
     const handle = await this.host
@@ -154,7 +155,7 @@ export class ReopenAndAttach {
             .readThreadLeads(
               sessionId,
               Number.MAX_SAFE_INTEGER,
-              AbortSignal.any([slot.launch.signal, leadsDone.signal]),
+              AbortSignal.any([slot.launch.signal, resumeFailed.signal]),
             )
             .catch(() => null)
         }
@@ -182,7 +183,7 @@ export class ReopenAndAttach {
         })
       })
       .catch((error: unknown) => {
-        leadsDone.abort()
+        resumeFailed.abort()
         throw this.host.aFolderThatIsGoneAsARefusal(
           error,
           row.ref.cwd,
@@ -190,11 +191,9 @@ export class ReopenAndAttach {
           agent.folderIsGone,
         )
       })
-    // The provider has answered: its leads read gets a short grace, then the whole text is owed.
-    // An answer after that is dropped, and the read stops being waited on. A close or quit in the
-    // grace ends it at once; the slot then reads as on its way out, and the handle goes back.
-    const reopenedThreadLeads = await this.host.withinTheLeadsGrace(leadsRead)
-    leadsDone.abort()
+    // A close or quit ends the leads read at once; the slot then reads as on its way out, and the
+    // handle goes back.
+    const reopenedThreadLeads = await leadsRead
 
     // The same synchronous handover `createSession` makes, and for the same reason. See
     // {@link SessionSlot}: nothing may await between this check and `register`.

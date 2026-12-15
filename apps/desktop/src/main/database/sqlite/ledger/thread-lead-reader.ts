@@ -1,6 +1,6 @@
 import type { AppDatabase } from '../../../db/connection'
 
-export const THREAD_LEAD_EVENT_TYPES = [
+const THREAD_LEAD_EVENT_TYPES = [
   'compaction',
   'conversation_reset',
   'launched',

@@ -71,6 +71,7 @@ export function readHistoryPage(
 }
 
 const TURN_AS_SENT_PAGE = 2_000
+const LEAD_PAGE_ORDINALS = 256
 
 type InspectionStore = Pick<
   SessionStore,
@@ -85,13 +86,13 @@ type InspectionStore = Pick<
   | 'reportedSubAgent'
   | 'workflowAgentIds'
   | 'threadLeadRows'
+  | 'nextOrdinal'
   | 'theActiveGeneration'
 >
 
-type InspectionDeps = Pick<
-  RuntimeHostDeps,
-  'nativeTranscriptPath' | 'providerSnapshot' | 'windowReader'
-> & { store: InspectionStore }
+type InspectionDeps = Pick<RuntimeHostDeps, 'nativeTranscriptPath' | 'providerSnapshot'> & {
+  store: InspectionStore
+}
 
 interface InspectionOperations {
   providerHomeFor(
@@ -464,35 +465,36 @@ export class ConversationInspection {
     })
   }
 
+  /**
+   * A conversation's thread leads, read here on main a page of ordinals at a time. They were read
+   * in the window worker because "on a long conversation the read takes seconds"; there they
+   * waited behind seconds of routine reads, past a reopen's need. A page takes a few milliseconds,
+   * and main is free between pages.
+   */
   async readThreadLeads(
     sessionId: string,
     before: number,
     signal?: AbortSignal,
   ): Promise<readonly ThreadLeadRow[] | null> {
-    if (this.deps.windowReader === undefined) {
-      return (
-        this.deps.store.threadLeadRows?.(
+    const store = this.deps.store
+    if (store.threadLeadRows === undefined) return null
+    const end = Math.min(before, store.nextOrdinal(sessionId))
+    const rows: ThreadLeadRow[] = []
+    for (let from = 0; from < end; from += LEAD_PAGE_ORDINALS) {
+      signal?.throwIfAborted()
+      rows.push(
+        ...store.threadLeadRows(
           sessionId,
           LEADS_OPEN_WITH,
-          before,
+          Math.min(from + LEAD_PAGE_ORDINALS, end),
           HISTORICAL_LEADS_OPEN_WITH,
-        ) ?? null
+          from === 0 ? Number.NEGATIVE_INFINITY : from,
+        ),
       )
+      await new Promise((resolve) => setImmediate(resolve))
     }
-    return this.ops.freshWindowQuery(
-      {
-        kind: 'leads',
-        sessionId,
-        before,
-        opening: LEADS_OPEN_WITH,
-        historicalOpening: HISTORICAL_LEADS_OPEN_WITH,
-      },
-      (result) => {
-        if (result.kind !== 'leads') throw new WindowReadUnavailable()
-        return result.rows
-      },
-      signal,
-    )
+    signal?.throwIfAborted()
+    return rows
   }
 }
 

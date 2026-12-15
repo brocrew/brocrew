@@ -6,7 +6,6 @@ export const WINDOW_CHECKPOINT_EVERY_MS = 10 * 60_000
 export const WINDOW_READ_BOUNDS = {
   pending: 16,
   callers: 16,
-  leadPageRows: 256,
 } as const
 
 export const windowReadFailure = z.enum([
