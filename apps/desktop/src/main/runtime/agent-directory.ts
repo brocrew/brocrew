@@ -236,7 +236,9 @@ export function conversationDirectoryPage(
     ...page.map((row) => ({ ...row, newlyActive: false as const })),
   ].flatMap(({ id, archivedAt, newlyActive }) => {
     const card = reads.card(id)
-    return card === null ? [] : [{ card: newlyActive ? { ...card, newlyActive } : card, archivedAt }]
+    return card === null
+      ? []
+      : [{ card: newlyActive ? { ...card, newlyActive } : card, archivedAt }]
   })
   const hasUnexamined = records.length > scanLimit
   const more = visible.length - page.length
@@ -246,6 +248,8 @@ export function conversationDirectoryPage(
     notListed: hasUnexamined ? null : more,
     ...(through === undefined || (!hasUnexamined && more === 0)
       ? {}
-      : { next: nextDirectoryPage({ id: through.id, at: through.at, since: now }, input, archived) }),
+      : {
+          next: nextDirectoryPage({ id: through.id, at: through.at, since: now }, input, archived),
+        }),
   }
 }
