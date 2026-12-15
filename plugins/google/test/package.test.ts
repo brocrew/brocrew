@@ -46,9 +46,9 @@ it.skipIf(process.platform === 'win32')('accepts a linked configuration file', (
   const config = configured()
   const linked = path.join(config.home, 'linked-auth.json')
   fs.symlinkSync('fixture-auth.json', linked)
-  expect(
-    loadConfig({ BROCREW_GOOGLE_DATA: config.home, BROCREW_GOOGLE_AUTH: linked }),
-  ).toEqual(config)
+  expect(loadConfig({ BROCREW_GOOGLE_DATA: config.home, BROCREW_GOOGLE_AUTH: linked })).toEqual(
+    config,
+  )
 })
 
 it('answers health with the person’s token only', async () => {
