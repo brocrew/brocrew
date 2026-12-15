@@ -96,6 +96,7 @@ import { AgentInputReads } from './host-split/agent-input-reads'
 import { HomeLaunchesAndSignIns } from './host-split/home-launches-and-sign-ins'
 import { SessionBundles } from './host-split/session-bundles'
 import { FirstMessageStarts } from './host-split/first-message-starts'
+import { FirstLaunches } from './host-split/first-launches'
 import { ProviderUsage } from './host-split/provider-usage'
 import { ProviderCredentials } from './host-split/provider-credentials'
 import { ActionsAndTakeBacks } from './host-split/actions-and-take-backs'
@@ -283,7 +284,6 @@ import type { StartAttemptLine } from '../start-attempt-line'
 import type { NormalWorkerAssignment, WorkerBorn } from '../profile-execution-file'
 import { TURN_ATTRIBUTION_KEYS, type SetStarredConversation } from '../../shared/runtime-ipc'
 import type { MoveRequestAck, DecideMoveRequestInput } from '../../shared/move-contracts'
-import { BUILT_IN_SKILLS_FAILURE } from '../../shared/built-in-skills'
 import { randomUUID } from 'node:crypto'
 import { returnedDocumentIndex } from '../resources/returned-document-index'
 import { CurrentProviderLimitFacts } from './current-provider-limit-facts'
@@ -572,7 +572,7 @@ import { type DigestReading } from '../../shared/digest'
 import { newQueuedMessageId, rowOfHeldMessage } from './queued-message'
 import { type McpServerRequestWaiting } from '../../shared/mcp-server-requests'
 import type { QueuedMessage } from './queued-message'
-import { DEFAULT_PROFILE_ID, assertProfileMayBeCreated } from '../profiles'
+import { DEFAULT_PROFILE_ID } from '../profiles'
 import type { WhatIsBeingDone } from '../../shared/what-is-being-done'
 import { backgroundWhat, scheduleHeld } from '../../shared/agent-state'
 import type { AgentState, ScheduleLevel } from '../../shared/agent-state-contracts'
@@ -597,11 +597,10 @@ import {
 import { NO_CUTS_KEPT, type CutRecord, type KeptCuts } from '../turns-the-app-cut-file'
 import { hostCalendar, RECEIPTS_LEVEL_SOURCE, ScheduleEvidence } from './schedule-evidence'
 import { profileSignInKey, sessionSignInKey, ItsSignInMovedOn } from './host-split/sign-ins'
-import { externalMcpContext, TOLD_ABOUT_A_SERVER_REQUEST } from './host-split/server-requests'
+import { TOLD_ABOUT_A_SERVER_REQUEST } from './host-split/server-requests'
 import { ConversationInspection, noPageBefore } from './host-split/conversation-inspection'
 import {
   WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-  workFoldersIn,
   aPersonsOwn,
   keptFileOf,
 } from './host-split/whose-words'
@@ -699,8 +698,6 @@ export class RuntimeHost implements LiveHost {
    */
   /** The claim outlives bounded cancellation; this map only serves this host’s Cancel buttons. */
   private readonly signIns = new Map<string, { profileId: string; signIn: ProviderSignIn }>()
-  /** Keep exact spellings in an array: overlapping launches release their own claim. */
-  private readonly profilesBeingCreated: string[] = []
   /** Reloads keep the window id, so owner release must also cancel pending reopens. */
   private readonly ownedWaits = new Set<{ readonly ownerId: string; released: boolean }>()
   private readonly slots = new Map<string, SessionSlot>()
@@ -4773,36 +4770,39 @@ export class RuntimeHost implements LiveHost {
     return held().some(isTheResult)
   }
 
-  private async startSession(
+  private readonly firstLaunches = new FirstLaunches(() => this.deps, {
+    profiles: (...args) => this.profiles(...args),
+    refusalsTranslated: (...args) => this.firstMessageStarts.refusalsTranslated(...args),
+    removalsOf: (...args) => this.providerCredentials.removalsOf(...args),
+    launchAnAgent: (...args) => this.launchAnAgent(...args),
+    instructionContext: (...args) => this.launchInstructionFacts.instructionContext(...args),
+    theSelectedModel: (...args) => this.agentBookAndModels.theSelectedModel(...args),
+    agentToolsForSession: (...args) => this.agentToolsForSession(...args),
+    awaitLaunch: (...args) => this.launching.awaitLaunch(...args),
+    runtimeWithPlugins: (...args) => this.runtimeWithPlugins(...args),
+    theWorkFoldersALaunchCarries: (...args) => this.theWorkFoldersALaunchCarries(...args),
+    handBack: (...args) => this.launching.handBack(...args),
+    whyNotOurs: (...args) => this.launching.whyNotOurs(...args),
+    whatALaunchGave: (...args) => this.agentInputReads.whatALaunchGave(...args),
+    register: (...args) => this.registration.register(...args),
+    record: (...args) => this.registration.record(...args),
+    keptStart: (...args) => this.keptStart(...args),
+    publishOurs: (...args) => this.publishOurs(...args),
+    renewalNotice: (...args) => this.providerCredentials.renewalNotice(...args),
+    finishItsReturnFromTheArchive: (...args) =>
+      this.finalizeAndArchive.finishItsReturnFromTheArchive(...args),
+    putBackWhatWaitedForThisStart: (...args) => this.heldQueue.putBackWhatWaitedForThisStart(...args),
+    providerBlockDisclosure: (...args) => this.providerLimitReads.providerBlockDisclosure(...args),
+  })
+
+  private startSession(
     slot: SessionSlot,
     input: CreateSessionInput,
     sink: RuntimeEventSink,
     spawn: AdmittedSpawn | null,
     recorded: boolean,
   ): Promise<CreatedSession> {
-    // Resolved once, here, like the approval mode: absent ⇒ the default profile. Everything
-    // downstream — the home, the recorded row, what resume will use — reads this one value.
-    const profileId = input.profileId ?? DEFAULT_PROFILE_ID
-    const namedBefore = this.profiles()
-    this.firstMessageStarts.refusalsTranslated(() =>
-      assertProfileMayBeCreated(profileId, [...namedBefore, ...this.profilesBeingCreated]),
-    )
-    this.profilesBeingCreated.push(profileId)
-    try {
-      return await this.startSessionInProfile(
-        slot,
-        input,
-        sink,
-        profileId,
-        namedBefore,
-        spawn,
-        recorded,
-      )
-    } finally {
-      // By index of the FIRST match, so two launches into one profile release one claim each.
-      const at = this.profilesBeingCreated.indexOf(profileId)
-      if (at !== -1) this.profilesBeingCreated.splice(at, 1)
-    }
+    return this.firstLaunches.startSession(slot, input, sink, spawn, recorded)
   }
 
   private readonly launchInstructionFacts = new LaunchInstructionFacts(() => this.deps, {
@@ -4873,232 +4873,24 @@ export class RuntimeHost implements LiveHost {
     (conversation) => this.nameByItsWork(conversation),
   )
 
-  private async startSessionInProfile(
+  private startSessionInProfile(
     slot: SessionSlot,
     input: CreateSessionInput,
     sink: RuntimeEventSink,
     profileId: string,
     namedBefore: readonly string[],
     spawn: AdmittedSpawn | null,
-    /**
-     * A conversation recorded before its first launch. Update its row and continue its ledger.
-     */
     recorded = false,
   ): Promise<CreatedSession> {
-    const id = slot.id
-    const parent = recorded ? slot.spawnedBy : (spawn?.parentSessionId ?? null)
-    const instructionConversation = recorded ? id : null
-    const runsOn = input.connectionId ?? (recorded ? this.deps.store.connectionOf(id) : undefined)
-    if (input.model === undefined || (!recorded && runsOn === undefined)) {
-      throw new SessionUnavailable(
-        'nothing-names-a-model',
-        `${input.provider}: a new conversation names its connection and its model, and one was left out`,
-      )
-    }
-    const folder = this.deps.door.workingFolder(profileId, input.cwd, runsOn ?? undefined)
-    const connection = this.deps.door.chosen(input.provider, runsOn)
-    slot.connectionId = connection.id
-    const removals = this.providerCredentials.removalsOf(connection.id)
-    // Everything else in the agent's folders for this start: the sign-in, the skills and the
-    // instruction files (158).
-    const agent = await this.launchAnAgent(slot, {
-      provider: input.provider,
-      connectionId: connection.id,
-      profileId,
-      folder,
-      // The folder as asked; the launch answers with the one it runs in, which differs on a server.
-      context: () => this.launchInstructionFacts.instructionContext(profileId, folder, parent, id),
-      // One reading of a text pack for the whole launch: its skills and its core are the same one's.
-      pack: this.deps.readTextPack?.(),
-    })
-    const { cwd, providerHome, loginRenewed, renewal, builtInSkills, instructions } = agent
-    const appeared = this.profiles().filter(
-      (named) => named !== profileId && !namedBefore.includes(named),
-    )
-    this.firstMessageStarts.refusalsTranslated(() => assertProfileMayBeCreated(profileId, appeared))
-    const selected = await this.agentBookAndModels.theSelectedModel(
-      input.provider,
-      {
-        model: input.model,
-        ...(input.reasoningEffort === undefined ? {} : { effort: input.reasoningEffort }),
-      },
-      connection.id,
-    )
-    const model = selected.model
-    const reasoningEffort = selected.effort ?? undefined
-    // The composition root resolves the mode ONCE (078): absent ⇒ the prompting default, and only
-    // the exact string `'auto'` opts out. Neither the renderer nor the adapters re-decide this.
-    const approvalMode = input.approvalMode === 'auto' ? 'auto' : 'ask'
-    const systemHint = instructions?.systemHint
-    // Plan mode (030): propose first, act after. Wired on BOTH providers now — the comment here
-    // said "Claude-only, the Codex adapter ignores it" until 057 measured that it does not, and a
-    // fresh session is never mid-plan, so nothing is passed for the go-ahead half (060).
-    const planMode = input.planMode
-    const ultracode = input.ultracode
-    const agentTools = this.agentToolsForSession(id)
-    const handle = await this.launching.awaitLaunch(
+    return this.firstLaunches.startSessionInProfile(
       slot,
-      { provider: input.provider, kind: 'fresh' },
-      (startPhases) => {
-        if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
-        const runtime = this.runtimeWithPlugins(agent.runtime, connection, profileId, slot.id)
-        return runtime.start({
-          startPhases,
-          startedByAgent: parent !== null,
-          cwd,
-          ...agent.folderOptions,
-          approvalMode,
-          // The launch's own cancel (070). It is what a Close, a Cancel or a quit during this await
-          // reaches — the provider, rather than the promise waiting for it.
-          signal: slot.launch.signal,
-          ...(reasoningEffort ? { reasoningEffort } : {}),
-          model,
-          ...(planMode ? { planMode } : {}),
-          ...(systemHint ? { systemHint } : {}),
-          ...(ultracode ? { ultracode } : {}),
-          // The same agent tools for every conversation, built by the common wrapper for start,
-          // resume and inventory reads; every call still goes through the host rails.
-          agentTools,
-          ...externalMcpContext(this.deps.store, input.provider, profileId),
-          ...workFoldersIn(this.theWorkFoldersALaunchCarries(id)),
-        })
-      },
-    )
-    // Removed while this started: recorded now, it would run on the next key saved there.
-    if (this.providerCredentials.removalsOf(connection.id) !== removals) {
-      await this.launching.handBack(slot, handle)
-      throw new ProviderConnectionUnavailable()
-    }
-    // Nothing may await before register: a close in that gap can wait on this start.
-    const refused = this.launching.whyNotOurs(slot)
-    if (refused !== null) {
-      await this.launching.handBack(slot, handle)
-      throw new SessionUnavailable('lost-its-place', `session ${id} ${refused}`)
-    }
-
-    if (builtInSkills && !builtInSkills.isCurrent()) {
-      await this.launching.handBack(slot, handle)
-      throw new Error(BUILT_IN_SKILLS_FAILURE)
-    }
-    const launchGave = this.agentInputReads.whatALaunchGave(
-      input.provider,
-      id,
-      agentTools,
-      handle.instructionSources ?? [],
-      instructions,
-      () =>
-        this.launchInstructionFacts.instructionContext(
-          profileId,
-          cwd,
-          parent,
-          instructionConversation,
-        ),
-      handle.launchSettings,
-      builtInSkills,
-      agent.readSavedMethods,
-    )
-    const { config, memoryNotes } = agent.afterStart()
-    const session = this.registration.register(slot, {
-      memoryNotes,
-      ...(agent.handedOnTheServer === undefined
-        ? {}
-        : { handedOnTheServer: agent.handedOnTheServer }),
-      ...(onAServer(connection) ? { configNow: () => agent.afterStart().config } : {}),
-      id,
-      provider: input.provider,
-      cwd,
-      providerHome,
-      profileId,
-      connection,
-      renewal,
-      launchGave,
-      promptStart: this.keptStart(instructions, model),
-      createdApprovalMode: approvalMode,
-      handle,
+      input,
       sink,
-      startingOrdinal: recorded ? this.deps.store.nextOrdinal(id) : 0,
-      continuesARecording: recorded,
-      instructions: instructions?.instructions,
-      ...(builtInSkills ? { builtInSkills } : {}),
-      ...(instructions?.firstTurnLead === undefined
-        ? {}
-        : { firstTurnLead: instructions.firstTurnLead }),
-
-      onRegistered: (registered) => {
-        this.registration.record(
-          registered,
-          () => {
-            if (recorded) {
-              const launched = this.deps.store.firstLaunchOf({
-                id,
-                connectionId: connection.id,
-                model,
-                ...(reasoningEffort ? { reasoningEffort } : {}),
-                ...(planMode !== undefined ? { planMode } : {}),
-                ...(handle.launchedAs ? { launchedAs: handle.launchedAs } : {}),
-              })
-              if (!launched) throw new Error(`${id} was launched before, or is not recorded`)
-              return
-            }
-            this.deps.store.create({
-              id,
-              provider: input.provider,
-              connectionId: connection.id,
-              cwd,
-              approvalMode,
-              profileId,
-              ...(reasoningEffort ? { reasoningEffort } : {}),
-              model,
-              ...(planMode !== undefined ? { planMode } : {}),
-              ...(spawn?.parentSessionId == null ? {} : { parentSessionId: spawn.parentSessionId }),
-              ...(handle.launchedAs ? { launchedAs: handle.launchedAs } : {}),
-            })
-          },
-          'provider_session',
-        )
-        if (instructions?.memoryLoaded) this.publishOurs(registered, instructions.memoryLoaded)
-        this.publishOurs(registered, {
-          type: 'launched',
-          ...whichServerStarted(connection, handle),
-          ...this.providerCredentials.renewalNotice(registered.provider, loginRenewed),
-        })
-        if (recorded) {
-          const broughtBack = this.finalizeAndArchive.finishItsReturnFromTheArchive(id)
-          if (broughtBack !== undefined) {
-            this.publishOurs(registered, { type: 'reopened', broughtBack })
-          }
-          this.heldQueue.putBackWhatWaitedForThisStart(registered)
-        }
-      },
-    })
-
-    return {
-      sessionId: id,
-      provider: session.provider,
-      connectionId: connection.id,
-      cwd,
-      providerHome,
       profileId,
-      // Codex has a ref the instant start() resolves; Claude's stays null until its
-      // first turn's init — the canonical `session` event announces it either way.
-      ref: handle.ref,
-      config,
-      instructions: instructionsFor(session),
-      ...approvalDisclosure(session),
-      // Read from the handle rather than echoed from `planMode` (060): the launcher asks for plan
-      // mode, the adapter decides whether a go-ahead is a thing this provider's plan mode needs,
-      // and only the second answer may drive a button.
-      planNeedsGoAhead: handle.planNeedsGoAhead,
-      // Read from the handle for the same reason (076): the launcher's request and what the session
-      // is actually running with are two facts, and only the second may drive a control.
-      settings: settingsDisclosure(session),
-      queued: [],
-      liveness: livenessFor(session),
-      ...this.providerLimitReads.providerBlockDisclosure(session.id, session.provider),
-      hasACommander: slot.commandedBy !== null,
-      startedWithoutAWindow: slot.bornWithoutASurface,
-      mayHandItBack: mayHandBack(slot, sink),
-    }
+      namedBefore,
+      spawn,
+      recorded,
+    )
   }
 
   /** What a conversation's settings write, as awaited commands; the store is read when used. */
