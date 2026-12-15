@@ -263,6 +263,7 @@ export function conversationDirectoryPage(
           listedAgain.length > again.length ? again.at(-1) : caughtUp!.examined.at(-1),
         ),
         top: after!.top ?? placeOf(caughtUp!.examined[0]),
+        above: after!.above,
       }
     : { since: after?.top?.at ?? now, above: after?.top }
   const more = ordinary.unexamined || moreRest > 0
