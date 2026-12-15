@@ -234,11 +234,6 @@ export interface RuntimeHostDeps {
   launchTimeoutMs?: number
   /** Per-provider resume limits, before the shared launch limit or provider default. */
   resumeTimeouts?: Partial<Record<Provider, number>>
-  /**
-   * How long a reopened Codex thread's leads read may still take once its provider has answered;
-   * past it the whole text is owed. {@link DEFAULT_REOPEN_LEADS_GRACE_MS} when not given.
-   */
-  reopenLeadsGraceMs?: number
   /** Takes each launch's timing line; nothing is recorded when not given. */
   recordStartAttempt?: (line: StartAttemptLine) => void
   /** A clock that only moves forward, for a launch's phases; `performance.now` when not given. */

@@ -2,7 +2,6 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { AgentRuntime, AgentToolset, SessionHandle } from '@brobot2/runtime'
 import type { SessionSlot } from './session-slot'
-import type { ThreadLeadRow } from '../../db/session-store'
 import type { SessionLives } from '../../database/index'
 import type {
   HistoryWindow,
@@ -56,9 +55,6 @@ export interface ReopenAndAttachHost {
     id: string,
     folderIsGone: LaunchedAgent['folderIsGone'],
   ): unknown
-  withinTheLeadsGrace(
-    read: Promise<readonly ThreadLeadRow[] | null>,
-  ): Promise<readonly ThreadLeadRow[] | null>
   handBack(slot: SessionSlot, handle: SessionHandle): Promise<void>
   whatALaunchGave: AgentInputReads['whatALaunchGave']
   instructionContext: LaunchInstructionFacts['instructionContext']
