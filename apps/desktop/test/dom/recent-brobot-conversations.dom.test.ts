@@ -235,3 +235,15 @@ it('a recent row keeps counting its age while the front door stays open', async 
     vi.useRealTimers()
   }
 })
+
+it('says stalled work where the picker would say idle, in the row and its label', async () => {
+  const stalled: ListedConversation = { ...row('held', 'Held work', 5), work: { state: 'stalled' } }
+  const { m } = open([stalled, row('plain', 'Plain', 4)])
+  await nextTick()
+  const card = m.q('recent-conversation-held')
+  expect(card.getAttribute('aria-label')).toContain('not being worked on')
+  expect(card.textContent).toContain('not being worked on')
+  const plain = m.q('recent-conversation-plain')
+  expect(plain.getAttribute('aria-label')).toContain('idle')
+  expect(plain.textContent).not.toContain('not being worked on')
+})

@@ -54,7 +54,7 @@ import ConversationRow from './ConversationRow.vue'
 import { conversationTitle, type ListedConversation } from '../lib/conversation-list'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import type { NewConversationEmits, NewConversationProps } from '../lib/new-conversation-props'
-import { agentStateWords } from '../../../shared/agent-state'
+import { wordOfConversation } from '../lib/who-is-idle'
 
 const LAUNCHER_FACETS = sessionFacets({
   phase: null,
@@ -126,7 +126,7 @@ function recentRow(row: ListedConversation): ConversationRowView {
     status: {
       profile: row.label,
       provider: providers.value.find((provider) => provider === row.provider) ?? null,
-      word: agentStateWords(row.state),
+      word: wordOfConversation(row),
       activityAt: row.updatedAt,
       elsewhere: row.inAnotherWindow ? 'Open in another window' : null,
     },
@@ -727,7 +727,7 @@ watch(
               class="recent-card bb-card"
               type="button"
               :data-cy="`recent-conversation-${row.sessionId}`"
-              :aria-label="`Open ${conversationTitle(row.label, row.named)}. ${row.label}. ${agentStateWords(row.state)}${row.inAnotherWindow ? ' · open in another window' : ''}`"
+              :aria-label="`Open ${conversationTitle(row.label, row.named)}. ${row.label}. ${wordOfConversation(row)}${row.inAnotherWindow ? ' · open in another window' : ''}`"
               @click="emit('open', row.sessionId)"
             >
               <ConversationRow :row="recentRow(row)" :minute="minute" />

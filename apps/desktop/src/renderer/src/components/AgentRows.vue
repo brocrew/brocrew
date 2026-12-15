@@ -4,7 +4,7 @@ import { useWhoCalledWhom, type RunningConversation } from '../composables/useWh
 import { agentStateWords } from '../../../shared/agent-state'
 import { byConversation } from '../../../shared/what-is-being-done'
 import { formatTokens } from '../lib/context-meter'
-import { isWorking } from '../composables/useConnectionUsage'
+import { isWorking } from '../lib/who-is-idle'
 
 /**
  * The conversations running on one connection, each a way to it: those working first, and any that
@@ -38,7 +38,7 @@ const rows = computed(() =>
   props.agents
     .map((row) => ({
       ...row,
-      standing: isWorking(row) ? null : agentStateWords(row.state),
+      standing: isWorking(row.state) ? null : agentStateWords(row.state),
       who: listed.value.get(row.sessionId)?.label ?? 'Conversation',
       label: listed.value.get(row.sessionId)?.named?.label ?? null,
       context: contextOf(row.sessionId),

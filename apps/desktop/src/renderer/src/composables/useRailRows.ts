@@ -7,6 +7,7 @@ import { recordFacets, standingOf, standingWord, stateForRecord } from '../lib/a
 import {
   conversationList,
   withConversationStates,
+  withHeldWork,
   workerLabel,
   onPurposeSaid,
   type ListedConversation,
@@ -89,13 +90,25 @@ export function useRailRows(
       providerSaid: providerBlocks.value.snapshot(),
     }),
   )
+  // What the host read of the work each running conversation holds: stalled or answered work.
+  const heldWork = computed(
+    () =>
+      new Map(
+        (props.waiting?.conversations ?? []).flatMap((row) =>
+          row.work === null ? [] : [[row.conversation, row.work] as const],
+        ),
+      ),
+  )
   // One conversation's move gives one new row; every unchanged row, and an unchanged list, is kept.
   const listed = computed<readonly ListedConversation[]>((was) =>
     keptRowsIfSame(
       was,
-      withConversationStates(
-        readList.value,
-        new Map([...said.value].map(([conversation, heard]) => [conversation, heard.state])),
+      withHeldWork(
+        withConversationStates(
+          readList.value,
+          new Map([...said.value].map(([conversation, heard]) => [conversation, heard.state])),
+        ),
+        heldWork.value,
       ),
       (row) => row.sessionId,
     ),

@@ -34,7 +34,7 @@ import { OPEN_AT_FIRST, PROVIDER_PARTS, partKey, type ProviderPart } from '../li
 import ProviderCard from './ProviderCard.vue'
 import ProviderTiles from './ProviderTiles.vue'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
-import { isWorking } from '../composables/useConnectionUsage'
+import { hasWorkRunning } from '../lib/who-is-idle'
 import { currentUsageWarnings } from '../lib/current-usage-warnings'
 import { atItsLimitSays } from '../lib/usage-limit'
 import LoadingCards from './LoadingCards.vue'
@@ -352,11 +352,11 @@ const tiles = computed(() =>
   }),
 )
 
-// The working rows show each conversation's context, which is read when they change.
+// The rows with work running show each conversation's context, which is read when they change.
 watch(
   () =>
     cast.runningConversations.value
-      ?.filter(isWorking)
+      ?.filter((row) => hasWorkRunning(row.state))
       .map((row) => row.sessionId)
       .join(),
   () => cast.readAtWork.value?.(),

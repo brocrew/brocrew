@@ -1,5 +1,7 @@
 import type { ConversationCardFacts } from '../../../shared/conversation-listing-contracts'
 import type { AgentState } from '../../../shared/agent-state-contracts'
+import type { HeldWork } from '../../../shared/task-contracts'
+import { readsIdle } from './who-is-idle'
 import type { WorkEdge } from '../../../shared/who-called-whom'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { HOW_A_PIECE_ENDED_SAID } from '../../../shared/piece-called'
@@ -65,6 +67,8 @@ export interface ListedConversation extends ProviderBlockFacts, ConversationCard
    * was asked ({@link ConversationListInput.said}).
    */
   readonly state: AgentState
+  /** Where the work it holds stands, when the host read it: only a running conversation is read. */
+  readonly work?: HeldWork
   /**
    * 🔴 **D-016 · commit 7 · R2 — the work that names it**, the host's: what the rail row, the
    * palette and the header show where they showed its name ({@link conversationTitle});
@@ -137,6 +141,17 @@ export function withConversationStates(
   return rows.map((row) => {
     const state = said.get(row.sessionId)
     return state === undefined || state === row.state ? row : { ...row, state }
+  })
+}
+
+/** Rows with the work each running conversation holds, as the host read it; the rest stay as they are. */
+export function withHeldWork(
+  rows: readonly ListedConversation[],
+  held: ReadonlyMap<string, HeldWork>,
+): ListedConversation[] {
+  return rows.map((row) => {
+    const work = held.get(row.sessionId)
+    return work === undefined ? row : { ...row, work }
   })
 }
 
@@ -263,9 +278,9 @@ export interface OwnWait {
  * page uses for it. `null` when the row is not idle or holds no piece with a typed wait.
  */
 export function ownWaitSaid(
-  listed: Pick<ListedConversation, 'state' | 'waitingOnPurpose'> | undefined,
+  listed: Pick<ListedConversation, 'state' | 'work' | 'waitingOnPurpose'> | undefined,
 ): OwnWait | null {
-  const said = onPurposeSaid(listed?.state.is === 'idle', listed?.waitingOnPurpose)
+  const said = onPurposeSaid(listed !== undefined && readsIdle(listed), listed?.waitingOnPurpose)
   return said === null || listed?.waitingOnPurpose?.on === undefined
     ? null
     : { label: listed.waitingOnPurpose.label, ...said }

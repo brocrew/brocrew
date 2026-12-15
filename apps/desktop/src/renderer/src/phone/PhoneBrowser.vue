@@ -27,7 +27,7 @@ import { conversationList } from '../lib/conversation-list'
 import { homeAttention } from '../lib/home-attention'
 import { owedHere } from '../lib/owed-here'
 import { recordFacets, standingWord, stateForRecord } from '../lib/agent-state'
-import { isWorking } from '../composables/useConnectionUsage'
+import { hasWorkRunning } from '../lib/who-is-idle'
 import { useQueueAnswers } from '../composables/useQueueAnswers'
 import { useQueueReading } from '../composables/useQueueReading'
 import { provideConversationStars } from '../composables/useConversationStars'
@@ -183,7 +183,9 @@ const views = computed(
     ) ?? null,
 )
 const running = computed(() => {
-  const working = new Set(rows.value?.filter(isWorking).map((row) => row.sessionId))
+  const working = new Set(
+    rows.value?.filter((row) => hasWorkRunning(row.state)).map((row) => row.sessionId),
+  )
   return views.value?.filter((row) => working.has(row.sessionId)) ?? null
 })
 const activeListed = computed(() => rows.value?.find((row) => row.sessionId === selected.value))
