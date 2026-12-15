@@ -368,7 +368,7 @@ describe('480 §6 security propagation', () => {
     expect(matrixStep).toContain(
       'criterion20Retakes.length === (criterion20Applies ? PERMISSION_MATRIX_UNITS.criterion20 : 0)',
     )
-    expect(matrixStep).toContain('criterion20Applies ? [\'permission-card\', \'persons-queue\'] : []')
+    expect(matrixStep).toContain("criterion20Applies ? ['permission-card', 'persons-queue'] : []")
   })
 
   it('🔴 D-014: the controller runs on the one default set — nothing is granted before its give', () => {

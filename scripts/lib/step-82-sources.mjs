@@ -69,7 +69,10 @@ export function derivedFromSource(repoRoot) {
   )
   const interruptAsksFirst = agentToolAsksFirstFrom(
     'interrupt_agent',
-    read('apps/desktop/src/main/runtime/tool-families/messaging.ts', 'who asks before an interrupt'),
+    read(
+      'apps/desktop/src/main/runtime/tool-families/messaging.ts',
+      'who asks before an interrupt',
+    ),
     codexCalls,
   )
 
@@ -168,7 +171,9 @@ const stringNamed = (node) =>
  */
 export function agentToolAsksFirstFrom(tool, toolSource, codexCallSource) {
   const fail = () => {
-    throw new Error('who asks before an agent tool could not be derived from the agent-tool sources')
+    throw new Error(
+      'who asks before an agent tool could not be derived from the agent-tool sources',
+    )
   }
   const launch = ts.createSourceFile('tools.ts', toolSource, ts.ScriptTarget.Latest, true)
   let rails = null
