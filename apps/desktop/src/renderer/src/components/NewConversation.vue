@@ -354,6 +354,8 @@ const checkingProviders = computed(
         launchReadiness.value?.[provider] == null && check.state === 'pending',
     ),
 )
+/** No provider can start this, and none is still being checked. */
+const noProviderFound = computed(() => !canChooseProvider.value && !checkingProviders.value)
 const providerFailure = computed(() => {
   if (launchReadiness.value === null || launchReadiness.value[props.defaultProvider] === true)
     return null
@@ -612,8 +614,8 @@ watch(
               {{ providerName(problem.provider) ?? 'This provider' }} isn't signed in.
             </p>
             <p v-if="checkingProviders" class="note">Checking providers…</p>
-            <p v-if="touch" class="note">Set up a provider on the Mac.</p>
-            <template v-else>
+            <p v-if="noProviderFound && touch" class="note">Set up a provider on the Mac.</p>
+            <template v-else-if="noProviderFound">
               <p v-if="providerProblems.length === 0" class="note">
                 Set up a provider to start a conversation.
               </p>
