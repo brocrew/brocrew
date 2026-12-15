@@ -220,7 +220,7 @@ export function conversationDirectoryPage(
   const ordered = [...examined, ...reserved].sort(
     (left, right) => right.at - left.at || (left.id < right.id ? 1 : left.id === right.id ? 0 : -1),
   )
-  const listable = (rows: readonly { id: string; visible: boolean }[]) =>
+  const listable = <Row extends { id: string; visible: boolean }>(rows: readonly Row[]) =>
     rows.flatMap((row) => {
       if (!row.visible) return []
       const archivedAt = reads.archivedAt(row.id)
