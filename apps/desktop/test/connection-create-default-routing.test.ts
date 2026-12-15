@@ -89,10 +89,10 @@ it('give_work lists set-up connections and create_agent describes choices for se
   >
   expect(give['connectionId']?.description).toContain(' Connections you can use: ')
   expect(give['connectionId']?.description).toContain(
-    `Fictional endpoint A (codex-a), ${PROVIDER_NAME['codex']}`,
+    `Fictional endpoint A (codex-a, ${PROVIDER_NAME['codex']})`,
   )
   expect(give['connectionId']?.description).toContain(
-    'Fictional API key (codex:api-key), Codex, needs attention',
+    'Fictional API key (codex:api-key, Codex, needs attention)',
   )
   expect(give['connectionId']?.description).not.toMatch(/ready|model/i)
   expect(create).toHaveProperty('provider')

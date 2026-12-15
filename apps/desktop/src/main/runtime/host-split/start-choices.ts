@@ -31,7 +31,7 @@ export class StartChoices {
       readonly provider: Provider
     }[] = this.deps().door.connections.list(),
   ): readonly string[] {
-    return connections.map((one) => `${one.name} (${one.id}), ${PROVIDER_NAME[one.provider]}`)
+    return connections.map((one) => `${one.name} (${one.id}, ${PROVIDER_NAME[one.provider]})`)
   }
 
   /** The connection a new service names, on the provider its record says or `fallback`. */
