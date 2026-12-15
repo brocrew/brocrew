@@ -13,6 +13,7 @@ export function step82Cases({
   budget,
   cannotDescribeGrant,
   declinedAgentToolOutput,
+  interruptAsksFirst,
   codexProtocolVersion,
   cancelEffect,
   parsedJsonOrNull,
@@ -469,8 +470,10 @@ export function step82Cases({
           JSON.stringify({ sentence: control.target.effect, copyAssessment }),
       )
     }
+    // The agent-tool cancel needs a card for interrupt_agent; a provider that raises none for it
+    // (read from source) has no such unit.
     const criterion20Surface =
-      provider === 'codex'
+      provider === 'codex' && interruptAsksFirst.codex
         ? {
             allow_for_session: 'permission-card',
             deny: 'persons-queue',

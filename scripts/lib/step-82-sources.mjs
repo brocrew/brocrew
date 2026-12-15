@@ -7,7 +7,7 @@ import { providerRosterFrom } from './app-source.mjs'
  * What the permission matrix (step 82) reads off the app's source instead of restating it: the
  * providers it runs, the sentence a card with no describable grant says, the result Codex is given
  * for a declined agent tool, the file each provider's launch publishes its bundle to, and which
- * provider asks before an agent's give_work runs. Each is a stop, never a default, when its source has moved.
+ * provider asks before an agent's give_work and interrupt_agent run. Each is a stop, never a default, when its source has moved.
  */
 export function derivedFromSource(repoRoot) {
   const read = (path, what) => {
@@ -58,12 +58,29 @@ export function derivedFromSource(repoRoot) {
     ]),
   )
 
-  const giveAsksFirst = giveAsksFirstFrom(
+  const codexCalls = read(
+    'packages/runtime/src/codex/runtime-parts/agent-tool-call.ts',
+    'who asks before an agent tool',
+  )
+  const giveAsksFirst = agentToolAsksFirstFrom(
+    'give_work',
     read('apps/desktop/src/main/runtime/tool-families/launch.ts', 'who asks before a give'),
-    read('packages/runtime/src/codex/runtime-parts/agent-tool-call.ts', 'who asks before a give'),
+    codexCalls,
+  )
+  const interruptAsksFirst = agentToolAsksFirstFrom(
+    'interrupt_agent',
+    read('apps/desktop/src/main/runtime/tool-families/messaging.ts', 'who asks before an interrupt'),
+    codexCalls,
   )
 
-  return { providers, cannotDescribeGrant, declinedAgentToolOutput, bundleLeaf, giveAsksFirst }
+  return {
+    providers,
+    cannotDescribeGrant,
+    declinedAgentToolOutput,
+    bundleLeaf,
+    giveAsksFirst,
+    interruptAsksFirst,
+  }
 }
 
 const unwrapped = (node) => {
@@ -144,16 +161,16 @@ const stringNamed = (node) =>
   node && (ts.isIdentifier(node) || ts.isStringLiteral(node)) ? node.text : null
 
 /**
- * Which provider asks the person before an agent's give_work runs. Claude asks unless the give's
- * rails cover it. Codex leaves the coordination calls its list names to the app's own handlers,
- * and asks for the rest on the same rule. Read from the syntax: the give tool's own
- * `beyondItsRails`, and the `call.tool === 'give_work'` test inside Codex's `appCoordination`.
+ * Which provider asks the person before an agent tool runs. Claude asks unless the tool's rails
+ * cover it. Codex leaves the coordination calls its list names to the app's own handlers, and asks
+ * for the rest on the same rule. Read from the syntax: the tool's own `beyondItsRails`, and the
+ * `call.tool === '<tool>'` test inside Codex's `appCoordination`.
  */
-export function giveAsksFirstFrom(launchSource, codexCallSource) {
+export function agentToolAsksFirstFrom(tool, toolSource, codexCallSource) {
   const fail = () => {
-    throw new Error('who asks before a give could not be derived from the agent-tool sources')
+    throw new Error('who asks before an agent tool could not be derived from the agent-tool sources')
   }
-  const launch = ts.createSourceFile('launch.ts', launchSource, ts.ScriptTarget.Latest, true)
+  const launch = ts.createSourceFile('tools.ts', toolSource, ts.ScriptTarget.Latest, true)
   let rails = null
   const lookForRails = (node) => {
     if (ts.isObjectLiteralExpression(node)) {
@@ -161,9 +178,9 @@ export function giveAsksFirstFrom(launchSource, codexCallSource) {
         node.properties.find(
           (entry) => ts.isPropertyAssignment(entry) && stringNamed(entry.name) === name,
         )?.initializer
-      const tool = unwrapped(own('name'))
+      const named = unwrapped(own('name'))
       const covered = unwrapped(own('beyondItsRails'))
-      if (tool && ts.isStringLiteral(tool) && tool.text === 'give_work') {
+      if (named && ts.isStringLiteral(named) && named.text === tool) {
         rails = covered && ts.isStringLiteral(covered) ? covered.text : null
       }
     }
@@ -194,7 +211,7 @@ export function giveAsksFirstFrom(launchSource, codexCallSource) {
           ts.isPropertyAccessExpression(inner.left) &&
           inner.left.name.text === 'tool' &&
           ts.isStringLiteral(inner.right) &&
-          inner.right.text === 'give_work'
+          inner.right.text === tool
         ) {
           listed = true
         }

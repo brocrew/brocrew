@@ -359,6 +359,18 @@ describe('480 §6 security propagation', () => {
     expect(giveController).not.toContain('handWork')
   })
 
+  it('⛔ a provider that raises no card for interrupt_agent has no criterion 20 unit, and the record says so', () => {
+    // Read from source (`interruptAsksFirst`), so a build where Codex asks again measures both
+    // cancels, and one where it does not records why there are none instead of waiting for a card.
+    expect(matrixStep).toContain("provider === 'codex' && interruptAsksFirst.codex")
+    expect(matrixStep).toContain('const criterion20Applies = interruptAsksFirst.codex')
+    expect(matrixStep).toContain("kind: 'criterion-20-not-applicable'")
+    expect(matrixStep).toContain(
+      'criterion20Retakes.length === (criterion20Applies ? PERMISSION_MATRIX_UNITS.criterion20 : 0)',
+    )
+    expect(matrixStep).toContain('criterion20Applies ? [\'permission-card\', \'persons-queue\'] : []')
+  })
+
   it('🔴 D-014: the controller runs on the one default set — nothing is granted before its give', () => {
     // Every agent may give any agent work, so `'default'` gives `project-manager` its piece holding
     // what every identity holds. A grant here would rebuild a rule the product no longer has.

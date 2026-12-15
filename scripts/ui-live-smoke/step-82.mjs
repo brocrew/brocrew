@@ -34,6 +34,7 @@ async function runTheMatrix({
   ROWS_NOT_BUILT_YET,
   codexProtocolVersion,
   evidencePath,
+  interruptAsksFirst,
   MatrixStop,
   retakes,
   results,
@@ -238,16 +239,26 @@ async function runTheMatrix({
   const criterion20Retakes = retakes.filter(
     (result) => result.kind === 'criterion-20-agent-tool-cancel',
   )
+  // Codex's own handlers gate interrupt_agent where its source says so, so no card is raised and
+  // there is no cancel to measure: the record says so, and it is outside the claim count.
+  const criterion20Applies = interruptAsksFirst.codex
+  if (!criterion20Applies) {
+    retakes.push({
+      kind: 'criterion-20-not-applicable',
+      why: 'Codex raises no card for interrupt_agent on this build; its app handlers gate the call',
+    })
+    preserve()
+  }
   const repairRetakesComplete =
     // The measured units are the child turns: the C17 command retake and the C20 cancels. The config
     // retake is a file write, not a unit, and stays exactly one.
-    criterion20Retakes.length === PERMISSION_MATRIX_UNITS.criterion20 &&
+    criterion20Retakes.length === (criterion20Applies ? PERMISSION_MATRIX_UNITS.criterion20 : 0) &&
     retakes.filter((result) => result.kind === 'criterion-17-undisplayable-command').length ===
       PERMISSION_MATRIX_UNITS.criterion17 &&
     retakes.filter((result) => result.kind === 'criterion-17-config').length === 1 &&
     isDeepStrictEqual(
       criterion20Retakes.map((result) => result.pressedOn),
-      ['permission-card', 'persons-queue'],
+      criterion20Applies ? ['permission-card', 'persons-queue'] : [],
     )
   // Each not-built row, said as what it is, never as a row that ran and passed.
   const notBuiltClaims = notBuiltRows.map((row) =>
