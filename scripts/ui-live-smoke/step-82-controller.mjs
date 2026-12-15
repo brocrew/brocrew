@@ -14,6 +14,7 @@ import {
 import { join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { REPO_ROOT, THE_CHEAP_ONE_LISTED } from './settings.mjs'
+import { derivedFromSource } from '../lib/step-82-sources.mjs'
 import { currentStep } from './step-runner.mjs'
 import { sleep, waitFor } from './waits.mjs'
 import {
@@ -168,19 +169,7 @@ export async function step82Controller({
   // a read after the launch reads this launch's bytes. Codex reads the file itself; Claude never
   // does (the app reads it back into the system prompt, pinned by
   // `the-layer-a-person-writes.test.ts`, not here).
-  const bundleLeafEntries =
-    /export const BUNDLE_LEAF\b[^=]*=\s*\{([^}]*)\}/.exec(
-      readFileSync(join(REPO_ROOT, 'apps/desktop/src/main/runtime/profile-bundle.ts'), 'utf8'),
-    )?.[1] ?? ''
-  const bundleLeaf = Object.fromEntries(
-    [...bundleLeafEntries.matchAll(/(\w+):\s*'([^']+)'/g)].map(([, provider, leaf]) => [
-      provider,
-      leaf,
-    ]),
-  )
-  if (typeof bundleLeaf.codex !== 'string' || typeof bundleLeaf.claude !== 'string') {
-    throw new Error(`665 could not derive BUNDLE_LEAF: ${JSON.stringify(bundleLeaf)}`)
-  }
+  const { bundleLeaf } = derivedFromSource(REPO_ROOT)
   const blockCarriedBy = async (profile, provider, why) => {
     const leaf = join(ownedHomesRoot, 'default', profile, provider, bundleLeaf[provider])
     const found = await waitFor(

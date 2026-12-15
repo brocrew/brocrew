@@ -4,8 +4,8 @@ import { providerRosterFrom } from './app-source.mjs'
 
 /**
  * What the permission matrix (step 82) reads off the app's source instead of restating it: the
- * providers it runs, the sentence a card with no describable grant says, and the result Codex is
- * given for a declined agent tool. Each is a stop, never a default, when its source has moved.
+ * providers it runs, the sentence a card with no describable grant says, the result Codex is given
+ * for a declined agent tool, and the file each provider's launch publishes its bundle to. Each is a stop, never a default, when its source has moved.
  */
 export function derivedFromSource(repoRoot) {
   const read = (path, what) => {
@@ -38,5 +38,29 @@ export function derivedFromSource(repoRoot) {
   }
   const declinedAgentToolOutput = (tool) => `${declined[1]}${tool}${declined[2]}`
 
-  return { providers, cannotDescribeGrant, declinedAgentToolOutput }
+  // Each provider names its bundle file in its own instructions, as a literal or as a constant
+  // declared in its layout.
+  const bundleLeaf = Object.fromEntries(
+    providers.map((provider) => {
+      const named = read(
+        `apps/desktop/src/main/providers/${provider}/instructions.ts`,
+        `the ${provider} bundle file`,
+      ).match(/\bbundleLeaf:\s*(?:'([^']+)'|([A-Z_]+))/)
+      const constant = named?.[2]
+      const leaf =
+        named?.[1] ??
+        (constant === undefined
+          ? undefined
+          : read(
+              `apps/desktop/src/main/providers/${provider}/layout.mjs`,
+              `the ${provider} bundle file`,
+            ).match(new RegExp(`export const ${constant} = '([^']+)'`))?.[1])
+      if (typeof leaf !== 'string') {
+        throw new Error(`the ${provider} bundle file could not be derived from its instructions`)
+      }
+      return [provider, leaf]
+    }),
+  )
+
+  return { providers, cannotDescribeGrant, declinedAgentToolOutput, bundleLeaf }
 }
