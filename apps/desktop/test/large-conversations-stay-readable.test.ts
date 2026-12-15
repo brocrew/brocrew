@@ -210,7 +210,7 @@ it.each(['rows', 'bytes', 'reply', 'cancelled', 'unread'] as const)(
           insert.run(
             `atlas-${i}`,
             i,
-            reason === 'unread' && i > 0 ? 'launched' : event.type,
+            reason === 'unread' && i > 0 ? 'request_resolved' : event.type,
             reason === 'unread' && i > 0 ? '{' : JSON.stringify(event),
             i + 10,
           )
