@@ -64,8 +64,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
       `${Math.max(0, stepDeadline - Date.now())}ms remain on the active bound`,
   )
 
-  const { providers, cannotDescribeGrant, declinedAgentToolOutput, interruptAsksFirst } =
-    derivedFromSource(REPO_ROOT)
+  const { providers, cannotDescribeGrant, interruptAsksFirst } = derivedFromSource(REPO_ROOT)
   if (!isDeepStrictEqual(providers, ['claude', 'codex'])) {
     throw new Error(
       `the provider roster could not be derived as Claude + Codex: ${JSON.stringify(providers)}`,
@@ -610,7 +609,6 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
     ROWS_NOT_BUILT_YET,
     fileOffer,
     cannotDescribeGrant,
-    declinedAgentToolOutput,
     interruptAsksFirst,
     codexProtocolVersion,
     evidencePath,

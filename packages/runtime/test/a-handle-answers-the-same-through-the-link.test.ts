@@ -650,7 +650,6 @@ it("waits as long as a BroCrew call takes, with no time limit, for a host on the
           name: 'slow',
           description: 'Answers when the app is done.',
           input: {},
-          beyondItsRails: 'nothing-its-rails-do-not-cover',
           call: () =>
             new Promise((resolve) => {
               finish = (text) => resolve({ text })

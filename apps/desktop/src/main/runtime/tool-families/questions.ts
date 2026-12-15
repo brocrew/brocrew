@@ -160,11 +160,6 @@ export function createAnswerQuestionTool(
     name: 'answer_question',
     handlerOwnsMissingInput: true,
     description: `Answer a question addressed to your conversation, or say you can't, with cannot_answer: why, and who might know. Find the answer however you need — yourself, by asking others, by reading transcripts or by giving work — and answer in your own words. Only the person answers questions and actions addressed to them. If you asked and no longer need it, withdraw your request; withdrawal does not answer it. The app sends you the question, the id to quote and the asked_by beside it. Hand files with resources. ${LONG_TEXT_SAID} By default the asker reads your answer as soon as its turn can stop for it. A turn waiting on an answer or started by the person finishes first. Give interrupt: false to let the current turn finish. Its other questions stay open.`,
-    /**
-     * QUESTION_RAILS refuse a question the channel left with a person. The stop needs no card: a
-     * card would hold the answer for a click the stop is there to avoid.
-     */
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries({
         [ANSWER_QUESTION_ARGUMENT]: z
@@ -415,8 +410,6 @@ export function createListQuestionsTool(
     handlerOwnsMissingInput: true,
     description:
       'Questions waiting on you — from the conversations you started, and from any agent that asked you by name — with the words to answer. The ones that are over are counted and not listed: state: "ended" or "all" lists them too, newest first and as many as limit says, each with how it ended and without its words. Each one also reaches you as a message, and this app starts you for it if nothing is running in you; it stays here until it is answered or ends. Answer one with answer_question, quoting its id — and its asked_by too when another row shares that id.',
-    /** Its arguments choose how much is listed, never whose. */
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries(readerInputs.list_questions).map(([field, schema]) => [
         field,

@@ -1,9 +1,7 @@
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { describe, expect, it } from 'vitest'
-import { BEYOND_ITS_RAILS } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import type { BeyondItsRails } from '@brobot2/runtime'
-import { agentCallerId, agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { SPAWN_RAILS, permanenceOf, retryableOf } from '../src/main/runtime/spawn-rails'
 
 /**
@@ -19,88 +17,9 @@ import { SPAWN_RAILS, permanenceOf, retryableOf } from '../src/main/runtime/spaw
  * > loop the tools exist to make."* ⚑ *"The rails already answer* may you *for each of these verbs,
  * > and they answer it better than a permission card can."*
  *
- * 🔴 **The split is DECLARED on each verb and rendered from there, never written as prose** —
- * standing rule 8. `BEYOND_ITS_RAILS` is required on every `AgentToolDefinition`, so a verb added
- * later cannot arrive un-classified, and §1 below reads the table off the real toolset rather than
- * off a list somebody typed twice.
+ * 🔴 **Since 15 Dec 2026 no verb of ours asks a person first**, on either provider. The person
+ * decided "none of BroCrew's tools ask": the rails are each verb's whole gate.
  */
-
-/**
- * ⛔ **The split, as this dispatch shipped it** — asserted by NAME and not by count
- * (`a-title-that-names-a-count-the-assertion-never-checks`).
- *
- * ⚠️ **This literal is the one place the decision is written down twice**, and that is deliberate:
- * the declarations are the source, and a test that read them into a variable and compared it with
- * itself would measure nothing. ⚑ The PO rules on this table; a verb that moves between rows moves
- * here too, in the same commit.
- */
-const THE_SPLIT: Readonly<Record<ToolName, BeyondItsRails>> = {
-  list_themes: 'nothing-its-rails-do-not-cover',
-  save_theme: 'nothing-its-rails-do-not-cover',
-  set_theme: 'nothing-its-rails-do-not-cover',
-  list_agents: 'nothing-its-rails-do-not-cover',
-  get_agent_status: 'nothing-its-rails-do-not-cover',
-  list_tasks: 'nothing-its-rails-do-not-cover',
-  list_questions: 'nothing-its-rails-do-not-cover',
-  // ⚑ **D-016** — `list_projects` and `create_project` are gone with projects; both read
-  // `nothing-its-rails-do-not-cover`.
-  // ⛔ **488 · a reader whose whole gate is the fold** — `list_agents`' standing, one population
-  // over. ⚡ It reads one of this app's own tables and answers; there is nothing here to ask a
-  // person about.
-  list_profiles: 'nothing-its-rails-do-not-cover',
-  read_document: 'nothing-its-rails-do-not-cover',
-  // ⚑ **D-016** — `549`'s `list_documents` row is gone with the document registry.
-  // Any agent can propose; direct writes are limited to the person and the creating profile.
-  // The host checks caller, target and exact baseline, and keeps attribution and person-only Undo.
-  propose_agent_rules: 'nothing-its-rails-do-not-cover',
-  read_agent_rules: 'nothing-its-rails-do-not-cover',
-  read_own_notes: 'nothing-its-rails-do-not-cover',
-  write_own_notes: 'nothing-its-rails-do-not-cover',
-  write_agent_rules: 'nothing-its-rails-do-not-cover',
-  reply_to_parent: 'nothing-its-rails-do-not-cover',
-  ask_question: 'nothing-its-rails-do-not-cover',
-  // 🔴 **611 · a question carried one hop further** (HO-088 §3.2). ⛔ It starts nothing outside
-  // this app and destroys nothing: the row it writes is a QUESTION, which opens no task, and the
-  // question it carries stays open and stays the caller's. ⚑ Its entitlement is the LOOKUP — the
-  // requests routed to this caller — so a question raised inside a family it did not start is an
-  // id that finds nothing rather than a rail it can trip.
-  answer_question: 'nothing-its-rails-do-not-cover',
-  message_agent: 'nothing-its-rails-do-not-cover',
-  compact_agent: 'nothing-its-rails-do-not-cover',
-  withdraw_task: 'nothing-its-rails-do-not-cover',
-  create_agent: 'nothing-its-rails-do-not-cover',
-  // ⚑ **D-016 · `give_work` took `spawn_agent`'s row** — it can start a conversation, as the spawn did.
-  give_work: 'it-starts-something-outside-this-app',
-  // ⚑ **D-016** — it names a piece or sets its status line in the owner's ledger; nothing outside.
-  update_work: 'nothing-its-rails-do-not-cover',
-  schedule_work: 'nothing-its-rails-do-not-cover',
-  list_schedules: 'nothing-its-rails-do-not-cover',
-  cancel_schedule: 'nothing-its-rails-do-not-cover',
-  rename_conversation: 'nothing-its-rails-do-not-cover',
-  // ⚑ **D-016 · commit 6** — it writes a piece into the caller's own ledger, under its own root;
-  // nothing is sent, nobody is woken and nothing starts, so the rails are the whole gate.
-  take_on_work: 'nothing-its-rails-do-not-cover',
-  // ⚑ **D-037** — it reads this app's own rows and the files it keeps under its own root; nothing
-  // is sent, nobody is woken and nothing starts.
-  find_files: 'nothing-its-rails-do-not-cover',
-  search_work: 'nothing-its-rails-do-not-cover',
-  search_past_work: 'nothing-its-rails-do-not-cover',
-  // It brings an archived conversation back to the lists, as a person's Restore does, and sends
-  // nothing of its own: what starts is what the app starts for words and jobs the conversation
-  // already held, as `message_agent`'s words start a stopped one.
-  // It writes a request in the caller's own ledger and contacts nothing; only a person's press
-  // registers a server.
-  request_mcp_server: 'nothing-its-rails-do-not-cover',
-  request_action: 'nothing-its-rails-do-not-cover',
-  // ⛔ **663's `resume_agent` row (R13b) is gone with the verb** — D-017 commit 3: nothing ends a
-  // conversation, so nothing wakes one; a message starts a stopped one itself.
-  // ⚑ **D-009** — it closes the caller's own question in the caller's own ledger; nothing outside.
-  withdraw_question: 'nothing-its-rails-do-not-cover',
-  // ⚑ **D-012** — it reads a conversation's ledger for the caller; nothing outside this app.
-  read_transcript: 'nothing-its-rails-do-not-cover',
-  // ⛔ **`end_agent`'s row is gone with the verb** (D-017 commit 3: nothing ends a conversation).
-  interrupt_agent: 'it-destroys-work-in-flight',
-}
 
 describe('486 · the doors our own verbs do not need', () => {
   const world = aToolWatchingWorld({
@@ -113,44 +32,6 @@ describe('486 · the doors our own verbs do not need', () => {
   const { bringIdentityIntoBeing, toolsOf } = world
 
   const anAgentRunning = (profileId: string) => world.anAgentRunning(profileId, 'work')
-
-  describe('§1 · the split, read off the declarations', () => {
-    it('🔴 every verb says what it does beyond its rails, and the verbs that keep a card are named', () => {
-      // ⛔ **The real toolset, not a fixture.** `agentToolsFor` is what both adapters are handed, so
-      // a verb added to the app arrives here; the explicit eligible role enumerates its full vocabulary.
-      const declared = agentToolsFor(world.host, 'sess_nobody', {}).tools
-      const said = Object.fromEntries(declared.map((one) => [one.name, one.beyondItsRails]))
-      expect(said).toEqual(THE_SPLIT)
-      // ⚑ **Named, so a verb cannot change rows in silence** — and the negative is the same list
-      // read the other way, which is the half a count would have passed over.
-      const keepsACard = declared
-        .filter((one) => one.beyondItsRails !== 'nothing-its-rails-do-not-cover')
-        .map((one) => one.name)
-        .sort()
-      // ⚑ **663 · `resume_agent` joined `spawn_agent`'s row** — R13b, provisional on the PO.
-      // ⛔ **D-017 commit 3 · `end_agent` and `resume_agent` are gone** (nothing ends a
-      // conversation, so nothing wakes one), and each word is still reached by the verb left in it.
-      // ⚑ **D-016** — `give_work` holds `spawn_agent`'s row.
-      expect(keepsACard).toEqual(['give_work', 'interrupt_agent'])
-      // ⛔ **`reply_to_parent` is HO-031 §2.9's own example**, asserted by name so the ruling this
-      // dispatch acted on is pinned to the verb it was made about.
-      expect(said['reply_to_parent']).toBe('nothing-its-rails-do-not-cover')
-    })
-
-    it('⚑ every word in the vocabulary is REACHED by a verb, and none of them is a card decision', () => {
-      // ⛔ **A closed vocabulary guards what a member SAYS** — a word no verb uses is a word nothing
-      // measures. All three are reached, which is what makes the split a partition rather than a
-      // list with a dead entry.
-      const declared = agentToolsFor(world.host, 'sess_nobody', {}).tools
-      const reached = new Set(declared.map((one) => one.beyondItsRails))
-      expect([...reached].sort()).toEqual([...BEYOND_ITS_RAILS].sort())
-      // ⚠️ **And every word describes the VERB, never what an app should ask.** The policy lives in
-      // the adapters; a member spelled as an instruction would be the policy arriving in a costume.
-      for (const word of BEYOND_ITS_RAILS) {
-        expect(word, word).not.toMatch(/ask|card|permission|prompt/)
-      }
-    })
-  })
 
   describe('§2 · a malformed call is told its shape', () => {
     it('🔴 create_agent · a provider that is not a provider is refused as malformed, naming the field', async () => {

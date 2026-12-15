@@ -327,7 +327,6 @@ async function suspendedTransport(options: StartOptions) {
           name: 'read',
           description: 'A callback while the client cannot answer.',
           input: { from: z.string() },
-          beyondItsRails: 'nothing-its-rails-do-not-cover',
           call: async () => {
             called = true
             return { text: 'The callback answered.' }
@@ -428,7 +427,6 @@ it.skipIf(config === undefined)(
             name: 'read',
             description: 'Read the work.',
             input: { from: z.string() },
-            beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
             call: async (args: Record<string, unknown>) => {
               expect(args).toEqual({ from: 'server' })
               return { text: 'BroCrew answered on the Mac' }
@@ -438,7 +436,6 @@ it.skipIf(config === undefined)(
             name: 'reply_to_parent',
             description: 'Hand back the report.',
             input: { resources: z.array(z.string()) },
-            beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
             call: async (args: Record<string, unknown>) => {
               const brought = (args['resources'] as string[])[0]!
               expect(brought).not.toBe(serverFile)

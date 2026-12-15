@@ -37,7 +37,6 @@ const OWN: AgentToolset = {
       name: 'read',
       description: 'Read the work.',
       input: { from: z.string() },
-      beyondItsRails: 'nothing-its-rails-do-not-cover',
       call: async () => ({ text: 'read' }),
     },
   ],

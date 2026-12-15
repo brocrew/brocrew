@@ -29,7 +29,6 @@ const tools: AgentToolset = {
     {
       name: 'spawn_agent',
       description: 'Create another agent.',
-      beyondItsRails: 'it-starts-something-outside-this-app',
       input: { profile_slug: z.string() },
       call: async () => ({ text: 'spawned', structured: { outcome: 'ok' } }),
     },

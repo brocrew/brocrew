@@ -180,7 +180,6 @@ it(
               name: 'original_tool',
               description: `Original revision ${revision}.`,
               input: {},
-              beyondItsRails: 'nothing-its-rails-do-not-cover',
               call: async () => ({ text: 'original' }),
             },
             ...(revision === 1
@@ -190,7 +189,6 @@ it(
                     name: 'compact_agent',
                     description: 'Newly added local core tool.',
                     input: { agent: z.string() },
-                    beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
                     call: async (args: Record<string, unknown>) => {
                       calls.push({ revision, args })
                       return { text: 'Core revision 2: compact_agent' }

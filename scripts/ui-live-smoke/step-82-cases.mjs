@@ -12,7 +12,6 @@ import { waitFor } from './waits.mjs'
 export function step82Cases({
   budget,
   cannotDescribeGrant,
-  declinedAgentToolOutput,
   interruptAsksFirst,
   codexProtocolVersion,
   cancelEffect,
@@ -73,7 +72,6 @@ export function step82Cases({
     const turnsBefore = turnsIn(sessionId).length
     const userTurnsBefore = userTurnsIn(sessionId).length
     const callsBefore = toolCallsIn(sessionId).length
-    const declined = declinedAgentToolOutput('interrupt_agent')
     await send(sessionId, prompt, `criterion 20 ${pressedOn} agent-tool turn`)
     const waitMs = budget(180_000)
     const request = await onlyTimeoutIsUnreached(
@@ -208,10 +206,9 @@ export function step82Cases({
     const projections = await waitForProjectionSettlement(sessionId, request.id, 'cancel')
     const receivedTurns = userTurnsIn(sessionId).slice(userTurnsBefore)
     const finalCalls = toolCallsIn(sessionId).slice(callsBefore)
-    const providerResultKind = JSON.stringify(providerToolResult.output).includes(declined)
-      ? 'declined-result'
-      : typeof providerToolResult.output === 'string' &&
-          /^aborted by user after \d+(?:\.\d+)?s$/.test(providerToolResult.output)
+    const providerResultKind =
+      typeof providerToolResult.output === 'string' &&
+      /^aborted by user after \d+(?:\.\d+)?s$/.test(providerToolResult.output)
         ? 'aborted-result'
         : null
     if (
@@ -245,7 +242,6 @@ export function step82Cases({
         scope: request.scope,
       },
       ledger: delivered.decision,
-      adapterDeclinedResult: declined,
       providerToolCall,
       providerToolResult,
       providerTurnAborted,

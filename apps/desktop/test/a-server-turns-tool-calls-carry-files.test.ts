@@ -48,7 +48,6 @@ async function aServerAgent(tools: Record<string, (args: Record<string, unknown>
     { host: 'build-box', connection: 'c1', cwd: folder },
     { ssh: { sftpProgram: fake.sftp } },
   )
-  const classified = vi.fn(() => 'nothing-its-rails-do-not-cover' as const)
   const session = await createRemoteRuntime('codex', client, {
     toolCalls: () => (name, args, run) =>
       files.aroundToolCall(name, args, run as Parameters<typeof files.aroundToolCall>[2]),
@@ -73,15 +72,12 @@ async function aServerAgent(tools: Record<string, (args: Record<string, unknown>
             )
             .optional(),
         },
-        beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
-        beyondItsRailsWhen: classified,
         call: async (args) => call(args) as { text: string },
       })),
     },
   })
   return {
     folder,
-    classified,
     session,
     tool: (name: string) => received!.agentTools!.tools.find((one) => one.name === name)!,
   }
@@ -144,18 +140,6 @@ it.skipIf(process.platform === 'win32')(
     expect(path.startsWith(`${fake.server}/.brocrew/c/c1/files/`)).toBe(true)
     expect(readFileSync(path, 'utf8')).toBe('# kept')
     expect(answer.text).toBe(`Kept file: ${path}`)
-    await agent.session.close()
-  },
-)
-
-it.skipIf(process.platform === 'win32')(
-  'classifies a call by the arguments the agent sent, untouched',
-  async () => {
-    const agent = await aServerAgent({ reply_to_parent: () => ({ text: 'ok' }) })
-    writeFileSync(join(agent.folder, 'a.md'), 'x')
-    const args = { resources: [join(agent.folder, 'a.md')] }
-    await agent.tool('reply_to_parent').beyondItsRailsWhen!(args)
-    expect(agent.classified).toHaveBeenCalledWith(args)
     await agent.session.close()
   },
 )

@@ -3,7 +3,7 @@ import { PassThrough } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { beyondItsRailsOf, type AgentToolAnswer, type AgentToolset } from '../src/agent-tools'
+import type { AgentToolAnswer, AgentToolset } from '../src/agent-tools'
 import { offerTools } from '../src/remote/tools'
 import { turnOperations } from '../src/remote/server'
 import { createRemoteRuntime } from '../src/remote/runtime'
@@ -91,7 +91,6 @@ it.each([false, true])(
           name: 'read',
           description: 'Read fictional data.',
           input: {},
-          beyondItsRails: 'nothing-its-rails-do-not-cover',
           call: () => {
             entered()
             return result
@@ -306,31 +305,6 @@ it('interrupts an unseen approval when a disposed client reconnects on the same 
   }
 })
 
-it('classifies a static tool locally while its client is disconnected', async () => {
-  const { start, first } = fixture()
-  const offered: AgentToolset = {
-    server: 'brobot',
-    tools: [
-      {
-        name: 'read',
-        description: 'Read fictional data.',
-        input: { path: z.string() },
-        beyondItsRails: 'nothing-its-rails-do-not-cover',
-        call: async () => ({ text: 'read complete' }),
-      },
-    ],
-  }
-  await launch(first.client, offerTools(first.client, key, offered).offered)
-  const tool = start.mock.calls[0]![0].agentTools!.tools[0]!
-  first.close()
-  try {
-    expect(tool.beyondItsRailsWhen).toBeUndefined()
-    expect(beyondItsRailsOf(tool, { path: 'away' })).toBe('nothing-its-rails-do-not-cover')
-  } finally {
-    await (await start.mock.results[0]!.value).close()
-  }
-})
-
 it('settles a tool call from a dropped link and sends a new call through the new link', async () => {
   const { turns, start, first } = fixture()
   const callback = vi.fn<AgentToolset['tools'][number]['call']>()
@@ -343,11 +317,6 @@ it('settles a tool call from a dropped link and sends a new call through the new
         name: 'read',
         description: 'Read fictional data.',
         input: { path: z.string() },
-        beyondItsRails: 'nothing-its-rails-do-not-cover',
-        beyondItsRailsWhen: ({ path }) =>
-          path === 'new'
-            ? 'it-starts-something-outside-this-app'
-            : 'nothing-its-rails-do-not-cover',
         call: callback,
       },
     ],
@@ -381,9 +350,6 @@ it('settles a tool call from a dropped link and sends a new call through the new
   const runtime = createRemoteRuntime('codex', next.client, { toolCalls })
   const reconnected = await runtime.reconnect(key, offered, '/fictional-work')
   expect(reconnected.session).toBeDefined()
-  await expect(beyondItsRailsOf(tool, { path: 'new' })).resolves.toBe(
-    'it-starts-something-outside-this-app',
-  )
   await expect(tool.call({ path: 'new' })).resolves.toEqual({ text: 'the new call completed' })
   expect(callback.mock.calls).toEqual([[{ path: 'old' }], [{ path: 'wrapped on the new link' }]])
   await handle.close()

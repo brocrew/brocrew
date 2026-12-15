@@ -33,7 +33,6 @@ export function createCompactAgentTool(
     handlerOwnsMissingInput: true,
     description:
       "Request compaction of a conversation's context with its provider's own compaction, by any of its labels. Any conversation may; a reason is optional. If its provider is running and idle, compaction is requested now. A conversation with no history yet has nothing to compact. If no provider is running and it has history, one request is recorded and the conversation is started to compact; if the app keeps it stopped, such as an archived one, or is reopening it, the request runs when it next starts. Repeated requests count as one. If the attempt fails, the input proceeds without compaction. If a turn is running, one request is queued and runs when that turn ends; repeated requests count as one. When the provider confirms compaction, the conversation is told who requested it and why with its next input. Use it before giving more related work to a conversation about 70% full that doesn't need its exact history, saying why and what comes next.",
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       agent: agentToolHandlerInput(z.string().describe('The conversation, by any of its labels.')),
       reason: agentToolHandlerInput(
@@ -184,19 +183,6 @@ export function createMessageAgentTool(
       `Send a message to an existing conversation, by any of its labels. To give work, use give_work; to ask something and get the answer back, use ask_question. piece names the task it is about, if any. Hand files with resources. ${LONG_TEXT_SAID} It is held until that conversation is free, then delivered with whatever else is held for it, oldest first (a person’s command goes on its own). A message to an archived conversation brings it back. With interrupt: true, the turn that conversation is running is also asked to stop, so the message need not wait for its work to finish; give the reason in the message — the conversation is told who stopped it and why. ` +
       theRuleOfAStopForWords(undefined, 'it') +
       ' Use interrupt only for something it must know before it goes on. The answer names the conversation by its address and title and says what was recorded and whether it was delivered, held, or could not start. If nothing was recorded, it says Not sent and why.',
-
-    /**
-     * **486 · the rails are the whole gate** (HO-031 §2.4).
-     *
-     * **Words into this app's own mailbox.** The reach answers it, and a message to a busy
-     * receiver is HELD rather than pushed.
-     */
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
-    // With `interrupt`, a call cuts the receiver's running turn, as `interrupt_agent` does.
-    beyondItsRailsWhen: (args) =>
-      args[MESSAGE_INTERRUPT_ARGUMENT] === true
-        ? 'it-destroys-work-in-flight'
-        : 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries({
         agent: z
@@ -477,12 +463,6 @@ export function createInterruptAgentTool(
       ).join('; ') +
       '.' +
       " A command an earlier turn left running keeps running, unless the conversation waits to be reopened on the current sign-in: then it is reopened now, which stops that work. The answer names what the stop ended and what still runs. A turn waiting on the person's approval is not stopped: the answer says what it is waiting for, and only the person can settle it.",
-    /**
-     * **486 · a person is asked as well** (HO-031 §2.4).
-     *
-     * **Its own description says it: the turn is asked to stop, and what it was part-way through is thrown away unless it is finished anyway** (`720`, `709` F-9). `INTERRUPT_RAILS` refuse the case where cutting the turn would answer a person's card.
-     */
-    beyondItsRails: 'it-destroys-work-in-flight',
     input: {
       agent: z
         .string()

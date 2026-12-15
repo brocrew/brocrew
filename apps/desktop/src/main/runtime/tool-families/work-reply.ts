@@ -40,12 +40,6 @@ export function createReplyToParentTool(
     handlerOwnsMissingInput: true,
     description:
       'Finish a piece of work you were given, or took on for a person, and tell the conversation that gave it. Name the piece — its label, like W1.2, or its id — and set the required outcome to done, blocked or failed; the app knows where it goes, and starts that conversation if nothing is running in it. A piece you took on with take_on_work goes to no other conversation: tell the person here. Hand files with resources. Each is kept as a resource that conversation can read. Returns the piece’s label, the resources kept, and where the reply went: straight to that conversation, held until it is free, kept for its next start when it could not take it now, or not delivered — with why.',
-    /**
-     * **486 · the rails are the whole gate** (HO-031 §2.4).
-     *
-     * **HO-031 §2.9's own example.** *"The PM needed a human approval to call `mcp__brobot__reply_to_parent` — it had to ask permission to answer its parent."* The reply goes to the conversation that gave the work, `REPLY_RAILS` decide whether it lands, and a click here is the one that *breaks the loop the tools exist to make*.
-     */
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries(replyInput).map(([field, schema]) => [field, agentToolHandlerInput(schema)]),
     ),

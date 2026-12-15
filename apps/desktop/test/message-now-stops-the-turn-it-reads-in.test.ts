@@ -295,25 +295,6 @@ describe('message now · a message or an answer can stop the running turn', () =
       expect(plain.outcome, JSON.stringify(plain)).toBe('ok')
       expect(siblingProfile).toBeTruthy()
     })
-
-    it('🔴 interrupt classes message_agent as destroying work in flight — and an answer never asks a person (c118ae04)', () => {
-      const tools = agentToolsFor(host, 'sess_unused')
-      const message = tools.tools.find((one) => one.name === 'message_agent')!
-      const answerQuestion = tools.tools.find((one) => one.name === 'answer_question')!
-      expect(message.beyondItsRailsWhen?.({ interrupt: true })).toBe('it-destroys-work-in-flight')
-      expect(message.beyondItsRailsWhen?.({ interrupt: false })).toBe(
-        'nothing-its-rails-do-not-cover',
-      )
-      expect(message.beyondItsRailsWhen?.({})).toBe('nothing-its-rails-do-not-cover')
-      // ⚑ Since c118ae04 an answer asks the asker's turn to stop by default, and no person is asked to
-      // approve it, whatever `interrupt` says.
-      for (const args of [{ interrupt: true }, { interrupt: false }, {}]) {
-        expect(
-          answerQuestion.beyondItsRailsWhen?.(args) ?? answerQuestion.beyondItsRails,
-          JSON.stringify(args),
-        ).toBe('nothing-its-rails-do-not-cover')
-      }
-    })
   })
 
   describe('§2 · answer_question with interrupt', () => {

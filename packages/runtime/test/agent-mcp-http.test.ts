@@ -19,7 +19,6 @@ const toolset = (calls: Record<string, unknown>[]): AgentToolset => ({
     {
       name: 'message_agent',
       description: 'Send the current message.',
-      beyondItsRails: 'nothing-its-rails-do-not-cover',
       input: { text: z.string().describe('Words to send.') },
       call: async (args) => {
         calls.push(args)

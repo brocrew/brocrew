@@ -115,13 +115,6 @@ function attachedTools(
         onTheCurrentMac(bridge, (tools) => tools.tools[index]!.call(args), {
           text: TOOL_INTERRUPTED.message,
         }),
-      ...(tool.beyondItsRailsWhen && {
-        beyondItsRailsWhen(args: Readonly<Record<string, unknown>>) {
-          const current = bridge.current
-          if (!current?.tools) throw TOOL_INTERRUPTED
-          return current.tools.tools[index]!.beyondItsRailsWhen!(args)
-        },
-      }),
     })),
   }
 }

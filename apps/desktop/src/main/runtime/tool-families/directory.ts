@@ -435,7 +435,6 @@ export function createListAgentsTool(
 
     description:
       "List conversations, the most recently active first, a page at a time. Filter by profile and by last-active date. Each row: conversation <address> · <title>; its agent (the name a person gave it, and the profile slug give_work takes); its state — working, waiting on the person, waiting on another conversation's answer, owing an answer (and to whom), running in the background (and what), scheduled (and when it next wakes), waiting on work it gave, or idle; its provider, model and effort; and the labels and states of the tasks it holds. get_agent_status shows context, activity and task titles. archived: true lists archived conversations instead, each with when it was archived and by whom. An archived conversation can still be read. A message or a question starts it again and brings it back, as new work given to it brings it back into the person's lists. list_profiles names every agent. Being listed doesn't promise that a message will be taken: message_agent's answer says what happened. A row marked newly active was active since the previous page and may repeat.",
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries(readerInputs.list_agents).map(([field, schema]) => [
         field,
@@ -559,7 +558,6 @@ export function createGetAgentStatusTool(
     handlerOwnsMissingInput: true,
     description:
       "One conversation's status, by any of its labels or its id: conversation <address> · <title>, its profile, whether it is working or idle (and what it is waiting on: the person, another conversation's answer, work it gave, a schedule, or something running in the background), whether it owes an answer, its provider, model and effort (and what the provider last reported, when that differs), its context size, the tasks it holds, and when it was last active. For a service, it also shows how many tasks are waiting, or says if its queue could not be read.",
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries(readerInputs.get_agent_status).map(([field, schema]) => [
         field,
@@ -659,7 +657,6 @@ export function createListProfilesTool(
     name: 'list_profiles',
 
     description: `Every agent this app holds, up to ${String(PROFILES_PER_PAGE)} profiles at a time in profile order. Pass next as cursor to continue. Any of them can be named to give_work: what each is called, which provider its conversations run on, and its default model and effort, when it has one; and each provider’s latest usage reading per window — how much is used, when it resets and when it was read, and whether that was before this app last started, when it may be another sign-in’s — so you can keep to a cap before you give work; and which windows each provider has reported since this app began noting them, with when each was first and last reported. These are identities, not conversations — list_agents lists conversations. A service is marked as one: it has one conversation, which any agent reaches by naming the profile. Being listed here is not a promise that a give will succeed. The answer says in words what the count covers — read that before summarising it. Name one agent with profile, before choosing whom to give work to, to read what it has done instead: how its standing rules begin, its conversations — who started each and when, which could not be reopened and which are archived — the newest pieces of work they hold and how each stands or ended, and the files it made.`,
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       profile: z
         .string()

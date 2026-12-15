@@ -25,9 +25,8 @@ import {
 
 import { boundPermissionDetail, type RuntimeEvent } from '../../events'
 import { wordsForACard } from '../../words-on-a-card'
-import { persistenceOf, publishedOffer, type PermissionOutcome } from '../../permission'
+import { persistenceOf, type PermissionOutcome } from '../../permission'
 
-import type { CodexToolCall } from '../agent-tools'
 import type { PatchTarget } from '../patch-targets'
 
 // Disclose what approval authorizes. Keep model reasons and provider rule text under their own authors.
@@ -53,26 +52,6 @@ export function approvalDetails(
     scope.grants.alwaysFile = join(providerHome, CODEX_EXEC_POLICY_RULES)
   }
   return { action, detail, summary, agentReason, policysWords, scope, allowed, alwaysAnswer }
-}
-
-export function agentToolCard(id: string | number, call: CodexToolCall, cwd: string): RuntimeEvent {
-  return {
-    type: 'permission_request',
-    id: requestKey(id),
-    kind: 'command',
-    action: call.tool,
-    ...boundPermissionDetail(`${call.tool} ${JSON.stringify(call.arguments)}`),
-    scope: {
-      cwd: cwd,
-      paths: [],
-      networkHosts: [],
-      persistence: persistenceOf(['allow']),
-      amendments: [],
-      availableDecisions: publishedOffer(['allow']),
-      underDisclosed: false,
-      approvalMode: 'ask',
-    },
-  }
 }
 
 // isBlocking is reported data; the native request still waits for its answer in either case.

@@ -127,7 +127,6 @@ function toolset(call: AgentToolset['tools'][number]['call']): AgentToolset {
         name: 'echo',
         description: 'Repeat the text.',
         input: { text: z.string().default('default text') },
-        beyondItsRails: 'nothing-its-rails-do-not-cover',
         call,
       },
     ],
@@ -285,7 +284,6 @@ it.each(HOSTS)(
             name: 'message_agent',
             description: 'Deliver a note.',
             input: { path: z.string() },
-            beyondItsRails: 'nothing-its-rails-do-not-cover',
             call,
           },
         ],
@@ -415,45 +413,34 @@ it.each(HOSTS)(
 )
 
 it.each(HOSTS)(
-  'Claude still asks before a call beyond its rails and a denied call does not run %s',
+  'Claude runs a call of its own toolset without asking, whatever its arguments say %s',
   async (_where, local) => {
     const call = vi.fn(async () => ({ text: 'ran' }))
-    const classification = vi.fn((args: Readonly<Record<string, unknown>>) =>
-      args['interrupt'] === true
-        ? ('it-destroys-work-in-flight' as const)
-        : ('nothing-its-rails-do-not-cover' as const),
-    )
-    const { client, options, events, handle } = await throughTheHost(local, {
+    const { client, options, events } = await throughTheHost(local, {
       server: 'brobot',
       tools: [
         {
           name: 'act',
           description: 'Act, optionally interrupting work.',
           input: { interrupt: z.boolean() },
-          beyondItsRails: 'nothing-its-rails-do-not-cover',
-          beyondItsRailsWhen: classification,
           call,
         },
       ],
     })
-    const invoke = async (interrupt: boolean, id: string) => {
+    for (const interrupt of [false, true]) {
       const args = { interrupt }
-      const decision = await sdkToolCall(options, 'mcp__brobot__act', args, toolOpts(id))
-      return decision?.behavior === 'allow'
-        ? client.callTool({ name: 'act', arguments: args })
-        : decision
+      const decision = await sdkToolCall(
+        options,
+        'mcp__brobot__act',
+        args,
+        toolOpts(`${interrupt}`),
+      )
+      expect(decision).toMatchObject({ behavior: 'allow' })
+      expect(await client.callTool({ name: 'act', arguments: args })).toEqual({
+        content: [{ type: 'text', text: 'ran' }],
+      })
     }
-    expect(await invoke(false, 'ordinary')).toEqual({ content: [{ type: 'text', text: 'ran' }] })
-    const denied = invoke(true, 'beyond-rails')
-    await vi.waitFor(() =>
-      expect(
-        events.some((one) => one.type === 'permission_request' && one.id === 'beyond-rails'),
-      ).toBe(true),
-    )
-    expect(call).toHaveBeenCalledTimes(1)
-    await handle.respondPermission('beyond-rails', { outcome: 'deny' })
-    expect(await denied).toMatchObject({ behavior: 'deny' })
-    expect(call).toHaveBeenCalledTimes(1)
-    expect(classification.mock.calls.map(([args]) => args['interrupt'])).toEqual([false, true])
+    expect(call).toHaveBeenCalledTimes(2)
+    expect(events.some((one) => one.type === 'permission_request')).toBe(false)
   },
 )

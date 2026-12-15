@@ -165,19 +165,9 @@ export {
   type BuiltInSkillsContext,
 } from './runtime'
 
-export type {
-  AgentToolAnswer,
-  AgentToolDefinition,
-  AgentToolset,
-  BeyondItsRails,
-} from './agent-tools'
+export type { AgentToolAnswer, AgentToolDefinition, AgentToolset } from './agent-tools'
 
-export {
-  agentToolStringEnum,
-  agentToolHandlerInput,
-  toolArgumentsAtHandler,
-  BEYOND_ITS_RAILS,
-} from './agent-tools'
+export { agentToolStringEnum, agentToolHandlerInput, toolArgumentsAtHandler } from './agent-tools'
 
 export {
   allProviderCapabilities,

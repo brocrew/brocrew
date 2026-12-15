@@ -22,7 +22,6 @@ function toolset(answer: AgentToolAnswer | (() => Promise<AgentToolAnswer>) = { 
         {
           name: 'spawn_agent',
           description: 'Create another agent.',
-          beyondItsRails: 'it-starts-something-outside-this-app',
           input: {
             profile_slug: z.string().describe('Which identity to run as.'),
             purpose: z.string(),
@@ -39,7 +38,6 @@ function toolset(answer: AgentToolAnswer | (() => Promise<AgentToolAnswer>) = { 
         {
           name: 'end_agent',
           description: 'End an agent you created.',
-          beyondItsRails: 'it-destroys-work-in-flight',
           input: { agent: z.string() },
           call: async (args) => {
             calls.push(args)

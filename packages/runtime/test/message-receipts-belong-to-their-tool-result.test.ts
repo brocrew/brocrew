@@ -25,7 +25,6 @@ const tools: AgentToolset = {
     {
       name: 'message_agent',
       description: 'Deliver a note.',
-      beyondItsRails: 'nothing-its-rails-do-not-cover',
       input: { messageAct: z.string() },
       call: async (args) => ({
         text: 'The note arrived.',
