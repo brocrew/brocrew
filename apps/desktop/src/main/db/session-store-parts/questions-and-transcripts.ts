@@ -297,24 +297,19 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     received: searchTurnStartsIn(searchedRows.received),
     answers: searchTurnStartsIn(searchedRows.answers),
   }
-  const selectLastAskToStop = db.prepare(
-    `SELECT payload, created_at, turn_id, type, ordinal FROM (
-       SELECT * FROM (
-         SELECT payload, created_at, turn_id, type, ordinal FROM events
-          WHERE type = 'work_interrupted' AND session_id = @session AND generation = @generation
-            AND json_valid(payload)
-          ORDER BY ordinal DESC LIMIT 1
-       )
-       UNION ALL
-       SELECT * FROM (
-         SELECT payload, created_at, turn_id, type, ordinal FROM events
-          WHERE type = 'user_decision' AND session_id = @session AND generation = @generation
-            AND CASE WHEN json_valid(payload) THEN
-              json_extract(payload, '$.outcome') = 'cancel'
-              AND json_type(payload, '$.stopsNothing') IS NOT 'true' ELSE 0 END
-          ORDER BY ordinal DESC LIMIT 1
-       )
-     ) ORDER BY ordinal DESC LIMIT 1`,
+  const selectLastStop = db.prepare(
+    `SELECT payload, created_at, turn_id, type, ordinal FROM events
+      WHERE type = 'work_interrupted' AND session_id = ? AND generation = ? AND json_valid(payload)
+      ORDER BY ordinal DESC LIMIT 1`,
+  )
+  // Only after the last stop: an older cancel can never be the last ask.
+  const selectLastCancelAfter = db.prepare(
+    `SELECT payload, created_at, turn_id, type, ordinal FROM events
+      WHERE type = 'user_decision' AND session_id = ? AND generation = ? AND ordinal > ?
+        AND CASE WHEN json_valid(payload) THEN
+          json_extract(payload, '$.outcome') = 'cancel'
+          AND json_type(payload, '$.stopsNothing') IS NOT 'true' ELSE 0 END
+      ORDER BY ordinal DESC LIMIT 1`,
   )
   const selectTornAsksAfter = db.prepare(
     `SELECT ordinal FROM events
@@ -331,18 +326,13 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
           AND json_type(payload, '$.reason') = 'text' ELSE 0 END
       ORDER BY ordinal DESC LIMIT 1`,
   )
-  const selectSessionsRoutingTo = db.prepare(
-    `SELECT DISTINCT routed.session_id AS id,
-            CASE WHEN routed.readable THEN NULL ELSE routed.ordinal END AS unreadAt
-       FROM (SELECT session_id, generation, ordinal, type,
-                    json_valid(payload) AS readable,
-                    CASE WHEN json_valid(payload) THEN payload ELSE '{}' END AS payload
-               FROM events) routed
-      WHERE routed.type = 'request_routed'
-        AND (json_extract(routed.payload, '$.parent') = ?
-             OR (NOT routed.readable
-                 AND routed.generation = coalesce((SELECT active FROM derived_generation g
-                                                    WHERE g.session_id = routed.session_id), 0)))`,
+  // Both read through the routing indexes: the parent's, and the one torn rows fall into.
+  const selectTornRoutings = db.prepare(
+    `SELECT DISTINCT session_id AS id, ordinal AS unreadAt FROM events
+      WHERE type = 'request_routed' AND ${ROUTED_TO} IS NOT 'a-person' AND ${ROUTED_PARENT} IS NULL
+        AND NOT json_valid(payload)
+        AND generation = coalesce((SELECT active FROM derived_generation g
+                                    WHERE g.session_id = events.session_id), 0)`,
   )
   const selectSessionsRoutingToAtHand = db.prepare(
     `SELECT DISTINCT session_id AS id FROM events
@@ -676,7 +666,10 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     source?: 'work_interrupted',
   ): AskToStop | null {
     const generation = activeGeneration(sessionId)
-    const row = selectLastAskToStop.get({ session: sessionId, generation }) as AskRow | undefined
+    const stop = selectLastStop.get(sessionId, generation) as AskRow | undefined
+    const row =
+      (selectLastCancelAfter.get(sessionId, generation, stop?.ordinal ?? -1) as
+        AskRow | undefined) ?? stop
     for (const torn of selectTornAsksAfter.all(sessionId, generation, row?.ordinal ?? -1) as {
       ordinal: number
     }[]) {
@@ -831,9 +824,12 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     },
     questionsRoutedTo(parentSessionId, unread) {
       const sessions = (
-        selectSessionsRoutingTo.all(parentSessionId) as { id: string; unreadAt: number | null }[]
+        [...selectSessionsRoutingToAtHand.all(parentSessionId), ...selectTornRoutings.all()] as {
+          id: string
+          unreadAt?: number
+        }[]
       ).filter((candidate) => {
-        if (candidate.unreadAt === null) return true
+        if (candidate.unreadAt === undefined) return true
         noteUnreadRow(candidate.id, candidate.unreadAt, unread?.in(candidate.id))
         return false
       })
