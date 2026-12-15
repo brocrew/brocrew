@@ -1,4 +1,4 @@
-import { CONVERSATION_WAITS } from '../../src/shared/task-wait-vocabulary'
+import { CONVERSATION_WAITS } from '../helpers/conversation-waits'
 import { BEINGS, DOINGS, NEEDINGS, type AgentFacets } from '../../src/renderer/src/lib/agent-state'
 
 export function everyFacetState(): AgentFacets[] {

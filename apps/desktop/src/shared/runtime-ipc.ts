@@ -492,24 +492,6 @@ export const ALL_PROVIDER_FOLDERS = `${providerPossessives('and')} own folders`
 export const A_PROVIDER_FOLDER = `${providerPossessives('or')} own folder`
 
 /**
- * ⛔ **What the allow-all approval mode is CALLED on screen** (171 §2), in one place, because the
- * host composes half the sentences and the renderer composes the other half.
- *
- * ⚑ **The word used to be `AUTO`, and that is the name of a DIFFERENT thing.** The real Claude CLI
- * has a mode called Auto and it is an ALLOWLIST that grows by consent — the PM read its own
- * `~/.claude/settings.json` and found 200+ specific entries in `permissions.allow`, `Bash(git
- * add:*)` and individual `curl`s among them. BroBot's is nothing of the kind: `never` +
- * `danger-full-access` on Codex, a blanket yield on Claude. That is
- * `--dangerously-skip-permissions` and `--yolo`, wearing the name of the safer mode — so a Claude
- * Code user reading `AUTO` on this app's header was reading a promise the app does not keep.
- *
- * ⚠️ **The ENUM is still `auto`** and deliberately so: the approval mode is persisted (033/078) and
- * travels the IPC, so renaming the value would rewrite a contract to fix a caption. What changed is
- * the caption. See `renderer/src/lib/approval-mode.ts` for the sentence that says what it means.
- */
-export const YOLO_LABEL = 'YOLO'
-
-/**
  * 🔴 **What the host writes into a {@link SessionLiveness.agent} row when there is nothing true to
  * say** (081/179, lifted here by `578`).
  *

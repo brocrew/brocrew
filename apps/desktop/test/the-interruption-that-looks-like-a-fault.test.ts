@@ -26,7 +26,6 @@ import { TOOL_REFUSALS, refuseTool } from '../src/main/runtime/agent-tools'
 import {
   ASKED_TO_STOP,
   HOW_WORK_STOPPED,
-  WHERE_A_STOP_IS_OBSERVED,
   WHO_STOPPED_IT,
   howWorkStopped,
   stoppedBy,
@@ -45,6 +44,7 @@ import { whoAskedClause } from './lib/who-asked-clause'
 import { callOn } from './helpers/call-tool'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 
+const WHERE_A_STOP_IS_OBSERVED = ['the-ledger', 'the-transcript', 'what-a-parent-is-told'] as const
 type WhereAStopIsObserved = (typeof WHERE_A_STOP_IS_OBSERVED)[number]
 
 /**

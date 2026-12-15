@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
 import { DRAWER_W_MAX } from '../../src/renderer/src/lib/drawer'
-import { NOBODY_IN_THIS_APP_SPAWNED_IT } from '../../src/renderer/src/lib/working-together'
+import { NOBODY_IN_THIS_APP_SPAWNED_IT } from './retired-relationship-wording.fixture'
 import {
   OPEN_IN_ANOTHER_WINDOW,
   OPEN_THE_CONVERSATION,

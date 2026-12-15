@@ -16,17 +16,6 @@ import {
  */
 
 /**
- * Closed list of surfaces that can show an ending. The census in
- * the-interruption-that-looks-like-a-fault.test.ts loops over it, so adding a surface here fails
- * that test until the surface gets a reading.
- */
-export const WHERE_A_STOP_IS_OBSERVED = [
-  'the-ledger',
-  'the-transcript',
-  'what-a-parent-is-told',
-] as const
-
-/**
  * it-was-stopped-and-it-faulted: a fatal error on a turn already asked to stop writes interrupted
  * plus an error row, and both facts are reported. nothing-has-said means no terminal row was seen,
  * not that the turn never ended.

@@ -24,7 +24,7 @@ import {
   type Needing,
   type SessionFacetInput,
 } from '../src/renderer/src/lib/agent-state'
-import { CONVERSATION_WAITS } from '../src/shared/task-wait-vocabulary'
+import { CONVERSATION_WAITS } from './helpers/conversation-waits'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import {
   applyEvent,

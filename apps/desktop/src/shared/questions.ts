@@ -104,23 +104,6 @@ export function isQuestionRecipient(value: unknown): value is QuestionRecipient 
 }
 
 /**
- * ⛔ **What each arm stands for, in one line** — the exhaustive `Record` every closed vocabulary in
- * this app owns, so a fourth arm is a compile error rather than a blank space on a surface
- * (`a-closed-vocabulary-guards-what-a-member-says`).
- *
- * ⚠️ **For a reader of a LEDGER and never for a model.** `CHANNEL_REFUSAL_SENTENCES` is the
- * vocabulary a refusal is explained to a caller in, and `QUESTION_SENTENCES` is what a refused call
- * reads; neither is spliced in here, for `question-rails.ts`' stated reason.
- */
-export const WENT_STANDS_FOR: Readonly<Record<WhereARequestWent['is'], string>> = {
-  'the-parent': 'the conversation that gave the asker its work owes the answer',
-  'the-person-the-asker-named': 'the asker addressed it to a person, and nothing refused it',
-  'the-agent-the-asker-named': 'the asker addressed it to an agent it named, which owes the answer',
-  'the-person-the-channel-left-it-with':
-    'the channel refused it, so it never left the conversation that raised it',
-}
-
-/**
  * 🔴 **Read one routing row's destination** (611) — the ONE place the wire's two fields become the
  * union above, so no reader has to know the correspondence.
  *

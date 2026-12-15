@@ -1,3 +1,4 @@
+import { TASK_WAITS } from './helpers/conversation-waits'
 import { giveWorkWithTitleAsBrief } from './lib/give-fixture'
 import { pollUntil } from './helpers/test-timing'
 import { REQUEST_STATES } from '../src/shared/question-contracts'
@@ -13,7 +14,6 @@ import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces } from '../src/shared/tasks'
 import {
   composeWhatEachPieceIsWaitingOn,
-  TASK_WAITS,
   WAITING_STANDS_FOR,
 } from '../src/shared/task-wait-vocabulary'
 import { stalledWithACause, UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'

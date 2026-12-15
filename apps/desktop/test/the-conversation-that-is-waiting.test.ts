@@ -1,3 +1,4 @@
+import { TASK_WAITS } from './helpers/conversation-waits'
 import { waitFor } from './lib/f093-host'
 import { deferredRelease as deferred } from './helpers/test-timing'
 import type { PieceRow, WhatAConversationIsWaitingOn } from '../src/shared/task-contracts'
@@ -14,7 +15,6 @@ import { whereTheWorkItHoldsStands } from '../src/shared/piece-called'
 import {
   composeWhatEachPieceIsWaitingOn,
   theWaitAConversationIsIn,
-  TASK_WAITS,
 } from '../src/shared/task-wait-vocabulary'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
