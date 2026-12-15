@@ -19,7 +19,8 @@ import {
 import { waitSummonsAPerson, standingOf, standingWord } from './agent-state-parts/standing'
 import { parkedOnAnotherAnswer, sessionFacets } from './agent-state-parts/session-facets'
 
-export { stateForRecord } from './record-state'
+import { stateForRecord } from './record-state'
+export { stateForRecord }
 export {
   DOINGS,
   BEINGS,
@@ -115,11 +116,13 @@ export function accessibleName(input: AccessibleNameInput): string {
 export function facetsForRecord(
   record: Pick<SessionRecord, 'agentState'>,
   local: AgentFacets,
+  /** The state the host's list holds, read while the host has published none for this record. */
+  listed?: AgentState | null,
 ): AgentFacets {
   if (record.agentState === undefined) return local
   const being = local.being === undefined ? {} : { being: local.being }
-  if (record.agentState === null) return { ...being, doing: 'unknown' }
-  const state = record.agentState
+  const state = stateForRecord(record, listed)
+  if (state === undefined) return { ...being, doing: 'unknown' }
   const shown = facetsOfState(state, state.is === 'needs-you' ? local.needing : undefined)
   return {
     ...being,
@@ -160,6 +163,8 @@ export function recordFacets(
   work?: HeldWork,
   /** Who waits on its answer (whoItOwesIn); optional for the same reason. */
   owes?: readonly [string, ...string[]],
+  /** The state the host's list holds for it, read while the host has published none to this window. */
+  listed?: AgentState | null,
 ): AgentFacets {
   // Count from control.pending, not by scanning transcript items, which every streaming
   // delta mutates. Cards routed to another conversation are subtracted.
@@ -189,6 +194,7 @@ export function recordFacets(
       ...(work ? { work } : {}),
       ...(owes ? { owes } : {}),
     }),
+    listed,
   )
 }
 

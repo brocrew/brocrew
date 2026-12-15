@@ -76,7 +76,13 @@ const needsYou = computed(() =>
   withThePendingCards(
     attentionQueue(
       live.value,
-      (record) => standingWord(recordFacets(record), stateForRecord(record)),
+      (record) => {
+        const listed = rows.value?.find((row) => row.sessionId === record.sessionId)?.state
+        return standingWord(
+          recordFacets(record, undefined, undefined, undefined, listed),
+          stateForRecord(record, listed),
+        )
+      },
       nameOf,
     ),
     pendingCards.value,

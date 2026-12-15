@@ -94,7 +94,7 @@ export function usePaneAgentState(
 
   const agentFacets = computed(() => ({
     ...(hostSays.value === null
-      ? facetsForRecord(props.record, sessionFacets(facetInput.value))
+      ? facetsForRecord(props.record, sessionFacets(facetInput.value), props.listedState)
       : // What it needs a person for is this view's own to say: the cards it holds open.
         facetsOfState(hostSays.value, sessionFacets(facetInput.value).needing)),
     // A pending launch is current even while the transcript still shows the previous turn.
@@ -107,7 +107,9 @@ export function usePaneAgentState(
     () => props.record.phase === 'recorded' && props.record.meta?.settingsFixed !== false,
   )
 
-  const agentState = computed(() => hostSays.value ?? stateForRecord(props.record))
+  const agentState = computed(
+    () => hostSays.value ?? stateForRecord(props.record, props.listedState),
+  )
 
   const limitMinute = useMinuteClock()
   const stillThinking = useStillThinking(() => {

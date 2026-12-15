@@ -52,13 +52,15 @@ export function useRuntimeAttention({
     const here = attentionQueue(
       store.live.value,
       (record) => {
+        const listed = rail.value?.listedOf(record.sessionId)?.state
         const facets = recordFacets(
           record,
           theWaitIn(conversationWaits.value, record.sessionId),
           theWorkIn(conversationWaits.value, record.sessionId),
-          whoItOwesIn(rail.value?.listedOf(record.sessionId)?.state),
+          whoItOwesIn(listed),
+          listed,
         )
-        return standingWord(facets, stateForRecord(record))
+        return standingWord(facets, stateForRecord(record, listed))
       },
       agentHeadingFor,
     )
