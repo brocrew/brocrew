@@ -1,4 +1,5 @@
 import { giveOpenWorkerTask } from './lib/give-fixture'
+import { GIVEN_WORK_FOOTER } from './lib/given-work-footer'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { readBuiltInSkills, prepareBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
 import { BUILT_IN_SKILL_NAMES } from '../src/shared/built-in-skills'
@@ -720,26 +721,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const shown = (footer: string) =>
         [...footer.matchAll(/^ {2}- (\S+) · /gm)].map((match) => match[1])
       const first = render()
-      expect(first.replace(/^It is .+$/m, 'It is <local date and time>.')).toMatchInlineSnapshot(`
-        "—
-        This app adds what follows; the message above comes first.
-        It is <local date and time>.
-        Work you gave, still open:
-        - conversation W1.14 · Fictional work · Ali
-          - W1.524 · being worked on · updated just now
-        - conversation W1.15 · Fictional work · Ali
-          - W1.525 · being worked on · updated just now
-        - conversation W1.2 · Fictional work · Ali
-          - W1.527 · being worked on · updated just now
-        - conversation W1.3 · Fictional work · Ali
-          - W1.528 · being worked on · updated just now
-        - conversation W1.4 · Fictional work · Ali
-          - W1.529 · being worked on · updated just now
-        and 7 more: list_tasks
-        Update outdated work with update_work.
-        Nothing of yours is waiting on the person.
-        Your current work: task W1 · untitled, in conversation W1 · Fictional."
-      `)
+      expect(first.replace(/^It is .+$/m, 'It is <local date and time>.')).toBe(GIVEN_WORK_FOOTER)
       expect(first).toContain('Work you gave, still open:')
       expect(first).toContain('and 7 more: list_tasks\nUpdate outdated work with update_work.')
       expect(shown(first)).toEqual(ordinary.slice(0, 5).map((row) => row.label))
