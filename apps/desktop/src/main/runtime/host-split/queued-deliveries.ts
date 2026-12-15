@@ -1,3 +1,4 @@
+import { incompleteTurnBlock, type PreparedTurnBlock } from '../work-reads'
 import type { RuntimeEventSink, Caller } from '../conversation-caller'
 import { sessionSignInKey } from './sign-ins'
 import {
@@ -85,6 +86,7 @@ type QueuedDeliveriesDeps = {
 
 /** What QueuedDeliveries reaches in RuntimeHost, each read only when called. */
 interface QueuedDeliveriesHost {
+  prepareTurnBlock(session: HostedSession, piece: string | null): Promise<PreparedTurnBlock>
   requireToMessage(sessionId: string, by: Caller, messageAct?: string): HostedSession
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
   assertCanTakeTurn(
@@ -163,7 +165,7 @@ interface QueuedDeliveriesHost {
   sendBlock(): Pick<SendBlock, 'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure'>
   turnHandover(): Pick<
     TurnHandover,
-    'beginMoveHandoff' | 'handToProvider' | 'handTogetherToProvider'
+    'beginMoveHandoff' | 'handToProvider' | 'handTogetherToProvider' | 'needsTurnBlock'
   >
   appendTheseRows: LedgerAppends['appendTheseRows']
   recordCommand: Resuming['recordCommand']
@@ -300,7 +302,19 @@ export class QueuedDeliveries {
         attached: going.reduce((all, { handed }) => all + handed.paths.length, 0),
         from: going.length === 1 && only !== undefined ? (only.queued.origin ?? null) : null,
       })
-      if (this.host.paused()) return false
+      const startedAt = session.personalHandover
+      const endedAt = session.turnsEnded
+      const named = new Set(going.flatMap(({ queued }) =>
+        queued.drives !== undefined ? [queued.drives] : queued.piece !== undefined ? [queued.piece] : []))
+      const preparedPiece = named.size === 1 ? [...named][0]! : null
+      const prepare = going.length !== 1 || only === undefined ||
+        turnHandover.needsTurnBlock(session, only.queued.text, only.queued.origin ?? null)
+      const prepared = prepare ? await this.host.prepareTurnBlock(session, preparedPiece) : undefined
+      if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
+      if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt)
+        throw new TurnInProgress()
+      if (this.host.paused() || session.explicitCompaction !== undefined || session.compactionWhenIdle !== undefined)
+        return false
       this.host.dropObsoleteReconciliationNotices(session)
       this.host.letGoOfAContinuationNotForThisLife(session)
       going = going.filter(({ queued }) => heldQueue.holdsQueued(session, queued))
@@ -335,6 +349,14 @@ export class QueuedDeliveries {
               }
         return { queued, words, handed, handing }
       })
+      const survivingNames = new Set(sending.flatMap(({ queued }) =>
+        queued.drives !== undefined ? [queued.drives] : queued.piece !== undefined ? [queued.piece] : []))
+      const currentPiece = survivingNames.size === 1 ? [...survivingNames][0]! : null
+      if (currentPiece !== preparedPiece) return true
+      // The footer is an input snapshot taken before the durable move operation. Its existing
+      // write -> send sequence must not gain a worker wait or a second queue ending.
+      const turnBlock = prepared === undefined ? undefined :
+        prepared.unmoved() ? prepared.facts : incompleteTurnBlock()
       session.handingOver = sending.map(({ queued }) => queued)
       try {
         for (const { queued, handed } of sending) {
@@ -404,8 +426,10 @@ export class QueuedDeliveries {
                 one.queued.origin ?? null,
                 one.queued.authorship,
                 one.queued.interrupting,
+                undefined,
+                turnBlock,
               )
-            : turnHandover.handTogetherToProvider(session, sending)
+            : turnHandover.handTogetherToProvider(session, sending, turnBlock ?? incompleteTurnBlock())
         await handover.accepted
       } finally {
         session.handingOver = []

@@ -634,6 +634,11 @@ export class WindowReadEngine {
         result = { kind: 'work-given', work: store.workGivenOutBy(query.sessionId) }
       } else if (query.kind === 'work-given-edges') {
         result = { kind: 'work-given-edges', work: store.workThisOneGaveOut(query.sessionId) }
+      } else if (query.kind === 'turn-block-candidates') {
+        result = {
+          kind: 'turn-block-candidates',
+          rows: store.turnBlockCandidates(query.sessionId, 257, query.after),
+        }
       } else if (query.kind === 'activity') {
         const reading = recentActivity(store, query.from, query.to)
         result = { kind: 'activity', ...reading }

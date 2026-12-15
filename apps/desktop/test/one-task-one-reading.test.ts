@@ -135,15 +135,15 @@ describe('one task, one reading, in every place it is drawn', () => {
     'the agent’s list_tasks': host.pieceBoard(giver).gave.find((one) => one.piece === piece)?.state,
     'the person’s Work tab': store.workGivenOutBy(giver).rows.find((one) => one.piece === piece)
       ?.state,
-    'the agent turn block': (
+    'the agent turn block': (await (
       host as unknown as {
         factsForTheTurnBlock(
           session: { id: string },
           piece: null,
-        ): { helpers: { piece: string; state: string }[] | null }
+        ): Promise<{ helpers: { piece: string; state: string }[] | null }>
       }
     )
-      .factsForTheTurnBlock({ id: giver }, null)
+      .factsForTheTurnBlock({ id: giver }, null))
       .helpers?.find((row) => row.piece === piece)?.state,
   })
 

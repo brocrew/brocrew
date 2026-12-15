@@ -1,3 +1,5 @@
+import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
+import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { giveOpenWorkerTask } from './lib/give-fixture'
 import { GIVEN_WORK_FOOTER } from './lib/given-work-footer'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -136,6 +138,14 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
   const buildHost = (withSkills = false, extra: Partial<TestHostDeps> = {}): RuntimeHost => {
     const built = new RuntimeHost({
       store,
+      windowReader: {
+        read: async (query) => {
+          if (query.kind !== 'turn-block-candidates') throw new WindowReadUnavailable()
+          return { kind: 'turn-block-candidates', rows: store.turnBlockCandidates(query.sessionId, 257, query.after) }
+        },
+        close: async () => {},
+      },
+      windowWriterStamp: windowWriterSampler(db, () => true),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
       prepareProviderHome: syntheticProviderHome(() => userData),
@@ -682,16 +692,16 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         factsForTheTurnBlock(
           session: { id: string; turnBlockSnapshot: TurnBlockSnapshot },
           piece: null,
-        ): {
+        ): Promise<{
           helpers: readonly AHelperInTheTurn[]
           personWait: string | null
           nobodyWaiting: boolean
           replyQuestionTurn: string | null
           current: CurrentWorkInTheTurn
-        }
+        }>
       }
       const session = { id: pm, turnBlockSnapshot: EMPTY_TURN_BLOCK }
-      const render = () => {
+      const render = async () => {
         const pages: number[] = []
         const ownersRead = new Map<string, number>()
         const candidatesBefore = store.turnBlockCandidates
@@ -706,9 +716,9 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           ownersRead.set(owner, (ownersRead.get(owner) ?? 0) + 1)
           return piecesBefore(owner, unread)
         }
-        let facts: ReturnType<typeof reader.factsForTheTurnBlock>
+        let facts: Awaited<ReturnType<typeof reader.factsForTheTurnBlock>>
         try {
-          facts = reader.factsForTheTurnBlock(session, null)
+          facts = await reader.factsForTheTurnBlock(session, null)
         } finally {
           store.turnBlockCandidates = candidatesBefore
           store.turnBlockPiecesOwnedBy = piecesBefore
@@ -750,12 +760,12 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         )
       const shown = (footer: string) =>
         [...footer.matchAll(/^ {2}- (\S+) · /gm)].map((match) => match[1])
-      const first = render()
+      const first = await render()
       expect(first.replace(/^It is .+$/m, 'It is <local date and time>.')).toBe(GIVEN_WORK_FOOTER)
       expect(first).toContain('Work you gave, still open:')
       expect(first).toContain('and 7 more: list_tasks\nUpdate outdated work with update_work.')
       expect(shown(first)).toEqual(ordinary.slice(0, 5).map((row) => row.label))
-      expect(shown(render())).toEqual(shown(first))
+      expect(shown(await render())).toEqual(shown(first))
       const [stalled, person] = [open[10]!, open[11]!]
       store.append(
         stalled.owner,
@@ -776,7 +786,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         tick(),
       )
       for (let i = 0; i < 2; i++) {
-        const urgent = render()
+        const urgent = await render()
         expect(shown(urgent)).toEqual(
           [stalled, person, ...ordinary.slice(0, 3)].map((row) => row.label),
         )
@@ -803,7 +813,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         },
         tick(),
       )
-      const after = render()
+      const after = await render()
       expect(after).toContain('and 6 more: list_tasks')
       expect(after).not.toContain('task ' + ended.label + ' · ')
       const empty = composedEndOfTheCurrentLife(await personOpens('worker', provider))
@@ -816,18 +826,18 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       db.prepare(
         'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at) VALUES(?,?,0,?,?,?,?)',
       ).run('fictional-unread-row', worker, store.nextOrdinal(worker), 'status', '{', tick())
-      const facts = (
+      const facts = await (
         host as unknown as {
           factsForTheTurnBlock(
             session: { id: string },
             piece: null,
-          ): {
+          ): Promise<{
             helpers: readonly AHelperInTheTurn[]
             nobodyWaiting: boolean
             personWait: string | null
             replyQuestionTurn: string | null
             current: CurrentWorkInTheTurn
-          }
+          }>
         }
       ).factsForTheTurnBlock({ id: pm }, null)
       expect(facts.helpers).toEqual([])
@@ -882,13 +892,13 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         factsForTheTurnBlock(
           session: { id: string },
           selected: string | null,
-        ): {
+        ): Promise<{
           current: { label: string }
           helpers: { label: string }[] | null
           nobodyWaiting: boolean
-        }
+        }>
       }
-      const blockFacts = facts.factsForTheTurnBlock({ id: pm }, piece)
+      const blockFacts = await facts.factsForTheTurnBlock({ id: pm }, piece)
       expect(blockFacts.current.label).toBe(rootWork.label)
       expect(blockFacts.helpers?.map((row) => row.label)).toContain(
         store.piecesOwnedBy(worker)[0]!.label,
@@ -902,21 +912,21 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         factsForTheTurnBlock(
           session: { id: string },
           selected: null,
-        ): { current: CurrentWorkInTheTurn }
+        ): Promise<{ current: CurrentWorkInTheTurn }>
       }
-      const composed = () =>
+      const composed = async () =>
         whatThisAppAddsToATurn({
           now: clock,
           aPersonStartedIt: true,
           thePersonLastWroteAt: null,
           questions: null,
           waiting: null,
-          extra: { currentWork: reader.factsForTheTurnBlock({ id: pm }, null).current },
+          extra: { currentWork: (await reader.factsForTheTurnBlock({ id: pm }, null)).current },
         })
       db.prepare(
         "DELETE FROM events WHERE session_id = ? AND type IN ('work_retitled','work_status_set')",
       ).run(pm)
-      expect(composed()).toContain(`Your current work: task ${rootWork.label} · untitled,`)
+      expect(await composed()).toContain(`Your current work: task ${rootWork.label} · untitled,`)
       const append = (type: string, payload: string) => {
         const id = `root-line-${counter++}`
         db.prepare(
@@ -937,7 +947,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           by: pm,
         }),
       )
-      expect(composed()).toContain(`Your current work: task ${rootWork.label} · Known work,`)
+      expect(await composed()).toContain(`Your current work: task ${rootWork.label} · Known work,`)
       for (const [type, payload] of [
         [
           'work_retitled',
@@ -957,7 +967,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         expect(words).not.toContain('Known status')
         expect(words).not.toContain('Known work')
         db.prepare('DELETE FROM events WHERE id = ?').run(id)
-        expect(composed()).toContain('Known work,')
+        expect(await composed()).toContain('Known work,')
       }
     })
 
@@ -991,7 +1001,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       }
       const reader = host as unknown as {
         slots: Map<string, { session: ControlledSession | null }>
-        factsForTheTurnBlock(session: ControlledSession, piece: null): typeof inputFacts
+        factsForTheTurnBlock(session: ControlledSession, piece: null): Promise<typeof inputFacts>
         publishOurs(
           session: ControlledSession,
           event: { type: 'user_turn'; text: string; attribution: 'app_authored' },
@@ -1002,7 +1012,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       session.turnBlockSnapshot = before
       const factsBefore = reader.factsForTheTurnBlock
       const sendBefore = session.handle.send
-      reader.factsForTheTurnBlock = () => inputFacts
+      reader.factsForTheTurnBlock = async () => inputFacts
       const handover = host['turnHandover']
       const send = () =>
         handover.handToProvider(
@@ -1014,6 +1024,9 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           null,
           null,
           { attribution: 'app_authored' },
+          undefined,
+          undefined,
+          { ...inputFacts, helpersIncomplete: false, openHeldCount: 0 },
         ).accepted
       const stillEligible = () => {
         expect(session.turnBlockSnapshot).toBe(before)
@@ -1075,19 +1088,19 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         factsForTheTurnBlock(
           session: { id: string },
           selected: string | null,
-        ): {
+        ): Promise<{
           helpers: unknown
           helpersIncomplete: boolean
           nobodyWaiting: boolean
           personWait: string | null
           questions: { id: string }[] | null
-        }
+        }>
       }
       const before = store.turnBlockCandidates
       store.turnBlockCandidates = () =>
         Array.from({ length: 257 }, (_, i) => ({ piece: `fiction-${i}`, owner: worker }))
       try {
-        const overflow = facts.factsForTheTurnBlock({ id: pm }, null)
+        const overflow = await facts.factsForTheTurnBlock({ id: pm }, null)
         expect(overflow.helpers).toEqual([])
         expect(overflow.helpersIncomplete).toBe(true)
         expect(overflow.nobodyWaiting).toBe(false)
@@ -1099,7 +1112,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       db.prepare(
         'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at) VALUES(?,?,0,?,?,?,?)',
       ).run('broken-helper', worker, store.nextOrdinal(worker), 'status', '{', tick())
-      expect(facts.factsForTheTurnBlock({ id: pm }, null).nobodyWaiting).toBe(false)
+      expect((await facts.factsForTheTurnBlock({ id: pm }, null)).nobodyWaiting).toBe(false)
     })
 
     it('opens at most 32 helper ledgers, before reading any overflowing owner', async () => {
@@ -1120,12 +1133,12 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         return [{ ...template, piece: candidate.piece, owner, giver: pm }]
       }
       try {
-        const facts = (
+        const facts = await (
           host as unknown as {
             factsForTheTurnBlock(
               session: { id: string },
               piece: null,
-            ): { helpers: unknown; helpersIncomplete: boolean; nobodyWaiting: boolean }
+            ): Promise<{ helpers: unknown; helpersIncomplete: boolean; nobodyWaiting: boolean }>
           }
         ).factsForTheTurnBlock({ id: pm }, null)
         expect(touched).toEqual(candidates.slice(0, 32).map((row) => row.owner))
@@ -1149,9 +1162,9 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         factsForTheTurnBlock(
           session: { id: string },
           piece: null,
-        ): { helpers: unknown; nobodyWaiting: boolean; replyQuestionTurn: string | null }
+        ): Promise<{ helpers: unknown; nobodyWaiting: boolean; replyQuestionTurn: string | null }>
       }
-      expect(read.factsForTheTurnBlock({ id: pm }, null).nobodyWaiting).toBe(true)
+      expect((await read.factsForTheTurnBlock({ id: pm }, null)).nobodyWaiting).toBe(true)
       const reachBefore = host.withinMessagingReach
       const nameBefore = host.whatToCallTheConversation
       const replyBefore = store.replyQuestionWithoutARequest
@@ -1166,12 +1179,12 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         return nameBefore.call(host, id)
       }
       try {
-        const facts = (
+        const facts = await (
           host as unknown as {
             factsForTheTurnBlock(
               session: { id: string },
               piece: null,
-            ): { helpers: unknown; nobodyWaiting: boolean; replyQuestionTurn: string | null }
+            ): Promise<{ helpers: unknown; nobodyWaiting: boolean; replyQuestionTurn: string | null }>
           }
         ).factsForTheTurnBlock({ id: pm }, null)
         expect(facts.helpers).toHaveLength(1)
@@ -1499,9 +1512,9 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         ]),
       )
       const reader = host as unknown as {
-        factsForTheTurnBlock(session: { id: string }, piece: string | null): unknown
+        prepareTurnBlock(session: { id: string }, piece: string | null): Promise<unknown>
       }
-      const factsBefore = reader.factsForTheTurnBlock
+      const factsBefore = reader.prepareTurnBlock
       const candidatesBefore = store.turnBlockCandidates
       const piecesBefore = store.turnBlockPiecesOwnedBy
       const routedBefore = store.routedRequestsOf
@@ -1527,12 +1540,12 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         }
         return rows
       }
-      reader.factsForTheTurnBlock = (...args) => {
+      reader.prepareTurnBlock = async (...args) => {
         const changes = () => (db.prepare('SELECT total_changes() AS n').get() as { n: number }).n
         const before = changes()
         reading = true
         try {
-          return factsBefore.call(reader, ...args)
+          return await factsBefore.call(reader, ...args)
         } finally {
           reading = false
           observations += 1
@@ -1547,7 +1560,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         expect(observations).toBe(1)
         expect(owners).toContain(worker)
       } finally {
-        reader.factsForTheTurnBlock = factsBefore
+        reader.prepareTurnBlock = factsBefore
         store.turnBlockCandidates = candidatesBefore
         store.turnBlockPiecesOwnedBy = piecesBefore
         store.routedRequestsOf = routedBefore

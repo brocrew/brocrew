@@ -495,3 +495,22 @@ it('answers the relationship read from the second snapshot when a writer moves d
     outcome: 'done',
   })
 })
+
+
+it('reads bounded footer candidate pages through the real worker without retained folds', async () => {
+  const f = fixture()
+  const bundle = await bundleAWorker(
+    'src/main/db/window-reader.worker.ts', f.directory, 'footer-candidates.cjs',
+  )
+  const reader = new WindowWorkerReader(new Worker(bundle, { workerData: { file: f.file } }))
+  cleanup.push(() => reader.close())
+  for (const after of [null, 'given', 'missing']) {
+    expect(await reader.read({ kind: 'turn-block-candidates', sessionId: 'giver', after }))
+      .toEqual({ kind: 'turn-block-candidates', rows: f.store.turnBlockCandidates('giver', 257, after) })
+  }
+  f.store.append('holder', f.store.nextOrdinal('holder'), {
+    type: 'work_replied', piece: 'given', outcome: 'done', summary: 'Done', resources: [],
+  }, 3)
+  expect(await reader.read({ kind: 'turn-block-candidates', sessionId: 'giver', after: null }))
+    .toEqual({ kind: 'turn-block-candidates', rows: [] })
+})

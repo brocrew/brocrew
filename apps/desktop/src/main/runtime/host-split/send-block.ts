@@ -1,3 +1,4 @@
+import { incompleteTurnBlock, type PreparedTurnBlock } from '../work-reads'
 import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
 import { sessionSignInKey } from './sign-ins'
 import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
@@ -145,6 +146,8 @@ interface SendBlockHost {
   compactBeforeTheNextInput(session: HostedSession): void
   readonly pendingAskRecording: WeakMap<HostedSession, { retry: () => void; release: () => void }>
   beginAskHandoff(session: HostedSession, originals: readonly AskHandoffInput[]): RecordedAskAttempt
+  prepareTurnBlock(session: HostedSession, piece: string | null): Promise<PreparedTurnBlock>
+  needsTurnBlock: TurnHandover['needsTurnBlock']
   handToProvider: TurnHandover['handToProvider']
   readonly heldQueue: {
     holdsQueued(session: HostedSession, queued: QueuedMessage): boolean
@@ -365,9 +368,11 @@ export class SendBlock {
     }
     const from = this.host.originOf(by)
     const about = from?.who === 'a-caller-with-an-id' ? (facts.aboutPiece?.piece ?? null) : null
-    const moveHandoff = this.host.beginImmediateMoveHandoff(session, by, turn)
+    let moveHandoff: object | undefined
     const personalWorkTurnBefore = session.personalWorkTurn
-    const personalHandover = session.personalHandover + 1
+    let personalHandover: number | undefined
+    const startedAt = session.personalHandover
+    const endedAt = session.turnsEnded
     let askAttempt: RecordedAskAttempt | undefined
     let handover: ProviderHandover
     let usageRefusableInput: readonly QueuedMessage[] | undefined
@@ -396,6 +401,14 @@ export class SendBlock {
             onHeld()
           }
     try {
+      const prepared = this.host.needsTurnBlock(session, text, from)
+        ? await this.host.prepareTurnBlock(session, drives ?? handing?.piece ?? null)
+        : undefined
+      if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
+      if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt)
+        throw new TurnInProgress()
+      const turnBlock = prepared === undefined ? undefined :
+        prepared.unmoved() ? prepared.facts : incompleteTurnBlock()
       if (
         facts.messageAct === undefined &&
         this.host.aCallersWordsNoLongerGoStraightIn(sessionId, by)
@@ -414,6 +427,8 @@ export class SendBlock {
         )
       )
         throw new TurnInProgress()
+      moveHandoff = this.host.beginImmediateMoveHandoff(session, by, turn)
+      personalHandover = session.personalHandover + 1
       this.host.pendingAskRecording.get(session)?.retry()
       if (turn.originalOpening !== undefined) {
         askAttempt = this.host.beginAskHandoff(session, [
@@ -440,6 +455,7 @@ export class SendBlock {
         turn,
         undefined,
         onWaitingToSend,
+        turnBlock,
       )
       await handover.accepted
     } catch (error) {
@@ -447,7 +463,7 @@ export class SendBlock {
       this.host.settleUnacceptedAsk(session, askAttempt, error)
       if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
         session.personalWorkTurn = personalWorkTurnBefore
-      if (session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
+      if (moveHandoff !== undefined && session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
       this.host.forgetReplyHandoff(moveHandoff)
       if (waiting.message !== undefined) {
         const held = waiting.message
