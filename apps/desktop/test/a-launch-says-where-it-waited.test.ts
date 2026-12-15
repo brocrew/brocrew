@@ -477,9 +477,10 @@ describe('a launch says where it waited', () => {
     )
     const held = await aReopenWithALead()
     const deadline0 = Date.now() + 2_000
-    while (Date.now() < deadline0 && runtime.handles.length === 0)
+    // The first start made one handle; the resume's answer is the second.
+    while (Date.now() < deadline0 && runtime.handles.length < 2)
       await new Promise((resolve) => setTimeout(resolve, 5))
-    expect(runtime.handles).toHaveLength(1)
+    expect(runtime.handles).toHaveLength(2)
     const asked = Date.now()
     const cancelled = host.cancelLaunch('fictional-reopen', new Sink().ownerId)
     const failure = await Promise.race([
