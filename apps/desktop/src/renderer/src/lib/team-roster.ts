@@ -18,7 +18,6 @@ import {
 } from '../../../shared/what-is-being-done'
 import { providerLimitDisplay } from './provider-limit-status'
 import type { UsageProviderNames } from './usage-limit'
-import { agentStateWords } from '../../../shared/agent-state'
 import { theWorkThatNamesItSaid } from '../../../shared/piece-called'
 import {
   activityLine,
@@ -34,6 +33,7 @@ import {
 } from './agent-state'
 import { agoWords } from './clock'
 import { onPurposeSaid, type ListedConversation } from './conversation-list'
+import { facetsOfConversation, readsIdle, wordOfConversation } from './who-is-idle'
 import { ACTIVITY_READ_EVERY_MS } from './recent-activity'
 import { OPEN_IN_ANOTHER_WINDOW, OPEN_THE_CONVERSATION } from './taking-over'
 
@@ -262,14 +262,14 @@ export function theirConversations(
     .filter((row) => row.identity === identity)
     .map((row) => {
       const limit = providerLimitDisplay(row, row.state, Date.now(), names)
-      const purpose = onPurposeSaid(row.state.is === 'idle', row.waitingOnPurpose)
+      const purpose = onPurposeSaid(readsIdle(row), row.waitingOnPurpose)
       const elsewhere = row.inAnotherWindow && !held.has(row.sessionId)
       return {
         ...(row.worker ? { worker: row.worker } : {}),
         conversation: row.sessionId,
-        word: limit?.short ?? purpose?.word ?? agentStateWords(row.state),
+        word: limit?.short ?? purpose?.word ?? wordOfConversation(row),
         ...(limit ? { detail: limit.detail } : purpose ? { detail: purpose.detail } : {}),
-        standing: standingOf(facetsOfState(row.state)),
+        standing: standingOf(facetsOfConversation(row)),
         named: row.named === null ? null : theWorkThatNamesItSaid(row.named),
         namingPiece: row.named,
         place: row.place,

@@ -4,7 +4,7 @@ import { nextTick } from 'vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import type { ResumableSessionInfo, RuntimeStatesMessage } from '../../src/shared/runtime-ipc'
 import { agentNamer } from '../../src/shared/runtime-ipc'
-import { facetsOfState } from '../../src/renderer/src/lib/agent-state'
+import { facetsForRecord } from '../../src/renderer/src/lib/agent-state'
 import { mount, unmountAll } from './harness'
 
 afterEach(unmountAll)
@@ -24,7 +24,7 @@ vi.mocked(agentNamer).mockImplementation((identities) => {
 })
 const conversationNamesRead = () => namesRead
 /** Each listed row the rail builds reads its state's facets once. */
-const railRowsBuilt = () => vi.mocked(facetsOfState).mock.calls.length
+const railRowsBuilt = () => vi.mocked(facetsForRecord).mock.calls.length
 
 const syntheticRows = (folder: string): ResumableSessionInfo[] =>
   Array.from({ length: 1960 }, (_, i) => ({
@@ -129,7 +129,7 @@ it('keeps every unchanged row: a re-read that finds nothing new, and a move of o
     expect(rail.theOneList).toBe(list)
     expect(rail.says).toBe(says)
 
-    vi.mocked(facetsOfState).mockClear()
+    vi.mocked(facetsForRecord).mockClear()
     rail.hearStates({
       moved: [{ conversation: 'conversation-3', state: { is: 'active' } }],
       kept: [],

@@ -10,6 +10,7 @@ import type { WorkEdge } from '../../../shared/who-called-whom'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { usePersistentChoice, usePersistentToggle } from '../composables/usePersistentToggle'
 import { onPurposeSaid, workerName, workerState } from '../lib/conversation-list'
+import { readsIdle } from '../lib/who-is-idle'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useDrawnNearView } from '../composables/useDrawnNearView'
@@ -125,7 +126,7 @@ function hiddenWhenIdle(card: CastCard): boolean {
     standingOf(shown.facets) === 'idle' &&
     !shown.facets.needing &&
     (shown.word === undefined || shown.word === 'idle') &&
-    onPurposeSaid(listed?.state.is === 'idle', listed?.waitingOnPurpose) === null
+    onPurposeSaid(listed !== undefined && readsIdle(listed), listed?.waitingOnPurpose) === null
   )
 }
 const idleAgents = computed(
@@ -336,7 +337,7 @@ const totals = computed(() => ({
 /** The status line of the piece a card's agent waits on purpose with, while its word says so. */
 function onPurposeLine(card: CastCard): string | null {
   const listed = listedCard(card)
-  const said = onPurposeSaid(listed?.state.is === 'idle', listed?.waitingOnPurpose)
+  const said = onPurposeSaid(listed !== undefined && readsIdle(listed), listed?.waitingOnPurpose)
   return said !== null && chipWord(card) === said.word
     ? (listed?.waitingOnPurpose?.status ?? null)
     : null
