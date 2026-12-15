@@ -18,7 +18,6 @@ const DESKTOP = join(dirname(fileURLToPath(import.meta.url)), '../../apps/deskto
  * instruments therefore follow the same declaration when a default changes.
  */
 const DECLARED_IN = {
-  WORKSPACE_CANARY: 'src/main/runtime/workspace.ts',
   WORKSPACE_DIRNAME: 'src/main/runtime/workspace.ts',
   CLAUDE_INSTRUCTIONS_FILE: 'src/main/providers/claude/layout.mjs',
   CODEX_INSTRUCTIONS_FILE: 'src/main/providers/codex/layout.mjs',

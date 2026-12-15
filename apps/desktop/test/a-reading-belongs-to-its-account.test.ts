@@ -18,7 +18,8 @@ import {
   readKeptAccounts,
   writeKeptAccounts,
 } from '../src/main/providers/claude/account-record'
-import { APP_STATE_FILES, NOT_STATE } from '../src/main/recovery/state-files'
+import { APP_STATE_FILES } from '../src/main/recovery/state-files'
+import { NOT_STATE } from './recovery/lib/not-state'
 import { ProviderDouble, anOpenGate } from './lib/provider-double'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { homesUnder } from './helpers/scratch-host'

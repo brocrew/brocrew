@@ -162,9 +162,8 @@ describe('the roster this module exists for', () => {
 })
 
 describe('app-source: constants read from the app, not written down twice', () => {
-  it('⛔ the four it answers for are the app’s own values', () => {
+  it('reads workspace, instruction and provider defaults from the app', () => {
     expect(constantFrom('WORKSPACE_DIRNAME')).toBe('brobot-workspace')
-    expect(constantFrom('WORKSPACE_CANARY')).toBe('BROBOT-WORKSPACE-CANARY-4F2A')
     expect(constantFrom('CODEX_INSTRUCTIONS_FILE')).toBe('AGENTS.md')
     // The registry supplies the same default to the component and the instruments.
     expect(constantFrom('DEFAULT_PROVIDER')).toBe('codex')

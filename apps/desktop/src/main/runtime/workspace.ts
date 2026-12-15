@@ -3,8 +3,6 @@ import { join } from 'node:path'
 
 export const WORKSPACE_DIRNAME = 'brobot-workspace'
 
-export const WORKSPACE_CANARY = 'BROBOT-WORKSPACE-CANARY-4F2A'
-
 export function brobotWorkspace(userData: string): string {
   return join(userData, WORKSPACE_DIRNAME)
 }

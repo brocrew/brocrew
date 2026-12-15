@@ -47,7 +47,6 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
  */
 export const SANDBOX_FILES = [
   '.nvmrc',
-  'apps/desktop/src/main/db/skill-catalogue-tables.ts',
   'apps/desktop/src/main/last-resort-exit.ts',
   'apps/desktop/src/main/recovery/log-lines.ts',
   'scripts/lib/hidden-launch.mjs',
@@ -56,6 +55,7 @@ export const SANDBOX_FILES = [
   'scripts/lib/mac-update-test.mjs',
   'scripts/lib/mac-upgrade-preservation.mjs',
   'scripts/lib/moved-state-files.mjs',
+  'scripts/lib/skill-catalogue-tables.mjs',
   'scripts/lib/skill-tree-state.mjs',
   'scripts/lib/update-rehearsal-app.mjs',
   'scripts/lib/update-rehearsal-data.mjs',

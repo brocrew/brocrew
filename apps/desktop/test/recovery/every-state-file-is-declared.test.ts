@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { RESTORE_RULES } from '../../src/main/recovery/contract'
 import { DATABASE_FILE, familyOf, isSafeName } from '../../src/main/recovery/layout'
-import { APP_STATE_FILES, NOT_STATE } from '../../src/main/recovery/state-files'
+import { APP_STATE_FILES } from '../../src/main/recovery/state-files'
+import { NOT_STATE } from './lib/not-state'
 import { namesOnTheWorkspace } from './lib/names-on-the-workspace'
 
 const MAIN = fileURLToPath(new URL('../../src/main', import.meta.url))

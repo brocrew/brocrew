@@ -109,11 +109,12 @@ describe('the migrations a build carries', () => {
 
 describe('the state files a build copies', () => {
   it('are read from its registry, and include the drafts', () => {
-    const names = stateFileNames(
-      readFileSync(join(ROOT, 'apps/desktop/src/main/recovery/state-files.ts'), 'utf8'),
-    )
+    const source = readFileSync(join(ROOT, 'apps/desktop/src/main/recovery/state-files.ts'), 'utf8')
+    const names = stateFileNames(source)
     expect(names).toContain('drafts.json')
     expect(names).not.toContain('resources')
+    const later = "\nexport const UNRELATED = [{ name: 'resources' }]\n"
+    expect(stateFileNames((source + later).replaceAll('\n', '\r\n'))).toEqual(names)
   })
 })
 

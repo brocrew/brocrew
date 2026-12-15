@@ -1,4 +1,4 @@
-import { WORKSPACE_CANARY } from '../../src/main/runtime/workspace'
+export const WORKSPACE_CANARY = 'BROBOT-WORKSPACE-CANARY-4F2A'
 
 // The body an earlier release wrote as its workspace files, kept here for the tests that read one;
 // the app no longer publishes it.
