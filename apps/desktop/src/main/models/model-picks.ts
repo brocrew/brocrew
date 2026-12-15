@@ -3,6 +3,7 @@ import { additionalConnectionId, type Provider } from '@brobot2/shared'
 import { DEFAULT_PROFILE_ID } from '../../shared/runtime-ipc'
 import type {
   ModelAndEffort,
+  SelectedModel,
   SessionSettingsDisclosure,
   WhatAPickBecame,
 } from '../../shared/model-choice-contracts'
@@ -14,7 +15,27 @@ import {
   theListsSpelling,
 } from '../../shared/model-choice'
 import type { TheListAsked } from './model-rails'
-import type { ModelCatalogues } from './catalogues'
+
+/** What the picks read and write in the model catalogues. */
+export interface PickCatalogues {
+  pickedOn(provider: Provider, connectionId?: string): string
+  theListFor(provider: Provider, profileId: string, connectionId?: string): Promise<TheListAsked>
+  theProvidersDefaultIn(
+    list: TheListAsked,
+    provider: Provider,
+    carried?: string,
+    connectionId?: string,
+  ): SelectedModel | null
+  theEffortOfAModelNamedAlone(
+    list: TheListAsked,
+    provider: Provider,
+    model: string,
+    connectionId?: string,
+  ): string | null | undefined
+  readonly writes: {
+    recordLastPick(connectionId: string, pair: ModelAndEffort, at: number): Promise<void>
+  }
+}
 
 /** A person's change to a conversation's model or effort, as asked. */
 export type PickAsked =
@@ -156,7 +177,7 @@ export class ModelPicks {
   private readonly newestLaunchPick = new Map<string, object>()
 
   constructor(
-    private readonly catalogues: ModelCatalogues,
+    private readonly catalogues: PickCatalogues,
     private readonly now: () => number,
     private readonly agentsMoved: () => void,
     private readonly errorMessage: (error: unknown) => string,

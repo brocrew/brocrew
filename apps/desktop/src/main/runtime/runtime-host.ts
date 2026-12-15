@@ -88,7 +88,7 @@ import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
 import { ModelCatalogues } from '../models/catalogues'
-import { whatALaunchKeeps, type ALaunch } from '../models/model-picks'
+import { whatALaunchKeeps, type ALaunch, type PickAsked } from '../models/model-picks'
 import { ModelProbe } from './host-split/model-probe'
 import { catalogueConnections, recordedServerLaunch, whichServerStarted } from './host-connections'
 import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
@@ -5134,10 +5134,7 @@ export class RuntimeHost implements LiveHost {
 
   setSessionSetting(
     sessionId: string,
-    change:
-      | { kind: 'model'; model: string | undefined; connectionId?: string }
-      | { kind: 'reasoningEffort'; effort: string | undefined }
-      | { kind: 'planMode'; on: boolean },
+    change: PickAsked | { kind: 'planMode'; on: boolean },
     by: Caller,
   ): Promise<SessionSettingChanged> {
     return this.sessionSettings.setSessionSetting(sessionId, change, by)

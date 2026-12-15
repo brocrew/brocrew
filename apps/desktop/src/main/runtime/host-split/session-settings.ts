@@ -190,10 +190,7 @@ export class SessionSettings {
   }
 
   /** What a person's change names, as the row keeps it: the model with its connection, and the effort. */
-  private theChoiceNamed(
-    named: PickNamed,
-    requestedConnection: string | undefined,
-  ) {
+  private theChoiceNamed(named: PickNamed, requestedConnection: string | undefined) {
     return {
       ...(named.kind === 'model'
         ? {

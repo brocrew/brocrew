@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelChoice } from '@brobot2/runtime'
 import type { SessionSettingsDisclosure } from '../src/shared/model-choice-contracts'
-import type { ModelCatalogues } from '../src/main/models/catalogues'
 import type { TheListAsked } from '../src/main/models/model-rails'
 import {
   ModelPicks,
   whatALaunchKeeps,
   withTheNextPick,
   type ALaunch,
+  type PickCatalogues,
 } from '../src/main/models/model-picks'
 
 /** The one owner of how a model and an effort are picked: its rules, without a host. */
@@ -73,7 +73,7 @@ describe('what a pick of a model names', () => {
   const list = { rows: [row('opus'), row('sonnet')], notAsked: null } as unknown as TheListAsked
   // A named model and effort ask the catalogues nothing.
   const picks = new ModelPicks(
-    {} as ModelCatalogues,
+    {} as PickCatalogues,
     () => 0,
     () => {},
     String,
