@@ -602,7 +602,6 @@ import { ConversationInspection, noPageBefore } from './host-split/conversation-
 import {
   WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
   workFoldersIn,
-  grantOf,
   aPersonsOwn,
   keptFileOf,
 } from './host-split/whose-words'
