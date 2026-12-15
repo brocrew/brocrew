@@ -28,7 +28,12 @@ export type WhoseConversation =
       readonly is: 'an-identity-this-app-cannot-name'
     }
 
-const directoryPoint = z.object({ at: z.number().finite(), id: z.string() })
+const directoryPoint = z.object({
+  at: z.number().finite(),
+  id: z.string(),
+  /** When the page before it was read: conversations active since then are listed again. */
+  since: z.number().finite(),
+})
 const directoryCursor = z.object({ filter: z.string(), after: directoryPoint })
 type DirectoryPoint = z.infer<typeof directoryPoint>
 
@@ -71,12 +76,15 @@ interface DirectoryContinuation {
   readonly next?: string
 }
 
+/** A card on a later page that was active since the page before it was read. */
+export type ListedCard = AgentCard & { readonly newlyActive?: true }
+
 export interface AgentsListed extends DirectoryContinuation {
-  readonly agents: readonly AgentCard[]
+  readonly agents: readonly ListedCard[]
 }
 
 export interface ArchivedListed extends DirectoryContinuation {
-  readonly archived: readonly { readonly card: AgentCard; readonly archivedAt: number }[]
+  readonly archived: readonly { readonly card: ListedCard; readonly archivedAt: number }[]
   readonly readAt: number
 }
 
@@ -183,6 +191,22 @@ export function conversationDirectoryPage(
     at: row.updatedAt,
     visible: reads.visible(row),
   }))
+  // A conversation below the boundary that became active since the page before is above it now,
+  // where this page would never reach; read it again, marked.
+  const examinedIds = new Set(examined.map(({ id }) => id))
+  const active =
+    input.after === undefined
+      ? []
+      : reads.store
+          .recordedPage({
+            identity: input.profile === undefined ? null : agentIdentityRowId(input.profile),
+            from: Math.max(from, input.after.since),
+            to,
+            after: null,
+            limit: Number.MAX_SAFE_INTEGER,
+          })
+          .filter((row) => !examinedIds.has(row.sessionId) && reads.visible(row))
+          .map((row) => ({ id: row.sessionId, at: row.updatedAt, visible: true }))
   const now = reads.now
   const reserved =
     input.after !== undefined || now < from || now > to
@@ -196,15 +220,23 @@ export function conversationDirectoryPage(
   const ordered = [...examined, ...reserved].sort(
     (left, right) => right.at - left.at || (left.id < right.id ? 1 : left.id === right.id ? 0 : -1),
   )
-  const visible = ordered.flatMap((row) => {
-    if (!row.visible) return []
-    const archivedAt = reads.archivedAt(row.id)
-    return archived === (archivedAt !== null) ? [{ ...row, archivedAt }] : []
-  })
+  const listable = (rows: readonly { id: string; visible: boolean }[]) =>
+    rows.flatMap((row) => {
+      if (!row.visible) return []
+      const archivedAt = reads.archivedAt(row.id)
+      return archived === (archivedAt !== null) ? [{ ...row, archivedAt }] : []
+    })
+  const visible = listable(ordered)
   const page = visible.slice(0, CONVERSATIONS_LISTED)
-  const rows = page.flatMap(({ id, archivedAt }) => {
+  const rows = [
+    ...listable(active.sort((left, right) => right.at - left.at)).map((row) => ({
+      ...row,
+      newlyActive: true as const,
+    })),
+    ...page.map((row) => ({ ...row, newlyActive: false as const })),
+  ].flatMap(({ id, archivedAt, newlyActive }) => {
     const card = reads.card(id)
-    return card === null ? [] : [{ card, archivedAt }]
+    return card === null ? [] : [{ card: newlyActive ? { ...card, newlyActive } : card, archivedAt }]
   })
   const hasUnexamined = records.length > scanLimit
   const more = visible.length - page.length
@@ -214,6 +246,6 @@ export function conversationDirectoryPage(
     notListed: hasUnexamined ? null : more,
     ...(through === undefined || (!hasUnexamined && more === 0)
       ? {}
-      : { next: nextDirectoryPage({ id: through.id, at: through.at }, input, archived) }),
+      : { next: nextDirectoryPage({ id: through.id, at: through.at, since: now }, input, archived) }),
   }
 }

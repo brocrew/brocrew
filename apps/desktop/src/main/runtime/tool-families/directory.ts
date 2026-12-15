@@ -1,6 +1,11 @@
 import { type AConversation, previewOf } from '../../../shared/last-exchange'
 import { ASKED_TO_STOP, type WhoStoppedIt, askedByClause } from '../../../shared/how-work-stopped'
-import { type AgentCard, type PieceOnTheCard, type WhoseConversation } from '../agent-directory'
+import {
+  type AgentCard,
+  type ListedCard,
+  type PieceOnTheCard,
+  type WhoseConversation,
+} from '../agent-directory'
 import { type AgentRecord } from '../host-split/host-command-contracts'
 import { PROFILES_PER_PAGE, type ProfileReport } from '../agent-records'
 import {
@@ -58,6 +63,8 @@ export function theStopOnAPerson(stopped: AgentCard['stoppedOnAPerson']): string
 
 /** Archiving is a window command only, so the archiver is a person. */
 const ARCHIVED_BY = 'a person'
+
+const newlyActiveSaid = (card: ListedCard): string => (card.newlyActive ? ' · newly active' : '')
 
 const archivedSaid = (archivedAt: number, readAt: number): string =>
   ` · archived ${clockTimeFrom(archivedAt, readAt)} by ${ARCHIVED_BY}`
@@ -431,7 +438,7 @@ export function createListAgentsTool(
     handlerOwnsMissingInput: true,
 
     description:
-      "List conversations, the most recently active first, a page at a time. Filter by profile and by last-active date. Each row: conversation <address> · <title>; its agent (the name a person gave it, and the profile slug give_work takes); its state — working, waiting on the person, waiting on another conversation's answer, owing an answer (and to whom), running in the background (and what), scheduled (and when it next wakes), waiting on work it gave, or idle; its provider, model and effort; and the labels and states of the tasks it holds. get_agent_status shows context, activity and task titles. archived: true lists archived conversations instead, each with when it was archived and by whom. An archived conversation can still be read. A message or a question starts it again and brings it back, as new work given to it brings it back into the person's lists. list_profiles names every agent. Being listed doesn't promise that a message will be taken: message_agent's answer says what happened.",
+      "List conversations, the most recently active first, a page at a time. Filter by profile and by last-active date. Each row: conversation <address> · <title>; its agent (the name a person gave it, and the profile slug give_work takes); its state — working, waiting on the person, waiting on another conversation's answer, owing an answer (and to whom), running in the background (and what), scheduled (and when it next wakes), waiting on work it gave, or idle; its provider, model and effort; and the labels and states of the tasks it holds. get_agent_status shows context, activity and task titles. archived: true lists archived conversations instead, each with when it was archived and by whom. An archived conversation can still be read. A message or a question starts it again and brings it back, as new work given to it brings it back into the person's lists. list_profiles names every agent. Being listed doesn't promise that a message will be taken: message_agent's answer says what happened. A row marked newly active was active after the previous page was read, and may be listed twice.",
     beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries(readerInputs.list_agents).map(([field, schema]) => [
@@ -490,7 +497,7 @@ export function createListAgentsTool(
           listed(
             rows.map(
               ({ card, archivedAt, called }) =>
-                text(card, called) + archivedSaid(archivedAt, readAt),
+                text(card, called) + newlyActiveSaid(card) + archivedSaid(archivedAt, readAt),
             ),
             next,
             notListed,
@@ -516,7 +523,7 @@ export function createListAgentsTool(
       const rows = agents.map((card) => ({ card, called: host.nameByItsWork(card.agent) }))
       const render = (text: (card: AgentCard, called: string) => string) =>
         listed(
-          rows.map(({ card, called }) => text(card, called)),
+          rows.map(({ card, called }) => text(card, called) + newlyActiveSaid(card)),
           next,
           notListed,
         )
