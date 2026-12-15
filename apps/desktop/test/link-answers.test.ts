@@ -18,7 +18,6 @@ function fixture() {
   let at = 100
   let window: WindowWriterStamp | null = {
     writer,
-    watcher: 0,
     revision: 1n,
     dataVersion: 1n,
     schemaVersion: 1n,
@@ -78,7 +77,6 @@ describe('cached link answers', () => {
       else
         f.window({
           writer: change === 'writer' ? {} : f.writer,
-          watcher: 0,
           revision: change === 'routing' ? 2n : 1n,
           dataVersion: 1n,
           schemaVersion: change === 'schema' ? 2n : 1n,

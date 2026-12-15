@@ -2,10 +2,7 @@ export type { ResumableSession, LiveSessionRow, RecordedSession } from './sessio
 export type { DigestRow, EventRow, PersistedEvent } from './ledger-row-types'
 export { toPersistedEvents } from './stored-event-codec'
 export type { WorkRow } from './work-ledger-read'
-export {
-  THREAD_LEAD_EVENT_TYPES,
-  type ThreadLeadRow,
-} from '../database/sqlite/ledger/thread-lead-reader'
+export { type ThreadLeadRow } from '../database/sqlite/ledger/thread-lead-reader'
 import { createSqliteSessionModels } from '../database/sqlite/agents/session-models'
 import { createOwnNotesStore } from '../database/sqlite/agents/own-notes-store'
 import { sqliteStarredConversations } from '../database/sqlite/starred-conversations'

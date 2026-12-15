@@ -24,7 +24,6 @@ describe('a commit another connection makes is heard before a window answer', ()
   let served: boolean
   const stamp = {
     writer: {},
-    watcher: 0,
     revision: 1n,
     dataVersion: 1n,
     at: 0,

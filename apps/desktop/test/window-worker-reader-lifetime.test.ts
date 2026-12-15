@@ -222,25 +222,19 @@ describe('window reader owns its native connection until confirmed exit', () => 
     await reader.close()
   })
 
-  const leadQuery = {
-    kind: 'leads' as const,
-    sessionId: 'fictional',
-    before: 1000,
-    opening: 'fictional lead',
-    historicalOpening: 'old fictional lead',
-  }
+  const givenQuery = { kind: 'work-given' as const, sessionId: 'fictional' }
 
   it('an abort before ready sends no native job and releases its queued permit', async () => {
     const worker = new ReadWorker()
     const reader = new WindowWorkerReader(worker)
     const stop = new AbortController()
-    const answer = reader.read(leadQuery, stop.signal)
+    const answer = reader.read(givenQuery, stop.signal)
     stop.abort()
     await expect(answer).rejects.toThrow(WindowReadUnavailable)
     worker.emit('message', { type: 'ready' })
     await drain()
     expect(worker.sent).toEqual([])
-    await expect(reader.read(leadQuery, stop.signal)).rejects.toThrow(WindowReadUnavailable)
+    await expect(reader.read(givenQuery, stop.signal)).rejects.toThrow(WindowReadUnavailable)
     worker.emit('exit', 0)
     await reader.close()
   })
@@ -251,7 +245,7 @@ describe('window reader owns its native connection until confirmed exit', () => 
     const stop = new AbortController()
     const cleanUp = vi.spyOn(stop.signal, 'removeEventListener')
     let settled = false
-    const answer = reader.read(leadQuery, stop.signal).catch((error: unknown) => {
+    const answer = reader.read(givenQuery, stop.signal).catch((error: unknown) => {
       settled = true
       return error
     })

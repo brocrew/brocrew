@@ -14,7 +14,7 @@ import {
   type WindowPieces,
 } from '../database/window-work-reading'
 import { recentActivity } from './recent-activity'
-import { createSessionStore, type SessionStore, type ThreadLeadRow } from './session-store'
+import { createSessionStore, type SessionStore } from './session-store'
 import { rowsUnreadOnce, type RowsUnread } from '../../shared/rows-unread'
 import { readTheForestFirst } from '../database/forest-first-read'
 import type { StatusLine } from '../../shared/task-contracts'
@@ -32,7 +32,7 @@ import {
   type WindowRoutes,
   type WindowListingStates,
 } from '../database/window-read-protocol'
-import { WINDOW_READ_BOUNDS, WindowReadUnavailable } from '../database/window-reads'
+import { WindowReadUnavailable } from '../database/window-reads'
 
 /** A read with an older or unknown token is cold. */
 const TOKENS_KEPT = 256
@@ -641,44 +641,6 @@ export class WindowReadEngine {
         })
         const roster = store.agentIdentities()
         result = { kind: 'files', ...files, roster }
-      } else if (query.kind === 'leads') {
-        // Bound each native page by ledger rows, including rows the lead selector skips.
-        const page = this.db.prepare(`SELECT ordinal FROM events
-          WHERE session_id = @session AND generation = coalesce(
-            (SELECT active FROM derived_generation WHERE session_id = @session), 0)
-            AND ordinal >= @from AND ordinal < @before
-          ORDER BY ordinal LIMIT @limit`)
-        const rows: ThreadLeadRow[] = []
-        let from = Number.NEGATIVE_INFINITY
-        for (;;) {
-          checkCancelled()
-          const ordinals = page.all({
-            session: query.sessionId,
-            from,
-            before: query.before,
-            limit: WINDOW_READ_BOUNDS.leadPageRows,
-          }) as { ordinal: number }[]
-          const last = ordinals.at(-1)
-          if (last === undefined) break
-          if (
-            !Number.isSafeInteger(last.ordinal) ||
-            last.ordinal < from ||
-            last.ordinal >= query.before
-          )
-            throw new WindowReadUnavailable()
-          const before = last.ordinal + 1
-          const found = store.threadLeadRows?.(
-            query.sessionId,
-            query.opening,
-            before,
-            query.historicalOpening,
-            from,
-          )
-          if (found === undefined) throw new WindowReadUnavailable()
-          rows.push(...found)
-          from = before
-        }
-        result = { kind: 'leads', rows }
       } else {
         if (query.kind === 'routes') result = readRoutes()
         else {

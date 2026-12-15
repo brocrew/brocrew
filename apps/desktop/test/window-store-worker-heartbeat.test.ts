@@ -20,13 +20,6 @@ import { bundleAWorker } from './helpers/bundle-a-worker'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 const opening = 'Composed by BroCrew for this conversation at this launch:'
-const leads = {
-  kind: 'leads' as const,
-  sessionId: 'fictional',
-  opening,
-  historicalOpening: opening,
-  before: Number.MAX_SAFE_INTEGER,
-}
 
 describe('real SQLite window reads leave the caller responsive', () => {
   let directory: string
@@ -162,20 +155,15 @@ describe('real SQLite window reads leave the caller responsive', () => {
     }
   }
 
-  it.each(['routes', 'leads'] as const)(
-    '%s: the same canonical answer, with caller progress during native work',
-    async (kind) => {
-      const query = kind === 'routes' ? { kind } : leads
-      const before = await measure(`before-${kind}`, () => windowEngine.read(query))
-      const after = await measure(`after-${kind}`, () => windowReader.read(query), true)
-      if (kind === 'routes')
-        expect(canonicalWindowFacts(after.result)).toEqual(canonicalWindowFacts(before.result))
-      else expect(after.result).toEqual(before.result)
-      expect(before.statements.length).toBeGreaterThan(0)
-      expect(before.interiorBeats).toBe(0)
-      expect(after.interiorBeats).toBeGreaterThan(0)
-    },
-  )
+  it('routes: the same canonical answer, with caller progress during native work', async () => {
+    const query = { kind: 'routes' as const }
+    const before = await measure('before-routes', () => windowEngine.read(query))
+    const after = await measure('after-routes', () => windowReader.read(query), true)
+    expect(canonicalWindowFacts(after.result)).toEqual(canonicalWindowFacts(before.result))
+    expect(before.statements.length).toBeGreaterThan(0)
+    expect(before.interiorBeats).toBe(0)
+    expect(after.interiorBeats).toBeGreaterThan(0)
+  })
 
   it('limits: the same canonical walls, without blocking the caller', async () => {
     const input: LimitsReadInput = {
