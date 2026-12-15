@@ -15,6 +15,19 @@ describe('the conversations a caller can list', () => {
 
   afterEach(async () => world.cleanUp())
 
+  /** Opens and closes CONVERSATIONS_LISTED distinct identities, one after the other. */
+  async function openAndStopWorkers(host: ReturnType<AServiceWorld['aHost']>) {
+    const stopped: string[] = []
+    for (let i = 0; i < CONVERSATIONS_LISTED; i++) {
+      const profile = `worker${String(i)}`
+      world.anAgent(profile, 'normal')
+      const worker = await world.aPersonOpens(host, profile)
+      await host.close(worker, world.window)
+      stopped.push(worker)
+    }
+    return stopped
+  }
+
   it('list_agents (and agentsVisibleTo) lists at most CONVERSATIONS_LISTED conversations, running and stopped alike, newest activity first, with a continuation for the oldest', async () => {
     // ⚑ The caller, running — and, opened first, the OLDEST activity of all.
     const host = world.aHost()
@@ -26,14 +39,7 @@ describe('the conversations a caller can list', () => {
     // each Close lands on a strictly increasing `updated_at` via the shared tick clock — the SAME
     // clock the host and the store share (`now: tick`), so the order these conversations were
     // closed IN is the order the list reads them back OUT in.
-    const stopped: string[] = []
-    for (let i = 0; i < CONVERSATIONS_LISTED; i++) {
-      const profile = `worker${String(i)}`
-      world.anAgent(profile, 'normal')
-      const worker = await world.aPersonOpens(host, profile)
-      await host.close(worker, world.window)
-      stopped.push(worker)
-    }
+    const stopped = await openAndStopWorkers(host)
     expect(stopped).toHaveLength(CONVERSATIONS_LISTED)
     // ⚑ And one more, left RUNNING — the NEWEST activity. 52 reachable: two running, fifty stopped.
     world.anAgent('the-newest', 'normal')
@@ -84,14 +90,7 @@ describe('the conversations a caller can list', () => {
     const host = world.aHost()
     const brobot = await world.aPersonOpens(host, DEFAULT_PROFILE_ID)
     const tools = agentToolsFor(host, 'unrecorded-test-caller')
-    const stopped: string[] = []
-    for (let i = 0; i < CONVERSATIONS_LISTED; i++) {
-      const profile = `worker${String(i)}`
-      world.anAgent(profile, 'normal')
-      const worker = await world.aPersonOpens(host, profile)
-      await host.close(worker, world.window)
-      stopped.push(worker)
-    }
+    const stopped = await openAndStopWorkers(host)
     world.anAgent('the-newest', 'normal')
     await world.aPersonOpens(host, 'the-newest')
 
