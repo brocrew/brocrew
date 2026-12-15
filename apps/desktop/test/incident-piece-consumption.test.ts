@@ -13,6 +13,7 @@ import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import { WindowIncidentReads } from '../src/main/db/window-incident-reads'
 import { recordedReadKey } from '../src/main/database/window-read-protocol'
+import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 import { adoptOwnerWithChild } from './helpers/adopt-owner-with-child'
@@ -211,7 +212,13 @@ it('answers a group’s failure and wait reads from the worker’s snapshot, and
     }),
     result,
   )
-  expect(answered).toEqual({ ...expected, elsewhere: null })
+  // The recorded piece rows come without their brief: reading it falls back like any omitted fact.
+  expect(answered).toEqual({
+    ...expected,
+    pieces: expected.pieces.map(withoutBrief),
+    elsewhere: null,
+  })
+  expect(() => answered.pieces[0]!.brief).toThrow(WindowReadUnavailable)
   expect(asked).toEqual(['workById fictional-unrecorded-piece'])
   // Outside the group's step every read goes to the store.
   served.workById(target.piece)

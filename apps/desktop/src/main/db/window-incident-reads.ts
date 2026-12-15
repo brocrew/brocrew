@@ -314,7 +314,7 @@ export class WindowIncidentReads {
             const read = recorded([key, owner], unread)
             return read === undefined
               ? store.piecesOwnedBy(owner, unread)
-              : (read.value as ReturnType<SessionStore['piecesOwnedBy']>)
+              : withoutBrief(read.value as ReturnType<SessionStore['piecesOwnedBy']>)
           }
         if (key === 'messagesWaitingIn')
           return (id: string, unread?: RowsUnread, maximumRows?: number) => {
