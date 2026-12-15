@@ -67,9 +67,9 @@ export function useConversationSignIn(
   )
   // A sign-in already running for this provider when the conversation opens is the one it waits for.
   watch(
-    () => signInSetup.state.value?.phase,
-    (phase) => {
-      if (phase === 'signing-in' && signInRefused.value) signInTarget.value = props.record.sessionId
+    () => [signInSetup.state.value?.phase, signInRefused.value] as const,
+    ([phase, refused]) => {
+      if (phase === 'signing-in' && refused) signInTarget.value = props.record.sessionId
     },
     { immediate: true },
   )
