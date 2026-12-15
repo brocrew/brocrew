@@ -141,6 +141,8 @@ export class ReopenAndAttach {
     // What a reopened Codex thread already holds is read alongside the resume, a page at a time on
     // main, and only what this life is owed depends on it.
     let leadsRead: Promise<readonly ThreadLeadRow[] | null> = Promise.resolve(null)
+    // A resume that fails stops the read too: nobody waits for it then.
+    const resumeFailed = new AbortController()
     if (this.host.whyNotOurs(slot) !== null)
       throw new SessionUnavailable('lost-its-place', `session ${sessionId} lost its place`)
     const handle = await this.host
@@ -150,7 +152,11 @@ export class ReopenAndAttach {
         // Only a launch whose adapter composed a lead to put in front has leads to read.
         if (instructions?.firstTurnLead !== undefined) {
           leadsRead = this.host
-            .readThreadLeads(sessionId, Number.MAX_SAFE_INTEGER, slot.launch.signal)
+            .readThreadLeads(
+              sessionId,
+              Number.MAX_SAFE_INTEGER,
+              AbortSignal.any([slot.launch.signal, resumeFailed.signal]),
+            )
             .catch(() => null)
         }
         if (builtInSkills && !builtInSkills.isCurrent()) throw new Error(BUILT_IN_SKILLS_FAILURE)
@@ -177,6 +183,7 @@ export class ReopenAndAttach {
         })
       })
       .catch((error: unknown) => {
+        resumeFailed.abort()
         throw this.host.aFolderThatIsGoneAsARefusal(
           error,
           row.ref.cwd,

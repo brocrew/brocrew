@@ -469,6 +469,36 @@ describe('a launch says where it waited', () => {
     expect(resumed[1]).toMatchObject({ outcome: 'ready', lastPhase: 'validated' })
   })
 
+  it('cancelling while the leads read is still out, after the provider answered, stops the provider at once', async () => {
+    // The read is held open until the launch is given up, as on a very long conversation.
+    const inspection = host['conversationInspection']
+    vi.spyOn(inspection, 'readThreadLeads').mockImplementation(
+      (_id, _before, signal) =>
+        new Promise((_resolve, reject) => {
+          signal?.addEventListener('abort', () => reject(new Error('given up')), { once: true })
+        }),
+    )
+    const held = await aReopenWithALead()
+    const deadline0 = Date.now() + 2_000
+    while (Date.now() < deadline0 && runtime.handles.length === 0)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(runtime.handles).toHaveLength(1)
+    const asked = Date.now()
+    const cancelled = host.cancelLaunch('fictional-reopen', new Sink().ownerId)
+    const failure = await Promise.race([
+      held.asked,
+      new Promise((resolve) => setTimeout(() => resolve('still waiting'), 1_000)),
+    ])
+    expect(failure).toMatchObject({ cause: { unavailable: 'lost-its-place' } })
+    expect((failure as Error).message).toContain('was closed while it was opening')
+    expect(Date.now() - asked).toBeLessThan(150)
+    expect(await cancelled).toBe(true)
+    const deadline = Date.now() + 2_000
+    while (Date.now() < deadline && runtime.handles.some((handle) => handle.status() !== 'ended'))
+      await new Promise((resolve) => setTimeout(resolve, 5))
+    expect(runtime.handles.every((handle) => handle.status() === 'ended')).toBe(true)
+  })
+
   it('a resume handle arriving after the deadline is still owned until it is stopped', async () => {
     let answer!: () => void
     const held = await aReopenWithALead(() => {

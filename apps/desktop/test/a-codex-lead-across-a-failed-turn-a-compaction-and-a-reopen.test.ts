@@ -819,6 +819,15 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
     expect(two?.event.sent).toContain('Other conversations of this profile')
   })
 
+  it('§5 · a leads read that fails owes the whole text, as before', async () => {
+    const app = anApp()
+    app.store.threadLeadRows = () => {
+      throw new Error('fictional unreadable ledger')
+    }
+    const { two, block } = await reopenAfterAPeerArrives(app)
+    expect(two?.event.lead).toEqual({ is: 'whole', chars: block.length })
+  })
+
   it('with saved methods and a jammed window worker, the model gets the lines and its rows keep them', async () => {
     script.echoInput = true
     const app = anApp(undefined, 'jammed')
