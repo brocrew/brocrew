@@ -150,7 +150,7 @@ describe('provider setup sender and document ownership', () => {
     expect(f.spawn).not.toHaveBeenCalled()
     await f.close()
   })
-  it('forwards progress only to subscribers and keeps another window from cancelling an operation', async () => {
+  it('forwards progress only to subscribers and lets another window cancel the operation', async () => {
     const f = fixture()
     expect(f.invoke('install')).toEqual({ ok: true })
     expect(f.sender.send).toHaveBeenCalledWith(
@@ -158,9 +158,8 @@ describe('provider setup sender and document ownership', () => {
       expect.objectContaining({ provider: 'claude', phase: 'installing' }),
     )
     expect(f.other.send).not.toHaveBeenCalled()
-    expect(f.invoke('cancel', f.other)).toEqual({ ok: false, reason: 'busy' })
-    expect(f.stop).not.toHaveBeenCalled()
-    expect(f.invoke('cancel')).toEqual({ ok: true })
+    expect(f.invoke('install', f.other)).toEqual({ ok: false, reason: 'busy' })
+    expect(f.invoke('cancel', f.other)).toEqual({ ok: true })
     expect(f.stop).toHaveBeenCalledWith(f.child.pid, false)
     f.child.emit('close', null)
     await f.close()
