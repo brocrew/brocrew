@@ -1,4 +1,4 @@
-import type { PressStamp } from '../../shared/mailbox'
+import { heldOrder, type PressStamp } from '../../shared/mailbox'
 import type { HandedPath } from '../../shared/attachment-contracts'
 import type {
   MailboxKind,
@@ -136,3 +136,12 @@ export function rowOfHeldMessage(held: QueuedMessage): QueuedMessageEvent {
 export const thePieceHeldWordsEndWith = (queued: QueuedMessage): string | undefined =>
   queued.piece ??
   (queued.authorship.appNotice === 'inputs-added-to-a-piece' ? queued.about : undefined)
+
+/** The live mailbox uses the same stamped order as its durable fold, behind standalone inputs. */
+export function insertHeldMessage(mailbox: QueuedMessage[], held: QueuedMessage): void {
+  const after =
+    held.pressed === undefined
+      ? -1
+      : mailbox.findIndex((one) => one.alone !== true && heldOrder(held, one) < 0)
+  mailbox.splice(after < 0 ? mailbox.length : after, 0, held)
+}

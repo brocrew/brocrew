@@ -1084,7 +1084,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
             () => handedOver(pm).some((text) => text.includes('Read fresh local work')),
             'the input to arrive',
           )
-          const sent = handedOver(pm).at(-1)!
+          const sent = handedOver(pm).find((text) => text.includes('Read fresh local work'))!
           expect(sent).toContain('Fresh local title')
           expect(sent).toContain(question)
           expect(sent).not.toContain(TURN_BLOCK_WORDS.nobody)

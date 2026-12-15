@@ -172,13 +172,6 @@ describe('a send the CLI dropped mid-reload keeps its place', () => {
     )
 
     expect(store.messagesWaitingIn(sessionId).map((one) => one.text)).toEqual(['birch', 'cedar'])
-    console.log(
-      'PRE_EXIT_QUEUE',
-      store
-        .events(sessionId)
-        .filter(({ event }) => event.type === 'message_queued')
-        .map(({ event, at }) => ({ event, at })),
-    )
     children[0]!.emit('exit', 1, null)
     queries[0]!.fail(new Error(EXIT))
     failReload(new Error(EXIT))

@@ -1,3 +1,4 @@
+import { TurnInProgress } from '@brobot2/runtime'
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { aHandoverRowThatFails, aMoveRequestFixture } from './helpers/move-request-world'
@@ -182,6 +183,62 @@ describe('a Pause and a moved request', () => {
       await expect.poll(() => sentTo(world).length).toBe(1)
       expect(handoverRows(world, target)).toHaveLength(1)
     })
+
+  it('inserts an earlier Send at its pressed place when managed-plugin waiting is shown late', async () => {
+    const { world, target, host } = move()
+    const session = host['slots'].get(target)!.session!
+    const send = session.handle.send.bind(session.handle)
+    const refresh = Object.getOwnPropertyDescriptor(session.handle, 'refreshManagedPlugins')
+    Object.defineProperty(session.handle, 'refreshManagedPlugins', {
+      value: async () => {},
+      configurable: true,
+    })
+    let release!: () => void
+    let entered!: () => void
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    let first = true
+    session.handle.send = async (...args) => {
+      if (first && args[0].includes('The earlier Send')) {
+        first = false
+        entered()
+        await waiting
+        args[3]?.(() => true)
+        throw new TurnInProgress()
+      }
+      return send(...args)
+    }
+    try {
+      const earlier = host.send(target, 'The earlier Send', world.window)
+      await started
+      await host.pause('pause', world.window)
+      expect((await host.queueMessage(target, 'The later Queue', world.window)).outcome).toBe(
+        'queued',
+      )
+      release()
+      await earlier
+      await expect
+        .poll(() => session.mailbox.every((one) => one.sendInProgress !== true))
+        .toBe(true)
+      expect(session.mailbox.map((one) => one.text)).toEqual([
+        'The earlier Send',
+        'The later Queue',
+      ])
+      expect(world.store.messagesWaitingIn(target).map((one) => one.text)).toEqual([
+        'The earlier Send',
+        'The later Queue',
+      ])
+    } finally {
+      release()
+      session.handle.send = send
+      if (refresh) Object.defineProperty(session.handle, 'refreshManagedPlugins', refresh)
+      else delete session.handle.refreshManagedPlugins
+    }
+  })
 
   it('wakes surviving queued words after a competing turn ends during footer preparation', async () => {
     const { world, target, host } = move()

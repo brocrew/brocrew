@@ -39,8 +39,13 @@ import {
 import { ACommandTakesNoAttachments } from '../a-command-goes-as-typed'
 import { RecordWriteFailed } from '../record-write'
 import { TurnInProgress } from '@brobot2/runtime'
-import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
-import { heldOrder, type PressStamp } from '../../../shared/mailbox'
+import {
+  newQueuedMessageId,
+  rowOfHeldMessage,
+  insertHeldMessage,
+  type QueuedMessage,
+} from '../queued-message'
+import type { PressStamp } from '../../../shared/mailbox'
 import {
   aPersonsOwn,
   grantOf,
@@ -797,13 +802,7 @@ export class QueuedDeliveries {
         held.alone = true
         const behind = session.mailbox.findIndex((one) => one.alone !== true)
         session.mailbox.splice(behind < 0 ? session.mailbox.length : behind, 0, held)
-      } else if (held.pressed !== undefined) {
-        // Card 743 · a press takes its pressed place, behind anything that goes alone.
-        const after = session.mailbox.findIndex(
-          (one) => one.alone !== true && heldOrder(held, one) < 0,
-        )
-        session.mailbox.splice(after < 0 ? session.mailbox.length : after, 0, held)
-      } else session.mailbox.push(held)
+      } else insertHeldMessage(session.mailbox, held)
     }
     if (says !== null) {
       this.host.noteTheSending(

@@ -1,6 +1,11 @@
 import type { PressStamp } from '../../../shared/mailbox'
 import { type PreparedTurnBlock } from '../work-reads'
-import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
+import {
+  newQueuedMessageId,
+  rowOfHeldMessage,
+  insertHeldMessage,
+  type QueuedMessage,
+} from '../queued-message'
 import { sessionSignInKey, ItsSignInMovedOn } from './sign-ins'
 import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
 import type { HostedSession, ProviderHandover } from './hosted-session'
@@ -121,7 +126,6 @@ interface SendBlockHost {
   ): Promise<QueueOutcome>
   requireToMessage(sessionId: string, by: Caller, messageAct?: string): HostedSession
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
-  assertAcceptsMessages: TurnGate['assertAcceptsMessages']
   assertCanTakeTurn: TurnGate['assertCanTakeTurn']
   assertPreparedTurnEligible: TurnGate['assertPreparedTurnEligible']
   originOf(by: Caller): TurnOrigin | null
@@ -405,7 +409,7 @@ export class SendBlock {
               cancelBeforeSend,
             }
             this.host.publishOurs(session, rowOfHeldMessage(message))
-            session.mailbox.push(message)
+            insertHeldMessage(session.mailbox, message)
             waiting.message = message
             this.host.publishStateIfChanged(session)
             onHeld()

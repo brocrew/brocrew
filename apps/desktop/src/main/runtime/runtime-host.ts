@@ -4330,7 +4330,6 @@ export class RuntimeHost implements LiveHost {
       keepThenStart: (...args) => this.sendAndQueue.keepThenStart(...args),
       requireToMessage: (...args) => this.callerGates.requireToMessage(...args),
       sessionFor: (...args) => this.callerGates.sessionFor(...args),
-      assertAcceptsMessages: (...args) => this.turnGate.assertAcceptsMessages(...args),
       assertPreparedTurnEligible: (session) => this.turnGate.assertPreparedTurnEligible(session),
       assertCanTakeTurn: (...args) => this.turnGate.assertCanTakeTurn(...args),
       originOf: (...args) => this.sendNotices.originOf(...args),
