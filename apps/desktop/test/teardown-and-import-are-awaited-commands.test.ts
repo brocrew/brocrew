@@ -96,8 +96,10 @@ function aCheckpointReader(
 ) {
   const at = host as unknown as {
     deps: RuntimeHostDeps
-    windowReads: { windowFoldKept: { stamp: unknown; token: string } | undefined }
-    keepTheWindowCheckpoint(): Promise<void>
+    windowReads: {
+      windowFoldKept: { stamp: unknown; token: string } | undefined
+      keepCheckpoint(): Promise<void>
+    }
   }
   const writer = {}
   const stamp = () => ({ writer, revision: 1n, dataVersion: seenAt(), at: 0 })
@@ -110,7 +112,7 @@ function aCheckpointReader(
     changedOwners: () => [],
   }) as unknown as RuntimeHostDeps['windowWriterStamp']
   at.windowReads.windowFoldKept = { stamp: stamp(), token: 'fictional-token' }
-  return () => at.keepTheWindowCheckpoint()
+  return () => at.windowReads.keepCheckpoint()
 }
 
 const aFold = (sessionId: string, index: number): CheckpointRow => ({

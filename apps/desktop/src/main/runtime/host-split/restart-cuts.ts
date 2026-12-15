@@ -268,6 +268,12 @@ export class RestartCuts {
     }
   }
 
+  /** A holder's cut whose words have not been sent: its recovery reads what that turn drove. */
+  unsentCutOf(owner: string): CutRecord | undefined {
+    const cut = this.cutsAreReadable ? this.cutsKept.cuts[owner] : undefined
+    return cut?.state === 'sent' ? undefined : cut
+  }
+
   moveTheCut(conversation: string, state: CutState): boolean {
     const record = this.cutsKept.cuts[conversation]
     if (record === undefined) return false

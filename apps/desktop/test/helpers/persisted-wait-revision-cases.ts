@@ -10,7 +10,6 @@ import type { WindowReadEngine } from '../../src/main/db/window-read-engine'
 import type { AppDatabase } from '../../src/main/db/connection'
 import type { SessionStore } from '../../src/main/db/session-store'
 import type { RuntimeHost } from './test-host'
-import type { ReconciliationPiece } from '../../src/main/runtime/work-reconciliation'
 import { settle } from './test-timing'
 
 /** Count executed read statements, including those prepared before a control begins. */
@@ -228,14 +227,8 @@ export function registerPersistedWaitCases({
       return result
     })
     replaceHost(build({ read, close: async () => engine.close() }))
-    const reconciliation = host() as unknown as {
-      reconciliationPiecesForHolders(
-        holders: ReadonlySet<string>,
-        snapshot?: unknown,
-      ): readonly ReconciliationPiece[]
-      workReconciler: { run(holders: ReadonlySet<string>): Promise<void> }
-    }
-    vi.spyOn(host()['reconciliation'], 'reconcileWork').mockImplementation(() => {})
+    const reconciliation = host()['reconciliation']
+    vi.spyOn(reconciliation, 'reconcileWork').mockImplementation(() => {})
     const { owner, work } = await create()
     await settle()
     waiting(owner, work.piece, { kind: 'time', at: now() - 1 })
@@ -244,7 +237,7 @@ export function registerPersistedWaitCases({
       { piece: work.piece, issue: { kind: 'wait-target-ended' } },
     ])
     const pieces = vi.spyOn(reconciliation, 'reconciliationPiecesForHolders')
-    const pass = reconciliation.workReconciler.run(holders)
+    const pass = host()['workReconciler']!.run(holders)
     try {
       await Promise.race([captured.promise, pass])
       expect(read).toHaveBeenCalledExactlyOnceWith({

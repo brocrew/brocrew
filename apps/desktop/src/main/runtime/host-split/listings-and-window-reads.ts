@@ -73,7 +73,7 @@ interface ListingsAndWindowReadsHost {
   aCircleStands(piece: string, waitKey: string, current: ReconciliationPiece): CircleStands
   askTheFlush(): void
   beginTheDeferredStartup(): void
-  incidentsForWindow<T>(compose: () => T, onMain?: () => T): Promise<T>
+  incidentsForWindow<T>(compose: () => T): Promise<T>
   oneNamingPerAnswer(identities?: () => readonly AgentIdentity[]): (id: string) => string
   readConversationIdentity(conversation: string): ConversationIdentity | null
   readForWindow<T>(
@@ -98,7 +98,6 @@ interface ListingsAndWindowReadsHost {
     readonly complete: boolean
   }
   whatToCallTheConversation(conversation: string): string
-  workIncidentsForAPerson(): LedgerWalk<WorkIncident>
   waitingOnAPerson(): number
   workRunningElsewhere(): ReturnType<typeof workRunningElsewhere>
   aReopenIsBeingDecidedFor(): Map<string, number>
@@ -208,10 +207,7 @@ export class ListingsAndWindowReads {
 
   /** Reads historical incident facts off main before composing with the current live state. */
   async workIncidentsForWindow(): Promise<LedgerWalk<WorkIncident>> {
-    return this.host.incidentsForWindow(
-      () => this.readWorkIncidentsForAPerson(),
-      () => this.host.workIncidentsForAPerson(),
-    )
+    return this.host.incidentsForWindow(() => this.readWorkIncidentsForAPerson())
   }
 
   listRecentConversations(): readonly RecentConversation[] {
