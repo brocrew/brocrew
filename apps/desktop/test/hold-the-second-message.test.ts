@@ -685,9 +685,9 @@ describe('657 · hold the second message instead of refusing it', () => {
         ),
       'the needs-attention notice to wait for the holder',
     )
-    const reminder = eventsOf(child).findLast(
-      (e) => e.type === 'message_queued' && String(e.text).includes('needs attention'),
-    )!
+    const reminder = eventsOf(child)
+      .reverse()
+      .find((e) => e.type === 'message_queued' && String(e.text).includes('needs attention'))!
     host.releaseSession(child, window)
     const added = join(work, 'added.txt')
     writeFileSync(added, 'fictional added input')
