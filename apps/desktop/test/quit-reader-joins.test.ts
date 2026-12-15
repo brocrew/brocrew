@@ -77,7 +77,7 @@ it.each(['success', 'sign-in failure', 'session failure', 'link reader failure']
         },
       },
       wakeUps: new Map(),
-      theResets: new Map(),
+      limitHold: { close() {} },
       slots: new Map([
         ['fictional-failure', {}],
         ['fictional-final-write', {}],

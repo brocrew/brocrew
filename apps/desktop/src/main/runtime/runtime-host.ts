@@ -24,6 +24,8 @@ import type {
 import { CompactionRequests } from './host-split/compaction-requests'
 import { SignInReopens } from './host-split/signin-reopens'
 import { ProviderLimitReads } from './host-split/provider-limits-and-person-reads'
+import { ProviderLimitHold } from './host-split/provider-limit-hold'
+import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 import { CutTurnContinuations } from './host-split/cut-turn-continuations'
 import { AgentKnowledgeAndSettings } from './host-split/agent-knowledge-and-settings'
 import { AgentDirectoryReads } from './host-split/agent-directory-reads'
@@ -453,7 +455,6 @@ import type {
 import type { WorkspaceReading } from '../../shared/workspace-reading'
 import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search'
 import { WorkSearch } from './work-search'
-import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 import { PersonsQuestions } from './persons-questions'
 import type { WindowReadQuery, WindowReadResult } from '../database/window-read-protocol'
 import { WindowReadMissed, WindowReadUnavailable } from '../database/window-reads'
@@ -496,11 +497,6 @@ import {
   type ForestScope,
 } from '../../shared/the-whole-forest'
 
-import {
-  PROVIDER_WALL_LOOKBACK_MS,
-  type ProviderLimitAccountLife,
-  type ProviderLimitSeen,
-} from '../../shared/provider-limit'
 import { type WorkIncident } from '../../shared/work-incidents'
 import type { PublicationEpoch } from '../../shared/data-version'
 import {
@@ -518,13 +514,11 @@ import {
   type CompactConversationOutcome,
 } from './compact-conversation'
 import { type DigestReading } from '../../shared/digest'
-import { newQueuedMessageId, rowOfHeldMessage } from './queued-message'
 import type { QueuedMessage } from './queued-message'
 import { DEFAULT_PROFILE_ID } from '../profiles'
 import type { WhatIsBeingDone } from '../../shared/what-is-being-done'
 import { backgroundWhat, scheduleHeld } from '../../shared/agent-state'
 import type { AgentState, ScheduleLevel } from '../../shared/agent-state-contracts'
-import { clockTimeFrom } from '../../shared/clock'
 import { theZoneReadNow, type LocalZone } from '../../shared/local-time'
 import { type CalendarSource } from '../../shared/schedule-wake'
 import type { ToldNotice } from '../schedule-attempts-file'
@@ -539,11 +533,7 @@ import { hostCalendar, RECEIPTS_LEVEL_SOURCE, ScheduleEvidence } from './schedul
 import { profileSignInKey, sessionSignInKey, ItsSignInMovedOn } from './host-split/sign-ins'
 import { TOLD_ABOUT_A_SERVER_REQUEST } from './host-split/server-requests'
 import { ConversationInspection, noPageBefore } from './host-split/conversation-inspection'
-import {
-  WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-  aPersonsOwn,
-  keptFileOf,
-} from './host-split/whose-words'
+import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS, keptFileOf } from './host-split/whose-words'
 import { type UnclaimedSession, NO_SURFACE } from './host-split/unclaimed-sessions'
 import { ReopenAndAttach } from './host-split/reopen-and-attach'
 import {
@@ -576,9 +566,6 @@ import {
 import {
   type ScheduleLevelsAtTheLaunch,
   RESTART_WAKE_GAP_MS,
-  WALLS_READ_FOR_MS,
-  AFTER_THE_RESET_MS,
-  LOOK_AT_THE_LIMIT_AGAIN_MS,
   RESTART_STOPPED_WITHIN_MS,
   A_PROGRAM_IS_STARTED_AGAIN_AFTER_MS,
   LIMIT_WAKES_APART_MS,
@@ -651,8 +638,6 @@ export class RuntimeHost implements LiveHost {
   private readonly monotonicNow: () => number
   private readonly deliveryWaitMs: number
   private readonly commandListWaitMs: number
-  private readonly afterALimitResetsMs: number
-  private readonly lookAtTheLimitAgainMs: number
   private readonly conversationIdle: ConversationIdle
   /** {@link RuntimeHostDeps.startGapMs}, or {@link RESTART_WAKE_GAP_MS}. */
   private readonly startGapMs: number
@@ -708,10 +693,6 @@ export class RuntimeHost implements LiveHost {
 
   private readonly signInReopens: ReopenQueue
   private readonly signInStops = new Set<HostedSession>()
-  private readonly usageRefusedMail = new Map<
-    string,
-    Pick<HostedSession, 'provider' | 'profileId' | 'lifeSince'>
-  >()
   private readonly signInRestarts = new WeakSet<HostedSession>()
 
   private readonly replacedBy = new ReplacedConversations()
@@ -819,14 +800,6 @@ export class RuntimeHost implements LiveHost {
   private providerLimitEpoch = 0
   private providerLimitExpiry: ReturnType<typeof setTimeout> | null = null
 
-  private wallsForTheHold: {
-    readonly at: number
-    readonly rows: readonly ProviderLimitSeen[]
-  } | null = null
-  private readonly theResets = new Map<
-    Provider,
-    { readonly at: number; readonly timer: ReturnType<typeof setTimeout> }
-  >()
   /** Limits recorded before a sign-in change must not hold the new sign-in. */
   private readonly signInChangedAt = new Map<Provider, number>()
   private readonly notStalledAtTheLaunch = new Set<string>()
@@ -841,7 +814,6 @@ export class RuntimeHost implements LiveHost {
   private readonly cutsThisLaunchContinues = new Set<string>()
   private readonly itsIdentity = new WeakMap<HostedSession, Promise<string | null>>()
   private readonly identityKnown = new WeakMap<HostedSession, string | null>()
-  private readonly limitAccountLives = new Map<string, Map<number, string | null>>()
   private readonly cutStartedTheLife = new WeakSet<HostedSession>()
   private readonly lifeLaunched = new WeakMap<
     HostedSession,
@@ -1192,9 +1164,9 @@ export class RuntimeHost implements LiveHost {
         'runtime provider change delivery',
         this.providersMoved,
       )
-      this.whatWaitedForTheSignInBeforeGoes = this.timedMethod(
+      this.limitHold.whatWaitedForTheSignInBeforeGoes = this.timedMethod(
         'runtime sign-in held-work release',
-        this.whatWaitedForTheSignInBeforeGoes,
+        this.limitHold.whatWaitedForTheSignInBeforeGoes.bind(this.limitHold),
       )
       this.recordMemoryNotes = this.timedMethod('runtime memory-note scan', this.recordMemoryNotes)
     }
@@ -1228,8 +1200,6 @@ export class RuntimeHost implements LiveHost {
     this.monotonicNow = deps.monotonicNow ?? (() => performance.now())
     this.deliveryWaitMs = deps.deliveryWaitMs ?? DEFAULT_DELIVERY_WAIT_MS
     this.commandListWaitMs = deps.commandListWaitMs ?? DEFAULT_COMMAND_LIST_WAIT_MS
-    this.afterALimitResetsMs = deps.afterALimitResetsMs ?? AFTER_THE_RESET_MS
-    this.lookAtTheLimitAgainMs = deps.lookAtTheLimitAgainMs ?? LOOK_AT_THE_LIMIT_AGAIN_MS
     this.conversationIdle = new ConversationIdle(
       {
         closed: () => this.launches.closed,
@@ -1715,26 +1685,45 @@ export class RuntimeHost implements LiveHost {
     },
   })
 
+  private readonly limitHold: ProviderLimitHold = new ProviderLimitHold(() => this.deps, {
+    now: () => this.now(),
+    slots: () => this.slots,
+    heldAtAStop: () => this.heldAtAStop,
+    cutsKept: () => this.cutsKept,
+    accountOfItsLife: (session) => this.accountOfItsLife(session),
+    providerLimitLives: () => this.providerLimitLives,
+    providerLimitFacts: () => this.providerLimitFacts,
+    providerLimitReads: () => this.providerLimitReads,
+    providerLimitEpoch: () => this.providerLimitEpoch,
+    accountLivesReadAtMost: () => LIMITS_READ_BOUNDS.rows,
+    signInChangedAt: () => this.signInChangedAt,
+    readsAnOlderLogin: (session) => this.readsAnOlderLogin(session),
+    letWhatWaitsGo: (provider) => this.heldQueue.letWhatWaitsGo(provider),
+    wakeTheLimitsCuts: (provider) => this.restartCuts.wakeTheLimitsCuts(provider),
+    noticeAMovedSignIn: (provider) => void this.noticeAMovedSignIn(provider),
+    publishOurs: (session, event) => this.publishOurs(session, event),
+    publishStateIfChanged: (session) => this.publishStateIfChanged(session),
+    flushQueued: (session) => this.flushQueued(session),
+    startToSendWhatItHeld: (id) => void this.finalizeAndArchive.startToSendWhatItHeld(id, null),
+  })
+
   private readonly restartCuts: RestartCuts = new RestartCuts(() => this.deps, {
     aProgramsWakeComes: (...args) => this.cutTurnContinuations.aProgramsWakeComes(...args),
     askItsGiversAgain: (...args) => this.startupAfterRestart.askItsGiversAgain(...args),
     continueOnItsLife: (...args) => this.cutTurnContinuations.continueOnItsLife(...args),
     ensureRunning: (...args) => this.deliveryAndWindow.ensureRunning(...args),
-    goAtTheReset: (...args) => this.goAtTheReset(...args),
-    invalidateProviderLimitFacts: (...args) =>
-      this.providerLimitReads.invalidateProviderLimitFacts(...args),
+    goAtTheReset: (...args) => this.limitHold.goAtTheReset(...args),
+    forgetTheAccountsOf: (gone) => this.limitHold.forgetTheAccountsOf(gone),
     keptStopped: (...args) => this.finalizeAndArchive.keptStopped(...args),
-    limitAccountSnapshot: (...args) => this.limitAccountSnapshot(...args),
     notContinued: (...args) => this.cutTurnContinuations.notContinued(...args),
-    prepareProviderLimitFacts: (...args) =>
-      this.providerLimitReads.prepareProviderLimitFacts(...args),
+    readTheWalls: (now) => this.limitHold.readTheWalls(now),
     releaseTheFirstBatch: (...args) => this.cutTurnContinuations.releaseTheFirstBatch(...args),
     runsOrStartsHere: (...args) => this.runsOrStartsHere(...args),
     startable: (...args) => this.resuming.startable(...args),
     theCutHasAged: (...args) => this.cutTurnContinuations.theCutHasAged(...args),
     theLimitsCutsOf: (...args) => this.cutTurnContinuations.theLimitsCutsOf(...args),
     theOpenTurnOf: (...args) => this.cutTurnContinuations.theOpenTurnOf(...args),
-    theResetItWaitsFor: (...args) => this.theResetItWaitsFor(...args),
+    theResetItWaitsFor: (...args) => this.limitHold.theResetItWaitsFor(...args),
     wakeInRestartOrder: (...args) => this.wakeInRestartOrder(...args),
     aProgramStartsAgainAfterMs: () => this.aProgramStartsAgainAfterMs,
     archived: () => this.archived,
@@ -1756,27 +1745,20 @@ export class RuntimeHost implements LiveHost {
       this.lastPacedStart = value
     },
     launches: () => this.launches,
-    limitAccountLives: () => this.limitAccountLives,
     limitLines: () => this.limitLines,
     limitWakesApartMs: () => this.limitWakesApartMs,
     limitWakesPlanned: () => this.limitWakesPlanned,
-    lookAtTheLimitAgainMs: () => this.lookAtTheLimitAgainMs,
+    lookAtTheLimitAgainMs: () => this.limitHold.lookAtTheLimitAgainMs,
     now: () => this.now,
     piecesTheCutsWereOn: () => this.piecesTheCutsWereOn,
-    providerLimitEpoch: () => this.providerLimitEpoch,
     restartWakes: () => this.restartWakes,
     setRestartWakes: (value) => {
       this.restartWakes = value
     },
-    signInChangedAt: () => this.signInChangedAt,
     slots: () => this.slots,
     sparedAtTheLaunch: () => this.sparedAtTheLaunch,
     startComingAfterTheRestart: () => this.startComingAfterTheRestart,
     startsInFlight: () => this.startsInFlight,
-    wallsForTheHold: () => this.wallsForTheHold,
-    setWallsForTheHold: (value) => {
-      this.wallsForTheHold = value
-    },
     watchingTheCut: () => this.watchingTheCut,
   })
 
@@ -1831,13 +1813,13 @@ export class RuntimeHost implements LiveHost {
     signInChangedAt: () => this.signInChangedAt,
     close: (sessionId, by) => this.close(sessionId, by),
     flushQueued: (session) => this.flushQueued(session),
-    goAtTheReset: (provider, until) => this.goAtTheReset(provider, until),
+    goAtTheReset: (provider, until) => this.limitHold.goAtTheReset(provider, until),
     holdUntilItStarts: (sessionId, text, facts, kind, kept, id, left) =>
       this.questionDelivery.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
     identityOf: (session) => this.identityOf(session),
     keepTheCuts: (next) => this.restartCuts.keepTheCuts(next),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
-    limitAccountSnapshot: () => this.limitAccountSnapshot(),
+    limitAccountSnapshot: () => this.limitHold.limitAccountSnapshot(),
     moveTheCut: (conversation, state) => this.restartCuts.moveTheCut(conversation, state),
     now: () => this.now(),
     publishOurs: (session, event) => this.publishOurs(session, event),
@@ -1848,7 +1830,7 @@ export class RuntimeHost implements LiveHost {
     takeQueued: (session, queued) => this.heldQueue.takeQueued(session, queued),
     tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     thePieceItIsOn: (service) => this.serviceConversations.thePieceItIsOn(service),
-    theResetItWaitsFor: (provider, account) => this.theResetItWaitsFor(provider, account),
+    theResetItWaitsFor: (provider, account) => this.limitHold.theResetItWaitsFor(provider, account),
     theServiceOf: (conversation, rootlessReading) =>
       this.roster.theServiceOf(conversation, rootlessReading),
   })
@@ -1886,7 +1868,7 @@ export class RuntimeHost implements LiveHost {
       identity = null
     }
     this.identityKnown.set(session, identity)
-    this.recordLimitAccount(session)
+    this.limitHold.recordLimitAccount(session)
     if (identity !== null) this.keepItsLife(session, identity)
     return identity
   }
@@ -2421,7 +2403,7 @@ export class RuntimeHost implements LiveHost {
     keepScheduleReservation: (...args) => this.keepScheduleReservation(...args),
     keptStopped: (...args) => this.finalizeAndArchive.keptStopped(...args),
     letGoOfItsReservation: (...args) => this.serviceStarts.letGoOfItsReservation(...args),
-    limitAccountOf: (...args) => this.limitAccountOf(...args),
+    limitAccountOf: (...args) => this.limitHold.limitAccountOf(...args),
     nameByItsWork: (...args) => this.nameByItsWork(...args),
     planItsWake: (...args) => this.wakeUpArming.planItsWake(...args),
     reserveItsStart: (...args) => this.serviceStarts.reserveItsStart(...args),
@@ -2431,7 +2413,7 @@ export class RuntimeHost implements LiveHost {
     startable: (...args) => this.resuming.startable(...args),
     stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
     theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
-    theResetItWaitsFor: (...args) => this.theResetItWaitsFor(...args),
+    theResetItWaitsFor: (...args) => this.limitHold.theResetItWaitsFor(...args),
     theWorldMoved: (...args) => this.theWorldMoved(...args),
     waitForItsKey: (...args) => this.waitForItsKey(...args),
     wakeReconciliationRecipient: (...args) =>
@@ -2441,7 +2423,7 @@ export class RuntimeHost implements LiveHost {
     setAWakeUpHoldsATurn: (value) => {
       this.aWakeUpHoldsATurn = value
     },
-    afterALimitResetsMs: () => this.afterALimitResetsMs,
+    afterALimitResetsMs: () => this.limitHold.afterALimitResetsMs,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
     heldAtAStop: () => this.heldAtAStop,
     lastPacedStart: () => this.lastPacedStart,
@@ -2971,7 +2953,7 @@ export class RuntimeHost implements LiveHost {
     howItsQuestionEnded: (...args) => this.movesAndAnswers.howItsQuestionEnded(...args),
     keptStopped: (...args) => this.finalizeAndArchive.keptStopped(...args),
     keptUntilItStarts: (...args) => this.serviceStarts.keptUntilItStarts(...args),
-    limitAccountOf: (...args) => this.limitAccountOf(...args),
+    limitAccountOf: (...args) => this.limitHold.limitAccountOf(...args),
     oneLedgerReadPerAnswer: (...args) => this.perAnswerReads.oneLedgerReadPerAnswer(...args),
     oneOwedReadPerAnswer: (...args) => this.perAnswerReads.oneOwedReadPerAnswer(...args),
     onePieceAsItStandsNow: (...args) => this.turnWords.onePieceAsItStandsNow(...args),
@@ -2983,7 +2965,7 @@ export class RuntimeHost implements LiveHost {
     takesADeliveryNow: (...args) => this.takesADeliveryNow(...args),
     theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
     theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
-    theResetItWaitsFor: (...args) => this.theResetItWaitsFor(...args),
+    theResetItWaitsFor: (...args) => this.limitHold.theResetItWaitsFor(...args),
     theServiceOf: (...args) => this.roster.theServiceOf(...args),
     theWorldMoved: (...args) => this.theWorldMoved(...args),
     whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
@@ -3186,7 +3168,7 @@ export class RuntimeHost implements LiveHost {
     itIsArchived: (sessionId) =>
       this.archived.has(sessionId) || this.settingAside.get(sessionId) === 'archive',
     archivedAt: (sessionId) => this.archived.archivedAt(sessionId),
-    limitAccountOf: (conversation, at) => this.limitAccountOf(conversation, at),
+    limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
     mayReadTheTranscriptOf: (target) => this.transcriptReads.mayReadTheTranscriptOf(target),
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
     nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
@@ -3202,7 +3184,7 @@ export class RuntimeHost implements LiveHost {
     theExchangeShownWith: (piece) => this.serviceStarts.theExchangeShownWith(piece),
     theIdsItStandsFor: (sessionId) => this.deliveryAndWindow.theIdsItStandsFor(sessionId),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
-    theResetItWaitsFor: (provider, account) => this.theResetItWaitsFor(provider, account),
+    theResetItWaitsFor: (provider, account) => this.limitHold.theResetItWaitsFor(provider, account),
     theWorldMoved: (what) => this.theWorldMoved(what),
     whatStillRunsIn: (sessionId) => this.whatStillRunsIn(sessionId),
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
@@ -3297,8 +3279,8 @@ export class RuntimeHost implements LiveHost {
       instructionAsksNow: () => this.instructionAsksNow(),
       isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
       itsHolderIsStopped: (holder, answer) => this.workCardReads.itsHolderIsStopped(holder, answer),
-      limitAccountOf: (conversation, at) => this.limitAccountOf(conversation, at),
-      limitAccountSnapshot: () => this.limitAccountSnapshot(),
+      limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
+      limitAccountSnapshot: () => this.limitHold.limitAccountSnapshot(),
       mcpServerRequestsNow: () => this.mcpServerRequestsNow(),
       moveTheListing: () => this.moveTheListing(),
       nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
@@ -3358,7 +3340,7 @@ export class RuntimeHost implements LiveHost {
     afterWhatArrivedFirst: (...args) => this.deliveryAndWindow.afterWhatArrivedFirst(...args),
     holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
     itsResultWaitsForItsNextStart: (...args) => this.itsResultWaitsForItsNextStart(...args),
-    limitAccountOf: (...args) => this.limitAccountOf(...args),
+    limitAccountOf: (...args) => this.limitHold.limitAccountOf(...args),
     nothingIsOnItsWayTo: (...args) => this.workCardReads.nothingIsOnItsWayTo(...args),
     oneStateLedgerReadPerAnswer: (...args) =>
       this.perAnswerReads.oneStateLedgerReadPerAnswer(...args),
@@ -3376,7 +3358,7 @@ export class RuntimeHost implements LiveHost {
     theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
     theReplyIsOnItsWay: (...args) => this.theReplyIsOnItsWay(...args),
     theResetALimitsCutWaitsFor: (...args) => this.restartCuts.theResetALimitsCutWaitsFor(...args),
-    theResetItWaitsFor: (...args) => this.theResetItWaitsFor(...args),
+    theResetItWaitsFor: (...args) => this.limitHold.theResetItWaitsFor(...args),
     unsentCutOf: (owner) => this.restartCuts.unsentCutOf(owner),
     wakeReconciliationRecipient: (...args) =>
       this.reconciliationNotices.wakeReconciliationRecipient(...args),
@@ -5030,7 +5012,8 @@ export class RuntimeHost implements LiveHost {
       this.movesAndAnswers.howItsQuestionEnded(asker, requestId),
     itTakesAMessageStraightIn: (session, mode) =>
       this.heldQueue.itTakesAMessageStraightIn(session, mode),
-    itWaitsForItsLimit: (session, aPersonsOwn) => this.itWaitsForItsLimit(session, aPersonsOwn),
+    itWaitsForItsLimit: (session, aPersonsOwn) =>
+      this.limitHold.itWaitsForItsLimit(session, aPersonsOwn),
     theReceiverOf: (to, facts) => this.serviceStarts.theReceiverOf(to, facts),
     workSetsOffTo: (session) => this.heldQueue.workSetsOffTo(session),
     sendAs: (sessionId, text, by, attachments, how) =>
@@ -5157,7 +5140,8 @@ export class RuntimeHost implements LiveHost {
     providersMoved: (message) => this.providersMoved(message),
     noteASignInChange: (provider, lifeSince, oldTag, reporter) =>
       this.noteASignInChange(provider, lifeSince, oldTag, reporter),
-    whatWaitedForTheSignInBeforeGoes: (provider) => this.whatWaitedForTheSignInBeforeGoes(provider),
+    whatWaitedForTheSignInBeforeGoes: (provider) =>
+      this.limitHold.whatWaitedForTheSignInBeforeGoes(provider),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
   })
 
@@ -5172,7 +5156,7 @@ export class RuntimeHost implements LiveHost {
     flushQueued: (...args) => this.flushQueued(...args),
     givenBriefNoticeStillGoes: (...args) => this.wakeUpRuns.givenBriefNoticeStillGoes(...args),
     howItsQuestionEnded: (...args) => this.movesAndAnswers.howItsQuestionEnded(...args),
-    limitAccountOf: (...args) => this.limitAccountOf(...args),
+    limitAccountOf: (...args) => this.limitHold.limitAccountOf(...args),
     originOf: (...args) => this.sendNotices.originOf(...args),
     providerFailureNoticeStillGoes: (...args) =>
       this.reconciliation.providerFailureNoticeStillGoes(...args),
@@ -5186,7 +5170,7 @@ export class RuntimeHost implements LiveHost {
     theReachOfACallersWords: (...args) => this.serviceStarts.theReachOfACallersWords(...args),
     theReachOfHeldWords: (...args) => this.theReachOfHeldWords(...args),
     theWorldMoved: (...args) => this.theWorldMoved(...args),
-    whatItsLimitHolds: (...args) => this.whatItsLimitHolds(...args),
+    whatItsLimitHolds: (...args) => this.limitHold.whatItsLimitHolds(...args),
     whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
     whyItNoLongerGoes: (...args) => this.heldQueue.whyItNoLongerGoes(...args),
     wordsThisAppHolds: (...args) => this.questionDelivery.wordsThisAppHolds(...args),
@@ -5200,7 +5184,8 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now,
     slots: () => this.slots,
     startsInFlight: () => this.startsInFlight,
-    usageRefusedMail: () => this.usageRefusedMail,
+    holdsUsageRefusedMail: (session) => this.limitHold.holdsUsageRefusedMail(session),
+    noUsageRefusedMailLeftIn: (id) => this.limitHold.noUsageRefusedMailLeftIn(id),
   })
 
   private somethingIsOnItsWayTo(session: HostedSession): boolean {
@@ -5211,142 +5196,18 @@ export class RuntimeHost implements LiveHost {
     this.queuedDeliveries.flush(session)
   }
 
-  /** Records identity at launch or provider events, never during a limits read. */
-  private recordLimitAccount(session: HostedSession): void {
-    let identity: string | null
+  /** The account a running life is on, from its sign-in; null when it cannot be told. */
+  private accountOfItsLife(session: HostedSession): string | null {
     try {
       const known = this.identityKnown.get(session)
-      if (known != null) identity = known
-      else
-        identity = this.identityFromFacts(
-          session.provider,
-          providerAuthPolicies[session.provider].identity.limit(session.handle),
-        )
+      if (known != null) return known
+      return this.identityFromFacts(
+        session.provider,
+        providerAuthPolicies[session.provider].identity.limit(session.handle),
+      )
     } catch {
-      identity = null
+      return null
     }
-    const lives = this.limitAccountLives.get(session.id) ?? new Map<number, string | null>()
-    if (
-      lives.has(session.lifeSince) &&
-      (lives.get(session.lifeSince) === identity ||
-        (lives.get(session.lifeSince) !== null && identity === null))
-    )
-      return
-    lives.set(session.lifeSince, identity)
-    const floor = session.lifeSince - PROVIDER_WALL_LOOKBACK_MS
-    const previous = Math.max(-Infinity, ...[...lives.keys()].filter((since) => since < floor))
-    for (const since of lives.keys()) if (since < previous) lives.delete(since)
-    this.limitAccountLives.set(session.id, lives)
-    const life = this.providerLimitLives.get(session.id)?.life
-    if (life !== undefined) this.providerLimitFacts.bindAccount(session.id, life, identity)
-    this.wallsForTheHold = null
-    this.providerLimitReads.invalidateProviderLimitFacts()
-  }
-
-  private limitAccountSnapshot(): ProviderLimitAccountLife[] | undefined {
-    const lives = new Map<string, ProviderLimitAccountLife>()
-    const keep = (sessionId: string, since: number, account: string | null) =>
-      lives.set(JSON.stringify([sessionId, since]), { sessionId, since, account })
-    for (const [sessionId, life] of Object.entries(this.cutsKept.lives))
-      keep(sessionId, life.since, life.identity)
-    for (const [sessionId, history] of this.limitAccountLives)
-      for (const [since, account] of history) keep(sessionId, since, account)
-    // Incomplete identities retain the provider-wide gate rather than lifting every hold.
-    if (lives.size > LIMITS_READ_BOUNDS.rows) return undefined
-    return [...lives.values()]
-  }
-
-  /** The account of a recorded life; unknown identities keep provider-wide behavior. */
-  private limitAccountOf(conversation: string, at: number): string | null {
-    let latest = -Infinity
-    let identity: string | null = null
-    for (const [since, account] of this.limitAccountLives.get(conversation) ?? []) {
-      if (since <= at && since > latest) {
-        latest = since
-        identity = account
-      }
-    }
-    if (latest !== -Infinity) return identity
-    const kept = this.cutsKept.lives[conversation]
-    return kept !== undefined && at >= kept.since ? kept.identity : null
-  }
-
-  /** The latest future reset for this account, or for the provider when its account is unknown. */
-  private theResetItWaitsFor(provider: Provider, account: string | null = null): number | null {
-    const now = this.now()
-    if (this.wallsForTheHold === null || now - this.wallsForTheHold.at > WALLS_READ_FOR_MS) {
-      try {
-        const epoch = this.providerLimitEpoch
-        const walk = this.deps.store.providerLimitsSeen(
-          now,
-          this.signInChangedAt,
-          this.limitAccountSnapshot(),
-        )
-        this.wallsForTheHold = { at: now, rows: walk.rows }
-        this.providerLimitReads.prepareProviderLimitFacts(walk, now, epoch)
-      } catch (error) {
-        this.providerLimitReads.invalidateProviderLimitFacts()
-        console.warn(`runtime host could not read the providers' limits: ${errorMessage(error)}`)
-        return null
-      }
-    }
-    let until: number | null = null
-    let providerUntil: number | null = null
-    for (const wall of this.wallsForTheHold.rows) {
-      if (wall.provider !== provider || wall.standing !== 'stopped') continue
-      if (wall.resetsAt === null || wall.resetsAt <= now) continue
-      if (providerUntil === null || wall.resetsAt > providerUntil) providerUntil = wall.resetsAt
-      if (account !== null && wall.account !== undefined && wall.account !== account) continue
-      if (until === null || wall.resetsAt > until) until = wall.resetsAt
-    }
-    if (this.providerLimitFacts.gate(provider, providerUntil, now))
-      this.providerLimitReads.publishProviderLimitFactsSoon()
-    this.providerLimitReads.armProviderLimitExpiry()
-    return until
-  }
-
-  private itWaitsForItsLimit(session: HostedSession, aPersonsOwn: boolean): boolean {
-    if (aPersonsOwn) return false
-    const until = this.theResetItWaitsFor(
-      session.provider,
-      this.limitAccountOf(session.id, this.now()),
-    )
-    if (until === null) return false
-    this.goAtTheReset(session.provider, until)
-    return true
-  }
-
-  private goAtTheReset(provider: Provider, until: number): void {
-    const now = this.now()
-    const at = now + Math.min(until - now + this.afterALimitResetsMs, this.lookAtTheLimitAgainMs)
-    const set = this.theResets.get(provider)
-    if (set !== undefined && set.at <= at) return
-    if (set !== undefined) clearTimeout(set.timer)
-    const timer = setTimeout(
-      () => {
-        this.theResets.delete(provider)
-        this.wallsForTheHold = null
-        this.providerLimitReads.invalidateProviderLimitFacts()
-        this.heldQueue.letWhatWaitsGo(provider)
-        this.restartCuts.wakeTheLimitsCuts(provider)
-        void this.noticeAMovedSignIn(provider)
-      },
-      Math.max(0, at - now),
-    )
-    timer.unref?.()
-    this.theResets.set(provider, { at, timer })
-  }
-
-  private lookAtTheLimitAgain(provider: Provider): void {
-    this.wallsForTheHold = null
-    this.providerLimitReads.invalidateProviderLimitFacts()
-    if (this.theResetItWaitsFor(provider) === null) {
-      const set = this.theResets.get(provider)
-      if (set !== undefined) clearTimeout(set.timer)
-      this.theResets.delete(provider)
-    }
-    this.heldQueue.letWhatWaitsGo(provider)
-    this.restartCuts.wakeTheLimitsCuts(provider)
   }
 
   private aSignInChanged(
@@ -5356,7 +5217,7 @@ export class RuntimeHost implements LiveHost {
     reporter: string,
   ): void {
     if (this.noteASignInChange(provider, lifeSince, oldTag, reporter)) {
-      this.whatWaitedForTheSignInBeforeGoes(provider)
+      this.limitHold.whatWaitedForTheSignInBeforeGoes(provider)
     }
   }
 
@@ -5419,33 +5280,20 @@ export class RuntimeHost implements LiveHost {
     )
     this.providerLimitEpoch++
     this.providerLimitFacts.signInChanged(changed)
-    for (const [id, waiting] of this.usageRefusedMail) {
-      if (waiting.provider !== provider) continue
-      const old = this.slots.get(id)?.session
-      // A stopped conversation has no account tag to match, yet nothing else starts it for mail that
-      // only a release sends: a sign-in change after its life began sends it, whichever sign-in is shared.
-      if (old == null ? waiting.lifeSince > lifeSince : !changed.includes(id)) continue
-      if (this.releaseUsageRefusedMail(id, () => true))
-        queueMicrotask(() => this.deliverReleasedUsageMail(id))
-    }
+    this.limitHold.releaseForSignInChange(provider, lifeSince, changed)
     this.providerLimitReads.publishProviderLimitFactsSoon()
     if (onTheSignIn) return false
     const noted = this.signInChangedAt.get(provider)
     if (noted !== undefined && lifeSince < noted) return false
     this.signInChangedAt.set(provider, this.now())
     this.usageReadings.doubtTheUsage(provider)
-    this.wallsForTheHold = null
-    this.providerLimitReads.invalidateProviderLimitFacts()
+    this.limitHold.forgetTheWalls()
     try {
       this.deps.signInChanges?.write(this.signInChangedAt)
     } catch (error) {
       console.warn(`runtime host could not keep the sign-in change: ${errorMessage(error)}`)
     }
     return true
-  }
-
-  private whatWaitedForTheSignInBeforeGoes(provider: Provider): void {
-    if (this.theResets.has(provider)) this.lookAtTheLimitAgain(provider)
   }
 
   private async noticeAMovedSignIn(provider: Provider): Promise<void> {
@@ -5467,107 +5315,6 @@ export class RuntimeHost implements LiveHost {
       if (error instanceof ItsSignInMovedOn) this.reopenForWhatWaits(oldest)
       else console.warn(`runtime host could not ask ${oldest.id}'s sign-in: ${errorMessage(error)}`)
     }
-  }
-
-  private settleUsageRefusableInput(
-    session: HostedSession,
-    event: Extract<RuntimeEvent, { type: 'turn' }>,
-    at: number,
-  ): void {
-    const input = session.usageRefusableInput ?? []
-    delete session.usageRefusableInput
-    if (event.state === 'failed' && event.limit !== undefined && event.limit.resetsAt == null) {
-      if (input.length === 0) return
-      const account = this.limitAccountOf(session.id, at)
-      for (const message of input) {
-        if (
-          aPersonsOwn(message) ||
-          message.moveHandoverStarted ||
-          message.authorship.appNotice === 'a-turn-the-app-cut'
-        )
-          continue
-        const retry: QueuedMessage = {
-          ...message,
-          id: newQueuedMessageId(),
-          since: at,
-          ...(message.sendInProgress === undefined ? {} : { sendInProgress: false }),
-          retryAfterUsageRefusal: { account, at },
-        }
-        this.publishOurs(session, rowOfHeldMessage(retry))
-        session.mailbox.push(retry)
-        this.usageRefusedMail.set(session.id, {
-          provider: session.provider,
-          profileId: session.profileId,
-          lifeSince: session.lifeSince,
-        })
-      }
-      if (this.usageRefusedMail.has(session.id)) this.publishStateIfChanged(session)
-      return
-    }
-    if (
-      event.state !== 'completed' ||
-      event.wordOf === 'this-app' ||
-      this.usageRefusedMail.size === 0 ||
-      this.readsAnOlderLogin(session)
-    )
-      return
-    const account = this.limitAccountOf(session.id, at)
-    for (const [id, waiting] of this.usageRefusedMail) {
-      if (waiting.provider !== session.provider) continue
-      const released = this.releaseUsageRefusedMail(
-        id,
-        (retry) =>
-          at >= retry.at && (id === session.id || (account !== null && retry.account === account)),
-      )
-      if (released && id !== session.id) this.deliverReleasedUsageMail(id)
-    }
-  }
-
-  private releaseUsageRefusedMail(
-    sessionId: string,
-    canGo: (retry: NonNullable<QueuedMessage['retryAfterUsageRefusal']>) => boolean,
-  ): boolean {
-    let released = false
-    let stillHeld = false
-    const messages =
-      this.slots.get(sessionId)?.session?.mailbox ?? this.heldAtAStop.get(sessionId) ?? []
-    for (const message of messages) {
-      const retry = message.retryAfterUsageRefusal
-      if (retry === undefined) continue
-      if (canGo(retry)) {
-        delete message.retryAfterUsageRefusal
-        released = true
-      } else stillHeld = true
-    }
-    if (!stillHeld) this.usageRefusedMail.delete(sessionId)
-    return released
-  }
-
-  private deliverReleasedUsageMail(sessionId: string): void {
-    const session = this.slots.get(sessionId)?.session
-    if (session == null) void this.finalizeAndArchive.startToSendWhatItHeld(sessionId, null)
-    else this.flushQueued(session)
-  }
-
-  private whatItsLimitHolds(
-    provider: Provider,
-    afterAReopen = false,
-    account: string | null = null,
-  ): string | null {
-    const until = this.theResetItWaitsFor(provider, account)
-    if (until === null) return null
-    const name = PROVIDER_NAME[provider]
-    const minutes = Math.max(1, Math.ceil(this.lookAtTheLimitAgainMs / 60_000))
-    const look = `within ${String(minutes)} ${minutes === 1 ? 'minute' : 'minutes'}`
-    const at = clockTimeFrom(until, this.now())
-    const turn = `${look} when a ${name} conversation here completes a turn`
-    if (afterAReopen) {
-      return `After the reopen, what is held for it waits for ${name}’s usage limit too: until the limit resets, at ${at}, or sooner — at once when ${name} says that limit has cleared, and ${turn}.`
-    }
-    const sooner = providerDescriptor(provider).limitClearsOnSignInChange
-      ? `It goes sooner if ${name} takes work again first: at once when ${name} says that limit has cleared, or when this app finds the ${name} sign-in changed under a ${name} conversation running here that started on the sign-in before; and ${turn}. If the sign-in was only renewed or is also at a limit, the app may try sending; if it does, that turn is refused.`
-      : `It goes sooner if ${name} takes work again first: ${turn}.`
-    return `${name}’s usage limit is reached, so it waits until the limit resets, at ${at}. ${sooner}`
   }
 
   private readonly movesAndAnswers: MovesAndAnswers = new MovesAndAnswers(() => this.deps, {
@@ -5682,7 +5429,7 @@ export class RuntimeHost implements LiveHost {
       this.noteUserCommand(id, 'closed', by)
       return this.close(id, by)
     },
-    release: (id) => this.deliverReleasedUsageMail(id),
+    release: (id) => this.limitHold.deliverReleasedUsageMail(id),
     compactBeforeTheNextInput: (session) =>
       this.compactionRequests.compactBeforeTheNextInput(session),
     endProviderReads: () => this.launches.endWhatNoConversationHolds(),
@@ -7399,12 +7146,12 @@ export class RuntimeHost implements LiveHost {
         this.wakeUpArming.itsStartWasMade(conversation, wakeUp),
       letGoOfJobsItNeverRestored: (session, until) =>
         this.wakeUpRuns.letGoOfJobsItNeverRestored(session, until),
-      limitAccountOf: (conversation, at) => this.limitAccountOf(conversation, at),
+      limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
       moveTheListing: () => this.moveTheListing(),
       providerLimitDisclosures: (session) =>
         this.providerLimitReads.providerLimitDisclosures(session),
       pumpEvents: (session) => this.pumpEvents(session),
-      recordLimitAccount: (session) => this.recordLimitAccount(session),
+      recordLimitAccount: (session) => this.limitHold.recordLimitAccount(session),
       release: (slot) => this.windowLooksAndClaims.release(slot),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
       stopLooking: (sessionId, ownerId) => this.stopLooking(sessionId, ownerId),
@@ -7522,8 +7269,7 @@ export class RuntimeHost implements LiveHost {
       for (const result of signInsClosed)
         if (result.status === 'rejected') failures.push(result.reason)
       for (const conversation of [...this.wakeUps.keys()]) this.forgetItsWakeUp(conversation)
-      for (const { timer } of this.theResets.values()) clearTimeout(timer)
-      this.theResets.clear()
+      this.limitHold.close()
       const terminated = settledWithin(this.launches.pending(), this.closeDrainTimeoutMs * 2)
       const sessionsClosed = await Promise.allSettled(
         [...this.slots.keys()].map((id) => this.close(id, THE_APP_ITSELF)),
@@ -7706,7 +7452,7 @@ export class RuntimeHost implements LiveHost {
       }
       if (somethingRunnableIsHeld(session) || session.holdingQueue > 0) return null
       if (this.somethingIsOnItsWayTo(session)) return null
-      if (this.itWaitsForItsLimit(session, false)) return null
+      if (this.limitHold.itWaitsForItsLimit(session, false)) return null
       const current = whatACarryOnWouldAnswer(
         this.deps.store,
         this.livesWithUnrecordedWrites,
@@ -7918,13 +7664,13 @@ export class RuntimeHost implements LiveHost {
       itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
       itsReopenDidNotHelp: (...args) => this.itsReopenDidNotHelp(...args),
       launches: () => this.launches,
-      limitAccountOf: (...args) => this.limitAccountOf(...args),
+      limitAccountOf: (...args) => this.limitHold.limitAccountOf(...args),
       now: (...args) => this.now(...args),
       oneLedgerReadPerAnswer: (...args) => this.perAnswerReads.oneLedgerReadPerAnswer(...args),
       slots: () => this.slots,
       theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
       whatAReopenWaitsFor: (...args) => this.signInReopening.whatAReopenWaitsFor(...args),
-      whatItsLimitHolds: (...args) => this.whatItsLimitHolds(...args),
+      whatItsLimitHolds: (...args) => this.limitHold.whatItsLimitHolds(...args),
       whyItWaitsForItsLimit: (...args) => this.heldQueue.whyItWaitsForItsLimit(...args),
     })
   }
@@ -8092,13 +7838,11 @@ export class RuntimeHost implements LiveHost {
     providerLimitFacts: () => this.providerLimitFacts,
     providerLimitLives: () => this.providerLimitLives,
     rejectedMachineLogins: () => this.rejectedMachineLogins,
-    theResets: () => this.theResets,
+    waitsForAReset: (provider) => this.limitHold.waitsForAReset(provider),
     setDeliveryFailures: (value) => {
       this.deliveryFailures = value
     },
-    setWallsForTheHold: (value) => {
-      this.wallsForTheHold = value
-    },
+    forgetTheWalls: () => this.limitHold.forgetTheWalls(),
     aScheduleRowWasKept: (conversation, ordinal, event, at) =>
       this.wakeUpArming.aScheduleRowWasKept(conversation, ordinal, event, at),
     aWindowSeesIt: (session) => this.aWindowSeesIt(session),
@@ -8111,16 +7855,15 @@ export class RuntimeHost implements LiveHost {
     flushQueued: (session) => this.flushQueued(session),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
-    invalidateProviderLimitFacts: () => this.providerLimitReads.invalidateProviderLimitFacts(),
     isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
     itsCalendar: () => this.itsCalendar(),
     keepAWindowFirstSeen: () => this.usageReadings.keepAWindowFirstSeen(),
     keepWhatALimitCut: (session, turn, limit) =>
       this.cutTurnContinuations.keepWhatALimitCut(session, turn, limit),
     settleUsageRefusableInput: (session, event, at) =>
-      this.settleUsageRefusableInput(session, event, at),
+      this.limitHold.settleUsageRefusableInput(session, event, at),
     keepWhatItsProgramCut: (session) => this.restartCuts.keepWhatItsProgramCut(session),
-    lookAtTheLimitAgain: (provider) => this.lookAtTheLimitAgain(provider),
+    lookAtTheLimitAgain: (provider) => this.limitHold.lookAtTheLimitAgain(provider),
     markItsProvidersReset: (session, at) => this.markItsProvidersReset(session, at),
     noteStaleEvent: (session) => this.waitsStaleAndLevels.noteStaleEvent(session),
     noteTheWindowsSeen: (provider, event) => this.usageReadings.noteTheWindowsSeen(provider, event),
@@ -8134,7 +7877,7 @@ export class RuntimeHost implements LiveHost {
     readsAnOlderLogin: (session) => this.readsAnOlderLogin(session),
     reconcileWork: (holders) => this.reconciliation.reconcileWork(holders),
     record: (session, write, table) => this.registration.record(session, write, table),
-    recordLimitAccount: (session) => this.recordLimitAccount(session),
+    recordLimitAccount: (session) => this.limitHold.recordLimitAccount(session),
     recordMemoryNotes: (session) => this.recordMemoryNotes(session),
     recordPlanPhase: (session) => this.providerAnswers.recordPlanPhase(session),
     recordWhatItReportsRunning: (session) =>

@@ -1,4 +1,3 @@
-import { ProviderLimitReads } from './provider-limits-and-person-reads'
 import type { LaunchRegistry } from '../launch-registry'
 import { CutTurnContinuations } from './cut-turn-continuations'
 import { errorMessage } from '@brobot2/runtime/wire-values'
@@ -8,10 +7,7 @@ import { type Provider } from '@brobot2/shared'
 import { type ArchivedConversations } from '../../archived-file'
 import type { LeftRunning, OpenTurn } from '../../db/session-store'
 import type { LedgerWalk } from '../../../shared/question-contracts'
-import {
-  type ProviderLimitAccountLife,
-  type ProviderLimitSeen,
-} from '../../../shared/provider-limit'
+import { type ProviderLimitSeen } from '../../../shared/provider-limit'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import {
   newNoticeId,
@@ -45,13 +41,11 @@ interface RestartCutsHost {
   continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   goAtTheReset(provider: Provider, until: number): void
-  invalidateProviderLimitFacts(): ReturnType<ProviderLimitReads['invalidateProviderLimitFacts']>
+  forgetTheAccountsOf(gone: ReadonlySet<string>): void
   keptStopped(sessionId: string): boolean
-  limitAccountSnapshot(): ProviderLimitAccountLife[] | undefined
   notContinued(conversation: string, why: NotContinuedBecause): void
-  prepareProviderLimitFacts(
-    ...args: Parameters<ProviderLimitReads['prepareProviderLimitFacts']>
-  ): ReturnType<ProviderLimitReads['prepareProviderLimitFacts']>
+  /** Reads the provider limits for the hold; undefined when the read failed. */
+  readTheWalls(now: number): LedgerWalk<ProviderLimitSeen> | undefined
   releaseTheFirstBatch(conversation: string): void
   runsOrStartsHere(sessionId: string): boolean
   startable(sessionId: string): Startable | null
@@ -74,25 +68,18 @@ interface RestartCutsHost {
   lastPacedStart(): number
   setLastPacedStart(value: number): void
   launches(): LaunchRegistry
-  limitAccountLives(): Map<string, Map<number, string | null>>
   limitLines(): Map<Provider, Promise<void>>
   limitWakesApartMs(): number
   limitWakesPlanned(): Set<string>
   lookAtTheLimitAgainMs(): number
   now(): () => number
   piecesTheCutsWereOn(): Map<string, string>
-  providerLimitEpoch(): number
   restartWakes(): Promise<void>
   setRestartWakes(value: Promise<void>): void
-  signInChangedAt(): Map<Provider, number>
   slots(): Map<string, SessionSlot>
   sparedAtTheLaunch(): Map<string, string>
   startComingAfterTheRestart(): Set<string>
   startsInFlight(): Map<string, Promise<string>>
-  wallsForTheHold(): { readonly at: number; readonly rows: readonly ProviderLimitSeen[] } | null
-  setWallsForTheHold(
-    value: { readonly at: number; readonly rows: readonly ProviderLimitSeen[] } | null,
-  ): void
   watchingTheCut(): Map<string, RuntimeEventSink>
 }
 
@@ -166,10 +153,6 @@ export class RestartCuts {
     return this.host.launches()
   }
 
-  private get limitAccountLives(): Map<string, Map<number, string | null>> {
-    return this.host.limitAccountLives()
-  }
-
   private get limitLines(): Map<Provider, Promise<void>> {
     return this.host.limitLines()
   }
@@ -194,20 +177,12 @@ export class RestartCuts {
     return this.host.piecesTheCutsWereOn()
   }
 
-  private get providerLimitEpoch(): number {
-    return this.host.providerLimitEpoch()
-  }
-
   private get restartWakes(): Promise<void> {
     return this.host.restartWakes()
   }
 
   private set restartWakes(value: Promise<void>) {
     this.host.setRestartWakes(value)
-  }
-
-  private get signInChangedAt(): Map<Provider, number> {
-    return this.host.signInChangedAt()
   }
 
   private get slots(): Map<string, SessionSlot> {
@@ -224,19 +199,6 @@ export class RestartCuts {
 
   private get startsInFlight(): Map<string, Promise<string>> {
     return this.host.startsInFlight()
-  }
-
-  private get wallsForTheHold(): {
-    readonly at: number
-    readonly rows: readonly ProviderLimitSeen[]
-  } | null {
-    return this.host.wallsForTheHold()
-  }
-
-  private set wallsForTheHold(
-    value: { readonly at: number; readonly rows: readonly ProviderLimitSeen[] } | null,
-  ) {
-    this.host.setWallsForTheHold(value)
   }
 
   private get watchingTheCut(): Map<string, RuntimeEventSink> {
@@ -626,21 +588,7 @@ export class RestartCuts {
       const waiting = this.host.theLimitsCutsOf(provider)
       if (waiting.length === 0) return
       const now = this.now()
-      let walk: LedgerWalk<ProviderLimitSeen> | undefined
-      try {
-        const epoch = this.providerLimitEpoch
-        walk = this.deps.store.providerLimitsSeen(
-          now,
-          this.signInChangedAt,
-          this.host.limitAccountSnapshot(),
-        )
-        this.wallsForTheHold = { at: now, rows: walk.rows }
-        this.host.prepareProviderLimitFacts(walk, now, epoch)
-      } catch (error) {
-        this.wallsForTheHold = null
-        this.host.invalidateProviderLimitFacts()
-        console.warn(`runtime host could not read the providers' limits: ${errorMessage(error)}`)
-      }
+      const walk = this.host.readTheWalls(now)
       let soonest: number | null = null
       const due: string[] = []
       for (const conversation of waiting) {
@@ -735,7 +683,7 @@ export class RestartCuts {
   }
 
   forgetTheirCuts(gone: ReadonlySet<string>): void {
-    for (const id of gone) this.limitAccountLives.delete(id)
+    this.host.forgetTheAccountsOf(gone)
     const left = <T>(rows: Readonly<Record<string, T>>): Record<string, T> =>
       Object.fromEntries(Object.entries(rows).filter(([id]) => !gone.has(id)))
     const cuts = left(this.cutsKept.cuts)

@@ -57,9 +57,11 @@ export function registerLimitCutResumeTimeCase(
     // (runtime-host.ts wakeTheLimitsCuts: the reset is the later of the turn's own and this).
     const waitsFor = (
       context.host() as unknown as {
-        theResetItWaitsFor(provider: Provider, account: string | null): number | null
+        limitHold: {
+          theResetItWaitsFor(provider: Provider, account: string | null): number | null
+        }
       }
-    ).theResetItWaitsFor('claude', 'fictional-sign-in')
+    ).limitHold.theResetItWaitsFor('claude', 'fictional-sign-in')
     expect(waitsFor).toBe(theWeekly)
     // What the app waits for must be that moment, not the cut turn's own reset.
     expect(pendingRecoveryOf(context.host(), work.piece)).toMatchObject({

@@ -444,9 +444,8 @@ describe('F074 · a usage limit is named, and what the app would start waits for
 
     it('an overflowing account snapshot keeps the provider-wide hold', async () => {
       const { b } = await twoCodexAccounts()
-      const boundary = host as unknown as {
-        limitAccountLives: Map<string, Map<number, string | null>>
-        wallsForTheHold: unknown
+      const { limitHold: boundary } = host as unknown as {
+        limitHold: { limitAccountLives: Map<string, Map<number, string>>; wallsForTheHold: unknown }
       }
       for (let n = 0; n < 32_769; n++)
         boundary.limitAccountLives.set(`fictional-overflow-${n}`, new Map([[0, 'fern-account']]))
