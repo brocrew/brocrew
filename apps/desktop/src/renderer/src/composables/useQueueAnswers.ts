@@ -108,8 +108,7 @@ export function useQueueAnswers({
     pressed.value.set(row.key, { ...identity, sent: true, refused: null })
     const said = await send()
     await look()
-    if (said === null || pressed.value.get(row.key)?.cardOrdinal !== cardOrdinal)
-      return
+    if (said === null || pressed.value.get(row.key)?.cardOrdinal !== cardOrdinal) return
     const stillListed = !lastLookAnswered.value.decisions || stillAsked().has(row.key)
     if (stillListed) {
       pressed.value.set(row.key, { ...identity, sent: false, refused: said })
