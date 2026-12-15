@@ -151,16 +151,26 @@ describe('480 permission-matrix source boundaries', () => {
     expect(matrixStep).toContain("'criterion-17-undisplayable.json'")
   })
 
-  it('🔴 observes one request on all three answering surfaces and presses each Cancel door', () => {
+  it('🔴 observes one request on both answering surfaces and presses each Cancel door', () => {
     expect(matrixStep).toContain('const observeOwnedAndPress = async (')
-    expect(matrixStep).toContain('[data-cy^=attention-request-]')
-    expect(matrixStep).toContain('[data-cy^=attention-decide-]')
     expect(matrixStep).toContain('[data-cy=permission-card]')
     expect(matrixStep).toContain('[data-cy^=persons-queue-row-]')
-    expect(matrixStep).not.toContain('JSON.stringify(`[data-cy="attention-decide-')
+    expect(matrixStep).toContain('persons-queue-go-')
+    // The answers are the buttons that carry a decision: the queue's door sits among the card's buttons.
+    expect(matrixStep).toContain("const ANSWER_BUTTONS = 'button[data-permission-decision]'")
+    expect(matrixStep).not.toContain('.permission-actions button')
+    // A routed request is listed nowhere else on Waiting on you, and the row's answers are the
+    // PermissionCard's own buttons: nothing here may look for the old attention row or queue buttons.
+    for (const retired of [
+      'attention-request-',
+      'attention-decide-',
+      'attention-cannot-allow',
+      'persons-queue-cannot-allow-',
+      '.pq-answer',
+    ])
+      expect(matrixStep).not.toContain(retired)
     expect(matrixStep).not.toContain('JSON.stringify(`[data-cy="permission-${outcome}')
     expect(matrixStep).toContain('control.surfaceCopy.permissionCard?.effect !== cancelEffect')
-    expect(matrixStep).toContain('control.surfaceCopy.attentionQueue?.effect !== cancelEffect')
     expect(matrixStep).toContain('control.surfaceCopy.personsQueue?.effect !== cancelEffect')
     expect(matrixStep).toContain("calls[0]?.name !== 'brobot__interrupt_agent'")
     expect(matrixStep).toContain("terminal.turn.state !== 'interrupted'")
@@ -175,23 +185,21 @@ describe('480 permission-matrix source boundaries', () => {
     expect(matrixStep).toContain('providerAnswer: `${providerResultKind}-and-turn-interrupted`')
     expect(matrixStep).toContain('const providerRunOrder = [...providers].reverse()')
     expect(matrixStep).toContain('const repairRetakesComplete =')
-    expect(matrixStep).toContain(
-      "495's mandatory C17 + three-surface C20 retake set was incomplete",
-    )
+    expect(matrixStep).toContain("495's mandatory C17 + two-surface C20 retake set was incomplete")
     expectOrdered(
       matrixStep.indexOf('const repairRetakesComplete ='),
       matrixStep.indexOf('if (stopped.length > 0)'),
     )
-    expect(matrixStep).toContain("['attention', 'permission-card', 'persons-queue']")
-    expect(matrixStep).toContain("'criterion-20-three-surfaces.json'")
+    expect(matrixStep).toContain("['permission-card', 'persons-queue']")
+    expect(matrixStep).toContain("'criterion-20-surfaces.json'")
   })
 
-  it("⚠ preserves each surface's intentional button words while comparing one effect", () => {
+  it("⚠ reads the card's words from the card and compares one effect on both surfaces", () => {
     expect(matrixStep).toContain(
       "join(REPO_ROOT, 'apps/desktop/src/renderer/src/components/PermissionCard.vue')",
     )
-    expect(matrixStep).toContain('const expectedHomeButtons = orderedOffer.map(')
-    expect(matrixStep).toContain('label: labels[candidate]')
+    expect(matrixStep).not.toContain('expectedHomeButtons')
+    expect(matrixStep).not.toContain('labels[candidate]')
     expect(matrixStep).toContain('const expectedCardButtons = orderedOffer.map(')
     expect(matrixStep).toContain('label: cardLabels[candidate]')
     expect(matrixStep).toContain("outcome: button.dataset.cy?.replace(/^permission-/, '')")
@@ -226,8 +234,8 @@ describe('480 permission-matrix source boundaries', () => {
     )
     expect(observe).toContain('kind: persons.dataset.kind ?? null')
     expect(observe).toContain('runtimeFrozen: Object.isFrozen(window.api.runtime)')
-    expect(observe).toContain("home.persons.kind !== 'a-decision' ||")
-    expect(observe).toContain('!home.persons.runtimeFrozen ||')
+    expect(observe).toContain("home.kind !== 'a-decision' ||")
+    expect(observe).toContain('!home.runtimeFrozen ||')
 
     // A settled card is read back by its word, derived from the card: a teardown is not a Cancel.
     expect(matrixStep).toContain('const cardVerdictsMatch = permissionCardSource.match(')
@@ -242,7 +250,7 @@ describe('480 permission-matrix source boundaries', () => {
       settle.indexOf("const list = document.querySelector('[data-cy=waiting-list-approvals]')"),
       settle.indexOf('if (!list) return null'),
       settle.indexOf("const persons = [...list.querySelectorAll('[data-cy^=persons-queue-row-]')]"),
-      settle.indexOf('return !persons && !attention'),
+      settle.indexOf('return !persons ? { persons: false } : null'),
     )
   })
 })

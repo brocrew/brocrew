@@ -166,11 +166,10 @@ export function step82Cases({
     )
     if (
       control.surfaceCopy.permissionCard?.effect !== cancelEffect ||
-      control.surfaceCopy.attentionQueue?.effect !== cancelEffect ||
       control.surfaceCopy.personsQueue?.effect !== cancelEffect
     ) {
       throw new Error(
-        `criterion 20 ${pressedOn} did not draw the exact new sentence everywhere: ` +
+        `criterion 20 ${pressedOn} did not draw the exact new sentence on both surfaces: ` +
           JSON.stringify(control.surfaceCopy),
       )
     }
@@ -473,7 +472,6 @@ export function step82Cases({
     const criterion20Surface =
       provider === 'codex'
         ? {
-            allow: 'attention',
             allow_for_session: 'permission-card',
             deny: 'persons-queue',
           }[outcome]
@@ -668,11 +666,7 @@ export function step82Cases({
       request.scope.availableDecisions,
       'permission-card',
     )
-    const neutralCopies = [
-      control.home.persons.noPositive,
-      control.home.attention.noPositive,
-      control.card.noPositive,
-    ]
+    const neutralCopies = [control.home.noPositive, control.card.noPositive]
     if (
       !neutralCopies.every((sentence) => sentence === cannotDescribeGrant) ||
       control.card.noPositiveBecause !== 'could-not-describe-the-grant' ||
@@ -680,7 +674,7 @@ export function step82Cases({
       JSON.stringify({ neutralCopies, control }).includes('The provider offered no decisions')
     ) {
       throw new Error(
-        'criterion 17 did not draw the truthful neutral sentence on all three surfaces: ' +
+        'criterion 17 did not draw the truthful neutral sentence on both surfaces: ' +
           JSON.stringify({ neutralCopies, control }),
       )
     }
@@ -744,13 +738,9 @@ export function step82Cases({
           buttons: control.card.buttons,
           noPositive: control.card.noPositive,
         },
-        attentionQueue: {
-          buttons: control.home.attention.buttons,
-          noPositive: control.home.attention.noPositive,
-        },
         personsQueue: {
-          buttons: control.home.persons.buttons,
-          noPositive: control.home.persons.noPositive,
+          buttons: control.home.buttons,
+          noPositive: control.home.noPositive,
         },
       },
       pressedOn: control.pressedOn,

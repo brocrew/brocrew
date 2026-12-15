@@ -247,7 +247,7 @@ async function runTheMatrix({
     retakes.filter((result) => result.kind === 'criterion-17-config').length === 1 &&
     isDeepStrictEqual(
       criterion20Retakes.map((result) => result.pressedOn),
-      ['attention', 'permission-card', 'persons-queue'],
+      ['permission-card', 'persons-queue'],
     )
   // Each not-built row, said as what it is, never as a row that ran and passed.
   const notBuiltClaims = notBuiltRows.map((row) =>
@@ -260,7 +260,7 @@ async function runTheMatrix({
       `boundary; ${notBuiltRows.length} not built (739); partial evidence ${evidencePath}`
     if (!repairRetakesComplete) {
       return notPerformed(
-        `495's mandatory C17 + three-surface C20 retake set was incomplete; ${message}`,
+        `495's mandatory C17 + two-surface C20 retake set was incomplete; ${message}`,
         {
           deadlineMs: Math.max(...stopped.map((failure) => failure.deadlineMs ?? 0)),
         },
@@ -293,13 +293,13 @@ async function runTheMatrix({
   return claims(
     asserted(
       `criterion 17 exact branch · pinned Codex ${codexProtocolVersion} + preserved exec_permission_approvals · ` +
-        `offered Deny/Cancel only · truthful neutral sentence on all three projections · ` +
+        `offered Deny/Cancel only · truthful neutral sentence on both surfaces · ` +
         `PermissionCard Cancel crossed IPC and left the command unrun`,
     ),
     ...criterion20Retakes.map((result) =>
       asserted(
-        `criterion 20 ${result.pressedOn} · exact new sentence on PermissionCard, ` +
-          `AttentionQueue and PersonsQueue · one a-person Cancel · provider terminal ` +
+        `criterion 20 ${result.pressedOn} · exact new sentence on PermissionCard ` +
+          `and PersonsQueue · one a-person Cancel · provider terminal ` +
           `${result.providerTerminal} · provider rollout bound the same outer call to ` +
           `${result.providerResultKind} and turn_aborted/interrupted`,
       ),

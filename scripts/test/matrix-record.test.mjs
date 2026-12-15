@@ -74,7 +74,7 @@ describe('665 · F8 — the matrix record is kept outside /tmp by an include-lis
       for (const name of [
         'permission-matrix.json',
         'criterion-17-undisplayable.json',
-        'criterion-20-three-surfaces.json',
+        'criterion-20-surfaces.json',
         'smoke.log',
         'app-1-user-data.log',
         '480-permission-matrix-complete.png',
@@ -101,7 +101,7 @@ describe('665 · F8 — the matrix record is kept outside /tmp by an include-lis
         '480-permission-matrix-complete.png',
         'app-1-user-data.log',
         'criterion-17-undisplayable.json',
-        'criterion-20-three-surfaces.json',
+        'criterion-20-surfaces.json',
         'permission-matrix.json',
         'smoke.log',
         'stall-browser-1.txt',

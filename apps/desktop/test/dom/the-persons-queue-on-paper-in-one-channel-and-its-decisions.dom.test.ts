@@ -707,3 +707,34 @@ describe('§12 · 468 · the sentence in the gap, and the refusal that used to b
     expect(getComputedStyle(why).color).not.toBe(getComputedStyle(says).color)
   })
 })
+
+/**
+ * The live smoke reads a decision row's answers by `button[data-permission-decision]`. The queue's
+ * door to the conversation is one of the card's buttons, so a read of every button counts it as an
+ * answer. The smoke's own source pins that it uses this selector.
+ */
+describe('§13 · a decision row’s answers are the buttons that carry a decision', () => {
+  const KEY = 'sess_worker-9:req_p'
+  const ANSWERS = 'button[data-permission-decision]'
+  const decisions = [onlyAPersons({ requestId: 'req_p', askedBy: 'sess_worker-9' })]
+  const held = new Set(['sess_worker-9'])
+  const words = (row: Element): (string | undefined)[] =>
+    [...row.querySelectorAll(ANSWERS)].map((one) =>
+      one.querySelector('strong')?.textContent?.trim(),
+    )
+
+  it('🔴 an offered row: its answers are the two decisions, and its door is none of them', async () => {
+    supply([], { decisions, held, answerable: answerable(KEY) })
+    const m = await overlay(1180)
+    const row = m.q(`persons-queue-row-${KEY}`)
+    expect(words(row)).toEqual(['Approve', 'Deny'])
+    // The door sits among the card's buttons, so reading them all would count a third answer.
+    expect(row.querySelectorAll('.permission-actions button')).toHaveLength(3)
+  })
+
+  it('⛔ …and with its answer already sent: no answers, whatever else the row draws', async () => {
+    supply([], { decisions, held, answerable: answerable(KEY, { sent: true }) })
+    const m = await overlay(1180)
+    expect(words(m.q(`persons-queue-row-${KEY}`))).toEqual([])
+  })
+})
