@@ -2,11 +2,7 @@ import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import type { IpcMain, IpcMainInvokeEvent, WebContents } from 'electron'
 import { PROVIDER_SETUP_CHANNELS, type ProviderSetupAction } from '../../shared/provider-setup'
 import { installSessionRelease } from '../window-navigation'
-import {
-  unsupportedSetup,
-  type SetupServices,
-  type SetupCompletion,
-} from './service'
+import { unsupportedSetup, type SetupServices, type SetupCompletion } from './service'
 
 /**
  * Only app main frames may admit a fixed operation. It belongs to the person, not the window: closing
