@@ -1169,7 +1169,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       }
       delete queued.briefHandedOver
       expect(queued.briefHandedOver).toBeUndefined()
-      const hostFacts = host as unknown as { theServiceOf(id: string): object | null }
+      const hostFacts = host['roster'] as unknown as { theServiceOf(id: string): object | null }
       const reader = host['serviceStarts']
       const services = host['serviceConversations']
       const originals = [
