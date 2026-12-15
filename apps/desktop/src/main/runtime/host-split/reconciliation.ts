@@ -1,5 +1,10 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { RuntimeHostDeps } from '../host-dependencies'
+import type { openWindowReads } from '../../database/open-window-reads'
+import type {
+  WindowReadQuery,
+  WindowReconciliationFolds,
+} from '../../database/window-read-protocol'
 import type { FactsAQueueCarries } from '../message-records'
 import { ReconciliationNotices } from './reconciliation-notices'
 import { describeConversation } from '../../../shared/conversation-address'
@@ -99,6 +104,7 @@ interface ReconciliationHost {
   slots(): Map<string, SessionSlot>
   upSince(): number
   workReconciler(): WorkReconciler | undefined
+  windowReading(): Pick<ReturnType<typeof openWindowReads>, 'cache' | 'incidents'>
 }
 
 /** Reading what each piece of work is waiting on, and telling its holder, its giver and then a person when a wait has gone wrong. */
@@ -142,6 +148,64 @@ export class Reconciliation {
 
   private get workReconciler(): WorkReconciler | undefined {
     return this.host.workReconciler()
+  }
+
+  reconciliationPiecesForHolders(
+    holders: ReadonlySet<string>,
+    snapshot?: WindowReconciliationFolds,
+  ): readonly ReconciliationPiece[] {
+    if (this.launches.closed) return []
+    const read = () => this.reconciliationReading(undefined, holders).rows
+    const rows =
+      snapshot === undefined ? read() : this.host.windowReading().incidents.run(read, snapshot)
+    const abandonments = this.reconcileFirstBriefNotices(rows)
+    return rows.filter((row) => !abandonments.has(row.piece))
+  }
+
+  async prepareHolders() {
+    const read = await this.host
+      .windowReading()
+      .cache.readAtStamp({ kind: 'reconciliation-owners' })
+    if (read === undefined) return undefined
+    const { result } = read
+    if (result.kind !== 'reconciliation-owners') return undefined
+    return () => {
+      if (this.launches.closed) return []
+      return read.unmoved() ? result.owners : undefined
+    }
+  }
+
+  async preparePieces(holders: ReadonlySet<string>) {
+    const cuts = [...holders].flatMap((holder): [string, string][] => {
+      const cut = this.host.unsentCutOf(holder)
+      return cut === undefined ? [] : [[holder, cut.turn]]
+    })
+    const query: WindowReadQuery = {
+      kind: 'reconciliation-folds',
+      holders: [...holders],
+      ...(cuts.length === 0 ? {} : { cuts }),
+    }
+    const read = await this.host.windowReading().cache.readAtStamp(query)
+    if (read === undefined) return undefined
+    const { result } = read
+    if (
+      result.kind !== 'reconciliation-folds' ||
+      result.owners.length !== holders.size ||
+      result.owners.some((owner, index) => owner.sessionId !== query.holders[index])
+    )
+      return undefined
+    // WorkReconciler invokes this after its await, immediately before applying the result.
+    return () => {
+      if (this.launches.closed) return []
+      if (!read.unmoved()) return undefined
+      this.host
+        .windowReading()
+        .incidents.run(() => this.reconcileProviderFailureNotices(holders), result)
+      // A failure notice recorded just now moves the writer, so the pieces are read here instead.
+      return read.unmoved()
+        ? this.reconciliationPiecesForHolders(holders, result)
+        : this.reconciliationPiecesForHolders(holders)
+    }
   }
 
   /** One canonical read per holder, including roots whose waits are not folded pieces. */

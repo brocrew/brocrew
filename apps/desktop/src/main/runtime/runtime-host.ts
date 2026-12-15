@@ -263,11 +263,7 @@ import {
   unavailableLink,
   type LinkResolution,
 } from '../../shared/link-resolution'
-import {
-  WorkReconciler,
-  WORK_RECONCILIATION_MS,
-  type ReconciliationPiece,
-} from './work-reconciliation'
+import { WorkReconciler, WORK_RECONCILIATION_MS } from './work-reconciliation'
 import { indexWorkerReadings } from '../worker-readings'
 import type { WorkerBindingReading } from '../../shared/worker-reading'
 import type { StartAttemptLine } from '../start-attempt-line'
@@ -469,17 +465,8 @@ import { WorkSearch } from './work-search'
 import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 import { PersonsQuestions } from './persons-questions'
 import { pendingCardsIn } from './host-split/pending-cards'
-import type {
-  WindowReadQuery,
-  WindowReconciliationFolds,
-  WindowReadResult,
-} from '../database/window-read-protocol'
-import {
-  WINDOW_CHECKPOINT_EVERY_MS,
-  WINDOW_CHECKPOINT_FIRST_MS,
-  WindowReadMissed,
-  WindowReadUnavailable,
-} from '../database/window-reads'
+import type { WindowReadQuery, WindowReadResult } from '../database/window-read-protocol'
+import { WindowReadMissed, WindowReadUnavailable } from '../database/window-reads'
 
 import type { AgentInstructionsReading, InstructionAskWaiting } from '../../shared/own-instructions'
 import { howTheRulesBegin } from '../../shared/own-instructions'
@@ -931,7 +918,6 @@ export class RuntimeHost implements LiveHost {
   private workReconciler: WorkReconciler | undefined
   private initialReconciliation: Promise<void> | undefined
   private reconciliationTimer: ReturnType<typeof setInterval> | undefined
-  private windowCheckpointTimer: ReturnType<typeof setTimeout> | undefined
   /** When the last start in that line ended, on a clock that is never set. */
   private lastPacedStart = Number.NEGATIVE_INFINITY
   private cutsKept: KeptCuts = NO_CUTS_KEPT
@@ -1033,6 +1019,9 @@ export class RuntimeHost implements LiveHost {
     publicationSeq: () => this.publicationSeq,
     keepWindowFoldCheckpoint: (madeBy, rows, seenAt) =>
       this.windowCheckpoint.keep(madeBy, rows, seenAt),
+    invalidateListing: () => {
+      this.listingKept = undefined
+    },
   })
   /** The window reader's folds, kept as an awaited command; the store is read when used. */
   private readonly windowCheckpoint: WindowCheckpoint = asyncWindowCheckpoint(() => this.deps.store)
@@ -1687,11 +1676,11 @@ export class RuntimeHost implements LiveHost {
       ...(deps.windowReader === undefined
         ? {}
         : {
-            prepareHolders: () => this.prepareReconciliationOwners(),
+            prepareHolders: () => this.reconciliation.prepareHolders(),
             preparePieces: (holders: ReadonlySet<string>) =>
-              this.prepareReconciliationPieces(holders),
+              this.reconciliation.preparePieces(holders),
           }),
-      pieces: (holders) => this.reconciliationPiecesForHolders(holders),
+      pieces: (holders) => this.reconciliation.reconciliationPiecesForHolders(holders),
       receiptsFor: (pieces) => this.reconciliation.reconciliationReceiptsFor(pieces),
       receipts: (piece) => {
         const work = this.deps.store.workById(piece)
@@ -1713,7 +1702,7 @@ export class RuntimeHost implements LiveHost {
           WORK_RECONCILIATION_MS,
         )
         this.reconciliationTimer.unref?.()
-        this.keepTheWindowCheckpointNowAndThen()
+        this.windowReading.startCheckpointing()
         this.initialReconciliation = new Promise<void>((resolve) => setImmediate(resolve))
           .then(() => {
             this.reconciliation.reconcileWork()
@@ -3551,46 +3540,11 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  async readForWindow<T>(
+  readForWindow<T>(
     answer: (floor?: ListingReadFloor & { refresh: boolean }) => T,
-    kind: 'routes' | 'listing' = 'routes',
+    kind?: 'routes' | 'listing',
   ): Promise<T> {
-    if (this.deps.windowReader === undefined) {
-      this.deps.store.checkCommitted()
-      return answer()
-    }
-    if (this.launches.closed) throw new WindowReadUnavailable()
-    const compose = (result: WindowReadResult, floor?: ListingReadFloor, refresh = false): T => {
-      if (result.kind !== kind || (result.kind !== 'routes' && result.kind !== 'listing'))
-        throw new WindowReadMissed('worker-gone')
-      if (refresh) this.listingKept = undefined
-      try {
-        return this.windowRoutingReads.run(result, () =>
-          answer(floor === undefined ? undefined : { ...floor, refresh }),
-        )
-      } finally {
-        if (refresh) this.listingKept = undefined
-      }
-    }
-    return this.windowReads.withSlot(() => this.windowReads.query({ kind }, compose))
-  }
-
-  /** The first checkpoint once the first lists are read, then one every so often. */
-  private keepTheWindowCheckpointNowAndThen(after = WINDOW_CHECKPOINT_FIRST_MS): void {
-    this.windowCheckpointTimer = setTimeout(() => {
-      this.keepTheWindowCheckpointNowAndThen(WINDOW_CHECKPOINT_EVERY_MS)
-      void this.keepTheWindowCheckpoint()
-    }, after)
-    this.windowCheckpointTimer.unref?.()
-  }
-
-  /** Keeps the window reader's folds now ({@link WindowReadCache.keepCheckpoint}). */
-  private async keepTheWindowCheckpoint(): Promise<void> {
-    try {
-      await this.windowReads.keepCheckpoint()
-    } catch (error) {
-      console.warn(`runtime host could not keep the window checkpoint: ${errorMessage(error)}`)
-    }
+    return this.windowReading.readForWindow(answer, kind)
   }
 
   /** The person's questions, shared at the current version of the person's queue. */
@@ -3705,7 +3659,7 @@ export class RuntimeHost implements LiveHost {
     theReplyIsOnItsWay: (...args) => this.theReplyIsOnItsWay(...args),
     theResetALimitsCutWaitsFor: (...args) => this.restartCuts.theResetALimitsCutWaitsFor(...args),
     theResetItWaitsFor: (...args) => this.theResetItWaitsFor(...args),
-    unsentCutOf: (...args) => this.unsentCutOf(...args),
+    unsentCutOf: (owner) => this.restartCuts.unsentCutOf(owner),
     wakeReconciliationRecipient: (...args) =>
       this.reconciliationNotices.wakeReconciliationRecipient(...args),
     whyItNoLongerGoes: (...args) => this.heldQueue.whyItNoLongerGoes(...args),
@@ -3718,6 +3672,7 @@ export class RuntimeHost implements LiveHost {
     slots: () => this.slots,
     upSince: () => this.upSince,
     workReconciler: () => this.workReconciler,
+    windowReading: () => this.windowReading,
   })
 
   private readonly reconciliationNotices: ReconciliationNotices = new ReconciliationNotices(
@@ -3779,68 +3734,6 @@ export class RuntimeHost implements LiveHost {
     return this.reconciliation.providerFailureForItsAsker(holder, asker)
   }
 
-  private reconciliationPiecesForHolders(
-    holders: ReadonlySet<string>,
-    snapshot?: WindowReconciliationFolds,
-  ): readonly ReconciliationPiece[] {
-    if (this.launches.closed) return []
-    const read = () => this.reconciliation.reconciliationReading(undefined, holders).rows
-    const rows = snapshot === undefined ? read() : this.windowIncidentReads.run(read, snapshot)
-    const abandonments = this.reconciliation.reconcileFirstBriefNotices(rows)
-    return rows.filter((row) => !abandonments.has(row.piece))
-  }
-
-  private async prepareReconciliationOwners() {
-    const read = await this.windowReads.readAtStamp({ kind: 'reconciliation-owners' })
-    if (read === undefined) return undefined
-    const { result } = read
-    if (result.kind !== 'reconciliation-owners') return undefined
-    return () => {
-      if (this.launches.closed) return []
-      return read.unmoved() ? result.owners : undefined
-    }
-  }
-
-  private async prepareReconciliationPieces(holders: ReadonlySet<string>) {
-    const cuts = [...holders].flatMap((holder): [string, string][] => {
-      const cut = this.unsentCutOf(holder)
-      return cut === undefined ? [] : [[holder, cut.turn]]
-    })
-    const query: WindowReadQuery = {
-      kind: 'reconciliation-folds',
-      holders: [...holders],
-      ...(cuts.length === 0 ? {} : { cuts }),
-    }
-    const read = await this.windowReads.readAtStamp(query)
-    if (read === undefined) return undefined
-    const { result } = read
-    if (
-      result.kind !== 'reconciliation-folds' ||
-      result.owners.length !== holders.size ||
-      result.owners.some((owner, index) => owner.sessionId !== query.holders[index])
-    )
-      return undefined
-    // WorkReconciler invokes this after its await, immediately before applying the result.
-    return () => {
-      if (this.launches.closed) return []
-      if (!read.unmoved()) return undefined
-      this.windowIncidentReads.run(
-        () => this.reconciliation.reconcileProviderFailureNotices(holders),
-        result,
-      )
-      // A failure notice recorded just now moves the writer, so the pieces are read here instead.
-      return read.unmoved()
-        ? this.reconciliationPiecesForHolders(holders, result)
-        : this.reconciliationPiecesForHolders(holders)
-    }
-  }
-
-  /** A holder's cut whose words have not been sent: its recovery reads what that turn drove. */
-  private unsentCutOf(owner: string): CutRecord | undefined {
-    const cut = this.cutsAreReadable ? this.cutsKept.cuts[owner] : undefined
-    return cut?.state === 'sent' ? undefined : cut
-  }
-
   workIncidentsForAPerson(): LedgerWalk<WorkIncident> {
     return this.windowIncidentReads.run(() =>
       this.listingsAndWindowReads.readWorkIncidentsForAPerson(),
@@ -3853,7 +3746,7 @@ export class RuntimeHost implements LiveHost {
       aCircleStands: (...args) => this.reconciliation.aCircleStands(...args),
       askTheFlush: (...args) => this.changeTracking.askTheFlush(...args),
       beginTheDeferredStartup: (...args) => this.beginTheDeferredStartup(...args),
-      incidentsForWindow: (...args) => this.incidentsForWindow(...args),
+      incidentsForWindow: this.windowReading.incidentsForWindow,
       oneNamingPerAnswer: (...args) => this.perAnswerReads.oneNamingPerAnswer(...args),
       readConversationIdentity: (...args) => this.readConversationIdentity(...args),
       readForWindow: (...args) => this.readForWindow(...args),
@@ -3865,7 +3758,6 @@ export class RuntimeHost implements LiveHost {
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
       theListing: (...args) => this.theListing(...args),
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
-      workIncidentsForAPerson: (...args) => this.workIncidentsForAPerson(...args),
       waitingOnAPerson: () => this.waitingOnAPerson(),
       workRunningElsewhere: () => workRunningElsewhere(this),
       aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
@@ -3892,23 +3784,6 @@ export class RuntimeHost implements LiveHost {
     return this.listingsAndWindowReads.workIncidentsForWindow()
   }
 
-  /** Compose incident facts from the worker snapshot; a failed read stays failed. */
-  private async incidentsForWindow<T>(
-    compose: () => T,
-    onMain: () => T = () => this.windowIncidentReads.run(compose),
-  ): Promise<T> {
-    if (this.launches.closed) throw new WindowReadUnavailable()
-    if (this.deps.windowReader === undefined) return onMain()
-    return this.windowReads.withSlot(() => {
-      return this.windowReads.query({ kind: 'incidents' }, (result) => {
-        if (result.kind !== 'incidents') throw new WindowReadMissed('worker-gone')
-        return this.windowRoutingReads.run(result.routing, () =>
-          this.windowIncidentReads.run(compose, result),
-        )
-      })
-    })
-  }
-
   /** All queue facts share one worker snapshot, then compose with live state at one publication. */
   async personsQueue(): Promise<PersonsQueueAnswer> {
     try {
@@ -3925,7 +3800,7 @@ export class RuntimeHost implements LiveHost {
       }
       if (this.deps.windowReader !== undefined) {
         try {
-          return await this.incidentsForWindow(() =>
+          return await this.windowReading.incidentsForWindow(() =>
             this.personsQueueAssembled(this.stampedIncidents(), archived),
           )
         } catch (error) {
@@ -3935,7 +3810,7 @@ export class RuntimeHost implements LiveHost {
       }
       let incidents: StampedIncidents | null = null
       try {
-        incidents = await this.incidentsForWindow(() => this.stampedIncidents())
+        incidents = await this.windowReading.incidentsForWindow(() => this.stampedIncidents())
       } catch (error) {
         if (this.launches.closed) throw error
       }
@@ -8013,7 +7888,7 @@ export class RuntimeHost implements LiveHost {
       this.windowIncidentReads.invalidate()
       this.windowReads.forgetKept()
       clearInterval(this.reconciliationTimer)
-      clearTimeout(this.windowCheckpointTimer)
+      this.windowReading.stopCheckpointing()
       this.launches.closeAdmission()
       if (this.providerLimitExpiry !== null) clearTimeout(this.providerLimitExpiry)
       this.providerLimitExpiry = null

@@ -24,10 +24,6 @@ interface PendingCutContext {
 interface SweepInternals {
   workReconciler: WorkReconciler
   initialReconciliation?: Promise<void>
-  reconciliationPiecesForHolders(
-    holders: ReadonlySet<string>,
-    snapshot?: unknown,
-  ): readonly ReconciliationPiece[]
 }
 
 /**
@@ -111,8 +107,9 @@ export function registerPendingCutSweepCase(
         structuredClone({ piece, holder, disposition, issue, recoveryIncident }),
       )
     const swept: ReturnType<typeof decided>[] = []
-    const pieces = inside().reconciliationPiecesForHolders.bind(inside())
-    inside().reconciliationPiecesForHolders = (holders, snapshot) => {
+    const reconciliation = context.host()['reconciliation']
+    const pieces = reconciliation.reconciliationPiecesForHolders.bind(reconciliation)
+    reconciliation.reconciliationPiecesForHolders = (holders, snapshot) => {
       const rows = pieces(holders, snapshot)
       if (snapshot !== undefined) swept.push(decided(rows))
       return rows
