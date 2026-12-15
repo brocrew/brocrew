@@ -144,8 +144,10 @@ it('seeks both Stop kinds without walking other fold rows and retains torn-after
     detail: string
   }[]
   const searches = plan.map((one) => one.detail).filter((one) => one.includes('SEARCH events'))
-  expect(searches).toHaveLength(2)
-  expect(searches.every((one) => one.includes('events_kind_owner_idx'))).toBe(true)
+  // The cancel is sought only after the newest stop.
+  expect(searches).toHaveLength(1)
+  expect(searches[0]).toContain('events_kind_owner_idx')
+  expect(searches[0]).toContain('ordinal>?')
 })
 
 it.each(['none', 'before', 'after'] as const)(
