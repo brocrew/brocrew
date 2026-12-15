@@ -47,16 +47,43 @@ import {
   type PublishedListing,
   type RecentConversation,
 } from '../../../shared/listing-published'
-import { type PersonsQueueRefused } from '../../../shared/persons-published'
+import type {
+  CountedRows,
+  PersonsQueue,
+  PersonsQueueAnswer,
+  PersonsQueueRefused,
+} from '../../../shared/persons-published'
+import type { InstructionAskWaiting } from '../../../shared/own-instructions'
+import type { McpServerRequestWaiting } from '../../../shared/mcp-server-requests'
+import { REQUEST_IS_OPEN } from '../../../shared/questions'
+import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import { distilSkipping } from '../digest'
 import { MAX_DIGEST_SPAN_MS, WINDOW_WAS_CHOSEN, type DigestReading } from '../../../shared/digest'
 import type { QueuedMessage } from '../queued-message'
 import { type KeptCuts } from '../../turns-the-app-cut-file'
 import { type ListingReadFloor } from './answer-reads'
 import { type WakeUp } from './wakes-and-restarts'
-import { type SessionSlot } from './session-slot'
+import { onItsWayOut, type SessionSlot } from './session-slot'
 import { Reconciliation } from './reconciliation'
 import type { LaunchRegistry } from '../launch-registry'
+import type { WindowReadCache, WindowRoutingReads, WindowWriterStamp } from '../../database/index'
+import type { WorkspaceAnswers } from './workspace-answers'
+import type { AgentKnowledge } from './agent-knowledge'
+import type { ProviderLimitReads } from './provider-limits-and-person-reads'
+import type { PersonsQuestions } from '../persons-questions'
+import { pendingCardsIn } from './pending-cards'
+import { personsCoverage } from '../persons-coverage'
+import { WaitingCount, theWorkListsPieces, waitingTotal } from '../waiting-count'
+
+/** An incidents reading, with what it is exact at. */
+interface StampedIncidents {
+  readonly walk: LedgerWalk<WorkIncident>
+  readonly seq: number
+  /** The earliest time a wait on a time it read ends; it is exact only before. */
+  readonly validUntil: number
+  readonly holders: ReadonlySet<string>
+  readonly live: string
+}
 
 type ListingsAndWindowReadsDeps = Pick<
   RuntimeHostDeps,
@@ -65,6 +92,7 @@ type ListingsAndWindowReadsDeps = Pick<
   | 'store'
   | 'teamProfileGraphRevision'
   | 'teamProfileGraphs'
+  | 'waitingCountMoved'
   | 'windowReader'
 >
 
@@ -73,8 +101,16 @@ interface ListingsAndWindowReadsHost {
   aCircleStands(piece: string, waitKey: string, current: ReconciliationPiece): CircleStands
   askTheFlush(): void
   beginTheDeferredStartup(): void
+  decisionsForAPerson: PersonsQuestions['decisionsForAPerson']
+  forAPerson: WorkspaceAnswers['forAPerson']
+  identityUseNow: AgentKnowledge['identityUseNow']
   incidentsForWindow<T>(compose: () => T): Promise<T>
+  initialReconciliation(): Promise<void> | undefined
+  mcpServerRequestsForAPerson: ProviderLimitReads['mcpServerRequestsForAPerson']
+  moveThePersons(): void
+  now(): number
   oneNamingPerAnswer(identities?: () => readonly AgentIdentity[]): (id: string) => string
+  questionsForAPerson: PersonsQuestions['questionsForAPerson']
   readConversationIdentity(conversation: string): ConversationIdentity | null
   readForWindow<T>(
     answer: (floor?: ListingReadFloor & { refresh: boolean }) => T,
@@ -90,6 +126,8 @@ interface ListingsAndWindowReadsHost {
   ): ReadonlyMap<string, readonly ReconciliationReceipt[]>
   runningStateOf(sessionId: string): RunningState
   shown<Row>(walk: LedgerWalk<Row>, conversationOf: (row: Row) => string): LedgerWalk<Row>
+  stalledWorkForAPerson: ProviderLimitReads['stalledWorkForAPerson']
+  stoppedWorkForAPerson: ProviderLimitReads['stoppedWorkForAPerson']
   theIdsItStandsFor(sessionId: string): readonly string[]
   theListing(): {
     readonly at: number
@@ -99,6 +137,8 @@ interface ListingsAndWindowReadsHost {
   }
   whatToCallTheConversation(conversation: string): string
   waitingOnAPerson(): number
+  windowReads(): Pick<WindowReadCache, 'withSlot' | 'sample' | 'overtaken' | 'overtakenFrom'>
+  windowRoutingReads(): Pick<WindowRoutingReads, 'queue'>
   workRunningElsewhere(): ReturnType<typeof workRunningElsewhere>
   aReopenIsBeingDecidedFor(): Map<string, number>
   archived(): ArchivedConversations
@@ -119,8 +159,17 @@ interface ListingsAndWindowReadsHost {
   workspaceReads(): WorkspaceReads
 }
 
-/** The reads a window asks of the host: the conversation listings, a person's work incidents, the digest, and the kept-file, library, team and past-work reads. */
+/** Window reads, including the conversation listing, the person's queue and the Dock count. */
 export class ListingsAndWindowReads {
+  /** Passing this time invalidates the queue stamp for the next incident read. */
+  private nextTimeBoundary = Number.POSITIVE_INFINITY
+  private unreadWaitingRows = 0
+  private readonly waitingCount = new WaitingCount(
+    () => this.waitingOnAPersonForTheDock(this.host.initialReconciliation()),
+    (count, unread) => this.deps.waitingCountMoved?.(count, unread),
+    () => this.unreadWaitingRows,
+  )
+
   constructor(
     private readonly readDeps: () => ListingsAndWindowReadsDeps,
     private readonly host: ListingsAndWindowReadsHost,
@@ -198,11 +247,216 @@ export class ListingsAndWindowReads {
     return this.host.workspaceReads()
   }
 
+  private get windowReads(): ReturnType<ListingsAndWindowReadsHost['windowReads']> {
+    return this.host.windowReads()
+  }
+
+  get waitingRowsUnread(): number {
+    return this.unreadWaitingRows
+  }
+
+  waitingCountMayHaveMoved(): void {
+    this.waitingCount.mayHaveMoved()
+  }
+
+  closeWaitingCount(): void {
+    this.waitingCount.close()
+  }
+
+  waitingOnAPerson(): number {
+    const reading = this.host.forAPerson(
+      'waitingOnAPerson',
+      () => {
+        // The window's own reading of the same moment: one composition serves both.
+        const queue = this.workspaceReads.readWorkspace().needsYou
+        const incidents = this.readWorkIncidentsForAPerson()
+        const others = [this.host.stalledWorkForAPerson(), this.host.stoppedWorkForAPerson()]
+        const work = theWorkListsPieces(incidents, ...others)
+        const count = waitingTotal({
+          queue: queue.counted === 'not-at-all' ? 0 : queue.count,
+          incidents: incidents.rows.length,
+          undriven: work.undriven,
+          providers: this.host
+            .identityUseNow(this.deps.store.agentIdentities())
+            .filter((use) => use.runsOn.from === 'its-conversations-differ').length,
+          unrouted: this.cardsNothingRouted(),
+        })
+        // A walk that skipped a whole record is short with no row to count: it counts as one.
+        const unread =
+          (queue.counted === 'short' ? Math.max(1, queue.unread) : 0) +
+          this.instructionAsksCounted().rowsUnread +
+          this.mcpServerRequestsCounted().rowsUnread +
+          work.unread
+        return { count, unread }
+      },
+      // A short answer is composed again at the next ask.
+      (answer) => answer.unread === 0,
+    )
+    this.unreadWaitingRows = reading.unread
+    return reading.count
+  }
+
+  /** A conversation parked on a card its provider holds, with no open routed request behind it. */
+  private cardsNothingRouted(): number {
+    let parked = 0
+    for (const [id, slot] of this.slots) {
+      if (onItsWayOut(slot) || slot.session?.handle.status() !== 'waiting_permission') continue
+      if (!this.deps.store.routedRequestsOf(id).some((one) => REQUEST_IS_OPEN[one.state])) parked++
+    }
+    return parked
+  }
+
+  tellTheWaitingCount(): number | null {
+    return this.waitingCount.tell()
+  }
+
+  /** The same asks, with the rows the read could not take; a short read is read again. */
+  instructionAsksCounted(): CountedRows<InstructionAskWaiting> {
+    return this.host.forAPerson('instructionAsksWaiting', () => {
+      const unread = rowsUnreadOnce()
+      const rows =
+        this.host.windowRoutingReads().queue('instructions', unread) ??
+        this.deps.store.instructionAsksWaiting(unread)
+      return { rows, rowsUnread: unread.count }
+    })
+  }
+
+  /** The same requests, with the rows the read could not take; a short read is read again. */
+  mcpServerRequestsCounted(): CountedRows<McpServerRequestWaiting> {
+    return this.host.forAPerson('mcpServerRequestsWaiting', () => {
+      const unread = rowsUnreadOnce()
+      const rows =
+        this.host.windowRoutingReads().queue('servers', unread) ??
+        this.deps.store.mcpServerRequestsWaiting(unread)
+      return { rows, rowsUnread: unread.count }
+    })
+  }
+
   waitingOnAPersonForTheDock(initial: Promise<void> | undefined): number | Promise<number> {
     if (this.deps.windowReader === undefined) return this.host.waitingOnAPerson()
     return (initial ?? Promise.resolve()).then(() =>
       this.host.incidentsForWindow(() => this.host.waitingOnAPerson()),
     )
+  }
+
+  /** All queue facts share one worker snapshot, then compose with live state at one publication. */
+  async personsQueue(): Promise<PersonsQueueAnswer> {
+    try {
+      // Observe an already-resolved activation; never wait for the first list or provider starts.
+      await Promise.resolve()
+      const initial = this.host.initialReconciliation()
+      if (this.deps.windowReader !== undefined && initial !== undefined)
+        await this.windowReads.withSlot(() => initial)
+      // Archiving writes, so a snapshot asked for at this revision or later holds every move
+      // before it; the archive filter then matches it if nothing moved since.
+      const archived = {
+        from: this.windowReads.sample({ kind: 'routes' }),
+        moves: this.archived.moves(),
+      }
+      if (this.deps.windowReader !== undefined) {
+        try {
+          return await this.host.incidentsForWindow(() =>
+            this.personsQueueAssembled(this.stampedIncidents(), archived),
+          )
+        } catch (error) {
+          if (this.launches.closed) throw error
+          return await this.host.readForWindow(() => this.personsQueueAssembled(null, archived))
+        }
+      }
+      let incidents: StampedIncidents | null = null
+      try {
+        incidents = await this.host.incidentsForWindow(() => this.stampedIncidents())
+      } catch (error) {
+        if (this.launches.closed) throw error
+      }
+      return await this.host.readForWindow(() => this.personsQueueAssembled(incidents, archived))
+    } catch (error) {
+      return this.personsQueueRefused(errorMessage(error))
+    }
+  }
+
+  /** The incidents, with the sequence, the time and the live facts they are exact at. */
+  private stampedIncidents(): StampedIncidents {
+    this.deps.store.checkCommitted()
+    this.aTimeBoundaryPassed()
+    const seq = this.publicationSeq
+    const holders = new Set<string>()
+    const boundary = { next: Number.POSITIVE_INFINITY }
+    const walk = this.readWorkIncidentsForAPerson(holders, boundary)
+    this.nextTimeBoundary = Math.min(this.nextTimeBoundary, boundary.next)
+    return {
+      walk,
+      seq,
+      // An overtaken walk is never kept as current; its own read publishes it as behind.
+      validUntil: this.windowReads.overtaken ? Number.NEGATIVE_INFINITY : boundary.next,
+      holders,
+      live: this.incidentsLiveFacts(holders),
+    }
+  }
+
+  /** Moves the queue once the clock has passed a wait on a time a reading depended on. */
+  private aTimeBoundaryPassed(): void {
+    if (this.host.now() < this.nextTimeBoundary) return
+    this.nextTimeBoundary = Number.POSITIVE_INFINITY
+    this.host.moveThePersons()
+  }
+
+  private personsQueueAssembled(
+    incidents: StampedIncidents | null,
+    archived: { readonly from: WindowWriterStamp | null; readonly moves: number },
+  ): PersonsQueueAnswer {
+    const part = <T>(read: () => T): T | null => {
+      try {
+        return read()
+      } catch (error) {
+        console.warn(
+          `runtime host could not read part of the person's queue: ${errorMessage(error)}`,
+        )
+        return null
+      }
+    }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      this.deps.store.checkCommitted()
+      this.aTimeBoundaryPassed()
+      const seq = this.publicationSeq
+      const parts: Omit<PersonsQueue, 'published'> = {
+        questions: part(() => this.host.questionsForAPerson()),
+        decisions: part(() => this.host.decisionsForAPerson()),
+        instructionAsks: part(() => this.instructionAsksCounted()),
+        mcpServerRequests: part(() => ({
+          rows: this.host.mcpServerRequestsForAPerson(),
+          rowsUnread: this.mcpServerRequestsCounted().rowsUnread,
+        })),
+        stalled: part(() => this.host.stalledWorkForAPerson()),
+        stopped: part(() => this.host.stoppedWorkForAPerson()),
+        incidents:
+          incidents !== null &&
+          incidents.seq === seq &&
+          (this.windowReads.overtaken || this.host.now() < incidents.validUntil) &&
+          this.incidentsLiveFacts(incidents.holders) === incidents.live
+            ? incidents.walk
+            : null,
+        pendingCards: part(() => pendingCardsIn(this.slots, this.deps.store)),
+      }
+      // Another connection's commit heard in the middle: compose once more at the new stamp.
+      if (this.publicationSeq !== seq) continue
+      return {
+        ...parts,
+        published: {
+          epoch: this.publicationEpoch,
+          seq,
+          covers: personsCoverage(
+            parts,
+            this.windowReads.overtaken,
+            this.archived.moves() === archived.moves &&
+              archived.from !== null &&
+              this.windowReads.overtakenFrom?.writer === archived.from.writer &&
+              this.windowReads.overtakenFrom.revision >= archived.from.revision,
+          ),
+        },
+      }
+    }
+    return this.personsQueueRefused('The queue changed while it was read.')
   }
 
   /** Reads historical incident facts off main before composing with the current live state. */

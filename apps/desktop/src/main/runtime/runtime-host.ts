@@ -126,8 +126,6 @@ export type {
 } from './message-records'
 import type { FindFilesAsked, FoundFiles } from './kept-file-search'
 import { KeptFiles } from './kept-files'
-import { WaitingCount, theWorkListsPieces, waitingTotal } from './waiting-count'
-import { personsCoverage } from './persons-coverage'
 import { startRecordedMessage } from './start-recorded-message'
 import { AskRecording } from './host-split/ask-recording'
 import { ReplyDelivery } from './host-split/reply-delivery'
@@ -167,7 +165,6 @@ import {
   resolveConversationAddress,
 } from '../../shared/conversation-address'
 import type { WorkReplies } from '../database/work-replies'
-import type { WindowWriterStamp } from '../database/window-writer-stamp'
 import type { WorkRecords } from '../database/work-records'
 import { sqliteWorkReplies } from '../database/sqlite/ledger/work-replies'
 import type { KeptResources } from '../database/kept-resources'
@@ -464,7 +461,6 @@ import type { WorkSearchQuery, WorkSearchResult } from '../../shared/work-search
 import { WorkSearch } from './work-search'
 import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
 import { PersonsQuestions } from './persons-questions'
-import { pendingCardsIn } from './host-split/pending-cards'
 import type { WindowReadQuery, WindowReadResult } from '../database/window-read-protocol'
 import { WindowReadMissed, WindowReadUnavailable } from '../database/window-reads'
 
@@ -518,12 +514,7 @@ import {
   type ListingRefused,
   type RecentConversation,
 } from '../../shared/listing-published'
-import {
-  type CountedRows,
-  type PersonsQueue,
-  type PersonsQueueAnswer,
-  type PersonsQueueRefused,
-} from '../../shared/persons-published'
+import { type PersonsQueueAnswer, type PersonsQueueRefused } from '../../shared/persons-published'
 import { limitIdentity } from '../usage-readings/limits-in-use'
 import type { AgentRemoved } from '../../shared/agent-roster'
 import { type WithdrawQuestionOutcome, type AskOutcome } from './question-rails'
@@ -534,7 +525,6 @@ import {
 } from './compact-conversation'
 import { type DigestReading } from '../../shared/digest'
 import { newQueuedMessageId, rowOfHeldMessage } from './queued-message'
-import { type McpServerRequestWaiting } from '../../shared/mcp-server-requests'
 import type { QueuedMessage } from './queued-message'
 import { DEFAULT_PROFILE_ID } from '../profiles'
 import type { WhatIsBeingDone } from '../../shared/what-is-being-done'
@@ -695,13 +685,6 @@ export class RuntimeHost implements LiveHost {
    */
   private readonly deliveriesInFlight = new WeakMap<HostedSession, Set<Promise<void>>>()
   private readonly keptFiles: KeptFiles
-  /** 731 · how much waits on a person, told to the Dock and the windows when it changes. */
-  private readonly waitingCount: WaitingCount = new WaitingCount(
-    () => this.listingsAndWindowReads.waitingOnAPersonForTheDock(this.initialReconciliation),
-    (count, unread) => this.deps.waitingCountMoved?.(count, unread),
-    () => this.waitingRowsUnread,
-  )
-  private waitingRowsUnread = 0
   private readonly now: () => number
   private readonly modelCatalogues: ModelCatalogues
 
@@ -808,11 +791,6 @@ export class RuntimeHost implements LiveHost {
    * reads ({@link moveTheListing}, {@link moveThePersons}), and with nothing else.
    */
   private publicationSeq = 0
-  /**
-   * The earliest end of a wait on a time an incidents reading depended on. Once the clock passes
-   * it, the next ask moves the queue's version and the sequence, so what it composes is newer.
-   */
-  private nextTimeBoundary = Number.POSITIVE_INFINITY
   /** Stops {@link heardACommit} being called, once this host closes. */
   private stopHearingCommits: () => void = () => undefined
 
@@ -3448,54 +3426,19 @@ export class RuntimeHost implements LiveHost {
   private moveThePersons(): void {
     this.personsVersion++
     this.publicationSeq++
-    this.waitingCount.mayHaveMoved()
+    this.listingsAndWindowReads.waitingCountMayHaveMoved()
   }
 
   waitingOnAPerson(): number {
-    const reading = this.workspaceAnswers.forAPerson(
-      'waitingOnAPerson',
-      () => {
-        // The window's own reading of the same moment: one composition serves both.
-        const queue = this.readWorkspace().needsYou
-        const incidents = this.listingsAndWindowReads.readWorkIncidentsForAPerson()
-        const others = [this.stalledWorkForAPerson(), this.stoppedWorkForAPerson()]
-        const work = theWorkListsPieces(incidents, ...others)
-        const count = waitingTotal({
-          queue: queue.counted === 'not-at-all' ? 0 : queue.count,
-          incidents: incidents.rows.length,
-          undriven: work.undriven,
-          providers: this.agentKnowledge
-            .identityUseNow(this.deps.store.agentIdentities())
-            .filter((use) => use.runsOn.from === 'its-conversations-differ').length,
-          unrouted: this.cardsNothingRouted(),
-        })
-        // A walk that skipped a whole record is short with no row to count: it counts as one.
-        const unread =
-          (queue.counted === 'short' ? Math.max(1, queue.unread) : 0) +
-          this.instructionAsksCounted().rowsUnread +
-          this.mcpServerRequestsCounted().rowsUnread +
-          work.unread
-        return { count, unread }
-      },
-      // A short answer is composed again at the next ask.
-      (answer) => answer.unread === 0,
-    )
-    this.waitingRowsUnread = reading.unread
-    return reading.count
+    return this.listingsAndWindowReads.waitingOnAPerson()
   }
 
-  /** A conversation parked on a card its provider holds, with no open routed request behind it. */
-  private cardsNothingRouted(): number {
-    let parked = 0
-    for (const [id, slot] of this.slots) {
-      if (onItsWayOut(slot) || slot.session?.handle.status() !== 'waiting_permission') continue
-      if (!this.deps.store.routedRequestsOf(id).some((one) => REQUEST_IS_OPEN[one.state])) parked++
-    }
-    return parked
+  get waitingRowsUnread(): number {
+    return this.listingsAndWindowReads.waitingRowsUnread
   }
 
   tellTheWaitingCount(): number | null {
-    return this.waitingCount.tell()
+    return this.listingsAndWindowReads.tellTheWaitingCount()
   }
 
   /** This run's publisher, after another connection's commit is heard. */
@@ -3504,40 +3447,14 @@ export class RuntimeHost implements LiveHost {
     return this.publicationEpoch
   }
 
-  /**
-   * One answer that reads what the listing reads, composed once per {@link listingVersion} and
-   * shared by every caller at that version, like {@link forAPerson}.
-   */
   /** The asks against agents' rules still waiting, read once per version of the person's queue. */
   private instructionAsksNow(): readonly InstructionAskWaiting[] {
-    return this.instructionAsksCounted().rows
-  }
-
-  /** The same asks, with the rows the read could not take; a short read is read again. */
-  private instructionAsksCounted(): CountedRows<InstructionAskWaiting> {
-    return this.workspaceAnswers.forAPerson('instructionAsksWaiting', () => {
-      const unread = rowsUnreadOnce()
-      const rows =
-        this.windowRoutingReads.queue('instructions', unread) ??
-        this.deps.store.instructionAsksWaiting(unread)
-      return { rows, rowsUnread: unread.count }
-    })
+    return this.listingsAndWindowReads.instructionAsksCounted().rows
   }
 
   /** The MCP server requests still waiting, read once per version of the person's queue. */
   private mcpServerRequestsNow(): ReturnType<SessionStore['mcpServerRequestsWaiting']> {
-    return this.mcpServerRequestsCounted().rows
-  }
-
-  /** The same requests, with the rows the read could not take; a short read is read again. */
-  private mcpServerRequestsCounted(): CountedRows<McpServerRequestWaiting> {
-    return this.workspaceAnswers.forAPerson('mcpServerRequestsWaiting', () => {
-      const unread = rowsUnreadOnce()
-      const rows =
-        this.windowRoutingReads.queue('servers', unread) ??
-        this.deps.store.mcpServerRequestsWaiting(unread)
-      return { rows, rowsUnread: unread.count }
-    })
+    return this.listingsAndWindowReads.mcpServerRequestsCounted().rows
   }
 
   readForWindow<T>(
@@ -3746,8 +3663,16 @@ export class RuntimeHost implements LiveHost {
       aCircleStands: (...args) => this.reconciliation.aCircleStands(...args),
       askTheFlush: (...args) => this.changeTracking.askTheFlush(...args),
       beginTheDeferredStartup: (...args) => this.beginTheDeferredStartup(...args),
+      decisionsForAPerson: () => this.decisionsForAPerson(),
+      forAPerson: (...args) => this.workspaceAnswers.forAPerson(...args),
+      identityUseNow: (identities) => this.agentKnowledge.identityUseNow(identities),
       incidentsForWindow: this.windowReading.incidentsForWindow,
+      initialReconciliation: () => this.initialReconciliation,
+      mcpServerRequestsForAPerson: () => this.mcpServerRequestsForAPerson(),
+      moveThePersons: () => this.moveThePersons(),
+      now: () => this.now(),
       oneNamingPerAnswer: (...args) => this.perAnswerReads.oneNamingPerAnswer(...args),
+      questionsForAPerson: () => this.questionsForAPerson(),
       readConversationIdentity: (...args) => this.readConversationIdentity(...args),
       readForWindow: (...args) => this.readForWindow(...args),
       reconciliationReading: (...args) => this.reconciliation.reconciliationReading(...args),
@@ -3755,10 +3680,14 @@ export class RuntimeHost implements LiveHost {
         this.reconciliation.reconciliationReceiptsFor(...args),
       runningStateOf: (...args) => this.listingReads.runningStateOf(...args),
       shown: (...args) => this.workspaceReads.shown(...args),
+      stalledWorkForAPerson: () => this.stalledWorkForAPerson(),
+      stoppedWorkForAPerson: () => this.stoppedWorkForAPerson(),
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
       theListing: (...args) => this.theListing(...args),
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
       waitingOnAPerson: () => this.waitingOnAPerson(),
+      windowReads: () => this.windowReads,
+      windowRoutingReads: () => this.windowRoutingReads,
       workRunningElsewhere: () => workRunningElsewhere(this),
       aReopenIsBeingDecidedFor: () => this.aReopenIsBeingDecidedFor,
       archived: () => this.archived,
@@ -3784,40 +3713,8 @@ export class RuntimeHost implements LiveHost {
     return this.listingsAndWindowReads.workIncidentsForWindow()
   }
 
-  /** All queue facts share one worker snapshot, then compose with live state at one publication. */
-  async personsQueue(): Promise<PersonsQueueAnswer> {
-    try {
-      // Observe an already-resolved activation; never wait for the first list or provider starts.
-      await Promise.resolve()
-      const initial = this.initialReconciliation
-      if (this.deps.windowReader !== undefined && initial !== undefined)
-        await this.windowReads.withSlot(() => initial)
-      // Archiving writes, so a snapshot asked for at this revision or later holds every move
-      // before it; the archive filter then matches it if nothing moved since.
-      const archived = {
-        from: this.windowReads.sample({ kind: 'routes' }),
-        moves: this.archived.moves(),
-      }
-      if (this.deps.windowReader !== undefined) {
-        try {
-          return await this.windowReading.incidentsForWindow(() =>
-            this.personsQueueAssembled(this.stampedIncidents(), archived),
-          )
-        } catch (error) {
-          if (this.launches.closed) throw error
-          return await this.readForWindow(() => this.personsQueueAssembled(null, archived))
-        }
-      }
-      let incidents: StampedIncidents | null = null
-      try {
-        incidents = await this.windowReading.incidentsForWindow(() => this.stampedIncidents())
-      } catch (error) {
-        if (this.launches.closed) throw error
-      }
-      return await this.readForWindow(() => this.personsQueueAssembled(incidents, archived))
-    } catch (error) {
-      return this.personsQueueRefused(errorMessage(error))
-    }
+  personsQueue(): Promise<PersonsQueueAnswer> {
+    return this.listingsAndWindowReads.personsQueue()
   }
 
   listRecentConversations(): readonly RecentConversation[] {
@@ -3834,90 +3731,6 @@ export class RuntimeHost implements LiveHost {
 
   personsQueueRefused(because: string): PersonsQueueRefused {
     return this.listingsAndWindowReads.personsQueueRefused(because)
-  }
-
-  /** The incidents, with the sequence, the time and the live facts they are exact at. */
-  private stampedIncidents(): StampedIncidents {
-    this.deps.store.checkCommitted()
-    this.aTimeBoundaryPassed()
-    const seq = this.publicationSeq
-    const holders = new Set<string>()
-    const boundary = { next: Number.POSITIVE_INFINITY }
-    const walk = this.listingsAndWindowReads.readWorkIncidentsForAPerson(holders, boundary)
-    this.nextTimeBoundary = Math.min(this.nextTimeBoundary, boundary.next)
-    return {
-      walk,
-      seq,
-      // An overtaken walk is never kept as current; its own read publishes it as behind.
-      validUntil: this.windowReads.overtaken ? Number.NEGATIVE_INFINITY : boundary.next,
-      holders,
-      live: this.listingsAndWindowReads.incidentsLiveFacts(holders),
-    }
-  }
-
-  /** Moves the queue once the clock has passed a wait on a time a reading depended on. */
-  private aTimeBoundaryPassed(): void {
-    if (this.now() < this.nextTimeBoundary) return
-    this.nextTimeBoundary = Number.POSITIVE_INFINITY
-    this.moveThePersons()
-  }
-
-  private personsQueueAssembled(
-    incidents: StampedIncidents | null,
-    archived: { readonly from: WindowWriterStamp | null; readonly moves: number },
-  ): PersonsQueueAnswer {
-    const part = <T>(read: () => T): T | null => {
-      try {
-        return read()
-      } catch (error) {
-        console.warn(
-          `runtime host could not read part of the person's queue: ${errorMessage(error)}`,
-        )
-        return null
-      }
-    }
-    for (let attempt = 0; attempt < 2; attempt++) {
-      this.deps.store.checkCommitted()
-      this.aTimeBoundaryPassed()
-      const seq = this.publicationSeq
-      const parts: Omit<PersonsQueue, 'published'> = {
-        questions: part(() => this.questionsForAPerson()),
-        decisions: part(() => this.decisionsForAPerson()),
-        instructionAsks: part(() => this.instructionAsksCounted()),
-        mcpServerRequests: part(() => ({
-          rows: this.mcpServerRequestsForAPerson(),
-          rowsUnread: this.mcpServerRequestsCounted().rowsUnread,
-        })),
-        stalled: part(() => this.stalledWorkForAPerson()),
-        stopped: part(() => this.stoppedWorkForAPerson()),
-        incidents:
-          incidents !== null &&
-          incidents.seq === seq &&
-          (this.windowReads.overtaken || this.now() < incidents.validUntil) &&
-          this.listingsAndWindowReads.incidentsLiveFacts(incidents.holders) === incidents.live
-            ? incidents.walk
-            : null,
-        pendingCards: part(() => pendingCardsIn(this.slots, this.deps.store)),
-      }
-      // Another connection's commit heard in the middle: compose once more at the new stamp.
-      if (this.publicationSeq !== seq) continue
-      return {
-        ...parts,
-        published: {
-          epoch: this.publicationEpoch,
-          seq,
-          covers: personsCoverage(
-            parts,
-            this.windowReads.overtaken,
-            this.archived.moves() === archived.moves &&
-              archived.from !== null &&
-              this.windowReads.overtakenFrom?.writer === archived.from.writer &&
-              this.windowReads.overtakenFrom.revision >= archived.from.revision,
-          ),
-        },
-      }
-    }
-    return this.personsQueueRefused('The queue changed while it was read.')
   }
 
   async workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut>> {
@@ -4369,7 +4182,7 @@ export class RuntimeHost implements LiveHost {
     owesTheAnswersOf: () => this.owesTheAnswersOf,
     heldAtAStop: () => this.heldAtAStop,
     contextSizeOf: (conversation) => this.workspaceReads.contextSizeOf(conversation),
-    instructionAsksCounted: () => this.instructionAsksCounted(),
+    instructionAsksCounted: () => this.listingsAndWindowReads.instructionAsksCounted(),
     itsQueue: (conversation) => this.serviceConversations.itsQueue(conversation),
     ledgerAsKept: (read) => this.perAnswerReads.ledgerAsKept(read),
     now: () => this.now(),
@@ -7861,7 +7674,7 @@ export class RuntimeHost implements LiveHost {
   private async closeAllOwned(): Promise<void> {
     this.serverConversations.stop()
     this.scheduleStartsClosed = true
-    this.waitingCount.close()
+    this.listingsAndWindowReads.closeWaitingCount()
     const readersClosed = Promise.allSettled(
       [
         () => this.deps.memoryKnowledge?.close(),
@@ -8596,16 +8409,6 @@ function headOf(text: string, limit: number): number {
   if (text.length <= limit) return limit
   const before = text.charCodeAt(limit - 1)
   return before >= 0xd800 && before <= 0xdbff ? limit - 1 : limit
-}
-
-/** An incidents reading, with what it is exact at. */
-interface StampedIncidents {
-  readonly walk: LedgerWalk<WorkIncident>
-  readonly seq: number
-  /** The earliest time a wait on a time it read ends; it is exact only before. */
-  readonly validUntil: number
-  readonly holders: ReadonlySet<string>
-  readonly live: string
 }
 
 function overflowsKept(kept: readonly (readonly [SendOverflow | null, ResourceRow | null])[]): {
