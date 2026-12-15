@@ -1,11 +1,10 @@
 import { footerCandidateReads } from './helpers/snapshot-window-reads'
 import type { SendReceipt } from '../src/shared/tool-outcome'
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, migrationsFolder } from './lib/host-fixture'
 import { latch } from './helpers/held-operation'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import { ResumeError } from '@brobot2/runtime'
@@ -57,9 +56,6 @@ import { whatThisAppAdded, withoutWhatThisAppAdds } from './lib/what-this-app-ad
  * is the door that still has one.
  */
 
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
-
 describe('657 · hold the second message instead of refusing it', () => {
   let userData: string
   let work: string
@@ -79,7 +75,7 @@ describe('657 · hold the second message instead of refusing it', () => {
   /** ⚑ Set the moment any handover is attempted — §5's trap arms on it. */
   let handedOver: boolean
   /** ⚑ §1.2 · when set, a REFUSED handover arms the sign-in gate, so the loser's second attempt parks. */
-  let gateTheSecondAttempt: boolean
+  let gateTheSecondAttempt: boolean | 'files'
   /** ⚑ Opened when a gated sign-in check is reached. */
   let signInReached: { promise: Promise<void>; open: () => void }
   /** ⚑ A launch held inside `prepareProviderHome` — §6's reopen in flight. */
@@ -168,7 +164,11 @@ describe('657 · hold the second message instead of refusing it', () => {
     })
     const queue = built['queuedDeliveries'].queueAs.bind(built['queuedDeliveries'])
     built['queuedDeliveries'].queueAs = (...args) => {
-      if (gateTheSecondAttempt && args[7] === 'after-a-lost-race') signInGate ??= latch()
+      const selected =
+        gateTheSecondAttempt === 'files'
+          ? args[5].appNotice === 'inputs-added-to-a-piece'
+          : gateTheSecondAttempt && args[7] === 'after-a-lost-race'
+      if (selected) signInGate ??= latch()
       return queue(...args)
     }
     return built
@@ -700,15 +700,17 @@ describe('657 · hold the second message instead of refusing it', () => {
         ),
       'the needs-attention notice to wait for the holder',
     )
+    host.releaseSession(child, window)
     const added = join(work, 'added.txt')
     writeFileSync(added, 'fictional added input')
-    // Keep the reminder held so this latch belongs to the new files, not its flush.
-    signInGate = latch()
+    // Arm only when the new files enter queueAs, after any older reminder's flush.
+    gateTheSecondAttempt = 'files'
     const updating = call('update_work', { piece: label, resources: [added] })
     await signInReached.promise
+    gateTheSecondAttempt = false
     host.claimSession(child, window)
     await host.close(child, window)
-    signInGate.open()
+    signInGate!.open()
     signInGate = null
     const updated = payload(await updating)
     expect(updated.outcome).toBe('ok')
@@ -790,8 +792,7 @@ describe('657 · hold the second message instead of refusing it', () => {
 
   const aSecondAttemptParkedAfterAdapterLoss = async (child: string) => {
     gateTheSecondAttempt = true
-    const first = host.send(child, 'first words', window)
-    first.catch(() => undefined)
+    void host.send(child, 'first words', window).catch(() => undefined)
     await until(
       () => sends.some((text) => text.includes('first words')),
       'the winner to enter the adapter',
