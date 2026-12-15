@@ -317,7 +317,10 @@ class WindowReadCache {
             query.kind === 'incidents' ||
             // Work and Files read cold after a rewrite overtook a reused read, so the second
             // snapshot can still be composed while a writer keeps rewriting.
-            ((query.kind === 'work-given' || query.kind === 'files') && !rewriteSeen)) &&
+            ((query.kind === 'work-given' ||
+              query.kind === 'work-given-edges' ||
+              query.kind === 'files') &&
+              !rewriteSeen)) &&
           previous !== undefined
         ) {
           const stamp = this.host.windowWriterStamp()
@@ -505,10 +508,14 @@ class WindowReadCache {
       listing: this.windowListingPending,
       incidents: this.windowIncidentsPending,
     }
-    if (kind !== 'publication' && kind !== 'routes' && kind !== 'listing' && kind !== 'incidents')
-      return undefined
-    // A read of its own kind is already out: it is shared, below.
-    if (kind !== 'publication' && pending[kind] !== undefined) return undefined
+    if (kind !== 'publication' && kind !== 'work-given-edges') {
+      // A read of its own kind is already out: it is shared, below.
+      if (
+        (kind !== 'routes' && kind !== 'listing' && kind !== 'incidents') ||
+        pending[kind] !== undefined
+      )
+        return undefined
+    }
     return (pending.listing ?? pending.routes ?? pending.incidents)?.read
   }
 

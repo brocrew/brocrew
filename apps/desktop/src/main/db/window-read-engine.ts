@@ -252,6 +252,7 @@ export class WindowReadEngine {
       // Work, Files and the reconciliation sweep read the same piece folds; they use them only
       // when asked to reuse.
       ((query.kind === 'work-given' ||
+        query.kind === 'work-given-edges' ||
         query.kind === 'files' ||
         query.kind === 'reconciliation-folds') &&
         query.reuse !== undefined)
@@ -629,6 +630,8 @@ export class WindowReadEngine {
         }
       } else if (query.kind === 'work-given') {
         result = { kind: 'work-given', work: store.workGivenOutBy(query.sessionId) }
+      } else if (query.kind === 'work-given-edges') {
+        result = { kind: 'work-given-edges', work: store.workThisOneGaveOut(query.sessionId) }
       } else if (query.kind === 'activity') {
         const reading = recentActivity(store, query.from, query.to)
         result = { kind: 'activity', ...reading }

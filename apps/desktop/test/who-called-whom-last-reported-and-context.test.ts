@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { closeHostFixture, fixtureLaunches } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { appendFileSync, mkdtempSync, writeFileSync } from 'node:fs'
@@ -82,6 +83,7 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
     store = createSessionStore(db, tick)
     host = new RuntimeHost({
       store,
+      ...snapshotWindowReads(db.name, db),
       discoverSessions: NO_DISCOVERY,
       nativeTranscriptPath: () => providerFile,
       exportDirectory: () => join(userData, 'exports'),
@@ -117,8 +119,10 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
   }
 
   /** What the who-called-whom read of `asked` says `about` last reported. */
-  const reportedOf = (asked: string, about: string = asked): LastReported | undefined =>
-    host.whoCalledWhom(asked).lastReported?.[about]
+  const reportedOf = async (
+    asked: string,
+    about: string = asked,
+  ): Promise<LastReported | undefined> => (await host.whoCalledWhom(asked)).lastReported?.[about]
 
   /** `count` ordinary rows, appended after whatever the ledger already holds, in one commit. */
   const fill = (id: string, count: number): void => {
@@ -148,7 +152,7 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
   /* ═══════════════════════ §1 · which source wins, for model and for effort ═══════════════════════ */
 
   describe('§1 · `lastReportedOf` — the provider’s report, then the setting, then nothing', () => {
-    it('🔴 ⛔ a reported model and effort win over the set ones — ⚑ a set-only row says its setting, a bare row says null', () => {
+    it('🔴 ⛔ a reported model and effort win over the set ones — ⚑ a set-only row says its setting, a bare row says null', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       // ⛔ Both set AND reported: the report must win, for the model and for the effort.
       const reported = conversation('sess_reported', 'worker', {
@@ -173,7 +177,7 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
       // ⚑ Neither: a Codex row is never asked of a transcript, so both are null with a null source.
       const bare = conversation('sess_bare', 'worker', { parent: pm })
 
-      const read = host.whoCalledWhom(pm)
+      const read = await host.whoCalledWhom(pm)
       const lastReported = read.lastReported ?? {}
       // ⚑ Every conversation the read names, once each — and the premise that all four are children.
       expect(read.children.rows.map((row) => row.conversation).sort()).toEqual(
@@ -214,7 +218,7 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
       })
     })
 
-    it('⛔ a named conversation this app holds no row for is left out — ⚑ the one it does hold is in', () => {
+    it('⛔ a named conversation this app holds no row for is left out — ⚑ the one it does hold is in', async () => {
       const child = conversation('sess_child', 'worker', { model: 'model-set', effort: 'low' })
       // A parent id no row holds — built the way `who-called-whom.test.ts` §1 builds it.
       db.pragma('foreign_keys = OFF')
@@ -223,7 +227,7 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
         child,
       )
       db.pragma('foreign_keys = ON')
-      const read = host.whoCalledWhom(child)
+      const read = await host.whoCalledWhom(child)
       // ⚑ The premise: the read DOES name the ghost, so leaving it out is a decision, not an accident.
       expect(read.parent?.conversation).toBe('sess_ghost')
       // ⛔ No entry for it — and the read does not throw on it.
@@ -233,14 +237,14 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
       expect(read.lastReported?.[child]?.model).toBe('model-set')
       expect(read.lastReported?.[child]?.modelFrom).toBe('its-setting')
       // ⛔ And an id with no row at all answers an empty map.
-      expect(host.whoCalledWhom('sess_nobody').lastReported).toEqual({})
+      expect((await host.whoCalledWhom('sess_nobody')).lastReported).toEqual({})
     })
   })
 
   /* ═══════════════════ §2 · the context reading: the 2,000-row look-back and its cache ═══════════════════ */
 
   describe('§2 · `lastContextOf` — a bounded first read, a cache of what was found, forgotten on rebuild', () => {
-    it('🔴 ⛔ a reading 2,090 rows back is not looked at on a first read — ⚑ one 1,950 rows back is, and one written later is found', () => {
+    it('🔴 ⛔ a reading 2,090 rows back is not looked at on a first read — ⚑ one 1,950 rows back is, and one written later is found', async () => {
       // ⛔ The reading at row 10 of 2,100: the first read looks at rows 100..2099 only.
       const far = conversation('sess_far', 'worker')
       fill(far, 10)
@@ -253,33 +257,33 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
       fill(near, 1_949)
 
       // Ignoring the floor (`from`) finds the reading at row 10 here.
-      expect(reportedOf(far)?.context).toBeNull()
-      expect(reportedOf(near)?.context).toEqual({
+      expect((await reportedOf(far))?.context).toBeNull()
+      expect((await reportedOf(near))?.context).toEqual({
         reading: { kind: 'tokens', used: 150 },
         at: NOW + 20_000,
       })
 
       // ⚑ A reading written after that first read is found by the next one (it is in the rows since).
       readingAt(far, 222, NOW + 30_000)
-      expect(reportedOf(far)?.context).toEqual({
+      expect((await reportedOf(far))?.context).toEqual({
         reading: { kind: 'tokens', used: 222 },
         at: NOW + 30_000,
       })
     })
 
-    it('🔴 ⚑ a reading found before still stands after exactly 2,000 rows with none — ⛔ after 2,001 it is a first read again', () => {
+    it('🔴 ⚑ a reading found before still stands after exactly 2,000 rows with none — ⛔ after 2,001 it is a first read again', async () => {
       // ⚑ Exactly 2,000 rows since: every one of them is inside the look-back, so nothing was missed
       // and the earlier reading still stands (`kept.through >= floor`, equal here).
       const exact = conversation('sess_exact', 'worker')
       readingAt(exact, 333, NOW + 40_000)
-      expect(reportedOf(exact)?.context).toEqual({
+      expect((await reportedOf(exact))?.context).toEqual({
         reading: { kind: 'tokens', used: 333 },
         at: NOW + 40_000,
       })
       fill(exact, 2_000)
       // Turning `>=` into `>` makes this a first read from the floor, which is one row past the
       // reading — and it answers null.
-      expect(reportedOf(exact)?.context).toEqual({
+      expect((await reportedOf(exact))?.context).toEqual({
         reading: { kind: 'tokens', used: 333 },
         at: NOW + 40_000,
       })
@@ -288,12 +292,12 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
       // reach the old reading.
       const past = conversation('sess_past', 'worker')
       readingAt(past, 444, NOW + 50_000)
-      expect(reportedOf(past)?.context).toEqual({
+      expect((await reportedOf(past))?.context).toEqual({
         reading: { kind: 'tokens', used: 444 },
         at: NOW + 50_000,
       })
       fill(past, 2_001)
-      expect(reportedOf(past)?.context).toBeNull()
+      expect((await reportedOf(past))?.context).toBeNull()
     })
 
     it('🔴 ⛔ a rebuilt ledger does not show the old generation’s reading — ⚑ it showed before, and a new one shows after', async () => {
@@ -325,7 +329,7 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
       // A reading this app wrote into that ledger — a rebuild from the file does not keep it.
       readingAt(SESSION, 555, NOW + 60_000)
       // ⚑ The control: before the rebuild, the read shows it (and caches it).
-      expect(reportedOf(SESSION)?.context).toEqual({
+      expect((await reportedOf(SESSION))?.context).toEqual({
         reading: { kind: 'tokens', used: 555 },
         at: NOW + 60_000,
       })
@@ -344,10 +348,10 @@ describe('20f1a2a0 · what each named conversation last reported', () => {
       ).toBeGreaterThanOrEqual(before)
 
       // ⛔ Without `contextAsLastRead.delete`, the old generation's 555 comes back here.
-      expect(reportedOf(SESSION)?.context).toBeNull()
+      expect((await reportedOf(SESSION))?.context).toBeNull()
       // ⚑ And a reading written into the new generation is found.
       readingAt(SESSION, 666, NOW + 70_000)
-      expect(reportedOf(SESSION)?.context).toEqual({
+      expect((await reportedOf(SESSION))?.context).toEqual({
         reading: { kind: 'tokens', used: 666 },
         at: NOW + 70_000,
       })

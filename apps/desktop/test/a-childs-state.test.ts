@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import {
   closeHostFixture,
   RecordingSink as Window,
@@ -76,6 +77,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
     sessions = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
+      ...snapshotWindowReads(db.name, db),
       ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: () => new FakeRuntime('claude', { sessions }),
     })
@@ -193,9 +195,17 @@ describe('632 · a child avatar shows what the child is doing', () => {
    * ⚑ **The two reads a window makes, and the fold they feed** — the product's own, in the order
    * `RuntimeScreen.readTheCast` makes them.
    */
-  const theBand = (parent: string, atWork: WhatIsBeingDone | null): readonly CastCard[] => {
+  const theBand = async (
+    parent: string,
+    atWork: WhatIsBeingDone | null,
+  ): Promise<readonly CastCard[]> => {
     const view = workingTogetherView({
-      reading: { conversation: parent, read: host.whoCalledWhom(parent), answered: true, atWork },
+      reading: {
+        conversation: parent,
+        read: await host.whoCalledWhom(parent),
+        answered: true,
+        atWork,
+      },
       forConversation: parent,
       identities: null,
       now: clock,
@@ -204,8 +214,8 @@ describe('632 · a child avatar shows what the child is doing', () => {
     return view!.children
   }
 
-  const theChild = (parent: string, atWork: WhatIsBeingDone | null): CastCard => {
-    const [card] = theBand(parent, atWork)
+  const theChild = async (parent: string, atWork: WhatIsBeingDone | null): Promise<CastCard> => {
+    const [card] = await theBand(parent, atWork)
     if (card === undefined) throw new Error('the band drew no child card')
     return card
   }
@@ -219,7 +229,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
       const { parent, child, label } = await aParentStartsAChild()
       const reading = await theParentGivesItWork(parent, child, label)
 
-      const card = theChild(parent, reading)
+      const card = await theChild(parent, reading)
       // 🔴 **The whole dispatch in one assertion.** `547` F1 left this `unknown` for every child.
       expect(card.facets.doing, JSON.stringify(card.facets)).not.toBe('unknown')
       expect(card.facets.doing).not.toBe('idle')
@@ -232,7 +242,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
       const up = parentCardOf({
         reading: {
           conversation: child,
-          read: host.whoCalledWhom(child),
+          read: await host.whoCalledWhom(child),
           answered: true,
           atWork: reading,
         },
@@ -251,7 +261,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
       // child row showing `sess_…` would be that finding a third time, and this dispatch's §4.4
       // asked whether the row can reach a name at all before adding a field for one.
       const { parent, child } = await aParentStartsAChild()
-      const card = theChild(parent, host.whatIsBeingDone())
+      const card = await theChild(parent, host.whatIsBeingDone())
       expect(card.conversation).toBe(child)
       expect(card.name).not.toContain('sess_')
       expect(card.name).toBe('worker')
@@ -277,8 +287,8 @@ describe('632 · a child avatar shows what the child is doing', () => {
       const reading = await theParentGivesItWork(parent, child, label)
       // ⚑ **The positive control, taken first on the same fixture**: with the child running, the
       // plate really does carry a face — so the change below is the ending doing it.
-      expect(theChild(parent, reading).facets.doing).not.toBe('unknown')
-      expect(theChild(parent, reading).facets.doing).not.toBe('idle')
+      expect((await theChild(parent, reading)).facets.doing).not.toBe('unknown')
+      expect((await theChild(parent, reading)).facets.doing).not.toBe('idle')
 
       // ⚑ **D-017 — nothing ends a conversation** (`end_agent` is gone): the app's own stop, which
       // is what its parent's `end_agent` was — this app no longer runs it.
@@ -287,7 +297,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
       // ⛔ **The premise, asserted**: the read's population really has dropped it.
       expect(after.conversations.map((one) => one.conversation)).not.toContain(child)
 
-      const card = theChild(parent, after)
+      const card = await theChild(parent, after)
       expect(card.facets.doing).toBe('idle')
     })
 
@@ -310,7 +320,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
       expect(row?.told).toEqual({ said: 'nothing', because: 'no-activity-right-now' })
       expect(row?.status).toBe('idle')
 
-      expect(theChild(parent, reading).facets.doing).toBe('idle')
+      expect((await theChild(parent, reading)).facets.doing).toBe('idle')
     })
 
     it('🔴 …and a child NOTHING has arrived from has its status WITHHELD, not replaced', async () => {
@@ -327,7 +337,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
       if (row === undefined) throw new Error('the child is not in the reading')
       // ⛔ **The control FIRST, on the untouched reading**: this row really does draw `idle`, so the
       // change below is the withholding and not the fixture.
-      expect(theChild(parent, real).facets.doing).toBe('idle')
+      expect((await theChild(parent, real)).facets.doing).toBe('idle')
 
       const asItRegisters: WhatIsBeingDone = {
         ...real,
@@ -342,14 +352,14 @@ describe('632 · a child avatar shows what the child is doing', () => {
       expect(asItRegisters.conversations.find((one) => one.conversation === child)?.status).toBe(
         'idle',
       )
-      expect(theChild(parent, asItRegisters).facets.doing).toBe('unknown')
+      expect((await theChild(parent, asItRegisters)).facets.doing).toBe('unknown')
     })
 
     it('⚠️ a band with NO reading at all draws it — a cold window, and a refusal', async () => {
       const { parent } = await aParentStartsAChild()
       // ⛔ **`null` is two states and they draw the same thing**: nothing has been read yet, and a
       // read that refused had its refinement dropped — `RuntimeScreen`'s own rule for that ref.
-      expect(theChild(parent, null).facets.doing).toBe('unknown')
+      expect((await theChild(parent, null)).facets.doing).toBe('unknown')
     })
 
     it('⚑ a recipient card — a conversation the spawn walk never read — has no state either', async () => {
@@ -361,7 +371,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
       // over). ⚑ So the work edge is PLANTED onto the host's own read: the rows either side of it
       // are real, and the recipient is the one thing this fixture cannot produce.
       const { parent, child, label } = await aParentStartsAChild()
-      const real = host.whoCalledWhom(parent)
+      const real = await host.whoCalledWhom(parent)
       const reading = await theParentGivesItWork(parent, child, label)
       const view = workingTogetherView({
         reading: {

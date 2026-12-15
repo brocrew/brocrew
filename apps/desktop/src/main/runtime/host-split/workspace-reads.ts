@@ -1,4 +1,4 @@
-import type { WhoCalledWhom, LastReported } from '../../../shared/who-called-whom'
+import type { LastReported } from '../../../shared/who-called-whom'
 import { handBackTheMainProcess } from './answer-reads'
 import { providerDefinitions } from '../../providers/index'
 import { CONTEXT_LOOKBACK_ROWS } from './conversation-inspection'
@@ -47,10 +47,6 @@ import type { WorkspaceReadsHost } from './workspace-reads-host'
 
 export class WorkspaceReads {
   constructor(private readonly host: WorkspaceReadsHost) {}
-
-  whoCalledWhom(sessionId: string): WhoCalledWhom {
-    return this.host.workReads().whoCalledWhom(sessionId)
-  }
 
   lastReportedOf(conversations: Iterable<string>): Record<string, LastReported> {
     const reported: Record<string, LastReported> = {}

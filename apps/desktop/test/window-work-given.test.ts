@@ -427,3 +427,32 @@ it('admits Files and listing while two Work replies still hold their reader perm
     }
   }
 }, 60_000)
+
+it('reads relationship edges without folding recipient history on main', async () => {
+  const f = fixture()
+  f.db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<3000)
+    INSERT INTO events (id,session_id,generation,ordinal,type,payload,created_at)
+    SELECT 'recipient-status-' || i, 'holder', 0, i+10, 'status', '{"type":"status","state":"idle"}', 2
+    FROM n`)
+  f.store.append(
+    'holder',
+    f.store.nextOrdinal('holder'),
+    { type: 'work_replied', piece: 'given', outcome: 'done', summary: 'Done', resources: [] },
+    3,
+  )
+  const expected = createSessionStore(f.db).workThisOneGaveOut('giver')
+  const bundle = await bundleAWorker(
+    'src/main/db/window-reader.worker.ts',
+    f.directory,
+    'relationships.cjs',
+  )
+  const reader = new WindowWorkerReader(new Worker(bundle, { workerData: { file: f.file } }))
+  const { host } = hostWith(f, reader)
+  const foldedOnMain = vi.spyOn(f.store, 'workThisOneGaveOut')
+  const answer = await executeRuntimeCommand(host, new RecordingSink('relationships-window'), {
+    kind: 'whoCalledWhom',
+    sessionId: 'giver',
+  })
+  expect(answer).toMatchObject({ workGivenOut: expected })
+  expect(foldedOnMain).not.toHaveBeenCalled()
+}, 60_000)

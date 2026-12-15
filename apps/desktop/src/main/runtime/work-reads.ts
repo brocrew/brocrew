@@ -82,7 +82,6 @@ interface WorkReadSources {
     | 'workGivenOutBy'
     | 'parentOf'
     | 'spawnedBy'
-    | 'workThisOneGaveOut'
     | 'workThisOneWasGiven'
   >
   readonly oneWaitReadPerAnswer: (
@@ -259,17 +258,12 @@ export class WorkReads {
     })
   }
 
-  /**
-   * Every list here is read synchronously with no await before readAt, so one timestamp covers
-   * the whole answer. Running state is left unfolded: only the window knows whether a surface is
-   * its own. Served on the window IPC, not to agents.
-   */
-  whoCalledWhom(sessionId: string): WhoCalledWhom {
+  /** Compose the window's outgoing-work snapshot with the live relationship facts. */
+  whoCalledWhom(sessionId: string, workGivenOut: LedgerWalk<WorkEdge>): WhoCalledWhom {
     // From the store, not the live slot.
     const parentOf = this.sources.store.parentOf(sessionId)
     const parent = parentOf === null ? null : this.sources.spawnEdge(parentOf)
     const children = this.sources.store.spawnedBy(sessionId)
-    const workGivenOut = this.sources.store.workThisOneGaveOut(sessionId)
     const workTakenIn = this.sources.store.workThisOneWasGiven(sessionId)
     const named = new Set<string>([sessionId])
     if (parentOf !== null) named.add(parentOf)

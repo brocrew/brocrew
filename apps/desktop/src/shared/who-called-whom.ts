@@ -103,11 +103,9 @@ export interface WhoCalledWhom {
    * Two IPC round trips run on two independent clocks, and a single number over them would be
    * `HO-050` §3's animal — a figure that is not measuring what it claims.
    *
-   * ⚑ **This is the aggregate that condition asks for.** `RuntimeHost.whoCalledWhom` is
-   * synchronous, like every read on this wire: `better-sqlite3` executes on the calling thread and
-   * there is no `await` anywhere between the first statement and this stamp, so nothing can be
-   * written between two of these lists and land in one of them. ⛔ **Stamped LAST**, after every
-   * walk has returned, so it is a completion point and not a start time.
+   * ⚑ The window reader supplies the outgoing-work walk from its SQLite snapshot. The host
+   * validates the read through the window's writer-stamp check before composing the other facts
+   * and stamps the single answer after the last read.
    *
    * ⚠️ **It is not a claim about how FRESH any of this is.** A surface that draws an age draws it
    * from here; a surface that wants *it went quiet* needs a cadence, and an aggregate read is not
