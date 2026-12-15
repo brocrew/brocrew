@@ -1,6 +1,6 @@
 import type { WebContents } from 'electron'
 import { EventEmitter, once } from 'node:events'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, stat } from 'node:fs/promises'
 import { createServer, connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +10,7 @@ import { WebSocket } from 'ws'
 import type { PhoneAccess } from '../src/main/phone/phone-access'
 import { phoneAccessSwitch } from '../src/main/phone/phone-access-switch'
 import { webContentsSink } from '../src/main/runtime/ipc'
+import { handAttachments } from '../src/main/runtime/pasted-image'
 import { PHONE_LINK_HEADER } from '../src/shared/phone-commands'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { PERSONS_PARTS, type PersonsQueue } from '../src/shared/persons-published'
@@ -523,4 +524,62 @@ it("hands a file past the paste size to the shared save, which answers it as the
   expect(upload.status).toBe(200)
   expect(await upload.json()).toEqual([{ refusal: 'The shared save answered.' }])
   expect(handed).toEqual([size])
+})
+
+it('saves a large phone attachment without retaining its body in Buffer memory', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'brocrew-phone-upload-'))
+  ends.push(() => rm(root, { recursive: true, force: true }))
+  const memory = () => process.memoryUsage().arrayBuffers
+  let peak = 0
+  const sample = () => (peak = Math.max(peak, memory()))
+  const access = await servePhoneOver(
+    {},
+    {
+      handFile: (file, cwd) => {
+        sample()
+        return handAttachments({ files: [file] }, cwd, root)
+      },
+    },
+  )
+  ends.push(() => access.stop())
+  const origin = new URL(access.scanUrl).origin
+  const paired = await scanned(origin, new URL(access.scanUrl).hash.slice(1))
+  expect(paired.status).toBe(204)
+  const MiB = 1024 * 1024
+  const size = 33 * MiB
+  const chunk = new Uint8Array(64 * 1024).fill(17)
+  let remaining = size
+  const body = new ReadableStream<Uint8Array>({
+    pull(controller) {
+      controller.enqueue(chunk)
+      remaining -= chunk.length
+      if (remaining === 0) controller.close()
+    },
+  })
+  const start = sample()
+  const measurement = setInterval(sample, 5)
+  try {
+    const options = {
+      method: 'POST',
+      headers: {
+        Origin: origin,
+        Cookie: paired.cookie,
+        'Content-Type': 'application/octet-stream',
+        'Content-Length': String(size),
+      },
+      body,
+      duplex: 'half',
+      signal: AbortSignal.timeout(10_000),
+    }
+    const upload = await fetch(`${origin}/api/attachment?name=fictional.bin`, options)
+    expect(upload.status).toBe(200)
+    const [{ handed }] = await upload.json()
+    expect((await stat(handed.path)).size).toBe(size)
+    sample()
+    expect(peak - start, 'peak additional Buffer bytes for the 33 MiB upload').toBeLessThan(
+      16 * MiB,
+    )
+  } finally {
+    clearInterval(measurement)
+  }
 })
