@@ -14,8 +14,8 @@ import type { PhoneAccess } from '../src/main/phone/phone-access'
 import { phoneAccessSwitch } from '../src/main/phone/phone-access-switch'
 import { webContentsSink } from '../src/main/runtime/ipc'
 import { saveSentFileStream } from '../src/main/runtime/pasted-image'
-import { PHONE_LINK_HEADER } from '../src/shared/phone-commands'
-import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import { PHONE_LINK_HEADER, type PhoneCommand } from '../src/shared/phone-commands'
+import type { RuntimeCommandResult, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { PERSONS_PARTS, type PersonsQueue } from '../src/shared/persons-published'
 import type { ListingAnswer } from '../src/shared/listing-published'
 import { servePhoneOver } from './helpers/phone-fixtures'
@@ -391,6 +391,39 @@ async function linked(origin: string, cookie: string) {
   await expect.poll(() => notices[0]?.kind).toBe('link')
   return { socket, notices, id: notices[0]!.id! }
 }
+
+it('reads the same batch of conversation identities on the phone and the Mac', async () => {
+  const identities = [
+    { conversation: CARD, address: 'W1', title: 'The name I gave it', author: { kind: 'person' } },
+  ] satisfies RuntimeCommandResult<'readConversationIdentities'>
+  const readConversationIdentities = vi.fn(() => identities)
+  const access = await servePhoneOver({
+    closing: false,
+    readConversationIdentities,
+  })
+  ends.push(() => access.stop())
+  const scan = new URL(access.scanUrl)
+  const pair = await scanned(scan.origin, scan.hash.slice(1))
+  expect(pair.status).toBe(204)
+  const { id } = await linked(scan.origin, pair.cookie)
+  const batch = {
+    kind: 'readConversationIdentities',
+    sessionIds: ['sess_missing', CARD],
+  } satisfies PhoneCommand
+  const response = await fetch(new URL('/api/command', scan), {
+    method: 'POST',
+    headers: {
+      Origin: scan.origin,
+      Cookie: pair.cookie,
+      'Content-Type': 'application/json',
+      [PHONE_LINK_HEADER]: id,
+    },
+    body: JSON.stringify(batch),
+  })
+  expect(response.status).toBe(200)
+  expect(await response.json()).toEqual({ value: identities })
+  expect(readConversationIdentities).toHaveBeenCalledExactlyOnceWith(batch)
+})
 
 const queueRead = (origin: string, cookie: string, link: string) =>
   fetch(`${origin}/api/command`, {
