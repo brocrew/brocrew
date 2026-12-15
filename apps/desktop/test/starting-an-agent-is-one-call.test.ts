@@ -58,6 +58,10 @@ beforeEach(() => {
   userData = mkdtempSync(join(tmpdir(), 'brobot2-one-call-'))
   db = openDatabase(join(userData, 'app.db'))
   applyMigrations(db, migrationsFolder)
+  const other = { ...aSignInRecord('codex'), id: OTHER_CONNECTION }
+  db.prepare(
+    'INSERT INTO provider_connection(id,provider,name,auth_method,credential_source) VALUES(?,?,?,?,?)',
+  ).run(other.id, other.provider, other.name, other.authMethod, other.credentialSource)
   asked = []
   folderIsRight = true
   order = []
@@ -67,7 +71,7 @@ beforeEach(() => {
   const base = aDoor(() => userData, [
     aSignInRecord('claude'),
     aSignInRecord('codex'),
-    { ...aSignInRecord('codex'), id: OTHER_CONNECTION },
+    other,
   ])
   const door: AgentDoor = {
     ...base,
