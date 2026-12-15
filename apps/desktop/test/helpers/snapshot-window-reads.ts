@@ -1,3 +1,4 @@
+import { TURN_HELPER_PAGE } from '../../src/shared/turn-helper-bounds'
 import type { SessionStore } from '../../src/main/db/session-store'
 import { WindowReadUnavailable } from '../../src/main/database/window-reads'
 import type { AppDatabase } from '../../src/main/db/connection'
@@ -32,7 +33,7 @@ export function footerCandidateReads(
         if (query.kind !== 'turn-block-candidates') throw new WindowReadUnavailable()
         return {
           kind: 'turn-block-candidates',
-          rows: store.turnBlockCandidates(query.sessionId, 257, query.after),
+          rows: store.turnBlockCandidates(query.sessionId, TURN_HELPER_PAGE, query.after),
         }
       },
       close: async () => {},

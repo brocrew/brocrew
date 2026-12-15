@@ -110,13 +110,12 @@ export class TurnWords {
   withWhatThisLifeOwes(
     session: HostedSession,
     said: string,
-    currentPiece: string | null,
     heldNotices: readonly QueuedMessage[],
     facts: TurnBlockFacts,
   ): string {
     const words = `${this.withWhatThisLifeStillOwes(session, said, heldNotices)}
 
-${this.whatThisAppAddsAtItsEnd(session, currentPiece, facts)}`
+${this.whatThisAppAddsAtItsEnd(session, facts)}`
     session.wordsJustHandedOver = words
     if (session.pendingTurnBlock !== null)
       session.pendingTurnBlock = {
@@ -129,7 +128,6 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece, facts)}`
   /** Read current scoped facts, then stage their change markers for successful handover. */
   private whatThisAppAddsAtItsEnd(
     session: HostedSession,
-    currentPiece: string | null,
     facts: TurnBlockFacts,
   ): string {
     const now = this.host.now()

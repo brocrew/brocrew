@@ -1,3 +1,4 @@
+import { TURN_HELPER_PAGE } from '../../shared/turn-helper-bounds'
 import { z } from 'zod'
 import { transcriptTarget } from '../../shared/transcript-target'
 import { MAX_DIGEST_SPAN_MS } from '../../shared/digest'
@@ -481,7 +482,9 @@ export const windowReadResult = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('turn-block-candidates'),
-      rows: z.array(z.object({ piece: z.string(), owner: z.string() }).strict()).max(257),
+      rows: z
+        .array(z.object({ piece: z.string(), owner: z.string() }).strict())
+        .max(TURN_HELPER_PAGE),
     })
     .strict(),
   z

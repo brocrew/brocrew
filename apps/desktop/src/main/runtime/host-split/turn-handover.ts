@@ -253,13 +253,7 @@ export class TurnHandover {
       says: authorship.says,
       interrupting,
     })
-    const input = this.theInputFor(
-      session,
-      framed,
-      drives ?? handing?.piece ?? null,
-      [authorship],
-      turnBlock,
-    )
+    const input = this.theInputFor(session, framed, [authorship], turnBlock)
     session.handle.setWorkFolders(
       this.host.theWorkFoldersFor(session, handing === null ? [] : [handing]),
     )
@@ -326,12 +320,10 @@ export class TurnHandover {
         messages.flatMap(({ handing }) => (handing === null ? [] : [handing])),
       ),
     )
-    const currentPiece = this.currentPieceFor(messages)
     const nothingRuns = session.handle.status() === 'idle'
     const input = this.theInputFor(
       session,
       turn,
-      currentPiece,
       messages.map(({ queued }) => queued.authorship),
       turnBlock,
     )
@@ -444,7 +436,6 @@ export class TurnHandover {
   private theInputFor(
     session: HostedSession,
     said: string,
-    currentPiece: string | null,
     inputs: readonly Pick<QueuedMessage['authorship'], 'appNotice'>[],
     turnBlock: TurnBlockFacts | undefined,
   ): AnOrdinaryInput {
@@ -452,13 +443,7 @@ export class TurnHandover {
     const lead = session.firstTurnLead
     const is = session.firstTurnLeadIs
     const heldNotices = noticesThatRideThisInput(session.noticesForItsNextInput, inputs)
-    const words = this.host.withWhatThisLifeOwes(
-      session,
-      said,
-      currentPiece,
-      heldNotices,
-      turnBlock,
-    )
+    const words = this.host.withWhatThisLifeOwes(session, said, heldNotices, turnBlock)
     return { words, lead, is, heldNotices }
   }
 

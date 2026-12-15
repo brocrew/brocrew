@@ -377,12 +377,7 @@ export class QueuedDeliveries {
       if (currentPiece !== preparedPiece) return true
       // The footer is an input snapshot taken before the durable move operation. Its existing
       // write -> send sequence must not gain a worker wait or a second queue ending.
-      const turnBlock =
-        prepared === undefined
-          ? undefined
-          : prepared.unmoved()
-            ? prepared.facts
-            : incompleteTurnBlock()
+      const turnBlock = prepared?.atUse()
       session.handingOver = sending.map(({ queued }) => queued)
       try {
         for (const { queued, handed } of sending) {

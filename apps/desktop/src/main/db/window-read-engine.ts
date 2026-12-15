@@ -1,3 +1,4 @@
+import { TURN_HELPER_PAGE } from '../../shared/turn-helper-bounds'
 import { observeDatabaseMemory } from '../database-memory'
 import Database from 'better-sqlite3'
 import { findTargetPosition } from './target-history'
@@ -637,7 +638,7 @@ export class WindowReadEngine {
       } else if (query.kind === 'turn-block-candidates') {
         result = {
           kind: 'turn-block-candidates',
-          rows: store.turnBlockCandidates(query.sessionId, 257, query.after),
+          rows: store.turnBlockCandidates(query.sessionId, TURN_HELPER_PAGE, query.after),
         }
       } else if (query.kind === 'activity') {
         const reading = recentActivity(store, query.from, query.to)

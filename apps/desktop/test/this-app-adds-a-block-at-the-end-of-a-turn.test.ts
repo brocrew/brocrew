@@ -319,16 +319,12 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     const reader = host as unknown as {
       slots: Map<string, { session: CurrentLife | null }>
       turnWords: {
-        whatThisAppAddsAtItsEnd(
-          session: CurrentLife,
-          currentPiece: null,
-          facts: TurnBlockFacts,
-        ): string
+        whatThisAppAddsAtItsEnd(session: CurrentLife, facts: TurnBlockFacts): string
       }
     }
     const session = reader.slots.get(id)?.session
     if (session === undefined || session === null) throw new Error('no current life')
-    return reader.turnWords.whatThisAppAddsAtItsEnd(session, null, facts)
+    return reader.turnWords.whatThisAppAddsAtItsEnd(session, facts)
   }
   const prepareEnd = async (id: string) =>
     (
@@ -1069,6 +1065,47 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       }
     })
 
+    for (const missing of [false, true])
+      it(`refreshes local facts at send after preparation, missing stamp=${missing}`, async () => {
+        const { pm, pmTools } = await aWorkerHoldingWork()
+        const root = store.rootOf(pm)!
+        const question = await asks(pmTools, root.piece, QUESTION_ONE)
+        const prepare = host['prepareTurnBlock'].bind(host)
+        const sampler = host['windowReads'].sample.bind(host['windowReads'])
+        if (missing) host['windowReads'].sample = () => null
+        host['prepareTurnBlock'] = async (...args) => {
+          const answer = await prepare(...args)
+          if (args[0].id === pm)
+            store.append(
+              pm,
+              store.nextOrdinal(pm),
+              {
+                type: 'work_retitled',
+                piece: root.piece,
+                title: 'Fresh local title',
+                by: pm,
+              },
+              tick(),
+            )
+          return answer
+        }
+        try {
+          await host.send(pm, 'Read fresh local work', window)
+          await waitFor(
+            () => handedOver(pm).some((text) => text.includes('Read fresh local work')),
+            'the input to arrive',
+          )
+          const sent = handedOver(pm).at(-1)!
+          expect(sent).toContain('Fresh local title')
+          expect(sent).toContain(question)
+          expect(sent).not.toContain(TURN_BLOCK_WORDS.nobody)
+          expect(sent).not.toContain('Lena')
+        } finally {
+          host['prepareTurnBlock'] = prepare
+          host['windowReads'].sample = sampler
+        }
+      })
+
     it('keeps known own questions while incomplete helpers prevent an empty claim', async () => {
       const { pm, worker, pmTools } = await aWorkerHoldingWork()
       const question = await asks(pmTools, store.rootOf(pm)!.piece, QUESTION_ONE)
@@ -1146,7 +1183,8 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       await waitFor(
         () =>
           giverStallReceipts(store, pm).some(
-            (receipt) => receipt.step === 'giver' && receipt.outcome === 'delivered',
+            (receipt) =>
+              'step' in receipt && receipt.step === 'giver' && receipt.outcome === 'delivered',
           ),
         'the giver notice delivery to be recorded',
       )

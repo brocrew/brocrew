@@ -1,4 +1,4 @@
-import { incompleteTurnBlock, type PreparedTurnBlock } from '../work-reads'
+import { type PreparedTurnBlock } from '../work-reads'
 import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
 import { sessionSignInKey } from './sign-ins'
 import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
@@ -410,12 +410,7 @@ export class SendBlock {
         throw new TurnInProgress()
       this.host.assertAcceptsMessages(session, 'send')
       if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
-      const turnBlock =
-        prepared === undefined
-          ? undefined
-          : prepared.unmoved()
-            ? prepared.facts
-            : incompleteTurnBlock()
+      const turnBlock = prepared?.atUse()
       if (
         facts.messageAct === undefined &&
         this.host.aCallersWordsNoLongerGoStraightIn(sessionId, by)

@@ -212,6 +212,7 @@ describe('a Pause and a moved request', () => {
       const ended = session.turnsEnded
       const handle = world.handles.filter((one) => one.as === 'target').at(-1)!.handle
       await handle.send('A competing provider turn')
+      await handle.interrupt()
       await expect.poll(() => session.turnsEnded).toBeGreaterThan(ended)
       release()
       await resuming

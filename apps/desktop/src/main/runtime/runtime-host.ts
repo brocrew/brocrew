@@ -429,7 +429,6 @@ import type { RefusalFacts } from '../../shared/refusals'
 import type { ToolName } from './agent-tools'
 import type { AgentStatusRead } from './tool-families/host'
 
-import {} from './what-this-app-adds-to-a-turn'
 import type { ReplyOutcome } from './reply-rails'
 import { composeWhatEachPieceIsWaitingOn } from '../../shared/task-wait-vocabulary'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
@@ -4281,8 +4280,8 @@ export class RuntimeHost implements LiveHost {
     theWorkFoldersFor: (session, carrying) => this.theWorkFoldersFor(session, carrying),
     whereTheSenderStands: (sender, receiver, handing, drives, names, says) =>
       this.turnWords.whereTheSenderStands(sender, receiver, handing, drives, names, says),
-    withWhatThisLifeOwes: (session, said, currentPiece, heldNotices, facts) =>
-      this.turnWords.withWhatThisLifeOwes(session, said, currentPiece, heldNotices, facts),
+    withWhatThisLifeOwes: (session, said, heldNotices, facts) =>
+      this.turnWords.withWhatThisLifeOwes(session, said, heldNotices, facts),
     workThatNames: (conversation, unread) => this.serviceStarts.workThatNames(conversation, unread),
   })
 
