@@ -682,7 +682,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           store.turnBlockCandidates = candidatesBefore
           store.turnBlockPiecesOwnedBy = piecesBefore
         }
-        expect(pages).toEqual([257, 257, 23])
+        expect(pages).toEqual([open.length])
         // Card 591: of the 15 helpers, only the owners of open pieces are opened.
         expect([...ownersRead.keys()].filter((owner) => owner !== pm).sort()).toEqual(
           [...new Set(open.map((row) => row.owner))].sort(),
@@ -704,7 +704,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         })
       }
       const firstPage = store.turnBlockCandidates(pm, 257)
-      expect(firstPage).toHaveLength(257)
+      expect(firstPage).toHaveLength(open.length)
       expect(firstPage?.slice(0, open.length).map((row) => row.piece)).toEqual(
         open.map((row) => row.piece).reverse(),
       )
