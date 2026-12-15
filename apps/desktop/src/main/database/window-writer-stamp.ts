@@ -227,8 +227,7 @@ export function windowWriterSampler(
             )
             .join('\n')}
           UPDATE window_read_revision SET revision = revision + 1
-            WHERE (id = 0 AND (${rows.map(candidate).join(' OR ')}))
-               OR (${rows.map((row) => `session = ${row}.session_id`).join(' OR ')});
+            WHERE id = 0 AND (${rows.map(candidate).join(' OR ')});
         END;`)
       // An insert after every other fold row of its session and generation is taken in by the kept
       // fold as an append; any other fold write marks the owner, so its whole fold is read again.

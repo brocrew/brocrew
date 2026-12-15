@@ -90,10 +90,9 @@ type InspectionStore = Pick<
   | 'theActiveGeneration'
 >
 
-type InspectionDeps = Pick<
-  RuntimeHostDeps,
-  'nativeTranscriptPath' | 'providerSnapshot'
-> & { store: InspectionStore }
+type InspectionDeps = Pick<RuntimeHostDeps, 'nativeTranscriptPath' | 'providerSnapshot'> & {
+  store: InspectionStore
+}
 
 interface InspectionOperations {
   providerHomeFor(
