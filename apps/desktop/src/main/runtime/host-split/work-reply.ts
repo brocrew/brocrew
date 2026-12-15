@@ -6,7 +6,7 @@ import type { SendReceipt, SendRecipientState } from '../../../shared/tool-outco
 import type { WorkReplies } from '../../database/work-replies'
 import type { ResourceRow, WorkRow } from '../../db/session-store'
 import { returnedDocumentIndex } from '../../resources/returned-document-index'
-import { sessionSpeakingAs, type Caller } from '../conversation-caller'
+import { THE_APP_ITSELF, sessionSpeakingAs, type Caller } from '../conversation-caller'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { anOverflowToKeep, madeFilesToKeep } from '../kept-files'
 import type { QueuedMessage } from '../queued-message'
