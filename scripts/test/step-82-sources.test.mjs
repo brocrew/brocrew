@@ -102,7 +102,8 @@ describe('which provider asks before a give runs', () => {
   const launch = (rails) =>
     `export const tool = { name: 'give_work', beyondItsRails: '${rails}' }\n` +
     "export const other = { name: 'message_agent', beyondItsRails: 'nothing-its-rails-do-not-cover' }"
-  const codex = (gate) => `const appCoordination = (call.tool === '${gate}' || call.tool === 'stop')`
+  const codex = (gate) =>
+    `const appCoordination = (call.tool === '${gate}' || call.tool === 'stop')`
   const OUTSIDE = 'it-starts-something-outside-this-app'
 
   it('asks on Claude when the give’s rails do not cover it, and not when they do', () => {

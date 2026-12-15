@@ -172,7 +172,12 @@ export function giveAsksFirstFrom(launchSource, codexCallSource) {
   lookForRails(launch)
   if (rails === null) return fail()
 
-  const codex = ts.createSourceFile('agent-tool-call.ts', codexCallSource, ts.ScriptTarget.Latest, true)
+  const codex = ts.createSourceFile(
+    'agent-tool-call.ts',
+    codexCallSource,
+    ts.ScriptTarget.Latest,
+    true,
+  )
   let listed = null
   const lookForList = (node) => {
     if (

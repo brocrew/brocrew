@@ -315,7 +315,7 @@ describe('480 §6 security propagation', () => {
       "await blockCarriedBy('project-manager', provider, `${provider}/${outcome} child`)",
     )
     expect(matrixStep).toContain("readFileSync(leaf, 'utf8').includes(SECURITY_BLOCK)")
-    expect(matrixStep).toContain('const { bundleLeaf } = derivedFromSource(REPO_ROOT)')
+    expect(matrixStep).toContain('const { bundleLeaf, giveAsksFirst } = derivedFromSource(REPO_ROOT)')
     // The helper writes through the person's door and reads the bytes back.
     const helperStart = smoke.indexOf('async function carrySecurityBlock(')
     const helper = smoke.slice(helperStart, smoke.indexOf('\n}\n', helperStart))
@@ -338,7 +338,7 @@ describe('480 §6 security propagation', () => {
     expect(matrixStep).toContain('const pieces = piecesIn(child.sessionId)')
   })
 
-  it('⛔ keeps the controller in ask, grants nothing, and gives through exactly one card', () => {
+  it('⛔ keeps the controller in ask, grants nothing, and gives through exactly one card where one is raised', () => {
     expect(giveController).toContain("approvalMode: 'ask'")
     expect(giveController).not.toContain("approvalMode: 'auto'")
     expect(giveController).toContain("model: 'gpt-5.6-sol'")
@@ -347,7 +347,11 @@ describe('480 §6 security propagation', () => {
     expect(giveController).toContain('!isDeepStrictEqual(requestedWith, expectedGive)')
     expect(giveController).toContain("decision: { outcome: 'allow' }")
     expect(giveController).toContain('settled.calls.length !== 1')
-    expect(giveController).toContain('settled.requests.length !== 1')
+    // A provider whose give raises no card (read from source) runs it unasked, with no request and
+    // no decision; one that raises a card has exactly one request and its one recorded Allow.
+    expect(giveController).toContain('const asksFirst = giveAsksFirst[provider]')
+    expect(giveController).toContain('settled.requests.length !== (asksFirst ? 1 : 0)')
+    expect(giveController).toContain('if (giveRequest === GIVE_RAN_UNASKED) {')
     // The give carries the brief: no second verb, and no second card to answer.
     expect(giveController).not.toContain('message_agent')
     expect(giveController).not.toContain('handWork')
