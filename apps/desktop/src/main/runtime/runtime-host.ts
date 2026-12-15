@@ -7690,6 +7690,7 @@ export class RuntimeHost implements LiveHost {
       oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
       windowRoutingReads: () => this.windowRoutingReads,
       deps: () => this.deps,
+      replacedCount: () => this.replacedBy.size,
       stateSaid: () => this.stateSaid,
       stateOf: (...args) => this.workCardReads.stateOf(...args),
       whatTheListSaysOfItsWork: (...args) => this.whatTheListSaysOfItsWork(...args),

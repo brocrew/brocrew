@@ -28,7 +28,9 @@ export interface ListingReadsHost {
     workOut?: WorkOutOf<StateWork>,
   ): (id: string) => WhatAConversationIsWaitingOn
   windowRoutingReads(): WindowRoutingReads
-  deps(): Pick<RuntimeHostDeps, 'store'>
+  deps(): Pick<RuntimeHostDeps, 'store' | 'mainThreadWork'>
+  /** How many conversations another took the place of. */
+  replacedCount(): number
   stateSaid(): Pick<
     Map<string, { readonly key?: string; readonly state: AgentState | null }>,
     'delete'
