@@ -38,6 +38,7 @@ import type {
   WorkDbRow,
 } from './session-store-rows'
 import type { StrandedMessages } from './piece-folds'
+import { QUEUED_ROWS_OF_A_MESSAGE } from '../queued-message-rows'
 import {
   ledgersSkippedOf,
   skipTheLedger,
@@ -190,15 +191,19 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
         AND CASE WHEN json_valid(payload) THEN CASE WHEN json_type(payload, '$.piece') = 'text' AND length(CAST(json_extract(payload, '$.piece') AS BLOB)) BETWEEN 1 AND 512 THEN json_extract(payload, '$.piece') END END IS NULL
       LIMIT 1`,
   )
-  // With needsDisposition, an unreadable row or one without an id also matches, so it is not
-  // skipped. The fold index holds every queue row.
+  const selectQueuedMessage = db.prepare(
+    `SELECT generation, ordinal, payload ${QUEUED_ROWS_OF_A_MESSAGE}
+      ORDER BY generation DESC, ordinal DESC LIMIT 1`,
+  )
+  // An unreadable row or one without an id also matches, so it is not skipped. The fold index
+  // holds every queue row.
   const selectReconciliationMessage = db.prepare(
     `SELECT generation, ordinal, payload FROM events INDEXED BY events_fold_idx
       WHERE ${FOLD_TERM} AND session_id = @target AND type IN ('message_queued', 'message_unqueued')
         AND CASE WHEN json_valid(payload) THEN
               CASE WHEN json_type(payload, '$.messageId') IS 'text'
-                THEN json_extract(payload, '$.messageId') = @messageId ELSE @needsDisposition END
-              ELSE @needsDisposition END
+                THEN json_extract(payload, '$.messageId') = @messageId ELSE 1 END
+              ELSE 1 END
       ORDER BY generation DESC, ordinal DESC LIMIT 1`,
   )
   theFoldIndexHolds(selectReconciliationMessage)
@@ -215,10 +220,9 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     appNotice: AppNotice,
     needsDisposition: boolean,
   ): ProviderFailureNoticeProgress {
-    const message = selectReconciliationMessage.get({
+    const message = (needsDisposition ? selectReconciliationMessage : selectQueuedMessage).get({
       target,
       messageId,
-      needsDisposition: needsDisposition ? 1 : 0,
     }) as { generation: number; ordinal: number; payload: string } | undefined
     if (message === undefined) return 'missing'
     let event: QueuedMessageEvent | UnqueuedMessageEvent | null
