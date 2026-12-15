@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { bundleLeafFrom, derivedFromSource, giveAsksFirstFrom } from '../lib/step-82-sources.mjs'
+import { bundleLeafFrom, derivedFromSource, agentToolAsksFirstFrom } from '../lib/step-82-sources.mjs'
 
 /**
  * Step 82 reads facts off the app's own source instead of restating them. A live run once
@@ -34,8 +34,9 @@ describe('what step 82 reads off the app source', () => {
     })
   })
 
-  it('finds which provider asks before an agent’s give_work runs', () => {
+  it('finds which provider asks before an agent’s give_work and interrupt_agent run', () => {
     expect(sources.giveAsksFirst).toEqual({ claude: true, codex: false })
+    expect(sources.interruptAsksFirst).toEqual({ claude: true, codex: false })
   })
 
   it('says which fact it could not find, and where it looked', () => {
@@ -98,37 +99,50 @@ describe('the bundle file is the exported instructions object’s own bundleLeaf
   })
 })
 
-describe('which provider asks before a give runs', () => {
-  const launch = (rails) =>
-    `export const tool = { name: 'give_work', beyondItsRails: '${rails}' }\n` +
+describe('which provider asks before an agent tool runs', () => {
+  const launch = (rails, name = 'give_work') =>
+    `export const tool = { name: '${name}', beyondItsRails: '${rails}' }\n` +
     "export const other = { name: 'message_agent', beyondItsRails: 'nothing-its-rails-do-not-cover' }"
   const codex = (gate) =>
     `const appCoordination = (call.tool === '${gate}' || call.tool === 'stop')`
   const OUTSIDE = 'it-starts-something-outside-this-app'
 
   it('asks on Claude when the give’s rails do not cover it, and not when they do', () => {
-    expect(giveAsksFirstFrom(launch(OUTSIDE), codex('x')).claude).toBe(true)
-    expect(giveAsksFirstFrom(launch('nothing-its-rails-do-not-cover'), codex('x')).claude).toBe(
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), codex('x')).claude).toBe(true)
+    expect(agentToolAsksFirstFrom('give_work', launch('nothing-its-rails-do-not-cover'), codex('x')).claude).toBe(
       false,
     )
   })
 
   it('does not ask on Codex while its app handlers gate the give, and asks once they do not', () => {
-    expect(giveAsksFirstFrom(launch(OUTSIDE), codex('give_work')).codex).toBe(false)
-    expect(giveAsksFirstFrom(launch(OUTSIDE), codex('other_tool')).codex).toBe(true)
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), codex('give_work')).codex).toBe(false)
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), codex('other_tool')).codex).toBe(true)
   })
 
   it('ignores a comment, a negated test and another tool’s rails', () => {
     const commented = "// call.tool === 'give_work'\n" + codex('other_tool')
-    expect(giveAsksFirstFrom(launch(OUTSIDE), commented).codex).toBe(true)
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), commented).codex).toBe(true)
     const negated = "const appCoordination = (call.tool !== 'give_work')"
-    expect(giveAsksFirstFrom(launch(OUTSIDE), negated).codex).toBe(true)
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), negated).codex).toBe(true)
     const other = "export const other = { name: 'message_agent', beyondItsRails: 'x' }"
-    expect(() => giveAsksFirstFrom(other, codex('x'))).toThrow(/could not be derived/)
+    expect(() => agentToolAsksFirstFrom('give_work', other, codex('x'))).toThrow(/could not be derived/)
+  })
+
+  it('reads each tool by its own name: a give and an interrupt are listed separately', () => {
+    const list = "const appCoordination = (call.tool === 'give_work')"
+    expect(
+      agentToolAsksFirstFrom('give_work', launch(OUTSIDE, 'give_work'), list).codex,
+    ).toBe(false)
+    expect(
+      agentToolAsksFirstFrom('interrupt_agent', launch(OUTSIDE, 'interrupt_agent'), list).codex,
+    ).toBe(true)
+    expect(() =>
+      agentToolAsksFirstFrom('interrupt_agent', launch(OUTSIDE, 'give_work'), list),
+    ).toThrow(/could not be derived/)
   })
 
   it('refuses source with no coordination list', () => {
-    expect(() => giveAsksFirstFrom(launch(OUTSIDE), 'const nothing = 1')).toThrow(
+    expect(() => agentToolAsksFirstFrom('give_work', launch(OUTSIDE), 'const nothing = 1')).toThrow(
       /could not be derived/,
     )
   })
