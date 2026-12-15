@@ -187,12 +187,13 @@ export function conversationDirectoryPage(
   const to = input.to === undefined ? Number.MAX_SAFE_INTEGER : Date.parse(input.to) + 86_399_999
   const identity = input.profile === undefined ? null : agentIdentityRowId(input.profile)
   const now = reads.now
-  const scan = (start: number, after: DirectoryPlace | null) => {
+  const scan = (start: number, after: DirectoryPlace | null, notBelow?: DirectoryPlace) => {
     const records = reads.store.recordedPage({
       identity,
       from: start,
       to,
       after,
+      notBelow: notBelow ?? null,
       limit: scanLimit + 1,
     })
     const examined = records.slice(0, scanLimit).map((row) => ({
@@ -224,16 +225,15 @@ export function conversationDirectoryPage(
   )
   // A conversation below the position that became active since the page before is above it now,
   // where this read would never reach: list it again, marked, ahead of the rest.
+  // Only what is at or above the ordinary page's position, or above the newest conversation a
+  // long listing took: the reads are apart, ties included, and a scan of rows that all share one
+  // time still moves on.
   const caughtUp =
-    after?.since === undefined ? null : scan(Math.max(from, after.since), after.caughtUpTo ?? null)
-  const abovePosition = (row: { at: number; id: string }) =>
-    after === undefined || row.at > after.at || (row.at === after.at && row.id >= after.id)
-  const aboveWindow = (row: { at: number; id: string }) =>
-    after?.above === undefined ||
-    row.at > after.above.at ||
-    (row.at === after.above.at && row.id > after.above.id)
+    after?.since === undefined
+      ? null
+      : scan(Math.max(from, after.since), after.caughtUpTo ?? null, after.above ?? after)
   const listedAgain = listable(
-    (caughtUp?.examined ?? []).filter((row) => abovePosition(row) && aboveWindow(row)),
+    (caughtUp?.examined ?? []).filter((row) => row.id !== after?.above?.id || row.at !== after.above.at),
   ).map((row) => ({
     ...row,
     newlyActive: true as const,

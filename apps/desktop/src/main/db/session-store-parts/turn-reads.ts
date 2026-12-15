@@ -216,6 +216,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       WHERE (@identity IS NULL OR agent_identity_id = @identity)
         AND provider_session.updated_at BETWEEN @from AND @to
         AND (@afterId IS NULL OR (provider_session.updated_at, provider_session.id) < (@afterAt, @afterId))
+        AND (@notBelowId IS NULL OR (provider_session.updated_at, provider_session.id) >= (@notBelowAt, @notBelowId))
       ORDER BY provider_session.updated_at DESC, provider_session.id DESC LIMIT @limit`,
   )
   const sessionCatalogueRead = createSessionCatalogueRead(selectAll, selectOne, selectCataloguePage)
