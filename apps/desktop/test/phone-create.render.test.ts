@@ -29,7 +29,7 @@ it('uses the desktop commands and provider notices for the phone conversation fo
   })
   session.settings = { ...session.settings, model: input.model }
   const createSession = vi.fn(async () => session)
-  const aPersonPicked = vi.fn(async () => {})
+  const afterALaunch = vi.fn<RuntimeHost['afterALaunch']>().mockResolvedValue(undefined)
   const kind = {
     id: 'api-key',
     label: 'API key',
@@ -98,7 +98,7 @@ it('uses the desktop commands and provider notices for the phone conversation fo
   const host = {
     closing: false,
     createSession,
-    aPersonPicked,
+    afterALaunch,
     providerLaunchChoices: () => launchChoices,
     connectionReads: () => ({ kinds: () => [kind], list: () => [view] }),
     agentIdentities: () => identities,
@@ -153,6 +153,14 @@ it('uses the desktop commands and provider notices for the phone conversation fo
     expect(createSession).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining(input),
       expect.objectContaining({ aPersonIsBehindIt: true }),
+    )
+    expect(afterALaunch).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ aPersonIsBehindIt: true }),
+      {
+        kind: 'conversation',
+        asked: expect.objectContaining({ kind: 'createSession', ...input }),
+        started: session,
+      },
     )
 
     const { provider, profileId, connectionId } = input
