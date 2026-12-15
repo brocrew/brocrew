@@ -43,6 +43,11 @@ it.each(['phone', 'agent'] as const)('uses the Mac conversation title in the %s 
   expect(phone.title).toBe(identity.title)
   expect(phone.address).toBeFalsy()
   expect(phone.namedByYou).toBeFalsy()
+  const fallback = conversationRowView(row, { ...context, identity: undefined, form })
+  expect({ ...phone, title: fallback.title, titleHint: fallback.titleHint }).toEqual({
+    ...fallback,
+    titleHint: fallback.titleHint,
+  })
 })
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
