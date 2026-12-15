@@ -1,7 +1,7 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { bundleLeafFrom, derivedFromSource } from '../lib/step-82-sources.mjs'
+import { bundleLeafFrom, derivedFromSource, giveAsksFirstFrom } from '../lib/step-82-sources.mjs'
 
 /**
  * Step 82 reads facts off the app's own source instead of restating them. A live run once
@@ -32,6 +32,10 @@ describe('what step 82 reads off the app source', () => {
       claude: 'brobot-instructions.md',
       codex: 'AGENTS.override.md',
     })
+  })
+
+  it('finds which provider asks before an agent’s give_work runs', () => {
+    expect(sources.giveAsksFirst).toEqual({ claude: true, codex: false })
   })
 
   it('says which fact it could not find, and where it looked', () => {
@@ -89,6 +93,41 @@ describe('the bundle file is the exported instructions object’s own bundleLeaf
       /could not be derived/,
     )
     expect(() => bundleLeafFrom('export const instructions = { read: 1 }', '')).toThrow(
+      /could not be derived/,
+    )
+  })
+})
+
+describe('which provider asks before a give runs', () => {
+  const launch = (rails) =>
+    `export const tool = { name: 'give_work', beyondItsRails: '${rails}' }\n` +
+    "export const other = { name: 'message_agent', beyondItsRails: 'nothing-its-rails-do-not-cover' }"
+  const codex = (gate) => `const appCoordination = (call.tool === '${gate}' || call.tool === 'stop')`
+  const OUTSIDE = 'it-starts-something-outside-this-app'
+
+  it('asks on Claude when the give’s rails do not cover it, and not when they do', () => {
+    expect(giveAsksFirstFrom(launch(OUTSIDE), codex('x')).claude).toBe(true)
+    expect(giveAsksFirstFrom(launch('nothing-its-rails-do-not-cover'), codex('x')).claude).toBe(
+      false,
+    )
+  })
+
+  it('does not ask on Codex while its app handlers gate the give, and asks once they do not', () => {
+    expect(giveAsksFirstFrom(launch(OUTSIDE), codex('give_work')).codex).toBe(false)
+    expect(giveAsksFirstFrom(launch(OUTSIDE), codex('other_tool')).codex).toBe(true)
+  })
+
+  it('ignores a comment, a negated test and another tool’s rails', () => {
+    const commented = "// call.tool === 'give_work'\n" + codex('other_tool')
+    expect(giveAsksFirstFrom(launch(OUTSIDE), commented).codex).toBe(true)
+    const negated = "const appCoordination = (call.tool !== 'give_work')"
+    expect(giveAsksFirstFrom(launch(OUTSIDE), negated).codex).toBe(true)
+    const other = "export const other = { name: 'message_agent', beyondItsRails: 'x' }"
+    expect(() => giveAsksFirstFrom(other, codex('x'))).toThrow(/could not be derived/)
+  })
+
+  it('refuses source with no coordination list', () => {
+    expect(() => giveAsksFirstFrom(launch(OUTSIDE), 'const nothing = 1')).toThrow(
       /could not be derived/,
     )
   })
