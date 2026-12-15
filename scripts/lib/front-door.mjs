@@ -62,7 +62,7 @@ export const THE_CHEAP_ONE_LISTED = Object.freeze({ claude: 'haiku', codex: 'gpt
  * @param {Record<string, unknown>} placement everything but `prompt` and `forced`
  * @param {Record<string, string>} modelOf a listed model for each provider
  */
-export function withItsConnectionAndModel(placement, modelOf = THE_CHEAP_ONE_LISTED) {
+export function onTheWire(placement, modelOf = THE_CHEAP_ONE_LISTED) {
   const { provider } = placement
   if (typeof provider !== 'string') return placement
   return {

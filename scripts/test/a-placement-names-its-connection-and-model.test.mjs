@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { liveScriptSource } from './live-script-source.mjs'
-import { withItsConnectionAndModel } from '../lib/front-door.mjs'
+import { onTheWire } from '../lib/front-door.mjs'
 
 /**
  * A new conversation names its connection and its model, or the app refuses it. The live smokes
@@ -10,13 +10,13 @@ describe('a placement as it goes on the wire', () => {
   const MODELS = { claude: 'haiku', codex: 'gpt-fictional-small' }
 
   it('names the provider’s sign-in and the model the table holds for it', () => {
-    expect(withItsConnectionAndModel({ provider: 'codex', cwd: '/work' }, MODELS)).toEqual({
+    expect(onTheWire({ provider: 'codex', cwd: '/work' }, MODELS)).toEqual({
       provider: 'codex',
       cwd: '/work',
       connectionId: 'codex:sign-in',
       model: 'gpt-fictional-small',
     })
-    expect(withItsConnectionAndModel({ provider: 'claude' }, MODELS)).toMatchObject({
+    expect(onTheWire({ provider: 'claude' }, MODELS)).toMatchObject({
       connectionId: 'claude:sign-in',
       model: 'haiku',
     })
@@ -24,12 +24,12 @@ describe('a placement as it goes on the wire', () => {
 
   it('keeps a connection and a model the step named', () => {
     const named = { provider: 'claude', connectionId: 'claude:api-key', model: 'sonnet' }
-    expect(withItsConnectionAndModel(named, MODELS)).toEqual(named)
+    expect(onTheWire(named, MODELS)).toEqual(named)
   })
 
   it('leaves a placement with no provider as it was, for the app to refuse in its own words', () => {
     const none = { cwd: '/work' }
-    expect(withItsConnectionAndModel(none, MODELS)).toEqual(none)
+    expect(onTheWire(none, MODELS)).toEqual(none)
   })
 })
 
@@ -50,7 +50,7 @@ describe('the live smokes', () => {
     }
     return calls
   }
-  const NAMES_BOTH = /withItsConnectionAndModel\(|connectionId[\s\S]*model|model[\s\S]*connectionId/
+  const NAMES_BOTH = /onTheWire\(|connectionId[\s\S]*model|model[\s\S]*connectionId/
 
   for (const script of ['ui-live-smoke.mjs', 'packaged-smoke.mjs']) {
     it(`${script} names a connection and a model in every conversation it creates`, () => {

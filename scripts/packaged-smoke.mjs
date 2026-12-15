@@ -27,11 +27,7 @@ import {
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import {
-  whatIsNotPlaceable,
-  whatTheFrontDoorCannotCarry,
-  withItsConnectionAndModel,
-} from './lib/front-door.mjs'
+import { whatIsNotPlaceable, whatTheFrontDoorCannotCarry, onTheWire } from './lib/front-door.mjs'
 import { witnessGate } from './lib/host-gate-witness.mjs'
 import { beginSmokeRun, smokeTmpRoot, smokeUserDataDir, waitFor } from './lib/smoke-run.mjs'
 // `notPerformed` is for a computer with no Claude Code installed: the Claude steps then have no
@@ -611,10 +607,9 @@ async function placeSession(cdp, { prompt, forced, ...placement }) {
   placedThroughTheInterimDoor.push(`${currentStep} — ${forced}`)
   await openLauncher(cdp)
   const before = await cdp.evaluate(SNAPSHOT)
+  const wire = JSON.stringify(onTheWire({ approvalMode: 'ask', ...placement }))
   const opened = await cdp.evaluate(`
-    return await window.api.runtime.createSession(${JSON.stringify(
-      withItsConnectionAndModel({ approvalMode: 'ask', ...placement }),
-    )}).then((created) => created.sessionId).catch((error) => 'ERROR: ' + String(error))`)
+    return await window.api.runtime.createSession(${wire}).then((created) => created.sessionId).catch((error) => 'ERROR: ' + String(error))`)
   if (typeof opened !== 'string' || opened.startsWith('ERROR')) {
     throw new Error(`the conversation could not be placed: ${String(opened)}`)
   }

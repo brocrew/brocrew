@@ -23,7 +23,7 @@ import { KEPT_MARK } from './lib/smoke-run.mjs'
 import {
   whatIsNotPlaceable,
   whatThePlacedDoorCannotCarry,
-  withItsConnectionAndModel,
+  onTheWire,
 } from './lib/front-door.mjs'
 import { profileHome, nativeDelegationTools } from './lib/app-source.mjs'
 import { claims, asserted, unasserted, notPerformed, summarize } from './lib/smoke-verdicts.mjs'
@@ -357,7 +357,7 @@ async function main() {
     const before = await snapshot(cdp2)
     const opened = await cdp2.evaluate(`
       return await window.api.runtime.createSession(${JSON.stringify(
-        withItsConnectionAndModel({ approvalMode: 'ask', ...placement }),
+        onTheWire({ approvalMode: 'ask', ...placement }),
       )}).then((created) => created.sessionId).catch((error) => 'ERROR: ' + String(error))`)
     if (typeof opened !== 'string' || opened.startsWith('ERROR')) {
       throw new Error(`the conversation could not be placed: ${String(opened)}`)
