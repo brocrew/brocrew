@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer, ServerResponse, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { Readable, type Transform } from 'node:stream'
+import { PassThrough, type Transform } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import express, { type Request, type Response } from 'express'
 import QRCode from 'qrcode'
@@ -150,9 +151,7 @@ export async function servePhone(options: {
     async function* bytes(): AsyncIterable<Uint8Array> {
       const source = request.iterator({ destroyOnReturn: false })
       try {
-        yield* decode === undefined
-          ? source
-          : Readable.from(source, { objectMode: false }).compose(decode())
+        yield* decode === undefined ? source : decodeUpload(source, decode())
       } catch (error) {
         readFailed = true
         throw error
@@ -238,3 +237,20 @@ const uploadDecoders = new Map<string, () => Transform>([
   ['deflate', createInflate],
   ['gzip', createGunzip],
 ])
+
+async function* decodeUpload(
+  source: AsyncIterable<Uint8Array>,
+  decoder: Transform,
+): AsyncIterable<Uint8Array> {
+  const output = new PassThrough()
+  const decoding = pipeline(source, decoder, output)
+  // The iterator sees the same stream failure, even if it is waiting on a disk write.
+  void decoding.catch(() => {})
+  try {
+    yield* output
+    await decoding
+  } finally {
+    output.destroy()
+    await decoding.catch(() => {})
+  }
+}
