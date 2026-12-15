@@ -161,11 +161,7 @@ import type {
   CurrentRulesResult,
   CurrentRulesSetEvent,
 } from '../../shared/conversation-title'
-import {
-  canonicalAddressOf,
-  isRecordedServiceConversation,
-  resolveConversationAddress,
-} from '../../shared/conversation-address'
+import { canonicalAddressOf, resolveConversationAddress } from '../../shared/conversation-address'
 import type { WorkReplies } from '../database/work-replies'
 import type { WindowWriterStamp } from '../database/window-writer-stamp'
 import type { WorkRecords } from '../database/work-records'
@@ -264,10 +260,7 @@ import {
   type LinkResolution,
 } from '../../shared/link-resolution'
 import { WorkReconciler, WORK_RECONCILIATION_MS } from './work-reconciliation'
-import { indexWorkerReadings } from '../worker-readings'
-import type { WorkerBindingReading } from '../../shared/worker-reading'
 import type { StartAttemptLine } from '../start-attempt-line'
-import type { NormalWorkerAssignment, WorkerBorn } from '../profile-execution-file'
 import type { SetStarredConversation } from '../../shared/runtime-ipc'
 import type { MoveRequestAck, DecideMoveRequestInput } from '../../shared/move-contracts'
 import { randomUUID } from 'node:crypto'
@@ -548,16 +541,8 @@ import {
   createScheduleAttemptsOwner,
   type ScheduleStartReservation,
 } from './schedule-attempts-owner'
-import {
-  kindOf,
-  NO_PROFILE_EXECUTION,
-  readAgainstTheDatabase,
-  reconcileProfileExecution,
-  type ProfileExecution,
-  type ProfileExecutionRead,
-  type ProfileKind,
-  type Reconciled,
-} from '../profile-execution-file'
+import type { ProfileKind } from '../profile-execution-file'
+import { ProfileExecutionRoster } from './host-split/profile-execution-roster'
 import { NO_CUTS_KEPT, type KeptCuts } from '../turns-the-app-cut-file'
 import { hostCalendar, RECEIPTS_LEVEL_SOURCE, ScheduleEvidence } from './schedule-evidence'
 import { profileSignInKey, sessionSignInKey, ItsSignInMovedOn } from './host-split/sign-ins'
@@ -617,7 +602,6 @@ import {
   PIECES_ON_A_RECORD,
   FILES_ON_A_RECORD,
   RULES_BEGIN_CHARS,
-  NOT_THE_ONLY_APP,
   NOT_STARTED_A_SERVICE,
 } from './host-split/services-and-records'
 import { type SessionSlot, onItsWayOut } from './host-split/session-slot'
@@ -826,59 +810,12 @@ export class RuntimeHost implements LiveHost {
   private readonly scheduleEvidence = new Map<string, ScheduleEvidence>()
 
   private readonly scheduleAttemptBook: ReturnType<typeof createScheduleAttemptsOwner>
-  /** How each profile runs its work, as read and settled at the start ({@link takeTheProfileExecution}). */
-  private keptProfileExecution: ProfileExecutionRead = {
-    readable: true,
-    kept: NO_PROFILE_EXECUTION,
-  }
-  private workerReadings: ReadonlyMap<string, WorkerBindingReading> = new Map()
-  private readonly workerTerminals = new Map<string, string | null>()
-  private get profileExecution(): ProfileExecutionRead {
-    return this.keptProfileExecution
-  }
-  private set profileExecution(read: ProfileExecutionRead) {
-    this.keptProfileExecution = read
-    this.refreshWorkerReadings()
-  }
-  private refreshWorkerReadings(recheck = false): void {
-    this.moveTheListing()
-    if (recheck) this.workerTerminals.clear()
-    const read = this.keptProfileExecution
-    if (!read.readable) {
-      this.workerTerminals.clear()
-      this.workerReadings = new Map()
-      return
-    }
-    // Complete terminal proofs are made at lifecycle updates; listings only read this index.
-    const keptBirths = new Set<string>()
-    this.workerReadings = indexWorkerReadings(read.kept, new Map(), (birth) => {
-      keptBirths.add(birth)
-      if (!this.workerTerminals.has(birth)) {
-        let terminal: string | null
-        try {
-          terminal = this.deps.store.workerInItsPlace(birth)
-        } catch {
-          terminal = null
-        }
-        this.workerTerminals.set(birth, terminal)
-      }
-      const terminal = this.workerTerminals.get(birth) ?? null
-      return terminal !== null && this.givenWork.workerTerminalAgreesWithRouting(birth, terminal)
-        ? terminal
-        : null
-    })
-    for (const birth of this.workerTerminals.keys()) {
-      if (!keptBirths.has(birth)) this.workerTerminals.delete(birth)
-    }
-  }
-  private workerFields(conversation: string): { readonly worker?: WorkerBindingReading } {
-    const worker = this.workerReadings.get(conversation)
-    return worker === undefined || this.profileExecutionConflicts.includes(worker.identity)
-      ? {}
-      : { worker }
-  }
-  /** The profiles whose entries could not be settled at the start: their kinds are unknown. */
-  private profileExecutionConflicts: readonly string[] = []
+  private readonly roster = new ProfileExecutionRoster({
+    deps: () => this.deps,
+    moveTheListing: () => this.moveTheListing(),
+    workerTerminalAgreesWithRouting: (birth, terminal) =>
+      this.givenWork.workerTerminalAgreesWithRouting(birth, terminal),
+  })
 
   /** The calendar built for the zone last read ({@link itsCalendar}). */
   private calendarRead: {
@@ -1377,7 +1314,7 @@ export class RuntimeHost implements LiveHost {
     // …and what it had already done about each stopped conversation's scheduled jobs.
     this.serviceStarts.takeTheKeptAttempts()
     // …and how each profile runs its work.
-    this.takeTheProfileExecution()
+    this.roster.take()
     this.restartCuts.takeTheKeptCuts()
     this.usageReadings.takeTheKnownAccount()
     try {
@@ -1630,7 +1567,7 @@ export class RuntimeHost implements LiveHost {
     this.upSince = this.now()
     try {
       for (const one of this.deps.store.replacements()) this.replacedBy.set(one.replaced, one.by)
-      this.refreshWorkerReadings()
+      this.roster.refreshWorkerReadings()
     } catch (error) {
       console.warn(
         `runtime host could not read which conversations were replaced: ${errorMessage(error)}`,
@@ -1760,7 +1697,7 @@ export class RuntimeHost implements LiveHost {
     tellWhoeverGaveTheWork: (...args) => this.stallNotices.tellWhoeverGaveTheWork(...args),
     theCutsStartBegins: (...args) => this.restartCuts.theCutsStartBegins(...args),
     thePieceItIsOn: (...args) => this.serviceConversations.thePieceItIsOn(...args),
-    theServiceOf: (...args) => this.theServiceOf(...args),
+    theServiceOf: (...args) => this.roster.theServiceOf(...args),
     wakeInRestartOrder: (...args) => this.wakeInRestartOrder(...args),
     whyItNoLongerGoes: (...args) => this.heldQueue.whyItNoLongerGoes(...args),
     archived: () => this.archived,
@@ -1934,7 +1871,7 @@ export class RuntimeHost implements LiveHost {
     thePieceItIsOn: (service) => this.serviceConversations.thePieceItIsOn(service),
     theResetItWaitsFor: (provider, account) => this.theResetItWaitsFor(provider, account),
     theServiceOf: (conversation, rootlessReading) =>
-      this.theServiceOf(conversation, rootlessReading),
+      this.roster.theServiceOf(conversation, rootlessReading),
   })
 
   /** The account a life runs on ({@link learnItsIdentity}), asked once a life. */
@@ -2099,7 +2036,7 @@ export class RuntimeHost implements LiveHost {
     publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
     readForWindow: (...args) => this.readForWindow(...args),
     reconcileWork: (...args) => this.reconciliation.reconcileWork(...args),
-    refreshWorkerReadings: (...args) => this.refreshWorkerReadings(...args),
+    refreshWorkerReadings: (...args) => this.roster.refreshWorkerReadings(...args),
     sayWhatMoved: (...args) => this.sayWhatMoved(...args),
     stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
     stateOf: (...args) => this.workCardReads.stateOf(...args),
@@ -2254,147 +2191,12 @@ export class RuntimeHost implements LiveHost {
     return this.changeTracking.whatWasKept(keptOn)
   }
 
-  private takeTheProfileExecution(): void {
-    this.workerTerminals.clear()
-    const kept = this.deps.profileExecution
-    if (kept === undefined) return
-    let read: ProfileExecutionRead
-    try {
-      read = kept.read()
-    } catch (error) {
-      read = { readable: false, why: errorMessage(error) }
-    }
-    let settled: Reconciled
-    try {
-      const servicesBorn = this.deps.store.servicesBorn()
-      const workersBorn = this.deps.store.workersBorn()
-      read = readAgainstTheDatabase(read, servicesBorn, workersBorn)
-      if (!read.readable) {
-        this.profileExecution = read
-        console.warn(`runtime host could not read how its profiles run their work: ${read.why}`)
-        return
-      }
-      const identities = new Map(this.deps.store.agentIdentities().map((one) => [one.id, one]))
-      settled = reconcileProfileExecution(read.kept, {
-        identityCreatedAt: (identity) => identities.get(identity)?.createdAt ?? null,
-        hasConversation: (conversation) => this.deps.store.recordedOne(conversation) !== null,
-        servicesBorn,
-        workersBorn,
-        assignmentWasAccepted: (worker, assignment) =>
-          this.normalAssignmentAccepted(worker.conversation, assignment),
-        workerMatches: (fact) => this.workerMatchesItsRow(fact, identities.get(fact.identity)),
-        legacyPrimaryMatches: (fact) =>
-          fact.number === 1 && this.workerMatchesItsRow(fact, identities.get(fact.identity)),
-      })
-    } catch (error) {
-      this.profileExecution = {
-        readable: false,
-        why: `it could not be settled (${errorMessage(error)})`,
-      }
-      console.warn(
-        `runtime host could not settle how its profiles run their work: ${errorMessage(error)}`,
-      )
-      return
-    }
-    if (!kept.owned) {
-      this.profileExecution = read
-      this.profileExecutionConflicts = [...new Set([...settled.conflicts, ...settled.moved])]
-      this.moveTheListing()
-      return
-    }
-    this.profileExecution = { readable: true, kept: settled.kept }
-    this.profileExecutionConflicts = settled.conflicts
-    this.moveTheListing()
-    if (!settled.changed) return
-    try {
-      kept.write(settled.kept)
-    } catch (error) {
-      console.warn(
-        `runtime host could not keep how its profiles run their work: ${errorMessage(error)}`,
-      )
-    }
-  }
-
-  private normalAssignmentAccepted(
-    conversation: string,
-    assignment: NormalWorkerAssignment,
-  ): boolean {
-    const piece = this.deps.store.workById(assignment.piece)
-    return (
-      piece !== null &&
-      piece.givenBy === assignment.giver &&
-      this.deps.store.workerLineage(conversation).includes(piece.owner)
-    )
-  }
-
-  private workerMatchesItsRow(fact: WorkerBorn, identity: AgentIdentity | undefined): boolean {
-    const row = this.deps.store.recordedOne(fact.conversation)
-    const parent = this.deps.store.parentOf(fact.conversation)
-    return (
-      row !== null &&
-      row.profileId !== null &&
-      parent !== null &&
-      identity !== undefined &&
-      identity.createdAt === fact.identityCreatedAt &&
-      foldProfileName(row.profileId) === identity.slug &&
-      this.deps.store.workerGiverContains(fact.giver, parent)
-    )
-  }
-
   /**
    * A profile's kind, by its name: `normal` for one with nothing kept, or with no identity, which
    * nothing kept can belong to; `unknown` where what is kept cannot be read or settled.
    */
   profileKindOf(profile: string): ProfileKind | 'unknown' {
-    const folded = foldProfileName(profile)
-    const identity = this.deps.store.agentIdentities().find((one) => one.slug === folded)
-    if (identity === undefined) return this.profileExecution.readable ? 'normal' : 'unknown'
-    return kindOf(
-      this.profileExecution,
-      this.profileExecutionConflicts,
-      identity.id,
-      identity.createdAt,
-    )
-  }
-
-  private theServiceOf(
-    conversation: string,
-    rootlessReading?: () => boolean | undefined,
-  ): string | 'unknown' | null {
-    const read = this.profileExecution
-    if (read.readable) {
-      for (const [identity, entry] of Object.entries(read.kept.profiles)) {
-        if (entry.serviceConversation === conversation || entry.reserved === conversation) {
-          return this.profileExecutionConflicts.includes(identity) ? 'unknown' : identity
-        }
-      }
-    }
-    const { store } = this.deps
-    const born = rootlessReading?.() ?? isRecordedServiceConversation(store, conversation)
-    return born ? 'unknown' : null
-  }
-
-  private keepTheProfileEntry(
-    identity: string,
-    entry: ProfileExecution | null,
-    must: boolean,
-  ): void {
-    const read = this.profileExecution
-    if (!read.readable) throw new Error(`which agents are services can’t be read: ${read.why}`)
-    if (this.deps.profileExecution?.owned !== true) throw new Error(NOT_THE_ONLY_APP)
-    const profiles = { ...read.kept.profiles }
-    if (entry === null) delete profiles[identity]
-    else profiles[identity] = entry
-    const kept = { ...read.kept, profiles }
-    try {
-      this.deps.profileExecution?.write(kept)
-    } catch (error) {
-      if (must) throw error
-      console.warn(
-        `runtime host could not keep how its profiles run their work: ${errorMessage(error)}`,
-      )
-    }
-    this.profileExecution = { readable: true, kept }
+    return this.roster.profileKindOf(profile)
   }
 
   private readonly serviceConversations = this.makeServiceConversations()
@@ -2410,13 +2212,13 @@ export class RuntimeHost implements LiveHost {
       itIsAService: (...args) => this.serviceStarts.itIsAService(...args),
       keptStopped: (conversation) => this.finalizeAndArchive.keptStopped(conversation),
       itsProvider: (...args) => this.giveWorkDoors.itsProvider(...args),
-      keepTheProfileEntry: (...args) => this.keepTheProfileEntry(...args),
+      keepTheProfileEntry: (...args) => this.roster.keepTheProfileEntry(...args),
       launches: () => this.launches,
       modelCatalogues: () => this.modelCatalogues,
       now: (...args) => this.now(...args),
       originOf: (...args) => this.sendNotices.originOf(...args),
-      profileExecution: () => this.profileExecution,
-      profileExecutionConflicts: () => this.profileExecutionConflicts,
+      profileExecution: () => this.roster.read,
+      profileExecutionConflicts: () => this.roster.conflicts,
       profileOf: () => this.profileOf,
       publishOurs: (...args) => this.publishOurs(...args),
       publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
@@ -2436,7 +2238,7 @@ export class RuntimeHost implements LiveHost {
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
       thePairSetOn: (...args) => this.giveWorkDoors.thePairSetOn(...args),
       theProviderOfConversation: (...args) => this.giveWorkDoors.theProviderOfConversation(...args),
-      theServiceOf: (...args) => this.theServiceOf(...args),
+      theServiceOf: (...args) => this.roster.theServiceOf(...args),
       theWorldMoved: (...args) => this.theWorldMoved(...args),
     })
   }
@@ -2451,7 +2253,7 @@ export class RuntimeHost implements LiveHost {
     ensureRunning: (...args) => this.deliveryAndWindow.ensureRunning(...args),
     holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
     itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
-    keepTheProfileEntry: (...args) => this.keepTheProfileEntry(...args),
+    keepTheProfileEntry: (...args) => this.roster.keepTheProfileEntry(...args),
     keptStopped: (...args) => this.finalizeAndArchive.keptStopped(...args),
     nameByItsWork: (...args) => this.nameByItsWork(...args),
     noteTheSending: (...args) => this.sendNotices.noteTheSending(...args),
@@ -2466,16 +2268,14 @@ export class RuntimeHost implements LiveHost {
     thePieceItIsOnFor: (...args) => this.serviceConversations.thePieceItIsOnFor(...args),
     theQueueOf: (...args) => this.serviceConversations.theQueueOf(...args),
     theReachOfHeldWords: (...args) => this.theReachOfHeldWords(...args),
-    theServiceOf: (...args) => this.theServiceOf(...args),
+    theServiceOf: (...args) => this.roster.theServiceOf(...args),
     arrivals: () => this.arrivals,
     launches: () => this.launches,
     now: () => this.now,
     piecesTheCutsWereOn: () => this.piecesTheCutsWereOn,
-    profileExecution: () => this.profileExecution,
-    setProfileExecution: (value) => {
-      this.profileExecution = value
-    },
-    profileExecutionConflicts: () => this.profileExecutionConflicts,
+    profileExecution: () => this.roster.read,
+    setProfileExecution: (value) => this.roster.replace(value),
+    profileExecutionConflicts: () => this.roster.conflicts,
     profileOf: () => this.profileOf,
     scheduleAttemptBook: () => this.scheduleAttemptBook,
     scheduleEvidence: () => this.scheduleEvidence,
@@ -2497,14 +2297,14 @@ export class RuntimeHost implements LiveHost {
   }
 
   private ownsTheExchangeShownWith(piece: PieceRow): boolean {
-    if (this.theServiceOf(piece.owner) === null) return true
+    if (this.roster.theServiceOf(piece.owner) === null) return true
     const active = this.serviceConversations.theQueueOf(piece.owner)?.blocking
     return active?.length === 1 && active[0]?.piece === piece.piece
   }
 
   /** Whether `piece` waits, queued, at a service: its brief has never been handed over. */
   private queuedAtAService(piece: PieceRow): boolean {
-    return piece.state === 'waiting' && this.theServiceOf(piece.owner) !== null
+    return piece.state === 'waiting' && this.roster.theServiceOf(piece.owner) !== null
   }
 
   private get scheduleStartAdmissionClosed(): boolean {
@@ -2801,8 +2601,8 @@ export class RuntimeHost implements LiveHost {
     archived: () => this.archived,
     replacedBy: () => this.replacedBy,
     slots: () => this.slots,
-    profileExecution: () => this.profileExecution,
-    profileExecutionConflicts: () => this.profileExecutionConflicts,
+    profileExecution: () => this.roster.read,
+    profileExecutionConflicts: () => this.roster.conflicts,
     calledUnder: (conversation, piece, agent) => this.calledUnder(conversation, piece, agent),
     cardFor: (slot, reads, seeHeldPiece) => this.workCardReads.cardFor(slot, reads, seeHeldPiece),
     cardReads: () => this.workCardReads.cardReads(),
@@ -2822,7 +2622,7 @@ export class RuntimeHost implements LiveHost {
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     theServiceAgent: (profile) => this.serviceConversations.theServiceAgent(profile),
     theServiceOf: (conversation, rootlessReading) =>
-      this.theServiceOf(conversation, rootlessReading),
+      this.roster.theServiceOf(conversation, rootlessReading),
     usageWindowsSeen: () => this.usageWindowsSeen(),
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
     workThatNames: (conversation, unread) => this.serviceStarts.workThatNames(conversation, unread),
@@ -3037,7 +2837,7 @@ export class RuntimeHost implements LiveHost {
     theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
     thePieceItIsOn: (...args) => this.serviceConversations.thePieceItIsOn(...args),
     thePieceItIsOnFor: (...args) => this.serviceConversations.thePieceItIsOnFor(...args),
-    theServiceOf: (...args) => this.theServiceOf(...args),
+    theServiceOf: (...args) => this.roster.theServiceOf(...args),
     theWorldMoved: (...args) => this.theWorldMoved(...args),
     whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
     writeIntoItsLedger: (...args) => this.questionDelivery.writeIntoItsLedger(...args),
@@ -3104,7 +2904,7 @@ export class RuntimeHost implements LiveHost {
 
   /** `undefined` for an ordinary agent; `null` when a service has no readable active piece. */
   servicePieceForStatus(owner: string): string | null | undefined {
-    if (this.theServiceOf(owner) === null) return undefined
+    if (this.roster.theServiceOf(owner) === null) return undefined
     return this.pieceEndings.thePieceAServiceIsOn(owner)
   }
 
@@ -3205,7 +3005,7 @@ export class RuntimeHost implements LiveHost {
     theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
     theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
     theResetItWaitsFor: (...args) => this.theResetItWaitsFor(...args),
-    theServiceOf: (...args) => this.theServiceOf(...args),
+    theServiceOf: (...args) => this.roster.theServiceOf(...args),
     theWorldMoved: (...args) => this.theWorldMoved(...args),
     whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
     answersOnTheirWay: () => this.answersOnTheirWay,
@@ -4205,7 +4005,9 @@ export class RuntimeHost implements LiveHost {
   ): WorkThatNamesIt | null {
     if (
       piece !== null &&
-      this.theServiceOf(conversation, () => this.windowRoutingReads.rootless(conversation)) !== null
+      this.roster.theServiceOf(conversation, () =>
+        this.windowRoutingReads.rootless(conversation),
+      ) !== null
     )
       return null
     return piece === null
@@ -4391,14 +4193,14 @@ export class RuntimeHost implements LiveHost {
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
     theServiceOf: (conversation, rootlessReading) =>
-      this.theServiceOf(conversation, rootlessReading),
+      this.roster.theServiceOf(conversation, rootlessReading),
     theStarterOnACard: (starter, conversation, reads) =>
       this.agentDirectoryReads.theStarterOnACard(starter, conversation, reads),
     theWorkThatNamesUnder: (conversation, piece) => this.theWorkThatNamesUnder(conversation, piece),
     whatItIsStoppedOn: (sessionId, ledger, permissionOnly) =>
       this.waitsStaleAndLevels.whatItIsStoppedOn(sessionId, ledger, permissionOnly),
     workThatNames: (conversation, unread) => this.serviceStarts.workThatNames(conversation, unread),
-    workerFields: (conversation) => this.workerFields(conversation),
+    workerFields: (conversation) => this.roster.workerFields(conversation),
   })
 
   private theReplyIsOnItsWay(owner: string, on: WaitOn): boolean {
@@ -5157,7 +4959,7 @@ export class RuntimeHost implements LiveHost {
       now: (...args) => this.now(...args),
       deps: () => this.deps,
       keptFiles: () => this.keptFiles,
-      theServiceOf: (...args) => this.theServiceOf(...args),
+      theServiceOf: (...args) => this.roster.theServiceOf(...args),
       heldBehindATurn: (...args) => this.stopAsks.heldBehindATurn(...args),
       slots: () => this.slots,
       modelCatalogues: () => this.modelCatalogues,
@@ -5350,7 +5152,7 @@ export class RuntimeHost implements LiveHost {
       tellGiverOfItsUnstartedBrief: (...args) =>
         this.wakeUpRuns.tellGiverOfItsUnstartedBrief(...args),
       tellWhoeverGaveTheWork: (...args) => this.stallNotices.tellWhoeverGaveTheWork(...args),
-      theServiceOf: (...args) => this.theServiceOf(...args),
+      theServiceOf: (...args) => this.roster.theServiceOf(...args),
       theWorldMoved: (...args) => this.theWorldMoved(...args),
       wakingForItsJobs: () => this.wakingForItsJobs,
       withinMessagingReach: (...args) => this.withinMessagingReach(...args),
@@ -6501,11 +6303,11 @@ export class RuntimeHost implements LiveHost {
     stopTheTree: (...args) => this.finalizeAndArchive.stopTheTree(...args),
     takeBackWhatALaterFactMadeFalse: (...args) =>
       this.actionsAndTakeBacks.takeBackWhatALaterFactMadeFalse(...args),
-    takeTheProfileExecution: (...args) => this.takeTheProfileExecution(...args),
+    takeTheProfileExecution: (...args) => this.roster.take(...args),
     tellItsGiverThePieceEnded: (...args) => this.pieceEndings.tellItsGiverThePieceEnded(...args),
     tellOfTheTakeBack: (...args) => this.pieceEndings.tellOfTheTakeBack(...args),
     theServiceConversationIs: (...args) => this.serviceStarts.theServiceConversationIs(...args),
-    theServiceOf: (...args) => this.theServiceOf(...args),
+    theServiceOf: (...args) => this.roster.theServiceOf(...args),
     theWorldMoved: (...args) => this.theWorldMoved(...args),
     whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
     writeTheTakeBack: (...args) => this.pieceEndings.writeTheTakeBack(...args),
@@ -6604,7 +6406,7 @@ export class RuntimeHost implements LiveHost {
       this.routedTo?.delete(id)
     }
     for (const [old, now] of this.replacedBy) if (gone.has(now)) this.replacedBy.delete(old)
-    this.refreshWorkerReadings()
+    this.roster.refreshWorkerReadings()
     for (const askers of this.routedTo?.values() ?? []) for (const id of ids) askers.delete(id)
     for (const session of this.signInStops)
       if (gone.has(session.id)) this.signInStops.delete(session)
@@ -6652,7 +6454,7 @@ export class RuntimeHost implements LiveHost {
           }),
       child: libraryChild(session.child ?? undefined),
       running: this.listingReads.runningStateOf(session.sessionId),
-      ...this.workerFields(session.sessionId),
+      ...this.roster.workerFields(session.sessionId),
       state: stateOf(session.sessionId),
       ...this.providerLimitReads.providerBlockDisclosure(session.sessionId, session.provider),
       ...itsWork(session.sessionId),
@@ -6664,7 +6466,9 @@ export class RuntimeHost implements LiveHost {
     waiting: (id: string) => WhatAConversationIsWaitingOn,
   ): Pick<ResumableSessionInfo, 'named' | 'waitingOnPurpose' | 'namingTaskStatus'> {
     if (
-      this.theServiceOf(conversation, () => this.windowRoutingReads.rootless(conversation)) !== null
+      this.roster.theServiceOf(conversation, () =>
+        this.windowRoutingReads.rootless(conversation),
+      ) !== null
     )
       return { named: null }
     const { named, namingTaskStatus, waitingOnPurpose } =
@@ -6736,7 +6540,7 @@ export class RuntimeHost implements LiveHost {
       slots: () => this.slots,
       theListing: (...args) => this.theListing(...args),
       archived: () => this.archived,
-      workerFields: (...args) => this.workerFields(...args),
+      workerFields: (...args) => this.roster.workerFields(...args),
       providerBlockDisclosure: (...args) =>
         this.providerLimitReads.providerBlockDisclosure(...args),
       libraryImport: () => this.libraryImport,
@@ -6969,7 +6773,7 @@ export class RuntimeHost implements LiveHost {
       this.deps.store.recordedOne(conversation)?.profileId ??
       null,
     keepServiceKind: (created) =>
-      this.keepTheProfileEntry(
+      this.roster.keepTheProfileEntry(
         created.id,
         { kind: 'service', identityCreatedAt: created.createdAt },
         true,
@@ -7086,8 +6890,8 @@ export class RuntimeHost implements LiveHost {
   private readonly agentKnowledge = new AgentKnowledge(() => this.deps, {
     slots: () => this.slots,
     closing: () => this.closing,
-    profileExecution: () => this.profileExecution,
-    profileExecutionConflicts: () => this.profileExecutionConflicts,
+    profileExecution: () => this.roster.read,
+    profileExecutionConflicts: () => this.roster.conflicts,
     profiles: () => this.profiles(),
     theWorldMoved: (what) => this.theWorldMoved(what),
     retireTheEntryOf: (identity) => this.serviceStarts.retireTheEntryOf(identity),
