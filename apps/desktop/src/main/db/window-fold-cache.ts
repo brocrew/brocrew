@@ -52,12 +52,13 @@ function retainedBytes(value: unknown, limit: number): number {
  * One shared retained-byte budget; an answer left out keeps its canonical fold available. A read
  * walks every conversation in the same order, so a full budget keeps what it holds and leaves the
  * rest uncached: dropping the oldest instead would drop each fold just before the next read needs
- * it. A changed, deleted or reset owner's answer is deleted and frees its place. A 10 GB workspace
- * needs between 192 and 256 MiB with incidents read. Measured in the worker, the heap is about 1.1
- * times this estimate plus 70 MiB while a read folds, so a full budget stays well under the
- * worker's 512 MiB old generation.
+ * it. A changed, deleted or reset owner's answer is deleted and frees its place. Over budget, every
+ * conversation left out is folded again on every read: at 1.6 times the budget a routine read takes
+ * 3.3 s instead of 0.45 s. Measured in the worker, the heap is about 1.1 times this estimate plus
+ * 70 MiB while a read folds, so a full budget stays well under the worker's 1,024 MiB old
+ * generation.
  */
-export function windowFoldCache(limit = 320 * 1024 * 1024): SnapshotFoldAnswers {
+export function windowFoldCache(limit = 640 * 1024 * 1024): SnapshotFoldAnswers {
   type Answer = KeptFold<unknown>
   const measured = new WeakMap<Answer, number>()
   let bytes = 0
