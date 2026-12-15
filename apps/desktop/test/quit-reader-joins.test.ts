@@ -61,6 +61,7 @@ it.each(['success', 'sign-in failure', 'session failure', 'link reader failure']
       recordOpenForQuit() {},
       stopHearingCommits() {},
       windowIncidentReads: { invalidate() {} },
+      windowReading: { stopCheckpointing() {} },
       windowReads: { forgetKept() {} },
       waitingCount: { close() {} },
       serverConversations: { stop() {} },
