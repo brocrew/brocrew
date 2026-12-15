@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { attachedLaneApp } from '../lib/attached-lane-app.mjs'
@@ -31,7 +31,7 @@ describe('attaching step 82 to a lane app', () => {
     const { lane, folder } = aLane()
     const app = attachedLaneApp({ port: 9447, userDataDir: folder, laneRoot: lane })
     expect(app.attached).toBe(true)
-    expect(app.userDataDir).toBe(join(lane, 'w1', 'data-smoke82', 'db').replace(/^\/var\//, '/private/var/'))
+    expect(app.userDataDir).toBe(realpathSync(folder))
     expect(app.ownerRoot).toBe(lane)
     // The app is the lane's: the run never stops it.
     expect(() => app.stop()).not.toThrow()

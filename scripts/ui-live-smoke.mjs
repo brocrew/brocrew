@@ -25,8 +25,11 @@ import { profileHome, nativeDelegationTools } from './lib/app-source.mjs'
 import { claims, asserted, unasserted, notPerformed, summarize } from './lib/smoke-verdicts.mjs'
 import { SESSION_ID_SHAPE } from './lib/turn-query.mjs'
 import { assertPortNotShared, assertPortOwnedByTree } from './lib/smoke-target.mjs'
+import { attachedLaneApp } from './lib/attached-lane-app.mjs'
 import {
   ATTACH_MODE,
+  ATTACH_USER_DATA,
+  LANE_TEST_ROOT,
   ONLY,
   PERMISSION_MATRIX_RUN_BUDGET_MS,
   RUN_ID,
@@ -125,10 +128,17 @@ function keepDisplayAwake() {
   }
 }
 
+/**
+ * Step 82 alone runs against an app it launched, or against an open lane app it is told the data
+ * folder of.
+ */
+const PERMISSION_MATRIX_SELECTED =
+  (!ATTACH_MODE || ATTACH_USER_DATA !== '') && ONLY?.length === 1 && ONLY[0] === '82'
+
 async function main() {
   const awake = keepDisplayAwake()
   const permissionMatrixRun =
-    !ATTACH_MODE && ONLY?.length === 1 && ONLY[0] === '82'
+    PERMISSION_MATRIX_SELECTED
       ? {
           deadlineAt: Date.now() + PERMISSION_MATRIX_RUN_BUDGET_MS,
           deadlineMs: PERMISSION_MATRIX_RUN_BUDGET_MS,
@@ -159,7 +169,13 @@ async function main() {
 
   try {
     launched = ATTACH_MODE
-      ? null
+      ? permissionMatrixRun
+        ? attachedLaneApp({
+            port: PORT,
+            userDataDir: ATTACH_USER_DATA,
+            laneRoot: LANE_TEST_ROOT,
+          })
+        : null
       : await launchApp(PORT, {}, 'user-data', {
           ...(permissionMatrixRun
             ? {
@@ -201,7 +217,7 @@ async function main() {
   const WORKSPACE = launched ? profileHome(launched.userDataDir, BROBOT_PROFILE_ID) : null
   // Prove the listener belongs to THIS repo BEFORE connecting: a foreign target is refused with
   // no attach, no reload, no side effects at all.
-  const owner = assertPortOwnedByTree({ port: PORT, repoRoot: REPO_ROOT })
+  const owner = assertPortOwnedByTree({ port: PORT, repoRoot: launched?.ownerRoot ?? REPO_ROOT })
   record(true, `0 target is this tree's app — pid ${owner.pid}, port ${PORT}`, owner.path)
 
   const cdp = await Cdp.attach(PORT)
@@ -732,11 +748,12 @@ async function main() {
     aWorkerIdentity,
   })
 
-  if (ATTACH_MODE) {
+  if (ATTACH_MODE && !permissionMatrixRun) {
     skip(
       PERMISSION_MATRIX_STEP,
-      'the matrix creates one controller plus up to eleven measured children and reads their ledgers in its OWN ' +
-        'isolated app; it will never do either to an attached app',
+      'the matrix creates one controller plus up to eleven measured children and reads their ledgers; ' +
+        'it does that only in an app it launched, or in an open lane test app named by ' +
+        'BROBOT_ATTACH_USER_DATA with BROBOT_SMOKE_ONLY=82, never in any other attached app',
     )
   } else if (!permissionMatrixRun) {
     skip(
@@ -931,7 +948,7 @@ async function main() {
 main().catch((error) => {
   console.error(error)
   // A crashed selected step-82 run still keeps its record; the status stays 1.
-  if (!ATTACH_MODE && ONLY?.length === 1 && ONLY[0] === '82') {
+  if (PERMISSION_MATRIX_SELECTED) {
     process.exit(
       finishSelectedRun(`the run crashed: ${error instanceof Error ? error.message : error}`, {
         crashed: true,

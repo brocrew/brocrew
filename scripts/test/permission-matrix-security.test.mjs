@@ -685,3 +685,22 @@ describe('480 §6 security propagation', () => {
     )
   })
 })
+
+describe('step 82 against an open lane app', () => {
+  it('🔴 attaches only through the lane guard, and checks the listener against the lane', () => {
+    expect(smoke).toContain('const PERMISSION_MATRIX_SELECTED =')
+    expect(smoke).toContain('(!ATTACH_MODE || ATTACH_USER_DATA !== \'\') && ONLY?.length === 1 && ONLY[0] === \'82\'')
+    expect(smoke).toContain('? attachedLaneApp({')
+    expect(smoke).toContain('laneRoot: LANE_TEST_ROOT,')
+    // The process on the port must run from the lane, not from the repository, when attached.
+    expect(smoke).toContain('repoRoot: launched?.ownerRoot ?? REPO_ROOT')
+    // Any other attached app is still refused, and the refusal says where step 82 may attach.
+    expect(smoke).toContain('if (ATTACH_MODE && !permissionMatrixRun) {')
+    expect(smoke).toContain('BROBOT_ATTACH_USER_DATA with BROBOT_SMOKE_ONLY=82')
+    expect(smoke).not.toContain('it will never do either to an attached app')
+    // The database the step reads is the attached folder's only when the lane guard produced it.
+    expect(stepModule('step-82-setup.mjs')).toContain(
+      "launched.attached !== true && dbPath !== join(EVIDENCE, 'user-data', 'brobot2.sqlite')",
+    )
+  })
+})

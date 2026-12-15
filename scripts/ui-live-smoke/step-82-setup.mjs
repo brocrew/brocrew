@@ -147,7 +147,8 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
   }
 
   const dbPath = join(launched.userDataDir, 'brobot2.sqlite')
-  if (dbPath !== join(EVIDENCE, 'user-data', 'brobot2.sqlite')) {
+  // An attached lane app was checked to hold this database inside the lane (`attachedLaneApp`).
+  if (launched.attached !== true && dbPath !== join(EVIDENCE, 'user-data', 'brobot2.sqlite')) {
     throw new Error(`480 refuses a database outside this run: ${dbPath}`)
   }
   const evidencePath = join(EVIDENCE, 'permission-matrix.json')
