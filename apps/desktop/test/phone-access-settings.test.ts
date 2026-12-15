@@ -2,7 +2,7 @@ import { EventEmitter, once } from 'node:events'
 import { createServer, type AddressInfo } from 'node:net'
 import { describe, expect, it, vi } from 'vitest'
 import { PHONE_ACCESS_CHANNELS, type PhoneAccessState } from '../src/shared/phone-access-setting'
-import type { PhoneAccess } from '../src/main/phone/phone-access'
+import { isPhoneEventUpgrade, type PhoneAccess } from '../src/main/phone/phone-access'
 import { phoneAccessSwitch } from '../src/main/phone/phone-access-switch'
 import { registerPhoneAccessIpc } from '../src/main/phone/phone-access-ipc'
 import { servePhoneOver } from './helpers/phone-fixtures'
@@ -224,4 +224,13 @@ it('a failed bind leaves no heartbeat and normal start and stop still work', asy
       occupying.close((error) => (error ? reject(error) : resolve())),
     )
   }
+})
+
+it('only the phone page origin can request an event upgrade', () => {
+  const origin = new URL(LINK).origin
+  expect(isPhoneEventUpgrade({ url: '/events', headers: { origin } }, origin)).toBe(true)
+  const other = 'https://other.invalid'
+  expect(isPhoneEventUpgrade({ url: '/events', headers: { origin: other } }, origin)).toBe(false)
+  expect(isPhoneEventUpgrade({ url: '/events', headers: {} }, origin)).toBe(false)
+  expect(isPhoneEventUpgrade({ url: '/', headers: { origin } }, origin)).toBe(false)
 })
