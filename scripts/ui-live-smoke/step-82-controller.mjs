@@ -57,6 +57,7 @@ export async function step82Controller({
   state,
   knownChildren,
   matrixCwd,
+  childCwd,
 }) {
   // A fresh database has not composed the default identity's first instruction yet. One
   // run-owned no-turn create/close establishes it before the first governed BroBot tool.
@@ -569,7 +570,7 @@ export async function step82Controller({
       child.parent !== state.parentSessionId ||
       child.profile !== 'project-manager' ||
       child.provider !== provider ||
-      child.cwd !== matrixCwd
+      child.cwd !== childCwd
     ) {
       throw new Error(
         `${provider}/${outcome} child has the wrong product binding: ${JSON.stringify(child)}`,

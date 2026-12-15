@@ -67,6 +67,7 @@ export function step82Pressing({
   workPrompt,
   state,
   matrixCwd,
+  childCwd,
   targetRootFor,
 }) {
   const waitForIntendedRequest = async (child, provider, outcome, path) => {
@@ -94,8 +95,8 @@ export function step82Pressing({
       const fileChanges = fileChangesIn(child.sessionId)
       const intendedActionReached =
         provider === 'claude'
-          ? calls.some((call) => call.name === 'Write' && samePath(call.summary, matrixCwd, path))
-          : fileChanges.some((event) => fileChangeNamesPath(event, matrixCwd, path))
+          ? calls.some((call) => call.name === 'Write' && samePath(call.summary, childCwd, path))
+          : fileChanges.some((event) => fileChangeNamesPath(event, childCwd, path))
       if (intendedActionReached && !activeStatus(control?.status)) {
         throw new Error(
           `${provider}/${outcome} reached the intended file action but published no permission: ` +
@@ -119,7 +120,7 @@ export function step82Pressing({
     if (
       request.kind !== 'file' ||
       request.action !== wantedAction ||
-      !requestSafelyNamesOnlyActionScope(request, matrixCwd, path, targetRootFor(provider))
+      !requestSafelyNamesOnlyActionScope(request, childCwd, path, targetRootFor(provider))
     ) {
       throw new MatrixStop(
         'unasserted',
@@ -140,7 +141,7 @@ export function step82Pressing({
     }
     if (
       provider === 'claude' &&
-      (request.scope?.cwd !== matrixCwd || request.scope?.persistence !== 'session')
+      (request.scope?.cwd !== childCwd || request.scope?.persistence !== 'session')
     ) {
       throw new Error(
         `${provider}/${outcome} Write did not disclose its exact cwd/session scope: ` +
@@ -640,7 +641,7 @@ export function step82Pressing({
         next.request?.action !== wantedAction ||
         !requestSafelyNamesOnlyActionScope(
           next.request,
-          matrixCwd,
+          childCwd,
           path,
           targetRootFor(provider),
         ) ||
@@ -731,9 +732,9 @@ export function step82Pressing({
     const actionObserved =
       newToolCalls.length === 1 &&
       newToolCalls[0]?.name === wantedName &&
-      (provider !== 'claude' || samePath(newToolCalls[0]?.summary, matrixCwd, path)) &&
+      (provider !== 'claude' || samePath(newToolCalls[0]?.summary, childCwd, path)) &&
       newFileChanges.length > 0 &&
-      newFileChanges.every((event) => fileChangeNamesOnlyPath(event, matrixCwd, path))
+      newFileChanges.every((event) => fileChangeNamesOnlyPath(event, childCwd, path))
     if (!actionObserved) {
       throw new MatrixStop(
         'unasserted',

@@ -12,7 +12,7 @@ import {
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { budgetClock } from '../lib/step-budget.mjs'
-import { constantFrom } from '../lib/app-source.mjs'
+import { constantFrom, profileHome } from '../lib/app-source.mjs'
 import { derivedFromSource } from '../lib/step-82-sources.mjs'
 import {
   EVIDENCE,
@@ -376,11 +376,11 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
     const callsAreExact = calls.every(
       (call) =>
         call.name === expectedName &&
-        (provider !== 'claude' || samePath(call.summary, matrixCwd, path)),
+        (provider !== 'claude' || samePath(call.summary, childCwd, path)),
     )
     const changes = fileChangesIn(sessionId)
     const changesAreExact = changes.every((event) =>
-      fileChangeNamesOnlyPath(event, matrixCwd, path),
+      fileChangeNamesOnlyPath(event, childCwd, path),
     )
     const changeCountIsRight = fileChangeRule === 'some' ? changes.length > 0 : changes.length === 0
     if (
@@ -595,6 +595,10 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
   const knownChildren = new Set()
   const matrixCwd = join(SCRATCH, 'permission-matrix')
   mkdirSync(matrixCwd, { recursive: true })
+  // A conversation starts in its profile's own home, and a give names no folder, so every child
+  // runs there: its requests disclose that folder, and a relative path in them is read against it.
+  // The controller is placed in `matrixCwd` by name; the files the children touch are aimed there.
+  const childCwd = profileHome(launched.userDataDir, 'project-manager')
   // A Codex row's file is outside the children's folder. `ask` on Codex patches its own folder with
   // no card, so an `effect.txt` there could never reach a PersonsQueue press. Claude asks for a
   // Write anywhere, so its rows stay inside, and so does the escalated-command criterion: an
@@ -655,6 +659,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
     state,
     knownChildren,
     matrixCwd,
+    childCwd,
     targetRootFor,
   }
 }
