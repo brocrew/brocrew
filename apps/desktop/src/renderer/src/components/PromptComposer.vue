@@ -3,18 +3,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 
 import type { SendIntent } from '../lib/session-store'
 import { hasSomethingToSend, nothingToSendYet } from '../../../shared/something-to-send'
-
-export type ComposerState =
-  | 'idle'
-  /** A turn is running, whoever started it; a send can queue behind it. */
-  | 'busy'
-  /**
-   * Opening the conversation: no turn yet to queue behind or stop.
-   * The box locks; the foot's Cancel stops the launch.
-   */
-  | 'starting'
-  /** A permission or a question is waiting on you — a message will not answer it. */
-  | 'frozen'
+import { aTurnIsRunning, takesAMessage, type ComposerState } from '../lib/composer-state'
 
 /**
  * Plain Enter breaks the line because messages are multi-line.
@@ -38,9 +27,7 @@ export function canSend(
   attached = 0,
 ): boolean {
   // An attachment alone is content. The UI and wire share the same content predicate.
-  return (
-    blocked === null && (state === 'idle' || state === 'busy') && hasSomethingToSend(text, attached)
-  )
+  return blocked === null && takesAMessage(state) && hasSomethingToSend(text, attached)
 }
 
 /**
@@ -142,7 +129,7 @@ const text = computed({
   set: (value: string) => emit('update:draft', value),
 })
 /** Open while busy so the next message can be ready. */
-const canType = computed(() => props.state === 'idle' || props.state === 'busy')
+const canType = computed(() => takesAMessage(props.state))
 const composer = useClientApi().composer
 const voice = useVoiceInput({
   bridge: composer.voice,
@@ -197,9 +184,7 @@ const busyChoices = computed(
 const frozenLook = computed(() => props.state === 'frozen' && blockedWords.value === null)
 
 /** Frozen included: a turn waiting on a card will not end on its own. */
-const canInterrupt = computed(
-  () => (props.state === 'busy' || props.state === 'frozen') && props.interruptible,
-)
+const canInterrupt = computed(() => aTurnIsRunning(props.state) && props.interruptible)
 
 /** Then Stop now leads, and the word stays in the box unsent. */
 const stopWordOnly = computed(
