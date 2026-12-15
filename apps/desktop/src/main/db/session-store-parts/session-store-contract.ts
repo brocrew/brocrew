@@ -330,6 +330,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     sessionId: string,
     entries: { ordinal: number; event: TranscriptEvent; at: number }[],
   ): void
+  inTransaction(): boolean
   atomically<T>(work: () => T): T
   onCommitted(listener: (change: Committed) => void): () => void
   /** Asks whether another connection has committed since the last look; one resync if so. */
@@ -688,7 +689,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   legacyOrdinaryStallWasReported(owner: string, piece: string, giver: string): boolean
   routedRequestsOf(sessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
   questionsRoutedTo(parentSessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
-  whoRoutedToWhom(): readonly { readonly asker: string; readonly parent: string }[]
+  whoRoutedToWhom(parents?: readonly string[]): readonly { readonly asker: string; readonly parent: string }[]
   latestMoveOffer?(
     sessionId: string,
   ): import('../../../shared/question-contracts').QuestionAskedEvent | null

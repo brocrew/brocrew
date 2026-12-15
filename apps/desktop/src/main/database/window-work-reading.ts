@@ -54,7 +54,7 @@ export interface WindowWorkReading {
   readonly routedTo: ReturnType<SessionStore['whoRoutedToWhom']>
 }
 
-function counted<T>(read: (unread: RowsUnread) => T): WindowFact<T> {
+export function counted<T>(read: (unread: RowsUnread) => T): WindowFact<T> {
   const skipped = new Map<string, Set<SkippedRow>>()
   const counts = rowsUnreadOnce()
   const unread: RowsUnread = {

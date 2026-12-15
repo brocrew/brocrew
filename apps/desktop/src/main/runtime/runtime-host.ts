@@ -313,6 +313,7 @@ import { createSqliteAgentNotes } from '../database/sqlite/agents/own-notes'
 import type { AgentCreationBook, AgentNotes, AgentRulesBook } from '../database/agents'
 import { asyncAgentCreationBook, asyncAgentRulesBook } from '../database/sqlite/agents/rules-book'
 import { LinkAnswers } from './link-answers'
+import { LinkStateReads } from './link-state'
 import type { ReceivedInATurn, TranscriptAsked } from '../../shared/last-exchange'
 import type { WhatARestartWouldStopIn } from '../../shared/updates'
 import {
@@ -5329,6 +5330,14 @@ export class RuntimeHost implements LiveHost {
     settleBeforeUse: (...args) => this.startupAfterRestart.settleBeforeUse(...args),
     showTheWindowsLookingAt: (...args) => this.ledgerWrites.showTheWindowsLookingAt(...args),
     showWhatIsDown: (...args) => this.pieceEndings.showWhatIsDown(...args),
+    prepareLink: (...args) => this.prepareLink(...args),
+    oneLinkOwedRead: (prepared) => this.changeTracking.owedAsKept(
+      this.perAnswerReads.oneOwedReadPerAnswer(
+        this.perAnswerReads.ledgerAsKept((id) => prepared.ledger(id)),
+        (id) => this.deliveryAndWindow.theIdsItStandsFor(id),
+        () => new Set(prepared.snapshot.askers),
+      ),
+    ),
     stateOf: (...args) => this.workCardReads.stateOf(...args),
     theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
     theWordsOf: (...args) => this.questionsItRaises.theWordsOf(...args),
@@ -5386,10 +5395,29 @@ export class RuntimeHost implements LiveHost {
     () => this.now(),
   )
 
-  resolveLink(target: string): LinkResolution {
+  private prepareLink(
+    sessionId: string,
+    current: () => boolean,
+    finish: (prepared?: LinkStateReads) => import('./link-answers').ReadLinkAnswer,
+    unavailable: () => import('./link-answers').ReadLinkAnswer,
+  ): import('./link-answers').ReadLinkAnswer | Promise<import('./link-answers').ReadLinkAnswer> {
+    // Direct speculative reads must see this connection's uncommitted changes.
+    if (this.deps.windowReader === undefined || this.deps.store.inTransaction()) return finish()
+    const representative = this.deliveryAndWindow.theOneInItsPlace(sessionId)
+    const represented = representative === sessionId ? [...this.deliveryAndWindow.theIdsItStandsFor(sessionId)] : []
+    return this.windowReads.readAtStamp({ kind: 'link-state', sessionId, represented }).then((answer) => {
+      if (answer?.result.kind !== 'link-state' || !answer.unmoved() || !current() ||
+          this.launches.closed || this.settingAside.has(sessionId) ||
+          this.deliveryAndWindow.theOneInItsPlace(sessionId) !== representative ||
+          (represented.length !== 0 && JSON.stringify(this.deliveryAndWindow.theIdsItStandsFor(sessionId)) !== JSON.stringify(represented))) return unavailable()
+      return finish(new LinkStateReads(answer.result))
+    }).catch(() => unavailable())
+  }
+
+  resolveLink(target: string): LinkResolution | Promise<LinkResolution> {
     const parsed = parseLinkTarget(target)
     if (parsed === null) return unavailableLink(linkKindOf(target))
-    return this.linkAnswers.read(target, () => this.movesAndAnswers.readLink(parsed))
+    return this.linkAnswers.read(target, (current) => this.movesAndAnswers.readLink(parsed, current))
   }
 
   decideMoveRequest(input: DecideMoveRequestInput, by: Caller): Promise<MoveRequestAck> {

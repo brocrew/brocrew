@@ -150,6 +150,7 @@ export class WorkCardReads {
     ledger?: StateLedger,
     workOut?: WorkOutOf<StateWork>,
     owedBy?: OwedBy,
+    questionLedger?: (id: string) => ItsLedger,
   ): AgentState {
     const slot = this.host.slots().get(sessionId)
     const going = slot !== undefined && onItsWayOut(slot)
@@ -177,10 +178,10 @@ export class WorkCardReads {
       active || owed.owedQuestions.length === 0 ? [] : this.host.theIdsItStandsFor(sessionId)
     let stalledQuestion: string | undefined
     if (answererIds.length > 0) {
-      const questionLedger = this.host.oneLedgerReadPerAnswer(unread)
+      const readQuestionLedger = questionLedger ?? this.host.oneLedgerReadPerAnswer(unread)
       if (
         owed.owedQuestions.some(({ askedBy, requestId }) =>
-          this.host.questionHasStalled(askedBy, requestId, answererIds, questionLedger),
+          this.host.questionHasStalled(askedBy, requestId, answererIds, readQuestionLedger),
         )
       ) {
         stalledQuestion = owed.owedQuestions.at(-1)?.requestId

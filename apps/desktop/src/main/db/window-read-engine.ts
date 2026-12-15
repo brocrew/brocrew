@@ -7,6 +7,7 @@ import type { SnapshotFoldAnswers } from './ledger-fold-state'
 import { windowFoldCache } from './window-fold-cache'
 import { checkpointRowsOf, foldHeads, seedFromCheckpoint } from './window-fold-checkpoint'
 import {
+  counted,
   keptRouted,
   readWindowWork,
   projectWindowPieces,
@@ -631,6 +632,22 @@ export class WindowReadEngine {
           reported: [...reported],
           routing: readRoutes(false, projected),
         }
+      } else if (query.kind === 'link-state') {
+        const askers = query.represented.length === 0 ? [] : [...new Set(
+          store.whoRoutedToWhom(query.represented).map((one) => one.asker),
+        )]
+        const ledgers = [...new Set([query.sessionId, ...query.represented, ...askers])].map((id) =>
+          [id, counted((unread) => ({
+            routings: store.routedRequestsOf(id, unread),
+            raised: [...store.questionsRaisedIn(id, unread)],
+          }))] as const,
+        )
+        const given = counted((unread) => query.represented
+          .flatMap((id) => store.piecesGivenBy(id, unread))
+          .filter((one) => TASK_IS_OPEN[one.state])
+          .sort((left, right) => left.givenAt - right.givenAt)
+          .map(({ piece, parent, owner, state, givenAt }) => ({ piece, parent, owner, state, givenAt })))
+        result = { kind: 'link-state', ledgers, given, askers }
       } else if (query.kind === 'work-given') {
         result = { kind: 'work-given', work: store.workGivenOutBy(query.sessionId) }
       } else if (query.kind === 'work-given-edges') {

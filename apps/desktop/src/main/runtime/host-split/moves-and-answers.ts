@@ -33,6 +33,7 @@ import { recheckHandedPaths } from '../handed-path'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { agentIdentityRowId } from '../../../shared/identity'
 import { type ReadLinkAnswer } from '../link-answers'
+import type { LinkStateReads } from '../link-state'
 import { pieceNumbersOf, type WorkThatNamesIt } from '../../../shared/piece-called'
 import {
   type AnswerAck,
@@ -89,6 +90,13 @@ interface MovesAndAnswersHost {
   settleBeforeUse(owner: string): Promise<void>
   showTheWindowsLookingAt(sessionId: string, message: RuntimeEventMessage): void
   showWhatIsDown(entry: RuntimeEventMessage, show: () => void): void
+  prepareLink(
+    sessionId: string,
+    current: () => boolean,
+    finish: (prepared?: LinkStateReads) => ReadLinkAnswer,
+    unavailable: () => ReadLinkAnswer,
+  ): ReadLinkAnswer | Promise<ReadLinkAnswer>
+  oneLinkOwedRead(prepared: LinkStateReads): NonNullable<Parameters<WorkCardReads['stateOf']>[5]>
   stateOf: WorkCardReads['stateOf']
   theOneInItsPlace(sessionId: string): string
   theWordsOf(
@@ -227,7 +235,10 @@ export class MovesAndAnswers {
     }
   }
 
-  readLink(parsed: NonNullable<ReturnType<typeof parseLinkTarget>>): ReadLinkAnswer {
+  readLink(
+    parsed: NonNullable<ReturnType<typeof parseLinkTarget>>,
+    current: () => boolean,
+  ): ReadLinkAnswer | Promise<ReadLinkAnswer> {
     try {
       if (parsed.kind === 'agent') {
         const identity = this.deps.store.agentIdentityNameById(parsed.id)
@@ -262,6 +273,9 @@ export class MovesAndAnswers {
               ? deletedLink(parsed.kind)
               : unavailableLink(parsed.kind),
         }
+      const unavailable = (): ReadLinkAnswer => ({ answer: unavailableLink(parsed.kind), cacheable: false })
+      return this.host.prepareLink(sessionId, current, (prepared) => {
+      try {
       const names = new Map<string, string>()
       const nameOf = (conversation: string): string => {
         const held = names.get(conversation)
@@ -291,6 +305,10 @@ export class MovesAndAnswers {
           asksUnread: 0,
         },
         unread,
+        prepared?.ledger(sessionId, unread),
+        prepared === undefined ? undefined : () => prepared.given(unread),
+        prepared === undefined ? undefined : this.host.oneLinkOwedRead(prepared),
+        prepared === undefined ? undefined : (id) => prepared.ledger(id, unread),
       )
       const named = this.host.workThatNames(sessionId, unread)
       if (unread.count !== 0 || unread.ledgersSkipped !== 0)
@@ -307,6 +325,8 @@ export class MovesAndAnswers {
         },
         state,
       }
+      } catch { return unavailable() }
+      }, unavailable)
     } catch {
       return { answer: unavailableLink(parsed.kind), cacheable: false }
     }

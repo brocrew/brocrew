@@ -135,10 +135,14 @@ export class PerAnswerReads {
     }))
   }
 
-  oneOwedReadPerAnswer(ledgerOf: (id: string) => StateLedger): OwedBy {
+  oneOwedReadPerAnswer(
+    ledgerOf: (id: string) => StateLedger,
+    idsOf = (id: string) => this.host.theIdsItStandsFor(id),
+    askersOf = (id: string) => this.host.askersWhoRoutedTo(id),
+  ): OwedBy {
     return oncePerAnswer((id) => {
-      const ids = this.host.theIdsItStandsFor(id)
-      const askers = new Set(ids.flatMap((one) => [...this.host.askersWhoRoutedTo(one)]))
+      const ids = idsOf(id)
+      const askers = new Set(ids.flatMap((one) => [...askersOf(one)]))
       const latest = new Map<string, OwedQuestion>()
       for (const asker of askers) {
         const { routings, raised } = ledgerOf(asker)
