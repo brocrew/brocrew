@@ -34,8 +34,10 @@ const directoryPoint = directoryPlace.extend({
   since: z.number().finite().optional(),
   /** Where listing those got to, when a page could not hold them all. */
   caughtUpTo: directoryPlace.optional(),
-  /** When that listing began: where the next one starts once it is done. */
-  began: z.number().finite().optional(),
+  /** The newest conversation that listing took: once it is done, only those above it are new. */
+  top: directoryPlace.optional(),
+  /** Set when looking again after such a listing: only conversations above it are listed. */
+  above: directoryPlace.optional(),
 })
 const directoryCursor = z.object({ filter: z.string(), after: directoryPoint })
 type DirectoryPlace = z.infer<typeof directoryPlace>
@@ -226,7 +228,13 @@ export function conversationDirectoryPage(
     after?.since === undefined ? null : scan(Math.max(from, after.since), after.caughtUpTo ?? null)
   const abovePosition = (row: { at: number; id: string }) =>
     after === undefined || row.at > after.at || (row.at === after.at && row.id >= after.id)
-  const listedAgain = listable((caughtUp?.examined ?? []).filter(abovePosition)).map((row) => ({
+  const aboveWindow = (row: { at: number; id: string }) =>
+    after?.above === undefined ||
+    row.at > after.above.at ||
+    (row.at === after.above.at && row.id > after.above.id)
+  const listedAgain = listable(
+    (caughtUp?.examined ?? []).filter((row) => abovePosition(row) && aboveWindow(row)),
+  ).map((row) => ({
     ...row,
     newlyActive: true as const,
   }))
@@ -254,15 +262,15 @@ export function conversationDirectoryPage(
         caughtUpTo: placeOf(
           listedAgain.length > again.length ? again.at(-1) : caughtUp!.examined.at(-1),
         ),
-        began: after!.began ?? now,
+        top: after!.top ?? placeOf(caughtUp!.examined[0]),
       }
-    : { since: after?.began ?? now }
+    : { since: after?.top?.at ?? now, above: after?.top }
   const more = ordinary.unexamined || moreRest > 0
   // Having listed a long run, look once more at what became active while it was being listed.
-  const lookAgain = moreAgain || after?.began !== undefined
+  const lookAgain = moreAgain || after?.top !== undefined
   return {
     rows,
-    notListed: ordinary.unexamined || moreAgain ? null : moreRest,
+    notListed: ordinary.unexamined || lookAgain ? null : moreRest,
     ...(through === undefined || (!more && !lookAgain)
       ? {}
       : {
