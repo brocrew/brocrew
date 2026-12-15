@@ -546,7 +546,7 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
       )
       expect(body).toContain('this.emitOurs(session, written)')
       expect(body).toContain('this.host.sayWhenItsWorkMoved(session.id)')
-      expect(host_.replace(/\s+/g, '')).toContain(
+      expect(host_.replace(/\s+/g, '').replace(/,\)/g, ')')).toContain(
         'sayWhenItsWorkMoved:(conversation)=>this.stallNotices.sayWhenItsWorkMoved(conversation,this.stallNotices.whatItHolds(conversation)),',
       )
       // ⛔ Every ledger append passes here (`work-moved-and-nothing-announced-it` §5): an

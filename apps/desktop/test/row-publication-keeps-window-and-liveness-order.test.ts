@@ -23,6 +23,14 @@ it('delivers each row to its holder before observers, then publishes changed pro
   })
   class Window extends RecordingSink {
     override send(message: RuntimeEventMessage): void {
+      if (message.event.type === 'user_turn') {
+        expect(world.db.inTransaction).toBe(false)
+        expect(
+          world.store
+            .events(message.sessionId)
+            .some((entry) => entry.ordinal === message.ordinal && entry.event.type === 'user_turn'),
+        ).toBe(true)
+      }
       order.push(`${this.ownerId}:row:${message.ordinal}`)
       super.send(message)
     }
