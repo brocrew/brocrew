@@ -719,7 +719,9 @@ describe('§13 · a decision row’s answers are the buttons that carry a decisi
   const decisions = [onlyAPersons({ requestId: 'req_p', askedBy: 'sess_worker-9' })]
   const held = new Set(['sess_worker-9'])
   const words = (row: Element): (string | undefined)[] =>
-    [...row.querySelectorAll(ANSWERS)].map((one) => one.querySelector('strong')?.textContent?.trim())
+    [...row.querySelectorAll(ANSWERS)].map((one) =>
+      one.querySelector('strong')?.textContent?.trim(),
+    )
 
   it('🔴 an offered row: its answers are the two decisions, and its door is none of them', async () => {
     supply([], { decisions, held, answerable: answerable(KEY) })
