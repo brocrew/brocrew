@@ -1,4 +1,3 @@
-import { homesUnder } from './helpers/scratch-host'
 import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { newConversationGive } from './lib/give-fixture'
 import { permissionCardOn } from './helpers/permission-card-on'
@@ -25,7 +24,12 @@ import { SPAWN_RAILS } from '../src/main/runtime/spawn-rails'
 import { composeProfileBundle } from '../src/main/runtime/factory-text'
 import { REPLY_DELIVERIES, REPLY_LANDED } from '../src/main/runtime/reply-rails'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
-import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import {
+  fixtureLaunches,
+  syntheticProviderHome,
+  RecordingSink,
+  neutralHostDeps,
+} from './lib/host-fixture'
 import { stillHeld } from './lib/mailbox-held'
 
 /**
@@ -137,10 +141,10 @@ describe('415 · a question is not work', () => {
       ...snapshotWindowReads(db.name, db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      ...homesUnder(() => userData),
+      ...fixtureLaunches(() => userData),
+      prepareProviderHome: syntheticProviderHome(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
-      readProviderConfig: fixtureProviderConfig,
     })
     hosts.push(built)
     return built
