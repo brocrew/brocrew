@@ -758,7 +758,7 @@ for (const provider of ['claude', 'codex'] as const) {
 }
 
 for (const provider of ['claude', 'codex'] as const) {
-  it(`${provider}: an explicit start remembers its pair on that connection without moving the default`, async () => {
+  it(`${provider}: an explicit start remembers its pair for the next new conversation`, async () => {
     const f = fixture(provider)
     await executeRuntimeCommand(host, world.window, {
       kind: 'createSession',
@@ -776,7 +776,8 @@ for (const provider of ['claude', 'codex'] as const) {
       }),
     )
     const fresh = await host.providerLaunchChoices(provider, DEFAULT_PROFILE_ID)
-    expect(fresh.defaultConnectionId).toBe(`${provider}:sign-in`)
+    expect(fresh.defaultConnectionId).toBe(f.b.id)
+    expect(fresh.list.lastPicked).toEqual({ model: 'shared-model', effort: 'high' })
     const selected = await host.providerLaunchChoices(provider, DEFAULT_PROFILE_ID, f.b.id)
     expect(selected.defaultConnectionId).toBe(f.b.id)
     expect(selected.list.lastPicked).toEqual({ model: 'shared-model', effort: 'high' })
