@@ -57,7 +57,13 @@ describe('the turn footer reads open candidates', () => {
 
   it('excludes every ending, with cancellation tied to the latest give and its brief', () => {
     give('replied')
-    append({ type: 'work_replied', piece: 'replied', outcome: 'done', summary: 'Done', resources: [] })
+    append({
+      type: 'work_replied',
+      piece: 'replied',
+      outcome: 'done',
+      summary: 'Done',
+      resources: [],
+    })
     give('closed')
     append({ type: 'work_closed', piece: 'closed', by: 'giver' })
     give('withdrawn')
@@ -80,26 +86,37 @@ describe('the turn footer reads open candidates', () => {
     const open = ['delivered', 'other-brief', 'ending-before-give', 'given-again', 'other-owner']
     expect(candidates()).toEqual([...open].reverse())
     expect(
-      ['holder', 'other-holder'].flatMap((owner) =>
-        store.turnBlockPiecesOwnedBy(owner).filter((row) => TASK_IS_OPEN[row.state]).map((row) => row.piece),
-      ).sort(),
+      ['holder', 'other-holder']
+        .flatMap((owner) =>
+          store
+            .turnBlockPiecesOwnedBy(owner)
+            .filter((row) => TASK_IS_OPEN[row.state])
+            .map((row) => row.piece),
+        )
+        .sort(),
     ).toEqual(open.sort())
   })
 
   it('keeps unknown and unreadable work visible to the fold and follows active generations', () => {
     give('torn')
     const ending = append({ type: 'work_closed', piece: 'torn', by: 'giver' })
-    const change = db.prepare("UPDATE events SET payload = ? WHERE session_id = 'holder' AND ordinal = ?")
+    const change = db.prepare(
+      "UPDATE events SET payload = ? WHERE session_id = 'holder' AND ordinal = ?",
+    )
     change.run('{', ending)
     expect(candidates()).toEqual(['torn'])
     change.run(JSON.stringify({ type: 'work_closed', piece: 'torn', by: 'giver' }), ending)
     expect(candidates()).toEqual([])
-    db.prepare("UPDATE events SET generation = 1 WHERE session_id = 'holder' AND ordinal = ?").run(ending)
+    db.prepare("UPDATE events SET generation = 1 WHERE session_id = 'holder' AND ordinal = ?").run(
+      ending,
+    )
     expect(candidates()).toEqual(['torn'])
     db.prepare("UPDATE derived_generation SET active = 1 WHERE session_id = 'holder'").run()
     // An ending with no readable give in that generation proves nothing.
     expect(candidates()).toEqual(['torn'])
-    db.prepare("UPDATE events SET generation = 1 WHERE session_id = 'holder' AND type = 'work_given'").run()
+    db.prepare(
+      "UPDATE events SET generation = 1 WHERE session_id = 'holder' AND type = 'work_given'",
+    ).run()
     expect(candidates()).toEqual([])
   })
 
@@ -110,7 +127,14 @@ describe('the turn footer reads open candidates', () => {
     }
     expect(store.turnBlockCandidates('giver', 0)).toEqual([])
     expect(store.turnBlockCandidates('missing', 5)).toEqual([])
-    expect(store.turnBlockCandidates('giver', 3).map((row) => row.piece)).toEqual(['piece-9', 'piece-7', 'piece-5'])
-    expect(store.turnBlockCandidates('giver', 3, 'piece-5').map((row) => row.piece)).toEqual(['piece-3', 'piece-1'])
+    expect(store.turnBlockCandidates('giver', 3).map((row) => row.piece)).toEqual([
+      'piece-9',
+      'piece-7',
+      'piece-5',
+    ])
+    expect(store.turnBlockCandidates('giver', 3, 'piece-5').map((row) => row.piece)).toEqual([
+      'piece-3',
+      'piece-1',
+    ])
   })
 })
