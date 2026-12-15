@@ -321,7 +321,8 @@ jobs:
           BROCREW_CHROME_DISCOVERY_ARTIFACT: ${{ runner.temp }}/chrome-native-birth/package
         run: |
           (Get-Item 'C:\Program Files\Google\Chrome\Application\chrome.exe').VersionInfo.ProductVersion
-          pnpm exec vitest run --config plugins/chrome/vitest.config.ts --reporter=default --reporter=json --outputFile.json=windows-suite-native/chrome.json
+          # Profile tests use real disk writes and child processes; slow Windows runners can exceed 5 s.
+          pnpm exec vitest run --config plugins/chrome/vitest.config.ts --testTimeout=10000 --reporter=default --reporter=json --outputFile.json=windows-suite-native/chrome.json
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Keep native selection, package and execution evidence
         if: always()
