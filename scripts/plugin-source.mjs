@@ -22,9 +22,9 @@ function entries(root, revision, paths) {
     })
 }
 // Generated release tooling lives outside the exported source trees.
-function copyPluginSource(root, destination, id, sharedSources) {
+function copyPluginSource(root, destination, id) {
   const plugin = `plugins/${pluginId(id)}/`
-  const files = entries(root, 'HEAD', [plugin, 'plugins/shared/', ...sharedSources])
+  const files = entries(root, 'HEAD', [plugin, 'plugins/shared/'])
   if (!files.some((file) => file.name.startsWith(plugin)))
     throw new Error('Missing plugin source tree')
   for (const file of files) {
@@ -39,15 +39,10 @@ function copyPluginSource(root, destination, id, sharedSources) {
 }
 
 /** A fresh standalone plugin repository: its source, release tooling, release test and workflow. */
-export function exportPluginRepository(
-  root,
-  destination,
-  id,
-  { readme, releaseTest, workflow, sharedSources = [] },
-) {
+export function exportPluginRepository(root, destination, id, { readme, releaseTest, workflow }) {
   if (!path.isAbsolute(destination) || fs.existsSync(destination))
     throw new Error('Use a fresh absolute export folder')
-  copyPluginSource(root, destination, id, sharedSources)
+  copyPluginSource(root, destination, id)
   fs.mkdirSync(path.join(destination, 'scripts/lib'), { recursive: true })
   for (const name of ['tests-run-in-a-fictional-home.mjs', 'a-test-sees-no-real-home.setup.mjs'])
     fs.copyFileSync(

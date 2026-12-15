@@ -2,7 +2,7 @@
 
 17 October 2026 · slice 1 · proposed implementation contract, not permission to execute plugins
 
-Plugins are global per OS user, under `<appData>/@brobot2/plugins`, outside every workspace. Settings → Plugins searches BroCrew’s curated catalogue and opens plugin-provided configuration pages. Every agent sees the catalogue, including absent plugins; installed tools default to everyone. Chrome is the first plugin. Curated plugins run with the user's rights. No OS sandbox in v1; only the curated catalogue and its checks decide what code runs. Host wording is fixed below; package text needs separate review.
+Plugins are global per OS user, under `<appData>/@brobot2/plugins`, outside every workspace. Settings → Plugins searches BroCrew’s curated catalogue and opens plugin-provided configuration pages. Every agent sees the catalogue, including absent plugins; installed tools default to everyone. Curated plugins run with the user's rights. No OS sandbox in v1; only the curated catalogue and its checks decide what code runs. Host wording is fixed below; package text needs separate review.
 
 ## 1 Package and compatibility envelope
 
@@ -40,7 +40,7 @@ BroCrew’s fixed minimal preload exports **no API/global object** to the page. 
 
 Strict method/payload schemas cap requests at 64 KiB, four pending requests and two subscriptions per view; snapshot replies are bounded to 1 MiB at one per second. The person’s press on the plugin page is the confirmation, with no second dialog; the change is revision-checked. Login/configuration/admin remain person-only. Closing, navigation attempts, crash, reload, lease loss, upgrade, global restore or uninstall revokes handles, cancels requests/subscriptions, clears session data and destroys the view; recreate with a fresh origin. Follow Electron’s [session protocols](https://www.electronjs.org/docs/latest/api/protocol#using-protocol-with-a-custom-partition-or-session) and [context/IPC rules](https://www.electronjs.org/docs/latest/api/context-bridge).
 
-For the reviewed Chrome profile setup actions, the person's Create, Enable/Disable or Open window button press is confirmation. There is no second BroCrew/native dialog. The fixed person-only route validates the method schema, installation and durable per-install page revision before its own admin call; it grants no agent/broker authority. See `plugin-production.md`.
+For a change made from a plugin's own page, the person's button press on that page is confirmation. There is no second BroCrew/native dialog. The fixed person-only route validates the method schema, installation and durable per-install page revision before its own admin call; it grants no agent/broker authority. See `plugin-production.md`.
 
 ## 4 Everyone reach with bounded authority
 

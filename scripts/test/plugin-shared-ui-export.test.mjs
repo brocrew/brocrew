@@ -35,12 +35,7 @@ for (const [id, exportPlugin] of [
     expect(fs.readFileSync(path.join(root, builder))).toEqual(
       execFileSync('git', ['-C', repository, 'show', `HEAD:${builder}`]),
     )
-    const processReader = 'packages/shared/src/windows-process-table.ts'
-    if (id === 'chrome')
-      expect(fs.readFileSync(path.join(root, processReader))).toEqual(
-        execFileSync('git', ['-C', repository, 'show', `HEAD:${processReader}`]),
-      )
-    else expect(fs.existsSync(path.join(root, processReader))).toBe(false)
+    expect(fs.existsSync(path.join(root, 'packages'))).toBe(false)
     const template = JSON.parse(
       fs.readFileSync(path.join(root, `plugins/${id}/manifest-template.json`), 'utf8'),
     )
