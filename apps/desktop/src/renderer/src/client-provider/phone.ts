@@ -291,5 +291,5 @@ export function phoneClient() {
   }
 }
 
-// The same injection as desktop. Only the domains used by the private phone entry are provided.
+// The same injection as desktop. Only the domains used by the phone entry are provided.
 export const PHONE_CLIENT: InjectionKey<ReturnType<typeof phoneClient>['client']> = CLIENT_PROVIDERS

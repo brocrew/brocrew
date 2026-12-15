@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
@@ -59,9 +60,6 @@ export default defineConfig(({ command }) => {
   const build = describeBuild(command)
   const define = {
     __BROCREW_RELEASE_BUILD__: JSON.stringify(process.env.BROCREW_RELEASE_BUILD === '1'),
-    __BROCREW_PRIVATE_PHONE_BUILD__: JSON.stringify(
-      process.env.BROCREW_PRIVATE_PHONE_BUILD === '1',
-    ),
     __BUILD_ID__: JSON.stringify(build.id),
     __BUILD_COMMIT__: JSON.stringify(build.commit),
     __BUILD_DIRTY__: JSON.stringify(build.dirty),
@@ -91,7 +89,19 @@ export default defineConfig(({ command }) => {
       },
     },
     renderer: {
-      plugins: [vue(), contentSecurityPolicy()],
+      plugins: [
+        vue(),
+        contentSecurityPolicy(),
+        {
+          name: 'brocrew:phone-view',
+          apply: 'build',
+          closeBundle() {
+            execFileSync(process.execPath, [resolve(__dirname, 'build-phone.mjs')], {
+              stdio: 'inherit',
+            })
+          },
+        },
+      ],
       build: {
         rollupOptions: {
           input: {

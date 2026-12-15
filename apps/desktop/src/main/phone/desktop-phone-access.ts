@@ -37,7 +37,7 @@ export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
   }
   async function serve(host: RuntimeHost, owner: WebContents): Promise<PhoneAccess | undefined> {
     if (!existsSync(join(assets, 'phone.html'))) {
-      dialog.showErrorBox('Phone access', 'The private phone view is unavailable.')
+      dialog.showErrorBox('Phone access', 'Phone access is unavailable.')
       return undefined
     }
     const address = Object.values(networkInterfaces())
