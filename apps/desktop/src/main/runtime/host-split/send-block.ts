@@ -1,3 +1,4 @@
+import { assertPreparedTurnEligible } from './turn-gate'
 import { type PreparedTurnBlock } from '../work-reads'
 import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
 import { sessionSignInKey } from './sign-ins'
@@ -408,8 +409,7 @@ export class SendBlock {
       if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
       if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt)
         throw new TurnInProgress()
-      this.host.assertAcceptsMessages(session, 'send')
-      if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
+      assertPreparedTurnEligible(session, this.host)
       const turnBlock = prepared?.atUse()
       if (
         facts.messageAct === undefined &&

@@ -314,6 +314,9 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     await itsTurnEnds(id, surface)
     return whatThisAppAdded(handed)
   }
+  type TurnFactsReader = {
+    factsForTheTurnBlock(session: { id: string }, piece: string | null): Promise<PreparedTurnBlock>
+  }
   const renderPreparedEnd = (id: string, facts: TurnBlockFacts): string => {
     type CurrentLife = { id: string }
     const reader = host as unknown as {
@@ -689,12 +692,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
             )
           }
       })()
-      const reader = host as unknown as {
-        factsForTheTurnBlock(
-          session: { id: string; turnBlockSnapshot: TurnBlockSnapshot },
-          piece: null,
-        ): Promise<PreparedTurnBlock>
-      }
+      const reader = host as unknown as TurnFactsReader
       const session = { id: pm, turnBlockSnapshot: EMPTY_TURN_BLOCK }
       const render = async () => {
         const pages: number[] = []
@@ -821,11 +819,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       db.prepare(
         'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at) VALUES(?,?,0,?,?,?,?)',
       ).run('fictional-unread-row', worker, store.nextOrdinal(worker), 'status', '{', tick())
-      const facts = await (
-        host as unknown as {
-          factsForTheTurnBlock(session: { id: string }, piece: null): Promise<PreparedTurnBlock>
-        }
-      )
+      const facts = await (host as unknown as TurnFactsReader)
         .factsForTheTurnBlock({ id: pm }, null)
         .then((read) => read.facts)
       expect(facts.helpers).toEqual([])
@@ -876,12 +870,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     it('shows the root work, and never replaces it with a child', async () => {
       const { pm, worker, piece } = await aWorkerHoldingWork()
       const rootWork = store.rootOf(pm)!
-      const facts = host as unknown as {
-        factsForTheTurnBlock(
-          session: { id: string },
-          selected: string | null,
-        ): Promise<PreparedTurnBlock>
-      }
+      const facts = host as unknown as TurnFactsReader
       const blockFacts = await facts
         .factsForTheTurnBlock({ id: pm }, piece)
         .then((read) => read.facts)
@@ -894,9 +883,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     it('distinguishes absent root lines from malformed newest title and status rows', async () => {
       const pm = await personOpens('pm', 'claude', 'auto')
       const rootWork = store.rootOf(pm)!
-      const reader = host as unknown as {
-        factsForTheTurnBlock(session: { id: string }, selected: null): Promise<PreparedTurnBlock>
-      }
+      const reader = host as unknown as TurnFactsReader
       const composed = async () =>
         whatThisAppAddsToATurn({
           now: clock,
@@ -1067,7 +1054,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
 
     for (const missing of [false, true])
       it(`refreshes local facts at send after preparation, missing stamp=${missing}`, async () => {
-        const { pm, pmTools } = await aWorkerHoldingWork()
+        const { pm, pmTools, piece } = await aWorkerHoldingWork()
         const root = store.rootOf(pm)!
         const question = await asks(pmTools, root.piece, QUESTION_ONE)
         const prepare = host['prepareTurnBlock'].bind(host)
@@ -1075,7 +1062,8 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         if (missing) host['windowReads'].sample = () => null
         host['prepareTurnBlock'] = async (...args) => {
           const answer = await prepare(...args)
-          if (args[0].id === pm)
+          if (args[0].id === pm) {
+            if (!missing) expect(answer.facts.helpers.map((row) => row.piece)).toContain(piece)
             store.append(
               pm,
               store.nextOrdinal(pm),
@@ -1087,6 +1075,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
               },
               tick(),
             )
+          }
           return answer
         }
         try {
@@ -1099,7 +1088,8 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           expect(sent).toContain('Fresh local title')
           expect(sent).toContain(question)
           expect(sent).not.toContain(TURN_BLOCK_WORDS.nobody)
-          expect(sent).not.toContain('Lena')
+          expect(sent).not.toContain(TURN_BLOCK_WORDS.helpersHeading)
+          expect(sent).toContain('list_tasks shows the work you gave.')
         } finally {
           host['prepareTurnBlock'] = prepare
           host['windowReads'].sample = sampler
@@ -1109,12 +1099,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     it('keeps known own questions while incomplete helpers prevent an empty claim', async () => {
       const { pm, worker, pmTools } = await aWorkerHoldingWork()
       const question = await asks(pmTools, store.rootOf(pm)!.piece, QUESTION_ONE)
-      const facts = host as unknown as {
-        factsForTheTurnBlock(
-          session: { id: string },
-          selected: string | null,
-        ): Promise<PreparedTurnBlock>
-      }
+      const facts = host as unknown as TurnFactsReader
       const before = store.turnBlockCandidates
       store.turnBlockCandidates = () =>
         Array.from({ length: 257 }, (_, i) => ({ piece: `fiction-${i}`, owner: worker }))
@@ -1157,11 +1142,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         return [{ ...template, piece: candidate.piece, owner, giver: pm }]
       }
       try {
-        const facts = await (
-          host as unknown as {
-            factsForTheTurnBlock(session: { id: string }, piece: null): Promise<PreparedTurnBlock>
-          }
-        )
+        const facts = await (host as unknown as TurnFactsReader)
           .factsForTheTurnBlock({ id: pm }, null)
           .then((read) => read.facts)
         expect(touched).toEqual(candidates.slice(0, 32).map((row) => row.owner))
@@ -1193,9 +1174,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         'the automatic giver notice turn to finish',
       )
       expect(ledger(worker).some((event) => event.type === 'permission_request')).toBe(false)
-      const read = host as unknown as {
-        factsForTheTurnBlock(session: { id: string }, piece: null): Promise<PreparedTurnBlock>
-      }
+      const read = host as unknown as TurnFactsReader
       expect(
         (await read.factsForTheTurnBlock({ id: pm }, null).then((read) => read.facts))
           .nobodyWaiting,
@@ -1214,11 +1193,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         return nameBefore.call(host, id)
       }
       try {
-        const facts = await (
-          host as unknown as {
-            factsForTheTurnBlock(session: { id: string }, piece: null): Promise<PreparedTurnBlock>
-          }
-        )
+        const facts = await (host as unknown as TurnFactsReader)
           .factsForTheTurnBlock({ id: pm }, null)
           .then((read) => read.facts)
         expect(facts.helpers).toHaveLength(1)

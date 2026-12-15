@@ -451,16 +451,7 @@ export class WorkReads {
       after: string | null,
     ) => Promise<ReturnType<SessionStore['turnBlockCandidates']>>,
     identities = new Map<string, readonly string[]>(),
-  ): Promise<{
-    readonly helpers: readonly AHelperInTheTurn[]
-    readonly helpersIncomplete: boolean
-    readonly questions: readonly AQuestionItHasOpen[] | null
-    readonly personWait: string | null
-    readonly nobodyWaiting: boolean
-    readonly replyQuestionTurn: string | null
-    readonly current: CurrentWorkInTheTurn
-    readonly openHeldCount: number
-  }> {
+  ): Promise<TurnBlockFacts> {
     const unread = rowsUnreadOnce()
     const owners = new Set<string>([conversation])
     const held = new Map<string, readonly PieceRow[]>()

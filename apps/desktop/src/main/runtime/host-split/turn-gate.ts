@@ -37,6 +37,15 @@ interface TurnGateHost {
   publishStateIfChanged(session: HostedSession): void
 }
 
+/** Recheck synchronous send eligibility after read-only preparation has yielded. */
+export function assertPreparedTurnEligible(
+  session: HostedSession,
+  gate: Pick<TurnGate, 'assertAcceptsMessages'>,
+): void {
+  gate.assertAcceptsMessages(session, 'send')
+  if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
+}
+
 /** What a turn must pass before it begins: closing and over, the sign-in, and which command it is. */
 export class TurnGate {
   constructor(private readonly host: TurnGateHost) {}

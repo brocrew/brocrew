@@ -1,3 +1,4 @@
+import { assertPreparedTurnEligible } from './turn-gate'
 import { incompleteTurnBlock, type PreparedTurnBlock } from '../work-reads'
 import type { RuntimeEventSink, Caller } from '../conversation-caller'
 import { sessionSignInKey } from './sign-ins'
@@ -326,8 +327,7 @@ export class QueuedDeliveries {
         : undefined
       if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
       if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt) return true
-      this.host.assertAcceptsMessages(session, 'send')
-      if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
+      assertPreparedTurnEligible(session, this.host)
       if (
         this.host.paused() ||
         session.explicitCompaction !== undefined ||
