@@ -278,8 +278,9 @@ it('offers checkpoint rows again after the first attempt was not saved', () => {
 
 it('a new build keeps its checkpoint a bounded batch at a time, and a restart from it folds nothing', () => {
   const f = fixture()
-  // Each of three rows alone is over half a batch, so the three need at least two batches.
-  const brief = 'A long fictional brief. '.repeat(400_000)
+  // Each of three rows alone is over half a batch, so the three need at least two batches. Kept
+  // folds hold no brief, so the length is in the title.
+  const title = 'A long fictional title. '.repeat(400_000)
   const holders = (
     f.db.prepare('SELECT id FROM provider_session ORDER BY id').all() as { id: string }[]
   )
@@ -298,8 +299,8 @@ it('a new build keeps its checkpoint a bounded batch at a time, and a restart fr
         label: `${root.label}.9${n}`,
         parent: root.piece,
         givenBy: holders[0],
-        title: 'Fictional long brief',
-        brief,
+        title,
+        brief: 'Fictional',
       } as never,
       3,
     )
@@ -324,10 +325,10 @@ it('a new build keeps its checkpoint a bounded batch at a time, and a restart fr
     const bytes = rows.reduce((sum, row) => sum + row.answer.length, 0)
     expect(bytes - rows.at(-1)!.answer.length).toBeLessThan(WINDOW_CHECKPOINT_BYTES_AT_ONCE)
   }
-  // Each brief is written once, though the answer, the fold's rows and its open map all hold it.
+  // Each title is written once, though the answer, the fold's rows and its open map all hold it.
   const largest = Math.max(...batches.flat().map((row) => row.answer.length))
-  expect(largest).toBeGreaterThan(brief.length)
-  expect(largest).toBeLessThan(1.5 * brief.length)
+  expect(largest).toBeGreaterThan(title.length)
+  expect(largest).toBeLessThan(1.5 * title.length)
   const restarted = anEngine(f.file, madeBy)
   expect(withoutToken(restarted.engine.read({ kind: 'listing' }))).toEqual(withoutToken(listing))
   expect(restarted.counted.rows).toBe(0)

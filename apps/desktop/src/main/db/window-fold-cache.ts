@@ -1,7 +1,19 @@
 import type { KeptFold, SnapshotFoldAnswers } from './ledger-fold-state'
 
-/** Estimates strings, containers and their entries without serializing a fold. */
-function retainedBytes(value: unknown, limit: number): number {
+/**
+ * A piece row as a piece fold holds it. No window answer carries its brief: the answers leave it
+ * out, and the sweep's recorded rows reach main with it unreadable.
+ */
+const aPieceRow = (held: object): held is { brief: string } =>
+  typeof (held as { piece?: unknown }).piece === 'string' &&
+  typeof (held as { label?: unknown }).label === 'string' &&
+  typeof (held as { brief?: unknown }).brief === 'string'
+
+/**
+ * Estimates strings, containers and their entries without serializing a fold, counting each piece
+ * row it reaches without its brief and listing the row in `rows`.
+ */
+function retainedBytes(value: unknown, limit: number, rows: { brief: string }[]): number {
   const seen = new Set<object>()
   let bytes = 0
   const visit = (held: unknown): void => {
@@ -35,10 +47,12 @@ function retainedBytes(value: unknown, limit: number): number {
           if (bytes > limit) return
         }
       } else {
+        const row = aPieceRow(held)
+        if (row) rows.push(held)
         for (const key in held) {
           if (!Object.hasOwn(held, key)) continue
           bytes += key.length * 2 + 16
-          visit((held as Record<string, unknown>)[key])
+          visit(row && key === 'brief' ? '' : (held as Record<string, unknown>)[key])
           if (bytes > limit) return
         }
       }
@@ -60,7 +74,7 @@ function retainedBytes(value: unknown, limit: number): number {
  */
 export function windowFoldCache(limit = 640 * 1024 * 1024): SnapshotFoldAnswers {
   type Answer = KeptFold<unknown>
-  const measured = new WeakMap<Answer, number>()
+  const measured = new WeakMap<Answer, { bytes: number; rows: { brief: string }[] }>()
   let bytes = 0
 
   class Answers extends Map<string, Answer> {
@@ -70,11 +84,14 @@ export function windowFoldCache(limit = 640 * 1024 * 1024): SnapshotFoldAnswers 
       this.delete(owner)
       let size = measured.get(answer)
       if (size === undefined) {
-        size = retainedBytes(answer, limit)
+        const rows: { brief: string }[] = []
+        size = { bytes: retainedBytes(answer, limit, rows), rows }
         measured.set(answer, size)
       }
-      const cost = size + owner.length * 2 + 128
+      const cost = size.bytes + owner.length * 2 + 128
       if (bytes + cost > limit) return this
+      // Only a kept answer gives up its piece rows' brief text.
+      for (const row of size.rows.splice(0)) row.brief = ''
       this.slots.set(owner, cost)
       bytes += cost
       return super.set(owner, answer)
