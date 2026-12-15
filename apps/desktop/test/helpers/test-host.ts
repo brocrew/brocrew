@@ -122,12 +122,13 @@ export class RuntimeHost extends ProductRuntimeHost {
    * A give that starts a new conversation and names no connection or model carries what an agent
    * would name: the connection a start takes unasked, and the model the list shows first.
    */
-  override async giveWork(
+  override giveWork(
     input: unknown,
     by: Parameters<ProductRuntimeHost['giveWork']>[1],
   ): ReturnType<ProductRuntimeHost['giveWork']> {
     const asked =
       typeof input === 'object' && input !== null ? (input as Record<string, unknown>) : null
+    // A give that needs nothing carried reaches the host in the tick it was made, as in the product.
     if (
       this.theGiveIsAsWritten ||
       asked === null ||
@@ -136,28 +137,31 @@ export class RuntimeHost extends ProductRuntimeHost {
     ) {
       return super.giveWork(input, by)
     }
-    const profile = typeof asked['profile'] === 'string' ? asked['profile'] : ''
-    const speaker = sessionSpeakingAs(by)
-    const provider: Provider =
-      (asked['provider'] as Provider | undefined) ??
-      builtOver(this).store.providerOf(profile) ??
-      (speaker === null ? null : (builtOver(this).store.recordedOne(speaker)?.provider ?? null)) ??
-      (typeof asked['model'] === 'string' && asked['model'].startsWith('gpt') ? 'codex' : 'claude')
-    const connectionId =
-      (asked['connectionId'] as string | undefined) ?? builtOver(this).door.chosen(provider).id
-    if (asked['model'] !== undefined) return super.giveWork({ ...asked, connectionId }, by)
-    const list = await this.modelList(provider, DEFAULT_PROFILE_ID, connectionId)
-    const shown =
-      list.lastPicked ??
-      list.startsOn ??
-      (() => {
-        const row = list.models.find((one) => one.isDefault === true) ?? list.models[0]
-        return row === undefined ? null : { model: row.id, effort: null }
-      })()
-    return super.giveWork(
-      { ...asked, connectionId, ...(shown === null ? {} : { model: shown.model }) },
-      by,
-    )
+    return (async () => {
+      const profile = typeof asked['profile'] === 'string' ? asked['profile'] : ''
+      const speaker = sessionSpeakingAs(by)
+      const { store, door } = builtOver(this)
+      const named = typeof asked['model'] === 'string' ? asked['model'] : ''
+      const provider: Provider =
+        (asked['provider'] as Provider | undefined) ??
+        store.providerOf(profile) ??
+        (speaker === null ? null : (store.recordedOne(speaker)?.provider ?? null)) ??
+        (named.startsWith('gpt') ? 'codex' : 'claude')
+      const connectionId = (asked['connectionId'] as string | undefined) ?? door.chosen(provider).id
+      if (asked['model'] !== undefined) return super.giveWork({ ...asked, connectionId }, by)
+      const list = await this.modelList(provider, DEFAULT_PROFILE_ID, connectionId)
+      const shown =
+        list.lastPicked ??
+        list.startsOn ??
+        (() => {
+          const row = list.models.find((one) => one.isDefault === true) ?? list.models[0]
+          return row === undefined ? null : { model: row.id, effort: null }
+        })()
+      return super.giveWork(
+        { ...asked, connectionId, ...(shown === null ? {} : { model: shown.model }) },
+        by,
+      )
+    })()
   }
 
   /**
