@@ -33,7 +33,10 @@ it('keeps two immediate Sends in press order when the first footer read finishes
       close: () => reads.windowReader!.close(),
     },
   })
-  const conversation = await world.aPersonOpens(host, 'fictional')
+  const { sessionId: conversation } = await host.createSession(
+    { provider: 'claude', profileId: 'fictional', cwd: world.folder, approvalMode: 'auto' },
+    world.window,
+  )
   const earlier = host.send(conversation, 'First press', world.window)
   let later: Promise<unknown> | undefined
   try {
@@ -51,3 +54,64 @@ it('keeps two immediate Sends in press order when the first footer read finishes
       .map((one) => withoutWhatThisAppAdds(one.words)),
   ).toEqual(['First press', 'Second press'])
 })
+
+for (const path of ['immediate', 'queued'] as const) {
+  it.each(['stop', 'changed turn'] as const)(
+    `${path} delivery discards its preparation after a %s during the read`,
+    async (change) => {
+      const world = aServiceWorld()
+      worlds.push(world)
+      world.anAgent('fictional', 'normal')
+      const host = world.aHost(footerCandidateReads(world.store, world.db))
+      const { sessionId: conversation } = await host.createSession(
+        { provider: 'claude', profileId: 'fictional', cwd: world.folder, approvalMode: 'auto' },
+        world.window,
+      )
+      const entered = latch(),
+        release = latch()
+      const prepare = host['prepareTurnBlock'].bind(host)
+      let first = true
+      const useFirst = vi.fn()
+      host['prepareTurnBlock'] = async (...args) => {
+        const answer = await prepare(...args)
+        if (args[0].id !== conversation || !first) return answer
+        first = false
+        const atUse = answer.atUse.bind(answer)
+        answer.atUse = () => {
+          useFirst()
+          return atUse()
+        }
+        entered.open()
+        await release.promise
+        return answer
+      }
+      let completion: Promise<unknown> = Promise.resolve()
+      try {
+        if (path === 'queued') {
+          await host.pause('pause', world.window)
+          await host.queueMessage(conversation, 'Protected input', world.window)
+          completion = host.pause('resume', world.window)
+        } else completion = host.send(conversation, 'Protected input', world.window)
+        await entered.promise
+        if (change === 'stop') await host.pause('endProcesses', world.window)
+        else {
+          const handle = world.handleOf('fictional')
+          await handle.send('Competing provider turn')
+          await expect.poll(() => handle.status()).toBe('idle')
+        }
+      } finally {
+        release.open()
+        await completion
+      }
+      expect(useFirst).not.toHaveBeenCalled()
+      const delivered = () =>
+        world.sent.filter((one) => withoutWhatThisAppAdds(one.words) === 'Protected input')
+      if (change === 'stop') {
+        expect(delivered()).toHaveLength(0)
+        await host.pause('resume', world.window)
+      }
+      await expect.poll(() => delivered().length).toBe(1)
+      expect(delivered()).toHaveLength(1)
+    },
+  )
+}
