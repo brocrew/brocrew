@@ -218,7 +218,7 @@ describe('working counts in the title bar', () => {
     expect(useWhoCalledWhom().forest.value).toBeNull()
   })
 
-  it('counts a needs-you turn in the title and shelf while keeping its attention word', async () => {
+  it('counts a needs-you turn without hiding its attention word', async () => {
     const rows = [
       row('turn-with-question', 'claude', { is: 'needs-you', working: true }),
       row('turn', 'claude', { is: 'active' }),
@@ -227,7 +227,9 @@ describe('working counts in the title bar', () => {
     ]
     castTheRows(rows)
     const { m } = await windowWith(rows)
-    const avatar = m.q('open-session-turn-with-question').querySelector<HTMLElement>('[data-cy="agent-state"]')!
+    const avatar = m
+      .q('open-session-turn-with-question')
+      .querySelector<HTMLElement>('[data-cy="agent-state"]')!
     expect(avatar.dataset['doing']).toBe('working')
     expect(avatar.querySelector('[data-cy="agent-needing"]')).not.toBeNull()
     expect(fullText(m)).toContain('2 working of 4 agents open')

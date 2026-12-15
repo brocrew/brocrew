@@ -6,8 +6,8 @@ import { byConversation } from '../../../shared/what-is-being-done'
 import { formatTokens } from '../lib/context-meter'
 
 /**
- * The conversations running on one connection, each a way to it: those working first, and any that
- * needs attention saying so even while its turn runs. Only plain active omits the state word.
+ * A connection's conversations keep their state word unless plainly active. A turn that needs
+ * a person keeps its attention word even while it runs.
  */
 const props = defineProps<{
   agents: readonly RunningConversation[]

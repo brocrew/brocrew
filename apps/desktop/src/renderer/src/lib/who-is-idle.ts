@@ -1,7 +1,13 @@
 import { agentStateWords } from '../../../shared/agent-state'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { HeldWork } from '../../../shared/task-contracts'
-import { facetsForRecord, facetsOfState, standingOf, standingWord, type AgentFacets } from './agent-state'
+import {
+  facetsForRecord,
+  facetsOfState,
+  standingOf,
+  standingWord,
+  type AgentFacets,
+} from './agent-state'
 
 /**
  * # Who counts as idle, and who is working

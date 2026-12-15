@@ -193,7 +193,7 @@ describe('the conversation open here and the listed row read the same', () => {
 })
 
 describe('which states have work running', () => {
-  it('a turn that also needs a person counts as working, with the avatar’s question mark kept', () => {
+  it('a turn still works while it needs a person', () => {
     const state: AgentState = { is: 'needs-you', working: true }
     const avatar = facetsOfConversation({ state })
     expect(avatar).toMatchObject({ doing: 'working', waiting: 'waiting-on-a-person' })
