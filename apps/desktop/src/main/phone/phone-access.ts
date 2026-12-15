@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
-import { createServer, ServerResponse } from 'node:http'
+import { createServer, ServerResponse, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import express, { type Request, type Response } from 'express'
 import QRCode from 'qrcode'
@@ -22,6 +22,13 @@ export interface PhoneAccess {
   endLinks(): void
   wake(): void
   stop(): Promise<void>
+}
+
+export function isPhoneEventUpgrade(
+  request: Pick<IncomingMessage, 'url' | 'headers'>,
+  origin: string,
+): boolean {
+  return request.url === '/events' && request.headers.origin === origin
 }
 
 export async function servePhone(options: {
@@ -150,7 +157,7 @@ export async function servePhone(options: {
 
   server.on('upgrade', (request, socket, head) => {
     socket.on('error', () => socket.destroy())
-    if (request.url !== '/events') {
+    if (!isPhoneEventUpgrade(request, origin)) {
       socket.destroy()
       return
     }
