@@ -631,10 +631,10 @@ describe('a Codex give refused after its profile changed account carries on once
         expect(codex.sent).toHaveLength(1)
         codex.answerTheOpenTurn()
         await vi.waitFor(() => expect(codex.sent).toHaveLength(2))
+        const completed = watching.nextCompletedTurn(helper)
         switchAndRefuse()
-        await vi.waitFor(() =>
-          expect(endingsOf(helper)).toEqual(['completed', 'failed', 'completed']),
-        )
+        await completed
+        expect(endingsOf(helper)).toEqual(['completed', 'failed', 'completed'])
         expect(codex.carriedOn).toBe(1)
         expect(codex.sent).toHaveLength(2)
         expect(codex.answeredInputs.at(-1)).toContain('Read the fictional release notes.')
