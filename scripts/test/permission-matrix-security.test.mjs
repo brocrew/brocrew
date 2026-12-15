@@ -410,7 +410,10 @@ describe('480 §6 security propagation', () => {
   })
 
   it('⛔ keeps those switches inside an explicit step-82-only launch', () => {
-    const attachGuard = smoke.lastIndexOf('if (ATTACH_MODE && !permissionMatrixRun) {', matrixStepStart)
+    const attachGuard = smoke.lastIndexOf(
+      'if (ATTACH_MODE && !permissionMatrixRun) {',
+      matrixStepStart,
+    )
     const isolatedGuard = smoke.indexOf('} else if (!permissionMatrixRun) {', attachGuard)
     const selectedOnlyCopy = smoke.indexOf('BROBOT_SMOKE_ONLY=82', isolatedGuard)
     expectOrdered(attachGuard, isolatedGuard, selectedOnlyCopy, matrixStepStart)
@@ -689,7 +692,9 @@ describe('480 §6 security propagation', () => {
 describe('step 82 against an open lane app', () => {
   it('🔴 attaches only through the lane guard, and checks the listener against the lane', () => {
     expect(smoke).toContain('const PERMISSION_MATRIX_SELECTED =')
-    expect(smoke).toContain('(!ATTACH_MODE || ATTACH_USER_DATA !== \'\') && ONLY?.length === 1 && ONLY[0] === \'82\'')
+    expect(smoke).toContain(
+      "(!ATTACH_MODE || ATTACH_USER_DATA !== '') && ONLY?.length === 1 && ONLY[0] === '82'",
+    )
     expect(smoke).toContain('? attachedLaneApp({')
     expect(smoke).toContain('laneRoot: LANE_TEST_ROOT,')
     // The process on the port must run from the lane, not from the repository, when attached.
