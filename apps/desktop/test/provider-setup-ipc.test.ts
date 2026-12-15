@@ -166,27 +166,38 @@ describe('provider setup sender and document ownership', () => {
     await f.close()
   })
   it.each(['did-navigate', 'render-process-gone', 'destroyed'])(
-    'cancels on %s and removes document subscriptions',
+    'keeps the operation running on %s, and the next window can cancel it',
     async (actual) => {
       const f = fixture()
       f.invoke('state')
       f.invoke('install')
-      f.sender.emit('will-navigate', { preventDefault: vi.fn() })
-      f.sender.emit('did-start-navigation')
-      f.sender.emit('did-start-loading')
-      expect(f.stop).not.toHaveBeenCalled()
       f.sender.emit(actual)
-      expect(f.stop).toHaveBeenCalledWith(f.child.pid, false)
-      const count = f.sender.send.mock.calls.length
-      f.findProgram.mockReturnValue('/fictional/tools/official-cli')
-      f.child.emit('close', 0)
-      expect(f.completed).not.toHaveBeenCalled()
-      expect(f.sender.send).toHaveBeenCalledTimes(count)
+      expect(f.stop).not.toHaveBeenCalled()
       for (const event of ['did-navigate', 'render-process-gone', 'destroyed'])
         expect(f.sender.listenerCount(event)).toBe(0)
+      expect(f.invoke('install', f.other)).toEqual({ ok: false, reason: 'busy' })
+      expect(f.invoke('cancel', f.other)).toEqual({ ok: true })
+      expect(f.stop).toHaveBeenCalledWith(f.child.pid, false)
+      f.child.emit('close', null)
       await f.close()
     },
   )
+  it('finishes an operation whose window closed and tells the window that comes back', async () => {
+    const f = fixture()
+    f.invoke('install')
+    f.sender.emit('destroyed')
+    expect(f.invoke('state', f.other)).toEqual(
+      expect.objectContaining({ provider: 'claude', phase: 'installing' }),
+    )
+    f.findProgram.mockReturnValue('/fictional/tools/official-cli')
+    f.child.emit('close', 0)
+    expect(f.completed).toHaveBeenCalled()
+    expect(f.other.send).toHaveBeenCalledWith(
+      channels.changed,
+      expect.objectContaining({ provider: 'claude', phase: 'installed' }),
+    )
+    await f.close()
+  })
   it('does not cancel another document’s operation when an idle subscriber navigates', async () => {
     const f = fixture()
     f.invoke('state', f.other)
