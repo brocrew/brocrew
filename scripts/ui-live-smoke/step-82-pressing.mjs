@@ -20,8 +20,14 @@ const OPEN_APPROVALS = `await (async () => {
   if (held) { held.click(); await pause() }
 })()`
 
+/**
+ * Page side: a card's answers. The card's other buttons (the queue's door to the conversation sits
+ * among them) carry no decision.
+ */
+const ANSWER_BUTTONS = 'button[data-permission-decision]'
+
 /** Page side: the answers a permission card draws, as the card's own buttons say them. */
-const CARD_BUTTONS = `const cardButtons = (card) => [...card.querySelectorAll('.permission-actions button')].map((button) => ({
+const CARD_BUTTONS = `const cardButtons = (card) => [...card.querySelectorAll('${ANSWER_BUTTONS}')].map((button) => ({
   outcome: button.dataset.cy?.replace(/^permission-/, '') ?? null,
   label: button.querySelector('strong')?.textContent?.trim() ?? null,
   effect: button.querySelector('small')?.textContent?.replace(/\\s+/g, ' ').trim() ?? null,
@@ -327,7 +333,7 @@ export function step82Pressing({
             ${OPEN_APPROVALS}
             const row = [...document.querySelectorAll('[data-cy=waiting-list-approvals] [data-cy=persons-queue][data-place=in-flow] [data-cy^=persons-queue-row-]')]
               .find((one) => one.dataset.cy === ${JSON.stringify(rowCy)})
-            const button = [...(row?.querySelectorAll('.permission-actions button') ?? [])]
+            const button = [...(row?.querySelectorAll('${ANSWER_BUTTONS}') ?? [])]
               .find((one) => one.dataset.cy === ${JSON.stringify(`permission-${outcome}`)})
             if (!button || button.disabled) return false
             button.click()
@@ -404,7 +410,7 @@ export function step82Pressing({
                   runtimeFrozen: Object.isFrozen(window.api.runtime),
                   takeOver: flat(row.querySelector('.pq-take-over')),
                   noAnswer: flat(row.querySelector('.pq-no-answer')),
-                  answers: row.querySelectorAll('.permission-actions button').length,
+                  answers: row.querySelectorAll('${ANSWER_BUTTONS}').length,
                   went: durable.request.went,
                   state: durable.request.state,
                 },
@@ -554,7 +560,7 @@ export function step82Pressing({
               const card = [...document.querySelectorAll('[data-cy=permission-card]')]
                 .find((one) => one.dataset.requestId === ${JSON.stringify(requestId)})
               if (!card) return null
-              const actionable = card.querySelector('.permission-actions button') !== null
+              const actionable = card.querySelector('${ANSWER_BUTTONS}') !== null
               const answered = card.querySelector('[data-cy=permission-answered]') !== null
               return answered && !actionable
                 ? {

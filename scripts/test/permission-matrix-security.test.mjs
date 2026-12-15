@@ -156,7 +156,9 @@ describe('480 permission-matrix source boundaries', () => {
     expect(matrixStep).toContain('[data-cy=permission-card]')
     expect(matrixStep).toContain('[data-cy^=persons-queue-row-]')
     expect(matrixStep).toContain('persons-queue-go-')
-    expect(matrixStep).toContain('.permission-actions button')
+    // The answers are the buttons that carry a decision: the queue's door sits among the card's buttons.
+    expect(matrixStep).toContain("const ANSWER_BUTTONS = 'button[data-permission-decision]'")
+    expect(matrixStep).not.toContain('.permission-actions button')
     // A routed request is listed nowhere else on Waiting on you, and the row's answers are the
     // PermissionCard's own buttons: nothing here may look for the old attention row or queue buttons.
     for (const retired of [
