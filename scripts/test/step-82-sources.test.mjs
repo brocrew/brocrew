@@ -28,7 +28,10 @@ describe('what step 82 reads off the app source', () => {
   })
 
   it('finds the file each provider’s launch publishes its bundle to', () => {
-    expect(sources.bundleLeaf).toEqual({ claude: 'brobot-instructions.md', codex: 'AGENTS.override.md' })
+    expect(sources.bundleLeaf).toEqual({
+      claude: 'brobot-instructions.md',
+      codex: 'AGENTS.override.md',
+    })
   })
 
   it('says which fact it could not find, and where it looked', () => {
