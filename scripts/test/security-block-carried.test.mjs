@@ -74,7 +74,11 @@ describe('what the page reads of one identity becomes its carrier entry', () => 
   it('reads one person-written version and a rerun over earlier person-written copies as carried', () => {
     const one = [version(BLOCK, 'a-person')]
     expect(securityBlockWasCarried([entryOf(one)], ['default'])).toBe(true)
-    const three = [version(BLOCK, 'a-person'), version(BLOCK, 'a-person'), version(BLOCK, 'a-person')]
+    const three = [
+      version(BLOCK, 'a-person'),
+      version(BLOCK, 'a-person'),
+      version(BLOCK, 'a-person'),
+    ]
     expect(securityBlockWasCarried([entryOf(three)], ['default'])).toBe(true)
   })
 
@@ -88,7 +92,10 @@ describe('what the page reads of one identity becomes its carrier entry', () => 
     expect(securityBlockWasCarried([entryOf(other)], ['default'])).toBe(false)
     expect(securityBlockWasCarried([entryOf([], null)], ['default'])).toBe(false)
     expect(
-      securityBlockWasCarried([entryOf([version(BLOCK, 'a-person')], { error: 'no' })], ['default']),
+      securityBlockWasCarried(
+        [entryOf([version(BLOCK, 'a-person')], { error: 'no' })],
+        ['default'],
+      ),
     ).toBe(false)
   })
 })
