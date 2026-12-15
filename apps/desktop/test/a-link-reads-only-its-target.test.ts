@@ -142,8 +142,12 @@ describe('a link reads only its target', () => {
       const asks = vi.spyOn(world.store, 'instructionAsksWaiting').mockImplementation(() => {
         throw new Error('all asks')
       })
-      expect(await Promise.all(targets.map(async (target) => (await host.resolveLink(target))))).toEqual(expected)
-      expect(await Promise.all(targets.map(async (target) => (await host.resolveLink(target))))).toEqual(expected)
+      expect(
+        await Promise.all(targets.map(async (target) => await host.resolveLink(target))),
+      ).toEqual(expected)
+      expect(
+        await Promise.all(targets.map(async (target) => await host.resolveLink(target))),
+      ).toEqual(expected)
       expect(roster).not.toHaveBeenCalled()
       expect(asks).not.toHaveBeenCalled()
       roster.mockRestore()
@@ -167,13 +171,14 @@ describe('a link reads only its target', () => {
     const roster = vi.spyOn(world.store, 'agentIdentities').mockImplementation(() => {
       throw new Error('whole roster')
     })
-    expect(await Promise.all(targets.map(async (target) => (await host.resolveLink(target))))).toEqual(expected)
+    expect(
+      await Promise.all(targets.map(async (target) => await host.resolveLink(target))),
+    ).toEqual(expected)
     expect(roster).not.toHaveBeenCalled()
   })
 
   it('refreshes contents while canonical routing facts stay unchanged and work stamps advance', async () => {
-    const root = create('fictional-card')
-    (await host.resolveLink(link('fictional-card')))
+    const root = create('fictional-card')(await host.resolveLink(link('fictional-card')))
     const before = sample({ kind: 'routes' })!
     const routing = world.store.routedRequestsOf('fictional-card')
     host.retitleForAPerson(root.piece, 'Renamed plan')
@@ -183,7 +188,9 @@ describe('a link reads only its target', () => {
     expect((await host.resolveLink('brocrew://agent/aid%3Afictional')).title).toBe('Ada')
     await host.setAgentDisplayName('fictional', 'Fictional adviser')
     expect(world.store.routedRequestsOf('fictional-card')).toEqual(routing)
-    expect((await host.resolveLink('brocrew://agent/aid%3Afictional')).title).toBe('Fictional adviser')
+    expect((await host.resolveLink('brocrew://agent/aid%3Afictional')).title).toBe(
+      'Fictional adviser',
+    )
     append('fictional-card', {
       type: 'instruction_proposed',
       askId: 'new-rule',
@@ -202,13 +209,11 @@ describe('a link reads only its target', () => {
   it('reuses a target with no store read, and refreshes unknown targets after creation', async () => {
     const read = vi.spyOn(world.store, 'recordedOne')
     expect((await host.resolveLink(link('fictional-card'))).state).toBe('deleted')
-    const count = read.mock.calls.length
-    (await host.resolveLink(link('fictional-card')))
+    const count = read.mock.calls.length(await host.resolveLink(link('fictional-card')))
     expect(read).toHaveBeenCalledTimes(count)
     create('fictional-card')
     expect((await host.resolveLink(link('fictional-card'))).state).toBe('available')
-    const after = read.mock.calls.length
-    (await host.resolveLink(link('fictional-card')))
+    const after = read.mock.calls.length(await host.resolveLink(link('fictional-card')))
     expect(read).toHaveBeenCalledTimes(after)
   })
 
@@ -229,8 +234,7 @@ describe('a link reads only its target', () => {
   })
 
   it('invalidates on external writers and on runtime-only state changes', async () => {
-    create('fictional-card')
-    (await host.resolveLink('brocrew://agent/aid%3Afictional'))
+    create('fictional-card')(await host.resolveLink('brocrew://agent/aid%3Afictional'))
     const other = openDatabase(join(world.folder, 'brobot2.sqlite'))
     try {
       other
@@ -239,7 +243,9 @@ describe('a link reads only its target', () => {
     } finally {
       other.close()
     }
-    expect((await host.resolveLink('brocrew://agent/aid%3Afictional')).title).toBe('Externally named')
+    expect((await host.resolveLink('brocrew://agent/aid%3Afictional')).title).toBe(
+      'Externally named',
+    )
     const target = link('fictional-card')
     expect((await host.resolveLink(target)).status).toBe('idle')
     const internals = host as unknown as {
@@ -266,7 +272,7 @@ describe('a link reads only its target', () => {
     expect((await host.resolveLink(target)).state).toBe('unavailable')
     await expect(archiving).rejects.toThrow('fictional stop failed')
     stop.mockRestore()
-    expect((await host.resolveLink(target))).toEqual(fullRead(world, host, target))
+    expect(await host.resolveLink(target)).toEqual(fullRead(world, host, target))
     expect((await host.resolveLink(target)).state).toBe('archived')
   })
 

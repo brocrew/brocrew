@@ -16,24 +16,47 @@ it('prepares the first link off main, caches the answer and rejects a retitle du
   const world = aServiceWorld()
   worlds.push(world)
   world.anAgent('fictional', 'normal')
-  world.store.create({ id: 'target', provider: 'claude', cwd: world.folder, approvalMode: 'ask', profileId: 'fictional' })
+  world.store.create({
+    id: 'target',
+    provider: 'claude',
+    cwd: world.folder,
+    approvalMode: 'ask',
+    profileId: 'fictional',
+  })
   const root = world.store.rootOf('target')!
   const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
   let release: (() => void) | undefined
   let entered: (() => void) | undefined
   let gate = Promise.resolve()
-  const read = vi.fn(async (query: Parameters<NonNullable<typeof reads.windowReader>['read']>[0]) => {
-    if (query.kind !== 'link-state') throw new WindowReadUnavailable()
-    const result = await reads.windowReader!.read(query)
-    entered?.()
-    await gate
-    return result
+  const read = vi.fn(
+    async (query: Parameters<NonNullable<typeof reads.windowReader>['read']>[0]) => {
+      if (query.kind !== 'link-state') throw new WindowReadUnavailable()
+      const result = await reads.windowReader!.read(query)
+      entered?.()
+      await gate
+      return result
+    },
+  )
+  const host = world.aHost({
+    ...reads,
+    limitsWriterStamp: limitsWriterSampler(
+      world.db,
+      () => world.store.canReadFreshSnapshot?.() === true,
+    ),
+    windowReader: { read, close: () => reads.windowReader!.close() },
   })
-  const host = world.aHost({ ...reads, limitsWriterStamp: limitsWriterSampler(world.db, () => world.store.canReadFreshSnapshot?.() === true), windowReader: { read, close: () => reads.windowReader!.close() } })
-  while (host['workReconciler'].currentPass() !== null) await host['workReconciler'].currentPass()
-  const given = vi.spyOn(world.store, 'piecesGivenBy').mockImplementation(() => { throw new Error('main given read') })
-  const routes = vi.spyOn(world.store, 'routedRequestsOf').mockImplementation(() => { throw new Error('main routing read') })
-  const resolve = () => executeRuntimeCommand(host, world.window, { kind: 'resolveLink', target: 'brocrew://conversation/target' })
+  while (host['workReconciler']?.currentPass() != null) await host['workReconciler']?.currentPass()
+  const given = vi.spyOn(world.store, 'piecesGivenBy').mockImplementation(() => {
+    throw new Error('main given read')
+  })
+  const routes = vi.spyOn(world.store, 'routedRequestsOf').mockImplementation(() => {
+    throw new Error('main routing read')
+  })
+  const resolve = () =>
+    executeRuntimeCommand(host, world.window, {
+      kind: 'resolveLink',
+      target: 'brocrew://conversation/target',
+    })
   expect(await resolve()).toMatchObject({ state: 'available', opens: { sessionId: 'target' } })
   const count = read.mock.calls.length
   await resolve()
@@ -41,8 +64,12 @@ it('prepares the first link off main, caches the answer and rejects a retitle du
   expect(given).not.toHaveBeenCalled()
   expect(routes).not.toHaveBeenCalled()
   host.retitleForAPerson(root.piece, 'Before wait')
-  gate = new Promise<void>((done) => { release = done })
-  const started = new Promise<void>((done) => { entered = done })
+  gate = new Promise<void>((done) => {
+    release = done
+  })
+  const started = new Promise<void>((done) => {
+    entered = done
+  })
   const pending = resolve()
   await started
   host.retitleForAPerson(root.piece, 'After wait')

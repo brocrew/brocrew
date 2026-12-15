@@ -51,7 +51,10 @@ export class LinkAnswers {
   }
 
   read(target: string, read: (current: () => boolean) => ReadLinkAnswer): LinkResolution
-  read(target: string, read: (current: () => boolean) => ReadLinkAnswer | Promise<ReadLinkAnswer>): LinkResolution | Promise<LinkResolution>
+  read(
+    target: string,
+    read: (current: () => boolean) => ReadLinkAnswer | Promise<ReadLinkAnswer>,
+  ): LinkResolution | Promise<LinkResolution>
   read(
     target: string,
     read: (current: () => boolean) => ReadLinkAnswer | Promise<ReadLinkAnswer>,
@@ -78,19 +81,19 @@ export class LinkAnswers {
     const epoch = this.epoch
     const isCurrent = () => epoch === this.epoch && sameWindowContent(before, this.sample())
     const publish = (current: ReadLinkAnswer): LinkResolution => {
-    const after = this.sample()
-    if (
-      epoch === this.epoch &&
-      sameWindowContent(before, after) &&
-      current.cacheable !== false &&
-      Number.isFinite(now)
-    ) {
-      this.stamp = after
-      this.answers.set(target, { ...current, capturedAt: now, answer: copy(current.answer) })
-      if (this.answers.size > LINK_ANSWER_LIMIT)
-        this.answers.delete(this.answers.keys().next().value!)
-    }
-    return copy(current.answer)
+      const after = this.sample()
+      if (
+        epoch === this.epoch &&
+        sameWindowContent(before, after) &&
+        current.cacheable !== false &&
+        Number.isFinite(now)
+      ) {
+        this.stamp = after
+        this.answers.set(target, { ...current, capturedAt: now, answer: copy(current.answer) })
+        if (this.answers.size > LINK_ANSWER_LIMIT)
+          this.answers.delete(this.answers.keys().next().value!)
+      }
+      return copy(current.answer)
     }
     const current = read(isCurrent)
     return current instanceof Promise ? current.then(publish) : publish(current)

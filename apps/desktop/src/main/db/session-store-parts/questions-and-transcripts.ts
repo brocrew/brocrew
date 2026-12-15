@@ -782,7 +782,11 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       return questionStatesInSession(sessionId, unread?.in(sessionId))
     },
     whoRoutedToWhom(parents) {
-      return (selectWhoRoutedToWhom.all({ parents: parents === undefined ? null : JSON.stringify(parents) }) as { asker: string; parent: unknown }[]).flatMap((row) =>
+      return (
+        selectWhoRoutedToWhom.all({
+          parents: parents === undefined ? null : JSON.stringify(parents),
+        }) as { asker: string; parent: unknown }[]
+      ).flatMap((row) =>
         typeof row.parent === 'string' && row.parent !== ''
           ? [{ asker: row.asker, parent: row.parent }]
           : [],

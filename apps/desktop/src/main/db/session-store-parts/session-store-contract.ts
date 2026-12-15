@@ -689,7 +689,9 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   legacyOrdinaryStallWasReported(owner: string, piece: string, giver: string): boolean
   routedRequestsOf(sessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
   questionsRoutedTo(parentSessionId: string, unread?: RowsUnread): readonly RoutedRequest[]
-  whoRoutedToWhom(parents?: readonly string[]): readonly { readonly asker: string; readonly parent: string }[]
+  whoRoutedToWhom(
+    parents?: readonly string[],
+  ): readonly { readonly asker: string; readonly parent: string }[]
   latestMoveOffer?(
     sessionId: string,
   ): import('../../../shared/question-contracts').QuestionAskedEvent | null

@@ -5331,13 +5331,14 @@ export class RuntimeHost implements LiveHost {
     showTheWindowsLookingAt: (...args) => this.ledgerWrites.showTheWindowsLookingAt(...args),
     showWhatIsDown: (...args) => this.pieceEndings.showWhatIsDown(...args),
     prepareLink: (...args) => this.prepareLink(...args),
-    oneLinkOwedRead: (prepared) => this.changeTracking.owedAsKept(
-      this.perAnswerReads.oneOwedReadPerAnswer(
-        this.perAnswerReads.ledgerAsKept((id) => prepared.ledger(id)),
-        (id) => this.deliveryAndWindow.theIdsItStandsFor(id),
-        () => new Set(prepared.snapshot.askers),
+    oneLinkOwedRead: (prepared) =>
+      this.changeTracking.owedAsKept(
+        this.perAnswerReads.oneOwedReadPerAnswer(
+          this.perAnswerReads.ledgerAsKept((id) => prepared.ledger(id)),
+          (id) => this.deliveryAndWindow.theIdsItStandsFor(id),
+          () => new Set(prepared.snapshot.askers),
+        ),
       ),
-    ),
     stateOf: (...args) => this.workCardReads.stateOf(...args),
     theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
     theWordsOf: (...args) => this.questionsItRaises.theWordsOf(...args),
@@ -5404,20 +5405,34 @@ export class RuntimeHost implements LiveHost {
     // Direct speculative reads must see this connection's uncommitted changes.
     if (this.deps.windowReader === undefined || this.deps.store.inTransaction()) return finish()
     const representative = this.deliveryAndWindow.theOneInItsPlace(sessionId)
-    const represented = representative === sessionId ? [...this.deliveryAndWindow.theIdsItStandsFor(sessionId)] : []
-    return this.windowReads.readAtStamp({ kind: 'link-state', sessionId, represented }).then((answer) => {
-      if (answer?.result.kind !== 'link-state' || !answer.unmoved() || !current() ||
-          this.launches.closed || this.settingAside.has(sessionId) ||
+    const represented =
+      representative === sessionId ? [...this.deliveryAndWindow.theIdsItStandsFor(sessionId)] : []
+    return this.windowReads
+      .readAtStamp({ kind: 'link-state', sessionId, represented })
+      .then((answer) => {
+        if (
+          answer?.result.kind !== 'link-state' ||
+          !answer.unmoved() ||
+          !current() ||
+          this.launches.closed ||
+          this.settingAside.has(sessionId) ||
           this.deliveryAndWindow.theOneInItsPlace(sessionId) !== representative ||
-          (represented.length !== 0 && JSON.stringify(this.deliveryAndWindow.theIdsItStandsFor(sessionId)) !== JSON.stringify(represented))) return unavailable()
-      return finish(new LinkStateReads(answer.result))
-    }).catch(() => unavailable())
+          (represented.length !== 0 &&
+            JSON.stringify(this.deliveryAndWindow.theIdsItStandsFor(sessionId)) !==
+              JSON.stringify(represented))
+        )
+          return unavailable()
+        return finish(new LinkStateReads(answer.result))
+      })
+      .catch(() => unavailable())
   }
 
   resolveLink(target: string): LinkResolution | Promise<LinkResolution> {
     const parsed = parseLinkTarget(target)
     if (parsed === null) return unavailableLink(linkKindOf(target))
-    return this.linkAnswers.read(target, (current) => this.movesAndAnswers.readLink(parsed, current))
+    return this.linkAnswers.read(target, (current) =>
+      this.movesAndAnswers.readLink(parsed, current),
+    )
   }
 
   decideMoveRequest(input: DecideMoveRequestInput, by: Caller): Promise<MoveRequestAck> {

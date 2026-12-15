@@ -22,7 +22,7 @@ import {
   type Startable,
   type WhoOwesIt,
 } from './deliveries'
-import type { ItsLedger, StateLedger, WorkOutOf } from '../work-records'
+import type { ItsLedger, QuestionLedger, StateLedger, WorkOutOf } from '../work-records'
 import { REQUEST_IS_OPEN, aPersonOwesAnAnswerIn } from '../../../shared/questions'
 import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
 import {
@@ -75,7 +75,7 @@ interface WorkCardReadsHost {
     asker: string,
     id: string,
     answererIds: readonly string[],
-    ledgerOf?: (conversation: string) => ItsLedger,
+    ledgerOf?: (conversation: string) => QuestionLedger,
   ): boolean
   startable(sessionId: string): Startable | null
   theIdsItStandsFor(sessionId: string): readonly string[]
@@ -150,7 +150,7 @@ export class WorkCardReads {
     ledger?: StateLedger,
     workOut?: WorkOutOf<StateWork>,
     owedBy?: OwedBy,
-    questionLedger?: (id: string) => ItsLedger,
+    questionLedger?: (id: string) => QuestionLedger,
   ): AgentState {
     const slot = this.host.slots().get(sessionId)
     const going = slot !== undefined && onItsWayOut(slot)

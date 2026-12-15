@@ -76,7 +76,7 @@ describe('a link resolves only its recorded target', () => {
     for (const title of ['Old trip title', 'The new trip title']) {
       expect(host.retitleForAPerson(root.piece, title)).toMatchObject({ ok: true })
       for (const [index, target] of targets.entries()) {
-        expect((await host.resolveLink(target))).toEqual({
+        expect(await host.resolveLink(target)).toEqual({
           state: 'available',
           kind: index === 0 ? 'conversation' : 'piece',
           title,
@@ -85,7 +85,7 @@ describe('a link resolves only its recorded target', () => {
         })
       }
     }
-    expect((await host.resolveLink('Old trip title'))).toEqual(missing())
+    expect(await host.resolveLink('Old trip title')).toEqual(missing())
   })
 
   it('uses an agent identity ID, never its slug or display name, and survives a rename', async () => {
@@ -93,20 +93,20 @@ describe('a link resolves only its recorded target', () => {
     expect(identity.id).not.toBe('planner')
     for (const title of ['Planner', 'Travel adviser']) {
       expect((await host.setAgentDisplayName('planner', title))?.displayName).toBe(title)
-      expect((await host.resolveLink(agentLink(identity.id)))).toEqual({
+      expect(await host.resolveLink(agentLink(identity.id))).toEqual({
         state: 'available',
         kind: 'agent',
         title,
         status: null,
         opens: { identityId: identity.id },
       })
-      expect((await host.resolveLink(agentLink('planner')))).toEqual(deleted('agent'))
-      expect((await host.resolveLink(agentLink(title)))).toEqual(deleted('agent'))
+      expect(await host.resolveLink(agentLink('planner'))).toEqual(deleted('agent'))
+      expect(await host.resolveLink(agentLink(title))).toEqual(deleted('agent'))
     }
     world.anAgent('removed', 'nothing kept')
     const removed = world.store.agentIdentities().find((one) => one.slug === 'removed')!
     expect(world.store.removeAgentIdentity('removed')).toBe(true)
-    expect((await host.resolveLink(agentLink(removed.id)))).toEqual(deleted('agent'))
+    expect(await host.resolveLink(agentLink(removed.id))).toEqual(deleted('agent'))
   })
 
   it('returns archived history for a conversation and its work without reopening it', async () => {
@@ -116,7 +116,7 @@ describe('a link resolves only its recorded target', () => {
     const before = world.db.prepare('SELECT total_changes() AS n').get()
     const starts = world.startedAs.length
     for (const target of [conversationLink(conversation), pieceLink(root.piece), root.label]) {
-      expect((await host.resolveLink(target))).toMatchObject({
+      expect(await host.resolveLink(target)).toMatchObject({
         state: 'archived',
         title: 'Saved trip',
         opens: { sessionId: conversation },
@@ -133,20 +133,20 @@ describe('a link resolves only its recorded target', () => {
       [pieceLink('missing'), 'piece'],
       ['W999.999', 'piece'],
     ])
-      expect((await host.resolveLink(target!))).toEqual(deleted(kind))
+      expect(await host.resolveLink(target!)).toEqual(deleted(kind))
     const root = world.store.rootOf(conversation)!
     expect((await host.deleteConversation(conversation, ['records'], world.window)).done).toBe(true)
-    expect((await host.resolveLink(conversationLink(conversation)))).toEqual(deleted())
-    expect((await host.resolveLink(pieceLink(root.piece)))).toEqual(deleted('piece'))
-    expect((await host.resolveLink(root.label))).toEqual(deleted('piece'))
+    expect(await host.resolveLink(conversationLink(conversation))).toEqual(deleted())
+    expect(await host.resolveLink(pieceLink(root.piece))).toEqual(deleted('piece'))
+    expect(await host.resolveLink(root.label)).toEqual(deleted('piece'))
   })
 
   it('keeps setting-aside unavailable even after its record is gone', async () => {
     const internals = host as unknown as { settingAside: Map<string, 'archive' | 'delete'> }
     internals.settingAside.set('missing', 'delete')
-    expect((await host.resolveLink(conversationLink('missing')))).toEqual(missing())
+    expect(await host.resolveLink(conversationLink('missing'))).toEqual(missing())
     internals.settingAside.delete('missing')
-    expect((await host.resolveLink(conversationLink('missing')))).toEqual(deleted())
+    expect(await host.resolveLink(conversationLink('missing'))).toEqual(deleted())
   })
 
   it.each([
@@ -157,14 +157,14 @@ describe('a link resolves only its recorded target', () => {
     vi.spyOn(world.store, method).mockImplementation(() => {
       throw new Error('fictional unread record')
     })
-    expect((await host.resolveLink(`brocrew://${kind}/missing`))).toEqual(missing(kind))
+    expect(await host.resolveLink(`brocrew://${kind}/missing`)).toEqual(missing(kind))
   })
 
   it.each(['W9007199254740992', 'W1.9007199254740992'])(
     'keeps an invalid numeric label %s unavailable without a piece lookup',
     async (target) => {
       const lookup = vi.spyOn(world.store, 'workByLabel')
-      expect((await host.resolveLink(target))).toEqual(missing('piece'))
+      expect(await host.resolveLink(target)).toEqual(missing('piece'))
       expect(lookup).not.toHaveBeenCalled()
     },
   )
@@ -172,14 +172,14 @@ describe('a link resolves only its recorded target', () => {
   it('does not call an existing piece deleted when only its holder record is missing', async () => {
     const root = world.store.rootOf(conversation)!
     vi.spyOn(world.store, 'recordedOne').mockReturnValue(null)
-    expect((await host.resolveLink(pieceLink(root.piece)))).toEqual(missing('piece'))
+    expect(await host.resolveLink(pieceLink(root.piece))).toEqual(missing('piece'))
   })
 
   it('does not turn a failed canonical read into an available target', async () => {
     vi.spyOn(world.store, 'workThatNames').mockImplementation(() => {
       throw new Error('unread')
     })
-    expect((await host.resolveLink(conversationLink(conversation)))).toEqual(missing())
+    expect(await host.resolveLink(conversationLink(conversation))).toEqual(missing())
   })
 
   it('keeps a closed piece linked to its recorded holder', async () => {
@@ -187,7 +187,7 @@ describe('a link resolves only its recorded target', () => {
     const given = await world.gives(host, conversation, 'helper', { title: 'Check the train' })
     expect(given.ok).toBe(true)
     if (!given.ok) throw new Error(given.refusal.reason)
-    expect((await host.resolveLink(given.label))).toMatchObject({
+    expect(await host.resolveLink(given.label)).toMatchObject({
       state: 'available',
       kind: 'piece',
       title: 'Check the train',
@@ -206,7 +206,7 @@ describe('a link resolves only its recorded target', () => {
       { ownerId: agentCallerId(conversation) },
     )
     expect(closed.ok).toBe(true)
-    expect((await host.resolveLink(pieceLink(given.piece)))).toMatchObject({
+    expect(await host.resolveLink(pieceLink(given.piece))).toMatchObject({
       state: 'available',
       kind: 'piece',
       title: 'Check the train',
@@ -229,7 +229,7 @@ describe('a link resolves only its recorded target', () => {
       (row) => row.sessionId === given.owner,
     )!
     expect(rail.named).toBeNull()
-    expect((await host.resolveLink(pieceLink(given.piece)))).toMatchObject({
+    expect(await host.resolveLink(pieceLink(given.piece))).toMatchObject({
       state: 'available',
       kind: 'piece',
       title: 'Station assistant',
@@ -262,7 +262,7 @@ describe('a link resolves only its recorded target', () => {
       : target.startsWith('brocrew://piece/')
         ? 'piece'
         : 'conversation'
-    expect((await host.resolveLink(target))).toEqual(missing(kind))
+    expect(await host.resolveLink(target)).toEqual(missing(kind))
   })
 
   it.each(['agent', 'piece', 'conversation'] as const)(
@@ -280,7 +280,7 @@ describe('a link resolves only its recorded target', () => {
         'id?query',
         'id#fragment',
       ]) {
-        expect((await host.resolveLink(`brocrew://${kind}/${id}`))).toEqual(missing(kind))
+        expect(await host.resolveLink(`brocrew://${kind}/${id}`)).toEqual(missing(kind))
       }
     },
   )
@@ -298,7 +298,7 @@ describe('a link resolves only its recorded target', () => {
     expect(
       runtimeCommandSchema.safeParse({ kind: 'resolveLink', target: 'x'.repeat(4097) }).success,
     ).toBe(false)
-    expect((await host.resolveLink('x'.repeat(4097)))).toEqual(missing())
+    expect(await host.resolveLink('x'.repeat(4097))).toEqual(missing())
   })
 
   it('bounds a resolved title at 120 whole characters', async () => {
@@ -323,7 +323,7 @@ describe('a link resolves only its recorded target', () => {
     expect(markdown).toBe('[Punctuated plan](brocrew://conversation/session%29%21%27%2A%28)')
     const target = /^\[[^\]]+\]\(([^)]+)\)$/.exec(markdown)?.[1]
     expect(target).toBe('brocrew://conversation/session%29%21%27%2A%28')
-    expect((await host.resolveLink(target!))).toEqual({
+    expect(await host.resolveLink(target!)).toEqual({
       state: 'available',
       kind: 'conversation',
       title: 'Punctuated plan',

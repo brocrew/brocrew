@@ -165,7 +165,7 @@ export class PerAnswerReads {
     })
   }
 
-  ledgerAsKept(read: (id: string) => ItsLedger): (id: string) => ItsLedger {
+  ledgerAsKept<T extends StateLedger>(read: (id: string) => T): (id: string) => T | ItsLedger {
     if (this.windowRoutingReads.active) return read
     return (id) => (this.slots.has(id) ? this.waitAsLastRead.get(id) : undefined) ?? read(id)
   }

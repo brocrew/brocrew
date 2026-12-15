@@ -102,7 +102,13 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('reconciliation-owners') }).strict(),
-  z.object({ kind: z.literal('link-state'), sessionId: conversationId, represented: conversationIds }).strict(),
+  z
+    .object({
+      kind: z.literal('link-state'),
+      sessionId: conversationId,
+      represented: conversationIds,
+    })
+    .strict(),
   givenWork.extend({ kind: z.literal('work-given') }),
   givenWork.extend({ kind: z.literal('work-given-edges') }),
   z
@@ -175,11 +181,22 @@ interface WindowTurnBlockCandidates {
 }
 export interface WindowLinkState {
   readonly kind: 'link-state'
-  readonly ledgers: readonly (readonly [string, import('./window-work-reading').WindowFact<{
-    readonly routings: ReturnType<SessionStore['routedRequestsOf']>
-    readonly raised: readonly (readonly [string, import('../../shared/question-contracts').RaisedQuestion])[]
-  }>])[]
-  readonly given: import('./window-work-reading').WindowFact<readonly import('../../shared/task-contracts').StateWork[]>
+  readonly ledgers: readonly (readonly [
+    string,
+    import('./window-work-reading').WindowFact<{
+      readonly routings: ReturnType<SessionStore['routedRequestsOf']>
+      readonly raised: readonly (readonly [
+        string,
+        Pick<
+          import('../../shared/question-contracts').RaisedQuestion,
+          'piece' | 'raisedBy' | 'passedUpFrom'
+        >,
+      ])[]
+    }>,
+  ])[]
+  readonly given: import('./window-work-reading').WindowFact<
+    readonly import('../../shared/task-contracts').StateWork[]
+  >
   readonly askers: readonly string[]
 }
 interface WindowFiles {
@@ -488,7 +505,14 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       decisions: walk,
     })
     .strict(),
-  z.object({ kind: z.literal('link-state'), ledgers: z.array(z.tuple([z.string(), z.unknown()])), given: z.unknown(), askers: z.array(z.string()) }).strict(),
+  z
+    .object({
+      kind: z.literal('link-state'),
+      ledgers: z.array(z.tuple([z.string(), z.unknown()])),
+      given: z.unknown(),
+      askers: z.array(z.string()),
+    })
+    .strict(),
   z.object({ kind: z.literal('work-given'), work: walk }).strict(),
   z.object({ kind: z.literal('work-given-edges'), work: walk }).strict(),
   z

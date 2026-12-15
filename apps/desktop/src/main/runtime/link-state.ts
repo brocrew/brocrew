@@ -1,7 +1,7 @@
 import type { WindowLinkState } from '../database/window-read-protocol'
 import type { WindowFact } from '../database/window-work-reading'
 import type { RowsUnread } from '../../shared/rows-unread'
-import type { ItsLedger } from './work-records'
+import type { QuestionLedger } from './work-records'
 
 /** Canonical target folds from one validated worker snapshot. */
 export class LinkStateReads {
@@ -15,7 +15,7 @@ export class LinkStateReads {
     return fact.value
   }
 
-  ledger(id: string, unread?: RowsUnread): ItsLedger {
+  ledger(id: string, unread?: RowsUnread): QuestionLedger {
     const fact = this.ledgers.get(id)
     if (fact === undefined) throw new Error('The link ledger was not prepared.')
     const value = this.value(fact, unread)
