@@ -6,6 +6,11 @@ import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import {
+  readProfileExecution,
+  writeProfileExecution,
+  type KeptProfileExecution,
+} from '../src/main/profile-execution-file'
 import { RecordingSink, fixtureProviderConfig } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
@@ -49,6 +54,12 @@ describe('what a launch keeps as the last pick', () => {
       },
       listProfiles: () => ['brobot'],
       readProviderConfig: fixtureProviderConfig,
+      // A service is kept in the profile execution record, which this host owns.
+      profileExecution: {
+        read: () => readProfileExecution(scratch.db),
+        write: (kept: KeptProfileExecution) => writeProfileExecution(scratch.db, kept),
+        owned: true,
+      },
     })
   })
 
