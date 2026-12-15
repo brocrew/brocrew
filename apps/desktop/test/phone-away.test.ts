@@ -4,6 +4,8 @@ import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { createServer, connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { gzipSync } from 'node:zlib'
 import { chromium, type Browser, type Page, type Route } from 'playwright'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -532,7 +534,18 @@ it("hands a file past the paste size to the shared save, which answers it as the
 it('saves a large phone attachment without retaining its body in Buffer memory', async () => {
   const root = await mkdtemp(join(tmpdir(), 'brocrew-phone-upload-'))
   ends.push(() => rm(root, { recursive: true, force: true }))
-  const memory = () => process.memoryUsage().arrayBuffers
+  // Measure retained buffers in this test worker, independently of when V8 chooses to collect.
+  setFlagsFromString('--expose_gc')
+  let collect: () => void
+  try {
+    collect = runInNewContext('gc') as () => void
+  } finally {
+    setFlagsFromString('--no-expose_gc')
+  }
+  const memory = () => {
+    collect()
+    return process.memoryUsage().arrayBuffers
+  }
   let peak = 0
   const sample = () => (peak = Math.max(peak, memory()))
   const access = await servePhoneOver(
@@ -560,7 +573,7 @@ it('saves a large phone attachment without retaining its body in Buffer memory',
     },
   })
   const start = sample()
-  const measurement = setInterval(sample, 5)
+  const measurement = setInterval(sample, 25)
   try {
     const options = {
       method: 'POST',
