@@ -1,3 +1,4 @@
+import { homesUnder } from './helpers/scratch-host'
 import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import type { TaskStallCause, TaskState } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -13,7 +14,6 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { aPersonOwesAnAnswerIn } from '../src/shared/questions'
 import { forestOf, storeForestOf } from './lib/forest-of-host'
@@ -21,7 +21,6 @@ import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider
 import {
   closeHostFixtureFailFast,
   RecordingSink,
-  syntheticProviderHome,
   fixtureProviderConfig,
   neutralHostDeps,
   migrationsFolder,
@@ -57,9 +56,7 @@ describe('one task, one reading, in every place it is drawn', () => {
       ...snapshotWindowReads(db.name, db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...homesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,

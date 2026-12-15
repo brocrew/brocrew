@@ -1,4 +1,4 @@
-import { snapshotWindowReads } from './helpers/snapshot-window-reads'
+import { footerCandidateReads } from './helpers/snapshot-window-reads'
 import { expect, it } from 'vitest'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { readLocalTimeFrom } from '../src/shared/local-time'
@@ -19,7 +19,7 @@ it.each(['cold', 'uncounted', 'counted'] as const)(
       world.anAgent('helper', 'normal')
       await world.store.renameAgentDisplayName('giver', 'Room planner')
       const host = world.aHost({
-        ...snapshotWindowReads(world.db.name, world.db),
+        ...footerCandidateReads(world.store, world.db),
         deferStartupUntilFirstList: true,
       })
       const giver = await world.aPersonOpens(host, 'giver')

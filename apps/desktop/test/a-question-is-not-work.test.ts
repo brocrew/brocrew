@@ -1,3 +1,4 @@
+import { homesUnder } from './helpers/scratch-host'
 import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { newConversationGive } from './lib/give-fixture'
 import { permissionCardOn } from './helpers/permission-card-on'
@@ -21,16 +22,10 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { SPAWN_RAILS } from '../src/main/runtime/spawn-rails'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { composeProfileBundle } from '../src/main/runtime/factory-text'
 import { REPLY_DELIVERIES, REPLY_LANDED } from '../src/main/runtime/reply-rails'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { fixtureProviderConfig, RecordingSink, neutralHostDeps } from './lib/host-fixture'
 import { stillHeld } from './lib/mailbox-held'
 
 /**
@@ -142,9 +137,7 @@ describe('415 · a question is not work', () => {
       ...snapshotWindowReads(db.name, db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
+      ...homesUnder(() => userData),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,

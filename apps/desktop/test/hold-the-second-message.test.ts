@@ -1,4 +1,4 @@
-import { snapshotWindowReads } from './helpers/snapshot-window-reads'
+import { footerCandidateReads } from './helpers/snapshot-window-reads'
 import type { SendReceipt } from '../src/shared/tool-outcome'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 import { latch } from './helpers/held-operation'
@@ -92,7 +92,7 @@ describe('657 · hold the second message instead of refusing it', () => {
   const buildHost = (deliveryWaitMs?: number): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...snapshotWindowReads(db.name, db),
+      ...footerCandidateReads(store, db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
         const inner = new FakeRuntime(provider, { sessions })
@@ -788,9 +788,7 @@ describe('657 · hold the second message instead of refusing it', () => {
     expect(kept[0]).toMatchObject({ forItsNextStart: true })
   })
 
-  it('§4.2 card 103 · a person’s words that lose the handover, held while the conversation closes, start it again and reach it after the reopen', async () => {
-    const { child } = await aParentAndItsIdleChild()
-    host.claimSession(child, window)
+  const aSecondAttemptParkedAfterAdapterLoss = async (child: string) => {
     gateTheSecondAttempt = true
     const first = host.send(child, 'first words', window)
     first.catch(() => undefined)
@@ -801,6 +799,13 @@ describe('657 · hold the second message instead of refusing it', () => {
     const second = host.send(child, 'second words', window)
     await signInReached.promise
     gateTheSecondAttempt = false
+    return { second }
+  }
+
+  it('§4.2 card 103 · a person’s words that lose the handover, held while the conversation closes, start it again and reach it after the reopen', async () => {
+    const { child } = await aParentAndItsIdleChild()
+    host.claimSession(child, window)
+    const { second } = await aSecondAttemptParkedAfterAdapterLoss(child)
     expect(sends.filter((one) => one.includes('second words'))).toHaveLength(1)
     await host.close(child, window)
     signInGate?.open()
@@ -833,16 +838,7 @@ describe('657 · hold the second message instead of refusing it', () => {
   it('§4.5 card 103 · move 1: a person’s words that lose the handover, held while the conversation closes, are kept once when the start fails, and the send says why', async () => {
     const { child } = await aParentAndItsIdleChild()
     host.claimSession(child, window)
-    gateTheSecondAttempt = true
-    const first = host.send(child, 'first words', window)
-    first.catch(() => undefined)
-    await until(
-      () => sends.some((text) => text.includes('first words')),
-      'the winner to enter the adapter',
-    )
-    const second = host.send(child, 'second words', window)
-    await signInReached.promise
-    gateTheSecondAttempt = false
+    const { second } = await aSecondAttemptParkedAfterAdapterLoss(child)
     await host.close(child, window)
     failNextResume = true
     signInGate?.open()
