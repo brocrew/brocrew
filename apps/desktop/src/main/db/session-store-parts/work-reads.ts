@@ -1,7 +1,6 @@
 import type {
   InstructionProposedEvent,
   InstructionSettledEvent,
-  TranscriptEvent,
 } from '../../../shared/conversation-events'
 import { aConversationTitle, titleFromOpeningMessage } from '../../../shared/conversation-title'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
@@ -24,7 +23,7 @@ import { agentIdentityRowId } from '../../../shared/identity'
 import { closePastWorkSearch, pastWorkSource, searchPastWork } from '../past-work-search'
 import { profileIsKnown } from '../profile-is-known'
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
-import { aStoredObject, boundStoredEvent, noteUnreadRow } from '../stored-event-codec'
+import { aStoredObject, noteUnreadRow } from '../stored-event-codec'
 import type { SessionStore } from './session-store-contract'
 import type {
   ClosedTurnRow,
@@ -165,71 +164,49 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
       ORDER BY ordinal DESC LIMIT 1`,
   )
   const selectTurnBlockCandidates = db.prepare(
-    `SELECT id AS piece, owner_session_id AS owner FROM work
-      WHERE given_by_session_id = ?
-        AND (? IS NULL OR (created_at, id) < (SELECT created_at, id FROM work WHERE id = ?))
-      ORDER BY created_at DESC, id DESC LIMIT ?`,
+    `WITH owners AS MATERIALIZED (
+       SELECT DISTINCT owner_session_id AS owner FROM work WHERE given_by_session_id = @giver
+     ), piece_events AS MATERIALIZED (
+       SELECT e.session_id AS owner, e.ordinal,
+              CASE WHEN json_valid(e.payload) THEN e.payload ELSE '{}' END AS payload
+         FROM owners o JOIN events e INDEXED BY events_kind_owner_idx ON e.session_id = o.owner
+        WHERE e.generation = COALESCE(
+          (SELECT active FROM derived_generation WHERE session_id = o.owner), 0)
+          AND (e.type IN ('work_given', 'work_replied', 'work_closed', 'work_taken_back')
+            OR (e.type = 'message_unqueued' AND e.payload LIKE '%cancelled%'))
+     ), gives AS MATERIALIZED (
+       SELECT owner, CAST(json_extract(payload, '$.piece') AS TEXT) AS piece,
+              json_extract(payload, '$.messageId') AS message, MAX(ordinal) AS ordinal
+         FROM piece_events
+        WHERE json_extract(payload, '$.type') = 'work_given'
+          AND json_type(payload, '$.piece') = 'text'
+        GROUP BY owner, piece
+     ), endings AS MATERIALIZED (
+       SELECT owner, CAST(json_extract(payload, '$.piece') AS TEXT) AS piece, MAX(ordinal) AS ordinal
+         FROM piece_events
+        WHERE json_extract(payload, '$.type') IN ('work_replied', 'work_closed', 'work_taken_back')
+          AND json_type(payload, '$.piece') = 'text'
+        GROUP BY owner, piece
+     ), cancellations AS MATERIALIZED (
+       SELECT owner, json_extract(payload, '$.messageId') AS message, MAX(ordinal) AS ordinal
+         FROM piece_events
+        WHERE json_extract(payload, '$.type') = 'message_unqueued'
+          AND json_extract(payload, '$.reason') = 'cancelled'
+          AND json_type(payload, '$.messageId') = 'text'
+        GROUP BY owner, message
+     ), ended AS MATERIALIZED (
+       SELECT g.owner, g.piece FROM gives g
+         LEFT JOIN endings e ON e.owner = g.owner AND e.piece = g.piece
+         LEFT JOIN cancellations c ON c.owner = g.owner AND c.message = g.message
+        WHERE e.ordinal > g.ordinal OR c.ordinal > g.ordinal
+     )
+     SELECT w.id AS piece, w.owner_session_id AS owner FROM work w
+       LEFT JOIN ended e ON e.owner = w.owner_session_id AND e.piece = w.id
+      WHERE w.given_by_session_id = @giver AND e.piece IS NULL
+        AND (@after IS NULL OR (w.created_at, w.id) <
+          (SELECT created_at, id FROM work WHERE id = @after))
+      ORDER BY w.created_at DESC, w.id DESC LIMIT @limit`,
   )
-  // Card 591: the rows by which the fold (shared/tasks.ts `settle`) ends a piece for good: its
-  // give, its reply, close or withdrawal, and the cancellation of its held brief. Read once per
-  // owner in its active generation and decoded as the fold decodes them, so a row the fold cannot
-  // read proves nothing here. `LIKE` only narrows the many queue endings; the decoded reason
-  // decides.
-  const selectRowsThatEndPiecesIn = db.prepare(
-    `SELECT type, ordinal, payload FROM events INDEXED BY events_kind_owner_idx
-      WHERE session_id = @owner
-        AND generation = COALESCE(
-          (SELECT active FROM derived_generation WHERE session_id = @owner), 0)
-        AND (type IN ('work_given', 'work_replied', 'work_closed', 'work_taken_back')
-          OR (type = 'message_unqueued' AND payload LIKE '%cancelled%'))`,
-  )
-  /**
-   * Which of `pieces` have ended for good in `owner`'s active ledger, by readable rows alone. Only
-   * rows that name one of them, or a cancellation, are decoded.
-   */
-  const piecesEndedIn = (owner: string, pieces: readonly string[]): ReadonlySet<string> => {
-    const given = new Map<string, { ordinal: number; messageId: string | null }>()
-    const settled = new Map<string, number>()
-    const cancelled = new Map<string, number>()
-    const rows = selectRowsThatEndPiecesIn.all({ owner }) as {
-      type: string
-      ordinal: number
-      payload: string
-    }[]
-    for (const row of rows) {
-      if (row.type !== 'message_unqueued' && !pieces.some((piece) => row.payload.includes(piece)))
-        continue
-      let event: TranscriptEvent
-      try {
-        event = boundStoredEvent(JSON.parse(row.payload) as TranscriptEvent)
-      } catch {
-        continue
-      }
-      if (event.type === 'work_given')
-        given.set(event.piece, { ordinal: row.ordinal, messageId: event.messageId ?? null })
-      else if (event.type === 'message_unqueued') {
-        if (event.reason === 'cancelled' && event.messageId !== undefined)
-          cancelled.set(event.messageId, row.ordinal)
-      } else if (
-        event.type === 'work_replied' ||
-        event.type === 'work_closed' ||
-        event.type === 'work_taken_back'
-      )
-        settled.set(event.piece, Math.max(settled.get(event.piece) ?? -1, row.ordinal))
-    }
-    const ended = new Set<string>()
-    for (const [piece, give] of given) {
-      // The fold settles only an open piece, so an ending counts only after the give.
-      const settledAt = settled.get(piece)
-      const cancelledAt = give.messageId === null ? undefined : cancelled.get(give.messageId)
-      if (
-        (settledAt !== undefined && settledAt > give.ordinal) ||
-        (cancelledAt !== undefined && cancelledAt > give.ordinal)
-      )
-        ended.add(piece)
-    }
-    return ended
-  }
   const selectTurnBlockInstructions = db.prepare(
     `SELECT session_id AS conversation, created_at AS at, ordinal, json_valid(payload) AS readable, payload
        FROM events WHERE session_id = ? AND type IN ('instruction_proposed', 'instruction_settled')
@@ -675,17 +652,10 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
     },
 
     turnBlockCandidates(giver, limit, after = null) {
-      const rows = selectTurnBlockCandidates.all(giver, after, after, limit) as {
+      return selectTurnBlockCandidates.all({ giver, limit, after }) as {
         piece: string
         owner: string
       }[]
-      const byOwner = new Map<string, string[]>()
-      for (const row of rows) byOwner.set(row.owner, [...(byOwner.get(row.owner) ?? []), row.piece])
-      const ended = new Map<string, ReadonlySet<string>>()
-      for (const [owner, pieces] of byOwner) ended.set(owner, piecesEndedIn(owner, pieces))
-      return rows.map((row) =>
-        ended.get(row.owner)?.has(row.piece) === true ? { ...row, ended: true } : row,
-      )
     },
 
     instructionAsksWaitingIn(conversation, unread) {

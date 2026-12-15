@@ -366,11 +366,8 @@ export class WorkReads {
           const candidates = this.sources
             .currentStore()
             .turnBlockCandidates(giver, TURN_HELPER_PIECES + 1, after)
-          if (candidates === null) throw new Error('turn has no ledger')
           const page = candidates.slice(0, TURN_HELPER_PIECES)
           for (const candidate of page) {
-            // An ended piece opens no owner's ledger and costs none of the budget.
-            if (candidate.ended === true) continue
             let row: PieceRow | undefined
             try {
               row = pieces(candidate.owner).find(
@@ -409,8 +406,6 @@ export class WorkReads {
     let replyQuestionTurn: string | null = null
     let openHeldCount = 0
     try {
-      if (this.sources.currentStore().turnBlockCandidates(conversation, 0) === null)
-        throw new Error('turn has no ledger')
       const root = this.sources.currentStore().rootOf(conversation)
       if (root !== null) {
         const lines = this.sources.currentStore().turnBlockRootLines(root.piece)
