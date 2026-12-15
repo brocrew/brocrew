@@ -127,7 +127,7 @@ interface QueuedDeliveriesHost {
     },
   ): Promise<WordsKeptForItsStart | void>
   noteTheSending: SendNotices['noteTheSending']
-  assertPreparedTurnEligible(session: HostedSession): void
+  preparedTurnCanGo(session: HostedSession, startedAt: number, endedAt: number): boolean
   assertAcceptsMessages(session: HostedSession, verb: 'queue' | 'send'): void
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
   forgetTheMoveHandoff(session: HostedSession, by: Caller): void
@@ -330,9 +330,7 @@ export class QueuedDeliveries {
       const prepared = prepare
         ? await this.host.prepareTurnBlock(session, preparedPiece)
         : undefined
-      if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
-      if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt) return true
-      this.host.assertPreparedTurnEligible(session)
+      if (!this.host.preparedTurnCanGo(session, startedAt, endedAt)) return true
       if (
         this.host.paused() ||
         session.explicitCompaction !== undefined ||

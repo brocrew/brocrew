@@ -1,4 +1,6 @@
 import type { HostedSession } from './hosted-session'
+import type { PressStamp } from '../../../shared/mailbox'
+import { ItStoppedUnderTheDelivery } from './deliveries'
 import type { WhatTheGateIsAsked, WhatTheGateDecided } from './whose-words'
 import { PROVIDER_NAME, type ProvidersChangedMessage } from '../../../shared/runtime-ipc'
 import {
@@ -20,6 +22,8 @@ import type { SessionSlot } from './session-slot'
 
 /** What TurnGate reaches in RuntimeHost, each read only when called. */
 interface TurnGateHost {
+  itStoppedUnder(session: HostedSession): boolean
+  anEarlierSendIsUnsettled(conversation: string, pressed: PressStamp): boolean
   theProgramLoginReaches(session: HostedSession): boolean
   commandListWaitMs(): number
   now(): number
@@ -74,11 +78,20 @@ export class TurnGate {
     }
   }
 
-  /** Recheck the existing send and key-change signals after read-only preparation. */
-  assertPreparedTurnEligible(session: HostedSession): void {
+  /** One post-read decision; callers retain their own hold or flush outcome when a turn changed. */
+  preparedTurnCanGo(
+    session: HostedSession,
+    startedAt: number,
+    endedAt: number,
+    pressed?: PressStamp,
+  ): boolean {
+    if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
+    if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt) return false
     this.assertAcceptsMessages(session, 'send')
     if (this.keyChangedSinceStart(session)) this.signInMoved(session, 'send', true)
     if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
+    // A plain Send may pass Queue, but cannot pass an earlier Send still preparing its input.
+    return pressed === undefined || !this.host.anEarlierSendIsUnsettled(session.id, pressed)
   }
 
   async assertCanTakeTurn(

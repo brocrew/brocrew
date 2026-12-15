@@ -4330,7 +4330,7 @@ export class RuntimeHost implements LiveHost {
       keepThenStart: (...args) => this.sendAndQueue.keepThenStart(...args),
       requireToMessage: (...args) => this.callerGates.requireToMessage(...args),
       sessionFor: (...args) => this.callerGates.sessionFor(...args),
-      assertPreparedTurnEligible: (session) => this.turnGate.assertPreparedTurnEligible(session),
+      preparedTurnCanGo: (...args) => this.turnGate.preparedTurnCanGo(...args),
       assertCanTakeTurn: (...args) => this.turnGate.assertCanTakeTurn(...args),
       originOf: (...args) => this.sendNotices.originOf(...args),
       itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
@@ -4398,7 +4398,7 @@ export class RuntimeHost implements LiveHost {
     attachments: readonly HandedPath[] = [],
     facts: FactsAQueueCarries = {},
   ): Promise<WordsKeptForItsStart | void> {
-    return this.sendAndQueue.withAPersonPress(sessionId, by, (pressed) =>
+    return this.sendAndQueue.withAPersonPress(sessionId, by, 'send', (pressed) =>
       this.sendBlock.send(sessionId, text, by, attachments, facts, pressed),
     )
   }
@@ -5022,7 +5022,7 @@ export class RuntimeHost implements LiveHost {
         receiver,
       ),
     assertAcceptsMessages: (session, verb) => this.turnGate.assertAcceptsMessages(session, verb),
-    assertPreparedTurnEligible: (session) => this.turnGate.assertPreparedTurnEligible(session),
+    preparedTurnCanGo: (...args) => this.turnGate.preparedTurnCanGo(...args),
     thePieceTheseWordsDrive: (recipient, facts) =>
       this.sendBlock.thePieceTheseWordsDrive(recipient, facts),
     forgetTheMoveHandoff: (session, by) => this.movesAndAnswers.forgetTheMoveHandoff(session, by),
@@ -5122,6 +5122,9 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly turnGate = new TurnGate({
+    itStoppedUnder: (session) => this.sendBlock.itStoppedUnder(session),
+    anEarlierSendIsUnsettled: (conversation, pressed) =>
+      this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed, 'send'),
     commandListWaitMs: () => this.commandListWaitMs,
     now: () => this.now(),
     slots: () => this.slots,
