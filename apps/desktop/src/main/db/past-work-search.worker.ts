@@ -76,6 +76,8 @@ if (parentPort !== null) {
     })
     .strict()
     .parse(workerData)
+  // A read-only reader rarely meets a lock under WAL; when it does it answers busy or unavailable
+  // after 1 s and is asked again, rather than holding a worker behind the writer.
   const db = openReadOnlyDatabase(file, 1000)
   db.pragma('cache_size = -4096')
   observeDatabaseMemory(db, 'past-work-search')

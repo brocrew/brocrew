@@ -138,7 +138,9 @@ export function startWorkspaces(options: {
   })
   /**
    * Folders this window started a BroBot on, kept until whoIsOn answers 'open' or
-   * 30 s pass, so a delete in between treats them as open.
+   * 30 s pass, so a delete in between treats them as open. On macOS and Linux the app starts
+   * through a shell that leaves at once, so this window cannot see it exit; the 30 s keep a
+   * start that quit before opening its gate from holding its folder as open for good.
    */
   const starting = new Set<string>()
   const STARTING_MS = 30_000

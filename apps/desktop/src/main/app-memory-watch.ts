@@ -90,6 +90,7 @@ export function startAppMemoryWatch(host: () => MemoryWatchHost | null): void {
                   'bytes',
                   ...captured.flatMap(({ pid }) => ['--pid', String(pid)]),
                 ],
+                // `footprint` only refines the memory line: past 5 s the line logs the resident size.
                 { timeout: 5_000, encoding: 'utf8' },
                 (error, stdout) => (error ? reject(error) : resolve(stdout)),
               )

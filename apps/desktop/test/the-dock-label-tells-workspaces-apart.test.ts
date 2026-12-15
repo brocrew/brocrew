@@ -764,6 +764,28 @@ describe('starting colours never repeat across workspaces', () => {
     })
     expect((await failed.read()).colour).toBe(defaultDockLabelColour('CEDAR'))
   })
+
+  it('an older starting-colour read that answers last does not undo a newer one', async () => {
+    let answerFirst!: (colour: 'red') => void
+    const answers = [
+      new Promise<'red'>((done) => (answerFirst = done)),
+      Promise.resolve('violet' as const),
+    ]
+    const host = startDockLabel({
+      folder,
+      workspaceName: 'Cedar',
+      iconPath: '/fictional/icon-1024.png',
+      images: fakeImages().images,
+      startingColour: () => answers.shift()!,
+    })
+    const settled = (): Promise<void> => new Promise((done) => setTimeout(done, 0))
+    await host.set({ name: 'CEDAR2' })
+    await settled()
+    expect((await host.read()).colour).toBe('violet')
+    answerFirst('red')
+    await settled()
+    expect((await host.read()).colour).toBe('violet')
+  })
 })
 
 describe('the workspace list is read carefully for the starting colours', () => {
@@ -861,7 +883,6 @@ describe('the workspace’s name never holds up the label', () => {
     const host = startDockLabel({
       folder,
       workspaceName: never,
-      withinMs: 60_000,
       iconPath: '/fictional/icon-1024.png',
       images: fakeImages().images,
       dock: { show: dock.show, restore: dock.restore },
@@ -871,12 +892,11 @@ describe('the workspace’s name never holds up the label', () => {
     host.stop()
   })
 
-  it('a name that never comes is given up within the limit: reads and saves finish', async () => {
+  it('a name that never comes holds nothing up: reads and saves finish', async () => {
     writeFileSync(join(folder, DOCK_LABEL_FILE), JSON.stringify({ name: 'CEDAR', colour: 'teal' }))
     const host = startDockLabel({
       folder,
       workspaceName: never,
-      withinMs: 200,
       iconPath: '/fictional/icon-1024.png',
       images: fakeImages().images,
     })
@@ -887,17 +907,20 @@ describe('the workspace’s name never holds up the label', () => {
     expect(saved).toMatchObject({ colour: 'pink' })
   })
 
-  it('…and with no saved label, the folder’s own name stands in for it', async () => {
+  it('…and with no saved label, the folder’s own name stands in until the real one comes', async () => {
     const here = join(folder, 'brobot-atlas')
     mkdirSync(here)
+    let answer!: (name: string) => void
     const host = startDockLabel({
       folder: here,
-      workspaceName: never,
-      withinMs: 200,
+      workspaceName: () => new Promise<string>((done) => (answer = done)),
       iconPath: '/fictional/icon-1024.png',
       images: fakeImages().images,
     })
     expect(await within(host.read())).toMatchObject({ name: 'ATLAS' })
+    answer('brobot-oak')
+    await new Promise((done) => setImmediate(done))
+    expect(await within(host.read())).toMatchObject({ name: 'OAK' })
   })
 
   it.skipIf(NO_PIPES_OR_LINKS)(
