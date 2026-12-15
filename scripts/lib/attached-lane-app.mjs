@@ -24,6 +24,7 @@ export function attachedLaneApp({ port, userDataDir, laneRoot }) {
   } catch (error) {
     throw new Error(
       `the attached app's data folder or the lane root cannot be read: ${error instanceof Error ? error.message : String(error)}`,
+      { cause: error },
     )
   }
   if (!folder.startsWith(`${root}${sep}`)) {

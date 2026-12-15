@@ -137,13 +137,12 @@ const PERMISSION_MATRIX_SELECTED =
 
 async function main() {
   const awake = keepDisplayAwake()
-  const permissionMatrixRun =
-    PERMISSION_MATRIX_SELECTED
-      ? {
-          deadlineAt: Date.now() + PERMISSION_MATRIX_RUN_BUDGET_MS,
-          deadlineMs: PERMISSION_MATRIX_RUN_BUDGET_MS,
-        }
-      : null
+  const permissionMatrixRun = PERMISSION_MATRIX_SELECTED
+    ? {
+        deadlineAt: Date.now() + PERMISSION_MATRIX_RUN_BUDGET_MS,
+        deadlineMs: PERMISSION_MATRIX_RUN_BUDGET_MS,
+      }
+    : null
   // No `rmSync` on either root: `beginSmokeRun` hands back directories that are this run's alone,
   // and wiping shared ones made two concurrent runs destroy each other.
   console.log(`run ${RUN_ID} · evidence ${EVIDENCE} · scratch ${SCRATCH}`)

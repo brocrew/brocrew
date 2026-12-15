@@ -410,7 +410,7 @@ describe('480 §6 security propagation', () => {
   })
 
   it('⛔ keeps those switches inside an explicit step-82-only launch', () => {
-    const attachGuard = smoke.lastIndexOf('if (ATTACH_MODE) {', matrixStepStart)
+    const attachGuard = smoke.lastIndexOf('if (ATTACH_MODE && !permissionMatrixRun) {', matrixStepStart)
     const isolatedGuard = smoke.indexOf('} else if (!permissionMatrixRun) {', attachGuard)
     const selectedOnlyCopy = smoke.indexOf('BROBOT_SMOKE_ONLY=82', isolatedGuard)
     expectOrdered(attachGuard, isolatedGuard, selectedOnlyCopy, matrixStepStart)
