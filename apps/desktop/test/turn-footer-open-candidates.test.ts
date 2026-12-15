@@ -147,4 +147,46 @@ describe('the turn footer reads open candidates', () => {
       'piece-1',
     ])
   })
+
+  it("uses the fold's last duplicate JSON fields when deciding which work ended", () => {
+    give('duplicate', 'current-brief')
+    const ordinal = append({
+      type: 'message_unqueued',
+      messageId: 'current-brief',
+      reason: 'sent',
+      text: '',
+    })
+    const change = db.prepare(
+      "UPDATE events SET payload = ? WHERE session_id = 'holder' AND ordinal = ?",
+    )
+    const stillOpen = () => {
+      expect(candidates()).toEqual(['duplicate'])
+      expect(
+        store
+          .turnBlockPiecesOwnedBy('holder')
+          .filter((row) => TASK_IS_OPEN[row.state])
+          .map((row) => row.piece),
+      ).toEqual(['duplicate'])
+    }
+    change.run(
+      '{"type":"message_unqueued","messageId":"current-brief","reason":"cancelled","reason":"sent","text":""}',
+      ordinal,
+    )
+    stillOpen()
+    change.run('{"type":"work_closed","piece":"duplicate","piece":"other","by":"giver"}', ordinal)
+    stillOpen()
+    change.run(
+      '{"type":"work_closed","type":"status","piece":"duplicate","state":"working","by":"giver"}',
+      ordinal,
+    )
+    stillOpen()
+    change.run(
+      '{"type":"message_unqueued","messageId":"other","messageId":"current-brief","reason":"cancelled","text":""}',
+      ordinal,
+    )
+    expect(candidates()).toEqual([])
+    expect(store.turnBlockPiecesOwnedBy('holder').filter((row) => TASK_IS_OPEN[row.state])).toEqual(
+      [],
+    )
+  })
 })

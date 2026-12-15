@@ -1,6 +1,7 @@
 import type {
   InstructionProposedEvent,
   InstructionSettledEvent,
+  TranscriptEvent,
 } from '../../../shared/conversation-events'
 import { aConversationTitle, titleFromOpeningMessage } from '../../../shared/conversation-title'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
@@ -23,7 +24,7 @@ import { agentIdentityRowId } from '../../../shared/identity'
 import { closePastWorkSearch, pastWorkSource, searchPastWork } from '../past-work-search'
 import { profileIsKnown } from '../profile-is-known'
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
-import { aStoredObject, noteUnreadRow } from '../stored-event-codec'
+import { aStoredObject, boundStoredEvent, noteUnreadRow } from '../stored-event-codec'
 import type { SessionStore } from './session-store-contract'
 import type {
   ClosedTurnRow,
@@ -163,26 +164,45 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
     `SELECT id, opened_at, closed_at FROM turn WHERE session_id = ? AND generation = ? AND closed_at IS NOT NULL
       ORDER BY ordinal DESC LIMIT 1`,
   )
+  // Use the fold's decoder: JSON.parse takes the last duplicate field, SQLite JSON paths the first.
+  db.function('turn_piece_event', { deterministic: true }, (payload: unknown) => {
+    try {
+      const event = boundStoredEvent(JSON.parse(payload as string) as TranscriptEvent)
+      if (event.type === 'work_given')
+        return JSON.stringify([event.type, event.piece, event.messageId ?? null, null])
+      if (
+        event.type === 'work_replied' ||
+        event.type === 'work_closed' ||
+        event.type === 'work_taken_back'
+      )
+        return JSON.stringify([event.type, event.piece, null, null])
+      if (event.type === 'message_unqueued')
+        return JSON.stringify([event.type, null, event.messageId ?? null, event.reason])
+      return null
+    } catch {
+      return null
+    }
+  })
   // Exclude endings before LIMIT. SQLite's single MAX also selects the message from that give.
   // Cast grouped keys to retain text affinity for the temporary joins.
   const selectTurnBlockCandidates = db.prepare(
     `WITH owners AS MATERIALIZED (
        SELECT DISTINCT owner_session_id AS owner FROM work WHERE given_by_session_id = @giver
-     ), owner_events AS (
+     ), owner_events AS MATERIALIZED (
        SELECT e.session_id AS owner, e.ordinal,
-              CASE WHEN json_valid(e.payload) THEN e.payload ELSE '{}' END AS payload
+              turn_piece_event(e.payload) AS fields
          FROM owners o JOIN events e INDEXED BY events_kind_owner_idx ON e.session_id = o.owner
         WHERE e.generation = COALESCE(
           (SELECT active FROM derived_generation WHERE session_id = o.owner), 0)
           AND (e.type IN ('work_given', 'work_replied', 'work_closed', 'work_taken_back')
             OR (e.type = 'message_unqueued' AND e.payload LIKE '%cancelled%'))
      ), piece_events AS MATERIALIZED (
-       SELECT owner, ordinal, json_extract(payload, '$.type') AS kind,
-              CASE WHEN json_type(payload, '$.piece') = 'text'
-                THEN CAST(json_extract(payload, '$.piece') AS TEXT) END AS piece,
-              CASE WHEN json_type(payload, '$.messageId') = 'text'
-                THEN CAST(json_extract(payload, '$.messageId') AS TEXT) END AS message,
-              json_extract(payload, '$.reason') AS reason
+       SELECT owner, ordinal, json_extract(fields, '$[0]') AS kind,
+              CASE WHEN json_type(fields, '$[1]') = 'text'
+                THEN CAST(json_extract(fields, '$[1]') AS TEXT) END AS piece,
+              CASE WHEN json_type(fields, '$[2]') = 'text'
+                THEN CAST(json_extract(fields, '$[2]') AS TEXT) END AS message,
+              json_extract(fields, '$[3]') AS reason
          FROM owner_events
      ), gives AS MATERIALIZED (
        SELECT owner, CAST(piece AS TEXT) AS piece, CAST(message AS TEXT) AS message, MAX(ordinal) AS ordinal
