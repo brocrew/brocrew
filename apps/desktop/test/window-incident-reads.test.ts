@@ -11,7 +11,6 @@ function fixture() {
   const writer = {}
   let window: WindowWriterStamp | null = {
     writer,
-    watcher: 0,
     revision: 1n,
     dataVersion: 1n,
     schemaVersion: 1n,
@@ -169,7 +168,6 @@ describe('window incident dependency reuse', () => {
       if (change === 'routing')
         f.window({
           writer: f.writer,
-          watcher: 0,
           revision: 2n,
           dataVersion: 1n,
           schemaVersion: 1n,
@@ -178,7 +176,6 @@ describe('window incident dependency reuse', () => {
       if (change === 'schema')
         f.window({
           writer: f.writer,
-          watcher: 0,
           revision: 1n,
           dataVersion: 1n,
           schemaVersion: 2n,

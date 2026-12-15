@@ -15,6 +15,7 @@ import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
+import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import type { StartAttemptLine } from '../src/main/start-attempt-line'
 
@@ -122,7 +123,7 @@ describe('a launch says where it waited', () => {
         newSessionId: () => `sess_${++counter}`,
         now: () => clock++,
         windowReader: {
-          read: async () => ({ kind: 'leads', rows: [] }),
+          read: async () => Promise.reject(new WindowReadUnavailable()),
           close: async () => {},
         },
         limitsWriterStamp: limitsWriterSampler(db, () => true),

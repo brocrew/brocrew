@@ -14,13 +14,6 @@ import { eventTrimWriter } from '../src/main/db/event-retention'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const routes = { kind: 'routes' as const }
-const leads = {
-  kind: 'leads' as const,
-  sessionId: 'alpha',
-  before: 10,
-  opening: 'fictional',
-  historicalOpening: 'old fictional',
-}
 
 describe('window writer revisions follow the selected facts', () => {
   let directory: string
@@ -124,20 +117,6 @@ describe('window writer revisions follow the selected facts', () => {
     expect(sameWindowWriter(kept, sample(routes))).toBe(false)
   })
 
-  it('leads ignore other sessions, above-bound rows and timestamp-only updates', () => {
-    const before = sample(leads)
-    row('user_turn', '{"sent":"fictional"}', 'beta', 2)
-    row('user_turn', '{"sent":"fictional"}', 'alpha', 10)
-    expect(sameWindowWriter(before, sample(leads))).toBe(true)
-    const id = row('user_turn', '{"sent":"fictional"}', 'alpha', 3)
-    const included = sample(leads)
-    expect(sameWindowWriter(before, included)).toBe(false)
-    db.prepare('UPDATE events SET created_at = 2000 WHERE id = ?').run(id)
-    expect(sameWindowWriter(included, sample(leads))).toBe(true)
-    db.prepare('UPDATE events SET ordinal = 12 WHERE id = ?').run(id)
-    expect(sameWindowWriter(included, sample(leads))).toBe(false)
-  })
-
   it('REPLACE cannot delete a relevant fact without moving its revision', () => {
     const id = row('request_routed', '{"type":"request_routed","requestId":"fictional"}')
     const before = sample(routes)
@@ -152,35 +131,24 @@ describe('window writer revisions follow the selected facts', () => {
     expect(sample(routes)).toBeNull()
   })
 
-  it('inactive writes move the complete snapshot fence but not an unaffected lead', () => {
+  it('inactive writes move the complete snapshot fence', () => {
     const before = sample(routes)
-    const leadBefore = sample(leads)
     const id = row('user_turn', '{"sent":"fictional"}', 'alpha', 4)
-    const activeLead = sample(leads)
     db.prepare('UPDATE events SET generation = 1 WHERE id = ?').run(id)
-    const inactiveLead = sample(leads)
-    expect(sameWindowWriter(activeLead, inactiveLead)).toBe(false)
     const other = row('request_resolved', '{"type":"request_resolved","id":"fictional"}', 'beta', 5)
     db.prepare('UPDATE events SET generation = 1 WHERE id = ?').run(other)
     db.prepare('UPDATE events SET payload = ? WHERE id = ?').run('{"sent":"changed"}', id)
     expect(sameWindowWriter(before, sample(routes))).toBe(false)
-    expect(sameWindowWriter(inactiveLead, sample(leads))).toBe(true)
-    expect(sameWindowWriter(leadBefore, sample(leads))).toBe(false)
   })
 
-  it('active-generation changes invalidate routes and only the affected lead session', () => {
+  it('active-generation changes invalidate routes', () => {
     const before = sample(routes)
-    const alpha = sample(leads)
-    const betaQuery = { ...leads, sessionId: 'beta' }
-    const beta = sample(betaQuery)
     db.prepare(
       `INSERT INTO derived_generation
       (session_id, active, normalizer_version, derived_through, highest, updated_at)
       VALUES ('alpha', 1, 1, 0, 1, 1000)`,
     ).run()
     expect(sameWindowWriter(before, sample(routes))).toBe(false)
-    expect(sameWindowWriter(alpha, sample(leads))).toBe(false)
-    expect(sameWindowWriter(beta, sample(betaQuery))).toBe(true)
     const active = sample(routes)
     db.prepare('UPDATE derived_generation SET building = 2 WHERE session_id = ?').run('alpha')
     expect(sameWindowWriter(active, sample(routes))).toBe(true)
@@ -232,24 +200,10 @@ describe('window writer revisions follow the selected facts', () => {
     expect(sameWindowWriter(written, sample(routes))).toBe(false)
   })
 
-  it('samplers sharing a writer cannot alias watchers, and eviction changes their identity', () => {
-    const before = sample(leads)
-    const other = windowWriterSampler(db, () => true)
-    expect(sameWindowWriter(before, other(leads))).toBe(true)
-    other({ ...leads, sessionId: 'beta' })
-    expect(sameWindowWriter(before, sample(leads))).toBe(true)
-    for (let i = 11; i < 280; i++) other({ ...leads, before: i })
-    expect(sameWindowWriter(before, sample(leads))).toBe(false)
-    // 256 kept leads watchers and seven shared counters, including the queue counter.
-    expect(db.prepare('SELECT count(*) AS n FROM temp.window_read_revision').get()).toEqual({
-      n: 263,
-    })
-  })
-
   // Another connection's rows fire none of this connection's triggers, so only `data_version` can
   // see them. A stamp kept only from this connection's own writes would miss this append.
-  it('a row another connection appends moves both snapshot stamps', () => {
-    const before = { routes: sample(routes), leads: sample(leads) }
+  it('a row another connection appends moves the snapshot stamp', () => {
+    const before = sample(routes)
     const external = openDatabase(db.name)
     try {
       external
@@ -261,8 +215,7 @@ describe('window writer revisions follow the selected facts', () => {
     } finally {
       external.close()
     }
-    expect(sameWindowWriter(before.routes, sample(routes))).toBe(false)
-    expect(sameWindowWriter(before.leads, sample(leads))).toBe(false)
+    expect(sameWindowWriter(before, sample(routes))).toBe(false)
   })
 
   it('external commits, retained cursors and closed writers cannot pass freshness', () => {
@@ -280,13 +233,11 @@ describe('window writer revisions follow the selected facts', () => {
   })
 
   it.each(['window_read_event_INSERT', 'window_read_generation_UPDATE'])(
-    'a missing %s trigger makes both snapshot kinds unsampled',
+    'a missing %s trigger makes the snapshot unsampled',
     (trigger) => {
       expect(sample(routes)).not.toBeNull()
-      expect(sample(leads)).not.toBeNull()
       db.exec(`DROP TRIGGER temp.${trigger}`)
       expect(sample(routes)).toBeNull()
-      expect(sample(leads)).toBeNull()
     },
   )
 
@@ -295,10 +246,8 @@ describe('window writer revisions follow the selected facts', () => {
     expect(before).not.toBeNull()
     db.exec('DROP TABLE temp.window_read_revision')
     expect(sample(routes)).toBeNull()
-    expect(sample(leads)).toBeNull()
     const repaired = windowWriterSampler(db, () => true)
     expect(repaired(routes)).not.toBeNull()
-    expect(repaired(leads)).not.toBeNull()
     expect(sameWindowWriter(before, repaired(routes))).toBe(false)
   })
 
@@ -324,15 +273,11 @@ describe('window writer revisions follow the selected facts', () => {
           .get(),
       ).toEqual({ n: 6 })
       const before = sample(routes)
-      const leadBefore = sample(leads)
       expect(before).not.toBeNull()
-      expect(leadBefore).not.toBeNull()
       expect(oldSample(routes)).toBeNull()
       expect(sameWindowWriter(oldStamp, before)).toBe(false)
       row('request_resolved', '{"type":"request_resolved","id":"fictional"}')
       expect(sameWindowWriter(before, sample(routes))).toBe(false)
-      row('user_turn', '{"sent":"fictional"}', 'alpha', 3)
-      expect(sameWindowWriter(leadBefore, sample(leads))).toBe(false)
     },
   )
 
@@ -360,7 +305,6 @@ describe('window writer revisions follow the selected facts', () => {
     db.function('fictional_bulk_probe', (count: unknown) => {
       seen++
       expect(sample(routes)).toBeNull()
-      expect(sample(leads)).toBeNull()
       expect(count).toBe(0)
       return 0
     })
@@ -368,7 +312,6 @@ describe('window writer revisions follow the selected facts', () => {
       BEGIN SELECT fictional_bulk_probe((SELECT count(*) FROM sqlite_temp_master
         WHERE type = 'trigger' AND name LIKE 'window_read_%')); END`)
     const before = sample(routes)
-    const leadBefore = sample(leads)
     store.importSnapshot({
       session: {
         id: 'bundle',
@@ -388,7 +331,6 @@ describe('window writer revisions follow the selected facts', () => {
     })
     expect(seen).toBe(100)
     expect(sample(routes)?.foldReset).toBe(before!.foldReset! + 1n)
-    expect(sample(leads)?.revision).toBe(leadBefore!.revision + 1n)
     expect(sample(routes)).not.toBeNull()
     const generation = store.beginGeneration('alpha')
     const next = sample(routes)
@@ -425,18 +367,16 @@ describe('window writer revisions follow the selected facts', () => {
     })
     withWindowWriteFence(db, () => row('request_resolved', '{}'))
     expect(sample(routes)).toBeNull()
-    expect(sample(leads)).toBeNull()
     expect(warned).toHaveBeenCalledTimes(1)
     clock = 59_999
     expect(sample(routes)).toBeNull()
     expect(warned).toHaveBeenCalledTimes(1)
     clock = 60_000
-    expect(sample(leads)).toBeNull()
+    expect(sample(routes)).toBeNull()
     expect(warned).toHaveBeenCalledTimes(2)
     exec.mockRestore()
     const recovered = sample(routes)
     expect(recovered).not.toBeNull()
-    expect(sample(leads)).not.toBeNull()
     expect(sameWindowWriter(before, recovered)).toBe(false)
     const current = sample(routes)
     row('request_resolved', '{}')
@@ -475,7 +415,6 @@ describe('a writer whose tracking could not be installed tries again', () => {
     failing(1)
     const sample = windowWriterSampler(db, () => true)
     expect(sample(routes)).not.toBeNull()
-    expect(sample(leads)).not.toBeNull()
   })
 
   it('a failure that lasts keeps answering unsampled, and the first success samples again', () => {

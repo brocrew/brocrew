@@ -10,7 +10,6 @@ export function sameWindowWriter(
     before !== null &&
     after !== null &&
     before.writer === after.writer &&
-    before.watcher === after.watcher &&
     before.revision === after.revision &&
     before.dataVersion === after.dataVersion &&
     before.schemaVersion === after.schemaVersion &&

@@ -1,6 +1,5 @@
 import type Database from 'better-sqlite3'
 import type { WindowReadQuery } from './window-read-protocol'
-import { THREAD_LEAD_EVENT_TYPES } from '../db/session-store'
 import { ROUTED_REQUEST_EVENT_TYPES } from '../../shared/routed-request-events'
 import { setWindowWriteFence } from '../db/window-write-fence'
 import { FOLD_EVENT_TYPES, FOLD_TYPE_LIST } from '../db/fold-index'
@@ -8,7 +7,6 @@ import { HISTORY_TYPES } from '../db/event-retention-policy'
 
 export interface WindowWriterStamp {
   readonly writer: object
-  readonly watcher: number
   readonly revision: bigint
   readonly dataVersion: bigint
   readonly schemaVersion?: bigint
@@ -95,8 +93,6 @@ const touchedBy = (table: string, rows: readonly string[]) =>
 const watchers = new WeakMap<
   Database.Database,
   {
-    kept: Map<string, number>
-    sequence: number
     owner: object
     suspended: number
     failed: boolean
@@ -115,11 +111,10 @@ export function windowWriterSampler(
 ): WindowWriterSampler {
   let state = watchers.get(db)
   if (state === undefined) {
-    state = { kept: new Map(), sequence: 0, owner: {}, suspended: 0, failed: false }
+    state = { owner: {}, suspended: 0, failed: false }
     watchers.set(db, state)
   }
   const shared = state
-  const kept = shared.kept
   const failedReinstall = () => {
     shared.failed = true
     shared.owner = {}
@@ -151,8 +146,6 @@ export function windowWriterSampler(
     ELSE ${selects(row, ROUTED_REQUEST_EVENT_TYPES)} END)`
   const route = (row: string) => `(${relevant(row)} AND
     (${row}.type = 'request_routed' OR (${active(row)} AND ${candidate(row)})))`
-  const lead = (row: string) => `(${selects(row, THREAD_LEAD_EVENT_TYPES)} AND
-    session = ${row}.session_id AND before_ordinal > ${row}.ordinal AND ${active(row)})`
   const install = () => {
     if (installed) return
     // REPLACE deletes must fire the same invalidation triggers as explicit deletes.
@@ -164,7 +157,6 @@ export function windowWriterSampler(
         )
         .get() === undefined
     ) {
-      kept.clear()
       shared.owner = {}
     } else if (
       db.prepare('SELECT 1 FROM temp.window_read_revision WHERE id = 0').get() === undefined
@@ -172,9 +164,7 @@ export function windowWriterSampler(
       shared.owner = {}
     }
     db.exec(`CREATE TEMP TABLE IF NOT EXISTS window_read_revision (
-      id INTEGER PRIMARY KEY, kind TEXT NOT NULL, session TEXT, before_ordinal INTEGER,
-      revision INTEGER NOT NULL DEFAULT 0);
-      CREATE INDEX IF NOT EXISTS temp.window_read_revision_session ON window_read_revision(session);
+      id INTEGER PRIMARY KEY, kind TEXT NOT NULL, revision INTEGER NOT NULL DEFAULT 0);
       INSERT OR IGNORE INTO window_read_revision (id, kind) VALUES (0, 'routes');`)
     db.exec(`CREATE TEMP TABLE IF NOT EXISTS window_read_fold_owners (
       session TEXT PRIMARY KEY, revision INTEGER NOT NULL);
@@ -192,7 +182,6 @@ export function windowWriterSampler(
         operation === 'UPDATE'
           ? `(${columns.map((column) => `OLD.${column} IS NOT NEW.${column}`).join(' OR ')})`
           : '1'
-      const leadsChanged = change(['type', 'payload', 'session_id', 'generation', 'ordinal'])
       const routesChanged = change([
         'type',
         'payload',
@@ -211,7 +200,6 @@ export function windowWriterSampler(
       db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS window_read_event_${operation}
         AFTER ${operation} ON main.events
         WHEN ${snapshotChanged} OR (${routesChanged} AND (${rows.map(relevant).join(' OR ')}))
-          OR (${leadsChanged} AND (${rows.map((row) => selects(row, THREAD_LEAD_EVENT_TYPES)).join(' OR ')}))
         BEGIN
           UPDATE window_read_revision SET revision = revision + 1 WHERE id = -3 AND ${snapshotChanged};
           UPDATE window_read_revision SET revision = revision + 1 WHERE id = -6 AND ${queueChanged};
@@ -221,10 +209,6 @@ export function windowWriterSampler(
           )}
           UPDATE window_read_revision SET revision = revision + 1
             WHERE id = 0 AND (${rows.map(route).join(' OR ')});
-          UPDATE window_read_revision SET revision = revision + 1
-            WHERE ${leadsChanged} AND (${rows.map((row) => selects(row, THREAD_LEAD_EVENT_TYPES)).join(' OR ')})
-              AND session IN (${rows.map((row) => `${row}.session_id`).join(', ')})
-              AND kind = 'leads' AND (${rows.map(lead).join(' OR ')});
         END;`)
       const changed =
         operation === 'UPDATE'
@@ -334,8 +318,6 @@ export function windowWriterSampler(
   let statements:
     | {
         sample: Database.Statement
-        add: Database.Statement
-        remove: Database.Statement
         changed: Database.Statement
         touched: Database.Statement
       }
@@ -357,9 +339,6 @@ export function windowWriterSampler(
     WHERE id = ?`,
         )
         .safeIntegers(true),
-      add: db.prepare(`INSERT INTO temp.window_read_revision
-    (id, kind, session, before_ordinal) VALUES (?, 'leads', ?, ?)`),
-      remove: db.prepare('DELETE FROM temp.window_read_revision WHERE id = ?'),
       changed: db.prepare('SELECT session FROM temp.window_read_fold_owners WHERE revision > ?'),
       touched: db.prepare('SELECT session FROM temp.window_read_touched WHERE revision > ?'),
     })
@@ -406,30 +385,8 @@ export function windowWriterSampler(
           return null
         }
       }
-      const { sample, add, remove } = prepared()
-      let watcher = 0
-      if (query.kind === 'leads') {
-        const key = JSON.stringify([query.sessionId, query.before])
-        const cached = kept.get(key)
-        if (cached === undefined) {
-          if (shared.sequence >= Number.MAX_SAFE_INTEGER) return null
-          watcher = ++shared.sequence
-          add.run(watcher, query.sessionId, query.before)
-          kept.set(key, watcher)
-          if (kept.size > 256) {
-            const oldest = kept.entries().next().value
-            if (oldest !== undefined) {
-              remove.run(oldest[1])
-              kept.delete(oldest[0])
-            }
-          }
-        } else {
-          watcher = cached
-          kept.delete(key)
-          kept.set(key, watcher)
-        }
-      }
-      const row = sample.get(watcher) as
+      const { sample } = prepared()
+      const row = sample.get(0) as
         | {
             revision?: unknown
             version?: unknown
@@ -468,18 +425,15 @@ export function windowWriterSampler(
         return null
       return {
         writer: shared.owner,
-        watcher,
         revision:
-          query.kind === 'leads'
-            ? row.revision
-            : query.kind === 'routes' ||
-                query.kind === 'listing' ||
-                query.kind === 'publication' ||
-                query.kind === 'incidents' ||
-                query.kind === 'work-given' ||
-                query.kind === 'files'
-              ? row.complete
-              : row.changes,
+          query.kind === 'routes' ||
+          query.kind === 'listing' ||
+          query.kind === 'publication' ||
+          query.kind === 'incidents' ||
+          query.kind === 'work-given' ||
+          query.kind === 'files'
+            ? row.complete
+            : row.changes,
         dataVersion: row.version,
         schemaVersion: BigInt(schemaVersion),
         at,
