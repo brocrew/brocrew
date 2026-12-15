@@ -666,14 +666,22 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
 
         answeredOnTheMac.add(staleId)
         unlisted.add(staleId)
-        await waitingCard(staleId).locator('[data-permission-decision="allow"]').click()
-        await waitingCard(staleId).waitFor({ state: 'hidden' })
-        expect
-          .soft(
-            await soon(() => phone.getByText(noLongerWaiting).isVisible()),
-            'a stale card answered on the Mac says why it went',
+        const lateAnswer = phone.waitForResponse((response) => {
+          const request = response.request()
+          return (
+            request.method() === 'POST' &&
+            new URL(response.url()).pathname === '/api/command' &&
+            request.postDataJSON().kind === 'respondPermission'
           )
-          .toBe(true)
+        })
+        await waitingCard(staleId).locator('[data-permission-decision="allow"]').click()
+        expect(await (await lateAnswer).json()).toEqual({
+          value: { outcome: 'refused', reason: noLongerWaiting, stillOpen: false },
+        })
+        await waitingCard(staleId).waitFor({ state: 'hidden' })
+        await phone.getByRole('button', { name: 'Waiting on you 1', exact: true }).waitFor()
+        expect(await waitingCard(SESSION).isVisible()).toBe(true)
+        expect(await phone.getByText(noLongerWaiting, { exact: true }).count()).toBe(0)
         expect(answers).toEqual([staleId])
 
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
