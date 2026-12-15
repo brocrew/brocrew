@@ -107,8 +107,9 @@ describe('which provider asks before an agent tool runs', () => {
   const launch = (rails, name = 'give_work') =>
     `export const tool = { name: '${name}', beyondItsRails: '${rails}' }\n` +
     "export const other = { name: 'message_agent', beyondItsRails: 'nothing-its-rails-do-not-cover' }"
-  const codex = (gate) =>
-    `const appCoordination = (call.tool === '${gate}' || call.tool === 'stop')`
+  const NAMESPACE = '(call.namespace === null || call.namespace === context.tools?.server)'
+  const listOf = (alternatives) => `const appCoordination = ${NAMESPACE} && (${alternatives})`
+  const codex = (gate) => listOf(`call.tool === '${gate}' || call.tool === 'stop'`)
   const OUTSIDE = 'it-starts-something-outside-this-app'
 
   it('asks on Claude when the give’s rails do not cover it, and not when they do', () => {
@@ -138,7 +139,7 @@ describe('which provider asks before an agent tool runs', () => {
   })
 
   it('reads each tool by its own name: a give and an interrupt are listed separately', () => {
-    const list = "const appCoordination = (call.tool === 'give_work')"
+    const list = listOf("call.tool === 'give_work'")
     expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE, 'give_work'), list).codex).toBe(
       false,
     )
@@ -150,33 +151,42 @@ describe('which provider asks before an agent tool runs', () => {
     ).toThrow(/could not be derived/)
   })
 
-  it('stops on a list shape it does not know, instead of counting a test nested under it', () => {
+  it('stops on a list shape it does not know, instead of counting a test inside it', () => {
     const shapes = [
       "const appCoordination = !(call.tool === 'give_work')",
       "const appCoordination = (call.tool !== 'give_work')",
       "const appCoordination = flag ? call.tool === 'give_work' : false",
-      "const appCoordination = (call.namespace === null && !(call.tool === 'give_work'))",
       "const appCoordination = isListed(call.tool === 'give_work')",
+      // No namespace check, or one on another object.
+      "const appCoordination = (call.tool === 'give_work')",
+      "const appCoordination = (other.namespace === null || other.namespace === 1) && (call.tool === 'give_work')",
+      // A negation, another object's tool, or an extra condition on the tool being read.
+      `const appCoordination = ${NAMESPACE} && !(call.tool === 'give_work')`,
+      listOf("call.tool !== 'give_work'"),
+      listOf("other.tool === 'give_work'"),
+      listOf("call.tool === 'give_work' && call.tool === 'stop'"),
+      listOf("call.tool === 'give_work' && flag === true"),
     ]
     for (const shape of shapes) {
-      expect(() => agentToolAsksFirstFrom('give_work', launch(OUTSIDE), shape)).toThrow(
+      expect(() => agentToolAsksFirstFrom('give_work', launch(OUTSIDE), shape), shape).toThrow(
         /could not be derived/,
       )
     }
   })
 
-  it('counts only a test on `call.tool`, not another object’s tool', () => {
-    const other = "const appCoordination = (other.tool === 'give_work' || call.tool === 'stop')"
-    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), other).codex).toBe(true)
-  })
-
-  it('reads the list through its && and || chains and parentheses, whatever else it tests', () => {
-    const real =
-      "const appCoordination = (call.namespace === null || call.namespace === context.tools?.server) && (call.tool === 'give_work' || (call.tool === 'message_agent' && readField(call.arguments, 'interrupt') === true))"
+  it('reads today’s list: a namespace check, then alternatives, one of them with its own condition', () => {
+    const real = listOf(
+      "call.tool === 'give_work' || call.tool === 'interrupt_agent' || (call.tool === 'message_agent' && readField(call.arguments, 'interrupt') === true)",
+    )
     expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), real).codex).toBe(false)
     expect(
       agentToolAsksFirstFrom('interrupt_agent', launch(OUTSIDE, 'interrupt_agent'), real).codex,
-    ).toBe(true)
+    ).toBe(false)
+    // A tool listed only with a condition of its own is not a standalone alternative: stop.
+    const conditioned = listOf("call.tool === 'stop' || (call.tool === 'give_work' && ok === true)")
+    expect(() => agentToolAsksFirstFrom('give_work', launch(OUTSIDE), conditioned)).toThrow(
+      /could not be derived/,
+    )
   })
 
   it('refuses source with no coordination list', () => {
