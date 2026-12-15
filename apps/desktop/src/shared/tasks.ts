@@ -1,12 +1,10 @@
 export { givenByAConversation } from './given-by-a-conversation'
-import type { ActedBy } from './who-did-it'
 import type { PersistedEventInfo, TranscriptEvent } from './conversation-events'
 import type {
   PieceRow,
   StoppedOnALimit,
   StoppedOnALogin,
   TaskStallCause,
-  TaskState,
   TurnLimitOnTheRow,
 } from './task-contracts'
 import { whoCancelledIt, type AskToStop } from './how-work-stopped'
@@ -21,19 +19,14 @@ import {
 } from './piece-fold'
 import type { AsTheCutLeftIt, PieceFold } from './piece-fold'
 import {
-  AN_ASK_RIDES_ON,
   A_TURN_THAT_ANSWERED_A_PERSON_ENDS_ON,
   ITS_OWNER_RUNNING_AGAIN_DRIVES_IT,
 } from './stalled-work'
 import { aPersonsOwnWords } from './a-persons-own-words'
 import { theWaitItMarks } from './wait-mark'
 import { TASK_IS_OPEN } from './work-report-contracts'
-import {
-  asWaitingOnPurpose,
-  readsAsWaitingOnPurpose,
-  theStateAsRead,
-  withoutTheWait,
-} from './piece-waiting-on-purpose'
+import { readsAsWaitingOnPurpose } from './piece-waiting-on-purpose'
+import { NOT_STALLED, PieceRows } from './piece-rows'
 export { theStateAsRead } from './piece-waiting-on-purpose'
 
 /**
@@ -51,8 +44,6 @@ export const PIECE_EVENT_TYPES = [
   'work_closed',
 ] as const satisfies readonly TranscriptEvent['type'][]
 
-/** The three stall fields of a row that is not stalled: one fact, always written together. */
-const NOT_STALLED = { stalledBecause: null, stalledAt: null, stalledBy: null } as const
 
 /**
  * Folds one conversation's ledger, handed in ordinal order, into its piece rows; pure, one pass.
@@ -82,46 +73,9 @@ export function derivePieces(
   } = {},
 ): readonly PieceRow[] {
   const from = options.from
-  const rows: PieceRow[] = [...(from?.rows ?? [])]
-  const changeTimes = new Map<string, { at: number; order: number }>(from?.changeTimes)
-  let changeAt = from?.changeAt ?? 0
-  let changeOrder = from?.changeOrder ?? 0
-  let sourceOrdinal = from?.sourceOrdinal ?? -1
-  const noteChange = (before: PieceRow, after: PieceRow): void => {
-    if (
-      options.trackChanges &&
-      (theStateAsRead(before) !== theStateAsRead(after) ||
-        before.statusLine !== after.statusLine ||
-        before.providerTurnFailure !== after.providerTurnFailure ||
-        before.definitionOfDone !== after.definitionOfDone) &&
-      (changeTimes.get(after.piece)?.order ?? -1) <= changeOrder
-    )
-      changeTimes.set(after.piece, { at: changeAt, order: changeOrder })
-  }
-  // PieceRow is readonly to callers, so the fold keeps its own mutable entries per open piece.
-  const open = new Map<string, { row: PieceRow; index: number }>(from?.open)
-  // Every piece's row index, open or ended: reply_undelivered and title/status/brief lines can
-  // land after a piece has left open.
-  const indexOfPiece = new Map<string, number>(from?.indexOfPiece)
-  const byMessage = new Map<string, string>(from?.byMessage)
+  const pieceRows = new PieceRows(from, options.trackChanges, options.onStall)
   const rebriefsToHold = new Set<string>(from?.rebriefsToHold)
   const rebriefsHeld = new Map<string, string>(from?.rebriefsHeld)
-  const rewrite = (
-    piece: string,
-    held: { readonly row: PieceRow; readonly index: number },
-    next: PieceRow,
-  ): void => {
-    noteChange(held.row, next)
-    rows[held.index] = next
-    if (open.has(piece)) open.set(piece, { row: next, index: held.index })
-  }
-  /** Ends a piece's wait on purpose: a follow-up naming it, or a new brief reaching its holder. */
-  const endTheWaitOf = (piece: string): void => {
-    const index = indexOfPiece.get(piece) ?? -1
-    const held = rows[index]
-    if (held?.statusLine?.waiting !== true) return
-    rewrite(piece, { row: held, index }, { ...held, statusLine: withoutTheWait(held.statusLine) })
-  }
   // Ids of questions the parent could answer; only the ids, since what happened to each question
   // is deriveRoutedRequests' answer.
   const travelled = new Set<string>(from?.travelled)
@@ -141,104 +95,25 @@ export function derivePieces(
    */
   const waitsOnWhoWroteSince = new Map(from?.waitsOnWhoWroteSince)
 
-  // Only the reply carries agent-written fields. settle clears the stall fields; only stall sets
-  // them, so a cause exists exactly when the state is stalled.
-  const settle = (
-    piece: string,
-    state: Exclude<TaskState, 'stalled'>,
-    at: number,
-    /** Whose act ended the row; null names nobody. */
-    by: string | null,
-    carried: Pick<
-      PieceRow,
-      | 'outcome'
-      | 'summary'
-      | 'resources'
-      | 'needsUserAction'
-      | 'statusLine'
-      | 'resultDocument'
-      | 'savedMethod'
-    > | null = null,
-    actor?: ActedBy,
-  ): void => {
-    const held = open.get(piece)
-    if (held === undefined) return
-    // stalled is an open state, so only closed states stamp endedAt.
-    const endedAt = TASK_IS_OPEN[state] ? held.row.endedAt : at
-    // endedBy is stamped and kept by the same rule as endedAt.
-    const endedBy = TASK_IS_OPEN[state] ? held.row.endedBy : by
-    const next: PieceRow = {
-      ...(TASK_IS_OPEN[state] ? held.row : withProviderFailure(held.row, null)),
-      ...(carried ?? {}),
-      endedBy,
-      ...(actor === undefined || TASK_IS_OPEN[state] ? {} : { endedByActor: actor }),
-      state,
-      endedAt,
-      ...NOT_STALLED,
-    }
-    noteChange(held.row, next)
-    rows[held.index] = next
-    if (TASK_IS_OPEN[state]) open.set(piece, { row: next, index: held.index })
-    else {
-      open.delete(piece)
-      if (held.row.messageId !== null) byMessage.delete(held.row.messageId)
-    }
-  }
-
-  /**
-   * The only way into stalled. Stalled is open, so nothing is stamped and a later reply or turn
-   * still reaches the piece.
-   */
   const stall = (
     piece: string,
     cause: TaskStallCause,
     at: number,
-    /** The ask of the turn that ended; defaults to the current one. */
     by: PieceRow['stalledBy'] = asked,
-    /** ⚑ What was running in the background for it and stopped — {@link PieceRow.stoppedInTheBackground}. */
     stopped: readonly string[] = [],
-    /** The usage limit its turn ended on. */
     limit?: StoppedOnALimit,
-    /** An earlier login stall this one restores. */
     login?: StoppedOnALogin,
   ): void => {
-    const held = open.get(piece)
-    if (held === undefined) return
-    // could_not_be_reopened is final: later rows do not re-word it.
-    if (held.row.stalledBecause === 'could_not_be_reopened') return
-    // ⚑ Written or dropped at every stall, so a row never carries an earlier stall's list or limit.
-    const {
-      stoppedInTheBackground: earlier,
-      stoppedOnALimit: earlierLimit,
-      stoppedOnALogin: earlierLogin,
-      ...unstalled
-    } = held.row
-    void earlier
-    void earlierLimit
-    void earlierLogin
-    const next: PieceRow = {
-      ...unstalled,
-      ...(stopped.length > 0 ? { stoppedInTheBackground: stopped } : {}),
-      ...(limit === undefined ? {} : { stoppedOnALimit: limit }),
-      // Marked reopened when a reopened row came since the refusal.
-      ...(login === undefined
-        ? {}
-        : {
-            stoppedOnALogin:
-              login.reopened || reopenedSinceItsLoginWasRefused
-                ? { ...login, reopened: true }
-                : login,
-          }),
-      state: 'stalled',
-      endedAt: null,
-      stalledBecause: cause,
-      stalledAt: at,
-      // Only turn-ending causes carry who asked; restart, unsent message and replacement stalls
-      // have no turn for an ask to precede.
-      stalledBy: AN_ASK_RIDES_ON[cause] ? by : null,
-    }
-    rewrite(piece, held, next)
-    options.onStall?.(piece, sourceOrdinal)
+    pieceRows.stall(
+      piece,
+      cause,
+      at,
+      by,
+      stopped,
+      limit,
+      login,
+      reopenedSinceItsLoginWasRefused,
+    )
   }
 
   /**
@@ -259,15 +134,15 @@ export function derivePieces(
     /** When it began waiting on that person, if restored from a held reply. */
     since?: number,
   ): void => {
-    const held = open.get(piece)
+    const held = pieceRows.openRow(piece)
     if (held === undefined) return
     if (!aPersonWroteIt || by !== null || !A_TURN_THAT_ANSWERED_A_PERSON_ENDS_ON[cause]) {
       stall(piece, cause, at, by, stopped, limit, login)
       return
     }
-    const given = held.row.giver !== null
-    rewrite(piece, held, {
-      ...held.row,
+    const given = held.giver !== null
+    pieceRows.rewrite(piece, {
+      ...held,
       state: given ? 'waiting-on-the-person-who-wrote' : 'waiting-on-the-person-who-asked',
       endedAt: null,
       ...NOT_STALLED,
@@ -296,7 +171,7 @@ export function derivePieces(
     held:
       { aPersonWroteIt?: boolean; by: PieceRow['stalledBy']; cause: TaskStallCause } | undefined,
   ): boolean => {
-    const row = open.get(piece)?.row
+    const row = pieceRows.openRow(piece)
     return (
       row !== undefined &&
       row.giver !== null &&
@@ -361,7 +236,7 @@ export function derivePieces(
    */
   const nothingWillDriveIt = (at: number): void => {
     for (const [piece, was] of heldForTheQueue) {
-      if (open.get(piece)?.row.state === 'working') {
+      if (pieceRows.openRow(piece)?.state === 'working') {
         endedWithItOpen(
           piece,
           was.cause,
@@ -384,8 +259,8 @@ export function derivePieces(
    * wrote.
    */
   const aReplyIsHeldFor = (target: string | null): void => {
-    for (const [piece, held] of [...open]) {
-      if (held.row.state !== 'waiting-on-the-person-who-wrote') continue
+    for (const [piece, held] of [...pieceRows.openRows()]) {
+      if (held.state !== 'waiting-on-the-person-who-wrote') continue
       if (target !== null && target !== piece) continue
       const was = waitsOnWhoWroteSince.get(piece)
       if (was === undefined) continue
@@ -395,7 +270,7 @@ export function derivePieces(
         aPersonWroteIt: true,
         since: was.at,
       })
-      rewrite(piece, held, { ...held.row, state: 'working' })
+      pieceRows.rewrite(piece, { ...held, state: 'working' })
     }
   }
 
@@ -417,7 +292,7 @@ export function derivePieces(
   ): void => {
     if (inTheBackground.size + scheduled.size > 0) return
     for (const [piece, was] of heldForTheBackground) {
-      if (open.get(piece)?.row.state !== 'working') continue
+      if (pieceRows.openRow(piece)?.state !== 'working') continue
       const why = ended ?? was
       // A message queued since, that will drive the piece, holds it instead.
       if (aWaitingMessageDrives(piece, ended === null && holdsAPersonReply(piece, was)))
@@ -447,7 +322,7 @@ export function derivePieces(
   const restoreTheEarlierStalls = (): string[] => {
     const restored: string[] = []
     for (const [piece, was] of wentBackTo) {
-      if (open.get(piece)?.row.state !== 'working') continue
+      if (pieceRows.openRow(piece)?.state !== 'working') continue
       stall(piece, was.cause, was.at, was.by, [], was.limit, was.login)
       restored.push(piece)
     }
@@ -463,22 +338,22 @@ export function derivePieces(
         if (!preservesPersonWait || !holdsAPersonReply(piece, holds.get(piece))) holds.delete(piece)
       }
     }
-    for (const [piece, held] of [...open]) {
+    for (const [piece, held] of [...pieceRows.openRows()]) {
       if (target !== null && piece !== target) continue
       if (aTurnIsOpen && !preservesPersonWait) workDrivenThisTurn.add(piece)
-      if (held.row.state === 'waiting-on-the-person-who-wrote') {
+      if (held.state === 'waiting-on-the-person-who-wrote') {
         if (preservesPersonWait) continue
-        rewrite(piece, held, { ...held.row, state: 'working' })
+        pieceRows.rewrite(piece, { ...held, state: 'working' })
         continue
       }
-      const cause = held.row.stalledBecause
+      const cause = held.stalledBecause
       // A piece waiting on the person who asked is driven like a stall its owner running again
       // ends.
-      if (held.row.state !== 'waiting-on-the-person-who-asked') {
-        if (held.row.state !== 'stalled' || cause === null) continue
+      if (held.state !== 'waiting-on-the-person-who-asked') {
+        if (held.state !== 'stalled' || cause === null) continue
         if (!ITS_OWNER_RUNNING_AGAIN_DRIVES_IT[cause]) continue
       }
-      rewrite(piece, held, { ...held.row, state: 'working', ...NOT_STALLED })
+      pieceRows.rewrite(piece, { ...held, state: 'working', ...NOT_STALLED })
     }
   }
 
@@ -495,9 +370,9 @@ export function derivePieces(
    */
   const noteTheLostQuestion = (requestId: string): void => {
     if (!travelled.has(requestId)) return
-    for (const [piece, held] of [...open]) {
-      if (held.row.questionLostAtRestart) continue
-      rewrite(piece, held, { ...held.row, questionLostAtRestart: true })
+    for (const [piece, held] of [...pieceRows.openRows()]) {
+      if (held.questionLostAtRestart) continue
+      pieceRows.rewrite(piece, { ...held, questionLostAtRestart: true })
     }
   }
 
@@ -539,23 +414,23 @@ export function derivePieces(
         }
       : undefined
     if (onTheLogin) reopenedSinceItsLoginWasRefused = false
-    for (const [piece, held] of [...open]) {
+    for (const [piece, held] of [...pieceRows.openRows()]) {
       // A piece still waiting for its brief sees the running turn end before the brief goes out;
       // only working pieces belong to this drive.
-      if (held.row.state !== 'working') continue
+      if (held.state !== 'working') continue
       if (heldForTheQueue.has(piece) || heldForTheBackground.has(piece)) continue
       if (
         providerFailure !== undefined &&
         workDrivenThisTurn.has(piece) &&
-        !(held.row.statusLine?.on && readsAsWaitingOnPurpose(held.row))
+        !(held.statusLine?.on && readsAsWaitingOnPurpose(held))
       ) {
-        rewrite(piece, held, withProviderFailure(held.row, providerFailure))
+        pieceRows.rewrite(piece, withProviderFailure(held, providerFailure))
       }
       // A usage-limit or billing refusal is reported at once: anything waiting to drive the work
       // would hit the same refusal.
       const saidAtOnce = limit !== undefined || billingRefused
       const personWait =
-        held.row.giver !== null &&
+        held.giver !== null &&
         aPersonOpenedItFor(piece) &&
         asked === null &&
         A_TURN_THAT_ANSWERED_A_PERSON_ENDS_ON[because]
@@ -591,7 +466,7 @@ export function derivePieces(
    */
   const goBackToWhatTheInterruptCut = (): void => {
     for (const [piece, cutAt] of theTurnGoesBackTo) {
-      const held = open.get(piece)?.row
+      const held = pieceRows.openRow(piece)
       if (held?.state !== 'stalled' || held.stalledAt !== cutAt) continue
       if (held.stalledBecause === null) continue
       goBackTo(piece, held, held.stalledBecause, cutAt)
@@ -611,7 +486,7 @@ export function derivePieces(
   ): void => {
     theCutTurnDrove = new Map()
     for (const piece of [...driven, ...wentBack]) {
-      const row = open.get(piece)?.row
+      const row = pieceRows.openRow(piece)
       if (row?.state === 'stalled' && row.stalledAt !== null) {
         theCutTurnDrove.set(piece, { stalledAt: row.stalledAt, wentBack: wentBack.includes(piece) })
       } else if (row?.state === 'waiting-on-the-person-who-asked') {
@@ -636,7 +511,7 @@ export function derivePieces(
     startedFor: ReadonlySet<string> | null,
   ): void => {
     for (const [piece, how] of cut) {
-      const row = open.get(piece)?.row
+      const row = pieceRows.openRow(piece)
       if (row === undefined) continue
       if ('waitsOnItsPerson' in how) {
         if (row.state === 'waiting-on-the-person-who-asked') drivenAgain(piece)
@@ -655,11 +530,7 @@ export function derivePieces(
   const checkState = (complete = false) => {
     options.checkState?.(
       [
-        rows,
-        changeTimes,
-        open,
-        indexOfPiece,
-        byMessage,
+        ...pieceRows.diagnosticState(),
         travelled,
         whoseWordsDroveItLast,
         waitsOnWhoWroteSince,
@@ -681,9 +552,7 @@ export function derivePieces(
 
   for (const entry of entries) {
     checkState()
-    changeAt = entry.at
-    sourceOrdinal = entry.ordinal
-    changeOrder += 1
+    pieceRows.observe(entry.at, entry.ordinal)
     const event = entry.event
     if (event.type === 'user_turn') {
       stalledAsItsWakeWasDue.clear()
@@ -717,9 +586,13 @@ export function derivePieces(
       // Record whose words drove each piece this turn drives; informational notes keep an existing
       // person wait.
       const drivesEvery = parts.length === 0 || named.length < parts.length
-      for (const piece of [...(drivesEvery ? open.keys() : []), ...named, ...carriesOn.keys()]) {
+      for (const piece of [
+        ...(drivesEvery ? pieceRows.openPieces() : []),
+        ...named,
+        ...carriesOn.keys(),
+      ]) {
         if (
-          (open.get(piece)?.row.state === 'waiting-on-the-person-who-wrote' ||
+          (pieceRows.openRow(piece)?.state === 'waiting-on-the-person-who-wrote' ||
             holdsAPersonReply(piece, heldForTheQueue.get(piece)) ||
             holdsAPersonReply(piece, heldForTheBackground.get(piece))) &&
           parts.length > 0 &&
@@ -731,7 +604,7 @@ export function derivePieces(
       // A follow-up naming a piece ends its wait on purpose; any other words leave it standing.
       for (const one of parts) {
         const followedUp = one.says === 'follow-up' ? theDriveOf(one) : null
-        if (followedUp !== null) endTheWaitOf(followedUp)
+        if (followedUp !== null) pieceRows.endTheWaitOf(followedUp)
       }
       carryOnWithWhatTheCutDrove(carriesOn, startedFor)
       if (parts.length === 0) drivenAgain(null)
@@ -739,38 +612,7 @@ export function derivePieces(
       continue
     }
     if (event.type === 'work_given') {
-      const messageId = event.messageId ?? null
-      const row: PieceRow = {
-        piece: event.piece,
-        label: event.label,
-        parent: event.parent,
-        title: event.title,
-        brief: event.brief,
-        definitionOfDone: event.definitionOfDone ?? null,
-        giver: event.givenBy,
-        owner,
-        givenAt: entry.at,
-        messageId,
-        state: messageId === null ? 'working' : 'waiting',
-        endedAt: null,
-        endedBy: null,
-        outcome: null,
-        ...NOT_STALLED,
-        questionLostAtRestart: false,
-        summary: null,
-        answerReachedNobody: false,
-        resources: [],
-        needsUserAction: false,
-        statusLine: null,
-        // Older gives carry no folder.
-        ...(event.givenFolder === undefined ? {} : { givenFolder: event.givenFolder }),
-        ...(event.asked === undefined ? {} : { asked: event.asked }),
-        ...(messageId === null ? { briefHandedOver: true as const } : {}),
-      }
-      indexOfPiece.set(event.piece, rows.length)
-      open.set(event.piece, { row, index: rows.length })
-      if (messageId !== null) byMessage.set(messageId, event.piece)
-      rows.push(row)
+      pieceRows.give(owner, event, entry.at)
       // ⚑ Work its owner took on for a person in a turn: whose words opened that turn drove it.
       if (event.givenBy === null && aTurnIsOpen && aPersonOpenedThisTurnFor !== null) {
         whoseWordsDroveItLast.set(event.piece, aPersonDrove(aPersonOpenedThisTurnFor, event.piece))
@@ -801,7 +643,7 @@ export function derivePieces(
         for (const [one, was] of [...heldForTheQueue]) {
           if (aWaitingMessageDrives(one, holdsAPersonReply(one, was))) continue
           heldForTheQueue.delete(one)
-          if (open.get(one)?.row.state === 'working') {
+          if (pieceRows.openRow(one)?.state === 'working') {
             endedWithItOpen(
               one,
               was.cause,
@@ -818,25 +660,25 @@ export function derivePieces(
       }
       const rebriefed = rebriefsHeld.get(event.messageId)
       rebriefsHeld.delete(event.messageId)
-      if (rebriefed !== undefined && event.reason === 'sent') endTheWaitOf(rebriefed)
-      const piece = byMessage.get(event.messageId)
+      if (rebriefed !== undefined && event.reason === 'sent') pieceRows.endTheWaitOf(rebriefed)
+      const piece = pieceRows.pieceForBrief(event.messageId)
       if (piece === undefined) continue
       if (event.reason === 'sent') {
-        const held = open.get(piece)
+        const held = pieceRows.openRow(piece)
         if (held !== undefined) {
           const next: PieceRow = {
-            ...held.row,
+            ...held,
             state: 'working',
             ...NOT_STALLED,
             briefHandedOver: true,
           }
-          rewrite(piece, held, next)
+          pieceRows.rewrite(piece, next)
         }
         continue
       }
       if (event.reason === 'cancelled') {
         // The row names nobody, whoever cancelled the held brief.
-        settle(piece, 'withdrawn', entry.at, null)
+        pieceRows.settle(piece, 'withdrawn', entry.at, null)
         continue
       }
       // The app went away before the brief was handed over; that says nothing about the work, so it
@@ -847,7 +689,7 @@ export function derivePieces(
     if (event.type === 'work_replied') {
       // settle only reaches open pieces, so a reply to an unknown or already-closed piece changes
       // nothing.
-      settle(event.piece, 'answered', entry.at, owner, {
+      pieceRows.settle(event.piece, 'answered', entry.at, owner, {
         outcome: event.outcome,
         summary: event.summary,
         ...(event.savedMethod === undefined ? {} : { savedMethod: event.savedMethod }),
@@ -868,11 +710,7 @@ export function derivePieces(
     if (event.type === 'reply_undelivered') {
       // Only on an answered row; rows naming no piece are skipped.
       if (event.piece === undefined) continue
-      const index = indexOfPiece.get(event.piece)
-      const answered = index === undefined ? undefined : rows[index]
-      if (index !== undefined && answered?.state === 'answered') {
-        rows[index] = { ...answered, answerReachedNobody: true }
-      }
+      pieceRows.replyReachedNobody(event.piece)
       continue
     }
     if (event.type === 'work_taken_back' || event.type === 'work_closed') {
@@ -881,7 +719,7 @@ export function derivePieces(
       const actor =
         event.actor === undefined && event.by === null ? { who: 'a-person' as const } : event.actor
       const outcome = event.type === 'work_taken_back' ? 'withdrawn' : 'closed'
-      settle(event.piece, outcome, entry.at, event.by, null, actor)
+      pieceRows.settle(event.piece, outcome, entry.at, event.by, null, actor)
       continue
     }
     if (
@@ -893,10 +731,9 @@ export function derivePieces(
       // find no row and are skipped.
       if (event.type === 'work_rebriefed' && event.held === true) rebriefsToHold.add(event.piece)
       else if (event.type === 'work_rebriefed' && event.brief !== undefined)
-        endTheWaitOf(event.piece)
-      const index = indexOfPiece.get(event.piece)
-      const held = index === undefined ? undefined : rows[index]
-      if (index === undefined || held === undefined) continue
+        pieceRows.endTheWaitOf(event.piece)
+      const held = pieceRows.get(event.piece)
+      if (held === undefined) continue
       let next: PieceRow =
         event.type === 'work_retitled'
           ? { ...held, title: event.title }
@@ -920,7 +757,7 @@ export function derivePieces(
               }
       if (event.type === 'work_status_set' && next.statusLine?.on && readsAsWaitingOnPurpose(next))
         next = withProviderFailure(next, null)
-      rewrite(event.piece, { row: held, index }, next)
+      pieceRows.rewrite(event.piece, next)
       // ⚑ **Its OWNER saying where it stands, while it runs, is its owner working it** — so the
       // line drives that piece. ⛔ Not its giver's line, nor a title or a new brief: none of those is
       // the owner at work.
@@ -950,8 +787,8 @@ export function derivePieces(
       // ledger.
       const waitedOn = [...inTheBackground.values(), ...scheduled.values()]
       for (const piece of event.pieces ?? []) {
-        const held = open.get(piece)
-        if (held?.row.state === 'waiting' || held?.row.state === 'working') {
+        const held = pieceRows.openRow(piece)
+        if (held?.state === 'waiting' || held?.state === 'working') {
           stall(
             piece,
             'app_restarted',
@@ -992,8 +829,8 @@ export function derivePieces(
       if (driving) {
         aDriveNamedNothing()
         const heldBefore = new Set(heldForTheBackground.keys())
-        const working = [...open]
-          .filter(([, held]) => held.row.state === 'working')
+        const working = [...pieceRows.openRows()]
+          .filter(([, held]) => held.state === 'working')
           .map(([piece]) => piece)
         endOfDrive(
           event.state === 'interrupted',
@@ -1024,7 +861,9 @@ export function derivePieces(
       const wentBack = restoreTheEarlierStalls()
       const heldBefore = new Set(heldForTheBackground.keys())
       const working = cut
-        ? [...open].filter(([, held]) => held.row.state === 'working').map(([piece]) => piece)
+        ? [...pieceRows.openRows()]
+            .filter(([, held]) => held.state === 'working')
+            .map(([piece]) => piece)
         : []
       endOfDrive(
         event.state === 'interrupted',
@@ -1040,7 +879,7 @@ export function derivePieces(
       // ⚑ What this turn had not gone back to yet is still cut, by the same stall.
       cutByAnInterrupt = new Map(cut ? theTurnGoesBackTo : [])
       for (const piece of cut ? [...wentBack, ...working] : []) {
-        const row = open.get(piece)?.row
+        const row = pieceRows.openRow(piece)
         if (row?.state === 'stalled' && row.stalledAt !== null) {
           cutByAnInterrupt.set(piece, row.stalledAt)
         }
@@ -1071,7 +910,7 @@ export function derivePieces(
       // as its background's end left it, is driven again here and ends with it, on the login.
       if (onARefusedLogin) {
         for (const [piece, stalledAt] of stalledAsItsWakeWasDue) {
-          const row = open.get(piece)?.row
+          const row = pieceRows.openRow(piece)
           const asItsReleaseLeftIt =
             row?.state === 'stalled'
               ? row.stalledAt === stalledAt
@@ -1106,8 +945,8 @@ export function derivePieces(
     if (event.type === 'replaced_by') {
       // Replaced and never reopened: every open piece stalls could_not_be_reopened.
       nothingWillDriveIt(entry.at)
-      for (const [piece, held] of [...open]) {
-        if (TASK_IS_OPEN[held.row.state]) stall(piece, 'could_not_be_reopened', entry.at)
+      for (const [piece, held] of [...pieceRows.openRows()]) {
+        if (TASK_IS_OPEN[held.state]) stall(piece, 'could_not_be_reopened', entry.at)
       }
       continue
     }
@@ -1139,11 +978,11 @@ export function derivePieces(
       // Mark login stalls reopened, after restoring gone-back stalls so restored ones are marked
       // too.
       reopenedSinceItsLoginWasRefused = true
-      for (const [piece, held] of [...open]) {
-        if (held.row.state !== 'stalled' || held.row.stoppedOnALogin === undefined) continue
-        rewrite(piece, held, {
-          ...held.row,
-          stoppedOnALogin: { ...held.row.stoppedOnALogin, reopened: true },
+      for (const [piece, held] of [...pieceRows.openRows()]) {
+        if (held.state !== 'stalled' || held.stoppedOnALogin === undefined) continue
+        pieceRows.rewrite(piece, {
+          ...held,
+          stoppedOnALogin: { ...held.stoppedOnALogin, reopened: true },
         })
       }
       aTurnIsOpen = false
@@ -1163,8 +1002,8 @@ export function derivePieces(
           aDriveNamedNothing()
           // ⚑ A wake that was asked to stop is a cut drive, for words that asked for the stop.
           const heldBefore = new Set(heldForTheBackground.keys())
-          const working = [...open]
-            .filter(([, held]) => held.row.state === 'working')
+          const working = [...pieceRows.openRows()]
+            .filter(([, held]) => held.state === 'working')
             .map(([piece]) => piece)
           endOfDrive(false, entry.at)
           theCutTurnDrove = new Map()
@@ -1179,7 +1018,7 @@ export function derivePieces(
         if (!aTurnIsOpen) {
           aDriveWaitsForItsTurn = true
           pendingDriveAt = entry.at
-          pendingDriveOrder = changeOrder
+          pendingDriveOrder = pieceRows.order
         }
         driving = true
       }
@@ -1189,14 +1028,7 @@ export function derivePieces(
 
   // Copies: what follows reads the fold as ended here, which a later row may not.
   options.keep?.({
-    rows: [...rows],
-    changeTimes: new Map(changeTimes),
-    changeAt,
-    changeOrder,
-    sourceOrdinal,
-    open: new Map(open),
-    indexOfPiece: new Map(indexOfPiece),
-    byMessage: new Map(byMessage),
+    ...pieceRows.checkpoint(),
     travelled: new Set(travelled),
     asked,
     whoseWordsDroveItLast: new Map(whoseWordsDroveItLast),
@@ -1228,37 +1060,16 @@ export function derivePieces(
 
   // A read between status working and its turn row sees the work driven at the drive's moment.
   if (aDriveWaitsForItsTurn) {
-    changeAt = pendingDriveAt
-    changeOrder = pendingDriveOrder
+    pieceRows.atThePendingDrive(pendingDriveAt, pendingDriveOrder)
   }
   aDriveNamedNothing()
 
-  for (const [piece] of heldForTheBackground) {
-    const held = open.get(piece)
-    if (held === undefined || held.row.state !== 'working') continue
-    rows[held.index] = {
-      ...held.row,
-      inTheBackground: [...inTheBackground.values(), ...scheduled.values()],
-    }
-  }
-
-  // Flag pieces a turn may still go back to: cut by the last interrupt and still on that stall.
-  for (const [piece, cutAt] of [...cutByAnInterrupt, ...(aTurnIsOpen ? theTurnGoesBackTo : [])]) {
-    const held = open.get(piece)
-    if (held?.row.state !== 'stalled' || held.row.stalledAt !== cutAt) continue
-    rows[held.index] = { ...held.row, aTurnMayGoBackToIt: true }
-  }
-
-  // A piece its status line marks as waiting reads so ({@link theStateAsRead}), but only over the
-  // states readsAsWaitingOnPurpose allows; a stall a person must act on still shows.
-  for (const [piece, held] of open) {
-    if (!readsAsWaitingOnPurpose(held.row)) continue
-    rows[held.index] = asWaitingOnPurpose(held.row)
-    open.set(piece, { row: rows[held.index] as PieceRow, index: held.index })
-  }
+  pieceRows.project(
+    heldForTheBackground.keys(),
+    [...inTheBackground.values(), ...scheduled.values()],
+    [...cutByAnInterrupt, ...(aTurnIsOpen ? theTurnGoesBackTo : [])],
+  )
 
   checkState(true)
-  return options.trackChanges
-    ? rows.map((row) => ({ ...row, lastRecordedChangeAt: changeTimes.get(row.piece)?.at ?? null }))
-    : rows
+  return pieceRows.result()
 }
