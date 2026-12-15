@@ -118,6 +118,19 @@ describe('listing again what became active, from a catalogue of many rows', () =
     for (const page of pages) if (page.next !== undefined) expect(page.notListed).not.toBe(0)
   })
 
+  it('still finds one that became active in the very millisecond of the newest it took', () => {
+    const active: Row[] = Array.from({ length: CONVERSATIONS_LISTED + 10 }, (_, i) => ({
+      sessionId: `active${String(i).padStart(2, '0')}`,
+      updatedAt: 1_000 + i,
+      seen: true,
+    }))
+    const pages = pagesOf(aCatalogue(active, 1_059), { after: position }, (turn) => {
+      if (turn === 0) active.find((row) => row.sessionId === 'active00')!.updatedAt = 1_059
+    })
+    expect(pages.flatMap((page) => page.ids)).toContain('active00')
+    expect(pages.at(-1)!.next).toBeUndefined()
+  })
+
   it('ends even when the activity is stamped ahead of the clock it is read by', () => {
     const rows: Row[] = Array.from({ length: CONVERSATIONS_LISTED + 10 }, (_, i) => ({
       sessionId: `ahead${String(i).padStart(2, '0')}`,
