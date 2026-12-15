@@ -31,6 +31,26 @@ it('requires explicit paths and distinct tokens', () => {
   expect(() => loadConfig(env)).not.toThrow()
 })
 
+it('reads the port before refusing invalid paths', () => {
+  expect(() =>
+    loadConfig({
+      BROCREW_GOOGLE_DATA: 'relative',
+      get BROCREW_GOOGLE_PORT() {
+        throw new Error('port read')
+      },
+    }),
+  ).toThrow('port read')
+})
+
+it.skipIf(process.platform === 'win32')('accepts a linked configuration file', () => {
+  const config = configured()
+  const linked = path.join(config.home, 'linked-auth.json')
+  fs.symlinkSync('fixture-auth.json', linked)
+  expect(loadConfig({ BROCREW_GOOGLE_DATA: config.home, BROCREW_GOOGLE_AUTH: linked })).toEqual(
+    config,
+  )
+})
+
 it('answers health with the person’s token only', async () => {
   const f = await boot({ linked: [{ email: ANA }] })
   expect((await f.request('/healthz')).status).toBe(401)

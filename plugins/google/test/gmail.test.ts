@@ -248,6 +248,9 @@ it('refuses wrong arguments with a plain line', async () => {
   expect(await f.refused('gmail_search', { limit: 0 })).toBe(
     'invalid arguments: "limit" must be at least 1',
   )
+  expect(await f.refused('gmail_search', { limit: '1' })).toBe(
+    'invalid arguments: "limit" must be a whole number',
+  )
   // No ceiling of our own: Google's own page size is the only limit.
   expect((await f.call('gmail_search', { limit: 500 })).messages).toHaveLength(2)
   expect(await f.refused('gmail_search', { nope: 1 })).toContain('unknown argument')
