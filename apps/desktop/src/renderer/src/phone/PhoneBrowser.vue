@@ -37,6 +37,8 @@ import { usePersonsQueue, type PersonsQueueDoors } from '../lib/persons-queue'
 import { listedConversationRow } from '../lib/conversation-row-view'
 import { providerLimitDisplay } from '../lib/provider-limit-status'
 import { useMinuteClock } from '../composables/useMinuteClock'
+import { useConversationIdentities } from '../composables/useConversationIdentities'
+import { firstHumanMessageOf } from '../../../shared/human-turn-answer'
 import type { ListingAnswer } from '../../../shared/listing-published'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { HandedPath } from '../../../shared/attachment-contracts'
@@ -97,6 +99,20 @@ function say(message: string): void {
 const active = computed(() =>
   selected.value ? conversationStore.value?.get(selected.value) : null,
 )
+const identityRevision = ref(0)
+const selectedIdentityIds = computed(() => (selected.value ? [selected.value] : []))
+const conversationIdentities = useConversationIdentities(
+  selectedIdentityIds,
+  () => wire.client.screen.readConversationIdentities,
+  () => identityRevision.value,
+)
+const selectedIdentity = computed(() =>
+  selected.value ? conversationIdentities.value.get(selected.value) : null,
+)
+const stopHearingIdentityEvents = sessions.onEvent((message) => {
+  if (message.event.type === 'user_turn' && firstHumanMessageOf(message.event) !== null)
+    identityRevision.value += 1
+})
 const drafts = createDraftBook()
 const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
 const agentStore = createAgentStore(wire.client.agents as ClientAgentApi)
@@ -297,6 +313,7 @@ const refresh = oneReadAtATime(async () => {
     queueReading.take(queue)
     queueLooked.value = true
     listing.value = conversations
+    identityRevision.value += 1
     connected.value = true
   } catch {
     if (readingFrom === socket) connected.value = false
@@ -357,6 +374,7 @@ function connect(): void {
     theme: () => void followTheme(),
     isCurrent: () => socket === next,
     moved: (message) => {
+      if (message.what === 'work' || message.what === 'agents') identityRevision.value += 1
       if (message.what === 'persons' || message.what === 'conversations') void refresh()
       if (message.what === 'conversations' || message.what === 'starred-conversations')
         void refreshStars()
@@ -391,6 +409,7 @@ onMounted(async () => {
 onUnmounted(() => {
   stopped = true
   stopLaunchChanges()
+  stopHearingIdentityEvents()
   clearTimeout(retryTimer)
   window.removeEventListener('online', wake)
   document.removeEventListener('visibilitychange', onVisible)
@@ -416,6 +435,8 @@ onUnmounted(() => {
     :running="running"
     :waiting-count="homeNeedsYou.total"
     :agents="identities"
+    :read-identities="wire.client.screen.readConversationIdentities"
+    :identity-revision="identityRevision"
     :notice="notice"
     @open="open"
     @new="newConversation"
@@ -476,6 +497,7 @@ onUnmounted(() => {
         :go-back="back"
         :inactive="!connected"
         :named="activeListed?.named"
+        :identity="selectedIdentity"
         :fallback-title="starredTitle"
         :listed-state="activeListed?.state"
         :identities="identities?.identities"

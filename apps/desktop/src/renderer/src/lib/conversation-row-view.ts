@@ -79,7 +79,7 @@ export function conversationRowView(
       facets: row.facets,
       plateLabel: label,
       head: 'plain',
-      title: label,
+      title: context.identity ? conversationRowTitle(row, context.identity) : label,
       status: { word: row.named?.title ?? row.named?.label ?? null },
     }
   }
@@ -161,20 +161,26 @@ export function conversationRowView(
     word: short && row.worker && !row.brobot ? workerState(short, row.named) : (short ?? null),
     ...(row.shortWord === undefined ? {} : { whole: row.word }),
   }
-  if (row.brobot) return { ...view, status: { ...view.status, ...said } }
-  // The work's title first, workers included, then who and what it is doing; the whole title is
-  // the row's hover and its accessible name.
+  if (row.brobot) return { ...view, canonical: false, status: { ...view.status, ...said } }
+  // Keep the canonical conversation title on narrow rows too; the work is only a fallback while
+  // its identity has not been read.
   const name = whoItRunsAs(row)
   return {
     ...view,
     head: 'plain',
-    title: conversationTitleWithoutLabel(name, row.named),
+    canonical: false,
+    title: identity ? view.title : conversationTitleWithoutLabel(name, row.named),
     titleHint: rowTitle(row),
     topWord: undefined,
     topWordHint: undefined,
+    address: null,
+    addressProvider: null,
+    namedByYou: false,
+    opening: row.opening,
     status: {
       ...view.status,
       profile: row.named?.title ? name : null,
+      provider: row.provider as Provider | null,
       ...said,
       detail: row.detail ?? row.word,
     },

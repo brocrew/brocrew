@@ -11,6 +11,7 @@ import ConversationGroup from '../components/ConversationGroup.vue'
 import type { RailRow } from '../composables/useRailRows'
 import { starredRailRows, useRailSections } from '../composables/useRailSections'
 import { useRailRowViews } from '../composables/useRailRowViews'
+import type { ReadConversationIdentities } from '../composables/useConversationIdentities'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 
@@ -27,6 +28,8 @@ const props = defineProps<{
   conversationReady?: boolean
   notice?: string | null
   agents?: AgentIdentities | null
+  readIdentities?: ReadConversationIdentities
+  identityRevision?: number
 }>()
 const emit = defineEmits<{ open: [id: string]; new: [] }>()
 defineSlots<{
@@ -45,6 +48,12 @@ const groupProps = {
     return props.agents ?? null
   },
   workspaceFolder: null,
+  get readIdentities() {
+    return props.readIdentities
+  },
+  get identityRevision() {
+    return props.identityRevision
+  },
   form: 'phone' as const,
 }
 const noStars = new Map<string, LibraryEntry>()
@@ -59,7 +68,12 @@ const { sections, sectionOpen, rowsIdOf, moreRecent, recentLimit } = useRailSect
   ref([]),
   starredRows,
 )
-const views = useRailRowViews(groupProps, sections, minute, ref(new Map()), useProviderLabel())
+const titleSections = computed(() =>
+  screen.value === 'status'
+    ? [...sections.value, { open: true, rows: props.running ?? [] }]
+    : sections.value,
+)
+const views = useRailRowViews(groupProps, titleSections, minute, ref(new Map()), useProviderLabel())
 
 const memory = ref<ProcessMemory | null>(null)
 const bytesByConversation = computed(
