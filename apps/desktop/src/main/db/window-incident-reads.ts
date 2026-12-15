@@ -183,6 +183,7 @@ export class WindowIncidentReads {
       structuredClone(rows).map(
         (row) =>
           Object.defineProperty(row, 'brief', {
+            enumerable: false,
             get: () => {
               throw new WindowReadUnavailable()
             },
