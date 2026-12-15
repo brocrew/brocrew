@@ -194,8 +194,8 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
          FROM owners o JOIN events e INDEXED BY events_kind_owner_idx ON e.session_id = o.owner
         WHERE e.generation = COALESCE(
           (SELECT active FROM derived_generation WHERE session_id = o.owner), 0)
-          AND (e.type IN ('work_given', 'work_replied', 'work_closed', 'work_taken_back')
-            OR (e.type = 'message_unqueued' AND e.payload LIKE '%cancelled%'))
+          AND e.type IN ('work_given', 'work_replied', 'work_closed', 'work_taken_back', 'message_unqueued')
+          AND (e.type <> 'message_unqueued' OR e.payload LIKE '%cancelled%')
      ), piece_events AS MATERIALIZED (
        SELECT owner, ordinal, json_extract(fields, '$[0]') AS kind,
               CASE WHEN json_type(fields, '$[1]') = 'text'
