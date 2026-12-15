@@ -7,15 +7,16 @@
  */
 const QUEUED_MESSAGE_ID = `CASE WHEN json_valid(payload) THEN json_extract(payload, '$.messageId') END`
 
-export const QUEUED_ROWS_OF_A_MESSAGE = `FROM events
+export const QUEUED_ROWS_OF_A_MESSAGE = `FROM events INDEXED BY events_queued_message_idx
   WHERE session_id = @target AND type IN ('message_queued', 'message_unqueued')
     AND ${QUEUED_MESSAGE_ID} = @messageId`
 
 /**
  * The index behind {@link QUEUED_ROWS_OF_A_MESSAGE}, made at open with the routing indexes, outside
  * the numbered migrations, so an older build still opens the workspace. Its WHERE names only the
- * row's type; the id expression is worked out for queue rows alone. The lookup repeats the type
- * term, so the planner takes it when it exists and reads the same rows, more slowly, when it does not.
+ * row's type; the id expression is worked out for queue rows alone. The lookup names the index and
+ * repeats the type term; a connection that opens before the index exists drops the hint
+ * (`withOptionalIndexes`), so the same rows are read, more slowly, until it is built.
  */
 export const QUEUED_MESSAGE_INDEX = {
   name: 'events_queued_message_idx',
