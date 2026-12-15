@@ -584,12 +584,12 @@ it('saves a large phone attachment without retaining its body in Buffer memory',
         'Content-Length': String(size),
       },
       body,
-      duplex: 'half',
+      duplex: 'half' as const,
       signal: AbortSignal.timeout(10_000),
     }
     const upload = await fetch(`${origin}/api/attachment?name=fictional.bin`, options)
     expect(upload.status).toBe(200)
-    const [{ handed }] = await upload.json()
+    const [{ handed }] = (await upload.json()) as [{ handed: { path: string } }]
     expect((await stat(handed.path)).size).toBe(size)
     console.info(`Phone attachment additional Buffer memory: ${sample() - start} bytes`)
     expect(peak - start, 'peak additional Buffer bytes for the 33 MiB upload').toBeLessThan(
@@ -624,7 +624,7 @@ it('saves compressed attachment bytes and leaves no partial file after a decodin
   const compressed = new Uint8Array(gzipSync('fictional plan'))
   const saved = await send(compressed)
   expect(saved.status).toBe(200)
-  const [{ handed }] = await saved.json()
+  const [{ handed }] = (await saved.json()) as [{ handed: { path: string } }]
   expect(await readFile(handed.path, 'utf8')).toBe('fictional plan')
   const complete = await readdir(root)
 
