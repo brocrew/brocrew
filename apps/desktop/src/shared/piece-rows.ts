@@ -18,6 +18,23 @@ import {
   withoutTheWait,
 } from './piece-waiting-on-purpose'
 
+type RowCheckpoint = Pick<
+  PieceFold,
+  | 'rows'
+  | 'changeTimes'
+  | 'changeAt'
+  | 'changeOrder'
+  | 'sourceOrdinal'
+  | 'open'
+  | 'indexOfPiece'
+  | 'byMessage'
+>
+
+interface RowObservation {
+  readonly trackChanges?: boolean
+  readonly onStall?: (piece: string, ordinal: number) => void
+}
+
 /** The three stall fields of a row that is not stalled: one fact, always written together. */
 export const NOT_STALLED = { stalledBecause: null, stalledAt: null, stalledBy: null } as const
 
@@ -32,11 +49,7 @@ export class PieceRows {
   private changeOrder: number
   private sourceOrdinal: number
 
-  constructor(
-    from: PieceFold | undefined,
-    private readonly trackChanges: boolean | undefined,
-    private readonly onStall: ((piece: string, ordinal: number) => void) | undefined,
-  ) {
+  constructor(from: PieceFold | undefined, private readonly observation: RowObservation) {
     this.rows = [...(from?.rows ?? [])]
     this.changeTimes = new Map(from?.changeTimes)
     this.open = new Map(from?.open)
@@ -83,7 +96,7 @@ export class PieceRows {
 
   private noteChange(before: PieceRow, after: PieceRow): void {
     if (
-      this.trackChanges &&
+      this.observation.trackChanges &&
       (theStateAsRead(before) !== theStateAsRead(after) ||
         before.statusLine !== after.statusLine ||
         before.providerTurnFailure !== after.providerTurnFailure ||
@@ -207,7 +220,7 @@ export class PieceRows {
       stalledBy: AN_ASK_RIDES_ON[cause] ? by : null,
     }
     this.rewrite(piece, next)
-    this.onStall?.(piece, this.sourceOrdinal)
+    this.observation.onStall?.(piece, this.sourceOrdinal)
   }
 
   give(owner: string, event: Extract<TranscriptEvent, { type: 'work_given' }>, at: number): void {
@@ -247,7 +260,8 @@ export class PieceRows {
 
   project(
     backgroundPieces: Iterable<string>,
-    backgroundWork: readonly string[],
+    background: ReadonlyMap<string, string>,
+    scheduled: ReadonlyMap<string, string>,
     cuts: Iterable<readonly [string, number]>,
   ): void {
     for (const piece of backgroundPieces) {
@@ -255,7 +269,7 @@ export class PieceRows {
       if (held === undefined || held.row.state !== 'working') continue
       this.rows[held.index] = {
         ...held.row,
-        inTheBackground: [...backgroundWork],
+        inTheBackground: [...background.values(), ...scheduled.values()],
       }
     }
 
@@ -275,6 +289,17 @@ export class PieceRows {
     }
   }
 
+  briefHandedOver(piece: string): void {
+    const held = this.open.get(piece)
+    if (held === undefined) return
+    this.rewrite(piece, {
+      ...held.row,
+      state: 'working',
+      ...NOT_STALLED,
+      briefHandedOver: true,
+    })
+  }
+
   replyReachedNobody(piece: string): void {
     const index = this.indexOfPiece.get(piece)
     const answered = index === undefined ? undefined : this.rows[index]
@@ -282,7 +307,7 @@ export class PieceRows {
       this.rows[index] = { ...answered, answerReachedNobody: true }
   }
 
-  checkpoint() {
+  checkpoint(): RowCheckpoint {
     return {
       rows: [...this.rows],
       changeTimes: new Map(this.changeTimes),
@@ -301,7 +326,7 @@ export class PieceRows {
   }
 
   result(): readonly PieceRow[] {
-    return this.trackChanges
+    return this.observation.trackChanges
       ? this.rows.map((row) => ({
           ...row,
           lastRecordedChangeAt: this.changeTimes.get(row.piece)?.at ?? null,

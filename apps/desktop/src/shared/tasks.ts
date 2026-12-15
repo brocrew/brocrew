@@ -72,7 +72,7 @@ export function derivePieces(
   } = {},
 ): readonly PieceRow[] {
   const from = options.from
-  const pieceRows = new PieceRows(from, options.trackChanges, options.onStall)
+  const pieceRows = new PieceRows(from, options)
   const rebriefsToHold = new Set<string>(from?.rebriefsToHold)
   const rebriefsHeld = new Map<string, string>(from?.rebriefsHeld)
   // Ids of questions the parent could answer; only the ids, since what happened to each question
@@ -654,16 +654,7 @@ export function derivePieces(
       const piece = pieceRows.pieceForBrief(event.messageId)
       if (piece === undefined) continue
       if (event.reason === 'sent') {
-        const held = pieceRows.openRow(piece)
-        if (held !== undefined) {
-          const next: PieceRow = {
-            ...held,
-            state: 'working',
-            ...NOT_STALLED,
-            briefHandedOver: true,
-          }
-          pieceRows.rewrite(piece, next)
-        }
+        pieceRows.briefHandedOver(piece)
         continue
       }
       if (event.reason === 'cancelled') {
@@ -1056,7 +1047,8 @@ export function derivePieces(
 
   pieceRows.project(
     heldForTheBackground.keys(),
-    [...inTheBackground.values(), ...scheduled.values()],
+    inTheBackground,
+    scheduled,
     [...cutByAnInterrupt, ...(aTurnIsOpen ? theTurnGoesBackTo : [])],
   )
 
