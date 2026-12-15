@@ -20,11 +20,7 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { describePrice, priceRun } from './lib/smoke-price.mjs'
 import { KEPT_MARK } from './lib/smoke-run.mjs'
-import {
-  whatIsNotPlaceable,
-  whatThePlacedDoorCannotCarry,
-  onTheWire,
-} from './lib/front-door.mjs'
+import { whatIsNotPlaceable, whatThePlacedDoorCannotCarry, onTheWire } from './lib/front-door.mjs'
 import { profileHome, nativeDelegationTools } from './lib/app-source.mjs'
 import { claims, asserted, unasserted, notPerformed, summarize } from './lib/smoke-verdicts.mjs'
 import { SESSION_ID_SHAPE } from './lib/turn-query.mjs'

@@ -150,7 +150,10 @@ export async function aWorkerAndItsParent(
   arm: { readonly provider: Provider; readonly model: string | undefined },
   work: string,
   afterTheWorker?: (workerSessionId: string) => void,
-): Promise<{ readonly parent: { readonly sessionId: string }; readonly parentSink: SmokeRecorder }> {
+): Promise<{
+  readonly parent: { readonly sessionId: string }
+  readonly parentSink: SmokeRecorder
+}> {
   const window = new SmokeRecorder('webContents:1')
   const worker0 = await host.createSession(
     {
