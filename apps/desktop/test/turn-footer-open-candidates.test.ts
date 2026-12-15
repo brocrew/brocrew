@@ -69,17 +69,22 @@ describe('the turn footer reads open candidates', () => {
     give('withdrawn')
     append({ type: 'work_taken_back', piece: 'withdrawn', by: 'giver' })
     give('cancelled', 'cancelled-brief')
-    append({ type: 'message_unqueued', messageId: 'cancelled-brief', reason: 'cancelled' })
+    append({
+      type: 'message_unqueued',
+      messageId: 'cancelled-brief',
+      reason: 'cancelled',
+      text: '',
+    })
     give('delivered', 'delivered-brief')
-    append({ type: 'message_unqueued', messageId: 'delivered-brief', reason: 'sent' })
+    append({ type: 'message_unqueued', messageId: 'delivered-brief', reason: 'sent', text: '' })
     give('other-brief', 'current-brief')
-    append({ type: 'message_unqueued', messageId: 'old-brief', reason: 'cancelled' })
+    append({ type: 'message_unqueued', messageId: 'old-brief', reason: 'cancelled', text: '' })
     append({ type: 'work_closed', piece: 'ending-before-give', by: 'giver' })
     give('ending-before-give')
     const givenAgain = give('given-again', 'first-brief')
     append({ type: 'work_closed', piece: givenAgain.piece, by: 'giver' })
     append({ ...givenAgain, messageId: 'second-brief' })
-    append({ type: 'message_unqueued', messageId: 'first-brief', reason: 'cancelled' })
+    append({ type: 'message_unqueued', messageId: 'first-brief', reason: 'cancelled', text: '' })
     give('other-owner', undefined, 'other-holder')
     append({ type: 'work_closed', piece: 'other-owner', by: 'giver' })
 

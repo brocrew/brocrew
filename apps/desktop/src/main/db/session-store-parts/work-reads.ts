@@ -163,10 +163,12 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
     `SELECT id, opened_at, closed_at FROM turn WHERE session_id = ? AND generation = ? AND closed_at IS NOT NULL
       ORDER BY ordinal DESC LIMIT 1`,
   )
+  // Exclude endings before LIMIT. SQLite's single MAX also selects the message from that give.
+  // Cast grouped keys to retain text affinity for the temporary joins.
   const selectTurnBlockCandidates = db.prepare(
     `WITH owners AS MATERIALIZED (
        SELECT DISTINCT owner_session_id AS owner FROM work WHERE given_by_session_id = @giver
-     ), piece_events AS MATERIALIZED (
+     ), owner_events AS (
        SELECT e.session_id AS owner, e.ordinal,
               CASE WHEN json_valid(e.payload) THEN e.payload ELSE '{}' END AS payload
          FROM owners o JOIN events e INDEXED BY events_kind_owner_idx ON e.session_id = o.owner
@@ -174,25 +176,28 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
           (SELECT active FROM derived_generation WHERE session_id = o.owner), 0)
           AND (e.type IN ('work_given', 'work_replied', 'work_closed', 'work_taken_back')
             OR (e.type = 'message_unqueued' AND e.payload LIKE '%cancelled%'))
+     ), piece_events AS MATERIALIZED (
+       SELECT owner, ordinal, json_extract(payload, '$.type') AS kind,
+              CASE WHEN json_type(payload, '$.piece') = 'text'
+                THEN CAST(json_extract(payload, '$.piece') AS TEXT) END AS piece,
+              CASE WHEN json_type(payload, '$.messageId') = 'text'
+                THEN CAST(json_extract(payload, '$.messageId') AS TEXT) END AS message,
+              json_extract(payload, '$.reason') AS reason
+         FROM owner_events
      ), gives AS MATERIALIZED (
-       SELECT owner, CAST(json_extract(payload, '$.piece') AS TEXT) AS piece,
-              json_extract(payload, '$.messageId') AS message, MAX(ordinal) AS ordinal
+       SELECT owner, CAST(piece AS TEXT) AS piece, CAST(message AS TEXT) AS message, MAX(ordinal) AS ordinal
          FROM piece_events
-        WHERE json_extract(payload, '$.type') = 'work_given'
-          AND json_type(payload, '$.piece') = 'text'
+        WHERE kind = 'work_given' AND piece IS NOT NULL
         GROUP BY owner, piece
      ), endings AS MATERIALIZED (
-       SELECT owner, CAST(json_extract(payload, '$.piece') AS TEXT) AS piece, MAX(ordinal) AS ordinal
+       SELECT owner, CAST(piece AS TEXT) AS piece, MAX(ordinal) AS ordinal
          FROM piece_events
-        WHERE json_extract(payload, '$.type') IN ('work_replied', 'work_closed', 'work_taken_back')
-          AND json_type(payload, '$.piece') = 'text'
+        WHERE kind IN ('work_replied', 'work_closed', 'work_taken_back') AND piece IS NOT NULL
         GROUP BY owner, piece
      ), cancellations AS MATERIALIZED (
-       SELECT owner, json_extract(payload, '$.messageId') AS message, MAX(ordinal) AS ordinal
+       SELECT owner, CAST(message AS TEXT) AS message, MAX(ordinal) AS ordinal
          FROM piece_events
-        WHERE json_extract(payload, '$.type') = 'message_unqueued'
-          AND json_extract(payload, '$.reason') = 'cancelled'
-          AND json_type(payload, '$.messageId') = 'text'
+        WHERE kind = 'message_unqueued' AND reason = 'cancelled' AND message IS NOT NULL
         GROUP BY owner, message
      ), ended AS MATERIALIZED (
        SELECT g.owner, g.piece FROM gives g
