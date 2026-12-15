@@ -1,4 +1,7 @@
 import { CodexRequestLifecycle } from './runtime-parts/request-lifecycle'
+import { CodexLaunchCredential } from './runtime-parts/launch-credential'
+import { CodexToolOutputs } from './runtime-parts/tool-outputs'
+import { CodexTurnBinding } from './runtime-parts/turn-binding'
 import { CodexTurnEnding } from './runtime-parts/turn-ending'
 import { noteProviderBlock } from './provider-block'
 import {
@@ -12,8 +15,6 @@ import {
   CLOSE_FLUSH_TIMEOUT_MS,
   CLOSE_INTERRUPT_TIMEOUT_MS,
   COMMANDS_END_WITHIN_MS,
-  COMPACTION_START_TIMEOUT_MS,
-  A_COMPACTION_IS_STILL_OUTSTANDING,
   type CodexTurn,
   observedTurnFailure,
 } from './runtime-parts/turn-state'
@@ -29,7 +30,6 @@ import {
   withKeyErrorDetail,
 } from './runtime-parts/session-views'
 import {
-  logInWithCodexKey,
   enrolledGitHubShellOverrides,
   openingParams,
   assertPromptingProfile,
@@ -72,13 +72,11 @@ import type {
   TurnProvenance,
 } from '../runtime'
 import type { SessionRef } from '../session-ref'
-import { AuthUnavailableError } from '../internal/auth'
-import { type CodexCopyIdentity, CodexRefusedItsSignInError, isTheSameCodexCopy } from './auth'
+import type { CodexCopyIdentity } from './auth'
 import { withTimeout } from '../internal/bounded'
 import type { CodexFolderSignIn } from './start'
 import type { CodexMemoryConfigResult } from './memory-config'
 import { trustHooksInProfileHome } from './hook-trust'
-import { nativeAccountTag } from './account-identity'
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import type { ManagedPluginObserver } from '../managed-plugin-observation'
 import { loadCodexBuiltInSkills } from './built-in-skills'
@@ -88,13 +86,11 @@ import type { ExternalMcpReach } from '../external-mcp'
 import { McpCallsInFlight } from './external-mcp'
 import { keptToolApprovals } from './kept-tool-approvals'
 import { ApprovalModeSwitch, type ApprovalModeState } from '../approval-mode'
-import { CommandTails, type CommandTail } from '../command-output'
-import { ToolAnswers, type ToolAnswer } from '../tool-answer'
+import type { CommandTail } from '../command-output'
+import type { ToolAnswer } from '../tool-answer'
 import { NextTurnSetting, sessionSettings, requestPlanMode } from '../next-turn'
 import type { PlanStep, RuntimeEvent } from '../events'
 import type { LaunchSetting } from '../launch-settings'
-import { authStateReason, blocksLaunch } from '../auth-state'
-import { probeCodexAuth } from './auth-probe'
 import { ManagedPluginSessionReadiness } from './managed-plugin-readiness'
 import { AsyncQueue } from '../internal/async-queue'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
@@ -102,7 +98,7 @@ import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
 import { isProviderWork } from '../internal/provider-work'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
-import { RateLimitWatch, codexToolAnswerParts, normalizeNotification } from './normalize'
+import { RateLimitWatch, normalizeNotification } from './normalize'
 import {
   CHILD_STATE_UNKNOWN,
   type ChildInputOutcome,
@@ -112,7 +108,6 @@ import {
 import { PatchTargets } from './patch-targets'
 import { BackgroundTerminals } from './background-terminals'
 import { CodexSubAgents } from './sub-agents'
-import type { ThreadCompactStartParams } from './protocol/v2/ThreadCompactStartParams'
 import type { ThreadResumeParams } from './protocol/v2/ThreadResumeParams'
 import type { ThreadStartParams } from './protocol/v2/ThreadStartParams'
 import { CodexRequestRefused, type CodexTransport } from './codex-transport'
@@ -136,8 +131,11 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly eventQueue = new AsyncQueue<RuntimeEvent>()
   private readonly coalescer = new DeltaCoalescer((event) => this.deliver(event))
   private readonly machine = new SessionMachine((event) => this.emit(event))
+  private readonly outputs = new CodexToolOutputs()
   private readonly requests: CodexRequestLifecycle
   private readonly ending: CodexTurnEnding
+  private readonly binding: CodexTurnBinding
+  private readonly credential: CodexLaunchCredential
   readonly respondPermission: SessionHandle['respondPermission']
   readonly respondUserInput: SessionHandle['respondUserInput']
 
@@ -145,21 +143,15 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly backgroundTerminals = new BackgroundTerminals({
     request: (method, params) => this.transport.request(method, params),
     emit: (event) => {
-      this.closeEndedCommandOutput(event)
+      this.outputs.closeEndedCommandOutput(event)
       this.emit(event)
     },
     threadId: () => this._ref?.sessionId,
     open: () => !this.terminated && !this.machine.isTerminal,
   })
-  private readonly commandTails = new CommandTails()
-  // Answers survive close for later readers; live command tails are swept during close.
-  private readonly toolAnswers = new ToolAnswers()
   private currentStatus: SessionStatus = 'idle'
   private currentTurn: CodexTurn | null = null
   private readonly managedPluginReadiness: ManagedPluginSessionReadiness
-  private lastBoundTurnId: string | null = null
-  // A timed-out accepted compaction may still start. Block another until it appears or our turn ends.
-  private compactionOutstanding = false
   private terminated = false
   private closing: Promise<void> | null = null
 
@@ -176,10 +168,6 @@ export class CodexSessionHandle implements SessionHandle {
 
   // Per-handle history: a second conversation must not inherit another conversation's warning state.
   private readonly rateLimits = new RateLimitWatch()
-  private launchedOnAKey = false
-  private launchAccount: string | null | undefined = undefined
-  private launchCopy: CodexCopyIdentity | null = null
-  private _signInSuperseded = false
 
   constructor(
     private readonly transport: CodexTransport,
@@ -200,7 +188,7 @@ export class CodexSessionHandle implements SessionHandle {
     private readonly beforeSkillDiscovery?: () => Promise<void>,
     private readonly managedPluginMcp?: readonly ManagedPluginMcpServer[],
     managedPluginObserver?: ManagedPluginObserver,
-    private readonly apiKey?: string,
+    apiKey?: string,
     private readonly signIn?: CodexFolderSignIn,
   ) {
     this._targetRef = targetRef ?? null
@@ -235,17 +223,34 @@ export class CodexSessionHandle implements SessionHandle {
       emit: (event) => this.emit(event),
       stopTurn: (id) => this.askTheTurnToStop(id),
     })
+    this.credential = new CodexLaunchCredential(transport, providerHome, apiKey, signIn)
+    this.binding = new CodexTurnBinding({
+      machine: this.machine,
+      transport,
+      currentTurn: () => this.currentTurn,
+      startCurrentTurn: (turn) => {
+        this.currentTurn = turn
+      },
+      endCurrentTurn: () => {
+        this.currentTurn = null
+      },
+      ref: () => this._ref,
+      terminated: () => this.terminated,
+      sendInterruptRpc: (providerTurnId) => this.sendInterruptRpc(providerTurnId),
+      finishUnexpected: (reason, endedByThisAdapter) =>
+        this.finishUnexpected(reason, endedByThisAdapter),
+    })
     this.ending = new CodexTurnEnding({
       machine: this.machine,
       backgroundTerminals: this.backgroundTerminals,
       rateLimits: this.rateLimits,
-      launchedOnAKey: () => this.launchedOnAKey,
+      launchedOnAKey: () => this.credential.launchedOnAKey,
       currentTurn: () => this.currentTurn,
       endCurrentTurn: () => {
         this.currentTurn = null
       },
       closeMessageCalls: () => this.requests.closeMessageCalls(),
-      isCurrentProviderTurn: (turnId) => this.isCurrentProviderTurn(turnId),
+      isCurrentProviderTurn: (turnId) => this.binding.isCurrentProviderTurn(turnId),
       isShuttingDown: () => this.isShuttingDown,
     })
     this.respondPermission = this.requests.respondPermission.bind(this.requests)
@@ -409,7 +414,7 @@ export class CodexSessionHandle implements SessionHandle {
     bootSettled?.()
     this.validateProtocolVersion(initResult)
     this.transport.notify('initialized', {})
-    await this.assertCredentialUsable()
+    await this.credential.assertCredentialUsable()
     await trustHooksInProfileHome(this.transport, this.providerHome, this.cwd)
     if (this.builtInSkills) {
       await loadCodexBuiltInSkills(
@@ -480,61 +485,10 @@ export class CodexSessionHandle implements SessionHandle {
     readProviderCommands(this.transport, why, (event) => this.emit(event))
   }
 
-  signInTag(): string | null {
-    const account = this.launchAccount
-    return account == null || account === 'api-key' ? null : nativeAccountTag(account)
-  }
-
-  // Compare account identities, not rotating sign-in tokens; latch a detected account change.
-  async checkSignIn(): Promise<boolean> {
-    if (this._signInSuperseded) return true
-    if (this.launchAccount === null || this.launchAccount === undefined) return false
-    const current = (await this.signIn?.account(this.providerHome)) ?? null
-    if (current === null || current === this.launchAccount) return false
-    this._signInSuperseded = true
-    return true
-  }
-
-  get signInSuperseded(): boolean {
-    return this._signInSuperseded
-  }
-
-  signInCopyAtLaunch(): CodexCopyIdentity | null {
-    return this.launchCopy
-  }
-
   private startPhase: StartPhaseSink = () => {}
 
   noteStartPhases(sink: StartPhaseSink): void {
     this.startPhase = sink
-  }
-
-  noteLaunchAccount(account: string | null, copy: CodexCopyIdentity | null = null): void {
-    this.launchAccount = account
-    this.launchCopy = copy
-  }
-
-  private async assertCredentialUsable(): Promise<void> {
-    if (this.apiKey !== undefined) {
-      await logInWithCodexKey(this.transport, this.apiKey, this.signIn)
-      this.launchedOnAKey = true
-      return
-    }
-    if (this.launchAccount === undefined)
-      this.noteLaunchAccount((await this.signIn?.account(this.providerHome)) ?? null)
-    const state = await probeCodexAuth(this.transport)
-    // A start with no selected key runs on the folder's sign-in: a leftover key login is none.
-    if (this.signIn?.answersOnAKey?.(state) === true)
-      throw new AuthUnavailableError('codex', 'This profile has no Codex sign-in yet.')
-    if (!blocksLaunch(state)) return
-    if (state.state === 'stale') {
-      const now = this.signIn?.copyIdentity(this.providerHome) ?? null
-      throw new CodexRefusedItsSignInError(
-        authStateReason(state),
-        isTheSameCodexCopy(this.launchCopy, now) ? now : null,
-      )
-    }
-    throw new AuthUnavailableError('codex', authStateReason(state))
   }
 
   private validateApprovalProfile(response: unknown): void {
@@ -651,7 +605,7 @@ export class CodexSessionHandle implements SessionHandle {
     }
     if (method === 'turn/completed') {
       const ours = this.ending.onTurnCompleted(params)
-      if (ours) this.compactionOutstanding = false
+      if (ours) this.binding.clearOutstandingCompaction()
       if (ours) this.backgroundTerminals.note(method)
       return
     }
@@ -665,20 +619,22 @@ export class CodexSessionHandle implements SessionHandle {
     }
     if (method === 'turn/started') {
       const startedId = readString(isRecord(params) ? params['turn'] : undefined, 'id')
-      if (this.bindsACompactionAt(startedId)) {
-        this.bindProviderTurn(startedId)
+      if (this.binding.bindsACompactionAt(startedId)) {
+        this.binding.bindProviderTurn(startedId)
         return
       }
-      if (!this.isCurrentProviderTurn(startedId)) this.compactionOutstanding = false
-      if (this.currentTurn?.interruptAsked && this.isCurrentProviderTurn(startedId)) {
+      if (!this.binding.isCurrentProviderTurn(startedId)) this.binding.clearOutstandingCompaction()
+      if (this.currentTurn?.interruptAsked && this.binding.isCurrentProviderTurn(startedId)) {
         void this.sendInterruptRpc(startedId)
       }
       return
     }
-    if (method === 'item/completed') this.noteToolAnswer(params)
-    if (method === 'item/commandExecution/outputDelta') this.noteCommandOutput(params)
-    if (method === 'item/completed') this.closeCommandOutput(params)
-    if (isTurnScopedContent(method) && !this.isCurrentProviderTurn(readString(params, 'turnId'))) {
+    if (method === 'item/completed') this.outputs.itemCompleted(params)
+    if (method === 'item/commandExecution/outputDelta') this.outputs.noteCommandOutput(params)
+    if (
+      isTurnScopedContent(method) &&
+      !this.binding.isCurrentProviderTurn(readString(params, 'turnId'))
+    ) {
       return preserveCompletedToolResults(method, params, this.coalescer, this.eventQueue)
     }
     this.patches.note(method, params)
@@ -703,7 +659,7 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   private sayWhichKey(event: RuntimeEvent, method: string, params: unknown): RuntimeEvent {
-    return withKeyErrorDetail(event, method, params, this.launchedOnAKey)
+    return withKeyErrorDetail(event, method, params, this.credential.launchedOnAKey)
   }
 
   // Only the turn started by compact() receives a manual trigger; automatic compaction stays unmarked.
@@ -723,52 +679,6 @@ export class CodexSessionHandle implements SessionHandle {
     const restated = restatedPlan(event, this.planSteps)
     if (restated.savedSteps !== undefined) this.planSteps = restated.savedSteps
     return restated.event
-  }
-
-  // Binds once; an interrupt asked before the id was known is sent now.
-  private bindProviderTurn(providerTurnId: string): void {
-    const turn = this.currentTurn
-    if (!turn || turn.providerTurnId !== null || !providerTurnId) return
-    turn.providerTurnId = providerTurnId
-    this.lastBoundTurnId = providerTurnId
-    if (turn.interruptPending) {
-      turn.interruptPending = false
-      void this.sendInterruptRpc(providerTurnId)
-    }
-  }
-
-  // A delayed response for an earlier local turn must not bind the current one.
-  private onTurnStartResult(localId: number, result: unknown, onInputAccepted?: () => void): void {
-    if (this.terminated) return
-    if (this.currentTurn?.localId !== localId) return
-    const providerTurnId = readString(isRecord(result) ? result['turn'] : undefined, 'id')
-    if (!providerTurnId) {
-      this.finishUnexpected(
-        'codex turn/start returned a malformed result (missing turn id); cannot correlate the turn',
-        true,
-      )
-      return
-    }
-    this.bindProviderTurn(providerTurnId)
-    onInputAccepted?.()
-  }
-
-  // Only an unbound compaction can bind from a new started id; reject the previously bound id.
-  private bindsACompactionAt(startedId: string): boolean {
-    const turn = this.currentTurn
-    return (
-      turn?.bindsAtItsStart === true &&
-      turn.providerTurnId === null &&
-      startedId !== '' &&
-      startedId !== this.lastBoundTurnId
-    )
-  }
-
-  // Content does not bind a turn; it must match the current turn's bound id.
-  private isCurrentProviderTurn(turnId: string): boolean {
-    const turn = this.currentTurn
-    if (!turn || turn.providerTurnId === null) return false
-    return turnId === turn.providerTurnId
   }
 
   // Best-effort RPC: provider completion remains authoritative even if the interrupt is refused.
@@ -928,7 +838,7 @@ export class CodexSessionHandle implements SessionHandle {
             })
         : send()
       void Promise.resolve(request).then(
-        (result) => this.onTurnStartResult(localId, result, onInputAccepted),
+        (result) => this.binding.onTurnStartResult(localId, result, onInputAccepted),
         (error: unknown) => {
           if (this.currentTurn?.localId === localId) {
             this.currentTurn = null
@@ -958,50 +868,6 @@ export class CodexSessionHandle implements SessionHandle {
 
   awaitManagedPlugins(servers: readonly ManagedPluginMcpServer[]): void {
     this.managedPluginReadiness.updateAwaitedRoutes(servers)
-  }
-
-  // Compaction is a local turn. Its empty response starts a deadline; its notification binds the id.
-  async compact(instructions?: string): Promise<CompactResult> {
-    if (this.compactionOutstanding) throw new Error(A_COMPACTION_IS_STILL_OUTSTANDING)
-    const turn = this.machine.beginTurn()
-    if (turn === null) throw this.machine.refusedTurn()
-    this.currentTurn = {
-      localId: turn,
-      providerTurnId: null,
-      interruptPending: false,
-      bindsAtItsStart: true,
-      interruptAsked: false,
-      commands: new Map(),
-      endsAll: false,
-      commandsEnding: Promise.resolve(),
-    }
-    const params: ThreadCompactStartParams = { threadId: this._ref!.sessionId }
-    void Promise.resolve(this.transport.request('thread/compact/start', params)).then(
-      () => this.onCompactStartAnswered(turn),
-      (error: unknown) => {
-        if (this.currentTurn?.localId !== turn) return
-        this.currentTurn = null
-        this.machine.failTurn(`thread/compact/start failed: ${errorMessage(error)}`)
-      },
-    )
-    return instructions?.trim()
-      ? { compacted: true, note: 'Codex compacts without instructions; your words were not used.' }
-      : { compacted: true }
-  }
-
-  private onCompactStartAnswered(localId: number): void {
-    const turn = this.currentTurn
-    if (this.terminated || turn?.localId !== localId || turn.providerTurnId !== null) return
-    const giveUp = setTimeout(() => {
-      if (this.terminated || this.currentTurn !== turn || turn.providerTurnId !== null) return
-      this.currentTurn = null
-      this.compactionOutstanding = true
-      this.machine.failTurn(
-        `Codex accepted the compaction and did not start it within ` +
-          `${String(COMPACTION_START_TIMEOUT_MS / 1000)} seconds`,
-      )
-    }, COMPACTION_START_TIMEOUT_MS)
-    giveUp.unref?.()
   }
 
   async interrupt(): Promise<void> {
@@ -1042,38 +908,6 @@ export class CodexSessionHandle implements SessionHandle {
     return await this.backgroundTerminals.terminate(id)
   }
 
-  // Feed tails above the turn gate: detached commands print after completion and belong to this thread.
-  private noteCommandOutput(params: unknown): void {
-    this.commandTails.write(readString(params, 'itemId'), readString(params, 'delta'))
-  }
-
-  // A detached command may never emit item/completed; background-work endings also close its tail.
-  private closeCommandOutput(params: unknown): void {
-    const item = isRecord(params) ? params['item'] : undefined
-    this.commandTails.close(readString(item, 'id'))
-  }
-
-  private closeEndedCommandOutput(event: RuntimeEvent): void {
-    if (event.type !== 'background_work') return
-    const toolCallId = event.ended?.toolCallId
-    if (toolCallId !== undefined) this.commandTails.close(toolCallId)
-  }
-
-  commandOutput(toolCallId: string): CommandTail | null {
-    return this.commandTails.read(toolCallId)
-  }
-
-  private noteToolAnswer(params: unknown): void {
-    const item = isRecord(params) ? params['item'] : undefined
-    const parts = codexToolAnswerParts(item)
-    if (parts === null) return
-    this.toolAnswers.write(readString(item, 'id'), parts)
-  }
-
-  toolAnswer(toolCallId: string): ToolAnswer | null {
-    return this.toolAnswers.read(toolCallId)
-  }
-
   // thread/read reads the child without resuming it; absent fields stay unknown.
   async childState(childId: string): Promise<ChildThreadState> {
     if (this.terminated || this.machine.isTerminal || !this._ref) return CHILD_STATE_UNKNOWN
@@ -1090,6 +924,38 @@ export class CodexSessionHandle implements SessionHandle {
     return { ok: true, turnId: readOptionalString(readField(result, 'turn'), 'id') ?? null }
   }
 
+  compact(instructions?: string): Promise<CompactResult> {
+    return this.binding.compact(instructions)
+  }
+
+  signInTag(): string | null {
+    return this.credential.signInTag()
+  }
+
+  checkSignIn(): Promise<boolean> {
+    return this.credential.checkSignIn()
+  }
+
+  get signInSuperseded(): boolean {
+    return this.credential.signInSuperseded
+  }
+
+  signInCopyAtLaunch(): CodexCopyIdentity | null {
+    return this.credential.signInCopyAtLaunch()
+  }
+
+  noteLaunchAccount(account: string | null, copy: CodexCopyIdentity | null = null): void {
+    this.credential.noteLaunchAccount(account, copy)
+  }
+
+  commandOutput(toolCallId: string): CommandTail | null {
+    return this.outputs.commandOutput(toolCallId)
+  }
+
+  toolAnswer(toolCallId: string): ToolAnswer | null {
+    return this.outputs.toolAnswer(toolCallId)
+  }
+
   endEverythingTheTurnStarted(): void {
     this.ending.endEverythingTheTurnStarted()
   }
@@ -1104,7 +970,7 @@ export class CodexSessionHandle implements SessionHandle {
 
   private async doClose(): Promise<void> {
     this.managedPluginReadiness.cancel()
-    this.commandTails.clear()
+    this.outputs.clear()
     this.backgroundTerminals.close()
     if (!this.machine.beginClose()) {
       this.requests.settle()
