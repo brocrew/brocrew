@@ -249,6 +249,7 @@ describe.skipIf(process.platform === 'win32')(
       expect(calls).toEqual([
         {
           provider: 'claude',
+          connectionId: 'claude:sign-in',
           approvalMode: 'auto',
           model: 'fake-claude-a',
           cwd: '/fictional/fern',
