@@ -367,6 +367,38 @@ it('uses the OS reveal bridge and remeasures only after a successful cache clear
   expect(bridge.measure).toHaveBeenCalledTimes(2)
   expect(m.q('storage-message').textContent).toBe('Cache cleared.')
 })
+
+it('reveals each storage row at its own typed location and reports a failed reveal', async () => {
+  const failure = vi
+    .fn<StorageBridge['reveal']>(async () => ({ ok: true }))
+    .mockResolvedValueOnce({ ok: false, error: 'busy' })
+  const { m } = setup({ reveal: failure }, true, async (location) => ({
+    ...directory,
+    location,
+    entries: [{ name: 'npm', bytes: 2048, isDirectory: true }],
+  }))
+  await settle()
+  m.host.querySelector<HTMLAnchorElement>('[data-part="workspace"] .storage-open')!.click()
+  await settle()
+  expect(m.q('storage-message').textContent).toBe('Storage is busy. Try again in a moment.')
+  m.host.querySelector<HTMLElement>('details.largest-folders summary')!.click()
+  await settle()
+  m.host.querySelector<HTMLAnchorElement>('details.largest-folders .folder-row a')!.click()
+  m.q('storage-tool-caches').querySelector<HTMLAnchorElement>('.folder-row a')!.click()
+  m.host.querySelector<HTMLButtonElement>('button[aria-label="Open Workspace"]')!.click()
+  await settle()
+  failure.mockRejectedValueOnce(new Error('Finder could not be reached.'))
+  m.host.querySelector<HTMLAnchorElement>('.drilled-row .storage-open')!.click()
+  await settle()
+  expect(failure.mock.calls).toEqual([
+    [{ part: 'workspace', segments: [] }],
+    [{ part: 'workspace', segments: ['sample-projects'] }],
+    [{ part: 'tool-caches', segments: ['npm'] }],
+    [{ part: 'workspace', segments: ['sample-projects'] }],
+  ])
+  expect(m.q('storage-message').textContent).toBe('Finder could not be reached.')
+})
+
 it('keeps an unavailable or partial measurement honest and reports cache refusal', async () => {
   const read = deferred<StorageOverview>()
   const { m, bridge } = setup({
