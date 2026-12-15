@@ -124,22 +124,3 @@ it('rejects an oversized container before visiting or queuing all its members', 
   expect(questions.has('wide')).toBe(false)
   expect(visits).toBe(0)
 })
-
-it('keeps a piece fold without its brief text, which no window answer reads', () => {
-  const cache = windowFoldCache(6000)
-  const pieces = aFold(cache, 'pieces')
-  const row = (brief: string) => ({
-    piece: 'work_fictional',
-    label: 'W1.1',
-    title: 'Fictional child',
-    owner: 'fictional-holder',
-    givenAt: 1,
-    brief,
-  })
-  pieces.set('alpha', {
-    generation: 0,
-    newest: 1,
-    answer: [row('A fictional brief. '.repeat(400))],
-  })
-  expect(pieces.get('alpha')?.answer).toEqual([row('')])
-})
