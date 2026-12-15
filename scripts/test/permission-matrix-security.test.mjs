@@ -351,7 +351,7 @@ describe('480 §6 security propagation', () => {
     expect(giveController).toContain('settled.calls.length !== 1')
     // A provider whose give raises no card (read from source) runs it unasked, with no request and
     // no decision; one that raises a card has exactly one request and its one recorded Allow.
-    expect(giveController).toContain('const asksFirst = giveAsksFirst[provider]')
+    expect(giveController).toContain('const asksFirst = giveAsksFirst.codex')
     expect(giveController).toContain('settled.requests.length !== (asksFirst ? 1 : 0)')
     expect(giveController).toContain('if (giveRequest === GIVE_RAN_UNASKED) {')
     // The give carries the brief: no second verb, and no second card to answer.

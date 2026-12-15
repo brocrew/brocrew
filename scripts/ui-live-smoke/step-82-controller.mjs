@@ -353,9 +353,10 @@ export async function step82Controller({
     if (!state.parentSessionId) throw new Error('the 480 controller has no active rail identity')
     await blockCarriedBy(matrixController, 'codex', 'the controller')
 
-    // A give asks the person first on a provider whose rules do not cover it. On the others the app's
-    // own handlers are the gate, so the give simply runs and no card is raised.
-    const asksFirst = giveAsksFirst[provider]
+    // The controller is always a Codex agent, whichever provider its child runs on. Whether its give
+    // asks the person first is Codex's rule: where the app's own handlers are the gate, the give
+    // simply runs and no card is raised.
+    const asksFirst = giveAsksFirst.codex
     const giveWaitMs = budget(180_000)
     const giveRequest = await onlyTimeoutIsUnreached(
       waitFor(
