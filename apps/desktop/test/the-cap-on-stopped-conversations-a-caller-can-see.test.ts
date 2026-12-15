@@ -3,6 +3,7 @@ import { CONVERSATIONS_LISTED, agentCallerId, agentToolsFor } from '../src/main/
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { callOn } from './helpers/call-tool'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
 
 describe('the conversations a caller can list', () => {
   let world: AServiceWorld
@@ -77,5 +78,46 @@ describe('the conversations a caller can list', () => {
     const visible = host.agentsVisibleTo({ ownerId: agentCallerId(brobot) }, brobot)
     expect(visible.agents.map((card) => card.agent)).toEqual(ids)
     expect(visible.notListed).toBe(2)
+  })
+
+  it('a conversation that becomes active between pages is still listed on one of them', async () => {
+    const host = world.aHost()
+    const brobot = await world.aPersonOpens(host, DEFAULT_PROFILE_ID)
+    const tools = agentToolsFor(host, 'unrecorded-test-caller')
+    const stopped: string[] = []
+    for (let i = 0; i < CONVERSATIONS_LISTED; i++) {
+      const profile = `worker${String(i)}`
+      world.anAgent(profile, 'normal')
+      const worker = await world.aPersonOpens(host, profile)
+      await host.close(worker, world.window)
+      stopped.push(worker)
+    }
+    world.anAgent('the-newest', 'normal')
+    await world.aPersonOpens(host, 'the-newest')
+
+    const first = (await callOn(tools, 'list_agents')) as {
+      agents: { agent: string }[]
+      notListed: number
+      next: string
+    }
+    expect(first.notListed).toBe(2)
+    expect(first.agents.map(({ agent }) => agent)).not.toContain(stopped[0])
+
+    // The oldest one, not yet listed, does something before the caller reads page two.
+    world.store.append(
+      stopped[0]!,
+      world.store.nextOrdinal(stopped[0]!),
+      { type: 'assistant_message', text: 'back at work' } as TranscriptEvent,
+      Date.UTC(2030, 0, 2),
+    )
+
+    const second = (await callOn(tools, 'list_agents', { cursor: first.next })) as {
+      agents: { agent: string }[]
+      next?: string
+    }
+    const listed = [...first.agents, ...second.agents].map(({ agent }) => agent)
+    expect(listed).toContain(brobot)
+    // The two pages together promised every matching conversation; this one was never shown.
+    expect(listed).toContain(stopped[0])
   })
 })
