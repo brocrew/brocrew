@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
 import { forestOf, THE_WHOLE_WORKSPACE } from './lib/forest-of-host'
 import { FakeRuntime } from '@brobot2/runtime/testing'
@@ -93,6 +94,7 @@ describe('a conversation is found by its agent and not by its directory name', (
     clock = NOW
     ordinals = new Map()
     host = scratch.host({
+      ...snapshotWindowReads(db.name, db),
       createRuntime: (provider: Provider) => new FakeRuntime(provider),
       prepareProviderHome: syntheticProviderHome(() => userData),
       ...fixtureLaunches(() => userData),
@@ -219,16 +221,16 @@ describe('a conversation is found by its agent and not by its directory name', (
     const text = JSON.stringify({
       forest: await forestOf(host),
       children,
-      breadcrumb: host.whoCalledWhom('sess_mixed'),
+      breadcrumb: await host.whoCalledWhom('sess_mixed'),
       binding: store.conversationBinding('sess_mixed'),
     })
     expect(text).toContain('"identity":"worker"')
     expect(text).not.toContain('Worker')
   })
 
-  it('a conversation no agent holds is still a row a breadcrumb can point at, and still has a child list', () => {
+  it('a conversation no agent holds is still a row a breadcrumb can point at, and still has a child list', async () => {
     // The placed parent reads in the same shape, so the unplaced one differs only in its identity.
-    expect(host.whoCalledWhom('sess_mixed').parent).toEqual({
+    expect((await host.whoCalledWhom('sess_mixed')).parent).toEqual({
       conversation: 'sess_pm',
       identity: 'project-manager',
       provider: 'codex',
@@ -236,14 +238,14 @@ describe('a conversation is found by its agent and not by its directory name', (
     })
 
     expect(store.conversationBinding('sess_swept')).toEqual({ provider: 'claude', identity: null })
-    expect(host.whoCalledWhom('sess_kid').parent).toEqual({
+    expect((await host.whoCalledWhom('sess_kid')).parent).toEqual({
       conversation: 'sess_swept',
       identity: null,
       provider: 'claude',
       running: 'not-running',
     })
 
-    const children = host.whoCalledWhom('sess_swept').children
+    const children = (await host.whoCalledWhom('sess_swept')).children
     expect(children.walk).toBe('every-conversation-this-one-spawned')
     expect(children.rows).toEqual([
       {

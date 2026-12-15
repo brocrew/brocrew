@@ -1,7 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
-import type { SessionStore } from '../src/main/db/session-store'
+import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { scratchStore, storedConversation } from './helpers/scratch-host'
 
 /**
@@ -18,6 +18,7 @@ import { scratchStore, storedConversation } from './helpers/scratch-host'
  * | 2 | a launch above the limit's ordinal is not its life | same: nothing is launched after a limit |
  * | 3 | a limit in a rebuilt generation takes its life from the launches of the generation before | every existing row is in generation 0 |
  * | 4 | a launch at the limit's own ordinal (in another generation) is not below it | same |
+ * | 5 | the life is one launch row: reading ahead and reading never load a conversation's launch history (card 1213) | a cold read of 1,265 launches held the window for about a second |
  *
  * Rows are written straight into `events` so each one's generation, ordinal and stamp is exact.
  */
@@ -135,5 +136,49 @@ describe('a provider limit’s life begins at the latest launch below it', () =>
 
     expect(standing()).toEqual(['claude:five_hour', 'claude:seven_day'])
     expect(standing(changed())).toEqual(['claude:seven_day'])
+  })
+  it('reads one launch per limit, ahead and when the sign-in changed, among thousands of launches', () => {
+    let launchRowsRead = 0
+    const prepare = db.prepare.bind(db)
+    vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      const statement = prepare(sql)
+      if (!sql.includes("'launched'")) return statement
+      const all = statement.all.bind(statement)
+      const get = statement.get.bind(statement)
+      vi.spyOn(statement, 'all').mockImplementation((...args) => {
+        const rows = all(...args)
+        launchRowsRead += rows.length
+        return rows
+      })
+      vi.spyOn(statement, 'get').mockImplementation((...args) => {
+        const row = get(...args)
+        if (row !== undefined) launchRowsRead += 1
+        return row
+      })
+      return statement
+    })
+    const counted = createSessionStore(db)
+    const relaunched = aConversation('sess_relaunched_long_ago_and_after')
+    for (let ordinal = 0; ordinal < 1_999; ordinal++)
+      launch(relaunched, 0, ordinal, BEFORE - 2_000 + ordinal)
+    launch(relaunched, 0, 1_999, AFTER)
+    limit(relaunched, 0, 2_000, 'five_hour')
+    const oneLife = aConversation('sess_launched_before_only')
+    for (let ordinal = 0; ordinal < 1_500; ordinal++)
+      launch(oneLife, 0, ordinal, BEFORE - 1_500 + ordinal)
+    limit(oneLife, 0, 1_500, 'seven_day')
+
+    while (!counted.readAheadProviderWalls(NOW, 15));
+    const standingOn = (signInChangedAt?: ReadonlyMap<Provider, number>) =>
+      counted
+        .providerLimitsSeen(NOW, signInChangedAt)
+        .rows.map((one) => `${one.provider}:${one.window}`)
+        .sort()
+
+    expect(standingOn(changed())).toEqual(['claude:five_hour'])
+    expect(standingOn()).toEqual(['claude:five_hour', 'claude:seven_day'])
+    // One launch for each of the two limits, not their 3,500.
+    expect(launchRowsRead).toBeLessThanOrEqual(2)
+    vi.restoreAllMocks()
   })
 })

@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import type { TaskStallCause, TaskState } from '../src/shared/task-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { workStateWord } from '../src/shared/work-state-words'
@@ -53,6 +54,7 @@ describe('one task, one reading, in every place it is drawn', () => {
     issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
+      ...snapshotWindowReads(db.name, db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
       prepareProviderHome: syntheticProviderHome(() => userData),
@@ -121,12 +123,12 @@ describe('one task, one reading, in every place it is drawn', () => {
     holder: string,
     piece: string,
   ): Promise<Record<string, string | undefined>> => ({
-    'the giver’s drawer': host
-      .whoCalledWhom(giver)
-      .workGivenOut.rows.find((one) => one.piece === piece)?.state,
-    'the receiver’s line': host
-      .whoCalledWhom(holder)
-      .workTakenIn.rows.find((one) => one.piece === piece)?.state,
+    'the giver’s drawer': (await host.whoCalledWhom(giver)).workGivenOut.rows.find(
+      (one) => one.piece === piece,
+    )?.state,
+    'the receiver’s line': (await host.whoCalledWhom(holder)).workTakenIn.rows.find(
+      (one) => one.piece === piece,
+    )?.state,
     'the Team forest': (await forestOf(host)).nodes.rows
       .flatMap((one) => (one.node === 'a-task' ? [one.work] : []))
       .find((one) => one.piece === piece)?.state,

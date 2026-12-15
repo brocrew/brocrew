@@ -116,6 +116,8 @@ function aServicePieceSuite() {
       interruptWaitMs?: number
       deliveryWaitMs?: number
       signInsChecked?: boolean
+      windowReader?: NonNullable<Parameters<AServiceWorld['aHost']>[0]>['windowReader']
+      windowWriterStamp?: NonNullable<Parameters<AServiceWorld['aHost']>[0]>['windowWriterStamp']
     } = {},
   ): Promise<{
     host: RuntimeHost
@@ -134,6 +136,8 @@ function aServicePieceSuite() {
     if (opts.ask !== true) world.store.setDefaultApprovalMode('auto')
     world.signInsChecked = opts.signInsChecked === true
     const host = world.aHost({
+      windowReader: opts.windowReader,
+      windowWriterStamp: opts.windowWriterStamp,
       ...(opts.interruptWaitMs === undefined ? {} : { interruptWaitMs: opts.interruptWaitMs }),
       ...(opts.deliveryWaitMs === undefined ? {} : { deliveryWaitMs: opts.deliveryWaitMs }),
     })

@@ -1,4 +1,3 @@
-import type { WorkReads } from '../work-reads'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { LaunchRegistry } from '../launch-registry'
 import type { SessionSlot } from './session-slot'
@@ -16,7 +15,6 @@ import type { WorkCardReads } from './work-card-reads'
 
 /** The live RuntimeHost state and operations the workspace and forest reads use. */
 export interface WorkspaceReadsHost {
-  workReads(): Pick<WorkReads, 'whoCalledWhom'>
   deps(): Pick<RuntimeHostDeps, 'store' | 'nativeTranscriptPath'>
   launches(): Pick<LaunchRegistry, 'closed'>
   slots(): ReadonlyMap<string, SessionSlot>

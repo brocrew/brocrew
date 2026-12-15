@@ -17,6 +17,10 @@ const OWNED_LAUNCHER_CLAIM = 'brobot2-owned-launcher-claimed'
 
 /** Attach to an app the developer is already running (still guarded), instead of launching one. */
 const ATTACH_MODE = Boolean(process.env.BROBOT_CDP_PORT)
+/** With an attach, step 82 alone: the open lane app's data folder, which it reads its database from. */
+const ATTACH_USER_DATA = process.env.BROBOT_ATTACH_USER_DATA ?? ''
+/** The one folder a test app on the old Mac lives in; step 82 attaches to nothing outside it. */
+const LANE_TEST_ROOT = join(homedir(), 'BroCrewTest-OldMac')
 const PORT = ATTACH_MODE ? Number(process.env.BROBOT_CDP_PORT) : await freePort()
 /**
  * One directory per run plus a lock so only one run is live: a fixed, wiped root deleted the previous
@@ -230,6 +234,8 @@ function inTier(token) {
 
 export {
   ATTACH_MODE,
+  ATTACH_USER_DATA,
+  LANE_TEST_ROOT,
   ONLY,
   PERMISSION_MATRIX_RUN_BUDGET_MS,
   RUN_ID,

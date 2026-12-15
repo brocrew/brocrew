@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { newConversationGive } from './lib/give-fixture'
 import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import { distil } from '../src/main/runtime/digest'
@@ -206,17 +207,20 @@ describe('a service is reached through the piece it is on', () => {
     })
 
     it('takes back open work from a normal worker and after service metadata becomes unreadable', async () => {
-      const { host, caller, service, one } = await aServiceOnTheFirstPiece()
+      const { host, caller, service, one } = await aServiceOnTheFirstPiece({
+        ...snapshotWindowReads(world.db.name, world.db),
+      })
       world.anAgent('worker', 'normal')
       const given = accepted(await world.gives(host, caller, 'worker', { title: 'Plain' }))
       await handedOver(given.owner, given.piece)
-      const control = () =>
-        host.whoCalledWhom(caller).workGivenOut.rows.find(({ piece }) => piece === given.piece)
-          ?.aPersonMayTakeItBack
-      expect(control()).toBe(true)
+      const control = async () =>
+        (await host.whoCalledWhom(caller)).workGivenOut.rows.find(
+          ({ piece }) => piece === given.piece,
+        )?.aPersonMayTakeItBack
+      expect(await control()).toBe(true)
       expect(await host.takeBackForAPerson(given.label, world.window)).toMatchObject({ ok: true })
       expect(stateOf(given.owner, given.piece)).toBe('withdrawn')
-      expect(control()).toBeUndefined()
+      expect(await control()).toBeUndefined()
       // The services list can't be read at the next start, so its kind can't be told.
       await host.closeAll()
       world.loseTheKept()

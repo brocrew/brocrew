@@ -31,7 +31,7 @@ export async function reloadJourney({ root, app, records, stopper }) {
     )
     demand(
       await run.cdp.evaluate(`
-   const created=await window.api.runtime.createSession({provider:'claude',approvalMode:'ask',model:'fake-claude-a',cwd:${JSON.stringify(workspace)}});
+   const created=await window.api.runtime.createSession({provider:'claude',connectionId:'claude:sign-in',approvalMode:'ask',model:'fake-claude-a',cwd:${JSON.stringify(workspace)}});
    if(typeof created.sessionId!=='string'||!created.sessionId)throw new Error('Missing dedicated session');
    window.__reloadDriverState={sessionId:created.sessionId,promises:[],settled:[]};return true;`),
     )

@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { giveWorkerThroughRawTool } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
@@ -48,6 +49,7 @@ describe('671 · what main hands the cards', () => {
     clockStart: 7_000_000,
     runtime: ToolWatchingRuntime,
     hostClass: RuntimeHost,
+    extraDeps: ({ db }) => snapshotWindowReads(db.name, db),
   })
   const { tick, buildHost, personOpens, theToolsetJustHandedOut, ledger, rowsOf } = world
 
@@ -545,8 +547,8 @@ describe('671 · what main hands the cards', () => {
       const listed = await call(pmTools, 'list_tasks', {})
       return {
         forest: (await forestOf(world.host)).nodes.rowsUnread,
-        line: world.host.whoCalledWhom(worker).workTakenIn.rowsUnread,
-        drawer: world.host.whoCalledWhom(pm).workGivenOut.rowsUnread,
+        line: (await world.host.whoCalledWhom(worker)).workTakenIn.rowsUnread,
+        drawer: (await world.host.whoCalledWhom(pm)).workGivenOut.rowsUnread,
         listTasks: listed.structured.rows_unread as number,
         stalled: world.host.stalledWorkForAPerson().rowsUnread,
       }
@@ -570,7 +572,7 @@ describe('671 · what main hands the cards', () => {
       // ⚑ **…and a person's surface is not blank**: the forest still draws the work.
       const forest = await forestOf(world.host)
       expect(forest.nodes.rows.filter((node) => node.node === 'a-task')).toHaveLength(1)
-      expect(world.host.whoCalledWhom(pm).workGivenOut.rows).toHaveLength(1)
+      expect((await world.host.whoCalledWhom(pm)).workGivenOut.rows).toHaveLength(1)
       // 🔴 **list_tasks SAYS it, to the model, in its words** — not only in a log.
       const listed = await call(pmTools, 'list_tasks', {})
       expect(listed.text).toContain("1 row of this app's record could not be read")

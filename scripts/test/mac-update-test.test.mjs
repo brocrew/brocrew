@@ -641,9 +641,10 @@ test('the first fixture turn uses the provider and model configured for the loca
     send: async (input) => calls.push(['send', input]),
   }
   const cdp = { evaluate: (body) => new AsyncFunction('window', body)({ api: { runtime } }) }
+  const connectionId = 'codex:sign-in'
   assert.equal(await startLocalModelTurn(cdp, 'A fictional first turn'), 'fictional-session')
   assert.deepEqual(calls, [
-    ['create', { provider: 'codex', model: SCRIPTED_MODEL, approvalMode: 'auto' }],
+    ['create', { provider: 'codex', connectionId, model: SCRIPTED_MODEL, approvalMode: 'auto' }],
     ['send', { sessionId: 'fictional-session', text: 'A fictional first turn' }],
   ])
   assert.equal(/^model = "([^"]+)"/m.exec(codexConfigFor(47124))?.[1], calls[0][1].model)
