@@ -227,7 +227,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
           ELSE 1 END`
   // Sorts rowids, not payloads, so a long ledger's sort does not spill to a temp file.
   const selectRoutedRequestEvents = db.prepare(
-    `SELECT rowid AS row, ordinal FROM events
+    `SELECT rowid AS row, ordinal, type FROM events
         INDEXED BY events_kind_owner_idx
       WHERE ${FOLD_TERM} AND session_id = @session AND generation = @generation
         AND type IN (${ROUTED_REQUEST_EVENT_TYPES.map((type) => `'${type}'`).join(', ')})
@@ -251,6 +251,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   )
   // Dropped in the JS parse, which is faster than json_remove per row in SQL.
   const ROUTED_ROWS_WITHOUT = ['sent', 'given'] as const
+  const LAUNCHED_WITHOUT_ITS_PAYLOAD = '{"type":"launched"}'
   const selectRoutedRequestPayload = db.prepare(
     `SELECT payload, created_at FROM events WHERE rowid = ?`,
   )
@@ -554,9 +555,15 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         const keys = selectRoutedRequestEvents.iterate({
           session: sessionId,
           generation,
-        }) as Iterable<{ readonly row: number; readonly ordinal: number }>
+        }) as Iterable<{ readonly row: number; readonly ordinal: number; readonly type: string }>
         function* rows(): Generator<EventRow> {
-          for (const { row, ordinal } of keys) {
+          for (const { row, ordinal, type } of keys) {
+            // The fold only needs to know a launch happened, and its payload is the text the
+            // conversation was given, tens of kilobytes parsed and dropped, so it is not read.
+            if (type === 'launched') {
+              yield { ordinal, payload: LAUNCHED_WITHOUT_ITS_PAYLOAD, created_at: 0 }
+              continue
+            }
             const read = selectRoutedRequestPayload.get(row) as
               Pick<EventRow, 'payload' | 'created_at'> | undefined
             if (read !== undefined) yield { ordinal, ...read }
