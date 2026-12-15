@@ -173,6 +173,7 @@ export async function stepsFrom11dTo11g({ placeSession, cdp, watchTurn, snapshot
     const opened = await cdp.evaluate(`
       return await window.api.runtime.createSession({
         provider: 'claude',
+        connectionId: 'claude:sign-in',
         cwd: ${JSON.stringify(cwd)},
         approvalMode: 'auto',
         model: ${JSON.stringify(CHEAP_CLAUDE)},
