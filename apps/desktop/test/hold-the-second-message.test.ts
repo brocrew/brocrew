@@ -1,10 +1,10 @@
+import { footerCandidateReads } from './helpers/snapshot-window-reads'
 import type { SendReceipt } from '../src/shared/tool-outcome'
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { RecordingSink, neutralHostDeps, migrationsFolder } from './lib/host-fixture'
 import { latch } from './helpers/held-operation'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import { ResumeError } from '@brobot2/runtime'
@@ -25,13 +25,7 @@ import { whatThisAppAdded, withoutWhatThisAppAdds } from './lib/what-this-app-ad
 /**
  * # 🔴 657 · hold the second message instead of refusing it
  *
- * ⛔ **`650` found a race and gave it an honest word**: a message read its receiver idle, awaited the
- * sign-in and the path check, and lost the handover to a turn another sender opened in that gap. It
- * answered `agent-started-a-turn-first` — *busy, not broken, make the same call again*. ⚑ **`657`
- * holds it instead**: the loser goes back through every gate against the busy conversation and is
- * held, or refused by the rail that is true then. The word is retired.
- *
- * ## ⚑ What each section holds to
+ * A send losing the idle-turn race is held, or refused by the rail true at its next attempt.
  *
  *  - §1 · the race itself — two sends in one tick to one idle agent, and BOTH reach it.
  *  - §2 · a loser WAITS for work already on its way, or it would hold a second task beside it —
@@ -43,21 +37,10 @@ import { whatThisAppAdded, withoutWhatThisAppAdds } from './lib/what-this-app-ad
  *  - §6 · `650` F4 — `withdraw_task` answers a launch in flight with the shared word.
  *  - §7 · `650` F7 — the interrupt door's sentence is true of a launch that fails.
  *
- * ⚑ **D-016 · the tree** — work is given with `give_work`, whose brief is the child's FIRST TURN, so
- * a child is never idle straight from its start: {@link aParentAndItsIdleChild} lets that first
- * piece be answered and its turn end. A message that only talks is a `note`; a follow-up names a
- * piece; and the one-open-task rail is gone, so §2's loser is held as a second piece.
- *
- * ⚠️ **§5 and §5.1 send a `note` where they sent `kind: 'work'`**, because the receipt §5 reads —
- * `message_sent` and the `toProfile` read on it — is a message's alone. ⚑ A give's brief goes
- * through the same `queueAs` and `sendAs`: its `user_turn` authorship is built before the handover
- * (the read §5.1 fails), and after the handover it writes only its piece (`recordTheGive`), which
- * reads no identity. So the give has no read after the handover for §5's trap to catch, and the note
- * is the door that still has one.
+ * A give's brief is its first turn, so parent-child fixtures wait for that turn to end.
+ * §5 uses a note because its message receipt reads the recipient identity after handoff. A give
+ * records only its piece then; the identity trap would not exercise that delivery path.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 describe('657 · hold the second message instead of refusing it', () => {
   let userData: string
@@ -78,7 +61,7 @@ describe('657 · hold the second message instead of refusing it', () => {
   /** ⚑ Set the moment any handover is attempted — §5's trap arms on it. */
   let handedOver: boolean
   /** ⚑ §1.2 · when set, a REFUSED handover arms the sign-in gate, so the loser's second attempt parks. */
-  let gateTheSecondAttempt: boolean
+  let gateTheSecondAttempt: boolean | string
   /** ⚑ Opened when a gated sign-in check is reached. */
   let signInReached: { promise: Promise<void>; open: () => void }
   /** ⚑ A launch held inside `prepareProviderHome` — §6's reopen in flight. */
@@ -88,9 +71,10 @@ describe('657 · hold the second message instead of refusing it', () => {
   /** ⚑ **D-016** — the cards a person has allowed already, so a later turn's card is told apart. */
   let answeredCards: Set<string>
 
-  const buildHost = (deliveryWaitMs?: number): RuntimeHost =>
-    new RuntimeHost({
+  const buildHost = (deliveryWaitMs?: number): RuntimeHost => {
+    const built = new RuntimeHost({
       store,
+      ...footerCandidateReads(store, db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => {
         const inner = new FakeRuntime(provider, { sessions })
@@ -105,12 +89,10 @@ describe('657 · hold the second message instead of refusing it', () => {
                 return async (text: string) => {
                   sends.push(text)
                   handedOver = true
-                  const sent = await (h as unknown as { send: (t: string) => Promise<void> })
-                    .send(text)
-                    .catch((error: unknown) => {
-                      if (gateTheSecondAttempt) signInGate = latch()
-                      throw error
-                    })
+                  const sent = await (h as unknown as { send: (t: string) => Promise<void> }).send(
+                    text,
+                  )
+
                   if (sendGate !== null) await sendGate.promise
                   return sent
                 }
@@ -166,6 +148,17 @@ describe('657 · hold the second message instead of refusing it', () => {
       }),
       ...(deliveryWaitMs === undefined ? {} : { deliveryWaitMs }),
     })
+    const queue = built['queuedDeliveries'].queueAs.bind(built['queuedDeliveries'])
+    built['queuedDeliveries'].queueAs = (...args) => {
+      const selected =
+        typeof gateTheSecondAttempt === 'string'
+          ? args[0] === gateTheSecondAttempt && args[5].appNotice === 'inputs-added-to-a-piece'
+          : gateTheSecondAttempt && args[7] === 'after-a-lost-race'
+      if (selected) signInGate ??= latch()
+      return queue(...args)
+    }
+    return built
+  }
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-657-'))
@@ -429,6 +422,16 @@ describe('657 · hold the second message instead of refusing it', () => {
 
     // ⚑ message_agent keeps its text through an awaited write before it reads its receiver, so
     // the give starts once the message waits at the sign-in check: the gap the race is about.
+    const preparedTogether = latch()
+    let preparing = 0
+    const prepare = host['prepareTurnBlock'].bind(host)
+    host['prepareTurnBlock'] = async (...args) => {
+      if (args[0].id === child && ++preparing <= 2) {
+        if (preparing === 2) preparedTogether.open()
+        await preparedTogether.promise
+      }
+      return prepare(...args)
+    }
     signInGate = latch()
     const asking = call('message_agent', asked)
     await signInReached.promise
@@ -436,12 +439,12 @@ describe('657 · hold the second message instead of refusing it', () => {
     signInGate.open()
     signInGate = null
     const answers = (await Promise.all([asking, giving])).map(payload)
+    expect(preparing).toBeGreaterThanOrEqual(2)
 
-    // ⛔ **The premise, measured rather than assumed**: both texts were HANDED to the provider, so
-    // the second really did lose a handover — one of the two was refused by the adapter.
+    // The losing preparation is caught before a second adapter call; both inputs remain owned.
     expect(
       sends.filter((one) => one.includes('what are you on') || one.includes('then do this')),
-    ).toHaveLength(2)
+    ).toHaveLength(1)
     // 🔴 **Neither is refused.** One went straight out; the other is HELD — in its own verb's word,
     // whichever lost: `message_agent` says `queued`, `give_work` says `held` (D-022 · R3).
     expect(answers.map((one) => one.outcome)).toEqual(['ok', 'ok'])
@@ -673,26 +676,38 @@ describe('657 · hold the second message instead of refusing it', () => {
 
   it('§4.1 card 103 · files a giver adds, told to an idle holder that closes under the telling, start it again and reach it after the reopen', async () => {
     const { child, call, label } = await anIdleHolderOfAnOpenPiece()
-    // ⚑ The premise: its turn ended with the piece open, so a "needs attention" notice is held for
-    // it. The stop ends that notice, and nothing raises it again ahead of the files.
-    await until(
-      () =>
-        eventsOf(child).some(
-          (event) =>
-            event.type === 'message_queued' && String(event.text).includes('needs attention'),
-        ),
-      'the needs-attention notice to wait for the holder',
-    )
+    // The older reminder is sent before close; the files remain parked across that close.
+    const reminder = () =>
+      eventsOf(child)
+        .filter((e) => e.type === 'message_queued' && e.appNotice === 'a-work-wait-needs-attention')
+        .at(-1)
+    await until(() => reminder() !== undefined, 'the needs-attention notice to wait for the holder')
+    const reminderId = reminder()!.messageId
     host.releaseSession(child, window)
     const added = join(work, 'added.txt')
     writeFileSync(added, 'fictional added input')
-    signInGate = latch()
+    // Arm only when the new files enter queueAs, after any older reminder's flush.
+    gateTheSecondAttempt = child
     const updating = call('update_work', { piece: label, resources: [added] })
     await signInReached.promise
-    host.claimSession(child, window)
-    await host.close(child, window)
-    signInGate.open()
-    signInGate = null
+    gateTheSecondAttempt = false
+    const filesGate = signInGate!
+    signInGate = null // Only the captured files check stays parked.
+    try {
+      expect(host['slots'].get(child)?.session?.handle.status()).toBe('idle')
+      await until(
+        () =>
+          eventsOf(child).some(
+            (e) =>
+              e.type === 'message_unqueued' && e.messageId === reminderId && e.reason === 'sent',
+          ),
+        'this older reminder to be sent before close',
+      )
+      host.claimSession(child, window)
+      await host.close(child, window)
+    } finally {
+      filesGate.open()
+    }
     const updated = payload(await updating)
     expect(updated.outcome).toBe('ok')
     // ⚑ The new start's first turn is the notice, and the piece it names is then driven, so no
@@ -771,15 +786,23 @@ describe('657 · hold the second message instead of refusing it', () => {
     expect(kept[0]).toMatchObject({ forItsNextStart: true })
   })
 
-  it('§4.2 card 103 · a person’s words that lose the handover, held while the conversation closes, start it again and reach it after the reopen', async () => {
-    const { child } = await aParentAndItsIdleChild()
-    host.claimSession(child, window)
+  const aSecondAttemptParkedAfterAdapterLoss = async (child: string) => {
     gateTheSecondAttempt = true
-    const first = host.send(child, 'first words', window)
-    first.catch(() => undefined)
+    void host.send(child, 'first words', window).catch(() => undefined)
+    await until(
+      () => sends.some((text) => text.includes('first words')),
+      'the winner to enter the adapter',
+    )
     const second = host.send(child, 'second words', window)
     await signInReached.promise
     gateTheSecondAttempt = false
+    return { second }
+  }
+
+  it('§4.2 card 103 · a person’s words that lose the handover, held while the conversation closes, start it again and reach it after the reopen', async () => {
+    const { child } = await aParentAndItsIdleChild()
+    host.claimSession(child, window)
+    const { second } = await aSecondAttemptParkedAfterAdapterLoss(child)
     expect(sends.filter((one) => one.includes('second words'))).toHaveLength(1)
     await host.close(child, window)
     signInGate?.open()
@@ -812,12 +835,7 @@ describe('657 · hold the second message instead of refusing it', () => {
   it('§4.5 card 103 · move 1: a person’s words that lose the handover, held while the conversation closes, are kept once when the start fails, and the send says why', async () => {
     const { child } = await aParentAndItsIdleChild()
     host.claimSession(child, window)
-    gateTheSecondAttempt = true
-    const first = host.send(child, 'first words', window)
-    first.catch(() => undefined)
-    const second = host.send(child, 'second words', window)
-    await signInReached.promise
-    gateTheSecondAttempt = false
+    const { second } = await aSecondAttemptParkedAfterAdapterLoss(child)
     await host.close(child, window)
     failNextResume = true
     signInGate?.open()

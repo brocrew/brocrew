@@ -1,3 +1,4 @@
+import { TurnInProgress } from '@brobot2/runtime'
 import { describe, expect, it, vi } from 'vitest'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { aHandoverRowThatFails, aMoveRequestFixture } from './helpers/move-request-world'
@@ -138,6 +139,167 @@ describe('a Pause and a moved request', () => {
     await host.pause('resume', world.window)
     await expect.poll(() => sentTo(world).length).toBe(1)
     expect(handoverRows(world, target)).toHaveLength(1)
+  })
+
+  for (const press of ['pause', 'endProcesses'] as const)
+    it(`keeps a move held when ${press} happens during footer preparation`, async () => {
+      const { world, source, target, offer, host } = move()
+      const requestId = await offer()
+      let release!: () => void
+      let entered!: () => void
+      const waiting = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const started = new Promise<void>((resolve) => {
+        entered = resolve
+      })
+      const prepare = host['prepareTurnBlock'].bind(host)
+      host['prepareTurnBlock'] = async (...args) => {
+        if (args[0].id === target) {
+          entered()
+          await waiting
+        }
+        return prepare(...args)
+      }
+      const moving = host.decideMoveRequest(
+        { sessionId: source, requestId, decision: 'move' },
+        world.window,
+      )
+      try {
+        await started
+        const paused = host.pause(press, world.window)
+        release()
+        await paused
+        await moving
+        await settle()
+        expect(sentTo(world)).toHaveLength(0)
+        expect(handoverRows(world, target)).toHaveLength(0)
+        expect(world.store.messagesWaitingIn(target)).toHaveLength(1)
+      } finally {
+        release()
+        host['prepareTurnBlock'] = prepare
+      }
+      await host.pause('resume', world.window)
+      await expect.poll(() => sentTo(world).length).toBe(1)
+      expect(handoverRows(world, target)).toHaveLength(1)
+    })
+
+  it('inserts an earlier Send at its pressed place when managed-plugin waiting is shown late', async () => {
+    const { world, target, host } = move()
+    const session = host['slots'].get(target)!.session!
+    const send = session.handle.send.bind(session.handle)
+    const refresh = Object.getOwnPropertyDescriptor(session.handle, 'refreshManagedPlugins')
+    Object.defineProperty(session.handle, 'refreshManagedPlugins', {
+      value: async () => {},
+      configurable: true,
+    })
+    let release!: () => void
+    let entered!: () => void
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    let shown: { id: string; sendInProgress: boolean | undefined } | undefined
+    let first = true
+    session.handle.send = async (...args) => {
+      if (first && args[0].includes('The earlier Send')) {
+        first = false
+        entered()
+        await waiting
+        args[3]?.(() => true)
+        const row = session.mailbox.find((one) => one.text === 'The earlier Send')
+        if (row) shown = { id: row.id, sendInProgress: row.sendInProgress }
+        throw new TurnInProgress()
+      }
+      return send(...args)
+    }
+    try {
+      const earlier = host.send(target, 'The earlier Send', world.window)
+      await started
+      await host.pause('pause', world.window)
+      expect((await host.queueMessage(target, 'The later Queue', world.window)).outcome).toBe(
+        'queued',
+      )
+      release()
+      await earlier
+      await expect
+        .poll(() => session.mailbox.every((one) => one.sendInProgress !== true))
+        .toBe(true)
+      expect(shown?.sendInProgress).toBe(true)
+      expect(session.mailbox.find((one) => one.text === 'The earlier Send')).toMatchObject({
+        id: shown!.id,
+        sendInProgress: false,
+      })
+      expect(session.mailbox.map((one) => one.text)).toEqual([
+        'The earlier Send',
+        'The later Queue',
+      ])
+      expect(world.store.messagesWaitingIn(target).map((one) => one.text)).toEqual([
+        'The earlier Send',
+        'The later Queue',
+      ])
+    } finally {
+      release()
+      session.handle.send = send
+      if (refresh) Object.defineProperty(session.handle, 'refreshManagedPlugins', refresh)
+      else delete session.handle.refreshManagedPlugins
+    }
+  })
+
+  it('wakes surviving queued words after a competing turn ends during footer preparation', async () => {
+    const { world, target, host } = move()
+    await host.pause('pause', world.window)
+    await host.send(target, 'The surviving queued input', world.window)
+    let release!: () => void
+    let entered!: () => void
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const prepare = host['prepareTurnBlock'].bind(host)
+    let held = false
+    host['prepareTurnBlock'] = async (...args) => {
+      if (args[0].id === target && !held) {
+        held = true
+        entered()
+        await waiting
+      }
+      return prepare(...args)
+    }
+    try {
+      const resuming = host.pause('resume', world.window)
+      await started
+      const session = host['slots'].get(target)!.session!
+      const ended = session.turnsEnded
+      const handle = world.handles.filter((one) => one.as === 'target').at(-1)!.handle
+      await handle.send('A competing provider turn')
+      await handle.interrupt()
+      await expect.poll(() => session.turnsEnded).toBeGreaterThan(ended)
+      release()
+      await resuming
+      await expect
+        .poll(
+          () => world.sent.filter((one) => one.words.includes('The surviving queued input')).length,
+        )
+        .toBe(1)
+      expect(world.store.messagesWaitingIn(target)).toHaveLength(0)
+    } finally {
+      release()
+      host['prepareTurnBlock'] = prepare
+    }
+  })
+
+  it('keeps an unnamed batch member in the current-piece selection', () => {
+    const { host } = move()
+    const handover = host['turnHandover']
+    const named = { queued: { drives: 'open-piece' }, handing: { piece: 'open-piece' } }
+    expect(handover.currentPieceFor([named])).toBe('open-piece')
+    expect(handover.currentPieceFor([named, { queued: {}, handing: null }])).toBeNull()
+    expect(handover.currentPieceFor([{ queued: {}, handing: null }])).toBeNull()
   })
 
   it('a Pause during the handover write follows the one normal attempt, with no second row', async () => {

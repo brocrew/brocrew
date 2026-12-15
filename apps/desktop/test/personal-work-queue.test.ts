@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -21,7 +22,7 @@ describe('personal work joins existing queues and preserves its recorded ownersh
     world.anAgent('caller', 'normal')
     world.anAgent('worker', 'normal')
     world.anAgent('service-worker', 'service')
-    host = world.aHost()
+    host = world.aHost(snapshotWindowReads(world.db.name, world.db))
   })
   afterEach(async () => {
     await world.cleanUp()

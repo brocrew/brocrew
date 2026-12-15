@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { TurnInProgress } from '@brobot2/runtime'
 import { type FakeSessionHandle } from '@brobot2/runtime/testing'
@@ -19,7 +20,7 @@ describe('personal work requires its own recorded request', () => {
     world.anAgent('caller', 'normal')
     world.anAgent('worker', 'normal')
     world.anAgent('service-worker', 'service')
-    host = world.aHost()
+    host = world.aHost(snapshotWindowReads(world.db.name, world.db))
   })
   afterEach(async () => {
     await world.cleanUp()

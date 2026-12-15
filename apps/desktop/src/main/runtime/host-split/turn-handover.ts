@@ -1,3 +1,4 @@
+import type { TurnBlockFacts } from '../work-reads'
 import type { HostedSession, ProviderHandover, WhoseTurnItIs } from './hosted-session'
 import { type Caller, aPersonIsAsking, sessionSpeakingAs } from '../conversation-caller'
 import type { UserTurnEvent, LeadInFront } from '../../../shared/human-answer-contracts'
@@ -115,6 +116,34 @@ export class TurnHandover {
     return handoff
   }
 
+  currentPieceFor(
+    messages: readonly {
+      readonly queued: Pick<QueuedMessage, 'drives'>
+      readonly handing: Pick<ThePieceATurnCarries, 'piece'> | null
+    }[],
+  ): string | null {
+    const named = new Set(
+      messages.map(({ queued, handing }) => queued.drives ?? handing?.piece ?? null),
+    )
+    return named.size === 1 ? [...named][0]! : null
+  }
+
+  private specialInput(session: HostedSession, text: string, from: TurnOrigin | null) {
+    const compaction = aPersonsCompaction(text, from)
+    return {
+      compaction,
+      command:
+        compaction === null
+          ? aPersonsCommand(text, from, session.commands, PROVIDER_COMMAND_PREFIX[session.provider])
+          : null,
+    }
+  }
+
+  needsTurnBlock(session: HostedSession, text: string, from: TurnOrigin | null): boolean {
+    const { compaction, command } = this.specialInput(session, text, from)
+    return compaction === null && command === null
+  }
+
   handToProvider(
     session: HostedSession,
     text: string,
@@ -159,6 +188,7 @@ export class TurnHandover {
     /** Set when somebody asked for this conversation's running turn to be stopped to read these words now. */
     interrupting?: AStopAskedFor,
     onWaitingToSend?: Parameters<SessionHandle['send']>[3],
+    turnBlock?: TurnBlockFacts,
   ): ProviderHandover {
     session.aPersonsWordsOpenedIt = from?.who === 'a-person'
     const whose: WhoseTurnItIs = {
@@ -174,7 +204,7 @@ export class TurnHandover {
     session.wordsJustHandedOver = null
     session.wordsItWasHandedFor = [text]
     session.leadJustHandedOver = null
-    const compaction = aPersonsCompaction(text, from)
+    const { compaction, command } = this.specialInput(session, text, from)
     if (compaction !== null) {
       return {
         accepted: this.host
@@ -196,12 +226,6 @@ export class TurnHandover {
           }),
       }
     }
-    const command = aPersonsCommand(
-      text,
-      from,
-      session.commands,
-      PROVIDER_COMMAND_PREFIX[session.provider],
-    )
     if (command !== null) {
       if (handed.length > 0) throw new ACommandTakesNoAttachments(command.word, command.listed)
       session.wordsJustHandedOver = text
@@ -229,7 +253,7 @@ export class TurnHandover {
       says: authorship.says,
       interrupting,
     })
-    const input = this.theInputFor(session, framed, drives ?? handing?.piece ?? null, [authorship])
+    const input = this.theInputFor(session, framed, [authorship], turnBlock)
     session.handle.setWorkFolders(
       this.host.theWorkFoldersFor(session, handing === null ? [] : [handing]),
     )
@@ -265,6 +289,7 @@ export class TurnHandover {
   handTogetherToProvider(
     session: HostedSession,
     messages: readonly OneMessageOfATurn[],
+    turnBlock: TurnBlockFacts,
   ): ProviderHandover {
     session.aPersonsWordsOpenedIt = messages.some(({ queued }) => queued.origin?.who === 'a-person')
     session.wordsItWasHandedFor = messages.map(({ words }) => words)
@@ -295,16 +320,12 @@ export class TurnHandover {
         messages.flatMap(({ handing }) => (handing === null ? [] : [handing])),
       ),
     )
-    const namedPieces = new Set(
-      messages.map(({ queued, handing }) => queued.drives ?? handing?.piece ?? null),
-    )
-    const currentPiece = namedPieces.size === 1 ? [...namedPieces][0]! : null
     const nothingRuns = session.handle.status() === 'idle'
     const input = this.theInputFor(
       session,
       turn,
-      currentPiece,
       messages.map(({ queued }) => queued.authorship),
+      turnBlock,
     )
     const handover = this.sendOrdinaryInput(session, input, this.stampForATurnOf(messages))
     this.host.aTurnIsHandedOver(
@@ -415,13 +436,14 @@ export class TurnHandover {
   private theInputFor(
     session: HostedSession,
     said: string,
-    currentPiece: string | null,
     inputs: readonly Pick<QueuedMessage['authorship'], 'appNotice'>[],
+    turnBlock: TurnBlockFacts | undefined,
   ): AnOrdinaryInput {
+    if (turnBlock === undefined) throw new Error('turn block was not prepared')
     const lead = session.firstTurnLead
     const is = session.firstTurnLeadIs
     const heldNotices = noticesThatRideThisInput(session.noticesForItsNextInput, inputs)
-    const words = this.host.withWhatThisLifeOwes(session, said, currentPiece, heldNotices)
+    const words = this.host.withWhatThisLifeOwes(session, said, heldNotices, turnBlock)
     return { words, lead, is, heldNotices }
   }
 

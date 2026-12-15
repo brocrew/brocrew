@@ -7,8 +7,7 @@ import {
   type ExtraTurnFacts,
 } from './what-this-app-adds-to-a-turn'
 
-export const TURN_HELPER_OWNERS = 32
-export const TURN_HELPER_PIECES = 256
+export { TURN_HELPER_OWNERS, TURN_HELPER_PIECES } from '../../shared/turn-helper-bounds'
 const TURN_LIST_LINES = 5
 const MEMORY_PREFIX = 'memory:'
 const NOTE_PREFIX = 'note:'

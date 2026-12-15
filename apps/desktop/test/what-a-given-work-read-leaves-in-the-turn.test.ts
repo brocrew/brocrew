@@ -1,3 +1,4 @@
+import { footerCandidateReads } from './helpers/snapshot-window-reads'
 import { expect, it } from 'vitest'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { readLocalTimeFrom } from '../src/shared/local-time'
@@ -17,7 +18,10 @@ it.each(['cold', 'uncounted', 'counted'] as const)(
       world.anAgent('giver', 'normal')
       world.anAgent('helper', 'normal')
       await world.store.renameAgentDisplayName('giver', 'Room planner')
-      const host = world.aHost({ deferStartupUntilFirstList: true })
+      const host = world.aHost({
+        ...footerCandidateReads(world.store, world.db),
+        deferStartupUntilFirstList: true,
+      })
       const giver = await world.aPersonOpens(host, 'giver')
       const owner = await world.aRecordedWorker(giver, 'helper')
       const root = world.store.rootOf(giver)!
@@ -49,6 +53,9 @@ it.each(['cold', 'uncounted', 'counted'] as const)(
         world.clock++,
       )
       await host.resumeSession(owner, world.window)
+
+      // Finish the setup sweep before deliberately making only the kept work fold cold.
+      while (host['workReconciler']?.currentPass()) await host['workReconciler']!.currentPass()
 
       // A write past the store invalidates the kept fold without changing the piece.
       world.db

@@ -74,6 +74,13 @@ export class TurnGate {
     }
   }
 
+  /** Recheck the existing send and key-change signals after read-only preparation. */
+  assertPreparedTurnEligible(session: HostedSession): void {
+    this.assertAcceptsMessages(session, 'send')
+    if (this.keyChangedSinceStart(session)) this.signInMoved(session, 'send', true)
+    if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
+  }
+
   async assertCanTakeTurn(
     session: HostedSession,
     verb: 'send' | 'queue',
@@ -137,14 +144,22 @@ export class TurnGate {
   }
 
   async assertSignInCurrent(session: HostedSession, verb: 'send' | 'queue'): Promise<void> {
-    const keyChanged = this.host.keyChangedSince(
-      session.connection.id,
-      this.host.slots().get(session.id)?.keyChange ?? 0,
-    )
+    const keyChanged = this.keyChangedSinceStart(session)
     if (!keyChanged && (await session.handle.checkSignIn?.()) !== true) {
       delete session.reopenedForWhatWaited
       return
     }
+    this.signInMoved(session, verb, keyChanged)
+  }
+
+  private keyChangedSinceStart(session: HostedSession): boolean {
+    return this.host.keyChangedSince(
+      session.connection.id,
+      this.host.slots().get(session.id)?.keyChange ?? 0,
+    )
+  }
+
+  private signInMoved(session: HostedSession, verb: 'send' | 'queue', keyChanged: boolean): never {
     if (session.itsSignInMovedOn !== true) {
       this.host.providersMoved({ what: 'login', provider: session.provider })
       const { provider } = session

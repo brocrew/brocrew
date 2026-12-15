@@ -1,3 +1,4 @@
+import { footerCandidateReads } from './helpers/snapshot-window-reads'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResumeError } from '@brobot2/runtime'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
@@ -24,7 +25,10 @@ describe('ending notices ride the next input', () => {
   beforeEach(() => {
     world = new F093World()
     profiles = new Set()
-    host = world.buildHost(false, { startGapMs: 0 })
+    host = world.buildHost(false, {
+      startGapMs: 0,
+      ...footerCandidateReads(world.store, world.db),
+    })
   })
 
   afterEach(async () => {
@@ -820,9 +824,13 @@ describe('ending notices ride the next input', () => {
           factsForTheTurnBlock(
             session: { id: string },
             piece: null,
-          ): { helpers: readonly { label: string }[]; helpersIncomplete: boolean }
+          ): Promise<{
+            facts: { helpers: readonly { label: string }[]; helpersIncomplete: boolean }
+          }>
         }
-      ).factsForTheTurnBlock({ id: pm }, null)
+      )
+        .factsForTheTurnBlock({ id: pm }, null)
+        .then((read) => read.facts)
 
     it('ended work given to 34 conversations leaves the one open piece counted exactly', async () => {
       await host.close(await world.open(host, 'claude', 'worker'), world.window)
@@ -838,7 +846,7 @@ describe('ending notices ride the next input', () => {
       }
       const open = await give(pm, 'the open piece')
 
-      const facts = footerFacts(pm)
+      const facts = await footerFacts(pm)
       expect(facts.helpersIncomplete).toBe(false)
       expect(facts.helpers.map((row) => row.label)).toEqual([open.label])
     }, 60_000)
@@ -914,7 +922,7 @@ describe('ending notices ride the next input', () => {
         return piecesBefore(owner, unread)
       }
       try {
-        const facts = footerFacts(pm)
+        const facts = await footerFacts(pm)
         expect(facts.helpersIncomplete).toBe(false)
         expect(facts.helpers.map((row) => row.label).sort()).toEqual(
           open.map((row) => row.label).sort(),
@@ -950,7 +958,7 @@ describe('ending notices ride the next input', () => {
           '{',
           Date.now() + 2_000,
         )
-      const facts = footerFacts(pm)
+      const facts = await footerFacts(pm)
       expect(facts.helpersIncomplete).toBe(false)
       expect(facts.helpers).toEqual([])
     })
@@ -978,7 +986,7 @@ describe('ending notices ride the next input', () => {
       expect(store.piecesOwnedBy(owner).find((one) => one.piece === piece)?.state).not.toBe(
         'answered',
       )
-      expect(footerFacts(pm).helpers.map((row) => row.label)).toEqual([open.label])
+      expect((await footerFacts(pm)).helpers.map((row) => row.label)).toEqual([open.label])
     })
   })
 })

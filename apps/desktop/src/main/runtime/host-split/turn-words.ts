@@ -12,9 +12,6 @@ import {
   OTHER_CONVERSATIONS_SHOWN,
   peerActivityText,
   type WhoWaitsOnIt,
-  type AHelperInTheTurn,
-  type AQuestionItHasOpen,
-  type CurrentWorkInTheTurn,
 } from '../what-this-app-adds-to-a-turn'
 import { currentRulesIn } from '../conversation-tasks'
 import { sha256Hex } from '../../resources/resources'
@@ -66,7 +63,7 @@ import {
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { SessionSlot } from './session-slot'
 import type { ArchivedConversations } from '../../archived-file'
-import type { WorkReads } from '../work-reads'
+import type { WorkReads, TurnBlockFacts } from '../work-reads'
 import type { AgentCard } from '../agent-directory'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
@@ -91,19 +88,6 @@ interface TurnWordsHost {
   upcomingScheduledWork(conversation: string): readonly ScheduledWorkRow[]
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   theWorkThatNamesUnder(conversation: string, piece: string | null): WorkThatNamesIt | null
-  factsForTheTurnBlock(
-    session: HostedSession,
-    currentPiece: string | null,
-  ): {
-    readonly helpers: readonly AHelperInTheTurn[]
-    readonly helpersIncomplete: boolean
-    readonly questions: readonly AQuestionItHasOpen[] | null
-    readonly personWait: string | null
-    readonly nobodyWaiting: boolean
-    readonly replyQuestionTurn: string | null
-    readonly current: CurrentWorkInTheTurn
-    readonly openHeldCount: number
-  }
 }
 
 type TurnWordsDeps = { readonly store: SessionStore } & Pick<
@@ -126,12 +110,12 @@ export class TurnWords {
   withWhatThisLifeOwes(
     session: HostedSession,
     said: string,
-    currentPiece: string | null,
     heldNotices: readonly QueuedMessage[],
+    facts: TurnBlockFacts,
   ): string {
     const words = `${this.withWhatThisLifeStillOwes(session, said, heldNotices)}
 
-${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
+${this.whatThisAppAddsAtItsEnd(session, facts)}`
     session.wordsJustHandedOver = words
     if (session.pendingTurnBlock !== null)
       session.pendingTurnBlock = {
@@ -142,10 +126,9 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
   }
 
   /** Read current scoped facts, then stage their change markers for successful handover. */
-  private whatThisAppAddsAtItsEnd(session: HostedSession, currentPiece: string | null): string {
+  private whatThisAppAddsAtItsEnd(session: HostedSession, facts: TurnBlockFacts): string {
     const now = this.host.now()
     const aPersonStartedIt = session.aPersonsWordsOpenedIt
-    const facts = this.host.factsForTheTurnBlock(session, currentPiece)
     const changed = turnBlockChanges(
       {
         ...facts,
@@ -169,7 +152,7 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece)}`
       aPersonStartedIt,
       thePersonLastWroteAt: session.aPersonLastWroteAt,
       questions: facts.questions,
-      waiting: this.whoWaitsOnItAtHand(session),
+      waiting: facts.waiting === undefined ? this.whoWaitsOnItAtHand(session) : facts.waiting,
       extra: {
         ...changed.extra,
         openHeldCount: facts.openHeldCount,

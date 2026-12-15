@@ -1,3 +1,4 @@
+import { incompleteTurnBlock, type PreparedTurnBlock } from '../work-reads'
 import type { RuntimeEventSink, Caller } from '../conversation-caller'
 import { sessionSignInKey } from './sign-ins'
 import {
@@ -38,8 +39,13 @@ import {
 import { ACommandTakesNoAttachments } from '../a-command-goes-as-typed'
 import { RecordWriteFailed } from '../record-write'
 import { TurnInProgress } from '@brobot2/runtime'
-import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
-import { heldOrder, type PressStamp } from '../../../shared/mailbox'
+import {
+  newQueuedMessageId,
+  rowOfHeldMessage,
+  insertHeldMessage,
+  type QueuedMessage,
+} from '../queued-message'
+import type { PressStamp } from '../../../shared/mailbox'
 import {
   aPersonsOwn,
   grantOf,
@@ -85,6 +91,7 @@ type QueuedDeliveriesDeps = {
 
 /** What QueuedDeliveries reaches in RuntimeHost, each read only when called. */
 interface QueuedDeliveriesHost {
+  prepareTurnBlock(session: HostedSession, piece: string | null): Promise<PreparedTurnBlock>
   requireToMessage(sessionId: string, by: Caller, messageAct?: string): HostedSession
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
   assertCanTakeTurn(
@@ -120,7 +127,8 @@ interface QueuedDeliveriesHost {
     },
   ): Promise<WordsKeptForItsStart | void>
   noteTheSending: SendNotices['noteTheSending']
-  assertAcceptsMessages(session: HostedSession, verb: 'queue'): void
+  assertPreparedTurnEligible(session: HostedSession): void
+  assertAcceptsMessages(session: HostedSession, verb: 'queue' | 'send'): void
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
   forgetTheMoveHandoff(session: HostedSession, by: Caller): void
   closeMoveOffersForReply(session: HostedSession, by: Caller): void
@@ -163,7 +171,11 @@ interface QueuedDeliveriesHost {
   sendBlock(): Pick<SendBlock, 'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure'>
   turnHandover(): Pick<
     TurnHandover,
-    'beginMoveHandoff' | 'handToProvider' | 'handTogetherToProvider'
+    | 'beginMoveHandoff'
+    | 'handToProvider'
+    | 'handTogetherToProvider'
+    | 'needsTurnBlock'
+    | 'currentPieceFor'
   >
   appendTheseRows: LedgerAppends['appendTheseRows']
   recordCommand: Resuming['recordCommand']
@@ -300,7 +312,33 @@ export class QueuedDeliveries {
         attached: going.reduce((all, { handed }) => all + handed.paths.length, 0),
         from: going.length === 1 && only !== undefined ? (only.queued.origin ?? null) : null,
       })
-      if (this.host.paused()) return false
+      const startedAt = session.personalHandover
+      const endedAt = session.turnsEnded
+      const preparedPiece = turnHandover.currentPieceFor(
+        going.map(({ queued }) => ({
+          queued,
+          handing:
+            queued.piece === undefined || queued.label === undefined
+              ? null
+              : { piece: queued.piece },
+        })),
+      )
+      const prepare =
+        going.length !== 1 ||
+        only === undefined ||
+        turnHandover.needsTurnBlock(session, only.queued.text, only.queued.origin ?? null)
+      const prepared = prepare
+        ? await this.host.prepareTurnBlock(session, preparedPiece)
+        : undefined
+      if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
+      if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt) return true
+      this.host.assertPreparedTurnEligible(session)
+      if (
+        this.host.paused() ||
+        session.explicitCompaction !== undefined ||
+        (session.compactionWhenIdle !== undefined && !aReplacementGoesFirst(session))
+      )
+        return false
       this.host.dropObsoleteReconciliationNotices(session)
       this.host.letGoOfAContinuationNotForThisLife(session)
       going = going.filter(({ queued }) => heldQueue.holdsQueued(session, queued))
@@ -313,6 +351,11 @@ export class QueuedDeliveries {
           heldQueue.aCallersWordsGoNow(session, queued) && (!someWait || aPersonsOwn(queued)),
       )
       if (going.length === 0) return true
+      if (
+        session.compactionWhenIdle !== undefined &&
+        (!aReplacementGoesFirst(session) || going[0]?.queued !== session.mailbox[0])
+      )
+        return false
       const pieces = going.some(({ queued }) => queued.piece !== undefined)
         ? this.deps.store.piecesOwnedBy(session.id)
         : []
@@ -335,6 +378,11 @@ export class QueuedDeliveries {
               }
         return { queued, words, handed, handing }
       })
+      const currentPiece = turnHandover.currentPieceFor(sending)
+      if (currentPiece !== preparedPiece) return true
+      // The footer is an input snapshot taken before the durable move operation. Its existing
+      // write -> send sequence must not gain a worker wait or a second queue ending.
+      const turnBlock = prepared?.atUse()
       session.handingOver = sending.map(({ queued }) => queued)
       try {
         for (const { queued, handed } of sending) {
@@ -404,8 +452,14 @@ export class QueuedDeliveries {
                 one.queued.origin ?? null,
                 one.queued.authorship,
                 one.queued.interrupting,
+                undefined,
+                turnBlock,
               )
-            : turnHandover.handTogetherToProvider(session, sending)
+            : turnHandover.handTogetherToProvider(
+                session,
+                sending,
+                turnBlock ?? incompleteTurnBlock(),
+              )
         await handover.accepted
       } finally {
         session.handingOver = []
@@ -748,13 +802,7 @@ export class QueuedDeliveries {
         held.alone = true
         const behind = session.mailbox.findIndex((one) => one.alone !== true)
         session.mailbox.splice(behind < 0 ? session.mailbox.length : behind, 0, held)
-      } else if (held.pressed !== undefined) {
-        // Card 743 · a press takes its pressed place, behind anything that goes alone.
-        const after = session.mailbox.findIndex(
-          (one) => one.alone !== true && heldOrder(held, one) < 0,
-        )
-        session.mailbox.splice(after < 0 ? session.mailbox.length : after, 0, held)
-      } else session.mailbox.push(held)
+      } else insertHeldMessage(session.mailbox, held)
     }
     if (says !== null) {
       this.host.noteTheSending(

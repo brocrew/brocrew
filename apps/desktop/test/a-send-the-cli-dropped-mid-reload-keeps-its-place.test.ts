@@ -171,6 +171,7 @@ describe('a send the CLI dropped mid-reload keeps its place', () => {
       'birch and cedar held',
     )
 
+    expect(store.messagesWaitingIn(sessionId).map((one) => one.text)).toEqual(['birch', 'cedar'])
     children[0]!.emit('exit', 1, null)
     queries[0]!.fail(new Error(EXIT))
     failReload(new Error(EXIT))

@@ -194,36 +194,29 @@ export class SendAndQueue {
     says: AgentMessageKind = WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
     onRecipient?: (recipient: string) => void,
   ): Promise<QueueOutcome> {
-    if (!aPersonIsAsking(by)) {
-      return this.queueNow(sessionId, text, by, attachments, kind, facts, says, onRecipient)
-    }
-    // Card 743 · a person's press takes its place in the held order as it is pressed, and a later
-    // press is held behind it until it is held, sent or refused, its words' next start included.
-    const pressed = this.stampAPress(sessionId)
-    const unsettled = this.unsettledPresses.get(sessionId) ?? []
-    this.unsettledPresses.set(sessionId, [...unsettled, pressed])
-    const outcome = this.queueNow(
-      sessionId,
-      text,
-      by,
-      attachments,
-      kind,
-      facts,
-      says,
-      onRecipient,
-      pressed,
+    return this.withAPersonPress(sessionId, by, (pressed) =>
+      this.queueNow(sessionId, text, by, attachments, kind, facts, says, onRecipient, pressed),
     )
-    const settle = (): void => {
+  }
+
+  /** A person's Send and Queue presses share one held order across asynchronous preparation. */
+  async withAPersonPress<T>(
+    sessionId: string,
+    by: Caller,
+    deliver: (pressed?: PressStamp) => Promise<T>,
+  ): Promise<T> {
+    if (!aPersonIsAsking(by)) return deliver()
+    const pressed = this.stampAPress(sessionId)
+    this.unsettledPresses.set(sessionId, [...(this.unsettledPresses.get(sessionId) ?? []), pressed])
+    try {
+      return await deliver(pressed)
+    } finally {
       const left = (this.unsettledPresses.get(sessionId) ?? []).filter((one) => one !== pressed)
       if (left.length === 0) this.unsettledPresses.delete(sessionId)
       else this.unsettledPresses.set(sessionId, left)
-      // Card 743 · only a flush that passed over a later press needs another; after any other, a
-      // flush here could only be refused again, and a Cancel would be answered "too late".
       const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session
       if (session?.passedOverAPress === true) this.host.flushQueued(session)
     }
-    void outcome.then(settle, settle)
-    return outcome
   }
 
   /** Per conversation, a person's Queue presses not yet held, sent or refused. */

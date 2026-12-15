@@ -90,29 +90,9 @@ type NightPart = (typeof NIGHT_PARTS)[number]
 type Criterion16Verdict = 'yes' | 'no' | 'partly'
 
 /**
- * 🔴 **463's criterion-16 table, RE-RUN — by 466, 475, 480 and 483, with the verdicts moved.**
- *
- * ⛔ **463 scored 1 yes · 3 partly · 3 no and wrote the missing sentence for each row.** Through
- * 480, `missing` meant the sentence still owed before a row could pass. ⚑ **483 changes only that
- * ruled meaning:** after HO-030 accepts Operations' named gap as the ceiling, `null` means the
- * criterion owes no unaccepted sentence — not that the ledger can suddenly say the gap's facts.
- *
- * 🔴 **483 re-reads current main as 7 yes · 0 partly · 0 no.** The product fact did not move:
- * `operations` remains short by four sentences no reader shaped like this one can build — the
- * rows that leave work undriven name no work — and the digest says so in a
- * `work-without-an-ending` gap. ⚑ **HO-030 §1 explicitly accepts that named gap as criterion 16's
- * ceiling**, so the verdict moves while the gap and the exact unavailable sentence stay asserted
- * below. This is a ruling applied to the rehearsal, not a claim that the ledger grew an edge.
- *
- * ⚠️ **`rumour` is neither 466's nor 475's** — `465` owns the false *"answered by a person"*
- * observation (463 F1, criterion 18), and what was left of it was a durable field
- * `UserDecisionEvent` did not have.
- *
- * 🔴 **477 · HO-029 §1 retracted the bucket that held it and the field landed.** `480` can score
- * that work without grading its own construction: the durable answer names an agent and the
- * grouped line says *"Who answered: 1 · an agent."* ⛔ Requiring that grouped line to enumerate
- * the exact question and conversation would invent a stricter criterion than 463 used, and would
- * contradict the same grouped-line rule under which `waiting` is already `yes`.
+ * The accepted operations ceiling is the named work-without-an-ending gap. A passing criterion
+ * retains that gap and its unavailable causal sentence; it does not invent a work edge.
+ * The rumour oracle checks the durable agent attribution and the same grouped digest rule.
  */
 const CRITERION_16: Readonly<
   Record<NightPart, { readonly verdict: Criterion16Verdict; readonly missing: string | null }>
@@ -362,12 +342,8 @@ describe("463 · a night's backlog, rehearsed", () => {
     )
     await host.close(seeded.sessionId, window)
 
-    // ⚑ **D-017 · R19 — the PM runs `auto`, so the turn the travelling question opens in it parks on
-    // no card.** ⛔ The double parks every `ask` turn on one, and the PM is a conversation nobody
-    // spawned, so that card would now be a PERSON's — a request in a night whose every queue
-    // population is planted by name below. ⚠️ The worker inherits `auto` (HO-036) and still asks:
-    // a question is not a permission, and it still travels to the PM. ⚑ The PM's turn then ENDS,
-    // which the digest reports (waited for below, so it reads it every time).
+    // Auto turns finish without inventing person-owned permission cards. The question still
+    // travels to the parent; its question and reminder completions belong in the digest.
     const opened = await host.createSession(
       {
         provider: 'claude',
@@ -385,11 +361,34 @@ describe("463 · a night's backlog, rehearsed", () => {
     )
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string
+    await waitFor(
+      () => store.events(worker).some(({ event }) => event.type === 'turn'),
+      'the worker brief to finish before holding its answer turn',
+    )
+    const row = host.resumableSessions().find(({ sessionId }) => sessionId === worker)
+    if (row === undefined) throw new Error('the worker must be resumable')
+    const handle = handles.find(({ ref }) => ref.sessionId === row.ref.sessionId)
+    if (handle === undefined) throw new Error('the worker must have a provider double')
+    handle.holdNextTurn()
     const asked = { id: await theParentAnswersWhichDatabase(host, worker, opened.sessionId) }
     await waitFor(
-      () => store.events(opened.sessionId).some(({ event }) => event.type === 'turn'),
-      'the turn the travelling question opened in the PM to end',
+      () =>
+        store
+          .events(worker)
+          .some(
+            ({ event }) =>
+              event.type === 'user_turn' && event.answeredQuestion?.requestId === asked.id,
+          ),
+      'the worker to accept the answer without completing its turn',
     )
+    expect(handle.status()).toBe('working')
+    await waitFor(() => {
+      const events = store.events(opened.sessionId)
+      const reminder = events.findIndex(
+        ({ event }) => event.type === 'user_turn' && event.appNotice === 'an-answer-is-still-owed',
+      )
+      return reminder >= 0 && events.slice(reminder + 1).some(({ event }) => event.type === 'turn')
+    }, 'the specific parent reminder to finish')
     return { pm: opened.sessionId, worker, requestId: asked.id, label: given.label as string }
   }
 
@@ -784,7 +783,7 @@ describe("463 · a night's backlog, rehearsed", () => {
         // ⚑ Operations' failed and interrupted turns, and (D-017 · R19) the rumour PM's own, which
         // runs `auto` now (see `plantAgentAnswer`) and so ends instead of parking on a card.
         // ⚑ D-016 · and two more completed: the rumour worker's BRIEF, which is a turn, and the PM's
-        // turn on the stall notice that brief's ending (with no reply) sent it.
+        // turn on the an-answer-is-still-owed reminder. The worker's answer turn stays working.
         // ⚑ F074 · one more `failed`: the turn its provider refused for the usage limit.
         // ⚑ F076 · and one more: the turn its provider refused on a login this Mac moved on from.
         // And one more: the turn its provider would not bill.

@@ -1,3 +1,6 @@
+import { TURN_HELPER_PAGE } from '../../src/shared/turn-helper-bounds'
+import type { SessionStore } from '../../src/main/db/session-store'
+import { WindowReadUnavailable } from '../../src/main/database/window-reads'
 import type { AppDatabase } from '../../src/main/db/connection'
 import { WindowReadEngine } from '../../src/main/db/window-read-engine'
 import { windowWriterSampler } from '../../src/main/database/window-writer-stamp'
@@ -15,5 +18,25 @@ export function snapshotWindowReads(
       close: async () => engine.close(),
     },
     windowWriterStamp: windowWriterSampler(writer, () => true),
+  }
+}
+
+/** A controllable candidate port for bounded footer fixtures; real IPC has its own parity test. */
+export function footerCandidateReads(
+  store: SessionStore,
+  writer: AppDatabase,
+): Pick<RuntimeHostDeps, 'windowReader' | 'windowWriterStamp'> {
+  return {
+    windowWriterStamp: windowWriterSampler(writer, () => true),
+    windowReader: {
+      read: async (query) => {
+        if (query.kind !== 'turn-block-candidates') throw new WindowReadUnavailable()
+        return {
+          kind: 'turn-block-candidates',
+          rows: store.turnBlockCandidates(query.sessionId, TURN_HELPER_PAGE, query.after),
+        }
+      },
+      close: async () => {},
+    },
   }
 }

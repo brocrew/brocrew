@@ -429,11 +429,6 @@ import type { RefusalFacts } from '../../shared/refusals'
 import type { ToolName } from './agent-tools'
 import type { AgentStatusRead } from './tool-families/host'
 
-import {
-  type AQuestionItHasOpen,
-  type AHelperInTheTurn,
-  type CurrentWorkInTheTurn,
-} from './what-this-app-adds-to-a-turn'
 import type { ReplyOutcome } from './reply-rails'
 import { composeWhatEachPieceIsWaitingOn } from '../../shared/task-wait-vocabulary'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
@@ -1106,6 +1101,7 @@ export class RuntimeHost implements LiveHost {
     })
     this.workReads = new WorkReads({
       currentStore: () => this.deps.store,
+      checkCommitted: () => this.deps.store.checkCommitted(),
       idsForTurnRead: (id) => this.deliveryAndWindow.theIdsItStandsFor(id),
       isPersonsConversation: (id) =>
         this.deliveryAndWindow.theParentInItsPlace(id) === null &&
@@ -4284,8 +4280,8 @@ export class RuntimeHost implements LiveHost {
     theWorkFoldersFor: (session, carrying) => this.theWorkFoldersFor(session, carrying),
     whereTheSenderStands: (sender, receiver, handing, drives, names, says) =>
       this.turnWords.whereTheSenderStands(sender, receiver, handing, drives, names, says),
-    withWhatThisLifeOwes: (session, said, currentPiece, heldNotices) =>
-      this.turnWords.withWhatThisLifeOwes(session, said, currentPiece, heldNotices),
+    withWhatThisLifeOwes: (session, said, heldNotices, facts) =>
+      this.turnWords.withWhatThisLifeOwes(session, said, heldNotices, facts),
     workThatNames: (conversation, unread) => this.serviceStarts.workThatNames(conversation, unread),
   })
 
@@ -4312,24 +4308,14 @@ export class RuntimeHost implements LiveHost {
     theWorkThatNamesUnder: (conversation, piece) => this.theWorkThatNamesUnder(conversation, piece),
     upcomingScheduledWork: (id) =>
       this.scheduledWork.upcoming(this.deliveryAndWindow.theIdsItStandsFor(id)),
-    factsForTheTurnBlock: (session, currentPiece) =>
-      this.factsForTheTurnBlock(session, currentPiece),
   })
 
-  private factsForTheTurnBlock(
-    session: HostedSession,
-    currentPiece: string | null,
-  ): {
-    readonly helpers: readonly AHelperInTheTurn[]
-    readonly helpersIncomplete: boolean
-    readonly questions: readonly AQuestionItHasOpen[] | null
-    readonly personWait: string | null
-    readonly nobodyWaiting: boolean
-    readonly replyQuestionTurn: string | null
-    readonly current: CurrentWorkInTheTurn
-    readonly openHeldCount: number
-  } {
-    return this.workReads.factsForTheTurnBlock(session.id, currentPiece)
+  private factsForTheTurnBlock(session: HostedSession, currentPiece: string | null) {
+    return this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads)
+  }
+
+  private prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
+    return this.factsForTheTurnBlock(session, currentPiece)
   }
 
   private readonly sendBlock = this.makeSendBlock()
@@ -4344,6 +4330,7 @@ export class RuntimeHost implements LiveHost {
       keepThenStart: (...args) => this.sendAndQueue.keepThenStart(...args),
       requireToMessage: (...args) => this.callerGates.requireToMessage(...args),
       sessionFor: (...args) => this.callerGates.sessionFor(...args),
+      assertPreparedTurnEligible: (session) => this.turnGate.assertPreparedTurnEligible(session),
       assertCanTakeTurn: (...args) => this.turnGate.assertCanTakeTurn(...args),
       originOf: (...args) => this.sendNotices.originOf(...args),
       itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
@@ -4369,6 +4356,8 @@ export class RuntimeHost implements LiveHost {
         return readHost().pendingAskRecording
       },
       beginAskHandoff: (...args) => this.askRecording.beginAskHandoff(...args),
+      prepareTurnBlock: (session, piece) => this.prepareTurnBlock(session, piece),
+      needsTurnBlock: (...args) => this.turnHandover.needsTurnBlock(...args),
       handToProvider: (...args) => this.turnHandover.handToProvider(...args),
       get heldQueue() {
         return readHost().heldQueue
@@ -4409,7 +4398,9 @@ export class RuntimeHost implements LiveHost {
     attachments: readonly HandedPath[] = [],
     facts: FactsAQueueCarries = {},
   ): Promise<WordsKeptForItsStart | void> {
-    return this.sendBlock.send(sessionId, text, by, attachments, facts)
+    return this.sendAndQueue.withAPersonPress(sessionId, by, (pressed) =>
+      this.sendBlock.send(sessionId, text, by, attachments, facts, pressed),
+    )
   }
 
   noteRefusal(sessionId: string, tool: ToolName, refused: RefusalFacts): void {
@@ -4990,6 +4981,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly queuedDeliveries = new QueuedDeliveries(() => this.deps, {
+    prepareTurnBlock: (session, piece) => this.prepareTurnBlock(session, piece),
     anEarlierPressIsUnsettled: (conversation, pressed) =>
       this.sendAndQueue.anEarlierPressIsUnsettled(conversation, pressed),
     slots: () => this.slots,
@@ -5030,6 +5022,7 @@ export class RuntimeHost implements LiveHost {
         receiver,
       ),
     assertAcceptsMessages: (session, verb) => this.turnGate.assertAcceptsMessages(session, verb),
+    assertPreparedTurnEligible: (session) => this.turnGate.assertPreparedTurnEligible(session),
     thePieceTheseWordsDrive: (recipient, facts) =>
       this.sendBlock.thePieceTheseWordsDrive(recipient, facts),
     forgetTheMoveHandoff: (session, by) => this.movesAndAnswers.forgetTheMoveHandoff(session, by),

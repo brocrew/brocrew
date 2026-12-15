@@ -1,3 +1,4 @@
+import { sameWindowWriter, type WindowReadCache } from '../database'
 import { workStateWord } from '../../shared/work-state-words'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { questionKey } from './question-rails'
@@ -41,7 +42,6 @@ interface WorkReadSources {
     | 'turnBlockPiecesOwnedBy'
     | 'routedRequestsOf'
     | 'questionsRaisedIn'
-    | 'turnBlockCandidates'
     | 'rootOf'
     | 'turnBlockRootLines'
     | 'instructionAsksWaitingIn'
@@ -50,6 +50,7 @@ interface WorkReadSources {
     | 'questionsRoutedToAtHand'
     | 'piecesGivenBy'
   >
+  readonly checkCommitted: () => void
   readonly idsForTurnRead: (id: string) => readonly string[]
   readonly isPersonsConversation: (id: string) => boolean
   readonly waitForTurnRead: (
@@ -297,20 +298,161 @@ export class WorkReads {
     }
   }
 
-  /** Read bounded current work and waits without staging or committing a turn snapshot. */
-  factsForTheTurnBlock(
+  private localTurnFacts(
     conversation: string,
     currentPiece: string | null,
-  ): {
-    readonly helpers: readonly AHelperInTheTurn[]
-    readonly helpersIncomplete: boolean
-    readonly questions: readonly AQuestionItHasOpen[] | null
-    readonly personWait: string | null
-    readonly nobodyWaiting: boolean
-    readonly replyQuestionTurn: string | null
-    readonly current: CurrentWorkInTheTurn
-    readonly openHeldCount: number
-  } {
+    unread = rowsUnreadOnce(),
+    pieces = (id: string) => this.sources.currentStore().turnBlockPiecesOwnedBy(id, unread),
+    ledger = (id: string): ItsLedger => ({
+      routings: this.sources.currentStore().routedRequestsOf(id, unread),
+      raised: this.sources.currentStore().questionsRaisedIn(id, unread),
+    }),
+  ) {
+    const facts: { -readonly [K in keyof TurnBlockFacts]: TurnBlockFacts[K] } =
+      incompleteTurnBlock()
+    let mine: readonly PieceRow[] = []
+    try {
+      const root = this.sources.currentStore().rootOf(conversation)
+      if (root !== null) {
+        const lines = this.sources.currentStore().turnBlockRootLines(root.piece)
+        if (lines !== null)
+          facts.current = {
+            kind: 'piece',
+            label: root.label,
+            title: lines.title,
+          }
+      }
+      mine = pieces(conversation)
+      const open = mine.filter((row) => TASK_IS_OPEN[row.state])
+      if (
+        root !== null &&
+        open.length > 0 &&
+        unread.count === 0 &&
+        unread.ledgersSkipped === 0 &&
+        this.sources.isPersonsConversation(conversation)
+      )
+        facts.openHeldCount = open.length
+      if (root === null || open.some((row) => row.piece === currentPiece)) {
+        const selected =
+          open.find((row) => row.piece === currentPiece) ??
+          (open.length === 1 ? open[0] : undefined)
+        facts.current =
+          selected === undefined
+            ? open.length === 0
+              ? { kind: 'none' }
+              : {
+                  kind: 'ambiguous',
+                  labels: open.slice(0, 5).map((row) => row.label),
+                  more: Math.max(0, open.length - 5),
+                }
+            : {
+                kind: 'piece',
+                label: selected.label,
+                title: selected.title,
+              }
+      }
+      const ownLedger = ledger(conversation)
+      const instructions = this.sources
+        .currentStore()
+        .instructionAsksWaitingIn(conversation, unread)
+      if (instructions === null) throw new Error('turn instruction waits unavailable')
+      if (unread.count > 0 || unread.ledgersSkipped > 0) throw new Error('turn facts incomplete')
+      const personRequests = ownLedger.routings.filter(
+        (row) => row.went.to === 'a-person' && REQUEST_IS_OPEN[row.state],
+      )
+      facts.questions = ownLedger.routings
+        .filter((row) => REQUEST_IS_OPEN[row.state])
+        .flatMap((row) => {
+          const raised = ownLedger.raised.get(row.requestId)
+          return raised?.raisedBy === 'this-app'
+            ? [
+                {
+                  id: row.requestId,
+                  askedAt: row.at,
+                  prompt: raised.prompt,
+                  recipient:
+                    row.went.to === 'a-person'
+                      ? 'the person'
+                      : row.parent === null
+                        ? 'the recipient'
+                        : this.sources.conversationLine(row.parent),
+                },
+              ]
+            : []
+        })
+      facts.waiting = this.whoWaitsOnItAtHand(conversation)
+      return { facts, mine, instructions, personRequests }
+    } catch (error) {
+      console.warn(`turn block facts unavailable for ${conversation}: ${errorMessage(error)}`)
+      return { facts, mine, instructions: undefined, personRequests: undefined }
+    }
+  }
+
+  async prepareTurnBlock(
+    conversation: string,
+    currentPiece: string | null,
+    cache: Pick<WindowReadCache, 'sample' | 'readAtStamp'>,
+  ): Promise<PreparedTurnBlock> {
+    const query = { kind: 'turn-block-candidates', sessionId: conversation, after: null } as const
+    const atUse = (facts: TurnBlockFacts, unmoved: () => boolean): PreparedTurnBlock => ({
+      facts,
+      unmoved,
+      atUse: () => {
+        this.sources.checkCommitted()
+        return unmoved() ? facts : this.localTurnFacts(conversation, currentPiece).facts
+      },
+    })
+    const incomplete = (): PreparedTurnBlock => atUse(incompleteTurnBlock(), () => false)
+    for (let attempt = 0; attempt < 2; attempt++) {
+      this.sources.checkCommitted()
+      const before = cache.sample(query)
+      if (before === null) return incomplete()
+      const identities = new Map<string, readonly string[]>()
+      const checks: (() => boolean)[] = []
+      const facts = await this.factsForTheTurnBlock(
+        conversation,
+        currentPiece,
+        async (giver, after) => {
+          const read = await cache.readAtStamp({
+            kind: 'turn-block-candidates',
+            sessionId: giver,
+            after,
+          })
+          if (read === undefined) throw new Error('turn helper reader unavailable')
+          checks.push(read.unmoved)
+          if (read.result.kind !== 'turn-block-candidates')
+            throw new Error('unexpected turn helper answer')
+          return read.result.rows
+        },
+        identities,
+      )
+      const unmoved = () => {
+        this.sources.checkCommitted()
+        return (
+          sameWindowWriter(before, cache.sample(query)) &&
+          checks.every((check) => check()) &&
+          [...identities].every(([id, ids]) => {
+            const now = this.sources.idsForTurnRead(id)
+            return now.length === ids.length && now.every((one, at) => one === ids[at])
+          })
+        )
+      }
+      if (unmoved()) return atUse(facts, unmoved)
+    }
+    // None of the mixed pages may escape. The established incomplete block keeps the turn usable.
+    return incomplete()
+  }
+
+  /** Read bounded current work and waits without staging or committing a turn snapshot. */
+  async factsForTheTurnBlock(
+    conversation: string,
+    currentPiece: string | null,
+    candidatesAt: (
+      giver: string,
+      after: string | null,
+    ) => Promise<ReturnType<SessionStore['turnBlockCandidates']>>,
+    identities = new Map<string, readonly string[]>(),
+  ): Promise<TurnBlockFacts> {
     const unread = rowsUnreadOnce()
     const owners = new Set<string>([conversation])
     const held = new Map<string, readonly PieceRow[]>()
@@ -348,18 +490,17 @@ export class WorkReads {
     }
     const given = new Map<string, readonly PieceRow[]>()
     const helperRows = new Map<string, AHelperInTheTurn>()
-    const workOut = (id: string): readonly PieceRow[] => {
+    const workOut = async (id: string): Promise<readonly PieceRow[]> => {
       const before = given.get(id)
       if (before !== undefined) return before
       const rows: PieceRow[] = []
-      const givers = this.sources.idsForTurnRead(id)
+      const givers = [...this.sources.idsForTurnRead(id)]
+      identities.set(id, givers)
       if (givers.length > TURN_HELPER_OWNERS) throw new Error('turn giver bound')
       readGivers: for (const giver of givers) {
         let after: string | null = null
         for (;;) {
-          const candidates = this.sources
-            .currentStore()
-            .turnBlockCandidates(giver, TURN_HELPER_PIECES + 1, after)
+          const candidates = await candidatesAt(giver, after)
           const page = candidates.slice(0, TURN_HELPER_PIECES)
           for (const candidate of page) {
             let row: PieceRow | undefined
@@ -393,84 +534,41 @@ export class WorkReads {
       return rows
     }
     const helperNames = new Map<string, string>()
-    let current: CurrentWorkInTheTurn = { kind: 'unavailable' }
-    let questions: readonly AQuestionItHasOpen[] | null = null
+    const local = this.localTurnFacts(conversation, currentPiece, unread, pieces, ledger)
+    const { current, questions, openHeldCount } = local.facts
+    const { mine, instructions, personRequests } = local
     let personWait: string | null = null
     let nobodyWaiting = false
     let replyQuestionTurn: string | null = null
-    let openHeldCount = 0
+    if (instructions === undefined || personRequests === undefined) return local.facts
     try {
-      const root = this.sources.currentStore().rootOf(conversation)
-      if (root !== null) {
-        const lines = this.sources.currentStore().turnBlockRootLines(root.piece)
-        if (lines !== null)
-          current = {
-            kind: 'piece',
-            label: root.label,
-            title: lines.title,
-          }
+      const raw = await workOut(conversation)
+      // Resolve in the same order as synchronous wait composition, with one shared budget.
+      // A failed helper ledger must not consume any of that helper's child allowance.
+      const failed = new Map<string, unknown>()
+      for (const id of new Set([
+        ...raw.filter((row) => TASK_IS_OPEN[row.state]).map((row) => row.owner),
+        ...mine.filter((row) => TASK_IS_OPEN[row.state]).map((row) => row.owner),
+      ])) {
+        try {
+          ledger(id)
+          await workOut(id)
+        } catch (error) {
+          failed.set(id, error)
+        }
       }
-      const mine = pieces(conversation)
-      const open = mine.filter((row) => TASK_IS_OPEN[row.state])
-      if (
-        root !== null &&
-        open.length > 0 &&
-        !unreadOwners.has(conversation) &&
-        this.sources.isPersonsConversation(conversation)
+      const waits = this.sources.waitForTurnRead(
+        unread,
+        (id) => {
+          if (failed.has(id)) throw failed.get(id)
+          return ledger(id)
+        },
+        (id) => {
+          const rows = given.get(id)
+          if (rows === undefined) throw new Error('turn helper was not prepared')
+          return rows.filter((row) => TASK_IS_OPEN[row.state])
+        },
       )
-        openHeldCount = open.length
-      if (root === null || open.some((row) => row.piece === currentPiece)) {
-        const selected =
-          open.find((row) => row.piece === currentPiece) ??
-          (open.length === 1 ? open[0] : undefined)
-        current =
-          selected === undefined
-            ? open.length === 0
-              ? { kind: 'none' }
-              : {
-                  kind: 'ambiguous',
-                  labels: open.slice(0, 5).map((row) => row.label),
-                  more: Math.max(0, open.length - 5),
-                }
-            : {
-                kind: 'piece',
-                label: selected.label,
-                title: selected.title,
-              }
-      }
-      const ownLedger = ledger(conversation)
-      const instructions = this.sources
-        .currentStore()
-        .instructionAsksWaitingIn(conversation, unread)
-      if (instructions === null) throw new Error('turn instruction waits unavailable')
-      if (unread.count > 0 || unread.ledgersSkipped > 0) throw new Error('turn facts incomplete')
-      const personRequests = ownLedger.routings.filter(
-        (row) => row.went.to === 'a-person' && REQUEST_IS_OPEN[row.state],
-      )
-      questions = ownLedger.routings
-        .filter((row) => REQUEST_IS_OPEN[row.state])
-        .flatMap((row) => {
-          const raised = ownLedger.raised.get(row.requestId)
-          return raised?.raisedBy === 'this-app'
-            ? [
-                {
-                  id: row.requestId,
-                  askedAt: row.at,
-                  prompt: raised.prompt,
-                  recipient:
-                    row.went.to === 'a-person'
-                      ? 'the person'
-                      : row.parent === null
-                        ? 'the recipient'
-                        : this.sources.conversationLine(row.parent),
-                },
-              ]
-            : []
-        })
-      const waits = this.sources.waitForTurnRead(unread, ledger, (id) =>
-        workOut(id).filter((row) => TASK_IS_OPEN[row.state]),
-      )
-      const raw = workOut(conversation)
       const rawStates = new Map(raw.map((row) => [row.piece, row.state]))
       const helpers = composeWhatEachPieceIsWaitingOn(raw, waits)
         .map((row) => this.sources.queueForTurnRead(row, { pieces: pieces(row.owner), waits }))
@@ -548,6 +646,7 @@ export class WorkReads {
       }
       return {
         helpers: [...helperRows.values()],
+        waiting: local.facts.waiting,
         helpersIncomplete,
         questions,
         personWait,
@@ -560,6 +659,7 @@ export class WorkReads {
       console.warn(`turn block facts unavailable for ${conversation}: ${errorMessage(error)}`)
       return {
         helpers: [...helperRows.values()],
+        waiting: local.facts.waiting,
         helpersIncomplete: true,
         questions,
         personWait,
@@ -673,5 +773,36 @@ export class WorkReads {
       held.set(id, read)
       return read
     }
+  }
+}
+
+export interface TurnBlockFacts {
+  readonly waiting?: WhoWaitsOnIt | null
+  readonly helpers: readonly AHelperInTheTurn[]
+  readonly helpersIncomplete: boolean
+  readonly questions: readonly AQuestionItHasOpen[] | null
+  readonly personWait: string | null
+  readonly nobodyWaiting: boolean
+  readonly replyQuestionTurn: string | null
+  readonly current: CurrentWorkInTheTurn
+  readonly openHeldCount: number
+}
+
+export interface PreparedTurnBlock {
+  readonly facts: TurnBlockFacts
+  unmoved(): boolean
+  atUse(): TurnBlockFacts
+}
+
+export function incompleteTurnBlock(): TurnBlockFacts {
+  return {
+    helpers: [],
+    helpersIncomplete: true,
+    questions: null,
+    personWait: null,
+    nobodyWaiting: false,
+    replyQuestionTurn: null,
+    current: { kind: 'unavailable' },
+    openHeldCount: 0,
   }
 }
