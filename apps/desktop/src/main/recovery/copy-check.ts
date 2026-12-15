@@ -1,6 +1,11 @@
 import { observeDatabaseMemory } from '../database-memory'
 import Database from 'better-sqlite3'
 import type { Worker } from 'node:worker_threads'
+import type {
+  LiveJournal,
+  LiveJournalStep,
+  SwitchLiveJournal,
+} from '../database/sqlite/evidence/recovery'
 
 /** What the check of a copy found. */
 export type CopyCheck =
@@ -19,6 +24,8 @@ export interface CopyCheckRequest {
   readonly copy: string
   readonly hashOnly?: boolean
   readonly readonly?: boolean
+  /** Runs this step on the closed live database at `copy` instead of checking a copy. */
+  readonly liveJournal?: LiveJournalStep
   /** A test's hold: the check's thread is kept this long before it starts. */
   readonly holdMs?: number
 }
@@ -65,6 +72,16 @@ export function checkTheCopy(copy: string, holdMs = 0, readonly = false): CopyCh
   }
 }
 
+/** Whether a worker's message is a journal switch's answer. */
+function aSwitch(value: unknown): value is LiveJournal {
+  if (typeof value !== 'object' || value === null) return false
+  const one = value as { kind?: unknown; mode?: unknown; message?: unknown }
+  return (
+    (one.kind === 'set' && typeof one.mode === 'string') ||
+    (one.kind === 'failed' && typeof one.message === 'string')
+  )
+}
+
 /** Whether a worker's message is a check's answer. */
 function anAnswer(value: unknown): value is CopyCheck {
   if (typeof value !== 'object' || value === null) return false
@@ -83,6 +100,8 @@ function anAnswer(value: unknown): value is CopyCheck {
  */
 export interface CopyVerifier {
   readonly verify: VerifyCopy
+  /** The live database's journal switch, run in a worker: it writes, and can wait on the disk. */
+  readonly switchLiveJournal: SwitchLiveJournal
   stop(): Promise<void>
 }
 
@@ -92,29 +111,31 @@ export function verifyInAWorker(
 ): CopyVerifier {
   const live = new Map<Worker, Promise<void>>()
   let stopped = false
-  const verify: VerifyCopy = (copy, readonly = false) =>
+  /** One worker for one request; `failed` turns what stopped `name` into its answer. */
+  const inAWorker = <T>(
+    request: CopyCheckRequest,
+    name: string,
+    isAnswer: (message: unknown) => message is T,
+    failed: (message: string) => T,
+  ): Promise<T> =>
     new Promise((resolve) => {
       if (stopped) {
-        resolve({ kind: 'failed', message: 'its check was not started, as BroCrew is closing' })
+        resolve(failed(`${name} was not started, as BroCrew is closing`))
         return
       }
       let worker: Worker
       try {
-        worker = start({
-          copy,
-          ...(holdMs === undefined ? {} : { holdMs }),
-          ...(readonly ? { readonly: true } : {}),
-        })
+        worker = start(request)
       } catch (error) {
-        resolve({ kind: 'failed', message: `its check could not start: ${messageOf(error)}` })
+        resolve(failed(`${name} could not start: ${messageOf(error)}`))
         return
       }
-      let answer: CopyCheck | undefined
+      let answer: T | undefined
       worker.on('message', (message: unknown) => {
-        if (answer === undefined && !stopped && anAnswer(message)) answer = message
+        if (answer === undefined && !stopped && isAnswer(message)) answer = message
       })
       worker.on('error', (error) => {
-        answer ??= { kind: 'failed', message: `its check stopped: ${messageOf(error)}` }
+        answer ??= failed(`${name} stopped: ${messageOf(error)}`)
       })
       live.set(
         worker,
@@ -123,19 +144,35 @@ export function verifyInAWorker(
             live.delete(worker)
             resolve(
               stopped
-                ? { kind: 'failed', message: 'its check was ended, as BroCrew is closing' }
-                : (answer ?? {
-                    kind: 'failed',
-                    message: `its check ended without an answer (exit ${String(code)})`,
-                  }),
+                ? failed(`${name} was ended, as BroCrew is closing`)
+                : (answer ?? failed(`${name} ended without an answer (exit ${String(code)})`)),
             )
             exited()
           })
         }),
       )
     })
+  const verify: VerifyCopy = (copy, readonly = false) =>
+    inAWorker<CopyCheck>(
+      {
+        copy,
+        ...(holdMs === undefined ? {} : { holdMs }),
+        ...(readonly ? { readonly: true } : {}),
+      },
+      'its check',
+      anAnswer,
+      (message) => ({ kind: 'failed', message }),
+    )
+  const switchLiveJournal: SwitchLiveJournal = (file, step) =>
+    inAWorker<LiveJournal>(
+      { copy: file, liveJournal: step },
+      'the journal switch',
+      aSwitch,
+      (message) => ({ kind: 'failed', message }),
+    )
   return {
     verify,
+    switchLiveJournal,
     async stop() {
       stopped = true
       const exits = [...live.values()]

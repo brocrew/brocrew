@@ -10,6 +10,68 @@ import {
 } from '../../../recovery/database-facts'
 import { nodeFs, type RecoveryFs } from '../../../recovery/files'
 
+/**
+ * What a step on the live database found: its journal mode after, its size when read, and its
+ * migrations after the switch to DELETE.
+ */
+export type LiveJournal =
+  | {
+      readonly kind: 'set'
+      readonly mode: string
+      readonly bytes?: number
+      readonly migrations?: MigrationsOnDisk
+    }
+  | { readonly kind: 'failed'; readonly message: string }
+
+/**
+ * `read` reads its size and journal mode; `delete` folds its WAL into the file; `wal` switches it
+ * back. Each opens the closed live file on a normal handle, which rolls back what a killed write
+ * left, as a read-only one cannot.
+ */
+export type LiveJournalStep = 'read' | 'delete' | 'wal'
+
+/** Runs a step on the closed live database. */
+export type SwitchLiveJournal = (file: string, step: LiveJournalStep) => Promise<LiveJournal>
+
+/** The step itself, run on whichever thread calls it: a write that can wait on the disk. */
+export function switchLiveJournal(file: string, mode: LiveJournalStep): LiveJournal {
+  try {
+    const source = new Database(file, { fileMustExist: true })
+    observeDatabaseMemory(source, 'recovery-source')
+    try {
+      if (mode === 'read') {
+        return {
+          kind: 'set',
+          mode: String(source.pragma('journal_mode', { simple: true })),
+          bytes:
+            Number(source.pragma('page_count', { simple: true })) *
+            Number(source.pragma('page_size', { simple: true })),
+        }
+      }
+      if (mode === 'wal') {
+        source.pragma('journal_mode = WAL')
+        return { kind: 'set', mode }
+      }
+      const now = String(source.pragma('journal_mode = DELETE', { simple: true }))
+      return now === 'delete'
+        ? { kind: 'set', mode: now, migrations: migrationsRecordedIn(source) }
+        : { kind: 'set', mode: now }
+    } finally {
+      source.close()
+    }
+  } catch (error) {
+    return { kind: 'failed', message: error instanceof Error ? error.message : String(error) }
+  }
+}
+
+const onThisThread: SwitchLiveJournal = (file, mode) =>
+  Promise.resolve(switchLiveJournal(file, mode))
+
+const NOT_READ: MigrationsOnDisk = {
+  kind: 'unreadable',
+  detail: 'its migration record was not read',
+}
+
 interface DatabaseSnapshotPlan {
   readonly bytes: number
   /** `copyBytes` is what the compressed copy is expected to take; the whole size by default. */
@@ -19,7 +81,7 @@ interface DatabaseSnapshotPlan {
   ): Promise<PlainDatabaseFacts & { migrations: readonly Migration[] }>
 }
 
-export function prepareDatabaseSnapshot(
+export async function prepareDatabaseSnapshot(
   file: string,
   options: {
     readonly fs?: RecoveryFs
@@ -29,38 +91,35 @@ export function prepareDatabaseSnapshot(
     readonly freeBytes: (path: string) => number | null
     /** What copies being replaced give back once this one is complete. */
     readonly credit?: () => number
+    /** Where the live journal switches run; on this thread unless a worker is given. */
+    readonly liveJournal?: SwitchLiveJournal
   },
-): DatabaseSnapshotPlan {
+): Promise<DatabaseSnapshotPlan> {
   const fs = options.fs ?? nodeFs
-  const readonlySource = new Database(file, { readonly: true, fileMustExist: true })
-  observeDatabaseMemory(readonlySource, 'recovery-source')
-  let bytes: number
-  let wasWal: boolean
-  try {
-    bytes =
-      Number(readonlySource.pragma('page_count', { simple: true })) *
-      Number(readonlySource.pragma('page_size', { simple: true }))
-    wasWal = String(readonlySource.pragma('journal_mode', { simple: true })) === 'wal'
-  } finally {
-    readonlySource.close()
+  const liveJournal = options.liveJournal ?? onThisThread
+  const read = await liveJournal(file, 'read')
+  if (read.kind === 'failed') throw new Error(read.message)
+  if (read.bytes === undefined) throw new Error('The live database did not say its size.')
+  const bytes = read.bytes
+  const wasWal = read.mode === 'wal'
+  /** As it was before the copy. A worker a quit has stopped does not switch it, so this thread does. */
+  const switchBackToWal = async (): Promise<void> => {
+    const restored = await liveJournal(file, 'wal')
+    const again = restored.kind === 'failed' ? switchLiveJournal(file, 'wal') : restored
+    if (again.kind === 'failed') throw new Error(again.message)
   }
   return {
     bytes,
     copyTo: async (copy, copyBytes = bytes) => {
       options.signal?.throwIfAborted()
       try {
-        const source = new Database(file, { fileMustExist: true })
-        observeDatabaseMemory(source, 'recovery-source')
-        let recorded: MigrationsOnDisk
-        try {
-          if (String(source.pragma('journal_mode = DELETE', { simple: true })) !== 'delete')
-            throw new Error(
-              'The live database must be closed before its recovery copy is compressed.',
-            )
-          recorded = migrationsRecordedIn(source)
-        } finally {
-          source.close()
-        }
+        const switched = await liveJournal(file, 'delete')
+        if (switched.kind === 'failed') throw new Error(switched.message)
+        if (switched.mode !== 'delete')
+          throw new Error(
+            'The live database must be closed before its recovery copy is compressed.',
+          )
+        const recorded = switched.migrations ?? NOT_READ
         if (recorded.kind !== 'recorded')
           throw new Error('The live database has no readable migration record.')
         if (
@@ -76,15 +135,7 @@ export function prepareDatabaseSnapshot(
           )
         return { ...plain, migrations: recorded.migrations }
       } finally {
-        if (wasWal) {
-          const source = new Database(file, { fileMustExist: true })
-          observeDatabaseMemory(source, 'recovery-source')
-          try {
-            source.pragma('journal_mode = WAL')
-          } finally {
-            source.close()
-          }
-        }
+        if (wasWal) await switchBackToWal()
       }
     },
   }

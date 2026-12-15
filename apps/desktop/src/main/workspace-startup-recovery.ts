@@ -155,6 +155,7 @@ export function createWorkspaceStartupRecovery({
       working,
       progress,
       hashCopy: recoveryCopyHasher.verify,
+      liveJournal: recoveryCopyHasher.switchLiveJournal,
       signal: recoveryCaptureAbort.signal,
     }
     const asked = app.commandLine.getSwitchValue(RECOVERY_FAULT_SWITCH)
@@ -226,6 +227,7 @@ export function createWorkspaceStartupRecovery({
                   ...options,
                   build: commit === '' ? null : commit,
                   hashCopy: recoveryCopyHasher.verify,
+                  liveJournal: recoveryCopyHasher.switchLiveJournal,
                   progress,
                 },
                 theBuildsMigrations(),

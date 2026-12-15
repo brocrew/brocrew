@@ -49,7 +49,15 @@ export function createRecoveryWindowLifetime({
       return
     }
     workingOnNow = what
-    if (hidden() || workingTimer !== null) return
+    if (hidden()) return
+    // A copy before an upgrade takes long enough that the window says so at once.
+    if (what === 'checkpoint') {
+      if (workingTimer !== null) clearTimeout(workingTimer)
+      workingTimer = null
+      showRecovery({ kind: 'working', what })
+      return
+    }
+    if (workingTimer !== null) return
     workingTimer = setTimeout(() => {
       workingTimer = null
       if (workingOnNow !== null && recoveryCalls === null) {
