@@ -275,6 +275,14 @@ export class ModelPicks {
     return { theLastPick: true }
   }
 
+  /** Keeps a launch's pick under {@link whatALaunchKeeps}'s rule. Never rejects. */
+  async afterALaunch(aPerson: boolean, launch: ALaunch): Promise<void> {
+    const kept = whatALaunchKeeps(aPerson, launch)
+    if (kept !== null) {
+      await this.aPersonLaunchedOn(kept.provider, kept.profileId, kept.pair, kept.connectionId)
+    }
+  }
+
   /**
    * A launch's pair becomes the last pick only when the list holds it, so a typed model the list
    * lacks stays that conversation's alone. Never rejects.

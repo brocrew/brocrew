@@ -3,6 +3,7 @@ import { type ModelChoice } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { CapturingRuntime, F093World } from './lib/f093-host'
+import { aPersonLaunched } from './lib/a-person-launched'
 
 let world: F093World
 beforeEach(() => {
@@ -75,7 +76,7 @@ it('uses an explicit effort and offers the saved pick for the next named launch'
   )
   expect(world.end.newest().options.reasoningEffort).toBe('low')
 
-  await host.aPersonPicked('codex', DEFAULT_PROFILE_ID, { model: 'harbour', effort: 'high' })
+  await aPersonLaunched(host, 'codex', DEFAULT_PROFILE_ID, { model: 'harbour', effort: 'high' })
   const choices = await host.providerLaunchChoices('codex')
   expect(choices.defaultModel).toEqual({
     model: 'harbour',

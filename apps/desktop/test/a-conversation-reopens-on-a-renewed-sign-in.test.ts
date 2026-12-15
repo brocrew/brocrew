@@ -186,7 +186,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       }),
     })
     // Count conversation launches without the form's background catalogue probe.
-    vi.spyOn(built, 'aPersonPicked').mockResolvedValue(undefined)
+    vi.spyOn(built, 'afterALaunch').mockResolvedValue(undefined)
     hosts.push(built)
     return built
   }

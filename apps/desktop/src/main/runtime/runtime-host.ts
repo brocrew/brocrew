@@ -88,7 +88,7 @@ import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
 import { ModelCatalogues } from '../models/catalogues'
-import { whatALaunchKeeps, type ALaunch, type PickAsked } from '../models/model-picks'
+import type { ALaunch, PickAsked } from '../models/model-picks'
 import { ModelProbe } from './host-split/model-probe'
 import { catalogueConnections, recordedServerLaunch, whichServerStarted } from './host-connections'
 import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
@@ -562,7 +562,6 @@ import {
 } from '../../shared/persons-published'
 import { limitIdentity } from '../usage-readings/limits-in-use'
 import type { AgentRemoved } from '../../shared/agent-roster'
-import type { ModelAndEffort } from '../../shared/model-choice-contracts'
 import { type WithdrawQuestionOutcome, type AskOutcome } from './question-rails'
 import { type ExplicitStopNotice } from './stop-turn'
 import {
@@ -5122,8 +5121,7 @@ export class RuntimeHost implements LiveHost {
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
     theWorldMoved: (what) => this.theWorldMoved(what),
-    noteUserCommand: (sessionId, command, by, target) =>
-      this.noteUserCommand(sessionId, command, by, target),
+    noteUserCommand: (...args) => this.noteUserCommand(...args),
   })
 
   setApprovalMode(
@@ -7918,21 +7916,9 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.addHandAddedModel(provider, model)
   }
 
-  aPersonPicked(
-    provider: Provider,
-    profileId: string,
-    pair: ModelAndEffort,
-    connectionId?: string,
-  ): Promise<void> {
-    return this.agentBookAndModels.aPersonPicked(provider, profileId, pair, connectionId)
-  }
-
-  /** Not awaited by a launch: it does not wait on keeping the pick. */
-  afterALaunch(by: Pick<RuntimeEventSink, 'aPersonIsBehindIt'>, launch: ALaunch): void {
-    const kept = whatALaunchKeeps(by.aPersonIsBehindIt, launch)
-    if (kept !== null) {
-      void this.aPersonPicked(kept.provider, kept.profileId, kept.pair, kept.connectionId)
-    }
+  /** Never rejects, and a launch does not wait on it. */
+  afterALaunch(by: Pick<RuntimeEventSink, 'aPersonIsBehindIt'>, launch: ALaunch): Promise<void> {
+    return this.agentBookAndModels.afterALaunch(by.aPersonIsBehindIt, launch)
   }
 
   deleteHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {

@@ -21,6 +21,7 @@ import {
   removeAScratchStore,
   reopenAScratchStore,
 } from './lib/a-host-listing-per-connection'
+import { aPersonLaunched } from './lib/a-person-launched'
 
 /**
  * The New conversation form starts on the connection and model a person last picked, read from the
@@ -106,7 +107,7 @@ describe('the form starts on the last pick', () => {
   it('a pick made through the host is the one the form starts on', async () => {
     await aHost()
     await host.setApiKey('claude', 'fictional-key-not-real')
-    await host.aPersonPicked('claude', DEFAULT_PROFILE_ID, KEY, 'claude:api-key')
+    await aPersonLaunched(host, 'claude', DEFAULT_PROFILE_ID, KEY, 'claude:api-key')
     await reload()
 
     expect((await read()).defaultConnectionId).toBe('claude:api-key')
@@ -363,7 +364,7 @@ describe('the form starts on the last pick', () => {
         { provider: 'claude' as const, ready: true },
         { provider: 'codex' as const, ready: true },
       ]
-      await host.aPersonPicked(provider, DEFAULT_PROFILE_ID, KEY, added.id)
+      await aPersonLaunched(host, provider, DEFAULT_PROFILE_ID, KEY, added.id)
       expect(store.lastPicked(provider, added.id)).toEqual(KEY)
 
       await restart()
@@ -469,7 +470,7 @@ describe('the form starts on the last pick', () => {
 
   it('a pick on the default connection through the host survives a restart', async () => {
     await aHost()
-    await host.aPersonPicked('claude', DEFAULT_PROFILE_ID, PLAN, 'claude:sign-in')
+    await aPersonLaunched(host, 'claude', DEFAULT_PROFILE_ID, PLAN, 'claude:sign-in')
     expect(store.lastPicked('claude', 'claude:sign-in')).toEqual(PLAN)
 
     await restart()

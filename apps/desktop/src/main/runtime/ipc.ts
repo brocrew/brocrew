@@ -73,7 +73,7 @@ export async function executeRuntimeCommand(
           },
           sink,
         )
-        host.afterALaunch(sink, { kind: 'conversation', asked: command, started: created })
+        void host.afterALaunch(sink, { kind: 'conversation', asked: command, started: created })
         return created satisfies Answer<'createSession'>
       } catch (error) {
         const reason = command.answerARefusal === true ? whyALaunchWasRefused(error) : null
@@ -586,7 +586,7 @@ export async function executeRuntimeCommand(
         },
         sink,
       )
-      host.afterALaunch(sink, { kind: 'agent', asked: command, started: created })
+      void host.afterALaunch(sink, { kind: 'agent', asked: command, started: created })
       return created satisfies Answer<'createAgent'>
     }
   }
