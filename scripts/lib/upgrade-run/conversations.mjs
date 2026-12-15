@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { sleep, until } from '../update-rehearsal-app.mjs'
+import { SCRIPTED_MODEL, sleep, until } from '../update-rehearsal-app.mjs'
 import { readDatabase } from '../upgrade-database.mjs'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -79,6 +79,23 @@ async function turn(sessionId, text, { resume, seenBy = modelSeen, answerOf = an
         )
   return { answer, ...outcome, requests: seenBy.slice(asked), probes }
 }
+
+/**
+ * The connection and model a new conversation of this run names, as the window form does. Both
+ * providers run here on the fictional key the run saves (the Codex one through the scripted
+ * `config.toml`, the Claude one through the scripted Anthropic server), never on a sign-in, so the
+ * connection is the provider's saved-key one. The model is the one the scripted server is set up
+ * for: the `config.toml` model for Codex, and Claude's own `default` for Claude, which the scripted
+ * server answers under whatever name it is sent.
+ */
+const ON_THE_SAVED_KEY = {
+  codex: { connectionId: 'codex:api-key', model: SCRIPTED_MODEL },
+  claude: { connectionId: 'claude:api-key', model: 'default' },
+}
+
+/** The page script that starts a new auto-approving conversation on the saved key. */
+const startsOnTheSavedKey = (provider) =>
+  `return await window.api.runtime.createSession(${JSON.stringify({ provider, ...ON_THE_SAVED_KEY[provider], approvalMode: 'auto' })})`
 
 const saveTheKey = (provider, key) =>
   running.cdp.evaluate(
@@ -165,10 +182,7 @@ function jobWordsIn(sessionId) {
 async function aCrashMidStart(into) {
   await launch('candidate-crash-made', 9343)
   await bridge('the crash, the job made')
-  const created = await running.cdp.evaluate(
-    "return await window.api.runtime.createSession({ provider: 'claude', approvalMode: 'auto' })",
-    240_000,
-  )
+  const created = await running.cdp.evaluate(startsOnTheSavedKey('claude'), 240_000)
   must(
     typeof created?.sessionId === 'string',
     'the candidate started a second Claude conversation',
@@ -296,10 +310,7 @@ async function theKeySavedAgain(into, conversations, claude) {
       )
     }
     const created = await running.cdp
-      .evaluate(
-        "return await window.api.runtime.createSession({ provider: 'claude', approvalMode: 'auto' })",
-        240_000,
-      )
+      .evaluate(startsOnTheSavedKey('claude'), 240_000)
       .catch((error) => ({ threw: String(error) }))
     if (
       check(
@@ -439,6 +450,7 @@ async function startHiddenProgram(program, workspace, stage, port, options = {})
 
 export {
   turn,
+  startsOnTheSavedKey,
   saveTheKey,
   savedCleanly,
   scheduleAttemptsOf,
