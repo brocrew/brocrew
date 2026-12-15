@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { derivedFromSource } from '../lib/step-82-sources.mjs'
 
 /**
- * Step 82 reads three facts off the app's own source instead of restating them. A live run once
+ * Step 82 reads facts off the app's own source instead of restating them. A live run once
  * stopped at its first line because one of them had moved: these read the real source, so a move
  * fails here, not an hour into a live run.
  */
@@ -25,6 +25,10 @@ describe('what step 82 reads off the app source', () => {
     expect(sources.declinedAgentToolOutput('interrupt_agent')).toBe(
       'the person using this app declined the interrupt_agent call, so nothing was done',
     )
+  })
+
+  it('finds the file each provider’s launch publishes its bundle to', () => {
+    expect(sources.bundleLeaf).toEqual({ claude: 'brobot-instructions.md', codex: 'AGENTS.override.md' })
   })
 
   it('says which fact it could not find, and where it looked', () => {
