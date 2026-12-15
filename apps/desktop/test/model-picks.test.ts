@@ -133,7 +133,12 @@ describe('an effort named with a model is new only against what the model alone 
   })
 
   it('is new where the model alone would keep the one it ran at', () => {
-    expect(named('opus')).toEqual({ kind: 'model', model: 'opus', effort: 'low', aNewEffort: true })
+    expect(named('opus')).toEqual({
+      kind: 'model',
+      model: 'opus',
+      effort: 'low',
+      aNewEffort: true,
+    })
   })
 })
 
