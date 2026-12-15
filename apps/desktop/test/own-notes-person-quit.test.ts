@@ -91,7 +91,7 @@ for (const kind of ['saveOwnNotes', 'undoOwnNotes'] as const) {
       // A quit record may fail before the normal Host stop has begun.
       if (!partial) {
         vi.spyOn(
-          host as unknown as { recordWhatTheQuitClosed(): void },
+          host['quitRecord'] as unknown as { recordWhatTheQuitClosed(): void },
           'recordWhatTheQuitClosed',
         ).mockImplementationOnce(() => {
           throw failure

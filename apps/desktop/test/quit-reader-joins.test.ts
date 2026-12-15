@@ -59,6 +59,7 @@ it.each(['success', 'sign-in failure', 'session failure', 'link reader failure']
       startsReserved: new Map(),
       scheduleAttemptBook: { drain: () => Promise.resolve() },
       recordOpenForQuit() {},
+      quitRecord: { whenRecorded: () => Promise.resolve(), picksSaved: async () => [] },
       stopHearingCommits() {},
       windowIncidentReads: { invalidate() {} },
       windowReads: { forgetKept() {} },

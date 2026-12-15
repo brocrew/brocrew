@@ -90,7 +90,7 @@ import { ConversationIdle } from './conversation-idle'
 import { ModelCatalogues } from '../models/catalogues'
 import type { ALaunch, PickAsked } from '../models/model-picks'
 import { ModelProbe } from './host-split/model-probe'
-import { catalogueConnections, recordedServerLaunch, whichServerStarted } from './host-connections'
+import { catalogueConnections, recordedServerLaunch } from './host-connections'
 import type { UpdateProviderConnectionInput } from '../../shared/provider-connection-edit'
 import { AgentKnowledge } from './host-split/agent-knowledge'
 import { AgentInputReads } from './host-split/agent-input-reads'
@@ -131,6 +131,7 @@ import { personsCoverage } from './persons-coverage'
 import { startRecordedMessage } from './start-recorded-message'
 import { AskRecording } from './host-split/ask-recording'
 import { ReplyDelivery } from './host-split/reply-delivery'
+import { QuitRecord } from './host-split/quit-record'
 import { WorkReply } from './host-split/work-reply'
 import { PerAnswerReads } from './host-split/per-answer-reads'
 import { WorkReads } from './work-reads'
@@ -4684,7 +4685,7 @@ export class RuntimeHost implements LiveHost {
       this.deliveryAndWindow.canFirstStartAsANormalConversation(row),
     now: () => this.now(),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
-    theQuitWaitsFor: (save) => void (this.pickSaves ??= []).push(Promise.allSettled([save])),
+    theQuitWaitsFor: (save) => this.quitRecord.theQuitWaitsFor(save),
     recordCommand: (session, command, table) =>
       this.resuming.recordCommand(session, command, table),
     require: (sessionId, by) => this.callerGates.require(sessionId, by),
@@ -7951,31 +7952,24 @@ export class RuntimeHost implements LiveHost {
   }
 
   recordOpenForQuit(): Promise<void> {
-    if (this.quitRecorded) return this.quitClosedRecorded
-    this.quitRecorded = true
-    try {
-      this.sessionSettings.keepThePendingPicks()
-      const closing = this.whatTheQuitCloses()
-      this.restartCuts.keepTheTurnsTheQuitCuts(
-        closing.filter(
-          (session) => !whichServerStarted(session.connection, session.handle).onServer,
-        ),
-      )
-      this.quitClosedRecorded = this.recordWhatTheQuitClosed(closing)
-      this.usageReadings.keepTheUsage()
-    } finally {
-      this.launches.closeAdmission()
-      this.windowReads.rejectWaiters()
-      this.workReconciler?.close()
-    }
-    return this.quitClosedRecorded
+    return this.quitRecord.recordOpenForQuit()
   }
 
-  private quitRecorded = false
-  private pickSaves: Promise<PromiseSettledResult<void>[]>[] | undefined
+  private get quitRecorded(): boolean {
+    return this.quitRecord.quitting
+  }
 
-  /** The quit's record of what it closed; it never rejects, and `closeAll` waits for it. */
-  private quitClosedRecorded: Promise<void> = Promise.resolve()
+  private readonly quitRecord = new QuitRecord({
+    slots: () => this.slots,
+    now: () => this.now(),
+    keepThePendingPicks: () => this.sessionSettings.keepThePendingPicks(),
+    keepTheTurnsTheQuitCuts: (sessions) => this.restartCuts.keepTheTurnsTheQuitCuts(sessions),
+    closedByTheQuit: (conversations, at) => this.sessionLives.closedByTheQuit(conversations, at),
+    keepTheUsage: () => this.usageReadings.keepTheUsage(),
+    closeAdmission: () => this.launches.closeAdmission(),
+    rejectWindowWaiters: () => this.windowReads.rejectWaiters(),
+    closeTheReconciler: () => this.workReconciler?.close(),
+  })
 
   private closingAll: Promise<void> | undefined
 
@@ -8039,9 +8033,9 @@ export class RuntimeHost implements LiveHost {
     } catch (error) {
       failures.push(error)
     } finally {
-      await this.quitClosedRecorded
+      await this.quitRecord.whenRecorded()
       if (this.startupAdvance !== undefined) await Promise.allSettled([this.startupAdvance])
-      const pickSaves = (await Promise.all(this.pickSaves ?? [])).flat()
+      const pickSaves = await this.quitRecord.picksSaved()
       for (const result of [...(await readersClosed), ...pickSaves])
         if (result.status === 'rejected') failures.push(result.reason)
       while (this.agentKnowledgeOperations.size > 0)
@@ -8064,35 +8058,6 @@ export class RuntimeHost implements LiveHost {
       console.warn(
         `runtime host: ${outstanding} provider launch(es) had not confirmed termination within ` +
           `${this.closeDrainTimeoutMs * 2}ms — a provider process may still be running`,
-      )
-    }
-  }
-
-  private whatTheQuitCloses(): readonly HostedSession[] {
-    return [...this.slots.values()].flatMap((slot) => {
-      const session = slot.session
-      if (session === null) return []
-      if (onItsWayOut(slot)) return []
-      const status = session.handle.status()
-      if (status === 'errored') return []
-      if (status === 'ended') return []
-      return [session]
-    })
-  }
-
-  /**
-   * Keep the quit's open-conversation list before asynchronous teardown can delay it: the command
-   * is sent before anything else of the quit, and the quit waits for it before it ends.
-   */
-  private async recordWhatTheQuitClosed(closing: readonly HostedSession[]): Promise<void> {
-    const closed = closing.map((session) => session.id)
-    if (closed.length === 0) return
-    try {
-      await this.sessionLives.closedByTheQuit(closed, this.now())
-    } catch (error) {
-      console.warn(
-        `runtime host could not record the ${closed.length} conversation(s) this quit closed — ` +
-          `they will come back closed rather than open: ${errorMessage(error)}`,
       )
     }
   }
