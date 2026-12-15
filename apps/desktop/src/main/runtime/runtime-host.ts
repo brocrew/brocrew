@@ -210,10 +210,7 @@ import type {
 export type { ProfileReading } from './agent-records'
 import {
   theGoAheadWasNotSent,
-  approvalDisclosure,
   sessionDisclosures,
-  settingsDisclosure,
-  instructionsFor,
   type WhatAFailedTurnWasFor,
   type HeldGrant,
   type SessionEnding,
@@ -232,7 +229,6 @@ export type { AgentsListed, ArchivedListed, AgentCard } from './agent-directory'
 export type { FindFilesAsked, FoundFiles } from './kept-file-search'
 import {
   THE_APP_ITSELF,
-  mayHandBack,
   whoDidIt,
   agentCallerId,
   sessionSpeakingAs,
@@ -251,7 +247,7 @@ export {
 } from './conversation-caller'
 export type { RuntimeEventSink, CallerIdentity, Caller } from './conversation-caller'
 import type { PauseAct, ProviderHomesReprovision } from '../../shared/runtime-ipc'
-import { providerAuthPolicies, ProviderConnectionUnavailable } from '../providers/index'
+import { providerAuthPolicies } from '../providers/index'
 import type { AgentToLaunch, LaunchedAgent } from '../agent-launch'
 import type { IdentityFact } from '@brobot2/runtime/provider-module'
 import {
@@ -326,7 +322,6 @@ import type {
 } from '../../shared/runtime-ipc'
 import type { ModelList } from '../../shared/model-choice-contracts'
 
-import { SessionUnavailable } from './session-unavailable'
 import type { AdmittedSpawn, GiveOutcome } from './spawn-rails'
 export type { GiveOutcome } from './spawn-rails'
 import type { SpawnRefusal } from './spawn-rails'
