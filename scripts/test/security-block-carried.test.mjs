@@ -47,10 +47,16 @@ describe('the security block was carried as each identity’s own instructions',
 
   it('refuses a save that answered nothing or an error, the wrong identities, and a short list', () => {
     expect(
-      securityBlockWasCarried([entry('default', 1, { saved: null }), entry('project-manager', 1)], IDS),
+      securityBlockWasCarried(
+        [entry('default', 1, { saved: null }), entry('project-manager', 1)],
+        IDS,
+      ),
     ).toBe(false)
     expect(
-      securityBlockWasCarried([entry('default', 1, { saved: { error: 'x' } }), entry('project-manager', 1)], IDS),
+      securityBlockWasCarried(
+        [entry('default', 1, { saved: { error: 'x' } }), entry('project-manager', 1)],
+        IDS,
+      ),
     ).toBe(false)
     expect(securityBlockWasCarried([entry('project-manager', 1), entry('default', 1)], IDS)).toBe(
       false,
