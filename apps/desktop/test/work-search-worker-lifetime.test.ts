@@ -76,6 +76,26 @@ describe('the work search owns its worker until exit', () => {
     expect(closed).toBe(true)
   })
 
+  it('clears the idle window and ignores late activity during close', async () => {
+    vi.useFakeTimers()
+    const worker = new WorkerDouble()
+    const reader = new WorkSearchWorkerReader(() => worker as unknown as Worker)
+    const pending = reader.read('sess_1', { scope: 'all' })
+    const page = { ...empty.page, complete: false, next_cursor: 'fictional-cursor' }
+    worker.emit('message', { kind: 'progress', result: { ok: true, page } })
+
+    const closing = reader.close()
+    worker.emit('message', {
+      kind: 'progress',
+      result: { ok: true, page: { ...page, searched: 1 } },
+    })
+
+    expect(vi.getTimerCount()).toBe(0)
+    worker.emit('exit', 0)
+    await expect(pending).resolves.toEqual({ ok: false, reason: 'unavailable' })
+    await closing
+  })
+
   it('cannot replace an error with a late success while waiting for exit', async () => {
     const worker = new WorkerDouble()
     const reader = new WorkSearchWorkerReader(() => worker as unknown as Worker)
@@ -203,7 +223,7 @@ describe('searches wait in order and retain a bounded partial page', () => {
   })
 
   it.each(['flat', 'grouped'] as const)(
-    'returns its last validated %s checkpoint without overlapping its worker',
+    'keeps searching through %s checkpoints and returns the last one when progress stops',
     async (mode) => {
       vi.useFakeTimers()
       const workers = [new WorkerDouble(), new WorkerDouble()]
@@ -243,10 +263,24 @@ describe('searches wait in order and retain a bounded partial page', () => {
               }),
         },
       }
-      workers[0]!.emit('message', { kind: 'progress', result: partial })
+      const answered = vi.fn()
+      void pending.then(answered)
+      const window = WORK_SEARCH_BOUNDS.workerMs
       const queued = reader.read('sess_2', { scope: 'all' })
-      await vi.advanceTimersByTimeAsync(WORK_SEARCH_BOUNDS.workerMs)
-      expect(await pending).toEqual(partial)
+
+      await vi.advanceTimersByTimeAsync(window - 1)
+      workers[0]!.emit('message', { kind: 'progress', result: partial })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(answered).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(window - 2)
+      const latest = { ...partial, page: { ...partial.page, searched: 4 } }
+      workers[0]!.emit('message', { kind: 'progress', result: latest })
+      await vi.advanceTimersByTimeAsync(1)
+      expect(answered).not.toHaveBeenCalled()
+
+      await vi.advanceTimersByTimeAsync(window - 1)
+      expect(await pending).toEqual(latest)
       if (mode === 'flat') {
         expect(workSearchInWords(partial.page)).toContain(
           'Older work has not been searched yet. next_cursor: fictional-cursor',
