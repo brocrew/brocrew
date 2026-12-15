@@ -1,6 +1,15 @@
 import type { KeptFold, SnapshotFoldAnswers } from './ledger-fold-state'
 
-/** Estimates strings, containers and their entries without serializing a fold. */
+/** A piece row as a piece fold holds it. No window answer reads its brief. */
+const aPieceRow = (held: object): held is { brief: string } =>
+  typeof (held as { piece?: unknown }).piece === 'string' &&
+  typeof (held as { label?: unknown }).label === 'string' &&
+  typeof (held as { brief?: unknown }).brief === 'string'
+
+/**
+ * Estimates strings, containers and their entries without serializing a fold. Each piece row it
+ * reaches is kept with an empty brief.
+ */
 function retainedBytes(value: unknown, limit: number): number {
   const seen = new Set<object>()
   let bytes = 0
@@ -35,6 +44,7 @@ function retainedBytes(value: unknown, limit: number): number {
           if (bytes > limit) return
         }
       } else {
+        if (aPieceRow(held)) held.brief = ''
         for (const key in held) {
           if (!Object.hasOwn(held, key)) continue
           bytes += key.length * 2 + 16
