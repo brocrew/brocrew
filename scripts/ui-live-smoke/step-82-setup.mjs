@@ -13,6 +13,7 @@ import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { budgetClock } from '../lib/step-budget.mjs'
 import { constantFrom } from '../lib/app-source.mjs'
+import { derivedFromSource } from '../lib/step-82-sources.mjs'
 import {
   EVIDENCE,
   PERMISSION_MATRIX_ELECTRON_ARGS,
@@ -63,11 +64,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
       `${Math.max(0, stepDeadline - Date.now())}ms remain on the active bound`,
   )
 
-  const providerSource = readFileSync(join(REPO_ROOT, 'packages/shared/src/contracts.ts'), 'utf8')
-  const providerMatch = providerSource.match(/providerSchema\s*=\s*z\.enum\(\[([^\]]+)]\)/)
-  const providers = providerMatch
-    ? [...providerMatch[1].matchAll(/['"]([^'"]+)['"]/g)].map((match) => match[1])
-    : []
+  const { providers, cannotDescribeGrant, declinedAgentToolOutput } = derivedFromSource(REPO_ROOT)
   if (!isDeepStrictEqual(providers, ['claude', 'codex'])) {
     throw new Error(
       `the provider roster could not be derived as Claude + Codex: ${JSON.stringify(providers)}`,
@@ -115,25 +112,6 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
       `step 82's roster is ${providers.length * outcomes.length} rows but its budget prices ` +
         `${PERMISSION_MATRIX_UNITS.rows}`,
     )
-  }
-  const noPositiveMatch = offerSource.match(
-    /'could-not-describe-the-grant':\s*\n\s*'([^']*)'\s*\+\s*\n\s*'([^']*)'/,
-  )
-  const cannotDescribeGrant = noPositiveMatch ? `${noPositiveMatch[1]}${noPositiveMatch[2]}` : null
-  if (typeof cannotDescribeGrant !== 'string') {
-    throw new Error(
-      'the could-not-describe-the-grant sentence could not be derived from permission-offer.ts',
-    )
-  }
-  const codexRuntimeSource = readFileSync(
-    join(REPO_ROOT, 'packages/runtime/src/codex/codex-runtime.ts'),
-    'utf8',
-  )
-  const declinedToolMatch = codexRuntimeSource.match(/text:\s*`([^`]*)\$\{call\.tool\}([^`]*)`/)
-  const declinedAgentToolOutput = (tool) =>
-    declinedToolMatch ? `${declinedToolMatch[1]}${tool}${declinedToolMatch[2]}` : null
-  if (declinedAgentToolOutput('interrupt_agent') === null) {
-    throw new Error('the Codex declined-agent-tool result could not be derived from source')
   }
   const protocolVersionSource = readFileSync(
     join(REPO_ROOT, 'packages/runtime/src/codex/protocol-version.ts'),
