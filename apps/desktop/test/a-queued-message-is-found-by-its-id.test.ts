@@ -62,7 +62,10 @@ it('looks a queued message up by its id through the one index on queue rows, wha
       )
       .all({ target: 'S', messageId: 'm5' }) as { detail: string }[]
   ).map((row) => row.detail)
-  expect(plan.join('\n')).toMatch(/SEARCH .* USING INDEX events_queued_message_idx/)
+  // Searched by the conversation and by the message id, not walked: both keys are equalities.
+  expect(plan.join('\n')).toMatch(
+    /SEARCH .* USING INDEX events_queued_message_idx \(session_id=\? AND .+=\?/,
+  )
   expect(plan.join('\n')).not.toMatch(/SCAN/)
   expect(lookup.get({ target: 'S', messageId: 'm5' })).toMatchObject({ ordinal: 11 })
   expect(lookup.get({ target: 'S', messageId: 'nothing' })).toBeUndefined()

@@ -5,7 +5,7 @@
  * not parse a row it holds an unreadable payload for, and a lookup that spells it another way
  * would scan.
  */
-export const QUEUED_MESSAGE_ID = `CASE WHEN json_valid(payload) THEN json_extract(payload, '$.messageId') END`
+const QUEUED_MESSAGE_ID = `CASE WHEN json_valid(payload) THEN json_extract(payload, '$.messageId') END`
 
 export const QUEUED_ROWS_OF_A_MESSAGE = `FROM events INDEXED BY events_queued_message_idx
   WHERE session_id = @target AND type IN ('message_queued', 'message_unqueued')
