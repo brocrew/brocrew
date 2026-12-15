@@ -128,7 +128,7 @@ export function facetsForRecord(
     ...being,
     ...shown,
     ...(local.work === undefined ? {} : { work: local.work }),
-    ...(state.is === 'active' &&
+    ...((state.is === 'active' || (state.is === 'needs-you' && state.working === true)) &&
     local.doing !== undefined &&
     local.doing !== 'idle' &&
     local.doing !== 'unknown'
@@ -207,7 +207,7 @@ export function facetsOfState(state: AgentState, needs?: Needing): AgentFacets {
     // and without one no kind is claimed. The plate marks the wait on a person either way.
     case 'needs-you':
       return {
-        doing: 'idle',
+        doing: state.working === true ? 'working' : 'idle',
         waiting: 'waiting-on-a-person',
         ...(needs === undefined ? {} : { needing: needs }),
       }

@@ -114,3 +114,32 @@ describe('the other states are unchanged', () => {
     }
   })
 })
+
+describe('an agent that needs you while a turn runs shows both', () => {
+  for (const size of PLATES) {
+    it(`🔴 at ${size} the plate wears the working face and the question mark`, async () => {
+      const m = plate(facetsOfState({ is: 'needs-you', working: true }), size)
+      await nextTick()
+      expect(m.q('agent-state').dataset['doing']).toBe('working')
+      expect(m.q('agent-avatar').getAttribute('src')).toContain('working')
+      expect(glyphOf(m.q('agent-needing'))).toBe('#i-question')
+      unmountAll()
+
+      const still = plate(facetsOfState({ is: 'needs-you' }), size)
+      await nextTick()
+      expect(still.q('agent-state').dataset['doing']).toBe('idle')
+      expect(glyphOf(still.q('agent-needing'))).toBe('#i-question')
+    })
+  }
+
+  it('🔴 a thinking or tool face the window knows is drawn with the question mark', async () => {
+    for (const doing of ['thinking', 'tool'] as const) {
+      const m = plate({ ...facetsOfState({ is: 'needs-you', working: true }), doing }, 'card')
+      await nextTick()
+      expect(m.q('agent-state').dataset['doing']).toBe(doing)
+      expect(m.q('agent-avatar').getAttribute('src')).toContain(doing)
+      expect(glyphOf(m.q('agent-needing'))).toBe('#i-question')
+      unmountAll()
+    }
+  })
+})

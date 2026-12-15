@@ -151,7 +151,11 @@ export interface BackgroundWhat {
  * `waiting-on-a-worker`. `null` is *this app cannot say*, and the word then says only the state.
  */
 export type AgentState =
-  | { readonly is: 'needs-you' }
+  | {
+      readonly is: 'needs-you'
+      /** A turn is also running: the plate shows it working as well. */
+      readonly working?: true
+    }
   | {
       readonly is: 'active'
       /** Its start is on its way and no provider runs it yet: a person's Stop stops that start. */
@@ -222,6 +226,8 @@ export interface AgentStateFacts {
   readonly needsYou: boolean
   /** A turn is running, or a start or a delivery is on its way in. */
   readonly active: boolean
+  /** The provider is parked on a person's card: its turn waits on them and does no work. */
+  readonly parkedOnACard?: boolean
   /** A start is on its way and no provider runs it yet. */
   readonly starting?: boolean
   /**
