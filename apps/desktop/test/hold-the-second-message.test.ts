@@ -43,17 +43,9 @@ import { whatThisAppAdded, withoutWhatThisAppAdds } from './lib/what-this-app-ad
  *  - §6 · `650` F4 — `withdraw_task` answers a launch in flight with the shared word.
  *  - §7 · `650` F7 — the interrupt door's sentence is true of a launch that fails.
  *
- * ⚑ **D-016 · the tree** — work is given with `give_work`, whose brief is the child's FIRST TURN, so
- * a child is never idle straight from its start: {@link aParentAndItsIdleChild} lets that first
- * piece be answered and its turn end. A message that only talks is a `note`; a follow-up names a
- * piece; and the one-open-task rail is gone, so §2's loser is held as a second piece.
- *
- * ⚠️ **§5 and §5.1 send a `note` where they sent `kind: 'work'`**, because the receipt §5 reads —
- * `message_sent` and the `toProfile` read on it — is a message's alone. ⚑ A give's brief goes
- * through the same `queueAs` and `sendAs`: its `user_turn` authorship is built before the handover
- * (the read §5.1 fails), and after the handover it writes only its piece (`recordTheGive`), which
- * reads no identity. So the give has no read after the handover for §5's trap to catch, and the note
- * is the door that still has one.
+ * A give's brief is its first turn, so parent-child fixtures wait for that turn to end.
+ * §5 uses a note because its message receipt reads the recipient identity after handoff. A give
+ * records only its piece then; the identity trap would not exercise that delivery path.
  */
 
 describe('657 · hold the second message instead of refusing it', () => {
@@ -708,6 +700,14 @@ describe('657 · hold the second message instead of refusing it', () => {
     const updating = call('update_work', { piece: label, resources: [added] })
     await signInReached.promise
     gateTheSecondAttempt = false
+    await until(
+      () =>
+        eventsOf(child).some(
+          (event) =>
+            event.type === 'user_turn' && event.appNotice === 'a-work-wait-needs-attention',
+        ),
+      'the older reminder to reach its handover before the stop',
+    )
     host.claimSession(child, window)
     await host.close(child, window)
     signInGate!.open()
