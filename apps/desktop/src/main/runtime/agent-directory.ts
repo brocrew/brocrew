@@ -223,9 +223,7 @@ export function conversationDirectoryPage(
   // A conversation below the position that became active since the page before is above it now,
   // where this read would never reach: list it again, marked, ahead of the rest.
   const caughtUp =
-    after?.since === undefined
-      ? null
-      : scan(Math.max(from, after.since), after.caughtUpTo ?? null)
+    after?.since === undefined ? null : scan(Math.max(from, after.since), after.caughtUpTo ?? null)
   const listedAgain = listable(caughtUp?.examined ?? []).map((row) => ({
     ...row,
     newlyActive: true as const,
@@ -246,7 +244,11 @@ export function conversationDirectoryPage(
       ? (page.filter((row) => !row.newlyActive).at(-1) ?? after)
       : (ordinary.examined.at(-1) ?? after)
   const listing = moreAgain
-    ? { since: after!.since, caughtUpTo: again.at(-1) ?? after!.caughtUpTo, began: after!.began ?? now }
+    ? {
+        since: after!.since,
+        caughtUpTo: again.at(-1) ?? after!.caughtUpTo,
+        began: after!.began ?? now,
+      }
     : { since: after?.began ?? now }
   const more = ordinary.unexamined || moreRest > 0
   return {
@@ -254,6 +256,8 @@ export function conversationDirectoryPage(
     notListed: ordinary.unexamined || moreAgain ? null : moreRest,
     ...(through === undefined || (!more && !moreAgain)
       ? {}
-      : { next: nextDirectoryPage({ at: through.at, id: through.id, ...listing }, input, archived) }),
+      : {
+          next: nextDirectoryPage({ at: through.at, id: through.id, ...listing }, input, archived),
+        }),
   }
 }
