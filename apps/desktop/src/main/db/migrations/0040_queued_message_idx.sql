@@ -1,1 +1,0 @@
-CREATE INDEX `events_queued_message_idx` ON `events` (`session_id`, CASE WHEN json_valid(`payload`) THEN json_extract(`payload`, '$.messageId') END, `generation`, `ordinal`) WHERE `type` IN ('message_queued', 'message_unqueued');

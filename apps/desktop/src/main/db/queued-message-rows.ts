@@ -10,3 +10,12 @@ export const QUEUED_MESSAGE_ID = `CASE WHEN json_valid(payload) THEN json_extrac
 export const QUEUED_ROWS_OF_A_MESSAGE = `FROM events INDEXED BY events_queued_message_idx
   WHERE session_id = @target AND type IN ('message_queued', 'message_unqueued')
     AND ${QUEUED_MESSAGE_ID} = @messageId`
+
+/**
+ * The index behind {@link QUEUED_ROWS_OF_A_MESSAGE}, made at open outside the numbered migrations
+ * (like `ssh_host`), so an older build still opens the workspace. Its WHERE names only the row's
+ * type; the id expression is worked out for queue rows alone.
+ */
+export const QUEUED_MESSAGE_INDEX = `CREATE INDEX IF NOT EXISTS events_queued_message_idx
+  ON events (session_id, ${QUEUED_MESSAGE_ID}, generation, ordinal)
+  WHERE type IN ('message_queued', 'message_unqueued')`

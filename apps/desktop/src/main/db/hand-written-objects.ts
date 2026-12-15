@@ -22,7 +22,6 @@ export const HAND_WRITTEN_OBJECTS: readonly {
   { type: 'index', name: 'events_request_routed_idx', guards: false },
   { type: 'index', name: 'events_turn_opening_idx', guards: false },
   { type: 'index', name: 'events_work_idx', guards: false },
-  { type: 'index', name: 'events_queued_message_idx', guards: false },
   { type: 'index', name: 'identity_memory_amendment_one_pending_uq', guards: true },
   { type: 'index', name: 'identity_method_change_pending_uq', guards: true },
   { type: 'index', name: 'work_one_root_per_conversation_uq', guards: true },
