@@ -678,9 +678,9 @@ export async function stepsFrom40To43({ startSession, cdp, placeSession }) {
       // Packaged, `fileURLToPath` drops the query so `…/index.html?v=2` normalizes to the entry path; in
       // dev, `?v=2` leaves `pathname` as `/`, which `isEntryPath` folds to the entry.
       //
-      // The cost would not be a reload: `main/index.ts` wires the release to `closeSessionsForOwner`, so one
-      // model-authored link plus one click would end every conversation in the window. The release hangs
-      // off `SESSION_RELEASE_EVENTS`, not `did-start-loading`, which fires for a load about to be refused.
+      // The cost would not be a reload: `main/app-window.ts` wires the release to `closeSessionsForOwner`, so one
+      // model-authored link plus one click would end every conversation in the window.
+      // `installSessionRelease` listens for completed navigation; `did-start-loading` fires even for a refused load.
       //
       // Zero tokens: this proves main refuses this destination and the window and its sessions remain. The
       // anchor is built in the page with the exact `href` a model would have written.

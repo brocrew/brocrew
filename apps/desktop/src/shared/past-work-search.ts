@@ -379,12 +379,3 @@ export function pastWorkSearchParts(
 export const pastWorkSearchPartsInWords = (
   parts: Pick<ReturnType<typeof pastWorkSearchParts>, 'lead' | 'rows' | 'notes'>,
 ): string => [...parts.lead, ...parts.rows, ...parts.notes].join('\n\n')
-
-export function pastWorkSearchInWords(
-  result: Extract<PastWorkSearchResult, { ok: true }>,
-  continuing: boolean,
-  transcript = false,
-  query?: { words: string; profile?: string; from?: string; to?: string },
-): string {
-  return pastWorkSearchPartsInWords(pastWorkSearchParts(result, continuing, transcript, query))
-}

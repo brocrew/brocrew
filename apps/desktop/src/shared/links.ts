@@ -19,10 +19,6 @@ export function conversationLink(sessionId: string, title: string): string {
   return `[${linkTitle(title)}](brocrew://conversation/${linkTargetId(sessionId)})`
 }
 
-export function agentLink(identityId: string, name: string): string {
-  return `[${linkTitle(name)}](brocrew://agent/${linkTargetId(identityId)})`
-}
-
 export function pieceLink(pieceId: string, label: string, title: string): string {
   return `[${escapeLabel(label)} · ${linkTitle(title)}](brocrew://piece/${linkTargetId(pieceId)})`
 }

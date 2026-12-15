@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { pastWorkSearchInWords } from '../src/shared/past-work-search'
+import { pastWorkSearchInWords } from './lib/past-work-search-in-words'
 import { world } from './profile-past-work-search-fixtures'
 
 /**

@@ -1,3 +1,4 @@
+import { readOfferedResource } from './lib/read-offered-resource'
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -10,7 +11,7 @@ import { afterAll, afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FILE_FIELDS_META } from '../../../plugins/shared/tool-dispatch'
 import { serverFiles } from '../src/main/remote-server/files'
 import { AFakeServer } from './lib/a-fake-server'
-import { keepResource, readOfferedResource } from '../src/main/resources/resources'
+import { keepResource } from '../src/main/resources/resources'
 import { pathSaid } from '../src/main/runtime/tool-families/documents'
 
 /**

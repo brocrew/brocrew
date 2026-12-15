@@ -274,7 +274,7 @@ function verdicts(result) {
   //
   // Both are compared as the whole list, not by presence. `window-navigation.ts` says "and nothing
   // else" about each of them, and naming two absent events would leave five unexamined, including
-  // `did-navigate`, which is in `SESSION_RELEASE_EVENTS` and would double-release if a close
+  // `did-navigate`, which `installSessionRelease` listens for and which would double-release if a close
   // ever raised it.
   const exactly = (gesture, expected) => {
     const saw = by(gesture).events.map((e) => e.event)

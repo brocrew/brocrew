@@ -65,10 +65,6 @@ export function replyPermanenceOf(rail: ReplyRail): RailPermanence {
   return PERMANENCE[rail]
 }
 
-export function replyRetryableOf(rail: ReplyRail): boolean {
-  return replyPermanenceOf(rail) === 'while-this-holds'
-}
-
 const REMEDY: Readonly<Record<ReplyRail, RefusalRemedy | null>> = {
   'no-piece-by-that-name': null,
   'a-person-gave-that-piece': null,

@@ -4,11 +4,7 @@ import { z } from 'zod'
 import { join } from 'node:path'
 import type { AgentToolAnswer } from '@brobot2/runtime'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import {
-  agentLink as formattedAgentLink,
-  conversationLink,
-  pieceLink as formattedPieceLink,
-} from '../src/shared/links'
+import { conversationLink, pieceLink as formattedPieceLink } from '../src/shared/links'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { textOfTheKeptFile } from './lib/kept-file-named'
 
@@ -193,8 +189,8 @@ describe('agent tool replies keep their text without generated navigation links'
   })
 
   it('bounds link labels before escaping and encodes IDs, without cancelling an escape', () => {
-    expect(formattedAgentLink('aid:odd/name)', 'A\\]B)')).toBe(
-      '[A\\\\\\]B\\)](brocrew://agent/aid%3Aodd%2Fname%29)',
+    expect(conversationLink('sid:odd/name)', 'A\\]B)')).toBe(
+      '[A\\\\\\]B\\)](brocrew://conversation/sid%3Aodd%2Fname%29)',
     )
     expect(conversationLink('sess_1', 'x'.repeat(121))).toBe(
       `[${'x'.repeat(120)}](brocrew://conversation/sess_1)`,

@@ -226,10 +226,7 @@ export function installNavigationGuard(
  * `did-frame-navigate`. `did-start-loading` and `did-start-navigation` also fire for navigations
  * the guard above refuses, so releasing on them would end every conversation on one blocked link. A
  * renderer that crashes raises only `render-process-gone`.
- */
-export const SESSION_RELEASE_EVENTS = ['did-navigate', 'render-process-gone', 'destroyed'] as const
-
-/**
+ *
  * Kept beside {@link installNavigationGuard}: the release is only right relative to what the guard
  * refuses.
  */

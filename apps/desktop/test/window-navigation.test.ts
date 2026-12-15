@@ -1,3 +1,4 @@
+import { SESSION_RELEASE_EVENTS } from './lib/session-release-events'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
@@ -5,7 +6,6 @@ import type { WebContents } from 'electron'
 import { PDF_VIEWER_ORIGIN } from '../src/shared/content-security-policy'
 import {
   GUARDED_NAVIGATION_EVENTS,
-  SESSION_RELEASE_EVENTS,
   externalTarget,
   installNavigationGuard,
   installSessionRelease,
@@ -610,9 +610,7 @@ describe('sessions are released by a navigation that happened, never by one that
     return { ...fake, released }
   }
 
-  it('registers exactly the events it lists, and lists exactly the events it registers', () => {
-    // Both directions, in the shape the guard's own registration test uses: one direction alone
-    // would pass with an event handled but undocumented, the other with one listed and forgotten.
+  it('registers the committed navigation, renderer crash and window-close events', () => {
     const fake = fakeContents()
     installSessionRelease(fake.contents, () => {})
     expect(fake.registered).toEqual([...SESSION_RELEASE_EVENTS])

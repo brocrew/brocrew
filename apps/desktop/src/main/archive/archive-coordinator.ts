@@ -11,11 +11,6 @@ type ArchiveGate = 'open' | 'background-closed' | 'closed'
 
 const REFUSED = 'BroCrew is shutting down, so no new archive work was started'
 
-/** True when the error is the coordinator's shutdown refusal rather than a failure of the work. */
-export function isArchiveRefused(error: unknown): boolean {
-  return error instanceof Error && error.message === REFUSED
-}
-
 export interface ArchiveCoordinator {
   readonly gate: ArchiveGate
   /**

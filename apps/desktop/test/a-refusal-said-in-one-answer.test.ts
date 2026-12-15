@@ -1,3 +1,4 @@
+import { readOfferedResource } from './lib/read-offered-resource'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -34,11 +35,7 @@ import { refuseModel, MODEL_RAILS } from '../src/main/models/model-rails'
 import { refuseReply, REPLY_RAILS } from '../src/main/runtime/reply-rails'
 import { refuseQuestion, QUESTION_RAILS } from '../src/main/runtime/question-rails'
 import { refuseInterrupt, INTERRUPT_RAILS } from '../src/main/runtime/interrupt-rails'
-import {
-  readOfferedResource,
-  refuseResource,
-  RESOURCE_RAILS,
-} from '../src/main/resources/resources'
+import { refuseResource, RESOURCE_RAILS } from '../src/main/resources/resources'
 import { clockTimeFrom } from '../src/shared/clock'
 import { MAX_REFUSAL_TOLD } from '../src/shared/refusals'
 

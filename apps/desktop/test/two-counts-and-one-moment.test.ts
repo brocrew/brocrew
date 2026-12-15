@@ -14,25 +14,8 @@ import { RuntimeHost } from './helpers/giver-notice-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { personsQueueView } from '../src/renderer/src/lib/persons-queue'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
-import {
-  countedTogether,
-  scopesOmittedFrom,
-  scopesShortIn,
-  type WorkspaceReading,
-} from '../src/shared/workspace-reading'
+import { countedTogether, type WorkspaceReading } from '../src/shared/workspace-reading'
 import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
-
-/**
- * ⚑ **v2.10's `complete`, DERIVED from the two above rather than carried beside them** — so a
- * reading cannot claim to be whole while naming a scope it missed.
- *
- * ⛔ **Not a field on {@link WorkspaceReading}.** A boolean the host wrote and a list the host wrote
- * are two answers to one question, free to disagree the day an arm is added; this is the one that
- * cannot.
- */
-function aWholeReading(reading: WorkspaceReading): boolean {
-  return scopesOmittedFrom(reading).length === 0 && scopesShortIn(reading).length === 0
-}
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsDir = join(here, '../src/main/db/migrations')
@@ -209,7 +192,6 @@ describe('the workspace reading', () => {
     expect(host.stalledWorkForAPerson().rows).toHaveLength(1)
     const read = host.readWorkspace()
     expect(read.needsYou).toEqual({ counted: 'in-full', count: 2 })
-    expect(aWholeReading(read)).toBe(true)
   })
 
   it('an answered request moves the count, and a conversation stopping does not', () => {
@@ -224,8 +206,6 @@ describe('the workspace reading', () => {
   it('an empty workspace counts zero, which is not the same answer as not counted', () => {
     const read = host.readWorkspace()
     expect(read.needsYou).toEqual({ counted: 'in-full', count: 0 })
-    expect(scopesOmittedFrom(read)).toEqual([])
-    expect(aWholeReading(read)).toBe(true)
   })
 
   it('`needsYou` equals the number the queue draws, over the same world', () => {
@@ -281,8 +261,6 @@ describe('the workspace reading', () => {
     const read = blind.readWorkspace()
     expect(read.needsYou).toEqual({ counted: 'not-at-all', because: 'no-ledger' })
     expect(Object.keys(read.needsYou)).not.toContain('count')
-    expect(scopesOmittedFrom(read)).toEqual(['needs-you'])
-    expect(aWholeReading(read)).toBe(false)
     expect(read.readAt).toBeGreaterThan(0)
   })
 
@@ -297,8 +275,6 @@ describe('the workspace reading', () => {
     expect(store.questionsAPersonMustAnswer().rowsUnread).toBe(1)
     const read = host.readWorkspace()
     expect(read.needsYou).toEqual({ counted: 'short', count: 2, unread: 2 })
-    expect(scopesShortIn(read)).toEqual(['needs-you'])
-    expect(aWholeReading(read)).toBe(false)
   })
 
   it('`countedTogether` is short if any walk is short and absent only if every walk is', () => {

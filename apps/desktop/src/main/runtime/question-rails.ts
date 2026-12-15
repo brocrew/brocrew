@@ -83,10 +83,6 @@ export function questionPermanenceOf(rail: QuestionRail): RailPermanence {
   return PERMANENCE[rail]
 }
 
-export function questionRetryableOf(rail: QuestionRail): boolean {
-  return questionPermanenceOf(rail) === 'while-this-holds'
-}
-
 /** Only the two while-this-holds rails carry a remedy. */
 const REMEDY: Readonly<Record<QuestionRail, RefusalRemedy | null>> = {
   'move-offer-not-available': null,

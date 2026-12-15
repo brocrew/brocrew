@@ -18,7 +18,6 @@ import { TOOL_NAMES, agentToolsFor } from '../src/main/runtime/agent-tools'
 import {
   QUESTION_RAILS,
   questionPermanenceOf,
-  questionRetryableOf,
   refuseQuestion,
 } from '../src/main/runtime/question-rails'
 import { REPLY_RAILS } from '../src/main/runtime/reply-rails'
@@ -729,7 +728,7 @@ describe('394 · a question finds a person, and a permission never travels', () 
         const payload = refuseQuestion(rail)
         expect(payload.reason.length, rail).toBeGreaterThan(40)
         expect(payload.permanence, rail).toBe(questionPermanenceOf(rail))
-        expect(payload.retryable, rail).toBe(questionRetryableOf(rail))
+        expect(payload.retryable, rail).toBe(payload.permanence === 'while-this-holds')
         // ⛔ **A refusal states a fact about THIS call and never describes the system** (HO-015 §2).
         expect(payload.reason, rail).not.toMatch(/routing|channel|provider|permission_request/)
       }
