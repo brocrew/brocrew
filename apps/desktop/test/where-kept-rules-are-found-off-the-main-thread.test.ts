@@ -1,5 +1,57 @@
-import { describe, expect, it } from 'vitest'
-import { settingsLocations } from '../src/main/settings-locations'
+import { EventEmitter } from 'node:events'
+import { describe, expect, it, vi } from 'vitest'
+import { locateOffTheMainThread, settingsLocations } from '../src/main/settings-locations'
+
+class SettingsLocatorWorker extends EventEmitter {
+  readonly postMessage = vi.fn<(folders: readonly string[]) => void>()
+  readonly terminate = vi.fn(async () => 0)
+}
+
+describe('the kept-rules worker', () => {
+  it('uses an answer that arrives after the old deadline', async () => {
+    vi.useFakeTimers()
+    try {
+      const worker = new SettingsLocatorWorker()
+      const result = locateOffTheMainThread(worker, ['/a'])
+      // Observe a rejection immediately, so advancing the old timer cannot leave it unhandled.
+      const outcome = Promise.allSettled([result])
+
+      expect(worker.postMessage).toHaveBeenCalledWith(['/a'])
+      await vi.advanceTimersByTimeAsync(12_000)
+      worker.emit('message', [['/a', '/a/.claude/settings.local.json']])
+      worker.emit('exit', 0)
+
+      expect(await outcome).toEqual([
+        { status: 'fulfilled', value: new Map([['/a', '/a/.claude/settings.local.json']]) },
+      ])
+      expect(worker.terminate).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('rejects when the worker exits without an answer', async () => {
+    const worker = new SettingsLocatorWorker()
+    const result = locateOffTheMainThread(worker, ['/a'])
+
+    worker.emit('exit', 1)
+
+    await expect(result).rejects.toThrow('the search for kept rules stopped (exit 1)')
+    expect(worker.terminate).toHaveBeenCalledTimes(1)
+  })
+
+  it('rejects with the worker error even when exit follows it', async () => {
+    const worker = new SettingsLocatorWorker()
+    const result = locateOffTheMainThread(worker, ['/a'])
+    const error = new Error('fictional lookup failed')
+
+    worker.emit('error', error)
+    worker.emit('exit', 1)
+
+    await expect(result).rejects.toBe(error)
+    expect(worker.terminate).toHaveBeenCalledTimes(1)
+  })
+})
 
 describe('the kept locations', () => {
   it('knows nothing before a refresh, and what the refresh found after it', async () => {

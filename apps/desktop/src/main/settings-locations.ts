@@ -1,3 +1,6 @@
+import type { EventEmitter } from 'node:events'
+import type { Worker } from 'node:worker_threads'
+
 /**
  * Where each folder's Claude local settings file was last found. Finding one runs git, so it
  * runs in a worker (local-settings-locator.worker.ts).
@@ -53,4 +56,25 @@ export function settingsLocations(
     unfound: (folders) => folders.filter((folder) => !found.has(folder)),
     refresh,
   }
+}
+
+export function locateOffTheMainThread(
+  worker: Pick<EventEmitter, 'once'> & Pick<Worker, 'postMessage' | 'terminate'>,
+  folders: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  return new Promise((resolve, reject) => {
+    let settled = false
+    const settle = (then: () => void): void => {
+      if (settled) return
+      settled = true
+      void worker.terminate()
+      then()
+    }
+    worker.once('message', (pairs: [string, string][]) => settle(() => resolve(new Map(pairs))))
+    worker.once('error', (error: Error) => settle(() => reject(error)))
+    worker.once('exit', (code: number) =>
+      settle(() => reject(new Error(`the search for kept rules stopped (exit ${String(code)})`))),
+    )
+    worker.postMessage(folders)
+  })
 }

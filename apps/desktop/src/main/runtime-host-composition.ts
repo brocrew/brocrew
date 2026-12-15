@@ -98,7 +98,7 @@ import { turnsTheAppCutIn } from './turns-the-app-cut-file'
 import { providerAccountsFile, readKeptAccounts, writeKeptAccounts } from './provider-accounts-file'
 import { readKeptRules, removeKeptRule, type WhereRulesAreKept } from './kept-rules'
 import { startSettingsLocator } from './providers'
-import { settingsLocations } from './settings-locations'
+import { locateOffTheMainThread, settingsLocations } from './settings-locations'
 import { snapshotFor } from './provider-snapshots'
 import { ThemeStore } from './themes/store'
 import { RuntimeHost, type RuntimeHostDeps } from './runtime/runtime-host'
@@ -223,7 +223,9 @@ export async function composeRuntimeHost(
       providerKnowledge[provider].keptRules.projectFolders(records),
     )
   }
-  const locations = settingsLocations(locateOffTheMainThread)
+  const locations = settingsLocations(async (folders) =>
+    locateOffTheMainThread(await startSettingsLocator(), folders),
+  )
   const whereRulesAreKept = (): WhereRulesAreKept => {
     const records = store.recorded()
     return {
@@ -518,30 +520,4 @@ export async function composeRuntimeHost(
 function readSilenceWindowMs(): number {
   const raw = Number(process.env['BROBOT_SILENCE_WINDOW_MS'])
   return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_SILENCE_WINDOW_MS
-}
-
-async function locateOffTheMainThread(
-  folders: readonly string[],
-): Promise<ReadonlyMap<string, string>> {
-  const worker = await startSettingsLocator()
-  return new Promise((resolve, reject) => {
-    let settled = false
-    const settle = (then: () => void): void => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      void worker.terminate()
-      then()
-    }
-    const timer = setTimeout(
-      () => settle(() => reject(new Error('the search for kept rules did not answer in time'))),
-      10_000 + 1_500 * folders.length,
-    )
-    worker.once('message', (pairs: [string, string][]) => settle(() => resolve(new Map(pairs))))
-    worker.once('error', (error: Error) => settle(() => reject(error)))
-    worker.once('exit', (code: number) =>
-      settle(() => reject(new Error(`the search for kept rules stopped (exit ${String(code)})`))),
-    )
-    worker.postMessage(folders)
-  })
 }
