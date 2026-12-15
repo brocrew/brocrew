@@ -92,27 +92,17 @@ export function useConversationModelPick(
             model: settings.model,
             effort: settings.reasoningEffort,
           }
-    // The draft starts on the queued pair, where one is: Take re-sends the model, so a draft
-    // started on the running pair would undo a switch already queued. A queued provider default
-    // has no name to draft, so the running model stands in for it.
-    const { pendingModel, pendingReasoningEffort, nextConnection } = settings
-    const queuedModel =
-      pendingModel === null && pendingReasoningEffort === null && nextConnection === undefined
-        ? null
-        : (nextConnection?.model ?? pendingModel?.value ?? settings.model)
+    // The draft starts on the pair waiting for the next message, where one is: Take re-sends the
+    // model, so a draft started on the running pair would undo a switch already queued.
+    const next = settings.nextPick
     const drafted: PickedModel | null =
-      queuedModel === null
+      next === undefined
         ? null
         : {
             provider: session.provider,
-            connectionId: nextConnection?.connectionId ?? session.connectionId,
-            model: queuedModel,
-            effort:
-              nextConnection !== undefined
-                ? nextConnection.effort
-                : pendingReasoningEffort === null
-                  ? settings.reasoningEffort
-                  : (pendingReasoningEffort.value ?? null),
+            connectionId: next.connectionId ?? session.connectionId,
+            model: next.model,
+            effort: next.effort,
           }
     return {
       providers: [session.provider],

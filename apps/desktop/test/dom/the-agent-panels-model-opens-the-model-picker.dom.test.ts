@@ -152,7 +152,12 @@ function thePane(
         ? { model: null, reasoningEffort: null }
         : { model: over.selectedDefault ? 'default' : 'opus', reasoningEffort: 'high' }),
       ...(over.reportedDefault ? { reported: { model: 'default' } } : {}),
-      ...(over.pending ? { pendingModel: { value: over.pending } } : {}),
+      ...(over.pending
+        ? {
+            pendingModel: { value: over.pending },
+            nextPick: { model: over.pending, effort: over.unknown ? null : 'high' },
+          }
+        : {}),
     },
     ...(over.fixed ? { settingsFixed: true } : {}),
   }

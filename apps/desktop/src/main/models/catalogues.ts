@@ -10,10 +10,10 @@ import {
   theEffortWhenNoneIsNamed,
   theList,
   theListedRow,
-  theListsSpelling,
 } from '../../shared/model-choice'
 import type { ModelAndEffort, SelectedModel } from '../../shared/model-choice-contracts'
 import { type ListsAsLastRead, type TheListAsked } from './model-rails'
+import { ModelPicks } from './model-picks'
 import type { SessionStore } from '../db/session-store'
 import { type CatalogueWrites, createCatalogueWrites } from '../database/index'
 
@@ -54,8 +54,6 @@ export interface CatalogueConnections {
  * provider connection.
  */
 export class ModelCatalogues {
-  /** Each connection's newest pick at a new conversation, so an older one is not recorded after it. */
-  private readonly newestLastPick = new Map<string, object>()
   private readonly modelProbes = new Map<string, Promise<ModelCatalogue>>()
   private readonly settledModelProbes = new WeakSet<Promise<ModelCatalogue>>()
   private readonly modelsAnswered = new WeakMap<Promise<ModelCatalogue>, ModelCatalogue>()
@@ -67,6 +65,8 @@ export class ModelCatalogues {
 
   private readonly store: CatalogueReads
   readonly writes: CatalogueWrites
+  /** How a model and an effort are picked, and when a pick is kept as the last one. */
+  readonly picks: ModelPicks
 
   constructor(
     store: CatalogueReads & Parameters<typeof createCatalogueWrites>[0],
@@ -89,6 +89,7 @@ export class ModelCatalogues {
   ) {
     this.store = store
     this.writes = createCatalogueWrites(store)
+    this.picks = new ModelPicks(this, now, agentsMoved, errorMessage)
   }
 
   /**
@@ -139,42 +140,6 @@ export class ModelCatalogues {
     const added = await this.writes.addHandAddedModel(provider, model.trim(), this.now())
     this.agentsMoved()
     return added
-  }
-
-  /**
-   * Records the pick only when the list holds the pair, so a typed model the list lacks stays that
-   * conversation's alone. Never rejects, since the conversation has started either way.
-   */
-  async aPersonPicked(
-    provider: Provider,
-    profileId: string,
-    pair: ModelAndEffort,
-    connectionId?: string,
-  ): Promise<void> {
-    const on = this.pickedOn(provider, connectionId)
-    const thisPick = {}
-    this.newestLastPick.set(on, thisPick)
-    try {
-      const list = await this.theListFor(provider, profileId, connectionId)
-      // A pick made while the list was read is the later one, and stands.
-      if (this.newestLastPick.get(on) !== thisPick) return
-      const row = theListedRow(list.rows, pair.model)
-      if (
-        list.notAsked !== null ||
-        row === undefined ||
-        judgeAgainstTheList(list.rows, pair) !== null
-      ) {
-        return
-      }
-      await this.writes.recordLastPick(
-        on,
-        { ...pair, model: theListsSpelling(row, pair.model) },
-        this.now(),
-      )
-      this.agentsMoved()
-    } catch (error) {
-      console.warn(`the last pick on ${provider} was not recorded: ${this.errorMessage(error)}`)
-    }
   }
 
   /** Only hand-added models are stored; a provider's own model comes back at its next answer. */

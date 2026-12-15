@@ -73,19 +73,7 @@ export async function executeRuntimeCommand(
           },
           sink,
         )
-        // Not awaited: the launch does not wait on recording the person's model pick.
-        if (
-          command.model !== undefined &&
-          sink.aPersonIsBehindIt &&
-          created.settings.model !== null
-        ) {
-          void host.aPersonPicked(
-            created.provider,
-            created.profileId,
-            { model: created.settings.model, effort: created.settings.reasoningEffort },
-            created.connectionId,
-          )
-        }
+        void host.afterALaunch(sink, { kind: 'conversation', asked: command, started: created })
         return created satisfies Answer<'createSession'>
       } catch (error) {
         const reason = command.answerARefusal === true ? whyALaunchWasRefused(error) : null
@@ -185,29 +173,21 @@ export async function executeRuntimeCommand(
       host.noteUserCommand(command.sessionId, 'changed_approval_mode', sink, command.mode)
       return result satisfies Answer<'setApprovalMode'>
     }
-    case 'setSessionSetting': {
-      const result = await host.setSessionSetting(
+    case 'setSessionSetting':
+      return (await host.setSessionSetting(
         command.sessionId,
         command.body.kind === 'model'
-          ? { kind: 'model', model: command.body.value, connectionId: command.body.connectionId }
+          ? {
+              kind: 'model',
+              model: command.body.value,
+              effort: command.body.effort,
+              connectionId: command.body.connectionId,
+            }
           : command.body.kind === 'reasoningEffort'
             ? { kind: 'reasoningEffort', effort: command.body.value }
             : { kind: 'planMode', on: command.body.on },
         sink,
-      )
-      // An absent value records a reset to the provider's default.
-      host.noteUserCommand(
-        command.sessionId,
-        command.body.kind === 'model'
-          ? 'changed_model'
-          : command.body.kind === 'reasoningEffort'
-            ? 'changed_effort'
-            : 'entered_plan_mode',
-        sink,
-        command.body.kind === 'planMode' ? undefined : command.body.value,
-      )
-      return result satisfies Answer<'setSessionSetting'>
-    }
+      )) satisfies Answer<'setSessionSetting'>
     case 'endPlanMode':
       // Before the call: endPlanMode commits the mode change and can then fail its send.
       host.noteUserCommand(
@@ -606,20 +586,7 @@ export async function executeRuntimeCommand(
         },
         sink,
       )
-      if (
-        command.asAService === true &&
-        sink.aPersonIsBehindIt &&
-        created.provider !== null &&
-        command.connectionId !== undefined &&
-        command.model !== undefined
-      ) {
-        void host.aPersonPicked(
-          created.provider,
-          DEFAULT_PROFILE_ID,
-          { model: command.model, effort: command.effort ?? null },
-          command.connectionId,
-        )
-      }
+      void host.afterALaunch(sink, { kind: 'agent', asked: command, started: created })
       return created satisfies Answer<'createAgent'>
     }
   }

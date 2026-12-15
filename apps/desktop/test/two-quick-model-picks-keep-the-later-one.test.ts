@@ -1,10 +1,13 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
-import { FakeRuntime } from '@brobot2/runtime/testing'
+import { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { ModelList, SessionSettingChanged } from '../src/shared/model-choice-contracts'
+import type { SetSessionSettingInput } from '../src/shared/runtime-ipc'
+import { pickInAConversation } from '../src/renderer/src/lib/model-lists'
+import type { SessionRecord } from '../src/renderer/src/lib/session-record'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RecordingSink, fixtureProviderConfig } from './lib/host-fixture'
@@ -95,6 +98,10 @@ describe('two quick model picks in one conversation', () => {
     })
   })
 
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
   /** An agent on Claude, and a conversation the person started as it. */
   const theAgentsConversation = async (): Promise<string> => {
     const agent = { slug: 'worker', displayName: null, provider: 'claude' as const }
@@ -170,6 +177,94 @@ describe('two quick model picks in one conversation', () => {
     await Promise.all([first, second])
 
     theLaterPickStands(sessionId)
+  })
+
+  it('ends on the later model and effort when two picks of both wait on one read of the list', async () => {
+    const sessionId = await theAgentsConversation()
+    const failed = await asThePerson<ModelList>({
+      kind: 'modelList',
+      provider: 'claude',
+      profileId: 'worker',
+    })
+    expect(failed.notAsked).not.toBeNull()
+    refusing = false
+    // The window's store, as far as a pick reaches it: each answer's settings become the record's.
+    let settings: SessionSettingChanged['settings'] | null = null
+    const store = {
+      get: () => ({ error: null, meta: { settings } }) as unknown as SessionRecord,
+      setSessionSetting: async (id: string, body: SetSessionSettingInput['body']) => {
+        const changed = await asThePerson<SessionSettingChanged>({
+          kind: 'setSessionSetting',
+          sessionId: id,
+          body,
+        })
+        settings = changed.settings
+        return changed.thePick
+      },
+    }
+    const aPick = (model: string, effort: string) =>
+      pickInAConversation(store, sessionId, { provider: 'claude', model, effort })
+
+    const first = aPick('fern-large', 'low')
+    await aMacrotask()
+    const second = aPick('fern-small', 'high')
+    await aMacrotask()
+    release()
+    await Promise.all([first, second])
+
+    expect(scratch.store.findLive(sessionId)).toMatchObject({
+      model: 'fern-small',
+      reasoningEffort: 'high',
+    })
+    expect(scratch.store.lastPicked('claude', 'claude:sign-in')).toEqual({
+      model: 'fern-small',
+      effort: 'high',
+    })
+  })
+
+  it('keeps the later pair when the earlier press is still waiting on its model call', async () => {
+    refusing = false
+    release()
+    const sessionId = await theAgentsConversation()
+    // The provider takes the earlier model at once and answers it only when let go, as a
+    // conversation on another machine does.
+    let answer = (): void => {}
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    let waiting = false
+    const setModel = FakeSessionHandle.prototype.setModel
+    vi.spyOn(FakeSessionHandle.prototype, 'setModel').mockImplementation(function (
+      this: FakeSessionHandle,
+      model,
+    ) {
+      const taken = setModel.call(this, model)
+      if (model !== 'fern-large') return taken
+      waiting = true
+      return answered.then(() => taken)
+    })
+    const press = (model: string, effort: string) =>
+      asThePerson<SessionSettingChanged>({
+        kind: 'setSessionSetting',
+        sessionId,
+        body: { kind: 'model', value: model, effort },
+      })
+
+    const first = press('fern-large', 'high')
+    expect(await untilIt(() => waiting)).toBe(true)
+    // The later press names the effort the conversation already runs at.
+    await press('fern-small', 'medium')
+    answer()
+    await first
+
+    expect(scratch.store.findLive(sessionId)).toMatchObject({
+      model: 'fern-small',
+      reasoningEffort: 'medium',
+    })
+    expect(scratch.store.lastPicked('claude', 'claude:sign-in')).toEqual({
+      model: 'fern-small',
+      effort: 'medium',
+    })
   })
 
   it('runs and saves the later pick when a finished setup made it ask the list again', async () => {

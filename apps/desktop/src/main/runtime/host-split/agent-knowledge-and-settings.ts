@@ -30,11 +30,8 @@ import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
 import { CHECKING_A_FOLDER } from './unclaimed-sessions'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Caller, sessionSpeakingAs } from '../conversation-caller'
-import type {
-  ModelList,
-  ModelAndEffort,
-  SelectedModel,
-} from '../../../shared/model-choice-contracts'
+import type { ModelList, SelectedModel } from '../../../shared/model-choice-contracts'
+import type { ALaunch } from '../../models/model-picks'
 import type {
   CreateAgentOutcome,
   AgentOwnNotesOutcome,
@@ -530,13 +527,8 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().addHandAddedModel(provider, model)
   }
 
-  aPersonPicked(
-    provider: Provider,
-    profileId: string,
-    pair: ModelAndEffort,
-    connectionId?: string,
-  ): Promise<void> {
-    return this.host.modelCatalogues().aPersonPicked(provider, profileId, pair, connectionId)
+  afterALaunch(aPerson: boolean, launch: ALaunch): Promise<void> {
+    return this.host.modelCatalogues().picks.afterALaunch(aPerson, launch)
   }
 
   deleteHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {

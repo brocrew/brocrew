@@ -534,55 +534,30 @@ export function theFormSends(
 }
 
 /**
- * 🔴 **A person's pick in a conversation — the model, then the effort, in that order** (`09` §7).
+ * 🔴 **A person's pick in a conversation**, sent as one press: the host sets the model, then the
+ * effort where it differs, and a later press overtakes this one. The model is always sent, even when
+ * it already runs, so the pick becomes the last pick.
  *
- * Always send the model command, even when the model already runs: the person's selection updates the last pick. Then set effort only if it differs from the updated record. Sending both concurrently could reorder them while the host carries or reseeds effort.
+ * ⚑ A refusal is the conversation's own error line, where every conversation command's refusal goes.
  *
- * ⚑ A refusal is the conversation's own error line, where every conversation command's refusal goes
- * — so it stops the sequence and is not said twice.
- *
- * ⚑ **D-048 · it answers what the pick became**: the last command's own answer, for the pair as it
- * then stands — `undefined` where nothing answered.
+ * ⚑ **D-048 · it answers what the pick became** — `undefined` where nothing answered.
  */
-export async function pickInAConversation(
-  store: Pick<SessionStore, 'get' | 'setSessionSetting'>,
+export function pickInAConversation(
+  store: Pick<SessionStore, 'setSessionSetting'>,
   sessionId: string,
   pick: PickedModel,
   refusals: 'record' | 'throw' = 'record',
 ): Promise<WhatAPickBecame | null | undefined> {
-  // 'throw' asks the store to throw this call's refusal; 'record' leaves it on the record.
-  const send = (body: Parameters<SessionStore['setSessionSetting']>[1]) =>
-    refusals === 'throw'
-      ? store.setSessionSetting(sessionId, body, 'throw')
-      : store.setSessionSetting(sessionId, body)
-  const became = await send({
+  const body = {
     kind: 'model',
     value: pick.model,
+    ...(pick.effort === null ? {} : { effort: pick.effort }),
     ...(pick.connectionId === undefined ? {} : { connectionId: pick.connectionId }),
-  })
-  const record = store.get(sessionId)
-  // A record's refusal stops the sequence; with 'throw' a refusal has already been thrown.
-  if (refusals === 'record' && (record === null || record.error !== null)) return became
-  if (pick.effort === null) return became
-  const settings = record?.meta?.settings
-  // A later pick made while this one waited holds the model now; its effort is that pick's to set.
-  const runs =
-    settings?.nextConnection !== undefined
-      ? settings.nextConnection.model
-      : settings?.pendingModel != null
-        ? settings.pendingModel.value
-        : settings?.model
-  if (runs != null && !sameModel(runs, pick.model)) return became
-  const holds =
-    settings?.nextConnection !== undefined
-      ? settings.nextConnection.effort
-      : settings?.pendingReasoningEffort != null
-        ? (settings.pendingReasoningEffort.value ?? null)
-        : (settings?.reasoningEffort ?? null)
-  if (holds === pick.effort) return became
-  const effort = { kind: 'reasoningEffort', value: pick.effort } as const
-  const then = await send(effort)
-  return then === undefined ? became : then
+  } as const
+  // 'throw' asks the store to throw this call's refusal; 'record' leaves it on the record.
+  return refusals === 'throw'
+    ? store.setSessionSetting(sessionId, body, 'throw')
+    : store.setSessionSetting(sessionId, body)
 }
 
 /** What a person's pick in a conversation changed: this conversation, and nothing else of the agent. */

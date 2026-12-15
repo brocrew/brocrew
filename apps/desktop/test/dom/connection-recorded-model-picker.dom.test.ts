@@ -141,6 +141,16 @@ async function fixture(
       model: null,
       reasoningEffort: null,
       ...(nextConnection === undefined ? {} : { nextConnection }),
+      // The pair the host says the next message runs on.
+      ...(nextConnection?.model == null
+        ? {}
+        : {
+            nextPick: {
+              model: nextConnection.model,
+              effort: nextConnection.effort,
+              connectionId: nextConnection.connectionId,
+            },
+          }),
       ...(currentPendingEffort === undefined
         ? {}
         : { pendingReasoningEffort: { value: currentPendingEffort } }),

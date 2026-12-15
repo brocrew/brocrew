@@ -15,6 +15,7 @@ import {
   RecordingSink,
   waitFor,
 } from './lib/host-fixture'
+import { aPersonLaunched } from './lib/a-person-launched'
 
 const pick = { model: 'fake-claude-a', effort: 'high' } as const
 const profileId = 'worker'
@@ -151,7 +152,7 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
 
   it('announces the listed spelling of the last pick before the recording call finishes', async () => {
     await afterWrite('recordLastPick', () =>
-      host.aPersonPicked('claude', profileId, {
+      aPersonLaunched(host, 'claude', profileId, {
         ...pick,
         model: 'FAKE-CLAUDE-A',
       }),
