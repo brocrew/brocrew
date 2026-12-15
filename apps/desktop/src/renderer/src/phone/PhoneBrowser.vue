@@ -24,8 +24,7 @@ import {
   type CardPress,
 } from '../lib/attention'
 import { conversationList } from '../lib/conversation-list'
-import { homeAttention } from '../lib/home-attention'
-import { owedHere } from '../lib/owed-here'
+import { owedSummary } from '../lib/owed-here'
 import { recordFacets, standingWord, stateForRecord } from '../lib/agent-state'
 import { hasWorkRunning } from '../lib/who-is-idle'
 import { useQueueAnswers } from '../composables/useQueueAnswers'
@@ -87,14 +86,7 @@ const needsYou = computed(() =>
 )
 const waitingHere = computed(() => listedNowhereElse(needsYou.value))
 // The same summary the desktop hands Waiting on you, so the bottom tab counts what the page shows.
-const homeNeedsYou = computed(() =>
-  homeAttention({
-    requests: waitingHere.value,
-    onlyYou: owedHere(persons, null),
-    unread: persons.mayBeShort.value,
-    counted: null,
-  }),
-)
+const homeNeedsYou = computed(() => owedSummary(persons, null, waitingHere.value, null))
 const notice = ref<string | null>(null)
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 function say(message: string): void {
