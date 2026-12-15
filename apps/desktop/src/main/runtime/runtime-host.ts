@@ -4331,6 +4331,7 @@ export class RuntimeHost implements LiveHost {
       requireToMessage: (...args) => this.callerGates.requireToMessage(...args),
       sessionFor: (...args) => this.callerGates.sessionFor(...args),
       preparedTurnCanGo: (...args) => this.turnGate.preparedTurnCanGo(...args),
+      aPressReachedHandoff: (...args) => this.sendAndQueue.aPressReachedHandoff(...args),
       assertCanTakeTurn: (...args) => this.turnGate.assertCanTakeTurn(...args),
       originOf: (...args) => this.sendNotices.originOf(...args),
       itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),

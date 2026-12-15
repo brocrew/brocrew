@@ -128,6 +128,7 @@ interface SendBlockHost {
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
   assertCanTakeTurn: TurnGate['assertCanTakeTurn']
   preparedTurnCanGo: TurnGate['preparedTurnCanGo']
+  aPressReachedHandoff(conversation: string, pressed: PressStamp | undefined): void
   originOf(by: Caller): TurnOrigin | null
   itStoppedUnder(session: HostedSession): boolean
   readonly homeCopies: ReadonlyMap<Provider, ReadonlyMap<string, { readonly state: string }>>
@@ -469,6 +470,7 @@ export class SendBlock {
         onWaitingToSend,
         turnBlock,
       )
+      this.host.aPressReachedHandoff(sessionId, how.pressed)
       await handover.accepted
     } catch (error) {
       if (session.usageRefusableInput === usageRefusableInput) delete session.usageRefusableInput

@@ -33,7 +33,11 @@ import type { ServiceStarts } from './service-starts'
 import type { StopAsks } from './stop-asks'
 import type { TurnGate } from './turn-gate'
 
-type PersonPress = { readonly pressed: PressStamp; readonly kind: 'send' | 'queue' }
+type PersonPress = {
+  readonly pressed: PressStamp
+  readonly kind: 'send' | 'queue'
+  preparing: boolean
+}
 
 /** What SendAndQueue reaches in RuntimeHost, each read only when called. */
 interface SendAndQueueHost {
@@ -210,7 +214,7 @@ export class SendAndQueue {
   ): Promise<T> {
     if (!aPersonIsAsking(by)) return deliver()
     const pressed = this.stampAPress(sessionId)
-    const press = { pressed, kind }
+    const press = { pressed, kind, preparing: true }
     this.unsettledPresses.set(sessionId, [...(this.unsettledPresses.get(sessionId) ?? []), press])
     try {
       return await deliver(pressed)
@@ -235,10 +239,15 @@ export class SendAndQueue {
   ): boolean {
     return this.unsettledPressesOf(conversation).some(
       (one) =>
-        (kind === undefined || one.kind === kind) &&
+        (kind === undefined || (one.kind === kind && one.preparing)) &&
         heldOrder({ pressed: one.pressed, since: one.pressed.at }, { pressed, since: pressed.at }) <
           0,
     )
+  }
+
+  aPressReachedHandoff(conversation: string, pressed: PressStamp | undefined): void {
+    const press = this.unsettledPressesOf(conversation).find((one) => one.pressed === pressed)
+    if (press !== undefined) press.preparing = false
   }
 
   /** Presses made to this conversation, or to one it took the place of. */
