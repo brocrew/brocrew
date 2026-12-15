@@ -5,8 +5,22 @@ import type { RuntimeEventMessage, SessionLivenessMessage } from '../src/shared/
 
 it('delivers each row to its holder before observers, then publishes changed provider information', async () => {
   const world = new F093World()
-  const host = world.buildHost(false)
   const order: string[] = []
+  const frames: string[][] = []
+  const host = world.buildHost(false, {
+    mainThreadWork: {
+      start: () => () => {},
+      timed<T>(phase: string, work: () => T): T {
+        if (phase !== 'runtime provider event delivery') return work()
+        const first = order.length
+        try {
+          return work()
+        } finally {
+          frames.push(order.slice(first))
+        }
+      },
+    },
+  })
   class Window extends RecordingSink {
     override send(message: RuntimeEventMessage): void {
       order.push(`${this.ownerId}:row:${message.ordinal}`)
@@ -32,7 +46,7 @@ it('delivers each row to its holder before observers, then publishes changed pro
     handle.simulateActivity('thinking')
     await vi.waitFor(() => expect(order).toContain('holder:liveness'))
     const row = [...holder.messages].reverse().find((message) => message.event.type === 'activity')!
-    expect(order).toEqual([
+    expect(frames.find((frame) => frame.includes(`holder:row:${row.ordinal}`))).toEqual([
       `holder:row:${row.ordinal}`,
       `observer:row:${row.ordinal}`,
       'holder:liveness',
@@ -40,8 +54,15 @@ it('delivers each row to its holder before observers, then publishes changed pro
     expect(observer.messages.at(-1)).toMatchObject({ ...row, notHeldHere: true })
     order.length = 0
     handle.simulateActivity('thinking')
-    await vi.waitFor(() => expect(order).toHaveLength(2))
-    expect(order.every((entry) => !entry.endsWith(':liveness'))).toBe(true)
+    const previousOrdinal = row.ordinal
+    await vi.waitFor(() => expect(holder.messages.some(
+      (message) => message.event.type === 'activity' && message.ordinal > previousOrdinal,
+    )).toBe(true))
+    const repeated = [...holder.messages].reverse().find((message) => message.event.type === 'activity')!
+    expect(frames.find((frame) => frame.includes(`holder:row:${repeated.ordinal}`))).toEqual([
+      `holder:row:${repeated.ordinal}`,
+      `observer:row:${repeated.ordinal}`,
+    ])
 
     const before = holder.messages.length
     await host.send(sessionId, 'Fictional input', { ownerId: holder.ownerId })
