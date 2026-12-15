@@ -10,8 +10,8 @@ import type {
   MailboxKind,
   QueuedMessageEvent,
   UnqueuedMessageEvent,
-  UserTurnEvent,
 } from '../../../shared/conversation-events'
+import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
 import type {
   TurnFacts,
@@ -250,7 +250,7 @@ export class QueuedDeliveries {
     if (this.host.cutHoldsTheFirstBatch(session.id) && !session.mailbox.some(aPersonsOwn)) return
     const atItsLimit = this.host.itWaitsForItsLimit(session, false)
     // The host is deliberately putting a turn on this session right now, so the queue waits its
-    // place in the order the user asked for..
+    // place in the order the user asked for.
     if (session.holdingQueue) return
     if (session.handle.status() !== 'idle') return
     const itsQueueIsUnread = this.host.aCallersWordsWaitForItsQueue(session)
