@@ -232,8 +232,11 @@ export function conversationDirectoryPage(
     after?.since === undefined
       ? null
       : scan(Math.max(from, after.since), after.caughtUpTo ?? null, after.above ?? after)
+  const top = after?.above
   const listedAgain = listable(
-    (caughtUp?.examined ?? []).filter((row) => row.id !== after?.above?.id || row.at !== after.above.at),
+    (caughtUp?.examined ?? []).filter(
+      (row) => top === undefined || row.id !== top.id || row.at !== top.at,
+    ),
   ).map((row) => ({
     ...row,
     newlyActive: true as const,
