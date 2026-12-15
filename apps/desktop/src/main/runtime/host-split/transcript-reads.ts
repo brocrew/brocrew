@@ -3,6 +3,7 @@ import type {
   Exchange,
   TranscriptAsked,
   TranscriptAuthor,
+  TranscriptRead,
   TranscriptTurn,
 } from '../../../shared/last-exchange'
 import { resolveConversationAddress } from '../../../shared/conversation-address'
@@ -15,7 +16,7 @@ interface TranscriptReadsHost {
   whatToCallTheConversation(conversation: string): string
 }
 
-type TranscriptReadsDeps = Pick<RuntimeHostDeps, 'store'>
+type TranscriptReadsDeps = Pick<RuntimeHostDeps, 'store' | 'readAgentTranscript'>
 
 /** Reading one known conversation's transcript. */
 export class TranscriptReads {
@@ -30,10 +31,10 @@ export class TranscriptReads {
   }
 
   /** Read any known conversation's transcript, including an empty one. */
-  readTranscript(
+  async readTranscript(
     target: string,
     read: TranscriptAsked,
-  ):
+  ): Promise<
     | {
         readonly ok: false
         readonly refusal: 'no-such-agent' | 'no-piece-by-that-name'
@@ -47,7 +48,8 @@ export class TranscriptReads {
         readonly older: boolean
         readonly matched: number
         readonly readAt: number
-      } {
+      }
+  > {
     if (!this.mayReadTheTranscriptOf(target)) {
       return { ok: false, refusal: 'no-such-agent' }
     }
@@ -66,22 +68,27 @@ export class TranscriptReads {
       if (piece === null) return { ok: false, refusal: 'no-piece-by-that-name', field: 'about' }
       about = piece.piece
     }
-    return {
-      ok: true,
-      name: this.host.whatToCallTheConversation(target),
-      lastExchange: this.deps.store.lastExchange(target),
-      readAt: this.host.now(),
-      ...this.deps.store.transcript(target, {
-        back: read.back,
-        search: read.search,
-        ...(from === undefined ? {} : { from }),
-        ...(read.since === undefined ? {} : { since: read.since }),
-        ...(read.until === undefined ? {} : { until: read.until }),
-        ...(read.before === undefined ? {} : { before: read.before }),
-        ...(about === undefined ? {} : { about }),
-        ...(read.kind === undefined ? {} : { kind: read.kind }),
-      }),
+    const query: TranscriptRead = {
+      back: read.back,
+      search: read.search,
+      ...(from === undefined ? {} : { from }),
+      ...(read.since === undefined ? {} : { since: read.since }),
+      ...(read.until === undefined ? {} : { until: read.until }),
+      ...(read.before === undefined ? {} : { before: read.before }),
+      ...(about === undefined ? {} : { about }),
+      ...(read.kind === undefined ? {} : { kind: read.kind }),
     }
+    const name = this.host.whatToCallTheConversation(target)
+    const readAgentTranscript = this.deps.readAgentTranscript
+    const snapshot =
+      readAgentTranscript === undefined
+        ? {
+            readAt: this.host.now(),
+            lastExchange: this.deps.store.lastExchange(target),
+            ...this.deps.store.transcript(target, query),
+          }
+        : await readAgentTranscript(target, query)
+    return { ok: true, name, ...snapshot }
   }
 
   mayReadTheTranscriptOf(target: string): boolean {

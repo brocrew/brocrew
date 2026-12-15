@@ -452,7 +452,7 @@ export function createReadTranscriptTool(
       const fieldRefusal = readerFieldRefusal('read_transcript', args)
       if (fieldRefusal !== null) return fieldRefusal
       const addressed = host.theConversationAddressed(agent, by, me, 'reading')
-      const read = host.readTranscript(addressed, {
+      const read = await host.readTranscript(addressed, {
         back: turnsBack,
         search: typeof search === 'string' ? search.trim() : null,
         ...(from === undefined ? {} : { from }),

@@ -12,6 +12,7 @@ import type {
   ModelLinkReader,
 } from '../database/index'
 import type { SessionStore } from '../db/session-store'
+import type { TranscriptRead } from '../../shared/last-exchange'
 import type { PluginInstructionSource } from '../plugins/instructions'
 import type { SkillsWindow } from '../../shared/skills-window'
 import type { SkillImportNotice } from '../../shared/recent-activity'
@@ -213,6 +214,10 @@ export interface RuntimeHostDeps {
   }
   workSearchReader?: WorkSearchReader
   pastWorkSearchReader?: Pick<PastWorkSearchReader, 'read' | 'close'>
+  readAgentTranscript?(
+    session: string,
+    query: TranscriptRead,
+  ): ReturnType<PastWorkSearchReader['readTranscript']>
   limitsWriterStamp?: () => LimitsWriterStamp | null
   /** The same real controller that makes Settings → Plugins available. */
   plugins?: PluginInstructionSource

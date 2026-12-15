@@ -280,7 +280,7 @@ export interface AgentToolHost {
   readTranscript(
     target: string,
     read: TranscriptAsked,
-  ):
+  ): Promise<
     | {
         readonly ok: false
         readonly refusal: 'no-such-agent' | 'no-piece-by-that-name'
@@ -295,6 +295,7 @@ export interface AgentToolHost {
         readonly matched: number
         readonly readAt: number
       }
+  >
   requestMcpServer(me: string, said: McpServerAsked): McpServerRequestOutcome
   runAgentKnowledgeTool(run: () => Promise<AgentToolAnswer>): Promise<AgentToolAnswer>
   readOwnNotes(

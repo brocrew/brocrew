@@ -334,6 +334,7 @@ export async function composeRuntimeHost(
       return undefined
     }
   })
+  const pastWorkSearchReader = startPastWorkSearch()
   const runtimeHost = new RuntimeHost({
     plugins: pluginController,
     pluginAttachments: {
@@ -354,7 +355,9 @@ export async function composeRuntimeHost(
     afterFirstWindowLoad: firstWindowLoad,
     deferStartupUntilFirstList: true,
     workSearchReader: startWorkSearch(database.name),
-    pastWorkSearchReader: startPastWorkSearch(),
+    pastWorkSearchReader,
+    readAgentTranscript: (session, query) =>
+      pastWorkSearchReader.readTranscript(database.name, session, query),
     windowReader: startWindowReader(database.name),
     modelLinkReader: startSessionModelReader(database.name),
     filesLibraries: new FilesLibraryWindows(() => startFilesLibrary(database.name)),

@@ -87,6 +87,7 @@ type FromWorkReads = Pick<
 interface QuestionsPartDeps
   extends FromTurnReads, FromAgentIdentities, FromPieceFolds, FromWorkReads {
   readonly db: AppDatabase
+  readonly checkTranscriptCancelled?: () => void
 }
 
 type QuestionsMethods = Pick<
@@ -116,6 +117,7 @@ type QuestionsMethods = Pick<
 export function createQuestionsPart(deps: QuestionsPartDeps) {
   const {
     db,
+    checkTranscriptCancelled,
     activeGeneration,
     foldPiecesKept,
     foldRoutedRequestsOfSession,
@@ -278,9 +280,10 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
   // SQLite's own `lower()` folds only A to Z, so a search word folded in JavaScript would never meet
   // "Über" or "Émile" there: both sides fold with the one function.
   const foldForSearch = (text: string) => text.toLocaleLowerCase('en')
-  db.function('fold_for_search', { deterministic: true }, (text: unknown) =>
-    typeof text === 'string' ? foldForSearch(text) : null,
-  )
+  db.function('fold_for_search', { deterministic: true }, (text: unknown) => {
+    checkTranscriptCancelled?.()
+    return typeof text === 'string' ? foldForSearch(text) : null
+  })
   const searchTurnStartsIn = (rows: string) =>
     db.prepare(
       `SELECT DISTINCT (SELECT MAX(u.ordinal) FROM events u
@@ -593,6 +596,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     readonly older: boolean
     readonly matched: number
   } {
+    checkTranscriptCancelled?.()
     const generation = activeGeneration(sessionId)
     const back = Math.max(1, Math.floor(read.back))
     const end = Number.MAX_SAFE_INTEGER
@@ -611,14 +615,15 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     const theTurns = (shown: readonly StartRow[], matched: number) => ({
       turns: [...shown]
         .reverse()
-        .map((start) =>
-          turnFrom(
+        .map((start) => {
+          checkTranscriptCancelled?.()
+          return turnFrom(
             sessionId,
             generation,
             turnRows(sessionId, generation, start.ordinal, nextStart(start.ordinal)),
             start.at,
-          ),
-        )
+          )
+        })
         .filter((one): one is TranscriptTurn => one !== null),
       older: matched > shown.length,
       matched,
@@ -647,6 +652,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     }
     if (bySender) {
       starts = starts.filter((one) => {
+        checkTranscriptCancelled?.()
         if (one.type !== 'user_turn' || one.payload == null) return false
         const messages = theMessagesOf(JSON.parse(one.payload) as UserTurnEvent)
         return messages.some(

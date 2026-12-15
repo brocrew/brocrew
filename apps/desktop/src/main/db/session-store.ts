@@ -94,6 +94,7 @@ export function createSessionStore(
   checkFoldState?: (state: readonly unknown[], complete?: boolean) => void,
   oneSnapshot = false,
   snapshotAnswers?: SnapshotFoldAnswers,
+  checkTranscriptCancelled?: () => void,
 ): SessionStore {
   const connection = db
   // Installed before any transaction on this connection is made, so every one is framed.
@@ -185,6 +186,7 @@ export function createSessionStore(
     ...pieceFolds,
     ...workReads,
     db,
+    checkTranscriptCancelled,
   })
   const workGiven = createWorkGivenPart({
     ...turnReads,
