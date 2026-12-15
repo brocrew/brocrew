@@ -206,7 +206,6 @@ import type {
 export type { ProfileReading } from './agent-records'
 import {
   theGoAheadWasNotSent,
-  sessionDisclosures,
   type WhatAFailedTurnWasFor,
   type HeldGrant,
   type SessionEnding,
@@ -250,7 +249,6 @@ import {
   providerDefinitions,
   providerCatalogue as registeredProviderCatalogue,
 } from '../providers/index'
-import { transcriptMessageForDisplay } from '../error-presentation'
 import type { FilesLibraryRequest, FilesLibraryResult } from '../../shared/files-library'
 import type {
   TeamProfileGraphRequest,
@@ -414,7 +412,6 @@ import {
   type SessionPathTarget,
   type ResumableSessionInfo,
   type UnresumableSessionInfo,
-  theMessagesOf,
 } from '../../shared/runtime-ipc'
 import type { UserTurnEvent } from '../../shared/human-answer-contracts'
 import type { SessionSettingChanged, ModelCatalogue } from '../../shared/model-choice-contracts'
@@ -1266,10 +1263,13 @@ export class RuntimeHost implements LiveHost {
     this.signInReopens = new ReopenQueue(deps.mainThreadWork)
     if (deps.mainThreadWork !== undefined) {
       this.deliver = this.timedMethod('runtime provider event delivery', this.deliver)
-      this.emit = this.timedMethod('runtime conversation event send', this.emit)
-      this.publishStateIfChanged = this.timedMethod(
+      this.ledgerWrites.emit = this.timedMethod(
+        'runtime conversation event send',
+        this.ledgerWrites.emit.bind(this.ledgerWrites),
+      )
+      this.ledgerWrites.publishStateIfChanged = this.timedMethod(
         'runtime liveness build and send',
-        this.publishStateIfChanged,
+        this.ledgerWrites.publishStateIfChanged.bind(this.ledgerWrites),
       )
       this.sayWhatMoved = this.timedMethod('runtime state flush', this.sayWhatMoved)
       this.statesThatMoved = this.timedMethod('runtime state building', this.statesThatMoved)
@@ -3246,15 +3246,23 @@ export class RuntimeHost implements LiveHost {
     launches: () => this.launches,
     lookingAtItsRecord: () => this.lookingAtItsRecord,
     slots: () => this.slots,
+    closeOffersForRecordedHandoff: (session, handoff) =>
+      this.movesAndAnswers.closeOffersForRecordedHandoff(session, handoff),
+    sayWhenItsWorkMoved: (conversation) =>
+      this.stallNotices.sayWhenItsWorkMoved(
+        conversation,
+        this.stallNotices.whatItHolds(conversation),
+      ),
+    askOnceTheQueueLeftItUndriven: (session) =>
+      this.askRecording.askOnceTheQueueLeftItUndriven(session),
+    grantsOf: (conversation) => this.grantsOf(conversation),
     startupRepairs: () => this.startupRepairs,
-    emitOurs: (session, message) => this.emitOurs(session, message),
     flushQueued: (session) => this.flushQueued(session),
     givenBriefNoticeStillGoes: (pieceId, noticeId) =>
       this.wakeUpRuns.givenBriefNoticeStillGoes(pieceId, noticeId),
     now: () => this.now(),
     originOf: (by) => this.sendNotices.originOf(by),
     publishOurs: (session, event) => this.publishOurs(session, event),
-    publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     rememberWordsHeldAtAStop: (sessionId, held) => this.rememberWordsHeldAtAStop(sessionId, held),
     settleBeforeUse: (owner) => this.startupAfterRestart.settleBeforeUse(owner),
     thePieceTheseWordsDrive: (recipient, facts) =>
@@ -4984,48 +4992,7 @@ export class RuntimeHost implements LiveHost {
     moveHandoff?: object,
     personalHandover?: number,
   ): void {
-    const event = written.event
-    if (event.type === 'user_turn' && personalHandover === session.personalHandover) {
-      const parts = theMessagesOf(event)
-      if (
-        parts.some((part) =>
-          TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || part[key] === undefined),
-        )
-      ) {
-        session.personalWorkTurn = this.deps.store.theOpenTurn(session.id)?.id ?? null
-      }
-    }
-    if (moveHandoff !== undefined && session.moveRequestHandoff === moveHandoff) {
-      session.moveRequestTurn = null
-      session.moveRequestRowPending = false
-      const turn = this.deps.store.theOpenTurn(session.id)
-      if (
-        event.type === 'user_turn' &&
-        turn !== null &&
-        event.parts === undefined &&
-        TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || event[key] === undefined)
-      ) {
-        session.moveRequestTurn = { id: turn.id }
-      }
-    }
-    this.emitOurs(session, written)
-    if (event.type === 'user_turn')
-      this.movesAndAnswers.closeOffersForRecordedHandoff(session, moveHandoff)
-
-    if (event.type === 'user_turn' && session.itsWorkWasReadBeforeItsWords) {
-      session.itsWorkWasReadBeforeItsWords = false
-      try {
-        this.stallNotices.sayWhenItsWorkMoved(session.id, this.stallNotices.whatItHolds(session.id))
-      } catch (error) {
-        console.warn(
-          `runtime host could not read what ${session.id} holds as its words landed: ${errorMessage(error)}`,
-        )
-      }
-    }
-    if (event.type === 'message_unqueued' && event.reason !== 'sent') {
-      this.ledgerWrites.recordAnAnswerItsGiverNeverGot(session, event)
-      queueMicrotask(() => this.askRecording.askOnceTheQueueLeftItUndriven(session))
-    }
+    return this.ledgerWrites.publishRecordedOurs(session, written, moveHandoff, personalHandover)
   }
 
   private originalAskPart({
@@ -5037,8 +5004,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private emitOurs(session: HostedSession, message: RuntimeEventMessage): void {
-    if (!this.aWindowSeesIt(session)) return
-    this.emit(session, message)
+    return this.ledgerWrites.emitOurs(session, message)
   }
 
   /**
@@ -5046,57 +5012,16 @@ export class RuntimeHost implements LiveHost {
    * from its ledger ({@link lookingAtItsRecord}).
    */
   private aWindowSeesIt(session: HostedSession): boolean {
-    return session.sink.alive || this.lookingAtItsRecord.has(session.id)
+    return this.ledgerWrites.aWindowSeesIt(session)
   }
 
   /** Carry the current projection without querying a ledger on streaming frames. */
   private withCurrentAgentState(message: RuntimeEventMessage): RuntimeEventMessage {
-    if (this.deps.statesMoved === undefined || this.launches.closed) return message
-    let known = this.stateSaid.get(message.sessionId)
-    if (known === undefined || this.statesToAsk.has(message.sessionId)) {
-      if (known?.state !== null) {
-        known = { state: null }
-        this.stateSaid.set(message.sessionId, known)
-        this.publicationSeq++
-      }
-      if (!this.statesToAsk.has(message.sessionId)) this.stateMayHaveMoved(message.sessionId)
-    }
-    return {
-      ...message,
-      agentState: known?.state ?? null,
-      published: { epoch: this.publicationEpoch, seq: this.publicationSeq },
-    }
+    return this.changeTracking.withCurrentAgentState(message)
   }
 
   private emit(session: HostedSession, message: RuntimeEventMessage): void {
-    if (session.sentOrdinal !== null && message.ordinal < session.sentOrdinal) {
-      console.error(
-        `runtime session ${session.id}: ordinal ${message.ordinal} went out after ` +
-          `${session.sentOrdinal} — something published from inside another event's window, and ` +
-          'this conversation will report it as arriving out of order',
-      )
-    }
-    session.sentOrdinal = Math.max(session.sentOrdinal ?? message.ordinal, message.ordinal)
-    const outgoing =
-      message.event.type === 'reopened'
-        ? {
-            ...message,
-            workAncestry: {
-              update: true as const,
-              agents: [],
-              tools: [],
-              dispatches: [],
-              after: session.workAncestryAfter,
-              ...session.workAncestry.context(),
-            },
-          }
-        : message
-    const shown = transcriptMessageForDisplay(
-      this.withCurrentAgentState(outgoing),
-      session.provider,
-    )
-    session.sink.send(shown)
-    this.ledgerWrites.showTheWindowsThatDoNotHoldIt(session.id, session.sink.ownerId, shown)
+    return this.ledgerWrites.emit(session, message)
   }
 
   private readonly sendAndQueue: SendAndQueue = new SendAndQueue(() => this.deps, {
@@ -8548,26 +8473,11 @@ export class RuntimeHost implements LiveHost {
 
   /** Re-publish liveness when the provider-reported agent config changes (081). */
   private publishAgentInfoIfChanged(session: HostedSession): void {
-    const next = JSON.stringify(session.handle.agentInfo ?? {})
-    if (next === session.lastAgentInfo) return
-    session.lastAgentInfo = next
-    if (!session.sink.alive) return
-    session.sink.sendLiveness({ sessionId: session.id, liveness: livenessFor(session) })
+    return this.ledgerWrites.publishAgentInfoIfChanged(session)
   }
 
   private publishStateIfChanged(session: HostedSession): void {
-    session.grants ??= this.grantsOf(session.id)
-    // One call, feeding both the key and the message. Reading `sessionDisclosures` twice would be
-    // two chances to key on something other than what is sent.
-    const disclosures = sessionDisclosures(session)
-    const next = JSON.stringify(disclosures)
-    if (next === session.lastDisclosures) return
-    session.lastDisclosures = next
-    if (!session.sink.alive) return
-    session.sink.sendLiveness({
-      sessionId: session.id,
-      liveness: livenessFor(session, disclosures),
-    })
+    return this.ledgerWrites.publishStateIfChanged(session)
   }
 
   private sayWhatIsScheduled(

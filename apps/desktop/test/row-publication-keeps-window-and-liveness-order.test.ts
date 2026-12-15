@@ -55,10 +55,16 @@ it('delivers each row to its holder before observers, then publishes changed pro
     order.length = 0
     handle.simulateActivity('thinking')
     const previousOrdinal = row.ordinal
-    await vi.waitFor(() => expect(holder.messages.some(
-      (message) => message.event.type === 'activity' && message.ordinal > previousOrdinal,
-    )).toBe(true))
-    const repeated = [...holder.messages].reverse().find((message) => message.event.type === 'activity')!
+    await vi.waitFor(() =>
+      expect(
+        holder.messages.some(
+          (message) => message.event.type === 'activity' && message.ordinal > previousOrdinal,
+        ),
+      ).toBe(true),
+    )
+    const repeated = [...holder.messages]
+      .reverse()
+      .find((message) => message.event.type === 'activity')!
     expect(frames.find((frame) => frame.includes(`holder:row:${repeated.ordinal}`))).toEqual([
       `holder:row:${repeated.ordinal}`,
       `observer:row:${repeated.ordinal}`,
@@ -66,11 +72,19 @@ it('delivers each row to its holder before observers, then publishes changed pro
 
     const before = holder.messages.length
     await host.send(sessionId, 'Fictional input', { ownerId: holder.ownerId })
-    await vi.waitFor(() => expect(holder.messages.slice(before).some(
-      (message) => message.event.type === 'user_turn',
-    )).toBe(true))
-    const written = holder.messages.slice(before).find((message) => message.event.type === 'user_turn')!
-    expect(world.store.events(sessionId).some((entry) => entry.ordinal === written.ordinal && entry.event.type === 'user_turn')).toBe(true)
+    await vi.waitFor(() =>
+      expect(
+        holder.messages.slice(before).some((message) => message.event.type === 'user_turn'),
+      ).toBe(true),
+    )
+    const written = holder.messages
+      .slice(before)
+      .find((message) => message.event.type === 'user_turn')!
+    expect(
+      world.store
+        .events(sessionId)
+        .some((entry) => entry.ordinal === written.ordinal && entry.event.type === 'user_turn'),
+    ).toBe(true)
     expect(order.indexOf(`holder:row:${written.ordinal}`)).toBeLessThan(
       order.indexOf(`observer:row:${written.ordinal}`),
     )
@@ -91,7 +105,9 @@ it('publishes settings liveness after the setting is committed and suppresses an
     const observed: string[] = []
     const send = holder.sendLiveness.bind(holder)
     holder.sendLiveness = (message) => {
-      observed.push(world.store.resumable().find((row) => row.sessionId === sessionId)!.approvalMode!)
+      observed.push(
+        world.store.resumable().find((row) => row.sessionId === sessionId)!.approvalMode!,
+      )
       send(message)
     }
     await host.setApprovalMode(sessionId, 'ask', { ownerId: holder.ownerId })

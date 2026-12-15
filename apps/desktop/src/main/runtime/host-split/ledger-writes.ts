@@ -1,4 +1,6 @@
-import type { HostedSession, WordsForTheNextStart } from './hosted-session'
+import { TURN_ATTRIBUTION_KEYS, theMessagesOf } from '../../../shared/runtime-ipc'
+import { sessionDisclosures, type HeldGrant } from '../session-disclosures'
+import { livenessFor, type HostedSession, type WordsForTheNextStart } from './hosted-session'
 import type {
   UnqueuedMessageEvent,
   MailboxKind,
@@ -36,13 +38,15 @@ interface LedgerWritesHost {
   startupRepairs(): ReadonlySet<string>
   repairingStartup(): boolean
   profileOf(conversation: string): string | null
-  emitOurs(session: HostedSession, message: RuntimeEventMessage): void
+  closeOffersForRecordedHandoff(session: HostedSession, handoff?: object): void
+  sayWhenItsWorkMoved(conversation: string): void
+  askOnceTheQueueLeftItUndriven(session: HostedSession): void
+  grantsOf(conversation: string): readonly HeldGrant[]
   flushQueued(session: HostedSession): void
   givenBriefNoticeStillGoes(pieceId: string, noticeId: string): boolean
   now(): number
   originOf(by: Caller): TurnOrigin | null
   publishOurs(session: HostedSession, event: IntoItsLedger): void
-  publishStateIfChanged(session: HostedSession): void
   rememberWordsHeldAtAStop(sessionId: string, held: QueuedMessage): void
   settleBeforeUse(owner: string): Promise<void>
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
@@ -56,7 +60,7 @@ interface LedgerWritesHost {
 type LedgerWritesDeps = {
   readonly store: Pick<
     SessionStore,
-    'append' | 'nextOrdinal' | 'queuedPromptProgress' | 'recordedOne'
+    'append' | 'nextOrdinal' | 'queuedPromptProgress' | 'recordedOne' | 'theOpenTurn'
   >
 }
 
@@ -70,6 +74,118 @@ export class LedgerWrites {
   /** RuntimeHost's wrapped deps, read when used: the leaf is built before RuntimeHost wraps them. */
   private get deps(): LedgerWritesDeps {
     return this.readDeps()
+  }
+
+  publishRecordedOurs(
+    session: HostedSession,
+    written: RuntimeEventMessage,
+    moveHandoff?: object,
+    personalHandover?: number,
+  ): void {
+    const event = written.event
+    if (event.type === 'user_turn' && personalHandover === session.personalHandover) {
+      const parts = theMessagesOf(event)
+      if (
+        parts.some((part) =>
+          TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || part[key] === undefined),
+        )
+      ) {
+        session.personalWorkTurn = this.deps.store.theOpenTurn(session.id)?.id ?? null
+      }
+    }
+    if (moveHandoff !== undefined && session.moveRequestHandoff === moveHandoff) {
+      session.moveRequestTurn = null
+      session.moveRequestRowPending = false
+      const turn = this.deps.store.theOpenTurn(session.id)
+      if (
+        event.type === 'user_turn' &&
+        turn !== null &&
+        event.parts === undefined &&
+        TURN_ATTRIBUTION_KEYS.every((key) => key === 'movedFrom' || event[key] === undefined)
+      ) {
+        session.moveRequestTurn = { id: turn.id }
+      }
+    }
+    this.emitOurs(session, written)
+    if (event.type === 'user_turn') this.host.closeOffersForRecordedHandoff(session, moveHandoff)
+
+    if (event.type === 'user_turn' && session.itsWorkWasReadBeforeItsWords) {
+      session.itsWorkWasReadBeforeItsWords = false
+      try {
+        this.host.sayWhenItsWorkMoved(session.id)
+      } catch (error) {
+        console.warn(
+          `runtime host could not read what ${session.id} holds as its words landed: ${errorMessage(error)}`,
+        )
+      }
+    }
+    if (event.type === 'message_unqueued' && event.reason !== 'sent') {
+      this.recordAnAnswerItsGiverNeverGot(session, event)
+      queueMicrotask(() => this.host.askOnceTheQueueLeftItUndriven(session))
+    }
+  }
+
+  emitOurs(session: HostedSession, message: RuntimeEventMessage): void {
+    if (!this.aWindowSeesIt(session)) return
+    this.emit(session, message)
+  }
+
+  aWindowSeesIt(session: HostedSession): boolean {
+    return session.sink.alive || this.host.lookingAtItsRecord().has(session.id)
+  }
+
+  emit(session: HostedSession, message: RuntimeEventMessage): void {
+    if (session.sentOrdinal !== null && message.ordinal < session.sentOrdinal) {
+      console.error(
+        `runtime session ${session.id}: ordinal ${message.ordinal} went out after ` +
+          `${session.sentOrdinal} — something published from inside another event's window, and ` +
+          'this conversation will report it as arriving out of order',
+      )
+    }
+    session.sentOrdinal = Math.max(session.sentOrdinal ?? message.ordinal, message.ordinal)
+    const outgoing =
+      message.event.type === 'reopened'
+        ? {
+            ...message,
+            workAncestry: {
+              update: true as const,
+              agents: [],
+              tools: [],
+              dispatches: [],
+              after: session.workAncestryAfter,
+              ...session.workAncestry.context(),
+            },
+          }
+        : message
+    const shown = transcriptMessageForDisplay(
+      this.host.withCurrentAgentState(outgoing),
+      session.provider,
+    )
+    session.sink.send(shown)
+    this.showTheWindowsThatDoNotHoldIt(session.id, session.sink.ownerId, shown)
+  }
+
+  publishAgentInfoIfChanged(session: HostedSession): void {
+    const next = JSON.stringify(session.handle.agentInfo ?? {})
+    if (next === session.lastAgentInfo) return
+    session.lastAgentInfo = next
+    if (!session.sink.alive) return
+    session.sink.sendLiveness({ sessionId: session.id, liveness: livenessFor(session) })
+  }
+
+  publishStateIfChanged(session: HostedSession): void {
+    session.grants ??= this.host.grantsOf(session.id)
+    // One call, feeding both the key and the message. Reading `sessionDisclosures` twice would be
+    // two chances to key on something other than what is sent.
+    const disclosures = sessionDisclosures(session)
+    const next = JSON.stringify(disclosures)
+    if (next === session.lastDisclosures) return
+    session.lastDisclosures = next
+    if (!session.sink.alive) return
+    session.sink.sendLiveness({
+      sessionId: session.id,
+      liveness: livenessFor(session, disclosures),
+    })
   }
 
   recordAnAnswerItsGiverNeverGot(giver: HostedSession, ending: UnqueuedMessageEvent): void {
@@ -280,7 +396,7 @@ export class LedgerWrites {
     if (session !== null && session.finalizing === null) {
       this.host.publishOurs(session, row)
       session.mailbox.push(held)
-      this.host.publishStateIfChanged(session)
+      this.publishStateIfChanged(session)
       this.host.flushQueued(session)
       this.host.theWorldMoved('work')
       kept?.('its-mailbox', held.id)
@@ -414,7 +530,7 @@ export class LedgerWrites {
     if (session !== null) session.ordinal = Math.max(session.ordinal, ordinal + 1)
     try {
       if (session === null) this.showTheWindowsLookingAt(conversation, message)
-      else this.host.emitOurs(session, message)
+      else this.emitOurs(session, message)
     } catch (error) {
       console.warn(
         `runtime host wrote ${event.type} into ${conversation}'s record and could not show it: ${errorMessage(error)}`,
