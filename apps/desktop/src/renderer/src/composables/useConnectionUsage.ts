@@ -16,7 +16,7 @@ import {
   type UsageProviderNames,
 } from '../lib/usage-limit'
 import { useMinuteClock } from './useMinuteClock'
-import { hasWorkRunning } from '../lib/who-is-idle'
+import { isWorking } from '../lib/who-is-idle'
 import { useConnectionKinds } from './useConnectionKinds'
 import { useProviderUsage } from './useProviderUsage'
 import { useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
@@ -168,7 +168,7 @@ export function useConnectionUsage(
               (a, b) => b.reading.usedPercent! - a.reading.usedPercent!,
             )[0] ?? null
           const agents = theirs.filter((row) => (row.connectionId ?? null) === connectionId)
-          const working = agents.filter((agent) => hasWorkRunning(agent.state))
+          const working = agents.filter((agent) => isWorking(agent.state))
           const label = `${nameOf(provider)} · ${connectionName}`
           const saying =
             kind === 'API key'
@@ -211,7 +211,7 @@ export function useConnectionUsage(
     if (rows === null) return { open: null, working: null, memory: null, unmeasured: null }
     const counts = {
       open: rows.length,
-      working: rows.filter((row) => hasWorkRunning(row.state)).length,
+      working: rows.filter((row) => isWorking(row.state)).length,
     }
     // Where main could measure no process, the memory says so as the agent cards do.
     const unmeasured = cast.memoryUnmeasured.value

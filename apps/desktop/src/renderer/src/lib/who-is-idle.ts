@@ -54,7 +54,7 @@ export function isWorking(state: AgentState): boolean {
   return state.is === 'active'
 }
 
-/** A turn or a background job is running: the title bar counts it, and its context is still moving. */
+/** A turn or a background job is running: its context is still moving, so it is read. */
 export function hasWorkRunning(state: AgentState): boolean {
   return state.is === 'active' || state.is === 'in-the-background'
 }
