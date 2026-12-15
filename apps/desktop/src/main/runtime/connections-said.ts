@@ -10,7 +10,7 @@ export function theConnectionsSaid(views: readonly ConnectionView[]): string {
   if (views.length === 0) return ''
   const said = views.map((one) => {
     const needsAttention = one.status.state === 'absent' || one.status.state === 'stale'
-    return `${one.name} (${one.id}), ${PROVIDER_NAME[one.provider]}${needsAttention ? ', needs attention' : ''}`
+    return `${one.name} (${one.id}, ${PROVIDER_NAME[one.provider]}${needsAttention ? ', needs attention' : ''})`
   })
-  return ` Connections you can use: ${said.join(' · ')}.`
+  return ` Connections you can use: ${said.join('; ')}.`
 }

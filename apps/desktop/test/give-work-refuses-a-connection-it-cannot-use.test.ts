@@ -88,7 +88,7 @@ const problem = (answer: { structured: Record<string, unknown> }): string =>
   (answer.structured['detail'] as { problems: string[] }).problems[0] ?? ''
 
 const choices = (claudeKey = 'Fern team key') =>
-  `Connections you can use: subscription (claude:sign-in), Claude · ${claudeKey} (claude-a), Claude · ChatGPT (codex:sign-in), Codex · Harbor team key (codex-a), Codex.`
+  `Connections you can use: subscription (claude:sign-in, Claude); ${claudeKey} (claude-a, Claude); ChatGPT (codex:sign-in, Codex); Harbor team key (codex-a, Codex).`
 
 for (const [label, connectionId] of [
   ['unknown', 'fictional-missing'],
@@ -137,7 +137,7 @@ it('a give naming a connection that was removed is refused, and burns no label',
   expect(problem(refused)).toContain(
     'The selected connection is unavailable. Connections you can use: ',
   )
-  expect(problem(refused)).toContain('subscription (claude:sign-in), Claude')
+  expect(problem(refused)).toContain('subscription (claude:sign-in, Claude)')
   expect(dispatchState(world)).toEqual(before)
   expect(world.startedAs).not.toContain('fern')
   const next = await give({ connectionId: 'claude:sign-in', model: 'fake-claude-a' })
