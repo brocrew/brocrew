@@ -145,6 +145,7 @@ it('refuses a wrong folder before it asks about the connection', async () => {
 })
 
 it.each([
+  ['neither connection nor model', { provider: 'codex' }],
   ['no connection', { provider: 'codex', model: 'fake-codex-a' }],
   ['no model', { provider: 'codex', connectionId: 'codex:sign-in' }],
 ] as const)(
@@ -161,3 +162,20 @@ it.each([
     expect(db.prepare('SELECT count(*) AS n FROM provider_session').get()).toEqual({ n: 0 })
   },
 )
+
+it('starts exactly once with the connection and model supplied by the caller', async () => {
+  host.theGiveIsAsWritten = true
+  const created = await host.createSession(
+    { provider: 'codex', connectionId: 'codex:sign-in', model: 'fake-codex-a' },
+    new RecordingSink(),
+  )
+
+  expect(asked).toHaveLength(1)
+  expect(asked[0]).toMatchObject({ provider: 'codex', connectionId: 'codex:sign-in' })
+  expect(started).toHaveLength(1)
+  expect(started[0]).toMatchObject({ model: 'fake-codex-a' })
+  expect(created.connectionId).toBe('codex:sign-in')
+  expect(db.prepare('SELECT connection_id, model FROM provider_session').all()).toEqual([
+    { connection_id: 'codex:sign-in', model: 'fake-codex-a' },
+  ])
+})
