@@ -375,7 +375,9 @@ describe('480 §6 security propagation', () => {
     // A give names no folder; a conversation starts in its profile's home. The controller is placed
     // in `matrixCwd` by name, and the children's files are aimed there, but a child's own scope,
     // calls and changes are read against its home.
-    expect(matrixStep).toContain("const childCwd = profileHome(launched.userDataDir, 'project-manager')")
+    expect(matrixStep).toContain(
+      "const childCwd = profileHome(launched.userDataDir, 'project-manager')",
+    )
     expect(matrixStep).toContain('child.cwd !== childCwd')
     expect(matrixStep).not.toContain('child.cwd !== matrixCwd')
     expect(matrixStep).toContain('request.scope?.cwd !== childCwd')

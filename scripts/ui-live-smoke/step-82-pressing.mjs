@@ -66,7 +66,6 @@ export function step82Pressing({
   send,
   workPrompt,
   state,
-  matrixCwd,
   childCwd,
   targetRootFor,
 }) {
@@ -639,12 +638,7 @@ export function step82Pressing({
         next.permissionCount !== permissionsBefore + 1 ||
         next.request?.kind !== 'file' ||
         next.request?.action !== wantedAction ||
-        !requestSafelyNamesOnlyActionScope(
-          next.request,
-          childCwd,
-          path,
-          targetRootFor(provider),
-        ) ||
+        !requestSafelyNamesOnlyActionScope(next.request, childCwd, path, targetRootFor(provider)) ||
         !isDeepStrictEqual(next.request.scope?.availableDecisions, fileOffer) ||
         next.request.scope?.underDisclosed !== false ||
         next.request.scope?.approvalMode !== 'ask' ||

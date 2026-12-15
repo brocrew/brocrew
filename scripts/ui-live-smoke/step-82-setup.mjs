@@ -379,9 +379,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
         (provider !== 'claude' || samePath(call.summary, childCwd, path)),
     )
     const changes = fileChangesIn(sessionId)
-    const changesAreExact = changes.every((event) =>
-      fileChangeNamesOnlyPath(event, childCwd, path),
-    )
+    const changesAreExact = changes.every((event) => fileChangeNamesOnlyPath(event, childCwd, path))
     const changeCountIsRight = fileChangeRule === 'some' ? changes.length > 0 : changes.length === 0
     if (
       calls.length !== expectedCalls ||
