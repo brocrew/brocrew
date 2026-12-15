@@ -323,7 +323,7 @@ export const RETITLE_SAID: Readonly<Record<RetitleRail, string>> = {
 /**
  * 🔴 **R4 · what the rename answers** — the piece as it now stands, or the rail and its words.
  *
- * ⛔ **A refusal is a VALUE**, `ModelChoiceSaved`'s shape: each is a person's ordinary mistake, and a
+ * A refusal is a value, `AgentRemoved`'s shape: each is a person's ordinary mistake, and a
  * thrown error would reach the header as *the app broke*.
  */
 export type WorkRetitled =

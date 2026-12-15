@@ -1,4 +1,6 @@
 import type { AgentToolAnswer } from '@brobot2/runtime'
+import type { ConversationStartChoice } from '../../../shared/runtime-ipc'
+import type { SpawnRefusal } from '../spawn-rails'
 import type { SendRecipientState } from '../../../shared/tool-outcome'
 import type { PreparedSendFiles, PreparedSendText } from '../send-overflow'
 import type {
@@ -28,7 +30,6 @@ import type {
   ConversationTitleAuthor,
 } from '../../../shared/conversation-title'
 import type { AgentMessageKind, PieceRow, TaskOutcome } from '../../../shared/task-contracts'
-import type { AgentModelChoice } from '../../../shared/model-choice-contracts'
 import type {
   AgentOwnNotesOutcome,
   AgentRecordReading,
@@ -68,14 +69,12 @@ import type {
   WhatAPieceIsToIt,
 } from '../work-records'
 import type { MailboxKind } from '../../../shared/conversation-events'
-import type { ModelRefusal } from '../../models/model-rails'
 import type { NewAgent, QueueOutcome } from '../../../shared/runtime-ipc'
 import type {
   PastWorkSearchResult,
   PastWorkTranscriptScope,
 } from '../../../shared/past-work-search'
 import type { ProfileReading } from '../agent-records'
-import type { Provider } from '@brobot2/shared'
 import type { RefusalFacts } from '../../../shared/refusals'
 import type { ReplyOutcome } from '../reply-rails'
 import type { ResourceRefusal } from '../../resources/resources'
@@ -132,12 +131,18 @@ export interface AgentToolHost {
     facts?: FactsAQueueCarries,
     says?: AgentMessageKind,
   ): Promise<QueueOutcome>
+  afterTheModelLink(conversation: string): Promise<void> | null
+  firstChoiceForMessage(
+    conversation: string,
+    names: Partial<ConversationStartChoice>,
+  ): { choice?: ConversationStartChoice } | { refusal: SpawnRefusal }
   holdAgentMessageForStart(
     sessionId: string,
     text: string,
     by: Caller,
     facts: FactsAQueueCarries,
     says: AgentMessageKind,
+    choice?: ConversationStartChoice,
   ): Promise<RecordedAgentMessage | null> | null
   stateOfARecordedMessage(owner: string, id: string): SendRecipientState
   prepareTextForSend(
@@ -249,16 +254,7 @@ export interface AgentToolHost {
     said: NewAgent,
     by: Caller,
     itsOwnRules: string | null,
-    itsDefault: AgentModelChoice | null,
   ): Promise<CreateAgentOutcome>
-  judgeTheDefaultItNames(
-    me: string,
-    named: Provider | null,
-    asked: { readonly model?: string; readonly effort?: string; readonly connectionId?: string },
-  ): Promise<
-    | { readonly ok: true; readonly chosen: AgentModelChoice }
-    | { readonly ok: false; readonly refusal: ModelRefusal }
-  >
   raiseAQuestion(
     input: {
       moveTo?: string

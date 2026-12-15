@@ -1,3 +1,4 @@
+import { fakeLaunchChoice } from './helpers/fake-launch-choice'
 import { expect, it, vi } from 'vitest'
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -69,7 +70,13 @@ it('Codex home preparation uses the once-selected method instead of a newly save
     return { home: prepared.home, runtime: f.create(provider) }
   })
   const created = await host.createSession(
-    { provider: 'codex', profileId: 'fern', model: 'fake-codex-a' },
+    {
+      provider: 'codex',
+      profileId: 'fern',
+      model: 'fake-codex-a',
+      reasoningEffort: 'medium',
+      connectionId: 'codex:sign-in',
+    },
     sink,
   )
   expect(changed).not.toHaveBeenCalled()
@@ -89,7 +96,16 @@ for (const provider of ['claude', 'codex'] as const) {
         'Fern plan',
         `${provider}:sign-in`,
       )
-      const parent = await host.createSession({ provider: 'claude', profileId: 'moss' }, sink)
+      const parent = await host.createSession(
+        {
+          provider: 'claude',
+          profileId: 'moss',
+          model: 'fake-claude-a',
+          reasoningEffort: 'medium',
+          connectionId: 'claude:sign-in',
+        },
+        sink,
+      )
       const given = await host.giveWork(
         {
           profile: 'fern',
@@ -99,6 +115,7 @@ for (const provider of ['claude', 'codex'] as const) {
           brief: 'Return the fictional result.',
           definition_of_done: 'The fictional result is recorded.',
           provider,
+          model: `fake-${provider}-a`,
           connectionId: named ? 'Fern plan' : `${provider}:sign-in`,
         },
         { ownerId: agentCallerId(parent.sessionId) },
@@ -123,6 +140,7 @@ for (const provider of ['claude', 'codex'] as const) {
           {
             provider,
             profileId: 'fern',
+            connectionId: `${provider}:sign-in`,
             model: `fake-${provider}-a`,
             reasoningEffort: 'medium',
           },
@@ -153,6 +171,7 @@ for (const provider of ['claude', 'codex'] as const) {
                   provider,
                   profileId: 'fern',
                   model: `fake-${provider}-a`,
+                  connectionId: `${provider}:sign-in`,
                   reasoningEffort: 'medium',
                 },
                 sink,
@@ -195,58 +214,6 @@ for (const provider of ['claude', 'codex'] as const) {
     })
   }
 
-  it(`${provider}: the default command retains the chosen connection with its model`, async () => {
-    const f = fixture()
-    f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
-    const command = {
-      kind: 'setAgentModelAndEffort' as const,
-      profileId: 'fern',
-      provider,
-      model: `fake-${provider}-a`,
-      effort: 'medium',
-      connectionId: `${provider}:sign-in`,
-    }
-    await expect(executeRuntimeCommand(host, sink, command)).resolves.toMatchObject({
-      ok: true,
-      choice: {
-        provider,
-        model: command.model,
-        effort: 'medium',
-        connectionId: command.connectionId,
-      },
-    })
-    expect(f.store.modelChoiceOf('fern')).toEqual({
-      provider,
-      model: command.model,
-      effort: 'medium',
-      connectionId: command.connectionId,
-    })
-  })
-
-  it(`${provider}: a new start honors the agent's existing connection default and model`, async () => {
-    const f = fixture()
-    f.store.createAgentIdentity({ slug: 'fern', displayName: null, provider }, { by: 'a-person' })
-    f.store.setModelChoice('fern', { provider, model: `fake-${provider}-a`, effort: 'medium' })
-    db.prepare('UPDATE agent_identity SET connection_id=? WHERE slug=?').run(
-      `${provider}:sign-in`,
-      'fern',
-    )
-    saved.add(provider)
-
-    const created = await host.createSession({ provider, profileId: 'fern' }, sink)
-
-    const starts = f.rawRuntimes.flatMap((runtime) =>
-      vi.mocked(runtime.start).mock.calls.map(([options]) => options),
-    )
-    expect(starts).toEqual([expect.objectContaining({ model: `fake-${provider}-a` })])
-    expect(f.store.connectionOf(created.sessionId)).toBe(`${provider}:sign-in`)
-    expect(f.prepared).toHaveBeenCalledWith(
-      provider,
-      'fern',
-      expect.objectContaining({ id: `${provider}:sign-in`, authMethod: 'sign-in' }),
-    )
-  })
-
   it(`${provider}: the create command records its explicit subscription despite a saved key`, async () => {
     const f = fixture()
     saved.add(provider)
@@ -254,10 +221,16 @@ for (const provider of ['claude', 'codex'] as const) {
       kind: 'createSession' as const,
       provider,
       profileId: 'fern',
+      model: `fake-${provider}-a`,
+      reasoningEffort: 'medium',
       connectionId: `${provider}:sign-in`,
     }
     const created = (await executeRuntimeCommand(host, sink, command)) as { sessionId: string }
     expect(f.store.connectionOf(created.sessionId)).toBe(command.connectionId)
+    const launches = f.rawRuntimes.flatMap((runtime) =>
+      vi.mocked(runtime.start).mock.calls.map(([options]) => options),
+    )
+    expect(launches).toEqual([expect.objectContaining({ model: command.model })])
     const forTheConversation = f.prepared.mock.calls.filter(([, profile]) => profile === 'fern')
     expect(forTheConversation).toEqual([
       [
@@ -274,6 +247,8 @@ for (const provider of ['claude', 'codex'] as const) {
       kind: 'createSession' as const,
       provider,
       profileId: 'fern',
+      model: `fake-${provider}-a`,
+      reasoningEffort: 'medium',
       connectionId: `${provider}:api-key`,
     }
     await expect(executeRuntimeCommand(host, sink, command)).rejects.toBeInstanceOf(
@@ -289,14 +264,23 @@ for (const provider of ['claude', 'codex'] as const) {
     [true, true, 'sign-in'],
     [true, false, 'api-key'],
   ] as const) {
-    it(`${provider}: an omitted new choice records ${method} once (key ${keySaved}, signed in ${signedIn}) and keeps it`, async () => {
+    it(`${provider}: an explicit choice records ${method} once (key ${keySaved}, signed in ${signedIn}) and keeps it`, async () => {
       const f = fixture()
       if (keySaved) saved.add(provider)
       if (!signedIn) signedOut.add(provider)
       const connectionId = `${provider}:${method}`
-      const created = await host.createSession({ provider, profileId: 'fern', cwd: dir }, sink)
+      const created = await host.createSession(
+        {
+          provider,
+          profileId: 'fern',
+          cwd: dir,
+          connectionId,
+          model: `fake-${provider}-a`,
+          reasoningEffort: 'medium',
+        },
+        sink,
+      )
       const id = created.sessionId
-      expect(f.connectionFor).toHaveBeenCalledWith(provider)
       expect(f.prepared).toHaveBeenCalledWith(
         provider,
         'fern',
@@ -356,7 +340,14 @@ for (const provider of ['claude', 'codex'] as const) {
         },
       }
       const creating = host.createSession(
-        { provider, profileId: 'fern', connectionId: `${provider}:api-key`, approvalMode: 'auto' },
+        {
+          provider,
+          profileId: 'fern',
+          connectionId: `${provider}:api-key`,
+          model: `fake-${provider}-a`,
+          reasoningEffort: 'medium',
+          approvalMode: 'auto',
+        },
         by,
       )
       if (whilePreparing) {
@@ -400,7 +391,18 @@ for (const provider of ['claude', 'codex'] as const) {
   it(`${provider}: rejects a disabled connection before preparing a home or creating a runtime`, async () => {
     const f = fixture()
     db.prepare('UPDATE provider_connection SET enabled=0 WHERE id=?').run(`${provider}:sign-in`)
-    await expect(host.createSession({ provider, profileId: 'fern' }, sink)).rejects.toThrow()
+    await expect(
+      host.createSession(
+        {
+          provider,
+          profileId: 'fern',
+          connectionId: `${provider}:sign-in`,
+          model: `fake-${provider}-a`,
+          reasoningEffort: 'medium',
+        },
+        sink,
+      ),
+    ).rejects.toBeInstanceOf(ProviderConnectionUnavailable)
     expect(f.prepare).not.toHaveBeenCalled()
     expect(f.create).not.toHaveBeenCalled()
     expect(db.prepare('SELECT id FROM provider_session').all()).toEqual([])
@@ -421,16 +423,33 @@ for (const provider of ['claude', 'codex'] as const) {
       f.state.revision += 2
       return prepare(kind, profile)
     })
-    const created = await host.createSession({ provider, profileId: 'fern' }, sink)
+    const created = await host.createSession(
+      {
+        provider,
+        profileId: 'fern',
+        connectionId: `${provider}:sign-in`,
+        model: `fake-${provider}-a`,
+        reasoningEffort: 'medium',
+      },
+      sink,
+    )
     expect(f.revision).not.toHaveBeenCalled()
     expect(f.create).toHaveBeenCalled()
     expect(f.store.connectionOf(created.sessionId)).toBe(`${provider}:sign-in`)
   })
 
+  const openAndCloseFern = async (connectionId?: string) => {
+    const created = await host.createSession(
+      { ...fakeLaunchChoice(provider, 'fern', connectionId), reasoningEffort: 'medium' },
+      sink,
+    )
+    await host.close(created.sessionId, sink)
+    return created
+  }
+
   it(`${provider}: resume retains a recorded binding instead of choosing a newly saved key`, async () => {
     const f = fixture()
-    const created = await host.createSession({ provider, profileId: 'fern' }, sink)
-    await host.close(created.sessionId, sink)
+    const created = await openAndCloseFern()
     db.prepare('UPDATE provider_session SET connection_id=? WHERE id=?').run(
       `${provider}:sign-in`,
       created.sessionId,
@@ -452,8 +471,7 @@ for (const provider of ['claude', 'codex'] as const) {
     saved.add(provider)
     const f = fixture()
     const connectionId = `${provider}:api-key`
-    const created = await host.createSession({ provider, profileId: 'fern', connectionId }, sink)
-    await host.close(created.sessionId, sink)
+    const created = await openAndCloseFern(connectionId)
     expect(f.store.connectionOf(created.sessionId)).toBe(`${provider}:api-key`)
     saved.delete(provider)
     f.prepare.mockClear()
@@ -472,11 +490,10 @@ for (const provider of ['claude', 'codex'] as const) {
   ] as const) {
     it(`${provider}: a conversation that recorded nothing reopens on ${method} beside a saved key (signed in ${signedIn})`, async () => {
       const f = fixture()
-      if (!signedIn) signedOut.add(provider)
-      const created = await host.createSession({ provider, profileId: 'fern' }, sink)
-      await host.close(created.sessionId, sink)
+      const created = await openAndCloseFern()
       db.prepare('UPDATE provider_session SET connection_id=NULL WHERE id=?').run(created.sessionId)
       expect(await host.look(created.sessionId, sink, false)).not.toHaveProperty('connectionId')
+      if (!signedIn) signedOut.add(provider)
       saved.add(provider)
       const resumed = await host.resumeSession(created.sessionId, sink)
       expect(resumed).not.toHaveProperty('connectionId')
@@ -634,7 +651,16 @@ for (const gesture of ['save', 'check', 'sibling launch', 'earlier sibling launc
 
 it('uses the prepared adapter runtime for a start', async () => {
   const f = fixture()
-  const started = await host.createSession({ provider: 'claude', cwd: dir }, sink)
+  const started = await host.createSession(
+    {
+      provider: 'claude',
+      cwd: dir,
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
+      reasoningEffort: 'medium',
+    },
+    sink,
+  )
   expect(started.sessionId).toBeTruthy()
   expect(f.prepared).toHaveBeenCalled()
   expect(f.create.mock.calls.length).toBe(f.prepared.mock.calls.length)
@@ -681,7 +707,13 @@ for (const { succeeds, keyBefore } of [
     const f = fixture(keys, { providerAuth: authOperations(check, probe), providersMoved: moved })
     const failed = authErrorFrom(f)
     await host.createSession(
-      { provider: 'claude', profileId: 'fern', connectionId: 'claude:sign-in' },
+      {
+        provider: 'claude',
+        profileId: 'fern',
+        connectionId: 'claude:sign-in',
+        model: 'fake-claude-a',
+        reasoningEffort: 'medium',
+      },
       sink,
     )
     expect(failed()).toBeDefined()
@@ -731,6 +763,8 @@ for (const condition of ['api', 'api-untagged', 'key-tagged', 'older-login'] as 
         provider: 'claude',
         profileId: 'fern',
         connectionId: api ? 'claude:api-key' : 'claude:sign-in',
+        model: 'fake-claude-a',
+        reasoningEffort: 'medium',
       },
       { ...sink, send },
     )

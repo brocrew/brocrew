@@ -9,10 +9,12 @@ import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 
 import { launchFacts, resolveProviderLaunch } from '../lib/provider-launch-fixture'
 import type { Provider, RuntimeBridge } from '../../src/shared/runtime-ipc'
+import { createAttachmentBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, type Mounted } from './harness'
 import { providersBridge } from '../../look/fixtures/providers'
+import { listsWithLastPick } from './provider-launch.fixture'
 
 beforeEach(() => {
   providersBridge()
@@ -32,7 +34,7 @@ const list = (provider: Provider): ModelList => ({
     },
   ],
   lastPicked: null,
-  startsOn: { model: `${provider}-default`, effort: null, from: 'its-default' },
+  startsOn: { model: `${provider}-default`, effort: null, from: 'the-providers-default' },
 })
 const missing = (): ModelList => ({
   ...list('codex'),
@@ -54,6 +56,20 @@ async function open(m: Mounted) {
   m.q('model-picker-face').click()
   await settle()
 }
+
+async function sendOnSavedClaudeChoice(m: Mounted, sent: ReturnType<typeof vi.fn>) {
+  await expect.poll(() => m.q('model-picker-face').textContent).toContain('fictional-saved-model')
+  await expect.poll(() => (m.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
+  m.q('send-prompt').click()
+  await settle()
+  expect(sent).toHaveBeenCalledTimes(1)
+  expect(sent.mock.calls[0]?.[0]).toMatchObject({
+    provider: 'claude',
+    connectionId: 'claude:sign-in',
+    model: 'fictional-saved-model',
+  })
+}
+
 function fixture(codex: ModelList = list('codex')) {
   const modelList = vi.fn(async ({ provider }: { provider: Provider }) =>
     provider === 'codex' ? codex : list('claude'),
@@ -163,12 +179,12 @@ it('never defaults a new conversation to a known unavailable provider', async ()
   ).provider
   expect(provider).toBe('claude')
   const sent = vi.fn()
-  const { lists } = fixture(missing())
-  await lists.read('claude')
+  const lists = listsWithLastPick('claude')
   const m = mount(NewConversation, {
     busy: false,
     error: null,
     draft: 'Review this project',
+    handing: createAttachmentBook().handing(NEW_CONVERSATION),
     defaultProvider: provider,
     providerReadiness: readiness,
     defaultApprovalMode: 'ask',
@@ -178,13 +194,9 @@ it('never defaults a new conversation to a known unavailable provider', async ()
     lists,
     onStart: sent,
   })
-  await settle()
-  expect(m.q('model-picker-face').textContent).toContain('claude-default')
-  m.q('send-prompt').click()
-  await settle()
-  expect(sent.mock.calls[0]?.[0].provider).toBe('claude')
+  await sendOnSavedClaudeChoice(m, sent)
 })
-it('uses the declared default model if no selected pair exists', () => {
+it('reports the declared default model in the provider launch facts', () => {
   expect(launchFacts({ ...list('claude'), startsOn: null }).defaultModel).toEqual({
     model: 'claude-default',
     effort: null,
@@ -226,6 +238,7 @@ it('offers setup with no send control or keyboard launch when no provider is rea
     busy: false,
     error: null,
     draft: 'Write a menu',
+    handing: createAttachmentBook().handing(NEW_CONVERSATION),
     defaultProvider: 'codex',
     providerReadiness: { claude: false, codex: false },
     defaultApprovalMode: 'ask',
@@ -275,6 +288,7 @@ it('blocks an unknown provider even with retained models, and never relabels its
     busy: false,
     error: null,
     draft: 'Review this project',
+    handing: createAttachmentBook().handing(NEW_CONVERSATION),
     defaultProvider: resolveProviderLaunch(
       {
         askedProvider: 'codex',
@@ -289,17 +303,16 @@ it('blocks an unknown provider even with retained models, and never relabels its
     defaultApprovalMode: 'ask',
     approvalDefaultChosen: true,
     capabilities: null,
-    choices: { provider: 'codex', model: 'codex-default', reasoningEffort: '' },
-    lists,
+    choices: {
+      provider: 'codex',
+      connectionId: 'codex:sign-in',
+      model: 'codex-default',
+      reasoningEffort: '',
+    },
+    lists: listsWithLastPick('claude'),
     onStart: sent,
   })
-  await settle()
-  expect(m.q('model-picker-face').textContent).toContain('claude-default')
-  m.q('send-prompt').click()
-  await settle()
-  expect(sent).toHaveBeenCalledTimes(1)
-  expect(sent.mock.calls[0]?.[0]).toMatchObject({ provider: 'claude' })
-  expect(sent.mock.calls[0]?.[0]).not.toHaveProperty('model')
+  await sendOnSavedClaudeChoice(m, sent)
   expect(sent.mock.calls[0]?.[0]).not.toHaveProperty('reasoningEffort')
   expect(take).not.toHaveBeenCalled()
 })

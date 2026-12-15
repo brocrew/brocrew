@@ -93,6 +93,7 @@ export type {
   ResumeInput,
   LookInput,
   StartAndSendInput,
+  ConversationStartChoice,
   FirstMessageSent,
   FirstMessageNotSent,
   FirstMessageAnswer,

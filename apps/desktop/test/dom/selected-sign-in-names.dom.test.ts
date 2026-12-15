@@ -1,3 +1,4 @@
+import { listsWithLastPick } from './provider-launch.fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { settleTicks } from '../helpers/test-timing'
 import { defineComponent, h, nextTick, provide, reactive, type Component } from 'vue'
@@ -151,6 +152,7 @@ async function caller(
       handing: createAttachmentBook().handing(NEW_CONVERSATION),
       defaultProvider: 'claude' as Provider,
       choices: NO_LAUNCH_CHOICES,
+      lists: listsWithLastPick('claude'),
       capabilities: selectedCapabilities,
       models: null,
       onStart: (): void => {

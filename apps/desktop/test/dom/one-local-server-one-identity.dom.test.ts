@@ -89,10 +89,10 @@ const CAPABILITIES = {
 function storeOver(): AgentStore {
   const bridge = {
     ...rosterSettingsBridge(() => answers),
-    // ⚑ **696 · the door's answer since `682`** — the identity AND what it cleared (`AgentProviderSet`).
+    // The door's answer: the identity as it now stands (`AgentProviderSet`).
     setAgentProvider: async () => {
       const one = answers.list.identities[0]
-      return one === undefined ? null : { ...one, modelChoiceCleared: null }
+      return one === undefined ? null : one
     },
     registerExternalMcpServer: async (input: unknown) => {
       structuredClone(input)

@@ -277,21 +277,6 @@ export type RuntimeCommand =
   | { kind: 'takeBackWork'; piece: string }
   | { kind: 'closeWork'; piece: string }
   /**
-   * The default model and effort for this identity's new conversations; all three null
-   * clears it. The schema refuses a provider without a model; an unknown slug answers
-   * `no-such-agent`.
-   */
-  | {
-      kind: 'setAgentModelAndEffort'
-      profileId: string
-      provider: Provider | null
-      model: string | null
-      effort: string | null
-      connectionId?: string
-    }
-  /** `null` when no default is saved or there is no such identity. */
-  | { kind: 'agentModelAndEffort'; profileId: string }
-  /**
    * Appends a version: `text: ''` saves one with no rules rather than deleting.
    */
   | {

@@ -9,6 +9,7 @@ import type {
   WindowWriterStamp,
   WindowReadQuery,
   WindowStoreReader,
+  ModelLinkReader,
 } from '../database/index'
 import type { SessionStore } from '../db/session-store'
 import type { PluginInstructionSource } from '../plugins/instructions'
@@ -198,6 +199,10 @@ export interface RuntimeHostDeps {
   /** Production startup repairs wait until the first full list has been served. */
   deferStartupUntilFirstList?: boolean
   windowReader?: WindowStoreReader
+  /** Reads the ledger for the once-only model link off the main thread. */
+  modelLinkReader?: ModelLinkReader
+  /** How long that read may take before the link is given up; tests shorten it. */
+  modelLinkDeadlineMs?: number
   filesLibraries?: FilesLibraryWindows
   filesLibraryRevision?: () => string | null
   teamProfileGraphs?: TeamProfileGraphWindows

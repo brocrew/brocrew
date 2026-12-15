@@ -7,13 +7,12 @@ import type { Provider } from '@brobot2/shared'
  * Choose models and reasoning effort consistently across picker surfaces:
  *
  *  - **R1 · every call names its model and effort.** Every conversation holds a selected pair on its
- *    row, and every start, wake and turn names it. Where it comes from, in this order: what a give or
- *    a person named for that conversation; else its agent's default; else the last pair the person
- *    picked on that provider; else the provider's own default, BY NAME — one entry in the list,
- *    never an absence.
- *  - **R2 · defaults.** A person's change to a conversation's model or effort, or to an agent's
- *    sheet, becomes that agent's default ({@link AgentModelChoice}); its other open conversations
- *    keep their own. ⛔ A give never changes a default; `create_agent` may set the new agent's.
+ *    row, and every start, wake and turn names it. A start's pair is what the person or the agent
+ *    that started it named; the new-conversation form shows the last pair the person picked on that
+ *    provider, else the provider's own default, BY NAME — one entry in the list, never an absence.
+ *  - **R2 · the last pick.** A person's change to a conversation's model or effort is remembered as
+ *    their last pick on that provider; its other open conversations keep their own. No agent saves
+ *    a default model.
  *  - **R3 · the list, one door**: the provider's own models (with what an alias points at, and each
  *    model's efforts), then the models a person added by hand ({@link theList}).
  *  - **R4 · agents choose** anything in that list — the person's hand-added ones included. ⚑ The
@@ -40,19 +39,8 @@ export interface ModelAndEffort {
   readonly effort: string | null
 }
 
-/**
- * 🔴 **An agent's default — a pair FOR a provider** (R2; `agent_identity.model_choice`).
- *
- * ⚑ **The provider is part of it**, because a model name belongs to a provider: a Claude model is
- * never sent to Codex ({@link aChoiceIsInForce}).
- */
-export interface AgentModelChoice extends ModelAndEffort {
-  readonly provider: Provider
-  readonly connectionId?: string
-}
-
 /** ⚑ **D-042 · R1 — where a conversation's selected pair came from**, in the ruling's order. */
-export type WhereItCameFrom = 'named' | 'its-default' | 'the-last-pick' | 'the-providers-default'
+export type WhereItCameFrom = 'named' | 'the-last-pick' | 'the-providers-default'
 
 /** ⚑ **D-042 · a conversation's selected pair, and where it came from.** */
 export interface SelectedModel extends ModelAndEffort {
@@ -66,41 +54,6 @@ export interface SelectedModel extends ModelAndEffort {
 export interface ListedModel extends ModelChoice {
   readonly addedBy: 'the-provider' | 'a-person'
 }
-
-export type ModelChoiceRail = (typeof MODEL_CHOICE_RAILS)[number]
-
-/** The facts a refusal may carry, as data beside the sentence (`UnavailableContext`'s rule, 100). */
-export interface ModelChoiceRefusalDetail {
-  readonly profileId: string
-  readonly provider?: Provider
-  readonly model?: string
-  readonly effort?: string
-  /** `effort-not-offered`: what the model's row DOES offer, so a person can pick one of them. */
-  readonly offered?: readonly string[]
-  /** 682 · `not-its-provider`: the provider the identity itself runs on. */
-  readonly itsProvider?: Provider
-  /**
-   * 🔴 **707 · R41 — `not-its-provider`: the identity by the roster's NAME** (`agentName`), resolved
-   * by the caller — this module reads no roster. ⚠️ {@link profileId} stays the KEY.
-   */
-  readonly named?: string
-}
-
-/**
- * ⚑ **What the door answers** — the saved default read back, or the rail that stopped it.
- *
- * ⛔ **A refusal is a VALUE**, `AgentRemoved`'s shape: every one of these is a person's ordinary
- * mistake or an ordinary state of the machine. ⚠️ **`requireAPerson` still THROWS**: a caller that is
- * not a person reaching this door is the one thing it exists to prevent.
- */
-export type ModelChoiceSaved =
-  | { readonly ok: true; readonly choice: AgentModelChoice | null }
-  | {
-      readonly ok: false
-      readonly rail: ModelChoiceRail
-      readonly reason: string
-      readonly detail: ModelChoiceRefusalDetail
-    }
 
 /**
  * The three settings a user can change mid-conversation, as the UI sees them (076).
@@ -156,38 +109,22 @@ export interface SessionSettingChanged {
 
 /**
  * ⚑ **What a person's model and effort for one conversation became beyond it**, so a window draws
- * what happened rather than a guess. Either it became the agent's default — its new conversations
- * that name no model start on it — and the person's last pick on this provider, or it did not, and
- * `because` says why. A default is only ever for the agent's own provider (or an agent that has
- * none of its own), and only for a pair the provider's list holds.
+ * what happened rather than a guess. Either it became the person's last pick on this provider, the
+ * one a new conversation's form preselects, or it did not, and `because` says why. Only a pair the
+ * provider's list holds is kept.
  */
 export type WhatAPickBecame =
-  | { itsAgentsDefault: true; theLastPick: true }
+  | { theLastPick: true }
   | {
-      itsAgentsDefault: false
+      theLastPick: false
       /**
-       * The person's last pick on this provider now: a new conversation that names no model, of
-       * an agent with no default of its own on this provider, starts on it.
-       */
-      theLastPick: boolean
-      /**
-       * Why it is not the agent's default:
-       *  - `its-agent-runs-on-another-provider` — a default is always for the agent's own provider;
-       *    it is still the last pick;
-       *  - `it-names-no-agent` — the conversation names no agent of its own (an adopted one, or one
-       *    from before agents); it is still the last pick;
        *  - `the-list-does-not-hold-it` — the provider's list holds no such model, or the model offers
        *    no such effort: it is this conversation's alone;
        *  - `the-list-could-not-be-read` — nothing could be checked: it is this conversation's alone;
        *  - `no-model-is-named` — the conversation names no model to keep: it is this conversation's
        *    alone.
        */
-      because:
-        | 'its-agent-runs-on-another-provider'
-        | 'it-names-no-agent'
-        | 'the-list-does-not-hold-it'
-        | 'the-list-could-not-be-read'
-        | 'no-model-is-named'
+      because: 'the-list-does-not-hold-it' | 'the-list-could-not-be-read' | 'no-model-is-named'
     }
 
 /** ⚑ **D-042 · R5 — the model a provider reported running, and its effort where it reports one.** */
@@ -308,26 +245,9 @@ export interface ModelList {
   /** The model and effort the person last picked on this provider, or `null`. */
   readonly lastPicked: ModelAndEffort | null
   /**
-   * What a new conversation of this agent on this provider starts on when nothing is named —
-   * R1's order (its default, else the last pick, else the provider's default) — or `null` only when
-   * nothing can name one (the provider's list could not be read, or marks no default it names an
-   * effort for, and nothing else names a model).
+   * What a new conversation on this provider starts on when nothing is named — the last pick, else
+   * the provider's default — or `null` only when nothing can name one (the provider's list could
+   * not be read, or marks no default it names an effort for, and nothing else names a model).
    */
   readonly startsOn: SelectedModel | null
 }
-
-/**
- * ⛔ **Why a person's choice was not saved** — each a fact the door can state, never a sentence the
- * door has to invent. ⚑ See {@link MODEL_CHOICE_SAID} for what each says.
- */
-export const MODEL_CHOICE_RAILS = [
-  /** ⛔ Criterion 12: a name with no identity row is not a thing to configure into existence. */
-  'no-such-agent',
-  /**
-   * 🔴 **682 · the choice names another provider than the identity's own** (`R31b`). ⛔ Asked before
-   * any provider is, because it needs none. ⚑ An identity with NO provider of its own takes either.
-   */
-  'not-its-provider',
-  /** The model's row does not offer the effort — or offers efforts and none was named. */
-  'effort-not-offered',
-] as const

@@ -53,7 +53,7 @@ function version(value: string): ProviderVersion {
   }
 }
 
-function fixture(provider: Provider, useModule = true, defaultId?: string, auth?: ProviderAuthOps) {
+function fixture(provider: Provider, useModule = true, auth?: ProviderAuthOps) {
   const a = connection(provider, 'fictional-endpoint-a')
   const b = connection(provider, 'fictional-endpoint-b')
   const legacy = connection(provider, `${provider}:sign-in`)
@@ -87,18 +87,7 @@ function fixture(provider: Provider, useModule = true, defaultId?: string, auth?
   const host = new RuntimeHost(
     withADoor({
       ...neutralHostDeps(() => '/fictional'),
-      store:
-        defaultId === undefined
-          ? NULL_SESSION_STORE
-          : {
-              ...NULL_SESSION_STORE,
-              modelChoiceOf: () => ({
-                provider,
-                model: 'unlisted-default',
-                effort: null,
-                connectionId: defaultId,
-              }),
-            },
+      store: NULL_SESSION_STORE,
       readProviderConfig: fixtureProviderConfig,
       listProfiles: () => [DEFAULT_PROFILE_ID, 'fern'],
       resolveCwd: () => '/fictional/work',
@@ -272,7 +261,7 @@ for (const provider of ['claude', 'codex'] as const) {
       reprovision: noGesture,
       signIn: noGesture,
     }
-    const f = fixture(provider, true, undefined, auth)
+    const f = fixture(provider, true, auth)
     const answer = await f.choices(provider, DEFAULT_PROFILE_ID, 'Endpoint A')
     expect(answer.ready).toBe(false)
     expect(answer.reason).toBe('Fictional passive answer')
@@ -299,14 +288,14 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.readVersions).not.toHaveBeenCalled()
   })
 
-  it(`${provider}: omitted model-read identity keeps legacy facts despite a new agent default`, async () => {
-    const f = fixture(provider, true, 'fictional-endpoint-b')
+  it(`${provider}: omitted connection reads the provider’s default route`, async () => {
+    const f = fixture(provider)
     const auth = vi
       .spyOn(f.host, 'checkProviderAuth')
       .mockResolvedValue({ state: 'unknown', reason: 'Fictional check' })
     const answer = await f.host.providerLaunchChoices(provider, DEFAULT_PROFILE_ID)
     expect(answer.list.models.map((row) => row.id)).toEqual(['local-model'])
-    expect(answer.defaultConnectionId).toBe(f.b.id)
+    expect(answer.defaultConnectionId).toBe(f.legacy.id)
     expect(auth.mock.calls[0]).toEqual([provider, DEFAULT_PROFILE_ID])
     expect(f.readVersions).not.toHaveBeenCalled()
   })

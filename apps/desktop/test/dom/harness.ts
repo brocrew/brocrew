@@ -572,7 +572,7 @@ export function mountPickablePane(component: Component): Mounted {
     component,
     {
       ...paneProps({ record: r, drawerOpen: true, drawerTab: 'open' }),
-      pickModel: async () => ({ itsAgentsDefault: true, theLastPick: true }),
+      pickModel: async () => ({ theLastPick: true }),
     },
     { width: 1200, height: 900 },
   )

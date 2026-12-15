@@ -60,7 +60,6 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
       { slug: 'fictional-surveyor', displayName: null, provider: null },
       { ownerId: `agent:${me}` },
       'Measure twice.',
-      null,
     )
     expect(outcome.ok).toBe(true)
     expect(slugs()).toContain('fictional-surveyor')

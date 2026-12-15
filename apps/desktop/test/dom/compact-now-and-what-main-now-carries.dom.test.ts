@@ -1,3 +1,4 @@
+import { listsWithLastPick } from './provider-launch.fixture'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { WorkGivenOut } from '../../src/shared/task-contracts'
 import { expandAgentCards } from './harness'
@@ -439,6 +440,7 @@ function theSheet() {
   const busy = ref(false)
   const error = ref<string | null>(null)
   const started: string[] = []
+  const lists = listsWithLastPick('claude', 'pm')
   const cancels: number[] = []
   const Host = defineComponent({
     name: 'SheetHost',
@@ -450,6 +452,7 @@ function theSheet() {
           defaultApprovalMode: 'ask',
           capabilities: CAPABILITY_FIXTURE,
           agents: storeHolding(),
+          lists,
           busy: busy.value,
           error: error.value,
           onStart: (_input: unknown, text: string) => started.push(text),
@@ -466,7 +469,9 @@ async function typeAndSend(m: Mounted, text: string): Promise<void> {
   box.value = text
   box.dispatchEvent(new Event('input'))
   await nextTick()
-  m.q('send-prompt').click()
+  const send = m.q('send-prompt') as HTMLButtonElement
+  await expect.poll(() => send.disabled).toBe(false)
+  send.click()
   await nextTick()
 }
 

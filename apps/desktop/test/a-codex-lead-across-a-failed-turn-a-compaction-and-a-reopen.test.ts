@@ -302,7 +302,14 @@ describe('adc4232b · the lead a Codex thread holds, over the host', () => {
   /** A Codex conversation a person opened, in `profileId`. */
   const aCodexConversation = async (app: App, profileId = 'ali'): Promise<string> => {
     const { sessionId } = await app.host.createSession(
-      { provider: 'codex', profileId, approvalMode: 'auto', cwd: app.root },
+      {
+        provider: 'codex',
+        profileId,
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
+        approvalMode: 'auto',
+        cwd: app.root,
+      },
       app.window,
     )
     return sessionId

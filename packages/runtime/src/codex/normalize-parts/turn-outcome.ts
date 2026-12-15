@@ -19,24 +19,26 @@ function assertStatusExhaustive(status: never): TurnOutcome {
   }
 }
 
-/** Codex refused this turn for its usage limit: `TurnError.codexErrorInfo` is `usageLimitExceeded`. */
-export function codexTurnHitItsUsageLimit(params: unknown): boolean {
-  const turn = readField(params, 'turn')
+export function isCodexUsageLimitCode(code: unknown): boolean {
   return (
-    readString(turn, 'status') === 'failed' &&
-    readField(readField(turn, 'error'), 'codexErrorInfo') === 'usageLimitExceeded'
+    code === 'usageLimitExceeded' ||
+    code === 'apiKeySpendLimitExceeded' ||
+    code === 'projectSpendLimitExceeded' ||
+    code === 'organizationSpendLimitExceeded'
   )
 }
 
-/**
- * Whether Codex's `error` notification carries `usageLimitExceeded`. Its meaning (plan limit or API
- * key out of quota) depends on the credential, which only the handle knows.
- */
-export function codexErrorIsAUsageLimit(params: unknown): boolean {
-  return readField(readField(params, 'error'), 'codexErrorInfo') === 'usageLimitExceeded'
+export function codexTurnHitItsUsageLimit(params: unknown): boolean {
+  const turn = readField(params, 'turn')
+  return readString(turn, 'status') === 'failed' && codexErrorIsAUsageLimit(turn)
 }
 
-/** Codex refused the credential: `codexErrorInfo` is `unauthorized`, never `usageLimitExceeded`. */
+/** Whether this error carries a plan limit or an API billing refusal depends on the credential. */
+export function codexErrorIsAUsageLimit(params: unknown): boolean {
+  return isCodexUsageLimitCode(readField(readField(params, 'error'), 'codexErrorInfo'))
+}
+
+/** Codex refused the credential. */
 export function codexTurnFailedOnItsCredential(params: unknown): boolean {
   const turn = readField(params, 'turn')
   return readString(turn, 'status') === 'failed' && isCodexUnauthorized(readField(turn, 'error'))

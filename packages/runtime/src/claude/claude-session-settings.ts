@@ -49,7 +49,7 @@ export function permissionModeFor(planMode: boolean): PermissionMode {
 export interface ClaudeSettingsQuery {
   reloadPlugins?(): Promise<unknown>
   setModel?(model?: string): Promise<void>
-  setPermissionMode?(mode: PermissionMode): Promise<void>
+  setPermissionMode?(mode: PermissionMode): Promise<unknown>
   applyFlagSettings?(settings: {
     effortLevel?: EffortLevel | null
     permissions?: Settings['permissions'] | null

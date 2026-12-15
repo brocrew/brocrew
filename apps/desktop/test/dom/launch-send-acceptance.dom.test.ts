@@ -6,11 +6,13 @@ import { createDraftBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/dr
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import type { AgentStore } from '../../src/renderer/src/lib/agent-store'
 import { mount, unmountAll } from './harness'
+import { listsWithLastPick } from './provider-launch.fixture'
 
 afterEach(unmountAll)
 
 function open(surface: 'launcher' | 'agent') {
   const book = createDraftBook()
+  const lists = listsWithLastPick('codex', surface === 'agent' ? 'fictional' : undefined)
   const key = surface === 'launcher' ? NEW_CONVERSATION : 'new-agent:fictional'
   const shown = ref(true)
   let answer!: (ok: boolean) => void
@@ -42,6 +44,7 @@ function open(surface: 'launcher' | 'agent') {
               defaultApprovalMode: 'ask',
               approvalDefaultChosen: true,
               capabilities: null,
+              lists,
               choices: NO_LAUNCH_CHOICES,
               agents: { identities: ref(null) } as unknown as AgentStore,
               submit,
@@ -69,7 +72,9 @@ for (const surface of ['launcher', 'agent'] as const) {
         book.paths
           .handing(key)
           .stage([{ path: '/fictional/notes.md', kind: 'file', outsideCwd: false }])
-      ;(view.q('send-prompt') as HTMLButtonElement).click()
+      const send = view.q('send-prompt') as HTMLButtonElement
+      await expect.poll(() => send.disabled).toBe(false)
+      send.click()
       await nextTick()
       expect((view.q('prompt-input') as HTMLTextAreaElement).value).toBe('Please inspect this')
       expect(book.read(key)).toBe('Please inspect this')
@@ -84,7 +89,9 @@ for (const surface of ['launcher', 'agent'] as const) {
   it(`${surface}: acceptance preserves newer input after leaving the surface`, async () => {
     const { book, key, view, type, answer, shown, settled } = open(surface)
     await type('Please inspect this')
-    ;(view.q('send-prompt') as HTMLButtonElement).click()
+    const send = view.q('send-prompt') as HTMLButtonElement
+    await expect.poll(() => send.disabled).toBe(false)
+    send.click()
     await nextTick()
     await type('A newer thought')
     shown.value = false

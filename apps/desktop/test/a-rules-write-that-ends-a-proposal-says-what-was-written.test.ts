@@ -24,7 +24,6 @@ describe('a rules write that ends a waiting proposal answers what was written', 
       { slug: 'fictional-worker', displayName: null, provider: null },
       { ownerId: agentCallerId(maker) },
       null,
-      null,
     )
     if (!made.ok) throw new Error('the worker was not created')
     await world.host.close(await opens('fictional-asker'), world.window)

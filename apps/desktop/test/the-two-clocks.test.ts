@@ -185,6 +185,9 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
       conversation_title: 'The work',
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: workerProfile,
+      provider,
+      connectionId: `${provider}:sign-in`,
+      model: provider === 'claude' ? 'default' : 'fake-codex-a',
       title: 'The work',
       brief: 'the work this dispatch is about',
     })

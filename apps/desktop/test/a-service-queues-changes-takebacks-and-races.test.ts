@@ -3,7 +3,6 @@ import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { readProfileExecution, writeProfileExecution } from '../src/main/profile-execution-file'
-import { type SessionStore } from '../src/main/db/session-store'
 import { agentCallerId, agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { admitGive, type GiveFacts, type ServiceAtAGive } from '../src/main/runtime/spawn-rails'
 import { THE_APP_ITSELF, type RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -118,7 +117,6 @@ describe('a service queues the work it is given', () => {
       serviceAt: () => service,
       itsProvider: () => ({ provider: 'claude', from: 'saved' }),
       theNamedModelsProvider: () => null,
-      modelChoiceOf: () => null,
       checkFolder: (path) => ({ ok: true, path }),
     })
     const admitted = (service: ServiceAtAGive, normalGive = {}): string => {
@@ -143,7 +141,12 @@ describe('a service queues the work it is given', () => {
 
     it('a service goes to its one conversation, recorded first when it has none', () => {
       expect(admitted(aService)).toBe('a-service')
-      expect(admitted({ ...aService, conversation: null, provider: 'claude' })).toBe('a-service')
+      expect(
+        admitted(
+          { ...aService, conversation: null, provider: 'claude' },
+          { connectionId: 'claude:sign-in', model: 'fake-claude-a' },
+        ),
+      ).toBe('a-service')
     })
 
     it('refuses if this app does not own the service queue, and where the kind can’t be told', () => {
@@ -152,9 +155,17 @@ describe('a service queues the work it is given', () => {
     })
 
     it('lets a give to a normal agent name a new conversation', () => {
-      expect(admitted({ is: 'normal' }, { to: 'new', conversation_title: 'A job' })).toBe(
-        'a-new-conversation',
-      )
+      expect(
+        admitted(
+          { is: 'normal' },
+          {
+            to: 'new',
+            conversation_title: 'A job',
+            connectionId: 'claude:sign-in',
+            model: 'fake-claude-a',
+          },
+        ),
+      ).toBe('a-new-conversation')
     })
   })
 
@@ -354,7 +365,11 @@ describe('a service queues the work it is given', () => {
 
     it('keeps its place in the queue across a restart, read off the order the pieces were given', async () => {
       const { host, first, second } = await aServiceAndTwoCallers()
-      accepted(await world.gives(host, first, 'browser-driver', { title: 'One' }))
+      const one = accepted(await world.gives(host, first, 'browser-driver', { title: 'One' }))
+      await handedOver(one.owner, one.piece)
+      await vi.waitFor(() => {
+        expect(world.ledger(one.owner).some((row) => row.type === 'permission_request')).toBe(true)
+      })
       accepted(await world.gives(host, second, 'browser-driver', { title: 'Two' }))
       accepted(await world.gives(host, first, 'browser-driver', { title: 'Three' }))
       await host.closeAll()
@@ -362,7 +377,7 @@ describe('a service queues the work it is given', () => {
       const next = world.aHost()
       info.mockRestore()
       expect(next.pieceBoard(first).gave.map((row) => [row.title, row.queuedBehind])).toEqual([
-        ['One', 0],
+        ['One', undefined],
         ['Three', 2],
       ])
       expect(next.pieceBoard(second).gave.map((row) => row.queuedBehind)).toEqual([1])
@@ -391,41 +406,24 @@ describe('a service queues the work it is given', () => {
       expect(next.pieceBoard(first).gave.map((row) => row.queuedBehind)).toEqual([undefined, 1])
     })
 
-    it('a give whose piece can’t be written leaves the one conversation recorded, and nothing given', async () => {
-      const svc = world.anAgent('browser-driver')
-      world.anAgent('caller', 'nothing kept')
-      let refuseThePiece = true
-      const failing = new Proxy(world.store, {
-        get(target, key, receiver) {
-          if (key === 'recordGive') {
-            return (...args: Parameters<SessionStore['recordGive']>) => {
-              if (refuseThePiece) throw new Error('database disk image is malformed')
-              target.recordGive(...args)
-            }
-          }
-          const value: unknown = Reflect.get(target, key, receiver)
-          return typeof value === 'function'
-            ? (value as (...args: unknown[]) => unknown).bind(target)
-            : value
-        },
-      })
-      const host = world.aHost({ store: failing })
-      const caller = await world.aPersonOpens(host, 'caller')
+    it('a failed later give leaves the service’s conversation and existing piece in place', async () => {
+      const { host, first, second } = await aServiceAndTwoCallers()
+      const busy = await aServiceAtWork(host, first)
       const before = world.conversationsRecorded()
-      await expect(world.gives(host, caller, 'browser-driver')).rejects.toThrow()
-      const service = world.kept(svc.id)?.serviceConversation
-      expect(service).toBeDefined()
-      expect(world.conversationsRecorded()).toBe(before + 1)
-      expect(world.store.piecesOwnedBy(service ?? '')).toEqual([])
-      expect(world.store.piecesGivenBy(caller)).toEqual([])
+      const write = vi.spyOn(world.store, 'recordGive').mockImplementationOnce(() => {
+        throw new Error('database disk image is malformed')
+      })
+      await expect(world.gives(host, second, 'browser-driver')).rejects.toThrow()
+      expect(world.conversationsRecorded()).toBe(before)
+      const owned = world.store.piecesOwnedBy(busy.owner)
+      expect(owned.map((piece) => piece.piece)).toEqual([busy.piece])
+      expect(world.store.piecesGivenBy(second)).toEqual([])
 
-      refuseThePiece = false
-      const given = accepted(await world.gives(host, caller, 'browser-driver'))
-      expect(given.owner).toBe(service)
-      expect(given.queuedBehind).toBe(0)
-      await handedOver(given.owner, given.piece)
-      expect(world.conversationsRecorded()).toBe(before + 1)
-      expect(world.startedAs).toEqual(['caller', 'browser-driver'])
+      write.mockRestore()
+      const given = accepted(await world.gives(host, second, 'browser-driver'))
+      expect(given.owner).toBe(busy.owner)
+      expect(given.queuedBehind).toBe(1)
+      expect(world.conversationsRecorded()).toBe(before)
     })
 
     it('keeps the model and effort a give asked for, for its turn', async () => {

@@ -458,6 +458,7 @@ describe('the host says who a conversation owes an answer to, and moves the word
       sessions: issued,
       home: syntheticProviderHome(() => userData)('claude', DEFAULT_PROFILE_ID),
     })
+    store.setModel(standIn, 'fake-claude-a', 'claude:sign-in')
     host = buildHost()
     await host.resumeSession(ada, window)
     startGate.held = new Promise<void>((resolve) => {

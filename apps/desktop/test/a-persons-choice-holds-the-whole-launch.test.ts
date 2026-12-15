@@ -1,6 +1,5 @@
 import { newConversationGive } from './lib/give-fixture'
 import { pollUntil } from './helpers/test-timing'
-import { MODEL_CHOICE_RAILS } from '../src/shared/model-choice-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,50 +26,10 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
-import { aChoiceIsInForce } from '../src/shared/model-choice'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 
-/**
- * # 🔴 682 · A person's choice holds the whole launch — PM ruling `R31`, four parts
- *
- * 🔴 **D-042 moved the choice and what a launch does with it** (`d042-rulings.md`): a person's
- * choice is the agent's DEFAULT (R2) — what its NEW conversations start on; every start names a pair
- * by R1's order (named → the agent's default → the last pick → the provider's default BY NAME) and
- * records it, and every later start of that conversation — a wake, a Reopen — replays its ROW. So
- * `682`'s machinery is gone: the stand-in's provisional verdict (`standIn`), its re-judging at the
- * first launch (`confirmModelChoice`, `model_choice_set_aside`) and the wake's re-read of the
- * identity. Each case below is re-aimed at its successor, or retired with a ⚑ D-042 line.
- *
- *  - **§1 · `R31d`** — a NEVER-RUN identity can be given a choice: its list is the stand-in's
- *    (BroBot's own home), asked without creating its folder. ⚑ D-042 · judged once, at the door: its
- *    first launch sends it as saved and asks no list. Each with its control.
- *  - **§2 · `R31a`** — a give to a chosen identity starts on the person's provider, whatever the
- *    giver runs on; the same give to an identity with no choice starts on the giver's (`419`, the
- *    control). ⚑ **D-016** — a give names no provider, so the refusal of a spawner's own provider
- *    went with `spawn_agent`'s `provider` argument.
- *  - **§3 · `R31b`** — the door refuses a choice for another provider; `setAgentProvider` across
- *    providers clears the choice and says so; a contradiction written before `682` is read by
- *    nothing and healed by the provider door. Both person doors announce `agents` (inbox 10).
- *  - **§4 · a wake** — ⚑ D-042: it replays the conversation's ROW (a person's live pair included);
- *    only a row that names no pair, or a model with no effort, is resolved by R1 and recorded; and
- *    what the provider REPORTS is kept beside the selected pair (R5), never over it.
- *    ⚑ **D-017** — a wake is the start an agent's MESSAGE makes (`resume_agent` is gone, and with it
- *    the wake's own answer, which said what it resumed on).
- *  - **§5 · inbox 9** — a Claude sign-in failure is `refused` with its reason, not `closing`.
- *  - **§6 · inbox 8** — `list_profiles` carries the default in force (`default_model`, D-042 · R6).
- *  - **§7 · ⚑ gone at D-016 commit 3** — the database is ONE migration, so `0045`'s `ALTER` went
- *    with the history, and `schema.ts` no longer states a foreign-key count to hold to the snapshot.
- *
- * ⚑ **D-016 · `spawn_agent` is gone**: an agent starts a conversation by GIVING it a piece
- * (`give_work`), whose brief is that conversation's first turn, and a follow-up names the piece it
- * follows. Every launch below is a give.
- *
- * ⚠️ **Why each home answers its OWN list here**: measured on six real BroBot homes (682's response
- * §1), every home keeps its own copy of the provider's catalogue, fetched under its own login at its
- * own moment — so a stand-in's list and an identity's own can differ, and this rig lets them.
- */
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
@@ -122,7 +81,7 @@ class HomeListDouble extends ProviderDouble {
   }
   override async start(options: StartOptions): Promise<FakeSessionHandle> {
     this.world.started.push({ provider: this.provider, options })
-    if (options.model === this.world.refusedModel)
+    if (this.world.refusedModel !== undefined && options.model === this.world.refusedModel)
       throw new Error('provider rejected the named model')
     return super.start(options)
   }
@@ -141,8 +100,6 @@ class HomeListDouble extends ProviderDouble {
   }
   override async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
     await super.listModels(context)
-    // ⚑ Whatever a test plants to happen WHILE a list is being asked — a person's other window.
-    this.world.whileAsking?.()
     const profile = basename(dirname(context.providerHome))
     this.world.listed.push(`${profile}/${this.provider}`)
     const answer = this.world.lists[`${profile}/${this.provider}`] ?? this.world.lists['*'] ?? []
@@ -158,7 +115,6 @@ interface World {
   lists: Record<string, ModelChoice[] | Error>
   reportsItKept: { model: string; effort: string } | null
   refusedModel?: string
-  whileAsking?: () => void
 }
 
 describe('682 · a person’s choice holds the whole launch', () => {
@@ -263,11 +219,14 @@ describe('682 · a person’s choice holds the whole launch', () => {
     ])
   })
 
-  it('leaves the existing missing model refusal when nothing names a model', async () => {
-    world.lists['brobot/codex'] = []
+  it('refuses a named connection without a model before starting', async () => {
+    host.theGiveIsAsWritten = true
     await expect(
-      host.createSession({ provider: 'codex', profileId: 'brobot', cwd: root }, window),
-    ).rejects.toThrow(/nothing names a model.*no conversation was made/i)
+      host.createSession(
+        { provider: 'codex', profileId: 'brobot', connectionId: 'codex:sign-in', cwd: root },
+        window,
+      ),
+    ).rejects.toThrow(/names its connection and its model.*no conversation was made/i)
     expect(world.started).toEqual([])
   })
 
@@ -333,23 +292,18 @@ describe('682 · a person’s choice holds the whole launch', () => {
    */
   const aPmOn = async (provider: Provider, approvalMode: 'ask' | 'auto'): Promise<string> => {
     const { sessionId } = await host.createSession(
-      { provider, profileId: 'pm', approvalMode, cwd: root },
+      {
+        provider,
+        profileId: 'pm',
+        connectionId: `${provider}:sign-in`,
+        model: 'narrow',
+        approvalMode,
+        cwd: root,
+      },
       window,
     )
     return sessionId
   }
-
-  const choose = (
-    profileId: string,
-    choice: { provider: Provider | null; model?: string | null; effort?: string | null },
-  ) =>
-    executeRuntimeCommand(host, window, {
-      kind: 'setAgentModelAndEffort',
-      profileId,
-      model: null,
-      effort: null,
-      ...choice,
-    })
 
   const startOf = (profile: string, provider: Provider): StartOptions => {
     const found = world.started.find(
@@ -362,7 +316,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
 
   /* ───────────────────────────────────────────── §1 · `R31d` — a never-run identity ── */
 
-  describe('§1 · `R31d` — a NEVER-RUN identity can be given a choice', () => {
+  describe('a never-run identity can read a list and start on a named pair', () => {
     it('🔴 the list read answers a never-run AGENT from BroBot’s home, marked `standIn` — and creates no folder of its', async () => {
       anAgent('fresh')
       const menu = await bothLists('fresh')
@@ -383,284 +337,52 @@ describe('682 · a person’s choice holds the whole launch', () => {
       expect(own.codex).toEqual({ ok: true, models: [WIDE, NARROW] })
     })
 
-    const expectFreshCodexChoice = (answered: Parameters<typeof structured>[0]) => {
-      expect(structured(answered).runs_on).toEqual({ model: 'wide', effort: 'high' })
-      expect(store.modelChoiceOf('fresh')).toEqual({
+    it('sends the named pair for a never-run identity when discovery is unavailable', async () => {
+      anAgent('fresh', 'codex')
+      world.lists['brobot/codex'] = new Error('network is down')
+      const pm = await aPm()
+      const answered = await callOn(pm, 'give_work', {
+        ...newConversationGive('fresh', 'work', 'work'),
         provider: 'codex',
+        connectionId: 'codex:sign-in',
         model: 'wide',
         effort: 'high',
       })
-    }
-
-    it('🔴 given a choice, then its FIRST SPAWN runs on it — judged once, at the door: the launch asks no list of its own', async () => {
-      anAgent('fresh')
-      world.lists['fresh/codex'] = [WIDE, NARROW]
-      // 🔴 **D-042 — no `standIn` on the saved choice**: it is a DEFAULT, judged at the door against
-      // the stand-in's list, and no launch judges it again (`682`'s provisional verdict is gone).
-      expect(await choose('fresh', { provider: 'codex', model: 'wide', effort: 'high' })).toEqual({
-        ok: true,
-        choice: { provider: 'codex', model: 'wide', effort: 'high' },
-      })
-      expect(existsSync(join(homes(), 'fresh'))).toBe(false)
-      const pm = await aPm()
-      const answered = await callOn(pm, 'give_work', newConversationGive('fresh', 'work', 'work'))
       expect(structured(answered).outcome, answered.text).toBe('ok')
-      // ⚑ The launch carried the person's model and effort to the provider…
-      const start = startOf('fresh', 'codex')
-      expect(start.model).toBe('wide')
-      expect(start.reasoningEffort).toBe('high')
-      // ⚑ …and says so, by R1's source (D-042 · R4: *"the give's answer says what it now runs"*).
+      expect(startOf('fresh', 'codex')).toMatchObject({ model: 'wide', reasoningEffort: 'high' })
       expect(structured(answered).runs_on).toEqual({ model: 'wide', effort: 'high' })
-      // ⛔ …its OWN list was NOT asked: a default that names its whole pair needs none (R1)…
-      expect(world.listed).not.toContain('fresh/codex')
-      // ⚑ …and the default is as the person saved it: no launch writes one.
-      expect(store.modelChoiceOf('fresh')).toEqual({
-        provider: 'codex',
-        model: 'wide',
-        effort: 'high',
-      })
-    })
-
-    it('🔴 a choice its own list does NOT offer is still sent as saved — no launch sets it aside; a provider that refuses it says so in its own words (D-039)', async () => {
-      anAgent('fresh')
-      // ⚑ BroBot's home offers `wide`; `fresh`'s own does not (the `*` list).
-      expect(
-        await choose('fresh', { provider: 'codex', model: 'wide', effort: 'high' }),
-      ).toMatchObject({ ok: true })
-      const pm = await aPm()
-      const answered = await callOn(pm, 'give_work', newConversationGive('fresh', 'work', 'work'))
-      expect(structured(answered).outcome, answered.text).toBe('ok')
-      // 🔴 **D-042 — `682`'s re-judging at the first launch is gone** (`confirmModelChoice`,
-      // `model_choice_set_aside`): the default is a person's, judged once at the door, and R3 leaves
-      // a model the provider then refuses to the provider's own words at that call (D-039). So the
-      // whole pair is SENT, and its own list was never asked.
-      const start = startOf('fresh', 'codex')
-      expect(start.model).toBe('wide')
-      expect(start.reasoningEffort).toBe('high')
-      expect(world.listed).not.toContain('fresh/codex')
-      expectFreshCodexChoice(answered)
-    })
-
-    // ⚑ **D-042 · `702`'s `696` G1 control is retired**: the one sentence that named the STAND-IN —
-    // the set-aside's *"checked against BroBot’s list"* — went with `model_choice_set_aside`, and no
-    // surface main writes names a stand-in any more (`modelList.standIn` is a KEY, the slug).
-    // ⚑ `707`'s R41 — an identity by the roster's NAME — still has a sentence: `not-its-provider`'s,
-    // where the two cases below now read it.
-
-    it('🔴 707 · R41 — the SUBJECT is named too: a name a PERSON gave the identity, never its slug', async () => {
-      anAgent('fresh', 'codex')
-      // ⚑ **One fact over `Ada`, the pool's name**: the name is one a person chose — so the word
-      // cannot be a handle the sentence happened to share with the pool.
-      expect(store.setAgentDisplayName('fresh', 'Hedda')).toBe(true)
-      // ⚑ **D-042** — re-aimed from the set-aside's sentence, which is gone, to the one that names
-      // the identity now: the door's `not-its-provider`.
-      const out = await choose('fresh', { provider: 'claude', model: 'wide', effort: 'high' })
-      expect(out).toMatchObject({ ok: false, rail: 'not-its-provider' })
-      const said = (out as { reason: string }).reason
-      expect(said).toContain('Hedda runs on Codex')
-      expect(said).not.toContain('fresh')
-    })
-
-    it('⚑ 707 · R41 control — an identity with NO display name reads its canonical spelling, and nothing is invented', async () => {
-      anAgent('fresh', 'codex')
-      // ⚑ A person cleared the pool's name: `display_name` NULL, *nobody has said*.
-      expect(store.setAgentDisplayName('fresh', null)).toBe(true)
-      const out = await choose('fresh', { provider: 'claude', model: 'wide', effort: 'high' })
-      expect(out).toMatchObject({ ok: false, rail: 'not-its-provider' })
-      const said = (out as { reason: string }).reason
-      // ⚑ `agentName`'s fallback — the folded slug.
-      expect(said).toMatch(/^Choose a Codex model: “?fresh”? runs on Codex/)
-      // ⛔ …and no name the roster does not hold: not the pool's, not the product's own.
-      expect(said).not.toMatch(/(Ada|BroBot|brobot) runs on/)
-    })
-
-    it('⛔ CONTROL · an identity that HAS run is judged by its own list at the door — no second ask at its spawn', async () => {
-      anAgent('ran')
-      mkdirSync(join(homes(), 'ran', 'codex'), { recursive: true })
-      // ⚑ **D-042 · R1 — an effort left out is the model's OWN default, named at the door.**
-      expect(await choose('ran', { provider: 'codex', model: 'narrow' })).toEqual({
-        ok: true,
-        choice: { provider: 'codex', model: 'narrow', effort: 'medium' },
-      })
-      world.listed = []
-      const pm = await aPm()
-      const answered = await callOn(pm, 'give_work', newConversationGive('ran', 'work', 'work'))
-      expect(structured(answered).outcome, answered.text).toBe('ok')
-      expect(startOf('ran', 'codex').model).toBe('narrow')
-      expect(startOf('ran', 'codex').reasoningEffort).toBe('medium')
-      expect(world.listed).toEqual([])
-    })
-
-    it('⚠️ its own list could not be ASKED — and nothing asks it: the choice is sent as saved', async () => {
-      anAgent('fresh')
-      expect(
-        await choose('fresh', { provider: 'codex', model: 'wide', effort: 'high' }),
-      ).toMatchObject({ ok: true })
-      world.lists['fresh/codex'] = new Error('network is down')
-      const pm = await aPm()
-      const answered = await callOn(pm, 'give_work', newConversationGive('fresh', 'work', 'work'))
-      expect(structured(answered).outcome, answered.text).toBe('ok')
-      expect(startOf('fresh', 'codex').model).toBe('wide')
-      // ⚑ **D-042** — `682`'s *"checked again the next time something starts it"* is gone with the
-      // provisional verdict: an outage of its own list costs a launch that names its pair nothing.
-      expect(world.listed).not.toContain('fresh/codex')
-      expectFreshCodexChoice(answered)
-    })
-
-    // ⚑ **D-042 · retired — *"a confirmation never writes over a choice a person changed since"***:
-    // `confirmModelChoice` was the one write a LAUNCH made to a default, and it is gone — a default
-    // has writers that are a person's acts and `create_agent`'s, and none races a launch.
-
-    it('⛔ the door never CREATES the never-run identity’s folder, and `has-never-run` is gone from the vocabulary', async () => {
-      anAgent('fresh')
-      // ⚑ The door's own outcome first (review): a door that refused early would also leave no folder.
-      // ⚑ D-042 · `wide` names no default effort, so the Save names one.
-      expect(
-        await choose('fresh', { provider: 'claude', model: 'wide', effort: 'high' }),
-      ).toMatchObject({
-        ok: true,
-      })
-      expect(existsSync(join(homes(), 'fresh'))).toBe(false)
-      expect(MODEL_CHOICE_RAILS as readonly string[]).not.toContain('has-never-run')
     })
   })
 
-  /* ─────────────────────────────────────────────────────── §2 · `R31a` — the provider ── */
-
-  describe('§2 · `R31a` — the choice holds the provider, over the real tool', () => {
-    // ⚑ **D-016 · a give names no provider** (plan ruling 3): the refusal of a spawner that named
-    // another provider over a person's choice went with `spawn_agent`'s `provider` argument. What
-    // is left is the half that was the ruling — the choice holds the provider a give starts on.
-    it('🔴 a give to a chosen identity starts on the PERSON’s provider, whatever the giver runs on', async () => {
-      anAgent('builder')
-      mkdirSync(join(homes(), 'builder', 'codex'), { recursive: true })
-      expect(await choose('builder', { provider: 'codex', model: 'narrow' })).toMatchObject({
-        ok: true,
-      })
-      // ⚑ The PM runs on Claude, so a start on Codex is the choice's and nobody else's.
-      const pm = await aPm()
-      const admitted = await callOn(pm, 'give_work', newConversationGive('builder', 'work', 'work'))
-      expect(structured(admitted).outcome, admitted.text).toBe('ok')
-      expect(startOf('builder', 'codex').model).toBe('narrow')
+  describe('changing an identity provider', () => {
+    it('announces the committed change', async () => {
+      anAgent('builder', 'codex')
       expect(
-        world.started.some((one) => one.options.providerHome.includes('/builder/claude')),
-      ).toBe(false)
-    })
-
-    it('⛔ CONTROL (`419`) · the identical give for an identity nobody chose for starts on the giver’s provider', async () => {
-      anAgent('builder')
-      const pm = await aPm()
-      const admitted = await callOn(pm, 'give_work', newConversationGive('builder', 'work', 'work'))
-      expect(structured(admitted).outcome, admitted.text).toBe('ok')
-      // ⚑ **D-042 · R1** — on the giver's provider, and on its own default BY NAME: Claude's
-      // `default` at `medium` (W4.28) (`677`'s *"names nothing"* is reversed — nothing runs unnamed).
-      const start = startOf('builder', 'claude')
-      expect([start.model, start.reasoningEffort]).toEqual(['default', 'medium'])
-    })
-  })
-
-  /* ─────────────────────────────────────────────── §3 · `R31b` — the two person doors ── */
-
-  describe('§3 · `R31b` — the choice is always for the identity’s own provider', () => {
-    it('🔴 the door refuses a choice for another provider, BY NAME, before any list is asked — and nothing is written', async () => {
-      anAgent('builder', 'codex')
-      mkdirSync(join(homes(), 'builder', 'codex'), { recursive: true })
-      world.listed = []
-      const out = await choose('builder', { provider: 'claude', model: 'narrow' })
-      expect(out).toMatchObject({
-        ok: false,
-        rail: 'not-its-provider',
-        detail: { profileId: 'builder', provider: 'claude', itsProvider: 'codex' },
-      })
-      // 🔴 **707 · R41 — the identity by its NAME** (`Ada`, `584`'s pool, when it was brought into
-      // being); `main` read *"“builder” runs on Codex"*. ⚑ The detail keeps the slug as its key.
-      expect((out as { reason: string }).reason).toBe(
-        'Choose a Codex model: Ada runs on Codex, and a choice is always for its own provider — change its provider first to choose for Claude. Nothing was saved.',
-      )
-      expect(world.listed).toEqual([])
-      expect(store.modelChoiceOf('builder')).toBeNull()
-      // ⚑ THE PAIR · its own provider is admitted.
-      expect(await choose('builder', { provider: 'codex', model: 'narrow' })).toMatchObject({
-        ok: true,
-      })
-    })
-
-    it('🔴 a provider MOVED while the door asks its list is caught before the write — no contradiction is left', async () => {
-      // ⚑ The review's race: the door checks, awaits the list, then writes. A person's other window
-      // moves the provider in between.
-      anAgent('builder', 'codex')
-      mkdirSync(join(homes(), 'builder', 'codex'), { recursive: true })
-      world.whileAsking = () => {
-        store.setAgentProvider('builder', 'claude')
-      }
-      const out = await choose('builder', { provider: 'codex', model: 'narrow' })
-      expect(out).toMatchObject({
-        ok: false,
-        rail: 'not-its-provider',
-        detail: { itsProvider: 'claude' },
-      })
-      // 🔴 **707 · R41 — this second door names the identity too** (review, round two: it was the one
-      // `not-its-provider` sentence no test read) — `Ada`, `584`'s pool, never *“builder”*.
-      expect((out as { reason: string }).reason).toContain(
-        'Choose a Claude model: Ada runs on Claude,',
-      )
-      expect(store.modelChoiceOf('builder')).toBeNull()
-      // ⚑ THE PAIR: nobody moved it, and the same Save is admitted.
-      world.whileAsking = undefined
-      store.setAgentProvider('builder', 'codex')
-      expect(await choose('builder', { provider: 'codex', model: 'narrow' })).toMatchObject({
-        ok: true,
-      })
-    })
-
-    it('⚑ an identity with NO provider of its own takes a choice for either — the choice is then what holds it', async () => {
-      anAgent('anyone')
-      mkdirSync(join(homes(), 'anyone', 'claude'), { recursive: true })
-      expect(await choose('anyone', { provider: 'claude', model: 'narrow' })).toMatchObject({
-        ok: true,
-      })
-      expect(aChoiceIsInForce({ provider: 'claude', model: 'narrow', effort: null }, null)).toBe(
-        true,
-      )
-    })
-
-    it('🔴 `setAgentProvider` moving an identity to another provider CLEARS its choice in the same act — and its answer says so', async () => {
-      anAgent('builder', 'codex')
-      mkdirSync(join(homes(), 'builder', 'codex'), { recursive: true })
-      await choose('builder', { provider: 'codex', model: 'narrow', effort: 'high' })
-      announced = []
-      const moved = await executeRuntimeCommand(host, window, {
-        kind: 'setAgentProvider',
-        profileId: 'builder',
-        provider: 'claude',
-      })
-      expect(moved).toMatchObject({
-        slug: 'builder',
-        provider: 'claude',
-        modelChoiceCleared: { provider: 'codex', model: 'narrow', effort: 'high' },
-      })
-      expect(store.modelChoiceOf('builder')).toBeNull()
-      // ⚑ Announced (inbox 10), as the model door is.
+        await executeRuntimeCommand(host, window, {
+          kind: 'setAgentProvider',
+          profileId: 'builder',
+          provider: 'claude',
+        }),
+      ).toMatchObject({ slug: 'builder', provider: 'claude' })
+      expect(store.providerOf('builder')).toBe('claude')
       expect(announced).toEqual(['agents'])
     })
 
-    it('⛔ CONTROLS · the same provider keeps the choice; a clear to NULL keeps it; a refused write announces nothing', async () => {
+    it('accepts clearing the provider and announces nothing for a missing identity', async () => {
       anAgent('builder', 'codex')
-      mkdirSync(join(homes(), 'builder', 'codex'), { recursive: true })
-      await choose('builder', { provider: 'codex', model: 'narrow' })
       const same = await executeRuntimeCommand(host, window, {
         kind: 'setAgentProvider',
         profileId: 'builder',
         provider: 'codex',
       })
-      expect(same).toMatchObject({ modelChoiceCleared: null })
+      expect(same).toMatchObject({ provider: 'codex' })
       const cleared = await executeRuntimeCommand(host, window, {
         kind: 'setAgentProvider',
         profileId: 'builder',
         provider: null,
       })
-      expect(cleared).toMatchObject({ provider: null, modelChoiceCleared: null })
-      expect(store.modelChoiceOf('builder')?.model).toBe('narrow')
+      expect(cleared).toMatchObject({ provider: null })
+      expect(store.providerOf('builder')).toBeNull()
       announced = []
       expect(
         await executeRuntimeCommand(host, window, {
@@ -670,33 +392,6 @@ describe('682 · a person’s choice holds the whole launch', () => {
         }),
       ).toBeNull()
       expect(announced).toEqual([])
-    })
-
-    it('⚠️ a contradiction written BEFORE `682` is read by nothing — and re-saving the provider it has heals it, and says so', async () => {
-      anAgent('builder', 'codex')
-      // ⚑ `677`'s door never compared the two; the store's own writer still can.
-      expect(
-        store.setModelChoice('builder', { provider: 'claude', model: 'opus', effort: null }),
-      ).toBe(true)
-      const pm = await aPm()
-      const answered = await callOn(pm, 'give_work', newConversationGive('builder', 'work', 'work'))
-      expect(structured(answered).outcome, answered.text).toBe('ok')
-      // ⚑ **D-042** — read by nothing, so the start resolves R1 as though it had none: Codex's own
-      // default, the row its list marks, by name. ⛔ Nothing of the Claude choice is sent.
-      const start = startOf('builder', 'codex')
-      expect([start.model, start.reasoningEffort]).toEqual(['narrow', 'medium'])
-      // ⚑ `677`'s sentence for a choice not used (`aChoiceForAnotherProvider`) went with D-042: the
-      // answer says what the start runs on, and where that came from.
-      expect(structured(answered).runs_on).toEqual({ model: 'narrow', effort: 'medium' })
-      expect(answered.text).not.toContain('opus')
-      const healed = await executeRuntimeCommand(host, window, {
-        kind: 'setAgentProvider',
-        profileId: 'builder',
-        provider: 'codex',
-      })
-      expect(healed).toMatchObject({
-        modelChoiceCleared: { provider: 'claude', model: 'opus', effort: null },
-      })
     })
   })
 
@@ -713,19 +408,12 @@ describe('682 · a person’s choice holds the whole launch', () => {
     const anEndedWorker = async (
       provider: Provider,
       live?: { model?: string; effort?: string },
-      /** ⚑ A person's DEFAULT made BEFORE the give, which its start then runs on — or none. */
       chosenFirst?: { model: string; effort: string },
     ): Promise<{ pm: string; worker: string }> => {
       anAgent('worker', provider)
       mkdirSync(join(homes(), 'worker', provider), { recursive: true })
-      if (chosenFirst !== undefined) {
-        expect(store.setModelChoice('worker', { provider, ...chosenFirst })).toBe(true)
-      }
       const pm = await aPmOn(provider, 'auto')
       // ⚑ **D-016 · the give starts the worker, and its brief is the worker's first turn.**
-      // ⚑ **D-042 · R4 — and, with no default in play, the give NAMES its model** — `narrow`, at the
-      // effort the seam carries over (Claude's `high`, Codex's `medium`). ⚠️ Until D-042 a give named
-      // none, and the model was planted on the row after the turn.
       const given = await callOn(pm, 'give_work', {
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'worker',
@@ -733,7 +421,9 @@ describe('682 · a person’s choice holds the whole launch', () => {
         conversation_title: 'work',
         title: 'work',
         brief: 'go',
-        ...(chosenFirst === undefined ? { model: 'narrow' } : {}),
+        connectionId: `${provider}:sign-in`,
+        model: chosenFirst?.model ?? 'narrow',
+        effort: chosenFirst?.effort ?? 'medium',
       })
       expect(structured(given).outcome, given.text).toBe('ok')
       const worker = structured(given).agent as string
@@ -805,9 +495,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
     it('🔴 `R31c` · a model a PERSON set live survives a wake', async () => {
       const { pm, worker } = await anEndedWorker('claude', { model: 'hand-picked' })
       expect(rowOf(worker).model).toBe('hand-picked')
-      expect(
-        store.setModelChoice('worker', { provider: 'claude', model: 'wide', effort: 'high' }),
-      ).toBe(true)
+      store.aPersonPicked('claude:sign-in', { model: 'wide', effort: 'high' }, tick())
       await wake(pm, worker)
       expect(lastResume().model).toBe('hand-picked')
       expect(rowOf(worker).model).toBe('hand-picked')
@@ -815,14 +503,12 @@ describe('682 · a person’s choice holds the whole launch', () => {
       // decides is a GIVE naming another pair, which it keeps from switching (F1).
     })
 
-    it('⛔ CONTROL · a conversation nobody set live replays its ROW at the same wake — D-042 · R2: the default reaches its NEW conversations, not this one', async () => {
+    it('⛔ CONTROL · a wake replays an untouched pair despite a later pick', async () => {
       const { pm, worker } = await anEndedWorker('claude')
       // ⚑ No stamp — and the wake below writes none either.
       expect(rowOf(worker).setLive).toBeNull()
       expect(rowOf(worker)).toMatchObject({ model: 'narrow', reasoning_effort: 'medium' })
-      expect(
-        store.setModelChoice('worker', { provider: 'claude', model: 'wide', effort: 'high' }),
-      ).toBe(true)
+      store.aPersonPicked('claude:sign-in', { model: 'wide', effort: 'high' }, tick())
       await wake(pm, worker)
       // ⛔ **`677`/`682`'s wake re-read of the standing choice is gone**: it took `wide` here.
       expect(lastResume().model).toBe('narrow')
@@ -832,9 +518,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
 
     it('⚑ a live EFFORT counts as the person’s act too — the pair stays as recorded', async () => {
       const { pm, worker } = await anEndedWorker('claude', { effort: 'low' })
-      expect(
-        store.setModelChoice('worker', { provider: 'claude', model: 'wide', effort: 'high' }),
-      ).toBe(true)
+      store.aPersonPicked('claude:sign-in', { model: 'wide', effort: 'high' }, tick())
       await wake(pm, worker)
       expect(lastResume().model).toBe('narrow')
       expect(lastResume().reasoningEffort).toBe('low')
@@ -847,38 +531,52 @@ describe('682 · a person’s choice holds the whole launch', () => {
       db.prepare(`UPDATE agent_identity SET model_choice = ? WHERE slug = 'worker'`).run(
         '{"provider":"claude","model":null,"effort":"low"}',
       )
-      expect(store.modelChoiceOf('worker')).toBeNull()
       await wake(pm, worker)
       expect(lastResume().reasoningEffort).toBe('medium')
       expect(lastResume().model).toBe('narrow')
     })
 
-    it('⛔ a choice NOT IN FORCE is not applied by a wake either — even on the conversation’s own provider', async () => {
+    it('⛔ changing the identity provider leaves the conversation’s recorded provider and pair', async () => {
       const { pm, worker } = await anEndedWorker('claude')
-      // ⚑ The contradiction a database from before 682 can hold: the identity says Codex, the
-      // choice says Claude — the conversation's own provider. ⚑ D-042: a wake replays its row anyway.
       expect(store.setAgentProvider('worker', 'codex')).toBe(true)
-      expect(
-        store.setModelChoice('worker', { provider: 'claude', model: 'wide', effort: 'high' }),
-      ).toBe(true)
+      store.aPersonPicked('claude:sign-in', { model: 'wide', effort: 'high' }, tick())
       await wake(pm, worker)
       expect(lastResume().model).toBe('narrow')
+      expect(world.resumed.at(-1)?.provider).toBe('claude')
     })
 
-    it('🔴 D-042 · R1 — a wake whose row names NOTHING names R1’s pair, and records it — never an unnamed default (reverses `677` D1)', async () => {
+    it('requires a named pair to reopen a conversation whose model is missing', async () => {
       const { pm, worker } = await anEndedWorker('claude')
-      // ⚑ The row every helper had before D-042: nothing recorded. ⚑ And a default read by nothing
-      // (not in force), so R1 passes it by — to the last pick (none), then Claude's own, BY NAME.
       store.setModel(worker, null)
       store.setReasoningEffort(worker, null)
       expect(store.setAgentProvider('worker', 'codex')).toBe(true)
-      expect(
-        store.setModelChoice('worker', { provider: 'claude', model: 'wide', effort: 'high' }),
-      ).toBe(true)
-      await wake(pm, worker)
-      expect([lastResume().model, lastResume().reasoningEffort]).toEqual(['default', 'medium'])
-      // ⚑ …recorded, so every later start replays it.
-      expect(rowOf(worker)).toMatchObject({ model: 'default', reasoning_effort: 'medium' })
+      store.aPersonPicked('claude:sign-in', { model: 'wide', effort: 'high' }, tick())
+
+      const piece = store.piecesOwnedBy(worker).find((one) => one.giver === pm)?.label
+      const message = await callOn(pm, 'message_agent', {
+        agent: worker,
+        text: 'carry on',
+        kind: 'follow-up',
+        piece,
+      })
+      expect(structured(message)).toMatchObject({
+        outcome: 'refused',
+        rail: 'name-the-connection-and-model',
+      })
+      expect(message.text).toContain('Claude: wide, narrow')
+      await expect(host.reopenForAPerson(worker, window, null)).rejects.toThrow(
+        'Choose a connection and model to continue this conversation.',
+      )
+      expect(world.resumed).toEqual([])
+      expect(rowOf(worker)).toMatchObject({ model: null, reasoning_effort: null })
+
+      await host.reopenForAPerson(worker, window, null, 'reopen', {
+        connectionId: 'claude:sign-in',
+        model: 'narrow',
+        effort: 'medium',
+      })
+      expect(lastResume()).toMatchObject({ model: 'narrow', reasoningEffort: 'medium' })
+      expect(rowOf(worker)).toMatchObject({ model: 'narrow', reasoning_effort: 'medium' })
     })
 
     // ⚑ **D-017 — `inbox 4 CONTROL · with no choice in play the wake’s answer is what it always was`
@@ -967,50 +665,17 @@ describe('682 · a person’s choice holds the whole launch', () => {
       expect(world.listed).toEqual([])
     })
 
-    it('🔴 `R31d` on a wake → D-042 · a default its own list does not offer is NOT judged at a wake — the conversation resumes as it was, and the default is left as saved', async () => {
-      const { pm, worker } = await anEndedWorker('codex')
-      // ⚑ `wide` is BroBot's, and not in `worker`'s own list (the `*` list) — `682`'s set-aside premise.
-      const saved = { provider: 'codex' as const, model: 'wide', effort: 'high' }
-      expect(store.setModelChoice('worker', saved)).toBe(true)
-      world.listed = []
-      await wake(pm, worker)
-      // ⛔ **D-042 — `682`'s re-judging, and its `model_choice_set_aside` row, are gone**: a wake
-      // replays its row and asks no list of the default.
-      expect([lastResume().model, lastResume().reasoningEffort]).toEqual(['narrow', 'medium'])
-      expect(world.listed).toEqual([])
-      expect(store.modelChoiceOf('worker')).toEqual(saved)
-    })
-
-    it('⚑ D-042 · a wake WRITES no default — it announces exactly what the identical wake announces with none', async () => {
-      // ⚑ **Re-aimed from `682`'s confirmation** (*"written back, and announced once more"*): no
-      // launch writes a default since D-042, so a default in play moves the count by nothing.
-      const { pm, worker } = await anEndedWorker('codex')
-      const agentsAnnounced = (): number => announced.filter((what) => what === 'agents').length
-      const judged = { provider: 'codex' as const, model: 'narrow', effort: 'medium' }
-      expect(store.setModelChoice('worker', judged)).toBe(true)
-      announced = []
-      await wake(pm, worker)
-      const withADefault = agentsAnnounced()
-      expect(store.modelChoiceOf('worker')).toEqual(judged)
-      // ⚑ THE CONTROL: the same wake, with no default at all.
-      await stopAgain(worker)
-      expect(store.setModelChoice('worker', null)).toBe(true)
-      announced = []
-      await wake(pm, worker)
-      expect(withADefault).toBe(agentsAnnounced())
-    })
-
-    it('🔴 `R31d` on a wake · the RECORD is the pair its first launch named — and the wake names it again, whatever its own list now says', async () => {
-      // ⚑ The review's case, whole: never run; chosen against BroBot's list; its own list could not
-      // be asked at its first launch; now its own list answers — without `wide`.
+    it('wakes on the recorded pair when the catalogue now omits it', async () => {
       anAgent('worker', 'codex')
-      expect(
-        await choose('worker', { provider: 'codex', model: 'wide', effort: 'high' }),
-      ).toMatchObject({ ok: true, choice: { model: 'wide', effort: 'high' } })
-      world.lists['worker/codex'] = new Error('network is down')
       const pm = await aPmOn('codex', 'auto')
-      // ⚑ **D-016 · the give starts it, and its brief is its first turn.**
-      const given = await callOn(pm, 'give_work', newConversationGive('worker', 'work', 'go'))
+      world.lists['worker/codex'] = new Error('network is down')
+      const given = await callOn(pm, 'give_work', {
+        ...newConversationGive('worker', 'work', 'go'),
+        provider: 'codex',
+        connectionId: 'codex:sign-in',
+        model: 'wide',
+        effort: 'high',
+      })
       expect(structured(given).outcome, given.text).toBe('ok')
       const worker = structured(given).agent as string
       expect(rowOf(worker)).toMatchObject({ model: 'wide', reasoning_effort: 'high' })
@@ -1023,26 +688,28 @@ describe('682 · a person’s choice holds the whole launch', () => {
       // its own words (R3, D-039).
       expect([lastResume().model, lastResume().reasoningEffort]).toEqual(['wide', 'high'])
       expect(rowOf(worker)).toMatchObject({ model: 'wide', reasoning_effort: 'high' })
-      // ⚑ …and neither launch asked its own list: a pair named whole needs none.
-      expect(world.listed).not.toContain('worker/codex')
     })
 
-    it('⚑ an effort recorded alone reaches the provider with the resolved model', async () => {
+    it('an effort recorded alone does not satisfy the reopen choice', async () => {
       const { pm, worker } = await anEndedWorker('claude')
-      // ⚑ **D-042** — a row from before D-042 holding an effort beside no model: R1 lands it on
-      // Claude's own default, by name, and sends the saved effort.
       store.setModel(worker, null)
       store.setReasoningEffort(worker, 'low')
-      await wake(pm, worker)
-      expect([lastResume().model, lastResume().reasoningEffort]).toEqual(['default', 'low'])
-      expect(rowOf(worker)).toMatchObject({ model: 'default', reasoning_effort: 'low' })
-      // The catalogue can list a different default without replacing the saved effort.
+      await expect(host.reopenForAPerson(worker, window, null)).rejects.toThrow(
+        'Choose a connection and model to continue this conversation.',
+      )
+      expect(world.resumed).toEqual([])
+      expect(rowOf(worker)).toMatchObject({ model: null, reasoning_effort: 'low' })
+
+      await host.reopenForAPerson(worker, window, null, 'reopen', {
+        connectionId: 'claude:sign-in',
+        model: 'wide',
+        effort: 'high',
+      })
+      expect(lastResume()).toMatchObject({ model: 'wide', reasoningEffort: 'high' })
+      expect(rowOf(worker)).toMatchObject({ model: 'wide', reasoning_effort: 'high' })
       await stopAgain(worker)
-      store.setModel(worker, null)
-      store.setReasoningEffort(worker, 'max')
       await wake(pm, worker)
-      expect([lastResume().model, lastResume().reasoningEffort]).toEqual(['default', 'max'])
-      expect(rowOf(worker)).toMatchObject({ model: 'default', reasoning_effort: 'max' })
+      expect(lastResume()).toMatchObject({ model: 'wide', reasoningEffort: 'high' })
     })
 
     it('🔴 W4.28 · a conversation whose row recorded `high` wakes on `high` — the new fallback reaches only what named nothing', async () => {
@@ -1071,35 +738,4 @@ describe('682 · a person’s choice holds the whole launch', () => {
       expect(menu.codex.ok).toBe(true)
     })
   })
-
-  /* ─────────────────────────────────────────── §6 · inbox 8 — the spawner knows first ── */
-
-  describe('§6 · inbox 8 — `list_profiles` carries the default in force', () => {
-    it('🔴 a chosen identity is listed with its choice; one nobody chose for, and a contradiction, are listed without', async () => {
-      anAgent('chosen', 'codex')
-      anAgent('unchosen')
-      anAgent('contradicted', 'codex')
-      mkdirSync(join(homes(), 'chosen', 'codex'), { recursive: true })
-      await choose('chosen', { provider: 'codex', model: 'narrow', effort: 'high' })
-      store.setModelChoice('contradicted', { provider: 'claude', model: 'opus', effort: null })
-      const pm = await aPm()
-      const listed = structured(await callOn(pm, 'list_profiles')).profiles as Record<
-        string,
-        unknown
-      >[]
-      const of = (slug: string) => listed.find((one) => one.profile === slug)
-      // ⚑ **D-042 · R6 — `a_person_chose` is `default_model` now**: what its new conversations start on.
-      expect(of('chosen')?.default_model).toEqual({
-        provider: 'codex',
-        model: 'narrow',
-        effort: 'high',
-      })
-      expect(of('unchosen')).not.toHaveProperty('default_model')
-      expect(of('contradicted')).not.toHaveProperty('default_model')
-    })
-  })
-
-  // ⚑ **D-016 commit 3 · §7 is gone** — the database is ONE migration (`0000_the_tree.sql`), so
-  // `0045`'s `ALTER` went with the history, and `schema.ts` no longer states a count of the foreign
-  // keys that point at `agent_identity` for the snapshot to hold it to.
 })

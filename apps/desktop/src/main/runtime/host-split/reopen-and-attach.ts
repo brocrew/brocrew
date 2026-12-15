@@ -4,6 +4,7 @@ import { type RuntimeEventSink, mayHandBack, mayClaim, mayControl } from '../con
 import type { ReopenedEvent } from '../../../shared/conversation-events'
 import {
   type ResumedSession,
+  type ConversationStartChoice,
   type HistoryWindow,
   type QueuedMessageDisclosure,
   type SessionHandover,
@@ -42,6 +43,7 @@ export class ReopenAndAttach {
     sink: RuntimeEventSink,
     because?: ReopenedEvent['because'],
     page: 'handed-on' | 'not-read' = 'handed-on',
+    choice?: ConversationStartChoice,
   ): Promise<ResumedSession> {
     const sessionId = slot.id
     const row = this.host.deps.store.find(sessionId)
@@ -70,10 +72,16 @@ export class ReopenAndAttach {
         `session ${sessionId} is ${row.resumeRefusal} — it can be read and exported, not reopened`,
       )
     }
+    const named = row.model === null ? choice : undefined
+    const namedModel = row.model ?? named?.model
+    if (namedModel === undefined) {
+      throw new SessionUnavailable('nothing-names-a-model', 'Choose a connection and model.')
+    }
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
     const connection = this.host.deps.door.chosen(
       row.provider,
-      recordedServerLaunch(this.host.deps.store, sessionId)?.connectionId ??
+      named?.connectionId ??
+        recordedServerLaunch(this.host.deps.store, sessionId)?.connectionId ??
         this.host.deps.store.connectionOf(sessionId),
     )
     // Everything in the agent's folders for this reopen, as at a start: the sign-in, the skills and
@@ -94,18 +102,13 @@ export class ReopenAndAttach {
     const approvalMode = row.approvalMode ?? 'ask'
     await this.host.sessionLives().closeOpenTurn(sessionId, 'unknown', this.host.now())
     const recordedEffort = resolveReasoningEffort(row)
-    const recordedModel = row.model ?? undefined
-    const selected = await this.host.theSelectedModel(
+    const askedEffort = row.model === null ? named?.effort : recordedEffort
+    const { model, effort } = await this.host.theSelectedModel(
       row.provider,
-      row.profileId,
-      {
-        ...(recordedModel === undefined ? {} : { model: recordedModel }),
-        ...(recordedEffort === undefined ? {} : { effort: recordedEffort }),
-      },
+      { model: namedModel, ...(askedEffort === undefined ? {} : { effort: askedEffort }) },
       connection.id,
     )
-    const model = selected.model
-    const reasoningEffort = selected.effort ?? undefined
+    const reasoningEffort = effort ?? undefined
     const planMode = row.planMode ?? undefined
     const planModeEnded = planMode === true
     const leftAtTheReopen = planMode === true && row.planEndedAt === null
@@ -312,7 +315,12 @@ export class ReopenAndAttach {
     this.host.takeQueuedCompaction(session, because === 'the-sign-in-was-renewed')
     this.host.record(
       session,
-      () => this.host.deps.store.reopened(sessionId, this.host.now()),
+      () => {
+        const store = this.host.deps.store
+        store.reopened(sessionId, this.host.now())
+        if (row.model === null) store.setModel(sessionId, model, connection.id)
+        if (effort !== (recordedEffort ?? null)) store.setReasoningEffort(sessionId, effort)
+      },
       'provider_session',
     )
     if (leftAtTheReopen)
@@ -353,19 +361,6 @@ export class ReopenAndAttach {
       }
     }
     this.host.putBackWhatWaitedForThisStart(session)
-    if (model !== recordedModel) {
-      this.host.record(
-        session,
-        () => this.host.deps.store.setModel(sessionId, model),
-        'provider_session',
-      )
-    }
-    if ((reasoningEffort ?? null) !== (recordedEffort ?? null)) {
-      this.host.record(session, () =>
-        this.host.deps.store.setReasoningEffort(sessionId, reasoningEffort ?? null),
-      )
-    }
-
     return this.discloseReopened(session, row, {
       config,
       history,

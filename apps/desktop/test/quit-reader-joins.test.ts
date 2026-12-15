@@ -1,7 +1,13 @@
 import { expect, it } from 'vitest'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 
-it.each(['success', 'sign-in failure', 'session failure'])(
+const failureWords: Record<string, string> = {
+  'sign-in failure': 'sign-in failed',
+  'session failure': 'session failed',
+  'link reader failure': 'link reader failed',
+}
+
+it.each(['success', 'sign-in failure', 'session failure', 'link reader failure'])(
   'joins every admitted reader on %s and repeats the same shutdown',
   async (mode) => {
     const finished: string[] = []
@@ -18,29 +24,34 @@ it.each(['success', 'sign-in failure', 'session failure'])(
     const names = [
       'memoryKnowledge',
       'limitsReader',
+      'modelLink',
       'workSearchReader',
       'pastWorkSearchReader',
       'windowReader',
       'filesLibraries',
       'teamProfileGraphs',
     ]
-    const deps = Object.fromEntries(
+    const closers = Object.fromEntries(
       names.map((name) => [
         name,
         {
           close: () =>
-            new Promise<void>((resolve) =>
+            new Promise<void>((resolve, reject) =>
               release.push(() => {
                 finished.push(name)
-                resolve()
+                if (name === 'modelLink' && mode === 'link reader failure')
+                  reject(new Error('fictional link reader failed'))
+                else resolve()
               }),
             ),
         },
       ]),
     )
+    const { modelLink, ...deps } = closers
     // Only the surrounding host effects are fictional; closeAll and its join are the product methods.
     const host = Object.assign(Object.create(RuntimeHost.prototype), {
       deps: { ...deps, store: {} },
+      modelLink,
       startupRepairs: new Set<string>(),
       agentKnowledgeOperations: new Set<Promise<unknown>>(),
       recordDeletions: new Map(),
@@ -113,9 +124,7 @@ it.each(['success', 'sign-in failure', 'session failure'])(
       expect(result.ok).toBe(false)
       if (!result.ok) {
         expect(result.error).toBeInstanceOf(AggregateError)
-        expect((result.error as AggregateError).errors[0].message).toContain(
-          mode === 'sign-in failure' ? 'sign-in failed' : 'session failed',
-        )
+        expect((result.error as AggregateError).errors[0].message).toContain(failureWords[mode]!)
       }
     }
   },

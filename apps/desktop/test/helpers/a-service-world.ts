@@ -17,7 +17,7 @@ import type {
   StartOptions,
 } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
+import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
 import { openDatabase, type AppDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
@@ -508,11 +508,19 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
       if (entry?.kind !== 'normal') throw new Error('the worker needs a normal profile')
       const providerHome = join(folder, 'provider-homes', profile, 'claude')
       const provider = new FakeRuntime('claude', { sessions: issued })
-      const handle = await provider.start({ providerHome, cwd: folder, approvalMode: 'auto' })
+      const model = 'fake-claude-a'
+      const handle = await provider.start({
+        providerHome,
+        cwd: folder,
+        approvalMode: 'auto',
+        model,
+      })
       const id = `sess_${String(world.clock++)}`
       world.store.create({
         id,
         provider: 'claude',
+        connectionId: compatibilityConnectionId('claude', 'sign-in'),
+        model,
         cwd: folder,
         approvalMode: 'auto',
         profileId: profile,
@@ -555,6 +563,19 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
       return id
     },
     gives(host, caller, profile, more = {}) {
+      const service = services.has(profile) ? world.store.agentIdentityOf(profile) : null
+      const kept = service === null ? null : readProfileExecution(db)
+      const provider = service === null ? null : world.store.providerOf(profile)
+      const firstGive =
+        service !== null &&
+        kept?.readable === true &&
+        kept.kept.profiles[service.id]?.serviceConversation === undefined &&
+        provider !== null
+          ? {
+              connectionId: compatibilityConnectionId(provider, 'sign-in'),
+              model: `fake-${provider}-a`,
+            }
+          : {}
       return host.giveWork(
         {
           profile,
@@ -564,6 +585,7 @@ export function aServiceWorld(fixture: { holderReminders?: 'declined' } = {}): A
           ...(services.has(profile) || 'to' in more
             ? {}
             : { to: 'new', conversation_title: 'Room booking' }),
+          ...firstGive,
           ...more,
         },
         { ownerId: agentCallerId(caller) },

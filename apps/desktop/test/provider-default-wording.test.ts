@@ -4,12 +4,6 @@ import {
   noProviderSavedSays,
   providerTakesEffectNextTime,
 } from '../src/renderer/src/lib/front-door-words'
-import { aChoiceInWords, whatAModelChoiceReaches } from '../src/shared/model-choice'
-import {
-  whatAProviderPressWouldClear,
-  whatTheProviderPressCleared,
-} from '../src/renderer/src/lib/agent-model-choice'
-import type { AgentModelChoice } from '../src/shared/model-choice-contracts'
 import { holdTheCatalogue } from './lib/answered-catalogue'
 
 holdTheCatalogue()
@@ -22,21 +16,7 @@ it.each(['claude', 'codex'] as const)(
   },
 )
 
-const held: AgentModelChoice = { provider: 'claude', model: 'held-model', effort: 'high' }
 const names = { claude: 'Fern', codex: 'Birch' }
-
-it('distinguishes absent native presentation context from explicit unread selected names', () => {
-  expect(aChoiceInWords(held)).toBe('“held-model” at high effort on Claude')
-  expect(aChoiceInWords(held, {})).toBe('“held-model” at high effort on the provider')
-  expect(aChoiceInWords(held, names)).toBe('“held-model” at high effort on Fern')
-  expect(whatAModelChoiceReaches(held)).toContain('on Claude')
-  expect(whatAModelChoiceReaches(held, {})).toContain('on the provider')
-  expect(whatAModelChoiceReaches(held, names)).toContain('on Fern')
-  expect(whatTheProviderPressCleared()).toBe('Model cleared: provider changed.')
-  expect(whatAProviderPressWouldClear(held)).toBe('Another provider clears this model.')
-  expect(whatAProviderPressWouldClear(null)).toBeNull()
-  expect(held).toEqual({ provider: 'claude', model: 'held-model', effort: 'high' })
-})
 
 it('uses supplied counted names and keeps no-provider and service branches intact', () => {
   const counts = { claude: 2, codex: 1 }

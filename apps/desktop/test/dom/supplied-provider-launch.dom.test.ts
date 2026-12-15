@@ -30,7 +30,7 @@ function answer(provider: Provider, ready: boolean | null = true): ProviderLaunc
       provider,
       notAsked: { ok: false, reason: 'refused', detail: 'auth.json missing; not signed in' },
       standIn: null,
-      lastPicked: null,
+      lastPicked: { model: 'supplied', effort: null },
       startsOn: null,
       models: [
         { id: 'first', label: 'First', efforts: [], isDefault: true, addedBy: 'the-provider' },
@@ -39,6 +39,7 @@ function answer(provider: Provider, ready: boolean | null = true): ProviderLaunc
     },
     auth: { state: 'usable', login: 'account', expiresAt: null },
     ready,
+    defaultConnectionId: `${provider}:sign-in`,
     defaultModel: { model: 'supplied', effort: null },
     defaultModelToSend: { model: 'supplied', effort: null },
   }
@@ -187,6 +188,7 @@ it.each(['usable', 'unknown'] as const)(
       reason,
       defaultConnectionId: 'codex:sign-in',
       defaultModel: null,
+      list: { ...answer('codex').list, lastPicked: null },
       connections: [
         {
           id: 'fictional-server',
@@ -218,7 +220,7 @@ it.each(['usable', 'unknown'] as const)(
   },
 )
 
-it('sends the supplied fictional launch pair instead of inferring a row default', async () => {
+it('sends the supplied fictional last pick', async () => {
   const out = fixture()
   await out.lists.read(FABLE)
   const { m, start } = frontDoor(out)
@@ -230,34 +232,29 @@ it('sends the supplied fictional launch pair instead of inferring a row default'
   expect(start.mock.calls[0]?.[1]).toBe('Keep these typed words')
 })
 
-it.each([null, { model: 'core-send', effort: 'high' }])(
-  'keeps the core payload decision %j when its provider differs from the retained draft',
-  async (defaultModelToSend) => {
-    const out = fixture()
-    out.read.mockResolvedValue({ ...answer(FABLE), defaultModelToSend })
-    await out.lists.read(FABLE)
-    const { m, start } = frontDoor(out, {
-      provider: FERN,
-      model: 'previous-provider-model',
-      reasoningEffort: 'previous-effort',
-    })
-    await settle()
-    expect(m.q('model-picker-face').textContent).toContain('supplied')
-    m.q('send-prompt').click()
-    await settle()
-    expect(start).toHaveBeenCalledTimes(1)
-    expect(start.mock.calls[0]?.[0]).toEqual({
-      provider: FABLE,
-      profileId: DEFAULT_PROFILE_ID,
-      approvalMode: 'ask',
-      ...(defaultModelToSend === null
-        ? {}
-        : { model: defaultModelToSend.model, reasoningEffort: defaultModelToSend.effort }),
-    })
-    expect(start.mock.calls[0]?.[1]).toBe('Keep these typed words')
-    expect(out.read).toHaveBeenCalledExactlyOnceWith({ provider: FABLE })
-  },
-)
+it('sends what the face shows when the retained draft belongs to another provider', async () => {
+  const out = fixture()
+  await out.lists.read(FABLE)
+  const { m, start } = frontDoor(out, {
+    provider: FERN,
+    model: 'previous-provider-model',
+    reasoningEffort: 'previous-effort',
+  })
+  await settle()
+  expect(m.q('model-picker-face').textContent).toContain('supplied')
+  m.q('send-prompt').click()
+  await settle()
+  expect(start).toHaveBeenCalledTimes(1)
+  expect(start.mock.calls[0]?.[0]).toEqual({
+    provider: FABLE,
+    profileId: DEFAULT_PROFILE_ID,
+    approvalMode: 'ask',
+    connectionId: `${FABLE}:sign-in`,
+    model: 'supplied',
+  })
+  expect(start.mock.calls[0]?.[1]).toBe('Keep these typed words')
+  expect(out.read).toHaveBeenCalledWith({ provider: FABLE, connectionId: `${FABLE}:sign-in` })
+})
 
 it('forwards an existing programme observation and uses core-returned readiness for controls', async () => {
   const out = fixture()

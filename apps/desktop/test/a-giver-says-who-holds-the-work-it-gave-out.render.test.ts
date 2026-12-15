@@ -565,6 +565,7 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
       sessions: issued,
       home: syntheticProviderHome(() => userData)('claude', DEFAULT_PROFILE_ID),
     })
+    store.setModel(standIn, 'fake-claude-a', 'claude:sign-in')
     // Give the stand-in an auto mode so recovered notices do not park it on its own cards.
     store.setApprovalMode(standIn, 'auto')
     host = buildHost()

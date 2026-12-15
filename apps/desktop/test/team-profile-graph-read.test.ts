@@ -152,7 +152,7 @@ it('pins pages and stale is monotonic after a newer host revision', () => {
     if (page.type === 'nodes') expect(page.nodes).toHaveLength(5)
   }
 })
-it('keeps provider/model pairing, ties and earlier-incarnation settings conservative', () => {
+it('ignores a saved profile model and keeps the latest eligible conversation setting', () => {
   const f = setup()
   f.identity('aid:a', 'a', graphCutoff - 100)
   f.session('old', 'aid:a', graphCutoff - 200, 'claude', 'old')
@@ -162,8 +162,8 @@ it('keeps provider/model pairing, ties and earlier-incarnation settings conserva
     .run('codex', JSON.stringify({ provider: 'codex', model: 'default', effort: null }))
   expect(complete(f).nodes[0]?.configured).toEqual({
     provider: 'codex',
-    model: 'default',
-    source: 'identity-model-choice',
+    model: null,
+    source: 'identity-provider',
   })
   for (const id of ['z', 'a']) {
     f.session(id, 'aid:a', graphCutoff - 50, 'claude', id)

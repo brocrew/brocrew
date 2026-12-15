@@ -244,9 +244,9 @@ describe('427 · the REAL placed door, and what it still cannot carry', () => {
       'provider',
       'profileId',
       'approvalMode',
-      'cwd',
       'model',
       'connectionId',
+      'cwd',
       'reasoningEffort',
     ])
   })
@@ -257,8 +257,8 @@ describe('427 · the REAL placed door, and what it still cannot carry', () => {
       'utf8',
     )
     const changed = source.replace(
-      '  profileId: profileId.value,',
-      '  fixtureOnly: true,\n  profileId: profileId.value,',
+      '    profileId: profileId.value,',
+      '    fixtureOnly: true,\n    profileId: profileId.value,',
     )
     expect(changed).not.toBe(source)
     expect(placedDoorSendsFrom(changed)).toEqual([SENDS[0], 'fixtureOnly', ...SENDS.slice(1)])
@@ -270,13 +270,13 @@ describe('427 · the REAL placed door, and what it still cannot carry', () => {
       'utf8',
     )
     const renamed = source
-      .replace('const settings =', 'const placement =')
-      .replace("emit('start', settings.value,", "emit('start', placement.value,")
-      .replace('props.submit(settings.value,', 'props.submit(placement.value,')
+      .replace('const settings:', 'const placement:')
+      .replace("emit('start', settings,", "emit('start', placement,")
+      .replace('props.submit(settings,', 'props.submit(placement,')
     expect(renamed).not.toBe(source)
     const decoy = renamed.replace(
-      '<script lang="ts">',
-      '<script lang="ts">\nconst settings = { fabricatedKey: true }',
+      '<script setup lang="ts">',
+      '<script setup lang="ts">\nconst settings = { fabricatedKey: true }',
     )
     expect(decoy).not.toBe(renamed)
     expect(placedDoorSendsFrom(decoy)).toEqual(SENDS)
@@ -288,8 +288,8 @@ describe('427 · the REAL placed door, and what it still cannot carry', () => {
       'utf8',
     )
     const changed = source.replace(
-      "  emit('start', settings.value,",
-      "  let settings = { value: { fabricatedKey: true } }\n  emit('start', settings.value,",
+      "  emit('start', settings, text, attachments)",
+      "  {\n    let settings = { fabricatedKey: true }\n    emit('start', settings, text, attachments)\n  }",
     )
     expect(changed).not.toBe(source)
     expect(() => placedDoorSendsFrom(changed)).toThrow('not an object literal')
@@ -300,7 +300,7 @@ describe('427 · the REAL placed door, and what it still cannot carry', () => {
       join(REPO, 'apps/desktop/src/renderer/src/components/NewConversation.vue'),
       'utf8',
     )
-    const changed = source.replace("emit('start', settings.value,", "emit('start', unknownPayload,")
+    const changed = source.replace("emit('start', settings,", "emit('start', unknownPayload,")
     expect(changed).not.toBe(source)
     expect(() => placedDoorSendsFrom(changed)).toThrow('not an object literal')
   })

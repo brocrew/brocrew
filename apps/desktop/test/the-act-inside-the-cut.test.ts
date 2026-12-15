@@ -633,6 +633,7 @@ const ACT: Readonly<Record<string, string>> = {
   'SPAWN_RAILS|its-kind-is-unknown': 'Give the work to another agent, or ask a person',
   'SPAWN_RAILS|no-such-profile': 'list_profiles names them; create_agent makes one',
   'SPAWN_RAILS|folder-unusable': 'only a person can make it right',
+  'SPAWN_RAILS|name-the-connection-and-model': 'give again with connectionId and model set',
   'REPLY_RAILS|no-piece-by-that-name': 'list_tasks names the pieces you hold',
   // ⚑ **D-016 · commit 3** — a root is a person's gift, so its answer goes to the person.
   'REPLY_RAILS|a-person-gave-that-piece': 'answer the person here',

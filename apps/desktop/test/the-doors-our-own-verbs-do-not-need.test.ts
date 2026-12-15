@@ -198,13 +198,13 @@ describe('486 · the doors our own verbs do not need', () => {
         provider: null,
       })
       const before = world.store.agentIdentities().length
-      expect(await world.host.createAgentFor(worker, said('taken'), by, null, null)).toMatchObject({
+      expect(await world.host.createAgentFor(worker, said('taken'), by, null)).toMatchObject({
         ok: false,
         rail: 'agent-name-taken',
       })
       expect(world.store.agentIdentities()).toHaveLength(before)
       expect(
-        (await world.host.createAgentFor(worker, said('nobody-has-this-name'), by, null, null)).ok,
+        (await world.host.createAgentFor(worker, said('nobody-has-this-name'), by, null)).ok,
       ).toBe(true)
     })
   })

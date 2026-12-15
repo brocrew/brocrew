@@ -4,6 +4,7 @@ import { authPolicy } from './auth-policy'
 import { discovery } from './discovery'
 import { instructions } from './instructions'
 import { keptRules } from './kept-rules'
+import { effortFromLaunchSettings } from './launch-settings'
 import { CODEX_INSTRUCTIONS_FILE } from './layout.mjs'
 import { memory } from './memory'
 import { skills } from './skills'
@@ -27,7 +28,11 @@ export const codexFacts: ProviderFacts = {
     ["the machine's conventional Codex home", 'Codex’s own folder'],
     ['the CODEX_HOME this shell redirects to', 'the folder Codex is set to keep its files in'],
   ],
-  launch: { freshTimeoutMs: 15_000, resumeTimeoutMs: 60_000 },
+  launch: {
+    freshTimeoutMs: 15_000,
+    resumeTimeoutMs: 60_000,
+    effortFromSettings: effortFromLaunchSettings,
+  },
   workspaceInstructionFile: CODEX_INSTRUCTIONS_FILE,
   usageWindow,
   authPolicy,

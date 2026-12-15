@@ -1,3 +1,4 @@
+import { listsWithLastPick, settleProviderLaunch } from './provider-launch.fixture'
 import type { HandedPath } from '../../src/shared/attachment-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, ref, type Component } from 'vue'
@@ -108,12 +109,6 @@ function launcher(over: Record<string, unknown> = {}): Mounted {
           models: null,
           choices: NO_LAUNCH_CHOICES,
           capabilities: allProviderCapabilities(),
-          // ⚑ **`models` is back at `435`** (HO-025 §5, the prop three lines up) and `profiles`,
-          // `launch` and `update:launch` are still gone — `417` cut all four (HO-022 §2) and the
-          // ruling only reversed the model half. ⚠️ **The payload of an UNTOUCHED door is still
-          // `{ provider, profileId: 'default', approvalMode: 'ask' }`**, which is the property
-          // `435` kept: `model` and `reasoningEffort` ride conditional spreads, so a door nobody
-          // answered sends what `417` shipped.
           ...over,
           draft: words.value,
           handing: book.handing(NEW_CONVERSATION),
@@ -208,7 +203,7 @@ describe('the first message carries them (217 §1, the four hops)', () => {
     // with no attachments slot, `RuntimeScreen.start` had no third parameter, and `store.send` was
     // called with three arguments. Four silent drops in a row; this is the end of that chain.
     view = launcherWith([INSIDE], 'have a look at this')
-    await nextTick()
+    await settleProviderLaunch()
     ;(view.q('send-prompt') as HTMLButtonElement).click()
     await nextTick()
 
@@ -220,7 +215,7 @@ describe('the first message carries them (217 §1, the four hops)', () => {
 
   it('⚑ …and a launch with nothing staged carries an empty list, not a stale one', async () => {
     view = launcherWith([], 'just words')
-    await nextTick()
+    await settleProviderLaunch()
     ;(view.q('send-prompt') as HTMLButtonElement).click()
     await nextTick()
 
@@ -235,7 +230,7 @@ describe('the first message carries them (217 §1, the four hops)', () => {
     // it — both the rail row and the header title are `basenameOf(cwd) || sessionId`, never the
     // first message — and `messageWithHandedPaths('')` composes the block on its own.
     view = launcherWith([INSIDE], '')
-    await nextTick()
+    await settleProviderLaunch()
 
     expect((view.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
     ;(view.q('send-prompt') as HTMLButtonElement).click()
@@ -248,7 +243,7 @@ describe('the first message carries them (217 §1, the four hops)', () => {
 
   it('⚑ THE PAIRED NEGATIVE — nothing typed and nothing staged starts nothing', async () => {
     view = launcherWith([], '')
-    await nextTick()
+    await settleProviderLaunch()
     ;(view.q('send-prompt') as HTMLButtonElement).click()
     await nextTick()
 
@@ -299,6 +294,7 @@ function launcherWith(staged: HandedPath[], draft = ''): Mounted {
   const words = ref(draft)
   book = createAttachmentBook()
   book.write(NEW_CONVERSATION, staged)
+  const lists = listsWithLastPick('claude')
   // ⚑ **A third parameter stood here — `folder` — and built a `LaunchDraft` around it** (cut by
   // 417, HO-022 §2). It was the only way a test could give this surface a cwd; `launch-draft.ts`
   // is deleted with the fold and the three pickers that wrote into it, and the `launch` prop it
@@ -314,6 +310,7 @@ function launcherWith(staged: HandedPath[], draft = ''): Mounted {
           defaultProvider: 'claude',
           models: null,
           choices: NO_LAUNCH_CHOICES,
+          lists,
           capabilities: allProviderCapabilities(),
           draft: words.value,
           handing: book.handing(NEW_CONVERSATION),
@@ -340,6 +337,7 @@ describe('a launch that failed hands both halves back (217 §2)', () => {
     const words = ref('')
     book = createAttachmentBook()
     book.write(NEW_CONVERSATION, staged)
+    const lists = listsWithLastPick('claude')
     const busy = ref(false)
     const error = ref<string | null>(null)
     const Host = defineComponent({
@@ -353,6 +351,7 @@ describe('a launch that failed hands both halves back (217 §2)', () => {
             defaultProvider: 'claude',
             models: null,
             choices: NO_LAUNCH_CHOICES,
+            lists,
             capabilities: allProviderCapabilities(),
             draft: words.value,
             handing: book.handing(NEW_CONVERSATION),
@@ -367,6 +366,7 @@ describe('a launch that failed hands both halves back (217 §2)', () => {
     })
     view = mount(Host, {}, { width: 1000, height: 900 })
     await set(view.q('prompt-input'), 'start on this please')
+    await settleProviderLaunch()
     ;(view.q('send-prompt') as HTMLButtonElement).click()
     await nextTick()
 
@@ -395,6 +395,7 @@ describe('a launch that failed hands both halves back (217 §2)', () => {
     const words = ref('')
     book = createAttachmentBook()
     book.write(NEW_CONVERSATION, staged)
+    const lists = listsWithLastPick('claude')
     const busy = ref(false)
     const Host = defineComponent({
       name: 'OpeningLaunchHost',
@@ -407,6 +408,7 @@ describe('a launch that failed hands both halves back (217 §2)', () => {
             defaultProvider: 'claude',
             models: null,
             choices: NO_LAUNCH_CHOICES,
+            lists,
             capabilities: allProviderCapabilities(),
             draft: words.value,
             handing: book.handing(NEW_CONVERSATION),
@@ -417,6 +419,7 @@ describe('a launch that failed hands both halves back (217 §2)', () => {
     })
     view = mount(Host, {}, { width: 1000, height: 900 })
     await set(view.q('prompt-input'), 'start on this please')
+    await settleProviderLaunch()
     ;(view.q('send-prompt') as HTMLButtonElement).click()
     await nextTick()
 

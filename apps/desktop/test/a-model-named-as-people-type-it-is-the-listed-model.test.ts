@@ -2,6 +2,7 @@ import type { ModelList } from '../src/shared/model-choice-contracts'
 import { describe, expect, it } from 'vitest'
 import { launchFacts } from './lib/provider-launch-fixture'
 import type { LaunchChoices } from '../src/renderer/src/lib/launch-choices'
+import { newConversationModelWords } from '../src/renderer/src/lib/provider-card-says'
 import { NO_LAUNCH_CHOICES } from '../src/renderer/src/lib/launch-choices'
 import {
   inTheListsSpelling,
@@ -15,12 +16,8 @@ import {
  *
  * ⚑ A last pick stored as `claude-opus-5-5[1M]` is the list's `claude-opus-5-5[1m]`: the picker adds
  * no "(no longer listed)" row beside it, shows the list's own spelling (the picker's face and the
- * Providers card's *"New conversations start on …"*), and the form does not send a last pick the host
- * would start on anyway. ⚑ `sameModel` is case and surrounding spaces aside — nothing more.
- *
- * ⚠️ `the-one-model-picker-holds-and-sends.test.ts` names the last pick and the host's start in ONE
- * spelling, so `===` in `theFormSends`'s place is not seen there (table 2007's own note); the
- * second describe below is that test.
+ * Providers card's last pick). ⚑ `sameModel` is case and surrounding spaces
+ * aside — nothing more.
  */
 
 const row = (id: string, extra: object = {}) => ({
@@ -98,32 +95,39 @@ describe('5d5a991a · inTheListsSpelling — what the picker’s face and the Pr
   })
 })
 
-describe('5d5a991a · theFormSends — the last pick is not sent where the host would start on it anyway', () => {
-  it('🔴 the last pick and the host’s start in two spellings of one model: nothing is sent', () => {
+it('the Providers card asks for a pair when the catalogue has a default but no last pick', () => {
+  expect(newConversationModelWords(list({ models: [row(OPUS_1M, { isDefault: true })] }))).toBe(
+    'Choose a connection and model to start.',
+  )
+  expect(
+    newConversationModelWords(
+      list({ lastPicked: { model: 'claude-opus-5-5[1M]', effort: 'high' } }),
+    ),
+  ).toBe(`Last pick · ${OPUS_1M} · high`)
+})
+
+describe('theFormSends — the form sends what its picker shows', () => {
+  it('🔴 the last pick is sent even where the host would start on it anyway', () => {
     const lastPicked = { model: 'claude-opus-5-5[1M]', effort: 'high' }
     const startsOn = { model: ` ${OPUS_1M}`, effort: 'high', from: 'the-last-pick' as const }
-    expect(theFormSends(NO_LAUNCH_CHOICES, list({ lastPicked, startsOn }))).toBeNull()
+    expect(theFormSends(NO_LAUNCH_CHOICES, list({ lastPicked, startsOn }))).toEqual(lastPicked)
   })
 
-  it('⛔ the same model at another effort, or another model, is sent — as the person picked it', () => {
+  it('with no last pick, the provider’s own default row is not sent', () => {
+    const models = [
+      row('claude-sonnet-5-5'),
+      row(OPUS_1M, { isDefault: true, defaultEffort: 'low' }),
+    ]
+    expect(theFormSends(NO_LAUNCH_CHOICES, list({ models }))).toBeNull()
+  })
+
+  it('⛔ a person’s own pick is sent as picked, ahead of the last pick', () => {
     const lastPicked = { model: 'claude-opus-5-5[1M]', effort: 'high' }
     expect(
       theFormSends(
-        NO_LAUNCH_CHOICES,
-        list({
-          lastPicked,
-          startsOn: { model: OPUS_1M, effort: 'low', from: 'its-default' as const },
-        }),
+        { provider: 'claude', model: 'claude-sonnet-5-5', reasoningEffort: '' },
+        list({ lastPicked }),
       ),
-    ).toEqual(lastPicked)
-    expect(
-      theFormSends(
-        NO_LAUNCH_CHOICES,
-        list({
-          lastPicked,
-          startsOn: { model: 'claude-sonnet-5-5', effort: 'high', from: 'its-default' as const },
-        }),
-      ),
-    ).toEqual(lastPicked)
+    ).toEqual({ model: 'claude-sonnet-5-5', effort: null })
   })
 })

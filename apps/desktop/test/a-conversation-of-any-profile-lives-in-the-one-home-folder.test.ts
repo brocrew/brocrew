@@ -178,8 +178,24 @@ describe('an ended conversation is read from its own profile’s home (D-016a)',
 
     const first = buildHost()
     const sink = new NullSink()
-    const work = await first.createSession({ provider: 'codex', profileId: 'work' }, sink)
-    const client = await first.createSession({ provider: 'codex', profileId: 'client' }, sink)
+    const work = await first.createSession(
+      {
+        provider: 'codex',
+        profileId: 'work',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
+      },
+      sink,
+    )
+    const client = await first.createSession(
+      {
+        provider: 'codex',
+        profileId: 'client',
+        connectionId: 'codex:sign-in',
+        model: 'fake-codex-a',
+      },
+      sink,
+    )
     // The two were launched into the two homes the literal paths name, or the reads below would be
     // comparing against something the launch never used.
     expect(work.providerHome).toBe(join(dir, 'provider-homes', 'default', 'work', 'codex'))

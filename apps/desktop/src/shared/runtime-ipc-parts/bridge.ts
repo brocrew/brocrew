@@ -40,12 +40,7 @@ import type { ExternalMcpServerReach, ExternalMcpServerRow } from '../external-m
 import type { LimitsDisplayAnswer, LimitsDisplayChanged } from '../limits-display'
 import type { LinkResolution } from '../link-resolution'
 import type { ListingAnswer, RecentConversation } from '../listing-published'
-import type {
-  AgentModelChoice,
-  ModelChoiceSaved,
-  ModelList,
-  SessionSettingChanged,
-} from '../model-choice-contracts'
+import type { ModelList, SessionSettingChanged } from '../model-choice-contracts'
 import type { DecideMoveRequestInput, MoveRequestAck } from '../move-contracts'
 import type { AgentInstructionsReading, InstructionUnread } from '../own-instructions'
 import type { OwnNotesReading, OwnNotesUnread, OwnNoteSave } from '../own-notes'
@@ -520,19 +515,6 @@ export interface RuntimeBridge {
   takeBackWork(input: { piece: string }): Promise<WorkTakenBackByAPerson>
   /** Close stopped work, as a person (see {@link RuntimeCommandResults.closeWork}). */
   closeWork(input: { piece: string }): Promise<WorkClosedByAPerson>
-  /**
-   * What this identity's new conversations start on; `provider: null` clears it.
-   * An open conversation keeps its own.
-   */
-  setAgentModelAndEffort(input: {
-    profileId: string
-    provider: Provider | null
-    model: string | null
-    effort: string | null
-    connectionId?: string
-  }): Promise<ModelChoiceSaved>
-  /** The default `setAgentModelAndEffort` wrote, or `null`. */
-  agentModelAndEffort(input: { profileId: string }): Promise<AgentModelChoice | null>
   /** Null when nothing was written, such as when a newer version was saved since `baseline`. */
   instructAgent(input: {
     profileId: string

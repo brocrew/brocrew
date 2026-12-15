@@ -116,6 +116,12 @@ export function createCompactAgentTool(
   }
 }
 
+const messageStartChoice = z.object({
+  connectionId: z.string().trim().min(1).optional(),
+  model: z.string().trim().min(1).max(120).optional(),
+  effort: z.string().trim().min(1).max(60).optional(),
+})
+
 interface MessageAgentArguments {
   /** The receiving agent. */
   readonly agent: string
@@ -124,6 +130,9 @@ interface MessageAgentArguments {
   /** The piece this message is about, by its label or id. */
   readonly piece?: string
   readonly resources?: readonly string[]
+  readonly connectionId?: string
+  readonly model?: string
+  readonly effort?: string
   /** `true` asks the receiver's running turn to stop so it reads this message now. */
   readonly interrupt?: boolean
 }
@@ -141,6 +150,8 @@ const MESSAGE_PIECE_ARGUMENT = 'piece' satisfies keyof MessageAgentArguments
 export function createMessageAgentTool(
   host: Pick<
     AgentToolHost,
+    | 'afterTheModelLink'
+    | 'firstChoiceForMessage'
     | 'holdAgentMessageForStart'
     | 'messageDestination'
     | 'messageAgentNow'
@@ -195,6 +206,15 @@ export function createMessageAgentTool(
           ),
         text: z.string().describe('What to say to it.'),
         resources: sendResourcesInput,
+        connectionId: messageStartChoice.shape.connectionId.describe(
+          'Name the connection if this conversation has no model yet.',
+        ),
+        model: messageStartChoice.shape.model.describe(
+          'Name the model if this conversation has none yet.',
+        ),
+        effort: messageStartChoice.shape.effort.describe(
+          'Optional reasoning effort for that model.',
+        ),
         piece: z
           .string()
           .optional()
@@ -219,7 +239,16 @@ export function createMessageAgentTool(
           problems.push({ code: 'custom', path: [field], message })
         }
         const malformed = () => {
-          const fields = ['agent', 'text', 'piece', 'resources', 'interrupt']
+          const fields = [
+            'agent',
+            'text',
+            'piece',
+            'resources',
+            'interrupt',
+            'connectionId',
+            'model',
+            'effort',
+          ]
           const detail = workRequestRefused(problems, args, [...fields, 'kind'])
           const unknown = Object.keys(args).filter((key) => key !== 'kind' && !fields.includes(key))
           if (unknown.length === 0) return refusalAnswer(refuseTool('malformed-request', detail))
@@ -263,12 +292,20 @@ export function createMessageAgentTool(
         }
         const resources = sendResourcesInput.safeParse(args.resources)
         if (!resources.success) problem('resources', sendResourcesProblem)
-        if (!resources.success || problems.length > 0) return malformed()
+        const names = messageStartChoice.safeParse(args)
+        if (!names.success) problems.push(...names.error.issues)
+        if (!resources.success || !names.success || problems.length > 0) return malformed()
         const destination = host.messageDestination(spelled)
         const agent = destination ?? spelled
         const aboutPiece = typeof named === 'string' ? named : spelled
         const it = host.whatAPieceIsTo(me, agent, aboutPiece)
         if (destination === null) return refusalAnswer(refuseTool('no-such-agent', { agent }))
+        const linking = host.afterTheModelLink(destination)
+        if (linking !== null) await linking
+        const picked = host.firstChoiceForMessage(destination, names.data)
+        if ('refusal' in picked) {
+          return answer({ outcome: 'refused', ...picked.refusal }, picked.refusal.reason)
+        }
         let about: { readonly piece: string; readonly label: string } | null = null
         if (typeof named === 'string' || it.is === 'queued-there') {
           if (it.is === 'none') {
@@ -304,6 +341,7 @@ export function createMessageAgentTool(
           by,
           facts,
           says,
+          picked.choice,
         )
         const heldBeforeStart = holdingBeforeStart === null ? null : await holdingBeforeStart
         if (heldBeforeStart !== null) {

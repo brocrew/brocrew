@@ -2,11 +2,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import type { ListedConversation } from '../../src/renderer/src/lib/conversation-list'
-import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
+import { DEFAULT_PROFILE_ID, type CreateSessionInput } from '../../src/shared/runtime-ipc'
 import { createAttachmentBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { mount, unmountAll } from './harness'
+import { listsWithLastPick } from './provider-launch.fixture'
 
 const originalApi = window.api
 afterEach(() => {
@@ -174,6 +175,10 @@ it('puts the sign-in remedy above send after a sign-in refusal', async () => {
     error = ref<string | null>(null),
     text = ref('Start a plan')
   const handing = createAttachmentBook().handing(NEW_CONVERSATION)
+  const lists = listsWithLastPick('claude')
+  const start = vi.fn<(input: CreateSessionInput) => void>(() => {
+    busy.value = true
+  })
   const wrapper = defineComponent({
     setup: () => () =>
       h(NewConversation, {
@@ -183,24 +188,31 @@ it('puts the sign-in remedy above send after a sign-in refusal', async () => {
 
         draft: text.value,
         handing,
+        lists,
         recent: [],
         defaultProvider: 'claude',
         defaultApprovalMode: 'ask',
+        approvalDefaultChosen: true,
         capabilities: CAPABILITY_FIXTURE,
         choices: NO_LAUNCH_CHOICES,
-        onStart: () => {
-          busy.value = true
-        },
+        onStart: start,
         'onUpdate:draft': (value: string) => {
           text.value = value
         },
       }),
   })
   const m = mount(wrapper, {}, { width: 1180, height: 900 })
-  await nextTick()
-  m.q('send-prompt').click()
+  const send = m.q('send-prompt') as HTMLButtonElement
+  await expect.poll(() => send.disabled).toBe(false)
+  send.click()
   await nextTick()
   expect(busy.value).toBe(true)
+  expect(start).toHaveBeenCalledTimes(1)
+  expect(start.mock.calls[0]?.[0]).toMatchObject({
+    provider: 'claude',
+    connectionId: 'claude:sign-in',
+    model: 'fictional-saved-model',
+  })
   error.value = 'Sign in before continuing.'
   busy.value = false
   await expect.poll(() => m.host.querySelector('[data-cy="sign-in-panel"]')).not.toBeNull()

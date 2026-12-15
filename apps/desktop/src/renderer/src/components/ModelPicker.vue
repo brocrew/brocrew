@@ -18,6 +18,7 @@ import {
   inTheListsSpelling,
   theDraftEffort,
   theEffortsOffered,
+  theFormStartsOn,
   type PickedModel,
 } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
@@ -110,7 +111,8 @@ function thePickItsRowsHold(provider: Provider): PickedModel | null {
         store.value.choices(provider, props.profileId)?.defaultConnectionId) === connectionId)
   )
     return held
-  const own = store.value.choices(provider, props.profileId, connectionId)?.defaultModel
+  const choices = store.value.choices(provider, props.profileId, connectionId)
+  const own = props.requireLaunchPair ? theFormStartsOn(choices) : choices?.defaultModel
   return own ? { provider, model: own.model, effort: own.effort } : null
 }
 const sections = computed(() =>
@@ -213,6 +215,7 @@ const draftEffort = computed(() =>
 const pick = computed<PickedModel | null>(() =>
   draft.value === null ||
   draftEffort.value === undefined ||
+  (props.requireLaunchPair && selectedConnectionId.value === undefined) ||
   sections.value.find((section) => section.provider === draft.value?.provider)?.selectable !== true
     ? null
     : {
@@ -224,9 +227,7 @@ const pick = computed<PickedModel | null>(() =>
       },
 )
 const levels = computed(() => (offered.value?.known === true ? offered.value.levels : []))
-const effortWords = computed(() =>
-  words.effort(draft.value, offered.value, draftEffort.value, props.profileId),
-)
+const effortWords = computed(() => words.effort(draft.value, offered.value, draftEffort.value))
 const effortDescription = computed(() => effortWords.value.description)
 const effortSilence = computed(() => effortWords.value.silence)
 const effortWanted = computed(() => effortWords.value.wanted)

@@ -23,7 +23,7 @@ import {
   type ProviderConnection,
   type Provider,
 } from '@brobot2/shared'
-import { freshConnectionId, providerConnections, staysOnItsMachine } from '../host-connections'
+import { providerConnections, staysOnItsMachine } from '../host-connections'
 import { theConnectionsSaid } from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
@@ -31,8 +31,6 @@ import { CHECKING_A_FOLDER } from './unclaimed-sessions'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type Caller, sessionSpeakingAs } from '../conversation-caller'
 import type {
-  AgentModelChoice,
-  ModelChoiceSaved,
   ModelList,
   ModelAndEffort,
   SelectedModel,
@@ -66,7 +64,7 @@ import {
   providerLaunchChoices as launchChoicesFor,
   resolveProviderLaunch as resolveLaunch,
 } from '../../models/launch'
-import type { ModelRefusal, ListsAsLastRead } from '../../models/model-rails'
+import type { ListsAsLastRead } from '../../models/model-rails'
 import type { HostedSession } from './hosted-session'
 import type { SessionSlot } from './session-slot'
 import type { AgentCreation } from '../agent-creation'
@@ -106,12 +104,15 @@ type AgentKnowledgeAndSettingsDeps = {
     | 'agentIdentityNameById'
     | 'connectionOf'
     | 'identityOf'
-    | 'modelChoiceOf'
+    | 'pickedKeys'
     | 'renameAgentDisplayName'
     | 'setReportedModel'
     | 'whatItRunsOn'
   >
 } & Pick<RuntimeHostDeps, 'door' | 'listProfiles'>
+
+/** The latest pick of a person: its provider and the connection it was made on. */
+type ThePick = { readonly provider: Provider; readonly connectionId: string }
 
 const REMOVED = {
   state: 'absent',
@@ -195,9 +196,8 @@ export class AgentKnowledgeAndSettings {
     said: NewAgent,
     by: Caller,
     itsOwnRules: string | null,
-    itsDefault: AgentModelChoice | null,
   ): Promise<CreateAgentOutcome> {
-    return this.host.agentCreation().createAgentFor(me, said, by, itsOwnRules, itsDefault)
+    return this.host.agentCreation().createAgentFor(me, said, by, itsOwnRules)
   }
 
   runAgentKnowledgeTool(run: () => Promise<AgentToolAnswer>): Promise<AgentToolAnswer> {
@@ -295,22 +295,6 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().setAgentProvider(profileSlug, provider)
   }
 
-  async setAgentModelAndEffort(
-    profileSlug: string,
-    choice: AgentModelChoice | null,
-  ): Promise<ModelChoiceSaved> {
-    if (choice === null || choice.connectionId === undefined)
-      return this.host.modelCatalogues().setAgentModelAndEffort(profileSlug, choice)
-    const connectionId = this.deps.door.chosen(choice.provider, choice.connectionId).id
-    return this.host
-      .modelCatalogues()
-      .setAgentModelAndEffort(profileSlug, { ...choice, connectionId })
-  }
-
-  agentModelAndEffort(profileSlug: string): AgentModelChoice | null {
-    return this.host.modelCatalogues().agentModelAndEffort(profileSlug)
-  }
-
   async modelList(
     provider: Provider,
     profileId: string = DEFAULT_PROFILE_ID,
@@ -322,15 +306,6 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().modelList(provider, profileId, selected)
   }
 
-  freshConnectionId(
-    provider: Provider,
-    profileId: string,
-    requested?: string,
-    giver?: string,
-  ): string | undefined {
-    return freshConnectionId(this.deps, provider, profileId, requested, giver)
-  }
-
   private async setUpConnections(
     provider: Provider,
     profileId: string,
@@ -340,11 +315,7 @@ export class AgentKnowledgeAndSettings {
       readonly auth: AuthState
     },
   ): Promise<OfferedConnection[]> {
-    const agents = this.deps.store.modelChoiceOf(profileId)
-    const recorded = new Set([
-      judged.connectionId,
-      agents?.provider === provider ? agents.connectionId : undefined,
-    ])
+    const recorded = new Set([judged.connectionId])
     const declared = this.providerConnections().filter((row) => row.provider === provider)
     // What Connections says of each by itself; the program's check answers for the rest.
     const ownOf = new Map(
@@ -420,16 +391,64 @@ export class AgentKnowledgeAndSettings {
     }
   }
 
+  /**
+   * The latest pick of a person, on `only` or on any provider: where a new conversation with nothing
+   * named would start. Only the latest counts. If its connection is deleted nothing is preselected
+   * from it and no older pick takes its place. A connection that exists but cannot be used now
+   * stays the pick, and the read of it says where it stands, as it does for any named connection.
+   */
+  private lastPick(only?: Provider): ThePick | 'deleted' | undefined {
+    // The provider asked about goes first, so a connection is read as that provider's if it is.
+    const providers = [...new Set([only, ...SUPPORTED_PROVIDERS])].filter(
+      (provider) => provider !== undefined,
+    )
+    for (const key of this.deps.store.pickedKeys()) {
+      // The provider's own key holds picks from before connections kept their own.
+      if ((SUPPORTED_PROVIDERS as readonly string[]).includes(key)) continue
+      const owned = providers.flatMap((provider) => {
+        const row = this.connectionOf(provider, key)
+        return row === undefined ? [] : [{ provider, connectionId: row.id }]
+      })[0]
+      if (owned === undefined) return 'deleted'
+      // Another provider's pick is not this provider's latest.
+      if (only === undefined || owned.provider === only) return owned
+    }
+    return undefined
+  }
+
+  private theLatestPick(): ThePick | undefined {
+    const pick = this.lastPick()
+    return pick === 'deleted' ? undefined : pick
+  }
+
+  private pickedInsteadOfTheDefault(
+    provider: Provider,
+    pick: ThePick | 'deleted' | undefined,
+  ): string | undefined {
+    const picked = pick === 'deleted' ? undefined : pick?.connectionId
+    return picked === this.deps.door.chosen(provider).id ? undefined : picked
+  }
+
+  private connectionOf(provider: Provider, id: string): ProviderConnection | undefined {
+    try {
+      const row = this.deps.door.chosen(provider, id)
+      return row.provider === provider ? row : undefined
+    } catch (error) {
+      if (error instanceof ProviderConnectionUnavailable) return undefined
+      throw error
+    }
+  }
+
   async providerLaunchChoices(
     provider: Provider,
     profileId: string = DEFAULT_PROFILE_ID,
     connectionId?: string,
   ): Promise<ProviderLaunchChoices> {
-    const named = connectionId ?? this.freshConnectionId(provider, profileId)
+    const pick = this.lastPick(provider)
+    const named = connectionId ?? this.pickedInsteadOfTheDefault(provider, pick)
     const removed = named === undefined ? undefined : this.deps.door.removed(provider, named)
     if (removed !== undefined) return this.choicesOnARemovedConnection(provider, profileId, removed)
-    const explicit =
-      connectionId === undefined ? undefined : this.deps.door.chosen(provider, connectionId)
+    const explicit = named === undefined ? undefined : this.deps.door.chosen(provider, named)
     const selected = explicit?.id
     const list =
       selected === undefined
@@ -444,14 +463,22 @@ export class AgentKnowledgeAndSettings {
       (selected === undefined
         ? await this.host.checkProviderAuth(provider, profileId)
         : await this.host.checkProviderAuth(provider, profileId, false, selected))
-    const choices = launchChoicesFor(list, auth)
+    // A deleted latest pick leaves the form to ask on any read of any connection, named by the
+    // window or not: no model is preselected until he picks, and never an older one.
+    const choices =
+      pick === 'deleted'
+        ? {
+            ...launchChoicesFor({ ...list, lastPicked: null, startsOn: null }, auth),
+            defaultModel: null,
+            defaultModelToSend: null,
+          }
+        : launchChoicesFor(list, auth)
     const connections = await this.setUpConnections(provider, profileId, {
       ...(selected === undefined ? {} : { connectionId: selected }),
       answers,
       auth,
     })
-    const preferred = this.freshConnectionId(provider, profileId, selected)
-    const connection = explicit ?? this.deps.door.chosen(provider, preferred)
+    const connection = explicit ?? this.deps.door.chosen(provider)
     return {
       ...choices,
       connections,
@@ -460,17 +487,26 @@ export class AgentKnowledgeAndSettings {
     }
   }
 
-  resolveProviderLaunch(input: ResolveProviderLaunchInput): ResolvedProviderLaunch {
-    const profileId = input.profileId ?? DEFAULT_PROFILE_ID
+  resolveProviderLaunch(asked: ResolveProviderLaunchInput): ResolvedProviderLaunch {
+    const profileId = asked.profileId ?? DEFAULT_PROFILE_ID
     const catalogues = this.host.modelCatalogues()
-    const provider =
-      input.askedProvider ??
-      theProviderForAnAgentStart(
-        catalogues.itsProvider(profileId),
-        () => catalogues.agentModelAndEffort(profileId)?.provider ?? null,
-      )
+    const identity = theProviderForAnAgentStart(catalogues.itsProvider(profileId), () => null)
+    // A fresh form, with no provider named, asks for the latest pick's provider and connection as if
+    // he had named them, so no provider's readiness moves it elsewhere. An agent's own provider
+    // stays its own; the front door has none that a conversation it once started on can set.
+    const latest =
+      asked.askedProvider === null &&
+      (identity === null || profileId === DEFAULT_PROFILE_ID) &&
+      asked.askedConnectionId === undefined
+        ? this.theLatestPick()
+        : undefined
+    const input =
+      latest === undefined
+        ? asked
+        : { ...asked, askedProvider: latest.provider, askedConnectionId: latest.connectionId }
+    const provider = input.askedProvider ?? identity
     const resolved = resolveLaunch(input, provider)
-    const selected = this.freshConnectionId(resolved.provider, profileId, input.askedConnectionId)
+    const selected = input.askedConnectionId
     if (selected !== undefined) {
       // A removed connection is still named, so what asks can show it and offer another.
       const connectionId =
@@ -482,7 +518,12 @@ export class AgentKnowledgeAndSettings {
         provider,
       )
     }
-    return { ...resolved, connectionId: this.deps.door.chosen(resolved.provider).id }
+    return {
+      ...resolved,
+      connectionId:
+        this.pickedInsteadOfTheDefault(resolved.provider, this.lastPick(resolved.provider)) ??
+        this.deps.door.chosen(resolved.provider).id,
+    }
   }
 
   addHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
@@ -507,7 +548,11 @@ export class AgentKnowledgeAndSettings {
     return theConnectionsSaid(this.deps.door.connections.list())
   }
 
-  theConnectionNamed(requested: string, named: Provider | null): ProviderConnection {
+  theConnectionNamed(
+    requested: string,
+    named: Provider | null,
+    preferred: Provider | null,
+  ): ProviderConnection {
     const resolved = (provider: Provider): ProviderConnection[] => {
       try {
         return [this.deps.door.chosen(provider, requested)]
@@ -522,47 +567,18 @@ export class AgentKnowledgeAndSettings {
     const candidates = (declared === undefined ? SUPPORTED_PROVIDERS : [declared.provider])
       .filter((provider) => provider !== named)
       .flatMap(resolved)
-    const choices = this.theConnectionsAgentsCanUse()
-    const connection = candidates.length === 1 ? candidates[0] : undefined
-    if (connection === undefined)
+    const connection =
+      candidates.length === 1 ? candidates[0] : candidates.find((row) => row.provider === preferred)
+    if (connection === undefined) {
+      const choices = this.theConnectionsAgentsCanUse()
       throw new ProviderConnectionUnavailable(
         `The selected connection is unavailable${choices === '' ? '' : `.${choices}`}`,
       )
-    if (named !== null)
-      throw new ProviderConnectionUnavailable(
-        `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${choices}`,
-      )
-    return connection
-  }
-
-  /** {@link theConnectionNamed}'s id for a give; none named, the one a start takes unasked. */
-  theConnectionIdNamed(named: Provider, requested?: string): string {
-    return requested === undefined
-      ? this.deps.door.chosen(named).id
-      : this.theConnectionNamed(requested, named).id
-  }
-
-  async judgeTheDefaultItNames(
-    me: string,
-    named: Provider | null,
-    asked: { readonly model?: string; readonly effort?: string; readonly connectionId?: string },
-  ): Promise<
-    | { readonly ok: true; readonly chosen: AgentModelChoice }
-    | { readonly ok: false; readonly refusal: ModelRefusal }
-  > {
-    const requested = asked.connectionId
-    if (requested === undefined)
-      return this.host.modelCatalogues().judgeTheDefaultItNames(me, named, asked)
-    const connection = this.theConnectionNamed(requested, named)
-    const judged = await this.host
-      .modelCatalogues()
-      .judgeTheDefaultItNames(me, connection.provider, {
-        ...asked,
-        connectionId: connection.id,
-      })
-    return judged.ok
-      ? { ok: true, chosen: { ...judged.chosen, connectionId: connection.id } }
-      : judged
+    }
+    if (named === null) return connection
+    throw new ProviderConnectionUnavailable(
+      `This connection belongs to ${PROVIDER_NAME[connection.provider]}; the request named ${PROVIDER_NAME[named]}.${this.theConnectionsAgentsCanUse()}`,
+    )
   }
 
   theListsAsLastRead(sessionId: string): ListsAsLastRead {
@@ -576,14 +592,12 @@ export class AgentKnowledgeAndSettings {
 
   theSelectedModel(
     provider: Provider,
-    /** The identity whose default is asked — `null` for a conversation no identity holds. */
-    profileSlug: string | null,
-    named: { readonly model?: string; readonly effort?: string },
+    named: { readonly model: string; readonly effort?: string },
     connectionId?: string,
   ): Promise<SelectedModel> {
     return connectionId === undefined
-      ? this.host.modelCatalogues().theSelectedModel(provider, profileSlug, named)
-      : this.host.modelCatalogues().theSelectedModel(provider, profileSlug, named, connectionId)
+      ? this.host.modelCatalogues().theSelectedModel(provider, named)
+      : this.host.modelCatalogues().theSelectedModel(provider, named, connectionId)
   }
 
   recordWhatItReportsRunning(session: HostedSession): void {

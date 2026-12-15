@@ -1,9 +1,13 @@
 import type { SendRecipientState, ToolOutcome } from '../../shared/tool-outcome'
-import type { AgentModelChoice, WhereItCameFrom } from '../../shared/model-choice-contracts'
+import type { WhereItCameFrom } from '../../shared/model-choice-contracts'
 import { isAbsolute, join } from 'node:path'
 import { afterTheHome } from '../../shared/home-spelling'
 import type { GivenFolder } from '../../shared/work-folders'
-import { ProviderConnectionUnavailable, type Provider } from '@brobot2/shared'
+import {
+  ProviderConnectionUnavailable,
+  type Provider,
+  type ProviderConnection,
+} from '@brobot2/shared'
 import type { ApprovalMode } from '@brobot2/runtime'
 import { foldProfileName } from '../../shared/runtime-ipc'
 import { isTheDefaultProfile } from '../../shared/profile-name'
@@ -127,18 +131,17 @@ export interface GiveFacts {
   readonly agentExists: (profileSlug: string) => boolean
   /** The conversation an address names, its agent and the provider it runs on; `null` if none. */
   readonly conversationAt: (address: string) => AddressedConversation | null
+  readonly needsStartChoice?: (conversation: string) => boolean
   /** The giver's recent conversations with that agent, a page at most. */
   readonly recentWith: (profileSlug: string) => {
     readonly rows: readonly RecentConversation[]
     readonly more: boolean
   }
-  readonly connectionIdOf?: (provider: Provider, requested: string) => string
-  /** Asked, else the giver's server connection, else the agent's saved one. */
-  readonly freshConnectionId?: (
-    provider: Provider,
-    profileSlug: string,
-    requested?: string,
-  ) => string | undefined
+  readonly connectionNamed?: (
+    requested: string,
+    named: Provider | null,
+    preferred: Provider | null,
+  ) => ProviderConnection
   /** Whether a give to `profileSlug` reaches a service, and how ({@link ServiceAtAGive}). */
   readonly serviceAt: (profileSlug: string) => ServiceAtAGive
   /** The provider the TARGET agent runs on, and what says so (`theProviderOfAnAgent`). */
@@ -149,8 +152,6 @@ export interface GiveFacts {
    */
   readonly theNamedModelsProvider: () => Provider | null
   readonly serviceModels?: () => readonly string[]
-  /** The target agent's saved default model and effort, or null. */
-  readonly modelChoiceOf: (profileSlug: string) => AgentModelChoice | null
   /** On a server connection the folder is read there, not on this Mac's disk. */
   readonly checkFolder: (
     path: string,
@@ -235,8 +236,6 @@ export type GiveOutcome = ToolOutcome<
     readonly runsOn: WhatItRunsOn
     /** The folder the new conversation works in, when this give started one. */
     readonly startedIn: string | null
-    /** This start used the agent's default provider, rather than a provider or model named in the give. */
-    readonly startedOnDefault?: true
     /**
      * The named folder as used: the new conversation's working folder or a grant on the one it has;
      * null if not used.
@@ -264,26 +263,22 @@ export type GiveOutcome = ToolOutcome<
 >
 
 /**
- * An explicit provider wins, then the one list holding the named model; an unknown agent takes
- * the giver's; else the agent's own, its saved model's, then the giver's. Null when its
- * conversations differ. Shared by the model-list read and admitGive.
+ * The provider to use when the connection does not identify one: the explicit provider, the
+ * provider of the named model, or the agent's provider with the giver's as a fallback.
  */
 export function theProviderAStartRunsOn(
   asked: Pick<GiveRequest, 'profile' | 'provider'>,
   /** Whether that agent exists. */
   known: boolean,
   giving: Pick<GivingConversation, 'provider'>,
-  facts: Pick<GiveFacts, 'modelChoiceOf' | 'itsProvider'>,
+  facts: Pick<GiveFacts, 'itsProvider'>,
   /** {@link GiveFacts.theNamedModelsProvider}'s answer. */
   theNamedModels: Provider | null,
 ): Provider | null {
   if (asked.provider !== undefined) return asked.provider
   if (theNamedModels !== null) return theNamedModels
   if (!known) return giving.provider
-  return theProviderForAnAgentStart(
-    facts.itsProvider(asked.profile),
-    () => facts.modelChoiceOf(asked.profile)?.provider ?? giving.provider,
-  )
+  return theProviderForAnAgentStart(facts.itsProvider(asked.profile), () => giving.provider)
 }
 
 /**
@@ -301,6 +296,16 @@ function placedFrom(folder: string, giversFolder: string): string {
  * Synchronous; the host awaits nothing from here until a start reserves its slot, so two gives
  * in one tick (parallel tool calls) find one conversation.
  */
+export function missingStartChoices(asked: {
+  connectionId?: string
+  model?: string
+}): NonNullable<SpawnRefusalDetail['missing']> {
+  return [
+    ...(asked.connectionId === undefined ? (['connectionId'] as const) : []),
+    ...(asked.model === undefined ? (['model'] as const) : []),
+  ]
+}
+
 export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts): GiveAdmission {
   const no = (
     rail: SpawnRail,
@@ -348,22 +353,36 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     under = inferred
   }
 
-  /** For a start naming none, freshConnectionId may supply one; connectionIdOf validates it. */
-  const resolveConnection = (provider: Provider, starting = false): SpawnRefusal | null => {
-    const fresh = starting ? facts.freshConnectionId : undefined
-    const requested = fresh?.(provider, asked.profile, asked.connectionId) ?? asked.connectionId
-    if (requested === undefined) return null
+  const resolveConnection = (
+    provider: Provider | null,
+    preferred: Provider | null = null,
+  ): ToolOutcome<{ provider: Provider | null }, SpawnRefusal> => {
+    const requested = asked.connectionId
+    if (requested === undefined) return { ok: true, provider: null }
     try {
-      const id = facts.connectionIdOf?.(provider, requested) ?? requested
-      if (asked.connectionId !== undefined) asked.connectionId = id
-      return null
+      const connection = facts.connectionNamed?.(requested, provider, preferred)
+      if (connection !== undefined) asked.connectionId = connection.id
+      return { ok: true, provider: connection?.provider ?? null }
     } catch (error) {
       if (!(error instanceof ProviderConnectionUnavailable)) throw error
       return {
-        ...refuse('malformed-request', { problems: [error.message] }),
-        reason: error.message,
+        ok: false,
+        refusal: {
+          ...refuse('malformed-request', { problems: [error.message] }),
+          reason: error.message,
+        },
       }
     }
+  }
+
+  const unnamedChoices = (continuing = false): SpawnRefusalDetail | null => {
+    const missing = missingStartChoices(asked)
+    return missing.length === 0
+      ? null
+      : {
+          missing,
+          ...(continuing ? { continuing: true } : {}),
+        }
   }
 
   const service = facts.serviceAt(asked.profile)
@@ -375,50 +394,46 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
       ...(service.why ? { executionProblem: service.why } : {}),
     })
   if (service?.is === 'service') {
+    const first = service.conversation === null
+    const firstConnection = first
+      ? resolveConnection(asked.provider ?? null, service.provider)
+      : null
+    const provider = (firstConnection?.ok ? firstConnection.provider : null) ?? service.provider
     const requestedProvider = asked.provider ?? facts.theNamedModelsProvider()
-    if (
-      requestedProvider != null &&
-      service.provider !== null &&
-      requestedProvider !== service.provider
-    ) {
+    if (requestedProvider != null && provider !== null && requestedProvider !== provider) {
       return no('service-provider-is-fixed', {
         profileId: asked.profile,
-        provider: service.provider,
+        provider,
         choices: facts.serviceModels?.() ?? [],
       })
     }
     if (
       asked.to !== undefined &&
       (asked.to === 'new' ||
-        service.conversation === null ||
+        first ||
         facts.conversationAt(asked.to)?.conversation !== service.conversation)
     ) {
       return no('a-service-has-one-conversation', { profileId: asked.profile })
     }
-    if (service.conversation === null && service.provider === null) {
+    const connection = firstConnection ?? resolveConnection(service.provider ?? giving.provider)
+    if (!connection.ok) return connection
+    if (
+      first ||
+      (service.conversation !== null && facts.needsStartChoice?.(service.conversation))
+    ) {
+      const unnamed = unnamedChoices(!first)
+      if (unnamed !== null) return no('name-the-connection-and-model', unnamed)
+    }
+    if (first && provider === null) {
       const its = facts.itsProvider(asked.profile)
       return no('its-provider-is-not-chosen', {
         profileId: asked.profile,
         ...(its.from === 'its-conversations-differ' ? { startedOn: its.startedOn } : {}),
       })
     }
-    const badConnection = resolveConnection(
-      service.provider ?? giving.provider,
-      service.conversation === null,
-    )
-    if (badConnection !== null) return { ok: false, refusal: badConnection }
     const named = asked.folder?.trim() ?? ''
     const checked =
-      named === ''
-        ? null
-        : facts.checkFolder(
-            placedFrom(named, giving.cwd),
-            facts.freshConnectionId?.(
-              service.provider ?? giving.provider,
-              asked.profile,
-              asked.connectionId,
-            ),
-          )
+      named === '' ? null : facts.checkFolder(placedFrom(named, giving.cwd), asked.connectionId)
     const grant = checked?.ok === true ? checked.path : null
     const notGranted = checked !== null && !checked.ok ? checked.reason : null
     return {
@@ -430,7 +445,7 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
         to: 'a-service',
         conversation: service.conversation,
         profileId: foldProfileName(asked.profile),
-        provider: service.conversation === null ? service.provider : null,
+        provider: first ? provider : null,
         grant,
         notGranted,
       },
@@ -465,8 +480,12 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
         requestedProvider: requested,
       })
     }
-    const badConnection = resolveConnection(at.provider ?? giving.provider)
-    if (badConnection !== null) return { ok: false, refusal: badConnection }
+    const connection = resolveConnection(at.provider ?? giving.provider)
+    if (!connection.ok) return connection
+    if (facts.needsStartChoice?.(at.conversation)) {
+      const unnamed = unnamedChoices(true)
+      if (unnamed !== null) return no('name-the-connection-and-model', unnamed)
+    }
     // An unusable folder adds no grant and does not refuse the give.
     let grant: string | null = null
     let notGranted: string | null = null
@@ -485,18 +504,18 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
   }
   const title = aConversationTitle(asked.conversation_title)
   if (title === null) return no('conversation-title-needed')
-  const provider = theProviderAStartRunsOn(
+  const preferred = theProviderAStartRunsOn(
     asked,
     known,
     giving,
     facts,
     facts.theNamedModelsProvider(),
   )
-
-  if (provider !== null) {
-    const badConnection = resolveConnection(provider, true)
-    if (badConnection !== null) return { ok: false, refusal: badConnection }
-  }
+  const connection = resolveConnection(asked.provider ?? null, preferred)
+  if (!connection.ok) return connection
+  const unnamed = unnamedChoices()
+  if (unnamed !== null) return no('name-the-connection-and-model', unnamed)
+  const provider = connection.provider ?? preferred
 
   const approvalMode = giving.approvalMode
 
@@ -512,10 +531,7 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
   // home.
   let cwd: string | null = null
   if (asked.folder !== undefined && asked.folder.trim() !== '') {
-    const folder = facts.checkFolder(
-      placedFrom(asked.folder, giving.cwd),
-      facts.freshConnectionId?.(provider, asked.profile, asked.connectionId),
-    )
+    const folder = facts.checkFolder(placedFrom(asked.folder, giving.cwd), asked.connectionId)
     if (!folder.ok) return no('folder-unusable', { folderReason: folder.reason })
     cwd = folder.path
   }

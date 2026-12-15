@@ -1,4 +1,3 @@
-import type { AgentModelChoice } from '../src/shared/model-choice-contracts'
 import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
@@ -6,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ClaudeRuntime, type ClaudeQuery } from '@brobot2/runtime/claude'
 import {
   CodexRuntime,
@@ -65,9 +64,8 @@ import { syntheticProviderHome, neutralHostDeps, fixtureLaunches } from './lib/h
  *    `model/list` — which a launch naming nothing reads for Codex's default.
  *  - **§3 · a wake** — over a real host. 🔴 **D-042 moved it**: `677`'s wake re-read the identity's
  *    CURRENT choice; now every start — a wake, a person's Reopen — replays the conversation's own
- *    ROW (R2: each conversation keeps its own pair), and only a row that names none yet is resolved
- *    by R1's order and recorded. ⚑ **D-017 — the wake is the start the parent's MESSAGE makes**
- *    (`resume_agent` and `end_agent` are gone).
+ *    ROW (R2: each conversation keeps its own pair). To wake a row with no model, the parent's
+ *    message must name a connection and model. A last pick alone does not wake the conversation.
  *
  * ⚑ **D-016 · a spawn is a GIVE that finds no conversation**, and the brief is the child's first
  * turn. So the launch below is `giveWork`'s, and the first turn a provider sees is the brief's.
@@ -183,6 +181,13 @@ class RecordingTransport implements CodexTransport {
   }
 }
 
+/** A provider's model at an effort, as these tests name one for a give. */
+interface AgentModelChoice {
+  readonly provider: Provider
+  readonly model: string
+  readonly effort: string | null
+}
+
 const OPUS_HIGH: AgentModelChoice = { provider: 'claude', model: 'opus', effort: 'high' }
 const TERRA_HIGH: AgentModelChoice = { provider: 'codex', model: 'gpt-5.6-terra', effort: 'high' }
 
@@ -296,7 +301,10 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
 
   /** `pm`, opened by a person on Claude, and the named identities it will start brought into being. */
   const aPmThatMayStart = async (...slugs: string[]): Promise<string> => {
-    const { sessionId } = await host.createSession({ provider: 'claude', profileId: 'pm' }, window)
+    const { sessionId } = await host.createSession(
+      { provider: 'claude', profileId: 'pm', connectionId: 'claude:sign-in', model: 'default' },
+      window,
+    )
     for (const slug of slugs) {
       store.createAgentIdentity(
         {
@@ -313,13 +321,19 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
   const speakingAs = (sessionId: string): CallerIdentity => ({ ownerId: agentCallerId(sessionId) })
 
   /** ⚑ **D-016** — the PM gives the identity a piece; the give starts its conversation. */
-  const spawn = async (parent: string, profileId: string): Promise<string> => {
+  const spawn = async (
+    parent: string,
+    profileId: string,
+    pair: AgentModelChoice = { provider: 'claude', model: 'default', effort: 'medium' },
+  ): Promise<string> => {
     const outcome = await host.giveWork(
       {
         to: 'new',
         conversation_title: 'the work this is about',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: profileId,
+        connectionId: `${pair.provider}:sign-in`,
+        ...pair,
         title: 'the work this is about',
         brief: 'the work this is about',
       },
@@ -350,8 +364,7 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
 
   it('🔴 §1 CLAUDE · the SDK options carry exactly the person’s model and effort', async () => {
     const pm = await aPmThatMayStart('worker', 'plain')
-    expect(store.setModelChoice('worker', OPUS_HIGH)).toBe(true)
-    const worker = await spawn(pm, 'worker')
+    const worker = await spawn(pm, 'worker', OPUS_HIGH)
     const chosen = optionsIn('worker')
     expect(chosen.model).toBe('opus')
     expect(chosen.effort).toBe('high')
@@ -361,9 +374,8 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
 
   it('⛔ §1 CONTROL · an identity nobody chose for sends Claude’s default BY NAME — never an absence (D-042 · R1)', async () => {
     const pm = await aPmThatMayStart('worker', 'plain')
-    expect(store.setModelChoice('worker', OPUS_HIGH)).toBe(true)
     const plain = await spawn(pm, 'plain')
-    await spawn(pm, 'worker')
+    await spawn(pm, 'worker', OPUS_HIGH)
     const byName = optionsIn('plain')
     // ⛔ **D-042 · R1 reverses `677`'s *"sends NOTHING"***: nothing runs on an unnamed default, so the
     // control names the provider's own default — Claude's `default` alias at `medium` (W4.28; `high` until then, F3).
@@ -379,22 +391,29 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
     expect([chosen.model, chosen.effort]).toEqual(['opus', 'high'])
   })
 
-  it('🔴 §1 · D-042 · R2 — a PERSON’s own launch of that identity, naming nothing, starts on its default too — and what they name wins (`R25` §1.4)', async () => {
+  it('🔴 §1 · D-042 · R2 — a person’s two launches carry the two pairs they name', async () => {
     await aPmThatMayStart('worker')
-    expect(store.setModelChoice('worker', OPUS_HIGH)).toBe(true)
-    // ⚑ The window's own door, with nothing picked in the launcher. ⛔ **Reversed by D-042 · R2**:
-    // *"a new conversation starts on the agent's default"*, whoever starts it.
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: 'worker' },
+      {
+        provider: 'claude',
+        profileId: 'worker',
+        connectionId: 'claude:sign-in',
+        model: 'opus',
+        reasoningEffort: 'high',
+      },
       window,
     )
     const launched = optionsIn('worker')
     expect([launched.model, launched.effort]).toEqual(['opus', 'high'])
     expect(rowOf(sessionId)).toEqual({ model: 'opus', reasoning_effort: 'high' })
-    // ⚑ **`R25` §1.4's half that stands — a person's own launcher is not touched**: what they NAME
-    // is R1's first entry, ahead of the default.
     const named = await host.createSession(
-      { provider: 'claude', profileId: 'worker', model: 'sonnet', reasoningEffort: 'low' },
+      {
+        provider: 'claude',
+        profileId: 'worker',
+        connectionId: 'claude:sign-in',
+        model: 'sonnet',
+        reasoningEffort: 'low',
+      },
       window,
     )
     const both = claudeLaunches.filter(
@@ -407,9 +426,8 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
 
   it('🔴 §2 CODEX · `thread/start` carries the model and effort, and the first `turn/start` both — the control carries Codex’s own default, BY NAME', async () => {
     const pm = await aPmThatMayStart('builder@codex', 'plain-codex@codex')
-    expect(store.setModelChoice('builder', TERRA_HIGH)).toBe(true)
-    await spawn(pm, 'builder')
-    await spawn(pm, 'plain-codex')
+    await spawn(pm, 'builder', TERRA_HIGH)
+    await spawn(pm, 'plain-codex', { provider: 'codex', model: 'gpt-5.6-luna', effort: 'medium' })
     // ⚑ One app-server per launch, opened in the child's OWN home — so the home names the transport.
     // The catalogue probe uses the provider's default home; each conversation opens its own thread.
     const opened = (profileId: string): RecordingTransport[] =>
@@ -425,8 +443,7 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
       expect(found, `exactly one app-server as ${profileId}`).toHaveLength(1)
       return found[0] as RecordingTransport
     }
-    // 🔴 **D-042 · R1 — Codex's default is a ROW of its list**: the control read it once; a launch
-    // whose default names its pair read nothing.
+    // The two starts share the catalogue read and use their own named pairs.
     expect(listed(DEFAULT_PROFILE_ID)).toHaveLength(1)
     expect(listed('plain-codex')).toHaveLength(0)
     expect(listed('builder')).toHaveLength(0)
@@ -467,35 +484,31 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
     expect(plain.first('turn/start')?.['model']).toBe('gpt-5.6-luna')
   })
 
-  it('⛔ §2 · a Claude choice is never sent to a Codex child — it starts on Codex’s own default, and the host’s answer says what it runs on', async () => {
-    // ⚑ **682 · the one way left to put a Claude choice beside a Codex child**: an identity whose OWN
-    // provider is Codex, holding a Claude choice written before `R31b` (the store's own writer is
-    // below every door). ⛔ Not in force, so read by nothing — `aChoiceIsInForce`.
+  it('⛔ §2 · a Codex child of a Claude caller launches with the named Codex pair and reports it', async () => {
     const pm = await aPmThatMayStart('builder@codex')
-    expect(store.setModelChoice('builder', OPUS_HIGH)).toBe(true)
     const outcome = await host.giveWork(
       {
         to: 'new',
         conversation_title: 'the work this is about',
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'builder',
+        connectionId: 'codex:sign-in',
+        model: 'gpt-5.6-luna',
+        effort: 'medium',
         title: 'the work this is about',
         brief: 'the work this is about',
       },
       speakingAs(pm),
     )
     if (!outcome.ok) throw new Error(outcome.refusal.reason)
-    // ⚑ **D-042** — `677`'s *"the answer says why"* (`aChoiceForAnotherProvider`) went with its
-    // sentence: a default not in force is read by nothing, and the answer says what the start runs
-    // on — R1's next entry, Codex's own default.
     expect(outcome.runsOn).toEqual({
       provider: 'codex',
       model: 'gpt-5.6-luna',
       effort: 'medium',
       effortReported: false,
       how: 'started',
-      from: 'the-providers-default',
-      named: { model: false, effort: false },
+      from: 'named',
+      named: { model: true, effort: true },
     })
     const start = codexStarts.find((one) => one.options.providerHome === homeOf('codex', 'builder'))
     if (start === undefined) throw new Error('the codex child did not start')
@@ -562,7 +575,7 @@ class RecordingDouble extends ProviderDouble {
   }
 }
 
-describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversation’s own ROW, and only an empty row reads R1', () => {
+describe('677 §3 · a wake replays the conversation’s recorded settings', () => {
   let userData: string
   let root: string
   let db: AppDatabase
@@ -627,6 +640,19 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
     return answer.structured as Record<string, unknown>
   }
 
+  const openConversation = (profileId: 'pm' | 'worker') =>
+    host.createSession(
+      {
+        provider: 'claude',
+        profileId,
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        approvalMode: 'auto',
+        cwd: root,
+      },
+      window,
+    )
+
   /**
    * ⚑ A PM a person opened in `auto`, a worker it gave work to, the brief's turn over, and then
    * STOPPED: exactly what a wake is for. ⚑ **D-017 — nothing ends a conversation** (`end_agent` is
@@ -638,19 +664,11 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
    */
   const anEndedWorkerWithOpenWork = async (
     recorded?: string,
-    /** ⚑ A person's DEFAULT made once the identity exists and BEFORE the give — or none. */
     chosenFirst?: AgentModelChoice,
   ): Promise<{ pm: string; worker: string; piece: string }> => {
-    const opened = await host.createSession(
-      { provider: 'claude', profileId: 'worker', approvalMode: 'auto', cwd: root },
-      window,
-    )
+    const opened = await openConversation('worker')
     await host.close(opened.sessionId, window)
-    if (chosenFirst !== undefined) expect(store.setModelChoice('worker', chosenFirst)).toBe(true)
-    const { sessionId: pm } = await host.createSession(
-      { provider: 'claude', profileId: 'pm', approvalMode: 'auto', cwd: root },
-      window,
-    )
+    const { sessionId: pm } = await openConversation('pm')
     // ⚑ **D-016** — the give starts the worker and its brief is the first turn: the work itself.
     const given = await callOn(pm, 'give_work', {
       definition_of_done: 'The requested result and its checks are recorded.',
@@ -659,7 +677,9 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
       conversation_title: 'migrate',
       title: 'migrate',
       brief: 'migrate',
-      ...(recorded === undefined ? {} : { model: recorded }),
+      connectionId: 'claude:sign-in',
+      model: chosenFirst?.model ?? recorded ?? 'default',
+      ...(recorded !== undefined ? {} : { effort: chosenFirst?.effort ?? 'medium' }),
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     expect(given.started, JSON.stringify(given)).toBe(true)
@@ -676,18 +696,17 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
    * as its identity is now. A follow-up, since the worker holds the parent's work — ⚑ D-016: naming
    * that piece.
    */
-  const wake = async (ended: {
-    readonly pm: string
-    readonly worker: string
-    readonly piece: string
-  }): Promise<Record<string, unknown>> => {
+  const wake = async (
+    ended: { readonly pm: string; readonly worker: string; readonly piece: string },
+    outcome: 'ok' | 'refused' = 'ok',
+  ): Promise<Record<string, unknown>> => {
     const woken = await callOn(ended.pm, 'message_agent', {
       agent: ended.worker,
       text: 'carry on',
       kind: 'follow-up',
       piece: ended.piece,
     })
-    expect(woken.outcome, JSON.stringify(woken)).toBe('ok')
+    expect(woken.outcome, JSON.stringify(woken)).toBe(outcome)
     return woken
   }
 
@@ -704,24 +723,19 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
   it('🔴 `give_work` NAMES a model and an effort (D-042 · R4), and its answer SAYS what the child runs on', async () => {
     // ⛔ **Reversed by D-042 · R4** — D-016's plan ruling 3 took `spawn_agent`'s `model` away; a give
     // now chooses what its helper's one conversation runs on, judged by `model-rails.ts`' seam.
-    const { sessionId: pm } = await host.createSession(
-      { provider: 'claude', profileId: 'pm', approvalMode: 'auto', cwd: root },
-      window,
-    )
+    const { sessionId: pm } = await openConversation('pm')
     const spawnTool = agentToolsFor(host, pm).tools.find((one) => one.name === 'give_work')
     if (spawnTool === undefined) throw new Error('no give_work')
     expect(Object.keys(spawnTool.input)).toContain('model')
     expect(Object.keys(spawnTool.input)).toContain('effort')
-    // ⚑ …and the answer, end to end over the real tool, on a person's default — naming nothing.
-    const opened = await host.createSession(
-      { provider: 'claude', profileId: 'worker', approvalMode: 'auto', cwd: root },
-      window,
-    )
+    const opened = await openConversation('worker')
     await host.close(opened.sessionId, window)
-    expect(store.setModelChoice('worker', OPUS_HIGH)).toBe(true)
     const answered = await spawnTool.call({
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'worker',
+      connectionId: 'claude:sign-in',
+      model: 'opus',
+      effort: 'high',
       to: 'new',
       conversation_title: 'the work this is about',
       title: 'the work this is about',
@@ -734,17 +748,13 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
     })
   })
 
-  it('🔴 D-042 · R2 — a default changed AFTER the start does NOT reach its wake: the wake replays the ROW, which R1 already filled', async () => {
-    // ⛔ **`677`'s wake re-read of the identity's CURRENT choice is gone** (D-042): each conversation
-    // keeps its own pair until it is changed there, and the agent's default is what its NEW ones start on.
+  it('🔴 D-042 · R2 — a later pick does not change the pair sent on wake', async () => {
     const ended = await anEndedWorkerWithOpenWork()
     const { worker } = ended
-    // ⚑ The premise: it was started when nobody had chosen, so — R1 — on Claude's default BY NAME,
-    // recorded on its row.
     expect([started.at(-1)?.model, started.at(-1)?.reasoningEffort]).toEqual(['default', 'medium'])
     expect(rowOf(worker)).toEqual({ model: 'default', reasoning_effort: 'medium' })
 
-    expect(store.setModelChoice('worker', OPUS_HIGH)).toBe(true)
+    store.aPersonPicked('claude:sign-in', { model: 'opus', effort: 'high' }, 100)
     const before = resumed.length
     const woken = await wake(ended)
     expect(woken, JSON.stringify(woken)).toMatchObject({ outcome: 'ok', agent: worker })
@@ -777,7 +787,6 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
     db.prepare(`UPDATE agent_identity SET model_choice = ? WHERE slug = 'worker'`).run(
       '{"provider":"claude","model":null,"effort":"max"}',
     )
-    expect(store.modelChoiceOf('worker')).toBeNull()
     const before = resumed.length
     await wake(ended)
     const options = resumed[before]
@@ -787,19 +796,31 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
     expect(rowOf(worker)).toEqual({ model: 'haiku', reasoning_effort: null })
   })
 
-  it('⚑ …and an agent’s default IS sent to a conversation that names no model — R1 resolves it at the wake, and records it', async () => {
-    // 🔴 **D-042 · R1 — *"a row with nothing recorded gets that pair at its next start"***: every
-    // helper from before D-042 has an empty row, and its next start names R1's pair and keeps it.
+  it('asks for the pair when waking without a recorded model despite a last pick', async () => {
     const ended = await anEndedWorkerWithOpenWork()
     const { worker } = ended
     recordedNothing(worker)
-    expect(store.setModelChoice('worker', OPUS_HIGH)).toBe(true)
-    const before = resumed.length
-    await wake(ended)
-    const options = resumed[before]
-    if (options === undefined) throw new Error('the wake did not resume')
-    expect([options.model, options.reasoningEffort]).toEqual(['opus', 'high'])
-    expect(rowOf(worker)).toEqual({ model: 'opus', reasoning_effort: 'high' })
+    store.aPersonPicked('claude:sign-in', { model: 'opus', effort: 'high' }, 100)
+    expect(store.lastPicked('claude', 'claude:sign-in')).toEqual({ model: 'opus', effort: 'high' })
+    vi.spyOn(host.connectionReads(), 'list').mockReturnValue([
+      {
+        id: 'claude:sign-in',
+        provider: 'claude',
+        kind: 'sign-in',
+        name: 'Fictional sign-in',
+        status: { state: 'usable', expiresAt: null },
+      },
+    ])
+    const startsBefore = started.length
+    const resumesBefore = resumed.length
+    const refused = await wake(ended, 'refused')
+    expect(refused.rail).toBe('name-the-connection-and-model')
+    expect(refused.reason).toContain('name the connectionId and model for this conversation')
+    expect(refused.reason).toContain('Connections: Fictional sign-in (claude:sign-in), Claude')
+    expect(refused.reason).toContain('Models, as last read: Claude: default, opus, haiku')
+    expect(started).toHaveLength(startsBefore)
+    expect(resumed).toHaveLength(resumesBefore)
+    expect(rowOf(worker)).toEqual({ model: null, reasoning_effort: null })
   })
 
   it('⛔ a MODEL switched with no effort does not inherit an effort recorded for an older model it cannot run', async () => {
@@ -846,24 +867,8 @@ describe('677 §3 · a wake is a launch — 🔴 D-042: it replays the conversat
     expect(rowOf(worker)).toEqual({ model: 'haiku', reasoning_effort: null })
   })
 
-  it('⛔ a default for ANOTHER provider is not read by R1 at the wake of a Claude conversation — Claude’s own default is', async () => {
-    // ⚑ **D-042** — the row names nothing, so this wake DOES read R1; the default is Codex's, so R1
-    // passes it by for Claude's own default, BY NAME.
-    const ended = await anEndedWorkerWithOpenWork('haiku')
-    recordedNothing(ended.worker)
-    expect(store.setModelChoice('worker', TERRA_HIGH)).toBe(true)
-    const before = resumed.length
-    await wake(ended)
-    expect([resumed[before]?.model, resumed[before]?.reasoningEffort]).toEqual([
-      'default',
-      'medium',
-    ])
-    expect(rowOf(ended.worker)).toEqual({ model: 'default', reasoning_effort: 'medium' })
-  })
-
   it('⛔ a PERSON’s Reopen replays the row too — it comes back as it was (`R25` §1.4; D-042 · R1)', async () => {
     const { worker } = await anEndedWorkerWithOpenWork('haiku')
-    expect(store.setModelChoice('worker', OPUS_HIGH)).toBe(true)
     const before = resumed.length
     await host.resumeSession(worker, window)
     expect(resumed[before]?.model).toBe('haiku')

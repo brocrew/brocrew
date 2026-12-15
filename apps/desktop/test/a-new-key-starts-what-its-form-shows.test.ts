@@ -1,15 +1,6 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Provider } from '@brobot2/shared'
-import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
-import { FakeRuntime } from '@brobot2/runtime/testing'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { ApiKeys } from '../src/main/connections/secrets'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
 import { ModelCatalogues } from '../src/main/models/catalogues'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -17,24 +8,21 @@ import { theFormSends } from '../src/renderer/src/lib/model-lists'
 import type { ModelCatalogue } from '../src/shared/model-choice-contracts'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { builtInConnection } from './lib/built-in-connections'
-import { neutralHostDeps, syntheticProviderHome, fixtureLaunches } from './lib/host-fixture'
 import { noCatalogueConnection } from './lib/no-catalogue-connection'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { withADoor, type DoorPieces } from './helpers/a-door'
+import {
+  aHostListingPerConnection,
+  aModelRow,
+  aPersonsWindow,
+  openAScratchStore,
+  removeAScratchStore,
+} from './lib/a-host-listing-per-connection'
+import type { DoorPieces } from './helpers/a-door'
 
 /**
- * Card 994 follow-up: a key connection never replaces the model of a pick or an agent's default made
+ * A key connection never replaces the model of a pick made
  * elsewhere, whether its list lacks that model or was not read, so what the picker shows starts.
  */
-const here = dirname(fileURLToPath(import.meta.url))
-const row = (id: string, effort = 'low'): ModelChoice => ({
-  id,
-  label: id,
-  isDefault: true,
-  efforts: [{ id: effort, label: effort }],
-  defaultEffort: effort,
-})
-
 describe('what a new key’s untouched form shows is what it starts', () => {
   let userData: string
   let db: AppDatabase
@@ -42,66 +30,21 @@ describe('what a new key’s untouched form shows is what it starts', () => {
   let host: RuntimeHost
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'fictional-new-key-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, join(here, '../src/main/db/migrations'))
-    store = createSessionStore(db)
+    const scratch = openAScratchStore('fictional-new-key-')
+    userData = scratch.userData
+    db = scratch.db
+    store = scratch.store
   })
   afterEach(async () => {
     await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
+    removeAScratchStore(userData, db)
   })
-
-  class Listing extends FakeRuntime {
-    constructor(
-      provider: Provider,
-      private readonly model: string,
-      private readonly refuses = false,
-    ) {
-      super(provider)
-    }
-    override async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
-      await super.listModels(context)
-      if (this.refuses) throw new Error('fictional refusal')
-      return [row(this.model)]
-    }
-  }
-
-  const window = {
-    ownerId: 'webContents:1',
-    aPersonIsBehindIt: true,
-    alive: true,
-    send: () => {},
-    sendLiveness: () => {},
-  } as never
 
   async function aHost(
     connectionFor: NonNullable<DoorPieces['connectionFor']> = builtInConnection,
     keyListFails = false,
   ): Promise<void> {
-    const keys = await ApiKeys.open(userData, () => 1)
-    const home = syntheticProviderHome(() => userData)
-    let started = 0
-    host = new RuntimeHost(
-      withADoor({
-        store,
-        apiKeys: keys,
-        ...neutralHostDeps(() => userData),
-        createRuntime: (p: Provider) => new Listing(p, 'on-the-plan'),
-        prepareProviderHome: home,
-        ...fixtureLaunches(() => userData),
-        newSessionId: () => `fictional-session-${++started}`,
-        prepareProviderLaunch: async (p, profile, connection) => ({
-          home: await home(p, profile),
-          runtime:
-            connection?.authMethod === 'api-key'
-              ? new Listing(p, 'on-the-key', keyListFails)
-              : new Listing(p, 'on-the-plan'),
-        }),
-        connectionFor,
-      }),
-    )
+    host = await aHostListingPerConnection(store, userData, { connectionFor }, keyListFails)
   }
 
   it.each([
@@ -128,7 +71,7 @@ describe('what a new key’s untouched form shows is what it starts', () => {
           ? {}
           : { model: sends.model, reasoningEffort: sends.effort ?? undefined }),
       },
-      window,
+      aPersonsWindow,
     )
 
     expect(shown.list.notAsked === null).toBe(list === 'lacks it')
@@ -138,7 +81,7 @@ describe('what a new key’s untouched form shows is what it starts', () => {
     expect(store.lastPicked(provider, key)).toEqual(saved)
   })
 
-  it('a give naming no connection, where the key is the default, keeps the pick', async () => {
+  it('a give naming the key and a model uses that pair', async () => {
     // No sign-in here: a connection nobody names is the key.
     await aHost((provider, id) => builtInConnection(provider, id ?? `${provider}:api-key`))
     // Picked while a sign-in was here, so written as it was then.
@@ -150,13 +93,21 @@ describe('what a new key’s untouched form shows is what it starts', () => {
       { by: 'a-person' },
     )
     const parent = await host.createSession(
-      { provider: 'claude', profileId: 'moss', model: 'on-the-plan', reasoningEffort: 'low' },
-      window,
+      {
+        provider: 'claude',
+        profileId: 'moss',
+        connectionId: 'claude:sign-in',
+        model: 'on-the-plan',
+        reasoningEffort: 'low',
+      },
+      aPersonsWindow,
     )
 
     const given = await host.giveWork(
       {
         profile: 'fern',
+        connectionId: 'codex:api-key',
+        ...saved,
         to: 'new',
         conversation_title: 'Fictional job',
         title: 'Fictional check',
@@ -186,7 +137,6 @@ describe('one rule for what a key connection inherits', () => {
         lastPicked: () => pick,
         handAddedModels: () => [...handAdded],
         aPersonPicked: written,
-        setModelChoice: written,
       },
       () => [DEFAULT_PROFILE_ID],
       async () => read(),
@@ -200,7 +150,7 @@ describe('one rule for what a key connection inherits', () => {
     )
     return { holder, written }
   }
-  const read = (): ModelCatalogue => ({ ok: true, models: [row('on-the-key', 'high')] })
+  const read = (): ModelCatalogue => ({ ok: true, models: [aModelRow('on-the-key', 'high')] })
   const failed = (): ModelCatalogue => ({ ok: false, reason: 'refused', detail: 'Fictional' })
 
   for (const connectionId of [key, added]) {
@@ -210,7 +160,6 @@ describe('one rule for what a key connection inherits', () => {
     ] as const) {
       it(`${connectionId}: keeps the pick where ${said}, and writes nothing`, async () => {
         const f = rig(answer)
-        expect(await f.holder.theSelectedModel('codex', null, {}, connectionId)).toMatchObject(pick)
         const list = await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)
         expect(list.lastPicked).toEqual(pick)
         expect(list.startsOn).toMatchObject(pick)
@@ -219,9 +168,11 @@ describe('one rule for what a key connection inherits', () => {
     }
 
     it(`${connectionId}: keeps a listed model and drops only its effort`, async () => {
-      const f = rig(() => ({ ok: true, models: [row('other', 'high'), row('on-the-plan', 'max')] }))
+      const f = rig(() => ({
+        ok: true,
+        models: [aModelRow('other', 'high'), aModelRow('on-the-plan', 'max')],
+      }))
       const kept = { model: 'on-the-plan', effort: 'max' }
-      expect(await f.holder.theSelectedModel('codex', null, {}, connectionId)).toMatchObject(kept)
       const list = await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)
       expect(list.startsOn).toMatchObject(kept)
       // The saved pair is not offered back as it stands, so the form never sends a changed one.
@@ -232,29 +183,25 @@ describe('one rule for what a key connection inherits', () => {
     it(`${connectionId}: counts a hand-added model as listed`, async () => {
       const f = rig(read, ['on-the-plan'])
       // Hand-added, so the effort it was picked at stands too.
-      expect(await f.holder.theSelectedModel('codex', null, {}, connectionId)).toMatchObject(pick)
+      expect(
+        (await f.holder.modelList('codex', DEFAULT_PROFILE_ID, connectionId)).startsOn,
+      ).toMatchObject(pick)
     })
 
-    it(`${connectionId}: never replaces a named model, or the pick under a named effort`, async () => {
+    it(`${connectionId}: keeps the model and effort a launch names`, async () => {
       const f = rig(read)
       expect(
-        await f.holder.theSelectedModel(
-          'codex',
-          null,
-          { model: 'named', effort: 'low' },
-          connectionId,
-        ),
+        await f.holder.theSelectedModel('codex', { model: 'named', effort: 'low' }, connectionId),
       ).toMatchObject({ model: 'named', effort: 'low' })
-      expect(
-        await f.holder.theSelectedModel('codex', null, { effort: 'low' }, connectionId),
-      ).toMatchObject({ model: 'on-the-plan', effort: 'low' })
     })
   }
 
   it('knows a hand-added model however its letters are spelled', async () => {
     const f = rig(read, ['On-The-Plan'])
     // Hand-added, so the effort it was picked at stands too.
-    expect(await f.holder.theSelectedModel('codex', null, {}, key)).toMatchObject(pick)
+    expect((await f.holder.modelList('codex', DEFAULT_PROFILE_ID, key)).startsOn).toMatchObject(
+      pick,
+    )
   })
 
   it('does not take the provider’s by-name default for a pick on an added connection', async () => {
@@ -270,7 +217,7 @@ describe('one rule for what a key connection inherits', () => {
       undefined,
       noCatalogueConnection,
     )
-    expect(await holder.theSelectedModel('claude', null, {}, added)).toMatchObject({
+    expect((await holder.modelList('claude', DEFAULT_PROFILE_ID, added)).startsOn).toMatchObject({
       model: 'on-the-key',
       effort: 'high',
     })
@@ -278,6 +225,8 @@ describe('one rule for what a key connection inherits', () => {
 
   it('leaves the sign-in’s pick as it was', async () => {
     const f = rig(read)
-    expect(await f.holder.theSelectedModel('codex', null, {}, 'codex:sign-in')).toMatchObject(pick)
+    expect(
+      (await f.holder.modelList('codex', DEFAULT_PROFILE_ID, 'codex:sign-in')).startsOn,
+    ).toMatchObject(pick)
   })
 })

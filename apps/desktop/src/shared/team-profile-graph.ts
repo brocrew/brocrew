@@ -43,12 +43,7 @@ const graphKindQuality = z.enum([
   'unknown-conflict',
   'unknown-lineage',
 ])
-const graphSettingSource = z.enum([
-  'conversation-setting',
-  'identity-model-choice',
-  'identity-provider',
-  'unknown',
-])
+const graphSettingSource = z.enum(['conversation-setting', 'identity-provider', 'unknown'])
 export const teamProfileGraphRequest = z.discriminatedUnion('operation', [
   z.strictObject({ operation: z.literal('snapshot') }),
   z.strictObject({
@@ -104,9 +99,7 @@ const configured = z
       ? c.provider === null && c.model === null
       : c.source === 'identity-provider'
         ? c.provider !== null && c.model === null
-        : c.source === 'identity-model-choice'
-          ? c.provider !== null && c.model !== null && c.model.trim().length > 0
-          : true,
+        : true,
   )
 const graphNode = z
   .strictObject({

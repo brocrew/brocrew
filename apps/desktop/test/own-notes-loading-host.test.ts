@@ -146,7 +146,12 @@ describe('own notes reach starts and cold resumes from one recorded launch snaps
   })
   // Finish the fake turn without a permission card; these cases test loading and lead retention.
   const start = async (provider: Provider, profileId = 'lark') =>
-    (await host.createSession({ provider, profileId, cwd, approvalMode: 'auto' }, window)).sessionId
+    (
+      await host.createSession(
+        { provider, profileId, cwd, approvalMode: 'auto', model: `fake-${provider}-a` },
+        window,
+      )
+    ).sessionId
   /** Sets the profile's one note; empty text removes it. */
   const save = async (profile: string, text: string, expectedVersion = 0) => {
     const held = store.currentOwnNotesOf(profile)?.notes.find((note) => note.text !== null)

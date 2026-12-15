@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
-import { modelListSays, modelsStartOn } from '../lib/provider-card-says'
+import { modelListSays, newConversationModelWords } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
 import ErrorDetails from './ErrorDetails.vue'
 import LoadingCards from './LoadingCards.vue'
 
-/** A provider card's Models part: what new conversations start on, the list, and a person's own. */
+/** Lists what the connection offers and shows its last pick. */
 const props = defineProps<{
   provider: Provider
   /** The connection whose models these are; the provider's default when not named. */
@@ -51,11 +51,9 @@ const waitsOnSetup = computed(
   () => listSays.value !== null && 'retry' in listSays.value && listSays.value.retry === false,
 )
 
-const startsOn = computed(() =>
-  modelsStartOn(props.lists, props.provider, props.connectionId, props.name),
+const choiceWords = computed(() =>
+  list.value === null ? '' : newConversationModelWords(list.value),
 )
-/** Read-only: change the last-picked pair on the new-conversation form, not app-wide. */
-const startsOnWhy = computed(() => (list.value?.lastPicked != null ? '(your last pick).' : ''))
 
 const adding = ref(false)
 const addName = ref('')
@@ -116,7 +114,7 @@ function readModelsAgain(): void {
       :detail="listSays.detail"
     />
     <p v-if="brief && list" class="line quiet" data-cy="provider-starts-on">
-      Starts on {{ startsOn }}{{ startsOnWhy === '' ? '' : ` ${startsOnWhy}` }}
+      {{ choiceWords }}
     </p>
     <ul v-if="list && list.models.length > 0" class="models" data-cy="provider-model-rows">
       <li
@@ -149,7 +147,7 @@ function readModelsAgain(): void {
       </li>
     </ul>
     <p v-if="!brief && list" class="line quiet" data-cy="provider-starts-on">
-      Starts on {{ startsOn }}{{ startsOnWhy === '' ? '' : ` ${startsOnWhy}` }}
+      {{ choiceWords }}
     </p>
     <form v-if="adding && !brief" class="key-form" @submit.prevent="addModel">
       <input

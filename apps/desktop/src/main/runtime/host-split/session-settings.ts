@@ -56,10 +56,7 @@ interface SessionSettingsHost {
 }
 
 type SessionSettingsDeps = {
-  readonly store: Pick<
-    SessionStore,
-    'connectionOf' | 'findLive' | 'modelChoiceOf' | 'recordedOne' | 'whatItRunsOn'
-  >
+  readonly store: Pick<SessionStore, 'connectionOf' | 'findLive' | 'recordedOne' | 'whatItRunsOn'>
 } & Pick<RuntimeHostDeps, 'door' | 'readProviderConfig'>
 
 type SettingChange =
@@ -284,13 +281,7 @@ export class SessionSettings {
         thePick:
           list === null || overtaken
             ? null
-            : await this.aPersonPickedItFor(
-                sessionId,
-                recorded.provider,
-                recorded.profileId,
-                pair,
-                list,
-              ),
+            : await this.aPersonPickedItFor(sessionId, recorded.provider, pair, list),
       }
     }
     const session = this.host.require(sessionId, by)
@@ -316,7 +307,6 @@ export class SessionSettings {
           : await this.aPersonPickedItFor(
               sessionId,
               session.provider,
-              session.profileId,
               row?.model == null ? null : { model: row.model, effort: row.reasoningEffort },
               list,
             )
@@ -377,7 +367,6 @@ export class SessionSettings {
         : await this.aPersonPickedItFor(
             sessionId,
             session.provider,
-            session.profileId,
             model.requested === undefined
               ? null
               : { model: model.requested, effort: reasoningEffort.requested ?? null },
@@ -477,13 +466,12 @@ export class SessionSettings {
   private async aPersonPickedItFor(
     conversation: string,
     provider: Provider,
-    profileSlug: string | null,
     pair: ModelAndEffort | null,
     list: TheListAsked,
   ): Promise<WhatAPickBecame> {
     const alone = (
-      because: Extract<WhatAPickBecame, { itsAgentsDefault: false }>['because'],
-    ): WhatAPickBecame => ({ itsAgentsDefault: false, theLastPick: false, because })
+      because: Extract<WhatAPickBecame, { theLastPick: false }>['because'],
+    ): WhatAPickBecame => ({ theLastPick: false, because })
     if (pair === null) return alone('no-model-is-named')
     if (list.notAsked !== null) return alone('the-list-could-not-be-read')
     const row = theListedRow(list.rows, pair.model)
@@ -492,46 +480,13 @@ export class SessionSettings {
     }
     const listed = { ...pair, model: theListsSpelling(row, pair.model) }
     const catalogues = this.host.modelCatalogues()
-    const { writes } = catalogues
     const pickedOn = catalogues.pickedOn(
       provider,
       this.deps.store.connectionOf(conversation) ?? undefined,
     )
-    const saved =
-      profileSlug === null
-        ? null
-        : await writes.saveModelChoice(
-            profileSlug,
-            { provider, ...listed, ...this.inPlaceOfARemovedDefault(conversation, profileSlug) },
-            this.host.now(),
-            pickedOn,
-          )
-    if (saved?.kind !== 'saved') await writes.recordLastPick(pickedOn, listed, this.host.now())
+    await catalogues.writes.recordLastPick(pickedOn, listed, this.host.now())
     this.host.theWorldMoved('agents')
-    if (saved?.kind === 'saved') return { itsAgentsDefault: true, theLastPick: true }
-    return {
-      itsAgentsDefault: false,
-      theLastPick: true,
-      because:
-        saved?.kind === 'not-its-provider'
-          ? 'its-agent-runs-on-another-provider'
-          : 'it-names-no-agent',
-    }
-  }
-
-  /**
-   * A default on a removed connection can start nothing, so a pick takes its conversation's
-   * connection with it; a live default keeps its own.
-   */
-  private inPlaceOfARemovedDefault(
-    conversation: string,
-    profileSlug: string,
-  ): { readonly connectionId?: string } {
-    const held = this.deps.store.modelChoiceOf(profileSlug)
-    if (held?.connectionId === undefined) return {}
-    if (this.deps.door.removed(held.provider, held.connectionId) === undefined) return {}
-    const connectionId = this.deps.store.connectionOf(conversation)
-    return connectionId === null ? {} : { connectionId }
+    return { theLastPick: true }
   }
 
   whatWasReported(sessionId: string): { reported?: ReportedModel } {

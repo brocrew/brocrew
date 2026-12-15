@@ -1,10 +1,4 @@
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  THE_APP_ITSELF,
-  type GiveOutcome,
-  type RuntimeHost,
-} from '../src/main/runtime/runtime-host'
 import { clockTime } from '../src/shared/clock'
 import {
   acceptedGive as accepted,
@@ -209,7 +203,7 @@ describe('a service takes one piece at a time', () => {
     expect(JSON.stringify(record.structured)).not.toContain('Secret')
   })
 
-  it('runs a piece that asked for no pair on its agent’s, never on the pair the piece before it asked for', async () => {
+  it('keeps the conversation’s model and effort when the next piece names neither', async () => {
     world.anAgent('browser-driver', 'service', 'codex')
     world.anAgent('caller', 'nothing kept')
     world.store.setDefaultApprovalMode('auto')
@@ -222,6 +216,9 @@ describe('a service takes one piece at a time', () => {
       expect(stateOf(one.owner, one.piece)).toBe('stalled')
     })
     expect(world.store.whatItRunsOn(one.owner)).toMatchObject({ reasoningEffort: 'high' })
+
+    host.providerSetupCompleted('codex', 'install')
+    const listReads = world.listedOn.length
     const two = accepted(await world.gives(host, caller, 'browser-driver'))
     await call(host, one.owner, 'reply_to_parent', {
       piece: one.label,
@@ -229,256 +226,19 @@ describe('a service takes one piece at a time', () => {
       summary: 'Booked.',
     })
     await handedOver(one.owner, two.piece)
-    // Its agent names none, so it runs on its provider's default: medium, never the high asked before.
     expect(world.store.whatItRunsOn(one.owner)).toMatchObject({
       model: 'fake-codex-a',
-      reasoningEffort: 'medium',
+      reasoningEffort: 'high',
     })
-    // …and that is the pair each brief's own turn ran on at its provider.
-    const pairsSent = (): (string | null)[][] =>
-      sentWithoutReminders(one.owner).map((one) => [one.model, one.effort])
+    const pairsSent = () =>
+      sentWithoutReminders(one.owner).map(({ model, effort }) => [model, effort])
     await vi.waitFor(() => {
-      expect(pairsSent()).toHaveLength(2)
-    })
-    expect(pairsSent()).toEqual([
-      ['fake-codex-a', 'high'],
-      ['fake-codex-a', 'medium'],
-    ])
-  })
-
-  describe('while the pair its agent starts on is being read', () => {
-    type Given = Extract<GiveOutcome, { ok: true }>
-    /** An unnamed Codex service; its first resumed pair reads low, later reads keep the provider default. */
-    const aCodexServiceOnAPieceThatAskedHigh = async (): Promise<{
-      host: RuntimeHost
-      caller: string
-      service: string
-      one: Given
-      reads: () => number
-    }> => {
-      world.anAgent('browser-driver', 'service', 'codex')
-      world.anAgent('caller', 'nothing kept')
-      world.store.setDefaultApprovalMode('auto')
-      const host = world.aHost()
-      const caller = await world.aPersonOpens(host, 'caller')
-      const one = accepted(
-        await world.gives(host, caller, 'browser-driver', {
-          title: 'One',
-          model: 'fake-codex-a',
-          effort: 'high',
-        }),
-      )
-      const service = one.owner
-      await vi.waitFor(() => {
-        expect(stateOf(service, one.piece)).toBe('stalled')
-      })
-      const reader = host['agentBookAndModels']
-      const read = reader.theSelectedModel.bind(reader)
-      let reads = 0
-      vi.spyOn(reader, 'theSelectedModel').mockImplementation(async (...args) => {
-        const nth = ++reads
-        const own = await read(...args)
-        return nth === 1 ? { ...own, effort: 'low' } : own
-      })
-      return { host, caller, service, one, reads: () => reads }
-    }
-    /** …and a second piece that asks for none, whose pair is being read, held until `release`. */
-    const aReadHeldForTheSecondPiece = async (): Promise<
-      Awaited<ReturnType<typeof aCodexServiceOnAPieceThatAskedHigh>> & {
-        two: Given
-        release: () => void
-      }
-    > => {
-      const first = await aCodexServiceOnAPieceThatAskedHigh()
-      const { host, caller, service, one } = first
-      // The shared catalogue may already be warm from the first give. A completed install
-      // makes the next piece wait for a fresh provider answer.
-      host.providerSetupCompleted('codex', 'install')
-      let release = (): void => {}
-      world.listsWait = new Promise((done) => {
-        release = done
-      })
-      const asked = world.listedFor.length
-      const two = accepted(await world.gives(host, caller, 'browser-driver', { title: 'Two' }))
-      await call(host, service, 'reply_to_parent', {
-        piece: one.label,
-        outcome: 'done',
-        summary: 'Booked.',
-      })
-      await vi.waitFor(() => {
-        expect(world.listedFor.slice(asked)).toContain('brobot')
-      })
-      return {
-        ...first,
-        two,
-        release: () => {
-          world.listsWait = null
-          release()
-        },
-      }
-    }
-    const pairsSent = (service: string): (string | null)[][] =>
-      sentWithoutReminders(service).map((one) => [one.model, one.effort])
-    const placed = (service: string, piece: string): number =>
-      world.ledger(service).filter((row) => row.type === 'message_queued' && row.piece === piece)
-        .length
-    const cardsIn = (conversation: string): TranscriptEvent[] =>
-      world.ledger(conversation).filter((row) => row.type === 'permission_request')
-
-    it('places nothing until it is read, then hands the piece over once, on that read’s pair', async () => {
-      const { service, one, two, release, reads } = await aReadHeldForTheSecondPiece()
-      expect(stateOf(service, two.piece)).toBe('waiting')
-      expect(placed(service, two.piece)).toBe(0)
-      release()
-      await handedOver(service, two.piece)
-      await vi.waitFor(() => {
-        expect(pairsSent(service)).toHaveLength(2)
-      })
-      expect(handedOverIn(service)).toEqual([one.piece, two.piece])
-      expect(placed(service, two.piece)).toBe(1)
-      expect(reads()).toBe(1)
-      expect(pairsSent(service)).toEqual([
-        ['fake-codex-a', 'high'],
-        ['fake-codex-a', 'low'],
-      ])
-    })
-
-    it('reads again for the life a close and a reopen left, and hands the piece to it once', async () => {
-      const { host, service, one, two, release } = await aReadHeldForTheSecondPiece()
-      await host.close(service, THE_APP_ITSELF)
-      await host.reopenForAPerson(service, world.window, null)
-      expect(placed(service, two.piece)).toBe(0)
-      release()
-      await handedOver(service, two.piece)
-      await vi.waitFor(() => {
-        expect(pairsSent(service)).toHaveLength(2)
-      })
-      expect(handedOverIn(service)).toEqual([one.piece, two.piece])
-      expect(placed(service, two.piece)).toBe(1)
-      // The read held across the close was the first life's: the pair sent is the second read's.
-      expect(pairsSent(service)).toEqual([
-        ['fake-codex-a', 'high'],
-        ['fake-codex-a', 'medium'],
-      ])
-    })
-
-    it('hands over nothing of a piece taken back meanwhile, and reads again for the next', async () => {
-      const { host, caller, service, one, two, release } = await aReadHeldForTheSecondPiece()
-      const taken = await call(host, caller, 'withdraw_task', { piece: two.label })
-      expect(taken.structured).toMatchObject({ outcome: 'ok' })
-      const three = accepted(await world.gives(host, caller, 'browser-driver', { title: 'Three' }))
-      release()
-      await handedOver(service, three.piece)
-      await vi.waitFor(() => {
-        expect(pairsSent(service)).toHaveLength(2)
-      })
-      expect(handedOverIn(service)).toEqual([one.piece, three.piece])
-      expect(placed(service, two.piece)).toBe(0)
-      expect(placed(service, three.piece)).toBe(1)
-      // The held read was the piece taken back's: the pair sent is the one read for the next.
-      expect(pairsSent(service)).toEqual([
-        ['fake-codex-a', 'high'],
-        ['fake-codex-a', 'medium'],
-      ])
-    })
-
-    it('drops a read that lands while the service is busy, and reads again once it is free', async () => {
-      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const { host, service, one, two, release } = await aReadHeldForTheSecondPiece()
-      host.claimSession(service, world.window)
-      await host.setApprovalMode(service, 'ask', world.window)
-      await host.send(service, 'check the calendar first', world.window)
-      await vi.waitFor(() => {
-        expect(cardsIn(service)).toHaveLength(1)
-      })
-      // It fails while a person's turn waits on an approval: nothing is placed, and nothing stalls.
-      world.listsFail = true
-      release()
-      await vi.waitFor(() => {
-        expect(warned).toHaveBeenCalledWith(expect.stringContaining('could not read the pair'))
-      })
-      world.listsFail = false
-      expect(stateOf(service, two.piece)).toBe('waiting')
-      const [card] = cardsIn(service)
-      if (card?.type !== 'permission_request') throw new Error('no card to answer')
-      await host.respondPermission(service, card.id, { outcome: 'allow' }, world.window)
-      await handedOver(service, two.piece)
-      expect(stateOf(service, two.piece)).not.toBe('stalled')
-      expect(handedOverIn(service)).toEqual([one.piece, two.piece])
-      await vi.waitFor(() => {
-        expect(pairsSent(service)).toHaveLength(3)
-      })
-      expect(pairsSent(service).at(-1)).toEqual(['fake-codex-a', 'medium'])
-      warned.mockRestore()
-    })
-
-    it('ends the piece unsent when its pair can’t be read: it stalls, its caller is told, and nothing is sent', async () => {
-      const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-      const { caller, service, two, release } = await aReadHeldForTheSecondPiece()
-      world.listsFail = true
-      release()
-      await vi.waitFor(() => {
-        expect(piecesOf(service).find((one) => one.piece === two.piece)).toMatchObject({
-          state: 'stalled',
-          stalledBecause: 'message_never_sent',
-        })
-      })
-      await vi.waitFor(() => {
-        expect(world.ledger(caller).some((row) => row.type === 'work_stall_told')).toBe(true)
-      })
-      expect(pairsSent(service)).toEqual([['fake-codex-a', 'high']])
-      warned.mockRestore()
-    })
-
-    it.each([false, true])(
-      'writes nothing when this app quits while it is read, and hands the piece over at the next launch (deferred %s)',
-      async (deferred) => {
-        const { host, service, one, two, release } = await aReadHeldForTheSecondPiece()
-        const quiet = [
-          vi.spyOn(console, 'info').mockImplementation(() => {}),
-          vi.spyOn(console, 'warn').mockImplementation(() => {}),
-        ]
-        const rows = world.ledger(service).length
-        const closing = host.closeAll()
-        release()
-        await closing
-        await new Promise((settled) => setTimeout(settled, 50))
-        expect(
-          world
-            .ledger(service)
-            .slice(rows)
-            .map((row) => row.type),
-        ).not.toContain('message_queued')
-        expect(stateOf(service, two.piece)).toBe('waiting')
-        const next = world.aHost({ deferStartupUntilFirstList: deferred })
-        if (deferred) await next.listConversations()
-        await handedOver(service, two.piece)
-        for (const spy of quiet) spy.mockRestore()
-        expect(handedOverIn(service)).toEqual([one.piece, two.piece])
-      },
-    )
-
-    it('reads nothing where a person chose the pair it runs on, and hands the piece over on theirs', async () => {
-      const { host, caller, service, one, reads } = await aCodexServiceOnAPieceThatAskedHigh()
-      // A person kept the pair it runs on, high, and no pick of theirs names one for what starts.
-      world.store.aPersonSetItsModelOrEffort(service, world.clock)
-      expect(world.store.lastPicked('codex', 'codex:sign-in')).toBeNull()
-      const two = accepted(await world.gives(host, caller, 'browser-driver', { title: 'Two' }))
-      await call(host, service, 'reply_to_parent', {
-        piece: one.label,
-        outcome: 'done',
-        summary: 'Booked.',
-      })
-      await handedOver(service, two.piece)
-      await vi.waitFor(() => {
-        expect(pairsSent(service)).toHaveLength(2)
-      })
-      expect(reads()).toBe(0)
-      expect(pairsSent(service)).toEqual([
+      expect(pairsSent()).toEqual([
         ['fake-codex-a', 'high'],
         ['fake-codex-a', 'high'],
       ])
     })
+    expect(world.listedOn).toHaveLength(listReads)
   })
 
   it('runs each piece on the model and effort its give asked for', async () => {

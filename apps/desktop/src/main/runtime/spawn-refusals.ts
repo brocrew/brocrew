@@ -45,6 +45,8 @@ export const SPAWN_RAILS = [
   'no-such-profile',
   /** The agent has no provider saved and none can be inferred, so a person must choose one. */
   'its-provider-is-not-chosen',
+  /** A new conversation named no connection, or no model; the detail lists the choices. */
+  'name-the-connection-and-model',
   /**
    * The folder a new conversation would work in failed the folder check. Only a start is
    * refused; for an existing conversation or a service, a bad folder just adds no grant.
@@ -76,6 +78,7 @@ const PERMANENCE: Readonly<Record<SpawnRail, RailPermanence>> = {
   'a-service-has-one-conversation': 'permanent',
   'no-such-profile': 'permanent',
   'its-provider-is-not-chosen': 'until-a-person-changes-it',
+  'name-the-connection-and-model': 'permanent',
   'folder-unusable': 'until-a-person-changes-it',
 }
 
@@ -105,6 +108,7 @@ const REMEDY: Readonly<Record<SpawnRail, RefusalRemedy | null>> = {
   'a-service-has-one-conversation': null,
   'no-such-profile': null,
   'its-provider-is-not-chosen': null,
+  'name-the-connection-and-model': null,
   'folder-unusable': null,
 }
 
@@ -127,6 +131,14 @@ export interface SpawnRefusalDetail {
   provider?: Provider
   requestedProvider?: Provider
   choices?: readonly string[]
+  creatingService?: true
+  continuing?: true
+  sendingMessage?: true
+  /** `name-the-connection-and-model` — what was left out, and the connections and models to choose from. */
+  missing?: readonly ('connectionId' | 'model')[]
+  connections?: readonly string[]
+  models?: readonly string[]
+  modelListProblems?: readonly string[]
   /** `its-provider-is-not-chosen` — how many of its conversations started on each provider. */
   startedOn?: StartedOn
   /** The address `to` named. */
@@ -232,6 +244,26 @@ export function describeRail(rail: SpawnRail, detail: SpawnRefusalDetail = {}): 
         : `Ask a person to choose a provider for “${detail.profileId ?? '?'}” on its sheet, or give ` +
             `the work to another agent: it has no provider saved and its conversations ran on ` +
             `${on}, so nothing was given.`
+    }
+    case 'name-the-connection-and-model': {
+      const left = (detail.missing ?? ['connectionId', 'model']).join(' and ')
+      const connections = (detail.connections ?? []).join('; ')
+      const models = (detail.models ?? []).join(' · ')
+      const modelListProblems = (detail.modelListProblems ?? []).join(' ')
+      const retry =
+        detail.creatingService === true
+          ? 'call create_agent'
+          : detail.sendingMessage === true
+            ? 'send'
+            : 'give'
+      const where = detail.continuing === true ? 'this conversation' : 'a new conversation'
+      return (
+        `Not sent: name the ${left} for ${where}. Nothing starts on a default, so ${retry} again with ` +
+        `${left} set.` +
+        (connections === '' ? '' : ` Connections: ${connections}.`) +
+        (models === '' ? '' : ` Models, as last read: ${models}.`) +
+        (modelListProblems === '' ? '' : ` ${modelListProblems}`)
+      )
     }
     case 'folder-unusable':
       return `The folder a new conversation would work in cannot be used, and only a person can make it right. What is wrong with it: ${detail.folderReason ?? 'no reason given'}.`

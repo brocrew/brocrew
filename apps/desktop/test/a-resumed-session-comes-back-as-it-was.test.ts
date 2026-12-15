@@ -7,6 +7,8 @@ import { type AgentRuntime } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { type AppDatabase } from '../src/main/db/connection'
 import { type SessionStore } from '../src/main/db/session-store'
+import type { ModelLinkReader, UnrecordedLaunch } from '../src/main/database/session-models'
+import { DEFAULT_PROFILE_ID } from '../src/main/profiles'
 import type { TestHostDeps as RuntimeHostDeps } from './helpers/test-host'
 import { RecordingSink, typedTurn, waitFor } from './helpers/session-persistence-fixture'
 
@@ -50,7 +52,7 @@ describe('resume', () => {
   async function recordASession(
     approvalMode: 'ask' | 'auto' = 'ask',
     reasoningEffort?: 'low' | 'medium' | 'high',
-    model?: string,
+    model = 'fake-codex-a',
     planMode?: boolean,
   ) {
     const nth = ++recorded
@@ -58,9 +60,10 @@ describe('resume', () => {
     const created = await host.createSession(
       {
         provider: 'codex',
+        connectionId: 'codex:sign-in',
         approvalMode,
         ...(reasoningEffort ? { reasoningEffort } : {}),
-        ...(model ? { model } : {}),
+        model,
         ...(planMode !== undefined ? { planMode } : {}),
       },
       sink,
@@ -234,16 +237,6 @@ describe('resume', () => {
     // and costing differently, and the only trace would be the reported value quietly changing.
     const haiku = await recordASession('ask', undefined, 'claude-haiku-4-5-20251001')
     const unset = await recordASession('ask')
-    // ⚑ **D-042 · a row with NOTHING recorded** — every helper's before D-042, which no start can
-    // make any more (R1 names and records a pair at every start). Made by hand here, so the half of
-    // R1 that names such a row at its next start has a row to name.
-    const blank = await recordASession('ask')
-    store.setModel(blank.created.sessionId, null)
-    store.setReasoningEffort(blank.created.sessionId, null)
-    // ⛔ "The default of the day" moves before the relaunch: a person picks `fake-codex-b` on Codex
-    // (a row that offers no effort levels, so its pair's effort is none).
-    store.aPersonPicked('codex', { model: 'fake-codex-b', effort: null }, Date.now())
-
     const models: (string | undefined)[] = []
     const relaunched = buildHost({
       createRuntime: (provider) => {
@@ -263,23 +256,236 @@ describe('resume', () => {
 
     await relaunched.resumeSession(haiku.created.sessionId, new RecordingSink())
     await relaunched.resumeSession(unset.created.sessionId, new RecordingSink())
-    await relaunched.resumeSession(blank.created.sessionId, new RecordingSink())
-    // The second used to be the same honest gap as the effort above: asking for nothing was not a
-    // value to replay, and replaying "whatever is default today" would have been this app inventing
-    // a decision. ⚑ **D-042 moved it**: R1 named `fake-codex-a` at its start and recorded it, so
-    // that is replayed — ⛔ never today's `fake-codex-b`.
-    //
-    // ⚑ **The third is what is left of the gap**: a row that recorded nothing has no decision to
-    // replay, so R1 names one at this start — today's, the last pick — and the provider is told it.
-    expect(models).toEqual(['claude-haiku-4-5-20251001', 'fake-codex-a', 'fake-codex-b'])
-    // …and RECORDS it (R1: *"recorded, and the provider is told it"*), so its next start replays it
-    // whatever the default of that day is.
-    expect(
-      db
-        .prepare('SELECT model, reasoning_effort FROM provider_session WHERE id = ?')
-        .get(blank.created.sessionId),
-    ).toEqual({ model: 'fake-codex-b', reasoning_effort: null })
+    expect(models).toEqual(['claude-haiku-4-5-20251001', 'fake-codex-a'])
     await relaunched.closeAll()
+  })
+
+  const newerModel = {
+    id: 'fake-codex-newer',
+    label: 'Newer',
+    isDefault: true,
+    efforts: [{ id: 'medium', label: 'medium' }],
+    defaultEffort: 'medium',
+  }
+  const olderModel = { id: 'fake-codex-older', label: 'Older', efforts: newerModel.efforts }
+
+  function observeLaunches(
+    listModels: AgentRuntime['listModels'] = async () => [olderModel, newerModel],
+    overrides: Partial<RuntimeHostDeps> = {},
+  ) {
+    const launches: { model?: string; effort?: string }[] = []
+    const host = buildHost({
+      ...overrides,
+      keyWhenUnasked: () => false,
+      createRuntime: (provider) => {
+        const runtime = runtimes.get(provider) ?? new FakeRuntime(provider)
+        return {
+          provider,
+          listModels,
+          start: (options) => {
+            launches.push({ model: options.model, effort: options.reasoningEffort })
+            return runtime.start(options)
+          },
+          resume: (ref, options) => {
+            launches.push({ model: options.model, effort: options.reasoningEffort })
+            return runtime.resume(ref, options)
+          },
+        }
+      },
+    })
+    return { host, launches }
+  }
+
+  it('links the reported model once at startup and reopens it on that model', async () => {
+    const { created } = await recordASession('ask')
+    const id = created.sessionId
+    store.setModel(id, null)
+    store.setReasoningEffort(id, null)
+    store.setReportedModel(id, olderModel.id, 'high')
+    const { host, launches } = observeLaunches()
+    await host.linkOlderConversations()
+    expect(store.whatItRunsOn(id)).toMatchObject({ model: olderModel.id, reasoningEffort: 'high' })
+
+    store.setReportedModel(id, newerModel.id, 'medium')
+    await host.linkOlderConversations()
+    expect(store.whatItRunsOn(id)).toMatchObject({ model: olderModel.id, reasoningEffort: 'high' })
+
+    await host.resumeSession(id, new RecordingSink())
+    expect(launches).toEqual([{ model: olderModel.id, effort: 'high' }])
+    await host.closeAll()
+  })
+
+  /** A model link whose ledger read is still going until the test answers it. */
+  function aLinkStillReading() {
+    let answer!: (launches: UnrecordedLaunch[]) => void
+    const reader: ModelLinkReader = {
+      read: () => new Promise((resolve) => (answer = resolve)),
+      close: () => {},
+    }
+    return { reader, answer: (launches: UnrecordedLaunch[]) => answer(launches) }
+  }
+  const settled = (work: Promise<unknown>) => {
+    const state = { done: false }
+    work.then(
+      () => (state.done = true),
+      () => (state.done = true),
+    )
+    return state
+  }
+  const aMomentPasses = () => new Promise((resolve) => setTimeout(resolve, 25))
+
+  async function unnamedAndLinkReading() {
+    const { created } = await recordASession('ask')
+    const id = created.sessionId
+    store.setModel(id, null)
+    store.setReasoningEffort(id, null)
+    store.setReportedModel(id, null, null)
+    const link = aLinkStillReading()
+    const { host, launches } = observeLaunches(undefined, { modelLinkReader: link.reader })
+    const linking = host.linkOlderConversations()
+    const named: UnrecordedLaunch = { id, provider: 'codex', model: olderModel.id, settings: null }
+    return { id, host, launches, linking, link, named }
+  }
+
+  it('holds a reopen of a conversation with no model until the link ends, then reopens on its model', async () => {
+    const { id, host, launches, linking, link, named } = await unnamedAndLinkReading()
+    const reopening = host.resumeSession(id, new RecordingSink())
+    const state = settled(reopening)
+
+    await aMomentPasses()
+    expect(state.done).toBe(false)
+    expect(launches).toEqual([])
+
+    link.answer([named])
+    await linking
+    await reopening
+    expect(launches.map((launch) => launch.model)).toEqual([olderModel.id])
+    expect(store.whatItRunsOn(id)?.model).toBe(olderModel.id)
+    await host.closeAll()
+  })
+
+  it('holds a first send to a conversation with no model until the link ends, then sends on its model', async () => {
+    const { id, host, launches, linking, link, named } = await unnamedAndLinkReading()
+    const sending = host.startAndSend(id, 'continue here', new RecordingSink())
+    const state = settled(sending)
+
+    await aMomentPasses()
+    expect(state.done).toBe(false)
+    expect(launches).toEqual([])
+
+    link.answer([named])
+    await linking
+    expect(await sending).not.toHaveProperty('notSent')
+    expect(launches.map((launch) => launch.model)).toEqual([olderModel.id])
+    await host.closeAll()
+  })
+
+  it('asks for a pair after the link ends when the ledger names no model', async () => {
+    const { id, host, launches, linking, link } = await unnamedAndLinkReading()
+    const reopening = host.resumeSession(id, new RecordingSink())
+    const refused = expect(reopening).rejects.toThrow(/choose.*model/i)
+
+    link.answer([])
+    await linking
+    await refused
+    expect(launches).toEqual([])
+    expect(store.whatItRunsOn(id)?.model).toBeNull()
+    await host.closeAll()
+  })
+
+  it('does not hold a conversation that already has a model while the link reads', async () => {
+    const { created } = await recordASession('ask', 'high', olderModel.id)
+    const link = aLinkStillReading()
+    const { host, launches } = observeLaunches(undefined, { modelLinkReader: link.reader })
+    const linking = host.linkOlderConversations()
+
+    await host.resumeSession(created.sessionId, new RecordingSink())
+
+    expect(launches).toEqual([{ model: olderModel.id, effort: 'high' }])
+    link.answer([])
+    await linking
+    await host.closeAll()
+  })
+
+  const firstPick = { connectionId: 'codex:api-key', model: olderModel.id, effort: 'high' }
+
+  it('refuses a row without evidence when reopen or first send names no pair', async () => {
+    const { created } = await recordASession('ask')
+    const id = created.sessionId
+    store.setModel(id, null)
+    store.setReasoningEffort(id, null)
+    store.setReportedModel(id, null, null)
+    const { host, launches } = observeLaunches()
+    await host.linkOlderConversations()
+    expect(store.whatItRunsOn(id)?.model).toBeNull()
+
+    await expect(host.resumeSession(id, new RecordingSink())).rejects.toThrow(/choose.*model/i)
+    expect(await host.startAndSend(id, 'continue here', new RecordingSink())).toMatchObject({
+      notSent: { refusedBy: 'the-start' },
+    })
+    expect(launches).toEqual([])
+    expect(store.whatItRunsOn(id)?.model).toBeNull()
+    await host.closeAll()
+  })
+
+  it('keeps a recorded older model even when the list defaults to a newer one', async () => {
+    const { created } = await recordASession('ask', 'high', olderModel.id)
+    const id = created.sessionId
+    store.setReportedModel(id, newerModel.id, 'medium')
+    const { host, launches } = observeLaunches()
+    await host.linkOlderConversations()
+
+    await host.resumeSession(id, new RecordingSink())
+    expect(launches).toEqual([{ model: olderModel.id, effort: 'high' }])
+    expect(store.whatItRunsOn(id)).toMatchObject({ model: olderModel.id, reasoningEffort: 'high' })
+    await host.closeAll()
+  })
+
+  it('names and records the explicit pair before the first message into an import', async () => {
+    const { created } = await recordASession('auto')
+    const { ref, profileId } = store.find(created.sessionId)!
+    const id = 'imported-conversation'
+    store.adopt({
+      id,
+      provider: ref.provider,
+      sessionId: ref.sessionId,
+      cwd: ref.cwd,
+      profileId,
+      connectionId: 'codex:sign-in',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+    })
+    const { host, launches } = observeLaunches()
+    expect(store.whatItRunsOn(id)?.model).toBeNull()
+
+    expect(
+      await host.startAndSend(id, 'continue here', new RecordingSink(), [], null, firstPick),
+    ).toHaveProperty('sent')
+    expect(launches).toEqual([{ model: olderModel.id, effort: 'high' }])
+    expect(store.whatItRunsOn(id)).toMatchObject({ model: olderModel.id, reasoningEffort: 'high' })
+    expect(store.connectionOf(id)).toBe(firstPick.connectionId)
+    await host.closeAll()
+  })
+
+  it('names and records the explicit pair at the first launch of a stopped row', async () => {
+    const id = 'not-started-yet'
+    store.create({
+      id,
+      provider: 'codex',
+      connectionId: 'codex:sign-in',
+      cwd: scratch.dir,
+      approvalMode: 'auto',
+      profileId: DEFAULT_PROFILE_ID,
+    })
+    const { host, launches } = observeLaunches()
+
+    expect(
+      await host.startAndSend(id, 'start here', new RecordingSink(), [], null, firstPick),
+    ).toHaveProperty('sent')
+    expect(launches).toEqual([{ model: olderModel.id, effort: 'high' }])
+    expect(store.whatItRunsOn(id)).toMatchObject({ model: olderModel.id, reasoningEffort: 'high' })
+    expect(store.connectionOf(id)).toBe(firstPick.connectionId)
+    await host.closeAll()
   })
 
   it('a turn open when the app quit does not come back running (045)', async () => {

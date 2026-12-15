@@ -84,7 +84,10 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
 
   it('a give to a service: its piece is written in the service’s record', async () => {
     const caller = await world.aPersonOpens(host, 'caller')
-    const given = await world.gives(host, caller, 'fictional-service')
+    const given = await world.gives(host, caller, 'fictional-service', {
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
+    })
     if (!given.ok) throw new Error('the fictional give failed')
     expect(world.store.workById(given.piece)).toMatchObject({ owner: given.owner })
     expect(givenIn(given.owner, given.piece)).toHaveLength(1)

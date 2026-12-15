@@ -20,6 +20,7 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     const { host, sessionId: giver } = await openPoolReviewLead(world)
     await host.closeAll()
     const worker = await world.aRecordedWorker(giver, 'document-reader')
+    world.store.setModel(worker, 'fake-claude-a', 'claude:sign-in')
     const restarted = world.aHost()
     await restarted.reopenForAPerson(giver, world.window, null)
     return { host: restarted, giver, worker }

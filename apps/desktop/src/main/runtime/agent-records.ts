@@ -1,5 +1,4 @@
 import type { Provider } from '@brobot2/shared'
-import type { AgentModelChoice } from '../../shared/model-choice-contracts'
 import type { ProviderUsageReading, UsageWindowSeen } from '../../shared/runtime-ipc'
 import type { WorkThatNamesIt } from '../../shared/piece-called'
 import type { PieceHeld } from '../db/session-store'
@@ -10,8 +9,6 @@ export interface ProfileReport {
   readonly displayName: string | null
   /** Null when none is saved and its conversations name none, or more than one. */
   readonly provider: Provider | null
-  /** Null when none is saved or it is not in force (aChoiceIsInForce). */
-  readonly defaultModel: AgentModelChoice | null
   /** Present only for a service, whose one conversation its callers share. */
   readonly isAService?: true
 }

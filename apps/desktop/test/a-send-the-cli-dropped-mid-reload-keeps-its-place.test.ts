@@ -151,7 +151,15 @@ describe('a send the CLI dropped mid-reload keeps its place', () => {
   ): Promise<string> => {
     const window = new RecordingSink('webContents:1')
     const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: work },
+      {
+        provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
+        profileId: DEFAULT_PROFILE_ID,
+        approvalMode: 'auto',
+        cwd: work,
+      },
       window,
     )
     await waitFor(() => queries.length === 1, 'the first launch')

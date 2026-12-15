@@ -6,6 +6,7 @@ import type { LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import { DEFAULT_PROFILE_ID, type CreateSessionInput } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 import { frontDoorFrame } from './front-door-frame'
+import { listsWithLastPick, settleProviderLaunch } from './provider-launch.fixture'
 
 /**
  * 417 · **A front door that asks nothing** (HO-022 §2).
@@ -129,12 +130,13 @@ function installBridge(): void {
   }
 }
 
-function open(over: Record<string, unknown> = {}): {
+async function open(over: Record<string, unknown> = {}): Promise<{
   m: Mounted
   started: CreateSessionInput[]
   choices: { value: LaunchChoices }
-} {
+}> {
   installBridge()
+  const lists = listsWithLastPick('codex')
   const { Frame, started, choices } = frontDoorFrame('FrontDoorFrame', () => ({
     defaultProvider: 'codex',
     // 🔴 **500 · the mode a person set once** (HO-036 §3.1). ⛔ `'ask'` here is the mounted
@@ -143,8 +145,7 @@ function open(over: Record<string, unknown> = {}): {
     // row has not been read*) are driven by `over` where they are the subject.
     defaultApprovalMode: 'ask',
     capabilities: allProviderCapabilities(),
-    // ⛔ **No list is held — nobody has answered yet** (435), which is this screen's first
-    // second and the state every assertion below that does not say otherwise is made in.
+    lists,
     ...over,
   }))
   // ⛔ **The pane's real width, inside the real window.** `page.viewport` puts the runner at
@@ -152,7 +153,9 @@ function open(over: Record<string, unknown> = {}): {
   // below the 1400px step — so the box is what is left. ⚠️ Both numbers are needed and neither is
   // decorative: the viewport is what `.empty-stage`'s `overflow: auto` and the `100%` chain resolve
   // against, and the box is what a person's eye is actually looking at.
-  return { m: mount(Frame, {}, { width: PANE.width, height: PANE.height }), started, choices }
+  const m = mount(Frame, {}, { width: PANE.width, height: PANE.height })
+  await settleProviderLaunch()
+  return { m, started, choices }
 }
 
 afterEach(async () => {
@@ -164,7 +167,7 @@ afterEach(async () => {
 describe('§1 · the screen asks for nothing, and the composer is what is left', () => {
   it('⛔ none of the ten controls HO-025 §5 left deleted is in the DOM', async () => {
     await page.viewport(REAL.width, REAL.height)
-    const { m } = open()
+    const { m } = await open()
     await nextTick()
     const still = STILL_GONE.filter((cy) => m.host.querySelector(`[data-cy="${cy}"]`) !== null)
     expect(still, 'the front door is still asking for these').toEqual([])
@@ -178,7 +181,7 @@ describe('§1 · the screen asks for nothing, and the composer is what is left',
     // names a person's click and a live instrument already know, and a rename would have made the
     // list above read clean with the control on the screen.
     await page.viewport(REAL.width, REAL.height)
-    const { m } = open()
+    const { m } = await open()
     await nextTick()
     const here = OFFERED.filter((cy) => m.host.querySelector(`[data-cy="${cy}"]`) !== null)
     expect(here, 'the front door offers nothing after HO-025 §5').toEqual([...OFFERED])
@@ -186,7 +189,7 @@ describe('§1 · the screen asks for nothing, and the composer is what is left',
 
   it('⚑ …and the detector that says so can see a control when there IS one', async () => {
     await page.viewport(REAL.width, REAL.height)
-    const { m } = open()
+    const { m } = await open()
     await nextTick()
     // ⛔ **The control plants TWO**, because one planted element can be found by a query that has
     // silently narrowed to the first match. Both must come back, and the real surface must then
@@ -206,7 +209,7 @@ describe('§1 · the screen asks for nothing, and the composer is what is left',
   it('🔴 …and the CLOSED set: three controls, one note, two openers, two labels — nothing else', async () => {
     // Enumerate the launcher and its composer so an extra control cannot hide under a new name.
     await page.viewport(REAL.width, REAL.height)
-    const { m } = open()
+    const { m } = await open()
     await nextTick()
     const column = m.q('launcher-column')
     const mine = [...column.querySelectorAll('[data-cy]')]
@@ -264,7 +267,7 @@ describe('§1 · the screen asks for nothing, and the composer is what is left',
     '🔴 …and the closed set holds in every other state — $why',
     async ({ over, adds, drops, press }) => {
       await page.viewport(REAL.width, REAL.height)
-      const { m } = open(over)
+      const { m } = await open(over)
       await nextTick()
       for (const opener of press ?? []) {
         ;(m.q(opener) as HTMLButtonElement).click()
@@ -287,7 +290,7 @@ describe('§1 · the screen asks for nothing, and the composer is what is left',
     // exactly what `417` promised would go red and did not. ⛔ This is the assertion that catches
     // it, and this is the plant that proves it can.
     await page.viewport(REAL.width, REAL.height)
-    const { m } = open()
+    const { m } = await open()
     await nextTick()
     const column = m.q('launcher-column')
     const smuggled = document.createElement('select')
@@ -321,7 +324,7 @@ describe('§1 · the screen asks for nothing, and the composer is what is left',
 
   it('⚑ the composer is there, visible, and is the only thing that can start anything', async () => {
     await page.viewport(REAL.width, REAL.height)
-    const { m, started } = open()
+    const { m, started } = await open()
     await nextTick()
     const box = m.q('prompt-input') as HTMLTextAreaElement
     expect(visible(box), 'a composer at zero height is not a composer').toBe(true)
@@ -340,9 +343,9 @@ describe('§2 · what the one remaining door opens, field by field', () => {
    * so what is measured here is that the door sends what it was handed and nothing else — which is
    * the claim worth having at this component, and is what the title now says.
    */
-  it('⛔ BroBot, on the provider it was handed, prompting — and nothing else on the wire', async () => {
+  it('⛔ sends the last pick on the provider it was handed', async () => {
     await page.viewport(REAL.width, REAL.height)
-    const { m, started } = open()
+    const { m, started } = await open()
     await nextTick()
     ;(m.q('send-prompt') as HTMLButtonElement).click()
     await nextTick()
@@ -350,45 +353,26 @@ describe('§2 · what the one remaining door opens, field by field', () => {
       provider: 'codex',
       profileId: DEFAULT_PROFILE_ID,
       approvalMode: 'ask',
+      connectionId: 'codex:sign-in',
+      model: 'fictional-saved-model',
     })
   })
 
-  /**
-   * 🔴 **WITHDRAWN AT `500`, by the PO, and replaced by the weaker claim that is still true.**
-   *
-   * ⛔ This test read *"a front-door conversation can never begin unattended"*, and `417 §1.6`
-   * measured that property getting STRONGER when the approvals checkbox left this screen. ⚑ It was
-   * right about the checkbox. ⚠️ **`HO-036` §3.1 withdrew the property itself**: *"a person sets
-   * their approval mode once, and every conversation they start begins there"* — from live use,
-   * where the cost of the old rule was *"stopping every 3 seconds to allow something"*.
-   *
-   * 🔴 **So what survives is: the front door asks nothing, and sends the mode the person already
-   * chose.** ⛔ **Three states, because a two-state test would be satisfied by a surface that
-   * ignored the prop and echoed it** — the unread row is the one that proves the door does not
-   * simply forward whatever it is handed, since `null` is not a value a launch may carry.
-   */
-  it('🔴 a front-door conversation begins in the mode the person set, and in ask until it is read', async () => {
+  it('sends the saved approval mode once one is available', async () => {
     await page.viewport(REAL.width, REAL.height)
-    for (const [set, sent] of [
-      ['ask', 'ask'],
-      ['auto', 'auto'],
-      // ⛔ **The fail-safe.** `null` is *the policy read has not landed*; a launch must carry a
-      // word, and the word is the one that keeps somebody being asked. ⚠️ The CONTROL says the row
-      // is unread rather than claiming `ask` — that half is asserted in §4.
-    ] as const) {
-      const { m, started } = open({ defaultApprovalMode: set })
-      await nextTick()
+    for (const mode of ['ask', 'auto', null] as const) {
+      const { m, started } = await open({ defaultApprovalMode: mode })
       ;(m.q('send-prompt') as HTMLButtonElement).click()
       await nextTick()
-      expect(started, JSON.stringify(set)).toHaveLength(1)
-      expect(started[0]?.approvalMode, JSON.stringify(set)).toBe(sent)
+      if (mode === null) expect(started).toHaveLength(0)
+      else expect(started[0]?.approvalMode).toBe(mode)
       m.unmount()
     }
   })
 
   it('⚑ the folder is omitted, so the host decides where BroBot works', async () => {
     await page.viewport(REAL.width, REAL.height)
-    const { m, started } = open()
+    const { m, started } = await open()
     await nextTick()
     ;(m.q('send-prompt') as HTMLButtonElement).click()
     await nextTick()
@@ -404,7 +388,7 @@ describe('the explanation stack is removed from the short launcher', () => {
     'keeps the composer and model choice for %s',
     async (provider) => {
       await page.viewport(REAL.width, REAL.height)
-      const { m } = open({ defaultProvider: provider })
+      const { m } = await open({ defaultProvider: provider })
       await nextTick()
       for (const cy of [
         'provider-is-fixed',

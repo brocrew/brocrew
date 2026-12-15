@@ -181,11 +181,13 @@ export const runtime = {
   agentIdentities: vi.fn(async () => agents),
   profiles: vi.fn<RuntimeBridge['profiles']>(async () => [DEFAULT_PROFILE_ID]),
   capabilities: vi.fn(async () => ({})),
-  providerLaunchChoices: async (input: Parameters<RuntimeBridge['providerLaunchChoices']>[0]) =>
-    launchFacts(
+  providerLaunchChoices: async (input: Parameters<RuntimeBridge['providerLaunchChoices']>[0]) => ({
+    ...launchFacts(
       await window.api.runtime.modelList(input),
       await window.api.runtime.checkProviderAuth(input),
     ),
+    defaultConnectionId: input.connectionId ?? `${input.provider}:sign-in`,
+  }),
   resolveProviderLaunch: async (input: Parameters<RuntimeBridge['resolveProviderLaunch']>[0]) =>
     resolveProviderLaunch(input, null),
   providerVersions: vi.fn(async () => []),
@@ -246,7 +248,17 @@ export function installRuntimeScreenFixture(): void {
   const providerFacts = window.api.runtime
   window.api = {
     ...window.api,
-    runtime: { ...providerFacts, ...runtime },
+    runtime: {
+      ...providerFacts,
+      ...runtime,
+      async modelList(input: Parameters<RuntimeBridge['modelList']>[0]) {
+        const list = await providerFacts.modelList(input)
+        const model = list.models[0]
+        return model === undefined
+          ? list
+          : { ...list, lastPicked: { model: model.id, effort: model.defaultEffort ?? null } }
+      },
+    },
     getAppInfo: async () => ({
       name: 'Fictional BroBot',
       windowTitle: 'Fictional BroBot',

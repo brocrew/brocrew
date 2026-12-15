@@ -97,6 +97,12 @@ export type {
 export type { MovedRequests } from './moved-requests'
 export type { PastWorkSearchReader } from './past-work-search-reader'
 export type { SessionLives } from './session-lives'
+export type {
+  LaunchEffortReader,
+  ModelLinkLogger,
+  ModelLinkReader,
+  UnrecordedLaunch,
+} from './session-models'
 export type { SessionSettingRows } from './session-settings'
 export type { MethodChangeReconciler, MethodChangeStore } from './sqlite/agents/method-changes'
 export type { StarredConversations } from './starred-conversations'

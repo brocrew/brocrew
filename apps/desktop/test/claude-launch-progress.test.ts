@@ -41,6 +41,9 @@ it.each([
       store.create({
         id: sessionId,
         provider: 'claude',
+        connectionId: 'claude:sign-in',
+        model: 'default',
+        reasoningEffort: 'medium',
         cwd: folder,
         approvalMode: 'ask',
         profileId: DEFAULT_PROFILE_ID,
@@ -98,7 +101,16 @@ it.each([
     const sink = new RecordingSink('owner:launch')
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const launching = fresh
-      ? host.createSession({ provider: 'claude', cwd: folder }, sink)
+      ? host.createSession(
+          {
+            provider: 'claude',
+            cwd: folder,
+            connectionId: 'claude:sign-in',
+            model: 'default',
+            reasoningEffort: 'medium',
+          },
+          sink,
+        )
       : host.resumeSession(sessionId, sink)
     const settled = launching.then(
       (result) => ({ result }),

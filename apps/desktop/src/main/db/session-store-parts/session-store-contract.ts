@@ -26,7 +26,12 @@ import type {
 } from '../../../shared/question-contracts'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 import type { MoveReceipt } from '../../../shared/move-contracts'
-import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
+import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
+import type {
+  LaunchEffortReader,
+  ModelsLinked,
+  UnrecordedLaunch,
+} from '../../database/session-models'
 import type { OwnInstructionsCommit } from '../agent-knowledge-history'
 import type { ThreadLeadRow } from '../../database/sqlite/ledger/thread-lead-reader'
 import type {
@@ -263,14 +268,14 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     profileSlug: string,
     displayName: string | null,
   ): Promise<AgentIdentity | null>
-  modelChoiceOf(profileSlug: string): AgentModelChoice | null
-  setModelChoice(profileSlug: string, choice: AgentModelChoice | null): boolean
   handAddedModels(provider: Provider): readonly string[]
   addHandAddedModel(provider: Provider, model: string, at: number): readonly string[]
   deleteHandAddedModel(provider: Provider, model: string, at: number): readonly string[]
   /** The pick remembered on one connection of the provider. */
   lastPicked(provider: Provider, connectionId: string): ModelAndEffort | null
   aPersonPicked(connectionId: string, pair: ModelAndEffort, at: number): void
+  /** The keys that hold a saved pick, newest first. */
+  pickedKeys(): readonly string[]
   conversationsPerIdentity(): readonly IdentityHistory[]
   removeAgentIdentity(profileSlug: string): boolean
   defaultApprovalModeChosen(): boolean
@@ -284,6 +289,12 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   ): { timestampChanged: boolean; descentChanged: boolean }
   learnDescent(sessionId: string, child?: ChildDescent): boolean
   setApprovalMode(sessionId: string, mode: 'ask' | 'auto'): void
+  modelsWereLinked(): boolean
+  unrecordedLaunches(): UnrecordedLaunch[]
+  linkUnrecordedModels(
+    launches: readonly UnrecordedLaunch[],
+    readLaunchEffort: LaunchEffortReader,
+  ): ModelsLinked | undefined
   setModel(sessionId: string, model: string | null, connectionId?: string): void
   setReasoningEffort(sessionId: string, effort: string | null): void
   aPersonSetItsModelOrEffort(sessionId: string, at: number): void

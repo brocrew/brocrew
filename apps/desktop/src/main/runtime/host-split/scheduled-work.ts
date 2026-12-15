@@ -14,6 +14,7 @@ import { newAskedQuestionId, newWorkId } from '../../ids'
 import { agentCallerId } from '../conversation-caller'
 import type { ThePieceWrittenDown } from '../message-records'
 import { nextDailyTime, nextHourlyTime } from '../scheduled-work-time'
+import { unavailableOf } from '../session-unavailable'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 import type { GivenWork } from './given-work'
 import type { LedgerWrites } from './ledger-writes'
@@ -386,8 +387,14 @@ export class ScheduledWork {
         const queued = this.host.brief(giving, { ownerId: agentCallerId(row.sender) })
         this.host.give(target, giving, queued.messageId, null, {
           queued,
-          recordAlongside: () =>
-            complete({ kind: 'work', conversation: target, piece: giving.piece }, queued.messageId),
+          recordAlongside: {
+            table: 'scheduled_work',
+            write: () =>
+              complete(
+                { kind: 'work', conversation: target, piece: giving.piece },
+                queued.messageId,
+              ),
+          },
         })
       }
     }
@@ -451,13 +458,19 @@ export class ScheduledWork {
   ): void {
     if (this.host.closed() || this.host.held(target) !== null) return
     const store = this.store()
+    const reason =
+      unavailableOf(error) ?? (error instanceof Error ? unavailableOf(error.cause) : null)
+    const message =
+      reason === 'nothing-names-a-model'
+        ? 'Scheduled delivery queued. Choose a connection and model.'
+        : 'Couldn’t start. Scheduled delivery is queued.'
     this.write(
       target,
       [
         {
           type: 'error',
           message: errorMessage(error),
-          presentation: { message: 'Couldn’t start. Scheduled delivery is queued.' },
+          presentation: { message },
           fatal: false,
         },
       ],

@@ -604,7 +604,7 @@ describe('a service queues the work it is given', () => {
       expect(world.store.recordedOne(given.owner)?.profileId).toBe('browser-driver')
     })
 
-    it('when its agent has no provider to record its conversation on', async () => {
+    it('asks for the first connection and model when the service has no saved provider', async () => {
       const svc = world.store.createAgentIdentity(
         { slug: 'browser-driver', displayName: null, provider: null },
         { by: 'a-person' },
@@ -617,11 +617,13 @@ describe('a service queues the work it is given', () => {
       const host = world.aHost()
       const caller = await world.aPersonOpens(host, 'caller')
       const refused = await world.gives(host, caller, 'browser-driver', { to: undefined })
-      expect(refusedAs(refused)).toBe('its-provider-is-not-chosen')
-      expect(refused.ok ? '' : refused.refusal.reason).toBe(
-        'Ask a person to choose a provider for “browser-driver” on its sheet, or give the work to ' +
-          'another agent: it has no provider saved and no conversation yet, so nothing was given.',
-      )
+      expect(refused).toMatchObject({
+        ok: false,
+        refusal: {
+          rail: 'name-the-connection-and-model',
+          detail: { missing: ['connectionId', 'model'] },
+        },
+      })
     })
   })
 })

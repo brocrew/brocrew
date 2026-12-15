@@ -36,7 +36,15 @@ describe('504 · the row he cannot press', () => {
   })
 
   const lostBeforeItsId = (id: string): string => {
-    store.create({ id, provider: 'claude', cwd: workspace, approvalMode: 'ask', profileId: 'pm' })
+    store.create({
+      id,
+      provider: 'claude',
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
+      cwd: workspace,
+      approvalMode: 'ask',
+      profileId: 'pm',
+    })
     store.append(id, 0, { type: 'user_turn', text: 'do the thing' } as TranscriptEvent, tick())
     return id
   }

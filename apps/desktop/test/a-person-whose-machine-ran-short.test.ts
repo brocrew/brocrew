@@ -79,7 +79,7 @@ import {
 } from '@brobot2/runtime/codex'
 import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
+import { compatibilityConnectionId, type Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -540,7 +540,15 @@ describe('710 · R52 — a person whose machine ran short', () => {
 
     const aClosedConversation = async (): Promise<string> => {
       const { sessionId } = await host.createSession(
-        { provider: 'claude', profileId: 'worker', approvalMode: 'auto', cwd: root },
+        {
+          provider: 'claude',
+          connectionId: compatibilityConnectionId('claude', 'sign-in'),
+          model: 'fake-claude-a',
+          reasoningEffort: 'medium',
+          profileId: 'worker',
+          approvalMode: 'auto',
+          cwd: root,
+        },
         window,
       )
       await host.close(sessionId, window)

@@ -17,7 +17,7 @@ import {
   type McpServerRequestWaiting,
 } from '../../../shared/mcp-server-requests'
 import { sameModel } from '../../../shared/model-choice'
-import type { AgentModelChoice, ModelAndEffort } from '../../../shared/model-choice-contracts'
+import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import {
   type InstructionAskWaiting,
   type InstructionEnding,
@@ -41,11 +41,7 @@ import { createMethodChangeStore } from '../../database/sqlite/agents/method-cha
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { noteUnreadRow } from '../stored-event-codec'
 import { createWorkerRecordsRead } from '../worker-records-read'
-import {
-  modelChoiceWritten,
-  parseModelChoice,
-  parseProvider,
-} from '../../database/sqlite/agents/model-choice-storage'
+import { parseProvider } from '../../database/sqlite/agents/model-choice-storage'
 import type { SessionStore } from './session-store-contract'
 import type { NewSessionRecord } from './session-store-rows'
 import { parseStrings, theFoldIndexHolds } from './store-helpers'
@@ -122,13 +118,12 @@ type AgentIdentitiesMethods = Pick<
   | 'setAgentProvider'
   | 'setAgentDisplayName'
   | 'renameAgentDisplayName'
-  | 'modelChoiceOf'
-  | 'setModelChoice'
   | 'handAddedModels'
   | 'addHandAddedModel'
   | 'deleteHandAddedModel'
   | 'lastPicked'
   | 'aPersonPicked'
+  | 'pickedKeys'
   | 'conversationsPerIdentity'
   | 'removeAgentIdentity'
   | 'externalMcpServers'
@@ -166,7 +161,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
      VALUES (?, ?, ?, 'idle', ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
   const readConnection = db.prepare(
-    'SELECT connection_id, provider, external_ref FROM provider_session WHERE id = ?',
+    'SELECT connection_id, provider, external_ref, model FROM provider_session WHERE id = ?',
   )
   const blankToNull = (value: string | null | undefined): string | null => {
     if (value === null || value === undefined) return null
@@ -305,32 +300,9 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
   const setAgentProviderTx = db.transaction(
     (profileSlug: string, provider: Provider | null): boolean => {
       const rowId = agentIdentityRowId(profileSlug)
-      if (spawnSql().writeProvider.run(provider, rowId).changes === 0) return false
-      if (provider === null) return true
-      const held = spawnSql().readModelChoice.get(foldProfileName(profileSlug)) as
-        { model_choice: string | null } | undefined
-      const choice = held === undefined ? null : parseModelChoice(held.model_choice)
-      if (choice !== null && choice.provider !== provider) {
-        spawnSql().writeModelChoice.run(null, null, rowId)
-      }
-      return true
+      return spawnSql().writeProvider.run(provider, rowId).changes > 0
     },
   )
-
-  const setModelChoiceTx = db.transaction((slug: string, choice: AgentModelChoice | null) => {
-    const sql = spawnSql()
-    const rowId = agentIdentityRowId(slug)
-    const held = sql.readModelChoice.get(foldProfileName(slug)) as
-      { model_choice: string | null; connection_id: string | null } | undefined
-    if (held === undefined) return false
-    const before = parseModelChoice(held.model_choice)
-    const connectionId =
-      choice?.connectionId ??
-      (choice !== null && before?.provider === choice.provider ? held.connection_id : null)
-    if (choice !== null && connectionId !== null)
-      assertConnectionProvider(choice.provider, connectionId)
-    return sql.writeModelChoice.run(modelChoiceWritten(choice), connectionId, rowId).changes > 0
-  })
 
   const saveProviderIfNoneIsSavedTx = db.transaction(
     (profileSlug: string, provider: Provider): boolean => {
@@ -505,7 +477,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
            AND json_extract(ending.payload, '$.state') = 'completed')`,
   )
   const writeAFirstLaunch = db.prepare(
-    `UPDATE provider_session SET reasoning_effort = ?, model = ?, plan_mode = ?, connection_id = COALESCE(connection_id, ?), updated_at = ?
+    `UPDATE provider_session SET reasoning_effort = ?, model = ?, plan_mode = ?, connection_id = COALESCE(?, connection_id), updated_at = ?
       WHERE id = ? AND external_ref IS NULL`,
   )
   const selectALaunchUnnamed = db.prepare(
@@ -537,11 +509,16 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
             connection_id: string | null
             provider: Provider
             external_ref: string | null
+            model: string | null
           }
         | undefined
       if (!prior || prior.external_ref !== null) return false
       if (record.connectionId !== undefined) {
-        if (prior.connection_id !== null && prior.connection_id !== record.connectionId)
+        if (
+          prior.model !== null &&
+          prior.connection_id !== null &&
+          prior.connection_id !== record.connectionId
+        )
           throw new Error('The recorded connection cannot be replaced')
         assertConnectionProvider(prior.provider, record.connectionId)
       }
@@ -798,20 +775,6 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
       })
     },
 
-    modelChoiceOf(profileSlug) {
-      const row = spawnSql().readModelChoice.get(foldProfileName(profileSlug)) as
-        { model_choice: string | null; connection_id: string | null } | undefined
-      if (row === undefined) return null
-      const choice = parseModelChoice(row.model_choice)
-      return choice === null || row.connection_id === null
-        ? choice
-        : { ...choice, connectionId: row.connection_id }
-    },
-
-    setModelChoice(profileSlug, choice) {
-      return setModelChoiceTx(profileSlug, choice)
-    },
-
     handAddedModels(provider) {
       return modelListOf(provider).handAdded
     },
@@ -846,6 +809,15 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     },
     aPersonPicked(connectionId, pair, at) {
       writeTheList(connectionId, (held) => ({ ...held, lastPicked: pair }), at)
+    },
+    pickedKeys() {
+      const rows = db
+        .prepare(
+          `SELECT provider FROM provider_model_setting
+           WHERE last_model IS NOT NULL ORDER BY updated_at DESC`,
+        )
+        .all() as { provider: string }[]
+      return rows.map((row) => row.provider)
     },
 
     conversationsPerIdentity() {

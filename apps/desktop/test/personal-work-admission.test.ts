@@ -266,7 +266,10 @@ describe('personal work requires its own recorded request', () => {
 
   it('queues personal work at a service without replacing the caller or starting a second piece', async () => {
     const caller = await world.aPersonOpens(host, 'caller')
-    const given = await world.gives(host, caller, 'service-worker')
+    const given = await world.gives(host, caller, 'service-worker', {
+      connectionId: 'claude:sign-in',
+      model: 'fake-claude-a',
+    })
     if (!given.ok) throw new Error('fictional service give failed')
     await vi.waitFor(() => {
       expect(
