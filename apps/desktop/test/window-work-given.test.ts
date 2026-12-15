@@ -457,7 +457,7 @@ it('reads relationship edges without folding recipient history on main', async (
   expect(foldedOnMain).not.toHaveBeenCalled()
 }, 60_000)
 
-it('requires a current outgoing snapshot before composing the relationship read', async () => {
+it('answers the relationship read from the second snapshot when a writer moves during both', async () => {
   const f = fixture()
   const engine = new WindowReadEngine(f.file)
   const changes = [
@@ -465,10 +465,12 @@ it('requires a current outgoing snapshot before composing the relationship read'
     { type: 'work_replied', piece: 'given', outcome: 'done', summary: 'Done', resources: [] },
   ] as const
   let attempts = 0
+  let afterTheFirst: ReturnType<typeof f.store.workThisOneGaveOut> | undefined
   const { host } = hostWith(f, {
     read: async (input) => {
       const result = engine.read(input)
       if (input.kind === 'work-given-edges') {
+        if (attempts === 1) afterTheFirst = f.store.workThisOneGaveOut('giver')
         const change = changes[attempts++]
         if (change !== undefined)
           f.store.append('holder', f.store.nextOrdinal('holder'), change, 3 + attempts)
@@ -478,8 +480,11 @@ it('requires a current outgoing snapshot before composing the relationship read'
     close: async () => engine.close(),
   })
 
-  await expect(host.whoCalledWhom('giver')).rejects.toMatchObject({ missed: 'writer-moved' })
+  const answered = await host.whoCalledWhom('giver')
   expect(attempts).toBe(2)
+  // The second snapshot, taken before the second write: one write late, never wrong.
+  expect(answered.workGivenOut).toEqual(afterTheFirst)
+  expect(answered.workGivenOut.rows[0]).toMatchObject({ title: 'Revised work' })
   const current = await host.whoCalledWhom('giver')
   expect(current.workGivenOut).toEqual(f.store.workThisOneGaveOut('giver'))
   expect(current.workGivenOut.rows[0]).toMatchObject({
