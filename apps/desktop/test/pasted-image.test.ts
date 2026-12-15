@@ -10,9 +10,10 @@ import {
   utimesSync,
   writeFileSync,
 } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { platform, tmpdir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   captionHandedPaths,
   classifyDroppedPaths,
@@ -39,6 +40,11 @@ import {
   PASTED_IMAGE_TOO_LARGE,
 } from '../src/shared/pasted-images'
 import { MAX_HANDED_PATHS } from '../src/shared/text-budgets'
+
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof import('node:fs/promises')>()
+  return { ...fs, rm: vi.fn(fs.rm) }
+})
 
 /**
  * A PNG whose HEADER is real, because {@link pngSize} reads it — signature, an IHDR length and type,
@@ -349,6 +355,37 @@ describe('files sent as their contents by a client without the Mac’s disk', ()
     expect(streamed).toEqual(existing)
     expect(new Uint8Array(readFileSync(handed(streamed).path))).toEqual(PLAN)
     expect(readdirSync(root)).toEqual([basename(dirname(handed(streamed).path))])
+  })
+
+  it('returns the saved attachment when its empty staging folder cannot be removed', async () => {
+    const name = 'garden plan.pdf'
+    const [existing] = await send([{ bytes: PLAN, name }])
+    const path = handed(existing).path
+    rmSync(path)
+    const cleanupError = Object.assign(new Error('fictional staging removal failure'), {
+      code: 'EIO',
+    })
+    const removeStage = vi.mocked(rm).mockRejectedValueOnce(cleanupError)
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    async function* bytes() {
+      yield PLAN
+    }
+
+    try {
+      const streamed = await saveSentFileStream(root, { name, bytes: bytes() }, cwd)
+      const orphans = readdirSync(root).filter((folder) => folder !== basename(dirname(path)))
+      expect(orphans).toHaveLength(1)
+      const stage = join(root, orphans[0]!)
+      expect(isSentFileFolderName(basename(stage))).toBe(true)
+      expect(readdirSync(stage)).toEqual([])
+      expect(removeStage).toHaveBeenLastCalledWith(stage, { recursive: true, force: true })
+      expect(new Uint8Array(readFileSync(path))).toEqual(PLAN)
+      expect(streamed).toEqual(existing)
+      expect(warning).toHaveBeenCalledWith(expect.stringContaining('staging folder'), cleanupError)
+    } finally {
+      removeStage.mockReset()
+      warning.mockRestore()
+    }
   })
 
   it('discards the partial file when an upload stream is interrupted', async () => {

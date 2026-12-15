@@ -281,7 +281,7 @@ async function writeSentFileStream(
   await mkdir(root, { recursive: true })
   // Use the existing sent-file layout so workspace deletion can recognize a leftover after a crash.
   const staging = join(root, randomBytes(16).toString('hex'))
-  await mkdir(staging, { mode: 0o700 })
+  await mkdir(staging)
   try {
     const staged = join(staging, name)
     await writeAtomically(staged, async (append) => {
@@ -299,7 +299,11 @@ async function writeSentFileStream(
     else await syncFolder(folder, fs, process.platform)
     return path
   } finally {
-    await retrying(() => rm(staging, { recursive: true, force: true }))
+    try {
+      await retrying(() => rm(staging, { recursive: true, force: true }))
+    } catch (error) {
+      console.warn('BroCrew could not remove its upload staging folder:', error)
+    }
   }
 }
 
