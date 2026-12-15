@@ -73,6 +73,7 @@ import { GivenWork } from './host-split/given-work'
 import { ListingReads } from './host-split/listing-reads'
 import { RegistrationAndLedger } from './host-split/registration-and-ledger'
 import { WorkCardReads } from './host-split/work-card-reads'
+import { ReplacedConversations } from './host-split/replaced-conversations'
 import { EventDelivery } from './host-split/event-delivery'
 import { SendBlock, type CaughtSendHold } from './host-split/send-block'
 import { WorkspaceReads } from './host-split/workspace-reads'
@@ -790,7 +791,7 @@ export class RuntimeHost implements LiveHost {
   >()
   private readonly signInRestarts = new WeakSet<HostedSession>()
 
-  private readonly replacedBy = new Map<string, string>()
+  private readonly replacedBy = new ReplacedConversations()
 
   private readonly statesToAsk = new Set<string>()
 
@@ -7689,6 +7690,7 @@ export class RuntimeHost implements LiveHost {
       oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
       windowRoutingReads: () => this.windowRoutingReads,
       deps: () => this.deps,
+      replacedCount: () => this.replacedBy.size,
       stateSaid: () => this.stateSaid,
       stateOf: (...args) => this.workCardReads.stateOf(...args),
       whatTheListSaysOfItsWork: (...args) => this.whatTheListSaysOfItsWork(...args),

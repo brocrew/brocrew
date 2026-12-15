@@ -56,12 +56,20 @@ export class ListingReads {
       this.host.windowRoutingReads().startedHereCounts() ??
         this.host.deps().store.startedHereCounts(),
     )
+    // A stall line names the work done and how often (the conversations), and what grows its cost.
+    const timing = this.host.deps().mainThreadWork
+    const phase = `runtime listing states, ${String(this.host.replacedCount())} replaced`
     return {
       unread,
       asksUnread: reads.asksUnread,
       stateOf: (sessionId) => {
         this.host.stateSaid().delete(sessionId)
-        return this.host.stateOf(sessionId, reads, unread, ledger(sessionId), workOut, owed)
+        const done = timing?.start(phase)
+        try {
+          return this.host.stateOf(sessionId, reads, unread, ledger(sessionId), workOut, owed)
+        } finally {
+          done?.()
+        }
       },
       itsWork: (sessionId) => {
         const startedHereCount = counts.get(sessionId)
