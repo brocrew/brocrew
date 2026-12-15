@@ -201,6 +201,7 @@ describe('a Pause and a moved request', () => {
     const started = new Promise<void>((resolve) => {
       entered = resolve
     })
+    let shown: { id: string; sendInProgress: boolean | undefined } | undefined
     let first = true
     session.handle.send = async (...args) => {
       if (first && args[0].includes('The earlier Send')) {
@@ -208,6 +209,8 @@ describe('a Pause and a moved request', () => {
         entered()
         await waiting
         args[3]?.(() => true)
+        const row = session.mailbox.find((one) => one.text === 'The earlier Send')
+        if (row) shown = { id: row.id, sendInProgress: row.sendInProgress }
         throw new TurnInProgress()
       }
       return send(...args)
@@ -224,6 +227,11 @@ describe('a Pause and a moved request', () => {
       await expect
         .poll(() => session.mailbox.every((one) => one.sendInProgress !== true))
         .toBe(true)
+      expect(shown?.sendInProgress).toBe(true)
+      expect(session.mailbox.find((one) => one.text === 'The earlier Send')).toMatchObject({
+        id: shown!.id,
+        sendInProgress: false,
+      })
       expect(session.mailbox.map((one) => one.text)).toEqual([
         'The earlier Send',
         'The later Queue',

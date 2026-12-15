@@ -75,7 +75,7 @@ describe('657 · hold the second message instead of refusing it', () => {
   /** ⚑ Set the moment any handover is attempted — §5's trap arms on it. */
   let handedOver: boolean
   /** ⚑ §1.2 · when set, a REFUSED handover arms the sign-in gate, so the loser's second attempt parks. */
-  let gateTheSecondAttempt: boolean | 'files'
+  let gateTheSecondAttempt: boolean | string
   /** ⚑ Opened when a gated sign-in check is reached. */
   let signInReached: { promise: Promise<void>; open: () => void }
   /** ⚑ A launch held inside `prepareProviderHome` — §6's reopen in flight. */
@@ -165,8 +165,8 @@ describe('657 · hold the second message instead of refusing it', () => {
     const queue = built['queuedDeliveries'].queueAs.bind(built['queuedDeliveries'])
     built['queuedDeliveries'].queueAs = (...args) => {
       const selected =
-        gateTheSecondAttempt === 'files'
-          ? args[5].appNotice === 'inputs-added-to-a-piece'
+        typeof gateTheSecondAttempt === 'string'
+          ? args[0] === gateTheSecondAttempt && args[5].appNotice === 'inputs-added-to-a-piece'
           : gateTheSecondAttempt && args[7] === 'after-a-lost-race'
       if (selected) signInGate ??= latch()
       return queue(...args)
@@ -704,7 +704,7 @@ describe('657 · hold the second message instead of refusing it', () => {
     const added = join(work, 'added.txt')
     writeFileSync(added, 'fictional added input')
     // Arm only when the new files enter queueAs, after any older reminder's flush.
-    gateTheSecondAttempt = 'files'
+    gateTheSecondAttempt = child
     const updating = call('update_work', { piece: label, resources: [added] })
     await signInReached.promise
     gateTheSecondAttempt = false
