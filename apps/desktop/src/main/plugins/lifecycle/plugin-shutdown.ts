@@ -23,7 +23,7 @@ export class PluginShutdown {
     private readonly blocks: ReadonlyMap<string, symbol>,
     private readonly cleanup: Set<string>,
     private readonly toolRestartBlocks: ReadonlyMap<string, symbol>,
-    private readonly profileCalls: ReadonlyMap<string, AbortController>,
+    private readonly abortProfiles: () => void,
   ) {}
   stopForDrain(id: string, running: Running): void {
     if (this.drainStops.has(running)) return
@@ -49,7 +49,7 @@ export class PluginShutdown {
   /** Set before any run is stopped, so their proven exits count as the drain's own. */
   drain(): Promise<void> {
     this.isDraining = true
-    for (const call of this.profileCalls.values()) call.abort()
+    this.abortProfiles()
     // Repeated calls share one drain.
     this.drainWork ??= (async () => {
       for (const [id, running] of this.runs) this.stopForDrain(id, running)

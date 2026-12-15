@@ -16,8 +16,7 @@ import { logInfo } from '../../logging/log'
 import { disclosureChanges, releaseDisclosure } from '../mutation-disclosure'
 import { pluginNodePolicy } from '../node-policy'
 import { newerPluginVersion } from '../catalogue/newer-version'
-import { PluginProfileLedger } from './profile-ledger'
-import { applyPluginConfiguration } from './configuration'
+import { PluginProfiles, type ProfileChange } from './profiles'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import type { VerifiedPluginPackage } from '../package-verifier'
@@ -111,7 +110,7 @@ export class PluginLifecycleController {
   private retryAt = 0
   private retryDelay = 5_000
   private readonly registrations = createContributionRegistry()
-  private readonly profileCalls = new Map<string, AbortController>()
+  private readonly profiles: PluginProfiles
   private readonly preparation: MutationPreparation
   private readonly views: AgentViews
   private readonly shutdown: PluginShutdown
@@ -125,6 +124,10 @@ export class PluginLifecycleController {
       workspace: (handle) => this.workspace(handle),
       withPlugin: (id, work) => this.withPlugin(id, work),
     })
+    this.profiles = new PluginProfiles(options.root, this.pluginWork, {
+      screen: (handle, id) => this.views.screen(handle, id),
+      admitted: (handle, id, installId) => this.admitted(handle, id, installId),
+    })
     this.shutdown = new PluginShutdown(
       options,
       this.pluginWork,
@@ -132,7 +135,7 @@ export class PluginLifecycleController {
       this.blocks,
       this.cleanup,
       this.toolRestartBlocks,
-      this.profileCalls,
+      () => this.profiles.abortAll(),
     )
     this.views = new AgentViews(
       options,
@@ -209,7 +212,7 @@ export class PluginLifecycleController {
   }
   private block(id: string): symbol {
     this.registrations.revoke(id)
-    this.profileCalls.get(id)?.abort()
+    this.profiles.abort(id)
     const token = Symbol()
     this.blocks.set(id, token)
     this.views.agentScopeChanged()
@@ -1200,50 +1203,14 @@ export class PluginLifecycleController {
     installId: string,
     allowLedgerV2 = true,
   ): Promise<number> {
-    return this.withPlugin(id, async () => {
-      const screen = this.views.screen(handle, id)
-      if (screen.installation.installId !== installId) return refuse()
-      return new PluginProfileLedger(this.options.root).revision(installId, allowLedgerV2)
-    })
+    return this.profiles.revision(handle, id, installId, allowLedgerV2)
   }
   async applyProfile(
     handle: LifecycleWorkspace,
-    input: {
-      pluginId: string
-      installId: string
-      incarnation: string
-      revision: number
-      proposal: unknown
-    },
+    input: ProfileChange,
     callerSignal?: AbortSignal,
   ): Promise<void> {
-    await this.withPlugin(input.pluginId, async () => {
-      const screen = this.views.screen(handle, input.pluginId)
-      if (
-        screen.installation.installId !== input.installId ||
-        screen.installation.incarnation !== input.incarnation
-      )
-        return refuse()
-      const connection = await screen.connection
-      if (!this.admitted(handle, input.pluginId, input.installId)) return refuse()
-      // Reserve the revision before applying, so a failed or ambiguous apply is never replayed.
-      await new PluginProfileLedger(this.options.root).reserve(input.installId, input.revision)
-      const abort = new AbortController()
-      this.profileCalls.set(input.pluginId, abort)
-      try {
-        if (!this.admitted(handle, input.pluginId, input.installId)) return refuse()
-        await applyPluginConfiguration(
-          connection,
-          input.proposal,
-          input.revision,
-          callerSignal ? AbortSignal.any([abort.signal, callerSignal]) : abort.signal,
-        )
-        if (!this.admitted(handle, input.pluginId, input.installId)) return refuse()
-      } finally {
-        if (this.profileCalls.get(input.pluginId) === abort)
-          this.profileCalls.delete(input.pluginId)
-      }
-    })
+    await this.profiles.apply(handle, input, callerSignal)
   }
   /** Set before any run is stopped, so their proven exits count as the drain's own. */
   drain(): Promise<void> {
