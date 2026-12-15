@@ -9,7 +9,10 @@ import {
   type SetupCompletion,
 } from './service'
 
-/** Only app main frames may admit a fixed operation; its initiating document owns cancellation. */
+/**
+ * Only app main frames may admit a fixed operation. Its initiating document owns it while that
+ * document lives; when the document goes, the operation keeps running and the next window may act.
+ */
 export function registerProviderSetup(
   ipc: Pick<IpcMain, 'handle' | 'removeHandler'>,
   services: SetupServices,
@@ -27,11 +30,7 @@ export function registerProviderSetup(
     SUPPORTED_PROVIDERS.some((provider) => provider === args[0])
   const forget = (contents: WebContents): void => {
     watchers.delete(contents)
-    for (const [service, owner] of owners)
-      if (owner === contents) {
-        service.cancel()
-        owners.delete(service)
-      }
+    for (const [service, owner] of owners) if (owner === contents) owners.delete(service)
     const release = releases.get(contents)
     if (release) {
       contents.removeListener('did-navigate', release)
@@ -84,7 +83,8 @@ export function registerProviderSetup(
         const service = services[provider]
         if (!service) return { ok: false, reason: 'unsupported-provider' }
         const owner = owners.get(service)
-        if (service.busy && owner !== event.sender) return { ok: false, reason: 'busy' }
+        if (service.busy && owner !== undefined && owner !== event.sender)
+          return { ok: false, reason: 'busy' }
         watch(event.sender, provider)
         owners.set(service, event.sender)
         const answer = service[action]()
