@@ -132,15 +132,6 @@ runs:
       env:
         BROBOT_RECOVERY_EVIDENCE: ${{ runner.temp }}/recovery-evidence
       run: node scripts/recovery-real-entry-check.mjs --packaged apps/desktop/${{ inputs.output }}/mac-arm64/BroCrew.app/Contents/MacOS/BroCrew
-    - name: Keep what the recovery check saw
-      if: always() && inputs.artifact_name != ''
-      continue-on-error: true
-      uses: actions/upload-artifact@v4
-      with:
-        name: recovery-evidence-${{ inputs.artifact_name }}
-        path: ${{ runner.temp }}/recovery-evidence
-        if-no-files-found: warn
-        retention-days: 30
     - name: Remove temporary signing credentials
       if: always()
       shell: bash
@@ -148,16 +139,26 @@ runs:
         set -euo pipefail
         signing_dir="$RUNNER_TEMP/mac-signing-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
         rm -rf "$signing_dir"
+    - name: Encrypt the private production DMG
+      if: inputs.artifact_name != ''
+      shell: bash
+      env:
+        OUTPUT: ${{ inputs.output }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        set -euo pipefail
+        dist="apps/desktop/$OUTPUT"
+        app="$dist/mac-arm64/BroCrew.app"
+        dmg="$dist/BroCrew-$VERSION-arm64.dmg"
+        test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Contents/Info.plist")" = com.brobot2.desktop
+        test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Contents/Info.plist")" = "$VERSION"
+        shasum -a 256 "$dmg"
+        node .github/actions/signed-mac/encrypt-preview.mjs "$dmg" "$RUNNER_TEMP/private-production-dmg"
     - id: assets
       if: inputs.artifact_name != ''
       uses: actions/upload-artifact@v4
       with:
         name: ${{ inputs.artifact_name }}
-        path: |
-          apps/desktop/${{ inputs.output }}/BroCrew-${{ inputs.version }}-arm64.dmg
-          apps/desktop/${{ inputs.output }}/BroCrew-${{ inputs.version }}-arm64.dmg.blockmap
-          apps/desktop/${{ inputs.output }}/BroCrew-${{ inputs.version }}-arm64-mac.zip
-          apps/desktop/${{ inputs.output }}/BroCrew-${{ inputs.version }}-arm64-mac.zip.blockmap
-          apps/desktop/${{ inputs.output }}/latest-mac.yml
+        path: ${{ runner.temp }}/private-production-dmg/
         if-no-files-found: error
-        retention-days: 30
+        retention-days: 3
