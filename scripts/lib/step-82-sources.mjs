@@ -209,34 +209,53 @@ export function agentToolAsksFirstFrom(tool, toolSource, codexCallSource) {
       node.initializer
     ) {
       listed = false
-      // The list is && and || over parentheses and `===` tests. A test that names this tool counts;
-      // any other shape (a `!`, a `!==`, a conditional, a call) is one this reader does not know, so
-      // it stops rather than count a test that sits under it.
-      const readList = (inner) => {
-        if (ts.isParenthesizedExpression(inner)) return readList(inner.expression)
-        if (!ts.isBinaryExpression(inner)) return fail()
-        const operator = inner.operatorToken.kind
+      // The list is `<namespace check> && (<alternative> || ...)`. An alternative is a standalone
+      // `call.tool === '<name>'`, or a chain of `===` tests joined by `&&` (a tool with a condition
+      // of its own). The tool being read must be a standalone alternative: named with a condition,
+      // negated, or on another object, it is a shape this reader does not know, so it stops.
+      const bare = (inner) => {
+        let one = inner
+        while (ts.isParenthesizedExpression(one)) one = one.expression
+        return one
+      }
+      const isTest = (inner, receiver, property) =>
+        ts.isBinaryExpression(inner) &&
+        inner.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+        ts.isPropertyAccessExpression(inner.left) &&
+        ts.isIdentifier(inner.left.expression) &&
+        inner.left.expression.text === receiver &&
+        inner.left.name.text === property
+      const split = (inner, operator) => {
+        const one = bare(inner)
+        return ts.isBinaryExpression(one) && one.operatorToken.kind === operator
+          ? [...split(one.left, operator), ...split(one.right, operator)]
+          : [one]
+      }
+      const both = split(node.initializer, ts.SyntaxKind.AmpersandAmpersandToken)
+      if (both.length !== 2) return fail()
+      const namespaces = split(both[0], ts.SyntaxKind.BarBarToken)
+      if (!namespaces.every((one) => isTest(one, 'call', 'namespace'))) return fail()
+      for (const alternative of split(both[1], ts.SyntaxKind.BarBarToken)) {
+        const conditions = split(alternative, ts.SyntaxKind.AmpersandAmpersandToken)
         if (
-          operator === ts.SyntaxKind.AmpersandAmpersandToken ||
-          operator === ts.SyntaxKind.BarBarToken
+          !conditions.every(
+            (one) =>
+              ts.isBinaryExpression(one) &&
+              one.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken,
+          )
         ) {
-          readList(inner.left)
-          readList(inner.right)
-          return
+          return fail()
         }
-        if (operator !== ts.SyntaxKind.EqualsEqualsEqualsToken) return fail()
-        if (
-          ts.isPropertyAccessExpression(inner.left) &&
-          ts.isIdentifier(inner.left.expression) &&
-          inner.left.expression.text === 'call' &&
-          inner.left.name.text === 'tool' &&
-          ts.isStringLiteral(inner.right) &&
-          inner.right.text === tool
-        ) {
-          listed = true
+        const named = conditions.filter(
+          (one) =>
+            isTest(one, 'call', 'tool') && ts.isStringLiteral(one.right) && one.right.text === tool,
+        )
+        if (named.length > 0 && conditions.length !== 1) return fail()
+        if (named.length > 0) listed = true
+        if (conditions.some((one) => !isTest(one, 'call', 'tool')) && conditions.length === 1) {
+          return fail()
         }
       }
-      readList(node.initializer)
     }
     ts.forEachChild(node, lookForList)
   }

@@ -129,7 +129,7 @@ describe('which provider asks before an agent tool runs', () => {
     )
   })
 
-  it('ignores a comment, a negated test and another tool’s rails', () => {
+  it('ignores a comment, and reads only the tool’s own rails', () => {
     const commented = "// call.tool === 'give_work'\n" + codex('other_tool')
     expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), commented).codex).toBe(true)
     const other = "export const other = { name: 'message_agent', beyondItsRails: 'x' }"
