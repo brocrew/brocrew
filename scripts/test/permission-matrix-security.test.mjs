@@ -321,7 +321,9 @@ describe('480 §6 security propagation', () => {
     const helper = smoke.slice(helperStart, smoke.indexOf('\n}\n', helperStart))
     expect(helper).toContain('window.api.runtime.instructAgent({ profileId, text: block })')
     expect(helper).toContain('window.api.runtime.agentInstructions({ profileId })')
-    expect(helper).toContain('byteEqual: newest?.text === block,')
+    // What the page reads back of each identity is one projection, run here and sent to the page.
+    const projection = readFileSync(join(here, '../lib/permission-matrix-security.mjs'), 'utf8')
+    expect(projection).toContain('byteEqual: newest?.text === block,')
     expect(helper).toContain('const carrierOf = ${carrierOf.toString()}')
     expect(helper).toContain('answers.push(carrierOf(profileId, block, saved, read))')
     expect(helper).toContain('securityBlockWasCarried(carrier, identities)')
