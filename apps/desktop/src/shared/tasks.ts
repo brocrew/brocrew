@@ -1045,12 +1045,10 @@ export function derivePieces(
   }
   aDriveNamedNothing()
 
-  pieceRows.project(
-    heldForTheBackground.keys(),
-    inTheBackground,
-    scheduled,
-    [...cutByAnInterrupt, ...(aTurnIsOpen ? theTurnGoesBackTo : [])],
-  )
+  pieceRows.project(heldForTheBackground.keys(), inTheBackground, scheduled, [
+    ...cutByAnInterrupt,
+    ...(aTurnIsOpen ? theTurnGoesBackTo : []),
+  ])
 
   checkState(true)
   return pieceRows.result()

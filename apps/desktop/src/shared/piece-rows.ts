@@ -49,7 +49,10 @@ export class PieceRows {
   private changeOrder: number
   private sourceOrdinal: number
 
-  constructor(from: PieceFold | undefined, private readonly observation: RowObservation) {
+  constructor(
+    from: PieceFold | undefined,
+    private readonly observation: RowObservation,
+  ) {
     this.rows = [...(from?.rows ?? [])]
     this.changeTimes = new Map(from?.changeTimes)
     this.open = new Map(from?.open)
