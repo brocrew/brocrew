@@ -677,17 +677,12 @@ describe('657 · hold the second message instead of refusing it', () => {
   it('§4.1 card 103 · files a giver adds, told to an idle holder that closes under the telling, start it again and reach it after the reopen', async () => {
     const { child, call, label } = await anIdleHolderOfAnOpenPiece()
     // The older reminder is sent before close; the files remain parked across that close.
-    await until(
-      () =>
-        eventsOf(child).some(
-          (event) =>
-            event.type === 'message_queued' && String(event.text).includes('needs attention'),
-        ),
-      'the needs-attention notice to wait for the holder',
-    )
-    const reminder = eventsOf(child)
-      .reverse()
-      .find((e) => e.type === 'message_queued' && String(e.text).includes('needs attention'))!
+    const reminder = () =>
+      eventsOf(child)
+        .filter((e) => e.type === 'message_queued' && e.appNotice === 'a-work-wait-needs-attention')
+        .at(-1)
+    await until(() => reminder() !== undefined, 'the needs-attention notice to wait for the holder')
+    const reminderId = reminder()!.messageId
     host.releaseSession(child, window)
     const added = join(work, 'added.txt')
     writeFileSync(added, 'fictional added input')
@@ -698,20 +693,21 @@ describe('657 · hold the second message instead of refusing it', () => {
     gateTheSecondAttempt = false
     const filesGate = signInGate!
     signInGate = null // Only the captured files check stays parked.
-    expect(host['slots'].get(child)?.session?.handle.status()).toBe('idle')
-    await until(
-      () =>
-        eventsOf(child).some(
-          (e) =>
-            e.type === 'message_unqueued' &&
-            e.messageId === reminder.messageId &&
-            e.reason === 'sent',
-        ),
-      'this older reminder to be sent before close',
-    )
-    host.claimSession(child, window)
-    await host.close(child, window)
-    filesGate.open()
+    try {
+      expect(host['slots'].get(child)?.session?.handle.status()).toBe('idle')
+      await until(
+        () =>
+          eventsOf(child).some(
+            (e) =>
+              e.type === 'message_unqueued' && e.messageId === reminderId && e.reason === 'sent',
+          ),
+        'this older reminder to be sent before close',
+      )
+      host.claimSession(child, window)
+      await host.close(child, window)
+    } finally {
+      filesGate.open()
+    }
     const updated = payload(await updating)
     expect(updated.outcome).toBe('ok')
     // ⚑ The new start's first turn is the notice, and the piece it names is then driven, so no
