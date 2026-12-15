@@ -51,11 +51,12 @@ function pagesOf(
   first: DirectoryPageInput,
   between: (page: number) => void = () => undefined,
 ) {
-  const pages: { ids: string[]; marked: string[]; next?: string }[] = []
+  const pages: { ids: string[]; marked: string[]; notListed: number | null; next?: string }[] = []
   let input = first
   for (let turn = 0; turn < 12; turn++) {
     const page = conversationDirectoryPage(input, false, reads)
     pages.push({
+      notListed: page.notListed,
       ids: page.rows.map(({ card }) => card.agent),
       marked: page.rows.flatMap(({ card }) =>
         'newlyActive' in card && card.newlyActive ? [card.agent] : [],
@@ -105,6 +106,22 @@ describe('listing again what became active, from a catalogue of many rows', () =
     expect(listed).toContain('active00')
     expect(pages.every((page) => page.ids.length <= CONVERSATIONS_LISTED)).toBe(true)
     expect(pages.at(-1)!.next).toBeUndefined()
+    // While it has more to look at it never says there is nothing more.
+    for (const page of pages) if (page.next !== undefined) expect(page.notListed).not.toBe(0)
+  })
+
+  it('ends even when the activity is stamped ahead of the clock it is read by', () => {
+    const rows: Row[] = Array.from({ length: CONVERSATIONS_LISTED + 10 }, (_, i) => ({
+      sessionId: `ahead${String(i).padStart(2, '0')}`,
+      updatedAt: 6_000 + i,
+      seen: true,
+    }))
+    const pages = pagesOf(aCatalogue(rows, 5_000), { after: position })
+    expect(pages.at(-1)!.next).toBeUndefined()
+    expect(pages.length).toBeLessThan(6)
+    for (const page of pages) if (page.next !== undefined) expect(page.notListed).not.toBe(0)
+    const listed = new Set(pages.flatMap((page) => page.ids))
+    expect([...listed].sort()).toEqual(rows.map((row) => row.sessionId).sort())
   })
 
   it('does not list a conversation both as the next one on the list and as active again', () => {

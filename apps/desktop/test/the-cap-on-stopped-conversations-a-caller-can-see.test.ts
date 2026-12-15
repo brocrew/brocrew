@@ -129,7 +129,11 @@ describe('the conversations a caller can list', () => {
       world.anAgent(`worker${String(i)}`, 'normal')
       await host.close(await world.aPersonOpens(host, `worker${String(i)}`), world.window)
     }
-    type Page = { agents: { agent: string; newlyActive?: true }[]; next?: string }
+    type Page = {
+      agents: { agent: string; newlyActive?: true }[]
+      next?: string
+      notListed: number | null
+    }
     const first = (await callOn(tools, 'list_agents')) as Page
     expect(first.agents.some((one) => one.newlyActive)).toBe(false)
     const shown = first.agents[0]!.agent
@@ -147,7 +151,11 @@ describe('the conversations a caller can list', () => {
   })
 
   describe('a listing paged while many conversations become active', () => {
-    type Page = { agents: { agent: string; newlyActive?: true }[]; next?: string }
+    type Page = {
+      agents: { agent: string; newlyActive?: true }[]
+      next?: string
+      notListed: number | null
+    }
     async function aLongListing() {
       const host = world.aHost()
       const ids = [await world.aPersonOpens(host, DEFAULT_PROFILE_ID)]
@@ -161,7 +169,7 @@ describe('the conversations a caller can list', () => {
       return { tools, ids, first: (await callOn(tools, 'list_agents')) as Page }
     }
 
-    it('lists every one of them, a page at a time, with no page over the page size', async () => {
+    async function everyPageAfterActivity(clockPassesIt: boolean) {
       const { tools, ids, first } = await aLongListing()
       const notShown = ids.filter((id) => !first.agents.some(({ agent }) => agent === id))
       expect(notShown.length).toBeGreaterThan(CONVERSATIONS_LISTED)
@@ -173,13 +181,23 @@ describe('the conversations a caller can list', () => {
           Date.UTC(2030, 0, 2) + at * 1000,
         ),
       )
-      world.clock = Date.UTC(2030, 0, 3)
+      if (clockPassesIt) world.clock = Date.UTC(2030, 0, 3)
       const pages = [first]
       while (pages.at(-1)!.next !== undefined && pages.length < 10) {
         pages.push((await callOn(tools, 'list_agents', { cursor: pages.at(-1)!.next })) as Page)
       }
+      return { ids, pages }
+    }
+
+    it.each([
+      ['the clock has passed the activity', true],
+      ['the clock is still behind the activity', false],
+    ])('lists every one of them, a page at a time, when %s', async (_said, clockPassesIt) => {
+      const { ids, pages } = await everyPageAfterActivity(clockPassesIt)
       expect(pages.at(-1)!.next).toBeUndefined()
       for (const page of pages) expect(page.agents.length).toBeLessThanOrEqual(CONVERSATIONS_LISTED)
+      // A page with more to come never says that nothing more is left.
+      for (const page of pages) if (page.next !== undefined) expect(page.notListed).not.toBe(0)
       const listed = new Set(pages.flatMap((page) => page.agents.map(({ agent }) => agent)))
       expect([...listed].sort()).toEqual([...ids].sort())
     }, 60_000)
