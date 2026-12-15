@@ -111,7 +111,12 @@ describe('the turn footer reads open candidates', () => {
       ending,
     )
     expect(candidates()).toEqual(['torn'])
-    db.prepare("UPDATE derived_generation SET active = 1 WHERE session_id = 'holder'").run()
+    db.prepare(
+      `INSERT INTO derived_generation
+      (session_id, active, normalizer_version, derived_through, highest, updated_at)
+      VALUES ('holder', 1, 0, 0, 1, 0)
+      ON CONFLICT(session_id) DO UPDATE SET active = 1`,
+    ).run()
     // An ending with no readable give in that generation proves nothing.
     expect(candidates()).toEqual(['torn'])
     db.prepare(
