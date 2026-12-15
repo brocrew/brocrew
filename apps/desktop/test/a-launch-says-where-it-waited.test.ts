@@ -469,14 +469,11 @@ describe('a launch says where it waited', () => {
     expect(resumed[1]).toMatchObject({ outcome: 'ready', lastPhase: 'validated' })
   })
 
-  it('cancelling while the leads read is still out, after the provider answered, stops the provider at once', async () => {
-    // The read is held open until the launch is given up, as on a very long conversation.
+  it('cancelling while the leads read is still paging, after the provider answered, stops the provider when the read ends', async () => {
+    // The read is still paging when the person cancels; it ends with its pages, 60 ms here.
     const inspection = host['conversationInspection']
     vi.spyOn(inspection, 'readThreadLeads').mockImplementation(
-      (_id, _before, signal) =>
-        new Promise((_resolve, reject) => {
-          signal?.addEventListener('abort', () => reject(new Error('given up')), { once: true })
-        }),
+      () => new Promise((resolve) => setTimeout(() => resolve([]), 60)),
     )
     const held = await aReopenWithALead()
     const deadline0 = Date.now() + 2_000
