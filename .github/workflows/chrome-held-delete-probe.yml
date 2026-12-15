@@ -11,6 +11,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: 6b35452b13731946cd4c2017caf000a357ecbdd8
           persist-credentials: false
       - uses: pnpm/action-setup@v6
         with:
@@ -29,14 +30,21 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           npm ci --prefix plugins/chrome --ignore-scripts --no-audit --no-fund
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Measure the original waits over repeated isolated reads
+      - name: Measure the revised test file on Windows
         shell: pwsh
         run: |
           $failed = 0
           foreach ($trial in 1..16) {
             Write-Output "HELD trial=$trial"
-            pnpm exec vitest run --config plugins/chrome/vitest.config.ts plugins/chrome/test/profile-delete-held.test.ts --testNamePattern "a hold longer" --reporter=default --no-color
-            Write-Output "HELD trial=$trial exit=$LASTEXITCODE"
-            if ($LASTEXITCODE -ne 0) { $failed++ }
+            pnpm exec vitest run --config plugins/chrome/vitest.config.ts plugins/chrome/test/profile-delete-held.test.ts --reporter=default --reporter=json --outputFile.json="held-$trial.json" --no-color
+            $code = $LASTEXITCODE
+            Write-Output "HELD trial=$trial exit=$code"
+            if ($code -ne 0) { $failed++ }
+            if (Test-Path "held-$trial.json") {
+              $tests = (Get-Content "held-$trial.json" -Raw | ConvertFrom-Json).testResults.assertionResults
+              foreach ($test in $tests) {
+                Write-Output ("HELD ms=" + $test.duration + " status=" + $test.status + " test=" + $test.title)
+              }
+            }
           }
           if ($failed -gt 0) { exit 1 }
