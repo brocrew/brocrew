@@ -44,7 +44,8 @@ export type PickAsked =
 
 /**
  * What that change names, as the conversation's row keeps it. An effort the person named is always
- * set, so a later press keeps its own pair; `aNewEffort` says it differs from the one it ran at.
+ * set, so a later press keeps its own pair; `aNewEffort` says it differs from the effort the
+ * model picked alone would run at.
  */
 export type PickNamed =
   | {
@@ -227,22 +228,24 @@ export class ModelPicks {
     const connection =
       requestedConnection === undefined ? {} : { connectionId: requestedConnection }
     const effort = runs?.effort ?? null
+    const itsRow = theListedRow(list.rows, model)
+    // The effort the model runs at when picked alone: `undefined` where only a name could say.
+    const alone =
+      itsRow === undefined || (list.notAsked !== null && itsRow.addedBy === 'a-person')
+        ? (effort ?? this.catalogues.theEffortOfAModelNamedAlone(list, provider, model, ...scope))
+        : effort !== null && theEffortsOf(itsRow).includes(effort)
+          ? effort
+          : theEffortWhenNoneIsNamed(itsRow, list.rows)
     if (asked.effort !== undefined) {
       return {
         kind: 'model',
         model,
         effort: asked.effort,
         ...connection,
-        ...(asked.effort === effort ? {} : { aNewEffort: true }),
+        ...(asked.effort === alone ? {} : { aNewEffort: true }),
       }
     }
-    const itsRow = theListedRow(list.rows, model)
-    const follows =
-      itsRow === undefined || (list.notAsked !== null && itsRow.addedBy === 'a-person')
-        ? (effort ?? effortOf(model))
-        : effort !== null && theEffortsOf(itsRow).includes(effort)
-          ? effort
-          : said(theEffortWhenNoneIsNamed(itsRow, list.rows))
+    const follows = said(alone)
     return {
       kind: 'model',
       model,

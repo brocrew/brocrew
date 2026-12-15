@@ -106,6 +106,37 @@ describe('what a pick of a model names', () => {
   })
 })
 
+describe('an effort named with a model is new only against what the model alone runs at', () => {
+  const row = (id: string, efforts: string[]): ModelChoice => ({
+    id,
+    label: id,
+    efforts: efforts.map((level) => ({ id: level, label: level })),
+    defaultEffort: 'low',
+  })
+  const list = {
+    rows: [row('opus', ['low', 'high']), row('haiku', ['low'])],
+    notAsked: null,
+  } as unknown as TheListAsked
+  const picks = new ModelPicks({} as PickCatalogues, () => 0, () => {}, String)
+  const named = (model: string) =>
+    picks.whatAPickNames(
+      { kind: 'model', model, effort: 'low' },
+      list,
+      'claude',
+      [],
+      { model: 'opus', effort: 'high' },
+      undefined,
+    )
+
+  it('is not new where the model alone would fall back to it', () => {
+    expect(named('haiku')).toEqual({ kind: 'model', model: 'haiku', effort: 'low' })
+  })
+
+  it('is new where the model alone would keep the one it ran at', () => {
+    expect(named('opus')).toEqual({ kind: 'model', model: 'opus', effort: 'low', aNewEffort: true })
+  })
+})
+
 describe('what a launch keeps as the last pick', () => {
   const conversation = (model: string | undefined): ALaunch => ({
     kind: 'conversation',
