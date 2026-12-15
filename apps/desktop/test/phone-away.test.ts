@@ -14,8 +14,8 @@ import type { PhoneAccess } from '../src/main/phone/phone-access'
 import { phoneAccessSwitch } from '../src/main/phone/phone-access-switch'
 import { webContentsSink } from '../src/main/runtime/ipc'
 import { saveSentFileStream } from '../src/main/runtime/pasted-image'
-import { PHONE_LINK_HEADER } from '../src/shared/phone-commands'
-import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import { PHONE_LINK_HEADER, type PhoneCommand } from '../src/shared/phone-commands'
+import type { RuntimeCommandResult, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { PERSONS_PARTS, type PersonsQueue } from '../src/shared/persons-published'
 import type { ListingAnswer } from '../src/shared/listing-published'
 import { servePhoneOver } from './helpers/phone-fixtures'
@@ -391,6 +391,52 @@ async function linked(origin: string, cookie: string) {
   await expect.poll(() => notices[0]?.kind).toBe('link')
   return { socket, notices, id: notices[0]!.id! }
 }
+
+it('reads the same conversation identities on the phone and the Mac', async () => {
+  const identity = {
+    conversation: CARD,
+    address: 'W1',
+    title: 'The name I gave it',
+    author: { kind: 'person' },
+  } satisfies NonNullable<RuntimeCommandResult<'readConversationIdentity'>>
+  const readConversationIdentity = vi.fn((id: string) => (id === CARD ? identity : null))
+  const readConversationIdentities = vi.fn(() => [identity])
+  const access = await servePhoneOver({
+    closing: false,
+    readConversationIdentity,
+    readConversationIdentities,
+  })
+  ends.push(() => access.stop())
+  const scan = new URL(access.scanUrl)
+  const pair = await scanned(scan.origin, scan.hash.slice(1))
+  expect(pair.status).toBe(204)
+  const { id } = await linked(scan.origin, pair.cookie)
+  const read = async (input: PhoneCommand) => {
+    const response = await fetch(new URL('/api/command', scan), {
+      method: 'POST',
+      headers: {
+        Origin: scan.origin,
+        Cookie: pair.cookie,
+        'Content-Type': 'application/json',
+        [PHONE_LINK_HEADER]: id,
+      },
+      body: JSON.stringify(input),
+    })
+    expect(response.status).toBe(200)
+    return response.json()
+  }
+  const missing = 'sess_missing'
+  expect(await read({ kind: 'readConversationIdentity', sessionId: CARD })).toEqual({
+    value: identity,
+  })
+  expect(await read({ kind: 'readConversationIdentity', sessionId: missing })).toEqual({
+    value: null,
+  })
+  expect(readConversationIdentity.mock.calls).toEqual([[CARD], [missing]])
+  const batch = { kind: 'readConversationIdentities', sessionIds: [missing, CARD] } as const
+  expect(await read(batch)).toEqual({ value: [identity] })
+  expect(readConversationIdentities).toHaveBeenCalledExactlyOnceWith(batch)
+})
 
 const queueRead = (origin: string, cookie: string, link: string) =>
   fetch(`${origin}/api/command`, {
