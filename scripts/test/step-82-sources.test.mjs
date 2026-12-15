@@ -165,6 +165,11 @@ describe('which provider asks before an agent tool runs', () => {
     }
   })
 
+  it('counts only a test on `call.tool`, not another object’s tool', () => {
+    const other = "const appCoordination = (other.tool === 'give_work' || call.tool === 'stop')"
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), other).codex).toBe(true)
+  })
+
   it('reads the list through its && and || chains and parentheses, whatever else it tests', () => {
     const real =
       "const appCoordination = (call.namespace === null || call.namespace === context.tools?.server) && (call.tool === 'give_work' || (call.tool === 'message_agent' && readField(call.arguments, 'interrupt') === true))"
