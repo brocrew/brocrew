@@ -99,7 +99,8 @@ describe('a copy before a migration', () => {
     migrations: THIS_BUILD,
     createdAt: new Date(now - daysAgo * day).toISOString(),
   })
-  const noRoom = async (userData: string): Promise<string> => {
+  /** The bytes the database copy needs, less what the copies it replaces give back. */
+  const stillNeeded = async (userData: string): Promise<number> => {
     const bytes = (await stat(databaseFile(userData))).size
     const copies = await listCheckpoints(userData)
     const retiring = copies.reduce(
@@ -109,8 +110,13 @@ describe('a copy before a migration', () => {
         manifest.files.reduce((total, file) => total + (file.present ? file.bytes : 0), 0),
       0,
     )
-    return `BroCrew needs about ${inWords(Math.ceil(bytes * 1.1) + 64 * 1024 * 1024 - retiring)} more space to replace its recovery copy. Existing recovery files were kept.`
+    return Math.ceil(bytes * 1.1) + 64 * 1024 * 1024 - retiring
   }
+  const noRoom = async (userData: string): Promise<string> =>
+    `BroCrew needs about ${inWords(await stillNeeded(userData))} more space to replace its recovery copy. Existing recovery files were kept.`
+  /** The window's line names the space the copy needs and the space that is free (none here). */
+  const noRoomSummary = async (userData: string): Promise<string> =>
+    `Not enough free disk space: about ${inWords(await stillNeeded(userData))} needed, 0 MB free. Free some space, then open BroCrew again.`
 
   const workspaceWithCopies = async (checkpoints: RecoveryFixtureOptions['checkpoints']) => {
     const userData = join(await aRoot(), 'data')
@@ -173,6 +179,30 @@ describe('a copy before a migration', () => {
     ).toBe(true)
   })
 
+  it('admits a workspace bigger than the free space when its compressed copy fits', async () => {
+    const { userData } = await workspaceWithCopies([])
+    // 150 MB of data that compresses well: more than the 140 MB free, much less once compressed.
+    const db = new Database(databaseFile(userData))
+    db.exec('CREATE TABLE padding (b BLOB)')
+    const pad = db.prepare('INSERT INTO padding VALUES (zeroblob(1048576))')
+    for (let mb = 0; mb < 150; mb++) pad.run()
+    db.close()
+    const bytes = (await stat(databaseFile(userData))).size
+    const free = 140 * 1024 * 1024
+    expect(bytes).toBeGreaterThan(free)
+    const { deps } = checkOf(userData, {
+      buildMigrationsFolder: await aBuildWithOneMoreMigration(),
+      verifyCopy: checkTheCopyHere,
+      now: () => now,
+      fs: fullCopyFs,
+      freeBytes: () => free,
+    })
+
+    expect(await inspect(deps)).toEqual({ kind: 'open', checkpoint: 'made' })
+    const [made] = await listCheckpoints(userData)
+    expect(made!.manifest.database.bytes).toBeLessThan(free)
+  })
+
   it('a short preliminary budget keeps every recovery copy and the live data unchanged', async () => {
     const { userData } = await workspaceWithCopies([dated(9), dated(2), dated(1)])
     const before = await treeOf(userData)
@@ -195,7 +225,7 @@ describe('a copy before a migration', () => {
         reason: 'checkpoint-failed',
         canRetry: true,
         detail: await noRoom(userData),
-        summary: 'Not enough free disk space. Free some space, then open BroCrew again.',
+        summary: await noRoomSummary(userData),
       })
       for (const checkpoint of fixture.checkpoints) expect(existsSync(checkpoint.dir)).toBe(true)
       expect((await listCheckpoints(userData)).map(({ manifest }) => manifest.id)).toEqual(

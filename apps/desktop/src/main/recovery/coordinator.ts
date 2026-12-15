@@ -526,7 +526,7 @@ async function decide(
         true,
         `There isn't enough free space for a recovery copy: it needs about ` +
           `${inWords(error.needed)}, and ${inWords(error.free)} is free.`,
-        NO_ROOM_LINE,
+        noRoomLine(error),
       )
     }
     if (ranOutOfRoom(error)) return noRoomBeside(error)
@@ -541,20 +541,34 @@ async function decide(
   return { kind: 'open', checkpoint: 'made' }
 }
 
-const NO_ROOM_LINE = 'Not enough free disk space. Free some space, then open BroCrew again.'
+/** The window's line: the space needed and free, when the space check measured them. */
+function noRoomLine(error: unknown): string {
+  const measured = errorsIn(error).find((one) => one instanceof CheckpointNoRoom)
+  const room =
+    measured === undefined
+      ? ''
+      : `: about ${inWords(measured.needed)} needed, ${inWords(measured.free)} free`
+  return `Not enough free disk space${room}. Free some space, then open BroCrew again.`
+}
 
 /** A new copy that found no room beside the old ones, which all stay. */
 function noRoomBeside(error: unknown): StartupVerdict {
-  return failed('checkpoint-failed', true, failureFrom(error).message, NO_ROOM_LINE)
+  return failed('checkpoint-failed', true, failureFrom(error).message, noRoomLine(error))
 }
 
 /** The space check's refusal to write beside the old copies, or the write filling the disk. */
 function ranOutOfRoom(error: unknown): boolean {
-  if (!(error instanceof Error)) return false
-  const code = errorCode(error)
-  if (error instanceof CheckpointNoRoom || code === 'ENOSPC' || code === 'SQLITE_FULL') return true
-  // A file that also failed to close reports every error together.
-  return (error instanceof AggregateError ? error.errors : [error.cause]).some(ranOutOfRoom)
+  return errorsIn(error).some((one) => {
+    const code = errorCode(one)
+    return one instanceof CheckpointNoRoom || code === 'ENOSPC' || code === 'SQLITE_FULL'
+  })
+}
+
+/** An error and those it carries; a file that also failed to close reports every error together. */
+function errorsIn(error: unknown): Error[] {
+  if (!(error instanceof Error)) return []
+  const inner = error instanceof AggregateError ? error.errors : [error.cause]
+  return [error, ...inner.flatMap(errorsIn)]
 }
 
 /** A progress listener that cannot stop the work it is told about. */

@@ -45,11 +45,17 @@ import {
   workspaceIdFile,
 } from './layout'
 import { CHECKPOINT_LINE } from './log-lines'
+import { compressedBytesOf } from './checkpoint-compression'
 import { removeCheckpointCopy, removeCheckpointEntry } from './checkpoint-deletion'
 import { APP_STATE_FILES } from './state-files'
 import { copySkillTree, stateContentAt as contentAt } from './trees'
 import { SKILL_TREES, SKILLS_CONVERSION_FILE } from '../skills/shared-paths'
-import { CheckpointFailed, checkFreeSpace, failureFrom } from './checkpoint-space'
+import {
+  CheckpointFailed,
+  checkFreeSpace,
+  checkpointSpaceNeeded,
+  failureFrom,
+} from './checkpoint-space'
 export {
   CheckpointFailed,
   CheckpointNoRoom,
@@ -285,21 +291,25 @@ async function capture(
     hadBackups = await pathExists(backupsDir(userData), fs)
     // Both space checks count what the copy being replaced gives back once this one is complete.
     let comingBack = 0
-    const room = (path: string): number | null => {
-      const free = (options.freeBytes ?? freeBytesOn)(path)
-      return free === null ? null : free + comingBack
-    }
+    const room = options.freeBytes ?? freeBytesOn
     const copyDatabase = prepareDatabaseSnapshot(databaseFile(userData), {
       fs,
       signal: options.signal,
       expectedMigrations: options.expectedMigrations,
       userData,
       freeBytes: room,
+      credit: () => comingBack,
       verifySource,
     })
-    comingBack = (await options.beforeCopy?.(copyDatabase.bytes)) ?? 0
+    // The copy is written compressed, so its room is what the compressed copy takes.
+    const free = room(userData)
+    const copyBytes =
+      free !== null && free >= checkpointSpaceNeeded(copyDatabase.bytes)
+        ? copyDatabase.bytes
+        : await compressedBytesOf(databaseFile(userData), copyDatabase.bytes, fs)
+    comingBack = (await options.beforeCopy?.(copyBytes)) ?? 0
     options.signal?.throwIfAborted()
-    checkFreeSpace(userData, copyDatabase.bytes, room)
+    checkFreeSpace(userData, copyBytes, room, comingBack)
     await privateDir(backupsDir(userData), fs)
     await fs.mkdir(folder, { mode: 0o700 })
     made = true
@@ -307,7 +317,7 @@ async function capture(
     await syncFolder(backupsDir(userData), fs)
     beforeStep('copy')
     options.progress?.(0, 3)
-    const snapshot = await copyDatabase.copyTo(copy)
+    const snapshot = await copyDatabase.copyTo(copy, copyBytes)
     options.signal?.throwIfAborted()
     options.progress?.(1, 3)
     beforeStep('verify')

@@ -202,7 +202,12 @@ describe('a complete recovery copy exists at every step', () => {
       freeBytes: () => 0,
     })
 
-    expect(await inspect(deps)).toMatchObject(NO_ROOM)
+    expect(await inspect(deps)).toMatchObject({
+      ...NO_ROOM,
+      summary: expect.stringMatching(
+        /^Not enough free disk space: about \d[\d.]* [MG]B needed, 0 MB free\. Free some space, then open BroCrew again\.$/,
+      ),
+    })
     expect(await completeCopies(userData)).toBe(2)
   })
 

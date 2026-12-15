@@ -92,7 +92,7 @@ export async function prepareCheckpointReplacement(
         throw new CheckpointFailed(
           `BroCrew needs about ${inWords(neededBytes - free - comingBack)} more space to replace its recovery copy. Existing recovery files were kept.`,
           true,
-          { cause: new CheckpointNoRoom(neededBytes, free + comingBack) },
+          { cause: new CheckpointNoRoom(neededBytes - comingBack, free) },
         )
       return false
     },
