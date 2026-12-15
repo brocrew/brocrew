@@ -514,3 +514,49 @@ it('reads bounded footer candidate pages through the real worker without retaine
   expect(await reader.read({ kind: 'turn-block-candidates', sessionId: 'giver', after: null }))
     .toEqual({ kind: 'turn-block-candidates', rows: [] })
 })
+
+
+it('prepares footer facts through the worker with zero main candidate calls', async () => {
+  const f = fixture()
+  const bundle = await bundleAWorker('src/main/db/window-reader.worker.ts', f.directory, 'footer-facts.cjs')
+  const reader = new WindowWorkerReader(new Worker(bundle, { workerData: { file: f.file } }))
+  const { host } = hostWith(f, reader)
+  const mainCandidates = vi.spyOn(f.store, 'turnBlockCandidates').mockImplementation(() => {
+    throw new Error('Footer candidates ran on main')
+  })
+  const prepared = await host['prepareTurnBlock'](
+    { id: 'giver' } as Parameters<typeof host['prepareTurnBlock']>[0], null,
+  )
+  expect(prepared.unmoved()).toBe(true)
+  expect(prepared.facts.helpers.map((row) => row.piece)).toEqual(['given'])
+  expect(prepared.facts.helpersIncomplete).toBe(false)
+  expect(mainCandidates).not.toHaveBeenCalled()
+}, 60_000)
+
+it('discards the whole prepared footer after two moving snapshots', async () => {
+  const f = fixture()
+  const engine = new WindowReadEngine(f.file)
+  let attempts = 0
+  let moving = true
+  const { host } = hostWith(f, {
+    read: async (query) => {
+      const answer = engine.read(query)
+      if (moving && query.kind === 'turn-block-candidates' && query.sessionId === 'giver') {
+        f.store.append('holder', f.store.nextOrdinal('holder'), {
+          type: 'work_status_set', piece: 'given', line: `Update ${++attempts}`, by: 'holder',
+        }, 10 + attempts)
+      }
+      return answer
+    },
+    close: async () => engine.close(),
+  })
+  const session = { id: 'giver' } as Parameters<typeof host['prepareTurnBlock']>[0]
+  const moved = await host['prepareTurnBlock'](session, null)
+  expect(attempts).toBe(2)
+  expect(moved.facts).toMatchObject({ helpers: [], helpersIncomplete: true, nobodyWaiting: false })
+  moving = false
+  const fresh = await host['prepareTurnBlock'](session, null)
+  expect(fresh.unmoved()).toBe(true)
+  expect(fresh.facts.helpers.map((row) => row.piece)).toEqual(['given'])
+  expect(fresh.facts.helpersIncomplete).toBe(false)
+})

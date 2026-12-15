@@ -308,6 +308,7 @@ export class WorkReads {
     for (let attempt = 0; attempt < 2; attempt++) {
       this.sources.checkCommitted()
       const before = cache.sample(query)
+      if (before === null) return { facts: incompleteTurnBlock(), unmoved: () => true }
       const identities = new Map<string, readonly string[]>()
       const checks: (() => boolean)[] = []
       const facts = await this.factsForTheTurnBlock(conversation, currentPiece, async (giver, after) => {

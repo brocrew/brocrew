@@ -1,3 +1,4 @@
+import type { TurnBlockFacts } from '../src/main/runtime/work-reads'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { giveOpenWorkerTask } from './lib/give-fixture'
@@ -325,15 +326,15 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     await itsTurnEnds(id, surface)
     return whatThisAppAdded(handed)
   }
-  const composedEndOfTheCurrentLife = (id: string): string => {
+  const composedEndOfTheCurrentLife = async (id: string): Promise<string> => {
     type CurrentLife = { id: string }
     const reader = host as unknown as {
       slots: Map<string, { session: CurrentLife | null }>
-      turnWords: { whatThisAppAddsAtItsEnd(session: CurrentLife, currentPiece: null): string }
+      turnWords: { whatThisAppAddsAtItsEnd(session: CurrentLife, currentPiece: null, facts: TurnBlockFacts): string }
     }
     const session = reader.slots.get(id)?.session
     if (session === undefined || session === null) throw new Error('no current life')
-    return reader.turnWords.whatThisAppAddsAtItsEnd(session, null)
+    return reader.turnWords.whatThisAppAddsAtItsEnd(session, null, await host.factsForTheTurnBlock(session, null))
   }
   /** A row every fold reads, put into a ledger by SQL: the store is not told. Nothing is written after it. */
   const aRowWrittenPastTheStore = (id: string): void => {
@@ -431,7 +432,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         tick(),
       )
       clock += 19 * 60 * 60_000
-      expect(composedEndOfTheCurrentLife(pm)).toContain('being worked on · updated 19h ago')
+      expect(await composedEndOfTheCurrentLife(pm)).toContain('being worked on · updated 19h ago')
     },
   )
 
@@ -816,7 +817,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const after = await render()
       expect(after).toContain('and 6 more: list_tasks')
       expect(after).not.toContain('task ' + ended.label + ' · ')
-      const empty = composedEndOfTheCurrentLife(await personOpens('worker', provider))
+      const empty = await composedEndOfTheCurrentLife(await personOpens('worker', provider))
       expect(empty).not.toContain(TURN_BLOCK_WORDS.helpersHeading)
       expect(empty.split(TURN_BLOCK_WORDS.updateGivenWork)).toHaveLength(2)
     }
@@ -962,7 +963,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       ]) {
         const id = append(type!, payload!)
         expect(store.turnBlockRootLines(rootWork.piece)).toBeNull()
-        const words = composed()
+        const words = await composed()
         expect(words).toContain(TURN_BLOCK_WORDS.currentUnavailable)
         expect(words).not.toContain('Known status')
         expect(words).not.toContain('Known work')
@@ -1619,7 +1620,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(store.piecesAtHand(worker)).not.toBeNull()
       aRowWrittenPastTheStore(worker)
       expect(store.piecesAtHand(worker)).toBeNull()
-      const afterExternalWrite = composedEndOfTheCurrentLife(worker)
+      const afterExternalWrite = await composedEndOfTheCurrentLife(worker)
       const shownQuestions = [one, two].filter((id) => afterExternalWrite.includes(id))
       expect([0, 2]).toContain(shownQuestions.length)
       if (shownQuestions.length === 2)
@@ -1661,7 +1662,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(asItArrived).toContain(again)
       expect(asItArrived).not.toContain(forThePerson)
       // Transaction-local folds are never published as at-hand facts.
-      const cold = db.transaction(() => composedEndOfTheCurrentLife(pm))()
+      const cold = await db.transaction(() => composedEndOfTheCurrentLife(pm))()
       expect(cold).not.toContain('Waiting on you')
       expect(cold).not.toContain(forItsGiver)
       const stale = await theBlockOfATurn(pm, 'and now?', pmSurface, pmSurface)
@@ -1689,7 +1690,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       await waitFor(() => handedOver(pm).length === before + 1, 'the parent question to arrive')
       await finishAskAndItsReminder(pm, forItsGiver, window)
       // A transaction cannot expose a kept fold, even when reconciliation warmed one.
-      const cold = db.transaction(() => {
+      const cold = await db.transaction(() => {
         expect(store.piecesAtHand(pm)).toBeNull()
         return composedEndOfTheCurrentLife(pm)
       })()

@@ -4312,10 +4312,6 @@ export class RuntimeHost implements LiveHost {
       this.scheduledWork.upcoming(this.deliveryAndWindow.theIdsItStandsFor(id)),
   })
 
-  private async factsForTheTurnBlock(session: HostedSession, currentPiece: string | null) {
-    return (await this.prepareTurnBlock(session, currentPiece)).facts
-  }
-
   private prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
     return this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads)
   }

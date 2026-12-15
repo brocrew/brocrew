@@ -464,7 +464,7 @@ export class SendBlock {
       if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
         session.personalWorkTurn = personalWorkTurnBefore
       if (moveHandoff !== undefined && session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
-      this.host.forgetReplyHandoff(moveHandoff)
+      if (moveHandoff !== undefined) this.host.forgetReplyHandoff(moveHandoff)
       if (waiting.message !== undefined) {
         const held = waiting.message
         if (this.host.heldQueue.holdsQueued(session, held)) {
