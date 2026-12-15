@@ -23,10 +23,8 @@ import {
   DOCK_LABEL_BAND_TOP,
   DOCK_LABEL_FILE,
   DOCK_LABEL_FILE_BYTES,
-  dockLabelColours,
   dockLabelOf,
   layOutDockLabel,
-  paintDockLabel,
   readDockLabelFile,
   startDockLabel,
   carefulWorkspaceName,
@@ -42,13 +40,14 @@ import {
   defaultDockLabelColour,
   defaultDockLabelColours,
   defaultDockLabelName,
+  dockLabelBand,
   dockLabelInk,
   dockLabelName,
   isDockLabelChange,
   type DockLabelColour,
   type DockLabelWorkspace,
 } from '../src/shared/dock-label'
-import { contrastRatio } from '../src/shared/themes/colour'
+import { contrastRatio, over } from '../src/shared/themes/colour'
 
 /**
  * Pipes (`mkfifo`) and symbolic links a test can make: not on Windows, as the other pipe tests in
@@ -239,6 +238,11 @@ it('resets the Dock label to the workspace’s current name after a rename', asy
   }
 })
 
+function dockLabelColours(colour: DockLabelColour) {
+  const band = dockLabelBand(colour)
+  return { band, ink: over(dockLabelInk(band), band) }
+}
+
 describe('names and colours', () => {
   it('a long name is cut to fit, and only what the band can draw is kept', () => {
     expect(DOCK_LABEL_MAX).toBe(6)
@@ -297,42 +301,44 @@ describe('names and colours', () => {
 })
 
 describe('painting the band', () => {
-  const icon = (): Uint8Array => {
-    const out = new Uint8Array(DOCK_ICON_SIZE * DOCK_ICON_SIZE * 4)
-    for (let i = 0; i < out.length; i += 4) out.set(ICON_RGBA, i)
-    return out
-  }
-  const at = (rgba: Uint8Array, x: number, y: number): number[] => {
-    const i = (y * DOCK_ICON_SIZE + x) * 4
-    return [...rgba.subarray(i, i + 4)]
+  async function paint(colour: DockLabelColour): Promise<Buffer> {
+    await writeDockLabelFile(folder, { name: 'ATLAS', colour })
+    const { host, made } = started()
+    try {
+      await host.idle()
+      expect(made).toHaveLength(1)
+      return made[0]!.bitmap
+    } finally {
+      host.stop()
+    }
   }
 
-  it('paints the band’s colour across the bottom of the tile, and the name in its ink', () => {
-    const rgba = paintDockLabel(icon(), 'ATLAS', 'blue')
+  it('paints the band’s colour across the bottom of the tile, and the name in its ink', async () => {
+    const bitmap = await paint('blue')
     // Beside the text, inside the band: the band's colour.
-    expect(at(rgba, 70, 400)).toEqual([...hex('#2563eb'), 255])
+    expect(pixelOf(bitmap, 70, 400)).toEqual([...hex('#2563eb'), 255])
     // Some pixels in the band carry the ink: white on blue.
     let inked = 0
-    for (let x = 150; x < 360; x++) if (at(rgba, x, 400)[0] === 255) inked++
+    for (let x = 150; x < 360; x++) if (pixelOf(bitmap, x, 400)[0] === 255) inked++
     expect(inked).toBeGreaterThan(10)
   })
 
-  it('leaves everything above the band, the top-right corner where the badge sits too, as it was', () => {
-    const rgba = paintDockLabel(icon(), 'ATLAS', 'red')
+  it('leaves everything above the band, the top-right corner where the badge sits too, as it was', async () => {
+    const bitmap = await paint('red')
     for (const [x, y] of [
       [430, 70],
       [400, 100],
       [256, 256],
       [100, DOCK_LABEL_BAND_TOP - 2],
     ] as const) {
-      expect(at(rgba, x, y), `${x},${y}`).toEqual([...ICON_RGBA])
+      expect(pixelOf(bitmap, x, y), `${x},${y}`).toEqual([...ICON_RGBA])
     }
   })
 
-  it('keeps to the tile: the rounded corners and the margin stay as the icon has them', () => {
-    const rgba = paintDockLabel(icon(), 'ATLAS', 'green')
-    expect(at(rgba, 52, 460)).toEqual([...ICON_RGBA])
-    expect(at(rgba, 256, 470)).toEqual([...ICON_RGBA])
+  it('keeps to the tile: the rounded corners and the margin stay as the icon has them', async () => {
+    const bitmap = await paint('green')
+    expect(pixelOf(bitmap, 52, 460)).toEqual([...ICON_RGBA])
+    expect(pixelOf(bitmap, 256, 470)).toEqual([...ICON_RGBA])
   })
 })
 

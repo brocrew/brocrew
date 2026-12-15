@@ -65,18 +65,9 @@ export function isDrawerTab(value: unknown): value is DrawerTab {
   return DRAWER_TABS.some((tab) => tab.id === value)
 }
 
-/**
- * Mirror tokens.css (--transcript-min, --transcript-comfort, --drawer-w-min,
- * --drawer-w-max); change both together.
- */
+/** The transcript and drawer minimum widths from tokens.css. */
 export const TRANSCRIPT_MIN = 560
-/**
- * The transcript's comfortable width: the 760px message measure and the reading column's 24px
- * padding on both sides. The drawer grows past its floor only once the transcript has this.
- */
-export const TRANSCRIPT_COMFORT = 808
 export const DRAWER_W_MIN = 360
-export const DRAWER_W_MAX = 560
 
 export type DrawerFit = 'docked' | 'overlay'
 

@@ -4,14 +4,13 @@ import {
   DEFAULT_TAB,
   drawerFit,
   DRAWER_TABS,
-  DRAWER_W_MAX,
   DRAWER_W_MIN,
   isDrawerTab,
   RESERVED_TABS,
-  TRANSCRIPT_COMFORT,
   TRANSCRIPT_MIN,
   type DrawerTab,
 } from '../src/renderer/src/lib/drawer'
+import { DRAWER_W_MAX, TRANSCRIPT_COMFORT } from './lib/drawer-widths'
 import {
   usePersistentChoice,
   usePersistentToggle,

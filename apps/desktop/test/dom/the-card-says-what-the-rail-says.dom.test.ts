@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { type RailSays, screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import { DRAWER_W_MAX, DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
+import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
+import { DRAWER_W_MAX } from '../lib/drawer-widths'
 import { agentStateWords } from '../../src/shared/agent-state'
 
 import type { SpawnEdge, WhoCalledWhom } from '../../src/shared/who-called-whom'

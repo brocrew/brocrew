@@ -3,12 +3,8 @@ import './harness'
 import { parseColour, type Rgba } from '../../src/shared/themes/colour'
 import { themeCss } from '../../src/shared/themes/css'
 import type { Theme } from '../../src/shared/themes/theme'
-import {
-  DEFAULT_SEEDS,
-  deriveZone,
-  frameStatus,
-  type ZoneSeeds,
-} from '../../src/shared/themes/derive'
+import { DEFAULT_SEEDS } from '../../src/shared/themes/derive'
+import { deriveZone, frameStatus, type ZoneSeeds } from '../themes/derive-theme-colours'
 
 const DEFINED = {
   format: 1,

@@ -17,7 +17,7 @@ import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom
 import type { AttentionRequest } from '../../src/renderer/src/lib/attention'
 import type { PaletteOpenRow } from '../../src/renderer/src/lib/command-palette'
 import { conversationList } from '../../src/renderer/src/lib/conversation-list'
-import { DRAWER_W_MAX } from '../../src/renderer/src/lib/drawer'
+import { DRAWER_W_MAX } from '../lib/drawer-widths'
 import type { WorkThatNamesIt } from '../../src/shared/piece-called'
 import type { LibraryEntry, LibraryPage, ResumableSessionInfo } from '../../src/shared/runtime-ipc'
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'

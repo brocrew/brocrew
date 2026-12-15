@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { colourCss, contrastRatio, mixOklab, parseColour } from '../../src/shared/themes/colour'
-import { DERIVATION, deriveZone, mixSrgb } from '../../src/shared/themes/derive'
+import {
+  colourCss,
+  contrastRatio,
+  mixOklab,
+  mixSrgb,
+  parseColour,
+} from '../../src/shared/themes/colour'
+import { DERIVATION, deriveZone } from './derive-theme-colours'
 import { validateTheme } from '../../src/shared/themes/validate'
 import { contextFor } from './fixtures'
 

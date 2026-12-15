@@ -2,7 +2,8 @@ import type { LedgerWalk, LedgerWalkKind } from '../../src/shared/question-contr
 import { afterEach, describe, expect, it } from 'vitest'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import { DRAWER_W_MAX, DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
+import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
+import { DRAWER_W_MAX } from '../lib/drawer-widths'
 
 import type { AgentIdentity } from '../../src/shared/runtime-ipc'
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'

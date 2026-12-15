@@ -1,5 +1,5 @@
 import type { NativeImage } from 'electron'
-import { over, type Rgba } from '../shared/themes/colour'
+import type { Rgba } from '../shared/themes/colour'
 import {
   defaultDockLabelColours,
   defaultDockLabelName,
@@ -529,22 +529,6 @@ function dockLabelPainter(
     return out
   }
   return { rows, finish }
-}
-
-export function paintDockLabel(
-  icon: Uint8Array,
-  name: string,
-  colour: DockLabelColour,
-): Uint8Array {
-  const painter = dockLabelPainter(icon, name, colour)
-  painter.rows(0, DOCK_ICON_SIZE)
-  return painter.finish()
-}
-
-/** The band and the ink composited over it, for the contrast test. */
-export function dockLabelColours(colour: DockLabelColour): { band: Rgba; ink: Rgba } {
-  const band = dockLabelBand(colour)
-  return { band, ink: over(dockLabelInk(band), band) }
 }
 
 /** Rows painted between turns of the main process's event loop: about a millisecond's work. */
