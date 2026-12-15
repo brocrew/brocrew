@@ -234,7 +234,18 @@ export function agentToolAsksFirstFrom(tool, toolSource, codexCallSource) {
       const both = split(node.initializer, ts.SyntaxKind.AmpersandAmpersandToken)
       if (both.length !== 2) return fail()
       const namespaces = split(both[0], ts.SyntaxKind.BarBarToken)
-      if (!namespaces.every((one) => isTest(one, 'call', 'namespace'))) return fail()
+      // Exactly "no namespace, or this server's": `call.namespace === null` and
+      // `call.namespace === context.tools?.server`.
+      const sides = namespaces.map((one) => isTest(one, 'call', 'namespace') && one.right)
+      if (
+        sides.length !== 2 ||
+        !sides[0] ||
+        sides[0].kind !== ts.SyntaxKind.NullKeyword ||
+        !sides[1] ||
+        sides[1].getText(codex) !== 'context.tools?.server'
+      ) {
+        return fail()
+      }
       for (const alternative of split(both[1], ts.SyntaxKind.BarBarToken)) {
         const conditions = split(alternative, ts.SyntaxKind.AmpersandAmpersandToken)
         if (
