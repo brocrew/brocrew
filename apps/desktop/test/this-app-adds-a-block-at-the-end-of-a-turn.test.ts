@@ -1,6 +1,5 @@
+import { footerCandidateReads } from './helpers/snapshot-window-reads'
 import type { TurnBlockFacts } from '../src/main/runtime/work-reads'
-import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
-import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { giveOpenWorkerTask } from './lib/give-fixture'
 import { GIVEN_WORK_FOOTER } from './lib/given-work-footer'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -139,17 +138,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
   const buildHost = (withSkills = false, extra: Partial<TestHostDeps> = {}): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      windowReader: {
-        read: async (query) => {
-          if (query.kind !== 'turn-block-candidates') throw new WindowReadUnavailable()
-          return {
-            kind: 'turn-block-candidates',
-            rows: store.turnBlockCandidates(query.sessionId, 257, query.after),
-          }
-        },
-        close: async () => {},
-      },
-      windowWriterStamp: windowWriterSampler(db, () => true),
+      ...footerCandidateReads(store, db),
       ...neutralHostDeps(() => userData),
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, issued),
       prepareProviderHome: syntheticProviderHome(() => userData),
@@ -329,7 +318,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     await itsTurnEnds(id, surface)
     return whatThisAppAdded(handed)
   }
-  const composedEndOfTheCurrentLife = async (id: string): Promise<string> => {
+  const renderPreparedEnd = (id: string, facts: TurnBlockFacts): string => {
     type CurrentLife = { id: string }
     const reader = host as unknown as {
       slots: Map<string, { session: CurrentLife | null }>
@@ -343,12 +332,12 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     }
     const session = reader.slots.get(id)?.session
     if (session === undefined || session === null) throw new Error('no current life')
-    return reader.turnWords.whatThisAppAddsAtItsEnd(
-      session,
-      null,
-      await host['factsForTheTurnBlock'](session as Parameters<typeof host['factsForTheTurnBlock']>[0], null).then((read) => read.facts),
-    )
+    return reader.turnWords.whatThisAppAddsAtItsEnd(session, null, facts)
   }
+  const prepareEnd = async (id: string) =>
+    (await host['factsForTheTurnBlock']({ id } as Parameters<typeof host['factsForTheTurnBlock']>[0], null)).facts
+  const composedEndOfTheCurrentLife = async (id: string) => renderPreparedEnd(id, await prepareEnd(id))
+
   /** A row every fold reads, put into a ledger by SQL: the store is not told. Nothing is written after it. */
   const aRowWrittenPastTheStore = (id: string): void => {
     db.prepare(
@@ -1163,20 +1152,16 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     })
 
     it('reads helper names without changing the independently known person queue', async () => {
-      const trace: unknown[] = []
-      const cache = host['windowReads']
-      const sampled = cache.sample.bind(cache)
-      cache.sample = (query) => {
-        const stamp = sampled(query)
-        trace.push(stamp)
-        return stamp
-      }
-
       const { pm, worker } = await aWorkerHoldingWork('claude', 'auto')
       await waitFor(
         () => store.piecesOwnedBy(worker).some((row) => row.state === 'stalled'),
         'the auto fake turn to finish without a permission',
       )
+      await waitFor(
+        () => ledger(pm).some((event) => event.type === 'permission_request'),
+        'the giver to receive the completed stalled-work notice',
+      )
+      await itsTurnEnds(pm, window)
       expect(ledger(worker).some((event) => event.type === 'permission_request')).toBe(false)
       const read = host as unknown as {
         factsForTheTurnBlock(
@@ -1211,7 +1196,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
             } }>
           }
         ).factsForTheTurnBlock({ id: pm }, null).then((read) => read.facts)
-        expect(facts.helpers, JSON.stringify(trace, (_, value) => typeof value === 'bigint' ? String(value) : value)).toHaveLength(1)
+        expect(facts.helpers).toHaveLength(1)
         expect(facts.nobodyWaiting).toBe(true)
         expect(named).toContain(worker)
         expect(facts.replyQuestionTurn).toBe('fictional-ended-person-question')
@@ -1685,9 +1670,8 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(asItArrived).toContain(again)
       expect(asItArrived).not.toContain(forThePerson)
       // Transaction-local folds are never published as at-hand facts.
-      let preparing!: Promise<string>
-      db.transaction(() => { preparing = composedEndOfTheCurrentLife(pm) })()
-      const cold = await preparing
+      const prepared = await prepareEnd(pm)
+      const cold = db.transaction(() => renderPreparedEnd(pm, prepared))()
       expect(cold).not.toContain('Waiting on you')
       expect(cold).not.toContain(forItsGiver)
       const stale = await theBlockOfATurn(pm, 'and now?', pmSurface, pmSurface)
@@ -1715,12 +1699,11 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       await waitFor(() => handedOver(pm).length === before + 1, 'the parent question to arrive')
       await finishAskAndItsReminder(pm, forItsGiver, window)
       // A transaction cannot expose a kept fold, even when reconciliation warmed one.
-      let preparing!: Promise<string>
-      db.transaction(() => {
+      const prepared = await prepareEnd(pm)
+      const cold = db.transaction(() => {
         expect(store.piecesAtHand(pm)).toBeNull()
-        preparing = composedEndOfTheCurrentLife(pm)
+        return renderPreparedEnd(pm, prepared)
       })()
-      const cold = await preparing
       expect(cold).not.toContain(TURN_BLOCK_WORDS.nobody)
       expect(cold).not.toContain(forThePerson)
       theWindowLooks()

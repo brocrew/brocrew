@@ -1,5 +1,4 @@
-import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
-import { WindowReadUnavailable } from '../src/main/database/window-reads'
+import { footerCandidateReads } from './helpers/snapshot-window-reads'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResumeError } from '@brobot2/runtime'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
@@ -28,14 +27,7 @@ describe('ending notices ride the next input', () => {
     profiles = new Set()
     host = world.buildHost(false, {
       startGapMs: 0,
-      windowWriterStamp: windowWriterSampler(world.db, () => true),
-      windowReader: {
-        read: async (query) => {
-          if (query.kind !== 'turn-block-candidates') throw new WindowReadUnavailable()
-          return { kind: 'turn-block-candidates', rows: world.store.turnBlockCandidates(query.sessionId, 257, query.after) }
-        },
-        close: async () => {},
-      },
+      ...footerCandidateReads(world.store, world.db),
     })
   })
 

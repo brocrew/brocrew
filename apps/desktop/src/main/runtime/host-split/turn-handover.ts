@@ -116,12 +116,27 @@ export class TurnHandover {
     return handoff
   }
 
+  currentPieceFor(messages: readonly {
+    readonly queued: Pick<QueuedMessage, 'drives'>
+    readonly handing: Pick<ThePieceATurnCarries, 'piece'> | null
+  }[]): string | null {
+    const named = new Set(messages.map(({ queued, handing }) => queued.drives ?? handing?.piece ?? null))
+    return named.size === 1 ? [...named][0]! : null
+  }
+
+  private specialInput(session: HostedSession, text: string, from: TurnOrigin | null) {
+    const compaction = aPersonsCompaction(text, from)
+    return {
+      compaction,
+      command: compaction === null
+        ? aPersonsCommand(text, from, session.commands, PROVIDER_COMMAND_PREFIX[session.provider])
+        : null,
+    }
+  }
+
   needsTurnBlock(session: HostedSession, text: string, from: TurnOrigin | null): boolean {
-    return (
-      aPersonsCompaction(text, from) === null &&
-      aPersonsCommand(text, from, session.commands, PROVIDER_COMMAND_PREFIX[session.provider]) ===
-        null
-    )
+    const { compaction, command } = this.specialInput(session, text, from)
+    return compaction === null && command === null
   }
 
   handToProvider(
@@ -184,7 +199,7 @@ export class TurnHandover {
     session.wordsJustHandedOver = null
     session.wordsItWasHandedFor = [text]
     session.leadJustHandedOver = null
-    const compaction = aPersonsCompaction(text, from)
+    const { compaction, command } = this.specialInput(session, text, from)
     if (compaction !== null) {
       return {
         accepted: this.host
@@ -206,12 +221,6 @@ export class TurnHandover {
           }),
       }
     }
-    const command = aPersonsCommand(
-      text,
-      from,
-      session.commands,
-      PROVIDER_COMMAND_PREFIX[session.provider],
-    )
     if (command !== null) {
       if (handed.length > 0) throw new ACommandTakesNoAttachments(command.word, command.listed)
       session.wordsJustHandedOver = text
@@ -312,10 +321,7 @@ export class TurnHandover {
         messages.flatMap(({ handing }) => (handing === null ? [] : [handing])),
       ),
     )
-    const namedPieces = new Set(
-      messages.map(({ queued, handing }) => queued.drives ?? handing?.piece ?? null),
-    )
-    const currentPiece = namedPieces.size === 1 ? [...namedPieces][0]! : null
+    const currentPiece = this.currentPieceFor(messages)
     const nothingRuns = session.handle.status() === 'idle'
     const input = this.theInputFor(
       session,

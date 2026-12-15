@@ -120,6 +120,7 @@ interface SendBlockHost {
   ): Promise<QueueOutcome>
   requireToMessage(sessionId: string, by: Caller, messageAct?: string): HostedSession
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
+  assertAcceptsMessages: TurnGate['assertAcceptsMessages']
   assertCanTakeTurn: TurnGate['assertCanTakeTurn']
   originOf(by: Caller): TurnOrigin | null
   itStoppedUnder(session: HostedSession): boolean
@@ -407,6 +408,8 @@ export class SendBlock {
       if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
       if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt)
         throw new TurnInProgress()
+      this.host.assertAcceptsMessages(session, 'send')
+      if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
       const turnBlock =
         prepared === undefined
           ? undefined

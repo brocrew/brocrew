@@ -122,7 +122,7 @@ interface QueuedDeliveriesHost {
     },
   ): Promise<WordsKeptForItsStart | void>
   noteTheSending: SendNotices['noteTheSending']
-  assertAcceptsMessages(session: HostedSession, verb: 'queue'): void
+  assertAcceptsMessages(session: HostedSession, verb: 'queue' | 'send'): void
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
   forgetTheMoveHandoff(session: HostedSession, by: Caller): void
   closeMoveOffersForReply(session: HostedSession, by: Caller): void
@@ -165,7 +165,7 @@ interface QueuedDeliveriesHost {
   sendBlock(): Pick<SendBlock, 'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure'>
   turnHandover(): Pick<
     TurnHandover,
-    'beginMoveHandoff' | 'handToProvider' | 'handTogetherToProvider' | 'needsTurnBlock'
+    'beginMoveHandoff' | 'handToProvider' | 'handTogetherToProvider' | 'needsTurnBlock' | 'currentPieceFor'
   >
   appendTheseRows: LedgerAppends['appendTheseRows']
   recordCommand: Resuming['recordCommand']
@@ -304,16 +304,10 @@ export class QueuedDeliveries {
       })
       const startedAt = session.personalHandover
       const endedAt = session.turnsEnded
-      const named = new Set(
-        going.flatMap(({ queued }) =>
-          queued.drives !== undefined
-            ? [queued.drives]
-            : queued.piece !== undefined
-              ? [queued.piece]
-              : [],
-        ),
-      )
-      const preparedPiece = named.size === 1 ? [...named][0]! : null
+      const preparedPiece = turnHandover.currentPieceFor(going.map(({ queued }) => ({
+        queued,
+        handing: queued.piece === undefined || queued.label === undefined ? null : { piece: queued.piece },
+      })))
       const prepare =
         going.length !== 1 ||
         only === undefined ||
@@ -323,11 +317,13 @@ export class QueuedDeliveries {
         : undefined
       if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
       if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt)
-        throw new TurnInProgress()
+        return true
+      this.host.assertAcceptsMessages(session, 'send')
+      if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
       if (
         this.host.paused() ||
         session.explicitCompaction !== undefined ||
-        session.compactionWhenIdle !== undefined
+        (session.compactionWhenIdle !== undefined && !aReplacementGoesFirst(session))
       )
         return false
       this.host.dropObsoleteReconciliationNotices(session)
@@ -342,6 +338,8 @@ export class QueuedDeliveries {
           heldQueue.aCallersWordsGoNow(session, queued) && (!someWait || aPersonsOwn(queued)),
       )
       if (going.length === 0) return true
+      if (session.compactionWhenIdle !== undefined &&
+          (!aReplacementGoesFirst(session) || going[0]?.queued !== session.mailbox[0])) return false
       const pieces = going.some(({ queued }) => queued.piece !== undefined)
         ? this.deps.store.piecesOwnedBy(session.id)
         : []
@@ -364,16 +362,7 @@ export class QueuedDeliveries {
               }
         return { queued, words, handed, handing }
       })
-      const survivingNames = new Set(
-        sending.flatMap(({ queued }) =>
-          queued.drives !== undefined
-            ? [queued.drives]
-            : queued.piece !== undefined
-              ? [queued.piece]
-              : [],
-        ),
-      )
-      const currentPiece = survivingNames.size === 1 ? [...survivingNames][0]! : null
+      const currentPiece = turnHandover.currentPieceFor(sending)
       if (currentPiece !== preparedPiece) return true
       // The footer is an input snapshot taken before the durable move operation. Its existing
       // write -> send sequence must not gain a worker wait or a second queue ending.

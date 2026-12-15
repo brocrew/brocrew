@@ -183,6 +183,51 @@ describe('a Pause and a moved request', () => {
       expect(handoverRows(world, target)).toHaveLength(1)
     })
 
+  it('wakes surviving queued words after a competing turn ends during footer preparation', async () => {
+    const { world, target, host } = move()
+    await host.pause('pause', world.window)
+    await host.send(target, 'The surviving queued input', world.window)
+    let release!: () => void
+    let entered!: () => void
+    const waiting = new Promise<void>((resolve) => { release = resolve })
+    const started = new Promise<void>((resolve) => { entered = resolve })
+    const prepare = host['prepareTurnBlock'].bind(host)
+    let held = false
+    host['prepareTurnBlock'] = async (...args) => {
+      if (args[0].id === target && !held) {
+        held = true
+        entered()
+        await waiting
+      }
+      return prepare(...args)
+    }
+    const session = host['slots'].get(target)!.session!
+    const ended = session.turnsEnded
+    try {
+      const resuming = host.pause('resume', world.window)
+      await started
+      const handle = world.handles.find((one) => one.as === 'target')!.handle
+      await handle.send('A competing provider turn')
+      await expect.poll(() => session.turnsEnded).toBeGreaterThan(ended)
+      release()
+      await resuming
+      await expect.poll(() => world.sent.filter((one) => one.words.includes('The surviving queued input')).length).toBe(1)
+      expect(world.store.messagesWaitingIn(target)).toHaveLength(0)
+    } finally {
+      release()
+      host['prepareTurnBlock'] = prepare
+    }
+  })
+
+  it('keeps an unnamed batch member in the current-piece selection', () => {
+    const { host } = move()
+    const handover = host['turnHandover']
+    const named = { queued: { drives: 'open-piece' }, handing: { piece: 'open-piece' } }
+    expect(handover.currentPieceFor([named])).toBe('open-piece')
+    expect(handover.currentPieceFor([named, { queued: {}, handing: null }])).toBeNull()
+    expect(handover.currentPieceFor([{ queued: {}, handing: null }])).toBeNull()
+  })
+
   it('a Pause during the handover write follows the one normal attempt, with no second row', async () => {
     const { world, target } = await aMoveWithAPressDuringItsRow('pause')
     expect(sentTo(world)).toHaveLength(1)
