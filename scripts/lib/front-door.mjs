@@ -47,6 +47,32 @@ export const PLACEABLE = Object.freeze([
 ])
 
 /**
+ * The cheap model as listed on each provider's connection. Claude lists the `haiku` alias, which
+ * resolves to `claude-haiku-4-5`. Codex lists `gpt-5.6-luna` by its model id.
+ */
+export const THE_CHEAP_ONE_LISTED = Object.freeze({ claude: 'haiku', codex: 'gpt-5.6-luna' })
+
+/**
+ * A placement as it goes on the wire. A new conversation names its connection and its model or the
+ * app refuses it, and the window form sends both with the provider. A placement that names neither
+ * runs on the provider's sign-in with the model `modelOf` holds for that provider, so a step that
+ * does not care which one gets the connection a person would have and a model that is listed on it.
+ * Applied to the payload only, after the placement was counted against what the real door sends.
+ *
+ * @param {Record<string, unknown>} placement everything but `prompt` and `forced`
+ * @param {Record<string, string>} modelOf a listed model for each provider
+ */
+export function withItsConnectionAndModel(placement, modelOf = THE_CHEAP_ONE_LISTED) {
+  const { provider } = placement
+  if (typeof provider !== 'string') return placement
+  return {
+    ...placement,
+    connectionId: placement.connectionId ?? `${provider}:sign-in`,
+    model: placement.model ?? modelOf[provider],
+  }
+}
+
+/**
  * Which of {@link FRONT_DOOR_CANNOT_ASK} this call actually asked for, `[]` when none.
  *
  * This is the blacklist half; {@link whatTheFrontDoorCannotCarry} is the whitelist beside it. On its
