@@ -67,6 +67,7 @@ async function send(cdp, id, text) {
 export async function aConversation(cdp, { answerARefusal = false } = {}) {
   const options = {
     provider: 'codex',
+    connectionId: 'codex:sign-in',
     model: SCRIPTED_MODEL,
     approvalMode: 'auto',
     ...(answerARefusal ? { answerARefusal: true } : {}),

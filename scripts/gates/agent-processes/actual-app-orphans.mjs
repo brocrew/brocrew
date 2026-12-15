@@ -760,7 +760,7 @@ try {
       runOpen()
       turns.set(t.marker, t)
       const created = await cdp.evaluate(
-        `return await window.api.runtime.createSession(${JSON.stringify({ provider: 'claude', approvalMode: 'auto', cwd: sessionCwd, ...(m.model ? { model: m.model } : {}) })})`,
+        `return await window.api.runtime.createSession(${JSON.stringify({ provider: 'claude', connectionId: 'claude:sign-in', approvalMode: 'auto', cwd: sessionCwd, ...(m.model ? { model: m.model } : {}) })})`,
       )
       must(typeof created?.sessionId === 'string', 'No real Claude session created')
       t.sessionId = created.sessionId
