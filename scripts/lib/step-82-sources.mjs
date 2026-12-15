@@ -6,7 +6,8 @@ import { providerRosterFrom } from './app-source.mjs'
 /**
  * What the permission matrix (step 82) reads off the app's source instead of restating it: the
  * providers it runs, the sentence a card with no describable grant says, the result Codex is given
- * for a declined agent tool, and the file each provider's launch publishes its bundle to. Each is a stop, never a default, when its source has moved.
+ * for a declined agent tool, the file each provider's launch publishes its bundle to, and which
+ * provider asks before an agent's give_work and interrupt_agent run. Each is a stop, never a default, when its source has moved.
  */
 export function derivedFromSource(repoRoot) {
   const read = (path, what) => {
@@ -57,7 +58,32 @@ export function derivedFromSource(repoRoot) {
     ]),
   )
 
-  return { providers, cannotDescribeGrant, declinedAgentToolOutput, bundleLeaf }
+  const codexCalls = read(
+    'packages/runtime/src/codex/runtime-parts/agent-tool-call.ts',
+    'who asks before an agent tool',
+  )
+  const giveAsksFirst = agentToolAsksFirstFrom(
+    'give_work',
+    read('apps/desktop/src/main/runtime/tool-families/launch.ts', 'who asks before a give'),
+    codexCalls,
+  )
+  const interruptAsksFirst = agentToolAsksFirstFrom(
+    'interrupt_agent',
+    read(
+      'apps/desktop/src/main/runtime/tool-families/messaging.ts',
+      'who asks before an interrupt',
+    ),
+    codexCalls,
+  )
+
+  return {
+    providers,
+    cannotDescribeGrant,
+    declinedAgentToolOutput,
+    bundleLeaf,
+    giveAsksFirst,
+    interruptAsksFirst,
+  }
 }
 
 const unwrapped = (node) => {
@@ -130,4 +156,123 @@ export function bundleLeafFrom(instructionsSource, layoutSource) {
   const layout = ts.createSourceFile('layout.mjs', layoutSource, ts.ScriptTarget.Latest, true)
   const declared = unwrapped(exportedConst(layout, value.text))
   return declared && ts.isStringLiteral(declared) ? declared.text : fail()
+}
+
+const NOTHING_UNCOVERED = 'nothing-its-rails-do-not-cover'
+
+const stringNamed = (node) =>
+  node && (ts.isIdentifier(node) || ts.isStringLiteral(node)) ? node.text : null
+
+/**
+ * Which provider asks the person before an agent tool runs. Claude asks unless the tool's rails
+ * cover it. Codex leaves the coordination calls its list names to the app's own handlers, and asks
+ * for the rest on the same rule. Read from the syntax: the tool's own `beyondItsRails`, and the
+ * `call.tool === '<tool>'` test inside Codex's `appCoordination`.
+ */
+export function agentToolAsksFirstFrom(tool, toolSource, codexCallSource) {
+  const fail = () => {
+    throw new Error(
+      'who asks before an agent tool could not be derived from the agent-tool sources',
+    )
+  }
+  const launch = ts.createSourceFile('tools.ts', toolSource, ts.ScriptTarget.Latest, true)
+  let rails = null
+  const lookForRails = (node) => {
+    if (ts.isObjectLiteralExpression(node)) {
+      const own = (name) =>
+        node.properties.find(
+          (entry) => ts.isPropertyAssignment(entry) && stringNamed(entry.name) === name,
+        )?.initializer
+      const named = unwrapped(own('name'))
+      const covered = unwrapped(own('beyondItsRails'))
+      if (named && ts.isStringLiteral(named) && named.text === tool) {
+        rails = covered && ts.isStringLiteral(covered) ? covered.text : null
+      }
+    }
+    ts.forEachChild(node, lookForRails)
+  }
+  lookForRails(launch)
+  if (rails === null) return fail()
+
+  const codex = ts.createSourceFile(
+    'agent-tool-call.ts',
+    codexCallSource,
+    ts.ScriptTarget.Latest,
+    true,
+  )
+  let listed = null
+  const lookForList = (node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === 'appCoordination' &&
+      node.initializer
+    ) {
+      listed = false
+      // The list is `<namespace check> && (<alternative> || ...)`. An alternative is a standalone
+      // `call.tool === '<name>'`, or a chain of `===` tests joined by `&&` (a tool with a condition
+      // of its own). The tool being read must be a standalone alternative: named with a condition,
+      // negated, or on another object, it is a shape this reader does not know, so it stops.
+      const bare = (inner) => {
+        let one = inner
+        while (ts.isParenthesizedExpression(one)) one = one.expression
+        return one
+      }
+      const isTest = (inner, receiver, property) =>
+        ts.isBinaryExpression(inner) &&
+        inner.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+        ts.isPropertyAccessExpression(inner.left) &&
+        ts.isIdentifier(inner.left.expression) &&
+        inner.left.expression.text === receiver &&
+        inner.left.name.text === property
+      const split = (inner, operator) => {
+        const one = bare(inner)
+        return ts.isBinaryExpression(one) && one.operatorToken.kind === operator
+          ? [...split(one.left, operator), ...split(one.right, operator)]
+          : [one]
+      }
+      const both = split(node.initializer, ts.SyntaxKind.AmpersandAmpersandToken)
+      if (both.length !== 2) return fail()
+      const namespaces = split(both[0], ts.SyntaxKind.BarBarToken)
+      // Exactly "no namespace, or this server's": `call.namespace === null` and
+      // `call.namespace === context.tools?.server`.
+      const sides = namespaces.map((one) => isTest(one, 'call', 'namespace') && one.right)
+      if (
+        sides.length !== 2 ||
+        !sides[0] ||
+        sides[0].kind !== ts.SyntaxKind.NullKeyword ||
+        !sides[1] ||
+        sides[1].getText(codex) !== 'context.tools?.server'
+      ) {
+        return fail()
+      }
+      for (const alternative of split(both[1], ts.SyntaxKind.BarBarToken)) {
+        const conditions = split(alternative, ts.SyntaxKind.AmpersandAmpersandToken)
+        if (
+          !conditions.every(
+            (one) =>
+              ts.isBinaryExpression(one) &&
+              one.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken,
+          )
+        ) {
+          return fail()
+        }
+        const named = conditions.filter(
+          (one) =>
+            isTest(one, 'call', 'tool') && ts.isStringLiteral(one.right) && one.right.text === tool,
+        )
+        if (named.length > 0 && conditions.length !== 1) return fail()
+        if (named.length > 0) listed = true
+        if (conditions.some((one) => !isTest(one, 'call', 'tool')) && conditions.length === 1) {
+          return fail()
+        }
+      }
+    }
+    ts.forEachChild(node, lookForList)
+  }
+  lookForList(codex)
+  if (listed === null) return fail()
+
+  const railsAsk = rails !== NOTHING_UNCOVERED
+  return { claude: railsAsk, codex: railsAsk && !listed }
 }

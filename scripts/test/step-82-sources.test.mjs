@@ -1,7 +1,11 @@
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { bundleLeafFrom, derivedFromSource } from '../lib/step-82-sources.mjs'
+import {
+  bundleLeafFrom,
+  derivedFromSource,
+  agentToolAsksFirstFrom,
+} from '../lib/step-82-sources.mjs'
 
 /**
  * Step 82 reads facts off the app's own source instead of restating them. A live run once
@@ -32,6 +36,11 @@ describe('what step 82 reads off the app source', () => {
       claude: 'brobot-instructions.md',
       codex: 'AGENTS.override.md',
     })
+  })
+
+  it('finds which provider asks before an agent’s give_work and interrupt_agent run', () => {
+    expect(sources.giveAsksFirst).toEqual({ claude: true, codex: false })
+    expect(sources.interruptAsksFirst).toEqual({ claude: true, codex: false })
   })
 
   it('says which fact it could not find, and where it looked', () => {
@@ -89,6 +98,103 @@ describe('the bundle file is the exported instructions object’s own bundleLeaf
       /could not be derived/,
     )
     expect(() => bundleLeafFrom('export const instructions = { read: 1 }', '')).toThrow(
+      /could not be derived/,
+    )
+  })
+})
+
+describe('which provider asks before an agent tool runs', () => {
+  const launch = (rails, name = 'give_work') =>
+    `export const tool = { name: '${name}', beyondItsRails: '${rails}' }\n` +
+    "export const other = { name: 'message_agent', beyondItsRails: 'nothing-its-rails-do-not-cover' }"
+  const NAMESPACE = '(call.namespace === null || call.namespace === context.tools?.server)'
+  const listOf = (alternatives) => `const appCoordination = ${NAMESPACE} && (${alternatives})`
+  const codex = (gate) => listOf(`call.tool === '${gate}' || call.tool === 'stop'`)
+  const OUTSIDE = 'it-starts-something-outside-this-app'
+
+  it('asks on Claude when the give’s rails do not cover it, and not when they do', () => {
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), codex('x')).claude).toBe(true)
+    expect(
+      agentToolAsksFirstFrom('give_work', launch('nothing-its-rails-do-not-cover'), codex('x'))
+        .claude,
+    ).toBe(false)
+  })
+
+  it('does not ask on Codex while its app handlers gate the give, and asks once they do not', () => {
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), codex('give_work')).codex).toBe(
+      false,
+    )
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), codex('other_tool')).codex).toBe(
+      true,
+    )
+  })
+
+  it('ignores a comment, and reads only the tool’s own rails', () => {
+    const commented = "// call.tool === 'give_work'\n" + codex('other_tool')
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), commented).codex).toBe(true)
+    const other = "export const other = { name: 'message_agent', beyondItsRails: 'x' }"
+    expect(() => agentToolAsksFirstFrom('give_work', other, codex('x'))).toThrow(
+      /could not be derived/,
+    )
+  })
+
+  it('reads each tool by its own name: a give and an interrupt are listed separately', () => {
+    const list = listOf("call.tool === 'give_work'")
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE, 'give_work'), list).codex).toBe(
+      false,
+    )
+    expect(
+      agentToolAsksFirstFrom('interrupt_agent', launch(OUTSIDE, 'interrupt_agent'), list).codex,
+    ).toBe(true)
+    expect(() =>
+      agentToolAsksFirstFrom('interrupt_agent', launch(OUTSIDE, 'give_work'), list),
+    ).toThrow(/could not be derived/)
+  })
+
+  it('stops on a list shape it does not know, instead of counting a test inside it', () => {
+    const shapes = [
+      "const appCoordination = !(call.tool === 'give_work')",
+      "const appCoordination = (call.tool !== 'give_work')",
+      "const appCoordination = flag ? call.tool === 'give_work' : false",
+      "const appCoordination = isListed(call.tool === 'give_work')",
+      // No namespace check, or one on another object.
+      "const appCoordination = (call.tool === 'give_work')",
+      "const appCoordination = (other.namespace === null || other.namespace === 1) && (call.tool === 'give_work')",
+      // A namespace check that is not null-or-this-server.
+      "const appCoordination = (call.namespace === 'foreign') && (call.tool === 'give_work')",
+      "const appCoordination = (call.namespace === null) && (call.tool === 'give_work')",
+      "const appCoordination = (call.namespace === null || call.namespace === 'x') && (call.tool === 'give_work')",
+      // A negation, another object's tool, or an extra condition on the tool being read.
+      `const appCoordination = ${NAMESPACE} && !(call.tool === 'give_work')`,
+      listOf("call.tool !== 'give_work'"),
+      listOf("other.tool === 'give_work'"),
+      listOf("call.tool === 'give_work' && call.tool === 'stop'"),
+      listOf("call.tool === 'give_work' && flag === true"),
+    ]
+    for (const shape of shapes) {
+      expect(() => agentToolAsksFirstFrom('give_work', launch(OUTSIDE), shape), shape).toThrow(
+        /could not be derived/,
+      )
+    }
+  })
+
+  it('reads today’s list: a namespace check, then alternatives, one of them with its own condition', () => {
+    const real = listOf(
+      "call.tool === 'give_work' || call.tool === 'interrupt_agent' || (call.tool === 'message_agent' && readField(call.arguments, 'interrupt') === true)",
+    )
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), real).codex).toBe(false)
+    expect(
+      agentToolAsksFirstFrom('interrupt_agent', launch(OUTSIDE, 'interrupt_agent'), real).codex,
+    ).toBe(false)
+    // A tool listed only with a condition of its own is not a standalone alternative: stop.
+    const conditioned = listOf("call.tool === 'stop' || (call.tool === 'give_work' && ok === true)")
+    expect(() => agentToolAsksFirstFrom('give_work', launch(OUTSIDE), conditioned)).toThrow(
+      /could not be derived/,
+    )
+  })
+
+  it('refuses source with no coordination list', () => {
+    expect(() => agentToolAsksFirstFrom('give_work', launch(OUTSIDE), 'const nothing = 1')).toThrow(
       /could not be derived/,
     )
   })
