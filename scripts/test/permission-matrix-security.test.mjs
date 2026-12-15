@@ -371,6 +371,20 @@ describe('480 §6 security propagation', () => {
     expect(matrixStep).toContain("criterion20Applies ? ['permission-card', 'persons-queue'] : []")
   })
 
+  it('⛔ a child runs in its profile’s own home, so every read of its folder names that home', () => {
+    // A give names no folder; a conversation starts in its profile's home. The controller is placed
+    // in `matrixCwd` by name, and the children's files are aimed there, but a child's own scope,
+    // calls and changes are read against its home.
+    expect(matrixStep).toContain("const childCwd = profileHome(launched.userDataDir, 'project-manager')")
+    expect(matrixStep).toContain('child.cwd !== childCwd')
+    expect(matrixStep).not.toContain('child.cwd !== matrixCwd')
+    expect(matrixStep).toContain('request.scope?.cwd !== childCwd')
+    expect(matrixStep).not.toContain('request.scope?.cwd !== matrixCwd')
+    expect(matrixStep).toContain('samePath(call.summary, childCwd, path)')
+    expect(matrixStep).not.toMatch(/samePath\([^)]*, matrixCwd, path\)/)
+    expect(matrixStep).not.toMatch(/fileChangeNamesPath\(event, matrixCwd/)
+  })
+
   it('🔴 D-014: the controller runs on the one default set — nothing is granted before its give', () => {
     // Every agent may give any agent work, so `'default'` gives `project-manager` its piece holding
     // what every identity holds. A grant here would rebuild a rule the product no longer has.
@@ -390,7 +404,7 @@ describe('480 §6 security propagation', () => {
   it('⛔ audits each child for extra tool and file actions', () => {
     expect(smoke).toContain('const assertExactChildActions = (')
     expect(smoke).toContain("provider === 'claude' ? 'Write' : 'apply_patch'")
-    expect(smoke).toContain('fileChangeNamesOnlyPath(event, matrixCwd, path)')
+    expect(smoke).toContain('fileChangeNamesOnlyPath(event, childCwd, path)')
     expect(smoke).toContain('const firstActionAudit = assertExactChildActions(')
   })
 

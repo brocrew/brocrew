@@ -78,7 +78,7 @@ describe('738 · a Codex card step writes OUTSIDE the folder (R96)', () => {
     const calls = flat.split('requestSafelyNamesOnlyActionScope(').length - 1
     const ownedRoots = [
       ...flat.matchAll(
-        /requestSafelyNamesOnlyActionScope\( ?(?:next\.)?request, matrixCwd, path, ([\w.]+(?:\(\w+\))?),? ?\)/g,
+        /requestSafelyNamesOnlyActionScope\( ?(?:next\.)?request, childCwd, path, ([\w.]+(?:\(\w+\))?),? ?\)/g,
       ),
     ].map((match) => match[1])
     expect(calls).toBe(2) // ⚑ derived: every call there is, none of them the definition
