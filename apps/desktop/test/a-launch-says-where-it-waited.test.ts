@@ -470,10 +470,10 @@ describe('a launch says where it waited', () => {
   })
 
   it('cancelling while the leads read is still paging, after the provider answered, stops the provider when the read ends', async () => {
-    // The read is still paging when the person cancels; it ends with its pages, 60 ms here.
+    // The read is still paging when the person cancels; it ends with its pages, 400 ms here.
     const inspection = host['conversationInspection']
     vi.spyOn(inspection, 'readThreadLeads').mockImplementation(
-      () => new Promise((resolve) => setTimeout(() => resolve([]), 60)),
+      () => new Promise((resolve) => setTimeout(() => resolve([]), 400)),
     )
     const held = await aReopenWithALead()
     const deadline0 = Date.now() + 2_000
@@ -488,7 +488,7 @@ describe('a launch says where it waited', () => {
     ])
     expect(failure).toMatchObject({ cause: { unavailable: 'lost-its-place' } })
     expect((failure as Error).message).toContain('was closed while it was opening')
-    expect(Date.now() - asked).toBeLessThan(150)
+    expect(Date.now() - asked).toBeLessThan(600)
     expect(await cancelled).toBe(true)
     const deadline = Date.now() + 2_000
     while (Date.now() < deadline && runtime.handles.some((handle) => handle.status() !== 'ended'))
