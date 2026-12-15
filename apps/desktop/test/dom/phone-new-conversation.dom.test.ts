@@ -77,7 +77,7 @@ it.each([
     )
     expect(start.textContent).toBe(touch ? 'Start' : '')
     if (!touch) expect(start.title).toContain('Send')
-    expect(start.disabled).toBe(false)
+    expect(start.disabled).toBe(!remembered)
     expect(m.q('model-picker-face').textContent).toContain(
       remembered ? 'remembered-model' : 'Choose connection and model',
     )
@@ -91,7 +91,7 @@ it.each([
       }
       await settle()
     }
-    expect(start.disabled).toBe(false)
+    expect(start.disabled).toBe(!remembered && !explicit)
     expect(field.getBoundingClientRect().top).toBe(y)
     const face = m.q('model-picker-face')
     if (touch) expect(face.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
@@ -113,16 +113,19 @@ it.each([
     await settle()
     start.click()
     await settle()
+    if (!remembered && !explicit) {
+      expect(createSession).not.toHaveBeenCalled()
+      expect(field.value).toBe('Make a simple website.')
+      return
+    }
     expect(createSession).toHaveBeenCalledOnce()
     expect(createSession.mock.calls[0]?.[1]).toBe('Make a simple website.')
     expect(createSession.mock.calls[0]?.[2]).toEqual([attachment])
     const sent = createSession.mock.calls[0]?.[0]
     expect(sent).toMatchObject({ provider: 'codex', approvalMode: 'ask' })
-    if (explicit) {
-      expect(sent).toMatchObject({ connectionId: 'codex:sign-in', model: 'chosen-model' })
-    } else {
-      expect(sent).not.toHaveProperty('connectionId')
-      expect(sent).not.toHaveProperty('model')
-    }
+    expect(sent).toMatchObject({
+      connectionId: 'codex:sign-in',
+      model: explicit ? 'chosen-model' : 'remembered-model',
+    })
   },
 )
