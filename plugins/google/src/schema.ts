@@ -65,12 +65,22 @@ const validate = argsValidator<Prop>((key, p, v) => {
     case 'number':
       return numberArgError(
         key,
-        { type: p.integer ? 'integer' : 'number', minimum: p.min, maximum: p.max },
+        {
+          get type() {
+            return p.integer ? 'integer' : 'number'
+          },
+          get minimum() {
+            return p.min
+          },
+          get maximum() {
+            return p.max
+          },
+        },
         v,
-        p.integer ? 'a whole number' : undefined,
+        () => (p.integer ? 'a whole number' : 'a number'),
       )
     case 'string': {
-      const error = stringArgError(key, p, v)
+      const error = stringArgError(key, p, v, { minimumFirst: true })
       if (error !== null || typeof v !== 'string') return error
       if (p.enum && !p.enum.includes(v)) return `"${key}" must be one of: ${p.enum.join(', ')}`
       return p.pattern && !p.pattern.test(v) ? `"${key}" has the wrong format` : null

@@ -31,6 +31,17 @@ it('requires explicit paths and distinct tokens', () => {
   expect(() => loadConfig(env)).not.toThrow()
 })
 
+it('reads the port before refusing invalid paths', () => {
+  expect(() =>
+    loadConfig({
+      BROCREW_GOOGLE_DATA: 'relative',
+      get BROCREW_GOOGLE_PORT() {
+        throw new Error('port read')
+      },
+    }),
+  ).toThrow('port read')
+})
+
 it.skipIf(process.platform === 'win32')('accepts a linked configuration file', () => {
   const config = configured()
   const linked = path.join(config.home, 'linked-auth.json')

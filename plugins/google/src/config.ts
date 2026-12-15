@@ -13,7 +13,7 @@ export interface GoogleConfig {
 }
 
 export function loadConfig(env: Record<string, string | undefined>): GoogleConfig {
-  const { home, authPath, port } = configLocation(env, 'BROCREW_GOOGLE')
+  const { home, authPath, port } = configLocation(env, 'BROCREW_GOOGLE', { readPortFirst: true })
   privateDirectory(home)
   const pair = readTokenPair(authPath, { requireRegularFile: false })
   const downloads = path.join(home, 'downloads')
