@@ -72,14 +72,14 @@ export function conversationRowView(
     form?: 'agent' | 'phone'
   },
 ): ConversationRowView {
-  if (context.form === 'agent' && !context.identity) {
+  if (context.form === 'agent') {
     const label = row.agentLabel ?? row.label
     return {
       id: row.sessionId,
       facets: row.facets,
       plateLabel: label,
       head: 'plain',
-      title: label,
+      title: context.identity ? conversationRowTitle(row, context.identity) : label,
       status: { word: row.named?.title ?? row.named?.label ?? null },
     }
   }
