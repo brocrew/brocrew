@@ -131,6 +131,7 @@ import { personsCoverage } from './persons-coverage'
 import { startRecordedMessage } from './start-recorded-message'
 import { AskRecording } from './host-split/ask-recording'
 import { ReplyDelivery } from './host-split/reply-delivery'
+import { WorkReply } from './host-split/work-reply'
 import { PerAnswerReads } from './host-split/per-answer-reads'
 import { WorkReads } from './work-reads'
 import { ReconciliationNotices } from './host-split/reconciliation-notices'
@@ -165,7 +166,6 @@ import {
   isRecordedServiceConversation,
   resolveConversationAddress,
 } from '../../shared/conversation-address'
-import { theWorkReplyEvent } from './reply-commit'
 import type { WorkReplies } from '../database/work-replies'
 import type { WindowWriterStamp } from '../database/window-writer-stamp'
 import type { WorkRecords } from '../database/work-records'
@@ -179,13 +179,8 @@ import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
 import type { LedgerAppends } from '../database/ledger-appends'
 import { anOverflowToKeep, madeFilesToKeep } from './kept-files'
 import { sendReceipt, type SendFacts } from './send-receipt'
-import {
-  keepSendOverflow,
-  type PreparedSendFiles,
-  type PreparedSendText,
-  type SendOverflow,
-} from './send-overflow'
-import type { SendReceipt, SendRecipientState } from '../../shared/tool-outcome'
+import { type PreparedSendFiles, type PreparedSendText, type SendOverflow } from './send-overflow'
+import type { SendRecipientState } from '../../shared/tool-outcome'
 import type { NewSessionRecord } from '../db/session-store'
 import type {
   ItsLedger,
@@ -282,7 +277,6 @@ import type { NormalWorkerAssignment, WorkerBorn } from '../profile-execution-fi
 import { TURN_ATTRIBUTION_KEYS, type SetStarredConversation } from '../../shared/runtime-ipc'
 import type { MoveRequestAck, DecideMoveRequestInput } from '../../shared/move-contracts'
 import { randomUUID } from 'node:crypto'
-import { returnedDocumentIndex } from '../resources/returned-document-index'
 import { CurrentProviderLimitFacts } from './current-provider-limit-facts'
 import type {
   AuthState,
@@ -432,7 +426,6 @@ import type {
   MailboxKind,
 } from '../../shared/conversation-events'
 import type { KeptPromptStart } from '../../shared/instruction-contracts'
-import type { WorkRepliedEvent } from '../../shared/task-contracts'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { ledgersSkippedOf } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
@@ -455,20 +448,12 @@ import {
   type AHelperInTheTurn,
   type CurrentWorkInTheTurn,
 } from './what-this-app-adds-to-a-turn'
-import {
-  AN_AGENT_THIS_APP_CANNOT_NAME,
-  REPLY_LANDED,
-  admitReply,
-  refuseReply,
-  type ReplyOutcome,
-} from './reply-rails'
-import { givenByAConversation } from '../../shared/tasks'
+import type { ReplyOutcome } from './reply-rails'
 import { composeWhatEachPieceIsWaitingOn } from '../../shared/task-wait-vocabulary'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
 import type { AgentMessageKind, WaitOn } from '../../shared/task-contracts'
 import type {
   PieceRow,
-  TaskOutcome,
   WhatAConversationIsWaitingOn,
   WhatEachConversationIsWaitingOn,
   WorkGivenOut,
@@ -1004,8 +989,6 @@ export class RuntimeHost implements LiveHost {
   private reservingAStartFrom: string | null = null
 
   private readonly arrivals = new Map<string, Promise<void>>()
-
-  private readonly repliesOnTheirWay = new Map<string, number>()
 
   private readonly askAgainOnceItArrived = new Set<string>()
 
@@ -3141,223 +3124,43 @@ export class RuntimeHost implements LiveHost {
     return this.profileOf(sessionId) !== null
   }
 
-  async replyToParent(
-    input: {
-      /** The piece, as the caller named it — a label or an id. */
-      piece: string
-      outcome: TaskOutcome
-      summary: string
-      savedMethod?: string
-      /** Files handed in with the reply, as the caller spelled them — relative to its own folder. */
-      resourcePaths: readonly string[]
-      resultDocument?: string
-      needsUserAction: boolean
-    },
+  replyToParent(
+    input: Parameters<WorkReply['replyToParent']>[0],
     by: Caller,
   ): Promise<ReplyOutcome> {
-    const speaking = sessionSpeakingAs(by)
-    if (speaking === null) {
-      return { ok: false, refusal: refuseReply('no-piece-by-that-name', { piece: input.piece }) }
-    }
-    if (this.startupRepairs.size > 0) await this.givenWork.settlePieceBeforeUse(input.piece)
-    const row = this.pieceNamed(input.piece)
-    const itsOwn = row !== null && row.owner === speaking
-    const piece = itsOwn
-      ? this.deps.store.piecesOwnedBy(speaking).find((one) => one.piece === row.piece)
-      : undefined
-    const refusal = admitReply(input.piece, piece, itsOwn && row.parent === null, (conversation) =>
-      this.whatToCallTheConversation(conversation),
-    )
-    if (refusal !== null) return { ok: false, refusal }
-    if (piece === undefined) throw new Error('a reply was admitted against no piece (393)')
-
-    let resultIndex = -1
-    if (input.resultDocument !== undefined) {
-      resultIndex = returnedDocumentIndex(
-        this.deps.store.recordedOne(speaking)?.cwd ?? null,
-        input.resourcePaths,
-        input.resultDocument,
-      )
-      if (resultIndex < 0)
-        return {
-          ok: false,
-          refusal: refuseReply('result-document-not-returned', {
-            path: input.resultDocument,
-            resultDocumentProblem: 'not-listed',
-          }),
-        }
-    }
-    const kept = this.questionDelivery.keptFor(speaking, input.resourcePaths, (files) => {
-      if (resultIndex < 0) return null
-      const form = files[resultIndex]?.form
-      return form === 'markdown' || form === 'page'
-        ? null
-        : refuseReply('result-document-not-returned', {
-            path: input.resultDocument,
-            resultDocumentProblem: 'not-document',
-          })
-    })
-    if (!kept.ok) return { ok: false, refusal: kept.refusal }
-    if (resultIndex < 0) {
-      const documents = kept.files.flatMap((file, index) =>
-        file.form === 'markdown' || file.form === 'page' ? [index] : [],
-      )
-      if (documents.length === 1) resultIndex = documents[0]!
-    }
-
-    const summary = keepSendOverflow(this.deps.resourcesRoot?.(), 'summary', input.summary)
-    if (!summary.ok) return { ok: false, refusal: summary.refusal }
-    const overflow = summary.overflow
-    const overflowIndex = kept.files.length
-
-    const session = this.callerGates.requireToCommand(speaking, THE_APP_ITSELF)
-    const aNewBriefWaited = [...session.mailbox, ...(this.heldAtAStop.get(session.id) ?? [])].some(
-      (one) => one.piece === piece.piece && one.rebrief === true,
-    )
-    const ordinal = this.registration.takeLedgerOrdinal(session)
-    const at = this.now()
-    const reply: Omit<WorkRepliedEvent, 'resources' | 'resultDocument'> = {
-      type: 'work_replied',
-      piece: piece.piece,
-      outcome: input.outcome,
-      summary: summary.inline,
-      ...(input.savedMethod === undefined ? {} : { savedMethod: input.savedMethod }),
-      ...(input.needsUserAction ? { needsUserAction: true as const } : {}),
-    }
-    // The resource ids are minted now, so the reply's row names them before anything is written.
-    const toKeep = madeFilesToKeep(piece.piece, kept.files, speaking)
-    if (overflow !== null) toKeep.push(anOverflowToKeep(piece.piece, overflow, speaking))
-    const resources: ResourceRow[] = toKeep.map((one) => ({ ...one, createdAt: at }))
-    const entry = {
-      sessionId: session.id,
-      ordinal,
-      at,
-      event: theWorkReplyEvent(reply, toKeep, resultIndex, overflowIndex),
-    }
-    const onItsWay = givenByAConversation(piece)
-      ? this.aReplyOnItsWay(piece.giver, piece.piece)
-      : null
-    try {
-      await this.pieceEndings.writeTheRecord(session.id, 'events,work_resource', async () => {
-        await this.workReplies.recordWorkReply({
-          at,
-          resources: toKeep,
-          rows: [{ ...entry, ordinal }],
-          // As it commits: the reply is shown.
-          onAppended: () => {
-            this.registration.rememberLedgerOrdinal(session, ordinal)
-            this.pieceEndings.showWhatIsDown(entry, () => this.emitOurs(session, entry))
-          },
-        })
-      })
-    } catch (error) {
-      onItsWay?.()
-      throw error
-    }
-    const held = this.pieceEndings.theHeldMessagesCarrying(piece, this.slots.get(speaking))
-    this.pieceEndings.takeBackTheHeldMessages(piece, held)
-    const replied = entry.event
-    const overflowResource = resources[overflowIndex]
-    const hasOverflow =
-      overflow === null || overflowResource === undefined
-        ? {}
-        : {
-            overflow: {
-              ...overflow,
-              file: { ...overflow.file, resource: overflowResource.resource },
-            },
-          }
-    this.theWorldMoved('work')
-    if (!givenByAConversation(piece)) {
-      return {
-        ok: true,
-        piece: piece.piece,
-        label: piece.label,
-        resources: resources.map((one) => one.resource),
-        ...hasOverflow,
-        ...(replied.resultDocument === undefined ? {} : { resultDocument: replied.resultDocument }),
-        delivered: null,
-      }
-    }
-    const delivery = await this.whileTheReplyIsOnItsWay(onItsWay!, () =>
-      this.questionDelivery.deliverReply(
-        piece,
-        { ...input, summary: replied.summary },
-        resources,
-        session,
-        aNewBriefWaited,
-      ),
-    )
-    const { to, delivered, why } = delivery
-    if (REPLY_LANDED[delivered])
-      this.actionsAndTakeBacks.takeBackWhatALaterFactMadeFalse(piece, 'answered')
-    let giver: string
-    try {
-      giver = this.whatToCallTheConversation(to)
-    } catch (error) {
-      console.warn(
-        `runtime host could not name ${to} for the reply to ${piece.label}: ${errorMessage(error)}`,
-      )
-      giver = AN_AGENT_THIS_APP_CANNOT_NAME
-    }
-    let receipt: SendReceipt | undefined
-    let waits: string | null = null
-    try {
-      if (delivered === 'held') waits = this.whyWhatIsHeldWaits(to)
-    } catch (error) {
-      console.warn(
-        `runtime host could not read the reply wait for ${piece.label}: ${errorMessage(error)}`,
-      )
-    }
-    try {
-      let state: SendRecipientState | undefined
-      if (delivered === 'sent') {
-        state = { kind: 'started' }
-      } else if (delivered === 'held') {
-        const queueId = delivery.queueId
-        if (queueId !== undefined) {
-          const behind = this.deps.store
-            .messagesWaitingIn(to)
-            .findIndex((one) => one.messageId === queueId)
-          if (behind >= 0) state = { kind: 'queued', behind }
-        }
-      } else {
-        state = delivery.state
-      }
-      if (state !== undefined) {
-        receipt = this.receiptForSend({
-          recorded: { kind: 'reply', id: piece.piece, taskLabel: piece.label },
-          to,
-          state,
-          attachments: resources.map(({ resource, name }) => ({
-            resource,
-            name,
-            ...(resource === overflowResource?.resource ? { overflowField: 'summary' } : {}),
-          })),
-        }).receipt
-      }
-    } catch (error) {
-      console.warn(
-        `runtime host could not read the reply receipt for ${piece.label}: ${errorMessage(error)}`,
-      )
-    }
-    return {
-      ok: true,
-      piece: piece.piece,
-      label: piece.label,
-      resources: resources.map((one) => one.resource),
-      ...hasOverflow,
-      ...(replied.resultDocument === undefined ? {} : { resultDocument: replied.resultDocument }),
-      giver,
-      tookItsPlace: to !== piece.giver,
-      ...(receipt === undefined ? {} : { receipt }),
-      ...(why !== null
-        ? { delivered, why }
-        : delivered === 'held' && waits !== null
-          ? { delivered, why: waits }
-          : { delivered }),
-    }
+    return this.workReply.replyToParent(input, by)
   }
+
+  private readonly workReply: WorkReply = new WorkReply(() => this.deps, {
+    slots: () => this.slots,
+    startupRepairs: () => this.startupRepairs,
+    heldAtAStop: () => this.heldAtAStop,
+    now: () => this.now(),
+    pieceNamed: (spelled) => this.pieceNamed(spelled),
+    whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
+    settlePieceBeforeUse: (spelled) => this.givenWork.settlePieceBeforeUse(spelled),
+    keptFor: (...args) => this.questionDelivery.keptFor(...args),
+    deliverReply: (...args) => this.questionDelivery.deliverReply(...args),
+    requireToCommand: (sessionId, by) => this.callerGates.requireToCommand(sessionId, by),
+    takeLedgerOrdinal: (session) => this.registration.takeLedgerOrdinal(session),
+    rememberLedgerOrdinal: (session, ordinal) =>
+      this.registration.rememberLedgerOrdinal(session, ordinal),
+    recordWorkReply: (reply) => this.workReplies.recordWorkReply(reply),
+    writeTheRecord: (sessionId, table, write) =>
+      this.pieceEndings.writeTheRecord(sessionId, table, write),
+    showWhatIsDown: (entry, show) => this.pieceEndings.showWhatIsDown(entry, show),
+    theHeldMessagesCarrying: (piece, slot) =>
+      this.pieceEndings.theHeldMessagesCarrying(piece, slot),
+    takeBackTheHeldMessages: (piece, held) =>
+      this.pieceEndings.takeBackTheHeldMessages(piece, held),
+    emitOurs: (session, message) => this.emitOurs(session, message),
+    theWorldMoved: (what) => this.theWorldMoved(what),
+    takeBackWhatALaterFactMadeFalse: (piece, fact) =>
+      this.actionsAndTakeBacks.takeBackWhatALaterFactMadeFalse(piece, fact),
+    whyWhatIsHeldWaits: (sessionId) => this.whyWhatIsHeldWaits(sessionId),
+    receiptForSend: (facts) => this.receiptForSend(facts),
+    reconcileWork: (holders) => this.reconciliation.reconcileWork(holders),
+  })
 
   private async keptForAPiece(
     piece: string,
@@ -4715,35 +4518,8 @@ export class RuntimeHost implements LiveHost {
     workerFields: (conversation) => this.workerFields(conversation),
   })
 
-  private async whileTheReplyIsOnItsWay<T>(
-    onItsWay: () => void,
-    deliver: () => Promise<T>,
-  ): Promise<T> {
-    try {
-      return await deliver()
-    } finally {
-      onItsWay()
-    }
-  }
-
-  private aReplyOnItsWay(giver: string, piece: string): () => void {
-    const key = `${giver}\n${piece}`
-    this.repliesOnTheirWay.set(key, (this.repliesOnTheirWay.get(key) ?? 0) + 1)
-    let settled = false
-    return () => {
-      if (settled) return
-      settled = true
-      const left = (this.repliesOnTheirWay.get(key) ?? 1) - 1
-      if (left > 0) this.repliesOnTheirWay.set(key, left)
-      else this.repliesOnTheirWay.delete(key)
-      this.reconciliation.reconcileWork(new Set([giver]))
-    }
-  }
-
   private theReplyIsOnItsWay(owner: string, on: WaitOn): boolean {
-    return (
-      on.kind === 'agent' && 'piece' in on && this.repliesOnTheirWay.has(`${owner}\n${on.piece}`)
-    )
+    return this.workReply.theReplyIsOnItsWay(owner, on)
   }
 
   private itsResultWaitsForItsNextStart(

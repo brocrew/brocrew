@@ -461,6 +461,7 @@ describe('494 · the act this app knows the author of', () => {
       const host = [
         codeOnly(sourceOf(join(mainRoot, 'runtime'), 'runtime-host.ts')),
         codeOnly(sourceOf(join(mainRoot, 'runtime', 'host-split'), 'stop-asks.ts')),
+        codeOnly(sourceOf(join(mainRoot, 'runtime', 'host-split'), 'work-reply.ts')),
       ].join('\n')
       const caller = codeOnly(sourceOf(join(mainRoot, 'runtime'), 'conversation-caller.ts'))
       expect(caller).toContain("return { who: 'a-caller-this-app-cannot-name' }")
