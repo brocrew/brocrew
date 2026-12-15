@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
@@ -15,13 +15,17 @@ import { createSessionStore } from '../src/main/db/session-store'
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 let root: string | undefined
 afterEach(() => {
+  vi.restoreAllMocks()
   if (root) rmSync(root, { recursive: true, force: true })
   root = undefined
 })
 
 type Row = { type: string; payload?: unknown; raw?: string; ordinal?: number; generation?: number }
 
-function world(ledgers: Record<string, { status?: string; active?: number; rows: Row[] }>) {
+function world(
+  ledgers: Record<string, { status?: string; active?: number; rows: Row[] }>,
+  readText?: string[],
+) {
   root = mkdtempSync(join(tmpdir(), 'repair-kinds-'))
   const db = openDatabase(join(root, 'a.sqlite'))
   applyMigrations(db, migrations)
@@ -47,6 +51,33 @@ function world(ledgers: Record<string, { status?: string; active?: number; rows:
           row.raw ?? JSON.stringify({ type: row.type, ...(row.payload as object) }),
         ),
     )
+  }
+  if (readText !== undefined) {
+    const record = (row: unknown) => {
+      if (row === null || typeof row !== 'object') return
+      for (const value of Object.values(row)) {
+        if (typeof value === 'string') readText.push(value)
+      }
+    }
+    const prepare = db.prepare.bind(db)
+    vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      const statement = prepare(sql)
+      if (sql.includes('FROM events') && sql.includes('payload')) {
+        const all = statement.all.bind(statement)
+        vi.spyOn(statement, 'all').mockImplementation((...params) => {
+          const rows = all(...params)
+          rows.forEach(record)
+          return rows
+        })
+        const get = statement.get.bind(statement)
+        vi.spyOn(statement, 'get').mockImplementation((...params) => {
+          const row = get(...params)
+          record(row)
+          return row
+        })
+      }
+      return statement
+    })
   }
   const store = createSessionStore(db)
   const abandoned = (id: string) =>
@@ -119,6 +150,32 @@ it('leaves a conversation that is running alone', () => {
   expect(abandoned('live')).toEqual([])
   expect(abandoned('idle')).toEqual(['i1'])
   db.close()
+})
+
+it('loads the text of stranded messages without copying delivered bodies into main', () => {
+  const readText: string[] = []
+  const delivered = 'The earlier delivered body '.repeat(2_000)
+  const waiting = 'The still-held body'
+  const { db, store, abandoned } = world(
+    {
+      mixed: {
+        rows: [
+          queued('earlier', { text: delivered }),
+          unqueued('earlier'),
+          queued('held', { text: waiting }),
+        ],
+      },
+    },
+    readText,
+  )
+  try {
+    expect(store.settleStrandedMessages(1_000, new Set())).toBe(1)
+    expect(readText.some((value) => value.includes(delivered))).toBe(false)
+    expect(readText).toContain(waiting)
+    expect(abandoned('mixed')).toEqual(['held'])
+  } finally {
+    db.close()
+  }
 })
 
 it('reads the active generation, and settles in the order the rows were stored', () => {
