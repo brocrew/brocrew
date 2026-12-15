@@ -9,6 +9,7 @@ type Operation = 'install' | 'signIn'
 export function useProviderSetup(
   provider: () => Provider,
   completed: (operation: Operation) => Promise<void>,
+  enabled = () => true,
 ) {
   const api = useClientProviders()
   const state = shallowRef<ProviderSetupState | null>(null)
@@ -93,11 +94,13 @@ export function useProviderSetup(
     }
   }
   watch(provider, (_next, before) => {
+    if (!enabled()) return
     if (intent !== null) void api.setup.cancel(before).catch(() => {})
     intent = null
     void refresh()
   })
   onMounted(() => {
+    if (!enabled()) return
     unsubscribe = api.setup.onState((next) => accept(next, true))
     void refresh()
   })

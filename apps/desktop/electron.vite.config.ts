@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
@@ -88,7 +89,19 @@ export default defineConfig(({ command }) => {
       },
     },
     renderer: {
-      plugins: [vue(), contentSecurityPolicy()],
+      plugins: [
+        vue(),
+        contentSecurityPolicy(),
+        {
+          name: 'brocrew:phone-view',
+          apply: 'build',
+          closeBundle() {
+            execFileSync(process.execPath, [resolve(__dirname, 'build-phone.mjs')], {
+              stdio: 'inherit',
+            })
+          },
+        },
+      ],
       build: {
         rollupOptions: {
           input: {

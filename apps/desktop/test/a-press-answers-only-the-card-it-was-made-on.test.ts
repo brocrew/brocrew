@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import type { RuntimeHost } from './helpers/test-host'
 import type { CreatedSession } from '../src/shared/runtime-ipc'
 import { ObservedProviderLaunches, RecordingSink } from './lib/host-fixture'
@@ -155,5 +156,40 @@ describe('a press answers only the card it was made on', () => {
     })
     expect(current).toMatchObject({ outcome: 'taken' })
     expect(await second.answered).toEqual(answer)
+  })
+
+  it('draws the latest card again under the same id in the same provider life', async () => {
+    const { host, window, sessionId, handles } = await aConversation()
+    const asked = handles[0]!.simulatePermission('number:7', OFFER)
+    await pollUntil(() => drawn(window, 'number:7') !== undefined, 'the first card')
+    const first = drawn(window, 'number:7')!
+    void handles[0]!.simulatePermission('number:7', OFFER)
+    await pollUntil(
+      () => drawn(window, 'number:7')?.ordinal !== first.ordinal,
+      'the republished card',
+    )
+    const card = drawn(window, 'number:7')!
+
+    const drawnLive = createTranscript()
+    for (const message of window.messages)
+      applyEvent(drawnLive, message.event, message.at, message.ordinal)
+    const drawnFromHistory = createTranscript()
+    for (const entry of host.latestHistory(sessionId).entries)
+      applyEvent(drawnFromHistory, entry.event, entry.at, entry.ordinal)
+    for (const transcript of [drawnLive, drawnFromHistory]) {
+      const itemId = transcript.requestItems.get('number:7')
+      expect(transcript.items.find((item) => item.id === itemId)?.ordinal).toBe(card.ordinal)
+    }
+    expect(world.store.theRequestRouted(sessionId, 'number:7')?.ordinal).toBe(card.ordinal)
+
+    const pressed = await executeRuntimeCommand(host, window, {
+      kind: 'respondPermission',
+      sessionId,
+      requestId: 'number:7',
+      cardOrdinal: card.ordinal,
+      decision: { outcome: 'allow' },
+    })
+    expect(pressed).toMatchObject({ outcome: 'taken' })
+    expect(await asked).toEqual({ outcome: 'allow' })
   })
 })

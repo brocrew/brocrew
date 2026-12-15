@@ -11,7 +11,7 @@ import {
 import { providerLimitsView } from '../src/renderer/src/lib/persons-queue'
 import { oneReadAtATime } from '../src/renderer/src/lib/one-read-at-a-time'
 import { readProviderLimit } from '../src/shared/provider-limit'
-import { readScreenModules } from './lib/runtime-screen-source'
+import { queueReadingFor, readScreenModules } from './lib/runtime-screen-source'
 
 const NOW = Date.UTC(2026, 9, 8, 22)
 function answer(operation = 1, signInEpoch = 1): LimitsDisplayAnswer {
@@ -207,6 +207,7 @@ describe('the actual screen publishes actionables without awaiting the limits la
       `${ts.transpileModule(source.slice(start, end + 2), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText}; ${ts.transpileModule(source.slice(once, onceEnd + 2), { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText}; ${coalesced}; lookForWhatIsYours`,
       {
         ...refs,
+        queueReading: queueReadingFor(refs),
         store: { ...store, personsQueue: () => combinedPersonsQueue(store) },
         refreshLimitsDisplay,
         oneReadAtATime,

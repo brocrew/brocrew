@@ -66,6 +66,7 @@ const LAUNCHER_FACETS = sessionFacets({
 
 const props = withDefaults(defineProps<NewConversationProps>(), {
   approvalDefaultChosen: undefined,
+  touch: false,
   providerReadiness: null,
 })
 
@@ -204,7 +205,7 @@ watch(
     const wasBusy = previous?.[0] ?? false
     if (!(wasBusy && !busy && error !== null)) return
     // A server's start is the server's to explain: this Mac's sign-in cannot fix it.
-    if (!launchedFromHere.value || onAServer.value) return
+    if (props.touch || !launchedFromHere.value || onAServer.value) return
     lastSaidWhy = !theCheckCanSayMore(props.refusedAs)
     if (!lastSaidWhy) {
       void checkAuth(true)
@@ -306,7 +307,7 @@ const startsOnSays = `Change it later in ${CHANGEABLE_LIVE_IN}.`
 /** The front door opens with the caret in the composer. */
 const composer = ref<{ focus(): void } | null>(null)
 onMounted(() => {
-  if (!props.team) void nextTick(() => composer.value?.focus())
+  if (!props.team && !props.touch) void nextTick(() => composer.value?.focus())
 })
 
 const firstApproval = ref<'ask' | 'auto' | null>(null)
@@ -487,11 +488,12 @@ watch(
 <template>
   <section
     class="conversation-pane bb-conversation-ground"
+    :class="{ 'touch-launcher': touch }"
     data-cy="new-conversation-surface"
     data-chat-theme="light"
   >
     <SessionHeader
-      v-if="!props.team"
+      v-if="!props.team && !touch"
       :session="null"
       :status="null"
       :default-provider="headerProvider"
@@ -502,7 +504,7 @@ watch(
     <div class="empty-stage" :class="{ 'team-stage': props.team }">
       <div class="front-door">
         <div class="launcher" data-cy="launcher-column">
-          <div v-if="!props.team" class="es-head">
+          <div v-if="!props.team && !touch" class="es-head">
             <div class="empty-mark">
               <svg class="icon"><use href="#i-bot" /></svg>
             </div>
@@ -583,6 +585,7 @@ watch(
               :text-cy="props.team ? 'start-as-agent-error' : 'command-error'"
             />
             <SignInPanel
+              v-if="!touch"
               :display-name="providerName(props.defaultProvider)"
               :state="signInHere.auth"
               :sign-in="signInCapability"
@@ -609,6 +612,7 @@ watch(
               {{ providerName(problem.provider) ?? 'This provider' }} isn't signed in.
             </p>
             <p v-if="checkingProviders" class="note">Checking providers…</p>
+            <p v-if="touch" class="note">Set up a provider on the Mac.</p>
             <template v-else>
               <p v-if="providerProblems.length === 0" class="note">
                 Set up a provider to start a conversation.
@@ -624,8 +628,12 @@ watch(
             </template>
           </div>
           <template v-else>
+            <p v-if="touch" class="phone-message-label">Message</p>
             <PromptComposer
               ref="composer"
+              :touch="touch"
+              :reserve-notice="touch"
+              send-label="Start"
               :state="props.busy ? 'starting' : 'idle'"
               :who="who"
               :placeholder="`What would you like ${who} to do?`"
@@ -641,7 +649,7 @@ watch(
             <div class="said">
               <div class="choices" data-cy="launcher-choices">
                 <div class="choice">
-                  <span class="lbl">model</span>
+                  <span class="lbl">{{ touch ? 'Connection and model' : 'model' }}</span>
                   <ModelPicker
                     choose-connection
                     require-launch-pair
@@ -649,12 +657,12 @@ watch(
                     :profile-id="props.team?.profileId"
                     :readiness="launchReadiness"
                     :programs="props.programs"
-                    :set-up="(provider) => emit('open-providers', provider)"
+                    :set-up="touch ? undefined : (provider) => emit('open-providers', provider)"
                     :shown="shownPick"
                     :fixed="Boolean(props.team && props.busy)"
                     :connection-id="readConnectionId"
                     :connection-provider="props.defaultProvider"
-                    :empty="shownEmpty"
+                    :empty="touch ? 'Choose connection and model' : shownEmpty"
                     take-words="Start on this"
                     :take="startOn"
                     :reaches="() => startsOnSays"
@@ -663,7 +671,7 @@ watch(
                 </div>
               </div>
 
-              <div class="setting" data-cy="first-approval-choice">
+              <div v-if="!touch || needsApproval" class="setting" data-cy="first-approval-choice">
                 <p class="governs">
                   {{ needsApproval ? 'CHOOSE HOW THIS AGENT WORKS' : 'HOW THIS AGENT WORKS' }}
                 </p>
@@ -690,6 +698,7 @@ watch(
           </template>
         </div>
         <section
+          v-if="!touch"
           class="recent-conversations"
           :aria-labelledby="recentHeadingId"
           data-cy="recent-conversations"

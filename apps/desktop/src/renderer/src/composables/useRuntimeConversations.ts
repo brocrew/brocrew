@@ -1,3 +1,5 @@
+import { startConversation } from '../lib/start-conversation'
+import { sendFromConversation } from '../lib/send-from-conversation'
 import { computed, inject, nextTick, onBeforeUnmount, type Ref } from 'vue'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
@@ -18,7 +20,7 @@ import {
 import { keepTheDraftBook, SAVED_DRAFTS, withCardDrafts } from '../lib/kept-drafts'
 import { sendOnceAttached } from '../lib/send-after-attaching'
 import { appClosing } from '../lib/app-closing'
-import { createLaunchGuard, saveFirstApproval } from '../lib/first-approval'
+import { createLaunchGuard } from '../lib/first-approval'
 import { LAUNCHER, type Surface } from './useSurface'
 import type { useRuntimeNavigation } from './useRuntimeNavigation'
 import type { useFirstConversationChoice } from './useFirstConversationChoice'
@@ -36,27 +38,7 @@ import type SideRail from '../components/SideRail.vue'
 import type ConversationPane from '../components/ConversationPane.vue'
 import type { SheetStart } from '../components/RuntimeOverlaySheets.vue'
 
-export type FirstMessageHome =
-  /** Back on the page they were typed on — nothing opened to hold them. */
-  | 'launcher'
-  /** In the composer of the conversation that opened but did not manage to say them. */
-  | 'conversation'
-  /** Nowhere: they got out, or somebody else has already handed them back. */
-  | 'nowhere'
-
-/** Exported for tests. */
-export function firstMessageBelongsTo(input: {
-  /** The session that opened, or null for a launch that ended without one. */
-  opened: string | null
-  /** The launcher's error, or null (a cancelled launch has none). */
-  launchError: string | null
-  /** The session's error after the first send, or null. */
-  sendError: string | null
-}): FirstMessageHome {
-  // Nothing opened. With a launch error, NewConversation hands the draft back itself.
-  if (input.opened === null) return input.launchError === null ? 'launcher' : 'nowhere'
-  return input.sendError === null ? 'nowhere' : 'conversation'
-}
+export { firstMessageBelongsTo } from '../lib/start-conversation'
 
 /** Keeps conversation drafts through launch, send, queue, archive, deletion and sign-in reopen outcomes. */
 export function useRuntimeConversations({
@@ -192,42 +174,23 @@ export function useRuntimeConversations({
     told: LaunchTold = {},
   ): Promise<boolean> {
     const from = view()
-    const sessionId = await store.create(input, door, told.refused)
-    if (!sessionId) return false
-    if (door === 'front-door') {
-      const refusal = await saveFirstApproval(
-        sessionId,
-        input.approvalMode,
-        agentStore.identities.value?.defaultApprovalModeChosen,
-        (mode) => agentStore.setApprovalDefault(mode),
-      )
-      if (refusal !== null) {
-        // The start did not finish, so close what it started.
-        await store.close(sessionId)
-        store.noteLaunchFailure(refusal)
-        return false
-      }
-    }
-    told.opened?.()
-    showConversation(sessionId, from)
-    told.navigated?.()
-    if (door === 'front-door') void nextTick(() => caretOnInto(sessionId))
-    // Clear the form's model and effort: the host recorded them as the last pick, and a
-    // held one would override later picks.
-    if (door === 'front-door') {
-      launchChoices.value = { ...launchChoices.value, model: '', reasoningEffort: '' }
-    }
-    // A launch can create a profile.
-    void refreshProfiles()
-    const accepted = await store.send(sessionId, firstMessage, 'now', attachments)
-    const home = firstMessageBelongsTo({
-      opened: sessionId,
-      launchError: null,
-      sendError: store.get(sessionId)?.error ?? null,
+    return startConversation(store, input, firstMessage, attachments, {
+      door,
+      approvalChosen: agentStore.identities.value?.defaultApprovalModeChosen,
+      saveApproval: (mode) => agentStore.setApprovalDefault(mode),
+      refused: told.refused,
+      opened(sessionId) {
+        told.opened?.()
+        showConversation(sessionId, from)
+        told.navigated?.()
+        if (door === 'front-door') {
+          void nextTick(() => caretOnInto(sessionId))
+          launchChoices.value = { ...launchChoices.value, model: '', reasoningEffort: '' }
+        }
+        void refreshProfiles()
+      },
+      restore: (id, text, paths) => restoreRefused(draftKey(id), text, paths),
     })
-    if (home === 'conversation') restoreRefused(draftKey(sessionId), firstMessage, attachments)
-    // True once the words reached the conversation, sent or handed back.
-    return accepted || home === 'conversation'
   }
 
   /** Closing and reopening moves the conversation onto the machine's current sign-in. */
@@ -259,16 +222,12 @@ export function useRuntimeConversations({
     choice?: ConversationStartChoice,
   ): Promise<void> {
     if (!sessionId) return
-    const submit = async (): Promise<boolean> => {
-      const starting = store.isLaunching(sessionId)
-      const record = store.get(sessionId)
-      if ((record === null || record.phase === 'recorded') && !starting) {
-        const selected = choice ?? firstChoice.choiceFor(record) ?? undefined
-        if (firstChoice.needsChoice(record) && selected === undefined) return false
-        return continueIt(sessionId, text, attachments, true, true, selected)
-      }
-      return store.send(sessionId, text, starting ? 'queue' : intent, attachments)
-    }
+    const submit = () =>
+      sendFromConversation(store, sessionId, text, intent, attachments, {
+        firstChoice,
+        choice,
+        continueIt: (selected) => continueIt(sessionId, text, attachments, true, true, selected),
+      })
     await drafts.send(draftKey(sessionId), submit, intent === 'queue')
   }
 

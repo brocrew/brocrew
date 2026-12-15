@@ -35,3 +35,92 @@ it('keeps the shared title, standing and panel action in a narrow compact header
   action.q('toggle-session-panel').click()
   expect(toggles).toBe(1)
 })
+
+it.each([320, 390])('keeps Back and a two-line title in one header at %i px', async (width) => {
+  let returns = 0
+  const shown = mount(
+    SessionHeader,
+    {
+      session: META,
+      status: 'idle',
+      facets: { doing: 'idle', being: 'live' },
+      desktopActions: false,
+      compact: true,
+      agentName: 'Site builder',
+      fallbackTitle: 'Tidy the landing page header and make the logo larger on small screens',
+      goBack: () => returns++,
+    },
+    { width, height: 250 },
+  )
+  shown.host.style.flexDirection = 'column'
+  await nextTick()
+  const bar = shown.q('session-header')
+  expect(bar.querySelector('.header-agent-name')?.textContent).toContain('Site builder')
+  expect(bar.querySelector('[data-cy="provider-chip"]')).toBeNull()
+  expect(
+    bar.getBoundingClientRect().height,
+    JSON.stringify(
+      Array.from(
+        bar.querySelectorAll(
+          '.conversation-row, .header-state, .header-acts, .header-title, .agent-standing',
+        ),
+      ).map((one) => ({
+        part: one.className,
+        height: one.getBoundingClientRect().height,
+        display: getComputedStyle(one).display,
+      })),
+    ),
+  ).toBeLessThanOrEqual(72)
+  const title = shown.q('conversation-title')
+  const back = bar.querySelector<HTMLButtonElement>('.header-back')!
+  expect(bar.querySelectorAll('.conversation-row')).toHaveLength(1)
+  expect(back.getBoundingClientRect().height).toBeGreaterThanOrEqual(44)
+  const lineHeight = parseFloat(getComputedStyle(title).lineHeight)
+  expect(title.getBoundingClientRect().height).toBeGreaterThan(lineHeight)
+  expect(title.getBoundingClientRect().height).toBeLessThanOrEqual(2 * lineHeight + 1)
+  expect(bar.scrollWidth).toBeLessThanOrEqual(bar.clientWidth)
+  back.click()
+  expect(returns).toBe(1)
+})
+
+it('keeps pending settings and approval feedback in the Back header', async () => {
+  const shown = mount(
+    SessionHeader,
+    {
+      session: {
+        ...META,
+        pendingApprovalMode: 'auto',
+        settings: { ...META.settings, pendingModel: { value: 'next-model' } },
+      },
+      status: 'idle',
+      facets: { doing: 'idle', being: 'live' },
+      desktopActions: false,
+      compact: true,
+      goBack: () => {},
+    },
+    { width: 390, height: 250 },
+  )
+  shown.host.style.flexDirection = 'column'
+  await nextTick()
+  expect(shown.q('live-settings-pending').textContent).toContain('next-model requested')
+  expect(shown.q('session-approval-next').textContent).toContain('Auto next message')
+})
+
+it.each([
+  { more: 2, suffix: ' (and 2 more)' },
+  { ended: 'answered' as const, suffix: ' (answered)' },
+])('keeps work qualifiers while shortening only the compact title: $suffix', async (qualifier) => {
+  const { suffix, ...rest } = qualifier
+  const named = { label: 'W5', title: 'Build the menu page', ...rest }
+  const props = {
+    session: META,
+    status: 'idle' as const,
+    facets: { doing: 'idle' as const, being: 'live' as const },
+    named,
+  }
+  const full = mount(SessionHeader, props, { width: 1000, height: 250 })
+  const compact = mount(SessionHeader, { ...props, compact: true }, { width: 390, height: 250 })
+  await nextTick()
+  expect(full.q('conversation-title').textContent).toBe(`W5 · Build the menu page${suffix}`)
+  expect(compact.q('conversation-title').textContent).toBe(`Build the menu page${suffix}`)
+})

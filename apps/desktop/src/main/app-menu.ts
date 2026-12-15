@@ -19,6 +19,7 @@ export function appMenuTemplate(options: {
   appName: string
   devTools: boolean
   defaultLook?: () => void
+  phoneAccess?: () => void
 }): MenuItemConstructorOptions[] {
   const { appName, devTools } = options
   return [
@@ -55,6 +56,7 @@ export function appMenuTemplate(options: {
       label: 'View',
       submenu: [
         ...(options.defaultLook ? [{ label: 'Default look', click: options.defaultLook }] : []),
+        ...(options.phoneAccess ? [{ label: 'Phone access', click: options.phoneAccess }] : []),
         { role: 'resetZoom' },
         { role: 'zoomIn' },
         { role: 'zoomOut' },

@@ -15,8 +15,15 @@ import type { ActivityLine, AgentFacets } from './agent-state'
 
 /** What `SessionHeader` is given (moved out of `SessionHeader.vue` unchanged). */
 export interface SessionHeaderProps {
+  desktopActions?: boolean
   /** Compact spacing for a narrow conversation surface. */
   compact?: boolean
+  /** Return through the surrounding browser navigation. */
+  goBack?: () => void
+  /** The surrounding connection is unavailable; browser navigation stays usable. */
+  inactive?: boolean
+  /** The host roster name beside the compact conversation standing. */
+  agentName?: string
   /** The running session, or null for a thread that has not been started. */
   session: CreatedSession | null
   status: SessionStatus | null
@@ -81,6 +88,7 @@ export interface SessionHeaderProps {
   /** Linked task details and marks from the conversation list. */
   named?: WorkThatNamesIt | null
   identity?: ConversationIdentity | null
+  fallbackTitle?: string
   openTask?: () => void
   /** Write the conversation's title through the host. */
   rename?: (input: ConversationRenameInput) => Promise<ConversationRenameResult>

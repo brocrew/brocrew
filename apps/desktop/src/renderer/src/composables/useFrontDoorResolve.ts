@@ -1,4 +1,5 @@
-import { computed, onBeforeUnmount, useTemplateRef, watch, ref } from 'vue'
+import { useLaunchProvider } from './useLaunchProvider'
+import { computed, useTemplateRef, watch, ref } from 'vue'
 import type { Provider, ProviderProgram, ProviderVersion } from '../../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID, PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
@@ -8,7 +9,7 @@ import { pickInAConversation, type PickedModel } from '../lib/model-lists'
 import type { Surface } from './useSurface'
 import type { SessionStore } from '../lib/session-store'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
-import { readableError, profileItRunsAs } from '../lib/session-record'
+import { profileItRunsAs } from '../lib/session-record'
 import { useClientProviders } from '../client-provider/injection'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { useModelLists } from './useModelLists'
@@ -42,9 +43,6 @@ export function useFrontDoorResolve({
   areActionableReadsClosed: () => boolean
 }) {
   const { place, active, activeId } = screen
-  const frontDoorProvider = ref<Provider | null>(null)
-  const frontDoorResolving = ref(true)
-  const frontDoorChoiceError = ref<string | null>(null)
 
   /**
    * Re-read on each move between places, so a program installed from the form's link shows
@@ -71,22 +69,6 @@ export function useFrontDoorResolve({
   /** Kept apart from capabilities because reading a model list can start a provider probe. */
   const providerClient = useClientProviders()
   const modelLists = useModelLists(providerClient)
-
-  const heldLaunchReadiness = computed(
-    () =>
-      Object.fromEntries(
-        (Object.keys(PROVIDER_NAME) as Provider[]).map((provider) => [
-          provider,
-          modelLists.choices(provider)?.ready ?? null,
-        ]),
-      ) as Record<Provider, boolean | null>,
-  )
-
-  const launchReadiness = ref<Record<Provider, boolean | null>>(
-    Object.fromEntries(
-      (Object.keys(PROVIDER_NAME) as Provider[]).map((provider) => [provider, null]),
-    ) as Record<Provider, boolean | null>,
-  )
 
   /** Keyed per provider and profile, so a burst of credential changes coalesces. */
   const authRefreshes = new Map<string, () => Promise<void>>()
@@ -161,80 +143,26 @@ export function useFrontDoorResolve({
   /** The form under `ref="frontDoor"`, which says whether a sign-in is up on it. */
   const form = useTemplateRef<{ readonly signInUp: boolean }>('frontDoor')
   const signInUp = (): boolean => form.value?.signInUp === true
-  /** The person's own pick that the provider now shown answered. */
-  let shownFor = ''
-  let frontDoorChoiceRead = 0
-  let frontDoorChoicesAlive = true
-  onBeforeUnmount(() => {
-    frontDoorChoicesAlive = false
-    frontDoorChoiceRead++
+  const {
+    provider: frontDoorProvider,
+    readiness: launchReadiness,
+    resolving: frontDoorResolving,
+    error: frontDoorChoiceError,
+    retry: resolveFrontDoor,
+  } = useLaunchProvider(modelLists, launchChoices, programs, {
+    signInUp,
+    defaultProfileKnown: () => profiles.value?.includes(DEFAULT_PROFILE_ID) === true,
   })
-
-  const selectedConnectionReady = computed(() => {
-    const { provider, connectionId } = launchChoices.value
-    return provider === null || connectionId === undefined
-      ? null
-      : (modelLists.choices(provider, undefined, connectionId)?.ready ?? null)
-  })
-  async function resolveFrontDoor(): Promise<void> {
-    const ours = ++frontDoorChoiceRead
-    frontDoorResolving.value = true
-    frontDoorChoiceError.value = null
-    try {
-      const { provider: askedProvider, connectionId } = launchChoices.value
-      const answer = await modelLists.resolve({
-        profileId: DEFAULT_PROFILE_ID,
-        askedProvider,
-        ...(connectionId === undefined ? {} : { askedConnectionId: connectionId }),
-        providers: Object.entries(heldLaunchReadiness.value).map(([provider, ready]) => {
-          const program = programs.value?.[provider as Provider]
-          return {
-            provider: provider as Provider,
-            ready:
-              connectionId !== undefined && provider === askedProvider
-                ? selectedConnectionReady.value
-                : ready,
-            program: program === undefined ? null : { standing: program.standing },
-          }
-        }),
-      })
-      if (frontDoorChoicesAlive && ours === frontDoorChoiceRead) {
-        launchReadiness.value = Object.fromEntries(
-          answer.readiness.map(({ provider, ready }) => [provider, ready]),
-        ) as Record<Provider, boolean | null>
-        // A sign-in on screen is about the provider shown, whose signed-out answer must not move
-        // the door off it: only the person's own pick does.
-        const pick = JSON.stringify([askedProvider, connectionId])
-        if (!signInUp() || pick !== shownFor) frontDoorProvider.value = answer.provider
-        shownFor = pick
-      }
-    } catch (error) {
-      if (frontDoorChoicesAlive && ours === frontDoorChoiceRead)
-        frontDoorChoiceError.value = readableError(error)
-    } finally {
-      if (frontDoorChoicesAlive && ours === frontDoorChoiceRead) frontDoorResolving.value = false
-    }
-  }
   watch(
-    [
-      () => launchChoices.value.provider,
-      () => launchChoices.value.connectionId,
-      selectedConnectionReady,
-      heldLaunchReadiness,
-      programs,
-      () => agentStore.identities.value,
-    ],
+    () => agentStore.identities.value,
     () => void resolveFrontDoor(),
-    { immediate: true, flush: 'sync' },
   )
-  watch(signInUp, (up) => {
-    if (!up) void resolveFrontDoor()
-  })
   watch(
     listsShown,
     (shown) => {
       for (const { provider, profileId } of shown) {
-        void modelLists.read(provider, profileId, { once: true })
+        if (profileId !== DEFAULT_PROFILE_ID)
+          void modelLists.read(provider, profileId, { once: true })
       }
     },
     { immediate: true },

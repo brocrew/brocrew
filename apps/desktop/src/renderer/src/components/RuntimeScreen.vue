@@ -305,6 +305,7 @@ function readRailIdentities(input: ConversationIdentityBatchInput) {
 }
 
 let stopHearingNavigate: (() => void) | null = null
+let stopHearingPhoneAccess: (() => void) | undefined
 
 function agentHeadingFor(profileSlug: string): string {
   return agentName(profileSlug, agentStore.identities.value?.identities ?? null)
@@ -568,6 +569,8 @@ onMounted(async () => {
   stopHearingNavigate = desktop().onNavigate((direction) =>
     pressed(direction === 'back' ? -1 : 1, 'main'),
   )
+  // View, Phone access: the QR shows on Settings, General.
+  stopHearingPhoneAccess = desktop().phoneAccess?.onShow(() => openSettings('general'))
   // Not awaited and outside the settled group, so a slow, failed or refused identities read
   // does not delay the other startup reads.
   void agentStore.load()
@@ -597,6 +600,7 @@ onUnmounted(() => {
   window.removeEventListener('mouseup', onSideButton)
   window.removeEventListener('mousedown', onSideButton)
   stopHearingNavigate?.()
+  stopHearingPhoneAccess?.()
 })
 </script>
 

@@ -79,6 +79,8 @@ export interface TranscriptViewProps {
   atTail?: boolean
   /** Re-read the newest page. The way back; absent means there is no way back to offer. */
   jumpToLatest?: () => Promise<void>
+  /** A touch screen: the way back is the pane's bar above the message box, not a pill on the rows. */
+  touch?: boolean
   /**
    * A function rather than a map: the caller makes each draft on first sight and owns the
    * record it lives on. Absent: the card keeps its own state.
@@ -179,6 +181,8 @@ export interface TranscriptViewProps {
 }
 
 export interface TranscriptViewEmits {
+  /** Whether the way back to the newest message is on offer; sent only on a touch screen. */
+  behind: [shown: boolean]
   signIn: []
   retrySignIn: []
   decide: [requestId: string, decision: PermissionDecision, cardOrdinal?: number]

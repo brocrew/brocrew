@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
+import { agentName } from '../../../shared/runtime-ipc'
 
 import { computed, nextTick, onMounted, onUnmounted, provide, reactive, ref } from 'vue'
 
@@ -64,7 +65,7 @@ import { aTurnIsRunning } from '../lib/composer-state'
 import type { ConversationPaneEmits, ConversationPaneProps } from '../lib/conversation-pane-props'
 
 /** Reused across records without a key, so each open viewer names its session. */
-const props = defineProps<ConversationPaneProps>()
+const props = withDefaults(defineProps<ConversationPaneProps>(), { desktopActions: true })
 
 const emit = defineEmits<ConversationPaneEmits>()
 
@@ -193,6 +194,7 @@ const leavePlanLabel = LEAVE_PLAN_LABEL
 const leavePlanTitle = LEAVE_PLAN_TITLE
 
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
+const jumpOffered = ref(false)
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
 
@@ -264,15 +266,20 @@ const overlays = reactive(
 )
 
 /** Provided here because this pane knows the session; WhatTheModelGot injects it. */
-provide(READ_WHAT_THE_MODEL_GOT, (ordinal: number) =>
-  signInClient.sessions.whatTheModelGot(props.record.sessionId, ordinal),
-)
+if (props.desktopActions !== false) {
+  provide(READ_WHAT_THE_MODEL_GOT, (ordinal: number) =>
+    signInClient.sessions.whatTheModelGot(props.record.sessionId, ordinal),
+  )
+}
 
 const documentOverlay = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
 
 const mayOpenADocument = computed(() => aSurfaceMayOpenADocument(props.onReadResource))
 
-const messagePaths = useClientMessagePaths(() => props.record.sessionId)
+const messagePaths = useClientMessagePaths(
+  () => props.record.sessionId,
+  () => props.desktopActions !== false,
+)
 
 async function openResource(resourceId: string): Promise<void> {
   // The tree or card row, when either lists this resource, gives the viewer its header details.
@@ -398,6 +405,15 @@ const fromPane: PanelFromThePane = {
     data-chat-theme="light"
   >
     <SessionHeader
+      :desktop-actions="props.desktopActions"
+      :compact="props.touch"
+      :go-back="props.goBack"
+      :inactive="props.inactive"
+      :agent-name="
+        props.touch
+          ? agentName(props.record.meta?.profileId ?? null, props.identities ?? null)
+          : undefined
+      "
       :session="props.record.meta"
       :status="control.status"
       :drawer-open="props.drawerOpen"
@@ -409,7 +425,8 @@ const fromPane: PanelFromThePane = {
       :capabilities="props.capabilities"
       :named="props.named ?? null"
       :identity="props.identity"
-      :open-task="showTaskSection"
+      :fallback-title="props.fallbackTitle"
+      :open-task="props.desktopActions === false ? undefined : showTaskSection"
       :rename="props.rename"
       :archive="props.archive"
       :activity="activity"
@@ -426,7 +443,13 @@ const fromPane: PanelFromThePane = {
          `meta`: before the host describes the conversation, the header's *"Starting…"* says it. -->
     <SessionShelf v-if="props.record.meta" :facets="agentFacets" />
 
-    <div class="pane-body" ref="paneBody" :data-drawer="props.drawerOpen" :data-fit="fit">
+    <div
+      class="pane-body"
+      ref="paneBody"
+      :data-drawer="props.drawerOpen"
+      :data-fit="fit"
+      :inert="props.inactive || undefined"
+    >
       <!-- Put the conversation in the main panel's slot while retaining these bindings here; the right panel is its sibling. -->
       <ConversationMain
         ref="main"
@@ -437,6 +460,7 @@ const fromPane: PanelFromThePane = {
         @dragleave="dragsOnTheConversation.dragleave"
         @drop="dragsOnTheConversation.drop"
         :conversation="props.record.sessionId"
+        :conversation-only="props.touch"
         :forest="props.forest ?? null"
         :forest-pending="props.forestPending"
         :forest-error="props.forestError"
@@ -494,6 +518,8 @@ const fromPane: PanelFromThePane = {
           :take-back="props.onTakeBack"
           :at-tail="props.record.window.atTail"
           :jump-to-latest="props.onJumpToLatest"
+          :touch="props.touch"
+          @behind="jumpOffered = $event"
           :draft-for="draftFor"
           :tail-for="tailFor"
           :can-watch-commands="canWatchCommands"
@@ -603,6 +629,7 @@ const fromPane: PanelFromThePane = {
             <p class="sign-in-bar-cost" data-cy="sign-in-cost">{{ signInBarCost }}</p>
           </div>
           <button
+            v-if="props.desktopActions !== false"
             class="sign-in-bar-button"
             type="button"
             :disabled="!canReopenSignIn"
@@ -626,7 +653,11 @@ const fromPane: PanelFromThePane = {
 
         <!-- Go-ahead belongs beside the composer because it can precede a plan document and
              survives re-proposals. It neither holds a turn open nor blocks an unattended run. -->
-        <div v-if="needsGoAhead" class="plan-bar" data-cy="plan-go-ahead">
+        <div
+          v-if="needsGoAhead && props.desktopActions !== false"
+          class="plan-bar"
+          data-cy="plan-go-ahead"
+        >
           <p class="plan-bar-note">{{ goAheadNote }}</p>
           <button
             class="plan-bar-button"
@@ -665,6 +696,15 @@ const fromPane: PanelFromThePane = {
           v-bind="props.firstModelPicker"
         />
 
+        <button
+          v-if="props.touch && jumpOffered && view"
+          type="button"
+          class="jump-latest-bar"
+          data-cy="jump-to-latest"
+          @click="view.jumpBack()"
+        >
+          Jump to latest
+        </button>
         <!-- Keyed by conversation, so switching REBUILDS the field instead of re-pointing it.
              Keeping one textarea alive across a switch left one thing behind that the draft prop
              cannot reach: an in-progress IME composition. Vue's v-model refuses to write a new
@@ -690,6 +730,8 @@ const fromPane: PanelFromThePane = {
           :quiet-drop="dragIsOverTheConversation"
           :has-queued="hasQueued"
           :stop-unanswered="stopUnansweredWords"
+          :touch="props.touch"
+          :compact="props.touch"
           @send="(text, intent, handed) => emit('send', text, intent, handed)"
           @interrupt="emit('interrupt')"
           @update:draft="(text) => emit('update:draft', text)"

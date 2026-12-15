@@ -13,7 +13,7 @@ import { reopeningHeldBy, reopeningSays } from '../lib/reopening'
  * `ConversationPane.vue` unchanged).
  */
 export function useConversationSignIn(
-  props: { readonly record: SessionRecord },
+  props: { readonly record: SessionRecord; readonly desktopActions?: boolean },
   transcript: ComputedRef<SessionRecord['transcript']>,
   control: ComputedRef<SessionRecord['control']>,
   emit: (event: 'reopenSignIn') => void,
@@ -35,6 +35,7 @@ export function useConversationSignIn(
   const signInClient = useClientApi()
   const providerName = useProviderNames(signInClient)
   const profileSignIn = computed<ProfileSignIn | null>(() => {
+    if (props.desktopActions === false) return null
     const meta = props.record.meta
     const profileId = profileItRunsAs(meta)
     return meta && profileId !== null
@@ -62,6 +63,7 @@ export function useConversationSignIn(
         emit('reopenSignIn')
       }
     },
+    () => props.desktopActions !== false,
   )
   async function signInAgain(): Promise<void> {
     signInRenewedFor.value = null
