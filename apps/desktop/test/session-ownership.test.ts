@@ -1,7 +1,7 @@
 import { hostsOverAScratchDatabase, providerConfigOf } from './lib/hosts-over-a-scratch-database'
 import { RecordingSink } from './lib/host-fixture'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { pollUntil } from './helpers/test-timing'
+import { deferred, pollUntil } from './helpers/test-timing'
 import type {
   AgentRuntime,
   RuntimeEvent,
@@ -16,6 +16,7 @@ import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { RuntimeHostDeps } from '../src/main/runtime/host-dependencies'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 
 /**
@@ -149,7 +150,13 @@ describe('one finalizer owns the end of a session (051)', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-ownership-')
 
   /** The host, wired to one scripted provider. `highWaterMark` is the queue's, for the overflow. */
-  function buildHost(options: { highWaterMark?: number; closeDrainTimeoutMs?: number } = {}) {
+  function buildHost(
+    options: {
+      highWaterMark?: number
+      closeDrainTimeoutMs?: number
+      announce?: RuntimeHostDeps['announce']
+    } = {},
+  ) {
     const built = scratch.host({
       store,
       createRuntime: (provider: Provider): AgentRuntime => ({
@@ -180,6 +187,7 @@ describe('one finalizer owns the end of a session (051)', () => {
       }),
       newSessionId: () => 'sess_1',
       readProviderConfig: providerConfigOf('CODEX_HOME', 'scripted'),
+      ...(options.announce === undefined ? {} : { announce: options.announce }),
       ...(options.closeDrainTimeoutMs === undefined
         ? {}
         : { closeDrainTimeoutMs: options.closeDrainTimeoutMs }),
@@ -295,11 +303,25 @@ describe('one finalizer owns the end of a session (051)', () => {
     // The real bound, made small. An overflow is the queue failing ITSELF because the producer
     // outran the consumer; nothing tells the adapter, so before 051 the Claude query or the Codex
     // child carried on running while the app let go of the only handle that could stop it.
-    host = buildHost({ highWaterMark: 2 })
+    const finalized = deferred()
+    let activeSession: string | undefined
+    host = buildHost({
+      highWaterMark: 2,
+      announce: ({ what }) => {
+        if (
+          what === 'conversations' &&
+          activeSession !== undefined &&
+          !host.sessionIds.includes(activeSession)
+        )
+          finalized.resolve()
+      },
+    })
     const id = await openSessionMidTurn()
+    activeSession = id
     handle.flood(6)
 
-    await waitFor(() => host.sessionIds.length === 0, 'the session to be unregistered')
+    await finalized.promise
+    expect(host.sessionIds).toEqual([])
     const last = sink.events().at(-1)
     expect(last).toMatchObject({ type: 'error', fatal: true })
     expect((last as { message: string }).message).toMatch(/AsyncQueue overflow/)

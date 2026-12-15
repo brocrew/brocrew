@@ -29,6 +29,7 @@ import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { providerAuthFromModules } from '../src/main/providers'
 import { providerModulesIn } from './helpers/provider-modules-in'
+import { deferred } from './helpers/test-timing'
 
 // Fictional sign-ins are compared by digest so failures never print their contents.
 
@@ -47,10 +48,24 @@ const ANOTHER_ACCOUNT = signIn('acct-fictional-b', 'OTHER', '2026-10-08T22:00:00
 class Sink extends RecordingSink {
   readonly errors: TranscriptEvent[] = []
   working = 0
+  onCompletedTurn?: (sessionId: string) => void
+
   override send(message: RuntimeEventMessage): void {
     super.send(message)
     if (message.event.type === 'error') this.errors.push(message.event)
     if (message.event.type === 'status' && message.event.state === 'working') this.working += 1
+    if (message.event.type === 'turn' && message.event.state === 'completed')
+      this.onCompletedTurn?.(message.sessionId)
+  }
+
+  nextCompletedTurn(sessionId: string): Promise<void> {
+    const completion = deferred()
+    this.onCompletedTurn = (completedSessionId) => {
+      if (completedSessionId !== sessionId) return
+      this.onCompletedTurn = undefined
+      completion.resolve()
+    }
+    return completion.promise
   }
 }
 
@@ -347,9 +362,11 @@ describe('a Codex give refused after its profile changed account carries on once
             return false
           }
         }
+        const completed = watching.nextCompletedTurn(helper)
         switchAndRefuse()
-        await vi.waitFor(() => expect(codex.carriedOn).toBe(1))
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['failed', 'completed']))
+        await completed
+        expect(codex.carriedOn).toBe(1)
+        expect(endingsOf(helper)).toEqual(['failed', 'completed'])
         expect(rechecked).toBeGreaterThan(0)
         expect(codex.sent).toHaveLength(1)
         expect(codex.answeredInputs).toHaveLength(1)
@@ -662,10 +679,10 @@ describe('a Codex give refused after its profile changed account carries on once
 
       it('a queued give carries on once after a sweep removed chatter before it', async () => {
         const { helper, piece } = await aQueuedGiveThenASweep()
+        const completed = watching.nextCompletedTurn(helper)
         switchAndRefuse()
-        await vi.waitFor(() =>
-          expect(endingsOf(helper)).toEqual(['completed', 'failed', 'completed']),
-        )
+        await completed
+        expect(endingsOf(helper)).toEqual(['completed', 'failed', 'completed'])
         expect(codex.carriedOn).toBe(1)
         expect(codex.sent).toHaveLength(2)
         expect(codex.answeredInputs.at(-1)).toContain('Read the fictional release notes.')
