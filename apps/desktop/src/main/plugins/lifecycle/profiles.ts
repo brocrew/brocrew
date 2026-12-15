@@ -41,12 +41,12 @@ export class PluginProfiles {
     })
   }
 
-  async apply(
+  apply(
     handle: LifecycleWorkspace,
     input: ProfileChange,
     callerSignal?: AbortSignal,
   ): Promise<void> {
-    await this.queue.run(input.pluginId, async () => {
+    return this.queue.run(input.pluginId, async () => {
       const screen = this.peers.screen(handle, input.pluginId)
       if (
         screen.installation.installId !== input.installId ||
