@@ -145,4 +145,58 @@ describe('the conversations a caller can list', () => {
     ])
     expect(second.agents).toHaveLength(2)
   })
+
+  describe('a listing paged while many conversations become active', () => {
+    type Page = { agents: { agent: string; newlyActive?: true }[]; next?: string }
+    async function aLongListing() {
+      const host = world.aHost()
+      const ids = [await world.aPersonOpens(host, DEFAULT_PROFILE_ID)]
+      for (let i = 0; i < 2 * CONVERSATIONS_LISTED + 9; i++) {
+        world.anAgent(`worker${String(i)}`, 'normal')
+        const worker = await world.aPersonOpens(host, `worker${String(i)}`)
+        await host.close(worker, world.window)
+        ids.push(worker)
+      }
+      const tools = agentToolsFor(host, 'unrecorded-test-caller')
+      return { tools, ids, first: (await callOn(tools, 'list_agents')) as Page }
+    }
+
+    it('lists every one of them, a page at a time, with no page over the page size', async () => {
+      const { tools, ids, first } = await aLongListing()
+      const notShown = ids.filter((id) => !first.agents.some(({ agent }) => agent === id))
+      expect(notShown.length).toBeGreaterThan(CONVERSATIONS_LISTED)
+      notShown.forEach((id, at) =>
+        world.store.append(
+          id,
+          world.store.nextOrdinal(id),
+          { type: 'assistant_message', text: 'again' } as TranscriptEvent,
+          Date.UTC(2030, 0, 2) + at * 1000,
+        ),
+      )
+      const pages = [first]
+      while (pages.at(-1)!.next !== undefined && pages.length < 10) {
+        pages.push((await callOn(tools, 'list_agents', { cursor: pages.at(-1)!.next })) as Page)
+      }
+      expect(pages.at(-1)!.next).toBeUndefined()
+      for (const page of pages) expect(page.agents.length).toBeLessThanOrEqual(CONVERSATIONS_LISTED)
+      const listed = new Set(pages.flatMap((page) => page.agents.map(({ agent }) => agent)))
+      expect([...listed].sort()).toEqual([...ids].sort())
+    }, 60_000)
+
+    it('continues from a cursor made before listings were marked, once, then marks again', async () => {
+      const { tools, ids, first } = await aLongListing()
+      const old = JSON.parse(Buffer.from(first.next!, 'base64url').toString()) as {
+        after: Record<string, unknown>
+      }
+      delete old.after.since
+      const second = (await callOn(tools, 'list_agents', {
+        cursor: Buffer.from(JSON.stringify(old)).toString('base64url'),
+      })) as Page
+      expect(second.agents).toHaveLength(CONVERSATIONS_LISTED)
+      expect(second.agents.some((one) => one.newlyActive)).toBe(false)
+      const third = (await callOn(tools, 'list_agents', { cursor: second.next })) as Page
+      expect(third.agents.length).toBeGreaterThan(0)
+      expect(ids).toEqual(expect.arrayContaining(third.agents.map(({ agent }) => agent)))
+    }, 60_000)
+  })
 })
