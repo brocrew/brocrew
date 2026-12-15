@@ -173,6 +173,7 @@ describe('the conversations a caller can list', () => {
           Date.UTC(2030, 0, 2) + at * 1000,
         ),
       )
+      world.clock = Date.UTC(2030, 0, 3)
       const pages = [first]
       while (pages.at(-1)!.next !== undefined && pages.length < 10) {
         pages.push((await callOn(tools, 'list_agents', { cursor: pages.at(-1)!.next })) as Page)
