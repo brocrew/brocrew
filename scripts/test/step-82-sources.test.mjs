@@ -131,8 +131,6 @@ describe('which provider asks before an agent tool runs', () => {
   it('ignores a comment, a negated test and another tool’s rails', () => {
     const commented = "// call.tool === 'give_work'\n" + codex('other_tool')
     expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), commented).codex).toBe(true)
-    const negated = "const appCoordination = (call.tool !== 'give_work')"
-    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), negated).codex).toBe(true)
     const other = "export const other = { name: 'message_agent', beyondItsRails: 'x' }"
     expect(() => agentToolAsksFirstFrom('give_work', other, codex('x'))).toThrow(
       /could not be derived/,
@@ -150,6 +148,28 @@ describe('which provider asks before an agent tool runs', () => {
     expect(() =>
       agentToolAsksFirstFrom('interrupt_agent', launch(OUTSIDE, 'give_work'), list),
     ).toThrow(/could not be derived/)
+  })
+
+  it('stops on a list shape it does not know, instead of counting a test nested under it', () => {
+    const shapes = [
+      "const appCoordination = !(call.tool === 'give_work')",
+      "const appCoordination = (call.tool !== 'give_work')",
+      "const appCoordination = flag ? call.tool === 'give_work' : false",
+      "const appCoordination = (call.namespace === null && !(call.tool === 'give_work'))",
+      "const appCoordination = isListed(call.tool === 'give_work')",
+    ]
+    for (const shape of shapes) {
+      expect(() => agentToolAsksFirstFrom('give_work', launch(OUTSIDE), shape)).toThrow(
+        /could not be derived/,
+      )
+    }
+  })
+
+  it('reads the list through its && and || chains and parentheses, whatever else it tests', () => {
+    const real =
+      "const appCoordination = (call.namespace === null || call.namespace === context.tools?.server) && (call.tool === 'give_work' || (call.tool === 'message_agent' && readField(call.arguments, 'interrupt') === true))"
+    expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), real).codex).toBe(false)
+    expect(agentToolAsksFirstFrom('interrupt_agent', launch(OUTSIDE, 'interrupt_agent'), real).codex).toBe(true)
   })
 
   it('refuses source with no coordination list', () => {
