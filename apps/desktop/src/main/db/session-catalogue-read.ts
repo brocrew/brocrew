@@ -64,6 +64,12 @@ export interface UnresumableSession {
   reason: string
 }
 
+/** The two lists one read of the catalogue splits into, each in the catalogue's own order. */
+export interface Catalogue {
+  readonly resumable: ResumableSession[]
+  readonly unresumable: UnresumableSession[]
+}
+
 export interface RecordedSession {
   /** Our id for the row. */
   sessionId: string
@@ -266,8 +272,10 @@ function safeSessionRef(external: string): ReturnType<typeof parseSessionRef> | 
   }
 }
 
-function toResumable(row: SessionRow): ResumableSession | null {
-  const ref = readableRef(row)
+function toResumable(
+  row: SessionRow,
+  ref: ReturnType<typeof readableRef> = readableRef(row),
+): ResumableSession | null {
   if (ref === null) return null
   try {
     return {
@@ -355,6 +363,27 @@ export function createSessionCatalogueRead(
     )
   }
 
+  /**
+   * `resumable()` and `unresumable()` from one read of the rows: a row is in the first when it has
+   * somewhere to reopen and a readable ref converts, and in the second unless it can be reopened.
+   */
+  function catalogue(): Catalogue {
+    const resumableRows: ResumableSession[] = []
+    const unresumableRows: UnresumableSession[] = []
+    for (const row of selectAll.all() as SessionRow[]) {
+      const somewhere = hasSomewhereToReopen(row)
+      const ref = somewhere ? readableRef(row) : null
+      if (somewhere) {
+        const session = toResumable(row, ref)
+        if (session) resumableRows.push(session)
+      }
+      if (ref === null) {
+        unresumableRows.push({ ...describeRow(row), reason: whyNotResumable(row) })
+      }
+    }
+    return { resumable: resumableRows, unresumable: unresumableRows }
+  }
+
   function recorded(): RecordedSession[] {
     return (selectAll.all() as SessionRow[]).map(recordedOf)
   }
@@ -386,5 +415,5 @@ export function createSessionCatalogueRead(
     return row === undefined ? null : recordedOf(row)
   }
 
-  return { find, findLive, resumable, unresumable, recorded, recordedOne, recordedPage }
+  return { find, findLive, resumable, unresumable, catalogue, recorded, recordedOne, recordedPage }
 }

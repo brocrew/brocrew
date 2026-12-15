@@ -188,6 +188,36 @@ describe('catalogue reader supplied-statement contracts', () => {
     }
   })
 
+  it('splits one read of the rows into the two lists the separate reads give', () => {
+    const h = suppliedStatements()
+    h.setRows([
+      row({ id: 'restored', restored_at: 5, adopted_at: 4, profile_id: null }),
+      row({ id: 'parent' }),
+      row({ id: 'own-home', adopted_at: 4, profile_id: null }),
+      row({ id: 'never-named', external_ref: null, has_events: 0 }),
+      row({ id: 'unreadable-ref', external_ref: 'not a ref' }),
+      row({ id: 'child', child_descent: '{"parentSessionId":"provider-parent"}' }),
+      row({ id: 'stopped-early', external_ref: null, last_end_reason: null }),
+    ])
+    const separately = { resumable: h.read.resumable(), unresumable: h.read.unresumable() }
+    expect(separately.resumable.map((one) => one.sessionId)).toEqual(['parent', 'child'])
+    expect(separately.unresumable.map((one) => one.sessionId)).toEqual([
+      'restored',
+      'own-home',
+      'never-named',
+      'unreadable-ref',
+      'stopped-early',
+    ])
+    h.calls.length = 0
+
+    const together = h.read.catalogue()
+
+    expect(JSON.stringify(together)).toBe(JSON.stringify(separately))
+    expect(h.calls.map(({ statement, method }) => ({ statement, method }))).toEqual([
+      { statement: 'all-rows', method: 'all' },
+    ])
+  })
+
   it('returns null for missing single rows and empty lists for no rows', () => {
     const h = suppliedStatements()
     expect(h.read.find('missing')).toBeNull()

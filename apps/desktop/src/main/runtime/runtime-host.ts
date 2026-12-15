@@ -7582,9 +7582,10 @@ export class RuntimeHost implements LiveHost {
     if (kept !== undefined && kept.at === this.listingVersion) return kept
     const at = this.listingVersion
     const { unread, asksUnread, stateOf, itsWork } = this.listingReads.oneReadPerListing()
+    const catalogue = this.deps.store.catalogue()
     const halves = {
-      resumable: this.resumableHalf(stateOf, itsWork),
-      unresumable: this.listingReads.unresumableHalf(stateOf, itsWork),
+      resumable: this.resumableHalf(catalogue.resumable, stateOf, itsWork),
+      unresumable: this.listingReads.unresumableHalf(catalogue.unresumable, stateOf, itsWork),
     }
     const complete = unread.count === 0 && unread.ledgersSkipped === 0 && asksUnread === 0
     const composed = { at, ...halves, complete }
@@ -7593,12 +7594,11 @@ export class RuntimeHost implements LiveHost {
   }
 
   private resumableHalf(
+    rows: ResumableSession[],
     stateOf: ReturnType<ListingReads['oneReadPerListing']>['stateOf'],
     itsWork: ReturnType<ListingReads['oneReadPerListing']>['itsWork'],
   ): ResumableSessionInfo[] {
-    const shown = this.deps.store
-      .resumable()
-      .filter(({ sessionId }) => !this.archived.has(sessionId))
+    const shown = rows.filter(({ sessionId }) => !this.archived.has(sessionId))
     return shown.map(({ reportedModel, reportedEffort, ...session }) => ({
       ...session,
       connectionId: this.deps.store.connectionOf(session.sessionId),

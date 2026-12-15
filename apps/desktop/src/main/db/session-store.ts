@@ -1,4 +1,9 @@
-export type { ResumableSession, LiveSessionRow, RecordedSession } from './session-catalogue-read'
+export type {
+  ResumableSession,
+  LiveSessionRow,
+  RecordedSession,
+  Catalogue,
+} from './session-catalogue-read'
 export type { DigestRow, EventRow, PersistedEvent } from './ledger-row-types'
 export { toPersistedEvents } from './stored-event-codec'
 export type { WorkRow } from './work-ledger-read'

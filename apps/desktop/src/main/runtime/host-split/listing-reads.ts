@@ -22,6 +22,7 @@ import type {
   ToolAnswer,
 } from '../../../shared/runtime-ipc'
 import { onItsWayOut } from './session-slot'
+import type { Catalogue } from '../../db/session-store'
 import type { LibraryQuery, LibraryPage } from '../../library/session-library'
 import type { Provider } from '@brobot2/shared'
 import { readWorkflowOutput } from '../../workflow-output'
@@ -88,13 +89,11 @@ export class ListingReads {
   }
 
   unresumableHalf(
+    rows: Catalogue['unresumable'],
     stateOf: ReturnType<ListingReads['oneReadPerListing']>['stateOf'],
     itsWork: ReturnType<ListingReads['oneReadPerListing']>['itsWork'],
   ): UnresumableSessionInfo[] {
-    const shown = this.host
-      .deps()
-      .store.unresumable()
-      .filter(({ sessionId }) => !this.host.archived().has(sessionId))
+    const shown = rows.filter(({ sessionId }) => !this.host.archived().has(sessionId))
     return shown.map((row) => ({
       ...row,
       connectionId: this.host.deps().store.connectionOf(row.sessionId),

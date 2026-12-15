@@ -287,6 +287,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   checkCommitted: () => undefined,
   resumable: () => [],
   unresumable: () => [],
+  catalogue: () => ({ resumable: [], unresumable: [] }),
   recorded: () => [],
   recordedPage: () => [],
   recordedOne: () => null,
