@@ -25,7 +25,7 @@ Dynamic import(), import.meta, require/import-equals, export-from, unsupported f
 
 The other baseline checks retain existing behavior: a missing key is new; giants may shrink but cannot exceed their baselined size. A listed finding can return until its baseline is updated. `node scripts/code-health/gate.mjs --update` skips clones and rewrites only depcruise/knip/size baselines; it leaves clone debt data unchanged. Review those baseline diffs in an ordinary PR. --update cannot admit clone findings. If no-circular gains pathNot/dependencyTypesNot exceptions, apply the same filter to cycle keys.
 
-Each size allowance lives in `scripts/code-health/baseline/size/<source-path>.json` as a single line count. For example, the allowance for `src/example.ts` lives in `baseline/size/src/example.ts.json`. When you shrink an oversized file, lower its allowance to the new count. Remove its allowance when the source file reaches 1,000 lines or fewer or is deleted.
+Each size allowance lives in `scripts/code-health/baseline/size/<source-path>.json` as a single line count. For example, the allowance for `src/example.ts` lives in `baseline/size/src/example.ts.json`. A file passes while it is at or below its allowance, so shrinking an oversized file needs no allowance edit; leave the allowance alone when several PRs split the same file, because each edit conflicts with the next. Lower an allowance to the new count only when your PR does not run alongside another split of that file, or in an occasional tidy. Remove the allowance when the source file reaches 1,000 lines or fewer or is deleted.
 
 ## CI references and reports
 

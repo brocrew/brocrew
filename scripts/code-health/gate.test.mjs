@@ -617,7 +617,7 @@ test('only identities missing from the baseline are new; vanished ones are resol
 
 test('a listed giant may shrink but not grow, and no other file may pass the limit', () => {
   const baseline = { 'giant.ts': 5000 }
-  assert.deepEqual(compareSizes(baseline, { 'giant.ts': 4990 }).added, [])
+  assert.deepEqual(compareSizes(baseline, { 'giant.ts': 4990 }), { added: [], resolved: [] })
   assert.deepEqual(compareSizes(baseline, { 'giant.ts': 5001 }).added, [
     'max-lines|giant.ts|5001 lines, allowed 5000',
   ])
