@@ -209,10 +209,23 @@ export function agentToolAsksFirstFrom(tool, toolSource, codexCallSource) {
       node.initializer
     ) {
       listed = false
-      const lookForGive = (inner) => {
+      // The list is && and || over parentheses and `===` tests. A test that names this tool counts;
+      // any other shape (a `!`, a `!==`, a conditional, a call) is one this reader does not know, so
+      // it stops rather than count a test that sits under it.
+      const readList = (inner) => {
+        if (ts.isParenthesizedExpression(inner)) return readList(inner.expression)
+        if (!ts.isBinaryExpression(inner)) return fail()
+        const operator = inner.operatorToken.kind
         if (
-          ts.isBinaryExpression(inner) &&
-          inner.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+          operator === ts.SyntaxKind.AmpersandAmpersandToken ||
+          operator === ts.SyntaxKind.BarBarToken
+        ) {
+          readList(inner.left)
+          readList(inner.right)
+          return
+        }
+        if (operator !== ts.SyntaxKind.EqualsEqualsEqualsToken) return fail()
+        if (
           ts.isPropertyAccessExpression(inner.left) &&
           inner.left.name.text === 'tool' &&
           ts.isStringLiteral(inner.right) &&
@@ -220,9 +233,8 @@ export function agentToolAsksFirstFrom(tool, toolSource, codexCallSource) {
         ) {
           listed = true
         }
-        ts.forEachChild(inner, lookForGive)
       }
-      lookForGive(node.initializer)
+      readList(node.initializer)
     }
     ts.forEachChild(node, lookForList)
   }
