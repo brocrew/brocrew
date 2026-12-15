@@ -429,8 +429,7 @@ import type { RefusalFacts } from '../../shared/refusals'
 import type { ToolName } from './agent-tools'
 import type { AgentStatusRead } from './tool-families/host'
 
-import {
-} from './what-this-app-adds-to-a-turn'
+import {} from './what-this-app-adds-to-a-turn'
 import type { ReplyOutcome } from './reply-rails'
 import { composeWhatEachPieceIsWaitingOn } from '../../shared/task-wait-vocabulary'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
@@ -4312,8 +4311,12 @@ export class RuntimeHost implements LiveHost {
       this.scheduledWork.upcoming(this.deliveryAndWindow.theIdsItStandsFor(id)),
   })
 
-  private prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
+  private factsForTheTurnBlock(session: HostedSession, currentPiece: string | null) {
     return this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads)
+  }
+
+  private prepareTurnBlock(session: HostedSession, currentPiece: string | null) {
+    return this.factsForTheTurnBlock(session, currentPiece)
   }
 
   private readonly sendBlock = this.makeSendBlock()

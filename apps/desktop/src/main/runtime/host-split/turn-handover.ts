@@ -117,9 +117,11 @@ export class TurnHandover {
   }
 
   needsTurnBlock(session: HostedSession, text: string, from: TurnOrigin | null): boolean {
-    return aPersonsCompaction(text, from) === null && aPersonsCommand(
-      text, from, session.commands, PROVIDER_COMMAND_PREFIX[session.provider],
-    ) === null
+    return (
+      aPersonsCompaction(text, from) === null &&
+      aPersonsCommand(text, from, session.commands, PROVIDER_COMMAND_PREFIX[session.provider]) ===
+        null
+    )
   }
 
   handToProvider(
@@ -237,7 +239,13 @@ export class TurnHandover {
       says: authorship.says,
       interrupting,
     })
-    const input = this.theInputFor(session, framed, drives ?? handing?.piece ?? null, [authorship], turnBlock)
+    const input = this.theInputFor(
+      session,
+      framed,
+      drives ?? handing?.piece ?? null,
+      [authorship],
+      turnBlock,
+    )
     session.handle.setWorkFolders(
       this.host.theWorkFoldersFor(session, handing === null ? [] : [handing]),
     )
@@ -433,7 +441,13 @@ export class TurnHandover {
     const lead = session.firstTurnLead
     const is = session.firstTurnLeadIs
     const heldNotices = noticesThatRideThisInput(session.noticesForItsNextInput, inputs)
-    const words = this.host.withWhatThisLifeOwes(session, said, currentPiece, heldNotices, turnBlock)
+    const words = this.host.withWhatThisLifeOwes(
+      session,
+      said,
+      currentPiece,
+      heldNotices,
+      turnBlock,
+    )
     return { words, lead, is, heldNotices }
   }
 

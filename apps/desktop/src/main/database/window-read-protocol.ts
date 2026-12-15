@@ -103,11 +103,13 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('reconciliation-owners') }).strict(),
   givenWork.extend({ kind: z.literal('work-given') }),
   givenWork.extend({ kind: z.literal('work-given-edges') }),
-  z.object({
-    kind: z.literal('turn-block-candidates'),
-    sessionId: conversationId,
-    after: z.string().nullable(),
-  }).strict(),
+  z
+    .object({
+      kind: z.literal('turn-block-candidates'),
+      sessionId: conversationId,
+      after: z.string().nullable(),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('activity'),
@@ -476,10 +478,12 @@ export const windowReadResult = z.discriminatedUnion('kind', [
     .strict(),
   z.object({ kind: z.literal('work-given'), work: walk }).strict(),
   z.object({ kind: z.literal('work-given-edges'), work: walk }).strict(),
-  z.object({
-    kind: z.literal('turn-block-candidates'),
-    rows: z.array(z.object({ piece: z.string(), owner: z.string() }).strict()).max(257),
-  }).strict(),
+  z
+    .object({
+      kind: z.literal('turn-block-candidates'),
+      rows: z.array(z.object({ piece: z.string(), owner: z.string() }).strict()).max(257),
+    })
+    .strict(),
   z
     .object({
       kind: z.literal('checkpoint'),

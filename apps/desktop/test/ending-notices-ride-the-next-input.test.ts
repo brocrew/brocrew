@@ -1,3 +1,5 @@
+import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
+import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResumeError } from '@brobot2/runtime'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
@@ -24,7 +26,17 @@ describe('ending notices ride the next input', () => {
   beforeEach(() => {
     world = new F093World()
     profiles = new Set()
-    host = world.buildHost(false, { startGapMs: 0 })
+    host = world.buildHost(false, {
+      startGapMs: 0,
+      windowWriterStamp: windowWriterSampler(world.db, () => true),
+      windowReader: {
+        read: async (query) => {
+          if (query.kind !== 'turn-block-candidates') throw new WindowReadUnavailable()
+          return { kind: 'turn-block-candidates', rows: world.store.turnBlockCandidates(query.sessionId, 257, query.after) }
+        },
+        close: async () => {},
+      },
+    })
   })
 
   afterEach(async () => {
@@ -820,9 +832,9 @@ describe('ending notices ride the next input', () => {
           factsForTheTurnBlock(
             session: { id: string },
             piece: null,
-          ): Promise<{ helpers: readonly { label: string }[]; helpersIncomplete: boolean }>
+          ): Promise<{ facts: { helpers: readonly { label: string }[]; helpersIncomplete: boolean } }>
         }
-      ).factsForTheTurnBlock({ id: pm }, null)
+      ).factsForTheTurnBlock({ id: pm }, null).then((read) => read.facts)
 
     it('ended work given to 34 conversations leaves the one open piece counted exactly', async () => {
       await host.close(await world.open(host, 'claude', 'worker'), world.window)

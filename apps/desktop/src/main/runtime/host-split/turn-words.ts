@@ -88,7 +88,6 @@ interface TurnWordsHost {
   upcomingScheduledWork(conversation: string): readonly ScheduledWorkRow[]
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   theWorkThatNamesUnder(conversation: string, piece: string | null): WorkThatNamesIt | null
-
 }
 
 type TurnWordsDeps = { readonly store: SessionStore } & Pick<
@@ -128,7 +127,11 @@ ${this.whatThisAppAddsAtItsEnd(session, currentPiece, facts)}`
   }
 
   /** Read current scoped facts, then stage their change markers for successful handover. */
-  private whatThisAppAddsAtItsEnd(session: HostedSession, currentPiece: string | null, facts: TurnBlockFacts): string {
+  private whatThisAppAddsAtItsEnd(
+    session: HostedSession,
+    currentPiece: string | null,
+    facts: TurnBlockFacts,
+  ): string {
     const now = this.host.now()
     const aPersonStartedIt = session.aPersonsWordsOpenedIt
     const changed = turnBlockChanges(

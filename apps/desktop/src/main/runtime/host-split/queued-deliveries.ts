@@ -304,16 +304,31 @@ export class QueuedDeliveries {
       })
       const startedAt = session.personalHandover
       const endedAt = session.turnsEnded
-      const named = new Set(going.flatMap(({ queued }) =>
-        queued.drives !== undefined ? [queued.drives] : queued.piece !== undefined ? [queued.piece] : []))
+      const named = new Set(
+        going.flatMap(({ queued }) =>
+          queued.drives !== undefined
+            ? [queued.drives]
+            : queued.piece !== undefined
+              ? [queued.piece]
+              : [],
+        ),
+      )
       const preparedPiece = named.size === 1 ? [...named][0]! : null
-      const prepare = going.length !== 1 || only === undefined ||
+      const prepare =
+        going.length !== 1 ||
+        only === undefined ||
         turnHandover.needsTurnBlock(session, only.queued.text, only.queued.origin ?? null)
-      const prepared = prepare ? await this.host.prepareTurnBlock(session, preparedPiece) : undefined
+      const prepared = prepare
+        ? await this.host.prepareTurnBlock(session, preparedPiece)
+        : undefined
       if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
       if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt)
         throw new TurnInProgress()
-      if (this.host.paused() || session.explicitCompaction !== undefined || session.compactionWhenIdle !== undefined)
+      if (
+        this.host.paused() ||
+        session.explicitCompaction !== undefined ||
+        session.compactionWhenIdle !== undefined
+      )
         return false
       this.host.dropObsoleteReconciliationNotices(session)
       this.host.letGoOfAContinuationNotForThisLife(session)
@@ -349,14 +364,25 @@ export class QueuedDeliveries {
               }
         return { queued, words, handed, handing }
       })
-      const survivingNames = new Set(sending.flatMap(({ queued }) =>
-        queued.drives !== undefined ? [queued.drives] : queued.piece !== undefined ? [queued.piece] : []))
+      const survivingNames = new Set(
+        sending.flatMap(({ queued }) =>
+          queued.drives !== undefined
+            ? [queued.drives]
+            : queued.piece !== undefined
+              ? [queued.piece]
+              : [],
+        ),
+      )
       const currentPiece = survivingNames.size === 1 ? [...survivingNames][0]! : null
       if (currentPiece !== preparedPiece) return true
       // The footer is an input snapshot taken before the durable move operation. Its existing
       // write -> send sequence must not gain a worker wait or a second queue ending.
-      const turnBlock = prepared === undefined ? undefined :
-        prepared.unmoved() ? prepared.facts : incompleteTurnBlock()
+      const turnBlock =
+        prepared === undefined
+          ? undefined
+          : prepared.unmoved()
+            ? prepared.facts
+            : incompleteTurnBlock()
       session.handingOver = sending.map(({ queued }) => queued)
       try {
         for (const { queued, handed } of sending) {
@@ -429,7 +455,11 @@ export class QueuedDeliveries {
                 undefined,
                 turnBlock,
               )
-            : turnHandover.handTogetherToProvider(session, sending, turnBlock ?? incompleteTurnBlock())
+            : turnHandover.handTogetherToProvider(
+                session,
+                sending,
+                turnBlock ?? incompleteTurnBlock(),
+              )
         await handover.accepted
       } finally {
         session.handingOver = []

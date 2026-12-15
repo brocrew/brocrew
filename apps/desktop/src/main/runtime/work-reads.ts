@@ -311,20 +311,33 @@ export class WorkReads {
       if (before === null) return { facts: incompleteTurnBlock(), unmoved: () => true }
       const identities = new Map<string, readonly string[]>()
       const checks: (() => boolean)[] = []
-      const facts = await this.factsForTheTurnBlock(conversation, currentPiece, async (giver, after) => {
-        const read = await cache.readAtStamp({ kind: 'turn-block-candidates', sessionId: giver, after })
-        if (read === undefined) throw new Error('turn helper reader unavailable')
-        checks.push(read.unmoved)
-        if (read.result.kind !== 'turn-block-candidates') throw new Error('unexpected turn helper answer')
-        return read.result.rows
-      }, identities)
+      const facts = await this.factsForTheTurnBlock(
+        conversation,
+        currentPiece,
+        async (giver, after) => {
+          const read = await cache.readAtStamp({
+            kind: 'turn-block-candidates',
+            sessionId: giver,
+            after,
+          })
+          if (read === undefined) throw new Error('turn helper reader unavailable')
+          checks.push(read.unmoved)
+          if (read.result.kind !== 'turn-block-candidates')
+            throw new Error('unexpected turn helper answer')
+          return read.result.rows
+        },
+        identities,
+      )
       const unmoved = () => {
         this.sources.checkCommitted()
-        return sameWindowWriter(before, cache.sample(query)) && checks.every((check) => check()) &&
+        return (
+          sameWindowWriter(before, cache.sample(query)) &&
+          checks.every((check) => check()) &&
           [...identities].every(([id, ids]) => {
             const now = this.sources.idsForTurnRead(id)
             return now.length === ids.length && now.every((one, at) => one === ids[at])
           })
+        )
       }
       if (unmoved()) return { facts, unmoved }
     }
@@ -339,7 +352,10 @@ export class WorkReads {
   async factsForTheTurnBlock(
     conversation: string,
     currentPiece: string | null,
-    candidatesAt: (giver: string, after: string | null) => Promise<ReturnType<SessionStore['turnBlockCandidates']>>,
+    candidatesAt: (
+      giver: string,
+      after: string | null,
+    ) => Promise<ReturnType<SessionStore['turnBlockCandidates']>>,
     identities = new Map<string, readonly string[]>(),
   ): Promise<{
     readonly helpers: readonly AHelperInTheTurn[]
@@ -521,14 +537,18 @@ export class WorkReads {
           failed.set(id, error)
         }
       }
-      const waits = this.sources.waitForTurnRead(unread, (id) => {
-        if (failed.has(id)) throw failed.get(id)
-        return ledger(id)
-      }, (id) => {
-        const rows = given.get(id)
-        if (rows === undefined) throw new Error('turn helper was not prepared')
-        return rows.filter((row) => TASK_IS_OPEN[row.state])
-      })
+      const waits = this.sources.waitForTurnRead(
+        unread,
+        (id) => {
+          if (failed.has(id)) throw failed.get(id)
+          return ledger(id)
+        },
+        (id) => {
+          const rows = given.get(id)
+          if (rows === undefined) throw new Error('turn helper was not prepared')
+          return rows.filter((row) => TASK_IS_OPEN[row.state])
+        },
+      )
       const rawStates = new Map(raw.map((row) => [row.piece, row.state]))
       const helpers = composeWhatEachPieceIsWaitingOn(raw, waits)
         .map((row) => this.sources.queueForTurnRead(row, { pieces: pieces(row.owner), waits }))
@@ -743,7 +763,13 @@ export interface PreparedTurnBlock {
 
 export function incompleteTurnBlock(): TurnBlockFacts {
   return {
-    helpers: [], helpersIncomplete: true, questions: null, personWait: null,
-    nobodyWaiting: false, replyQuestionTurn: null, current: { kind: 'unavailable' }, openHeldCount: 0,
+    helpers: [],
+    helpersIncomplete: true,
+    questions: null,
+    personWait: null,
+    nobodyWaiting: false,
+    replyQuestionTurn: null,
+    current: { kind: 'unavailable' },
+    openHeldCount: 0,
   }
 }

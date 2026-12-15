@@ -1,4 +1,3 @@
-import type { HostedSession } from '../../src/main/runtime/host-split/hosted-session'
 import '../../../../packages/runtime/test/helpers/runtimes-with-no-host'
 import type { AgentRuntime } from '@brobot2/runtime'
 import type { LoginRenewalOperations } from '@brobot2/runtime/provider-module'
@@ -117,11 +116,6 @@ export class RuntimeHost extends ProductRuntimeHost {
   constructor(deps: TestHostDeps) {
     const door = agentDoorFor(deps.door ?? doorOver(deps), deps)
     super({ ...deps, door })
-  }
-
-  /** Read the prepared footer without staging a provider input. */
-  async factsForTheTurnBlock(session: { id: string }, currentPiece: string | null) {
-    return (await this['prepareTurnBlock'](session as HostedSession, currentPiece)).facts
   }
 
   /**

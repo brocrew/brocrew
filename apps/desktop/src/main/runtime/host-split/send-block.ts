@@ -407,8 +407,12 @@ export class SendBlock {
       if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
       if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt)
         throw new TurnInProgress()
-      const turnBlock = prepared === undefined ? undefined :
-        prepared.unmoved() ? prepared.facts : incompleteTurnBlock()
+      const turnBlock =
+        prepared === undefined
+          ? undefined
+          : prepared.unmoved()
+            ? prepared.facts
+            : incompleteTurnBlock()
       if (
         facts.messageAct === undefined &&
         this.host.aCallersWordsNoLongerGoStraightIn(sessionId, by)
@@ -463,7 +467,8 @@ export class SendBlock {
       this.host.settleUnacceptedAsk(session, askAttempt, error)
       if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
         session.personalWorkTurn = personalWorkTurnBefore
-      if (moveHandoff !== undefined && session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
+      if (moveHandoff !== undefined && session.moveRequestHandoff === moveHandoff)
+        session.moveRequestRowPending = false
       if (moveHandoff !== undefined) this.host.forgetReplyHandoff(moveHandoff)
       if (waiting.message !== undefined) {
         const held = waiting.message

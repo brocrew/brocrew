@@ -146,8 +146,12 @@ describe('a Pause and a moved request', () => {
       const requestId = await offer()
       let release!: () => void
       let entered!: () => void
-      const waiting = new Promise<void>((resolve) => { release = resolve })
-      const started = new Promise<void>((resolve) => { entered = resolve })
+      const waiting = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      const started = new Promise<void>((resolve) => {
+        entered = resolve
+      })
       const prepare = host['prepareTurnBlock'].bind(host)
       host['prepareTurnBlock'] = async (...args) => {
         if (args[0].id === target) {
@@ -156,7 +160,10 @@ describe('a Pause and a moved request', () => {
         }
         return prepare(...args)
       }
-      const moving = host.decideMoveRequest({ sessionId: source, requestId, decision: 'move' }, world.window)
+      const moving = host.decideMoveRequest(
+        { sessionId: source, requestId, decision: 'move' },
+        world.window,
+      )
       try {
         await started
         const paused = host.pause(press, world.window)
