@@ -181,12 +181,12 @@ export async function servePhone(options: {
     })
   })
 
-  const listening = once(server, 'listening')
-  server.listen(options.port ?? 0, options.host)
-  await listening
-  origin = `http://${options.host}:${(server.address() as AddressInfo).port}`
-  const scanUrl = `${origin}/#${access.scan}`
   try {
+    const listening = once(server, 'listening')
+    server.listen(options.port ?? 0, options.host)
+    await listening
+    origin = `http://${options.host}:${(server.address() as AddressInfo).port}`
+    const scanUrl = `${origin}/#${access.scan}`
     const qr = await QRCode.toDataURL(scanUrl)
     return {
       scanUrl,
@@ -206,7 +206,8 @@ export async function servePhone(options: {
       stop,
     }
   } catch (error) {
-    await stop()
+    // A server whose bind failed is already closed. Keep the startup error.
+    await stop().catch(() => {})
     throw error
   }
 }
