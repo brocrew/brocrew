@@ -1,5 +1,6 @@
 import { turnEndingSchema, type TurnEnding } from '@brobot2/shared'
 import type { AppDatabase, AppStatement } from './connection'
+import { QUEUED_ROWS_OF_A_MESSAGE } from './queued-message-rows'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
 
@@ -95,11 +96,7 @@ export function createTurnEvidenceRead(
           WHERE session_id = ? AND turn_id = ? AND generation = ?
             AND type IN ('turn', 'work_interrupted', 'user_decision', 'user_turn')`,
       ),
-      itsMessage: db.prepare(
-        `SELECT type, payload FROM events
-          WHERE session_id = ? AND type IN ('message_queued', 'message_unqueued')
-            AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.messageId') END = ?`,
-      ),
+      itsMessage: db.prepare(`SELECT type, payload ${QUEUED_ROWS_OF_A_MESSAGE}`),
     })
   const theOpenTurnOf = (sessionId: string): OpenTurn | null => {
     const generation = activeGeneration(sessionId)
@@ -258,7 +255,7 @@ export function createTurnEvidenceRead(
   ): 'sent' | 'ended' | 'waiting' | 'absent' {
     let held = false
     let ended: 'sent' | 'ended' | null = null
-    for (const one of cutTurnSql().itsMessage.all(sessionId, messageId) as {
+    for (const one of cutTurnSql().itsMessage.all({ target: sessionId, messageId }) as {
       type: string
       payload: string
     }[]) {
