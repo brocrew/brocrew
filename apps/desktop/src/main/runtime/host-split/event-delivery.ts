@@ -43,9 +43,9 @@ interface EventDeliveryHost {
   providerLimitFacts(): CurrentProviderLimitFacts
   providerLimitLives(): Map<string, { readonly provider: Provider; readonly life: object }>
   rejectedMachineLogins(): Map<string, object>
-  theResets(): Map<Provider, { readonly at: number; readonly timer: ReturnType<typeof setTimeout> }>
+  waitsForAReset(provider: Provider): boolean
   setDeliveryFailures(value: { session: HostedSession; errors: RecordWriteFailed[] } | null): void
-  setWallsForTheHold(value: null): void
+  forgetTheWalls(): void
   theProgramLoginReaches(session: HostedSession): boolean
   aScheduleRowWasKept: WakeUpArming['aScheduleRowWasKept']
   aWindowSeesIt(session: HostedSession): boolean
@@ -55,7 +55,6 @@ interface EventDeliveryHost {
   endOnAMovedSignIn(session: HostedSession, wasFor: WhatAFailedTurnWasFor): Promise<void>
   flushQueued(session: HostedSession): void
   forgetARefusedLogin(key: string | null, provider: Provider): boolean
-  invalidateProviderLimitFacts(): void
   isCurrentLife(session: HostedSession): boolean
   itsCalendar(): CalendarSource
   keepAWindowFirstSeen(): void
@@ -364,12 +363,11 @@ export class EventDelivery {
     // what lets the cards go, as the window's transcript does.
     if (event.type === 'status' && event.state !== 'waiting_permission') session.openCards.clear()
     if (event.type === 'error' || event.type === 'provider_limit_clear' || event.type === 'turn') {
-      this.host.setWallsForTheHold(null)
-      this.host.invalidateProviderLimitFacts()
+      this.host.forgetTheWalls()
     }
     if (event.type === 'provider_limit_clear') {
       const provider = session.provider
-      if (this.host.theResets().has(provider))
+      if (this.host.waitsForAReset(provider))
         queueMicrotask(() => this.host.lookAtTheLimitAgain(provider))
     }
     const contextRebuilt =

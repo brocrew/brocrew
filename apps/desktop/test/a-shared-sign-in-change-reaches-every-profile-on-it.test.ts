@@ -174,7 +174,12 @@ describe('a shared sign-in’s change reaches every profile on it, and nothing e
     ): object => {
       const message = { authorship: {}, retryAfterUsageRefusal: { account: null, at: 0 } }
       const inner = host as unknown as {
-        usageRefusedMail: Map<string, { provider: Provider; profileId: string; lifeSince: number }>
+        limitHold: {
+          usageRefusedMail: Map<
+            string,
+            { provider: Provider; profileId: string; lifeSince: number }
+          >
+        }
         heldAtAStop: Map<string, unknown[]>
         slots: Map<string, { session: { mailbox: unknown[] } | null }>
         flushQueued: () => void
@@ -182,7 +187,7 @@ describe('a shared sign-in’s change reaches every profile on it, and nothing e
       }
       inner.flushQueued = () => undefined
       inner.finalizeAndArchive.startToSendWhatItHeld = () => undefined
-      inner.usageRefusedMail.set(id, { provider, profileId, lifeSince })
+      inner.limitHold.usageRefusedMail.set(id, { provider, profileId, lifeSince })
       const live = inner.slots.get(id)?.session
       if (live) live.mailbox.push(message)
       else inner.heldAtAStop.set(id, [message])

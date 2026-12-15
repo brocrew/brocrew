@@ -44,7 +44,7 @@ interface DeliveryBoundary {
   arrivals: Map<string, Promise<void>>
   askAgainOnceItArrived: Set<string>
   stallNotices: { aDeliveryIsAboutToDriveIt(piece: PieceRow): boolean }
-  itWaitsForItsLimit(session: LiveFixture, aPersonsOwn: boolean): boolean
+  limitHold: { itWaitsForItsLimit(session: LiveFixture, aPersonsOwn: boolean): boolean }
   deliver(session: LiveFixture, event: RuntimeEvent): void
 }
 
@@ -239,7 +239,8 @@ describe('stall deliveries read limits only for automatic mail', () => {
       // No wall-changing event intervenes; all automatic gates use the existing five-second result,
       // and its one read reads no launch again: the walls read is kept with them.
       resetCounts()
-      for (const session of owners) expect(boundary.itWaitsForItsLimit(session, false)).toBe(false)
+      for (const session of owners)
+        expect(boundary.limitHold.itWaitsForItsLimit(session, false)).toBe(false)
       const automaticGates = counts()
       expect([
         { phase: 'stall checks', ...stallChecks },

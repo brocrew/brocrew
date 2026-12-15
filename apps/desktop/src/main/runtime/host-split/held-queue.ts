@@ -99,7 +99,8 @@ interface HeldQueueHost {
   now(): () => number
   slots(): Map<string, SessionSlot>
   startsInFlight(): Map<string, Promise<string>>
-  usageRefusedMail(): Map<string, Pick<HostedSession, 'provider' | 'profileId' | 'lifeSince'>>
+  holdsUsageRefusedMail(session: HostedSession): void
+  noUsageRefusedMailLeftIn(sessionId: string): void
 }
 
 /**
@@ -154,13 +155,6 @@ export class HeldQueue {
 
   private get startsInFlight(): Map<string, Promise<string>> {
     return this.host.startsInFlight()
-  }
-
-  private get usageRefusedMail(): Map<
-    string,
-    Pick<HostedSession, 'provider' | 'profileId' | 'lifeSince'>
-  > {
-    return this.host.usageRefusedMail()
   }
 
   /**
@@ -222,7 +216,7 @@ export class HeldQueue {
       queued.retryAfterUsageRefusal !== undefined &&
       !session.mailbox.some((message) => message.retryAfterUsageRefusal !== undefined)
     )
-      this.usageRefusedMail.delete(session.id)
+      this.host.noUsageRefusedMailLeftIn(session.id)
     return true
   }
 
@@ -547,11 +541,7 @@ export class HeldQueue {
       if (waiting.length === 0) return
       session.mailbox.unshift(...waiting)
       if (waiting.some((message) => message.retryAfterUsageRefusal !== undefined))
-        this.usageRefusedMail.set(session.id, {
-          provider: session.provider,
-          profileId: session.profileId,
-          lifeSince: session.lifeSince,
-        })
+        this.host.holdsUsageRefusedMail(session)
       this.host.publishStateIfChanged(session)
       this.host.flushQueued(session)
     } catch (error) {
