@@ -66,19 +66,18 @@ export function useQueueAnswers({
     ),
   )
 
-  const stillAsked = (): Map<string, number | undefined> =>
-    new Map([
+  /** Whether the host still lists the card, as a queue decision or as a pending card. */
+  const stillAsked = (): Set<string> =>
+    new Set([
       ...(decided.value?.rows ?? []).map(
-        (one) => [`${one.request.askedBy}:${one.request.requestId}`, one.card?.ordinal] as const,
+        (one) => `${one.request.askedBy}:${one.request.requestId}`,
       ),
-      ...pendingCards.value.map(
-        (card) => [`${card.sessionId}:${card.asked.id}`, card.ordinal] as const,
-      ),
+      ...pendingCards.value.map((card) => `${card.sessionId}:${card.asked.id}`),
     ])
 
   watch([decided, pendingCards], () => {
     const listed = stillAsked()
-    for (const key of pressed.value.keys()) {
+    for (const key of [...pressed.value.keys()]) {
       if (!listed.has(key)) pressed.value.delete(key)
     }
   })
@@ -94,6 +93,10 @@ export function useQueueAnswers({
     answerProviderCard(row, decision, row.liveCard?.ordinal)
   }
 
+  /**
+   * A second press while one is sent does nothing. Refusal words stay on the row while it is
+   * still listed; otherwise they are said.
+   */
   async function answerWhereNobodyHolds(
     row: Pick<PersonsQueueRow, 'key' | 'sessionId' | 'requestId'>,
     send: () => Promise<string | null>,
@@ -105,17 +108,14 @@ export function useQueueAnswers({
     pressed.value.set(row.key, { ...identity, sent: true, refused: null })
     const said = await send()
     await look()
-    if (said === null) return
-    const current = pressed.value.get(row.key)
-    const listed = stillAsked()
-    const stillListed =
-      !lastLookAnswered.value.decisions ||
-      (listed.has(row.key) && listed.get(row.key) === cardOrdinal)
-    if (current?.cardOrdinal === cardOrdinal && stillListed) {
+    if (said === null || pressed.value.get(row.key)?.cardOrdinal !== cardOrdinal)
+      return
+    const stillListed = !lastLookAnswered.value.decisions || stillAsked().has(row.key)
+    if (stillListed) {
       pressed.value.set(row.key, { ...identity, sent: false, refused: said })
       return
     }
-    if (current?.cardOrdinal === cardOrdinal) pressed.value.delete(row.key)
+    pressed.value.delete(row.key)
     say(said)
   }
 
