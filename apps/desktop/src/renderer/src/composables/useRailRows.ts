@@ -291,8 +291,9 @@ export function useRailRows(
       theWorkIn(props.waiting, record.sessionId),
       // ⚑ **F036 · who waits on its answer** — the host's own state of it, pushed to its listed row.
       whoItOwesIn(host?.state),
+      host?.state,
     )
-    const currentState = stateForRecord(record)
+    const currentState = stateForRecord(record, host?.state)
     const limit = providerLimitDisplay(
       providerBlocks.value.get(record.sessionId) ?? record.meta,
       currentState,
