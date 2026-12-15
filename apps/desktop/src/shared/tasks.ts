@@ -44,7 +44,6 @@ export const PIECE_EVENT_TYPES = [
   'work_closed',
 ] as const satisfies readonly TranscriptEvent['type'][]
 
-
 /**
  * Folds one conversation's ledger, handed in ordinal order, into its piece rows; pure, one pass.
  * A held message with no ending looks the same whether the app is live or crashed, so the fold
@@ -104,16 +103,7 @@ export function derivePieces(
     limit?: StoppedOnALimit,
     login?: StoppedOnALogin,
   ): void => {
-    pieceRows.stall(
-      piece,
-      cause,
-      at,
-      by,
-      stopped,
-      limit,
-      login,
-      reopenedSinceItsLoginWasRefused,
-    )
+    pieceRows.stall(piece, cause, at, by, stopped, limit, login, reopenedSinceItsLoginWasRefused)
   }
 
   /**

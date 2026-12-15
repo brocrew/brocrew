@@ -163,7 +163,7 @@ export class PieceRows {
     at: number,
     /** The ask of the turn that ended. */
     by: PieceRow['stalledBy'],
-    /** ⚑ What was running in the background for it and stopped — {@link PieceRow.stoppedInTheBackground}. */
+    /** What was running in the background for it and stopped — {@link PieceRow.stoppedInTheBackground}. */
     stopped: readonly string[] = [],
     /** The usage limit its turn ended on. */
     limit?: StoppedOnALimit,
@@ -175,7 +175,7 @@ export class PieceRows {
     if (held === undefined) return
     // could_not_be_reopened is final: later rows do not re-word it.
     if (held.row.stalledBecause === 'could_not_be_reopened') return
-    // ⚑ Written or dropped at every stall, so a row never carries an earlier stall's list or limit.
+    // Written or dropped at every stall, so a row never carries an earlier stall's list or limit.
     const {
       stoppedInTheBackground: earlier,
       stoppedOnALimit: earlierLimit,
