@@ -6,6 +6,7 @@ import type {
   RevealResult,
   SessionPathTarget,
 } from '../../../shared/runtime-ipc'
+import { useDiskFileReading } from '../composables/useDiskFileReading'
 import DiskFileRow from './DiskFileRow.vue'
 
 const props = defineProps<{
@@ -24,23 +25,7 @@ const noProfileLayer = computed(
   () => props.files.length > 0 && !props.files.some((item) => item.scope === 'profile'),
 )
 
-const reading = ref<{ index: number; result: InstructionSourceResult } | null>(null)
-
-let pressed = 0
-
-async function readProvider(index: number): Promise<void> {
-  const ask = props.onReadInstruction
-  if (!ask) return
-  if (reading.value?.index === index) {
-    reading.value = null
-    return
-  }
-  reading.value = null
-  // Ignore a read that finishes after a new row is selected.
-  const token = (pressed += 1)
-  const result = await ask(index)
-  if (token === pressed) reading.value = { index, result }
-}
+const { reading, clearReading, toggleReading } = useDiskFileReading(() => props.onReadInstruction)
 
 const revealRefusal = ref<{ index: number; reason: string } | null>(null)
 
@@ -60,8 +45,7 @@ async function revealProvider(index: number): Promise<void> {
 watch(
   () => props.files,
   () => {
-    pressed++
-    reading.value = null
+    clearReading()
     revealRefusal.value = null
   },
 )
@@ -80,7 +64,7 @@ watch(
       :reveal-hook="props.onRevealPath ? 'provider-reveal' : undefined"
       read-hook="provider-read"
       reveal-refusal-hook="provider-refusal"
-      :result="reading?.index === index ? reading.result : undefined"
+      :result="reading?.key === index ? reading.result : undefined"
       read-note="Read from disk now."
       no-file-note="this conversation does not report that file"
       :reveal-refusal="
@@ -88,7 +72,7 @@ watch(
           ? (REVEAL_WORDS[revealRefusal.reason] ?? revealRefusal.reason)
           : undefined
       "
-      @open="readProvider(index)"
+      @open="toggleReading(index)"
       @reveal="revealProvider(index)"
     >
       <template #path-note>
