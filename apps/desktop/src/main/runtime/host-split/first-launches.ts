@@ -149,9 +149,9 @@ export class FirstLaunches {
       pack: this.deps.readTextPack?.(),
     })
     const { cwd, providerHome, loginRenewed, renewal, builtInSkills, instructions } = agent
-    const appeared = this.host.profiles().filter(
-      (named) => named !== profileId && !namedBefore.includes(named),
-    )
+    const appeared = this.host
+      .profiles()
+      .filter((named) => named !== profileId && !namedBefore.includes(named))
     this.host.refusalsTranslated(() => assertProfileMayBeCreated(profileId, appeared))
     const selected = await this.host.theSelectedModel(
       input.provider,
@@ -221,13 +221,7 @@ export class FirstLaunches {
       agentTools,
       handle.instructionSources ?? [],
       instructions,
-      () =>
-        this.host.instructionContext(
-          profileId,
-          cwd,
-          parent,
-          instructionConversation,
-        ),
+      () => this.host.instructionContext(profileId, cwd, parent, instructionConversation),
       handle.launchSettings,
       builtInSkills,
       agent.readSavedMethods,
@@ -335,5 +329,4 @@ export class FirstLaunches {
       mayHandItBack: mayHandBack(slot, sink),
     }
   }
-
 }
