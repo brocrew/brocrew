@@ -19,11 +19,11 @@ export function privateDirectory(dir: string): void {
   if (!lstatSync(dir).isDirectory()) throw unavailable()
 }
 
-export function readTokenPair(authPath: string) {
+export function readTokenPair(authPath: string, { requireRegularFile = true } = {}) {
   let auth: unknown
   try {
     const stat = lstatSync(authPath)
-    if (!stat.isFile() || stat.size > 16384) throw new Error()
+    if ((requireRegularFile && !stat.isFile()) || stat.size > 16384) throw new Error()
     auth = JSON.parse(readFileSync(authPath, 'utf8'))
   } catch {
     throw unavailable()

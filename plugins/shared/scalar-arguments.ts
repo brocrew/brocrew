@@ -15,8 +15,9 @@ export function numberArgError(
   key: string,
   p: { type: 'number' | 'integer'; minimum?: number; maximum?: number },
   v: unknown,
+  invalidType = 'a number',
 ): string | null {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return `"${key}" must be a number`
+  if (typeof v !== 'number' || !Number.isFinite(v)) return `"${key}" must be ${invalidType}`
   if (p.type === 'integer' && !Number.isInteger(v)) return `"${key}" must be a whole number`
   if (p.minimum !== undefined && v < p.minimum) return `"${key}" must be at least ${p.minimum}`
   if (p.maximum !== undefined && v > p.maximum) return `"${key}" must be at most ${p.maximum}`
