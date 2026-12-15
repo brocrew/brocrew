@@ -193,6 +193,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
   )
   const selectQueuedMessage = db.prepare(
     `SELECT generation, ordinal, payload ${QUEUED_ROWS_OF_A_MESSAGE}
+        AND json_type(payload, '$.messageId') IS 'text'
       ORDER BY generation DESC, ordinal DESC LIMIT 1`,
   )
   // An unreadable row or one without an id also matches, so it is not skipped. The fold index
