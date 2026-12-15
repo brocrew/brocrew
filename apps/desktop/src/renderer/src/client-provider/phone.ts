@@ -121,6 +121,10 @@ export function phoneClient() {
   }
   const client = {
     composer,
+    screen: {
+      readConversationIdentities: (input) =>
+        command<'readConversationIdentities'>({ kind: 'readConversationIdentities', ...input }),
+    } satisfies Pick<ClientApi['screen'], 'readConversationIdentities'>,
     providerCatalogue: () => command<'providerCatalogue'>({ kind: 'providerCatalogue' }),
     providerConnections: () => command<'providerConnections'>({ kind: 'providerConnections' }),
     providerLaunchChoices: (input: ProviderModelReadInput) =>

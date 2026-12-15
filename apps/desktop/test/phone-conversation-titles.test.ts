@@ -97,6 +97,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await expect.poll(() => row.locator('strong').textContent()).toBe(title)
         await row.click()
         await expect.poll(() => header.textContent()).toBe(title)
+        title = 'Garden notes for summer'
+        access.publish({ kind: 'change', message: { what: 'work' } })
+        await expect.poll(() => header.textContent()).toBe(title)
       } finally {
         await browser.close()
       }

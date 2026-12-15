@@ -9,6 +9,7 @@ import { mount, unmountAll, paneProps, record } from './harness'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { throughTheClient } from './through-the-client'
 import { provideMainTab, type MainTab } from '../../src/renderer/src/composables/useMainTab'
+import type { ReadConversationIdentities } from '../../src/renderer/src/composables/useConversationIdentities'
 
 afterEach(unmountAll)
 
@@ -23,6 +24,51 @@ const readyPhoneProps = () => ({
   waitingCount: 0,
   running: [],
   conversationReady: true,
+})
+
+it('reads the same canonical titles for the list and running rows, and rereads a changed title', async () => {
+  localStorage.clear()
+  const identityRevision = ref(0)
+  let title = 'Garden notes'
+  const readIdentities = vi.fn<ReadConversationIdentities>(async ({ sessionIds }) =>
+    sessionIds.map((conversation) => ({
+      conversation,
+      address: 'W5',
+      title,
+      author: { kind: 'person' as const },
+    })),
+  )
+  const m = mount(
+    throughTheClient(
+      defineComponent({
+        setup: () => () =>
+          h(PhoneCompanion, {
+            ...readyPhoneProps(),
+            connected: true,
+            conversations: [row],
+            running: [row],
+            conversation: null,
+            readIdentities,
+            identityRevision: identityRevision.value,
+          }),
+      }),
+      { processMemory: async () => null },
+    ),
+    {},
+    { width: 390, height: 844 },
+  )
+  const listTitle = () =>
+    m.host.querySelector('[data-screen="conversations"] .conversation-row strong')?.textContent
+  await expect.poll(listTitle).toBe(title)
+  m.host.querySelector<HTMLElement>('.phone-status-link')!.click()
+  const runningTitle = () =>
+    m.host.querySelector('[data-screen="status"] .conversation-row strong')?.textContent
+  await expect.poll(runningTitle).toBe(title)
+  title = 'Garden notes for spring'
+  identityRevision.value += 1
+  await expect.poll(listTitle).toBe(title)
+  await expect.poll(runningTitle).toBe(title)
+  expect(readIdentities).toHaveBeenLastCalledWith({ sessionIds: [row.sessionId] })
 })
 
 it.each([320, 430])('uses the shared row and injected memory read at %i px', async (width) => {

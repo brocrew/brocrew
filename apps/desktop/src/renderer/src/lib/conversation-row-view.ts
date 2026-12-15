@@ -72,7 +72,7 @@ export function conversationRowView(
     form?: 'agent' | 'phone'
   },
 ): ConversationRowView {
-  if (context.form === 'agent') {
+  if (context.form === 'agent' && !context.identity) {
     const label = row.agentLabel ?? row.label
     return {
       id: row.sessionId,
@@ -162,13 +162,13 @@ export function conversationRowView(
     ...(row.shortWord === undefined ? {} : { whole: row.word }),
   }
   if (row.brobot) return { ...view, status: { ...view.status, ...said } }
-  // The work's title first, workers included, then who and what it is doing; the whole title is
-  // the row's hover and its accessible name.
+  // Keep the canonical conversation title on narrow rows too; the work is only a fallback while
+  // its identity has not been read.
   const name = whoItRunsAs(row)
   return {
     ...view,
     head: 'plain',
-    title: conversationTitleWithoutLabel(name, row.named),
+    title: identity ? view.title : conversationTitleWithoutLabel(name, row.named),
     titleHint: rowTitle(row),
     topWord: undefined,
     topWordHint: undefined,
