@@ -486,10 +486,12 @@ describe('starting up', () => {
     })
   }
 
-  it('an update in progress says only that, with no bar and nothing to press', async () => {
+  it('an update in progress asks to stay open, as the copy does, with no bar and nothing to press', async () => {
     const { view } = await open({ verdict: { kind: 'working', what: 'update' } })
     expect(view.q('recovery-heading').textContent?.trim()).toBe('Updating…')
-    expect(view.all('recovery-body')).toHaveLength(0)
+    expect(view.all('recovery-body').map((line) => line.textContent?.trim())).toEqual([
+      'Keep BroCrew open until this finishes.',
+    ])
     expect(view.all('recovery-progress')).toHaveLength(0)
     expect(labels(view)).toEqual([])
   })
