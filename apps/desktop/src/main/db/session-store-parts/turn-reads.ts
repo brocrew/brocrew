@@ -962,7 +962,6 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     selectRoutedRequestEventsAfter,
     selectQuestionsRaised,
     selectQuestionsRaisedMoved,
-    selectAProviderTurnsOpening,
     selectTheTurnsOpening,
     newestOfType,
     eventsFrom,

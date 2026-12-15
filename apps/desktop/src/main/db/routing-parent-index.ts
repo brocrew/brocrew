@@ -1,4 +1,5 @@
 import type { AppDatabase } from './connection'
+import { TURN_ENDING_EVIDENCE_INDEX, TURN_ENDING_EVIDENCE_TERM } from './turn-ending-evidence'
 import { CARD_TARGET } from './card-target-index'
 import { QUEUED_MESSAGE_INDEX } from './queued-message-rows'
 
@@ -8,6 +9,10 @@ export const ROUTED_PARENT = `(CASE WHEN json_valid(payload) THEN json_extract(p
 export const ROUTED_TO = `(CASE WHEN json_valid(payload) THEN json_extract(payload, '$.to') END)`
 
 const INDEXES = [
+  {
+    name: TURN_ENDING_EVIDENCE_INDEX,
+    on: `events(turn_id, ordinal) WHERE ${TURN_ENDING_EVIDENCE_TERM}`,
+  },
   {
     name: CARD_TARGET.index,
     on: `events(session_id, generation, ${CARD_TARGET.category}, ${CARD_TARGET.key}, ordinal)
