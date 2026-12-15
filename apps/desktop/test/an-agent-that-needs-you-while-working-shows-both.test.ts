@@ -21,11 +21,7 @@ import {
   NOTHING_SCHEDULED,
 } from '../src/shared/agent-state'
 import type { AgentState, AgentStateFacts } from '../src/shared/agent-state-contracts'
-import {
-  facetsOfState,
-  needsMarkOf,
-  recordFacets,
-} from '../src/renderer/src/lib/agent-state'
+import { facetsOfState, needsMarkOf, recordFacets } from '../src/renderer/src/lib/agent-state'
 import { facetsOfConversation } from '../src/renderer/src/lib/who-is-idle'
 import { createSessionRecord } from '../src/renderer/src/lib/session-record'
 import { applyEvent } from '../src/renderer/src/lib/transcript'
