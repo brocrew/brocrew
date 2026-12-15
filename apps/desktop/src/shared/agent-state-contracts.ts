@@ -226,6 +226,8 @@ export interface AgentStateFacts {
   readonly needsYou: boolean
   /** A turn is running, or a start or a delivery is on its way in. */
   readonly active: boolean
+  /** The provider is parked on a person's card: its turn waits on them and does no work. */
+  readonly parkedOnACard?: boolean
   /** A start is on its way and no provider runs it yet. */
   readonly starting?: boolean
   /**

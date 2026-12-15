@@ -202,7 +202,9 @@ export function agentStateOf(facts: AgentStateFacts, now: number): AgentState {
     }
   }
   if (arm === 'active' && facts.starting === true) return { is: arm, starting: true }
-  if (arm === 'needs-you') return facts.active ? { is: arm, working: true } : { is: arm }
+  if (arm === 'needs-you') {
+    return facts.active && facts.parkedOnACard !== true ? { is: arm, working: true } : { is: arm }
+  }
   return arm === 'active' ? { is: arm } : { is: 'idle' }
 }
 

@@ -55,6 +55,12 @@ describe('the host’s one state', () => {
     expect(agentStateOf(facts({ needsYou: true }), 0)).toEqual({ is: 'needs-you' })
     expect(agentStateOf(facts({ active: true }), 0)).toEqual({ is: 'active' })
   })
+
+  it('a turn parked on a person’s card is not working: the still face with the question mark', () => {
+    expect(
+      agentStateOf(facts({ needsYou: true, active: true, parkedOnACard: true }), 0),
+    ).toEqual({ is: 'needs-you' })
+  })
 })
 
 /** A conversation open in this window whose turn runs, doing `phase`, under the host's `state`. */

@@ -190,6 +190,7 @@ export class WorkCardReads {
       {
         needsYou: owed.needsYou,
         active,
+        ...(status === 'waiting_permission' ? { parkedOnACard: true } : {}),
         ...(starting ? { starting } : {}),
         waitingOnTheAnswerOf: owed.waitingOnTheAnswerOf,
         waitingOnTheAnswerSince: owed.waitingOnTheAnswerSince,
