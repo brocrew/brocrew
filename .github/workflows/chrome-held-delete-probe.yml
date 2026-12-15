@@ -1,0 +1,42 @@
+name: Chrome held deletion timing
+on:
+  push:
+    branches: [chrome-held-delete-probe]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: windows-2022
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: '10.11.0'
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.22.0'
+          cache: pnpm
+      - name: Use the long Windows temp path and locked dependencies
+        shell: pwsh
+        run: |
+          $temp = Join-Path $env:USERPROFILE 'AppData\Local\Temp'
+          "TEMP=$temp" >> $env:GITHUB_ENV
+          "TMP=$temp" >> $env:GITHUB_ENV
+          pnpm install --frozen-lockfile --config.package-import-method=copy
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm ci --prefix plugins/chrome --ignore-scripts --no-audit --no-fund
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Measure the original waits over repeated isolated reads
+        shell: pwsh
+        run: |
+          $failed = 0
+          foreach ($trial in 1..16) {
+            Write-Output "HELD trial=$trial"
+            pnpm exec vitest run --config plugins/chrome/vitest.config.ts plugins/chrome/test/profile-delete-held.test.ts --testNamePattern "a hold longer" --reporter=default --no-color
+            Write-Output "HELD trial=$trial exit=$LASTEXITCODE"
+            if ($LASTEXITCODE -ne 0) { $failed++ }
+          }
+          if ($failed -gt 0) { exit 1 }

@@ -58,14 +58,19 @@ it('the agent delete tool waits out a brief hold too', async () => {
 })
 
 it('a hold longer than the retries fails as it did before: same error, profile kept and reserved', async () => {
+  const started = performance.now()
+  const mark = (phase: string) => console.info('HELD phase=' + phase + ' ms=' + (performance.now() - started).toFixed(2))
+  mark('start')
   const f = await personProfile(cleanup)
   f.store.setFlags('fern', { enabled: true })
   fs.writeFileSync(join(f.directory, 'Login Data'), 'fictional sign-in')
+  mark('fixture-ready')
   const real = fs.rmSync
   let attempts = 0
   vi.spyOn(fs, 'rmSync').mockImplementation((path, options) => {
     if (path !== f.directory) return real(path, options)
     attempts += 1
+    mark('remove-' + attempts)
     throw Object.assign(new Error('fictional busy file'), { code: 'EBUSY' })
   })
 
@@ -74,6 +79,7 @@ it('a hold longer than the retries fails as it did before: same error, profile k
     headers: { authorization: 'Bearer ' + f.adminToken, 'content-type': 'application/json' },
     body: JSON.stringify({ confirm: 'fern' }),
   })
+  mark('response-' + response.status)
 
   expect({ status: response.status, body: await response.json() }).toEqual({
     status: 409,
@@ -84,4 +90,5 @@ it('a hold longer than the retries fails as it did before: same error, profile k
   expect(f.store.get('fern')).toMatchObject({ enabled: false, deleting: true })
   expect(fs.readFileSync(join(f.directory, 'Login Data'), 'utf8')).toBe('fictional sign-in')
   expect(() => f.store.create('fern', 'panel')).toThrow('already exists')
+  mark('assertions-done')
 })
