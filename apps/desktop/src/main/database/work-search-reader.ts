@@ -49,6 +49,21 @@ export class WorkSearchWorkerReader implements WorkSearchReader {
     const failure = new Promise<WorkSearchResult>((resolve) => {
       reportFailure = () => resolve(result)
     })
+    let finishOnIdle!: () => void
+    const deadline = new Promise<WorkSearchResult>((resolve) => {
+      finishOnIdle = () => {
+        const partial =
+          !discarded && !this.closed && !(received && !result.ok) ? progress : undefined
+        discarded = true
+        result = partial ?? { ok: false, reason: 'unavailable' }
+        resolve(result)
+      }
+    })
+    const watch = () => {
+      if (this.closed) return
+      clearTimeout(this.timer)
+      this.timer = setTimeout(finishOnIdle, WORK_SEARCH_BOUNDS.workerMs)
+    }
     const exit = new Promise<void>((resolve) => {
       worker.on('message', (message: unknown) => {
         if (discarded) return
@@ -74,6 +89,7 @@ export class WorkSearchWorkerReader implements WorkSearchReader {
             (parsed.data.grouped === true && read.data.page.grouped !== undefined))
         ) {
           progress = read.data
+          watch()
           return
         }
         received = true
@@ -101,15 +117,7 @@ export class WorkSearchWorkerReader implements WorkSearchReader {
       this.waiting.shift()?.()
       return result
     })
-    const deadline = new Promise<WorkSearchResult>((resolve) => {
-      this.timer = setTimeout(() => {
-        const partial =
-          !discarded && !this.closed && !(received && !result.ok) ? progress : undefined
-        discarded = true
-        result = partial ?? { ok: false, reason: 'unavailable' }
-        resolve(result)
-      }, WORK_SEARCH_BOUNDS.workerMs)
-    })
+    watch()
     return await Promise.race([settled, deadline, failure])
   }
 
