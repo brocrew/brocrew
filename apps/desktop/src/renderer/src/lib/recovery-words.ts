@@ -209,10 +209,7 @@ const WORKING_HEADING = {
 function workingWords(verdict: Extract<StartupVerdict, { kind: 'working' }>): RecoveryWords {
   return {
     heading: WORKING_HEADING[verdict.what],
-    body:
-      verdict.what === 'compact' || verdict.what === 'update'
-        ? []
-        : ['Keep BroCrew open until this finishes.'],
+    body: verdict.what === 'compact' ? [] : ['Keep BroCrew open until this finishes.'],
     actions: [],
   }
 }
