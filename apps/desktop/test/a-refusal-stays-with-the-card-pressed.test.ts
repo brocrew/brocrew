@@ -9,8 +9,8 @@ import { PENDING } from './helpers/queue-fixtures'
 
 /**
  * A press from Waiting on you, on a card no window here holds, is refused because the provider
- * restarted and asked again under the same id. The refusal is about the card pressed on, so it is
- * said once; the card now listed under that id keeps its buttons and shows no refusal.
+ * restarted and asked again under the same id. The replacement keeps its actions and the refusal
+ * remains associated with the ordinal of the card actually pressed.
  */
 
 const NO_LONGER_WAITING = 'the agent is no longer waiting for an answer to this'
@@ -76,7 +76,7 @@ describe('a refusal from the queue', () => {
     return answers.nobodyHolds.value.get(KEY)!
   }
 
-  it('is said once when the card listed now was asked again, which keeps its buttons', async () => {
+  it('keeps the replacement answerable without showing the earlier refusal', async () => {
     const { answers, presses, said } = aQueue(true)
     const after = await pressAllow(answers)
     expect(presses).toEqual([1])
@@ -84,7 +84,7 @@ describe('a refusal from the queue', () => {
     expect(after.refused).toBeNull()
     expect(after.sent).toBe(false)
     expect(after.decisions.length).toBeGreaterThan(0)
-    expect(said).toEqual([NO_LONGER_WAITING])
+    expect(said).toEqual([])
   })
 
   it('sends the pressed queue row after the list has a new card with the same key', () => {
