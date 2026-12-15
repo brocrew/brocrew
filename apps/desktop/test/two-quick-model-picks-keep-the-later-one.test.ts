@@ -1,9 +1,9 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
-import { FakeRuntime } from '@brobot2/runtime/testing'
+import { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { ModelList, SessionSettingChanged } from '../src/shared/model-choice-contracts'
 import type { SetSessionSettingInput } from '../src/shared/runtime-ipc'
 import { pickInAConversation } from '../src/renderer/src/lib/model-lists'
@@ -96,6 +96,10 @@ describe('two quick model picks in one conversation', () => {
       listProfiles: () => ['brobot', 'worker'],
       readProviderConfig: fixtureProviderConfig,
     })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
   })
 
   /** An agent on Claude, and a conversation the person started as it. */
@@ -215,6 +219,51 @@ describe('two quick model picks in one conversation', () => {
     expect(scratch.store.lastPicked('claude', 'claude:sign-in')).toEqual({
       model: 'fern-small',
       effort: 'high',
+    })
+  })
+
+  it('keeps the later pair when the earlier press is still waiting on its model call', async () => {
+    refusing = false
+    release()
+    const sessionId = await theAgentsConversation()
+    // The provider takes the earlier model at once and answers it only when let go, as a
+    // conversation on another machine does.
+    let answer = (): void => {}
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve
+    })
+    let waiting = false
+    const setModel = FakeSessionHandle.prototype.setModel
+    vi.spyOn(FakeSessionHandle.prototype, 'setModel').mockImplementation(function (
+      this: FakeSessionHandle,
+      model,
+    ) {
+      const taken = setModel.call(this, model)
+      if (model !== 'fern-large') return taken
+      waiting = true
+      return answered.then(() => taken)
+    })
+    const press = (model: string, effort: string) =>
+      asThePerson<SessionSettingChanged>({
+        kind: 'setSessionSetting',
+        sessionId,
+        body: { kind: 'model', value: model, effort },
+      })
+
+    const first = press('fern-large', 'high')
+    expect(await untilIt(() => waiting)).toBe(true)
+    // The later press names the effort the conversation already runs at.
+    await press('fern-small', 'medium')
+    answer()
+    await first
+
+    expect(scratch.store.findLive(sessionId)).toMatchObject({
+      model: 'fern-small',
+      reasoningEffort: 'medium',
+    })
+    expect(scratch.store.lastPicked('claude', 'claude:sign-in')).toEqual({
+      model: 'fern-small',
+      effort: 'medium',
     })
   })
 

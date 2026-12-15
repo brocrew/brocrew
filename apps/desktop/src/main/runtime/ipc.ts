@@ -173,8 +173,8 @@ export async function executeRuntimeCommand(
       host.noteUserCommand(command.sessionId, 'changed_approval_mode', sink, command.mode)
       return result satisfies Answer<'setApprovalMode'>
     }
-    case 'setSessionSetting': {
-      const result = await host.setSessionSetting(
+    case 'setSessionSetting':
+      return (await host.setSessionSetting(
         command.sessionId,
         command.body.kind === 'model'
           ? {
@@ -187,23 +187,7 @@ export async function executeRuntimeCommand(
             ? { kind: 'reasoningEffort', effort: command.body.value }
             : { kind: 'planMode', on: command.body.on },
         sink,
-      )
-      // An absent value records a reset to the provider's default.
-      host.noteUserCommand(
-        command.sessionId,
-        command.body.kind === 'model'
-          ? 'changed_model'
-          : command.body.kind === 'reasoningEffort'
-            ? 'changed_effort'
-            : 'entered_plan_mode',
-        sink,
-        command.body.kind === 'planMode' ? undefined : command.body.value,
-      )
-      if (command.body.kind === 'model' && command.body.effort !== undefined) {
-        host.noteUserCommand(command.sessionId, 'changed_effort', sink, command.body.effort)
-      }
-      return result satisfies Answer<'setSessionSetting'>
-    }
+      )) satisfies Answer<'setSessionSetting'>
     case 'endPlanMode':
       // Before the call: endPlanMode commits the mode change and can then fail its send.
       host.noteUserCommand(

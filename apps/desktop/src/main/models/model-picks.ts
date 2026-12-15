@@ -42,9 +42,18 @@ export type PickAsked =
   | { kind: 'model'; model: string | undefined; effort?: string; connectionId?: string }
   | { kind: 'reasoningEffort'; effort: string | undefined }
 
-/** What that change names, as the conversation's row keeps it. */
+/**
+ * What that change names, as the conversation's row keeps it. An effort the person named is always
+ * set, so a later press keeps its own pair; `aNewEffort` says it differs from the one it ran at.
+ */
 export type PickNamed =
-  | { kind: 'model'; model: string; effort?: string | null; connectionId?: string }
+  | {
+      kind: 'model'
+      model: string
+      effort?: string | null
+      connectionId?: string
+      aNewEffort?: true
+    }
   | { kind: 'reasoningEffort'; effort: string | null }
 
 /** A launch a window asked for, and what it started. */
@@ -215,22 +224,25 @@ export class ModelPicks {
     if (model === undefined) {
       throw new Error("Couldn't read the default. Choose a model by name.")
     }
-    const itsRow = theListedRow(list.rows, model)
+    const connection = requestedConnection === undefined ? {} : { connectionId: requestedConnection }
     const effort = runs?.effort ?? null
-    const follows =
-      asked.effort !== undefined
-        ? asked.effort
-        : itsRow === undefined || (list.notAsked !== null && itsRow.addedBy === 'a-person')
-          ? (effort ?? effortOf(model))
-          : effort !== null && theEffortsOf(itsRow).includes(effort)
-            ? effort
-            : said(theEffortWhenNoneIsNamed(itsRow, list.rows))
-    return {
-      kind: 'model',
-      model,
-      ...(follows === effort ? {} : { effort: follows }),
-      ...(requestedConnection === undefined ? {} : { connectionId: requestedConnection }),
+    if (asked.effort !== undefined) {
+      return {
+        kind: 'model',
+        model,
+        effort: asked.effort,
+        ...connection,
+        ...(asked.effort === effort ? {} : { aNewEffort: true }),
+      }
     }
+    const itsRow = theListedRow(list.rows, model)
+    const follows =
+      itsRow === undefined || (list.notAsked !== null && itsRow.addedBy === 'a-person')
+        ? (effort ?? effortOf(model))
+        : effort !== null && theEffortsOf(itsRow).includes(effort)
+          ? effort
+          : said(theEffortWhenNoneIsNamed(itsRow, list.rows))
+    return { kind: 'model', model, ...(follows === effort ? {} : { effort: follows }), ...connection }
   }
 
   /**

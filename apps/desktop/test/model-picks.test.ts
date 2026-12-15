@@ -89,10 +89,10 @@ describe('what a pick of a model names', () => {
         { model: 'opus', effort: 'low' },
         undefined,
       ),
-    ).toEqual({ kind: 'model', model: 'sonnet', effort: 'high' })
+    ).toEqual({ kind: 'model', model: 'sonnet', effort: 'high', aNewEffort: true })
   })
 
-  it('names no effort when the person named the one it runs at', () => {
+  it('keeps an effort the person named that it already runs at, not marked new', () => {
     expect(
       picks.whatAPickNames(
         { kind: 'model', model: 'sonnet', effort: 'low', connectionId: 'claude:api-key' },
@@ -102,7 +102,7 @@ describe('what a pick of a model names', () => {
         { model: 'opus', effort: 'low' },
         'claude:api-key',
       ),
-    ).toEqual({ kind: 'model', model: 'sonnet', connectionId: 'claude:api-key' })
+    ).toEqual({ kind: 'model', model: 'sonnet', effort: 'low', connectionId: 'claude:api-key' })
   })
 })
 

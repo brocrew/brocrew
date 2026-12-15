@@ -5122,6 +5122,8 @@ export class RuntimeHost implements LiveHost {
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
     theWorldMoved: (what) => this.theWorldMoved(what),
+    noteUserCommand: (sessionId, command, by, target) =>
+      this.noteUserCommand(sessionId, command, by, target),
   })
 
   setApprovalMode(

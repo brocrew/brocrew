@@ -52,6 +52,12 @@ interface SessionSettingsHost {
   theOneInItsPlace(sessionId: string): string
   thePairItRunsOn(conversation: string): ModelAndEffort | null
   theWorldMoved(what: RuntimeChangeMessage['what']): void
+  noteUserCommand(
+    sessionId: string,
+    command: 'changed_model' | 'changed_effort' | 'entered_plan_mode',
+    by: Caller,
+    target?: string,
+  ): void
 }
 
 type SessionSettingsDeps = {
@@ -59,6 +65,11 @@ type SessionSettingsDeps = {
 } & Pick<RuntimeHostDeps, 'door' | 'readProviderConfig'>
 
 type SettingChange = PickAsked | { kind: 'planMode'; on: boolean }
+
+/** What a model press set alongside its model, for its breadcrumb. */
+interface SetAlongside {
+  effort?: string
+}
 
 /** A model or effort a person picked that is not on its conversation's row yet. */
 interface PendingPick {
@@ -136,10 +147,33 @@ export class SessionSettings {
     return pick.keptByTheQuit
   }
 
+  /**
+   * A person's press, and its breadcrumbs once it is accepted: the change asked for, then an effort
+   * set with a model where it differs from the one it ran at.
+   */
   async setSessionSetting(
     sessionId: string,
     change: SettingChange,
     by: Caller,
+  ): Promise<SessionSettingChanged> {
+    const alongside: SetAlongside = {}
+    const changed = await this.aPress(sessionId, change, by, alongside)
+    // An absent value records a reset to the provider's default.
+    if (change.kind === 'planMode') this.host.noteUserCommand(sessionId, 'entered_plan_mode', by)
+    else if (change.kind === 'model') {
+      this.host.noteUserCommand(sessionId, 'changed_model', by, change.model)
+    } else this.host.noteUserCommand(sessionId, 'changed_effort', by, change.effort)
+    if (alongside.effort !== undefined) {
+      this.host.noteUserCommand(sessionId, 'changed_effort', by, alongside.effort)
+    }
+    return changed
+  }
+
+  private async aPress(
+    sessionId: string,
+    change: SettingChange,
+    by: Caller,
+    alongside: SetAlongside,
   ): Promise<SessionSettingChanged> {
     sessionId = this.host.theOneInItsPlace(sessionId)
     const starting = this.host.slots().get(sessionId)
@@ -158,7 +192,7 @@ export class SessionSettings {
     this.newestSettingPress.delete(pressed)
     this.newestSettingPress.set(pressed, pick)
     try {
-      return await this.applyTheSetting(sessionId, change, by, { pressed, pick })
+      return await this.applyTheSetting(sessionId, change, by, { pressed, pick, alongside })
     } catch (error) {
       if (pick.keptByTheQuit !== undefined) return pick.keptByTheQuit
       throw error
@@ -209,7 +243,7 @@ export class SessionSettings {
     sessionId: string,
     change: SettingChange,
     by: Caller,
-    press?: { readonly pressed: string; readonly pick: PendingPick },
+    press?: { readonly pressed: string; readonly pick: PendingPick; alongside: SetAlongside },
   ): Promise<SessionSettingChanged> {
     const { named, list, provider } =
       change.kind === 'planMode'
@@ -235,6 +269,7 @@ export class SessionSettings {
         await this.host
           .settingRows()
           .keepAPersonsChoice(sessionId, this.theChoiceNamed(named, requestedConnection))
+        this.setAlongside(named, press)
       }
       const row = this.deps.store.findLive(sessionId)
       const connectionId = this.deps.store.connectionOf(sessionId)
@@ -275,6 +310,7 @@ export class SessionSettings {
             .keepAPersonsChoice(sessionId, this.theChoiceNamed(named, requestedConnection)),
         'provider_session',
       )
+      this.setAlongside(named, press)
       const row = this.deps.store.whatItRunsOn(sessionId)
       const thePick =
         list === null
@@ -291,8 +327,13 @@ export class SessionSettings {
     switch (named.kind) {
       case 'model':
         await session.handle.setModel(named.model)
-        if (named.effort !== undefined) {
+        // A later press, made while the model was set, sets its own effort.
+        if (
+          named.effort !== undefined &&
+          (press === undefined || this.newestSettingPress.get(press.pressed) === press.pick)
+        ) {
           await session.handle.setReasoningEffort(named.effort ?? undefined)
+          this.setAlongside(named, press)
         }
         if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
         await this.host.recordCommand(
@@ -349,6 +390,13 @@ export class SessionSettings {
           )
     this.host.publishStateIfChanged(session)
     return { settings: settingsDisclosure(session), thePick }
+  }
+
+  /** An effort the person named with a model, once set, where it is not the one it ran at. */
+  private setAlongside(named: PickNamed, press: { alongside: SetAlongside } | undefined): void {
+    if (named.kind === 'model' && named.aNewEffort === true && named.effort != null && press) {
+      press.alongside.effort = named.effort
+    }
   }
 
   private async theSettingNamed(

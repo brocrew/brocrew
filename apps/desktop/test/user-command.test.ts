@@ -143,6 +143,32 @@ describe('the user_command breadcrumb (097)', () => {
     ])
   })
 
+  it('records an effort picked with a model only when it changes the effort', async () => {
+    const sessionId = await open()
+    await executeRuntimeCommand(host, sink, {
+      kind: 'setSessionSetting',
+      sessionId,
+      body: { kind: 'reasoningEffort', value: 'high' },
+    })
+    await executeRuntimeCommand(host, sink, {
+      kind: 'setSessionSetting',
+      sessionId,
+      body: { kind: 'model', value: 'gpt-5.1-codex', effort: 'high' },
+    })
+    await executeRuntimeCommand(host, sink, {
+      kind: 'setSessionSetting',
+      sessionId,
+      body: { kind: 'model', value: 'gpt-5.1-codex', effort: 'low' },
+    })
+
+    expect(breadcrumbs()).toEqual([
+      { type: 'user_command', command: 'changed_effort', target: 'high' },
+      { type: 'user_command', command: 'changed_model', target: 'gpt-5.1-codex' },
+      { type: 'user_command', command: 'changed_model', target: 'gpt-5.1-codex' },
+      { type: 'user_command', command: 'changed_effort', target: 'low' },
+    ])
+  })
+
   it('clearing a setting records the gesture with NO target', async () => {
     // ⚠️ Absent means *"back to whatever the provider does by itself"*, which is a different
     // decision from picking a model that happens to be the default — and a `'default'` string would
