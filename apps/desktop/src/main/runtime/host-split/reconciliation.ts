@@ -1,10 +1,11 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { openWindowReads } from '../../database/open-window-reads'
 import type {
+  WindowIncidentReads,
+  WindowReadCache,
   WindowReadQuery,
-  WindowReconciliationFolds,
-} from '../../database/window-read-protocol'
+  WindowReadResult,
+} from '../../database/index'
 import type { FactsAQueueCarries } from '../message-records'
 import { ReconciliationNotices } from './reconciliation-notices'
 import { describeConversation } from '../../../shared/conversation-address'
@@ -104,7 +105,10 @@ interface ReconciliationHost {
   slots(): Map<string, SessionSlot>
   upSince(): number
   workReconciler(): WorkReconciler | undefined
-  windowReading(): Pick<ReturnType<typeof openWindowReads>, 'cache' | 'incidents'>
+  windowReading(): {
+    cache: Pick<WindowReadCache, 'readAtStamp'>
+    incidents: Pick<WindowIncidentReads, 'run'>
+  }
 }
 
 /** Reading what each piece of work is waiting on, and telling its holder, its giver and then a person when a wait has gone wrong. */
@@ -152,7 +156,7 @@ export class Reconciliation {
 
   reconciliationPiecesForHolders(
     holders: ReadonlySet<string>,
-    snapshot?: WindowReconciliationFolds,
+    snapshot?: Extract<WindowReadResult, { kind: 'reconciliation-folds' }>,
   ): readonly ReconciliationPiece[] {
     if (this.launches.closed) return []
     const read = () => this.reconciliationReading(undefined, holders).rows
