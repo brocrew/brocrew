@@ -218,6 +218,31 @@ describe('working counts in the title bar', () => {
     expect(useWhoCalledWhom().forest.value).toBeNull()
   })
 
+  it('counts a needs-you turn in the title and shelf while keeping its attention word', async () => {
+    const rows = [
+      row('turn-with-question', 'claude', { is: 'needs-you', working: true }),
+      row('turn', 'claude', { is: 'active' }),
+      row('permission-card', 'codex', { is: 'needs-you' }),
+      row('background-job', 'codex', { is: 'in-the-background', what: 'watch the oven' }),
+    ]
+    castTheRows(rows)
+    const { m } = await windowWith(rows)
+    const avatar = m.q('open-session-turn-with-question').querySelector<HTMLElement>('[data-cy="agent-state"]')!
+    expect(avatar.dataset['doing']).toBe('working')
+    expect(avatar.querySelector('[data-cy="agent-needing"]')).not.toBeNull()
+    expect(fullText(m)).toContain('2 working of 4 agents open')
+    expect(pillCounts(m)).toEqual(['Claude subscription: 2', 'Codex ChatGPT: 0'])
+    m.q('app-usage').click()
+    await nextTick()
+    expect(words(m.q('usage-working'))).toBe('2 working')
+    expect(cardCounts(m)).toEqual([
+      'Claude subscription: 2 working',
+      'Codex ChatGPT · subscription: None working',
+    ])
+    expect(words(m.q('usage-row-turn-with-question'))).toContain('needs you')
+    expect(words(m.q('usage-row-permission-card'))).toContain('needs you')
+  })
+
   it('says zero working for idle, person waits, agent waits, schedules and holds', async () => {
     const rows = [
       row('idle', 'claude', { is: 'idle' }),

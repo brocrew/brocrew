@@ -193,6 +193,18 @@ describe('the conversation open here and the listed row read the same', () => {
 })
 
 describe('which states have work running', () => {
+  it('a turn that also needs a person counts as working, with the avatar’s question mark kept', () => {
+    const state: AgentState = { is: 'needs-you', working: true }
+    const avatar = facetsOfConversation({ state })
+    expect(avatar).toMatchObject({ doing: 'working', waiting: 'waiting-on-a-person' })
+    expect(isWorking(state)).toBe(true)
+    expect(hasWorkRunning(state)).toBe(true)
+    expect(isWorking({ is: 'needs-you' })).toBe(false)
+    expect(hasWorkRunning({ is: 'needs-you' })).toBe(false)
+    expect(isWorking({ is: 'in-the-background', what: null })).toBe(false)
+    expect(hasWorkRunning({ is: 'in-the-background', what: null })).toBe(true)
+  })
+
   it('a turn or a background job does; nothing else does', () => {
     expect(Object.fromEntries(STATES.map((state) => [state.is, hasWorkRunning(state)]))).toEqual({
       idle: false,
