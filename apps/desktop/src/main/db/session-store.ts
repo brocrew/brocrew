@@ -56,7 +56,7 @@ import type { AppDatabase } from './connection'
 
 export type { ForestedConversation, ForestedNode } from './forest-store'
 
-export type { OpenTurn, LeftRunning, TurnAsItEnded } from './turn-evidence-read'
+export type { OpenTurn, LeftRunning } from './turn-evidence-read'
 import { createTurnReadsPart } from './session-store-parts/turn-reads'
 import { createWorkStatementsPart } from './session-store-parts/work-statements'
 import { createLedgerEventsPart } from './session-store-parts/ledger-events'

@@ -1,12 +1,17 @@
 import { type RunOwed } from '../host-split/schedule-planning'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
-import type { TurnAsItEnded, SessionStore } from '../../db/session-store'
+import type { SessionStore } from '../../db/session-store'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { theStoppedWork } from '../reply-rails'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import { clockTimeFrom } from '../../../shared/clock'
 import { type WakeAdmissionPlan } from '../../../shared/schedule-wake-admission'
-import { type CutKind, type CutRecord } from '../../turns-the-app-cut-file'
+import { type CutKind } from '../../turns-the-app-cut-file'
+import {
+  AUTOMATIC_CONTINUATIONS_IN_A_ROW,
+  continuationsInARow,
+  theTurnWasCut,
+} from '../../restart-disposition'
 
 /** Every conversation's newest schedule level, as the launch reads it once. */
 type ScheduleLevelsAtTheLaunch = ReturnType<SessionStore['newestScheduleLevels']>
@@ -71,25 +76,11 @@ export function backgroundTheRestartStoppedText(
   )
 }
 
-/** How long before a launch a turn this app cut may have been cut, for the launch to continue it. */
-const A_CUT_TURN_IS_CONTINUED_WITHIN_MS = 60 * 60_000
-
 /** How long after a conversation's program stopped mid-turn it is started again, once. */
 const A_PROGRAM_IS_STARTED_AGAIN_AFTER_MS = 60_000
 
 /** The furthest reset a turn a usage limit cut waits for, from its cut. */
 const A_LIMIT_IS_WAITED_FOR_AT_MOST_MS = 24 * 60 * 60_000
-
-/**
- * How many automatic continuations of one conversation may come in a row, whatever cut each turn:
- * a third cut waits for a person.
- */
-const AUTOMATIC_CONTINUATIONS_IN_A_ROW = 2
-
-function continuationsInARow(before: CutRecord | undefined, aContinuation: boolean): number {
-  if (!aContinuation) return 0
-  return before?.state === 'sent' ? (before.inARow ?? 0) + 1 : 1
-}
 
 /** How far apart a provider's limit continuations go after its reset. */
 const LIMIT_WAKES_APART_MS = 2 * 60_000
@@ -117,24 +108,6 @@ export function aTurnTheAppCutText(
       return `${providerDescriptor(provider).programName} stopped unexpectedly at ${at} during your turn. ${then}`
     case 'limit':
       return `Your turn stopped at ${at} when the usage limit was reached. The limit has reset. ${then}`
-  }
-}
-
-function theTurnWasCut(kind: CutKind, turn: TurnAsItEnded, generation: number): boolean {
-  if (turn.generation !== generation || turn.stopAsked) return false
-  switch (kind) {
-    case 'quit':
-      return turn.ending === 'unknown' || (turn.ending === 'interrupted' && turn.theAppsWord)
-    case 'crash':
-      return turn.ending === 'unknown'
-    case 'program':
-      return (
-        !turn.refused &&
-        !turn.endedOnALimit &&
-        (turn.ending === 'unknown' || (turn.ending === 'failed' && turn.theAppsWord))
-      )
-    case 'limit':
-      return !turn.refused && turn.endedOnALimit
   }
 }
 
@@ -181,7 +154,6 @@ function sayTheSweep(settled: number, skipped: RowsUnread, line: string): void {
 }
 
 export {
-  A_CUT_TURN_IS_CONTINUED_WITHIN_MS,
   A_LIMIT_IS_WAITED_FOR_AT_MOST_MS,
   A_PROGRAM_IS_STARTED_AGAIN_AFTER_MS,
   ACCOUNT_LOOK_EVERY_MS,

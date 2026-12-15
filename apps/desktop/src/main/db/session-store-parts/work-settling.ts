@@ -12,7 +12,7 @@ import { endedUnanswered } from '../../../shared/persons-questions-read'
 import { AN_ANSWER_HELD_THEN_LOST } from '../../../shared/human-answer-contracts'
 import { aStallItsGiverCanBeToldOf } from '../../../shared/stalled-work'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
-import { type WhatItsSenderLost, whatItsSenderLost } from '../../../shared/held-words-lost'
+import type { WhatItsSenderLost } from '../../../shared/held-words-lost'
 import {
   holderReconciliationReceipt,
   reconciliationReceipt,
@@ -29,7 +29,7 @@ import {
   authorshipStoredOn,
   noteUnreadRow,
 } from '../stored-event-codec'
-import { A_RESTART_LEFT_THE_MESSAGE_WAITING } from '../turn-evidence-read'
+import { heldMessageVerdict, heldWorkVerdict } from '../../restart-disposition'
 import type { SessionStore } from './session-store-contract'
 import type {
   GivenPiece,
@@ -358,7 +358,11 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     for (const held of stranded) {
       if (running.has(held.session_id)) continue
       try {
-        const unconfirmed = aStoredObject(held.payload)?.sendInProgress === true
+        const authorship = authorshipStoredOn(held.payload)
+        const verdict = heldMessageVerdict(
+          { sendInProgress: aStoredObject(held.payload)?.sendInProgress === true, authorship },
+          held.message_id,
+        )
         const generation = activeGeneration(held.session_id)
         const max = selectMaxOrdinal.get(held.session_id, generation) as
           { max_ordinal: number | null } | undefined
@@ -368,10 +372,10 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
           {
             type: 'message_unqueued',
             messageId: held.message_id,
-            reason: unconfirmed ? 'handover' : 'abandoned',
+            reason: verdict.reason,
             text: held.text ?? '',
-            ...(unconfirmed ? {} : { detail: A_RESTART_LEFT_THE_MESSAGE_WAITING }),
-            ...authorshipStoredOn(held.payload),
+            ...(verdict.detail === null ? {} : { detail: verdict.detail }),
+            ...authorship,
             ...attachmentsStoredOn(held.payload),
           },
           at,
@@ -380,8 +384,8 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
         )
         // A piece's reply, an agent's answer or an agent's message: the one whose words they were
         // is told, once, that they never arrived.
-        const answer = whatItsSenderLost(authorshipStoredOn(held.payload), held.message_id)
-        if (answer !== null) recordTheLoss(answer, held.session_id, at, running)
+        const sender = verdict.sender()
+        if (sender !== null) recordTheLoss(sender, held.session_id, at, running)
         settled += 1
       } catch (error) {
         skipTheLedger(held.session_id, error, unread?.in(held.session_id))
@@ -449,33 +453,21 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       for (const worker of holders) {
         if (running.has(worker.id)) continue
         try {
-          const woken = wokenForAJob?.has(worker.id) === true
-          const listed = piecesOfSession(worker.id, unread?.in(worker.id)).filter(
-            (piece) =>
-              piece.state === 'waiting' ||
-              piece.state === 'working' ||
-              piece.parkedOver === 'working',
-          )
-          const open = services.has(worker.id)
-            ? listed.filter((piece) => piece.state !== 'waiting')
-            : listed
-          if (woken && open.some((piece) => piece.inTheBackground !== undefined)) {
-            diedInTheBackground?.add(worker.id)
-          }
-          const named = open.filter((piece) => !(woken && piece.inTheBackground !== undefined))
-          const undriven = named.map((piece) => piece.piece)
-          if (undriven.length === 0) continue
-          if (named.some((piece) => piece.inTheBackground !== undefined)) {
-            diedInTheBackground?.add(worker.id)
-          }
-          if (continuing?.has(worker.id) === true) continue
+          const verdict = heldWorkVerdict({
+            isAService: services.has(worker.id),
+            wokenForAJob: wokenForAJob?.has(worker.id) === true,
+            continuing: continuing?.has(worker.id) === true,
+            pieces: piecesOfSession(worker.id, unread?.in(worker.id)),
+          })
+          if (verdict.diedInTheBackground) diedInTheBackground?.add(worker.id)
+          if (verdict.restarted === null) continue
           const generation = activeGeneration(worker.id)
           const max = selectMaxOrdinal.get(worker.id, generation) as
             { max_ordinal: number | null } | undefined
           appendTx(
             worker.id,
             (max?.max_ordinal ?? -1) + 1,
-            { type: 'work_restarted', pieces: undriven },
+            { type: 'work_restarted', pieces: [...verdict.restarted] },
             at,
             generation,
             false,

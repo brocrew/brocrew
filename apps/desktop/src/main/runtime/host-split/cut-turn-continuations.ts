@@ -29,6 +29,7 @@ import type { QueuedMessage } from '../queued-message'
 import type { OpenTurn, SessionStore } from '../../db/session-store'
 import type { TurnLimit } from '@brobot2/runtime'
 import type { FactsAQueueCarries } from '../message-records'
+import { type ServiceFacts, theServicesPieceToGoOnWith } from '../../restart-disposition'
 import type { MailboxKind, UnqueuedMessageEvent } from '../../../shared/conversation-events'
 import type { PieceRow } from '../../../shared/task-contracts'
 import type { LaunchRegistry } from '../launch-registry'
@@ -442,11 +443,14 @@ export class CutTurnContinuations {
     conversation: string,
     piecesItNamed: readonly string[],
   ): string | false | null {
-    const service = this.host.theServiceOf(conversation)
-    if (service === null) return null
-    const on = service === 'unknown' ? null : this.host.thePieceItIsOn(conversation)
-    if (on === null || piecesItNamed.some((one) => one !== on.piece)) return false
-    return on.piece
+    return theServicesPieceToGoOnWith(this.serviceFacts(conversation), piecesItNamed)
+  }
+
+  serviceFacts(conversation: string): ServiceFacts {
+    return {
+      service: () => this.host.theServiceOf(conversation),
+      pieceItIsOn: () => this.host.thePieceItIsOn(conversation),
+    }
   }
 
   keepWhatALimitCut(session: HostedSession, turn: OpenTurn, limit: TurnLimit): void {
