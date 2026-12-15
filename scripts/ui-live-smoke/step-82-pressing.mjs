@@ -273,7 +273,7 @@ export function step82Pressing({
               // The conversation's own card: the queue's copy of it is read above.
               const cards = [...document.querySelectorAll('[data-cy=permission-card]')]
                 .filter((one) => one.dataset.requestId === ${JSON.stringify(requestId)} &&
-                  !one.closest('[data-cy=persons-queue]'))
+                  !one.closest('[data-cy^=persons-queue-row-]'))
               if (cards.length !== 1) return null
               const card = cards[0]
               const buttons = cardButtons(card)
@@ -314,7 +314,7 @@ export function step82Pressing({
       pressed = await cdp.evaluate(`
             const card = [...document.querySelectorAll('[data-cy=permission-card]')]
               .find((one) => one.dataset.requestId === ${JSON.stringify(requestId)} &&
-                !one.closest('[data-cy=persons-queue]'))
+                !one.closest('[data-cy^=persons-queue-row-]'))
             const button = [...(card?.querySelectorAll('[data-cy^=permission-]') ?? [])]
               .find((one) => one.dataset.cy === ${JSON.stringify(`permission-${outcome}`)})
             if (!button || button.disabled) return false
@@ -340,7 +340,8 @@ export function step82Pressing({
       home,
       card,
       surfaceCopy,
-      target: pressedOn === 'permission-card' ? surfaceCopy.permissionCard : surfaceCopy.personsQueue,
+      target:
+        pressedOn === 'permission-card' ? surfaceCopy.permissionCard : surfaceCopy.personsQueue,
       offered: orderedOffer,
       pressedOn,
       timerBoundary,

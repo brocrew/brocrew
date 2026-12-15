@@ -183,9 +183,7 @@ describe('480 permission-matrix source boundaries', () => {
     expect(matrixStep).toContain('providerAnswer: `${providerResultKind}-and-turn-interrupted`')
     expect(matrixStep).toContain('const providerRunOrder = [...providers].reverse()')
     expect(matrixStep).toContain('const repairRetakesComplete =')
-    expect(matrixStep).toContain(
-      "495's mandatory C17 + two-surface C20 retake set was incomplete",
-    )
+    expect(matrixStep).toContain("495's mandatory C17 + two-surface C20 retake set was incomplete")
     expectOrdered(
       matrixStep.indexOf('const repairRetakesComplete ='),
       matrixStep.indexOf('if (stopped.length > 0)'),

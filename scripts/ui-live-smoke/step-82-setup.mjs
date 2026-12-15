@@ -275,8 +275,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
   if (
     !outcomes.every(
       (outcome) =>
-        typeof screenEffects[outcome] === 'string' &&
-        typeof cardLabels[outcome] === 'string',
+        typeof screenEffects[outcome] === 'string' && typeof cardLabels[outcome] === 'string',
     )
   ) {
     throw new Error(
