@@ -12,7 +12,7 @@ export function startWindowReader(file: string): WindowStoreReader {
       startWorker({
         env: { ...process.env, BROCREW_WINDOW_READ_TIMING: debug ? '1' : '0' },
         workerData: { file, madeBy: checkpointMaker() },
-        resourceLimits: { maxOldGenerationSizeMb: 512, maxYoungGenerationSizeMb: 16 },
+        resourceLimits: { maxOldGenerationSizeMb: 1024, maxYoungGenerationSizeMb: 16 },
       }),
     )
     const workerId = worker.threadId
