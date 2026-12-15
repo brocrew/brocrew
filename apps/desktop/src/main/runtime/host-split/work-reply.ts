@@ -225,8 +225,7 @@ export class WorkReply {
       ),
     )
     const { to, delivered, why } = delivery
-    if (REPLY_LANDED[delivered])
-      this.host.takeBackWhatALaterFactMadeFalse(piece, 'answered')
+    if (REPLY_LANDED[delivered]) this.host.takeBackWhatALaterFactMadeFalse(piece, 'answered')
     let giver: string
     try {
       giver = this.host.whatToCallTheConversation(to)

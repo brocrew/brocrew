@@ -179,11 +179,7 @@ import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
 import type { LedgerAppends } from '../database/ledger-appends'
 import { anOverflowToKeep, madeFilesToKeep } from './kept-files'
 import { sendReceipt, type SendFacts } from './send-receipt'
-import {
-  type PreparedSendFiles,
-  type PreparedSendText,
-  type SendOverflow,
-} from './send-overflow'
+import { type PreparedSendFiles, type PreparedSendText, type SendOverflow } from './send-overflow'
 import type { SendRecipientState } from '../../shared/tool-outcome'
 import type { NewSessionRecord } from '../db/session-store'
 import type {
