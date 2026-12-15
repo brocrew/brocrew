@@ -1,7 +1,7 @@
 import { flushFile, retrying, syncFolder, writeAtomically } from '@brobot2/runtime/atomic-write'
 import type { PastedImage, SentFile } from '../../shared/attachment-contracts'
-import { createHash } from 'node:crypto'
-import { mkdir, mkdtemp, open, rename, rm } from 'node:fs/promises'
+import { createHash, randomBytes } from 'node:crypto'
+import { mkdir, open, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pathTail } from '../../shared/path-tail'
 import { type DroppedPathVerdict } from '../../shared/runtime-ipc'
@@ -237,17 +237,25 @@ function isSentFile(value: unknown): value is SentFile {
   return bytes instanceof Uint8Array && typeof name === 'string'
 }
 
+type StreamedSentFile = { name: string; bytes: AsyncIterable<Uint8Array> }
+
 /** Saves one sent file in its own folder and classifies the saved path. */
 async function saveSentFile(
   root: string,
-  file: SentFile,
+  file: SentFile | StreamedSentFile,
   cwd: string,
 ): Promise<DroppedPathVerdict> {
-  const folder = join(root, createHash('sha256').update(file.bytes).digest('hex').slice(0, 32))
-  const path = join(folder, sentFileName(file.name))
+  const name = sentFileName(file.name)
+  let path: string
   try {
-    await mkdir(folder, { recursive: true })
-    await writeAtomically(path, file.bytes)
+    if (file.bytes instanceof Uint8Array) {
+      const folder = join(root, createHash('sha256').update(file.bytes).digest('hex').slice(0, 32))
+      path = join(folder, name)
+      await mkdir(folder, { recursive: true })
+      await writeAtomically(path, file.bytes)
+    } else {
+      path = await writeSentFileStream(root, name, file.bytes)
+    }
   } catch (error) {
     return notSaved(error)
   }
@@ -256,42 +264,43 @@ async function saveSentFile(
 }
 
 /** Save a file from a remote client without retaining its bytes while finding its final name. */
-export async function saveSentFileStream(
+export function saveSentFileStream(
   root: string,
-  file: { name: string; bytes: AsyncIterable<Uint8Array> },
+  file: StreamedSentFile,
   cwd: string,
 ): Promise<DroppedPathVerdict> {
+  return saveSentFile(root, file, cwd)
+}
+
+async function writeSentFileStream(
+  root: string,
+  name: string,
+  bytes: AsyncIterable<Uint8Array>,
+): Promise<string> {
   const hash = createHash('sha256')
-  const name = sentFileName(file.name)
-  let staging: string | undefined
-  let path: string
+  await mkdir(root, { recursive: true })
+  // Use the existing sent-file layout so workspace deletion can recognize a leftover after a crash.
+  const staging = join(root, randomBytes(16).toString('hex'))
+  await mkdir(staging, { mode: 0o700 })
   try {
-    await mkdir(root, { recursive: true })
-    staging = await mkdtemp(join(root, '.upload-'))
     const staged = join(staging, name)
     await writeAtomically(staged, async (append) => {
-      for await (const chunk of file.bytes) {
+      for await (const chunk of bytes) {
         hash.update(chunk)
         await append(chunk)
       }
     })
     const folder = join(root, hash.digest('hex').slice(0, 32))
-    path = join(folder, name)
+    const path = join(folder, name)
     await mkdir(folder, { recursive: true })
     const fs = { open, rename, rm }
     await retrying(() => rename(staged, path))
     if (process.platform === 'win32') await flushFile(path, fs)
     else await syncFolder(folder, fs, process.platform)
-  } catch (error) {
-    return notSaved(error)
+    return path
   } finally {
-    if (staging !== undefined) {
-      const directory = staging
-      await retrying(() => rm(directory, { recursive: true, force: true }))
-    }
+    await retrying(() => rm(staging, { recursive: true, force: true }))
   }
-  const verdict = await classifyHandedPath(path, cwd)
-  return 'refusal' in verdict ? { refusal: verdict.refusal } : { handed: verdict.handed }
 }
 
 function notSaved(error: unknown): DroppedPathVerdict {
