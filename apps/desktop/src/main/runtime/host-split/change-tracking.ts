@@ -17,6 +17,7 @@ import { RUNTIME_CHANGE_SUBJECTS } from '../../../shared/runtime-ipc'
 import type {
   AgentIdentity,
   RuntimeChangeMessage,
+  RuntimeEventMessage,
   AgentStateMoved,
 } from '../../../shared/runtime-ipc'
 import { LinkAnswers } from '../link-answers'
@@ -139,6 +140,25 @@ export class ChangeTracking {
 
   private get deps(): ChangeTrackingDeps {
     return this.readDeps()
+  }
+
+  withCurrentAgentState(message: RuntimeEventMessage): RuntimeEventMessage {
+    if (this.deps.statesMoved === undefined || this.host.launches().closed) return message
+    let known = this.host.stateSaid().get(message.sessionId)
+    if (known === undefined || this.host.statesToAsk().has(message.sessionId)) {
+      if (known?.state !== null) {
+        known = { state: null }
+        this.host.stateSaid().set(message.sessionId, known)
+        this.host.setPublicationSeq(this.host.publicationSeq() + 1)
+      }
+      if (!this.host.statesToAsk().has(message.sessionId))
+        this.host.stateMayHaveMoved(message.sessionId)
+    }
+    return {
+      ...message,
+      agentState: known?.state ?? null,
+      published: { epoch: this.host.publicationEpoch(), seq: this.host.publicationSeq() },
+    }
   }
 
   private get contextAsLastRead(): Map<

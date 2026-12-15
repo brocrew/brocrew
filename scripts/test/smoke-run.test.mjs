@@ -277,7 +277,10 @@ describe('242 · the gate socket has to FIT, and the root is what decides', () =
      */
     it('🔴 the sentence both sweeps look for is still the sentence the host writes', () => {
       const host = readFileSync(
-        join(import.meta.dirname, '../../apps/desktop/src/main/runtime/runtime-host.ts'),
+        join(
+          import.meta.dirname,
+          '../../apps/desktop/src/main/runtime/host-split/ledger-writes.ts',
+        ),
         'utf8',
       )
       expect(

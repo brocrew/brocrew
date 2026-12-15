@@ -518,8 +518,9 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
       .replaceAll('this.host.', 'this.')
     // ⚑ The append happens in `publishOurs`, which hands each written row to `publishRecordedOurs`;
     // that method emits it and runs the one compare.
-    const recordedAt = host_.indexOf('private publishRecordedOurs(')
-    const body = host_.slice(recordedAt, host_.indexOf('\n  }\n', recordedAt))
+    const ledgerWrites = codeOf('main/runtime/host-split/ledger-writes.ts')
+    const recordedAt = ledgerWrites.indexOf('\n  publishRecordedOurs(')
+    const body = ledgerWrites.slice(recordedAt, ledgerWrites.indexOf('\n  }\n', recordedAt))
     const bindingsAt = host_.indexOf('private makeSendBlock(')
     const bindingsEnd = host_.indexOf('\n  }\n', bindingsAt)
     const bindings = host_.slice(bindingsAt, bindingsEnd).replace(/\s+/g, '')
@@ -544,7 +545,10 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
         'recordAcceptedAsk:(...args)=>this.askRecording.recordAcceptedAsk(...args)',
       )
       expect(body).toContain('this.emitOurs(session, written)')
-      expect(body).toContain('this.stallNotices.sayWhenItsWorkMoved(')
+      expect(body).toContain('this.host.sayWhenItsWorkMoved(session.id)')
+      expect(host_.replace(/\s+/g, '').replace(/,\)/g, ')')).toContain(
+        'sayWhenItsWorkMoved:(conversation)=>this.stallNotices.sayWhenItsWorkMoved(conversation,this.stallNotices.whatItHolds(conversation)),',
+      )
       // ⛔ Every ledger append passes here (`work-moved-and-nothing-announced-it` §5): an
       // announcement of its own would make each one announce.
       for (const announcer of [
@@ -563,9 +567,7 @@ describe('D-033 · a Claude turn’s words compare what its conversation holds a
       const guard = "if (event.type === 'user_turn' && session.itsWorkWasReadBeforeItsWords) {"
       const append = body.indexOf('this.emitOurs(session, written)')
       const flag = body.indexOf(guard)
-      const compare = body.indexOf(
-        'this.stallNotices.sayWhenItsWorkMoved(session.id, this.stallNotices.whatItHolds(session.id))',
-      )
+      const compare = body.indexOf('this.host.sayWhenItsWorkMoved(session.id)')
       expect(flag, 'the compare lost its guard').toBeGreaterThan(append)
       expect(compare, 'the compare is not behind its guard').toBeGreaterThan(flag)
       expect(ourBody).not.toContain('sayWhenItsWorkMoved(')
