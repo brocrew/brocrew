@@ -188,13 +188,7 @@ export class DeliveryAndWindow {
   }
 
   theOneInItsPlace(sessionId: string): string {
-    let now = sessionId
-    for (let hops = 0; hops < 64; hops += 1) {
-      const next = this.host.replacedBy().get(now)
-      if (next === undefined) return now
-      now = next
-    }
-    return now
+    return this.host.replacedBy().inItsPlace(sessionId)
   }
 
   tookItsPlace(sessionId: string): string | null {

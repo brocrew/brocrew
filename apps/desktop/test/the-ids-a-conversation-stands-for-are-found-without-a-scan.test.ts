@@ -1,20 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
-import type { RuntimeHost } from './helpers/test-host'
 
 /**
  * The conversations a conversation stands for are itself and every one whose chain of successors
- * ends at it. They are found by a lookup, not by walking every replaced conversation, and the
- * answer is the one the walk gave, in the order the walk gave it.
+ * ends at it. They are found from an index built once after a change, not by walking every replaced
+ * conversation at each ask, and the answer is the one the walk gave, in the order it gave it.
  */
 
-const HOPS = 64
-
-/** The walk this lookup replaced: every replaced conversation, in map order, followed to its end. */
+/** The walk this replaced: every replaced conversation, in map order, followed to its end. */
 function theWalk(replacedBy: ReadonlyMap<string, string>, id: string): string[] {
   const inItsPlace = (start: string): string => {
     let now = start
-    for (let hops = 0; hops < HOPS; hops += 1) {
+    for (let hops = 0; hops < 64; hops += 1) {
       const next = replacedBy.get(now)
       if (next === undefined) return now
       now = next
@@ -37,122 +34,87 @@ describe('the conversations a conversation stands for', () => {
   const world = hostsOverAScratchDatabase('brobot2-stands-for-')
 
   const open = () => {
-    const host = world.host()
-    const inner = host as unknown as {
+    const inner = world.host() as unknown as {
       replacedBy: Map<string, string>
       deliveryAndWindow: { theIdsItStandsFor(id: string): readonly string[] }
       forgetTheConversations(ids: readonly string[]): Promise<void>
     }
     return {
-      host: host satisfies RuntimeHost,
       replacedBy: inner.replacedBy,
       standsFor: (id: string) => inner.deliveryAndWindow.theIdsItStandsFor(id),
       forget: (ids: readonly string[]) => inner.forgetTheConversations(ids),
     }
   }
-  /** What the map holds, copied, so the walk reads what the lookup was asked about. */
-  const copyOf = (map: ReadonlyMap<string, string>) => new Map(map)
 
-  it('are the walk’s answer, in its order, after any run of replacements and removals', async () => {
+  it('are the walk’s answer, in its order, after any run of changes to the map', async () => {
     const { replacedBy, standsFor, forget } = open()
     const random = seeded(20261215)
     const ids = Array.from({ length: 40 }, (_, index) => `c${String(index)}`)
     const pick = (): string => ids[Math.floor(random() * ids.length)]!
-    const everyId = (): void => {
-      const copy = copyOf(replacedBy)
-      for (const id of ids) expect(standsFor(id), id).toEqual(theWalk(copy, id))
-    }
     for (let step = 0; step < 400; step += 1) {
       const roll = random()
-      if (roll < 0.5) {
-        // A new link, or an old one pointed somewhere else; sometimes a successor replaced again.
-        replacedBy.set(pick(), pick())
-      } else if (roll < 0.62) {
-        // A predecessor forgotten.
-        replacedBy.delete(pick())
-      } else if (roll < 0.78) {
-        // A conversation forgotten as the app forgets one: its own entry and every entry naming it.
-        await forget([pick()])
-      } else if (roll < 0.99) {
-        // A replaced conversation relinked to a successor that is already someone's.
-        const keys = [...replacedBy.keys()]
-        if (keys.length > 0) replacedBy.set(keys[Math.floor(random() * keys.length)]!, pick())
-      } else {
-        replacedBy.clear()
-      }
-      everyId()
+      if (roll < 0.55) replacedBy.set(pick(), pick())
+      else if (roll < 0.7) replacedBy.delete(pick())
+      else if (roll < 0.85) await forget([pick()])
+      else if (roll < 0.99) {
+        // A key put back after it was deleted goes last; one set again keeps its place.
+        const key = pick()
+        const was = replacedBy.get(key)
+        if (random() < 0.5) replacedBy.delete(key)
+        replacedBy.set(key, was ?? pick())
+      } else replacedBy.clear()
+      const copy = new Map(replacedBy)
+      for (const id of ids) expect(standsFor(id), id).toEqual(theWalk(copy, id))
     }
   })
 
-  it('are right for a successor replaced again, a long chain and a ring', () => {
+  it('are right for a successor replaced again, a chain past the hop limit and a ring', () => {
     const { replacedBy, standsFor } = open()
-    // a -> b -> c: asking after c finds both, asking after b finds none (it is itself replaced).
     replacedBy.set('a', 'b')
     replacedBy.set('b', 'c')
     expect(standsFor('c')).toEqual(['c', 'a', 'b'])
     expect(standsFor('b')).toEqual(['b'])
-    // c replaced again: the end moves on.
     replacedBy.set('c', 'd')
     expect(standsFor('c')).toEqual(['c'])
     expect(standsFor('d')).toEqual(['d', 'a', 'b', 'c'])
-    // A chain longer than the walk follows: the walk stops at its 64th hop, and so does the lookup.
-    for (let index = 0; index < HOPS + 6; index += 1) replacedBy.set(`n${index}`, `n${index + 1}`)
-    const copy = copyOf(replacedBy)
-    for (let index = 0; index <= HOPS + 6; index += 1) {
-      expect(standsFor(`n${index}`), `n${index}`).toEqual(theWalk(copy, `n${index}`))
-    }
-    // A ring, which no one makes: the answer is still the walk's.
+    for (let index = 0; index < 70; index += 1) replacedBy.set(`n${index}`, `n${index + 1}`)
     replacedBy.set('r1', 'r2')
     replacedBy.set('r2', 'r3')
     replacedBy.set('r3', 'r1')
-    const ringed = copyOf(replacedBy)
-    for (const id of ['r1', 'r2', 'r3']) expect(standsFor(id), id).toEqual(theWalk(ringed, id))
+    const copy = new Map(replacedBy)
+    for (const id of [...copy.keys(), 'n70']) expect(standsFor(id), id).toEqual(theWalk(copy, id))
   })
 
-  it('keep their order when a replaced conversation is pointed at another successor', () => {
-    const { replacedBy, standsFor } = open()
-    replacedBy.set('x', 'end')
-    replacedBy.set('y', 'end')
-    replacedBy.set('z', 'end')
-    expect(standsFor('end')).toEqual(['end', 'x', 'y', 'z'])
-    // The map keeps a key where it was when its value changes, and puts a deleted one last.
-    replacedBy.set('x', 'elsewhere')
-    replacedBy.set('x', 'end')
-    expect(standsFor('end')).toEqual(['end', 'x', 'y', 'z'])
-    replacedBy.delete('x')
-    replacedBy.set('x', 'end')
-    expect(standsFor('end')).toEqual(['end', 'y', 'z', 'x'])
-  })
-
-  it('are found without looking at any other replaced conversation', () => {
+  it('are found from an index built once after a change, not by a walk at each ask', () => {
     const { replacedBy, standsFor } = open()
     for (let index = 0; index < 400; index += 1) replacedBy.set(`old${index}`, `new${index}`)
-    replacedBy.set('older', 'new7')
-    let walked = 0
+    let walks = 0
     let reads = 0
-    const counted = replacedBy as unknown as Record<
-      string | symbol,
-      (...args: unknown[]) => unknown
-    >
-    for (const name of ['keys', 'values', 'entries', 'forEach', Symbol.iterator]) {
-      const real = counted[name]!.bind(replacedBy)
-      counted[name] = (...args) => {
-        walked += 1
-        return real(...args)
-      }
+    const counted = replacedBy as unknown as Record<string, (...args: unknown[]) => unknown>
+    const real = { keys: counted['keys']!.bind(replacedBy), get: counted['get']!.bind(replacedBy) }
+    counted['keys'] = (...args) => {
+      walks += 1
+      return real.keys(...args)
     }
-    for (const name of ['get', 'has']) {
-      const real = counted[name]!.bind(replacedBy)
-      counted[name] = (...args) => {
-        reads += 1
-        return real(...args)
-      }
+    counted['get'] = (...args) => {
+      reads += 1
+      return real.get(...args)
     }
-    expect(standsFor('new7')).toEqual(['new7', 'old7', 'older'])
-    expect(standsFor('nobody')).toEqual(['nobody'])
+    expect(standsFor('new7')).toEqual(['new7', 'old7'])
+    expect(walks).toBe(1)
+    const readsToBuild = reads
     for (let index = 0; index < 100; index += 1) standsFor(`new${index}`)
-    expect(walked).toBe(0)
-    // One look at the conversation itself each; never one per replaced conversation.
-    expect(reads).toBeLessThanOrEqual(102)
+    standsFor('nobody')
+    expect(walks).toBe(1)
+    expect(reads).toBe(readsToBuild)
+    replacedBy.set('older', 'new7')
+    expect(standsFor('new7')).toEqual(['new7', 'old7', 'older'])
+    standsFor('new8')
+    expect(walks).toBe(2)
+    replacedBy.delete('older')
+    replacedBy.clear()
+    expect(standsFor('new7')).toEqual(['new7'])
+    standsFor('new8')
+    expect(walks).toBe(3)
   })
 })
