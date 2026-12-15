@@ -12,10 +12,14 @@ export const QUEUED_ROWS_OF_A_MESSAGE = `FROM events INDEXED BY events_queued_me
     AND ${QUEUED_MESSAGE_ID} = @messageId`
 
 /**
- * The index behind {@link QUEUED_ROWS_OF_A_MESSAGE}, made at open outside the numbered migrations
- * (like `ssh_host`), so an older build still opens the workspace. Its WHERE names only the row's
- * type; the id expression is worked out for queue rows alone.
+ * The index behind {@link QUEUED_ROWS_OF_A_MESSAGE}, made at open with the routing indexes, outside
+ * the numbered migrations, so an older build still opens the workspace. Its WHERE names only the
+ * row's type; the id expression is worked out for queue rows alone. The lookup names the index and
+ * repeats the type term; a connection that opens before the index exists drops the hint
+ * (`withOptionalIndexes`), so the same rows are read, more slowly, until it is built.
  */
-export const QUEUED_MESSAGE_INDEX = `CREATE INDEX IF NOT EXISTS events_queued_message_idx
-  ON events (session_id, ${QUEUED_MESSAGE_ID}, generation, ordinal)
-  WHERE type IN ('message_queued', 'message_unqueued')`
+export const QUEUED_MESSAGE_INDEX = {
+  name: 'events_queued_message_idx',
+  on: `events(session_id, ${QUEUED_MESSAGE_ID}, generation, ordinal)
+         WHERE type IN ('message_queued', 'message_unqueued')`,
+} as const

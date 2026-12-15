@@ -1,5 +1,6 @@
 import type { AppDatabase } from './connection'
 import { CARD_TARGET } from './card-target-index'
+import { QUEUED_MESSAGE_INDEX } from './queued-message-rows'
 
 /** The conversation a routed question was passed up to, when its row reads as JSON. */
 export const ROUTED_PARENT = `(CASE WHEN json_valid(payload) THEN json_extract(payload, '$.parent') END)`
@@ -23,6 +24,7 @@ const INDEXES = [
     on: `events(type, session_id, ${ROUTED_PARENT})
          WHERE type = 'request_routed' AND ${ROUTED_TO} IS NOT 'a-person'`,
   },
+  QUEUED_MESSAGE_INDEX,
 ]
 
 /**

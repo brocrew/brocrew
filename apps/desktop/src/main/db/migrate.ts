@@ -1,7 +1,6 @@
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import type { AppDatabase } from './connection'
-import { QUEUED_MESSAGE_INDEX } from './queued-message-rows'
 
 export function applyMigrations(sqlite: AppDatabase, migrationsFolder: string): void {
   const db = drizzle(sqlite)
@@ -17,9 +16,6 @@ export function applyMigrations(sqlite: AppDatabase, migrationsFolder: string): 
       sqlite.exec('ALTER TABLE provider_connection ADD COLUMN ssh_host text')
     addHourlyColumns(sqlite)
     addOwnNoteVersions(sqlite)
-    // Like ssh_host: an index older builds can ignore. Partial historical fixtures may lack events.
-    if ((sqlite.pragma('table_info(events)') as unknown[]).length > 0)
-      sqlite.exec(QUEUED_MESSAGE_INDEX)
   } finally {
     sqlite.pragma(foreignKeys ? 'foreign_keys = ON' : 'foreign_keys = OFF')
   }

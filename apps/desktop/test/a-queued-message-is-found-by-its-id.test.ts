@@ -84,3 +84,11 @@ it('does not take a queue row whose message id is not text for the message with 
   expect(store.queuedPromptProgress('S', '[]', 'an-answer-is-still-owed')).toBe('missing')
   expect(store.queuedPromptProgress('S', 'm1', 'an-answer-is-still-owed')).not.toBe('missing')
 })
+
+it('still finds a queued message while the index on queue rows is not built', () => {
+  const found = aWorkspaceWithQueuedMessages(3)
+  found.exec('DROP INDEX events_queued_message_idx')
+  const store = createSessionStore(found, () => 1)
+  expect(store.queuedPromptProgress('S', 'm1', 'an-answer-is-still-owed')).not.toBe('missing')
+  expect(store.queuedPromptProgress('S', 'nothing', 'an-answer-is-still-owed')).toBe('missing')
+})
