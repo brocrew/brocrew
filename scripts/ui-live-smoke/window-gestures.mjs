@@ -4,7 +4,7 @@
  */
 
 import { ACTIVE_TRANSCRIPT_HISTORY } from '../lib/transcript-evidence.mjs'
-import { isDeepStrictEqual } from 'node:util'
+import { securityBlockWasCarried } from '../lib/permission-matrix-security.mjs'
 import { whatTheFrontDoorCannotCarry } from '../lib/front-door.mjs'
 import { placedDoorSends } from '../lib/app-source.mjs'
 import { waitFor } from './waits.mjs'
@@ -97,8 +97,9 @@ async function endTheConversationAndWait(cdp) {
  *
  * `instructAgent` answers `null` for a slug with no identity row, and a launch composes the newest
  * rules into its bundle (`WHEN_SAVED_RULES_APPLY`): call this after the identities' no-turn
- * handshakes and before any provider turn. Each identity must have had no instructions before
- * (`versions: 1`), so the run renders exactly these bytes.
+ * handshakes and before any provider turn. Each identity's instructions must be this block and
+ * nothing else (one version in a fresh workspace, more where an earlier run wrote it too), so the
+ * run renders exactly these bytes.
  */
 async function carrySecurityBlock(cdp, identities, block) {
   const carrier = await cdp.evaluate(`
@@ -114,18 +115,12 @@ async function carrySecurityBlock(cdp, identities, block) {
         saved: saved === null || saved.error ? saved : saved.own.versions.length,
         versions: read.own.versions.length,
         byteEqual: newest?.text === block,
+        onlyThisBlock: read.own.versions.every((one) => one.text === block),
         whoWroteIt: newest?.whoWroteIt ?? null,
       })
     }
     return answers`)
-  const expected = identities.map((profileId) => ({
-    profileId,
-    saved: 1,
-    versions: 1,
-    byteEqual: true,
-    whoWroteIt: 'a-person',
-  }))
-  if (!isDeepStrictEqual(carrier, expected)) {
+  if (!securityBlockWasCarried(carrier, identities)) {
     throw new Error(
       `the security block could not be written as ${JSON.stringify(identities)}'s own ` +
         `instructions: ${JSON.stringify(carrier)}`,

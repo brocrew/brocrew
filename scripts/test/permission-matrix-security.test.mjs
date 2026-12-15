@@ -322,8 +322,8 @@ describe('480 §6 security propagation', () => {
     expect(helper).toContain('window.api.runtime.instructAgent({ profileId, text: block })')
     expect(helper).toContain('window.api.runtime.agentInstructions({ profileId })')
     expect(helper).toContain('byteEqual: newest?.text === block,')
-    expect(helper).toContain('versions: 1,')
-    expect(helper).toContain("whoWroteIt: 'a-person',")
+    expect(helper).toContain('onlyThisBlock: read.own.versions.every((one) => one.text === block),')
+    expect(helper).toContain('securityBlockWasCarried(carrier, identities)')
     // The brief arrives byte-exact, the short work sentence alone, as the one piece the controller
     // gave.
     expect(giveController).toContain('text: childWork,')
