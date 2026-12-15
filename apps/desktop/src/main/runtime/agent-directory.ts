@@ -260,12 +260,12 @@ export function conversationDirectoryPage(
   const placeOf = (row: { at: number; id: string } | undefined) =>
     row === undefined ? undefined : { at: row.at, id: row.id }
   // Once a long listing is done, what became active since it began is new: from its start, ties
-  // included, unless what it took is stamped ahead of that, where only what is above it is new
-  // (else the same rows would be listed again for ever).
+  // included, unless what it took is stamped ahead of that, or this was already such a look
+  // (then only what is above it is new, else the same rows would be listed again for ever).
   const lookingAgainFrom =
     after?.top === undefined
       ? undefined
-      : after.top.at > (after.began ?? now)
+      : after.above !== undefined || after.top.at > (after.began ?? now)
         ? after.top
         : { at: after.began ?? now, id: '' }
   // Past what it has taken, or past everything it scanned once it has taken all that qualifies.
