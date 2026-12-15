@@ -444,7 +444,6 @@ import type {
   ResumableSession,
   ResourceRow,
   SessionStore,
-  ThreadLeadRow,
   WaitingMessage,
   WorkRow,
 } from '../db/session-store'
@@ -639,7 +638,6 @@ import {
 import {
   DEFAULT_INTERRUPT_WAIT_MS,
   DEFAULT_CLOSE_DRAIN_TIMEOUT_MS,
-  DEFAULT_REOPEN_LEADS_GRACE_MS,
   DEFAULT_DELIVERY_WAIT_MS,
   DEFAULT_COMMAND_LIST_WAIT_MS,
   settledWithin,
@@ -721,7 +719,6 @@ export class RuntimeHost implements LiveHost {
   private readonly launchTimeouts: Readonly<
     Record<Provider, { readonly fresh: number; readonly resume: number }>
   >
-  private readonly reopenLeadsGraceMs: number
   private readonly recordStartAttempt: ((line: StartAttemptLine) => void) | undefined
   private readonly monotonicNow: () => number
   private readonly deliveryWaitMs: number
@@ -1372,7 +1369,6 @@ export class RuntimeHost implements LiveHost {
         resume: deps.resumeTimeouts?.[provider] ?? deps.launchTimeoutMs ?? defaults.resumeTimeoutMs,
       }
     })
-    this.reopenLeadsGraceMs = deps.reopenLeadsGraceMs ?? DEFAULT_REOPEN_LEADS_GRACE_MS
     this.recordStartAttempt = deps.recordStartAttempt
     this.monotonicNow = deps.monotonicNow ?? (() => performance.now())
     this.deliveryWaitMs = deps.deliveryWaitMs ?? DEFAULT_DELIVERY_WAIT_MS
@@ -3830,30 +3826,6 @@ export class RuntimeHost implements LiveHost {
     } catch (error) {
       console.warn(`runtime host could not keep the window checkpoint: ${errorMessage(error)}`)
     }
-  }
-
-  /**
-   * `read`'s rows if it settles within {@link reopenLeadsGraceMs}, else `null`; a later answer is
-   * dropped. The read carries the launch's signal, so a close or quit ends it, and this, at once.
-   */
-  private withinTheLeadsGrace(
-    read: Promise<readonly ThreadLeadRow[] | null>,
-  ): Promise<readonly ThreadLeadRow[] | null> {
-    return new Promise((resolve) => {
-      const timer = setTimeout(() => resolve(null), this.reopenLeadsGraceMs)
-      // Never the reason this process stays alive, like every other bound in this app.
-      if (typeof timer.unref === 'function') timer.unref()
-      void read.then(
-        (rows) => {
-          clearTimeout(timer)
-          resolve(rows)
-        },
-        () => {
-          clearTimeout(timer)
-          resolve(null)
-        },
-      )
-    })
   }
 
   /** The person's questions, shared at the current version of the person's queue. */
@@ -8620,7 +8592,6 @@ export class RuntimeHost implements LiveHost {
       runtimeWithPlugins: (...args) => this.runtimeWithPlugins(...args),
       theWorkFoldersALaunchCarries: (...args) => this.theWorkFoldersALaunchCarries(...args),
       aFolderThatIsGoneAsARefusal: (...args) => this.aFolderThatIsGoneAsARefusal(...args),
-      withinTheLeadsGrace: (...args) => this.withinTheLeadsGrace(...args),
       handBack: (...args) => this.launching.handBack(...args),
       whatALaunchGave: (...args) => this.agentInputReads.whatALaunchGave(...args),
       instructionContext: (...args) => this.launchInstructionFacts.instructionContext(...args),

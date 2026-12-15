@@ -904,7 +904,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
       expect(said()).toEqual([])
     })
 
-    it('a thread’s leads are never read on the main thread: a miss leaves them unread', async () => {
+    it('a thread’s leads are read on main, a page at a time, whatever the window worker does', async () => {
       /** What the host says a Codex thread holds, through the reader both its callers use. */
       const leadsOf = (reader: WindowStoreReader): Promise<unknown> =>
         hostWith(reader).host['turnHandover'].theLeadsItsThreadHolds(
@@ -937,9 +937,8 @@ describe('canonical window worker folds and independent live-store reads', () =>
           close: async () => {},
         },
       ]
-      for (const reader of misses) expect(await leadsOf(reader)).toBeNull()
-      expect(scan).not.toHaveBeenCalled()
-      expect(said().some((line) => line.startsWith('window read answered'))).toBe(false)
+      for (const reader of misses) expect(await leadsOf(reader)).not.toBeNull()
+      expect(scan).toHaveBeenCalled()
     })
 
     it.each(theSnapshotReads)(
