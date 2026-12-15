@@ -60,6 +60,7 @@ import { usePanelTools } from '../composables/usePanelTools'
 import { useConversationCast } from '../composables/useConversationCast'
 import { usePaneAgentState } from '../composables/usePaneAgentState'
 import { useComposerFacts } from '../composables/useComposerFacts'
+import { aTurnIsRunning } from '../lib/composer-state'
 import type { ConversationPaneEmits, ConversationPaneProps } from '../lib/conversation-pane-props'
 
 /** Reused across records without a key, so each open viewer names its session. */
@@ -305,7 +306,7 @@ function onKey(event: KeyboardEvent): void {
   )
     return
   if (event.key !== 'Escape') return
-  if (composerState.value !== 'busy' && composerState.value !== 'frozen') return
+  if (!aTurnIsRunning(composerState.value)) return
   // Keep the keyboard and button affordances on the same state.
   if (!interruptible.value) return
   event.preventDefault()
@@ -514,7 +515,7 @@ const fromPane: PanelFromThePane = {
           :paths="messagePaths"
           :turn-running="control.status === 'working'"
           :still-thinking="stillThinking"
-          :can-stop-turn="(composerState === 'busy' || composerState === 'frozen') && interruptible"
+          :can-stop-turn="aTurnIsRunning(composerState) && interruptible"
           @decide="(id, decision, ordinal) => emit('decide', id, decision, ordinal)"
           @move="(id, decision) => emit('move', id, decision)"
           @respond="(id, response, ordinal) => emit('respond', id, response, ordinal)"

@@ -8,7 +8,7 @@ import type { SessionPanel } from '../lib/session-panel'
 import { CLOSING_BLOCK, DISCONNECTED_BLOCK, SIGN_IN_SUPERSEDED_BLOCK } from '../lib/send-refusals'
 import { aCommandInTheBox, aCommandTakesNoAttachmentsYet } from '../lib/a-command-with-files'
 import type { SendBlock } from '../lib/composer-notice'
-import type { ComposerState } from '../components/PromptComposer.vue'
+import { takesAMessage, type ComposerState } from '../lib/composer-state'
 import type { ConversationPaneProps } from '../lib/conversation-pane-props'
 
 /** What the composer may do now: its state, what blocks a send, the go-ahead and Stop. */
@@ -98,7 +98,7 @@ export function useComposerFacts(
     // Before the state check, so a conversation closing with a card open says closing,
     // not the card's advice.
     if (props.record.phase === 'closing') reasons.push({ words: CLOSING_BLOCK })
-    if (composerState.value !== 'idle' && composerState.value !== 'busy') return reasons
+    if (!takesAMessage(composerState.value)) return reasons
     if (signInSuperseded.value) reasons.push({ words: SIGN_IN_SUPERSEDED_BLOCK })
     const command = aCommandInTheBox(props.draft, control.value.commands)
     if (command !== null && props.handing.staged.length > 0)
