@@ -202,7 +202,8 @@ export function agentStateOf(facts: AgentStateFacts, now: number): AgentState {
     }
   }
   if (arm === 'active' && facts.starting === true) return { is: arm, starting: true }
-  return arm === 'needs-you' || arm === 'active' ? { is: arm } : { is: 'idle' }
+  if (arm === 'needs-you') return facts.active ? { is: arm, working: true } : { is: arm }
+  return arm === 'active' ? { is: arm } : { is: 'idle' }
 }
 
 /** A wait's start as its arm carries it: present only where this app can say it. */
