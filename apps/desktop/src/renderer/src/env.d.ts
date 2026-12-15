@@ -4,6 +4,7 @@ import type { ProviderSetupBridge } from '../../shared/provider-setup'
 import type { RecoveryRetentionClient } from '../../shared/recovery-retention'
 import type { PluginsClient } from '../../shared/plugin-settings'
 import type { DockLabel, DockLabelChange } from '../../shared/dock-label'
+import type { PhoneAccessClient } from '../../shared/phone-access-setting'
 /// <reference types="vite/client" />
 import type { AppInfo } from '@brobot2/shared'
 import type {
@@ -59,6 +60,8 @@ declare global {
         read: () => Promise<boolean>
         write: (signals: boolean) => Promise<boolean>
       }
+      /** Only where phone access exists: the private phone build or its switch. */
+      phoneAccess?: PhoneAccessClient
       /** This workspace's short name and colour on the Dock icon (`shared/dock-label.ts`). */
       recoveryRetention: RecoveryRetentionClient
       logging: LoggingClient

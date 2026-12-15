@@ -1,12 +1,4 @@
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
-import type { PersonsQueueWorld } from '../lib/persons-queue-rows'
-import type {
-  LedgerWalk,
-  PendingCard,
-  PersonsDecision,
-  PersonsQuestion,
-} from '../../../shared/question-contracts'
-import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
 import { computed, onUnmounted, ref, watch, type Ref } from 'vue'
 import type { AgentStore } from '../lib/agent-store'
 import { owedHere } from '../lib/owed-here'
@@ -24,12 +16,9 @@ import {
 } from '../lib/attention'
 import { homeAttention } from '../lib/home-attention'
 import { useWaitingCount } from './useWaitingCount'
+import { useQueueReading } from './useQueueReading'
 import { limitsReadCadence, type PersonsQueue } from '../lib/persons-queue'
 import { theWaitIn, theWorkIn, whoItOwesIn } from '../lib/conversation-waits'
-import type { StalledWork } from '../../../shared/stalled-work'
-import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
-import type { WorkIncident } from '../../../shared/work-incidents'
-import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { SessionStore } from '../lib/session-store'
 import type SideRail from '../components/SideRail.vue'
 
@@ -51,8 +40,8 @@ export function useRuntimeAttention({
   /** `null` means not read yet. */
   const conversationWaits = ref<WhatEachConversationIsWaitingOn | null>(null)
 
-  /** The cards the host holds: all a window has before, or without, their transcripts. */
-  const pendingCards = ref<readonly PendingCard[]>([])
+  const queueReading = useQueueReading()
+  const { pendingCards, queueLooked } = queueReading
   /**
    * This window's last press on a card whose conversation it does not hold, by row key: sent until
    * the card leaves the list, or the host's words when the answer was not taken.
@@ -143,34 +132,12 @@ export function useRuntimeAttention({
   })
 
   /**
-   * Not gated on this window's conversations: the asker is usually a child no window holds.
-   * A refused read keeps the last answer, so a failure doesn't blank the list.
-   */
-  const escalated = ref<LedgerWalk<PersonsQuestion> | null>(null)
-  const decided = ref<LedgerWalk<PersonsDecision> | null>(null)
-  /** True before any look: `stale` means a read that used to answer has stopped. */
-  const lastLookAnswered = ref<PersonsQueueWorld['lastLookAnswered']>({
-    questions: true,
-    decisions: true,
-  })
-  const queueLooked = ref(false)
-  /**
    * Scheduled looks read limits on their own slower cadence; an explicit look reads at once.
    * A skipped look leaves the last state untouched.
    */
   const limitsDisplay = ref<LimitsDisplayState>({ status: 'updating', reading: null })
   const limitsLane = limitsDisplayLane((state) => (limitsDisplay.value = state))
   let actionableReadsClosed = false
-  const stalledWork = ref<LedgerWalk<StalledWork> | null>(null)
-  const lastStallLookAnswered = ref(true)
-  const stoppedWork = ref<LedgerWalk<StoppedWorkForAPerson> | null>(null)
-  const lastStopLookAnswered = ref(true)
-  const workIncidents = ref<LedgerWalk<WorkIncident> | null>(null)
-  const lastIncidentLookAnswered = ref(true)
-  const instructionAsks = ref<readonly InstructionAskWaiting[] | null>(null)
-  const lastAskLookAnswered = ref(true)
-  const mcpServerRequests = ref<readonly McpServerRequestForAPerson[] | null>(null)
-  const lastServerRequestLookAnswered = ref(true)
   const lookAtLimits = limitsReadCadence()
 
   /** A usage notice looks now rather than at the next tick; notices while one is out join it. */
@@ -211,37 +178,8 @@ export function useRuntimeAttention({
     } finally {
       if (!actionableReadsClosed) queueLooked.value = true
     }
-    const queue = answer !== null && !('refused' in answer) ? answer : null
-    const questions = queue?.questions ?? null
-    const decisions = queue?.decisions ?? null
-    const stalls = queue?.stalled ?? null
-    const asks = queue?.instructionAsks?.rows ?? null
-    const serverAsks = queue?.mcpServerRequests?.rows ?? null
-    const stops = queue?.stopped ?? null
-    const incidents = queue?.incidents ?? null
     if (actionableReadsClosed) return
-    if (questions !== null) escalated.value = questions
-    if (decisions !== null) decided.value = decisions
-    if (queue?.pendingCards != null) pendingCards.value = queue.pendingCards
-    // A null read keeps the list's last answer; each flag says if this look answered in full.
-    if (stalls !== null) stalledWork.value = stalls
-    lastStallLookAnswered.value = stalls !== null && queue!.published.covers.stalled.complete
-    if (asks !== null) instructionAsks.value = asks
-    lastAskLookAnswered.value = asks !== null && queue!.published.covers.instructionAsks.complete
-    if (serverAsks !== null) mcpServerRequests.value = serverAsks
-    lastServerRequestLookAnswered.value =
-      serverAsks !== null && queue!.published.covers.mcpServerRequests.complete
-    if (stops !== null) stoppedWork.value = stops
-    lastStopLookAnswered.value = stops !== null && queue!.published.covers.stopped.complete
-    if (incidents !== null) workIncidents.value = incidents
-    lastIncidentLookAnswered.value =
-      incidents !== null && queue!.published.covers.incidents.complete
-    // Kept answers can't show that a read refused or came back incomplete; this records it.
-    lastLookAnswered.value = {
-      questions: questions !== null && queue!.published.covers.questions.complete,
-      decisions: decisions !== null && queue!.published.covers.decisions.complete,
-      covers: queue?.published.covers,
-    }
+    queueReading.take(answer !== null && !('refused' in answer) ? answer : null)
   }
 
   /**
@@ -263,31 +201,17 @@ export function useRuntimeAttention({
   }
 
   return {
+    ...queueReading,
     conversationWaits,
     needsYou,
-    pendingCards,
     pressedWhereNobodyHolds,
     waitingHere,
     answered,
     homeNeedsYou,
     waitingCount,
     clock,
-    escalated,
-    decided,
-    lastLookAnswered,
-    queueLooked,
     limitsDisplay,
     limitsLane,
-    stalledWork,
-    lastStallLookAnswered,
-    stoppedWork,
-    lastStopLookAnswered,
-    workIncidents,
-    lastIncidentLookAnswered,
-    instructionAsks,
-    lastAskLookAnswered,
-    mcpServerRequests,
-    lastServerRequestLookAnswered,
     lookAfterAUsageNotice,
     lookAfterAQueueNotice,
     lookForWhatIsYours,

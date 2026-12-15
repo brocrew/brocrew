@@ -222,3 +222,21 @@ export const NOTHING: LedgerWalk<PersonsDecision> = {
   ledgers: 1,
   rowsUnread: 0,
 }
+
+/** The other parts of a read that answered with nothing in them: `null` says a read refused. */
+export function nothingElseWaits() {
+  const walk = () => ({
+    rows: [],
+    walk: 'every-conversation-that-routed' as const,
+    ledgers: 1,
+    rowsUnread: 0,
+  })
+  return {
+    instructionAsks: { rows: [], rowsUnread: 0 },
+    mcpServerRequests: { rows: [], rowsUnread: 0 },
+    stalled: walk(),
+    stopped: walk(),
+    waitingOnWhoWrote: walk(),
+    incidents: walk(),
+  }
+}

@@ -12,7 +12,7 @@
 
 <style scoped>
 .msg {
-  display: grid;
+  display: var(--transcript-message-display, grid);
   max-width: var(--measure-message);
   margin: 0 auto var(--space-10);
   gap: var(--space-5);
@@ -24,7 +24,7 @@
 }
 
 .msg-avatar {
-  display: grid;
+  display: var(--transcript-avatar-display, grid);
   width: var(--avatar);
   height: var(--avatar);
   border: var(--border-width) dashed var(--line-strong);

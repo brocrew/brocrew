@@ -411,8 +411,15 @@ describe("§4 · the app memory watch runs the agents' own line", () => {
   it('§4 · the entry starts watching after backfills', () => {
     const entry = code('main/index.ts', readFileSync(join(here, '../src/main/index.ts'), 'utf8'))
     expect(entry).toContain("import { startAppMemoryWatch } from './app-memory-watch'")
+    const maintenance = code(
+      'main/runtime/start-maintenance.ts',
+      readFileSync(join(here, '../src/main/runtime/start-maintenance.ts'), 'utf8'),
+    )
+    expect(maintenance).toMatch(
+      /startRederive\(host\)\s+startTitlingTheOlderFiles\(host\)\s+startRecordingWhatTheOlderOnesRan\(host\)/,
+    )
     expect(entry).toMatch(
-      /startRecordingWhatTheOlderOnesRan\(host\)\s+startAppMemoryWatch\(\(\) => host\)\s+for \(const signal of/,
+      /startRuntimeMaintenance\(host\)\s+startAppMemoryWatch\(\(\) => host\)\s+for \(const signal of/,
     )
   })
 

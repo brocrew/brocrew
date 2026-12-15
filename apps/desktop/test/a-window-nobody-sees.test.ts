@@ -167,6 +167,7 @@ ready()`
         return new WorkspaceWindow()
       },
       themes: () => null,
+      phone: undefined,
       DEFAULT_THEME_BACKGROUND: '#000',
       join,
       __dirname,

@@ -87,6 +87,8 @@ export const NOT_THE_WIRE: ReadonlySet<string> = new Set([
   // MESSAGE is main's own — which provider fact moved — and nothing in the renderer builds a payload.
   'onProvidersChanged',
   'onLimitsDisplayChanged',
+  // Main→renderer, `app:phone-access-show`: the View menu asks for Settings, with no payload.
+  'onShow',
   'pathForDroppedFile',
 ])
 

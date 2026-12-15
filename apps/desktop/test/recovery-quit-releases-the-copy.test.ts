@@ -154,6 +154,7 @@ for (const route of [
     const listeners = new Map<string, ((event: { preventDefault(): void }) => void)[]>()
     let closeWindow!: () => void
     const context: Record<string, unknown> = {
+      privatePhone: undefined,
       recoveryCopyHasher: hasher,
       launchCompaction: { stop: async () => undefined },
       launchOpening: { stop: async () => undefined },
