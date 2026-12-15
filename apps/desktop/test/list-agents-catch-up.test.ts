@@ -17,11 +17,13 @@ function aCatalogue(rows: Row[], now = 10_000) {
         from,
         to,
         after,
+        notBelow,
         limit,
       }: {
         from: number
         to: number
         after: { at: number; id: string } | null
+        notBelow?: { at: number; id: string } | null
         limit: number
       }) =>
         rows
@@ -31,6 +33,12 @@ function aCatalogue(rows: Row[], now = 10_000) {
               after === null ||
               row.updatedAt < after.at ||
               (row.updatedAt === after.at && row.sessionId < after.id),
+          )
+          .filter(
+            (row) =>
+              notBelow == null ||
+              row.updatedAt > notBelow.at ||
+              (row.updatedAt === notBelow.at && row.sessionId >= notBelow.id),
           )
           .sort((a, b) => b.updatedAt - a.updatedAt || (a.sessionId < b.sessionId ? 1 : -1))
           .slice(0, limit),
@@ -120,6 +128,19 @@ describe('listing again what became active, from a catalogue of many rows', () =
     expect(pages.at(-1)!.next).toBeUndefined()
     expect(pages.length).toBeLessThan(6)
     for (const page of pages) if (page.next !== undefined) expect(page.notListed).not.toBe(0)
+    const listed = new Set(pages.flatMap((page) => page.ids))
+    expect([...listed].sort()).toEqual(rows.map((row) => row.sessionId).sort())
+  })
+
+  it('ends when more than a scan of conversations were updated in the same millisecond', () => {
+    const rows: Row[] = Array.from({ length: 4 * CONVERSATIONS_LISTED + 60 }, (_, i) => ({
+      sessionId: `tie${String(i).padStart(3, '0')}`,
+      updatedAt: 1_000,
+      seen: true,
+    }))
+    const pages = pagesOf(aCatalogue(rows, 5_000), { after: position })
+    expect(pages.at(-1)!.next).toBeUndefined()
+    expect(pages.length).toBeLessThan(10)
     const listed = new Set(pages.flatMap((page) => page.ids))
     expect([...listed].sort()).toEqual(rows.map((row) => row.sessionId).sort())
   })
