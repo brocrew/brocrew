@@ -106,7 +106,7 @@ function castTheRows(rows: readonly ResumableSessionInfo[]): void {
     processMemory: new Map(rows.map((one) => [one.sessionId, 100 * 1024 * 1024])),
   })
 }
-const expected = '3 working of 8 agents open'
+const expected = '2 working of 8 agents open'
 const fullText = (m: Mounted) => m.q('app-usage').title
 /** What each pill says: its connection and how many work on it. */
 const pillCounts = (m: Mounted) =>
@@ -193,7 +193,7 @@ function moved(conversation: string, state: AgentState): RuntimeStatesMessage {
 }
 
 describe('working counts in the title bar', () => {
-  it('counts active and background work among running conversations on both host lists', async () => {
+  it('counts running turns, not background jobs, among running conversations on both host lists', async () => {
     const rows = mixed()
     const noRef = {
       ...rows.pop()!,
@@ -213,7 +213,7 @@ describe('working counts in the title bar', () => {
       [noRef, outside, restored],
     )
     expect(fullText(m)).toContain(expected)
-    expect(pillCounts(m)).toEqual(['Claude subscription: 2', 'Codex ChatGPT: 1'])
+    expect(pillCounts(m)).toEqual(['Claude subscription: 1', 'Codex ChatGPT: 1'])
     expect(useWhoCalledWhom().runningConversations.value).toHaveLength(8)
     expect(useWhoCalledWhom().forest.value).toBeNull()
   })
@@ -259,13 +259,13 @@ describe('working counts in the title bar', () => {
     const { m, rail } = await windowWith()
     rail.value!.hearStates(moved('menu', { is: 'active' }))
     await nextTick()
-    expect(fullText(m)).toContain('4 working of 8 agents open')
+    expect(fullText(m)).toContain('3 working of 8 agents open')
     rail.value!.hearStates(moved('design', { is: 'idle' }))
     await nextTick()
-    expect(fullText(m)).toContain('3 working of 8 agents open')
+    expect(fullText(m)).toContain('2 working of 8 agents open')
     rail.value!.hearStates(moved('stock', { is: 'in-the-background', what: 'read the stock list' }))
     await nextTick()
-    expect(fullText(m)).toContain('4 working of 8 agents open')
+    expect(fullText(m)).toContain('2 working of 8 agents open')
   })
 
   it('a state push wins over a list reply already in flight', async () => {
@@ -278,11 +278,11 @@ describe('working counts in the title bar', () => {
     pending.resolve(mixed())
     await refresh
     await nextTick()
-    expect(fullText(m)).toContain('4 working of 8 agents open')
+    expect(fullText(m)).toContain('3 working of 8 agents open')
     setReply(() => Promise.resolve(mixed()))
     await rail.value!.refreshResumable()
     await nextTick()
-    expect(fullText(m)).toContain('3 working of 8 agents open')
+    expect(fullText(m)).toContain('2 working of 8 agents open')
   })
 
   it('a queued list refresh replaces the completed active reading in the title', async () => {
@@ -297,11 +297,11 @@ describe('working counts in the title bar', () => {
     newer.resolve([row('fresh', 'codex', { is: 'active' })])
     await nextTick()
     expect(read).toHaveBeenCalledTimes(1)
-    expect(fullText(m)).toContain('3 working of 8 agents open')
+    expect(fullText(m)).toContain('2 working of 8 agents open')
     older.resolve(mixed())
     await oldRead
     await nextTick()
-    expect(fullText(m)).toContain('3 working of 8 agents open')
+    expect(fullText(m)).toContain('2 working of 8 agents open')
     await vi.advanceTimersByTimeAsync(1_000)
     await nextTick()
     expect(read).toHaveBeenCalledTimes(2)
@@ -332,7 +332,7 @@ describe('working counts in the title bar', () => {
     reject(new Error('Fictional older read failed'))
     await oldRead
     await nextTick()
-    expect(fullText(m)).toContain('3 working of 8 agents open')
+    expect(fullText(m)).toContain('2 working of 8 agents open')
     expect(m.all('conversations-error')).toHaveLength(0)
     await vi.advanceTimersByTimeAsync(1_000)
     await nextTick()
@@ -347,7 +347,7 @@ describe('working counts in the title bar', () => {
     setReply(() => Promise.resolve([...mixed(), row('new-worker', 'codex', { is: 'active' })]))
     await rail.value!.refreshResumable()
     await nextTick()
-    expect(fullText(m)).toContain('4 working of 9 agents open')
+    expect(fullText(m)).toContain('3 working of 9 agents open')
   })
 
   it('does not depend on which conversation or destination is open', async () => {
@@ -407,10 +407,10 @@ describe('working counts in the title bar', () => {
     m.q('app-usage').click()
     await nextTick()
     expect(cardCounts(m)).toEqual([
-      'Claude subscription: 2 working',
+      'Claude subscription: 1 working',
       'Codex ChatGPT · subscription: 1 working',
     ])
-    expect(words(m.q('usage-working'))).toBe('3 working')
+    expect(words(m.q('usage-working'))).toBe('2 working')
     expect(words(m.q('usage-totals'))).toBe('of 8 agents open · 800 MB memory')
     expect(m.q('app-usage-cards').matches(':popover-open')).toBe(true)
   })
@@ -432,7 +432,7 @@ describe('working counts in the title bar', () => {
       const cards = connectionCards(m)
       expect(cards).toHaveLength(2)
       expect(cards.map((card) => words(card.querySelector('.count')!))).toEqual(
-        working ? ['2 working', '1 working'] : Array<string>(2).fill('None working'),
+        working ? ['1 working', '1 working'] : Array<string>(2).fill('None working'),
       )
       for (const card of cards)
         for (const part of ['.connection', '.count'])
@@ -511,9 +511,9 @@ describe('working counts in the title bar', () => {
       const arrow = m.q('app-usage')
       // The pills keep it short; the arrow's tooltip and name keep the full usage sentences.
       const description = [
-        `${working ? 3 : 0} working of 8 agents open`,
+        `${working ? 2 : 0} working of 8 agents open`,
         'Their memory: 800 MB',
-        `Claude · subscription: ${working ? 2 : 0} working`,
+        `Claude · subscription: ${working ? 1 : 0} working`,
         'Claude · subscription 5-hour usage: 28% used; resets in 1 h',
         'Claude · subscription weekly usage: 61% used; resets in 2 h',
         `Codex · ChatGPT: ${working ? 1 : 0} working`,

@@ -465,11 +465,11 @@ describe('the agents running now, and the memory they hold', () => {
       ]),
     })
     m = await shelf(both(Date.now()), 900, useWhoCalledWhom().runningConversations.value)
-    expect(text(m.q('usage-working'))).toBe('2 working')
+    expect(text(m.q('usage-working'))).toBe('1 working')
     expect(text(m.q('usage-totals'))).toBe('of 3 agents open · 600 MB memory')
-    expect(counts()).toEqual(['1 working', '1 working'])
+    expect(counts()).toEqual(['1 working', 'None working'])
     expect(m.q('app-usage').getAttribute('aria-label')).toContain(
-      '2 working of 3 agents open. Their memory: 600 MB',
+      '1 working of 3 agents open. Their memory: 600 MB',
     )
     // The windows are unchanged.
     expect(windowsIn(m.q('usage-cards'))).toHaveLength(4)
