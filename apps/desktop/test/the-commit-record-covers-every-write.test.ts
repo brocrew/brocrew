@@ -310,8 +310,8 @@ describe('the commit record covers every write', () => {
       'INSERT INTO events (id, session_id, ordinal, type, payload, created_at, turn_id, generatio',
       'SELECT active, normalizer_version, derived_through, building, highest, failure FROM derive',
       'SELECT id FROM turn WHERE session_id = ? AND generation = ? ORDER BY ordinal DESC LIMIT 1',
-      'SELECT id, blocked_at FROM turn WHERE session_id = ? AND generation = ? AND closed_at IS N',
-      'SELECT id, blocked_at FROM turn WHERE session_id = ? AND generation = ? AND closed_at IS N',
+      'SELECT id, blocked_at, opened_at FROM ( SELECT id, blocked_at, opened_at, closed_at FROM t',
+      'SELECT id, blocked_at, opened_at FROM ( SELECT id, blocked_at, opened_at, closed_at FROM t',
       'SELECT status FROM provider_session WHERE id = ?',
       'UPDATE provider_session SET status = ?, updated_at = ? WHERE id = ?',
     ]
