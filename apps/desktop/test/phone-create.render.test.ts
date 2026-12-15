@@ -186,7 +186,7 @@ it('uses the desktop commands and provider notices for the phone conversation fo
     ])
     expect(phoneReads).toEqual(desktop)
 
-    const form: Partial<Omit<ClientApi, 'agents' | 'sessions'>> = phone.client
+    const form: Partial<Omit<ClientApi, 'agents' | 'sessions' | 'screen'>> = phone.client
     const agents: Partial<ClientApi['agents']> = phone.client.agents
     expect(form).toEqual(
       expect.objectContaining({

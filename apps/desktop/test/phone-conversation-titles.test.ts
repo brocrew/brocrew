@@ -1,7 +1,10 @@
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import type { ConversationIdentity } from '../src/shared/conversation-title'
-import { conversationRowView, listedConversationRow } from '../src/renderer/src/lib/conversation-row-view'
+import {
+  conversationRowView,
+  listedConversationRow,
+} from '../src/renderer/src/lib/conversation-row-view'
 import { listed, oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
 import { phoneStarredEntry } from './helpers/phone-starred-entry'
 import { handover, SESSION } from './helpers/queue-fixtures'
@@ -89,7 +92,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const headerTitle = async () => (await header.textContent())?.trim()
         await expect.poll(headerTitle).toBe(title)
         expect(await phone.locator('.session-header .title-detail').count()).toBe(0)
-        expect(await phone.locator('.session-header [data-cy="conversation-address"]').count()).toBe(0)
+        expect(
+          await phone.locator('.session-header [data-cy="conversation-address"]').count(),
+        ).toBe(0)
         await phone.getByRole('button', { name: 'Back', exact: true }).click()
         await expect.poll(() => row.locator('strong').textContent()).toBe(title)
         const starred = list.locator(`[data-cy="open-session-${starId}"]`)
