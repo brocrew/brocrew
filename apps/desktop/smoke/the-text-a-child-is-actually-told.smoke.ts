@@ -206,7 +206,13 @@ it.each(['claude', 'codex'] as const)(
       // rules for a name that does not exist yet (criterion 12), and the rules must be in place
       // before the launch that is measured.
       const handshake = await host.createSession(
-        { provider, profileId: 'teller-worker', cwd: work, model: CHEAP[provider] },
+        {
+          provider,
+          connectionId: `${provider}:sign-in`,
+          profileId: 'teller-worker',
+          cwd: work,
+          model: CHEAP[provider],
+        },
         window,
       )
       await host.close(handshake.sessionId, window)
@@ -223,6 +229,7 @@ it.each(['claude', 'codex'] as const)(
       const opened = await host.createSession(
         {
           provider,
+          connectionId: `${provider}:sign-in`,
           profileId: 'teller-worker',
           cwd: work,
           model: CHEAP[provider],
@@ -425,6 +432,7 @@ it(
       const claude = await claudeHost.createSession(
         {
           provider: 'claude',
+          connectionId: 'claude:sign-in',
           profileId: 'bridge-claude',
           cwd: repo,
           model: CHEAP.claude,
@@ -452,6 +460,7 @@ it(
       const codex = await codexHost.createSession(
         {
           provider: 'codex',
+          connectionId: 'codex:sign-in',
           profileId: 'bridge-codex',
           cwd: repo,
           model: CHEAP.codex,

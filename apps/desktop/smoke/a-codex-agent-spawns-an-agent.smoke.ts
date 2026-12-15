@@ -79,7 +79,13 @@ it(
       // ── 1 · bring the identity into being, the only way anything can ────────────────────────
       // ⛔ Started and closed with no turn sent: a handshake, and no model tokens spent.
       const worker0 = await host.createSession(
-        { provider: 'codex', profileId: 'worker', cwd: work, model: CHEAP },
+        {
+          provider: 'codex',
+          connectionId: 'codex:sign-in',
+          profileId: 'worker',
+          cwd: work,
+          model: CHEAP,
+        },
         window,
       )
       await host.close(worker0.sessionId, window)
@@ -88,7 +94,14 @@ it(
       // ── 2 · a parent that may give it work ──────────────────────────────────────────────────
       const parentSink = new SmokeRecorder('webContents:2')
       const parent = await host.createSession(
-        { provider: 'codex', profileId: 'pm', cwd: work, model: CHEAP, approvalMode: 'auto' },
+        {
+          provider: 'codex',
+          connectionId: 'codex:sign-in',
+          profileId: 'pm',
+          cwd: work,
+          model: CHEAP,
+          approvalMode: 'auto',
+        },
         parentSink,
       )
       say(`2 · parent ${parent.sessionId} running, pm may give worker work`)

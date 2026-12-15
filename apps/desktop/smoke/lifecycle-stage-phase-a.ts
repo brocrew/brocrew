@@ -72,6 +72,7 @@ export async function phaseA(rig: Rig): Promise<void> {
   const firstBroBot = await host.createSession(
     {
       provider: PROVIDER,
+      connectionId: `${PROVIDER}:sign-in`,
       profileId: DEFAULT_PROFILE_ID,
       cwd: work,
       model: MODEL,
@@ -114,6 +115,7 @@ export async function phaseA(rig: Rig): Promise<void> {
   const brobot = await host.createSession(
     {
       provider: PROVIDER,
+      connectionId: `${PROVIDER}:sign-in`,
       // ⛔ 665 · R15: this read `'default'` — BroBot's slug until `592`, and since then a NEW,
       // ungranted identity this line alone brought into being, beside a handshake that already
       // ran as BroBot. ⚑ The person opens BroBot, so it is BroBot's own constant.

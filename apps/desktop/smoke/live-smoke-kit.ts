@@ -159,14 +159,27 @@ export async function aParentGivesTheWorkerAPiece(
 }> {
   const window = new SmokeRecorder('webContents:1')
   const worker0 = await host.createSession(
-    { provider: arm.provider, profileId: 'worker', cwd: work, model: arm.model },
+    {
+      provider: arm.provider,
+      connectionId: `${arm.provider}:sign-in`,
+      profileId: 'worker',
+      cwd: work,
+      model: arm.model,
+    },
     window,
   )
   await host.close(worker0.sessionId, window)
   say(`1 · ${arm.provider}: identity 'worker' exists (${worker0.sessionId}, closed)`)
   const parentSink = new SmokeRecorder('webContents:2')
   const parent = await host.createSession(
-    { provider: arm.provider, profileId: 'pm', cwd: work, model: arm.model, approvalMode: 'auto' },
+    {
+      provider: arm.provider,
+      connectionId: `${arm.provider}:sign-in`,
+      profileId: 'pm',
+      cwd: work,
+      model: arm.model,
+      approvalMode: 'auto',
+    },
     parentSink,
   )
   // ⚑ A give names its conversation: `new` starts this giver's first one with the worker, and names

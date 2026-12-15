@@ -80,7 +80,13 @@ it(
       // ── 1 · bring the identity into being, the only way anything can ────────────────────────
       // ⛔ Started and closed with no turn sent: a handshake, and no model tokens spent.
       const worker0 = await host.createSession(
-        { provider: 'claude', profileId: 'worker', cwd: work, model: CHEAP },
+        {
+          provider: 'claude',
+          connectionId: 'claude:sign-in',
+          profileId: 'worker',
+          cwd: work,
+          model: CHEAP,
+        },
         window,
       )
       await host.close(worker0.sessionId, window)
@@ -91,6 +97,7 @@ it(
       const parent = await host.createSession(
         {
           provider: 'claude',
+          connectionId: 'claude:sign-in',
           profileId: 'pm',
           cwd: work,
           model: CHEAP,

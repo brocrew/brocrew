@@ -79,7 +79,13 @@ it(
     const performed: Record<string, boolean> = {}
     try {
       const worker0 = await host.createSession(
-        { provider: 'claude', profileId: 'worker', cwd: work, model: CHEAP },
+        {
+          provider: 'claude',
+          connectionId: 'claude:sign-in',
+          profileId: 'worker',
+          cwd: work,
+          model: CHEAP,
+        },
         window,
       )
       await host.close(worker0.sessionId, window)
@@ -87,7 +93,14 @@ it(
 
       const parentSink = new SmokeRecorder('webContents:2')
       const parent = await host.createSession(
-        { provider: 'claude', profileId: 'pm', cwd: work, model: CHEAP, approvalMode: 'auto' },
+        {
+          provider: 'claude',
+          connectionId: 'claude:sign-in',
+          profileId: 'pm',
+          cwd: work,
+          model: CHEAP,
+          approvalMode: 'auto',
+        },
         parentSink,
       )
       say(`2 · parent ${parent.sessionId} running, pm may give worker work`)
