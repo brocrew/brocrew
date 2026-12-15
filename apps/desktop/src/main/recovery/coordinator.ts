@@ -58,6 +58,7 @@ import {
   type Recovered,
 } from './restore'
 import type { VerifyCopy } from './copy-check'
+import type { SwitchLiveJournal } from '../database/sqlite/evidence/recovery'
 import { finishReplacement, prepareCheckpointReplacement } from './replace-checkpoint'
 
 /** Whether this process is the only app on the data folder, as the launch's one-app check found. */
@@ -106,6 +107,8 @@ export interface CoordinatorDeps {
   readonly progress?: ProgressListener
   /** Hashes a captured recovery copy before publishing its manifest. */
   readonly hashCopy?: VerifyCopy
+  /** Where the live database's journal switches run before its copy. */
+  readonly liveJournal?: SwitchLiveJournal
   readonly signal?: AbortSignal
 }
 
@@ -468,6 +471,7 @@ async function decide(
     reason: 'before-migration' as const,
     fs,
     hashCopy: deps.hashCopy,
+    liveJournal: deps.liveJournal,
     signal: deps.signal,
     expectedMigrations: applied,
     progress: deps.progress === undefined ? undefined : quietly(deps.progress),

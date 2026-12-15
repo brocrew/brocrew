@@ -1,5 +1,8 @@
 import type { VerifyCopy } from './copy-check'
-import { prepareDatabaseSnapshot } from '../database/sqlite/evidence/recovery'
+import {
+  prepareDatabaseSnapshot,
+  type SwitchLiveJournal,
+} from '../database/sqlite/evidence/recovery'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { OfferedCheckpoint, ProgressListener } from '../../shared/recovery'
@@ -195,6 +198,7 @@ export interface MakeCheckpointOptions {
   readonly log?: (line: string) => void
   readonly beforeStep?: (step: CheckpointStep) => void
   readonly hashCopy?: VerifyCopy
+  readonly liveJournal?: SwitchLiveJournal
   readonly signal?: AbortSignal
   readonly expectedMigrations?: readonly Migration[]
   /** Answers the bytes the copy being replaced gives back once this one is complete. */
@@ -268,13 +272,14 @@ export async function captureCheckpoint(
     // Both space checks count what the copy being replaced gives back once this one is complete.
     let comingBack = 0
     const room = options.freeBytes ?? freeBytesOn
-    const copyDatabase = prepareDatabaseSnapshot(databaseFile(userData), {
+    const copyDatabase = await prepareDatabaseSnapshot(databaseFile(userData), {
       fs,
       signal: options.signal,
       expectedMigrations: options.expectedMigrations,
       userData,
       freeBytes: room,
       credit: () => comingBack,
+      ...(options.liveJournal === undefined ? {} : { liveJournal: options.liveJournal }),
     })
     // The copy is written compressed, so its room is what the compressed copy takes.
     const free = room(userData)
