@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { securityBlockWasCarried } from '../lib/permission-matrix-security.mjs'
+import { carrierOf, securityBlockWasCarried } from '../lib/permission-matrix-security.mjs'
 
 /**
  * Step 82 writes the security block as each live identity's own instructions and needs every launch
@@ -14,7 +14,7 @@ const entry = (profileId, saved, extra = {}) => ({
   saved,
   versions: saved,
   byteEqual: true,
-  onlyThisBlock: true,
+  onlyThisBlockByAPerson: true,
   whoWroteIt: 'a-person',
   ...extra,
 })
@@ -34,7 +34,7 @@ describe('the security block was carried as each identity’s own instructions',
 
   it('refuses another instruction in the history, a newest that differs, or someone else’s write', () => {
     for (const bad of [
-      { onlyThisBlock: false },
+      { onlyThisBlockByAPerson: false },
       { byteEqual: false },
       { whoWroteIt: 'an-agent' },
       { versions: 1, saved: 2 },
@@ -62,5 +62,33 @@ describe('the security block was carried as each identity’s own instructions',
       false,
     )
     expect(securityBlockWasCarried([entry('default', 1)], IDS)).toBe(false)
+  })
+})
+
+describe('what the page reads of one identity becomes its carrier entry', () => {
+  const BLOCK = 'the block'
+  const version = (text, whoWroteIt) => ({ text, whoWroteIt })
+  const entryOf = (versions, saved = { own: { versions } }) =>
+    carrierOf('default', BLOCK, saved, { own: { versions } })
+
+  it('reads one person-written version and a rerun over earlier person-written copies as carried', () => {
+    const one = [version(BLOCK, 'a-person')]
+    expect(securityBlockWasCarried([entryOf(one)], ['default'])).toBe(true)
+    const three = [version(BLOCK, 'a-person'), version(BLOCK, 'a-person'), version(BLOCK, 'a-person')]
+    expect(securityBlockWasCarried([entryOf(three)], ['default'])).toBe(true)
+  })
+
+  it('does not accept an earlier version another writer made, though the newest is a person’s', () => {
+    const mixed = [version(BLOCK, 'a-person'), version(BLOCK, 'an-agent')]
+    expect(securityBlockWasCarried([entryOf(mixed)], ['default'])).toBe(false)
+  })
+
+  it('does not accept an earlier version with other words, or a save that answered nothing', () => {
+    const other = [version(BLOCK, 'a-person'), version('something else', 'a-person')]
+    expect(securityBlockWasCarried([entryOf(other)], ['default'])).toBe(false)
+    expect(securityBlockWasCarried([entryOf([], null)], ['default'])).toBe(false)
+    expect(
+      securityBlockWasCarried([entryOf([version(BLOCK, 'a-person')], { error: 'no' })], ['default']),
+    ).toBe(false)
   })
 })
