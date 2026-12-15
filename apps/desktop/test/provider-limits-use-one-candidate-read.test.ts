@@ -186,7 +186,8 @@ describe('provider limits use one candidate read', () => {
     expect(candidateReads()).toHaveLength(1)
   })
 
-  it('reads launches only once for multiple candidate walls in the same old life', () => {
+  // Each wall's life is one indexed launch row, never the conversation's whole launch history.
+  it('reads one launch for each candidate wall in the same old life', () => {
     const owner = conversation('life')
     row(owner, {}, now - 1_000, 0, 'launched')
     for (let n = 0; n < 10; n++) row(owner, { message: wall }, now - 100 + n, n % 2)
@@ -198,7 +199,7 @@ describe('provider limits use one candidate read', () => {
       rows: [],
     })
     const phases = work.take()
-    expect(phases.find((one) => one.what.endsWith('.read-launches'))?.count).toBe(1)
+    expect(phases.find((one) => one.what.endsWith('.read-launches'))?.count).toBe(10)
     expect(candidateReads()).toHaveLength(1)
   })
 

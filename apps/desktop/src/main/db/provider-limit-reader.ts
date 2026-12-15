@@ -19,10 +19,6 @@ export interface SessionReadPhases {
   timed<T>(phase: string, read: () => T): T
 }
 
-interface Launch {
-  readonly ordinal: number
-  readonly created_at: number
-}
 /** An error row that may say a provider wall, read once. */
 interface WallRead {
   readonly session_id: string
@@ -85,9 +81,6 @@ interface WallsRead {
   next: { readonly at: number; readonly row: number } | null
   /** By rowid. */
   readonly rows: Map<number, WallRead>
-  readonly launches: Map<string, Launch[]>
-  /** The conversations launched too often for their launches to be kept. */
-  readonly launchesNotKept: Set<string>
   /** The newest clear of each provider, conversation and window; torn clears are held by rowid. */
   readonly clears: Map<string, SessionTakingWork>
   readonly torn: Map<number, TornClear>
@@ -101,8 +94,6 @@ const TURNS_READ_AT_ONCE = 10_000
 /** A read that starts up to this much earlier can still reuse a kept walls read. */
 const WALLS_KEPT_BEFORE_MS = 60 * 60 * 1000
 const WALL_QUEUE_EMPTIED_FROM = 1024
-/** How many launches of one conversation a kept walls read keeps. */
-const LAUNCHES_KEPT_AT_MOST = 1024
 
 export function createProviderLimitReader(
   db: AppDatabase,
@@ -137,32 +128,19 @@ export function createProviderLimitReader(
     `SELECT rowid AS row, session_id, ordinal, payload, created_at FROM events
       WHERE type = 'error' AND likelihood(created_at >= ?, 0.00001) AND (${wallLike('payload')})`,
   )
-  const selectLaunchesOf = db.prepare(
-    `SELECT ordinal, created_at FROM events
+  // The newest launch below a limit, newest life first: one row, not every launch it ever had.
+  const selectLifeBelow = db.prepare(
+    `SELECT created_at FROM events
         INDEXED BY events_kind_owner_idx
-      WHERE ${FOLD_TERM} AND type = 'launched' AND session_id = ?`,
+      WHERE ${FOLD_TERM} AND type = 'launched' AND session_id = ? AND ordinal < ?
+      ORDER BY generation DESC, ordinal DESC LIMIT 1`,
   )
-  theFoldIndexHolds(selectLaunchesOf)
-  function keepTheLaunchesOf(read: WallsRead, session: string, launches: Launch[]): void {
-    if (launches.length <= LAUNCHES_KEPT_AT_MOST) {
-      read.launches.set(session, launches)
-      return
-    }
-    read.launches.delete(session)
-    read.launchesNotKept.add(session)
-  }
-  function lifeSinceOf(read: WallsRead, row: WallRead): number | null {
-    let launches = read.launches.get(row.session_id)
-    if (launches === undefined) {
-      launches = phase('read-launches', () => selectLaunchesOf.all(row.session_id)) as Launch[]
-      keepTheLaunchesOf(read, row.session_id, launches)
-    }
-    let since: number | null = null
-    for (const launch of launches) {
-      if (launch.ordinal < row.ordinal && (since === null || launch.created_at > since))
-        since = launch.created_at
-    }
-    return since
+  theFoldIndexHolds(selectLifeBelow)
+  function lifeSinceOf(row: WallRead): number | null {
+    const launch = phase('read-launches', () =>
+      selectLifeBelow.get(row.session_id, row.ordinal),
+    ) as { created_at: number } | undefined
+    return launch?.created_at ?? null
   }
   const selectTurnsCompletedSince = db.prepare(
     `SELECT t.session_id, ps.provider AS provider, MAX(t.closed_at) AS at
@@ -500,8 +478,6 @@ export function createProviderLimitReader(
       since,
       next: { at: since, row: -1 },
       rows: new Map(),
-      launches: new Map(),
-      launchesNotKept: new Set(),
       clears: new Map(),
       torn: new Map(),
       clearsNext: { at: since, row: -1 },
@@ -587,11 +563,6 @@ export function createProviderLimitReader(
     for (const [row, wall] of read.rows) if (wall.created_at < floor) read.rows.delete(row)
     for (const [row, torn] of read.torn) if (torn.created_at < floor) read.torn.delete(row)
     read.since = floor
-    const walled = new Set([...read.rows.values()].map((wall) => wall.session_id))
-    for (const session of read.launches.keys())
-      if (!walled.has(session)) read.launches.delete(session)
-    for (const session of read.launchesNotKept)
-      if (!walled.has(session)) read.launchesNotKept.delete(session)
   }
 
   function readTheQueueOn(read: WallsRead, watch: WallWatchStatements, until: number): boolean {
@@ -621,12 +592,8 @@ export function createProviderLimitReader(
     if (!readTheQueueOn(read, watch, until)) return false
     letTheOldGo(read, now - PROVIDER_WALL_LOOKBACK_MS)
     for (const wall of read.rows.values()) {
-      if (read.launches.has(wall.session_id) || read.launchesNotKept.has(wall.session_id)) continue
-      keepTheLaunchesOf(
-        read,
-        wall.session_id,
-        phase('read-launches', () => selectLaunchesOf.all(wall.session_id)) as Launch[],
-      )
+      if (wall.life !== undefined || wall.said === null || wall.said === 'unread') continue
+      wall.life = lifeSinceOf(wall)
       if (performance.now() >= until) return false
     }
     if (read.clearsNext !== null && !phase('read-clears', () => readTheClearsOn(read, until)))
@@ -643,16 +610,6 @@ export function createProviderLimitReader(
         // A wall above this launch may have begun in its life.
         for (const wall of read.rows.values())
           if (wall.session_id === row.session_id && wall.ordinal > row.ordinal) delete wall.life
-        const launches = read.launches.get(row.session_id)
-        if (launches === undefined) continue
-        // A launch read with its conversation's may be queued too.
-        if (
-          !launches.some((one) => one.ordinal === row.ordinal && one.created_at === row.created_at)
-        )
-          keepTheLaunchesOf(read, row.session_id, [
-            ...launches,
-            { ordinal: row.ordinal, created_at: row.created_at },
-          ])
       } else {
         takeInAClear(read, row)
       }
@@ -683,7 +640,7 @@ export function createProviderLimitReader(
           const changed = signInChangedAt?.get(wall.provider)
           if (changed === undefined) return [wall]
           if (wall.at < changed) return []
-          if (row.life === undefined) row.life = lifeSinceOf(read, row)
+          if (row.life === undefined) row.life = lifeSinceOf(row)
           return row.life !== null && row.life < changed ? [] : [wall]
         }),
       )
