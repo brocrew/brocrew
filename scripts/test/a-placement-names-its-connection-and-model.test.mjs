@@ -51,12 +51,17 @@ describe('the live smokes', () => {
     return calls
   }
   const NAMES_BOTH = /onTheWire\(|connectionId[\s\S]*model|model[\s\S]*connectionId/
+  // A call may send a payload built just above it, which must itself come from the helper.
+  const FROM_THE_HELPER = /const wire = JSON\.stringify\(onTheWire\(/
 
   for (const script of ['ui-live-smoke.mjs', 'packaged-smoke.mjs']) {
     it(`${script} names a connection and a model in every conversation it creates`, () => {
       const calls = callsIn(liveScriptSource(script))
       expect(calls.length).toBeGreaterThan(0)
-      for (const call of calls) expect(call, call).toMatch(NAMES_BOTH)
+      for (const call of calls) {
+        if (call.includes('${wire}')) expect(liveScriptSource(script)).toMatch(FROM_THE_HELPER)
+        else expect(call, call).toMatch(NAMES_BOTH)
+      }
     })
   }
 })
