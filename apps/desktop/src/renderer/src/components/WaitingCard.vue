@@ -1,24 +1,7 @@
-<script lang="ts">
-import type { AttentionRequest } from '../lib/attention'
-import type { providersNotChosenIn } from '../lib/agent-store'
-
-/**
- * One card Waiting on you draws: which component draws it (`from`), its key, and when it began
- * waiting (`null` when no clock was kept).
- */
-export type WaitingCardEntry = { readonly key: string; readonly at: number | null } & (
-  | { readonly from: 'live'; readonly request: AttentionRequest }
-  | { readonly from: 'not-chosen'; readonly agent: ReturnType<typeof providersNotChosenIn>[number] }
-  | {
-      readonly from:
-        'persons' | 'ask' | 'server' | 'todo' | 'incidents' | 'recoveries' | 'stalled' | 'stopped'
-    }
-)
-</script>
-
 <script setup lang="ts">
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
-import type { AttentionDecision } from '../lib/attention'
+import type { AttentionDecision, AttentionRequest } from '../lib/attention'
+import type { WaitingCardEntry } from '../lib/owed-here'
 import type { WaitingList } from '../lib/lists-behind'
 import AttentionQueue from './AttentionQueue.vue'
 import InstructionAsks from './InstructionAsks.vue'

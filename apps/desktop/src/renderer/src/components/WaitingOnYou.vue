@@ -1,18 +1,23 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from 'vue'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
-import { providersNotChosenIn } from '../lib/agent-store'
 import type { WaitingList } from '../lib/lists-behind'
-import { owedByList, owedHere } from '../lib/owed-here'
-import { homeAttention, permissionsIntro, type HomeAttention } from '../lib/home-attention'
-import { isAnApproval, stopKey, usePersonsQueue } from '../lib/persons-queue'
+import {
+  onlyPermissionsOwed,
+  owedByList,
+  owedSummary,
+  waitingCards,
+  type WaitingCardEntry,
+} from '../lib/owed-here'
+import { permissionsIntro, type HomeAttention } from '../lib/home-attention'
+import { usePersonsQueue } from '../lib/persons-queue'
 import { bandSays, usageTitle } from '../lib/usage-limit'
 import { limitsDisplayLabel, limitsDisplayWords } from '../lib/limits-display'
 import { moveHorizontalTab } from '../lib/tab-stops'
 import { usePersistentChoice } from '../composables/usePersistentToggle'
 import type { AttentionDecision, AttentionRequest } from '../lib/attention'
 import LoadingCards from './LoadingCards.vue'
-import WaitingCard, { type WaitingCardEntry } from './WaitingCard.vue'
+import WaitingCard from './WaitingCard.vue'
 import SinceYouWereLastHere from './SinceYouWereLastHere.vue'
 import type { SinceView } from '../lib/recent-activity'
 
@@ -62,9 +67,6 @@ const emit = defineEmits<{
 const persons = usePersonsQueue()
 
 const view = computed(() => persons.view.value)
-const personsRows = computed(() => view.value?.rows ?? [])
-const askRows = computed(() => persons.asks.value?.rows ?? [])
-const serverRequests = computed(() => persons.serverRequests.value?.rows ?? [])
 const todos = computed(() => persons.workWaits.value.todos)
 const incidents = computed(() => persons.workWaits.value.incidents)
 
@@ -73,21 +75,9 @@ const walls = computed(() => persons.limits.value?.walls ?? [])
 const wallsUnread = computed(() => persons.limits.value?.unread === true)
 const limitsDisplay = computed(() => persons.limits.value?.display)
 
-/** The agents no other agent can start until a person chooses their provider. */
-const notChosen = computed(() => providersNotChosenIn(props.agents))
-
-const onlyYou = computed(() => owedHere(persons, props.agents))
-
-/** Every summary on this page, decided in one place. */
+/** Every summary on this page, decided where the rail's is. */
 const attention = computed(
-  () =>
-    props.attention ??
-    homeAttention({
-      requests: props.needsYou,
-      onlyYou: onlyYou.value,
-      unread: persons.mayBeShort.value,
-      counted: props.waitingCount,
-    }),
+  () => props.attention ?? owedSummary(persons, props.agents, props.needsYou, props.waitingCount),
 )
 
 /**
@@ -99,21 +89,7 @@ const permissionsOnly = computed(
     attention.value.total > 0 &&
     attention.value.live + attention.value.onlyYou > 0 &&
     !attention.value.unread &&
-    askRows.value.length === 0 &&
-    serverRequests.value.length === 0 &&
-    todos.value.rows.length === 0 &&
-    incidents.value.rows.length === 0 &&
-    persons.workWaits.value.recoveries.rows.length === 0 &&
-    (persons.stalled.value?.rows.length ?? 0) === 0 &&
-    (persons.stopped.value?.rows.length ?? 0) === 0 &&
-    notChosen.value.length === 0 &&
-    props.needsYou.every((request) => request.kind === 'permission') &&
-    personsRows.value.every(
-      (row) =>
-        row.kind === 'a-decision' &&
-        row.answers.length > 0 &&
-        row.answers.every((answer) => answer.kind === 'permission'),
-    ),
+    onlyPermissionsOwed(persons, props.agents, props.needsYou),
 )
 
 type Pill = WaitingList
@@ -126,56 +102,7 @@ const PILLS: readonly { readonly id: Pill; readonly label: string; readonly none
   { id: 'work', label: 'Work that needs you', none: 'No work needs you.' },
 ]
 
-const liveQuestions = computed(() => props.needsYou.filter((one) => one.kind === 'question'))
-const livePermissions = computed(() => props.needsYou.filter((one) => one.kind === 'permission'))
-
-type Aged = WaitingCardEntry
-const live = (request: AttentionRequest): Aged => ({
-  from: 'live',
-  key: request.key,
-  at: request.at,
-  request,
-})
-const aged = computed<Readonly<Record<Pill, readonly Aged[]>>>(() => ({
-  questions: [
-    ...liveQuestions.value.map(live),
-    ...persons.cardRows.value
-      .filter((row) => !isAnApproval(row))
-      .map((row) => ({ from: 'persons' as const, key: row.key, at: row.blockedSince })),
-  ],
-  todo: persons.todoCards.value.map(({ row }) => ({ from: 'todo', key: row.key, at: row.at })),
-  approvals: [
-    ...livePermissions.value.map(live),
-    ...personsRows.value
-      .filter(isAnApproval)
-      .map((row) => ({ from: 'persons' as const, key: row.key, at: row.blockedSince })),
-    ...askRows.value.map((one) => ({ from: 'ask' as const, key: one.askId, at: one.at })),
-    ...[...serverRequests.value, ...persons.serverRequestsSettled.value.map(({ row }) => row)].map(
-      (one) => ({ from: 'server' as const, key: one.requestId, at: one.at }),
-    ),
-    ...notChosen.value.map((one) => ({
-      from: 'not-chosen' as const,
-      key: one.slug,
-      at: null,
-      agent: one,
-    })),
-  ],
-  work: [
-    ...(['incidents', 'recoveries'] as const).flatMap((from) =>
-      persons.workCards.value[from].map(({ entry }) => ({ from, key: entry.key, at: entry.at })),
-    ),
-    ...(persons.stalled.value?.rows ?? []).map((row) => ({
-      from: 'stalled' as const,
-      key: row.key,
-      at: row.at,
-    })),
-    ...persons.stoppedCards.value.map(({ row }) => ({
-      from: 'stopped' as const,
-      key: stopKey(row),
-      at: row.at,
-    })),
-  ],
-}))
+const aged = computed(() => waitingCards(persons, props.agents, props.needsYou))
 
 /** How many things in each list are the person's to settle: what its pill counts. */
 const owed = computed(() => owedByList(persons, props.agents, props.needsYou))
@@ -258,10 +185,13 @@ const sort = usePersistentChoice(
   'oldest' as 'oldest' | 'newest',
   (value): value is 'oldest' | 'newest' => value === 'oldest' || value === 'newest',
 )
-const inDateOrder = (cards: readonly Aged[], previous?: ReadonlyMap<string, number>): Aged[] => {
+const inDateOrder = (
+  cards: readonly WaitingCardEntry[],
+  previous?: ReadonlyMap<string, number>,
+): WaitingCardEntry[] => {
   const direction = sort.value === 'oldest' ? 1 : -1
-  const rank = ({ at }: Aged) => (at === null ? Infinity : direction * at)
-  const previousRank = ({ key }: Aged) => previous?.get(key) ?? Infinity
+  const rank = ({ at }: WaitingCardEntry) => (at === null ? Infinity : direction * at)
+  const previousRank = ({ key }: WaitingCardEntry) => previous?.get(key) ?? Infinity
   return [...cards].sort((a, b) => rank(a) - rank(b) || previousRank(a) - previousRank(b) || 0)
 }
 const order = ref<ReadonlyMap<string, number> | null>(null)
@@ -288,14 +218,14 @@ watch(
  * the person found it, every other list in the selected order. Every list stays drawn, so nothing
  * typed in one is lost when another opens.
  */
-const drawn = computed<Readonly<Record<Pill, readonly Aged[]>>>(() => {
+const drawn = computed<Readonly<Record<Pill, readonly WaitingCardEntry[]>>>(() => {
   const found = order.value
   const lists = Object.fromEntries(PILLS.map((pill) => [pill.id, inDateOrder(aged.value[pill.id])]))
   if (found !== null && !props.stack)
     lists[shown.value] = aged.value[shown.value]
       .filter(({ key }) => found.has(key))
       .sort((a, b) => found.get(a.key)! - found.get(b.key)!)
-  return lists as Record<Pill, Aged[]>
+  return lists as Record<Pill, WaitingCardEntry[]>
 })
 const held = computed(() => aged.value[shown.value].length - drawn.value[shown.value].length)
 

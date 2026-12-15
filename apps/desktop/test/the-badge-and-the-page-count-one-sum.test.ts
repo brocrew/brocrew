@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
-import { owedHere } from '../src/renderer/src/lib/owed-here'
+import { owedByList, owedHere, waitingCards } from '../src/renderer/src/lib/owed-here'
 import type { PersonsQueue } from '../src/renderer/src/lib/persons-queue'
 
 /**
@@ -43,6 +43,26 @@ describe('what a person owes outside this window', () => {
     expect(owedHere(empty, null)).toBe(0)
   })
 
+  it('draws every card each list counts', () => {
+    const counted = queue()
+    const listed = counted as unknown as Record<string, { value: { rows: { key: string }[] } }>
+    const persons = {
+      ...counted,
+      cardRows: ref(listed.view!.value.rows),
+      todoCards: ref(counted.workWaits.value.todos.rows.map((row) => ({ row }))),
+      serverRequestsSettled: ref([]),
+      workCards: ref({
+        incidents: counted.workWaits.value.incidents.rows.map((entry) => ({ entry })),
+        recoveries: counted.workWaits.value.recoveries.rows.map((entry) => ({ entry })),
+      }),
+      stoppedCards: ref(listed.stopped!.value.rows.map((row) => ({ row }))),
+    } as unknown as PersonsQueue
+    const drawn = waitingCards(persons, notChosen)
+    const owed = owedByList(persons, notChosen)
+    for (const list of ['questions', 'todo', 'approvals', 'work'] as const)
+      expect(drawn[list], list).toHaveLength(owed[list])
+  })
+
   it('shares one summary between the page and the rail, and both read main’s number (731)', () => {
     const screen = readFileSync(
       new URL('../src/renderer/src/components/RuntimeScreen.vue', import.meta.url),
@@ -52,8 +72,7 @@ describe('what a person owes outside this window', () => {
       new URL('../src/renderer/src/composables/useRuntimeAttention.ts', import.meta.url),
       'utf8',
     )
-    expect(attention).toMatch(/onlyYou:\s*owedHere\(persons, /)
-    expect(attention).toMatch(/counted:\s*waitingCount\.value/)
+    expect(attention).toMatch(/owedSummary\(\s*persons,[^)]*waitingCount\.value,?\s*\)/)
     expect(screen).not.toMatch(/owedHere\(/)
     expect(screen).toContain(':needs-you="waitingCount ?? 0"')
     expect(screen).toContain(':attention="homeNeedsYou"')
