@@ -648,6 +648,36 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           )
         else open.push({ piece, owner, label })
       }
+      // Shared holders also have long histories of work from a different giver.
+      // Those closed pieces must not change any word in this giver's footer.
+      db.transaction(() => {
+        for (const owner of owners)
+          for (let i = 0; i < 100; i++) {
+            const piece = `unrelated-${owner}-${i}`
+            const number = store.numberUnder(parent.piece)
+            const event = {
+              type: 'work_given' as const,
+              piece,
+              parent: parent.piece,
+              label: `${parent.label}.${number}`,
+              givenBy: owners[0]!,
+              title: 'Unrelated closed work',
+              brief: 'Fictional history from another giver. '.repeat(64),
+            }
+            store.recordGive(
+              { ...event, owner, number, folder: null, inputs: [] },
+              store.nextOrdinal(owner),
+              event,
+              tick(),
+            )
+            store.append(
+              owner,
+              store.nextOrdinal(owner),
+              { type: 'work_closed', piece, by: owners[0]! },
+              tick(),
+            )
+          }
+      })()
       const reader = host as unknown as {
         factsForTheTurnBlock(
           session: { id: string; turnBlockSnapshot: TurnBlockSnapshot },
