@@ -1,16 +1,17 @@
 import type { WebContents } from 'electron'
 import { EventEmitter, once } from 'node:events'
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, stat } from 'node:fs/promises'
 import { createServer, connect, type Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { gzipSync } from 'node:zlib'
 import { chromium, type Browser, type Page, type Route } from 'playwright'
 import { afterEach, expect, it, vi } from 'vitest'
 import { WebSocket } from 'ws'
 import type { PhoneAccess } from '../src/main/phone/phone-access'
 import { phoneAccessSwitch } from '../src/main/phone/phone-access-switch'
 import { webContentsSink } from '../src/main/runtime/ipc'
-import { handAttachments } from '../src/main/runtime/pasted-image'
+import { saveSentFileStream } from '../src/main/runtime/pasted-image'
 import { PHONE_LINK_HEADER } from '../src/shared/phone-commands'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { PERSONS_PARTS, type PersonsQueue } from '../src/shared/persons-published'
@@ -502,7 +503,9 @@ it("hands a file past the paste size to the shared save, which answers it as the
     {},
     {
       handFile: async (file) => {
-        handed.push(file.bytes.length)
+        let size = 0
+        for await (const chunk of file.bytes) size += chunk.length
+        handed.push(size)
         return [{ refusal: 'The shared save answered.' }]
       },
     },
@@ -535,9 +538,9 @@ it('saves a large phone attachment without retaining its body in Buffer memory',
   const access = await servePhoneOver(
     {},
     {
-      handFile: (file, cwd) => {
+      handFile: async (file, cwd) => {
         sample()
-        return handAttachments({ files: [file] }, cwd, root)
+        return [await saveSentFileStream(root, file, cwd)]
       },
     },
   )
@@ -575,11 +578,46 @@ it('saves a large phone attachment without retaining its body in Buffer memory',
     expect(upload.status).toBe(200)
     const [{ handed }] = await upload.json()
     expect((await stat(handed.path)).size).toBe(size)
-    sample()
+    console.info(`Phone attachment additional Buffer memory: ${sample() - start} bytes`)
     expect(peak - start, 'peak additional Buffer bytes for the 33 MiB upload').toBeLessThan(
       16 * MiB,
     )
   } finally {
     clearInterval(measurement)
   }
+})
+
+it('saves compressed attachment bytes and leaves no partial file after a decoding error', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'brocrew-phone-upload-'))
+  ends.push(() => rm(root, { recursive: true, force: true }))
+  const access = await servePhoneOver(
+    {},
+    { handFile: async (file, cwd) => [await saveSentFileStream(root, file, cwd)] },
+  )
+  ends.push(() => access.stop())
+  const origin = new URL(access.scanUrl).origin
+  const paired = await scanned(origin, new URL(access.scanUrl).hash.slice(1))
+  const send = (body: Uint8Array<ArrayBuffer>) =>
+    fetch(`${origin}/api/attachment?name=plan.txt`, {
+      method: 'POST',
+      headers: {
+        Origin: origin,
+        Cookie: paired.cookie,
+        'Content-Type': 'application/octet-stream',
+        'Content-Encoding': 'gzip',
+      },
+      body,
+    })
+  const compressed = new Uint8Array(gzipSync('fictional plan'))
+  const saved = await send(compressed)
+  expect(saved.status).toBe(200)
+  const [{ handed }] = await saved.json()
+  expect(await readFile(handed.path, 'utf8')).toBe('fictional plan')
+  const complete = await readdir(root)
+
+  const refused = await send(compressed.subarray(0, compressed.length - 4))
+
+  expect(refused.status).toBe(400)
+  expect(await readdir(root)).toEqual(complete)
+  expect(await readFile(handed.path, 'utf8')).toBe('fictional plan')
 })

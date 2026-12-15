@@ -1,7 +1,7 @@
-import { writeAtomically } from '@brobot2/runtime/atomic-write'
+import { flushFile, retrying, syncFolder, writeAtomically } from '@brobot2/runtime/atomic-write'
 import type { PastedImage, SentFile } from '../../shared/attachment-contracts'
 import { createHash } from 'node:crypto'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, mkdtemp, open, rename, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { pathTail } from '../../shared/path-tail'
 import { type DroppedPathVerdict } from '../../shared/runtime-ipc'
@@ -250,6 +250,45 @@ async function saveSentFile(
     await writeAtomically(path, file.bytes)
   } catch (error) {
     return notSaved(error)
+  }
+  const verdict = await classifyHandedPath(path, cwd)
+  return 'refusal' in verdict ? { refusal: verdict.refusal } : { handed: verdict.handed }
+}
+
+/** Save a file from a remote client without retaining its bytes while finding its final name. */
+export async function saveSentFileStream(
+  root: string,
+  file: { name: string; bytes: AsyncIterable<Uint8Array> },
+  cwd: string,
+): Promise<DroppedPathVerdict> {
+  const hash = createHash('sha256')
+  const name = sentFileName(file.name)
+  let staging: string | undefined
+  let path: string
+  try {
+    await mkdir(root, { recursive: true })
+    staging = await mkdtemp(join(root, '.upload-'))
+    const staged = join(staging, name)
+    await writeAtomically(staged, async (append) => {
+      for await (const chunk of file.bytes) {
+        hash.update(chunk)
+        await append(chunk)
+      }
+    })
+    const folder = join(root, hash.digest('hex').slice(0, 32))
+    path = join(folder, name)
+    await mkdir(folder, { recursive: true })
+    const fs = { open, rename, rm }
+    await retrying(() => rename(staged, path))
+    if (process.platform === 'win32') await flushFile(path, fs)
+    else await syncFolder(folder, fs, process.platform)
+  } catch (error) {
+    return notSaved(error)
+  } finally {
+    if (staging !== undefined) {
+      const directory = staging
+      await retrying(() => rm(directory, { recursive: true, force: true }))
+    }
   }
   const verdict = await classifyHandedPath(path, cwd)
   return 'refusal' in verdict ? { refusal: verdict.refusal } : { handed: verdict.handed }

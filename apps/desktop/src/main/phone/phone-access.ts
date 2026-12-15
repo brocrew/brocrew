@@ -2,11 +2,12 @@ import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { createServer, ServerResponse, type IncomingMessage } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { Readable, type Transform } from 'node:stream'
+import { createBrotliDecompress, createGunzip, createInflate } from 'node:zlib'
 import express, { type Request, type Response } from 'express'
 import QRCode from 'qrcode'
 import { WebSocket, WebSocketServer } from 'ws'
 import type { DroppedPathVerdict } from '../../shared/runtime-ipc'
-import type { SentFile } from '../../shared/attachment-contracts'
 import type { LocalZone } from '../../shared/local-time'
 import { PHONE_LINK_HEADER, type PhoneNotice } from '../../shared/phone-commands'
 import { THEME_SCHEME } from '../../shared/themes/css'
@@ -38,7 +39,10 @@ export async function servePhone(options: {
   /** The window's own command dispatcher, which checks each command as it does the window's. */
   command: (input: unknown) => Promise<unknown>
   localZone: () => LocalZone | null
-  handFile?: (file: SentFile, cwd: string) => Promise<DroppedPathVerdict[]>
+  handFile?: (
+    file: { name: string; bytes: AsyncIterable<Uint8Array> },
+    cwd: string,
+  ) => Promise<DroppedPathVerdict[]>
   port?: number
   beat?: number
 }): Promise<PhoneAccess> {
@@ -132,26 +136,36 @@ export async function servePhone(options: {
         .json({ error: error instanceof Error ? error.message : 'Request failed.' })
     }
   })
-  app.post(
-    '/api/attachment',
-    (request, response, next) => {
-      if (!access.paired(request)) response.sendStatus(401)
-      else next()
-    },
-    // No cap of its own: the shared save answers a file as it answers one from the window.
-    express.raw({ limit: Infinity }),
-    async (request, response) => {
-      const { name, cwd } = request.query
-      if (!options.handFile || typeof name !== 'string' || !Buffer.isBuffer(request.body)) {
-        return void response.sendStatus(400)
+  app.post('/api/attachment', async (request, response) => {
+    if (!access.paired(request)) return void response.sendStatus(401)
+    const isFile = request.is('application/octet-stream')
+    const encoding = request.get('Content-Encoding')?.toLowerCase() || 'identity'
+    const decode = uploadDecoders.get(encoding)
+    if (isFile && encoding !== 'identity' && decode === undefined)
+      return void response.sendStatus(415)
+    const { name, cwd } = request.query
+    if (!options.handFile || typeof name !== 'string' || !isFile)
+      return void response.sendStatus(400)
+    let readFailed = false
+    async function* bytes(): AsyncIterable<Uint8Array> {
+      const source = request.iterator({ destroyOnReturn: false })
+      try {
+        yield* decode === undefined
+          ? source
+          : Readable.from(source, { objectMode: false }).compose(decode())
+      } catch (error) {
+        readFailed = true
+        throw error
       }
-      const verdicts = await options.handFile(
-        { name, bytes: request.body },
-        typeof cwd === 'string' ? cwd : '',
-      )
-      response.json(verdicts)
-    },
-  )
+    }
+    const verdicts = await options.handFile(
+      { name, bytes: bytes() },
+      typeof cwd === 'string' ? cwd : '',
+    )
+    if (!request.readableEnded && !request.destroyed) request.resume()
+    if (readFailed) return void response.sendStatus(400)
+    response.json(verdicts)
+  })
   app.get('/', (_request, response) => response.sendFile('phone.html', { root: options.assets }))
   app.use(express.static(options.assets))
 
@@ -218,3 +232,9 @@ export async function servePhone(options: {
     throw error
   }
 }
+
+const uploadDecoders = new Map<string, () => Transform>([
+  ['br', createBrotliDecompress],
+  ['deflate', createInflate],
+  ['gzip', createGunzip],
+])
