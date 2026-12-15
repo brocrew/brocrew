@@ -224,7 +224,8 @@ export class ModelPicks {
     if (model === undefined) {
       throw new Error("Couldn't read the default. Choose a model by name.")
     }
-    const connection = requestedConnection === undefined ? {} : { connectionId: requestedConnection }
+    const connection =
+      requestedConnection === undefined ? {} : { connectionId: requestedConnection }
     const effort = runs?.effort ?? null
     if (asked.effort !== undefined) {
       return {
@@ -242,7 +243,12 @@ export class ModelPicks {
         : effort !== null && theEffortsOf(itsRow).includes(effort)
           ? effort
           : said(theEffortWhenNoneIsNamed(itsRow, list.rows))
-    return { kind: 'model', model, ...(follows === effort ? {} : { effort: follows }), ...connection }
+    return {
+      kind: 'model',
+      model,
+      ...(follows === effort ? {} : { effort: follows }),
+      ...connection,
+    }
   }
 
   /**
