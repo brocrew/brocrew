@@ -5,7 +5,7 @@ import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { chromium, devices, webkit } from 'playwright'
 import { expect, it, vi } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
-import { handAttachments, pastedImagesRoot } from '../src/main/runtime/pasted-image'
+import { pastedImagesRoot, saveSentFileStream } from '../src/main/runtime/pasted-image'
 import { oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
 import { handover, SESSION } from './helpers/queue-fixtures'
 import { RuntimeHost } from './helpers/test-host'
@@ -80,9 +80,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         },
         {
           async handFile(file, cwd) {
-            const verdict = await handAttachments({ files: [file] }, cwd, files)
+            const verdict = await saveSentFileStream(files, file, cwd)
             await returnVerdict.promise
-            return verdict
+            return [verdict]
           },
         },
       )
