@@ -1,9 +1,8 @@
 import type { ConnectionView } from '../../shared/connection-views'
 import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
 import type { AddedProviderConnection } from '../../shared/provider-connection-edit'
-import { type AskHandoffInput } from '../../shared/ask-delivery-contracts'
 import { ServerConversationRecovery } from './host-split/server-conversation-recovery'
-import { RecordWriteFailed } from './record-write'
+import type { RecordWriteFailed } from './record-write'
 import { pluginConversationDelivery } from './plugin-messages'
 import { runtimePluginAttachments } from './plugin-runtime'
 import { InstructionDecisions } from './host-split/instruction-decisions'
@@ -109,7 +108,6 @@ import type {
   FactsAQueueCarries,
   ThePieceWrittenDown,
   ThePieceATurnCarries,
-  OneMessageOfATurn,
   TurnFacts,
   InterruptOutcome,
   AnswerWithItsStop,
@@ -461,7 +459,6 @@ import {
   type AHelperInTheTurn,
   type CurrentWorkInTheTurn,
 } from './what-this-app-adds-to-a-turn'
-import { ACommandTakesNoAttachments } from './a-command-goes-as-typed'
 import {
   AN_AGENT_THIS_APP_CANNOT_NAME,
   REPLY_LANDED,
@@ -614,7 +611,6 @@ import { ReopenAndAttach } from './host-split/reopen-and-attach'
 import {
   isRunnableHeldMessage,
   somethingRunnableIsHeld,
-  aReplacementGoesFirst,
   type OwedQuestion,
 } from './host-split/deliveries'
 import {
@@ -623,12 +619,11 @@ import {
   type ListingReadFloor,
 } from './host-split/answer-reads'
 import { openWindowReads } from '../database/open-window-reads'
-import { type ProviderHandover, type HostedSession, livenessFor } from './host-split/hosted-session'
+import { type HostedSession, livenessFor } from './host-split/hosted-session'
 import {
   type WhatAReopenWaitsFor,
   REOPEN_LOOP_GUARD_MS,
   type RefusedInputReference,
-  theProviderLostIt,
   type SetAsideFor,
   type BringingBack,
   whatACarryOnWouldAnswer,
@@ -676,7 +671,7 @@ import { asyncWindowCheckpoint } from '../database/sqlite/window-checkpoint'
 import { asyncSessionSettingRows } from '../database/sqlite/session-settings'
 import { LibraryImport } from './host-split/library-import'
 import { CURRENT_RULES_CHARS, PREVIEW_CHARS } from '../../shared/text-budgets'
-import type { AcceptedAskReceipt, RecordedAskAttempt } from './host-split/ask-handoffs'
+import type { AcceptedAskReceipt } from './host-split/ask-handoffs'
 import { Teardown } from './host-split/teardown'
 import { ServiceConversations } from './host-split/service-conversations'
 import { PieceEndings } from './host-split/piece-endings'
@@ -6080,12 +6075,41 @@ export class RuntimeHost implements LiveHost {
     forgetTheMoveHandoff: (session, by) => this.movesAndAnswers.forgetTheMoveHandoff(session, by),
     closeMoveOffersForReply: (session, by) =>
       this.movesAndAnswers.closeMoveOffersForReply(session, by),
-    publishOurs: (session, event) => this.publishOurs(session, event),
+    publishOurs: (...args) => this.publishOurs(...args),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     copyHomeWhenIdle: (provider, key) =>
       this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, key),
     reopenForWhatWaits: (session) => this.reopenForWhatWaits(session),
-    flushQueued: (session) => this.flushQueued(session),
+    paused: () => this.everythingPaused.paused,
+    hasPendingAskRecording: (session) => this.pendingAskRecording.has(session),
+    homeCopyInProgress: (key) => this.homeCopyJobs.has(key),
+    compactBeforeTheNextInput: (session) =>
+      this.compactionRequests.compactBeforeTheNextInput(session),
+    reopenWhenItsToolsMoved: (session) => this.reopenWhenItsToolsMoved(session),
+    closeIfMetAgain: (session) => this.serverConversations.closeIfMetAgain(session),
+    dropObsoleteReconciliationNotices: (session) =>
+      this.reconciliation.dropObsoleteReconciliationNotices(session),
+    letGoOfAContinuationNotForThisLife: (session) =>
+      this.cutTurnContinuations.letGoOfAContinuationNotForThisLife(session),
+    cutHoldsTheFirstBatch: (sessionId) => this.cutHoldsTheFirstBatch.has(sessionId),
+    aCallersWordsWaitForItsQueue: (session) =>
+      this.serviceStarts.aCallersWordsWaitForItsQueue(session),
+    stateMayHaveMoved: (sessionId) => this.stateMayHaveMoved(sessionId),
+    theReachOfHeldWords: (sessionId, queued) => this.theReachOfHeldWords(sessionId, queued),
+    originalAskPart: (facts) => this.originalAskPart(facts),
+    theWordsAboutItsJobsWereSent: (conversation) =>
+      this.wakeUpArming.theWordsAboutItsJobsWereSent(conversation),
+    theContinuationWasSent: (session, noticeId) =>
+      this.cutTurnContinuations.theContinuationWasSent(session, noticeId),
+    acceptedWithoutReceipt: () => this.acceptedWithoutReceipt,
+    askRecording: () => this.askRecording,
+    heldQueue: () => this.heldQueue,
+    sendBlock: () => this.sendBlock,
+    turnHandover: () => this.turnHandover,
+    appendTheseRows: (...args) => this.ledgerAppends.appendTheseRows(...args),
+    recordCommand: (...args) => this.resuming.recordCommand(...args),
+    tellGiverOfItsUnstartedBrief: (...args) =>
+      this.wakeUpRuns.tellGiverOfItsUnstartedBrief(...args),
     takeLedgerOrdinal: (session) => this.registration.takeLedgerOrdinal(session),
     writeRecord: (sessionId, table, write) =>
       this.registration.writeRecord(sessionId, table, write),
@@ -6207,58 +6231,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private flushQueued(session: HostedSession): void {
-    if (this.everythingPaused.paused) return
-    if (
-      this.pendingAskRecording.has(session) &&
-      (session.flushing !== null || !this.askRecording.retryAskRecording(session, false))
-    )
-      return
-    if (somethingRunnableIsHeld(session)) this.compactionRequests.compactBeforeTheNextInput(session)
-    if (session.explicitCompaction !== undefined) return
-    if (session.compactionWhenIdle !== undefined && !aReplacementGoesFirst(session)) return
-    const key = sessionSignInKey(session)
-    const copy = this.homeCopies.get(session.provider)?.get(key)
-    if (copy?.state === 'pending') {
-      void this.homeLaunchesAndSignIns.copyHomeWhenIdle(session.provider, key)
-      if (this.homeCopyJobs.has(key)) return
-    }
-    // A reopen for the tools a person approved goes before anything held: what is held goes in as
-    // the conversation starts again.
-    if (
-      (session.itsToolsMoved !== undefined || session.reopeningForItsTools === true) &&
-      this.reopenWhenItsToolsMoved(session)
-    ) {
-      return
-    }
-    this.serverConversations.closeIfMetAgain(session)
-    if (session.mailbox.length === 0 || session.flushing) return
-    this.reconciliation.dropObsoleteReconciliationNotices(session)
-    this.cutTurnContinuations.letGoOfAContinuationNotForThisLife(session)
-    if (!somethingRunnableIsHeld(session)) return
-    if (this.cutHoldsTheFirstBatch.has(session.id) && !session.mailbox.some(aPersonsOwn)) return
-    const atItsLimit = this.itWaitsForItsLimit(session, false)
-    // The host is deliberately putting a turn on this session right now, so the queue waits its
-    // place in the order the user asked for. See {@link sendInterrupting}.
-    if (session.holdingQueue) return
-    if (session.handle.status() !== 'idle') return
-    const itsQueueIsUnread = this.serviceStarts.aCallersWordsWaitForItsQueue(session)
-    if (atItsLimit && !session.mailbox.some(aPersonsOwn)) {
-      this.reopenForWhatWaits(session)
-      return
-    }
-    session.flushing = this.runFlush(session, atItsLimit || itsQueueIsUnread).then(
-      (endedWhatItTookWithoutATurn) => {
-        session.flushing = null
-        this.stateMayHaveMoved(session.id)
-        if (endedWhatItTookWithoutATurn) this.flushQueued(session)
-        else this.reopenForWhatWaits(session)
-      },
-      (error: unknown) => {
-        session.flushing = null
-        this.stateMayHaveMoved(session.id)
-        throw error
-      },
-    )
+    this.queuedDeliveries.flush(session)
   }
 
   /** Records identity at launch or provider events, never during a limits read. */
@@ -6618,303 +6591,6 @@ export class RuntimeHost implements LiveHost {
       ? `It goes sooner if ${name} takes work again first: at once when ${name} says that limit has cleared, or when this app finds the ${name} sign-in changed under a ${name} conversation running here that started on the sign-in before; and ${turn}. If the sign-in was only renewed or is also at a limit, the app may try sending; if it does, that turn is refused.`
       : `It goes sooner if ${name} takes work again first: ${turn}.`
     return `${name}’s usage limit is reached, so it waits until the limit resets, at ${at}. ${sooner}`
-  }
-
-  private async runFlush(session: HostedSession, onlyAPersons = false): Promise<boolean> {
-    const took = this.heldQueue.theTurnItTakes(session, onlyAPersons)
-    if (took.length === 0) return false
-    const checked = await Promise.all(
-      took.map((queued) => this.heldQueue.readyToGo(session, queued)),
-    )
-    let going = took.flatMap((queued, at) => {
-      const handed = checked[at] ?? null
-      return handed !== null && this.heldQueue.holdsQueued(session, queued)
-        ? [{ queued, handed }]
-        : []
-    })
-    if (going.length === 0) return true
-    let sending: readonly OneMessageOfATurn[] = []
-    let usageRefusableInput: readonly QueuedMessage[] | undefined
-    const personalWorkTurnBefore = session.personalWorkTurn
-    let personalHandover: number | undefined
-    let moveHandoff: object | undefined
-    let askAttempt: RecordedAskAttempt | undefined
-    let handover: ProviderHandover
-    try {
-      const [only] = going
-      await this.turnGate.assertCanTakeTurn(session, 'send', {
-        text: going.map(({ queued }) => queued.text).join('\n\n'),
-        attached: going.reduce((all, { handed }) => all + handed.paths.length, 0),
-        from: going.length === 1 && only !== undefined ? (only.queued.origin ?? null) : null,
-      })
-      if (this.everythingPaused.paused) return false
-      this.reconciliation.dropObsoleteReconciliationNotices(session)
-      this.cutTurnContinuations.letGoOfAContinuationNotForThisLife(session)
-      going = going.filter(({ queued }) => this.heldQueue.holdsQueued(session, queued))
-      if (going.length === 0) return true
-      const someWait = going.some(
-        ({ queued }) => this.theReachOfHeldWords(session.id, queued) === 'unknown',
-      )
-      going = going.filter(
-        ({ queued }) =>
-          this.heldQueue.aCallersWordsGoNow(session, queued) && (!someWait || aPersonsOwn(queued)),
-      )
-      if (going.length === 0) return true
-      const pieces = going.some(({ queued }) => queued.piece !== undefined)
-        ? this.deps.store.piecesOwnedBy(session.id)
-        : []
-      sending = going.map(({ queued, handed }) => {
-        const now =
-          queued.piece === undefined ? undefined : pieces.find((one) => one.piece === queued.piece)
-        let words = queued.text
-        if (now !== undefined && queued.rebrief !== true) words = now.brief
-        const handing: ThePieceATurnCarries | null =
-          queued.piece === undefined || queued.label === undefined
-            ? null
-            : {
-                piece: queued.piece,
-                label: queued.label,
-                title: now?.title ?? this.deps.store.workById(queued.piece)?.title ?? null,
-                definitionOfDone: now?.definitionOfDone ?? undefined,
-                as: queued.rebrief === true ? 'rebriefed' : 'given',
-                inputs: this.sendBlock.theInputsOf(queued.piece),
-                ...grantOf(now?.givenFolder),
-              }
-        return { queued, words, handed, handing }
-      })
-      session.handingOver = sending.map(({ queued }) => queued)
-      try {
-        for (const { queued, handed } of sending) {
-          if (queued.authorship.movedFrom === undefined) continue
-          const { authorship } = queued
-          const event: UnqueuedMessageEvent = {
-            type: 'message_unqueued',
-            messageId: queued.id,
-            reason: 'handover',
-            text: queued.text,
-            ...authorship,
-            ...(handed.paths.length === 0 ? {} : { attachments: handed.paths }),
-          }
-          // The ordinary recorder may keep a live session after a write fails; a move must not send,
-          // so it waits for its row before the handover, and a failed one is said, then throws
-          // before it.
-          const at = this.now()
-          await this.resuming.recordCommand(
-            session,
-            async () => {
-              await this.ledgerAppends.appendTheseRows(
-                [{ sessionId: session.id, event, at, ordinal: { atLeast: session.ordinal } }],
-                ([ordinal]) => {
-                  session.ordinal = Math.max(session.ordinal, ordinal! + 1)
-                  this.emitOurs(session, { sessionId: session.id, ordinal: ordinal!, at, event })
-                },
-              )
-            },
-            'events',
-            'The moved request couldn’t be saved. It’s still held here. Send a message and it follows.',
-          )
-          queued.moveHandoverStarted = true
-        }
-        const [one] = sending
-        personalHandover = session.personalHandover + 1
-        moveHandoff = this.turnHandover.beginMoveHandoff(
-          session,
-          sending.length === 1 &&
-            one !== undefined &&
-            TURN_ATTRIBUTION_KEYS.every(
-              (key) => key === 'movedFrom' || one.queued.authorship[key] === undefined,
-            ),
-        )
-        const originals = sending.flatMap(({ queued }, inputIndex): AskHandoffInput[] =>
-          queued.asks?.originalOpening === undefined
-            ? []
-            : [{ opening: queued.asks.originalOpening, inputIndex, heldMessageId: queued.id }],
-        )
-        if (originals.length > 0) askAttempt = this.askRecording.beginAskHandoff(session, originals)
-        usageRefusableInput = sending.map(({ queued }) => queued)
-        this.sendBlock.setQueuedSendProgress(session, usageRefusableInput, true)
-        session.usageRefusableInput = usageRefusableInput
-        handover =
-          sending.length === 1 && one !== undefined
-            ? this.turnHandover.handToProvider(
-                session,
-                one.words,
-                one.handed.paths,
-                one.handing,
-                one.queued.drives ?? null,
-                one.queued.about ?? null,
-                one.queued.origin ?? null,
-                one.queued.authorship,
-                one.queued.interrupting,
-              )
-            : this.turnHandover.handTogetherToProvider(session, sending)
-        await handover.accepted
-      } finally {
-        session.handingOver = []
-      }
-    } catch (error) {
-      if (session.usageRefusableInput === usageRefusableInput) delete session.usageRefusableInput
-      this.askRecording.settleUnacceptedAsk(session, askAttempt, error)
-      if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
-        session.personalWorkTurn = personalWorkTurnBefore
-      if (session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
-      // An opaque handoff may have reached the provider. A move never retries that attempt.
-      for (const { queued } of sending) {
-        if (queued.moveHandoverStarted) this.heldQueue.takeQueued(session, queued)
-      }
-      const still = going.filter(({ queued }) => this.heldQueue.holdsQueued(session, queued))
-      const [command] = still
-      if (error instanceof ACommandTakesNoAttachments && command !== undefined) {
-        this.sendBlock.setQueuedSendProgress(
-          session,
-          still.map(({ queued }) => queued),
-          false,
-        )
-        this.heldQueue.endAHeldCommandThatCarriesFiles(session, command.queued, error.message)
-        return true
-      }
-      this.sendBlock.settleQueuedSendFailure(
-        session,
-        still.map(({ queued }) => queued),
-        error,
-      )
-      if (!(error instanceof TurnInProgress) && !session.itsSignInMovedOn) {
-        const failure = theProviderLostIt(error) ? 'missing-session' : 'handoff-unconfirmed'
-        for (const { queued } of sending) {
-          if (this.heldQueue.holdsQueued(session, queued))
-            this.wakeUpRuns.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure)
-        }
-      }
-      return false
-    }
-    const went = sending.filter(({ queued }) => this.heldQueue.holdsQueued(session, queued))
-    const [alone] = went
-    if (alone === undefined) {
-      console.warn(
-        `runtime session ${session.id}: what a turn took from the queue was handed over as the conversation ended — ` +
-          'each message is recorded as abandoned, which is the ending the reader gets',
-      )
-      return false
-    }
-    const endings = new Map(
-      went.flatMap(({ queued }): [string, UnqueuedMessageEvent][] =>
-        queued.moveHandoverStarted
-          ? []
-          : [
-              [
-                queued.id,
-                {
-                  type: 'message_unqueued',
-                  messageId: queued.id,
-                  reason: 'sent',
-                  text: queued.text,
-                },
-              ],
-            ],
-      ),
-    )
-    const finish = (committedEndings?: readonly RuntimeEventMessage[] | null): void => {
-      if (askAttempt !== undefined) session.handingOver = []
-      // The mailbox is updated before each disclosure, so a sent item can no longer be cancelled.
-      for (const { queued } of went) {
-        this.heldQueue.takeQueued(session, queued)
-        const ending = endings.get(queued.id)
-        if (committedEndings === undefined && ending !== undefined)
-          this.publishOurs(session, ending)
-      }
-      if (committedEndings === null) return
-      if (committedEndings !== undefined)
-        for (const ending of committedEndings) this.emitOurs(session, ending)
-      if (
-        went.some(
-          ({ queued }) => queued.authorship.appNotice === 'a-scheduled-job-that-will-not-run',
-        )
-      ) {
-        void this.wakeUpArming.theWordsAboutItsJobsWereSent(session.id)
-      }
-      for (const { queued } of went) {
-        if (queued.authorship.appNotice === 'a-turn-the-app-cut') {
-          this.cutTurnContinuations.theContinuationWasSent(session, queued.id)
-        }
-      }
-      this.theWorldMoved('work')
-      this.publishStateIfChanged(session)
-    }
-    const askReceipt =
-      askAttempt === undefined
-        ? undefined
-        : {
-            attempt: askAttempt,
-            endings: [...endings.values()],
-            afterCommit: finish,
-            releaseUnrecorded: () => {
-              const accepted = this.acceptedWithoutReceipt.get(session.id) ?? new Set<string>()
-              for (const { queued } of went) accepted.add(queued.id)
-              this.acceptedWithoutReceipt.set(session.id, accepted)
-              finish(null)
-            },
-            noteInputRecorded: () => handover.noteInputRecorded?.(),
-          }
-    const withTurn =
-      askReceipt === undefined && went.some(({ queued }) => queued.sendInProgress === true)
-        ? [...endings.values()]
-        : undefined
-    if (askReceipt === undefined) finish(withTurn === undefined ? undefined : null)
-    else session.handingOver = went.map(({ queued }) => queued)
-    const publishTurn = (turn: UserTurnEvent): false => {
-      try {
-        this.publishOurs(
-          session,
-          turn,
-          undefined,
-          moveHandoff,
-          personalHandover,
-          askReceipt,
-          withTurn,
-        )
-      } catch (error) {
-        if (withTurn === undefined || !(error instanceof RecordWriteFailed)) throw error
-        this.publishStateIfChanged(session)
-        return false
-      }
-      if (withTurn !== undefined) finish([])
-      if (askReceipt === undefined) handover.noteInputRecorded?.()
-      return false
-    }
-    const askedForTheStop = went.some((one) => one.queued.interrupting !== undefined)
-    if (went.length > 1) {
-      return publishTurn({
-        type: 'user_turn',
-        ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
-        humanInitiated: went.some((one) => one.queued.authorship.humanInitiated === true),
-        text: went.map(({ words }) => words).join('\n\n'),
-        parts: went.map((one) => ({
-          text: one.words,
-          ...(one.handed.paths.length > 0 ? { attachments: one.handed.paths } : {}),
-          ...one.queued.authorship,
-          ...this.originalAskPart(one.queued),
-          ...(one.queued.piece === undefined || one.queued.label === undefined
-            ? {}
-            : { piece: one.queued.piece, label: one.queued.label }),
-          ...(one.queued.drives === undefined ? {} : { drives: one.queued.drives }),
-        })),
-        ...(askedForTheStop ? { askedForTheStop } : {}),
-      })
-    }
-    const { queued, words, handed } = alone
-    return publishTurn({
-      type: 'user_turn',
-      ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
-      text: words,
-      ...(handed.paths.length > 0 ? { attachments: handed.paths } : {}),
-      ...queued.authorship,
-      ...this.originalAskPart(queued),
-      ...(queued.piece === undefined || queued.label === undefined
-        ? {}
-        : { piece: queued.piece, label: queued.label }),
-      ...(queued.drives === undefined ? {} : { drives: queued.drives }),
-      ...(askedForTheStop ? { askedForTheStop } : {}),
-    })
   }
 
   private readonly movesAndAnswers: MovesAndAnswers = new MovesAndAnswers(() => this.deps, {

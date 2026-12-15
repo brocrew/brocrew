@@ -6,8 +6,19 @@ import {
   type SessionStore,
 } from '../../db/session-store'
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import type { MailboxKind, QueuedMessageEvent } from '../../../shared/conversation-events'
-import type { TurnFacts, ThePieceWrittenDown } from '../message-records'
+import type {
+  MailboxKind,
+  QueuedMessageEvent,
+  UnqueuedMessageEvent,
+  UserTurnEvent,
+} from '../../../shared/conversation-events'
+import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
+import type {
+  TurnFacts,
+  ThePieceWrittenDown,
+  OneMessageOfATurn,
+  ThePieceATurnCarries,
+} from '../message-records'
 import type { AgentMessageKind } from '../../../shared/work-report-contracts'
 import type { WorkGivenEvent, WorkSentEvent } from '../../../shared/task-events'
 import {
@@ -19,12 +30,24 @@ import {
 } from '../../../shared/runtime-ipc'
 import { recheckHandedPaths } from '../handed-path'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { ItStoppedUnderTheDelivery } from './deliveries'
+import {
+  aReplacementGoesFirst,
+  ItStoppedUnderTheDelivery,
+  somethingRunnableIsHeld,
+} from './deliveries'
+import { ACommandTakesNoAttachments } from '../a-command-goes-as-typed'
+import { RecordWriteFailed } from '../record-write'
 import { TurnInProgress } from '@brobot2/runtime'
 import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
 import { heldOrder, type PressStamp } from '../../../shared/mailbox'
-import { whoseWordsTheseAre, type WhatTheGateDecided, type WhatTheGateIsAsked } from './whose-words'
-import type { HostedSession } from './hosted-session'
+import {
+  aPersonsOwn,
+  grantOf,
+  whoseWordsTheseAre,
+  type WhatTheGateDecided,
+  type WhatTheGateIsAsked,
+} from './whose-words'
+import type { HostedSession, ProviderHandover } from './hosted-session'
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import type { ConversationTitledEvent } from '../../../shared/conversation-title'
 import type { GivenFolder } from '../../../shared/work-folders'
@@ -36,6 +59,14 @@ import type { BytesToKeep } from '../kept-files'
 import type { HeldQueue } from './held-queue'
 import type { SendNotices } from './send-notices'
 import type { ServiceStarts } from './service-starts'
+import type { LedgerAppends } from '../../database/index'
+import type { RecordedAskAttempt } from './ask-handoffs'
+import type { AskRecording } from './ask-recording'
+import type { Resuming } from './resuming'
+import { theProviderLostIt } from './reopens'
+import type { SendBlock } from './send-block'
+import type { TurnHandover } from './turn-handover'
+import type { WakeUpRuns } from './wake-up-runs'
 
 type QueuedDeliveriesDeps = {
   readonly store: Pick<
@@ -44,9 +75,11 @@ type QueuedDeliveriesDeps = {
     | 'create'
     | 'defaultConversationTitle'
     | 'nextOrdinal'
+    | 'piecesOwnedBy'
     | 'recordGive'
     | 'recordedOne'
     | 'titleConversation'
+    | 'workById'
   >
 }
 
@@ -56,7 +89,7 @@ interface QueuedDeliveriesHost {
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
   assertCanTakeTurn(
     session: HostedSession,
-    verb: 'queue',
+    verb: 'queue' | 'send',
     content: WhatTheGateIsAsked,
   ): Promise<WhatTheGateDecided>
   originOf(by: Caller): TurnOrigin | null
@@ -91,11 +124,50 @@ interface QueuedDeliveriesHost {
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
   forgetTheMoveHandoff(session: HostedSession, by: Caller): void
   closeMoveOffersForReply(session: HostedSession, by: Caller): void
-  publishOurs(session: HostedSession, event: QueuedMessageEvent): void
+  publishOurs: SendBlock['publishOurs']
   publishStateIfChanged(session: HostedSession): void
   copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
   reopenForWhatWaits(session: HostedSession): void
-  flushQueued(session: HostedSession): void
+  paused(): boolean
+  hasPendingAskRecording(session: HostedSession): boolean
+  homeCopyInProgress(key: string): boolean
+  compactBeforeTheNextInput(session: HostedSession): void
+  reopenWhenItsToolsMoved(session: HostedSession): boolean
+  closeIfMetAgain(session: HostedSession): void
+  dropObsoleteReconciliationNotices(session: HostedSession): void
+  letGoOfAContinuationNotForThisLife(session: HostedSession): void
+  cutHoldsTheFirstBatch(sessionId: string): boolean
+  aCallersWordsWaitForItsQueue: ServiceStarts['aCallersWordsWaitForItsQueue']
+  stateMayHaveMoved(sessionId: string): void
+  theReachOfHeldWords(
+    sessionId: string,
+    queued: QueuedMessage,
+  ): ReturnType<ServiceStarts['theReachOfACallersWords']> | null
+  originalAskPart(facts: Pick<TurnFacts, 'asks'>): Pick<UserTurnEvent, 'originalOpening'>
+  theWordsAboutItsJobsWereSent(conversation: string): Promise<void>
+  theContinuationWasSent(session: HostedSession, noticeId: string): void
+  acceptedWithoutReceipt(): Map<string, Set<string>>
+  askRecording(): Pick<
+    AskRecording,
+    'retryAskRecording' | 'beginAskHandoff' | 'settleUnacceptedAsk'
+  >
+  heldQueue(): Pick<
+    HeldQueue,
+    | 'theTurnItTakes'
+    | 'readyToGo'
+    | 'holdsQueued'
+    | 'aCallersWordsGoNow'
+    | 'takeQueued'
+    | 'endAHeldCommandThatCarriesFiles'
+  >
+  sendBlock(): Pick<SendBlock, 'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure'>
+  turnHandover(): Pick<
+    TurnHandover,
+    'beginMoveHandoff' | 'handToProvider' | 'handTogetherToProvider'
+  >
+  appendTheseRows: LedgerAppends['appendTheseRows']
+  recordCommand: Resuming['recordCommand']
+  tellGiverOfItsUnstartedBrief: WakeUpRuns['tellGiverOfItsUnstartedBrief']
   takeLedgerOrdinal(session: HostedSession): number
   writeRecord<T>(sessionId: string, table: string, write: () => T): T
   keepAgain(files: readonly BytesToKeep[]): void
@@ -144,6 +216,364 @@ export class QueuedDeliveries {
     ReadonlyMap<string, Pick<ProviderHomesReprovision['profiles'][number], 'state'>>
   > {
     return this.host.homeCopies()
+  }
+
+  flush(session: HostedSession): void {
+    if (this.host.paused()) return
+    if (
+      this.host.hasPendingAskRecording(session) &&
+      (session.flushing !== null || !this.host.askRecording().retryAskRecording(session, false))
+    )
+      return
+    if (somethingRunnableIsHeld(session)) this.host.compactBeforeTheNextInput(session)
+    if (session.explicitCompaction !== undefined) return
+    if (session.compactionWhenIdle !== undefined && !aReplacementGoesFirst(session)) return
+    const key = sessionSignInKey(session)
+    const copy = this.homeCopies.get(session.provider)?.get(key)
+    if (copy?.state === 'pending') {
+      void this.host.copyHomeWhenIdle(session.provider, key)
+      if (this.host.homeCopyInProgress(key)) return
+    }
+    // A reopen for the tools a person approved goes before anything held: what is held goes in as
+    // the conversation starts again.
+    if (
+      (session.itsToolsMoved !== undefined || session.reopeningForItsTools === true) &&
+      this.host.reopenWhenItsToolsMoved(session)
+    ) {
+      return
+    }
+    this.host.closeIfMetAgain(session)
+    if (session.mailbox.length === 0 || session.flushing) return
+    this.host.dropObsoleteReconciliationNotices(session)
+    this.host.letGoOfAContinuationNotForThisLife(session)
+    if (!somethingRunnableIsHeld(session)) return
+    if (this.host.cutHoldsTheFirstBatch(session.id) && !session.mailbox.some(aPersonsOwn)) return
+    const atItsLimit = this.host.itWaitsForItsLimit(session, false)
+    // The host is deliberately putting a turn on this session right now, so the queue waits its
+    // place in the order the user asked for..
+    if (session.holdingQueue) return
+    if (session.handle.status() !== 'idle') return
+    const itsQueueIsUnread = this.host.aCallersWordsWaitForItsQueue(session)
+    if (atItsLimit && !session.mailbox.some(aPersonsOwn)) {
+      this.host.reopenForWhatWaits(session)
+      return
+    }
+    session.flushing = this.runFlush(session, atItsLimit || itsQueueIsUnread).then(
+      (endedWhatItTookWithoutATurn) => {
+        session.flushing = null
+        this.host.stateMayHaveMoved(session.id)
+        if (endedWhatItTookWithoutATurn) this.flush(session)
+        else this.host.reopenForWhatWaits(session)
+      },
+      (error: unknown) => {
+        session.flushing = null
+        this.host.stateMayHaveMoved(session.id)
+        throw error
+      },
+    )
+  }
+
+  private async runFlush(session: HostedSession, onlyAPersons = false): Promise<boolean> {
+    const heldQueue = this.host.heldQueue()
+    const askRecording = this.host.askRecording()
+    const sendBlock = this.host.sendBlock()
+    const turnHandover = this.host.turnHandover()
+    const took = heldQueue.theTurnItTakes(session, onlyAPersons)
+    if (took.length === 0) return false
+    const checked = await Promise.all(took.map((queued) => heldQueue.readyToGo(session, queued)))
+    let going = took.flatMap((queued, at) => {
+      const handed = checked[at] ?? null
+      return handed !== null && heldQueue.holdsQueued(session, queued) ? [{ queued, handed }] : []
+    })
+    if (going.length === 0) return true
+    let sending: readonly OneMessageOfATurn[] = []
+    let usageRefusableInput: readonly QueuedMessage[] | undefined
+    const personalWorkTurnBefore = session.personalWorkTurn
+    let personalHandover: number | undefined
+    let moveHandoff: object | undefined
+    let askAttempt: RecordedAskAttempt | undefined
+    let handover: ProviderHandover
+    try {
+      const [only] = going
+      await this.host.assertCanTakeTurn(session, 'send', {
+        text: going.map(({ queued }) => queued.text).join('\n\n'),
+        attached: going.reduce((all, { handed }) => all + handed.paths.length, 0),
+        from: going.length === 1 && only !== undefined ? (only.queued.origin ?? null) : null,
+      })
+      if (this.host.paused()) return false
+      this.host.dropObsoleteReconciliationNotices(session)
+      this.host.letGoOfAContinuationNotForThisLife(session)
+      going = going.filter(({ queued }) => heldQueue.holdsQueued(session, queued))
+      if (going.length === 0) return true
+      const someWait = going.some(
+        ({ queued }) => this.host.theReachOfHeldWords(session.id, queued) === 'unknown',
+      )
+      going = going.filter(
+        ({ queued }) =>
+          heldQueue.aCallersWordsGoNow(session, queued) && (!someWait || aPersonsOwn(queued)),
+      )
+      if (going.length === 0) return true
+      const pieces = going.some(({ queued }) => queued.piece !== undefined)
+        ? this.deps.store.piecesOwnedBy(session.id)
+        : []
+      sending = going.map(({ queued, handed }) => {
+        const now =
+          queued.piece === undefined ? undefined : pieces.find((one) => one.piece === queued.piece)
+        let words = queued.text
+        if (now !== undefined && queued.rebrief !== true) words = now.brief
+        const handing: ThePieceATurnCarries | null =
+          queued.piece === undefined || queued.label === undefined
+            ? null
+            : {
+                piece: queued.piece,
+                label: queued.label,
+                title: now?.title ?? this.deps.store.workById(queued.piece)?.title ?? null,
+                definitionOfDone: now?.definitionOfDone ?? undefined,
+                as: queued.rebrief === true ? 'rebriefed' : 'given',
+                inputs: sendBlock.theInputsOf(queued.piece),
+                ...grantOf(now?.givenFolder),
+              }
+        return { queued, words, handed, handing }
+      })
+      session.handingOver = sending.map(({ queued }) => queued)
+      try {
+        for (const { queued, handed } of sending) {
+          if (queued.authorship.movedFrom === undefined) continue
+          const { authorship } = queued
+          const event: UnqueuedMessageEvent = {
+            type: 'message_unqueued',
+            messageId: queued.id,
+            reason: 'handover',
+            text: queued.text,
+            ...authorship,
+            ...(handed.paths.length === 0 ? {} : { attachments: handed.paths }),
+          }
+          // The ordinary recorder may keep a live session after a write fails; a move must not send,
+          // so it waits for its row before the handover, and a failed one is said, then throws
+          // before it.
+          const at = this.host.now()
+          await this.host.recordCommand(
+            session,
+            async () => {
+              await this.host.appendTheseRows(
+                [{ sessionId: session.id, event, at, ordinal: { atLeast: session.ordinal } }],
+                ([ordinal]) => {
+                  session.ordinal = Math.max(session.ordinal, ordinal! + 1)
+                  this.host.emitOurs(session, {
+                    sessionId: session.id,
+                    ordinal: ordinal!,
+                    at,
+                    event,
+                  })
+                },
+              )
+            },
+            'events',
+            'The moved request couldn’t be saved. It’s still held here. Send a message and it follows.',
+          )
+          queued.moveHandoverStarted = true
+        }
+        const [one] = sending
+        personalHandover = session.personalHandover + 1
+        moveHandoff = turnHandover.beginMoveHandoff(
+          session,
+          sending.length === 1 &&
+            one !== undefined &&
+            TURN_ATTRIBUTION_KEYS.every(
+              (key) => key === 'movedFrom' || one.queued.authorship[key] === undefined,
+            ),
+        )
+        const originals = sending.flatMap(({ queued }, inputIndex): AskHandoffInput[] =>
+          queued.asks?.originalOpening === undefined
+            ? []
+            : [{ opening: queued.asks.originalOpening, inputIndex, heldMessageId: queued.id }],
+        )
+        if (originals.length > 0) askAttempt = askRecording.beginAskHandoff(session, originals)
+        usageRefusableInput = sending.map(({ queued }) => queued)
+        sendBlock.setQueuedSendProgress(session, usageRefusableInput, true)
+        session.usageRefusableInput = usageRefusableInput
+        handover =
+          sending.length === 1 && one !== undefined
+            ? turnHandover.handToProvider(
+                session,
+                one.words,
+                one.handed.paths,
+                one.handing,
+                one.queued.drives ?? null,
+                one.queued.about ?? null,
+                one.queued.origin ?? null,
+                one.queued.authorship,
+                one.queued.interrupting,
+              )
+            : turnHandover.handTogetherToProvider(session, sending)
+        await handover.accepted
+      } finally {
+        session.handingOver = []
+      }
+    } catch (error) {
+      if (session.usageRefusableInput === usageRefusableInput) delete session.usageRefusableInput
+      askRecording.settleUnacceptedAsk(session, askAttempt, error)
+      if (error instanceof TurnInProgress && session.personalHandover === personalHandover)
+        session.personalWorkTurn = personalWorkTurnBefore
+      if (session.moveRequestHandoff === moveHandoff) session.moveRequestRowPending = false
+      // An opaque handoff may have reached the provider. A move never retries that attempt.
+      for (const { queued } of sending) {
+        if (queued.moveHandoverStarted) heldQueue.takeQueued(session, queued)
+      }
+      const still = going.filter(({ queued }) => heldQueue.holdsQueued(session, queued))
+      const [command] = still
+      if (error instanceof ACommandTakesNoAttachments && command !== undefined) {
+        sendBlock.setQueuedSendProgress(
+          session,
+          still.map(({ queued }) => queued),
+          false,
+        )
+        heldQueue.endAHeldCommandThatCarriesFiles(session, command.queued, error.message)
+        return true
+      }
+      sendBlock.settleQueuedSendFailure(
+        session,
+        still.map(({ queued }) => queued),
+        error,
+      )
+      if (!(error instanceof TurnInProgress) && !session.itsSignInMovedOn) {
+        const failure = theProviderLostIt(error) ? 'missing-session' : 'handoff-unconfirmed'
+        for (const { queued } of sending) {
+          if (heldQueue.holdsQueued(session, queued))
+            this.host.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure)
+        }
+      }
+      return false
+    }
+    const went = sending.filter(({ queued }) => heldQueue.holdsQueued(session, queued))
+    const [alone] = went
+    if (alone === undefined) {
+      console.warn(
+        `runtime session ${session.id}: what a turn took from the queue was handed over as the conversation ended — ` +
+          'each message is recorded as abandoned, which is the ending the reader gets',
+      )
+      return false
+    }
+    const endings = new Map(
+      went.flatMap(({ queued }): [string, UnqueuedMessageEvent][] =>
+        queued.moveHandoverStarted
+          ? []
+          : [
+              [
+                queued.id,
+                {
+                  type: 'message_unqueued',
+                  messageId: queued.id,
+                  reason: 'sent',
+                  text: queued.text,
+                },
+              ],
+            ],
+      ),
+    )
+    const finish = (committedEndings?: readonly RuntimeEventMessage[] | null): void => {
+      if (askAttempt !== undefined) session.handingOver = []
+      // The mailbox is updated before each disclosure, so a sent item can no longer be cancelled.
+      for (const { queued } of went) {
+        heldQueue.takeQueued(session, queued)
+        const ending = endings.get(queued.id)
+        if (committedEndings === undefined && ending !== undefined)
+          this.host.publishOurs(session, ending)
+      }
+      if (committedEndings === null) return
+      if (committedEndings !== undefined)
+        for (const ending of committedEndings) this.host.emitOurs(session, ending)
+      if (
+        went.some(
+          ({ queued }) => queued.authorship.appNotice === 'a-scheduled-job-that-will-not-run',
+        )
+      ) {
+        void this.host.theWordsAboutItsJobsWereSent(session.id)
+      }
+      for (const { queued } of went) {
+        if (queued.authorship.appNotice === 'a-turn-the-app-cut') {
+          this.host.theContinuationWasSent(session, queued.id)
+        }
+      }
+      this.host.theWorldMoved('work')
+      this.host.publishStateIfChanged(session)
+    }
+    const askReceipt =
+      askAttempt === undefined
+        ? undefined
+        : {
+            attempt: askAttempt,
+            endings: [...endings.values()],
+            afterCommit: finish,
+            releaseUnrecorded: () => {
+              const acceptedWithoutReceipt = this.host.acceptedWithoutReceipt()
+              const accepted = acceptedWithoutReceipt.get(session.id) ?? new Set<string>()
+              for (const { queued } of went) accepted.add(queued.id)
+              acceptedWithoutReceipt.set(session.id, accepted)
+              finish(null)
+            },
+            noteInputRecorded: () => handover.noteInputRecorded?.(),
+          }
+    const withTurn =
+      askReceipt === undefined && went.some(({ queued }) => queued.sendInProgress === true)
+        ? [...endings.values()]
+        : undefined
+    if (askReceipt === undefined) finish(withTurn === undefined ? undefined : null)
+    else session.handingOver = went.map(({ queued }) => queued)
+    const publishTurn = (turn: UserTurnEvent): false => {
+      try {
+        this.host.publishOurs(
+          session,
+          turn,
+          undefined,
+          moveHandoff,
+          personalHandover,
+          askReceipt,
+          withTurn,
+        )
+      } catch (error) {
+        if (withTurn === undefined || !(error instanceof RecordWriteFailed)) throw error
+        this.host.publishStateIfChanged(session)
+        return false
+      }
+      if (withTurn !== undefined) finish([])
+      if (askReceipt === undefined) handover.noteInputRecorded?.()
+      return false
+    }
+    const askedForTheStop = went.some((one) => one.queued.interrupting !== undefined)
+    if (went.length > 1) {
+      return publishTurn({
+        type: 'user_turn',
+        ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
+        humanInitiated: went.some((one) => one.queued.authorship.humanInitiated === true),
+        text: went.map(({ words }) => words).join('\n\n'),
+        parts: went.map((one) => ({
+          text: one.words,
+          ...(one.handed.paths.length > 0 ? { attachments: one.handed.paths } : {}),
+          ...one.queued.authorship,
+          ...this.host.originalAskPart(one.queued),
+          ...(one.queued.piece === undefined || one.queued.label === undefined
+            ? {}
+            : { piece: one.queued.piece, label: one.queued.label }),
+          ...(one.queued.drives === undefined ? {} : { drives: one.queued.drives }),
+        })),
+        ...(askedForTheStop ? { askedForTheStop } : {}),
+      })
+    }
+    const { queued, words, handed } = alone
+    return publishTurn({
+      type: 'user_turn',
+      ...(askAttempt === undefined ? {} : { askHandoffAttempt: askAttempt.reference }),
+      text: words,
+      ...(handed.paths.length > 0 ? { attachments: handed.paths } : {}),
+      ...queued.authorship,
+      ...this.host.originalAskPart(queued),
+      ...(queued.piece === undefined || queued.label === undefined
+        ? {}
+        : { piece: queued.piece, label: queued.label }),
+      ...(queued.drives === undefined ? {} : { drives: queued.drives }),
+      ...(askedForTheStop ? { askedForTheStop } : {}),
+    })
   }
 
   aPersonsWindowMayTakeIt(sessionId: string, window: RuntimeEventSink): boolean {
@@ -343,7 +773,7 @@ export class QueuedDeliveries {
     if (itsSignInMovedOn && copy?.state === 'pending')
       void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
     else if (itsSignInMovedOn) this.host.reopenForWhatWaits(session)
-    else this.host.flushQueued(session)
+    else this.flush(session)
     return { outcome: 'queued', messageId: id }
   }
 
