@@ -42,9 +42,17 @@ const store = createSharedProfileStore({
     if (phase === boundary) process.exit(42)
   },
 })
-fs.writeFileSync(`${barrier}.${id}.${process.pid}.ready`, '')
-fs.writeFileSync(`${barrier}.${id}.ready`, '')
-while (!fs.existsSync(`${barrier}.go`)) pause()
+if (command === 'flags') {
+  await new Promise<void>((resolve) => {
+    process.once('message', () => resolve())
+    process.send!('ready')
+  })
+  process.disconnect!()
+} else {
+  fs.writeFileSync(`${barrier}.${id}.${process.pid}.ready`, '')
+  fs.writeFileSync(`${barrier}.${id}.ready`, '')
+  while (!fs.existsSync(`${barrier}.go`)) pause()
+}
 try {
   if (command === 'lease') {
     const lease = store.shared.acquire('fern')
@@ -67,7 +75,7 @@ try {
     })
     process.stdout.write('migrated\n')
   } else if (command === 'flags') {
-    for (let i = 0; i < 5; i++) store.setFlags('fern', { enabled: true })
+    store.setFlags('fern', { enabled: true })
     process.stdout.write('updated\n')
   }
 } catch (e) {

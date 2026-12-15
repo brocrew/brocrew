@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import { buildSync } from 'esbuild'
 import { afterAll, afterEach, beforeAll, expect, it, onTestFailed } from 'vitest'
 import { createProfileStore } from '../src/profiles/store.js'
@@ -63,7 +64,9 @@ function fixture() {
     const child = spawn(
       process.execPath,
       [worker, command, local, shared, id, path.join(root, 'barrier'), boundary],
-      { stdio: ['ignore', 'pipe', 'pipe'] },
+      {
+        stdio: command === 'flags' ? ['ignore', 'pipe', 'pipe', 'ipc'] : ['ignore', 'pipe', 'pipe'],
+      },
     )
     children.push(child)
     let output = ''
@@ -157,16 +160,15 @@ it('separate workspace flag writers preserve both scoped intents', async () => {
   f.open().create('fern', 'panel')
   const b = f.start('flags', 'beta')
   const c = f.start('flags', 'test')
-  await until(
-    () =>
-      fs.existsSync(path.join(f.root, 'barrier.beta.ready')) &&
-      fs.existsSync(path.join(f.root, 'barrier.test.ready')),
-    b,
-    c,
+  await Promise.all(
+    [b, c].map(async ({ child, done }) => {
+      const ready = once(child, 'message').then(([message]) => message)
+      expect(await Promise.race([ready, done]), `worker ${child.pid} ready`).toBe('ready')
+    }),
   )
-  f.go()
-  expect(await b.done).toBe(0)
-  expect(await c.done).toBe(0)
+  b.child.send('write')
+  c.child.send('write')
+  expect(await Promise.all([b.done, c.done])).toEqual([0, 0])
   expect(b.text()).toBe('updated\n')
   expect(c.text()).toBe('updated\n')
   const r = JSON.parse(fs.readFileSync(path.join(f.shared, 'registry.json'), 'utf8'))
