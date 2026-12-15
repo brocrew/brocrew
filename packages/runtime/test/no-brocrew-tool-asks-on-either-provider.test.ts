@@ -1,5 +1,5 @@
 import './helpers/runtimes-with-no-host'
-import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import type { AgentToolset } from '../src/agent-tools'
@@ -49,7 +49,7 @@ const CALLS = [
 
 describe('no BroCrew tool asks first in Ask mode, and both providers agree', () => {
   it('on Claude, every BroCrew call is allowed and a command or a file change is left to the CLI’s ask', async () => {
-    let captured: Parameters<ConstructorParameters<typeof ClaudeRuntime>[0]>[0] | undefined
+    let captured: { options: Options } | undefined
     const runtime = new ClaudeRuntime(
       (params) => {
         captured = params
