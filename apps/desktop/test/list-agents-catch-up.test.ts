@@ -131,6 +131,20 @@ describe('listing again what became active, from a catalogue of many rows', () =
     expect(pages.at(-1)!.next).toBeUndefined()
   })
 
+  it('ends when more than a page share the very millisecond the listing began in', () => {
+    const rows: Row[] = Array.from({ length: CONVERSATIONS_LISTED + 10 }, (_, i) => ({
+      sessionId: `now${String(i).padStart(2, '0')}`,
+      updatedAt: 1_000,
+      seen: true,
+    }))
+    const pages = pagesOf(aCatalogue(rows, 1_000), { after: position })
+    expect(pages.at(-1)!.next).toBeUndefined()
+    expect(pages.length).toBeLessThan(8)
+    expect(new Set(pages.flatMap((page) => page.ids))).toEqual(
+      new Set(rows.map((row) => row.sessionId)),
+    )
+  })
+
   it('ends even when the activity is stamped ahead of the clock it is read by', () => {
     const rows: Row[] = Array.from({ length: CONVERSATIONS_LISTED + 10 }, (_, i) => ({
       sessionId: `ahead${String(i).padStart(2, '0')}`,
