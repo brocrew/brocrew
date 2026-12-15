@@ -720,6 +720,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const shown = (footer: string) =>
         [...footer.matchAll(/^ {2}- (\S+) · /gm)].map((match) => match[1])
       const first = render()
+      expect(first).toMatchInlineSnapshot()
       expect(first).toContain('Work you gave, still open:')
       expect(first).toContain('and 7 more: list_tasks\nUpdate outdated work with update_work.')
       expect(shown(first)).toEqual(ordinary.slice(0, 5).map((row) => row.label))
