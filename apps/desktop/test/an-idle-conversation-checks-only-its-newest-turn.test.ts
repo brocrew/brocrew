@@ -68,9 +68,9 @@ it('finds the newest open turn in the active generation and observes its closure
   expect(store.theOpenTurn(SESSION)).toEqual(second)
   expect(store.closeOpenTurn(SESSION, 'interrupted', 4)).toBe(true)
   expect(store.theOpenTurn(SESSION)).toBeNull()
-  expect(store.promoteGeneration(SESSION, staged, { normalizerVersion: 1, derivedThrough: 1 })).toBe(
-    true,
-  )
+  expect(
+    store.promoteGeneration(SESSION, staged, { normalizerVersion: 1, derivedThrough: 1 }),
+  ).toBe(true)
   expect(store.theOpenTurn(SESSION)).toBeNull()
   store.append(SESSION, store.nextOrdinal(SESSION), { type: 'user_turn', text: 'third' }, 11)
   expect(store.theOpenTurn(SESSION)).toMatchObject({

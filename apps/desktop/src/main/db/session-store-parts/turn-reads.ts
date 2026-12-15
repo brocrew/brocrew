@@ -90,10 +90,13 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     `INSERT INTO turn (id, session_id, ordinal, prompt, opened_at, generation)
      VALUES (?, ?, ?, ?, ?, ?)`,
   )
-  /** The open turn, if any; opening a turn closes any still open. */
+  // Opening a turn closes its predecessor in the same generation. Seek to the newest
+  // row before checking whether it is closed, so idle reads don't walk the history.
   const selectOpenTurn = db.prepare(
-    `SELECT id, blocked_at FROM turn WHERE session_id = ? AND generation = ? AND closed_at IS NULL
-      ORDER BY ordinal DESC LIMIT 1`,
+    `SELECT id, blocked_at, opened_at FROM (
+       SELECT id, blocked_at, opened_at, closed_at FROM turn
+        WHERE session_id = ? AND generation = ? ORDER BY ordinal DESC LIMIT 1
+      ) WHERE closed_at IS NULL`,
   )
   /** The most recent turn whatever its state — what a late content event is attributed to. */
   const selectLastTurn = db.prepare(
@@ -115,10 +118,6 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   const selectTurns = db.prepare(
     `SELECT id, ordinal, prompt, opened_at, closed_at, end_reason, blocked_at
        FROM turn WHERE session_id = ? AND generation = ? ORDER BY ordinal`,
-  )
-  const selectOpenTurnId = db.prepare(
-    `SELECT id FROM turn WHERE session_id = ? AND generation = ? AND closed_at IS NULL
-      ORDER BY ordinal DESC LIMIT 1`,
   )
   const updateRef = db.prepare(
     `UPDATE provider_session SET external_ref = ?, updated_at = ? WHERE id = ?`,
@@ -740,8 +739,8 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       /** When the open turn ended, if earlier than `at`. */
       turnEndedAt: number = at,
     ): boolean => {
-      const open = selectOpenTurnId.get(sessionId, activeGeneration(sessionId)) as
-        { id: string } | undefined
+      const open = selectOpenTurn.get(sessionId, activeGeneration(sessionId)) as
+        OpenTurnRow | undefined
       if (open) closeTurn(sessionId, turnEndedAt, reason, open.id)
       const row = selectStatus.get(sessionId) as { status: SessionStatus } | undefined
       if (row && row.status !== 'ended' && row.status !== 'errored') {
@@ -949,7 +948,6 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     selectLastTurn,
     selectStatus,
     closeTurn,
-    selectOpenTurnId,
     updateStatus,
     selectOne,
     sessionCatalogueRead,
