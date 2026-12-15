@@ -29,6 +29,8 @@ const readyPhoneProps = () => ({
 it('reads the same canonical titles for the list and running rows, and rereads a changed title', async () => {
   localStorage.clear()
   const identityRevision = ref(0)
+  const recent = phoneConversationRows(20)
+  const running = recent[19]!
   let title = 'Garden notes'
   const readIdentities = vi.fn<ReadConversationIdentities>(async ({ sessionIds }) =>
     sessionIds.map((conversation) => ({
@@ -45,8 +47,8 @@ it('reads the same canonical titles for the list and running rows, and rereads a
           h(PhoneCompanion, {
             ...readyPhoneProps(),
             connected: true,
-            conversations: [row],
-            running: [row],
+            conversations: [row, ...recent],
+            running: [running],
             conversation: null,
             readIdentities,
             identityRevision: identityRevision.value,
@@ -70,7 +72,9 @@ it('reads the same canonical titles for the list and running rows, and rereads a
   identityRevision.value += 1
   await expect.poll(listTitle).toBe(title)
   await expect.poll(runningTitle).toBe(title)
-  expect(readIdentities).toHaveBeenLastCalledWith({ sessionIds: [row.sessionId] })
+  expect(readIdentities.mock.calls.flatMap(([input]) => input.sessionIds)).toContain(
+    running.sessionId,
+  )
 })
 
 it.each([320, 430])('uses the shared row and injected memory read at %i px', async (width) => {

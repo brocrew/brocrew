@@ -68,7 +68,12 @@ const { sections, sectionOpen, rowsIdOf, moreRecent, recentLimit } = useRailSect
   ref([]),
   starredRows,
 )
-const views = useRailRowViews(groupProps, sections, minute, ref(new Map()), useProviderLabel())
+const titleSections = computed(() =>
+  screen.value === 'status'
+    ? [...sections.value, { open: true, rows: props.running ?? [] }]
+    : sections.value,
+)
+const views = useRailRowViews(groupProps, titleSections, minute, ref(new Map()), useProviderLabel())
 
 const memory = ref<ProcessMemory | null>(null)
 const bytesByConversation = computed(
