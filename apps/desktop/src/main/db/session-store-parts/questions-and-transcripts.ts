@@ -32,6 +32,7 @@ import { type ActedBy, actedByFrom } from '../../../shared/who-did-it'
 import type { AppDatabase } from '../connection'
 import { FOLD_TERM } from '../fold-index'
 import type { EventRow } from '../ledger-row-types'
+import { TURN_ENDING_EVIDENCE_TERM } from '../turn-ending-evidence'
 import type { RowsUnread, SkipNote } from '../../../shared/rows-unread'
 import {
   aStoredObject,
@@ -63,7 +64,6 @@ type FromTurnReads = Pick<
   | 'foldRoutedRequestsOfSession'
   | 'questionsRaisedInSession'
   | 'routedRequestsOfSession'
-  | 'selectAProviderTurnsOpening'
   | 'selectOpenTurn'
   | 'selectTheTurnsOpening'
   | 'theKeptOnly'
@@ -126,7 +126,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     questionStatesInSession,
     receivedOn,
     routedRequestsOfSession,
-    selectAProviderTurnsOpening,
     selectLastClosedTurn,
     selectNewestTurnsOpened,
     selectOpenTurn,
@@ -164,12 +163,9 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       ORDER BY ordinal DESC LIMIT 1`,
   )
   const selectLastTurnEndingEvents = db.prepare(
-    `SELECT ordinal, payload, created_at FROM events INDEXED BY events_turn_idx
-      WHERE session_id = ? AND generation = ?
-        AND type IN ('turn', 'error', 'work_interrupted', 'user_decision')
-        AND turn_id = (SELECT id FROM turn
-                        WHERE session_id = ? AND generation = ? AND closed_at IS NOT NULL
-                        ORDER BY ordinal DESC LIMIT 1)
+    `SELECT type, ordinal, payload, created_at FROM events
+      WHERE turn_id = ? AND ${TURN_ENDING_EVIDENCE_TERM}
+        AND (type = 'provider_turn' OR (session_id = ? AND generation = ?))
       ORDER BY ordinal`,
   )
   // The unary pluses keep session_id and generation off the indexes, so the turn's rows are found
@@ -365,26 +361,23 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       (selectOpenTurn.get(sessionId, generation) as OpenTurnRow | undefined) === undefined
         ? 'nothing-has-started-since'
         : 'a-turn-is-running-now'
-    const rows = selectLastTurnEndingEvents.all(
-      sessionId,
-      generation,
-      sessionId,
-      generation,
-    ) as EventRow[]
+    const rows = selectLastTurnEndingEvents.all(closed.id, sessionId, generation) as (EventRow & {
+      type: string
+    })[]
+    const endings = rows.filter(({ type }) => type !== 'provider_turn')
     const nothingHasSaid: StopReading = { how: 'nothing-has-said', who: null, asker: null }
     const reading: StopReading =
-      rows.length === 0
+      endings.length === 0
         ? nothingHasSaid
         : readOrSkip(sessionId, noteSkip, nothingHasSaid, () =>
-            howWorkStopped(toPersistedEvents(rows, noteSkip)),
+            howWorkStopped(toPersistedEvents(endings, noteSkip)),
           )
-    const byItsProvider = selectAProviderTurnsOpening.get(closed.id) !== undefined
     return {
       ...reading,
       startedAt: closed.opened_at,
       endedAt: closed.closed_at,
       since,
-      ...(byItsProvider ? { startedByItsProvider: true as const } : {}),
+      ...(endings.length < rows.length ? { startedByItsProvider: true as const } : {}),
     }
   }
 
