@@ -227,6 +227,8 @@ export function agentToolAsksFirstFrom(tool, toolSource, codexCallSource) {
         if (operator !== ts.SyntaxKind.EqualsEqualsEqualsToken) return fail()
         if (
           ts.isPropertyAccessExpression(inner.left) &&
+          ts.isIdentifier(inner.left.expression) &&
+          inner.left.expression.text === 'call' &&
           inner.left.name.text === 'tool' &&
           ts.isStringLiteral(inner.right) &&
           inner.right.text === tool
