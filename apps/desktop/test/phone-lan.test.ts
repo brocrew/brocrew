@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import type { PhoneAccess } from '../src/main/phone/phone-access'
-import { handAttachments, pastedImagesRoot } from '../src/main/runtime/pasted-image'
+import { pastedImagesRoot, saveSentFileStream } from '../src/main/runtime/pasted-image'
 import { PERSONS_PARTS, type PersonsQueue } from '../src/shared/persons-published'
 import type { ListingAnswer } from '../src/shared/listing-published'
 import type { RespondUserInputInput, RuntimeEventMessage } from '../src/shared/runtime-ipc'
@@ -201,7 +201,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     }
     try {
       access = await servePhoneOver(host, {
-        handFile: (file, cwd) => handAttachments({ files: [file] }, cwd, pastedImagesRoot(data)),
+        handFile: async (file, cwd) => [
+          await saveSentFileStream(pastedImagesRoot(data), file, cwd),
+        ],
       })
       const origin = new URL(access.scanUrl).origin
       expect(access.qr.startsWith('data:image/png;base64,')).toBe(true)
@@ -640,7 +642,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     }
     try {
       access = await servePhoneOver(host, {
-        handFile: (file, cwd) => handAttachments({ files: [file] }, cwd, pastedImagesRoot(data)),
+        handFile: async (file, cwd) => [
+          await saveSentFileStream(pastedImagesRoot(data), file, cwd),
+        ],
       })
       const browser = await chromium.launch()
       try {

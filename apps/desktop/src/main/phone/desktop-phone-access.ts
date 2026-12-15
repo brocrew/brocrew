@@ -14,7 +14,7 @@ import type { PhoneAccessState } from '../../shared/phone-access-setting'
 import type { MainThreadWork } from '../stall-watch'
 import type { RuntimeEventSink } from '../runtime/conversation-caller'
 import { executeRuntimeCommand, webContentsSink } from '../runtime/ipc'
-import { handAttachments, pastedImagesRoot } from '../runtime/pasted-image'
+import { pastedImagesRoot, saveSentFileStream } from '../runtime/pasted-image'
 import type { RuntimeHost } from '../runtime/runtime-host'
 import { servePhone, type PhoneAccess } from './phone-access'
 import { phoneAccessSwitch } from './phone-access-switch'
@@ -60,7 +60,7 @@ export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
       themes: themes(),
       command: (input) => executeRuntimeCommand(host, speakAs(access.owner() ?? owner), input),
       localZone: theZoneReadNow,
-      handFile: (file, cwd) => handAttachments({ files: [file] }, cwd, files),
+      handFile: async (file, cwd) => [await saveSentFileStream(files, file, cwd)],
     })
   }
   return {

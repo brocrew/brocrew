@@ -26,7 +26,7 @@ export interface AtomicWriteFs {
 }
 
 export type AtomicWriteData =
-  string | Uint8Array | ((append: (text: string) => Promise<void>) => Promise<void>)
+  string | Uint8Array | ((append: (chunk: string | Uint8Array) => Promise<void>) => Promise<void>)
 
 /** The codes a file held briefly by another program gives, mostly antivirus and indexers on Windows. */
 const BRIEFLY_HELD = new Set(['EBUSY', 'EPERM', 'EACCES'])
