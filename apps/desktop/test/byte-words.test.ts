@@ -23,7 +23,8 @@ describe('the one wording for a file’s size', () => {
 
 describe('the one wording for disk space', () => {
   it.each([
-    [0, '1 MB'],
+    [-1, '0 MB'],
+    [0, '0 MB'],
     [1, '1 MB'],
     [499_999, '1 MB'],
     [500_000, '1 MB'],
