@@ -9,7 +9,6 @@ import {
   theFormStartsOn as startFromFacts,
   type PickedModel,
 } from '../src/renderer/src/lib/model-lists'
-import type { SessionRecord } from '../src/renderer/src/lib/session-record'
 
 /**
  * UI-012 · **the one model picker's holder and its arithmetic** — landing coverage for what the
@@ -271,74 +270,32 @@ describe('UI-012 · what the new-conversation form starts on and sends', () => {
 describe('UI-012 · a pick in a conversation', () => {
   const pick: PickedModel = { provider: 'claude', model: 'opus', effort: 'high' }
 
-  function storeOver(record: object | null) {
+  function aStore() {
     const setSessionSetting = vi.fn(async () => undefined)
-    return {
-      setSessionSetting,
-      store: { get: () => record as unknown as SessionRecord | null, setSessionSetting },
-    }
+    return { setSessionSetting, store: { setSessionSetting } }
   }
-  const held = (settings: object, error: string | null = null) => ({
-    error,
-    meta: { settings },
-  })
 
-  it('🔴 the model is always sent, then the effort where it differs from what the record holds', async () => {
-    const { store, setSessionSetting } = storeOver(held({ reasoningEffort: 'low' }))
-    await pickInAConversation(store, 's1', pick)
+  it('🔴 is one press naming the model and its effort; the host sets them in order', async () => {
+    const { store, setSessionSetting } = aStore()
+    await pickInAConversation(store, 's1', { ...pick, connectionId: 'claude:api-key' })
     expect(setSessionSetting.mock.calls).toEqual([
-      ['s1', { kind: 'model', value: 'opus' }],
-      ['s1', { kind: 'reasoningEffort', value: 'high' }],
+      ['s1', { kind: 'model', value: 'opus', effort: 'high', connectionId: 'claude:api-key' }],
     ])
   })
 
-  it('⚑ the model alone when the record already holds the effort — or has one queued', async () => {
-    const same = storeOver(held({ reasoningEffort: 'high' }))
-    await pickInAConversation(same.store, 's1', pick)
-    expect(same.setSessionSetting).toHaveBeenCalledTimes(1)
-
-    const queued = storeOver(
-      held({ reasoningEffort: 'low', pendingReasoningEffort: { value: 'high' } }),
-    )
-    await pickInAConversation(queued.store, 's1', pick)
-    expect(queued.setSessionSetting, 'the queued effort was ignored').toHaveBeenCalledTimes(1)
-
-    const queuedOther = storeOver(
-      held({ reasoningEffort: 'high', pendingReasoningEffort: { value: 'low' } }),
-    )
-    await pickInAConversation(queuedOther.store, 's1', pick)
-    expect(queuedOther.setSessionSetting).toHaveBeenCalledTimes(2)
+  it('⚑ a pick with no effort to name sends the model alone', async () => {
+    const { store, setSessionSetting } = aStore()
+    await pickInAConversation(store, 's1', { ...pick, effort: null })
+    expect(setSessionSetting.mock.calls).toEqual([['s1', { kind: 'model', value: 'opus' }]])
   })
 
-  it('⛔ a pick a later one overtook sends no effort after its model', async () => {
-    const later = storeOver(held({ model: 'sonnet', reasoningEffort: 'low' }))
-    await pickInAConversation(later.store, 's1', pick)
-    expect(later.setSessionSetting).toHaveBeenCalledTimes(1)
-
-    const laterQueued = storeOver(
-      held({ model: 'opus', pendingModel: { value: 'sonnet' }, reasoningEffort: 'low' }),
+  it('⛔ a refusal is thrown only when asked to', async () => {
+    const { store, setSessionSetting } = aStore()
+    await pickInAConversation(store, 's1', pick, 'throw')
+    expect(setSessionSetting).toHaveBeenCalledWith(
+      's1',
+      { kind: 'model', value: 'opus', effort: 'high' },
+      'throw',
     )
-    await pickInAConversation(laterQueued.store, 's1', pick)
-    expect(laterQueued.setSessionSetting).toHaveBeenCalledTimes(1)
-
-    const itsOwn = storeOver(
-      held({ model: 'haiku', pendingModel: { value: ' OPUS ' }, reasoningEffort: 'low' }),
-    )
-    await pickInAConversation(itsOwn.store, 's1', pick)
-    expect(itsOwn.setSessionSetting, 'its own model is queued').toHaveBeenCalledTimes(2)
-  })
-
-  it('⛔ a refusal stops the sequence, and a pick with no effort names the model only', async () => {
-    const refused = storeOver(held({ reasoningEffort: 'low' }, 'The model was refused'))
-    await pickInAConversation(refused.store, 's1', pick)
-    expect(refused.setSessionSetting).toHaveBeenCalledTimes(1)
-
-    const none = storeOver(held({ reasoningEffort: 'low' }))
-    await pickInAConversation(none.store, 's1', { ...pick, effort: null })
-    expect(none.setSessionSetting).toHaveBeenCalledTimes(1)
-
-    const gone = storeOver(null)
-    await pickInAConversation(gone.store, 's1', pick)
-    expect(gone.setSessionSetting).toHaveBeenCalledTimes(1)
   })
 })

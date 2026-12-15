@@ -42,7 +42,7 @@ function rig(provider: Provider, byDefault = `${provider}:sign-in`) {
   const picked = async (connectionId: string): Promise<string | null> =>
     (await holder.modelList(provider, me, connectionId)).lastPicked?.model ?? null
   const pick = (pair: typeof small, connectionId?: string): Promise<void> =>
-    holder.aPersonPicked(provider, me, pair, connectionId)
+    holder.picks.aPersonLaunchedOn(provider, me, pair, connectionId)
   /** The row an older build reads, and the only one it reads. */
   const olderBuildReads = (): unknown =>
     scratch.db

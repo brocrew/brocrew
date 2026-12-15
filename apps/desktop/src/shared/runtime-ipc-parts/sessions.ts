@@ -383,7 +383,8 @@ export interface SetSessionSettingInput {
   sessionId: string
   /** Nested so the body's `kind` does not collide with `RuntimeCommand`'s own `kind`. */
   body:
-    | { kind: 'model'; value?: string; connectionId?: string }
+    /** `effort`, when named, is set after the model, in the same press. */
+    | { kind: 'model'; value?: string; effort?: string; connectionId?: string }
     | { kind: 'reasoningEffort'; value?: string }
     | { kind: 'planMode'; on: true }
 }

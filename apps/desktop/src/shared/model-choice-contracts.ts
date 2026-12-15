@@ -70,6 +70,11 @@ export interface ListedModel extends ModelChoice {
 export interface SessionSettingsDisclosure {
   /** A manual connection choice waiting for the next message to reopen this conversation. */
   nextConnection?: { connectionId: string; model: string | null; effort: string | null }
+  /**
+   * The pair the next message runs on while a pick waits for it, with its connection when that
+   * changes too. Absent when nothing waits, or when what waits has no model to name.
+   */
+  nextPick?: { model: string; effort: string | null; connectionId?: string }
 
   /**
    * The model this conversation is selected to run (D-042 · R1: every call names one), or `null`

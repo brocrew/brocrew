@@ -73,19 +73,7 @@ export async function executeRuntimeCommand(
           },
           sink,
         )
-        // Not awaited: the launch does not wait on recording the person's model pick.
-        if (
-          command.model !== undefined &&
-          sink.aPersonIsBehindIt &&
-          created.settings.model !== null
-        ) {
-          void host.aPersonPicked(
-            created.provider,
-            created.profileId,
-            { model: created.settings.model, effort: created.settings.reasoningEffort },
-            created.connectionId,
-          )
-        }
+        host.afterALaunch(sink, { kind: 'conversation', asked: command, started: created })
         return created satisfies Answer<'createSession'>
       } catch (error) {
         const reason = command.answerARefusal === true ? whyALaunchWasRefused(error) : null
@@ -189,7 +177,12 @@ export async function executeRuntimeCommand(
       const result = await host.setSessionSetting(
         command.sessionId,
         command.body.kind === 'model'
-          ? { kind: 'model', model: command.body.value, connectionId: command.body.connectionId }
+          ? {
+              kind: 'model',
+              model: command.body.value,
+              effort: command.body.effort,
+              connectionId: command.body.connectionId,
+            }
           : command.body.kind === 'reasoningEffort'
             ? { kind: 'reasoningEffort', effort: command.body.value }
             : { kind: 'planMode', on: command.body.on },
@@ -206,6 +199,9 @@ export async function executeRuntimeCommand(
         sink,
         command.body.kind === 'planMode' ? undefined : command.body.value,
       )
+      if (command.body.kind === 'model' && command.body.effort !== undefined) {
+        host.noteUserCommand(command.sessionId, 'changed_effort', sink, command.body.effort)
+      }
       return result satisfies Answer<'setSessionSetting'>
     }
     case 'endPlanMode':
@@ -606,20 +602,7 @@ export async function executeRuntimeCommand(
         },
         sink,
       )
-      if (
-        command.asAService === true &&
-        sink.aPersonIsBehindIt &&
-        created.provider !== null &&
-        command.connectionId !== undefined &&
-        command.model !== undefined
-      ) {
-        void host.aPersonPicked(
-          created.provider,
-          DEFAULT_PROFILE_ID,
-          { model: command.model, effort: command.effort ?? null },
-          command.connectionId,
-        )
-      }
+      host.afterALaunch(sink, { kind: 'agent', asked: command, started: created })
       return created satisfies Answer<'createAgent'>
     }
   }

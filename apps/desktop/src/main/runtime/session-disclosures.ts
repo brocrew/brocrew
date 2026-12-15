@@ -16,6 +16,7 @@ import { goAheadNotSent } from '../../shared/the-go-ahead'
 import { clockTimeFrom } from '../../shared/clock'
 import { instructionScope } from './instruction-scope'
 import { queuedDisclosure, type QueuedMessage } from './queued-message'
+import { withTheNextPick } from '../models/model-picks'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /** A folder an open piece's give granted; it goes when the piece ends. */
@@ -221,7 +222,7 @@ export function settingsDisclosure(session: {
   // to the report kept on its row.
   const kept = session.reportedBefore ?? null
   const nextConnection = session.nextConnectionPick?.()
-  return {
+  return withTheNextPick({
     ...(nextConnection === undefined ? {} : { nextConnection }),
     model: model.effective ?? null,
     pendingModel: Object.is(model.effective, model.requested) ? null : { value: model.requested },
@@ -243,7 +244,7 @@ export function settingsDisclosure(session: {
               : {}),
           },
         }),
-  }
+  })
 }
 
 /**

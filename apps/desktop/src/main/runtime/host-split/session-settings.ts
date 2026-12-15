@@ -15,24 +15,23 @@ import type {
   WhatAPickBecame,
   ReportedModel,
 } from '../../../shared/model-choice-contracts'
-import { resolveReasoningEffort, theDefaultByName } from '@brobot2/runtime'
+import { resolveReasoningEffort } from '@brobot2/runtime'
 import type { TheListAsked } from '../../models/model-rails'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { staysOnItsMachine } from '../host-connections'
-import {
-  theListedRow,
-  theEffortsOf,
-  theEffortWhenNoneIsNamed,
-  judgeAgainstTheList,
-  theListsSpelling,
-} from '../../../shared/model-choice'
-import { additionalConnectionId, type Provider } from '@brobot2/shared'
+import { type Provider } from '@brobot2/shared'
 import type { RecordedSession, SessionStore } from '../../db/session-store'
 import type { SessionSettingRows } from '../../database/index'
 import { whyNoSettingForItsNextStart } from './reopens'
 import type { HostedSession } from './hosted-session'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
+import {
+  whatAPickKeepsWithNoList,
+  withTheNextPick,
+  type PickAsked,
+  type PickNamed,
+} from '../../models/model-picks'
 import type { RuntimeHostDeps } from '../host-dependencies'
 
 /** What SessionSettings reaches in RuntimeHost, each read only when called. */
@@ -59,10 +58,7 @@ type SessionSettingsDeps = {
   readonly store: Pick<SessionStore, 'connectionOf' | 'findLive' | 'recordedOne' | 'whatItRunsOn'>
 } & Pick<RuntimeHostDeps, 'door' | 'readProviderConfig'>
 
-type SettingChange =
-  | { kind: 'model'; model: string | undefined; connectionId?: string }
-  | { kind: 'reasoningEffort'; effort: string | undefined }
-  | { kind: 'planMode'; on: boolean }
+type SettingChange = PickAsked | { kind: 'planMode'; on: boolean }
 
 /** A model or effort a person picked that is not on its conversation's row yet. */
 interface PendingPick {
@@ -185,36 +181,17 @@ export class SessionSettings {
     }
   }
 
-  /** A model left blank is the provider's default where it has one by name, with no list asked. */
-  private whatWasPicked(
-    sessionId: string,
-    change: Exclude<SettingChange, { kind: 'planMode' }>,
-  ): PendingPick['picked'] {
-    if (change.kind === 'reasoningEffort') {
-      return change.effort === undefined ? {} : { effort: change.effort }
-    }
+  /** What a pick keeps when a quit saves it, with no list asked. */
+  private whatWasPicked(sessionId: string, change: PickAsked): PendingPick['picked'] {
     const provider =
       this.host.slots().get(sessionId)?.session?.provider ??
       this.deps.store.recordedOne(sessionId)?.provider
-    const connectionId = change.connectionId ?? this.deps.store.connectionOf(sessionId)
-    const model =
-      change.model ??
-      (provider && additionalConnectionId(provider, connectionId) === undefined
-        ? theDefaultByName(provider)?.model
-        : undefined)
-    return model === undefined
-      ? {}
-      : {
-          model,
-          ...(change.connectionId === undefined ? {} : { connectionId: change.connectionId }),
-        }
+    return whatAPickKeepsWithNoList(change, provider, this.deps.store.connectionOf(sessionId))
   }
 
   /** What a person's change names, as the row keeps it: the model with its connection, and the effort. */
   private theChoiceNamed(
-    named:
-      | { kind: 'model'; model: string; effort?: string | null; connectionId?: string }
-      | { kind: 'reasoningEffort'; effort: string | null },
+    named: PickNamed,
     requestedConnection: string | undefined,
   ) {
     return {
@@ -267,7 +244,7 @@ export class SessionSettings {
       const pair = row?.model == null ? null : { model: row.model, effort: row.reasoningEffort }
       const settings = this.theRowsSettings(sessionId)
       return {
-        settings:
+        settings: withTheNextPick(
           connectionId === null
             ? settings
             : {
@@ -278,6 +255,7 @@ export class SessionSettings {
                   effort: settings.reasoningEffort,
                 },
               },
+        ),
         thePick:
           list === null || overtaken
             ? null
@@ -378,13 +356,9 @@ export class SessionSettings {
 
   private async theSettingNamed(
     sessionId: string,
-    change:
-      | { kind: 'model'; model: string | undefined; connectionId?: string }
-      | { kind: 'reasoningEffort'; effort: string | undefined },
+    change: PickAsked,
   ): Promise<{
-    readonly named:
-      | { kind: 'model'; model: string; effort?: string | null; connectionId?: string }
-      | { kind: 'reasoningEffort'; effort: string | null }
+    readonly named: PickNamed
     readonly list: TheListAsked
     readonly provider: Provider
   }> {
@@ -412,15 +386,6 @@ export class SessionSettings {
     const list = await this.host
       .modelCatalogues()
       .theListFor(provider, live?.profileId ?? row?.profileId ?? DEFAULT_PROFILE_ID, ...scope)
-    if (change.kind === 'reasoningEffort' && change.effort !== undefined) {
-      return { named: { kind: 'reasoningEffort', effort: change.effort }, list, provider }
-    }
-    const said = (effort: string | null | undefined): string | null => {
-      if (effort !== undefined) return effort
-      throw new Error("Couldn't read the default. Choose an effort by name.")
-    }
-    const effortOf = (model: string): string | null =>
-      said(this.host.modelCatalogues().theEffortOfAModelNamedAlone(list, provider, model, ...scope))
     const next = live?.nextConnectionPick()
     const runs =
       next === undefined
@@ -428,65 +393,26 @@ export class SessionSettings {
         : next.model === null
           ? null
           : { model: next.model, effort: next.effort }
-    if (change.kind === 'reasoningEffort') {
-      return {
-        named: { kind: 'reasoningEffort', effort: runs === null ? null : effortOf(runs.model) },
-        list,
-        provider,
-      }
-    }
-    const model =
-      change.model ??
-      this.host
-        .modelCatalogues()
-        .theProvidersDefaultIn(list, provider, runs?.effort ?? undefined, ...scope)?.model
-    if (model === undefined) {
-      throw new Error("Couldn't read the default. Choose a model by name.")
-    }
-    const itsRow = theListedRow(list.rows, model)
-    const effort = runs?.effort ?? null
-    const follows =
-      itsRow === undefined || (list.notAsked !== null && itsRow.addedBy === 'a-person')
-        ? (effort ?? effortOf(model))
-        : effort !== null && theEffortsOf(itsRow).includes(effort)
-          ? effort
-          : said(theEffortWhenNoneIsNamed(itsRow, list.rows))
-    return {
-      named: {
-        kind: 'model',
-        model,
-        ...(follows === effort ? {} : { effort: follows }),
-        ...(requestedConnection === undefined ? {} : { connectionId: requestedConnection }),
-      },
-      list,
-      provider,
-    }
+    const named = this.host
+      .modelCatalogues()
+      .picks.whatAPickNames(change, list, provider, scope, runs, requestedConnection)
+    return { named, list, provider }
   }
 
-  private async aPersonPickedItFor(
+  private aPersonPickedItFor(
     conversation: string,
     provider: Provider,
     pair: ModelAndEffort | null,
     list: TheListAsked,
   ): Promise<WhatAPickBecame> {
-    const alone = (
-      because: Extract<WhatAPickBecame, { theLastPick: false }>['because'],
-    ): WhatAPickBecame => ({ theLastPick: false, because })
-    if (pair === null) return alone('no-model-is-named')
-    if (list.notAsked !== null) return alone('the-list-could-not-be-read')
-    const row = theListedRow(list.rows, pair.model)
-    if (row === undefined || judgeAgainstTheList(list.rows, pair) !== null) {
-      return alone('the-list-does-not-hold-it')
-    }
-    const listed = { ...pair, model: theListsSpelling(row, pair.model) }
-    const catalogues = this.host.modelCatalogues()
-    const pickedOn = catalogues.pickedOn(
-      provider,
-      this.deps.store.connectionOf(conversation) ?? undefined,
-    )
-    await catalogues.writes.recordLastPick(pickedOn, listed, this.host.now())
-    this.host.theWorldMoved('agents')
-    return { theLastPick: true }
+    return this.host
+      .modelCatalogues()
+      .picks.aPersonPickedInAConversation(
+        provider,
+        this.deps.store.connectionOf(conversation) ?? undefined,
+        pair,
+        list,
+      )
   }
 
   whatWasReported(sessionId: string): { reported?: ReportedModel } {

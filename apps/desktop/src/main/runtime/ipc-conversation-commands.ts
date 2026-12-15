@@ -152,6 +152,7 @@ export const conversationCommands = [
       z.object({
         kind: z.literal('model'),
         value: z.string().min(1).max(120).optional(),
+        effort: z.string().min(1).max(60).optional(),
         connectionId: z.string().min(1).optional(),
       }),
       z.object({ kind: z.literal('reasoningEffort'), value: z.string().min(1).max(60).optional() }),
