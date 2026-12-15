@@ -13,7 +13,7 @@ import {
   whatItCannotRemove,
 } from '../lib/archive-and-delete'
 import { useClientApi } from '../client-provider/injection'
-import { sizeWords } from '../lib/files-kept'
+import { sizeWords } from '../../../shared/byte-words'
 import ListDialogShell from './ListDialogShell.vue'
 
 /**

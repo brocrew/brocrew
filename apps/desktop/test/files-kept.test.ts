@@ -8,7 +8,6 @@ import {
   filesPerPiece,
   rootFilesOf,
   showFilesOn,
-  sizeWords,
   type FilesRead,
 } from '../src/renderer/src/lib/files-kept'
 import type { KeptFile } from '../src/shared/runtime-ipc'
@@ -104,16 +103,7 @@ describe('each piece’s file count, for the Graph tab', () => {
   })
 })
 
-describe('a file’s size and title, in a row’s words', () => {
-  it('🔴 bytes, then KB, then MB, 1024-based', () => {
-    expect(sizeWords(70)).toBe('70 B')
-    expect(sizeWords(1023)).toBe('1023 B')
-    expect(sizeWords(1024)).toBe('1 KB')
-    expect(sizeWords(2_150)).toBe('2 KB')
-    expect(sizeWords(1024 ** 2 - 1)).toBe('1024 KB')
-    expect(sizeWords(1.4 * 1024 ** 2)).toBe('1.4 MB')
-  })
-
+describe('a file’s title, in a row’s words', () => {
   it('🔴 the tooltip names the file only where the title is not its name', () => {
     expect(fileTitleSays({ title: 'Open findings', name: 'open-findings.md' })).toBe(
       'Open findings — open-findings.md',

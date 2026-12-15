@@ -56,6 +56,7 @@ import type {
 import { computed } from 'vue'
 import { childLabel } from '../lib/child-descent'
 import { calendarDay } from '../lib/clock'
+import { sizeWords } from '../../../shared/byte-words'
 import { describeDerived } from '../lib/derived-state'
 import RecordingBehind from './RecordingBehind.vue'
 import { endingLabel } from '../lib/ending'
@@ -234,7 +235,7 @@ function rowView(entry: LibraryEntry): ConversationRowView {
       provider: entry.provider,
       place: entry.cwd,
       tail: [
-        ...(entry.bytes !== null ? [size(entry.bytes)] : []),
+        ...(entry.bytes !== null ? [sizeWords(entry.bytes)] : []),
         ...(canImport(entry) ? [provenance()] : []),
       ],
     },
@@ -244,12 +245,6 @@ function rowView(entry: LibraryEntry): ConversationRowView {
 /** An unread user-home file remains importable even after an unfinished attempt gave it a row. */
 function provenance(): string {
   return `in ${props.providerLabel ?? 'the provider'}'s own folder, not imported`
-}
-
-function size(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 </script>
 

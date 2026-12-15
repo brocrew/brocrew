@@ -7,6 +7,7 @@ import {
 } from '../shared/attention-signals'
 import { AttentionSignals, type AttentionSignalEffects } from './attention-signals'
 import { attentionOverlay } from './attention-overlay'
+import { counted } from '../shared/count-words'
 import { app, BrowserWindow, nativeImage } from 'electron'
 import {
   readAttentionPreference,
@@ -73,7 +74,7 @@ function driveAttentionSignals(preference: {
       for (const window of windows()) {
         window.setOverlayIcon(
           png === null ? null : nativeImage.createFromBuffer(png),
-          count === 0 ? '' : `${count} item${count === 1 ? '' : 's'} waiting on you`,
+          count === 0 ? '' : `${counted(count, 'item')} waiting on you`,
         )
       }
     },

@@ -61,7 +61,6 @@ export {
   CheckpointNoRoom,
   checkpointSpaceNeeded,
   failureFrom,
-  inWords,
 } from './checkpoint-space'
 import {
   type CapturedManifest,

@@ -1,9 +1,9 @@
 import { freeBytesOn } from '../archive/native-file'
 import type { HostGateVerdict } from '../one-host-gate'
+import { inWords } from '../../shared/byte-words'
 import {
   CheckpointFailed,
   CheckpointNoRoom,
-  inWords,
   prune,
   captureCheckpoint,
   type CapturedCheckpoint,

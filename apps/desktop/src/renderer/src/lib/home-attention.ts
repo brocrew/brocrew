@@ -1,4 +1,5 @@
 import type { AttentionRequest } from './attention'
+import { counted } from '../../../shared/count-words'
 
 export interface HomeAttention {
   live: number
@@ -20,7 +21,7 @@ export function permissionsIntro(count: number): string {
 }
 
 function items(count: number): string {
-  return `${count} item${count === 1 ? '' : 's'}`
+  return counted(count, 'item')
 }
 
 export function homeAttention(world: {

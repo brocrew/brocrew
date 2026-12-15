@@ -29,6 +29,7 @@ import { A_SERVICE_IT_MAY_BE, A_SERVICE_IT_STAYS } from './services-and-records'
 import { type SessionSlot } from './session-slot'
 import { FinalizeAndArchive } from './finalize-and-archive'
 import { LibraryImport } from './library-import'
+import { counted } from '../../../shared/count-words'
 import { type TakeBackReady, type PieceEndings } from './piece-endings'
 import type { ServiceStarts } from './service-starts'
 
@@ -177,9 +178,7 @@ export class DeleteAndArchive {
         `Its messages, pieces of work and the files kept for them, and its questions` +
         (helpers.length === 0
           ? '.'
-          : `, with the same of the ${String(helpers.length)} helper${
-              helpers.length === 1 ? '' : 's'
-            } below it: ${helpers.map((helper) => helper.name).join(', ')}.`),
+          : `, with the same of the ${counted(helpers.length, 'helper')} below it: ${helpers.map((helper) => helper.name).join(', ')}.`),
       paths: [],
       bytes: null,
     })
@@ -217,7 +216,7 @@ export class DeleteAndArchive {
           conversation,
           says:
             `${name(conversation)}’s transcript and what ${PROVIDER_NAME[row.provider]} kept for it ` +
-            `in its agent’s folder (${String(files.length)} item${files.length === 1 ? '' : 's'}).`,
+            `in its agent’s folder (${counted(files.length, 'item')}).`,
           paths: files.map((file) => file.path),
           bytes: files.reduce((total, file) => total + file.bytes, 0),
         })
