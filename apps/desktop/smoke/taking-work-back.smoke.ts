@@ -6,6 +6,7 @@ import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { runEvidence } from '../../../packages/runtime/smoke/run-paths'
 
 import {
+  aWorkerAndItsParent,
   boundedUntil,
   endSmokeWorld,
   smokeHost,
@@ -74,21 +75,14 @@ it(
       homeEnv: 'CLAUDE_CONFIG_DIR',
     })
 
-    const window = new SmokeRecorder('webContents:1')
     const started = Date.now()
     const performed: Record<string, boolean> = {}
     try {
-      const worker0 = await host.createSession(
-        { provider: 'claude', profileId: 'worker', cwd: work, model: CHEAP },
-        window,
-      )
-      await host.close(worker0.sessionId, window)
-      say(`1 · identity 'worker' exists (session ${worker0.sessionId}, closed)`)
-
-      const parentSink = new SmokeRecorder('webContents:2')
-      const parent = await host.createSession(
-        { provider: 'claude', profileId: 'pm', cwd: work, model: CHEAP, approvalMode: 'auto' },
-        parentSink,
+      const { parent, parentSink } = await aWorkerAndItsParent(
+        host,
+        { provider: 'claude', model: CHEAP },
+        work,
+        (worker) => say(`1 · identity 'worker' exists (session ${worker}, closed)`),
       )
       say(`2 · parent ${parent.sessionId} running, pm may give worker work`)
 

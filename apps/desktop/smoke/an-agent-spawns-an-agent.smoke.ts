@@ -5,10 +5,10 @@ import { type AgentRuntime } from '@brobot2/runtime'
 import { runEvidence } from '../../../packages/runtime/smoke/run-paths'
 
 import {
+  aWorkerAndItsParent,
   boundedUntil,
   endSmokeWorld,
   smokeHost,
-  SmokeRecorder,
   smokeSay,
   smokeWorld,
 } from './live-smoke-kit'
@@ -75,32 +75,16 @@ it(
       homeEnv: 'CLAUDE_CONFIG_DIR',
     })
 
-    const window = new SmokeRecorder('webContents:1')
     try {
       // ── 1 · bring the identity into being, the only way anything can ────────────────────────
-      // ⛔ Started and closed with no turn sent: a handshake, and no model tokens spent.
-      const worker0 = await host.createSession(
-        { provider: 'claude', profileId: 'worker', cwd: work, model: CHEAP },
-        window,
-      )
-      await host.close(worker0.sessionId, window)
-      say(`1 · identity 'worker' exists (session ${worker0.sessionId}, closed), on ${CHEAP_LISTED}`)
-
       // ── 2 · a parent that may give it work ──────────────────────────────────────────────────
-      const parentSink = new SmokeRecorder('webContents:2')
-      const parent = await host.createSession(
-        {
-          provider: 'claude',
-          profileId: 'pm',
-          cwd: work,
-          model: CHEAP,
-          // ⚠️ **`auto`, and said out loud.** MCP tools reach `canUseTool` like every other
-          // consequential call — 347 deliberately did NOT add them to `allowedTools` — so under
-          // `ask` this exchange would stop on a permission prompt with nobody to answer it. That
-          // is the tools being gated exactly as everything else is, not an exemption.
-          approvalMode: 'auto',
-        },
-        parentSink,
+      // ⛔ The identity is started and closed with no turn sent: a handshake, and no model tokens spent.
+      const { parent, parentSink } = await aWorkerAndItsParent(
+        host,
+        { provider: 'claude', model: CHEAP },
+        work,
+        (worker) =>
+          say(`1 · identity 'worker' exists (session ${worker}, closed), on ${CHEAP_LISTED}`),
       )
       say(`2 · parent ${parent.sessionId} running, pm may give worker work`)
 

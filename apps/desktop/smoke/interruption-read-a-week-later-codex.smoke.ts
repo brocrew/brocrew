@@ -208,7 +208,13 @@ it(
       const workerIdentity = await within(
         'worker identity launch',
         host.createSession(
-          { provider: 'codex', profileId: 'worker', cwd: work, model: MODEL },
+          {
+            provider: 'codex',
+            connectionId: 'codex:sign-in',
+            profileId: 'worker',
+            cwd: work,
+            model: MODEL,
+          },
           rootSink,
         ),
       )
@@ -218,6 +224,7 @@ it(
         host.createSession(
           {
             provider: 'codex',
+            connectionId: 'codex:sign-in',
             profileId: 'pm',
             cwd: work,
             model: MODEL,

@@ -65,6 +65,7 @@ export async function step82Controller({
   const handshake = await cdp.evaluate(`
         return await window.api.runtime.createSession({
           provider: 'codex',
+          connectionId: 'codex:sign-in',
           profileId: ${JSON.stringify(matrixController)},
           approvalMode: 'ask',
           model: 'gpt-5.6-luna',
@@ -86,6 +87,7 @@ export async function step82Controller({
   const configuredProfile = await cdp.evaluate(`
         return await window.api.runtime.createSession({
           provider: 'codex',
+          connectionId: 'codex:sign-in',
           profileId: 'project-manager',
           approvalMode: 'ask',
           model: 'gpt-5.6-luna',

@@ -147,6 +147,7 @@ const drive = async (arm: Arm): Promise<void> => {
     const second = await host.createSession(
       {
         provider: arm.provider,
+        connectionId: `${arm.provider}:sign-in`,
         profileId: 'archivist',
         cwd: work,
         model: arm.model,

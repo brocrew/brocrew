@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beginSmokeRun, smokeTmpRoot } from '../lib/smoke-run.mjs'
 import { constantFrom } from '../lib/app-source.mjs'
+import { THE_CHEAP_ONE_LISTED } from '../lib/front-door.mjs'
 import { writableUnasked } from '../lib/unasked-roots.mjs'
 import { freePort } from './waits.mjs'
 
@@ -58,19 +59,14 @@ function outsideWhatAskWrites(cwd, name) {
   return dir
 }
 /**
- * Pin Claude to Haiku for smoke turns that still exercise tools, native agents and streaming. Leave
- * Codex on the provider default unless a particular step requires another model. Do not turn an
+ * Pin Claude to Haiku for smoke turns that still exercise tools, native agents and streaming. Codex
+ * runs on the cheap listed model ({@link THE_CHEAP_ONE_LISTED}) unless a particular step requires
+ * another, since a new conversation names its model and no default is chosen for it. Do not turn an
  * omitted effort into an implicit low or medium setting: omit the wire field when no effort was
  * chosen. Deliberate step-level overrides exercise the model and effort controls. Real turns
  * consume the configured account's usage.
  */
 const CHEAP_CLAUDE = 'claude-haiku-4-5-20251001'
-
-/**
- * The cheap model as listed on each provider's connection. Claude lists the `haiku` alias,
- * which resolves to `claude-haiku-4-5`. Codex lists `gpt-5.6-luna` by its model id.
- */
-const THE_CHEAP_ONE_LISTED = { claude: 'haiku', codex: 'gpt-5.6-luna' }
 
 /**
  * The canvas step `76` draws its token on, declared once because the chip quotes these numbers back

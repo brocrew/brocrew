@@ -156,7 +156,13 @@ it(
     const sinkB = new RecordingSink('surface:b')
     try {
       const a = await host.createSession(
-        { provider: 'claude', profileId: A.profileId, cwd: cwdFor('a'), model: MODEL },
+        {
+          provider: 'claude',
+          connectionId: 'claude:sign-in',
+          profileId: A.profileId,
+          cwd: cwdFor('a'),
+          model: MODEL,
+        },
         sinkA,
       )
       // ⚠️ **Not awaited, but never unobserved.** `send` resolves once the provider has taken the
@@ -174,7 +180,13 @@ it(
         () => why('A', sinkA, sentA),
       )
       const b = await host.createSession(
-        { provider: 'claude', profileId: B.profileId, cwd: cwdFor('b'), model: MODEL },
+        {
+          provider: 'claude',
+          connectionId: 'claude:sign-in',
+          profileId: B.profileId,
+          cwd: cwdFor('b'),
+          model: MODEL,
+        },
         sinkB,
       )
       const sentB = fireAndRemember(host.send(b.sessionId, ask(B.marker), sinkB))

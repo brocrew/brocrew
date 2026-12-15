@@ -388,7 +388,13 @@ it(
           const marker = `SNAPSHOT-${String(index)}-PERSON`
           const before = loop.requests.length
           const session = await host.createSession(
-            { provider: 'claude', profileId: `p${String(index)}`, approvalMode: 'ask', model },
+            {
+              provider: 'claude',
+              connectionId: 'claude:sign-in',
+              profileId: `p${String(index)}`,
+              approvalMode: 'ask',
+              model,
+            },
             window,
           )
           await host.send(session.sessionId, `${marker} Hello.`, window)
@@ -657,7 +663,13 @@ it(
           const marker = `SNAPSHOT-${String(index)}-PERSON`
           const before = bodies.length
           const session = await host.createSession(
-            { provider: 'codex', profileId: `p${String(index)}`, approvalMode: 'ask', model },
+            {
+              provider: 'codex',
+              connectionId: 'codex:sign-in',
+              profileId: `p${String(index)}`,
+              approvalMode: 'ask',
+              model,
+            },
             window,
           )
           await host.send(session.sessionId, `${marker} Hello.`, window)

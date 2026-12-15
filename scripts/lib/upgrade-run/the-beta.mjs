@@ -1,6 +1,6 @@
 import { withdrawnPublicationOf } from '../withdrawn-upgrade-beta.mjs'
 import { keepSafetyBaseline } from '../upgrade-trim-safety.mjs'
-import { until } from '../update-rehearsal-app.mjs'
+import { SCRIPTED_MODEL, until } from '../update-rehearsal-app.mjs'
 import { checkBetaKeyContract } from '../recovery-key-contract.mjs'
 import { runRecoveryMeasurement, retainRecoveryProgram } from '../recovery-measurement.mjs'
 import { describeDatabase, readDatabase, whole } from '../upgrade-database.mjs'
@@ -66,6 +66,7 @@ import {
 } from './state.mjs'
 import {
   turn,
+  startsOnTheSavedKey,
   saveTheKey,
   savedCleanly,
   historyTail,
@@ -174,7 +175,7 @@ export async function theBeta() {
   writeFileSync(
     join(codexHome, 'config.toml'),
     [
-      'model = "gpt-5.4"',
+      `model = ${JSON.stringify(SCRIPTED_MODEL)}`,
       'model_provider = "upgrade_path"',
       '',
       '[model_providers.upgrade_path]',
@@ -206,10 +207,7 @@ export async function theBeta() {
     'Fictional first conversation: café ☕',
     'Fictional second conversation: 日本語 ✓ «quotes»',
   ]) {
-    const created = await running.cdp.evaluate(
-      "return await window.api.runtime.createSession({ provider: 'codex', approvalMode: 'auto' })",
-      240_000,
-    )
+    const created = await running.cdp.evaluate(startsOnTheSavedKey('codex'), 240_000)
     must(typeof created?.sessionId === 'string', 'the beta started a conversation', { created })
     const made = await turn(created.sessionId, text, { resume: false })
     must(
@@ -238,10 +236,7 @@ export async function theBeta() {
       claudeKeyed,
     )
     const created = await running.cdp
-      .evaluate(
-        "return await window.api.runtime.createSession({ provider: 'claude', approvalMode: 'auto' })",
-        240_000,
-      )
+      .evaluate(startsOnTheSavedKey('claude'), 240_000)
       .catch((error) => ({ threw: String(error) }))
     if (
       check(typeof created?.sessionId === 'string', 'the beta started a Claude conversation', {
@@ -272,10 +267,7 @@ export async function theBeta() {
       )
     }
     const due = await running.cdp
-      .evaluate(
-        "return await window.api.runtime.createSession({ provider: 'claude', approvalMode: 'auto' })",
-        240_000,
-      )
+      .evaluate(startsOnTheSavedKey('claude'), 240_000)
       .catch((error) => ({ threw: String(error) }))
     if (
       check(typeof due?.sessionId === 'string', 'the beta started a second Claude conversation', {

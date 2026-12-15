@@ -125,7 +125,13 @@ const drive = async (arm: Arm): Promise<void> => {
     // ⚑ The measurement belongs on the second conversation.
     const first = new SmokeRecorder('webContents:1', true)
     const handshake = await host.createSession(
-      { provider: arm.provider, profileId: DEFAULT_PROFILE_ID, cwd: work, model: arm.model },
+      {
+        provider: arm.provider,
+        connectionId: `${arm.provider}:sign-in`,
+        profileId: DEFAULT_PROFILE_ID,
+        cwd: work,
+        model: arm.model,
+      },
       first,
     )
     await host.close(handshake.sessionId, first)
@@ -139,6 +145,7 @@ const drive = async (arm: Arm): Promise<void> => {
     const brobot = await host.createSession(
       {
         provider: arm.provider,
+        connectionId: `${arm.provider}:sign-in`,
         profileId: DEFAULT_PROFILE_ID,
         cwd: work,
         model: arm.model,

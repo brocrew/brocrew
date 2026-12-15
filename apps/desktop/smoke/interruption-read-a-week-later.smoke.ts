@@ -187,6 +187,7 @@ it(
         host.createSession(
           {
             provider: 'claude',
+            connectionId: 'claude:sign-in',
             profileId: 'worker',
             cwd: work,
             model: 'claude-haiku-4-5-20251001',
@@ -200,6 +201,7 @@ it(
         host.createSession(
           {
             provider: 'claude',
+            connectionId: 'claude:sign-in',
             profileId: 'pm',
             cwd: work,
             model: 'claude-haiku-4-5-20251001',

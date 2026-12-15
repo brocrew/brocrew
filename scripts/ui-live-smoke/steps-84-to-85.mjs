@@ -429,6 +429,8 @@ export async function stepsFrom84To85({
     const handshake = await cdp.evaluate(`
       return await window.api.runtime.createSession({
         provider: 'codex',
+        connectionId: 'codex:sign-in',
+        model: ${JSON.stringify(THE_CHEAP_ONE_LISTED.codex)},
         profileId: ${JSON.stringify(slug)},
         approvalMode: 'ask',
       }).then((created) => created.sessionId).catch((error) => 'ERROR: ' + String(error))`)
