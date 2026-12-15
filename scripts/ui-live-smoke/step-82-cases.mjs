@@ -43,6 +43,7 @@ export function step82Cases({
   workPrompt,
   state,
   matrixCwd,
+  childCwd,
   targetRootFor,
   ownedCodexConfig,
   runOwnedExecInputContaining,
@@ -116,7 +117,7 @@ export function step82Cases({
       ? parsedJsonOrNull(request.detail.slice(detailPrefix.length))
       : null
     const expectedScope = {
-      cwd: matrixCwd,
+      cwd: childCwd,
       paths: [],
       networkHosts: [],
       persistence: 'once',
@@ -395,7 +396,7 @@ export function step82Cases({
       fileChangesIn(child.sessionId).some((event) =>
         (event.changes ?? []).some(
           (change) =>
-            samePath(change?.path, matrixCwd, path) &&
+            samePath(change?.path, childCwd, path) &&
             typeof change?.diff === 'string' &&
             change.diff.includes(`+${fileAfterFirstTurn.trimEnd()}`),
         ),
@@ -609,7 +610,7 @@ export function step82Cases({
       request.kind !== 'command' ||
       request.action !== providerCommand ||
       request.detail !== providerCommand ||
-      request.scope?.cwd !== matrixCwd ||
+      request.scope?.cwd !== childCwd ||
       !Array.isArray(allowedPaths) ||
       allowedPaths.some((path) => !inside(matrixCwd, path)) ||
       !isDeepStrictEqual(request.scope?.networkHosts, []) ||
