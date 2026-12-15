@@ -12,7 +12,7 @@ The authenticated workspace UUID binds an opaque controller handle and its rever
 
 The production facade denies new calls immediately, cancels catalogue I/O separately, and keeps person control alive until detach and reverse revoke acknowledgments finish. It then closes the channel before releasing the workspace lease. Owner drain marks intentional shutdown before concurrent child stops and still requires positive exit from each exact run. Unexpected or unproved exits retain cleanup-pending and fence replacement. A clean quit preserves the activation and global workspace receipt; the next owner reloads the verified vault, starts a fresh run, awaits readiness and reports Running.
 
-`plugin-shutdown.test.ts` covers installed quit and fresh-owner restart, a host exit before delayed consumer cleanup, unexpected exit denial/revocation, and an unproved drain. `plugin-production.test.ts` also checks live-channel detach ordering and cancellation of pending catalogue I/O. These controls use private scratch roots and inert process peers; they do not launch the app or Chrome.
+`plugin-shutdown.test.ts` covers installed quit and fresh-owner restart, a host exit before delayed consumer cleanup, unexpected exit denial/revocation, and an unproved drain. `plugin-production.test.ts` also checks live-channel detach ordering and cancellation of pending catalogue I/O. These controls use private scratch roots and inert process peers; they do not launch the app or a real plugin.
 
 ## Install and interruption
 
