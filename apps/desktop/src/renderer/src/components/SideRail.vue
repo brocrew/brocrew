@@ -6,7 +6,7 @@ import { providerNamesIn } from '../lib/front-door-words'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 
 import { chordKeys, chordSaid, platformHere } from '../lib/this-computer'
-import crewMark from '../assets/brocrew-mark.svg'
+import BrandMark from './BrandMark.vue'
 import { computed, ref } from 'vue'
 import type { ListedConversation } from '../lib/conversation-list'
 import { RECENT_CONVERSATION_PAGE_SIZE } from '../../../shared/listing-published'
@@ -22,7 +22,6 @@ import {
 } from '../lib/command-palette'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 import { PARTIAL_WAITING_COUNT, providerStopNotice } from '../lib/live-signal'
-import { libraryConversationTitle } from '../lib/conversation-row'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
 import type { ProviderLimitsView } from '../lib/persons-queue'
@@ -45,9 +44,9 @@ import { useRailRowViews } from '../composables/useRailRowViews'
 import { keptIfSame } from '../lib/kept-if-same'
 import { useConversationStars } from '../composables/useConversationStars'
 import {
+  starredRailRows,
   useRailSections,
   type RailSectionKey,
-  type RailSectionRow,
 } from '../composables/useRailSections'
 
 const client = useClientApi()
@@ -185,27 +184,7 @@ const starredEntries = computed(
   () => new Map(stars?.entries.value?.map((entry) => [entry.recordId ?? entry.id, entry])),
 )
 const showStars = computed(() => !props.collapsed && stars?.entries.value !== undefined)
-const starredRows = computed((): RailSectionRow[] => {
-  if (starredEntries.value.size === 0) return []
-  const listedRows = new Map(rows.value.map((row) => [row.sessionId, row]))
-  return Array.from(starredEntries.value, ([sessionId, entry]) => {
-    const row = listedRows.get(sessionId)
-    if (row) return row
-    return {
-      sessionId,
-      label: libraryConversationTitle(entry),
-      provider: entry.provider,
-      facets: null,
-      brobot: false,
-      named: null,
-      place: null,
-      word: '',
-      opening: null,
-      initialIdentity: entry.recordId === null ? null : undefined,
-      elsewhere: false,
-    }
-  })
-})
+const starredRows = computed(() => starredRailRows(starredEntries.value, rows.value))
 
 const { sectionOpen, recentLimit, rowsIdOf, waitingRows, sections, moreRecent } = useRailSections(
   props,
@@ -317,10 +296,7 @@ const platform = platformHere()
 <template>
   <aside class="rail" data-cy="side-rail" :data-collapsed="props.collapsed">
     <div class="brand-row">
-      <!-- The crew mark: three circles, the name beside it says what it is. -->
-      <div class="brand-mark">
-        <img class="crew-mark" :src="crewMark" alt="" data-cy="brand-crew-mark" />
-      </div>
+      <BrandMark />
       <div class="brand-copy" title="BroCrew · Control room">
         <strong>BroCrew</strong><span>Control room</span>
       </div>

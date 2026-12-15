@@ -4,6 +4,8 @@ import { installRightClickMenu } from './app-menu'
 import { installAppNavigation } from './app-navigation'
 import { keepOutOfSight } from './launch-presentation'
 import { logWarn } from './logging/log'
+import { PHONE_ACCESS_WINDOW_ARGUMENT } from '../shared/phone-access-setting'
+import type { desktopPhoneAccess } from './phone/desktop-phone-access'
 import { nativeTitleBarOptions } from './native-title-bar'
 import { logWhenThePageStopsAnswering } from './page-answers'
 import { createPlacedWindow } from './placed-window'
@@ -28,9 +30,13 @@ interface AppWindowReaders {
   hidden: () => boolean
   themes: () => Pick<ThemeStore, 'titleBar' | 'background'> | null
   host: () => Pick<RuntimeHost, 'closeSessionsForOwner'> | null
+  phone?: Pick<
+    ReturnType<typeof desktopPhoneAccess>,
+    'keepAfterClose' | 'opened' | 'endLinks' | 'wake'
+  >
 }
 
-export function createAppWindows({ hidden, themes, host }: AppWindowReaders) {
+export function createAppWindows({ hidden, themes, host, phone }: AppWindowReaders) {
   let signalFirstWindowLoad!: () => void
   const firstWindowLoad = new Promise<void>((resolve) => {
     signalFirstWindowLoad = resolve
@@ -64,6 +70,7 @@ export function createAppWindows({ hidden, themes, host }: AppWindowReaders) {
         contextIsolation: true,
         nodeIntegration: false,
         sandbox: true,
+        ...(phone ? { additionalArguments: [PHONE_ACCESS_WINDOW_ARGUMENT] } : {}),
       },
     }))
     appSetupWindows.add(window.webContents)
@@ -101,13 +108,19 @@ export function createAppWindows({ hidden, themes, host }: AppWindowReaders) {
       Menu.buildFromTemplate(menu).popup({ window }),
     )
 
-    const ownerId = sinkOwnerId(window.webContents)
+    const contents = window.webContents
+    const ownerId = sinkOwnerId(contents)
     const releaseSessions = (): void => {
       void host()?.closeSessionsForOwner(ownerId)
     }
-    installSessionRelease(window.webContents, releaseSessions, () => {
+    const letGoOfSessions = (): void => {
       void host()?.closeSessionsForOwner(ownerId, 'it-comes-back')
+    }
+    installSessionRelease(contents, releaseSessions, () => {
+      if (contents.isDestroyed() && phone?.keepAfterClose(contents, letGoOfSessions)) return
+      letGoOfSessions()
     })
+    phone?.opened(contents)
 
     if (entry.devServerUrl !== undefined) {
       void window.loadURL(entry.devServerUrl)
@@ -151,8 +164,14 @@ export function createAppWindows({ hidden, themes, host }: AppWindowReaders) {
         theScreenIsLocked = false
         lookAtTheWindow()
       })
-      powerMonitor.on('suspend', () => whatTheAppWasDoing.asleep())
-      powerMonitor.on('resume', () => whatTheAppWasDoing.awake())
+      powerMonitor.on('suspend', () => {
+        phone?.endLinks()
+        whatTheAppWasDoing.asleep()
+      })
+      powerMonitor.on('resume', () => {
+        phone?.wake()
+        whatTheAppWasDoing.awake()
+      })
     } catch (error) {
       console.warn('the stall watch could not start:', error)
     }

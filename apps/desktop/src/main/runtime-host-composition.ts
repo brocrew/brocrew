@@ -21,6 +21,7 @@ import { app, BrowserWindow, shell } from 'electron'
 import { providerRecord, SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { withDeadline } from '@brobot2/runtime'
 import { PROVIDERS_CHANGED_CHANNEL, RUNTIME_STATES_CHANNEL } from '../shared/runtime-ipc'
+import type { desktopPhoneAccess } from './phone/desktop-phone-access'
 import { buildIdentity } from './build-identity'
 import { LIMITS_DISPLAY_CHANGED_CHANNEL } from '../shared/limits-display'
 import { LimitsReaderLifetime } from './database/limits-reader-lifetime'
@@ -118,6 +119,7 @@ export interface RuntimeHostWiring {
   /** The root this workspace's plugins are kept under, or none; it throws when it cannot be told. */
   pluginRoot?: () => string | null
   windowChangeNotices: ReturnType<typeof changeNotices>
+  phoneNotices?: Pick<ReturnType<typeof desktopPhoneAccess>, 'providersMoved' | 'statesMoved'>
   waitingCountMoved: (count: number, unread: number) => void
   migrationsAppliedOrNull: () => number | null
   themes: () => ThemeStore | null
@@ -432,7 +434,7 @@ export async function composeRuntimeHost(
       read: () => readKeptAccounts(providerAccountsFile(userData)),
       write: (accounts) => writeKeptAccounts(providerAccountsFile(userData), accounts),
     },
-    providersMoved: (message) =>
+    providersMoved: (message) => {
       broadcastRuntime(
         () => BrowserWindow.getAllWindows(),
         PROVIDERS_CHANGED_CHANNEL,
@@ -440,7 +442,9 @@ export async function composeRuntimeHost(
         (error) => console.error('BroCrew could not tell a window a provider fact moved:', error),
         mainThreadWork,
         'window provider broadcast',
-      ),
+      )
+      wiring.phoneNotices?.providersMoved(message)
+    },
     openExternal: (url) => shell.openExternal(url),
     revealPath: (path) => shell.showItemInFolder(path),
     openPath: (path) => shell.openPath(path),
@@ -472,7 +476,7 @@ export async function composeRuntimeHost(
     announce: (change) => windowChangeNotices.announce(change),
     waitingCountMoved,
     pause: pauseKeptIn(userData),
-    statesMoved: (message) =>
+    statesMoved: (message) => {
       broadcastRuntime(
         () => BrowserWindow.getAllWindows(),
         RUNTIME_STATES_CHANNEL,
@@ -480,7 +484,9 @@ export async function composeRuntimeHost(
         (error) => console.error('BroCrew could not tell a window what moved:', error),
         mainThreadWork,
         'window state broadcast',
-      ),
+      )
+      wiring.phoneNotices?.statesMoved(message)
+    },
     readProcessMemory: (pids: readonly number[]) =>
       process.platform === 'win32'
         ? listProcesses().then((rows) => memoryOf(pids, rows))

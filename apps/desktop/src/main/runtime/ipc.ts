@@ -625,9 +625,14 @@ export async function executeRuntimeCommand(
   }
 }
 
+/**
+ * A sink that pushes events into one renderer and into `also`, the phone speaking as that window.
+ * It is alive while either one is.
+ */
 export function webContentsSink(
   contents: WebContents,
   timing?: Pick<MainThreadWork, 'start'>,
+  also?: Pick<RuntimeEventSink, 'send' | 'sendLiveness' | 'alive'>,
 ): RuntimeEventSink {
   const ownerId = sinkOwnerId(contents)
   return {
@@ -636,13 +641,13 @@ export function webContentsSink(
     // reports.
     aPersonIsBehindIt: true,
     get alive(): boolean {
-      return !contents.isDestroyed()
+      return !contents.isDestroyed() || also?.alive === true
     },
     send(message): void {
       const finish = timing?.start('window conversation event send')
       try {
-        if (contents.isDestroyed()) return
-        contents.send(RUNTIME_EVENT_CHANNEL, message)
+        if (!contents.isDestroyed()) contents.send(RUNTIME_EVENT_CHANNEL, message)
+        also?.send(message)
       } finally {
         finish?.()
       }
@@ -650,8 +655,8 @@ export function webContentsSink(
     sendLiveness(message): void {
       const finish = timing?.start('window liveness send')
       try {
-        if (contents.isDestroyed()) return
-        contents.send(RUNTIME_LIVENESS_CHANNEL, message)
+        if (!contents.isDestroyed()) contents.send(RUNTIME_LIVENESS_CHANNEL, message)
+        also?.sendLiveness(message)
       } finally {
         finish?.()
       }

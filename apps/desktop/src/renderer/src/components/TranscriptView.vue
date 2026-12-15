@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
 import { cardLoadingWords, useCardJump } from '../composables/useCardJump'
 import { useOlderHistory } from '../composables/useOlderHistory'
 import { useLogging } from '../composables/useLogging'
@@ -48,6 +48,7 @@ const props = withDefaults(defineProps<TranscriptViewProps>(), {
   loadOlder: undefined,
   atTail: true,
   jumpToLatest: undefined,
+  touch: false,
   draftFor: undefined,
   tailFor: undefined,
   canWatchCommands: false,
@@ -143,7 +144,7 @@ const latestSignInNotice = computed(() => {
 const answerAvailable = (callId: string): boolean =>
   props.canReadToolAnswer?.(callId) ?? props.canReadToolAnswers
 
-defineEmits<TranscriptViewEmits>()
+const emit = defineEmits<TranscriptViewEmits>()
 
 // Follows what is shown, plus the last item's text length so a streaming reply keeps the follow.
 // `footprint` is in it because the activity pill is a sibling: when it appears the box shrinks
@@ -152,6 +153,7 @@ const {
   el,
   onScroll: followBottom,
   release: releaseFollow,
+  resume: resumeFollow,
   grew,
   endInView,
 } = useStickToBottom(() => {
@@ -186,6 +188,16 @@ function onScroll(): void {
 }
 
 const jumping = ref(false)
+const jumpOffered = computed(
+  () => props.jumpToLatest !== undefined && (!props.atTail || !endInView.value),
+)
+watch(
+  jumpOffered,
+  (offered) => {
+    if (props.touch) emit('behind', offered)
+  },
+  { immediate: true },
+)
 
 function loadEarlier(): void {
   cardJump?.cancel()
@@ -202,10 +214,7 @@ async function jumpBack(): Promise<void> {
     await props.jumpToLatest?.()
     await nextTick()
     // atTail is the receipt. A refused history read leaves the old window and scroll where they were.
-    if (props.atTail) {
-      const node = el.value
-      if (node) node.scrollTop = node.scrollHeight
-    }
+    if (props.atTail) resumeFollow()
   } finally {
     jumping.value = false
   }
@@ -252,11 +261,18 @@ function focusItem(itemId: string, behavior: ScrollBehavior = 'smooth'): boolean
 let flashTimer = 0
 onScopeDispose(() => window.clearTimeout(flashTimer))
 
-defineExpose({ focusItem })
+defineExpose({ focusItem, jumpBack })
 </script>
 
 <template>
-  <section ref="el" class="stream" data-cy="transcript" @scroll="onScroll" @load.capture="grew">
+  <section
+    ref="el"
+    class="stream"
+    :data-touch="props.touch || undefined"
+    data-cy="transcript"
+    @scroll="onScroll"
+    @load.capture="grew"
+  >
     <!-- INSIDE the scroll container, and first, so it moves with the content it belongs to: a
          "load earlier" pinned outside would sit still while the conversation slid under it.
          Rendered only when there IS something older — an always-present control that does nothing
@@ -576,7 +592,7 @@ defineExpose({ focusItem })
          counts events — every thinking delta among them — and has nothing to say about the screen.
          See the `atTail` prop. -->
     <div
-      v-if="loadingCard || (props.jumpToLatest && (!props.atTail || !endInView))"
+      v-if="loadingCard || (jumpOffered && !props.touch)"
       class="behind"
       :class="{ 'scrolled-up': props.atTail && !loadingCard }"
       data-cy="transcript-behind"
@@ -585,7 +601,7 @@ defineExpose({ focusItem })
         {{ cardLoadingWords[loadingCard] }}
       </p>
       <button
-        v-if="props.jumpToLatest && (!props.atTail || !endInView)"
+        v-if="jumpOffered && !props.touch"
         type="button"
         class="jump-latest"
         data-cy="jump-to-latest"
@@ -603,6 +619,12 @@ defineExpose({ focusItem })
 </template>
 
 <style scoped>
+.stream[data-touch] {
+  --transcript-message-display: block;
+  --transcript-avatar-display: none;
+  padding: var(--space-4);
+}
+
 /* Break long paths and identifiers inside the transcript, not the whole window. */
 .stream {
   min-height: 0;

@@ -41,6 +41,12 @@ import type { ProviderBlockFacts } from './provider-limit-status'
 
 export interface ConversationPaneProps {
   record: SessionRecord
+  desktopActions?: boolean
+  /** A touch screen: the message box names its buttons and no key. */
+  touch?: boolean
+  goBack?: () => void
+  /** The surrounding connection is unavailable; browser navigation stays usable. */
+  inactive?: boolean
   /** The main panel reads the forest lazily; `null` means it has not been read. */
   forest?: ForestView | null | (() => ForestView | null)
   forestPending?: boolean
@@ -77,6 +83,7 @@ export interface ConversationPaneProps {
    */
   named?: WorkThatNamesIt | null
   identity?: ConversationIdentity | null
+  fallbackTitle?: string
   titleHistory?: TitleHistorySource
   taskPageSource?: TaskPageSource
   rename?: (input: ConversationRenameInput) => Promise<ConversationRenameResult>

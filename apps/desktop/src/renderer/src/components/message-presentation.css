@@ -1,5 +1,5 @@
 .msg {
-  display: grid;
+  display: var(--transcript-message-display, grid);
   max-width: var(--measure-message);
   margin: 0 auto var(--space-12);
   gap: var(--space-6);
@@ -11,7 +11,7 @@
 }
 
 .msg-avatar {
-  display: grid;
+  display: var(--transcript-avatar-display, grid);
   width: var(--avatar-small);
   height: var(--avatar-small);
   border: var(--border-width) solid var(--accent-border-weak);
@@ -54,4 +54,11 @@
 
 .msg:hover .time {
   opacity: 1;
+}
+
+.stream[data-touch] .msg.assistant .msg-body {
+  padding: var(--space-5) var(--space-6);
+  border: var(--border-width) solid var(--line);
+  border-radius: var(--radius-card);
+  background: var(--panel);
 }

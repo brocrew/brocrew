@@ -89,10 +89,13 @@ describe('person-window commands preserve stream ownership', () => {
       const requestId = (
         watch().find((event) => event.type === 'permission_request') as { id: string }
       ).id
+      const drawn = receiver?.messages ?? host.latestHistory(sessionId).entries
+      const cardOrdinal = drawn.find(({ event }) => event.type === 'permission_request')!.ordinal
       await ask(stranger, {
         kind: 'respondPermission',
         sessionId,
         requestId,
+        cardOrdinal,
         decision: { outcome: 'allow' },
       })
       await waitFor(
@@ -104,6 +107,7 @@ describe('person-window commands preserve stream ownership', () => {
           kind: 'respondPermission',
           sessionId,
           requestId: 'not-pending',
+          cardOrdinal,
           decision: { outcome: 'allow' },
         }),
       ).toMatchObject({ outcome: 'refused' })

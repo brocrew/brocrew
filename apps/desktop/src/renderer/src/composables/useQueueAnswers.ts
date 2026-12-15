@@ -1,0 +1,186 @@
+import { computed, watch, type Ref } from 'vue'
+import type {
+  LedgerWalk,
+  PendingCard,
+  PersonsDecision,
+  PersonsQuestion,
+} from '../../../shared/question-contracts'
+import type { UserInputResponse } from '../../../shared/runtime-ipc'
+import {
+  answerFor,
+  cardsNotHeldHere,
+  type AttentionDecision,
+  type AttentionRequest,
+  type CardPress,
+} from '../lib/attention'
+import type { PersonsQueueRow } from '../lib/persons-queue'
+import type { PersonsQueueWorld } from '../lib/persons-queue-rows'
+import type { SessionStore } from '../lib/session-store'
+
+/**
+ * Answering the person's queue from any screen that shows it. A card answered elsewhere comes
+ * back refused by the host: its words stay on the card while the queue still lists it, and are
+ * said once it has gone, so a stale card is never answered twice and never vanishes unexplained.
+ */
+export function useQueueAnswers({
+  store,
+  needsYou,
+  pendingCards,
+  decided,
+  escalated,
+  pressed,
+  lastLookAnswered,
+  nameOf,
+  look,
+  say,
+}: {
+  /** The screen's session store; the phone makes a fresh one after each reconnect. */
+  store: () => SessionStore | null
+  needsYou: Readonly<Ref<readonly AttentionRequest[]>>
+  pendingCards: Readonly<Ref<readonly PendingCard[]>>
+  decided: Readonly<Ref<LedgerWalk<PersonsDecision> | null>>
+  escalated: Readonly<Ref<LedgerWalk<PersonsQuestion> | null>>
+  /** The last press on each card whose conversation this screen does not hold, by row key. */
+  pressed: Ref<Map<string, CardPress>>
+  lastLookAnswered: Readonly<Ref<PersonsQueueWorld['lastLookAnswered']>>
+  nameOf: (slug: string) => string
+  /** Reads the queue again; 'action' after an answer to a question. */
+  look: (why?: 'action') => Promise<void>
+  say: (message: string) => void
+}) {
+  /**
+   * An array; each reader builds its own Set, so the prop is easy to construct in a render test.
+   */
+  const heldHere = computed<readonly string[]>(
+    () => store()?.live.value.map((record) => record.sessionId) ?? [],
+  )
+
+  /** The cards of queue rows in conversations this screen does not hold, as the host read them. */
+  const nobodyHolds = computed(() =>
+    cardsNotHeldHere(
+      decided.value?.rows ?? [],
+      pendingCards.value,
+      new Set(heldHere.value),
+      (key) => pressed.value.get(key),
+      nameOf,
+    ),
+  )
+
+  const stillAsked = (): Map<string, number | undefined> =>
+    new Map([
+      ...(decided.value?.rows ?? []).map(
+        (one) => [`${one.request.askedBy}:${one.request.requestId}`, one.card?.ordinal] as const,
+      ),
+      ...pendingCards.value.map(
+        (card) => [`${card.sessionId}:${card.asked.id}`, card.ordinal] as const,
+      ),
+    ])
+
+  watch([decided, pendingCards], () => {
+    const listed = stillAsked()
+    for (const key of pressed.value.keys()) {
+      if (!listed.has(key)) pressed.value.delete(key)
+    }
+  })
+
+  function settleFromTheQueue(row: PersonsQueueRow, decision: AttentionDecision): void {
+    if (
+      !needsYou.value.some((request) => request.key === row.key) &&
+      !nobodyHolds.value.has(row.key)
+    ) {
+      say('Card gone. Open the conversation to answer.')
+      return
+    }
+    answerProviderCard(row, decision, row.liveCard?.ordinal)
+  }
+
+  async function answerWhereNobodyHolds(
+    row: Pick<PersonsQueueRow, 'key' | 'sessionId' | 'requestId'>,
+    send: () => Promise<string | null>,
+    cardOrdinal: number | undefined,
+  ): Promise<void> {
+    const previous = pressed.value.get(row.key)
+    if (previous?.sent && previous.cardOrdinal === cardOrdinal) return
+    const identity = cardOrdinal === undefined ? {} : { cardOrdinal }
+    pressed.value.set(row.key, { ...identity, sent: true, refused: null })
+    const said = await send()
+    await look()
+    if (said === null) return
+    const current = pressed.value.get(row.key)
+    const listed = stillAsked()
+    const stillListed =
+      !lastLookAnswered.value.decisions || (listed.has(row.key) && listed.get(row.key) === cardOrdinal)
+    if (current?.cardOrdinal === cardOrdinal && stillListed) {
+      pressed.value.set(row.key, { ...identity, sent: false, refused: said })
+      return
+    }
+    if (current?.cardOrdinal === cardOrdinal) pressed.value.delete(row.key)
+    say(said)
+  }
+
+  /**
+   * row.sessionId is the asking conversation. Refusal words return to the card only while the
+   * question may still be listed; otherwise they are said.
+   */
+  async function answerFromTheQueue(
+    row: PersonsQueueRow,
+    response: UserInputResponse,
+  ): Promise<string | null> {
+    const answering = store()
+    if (answering === null) return null
+    let taken = false
+    const said = await answering.respondUserInput(
+      row.sessionId,
+      row.requestId,
+      response,
+      undefined,
+      () => {
+        taken = true
+      },
+    )
+    await look('action')
+    if (said === null) return null
+    // Taken but kept for later: its note is said, not returned as a refusal.
+    if (taken) {
+      say(said)
+      return null
+    }
+    const stillListed =
+      !lastLookAnswered.value.questions ||
+      (escalated.value?.rows ?? []).some(
+        (one) => `${one.request.askedBy}:${one.request.requestId}` === row.key,
+      )
+    if (stillListed) return said
+    say(said)
+    return null
+  }
+
+  function answerProviderCard(
+    row: Pick<PersonsQueueRow, 'key' | 'sessionId' | 'requestId'>,
+    decision: AttentionDecision,
+    cardOrdinal: number | undefined,
+  ): void {
+    const answering = store()
+    if (answering === null) return
+    const { sessionId, requestId } = row
+    const answer = answerFor(decision)
+    const send = () =>
+      'permission' in answer
+        ? answering.respondPermission(sessionId, requestId, answer.permission, cardOrdinal)
+        : answering.respondUserInput(sessionId, requestId, answer.userInput, cardOrdinal)
+    if (answering.get(sessionId)?.control.requestItems.has(requestId)) void send()
+    else void answerWhereNobodyHolds(row, send, cardOrdinal)
+  }
+
+  function decideFromOverview(request: AttentionRequest, decision: AttentionDecision): void {
+    answerProviderCard(request, decision, request.card?.ordinal)
+  }
+
+  return {
+    heldHere,
+    nobodyHolds,
+    settleFromTheQueue,
+    answerFromTheQueue,
+    decideFromOverview,
+  }
+}

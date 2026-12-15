@@ -4,7 +4,7 @@ import { useClientProviders } from '../client-provider/injection'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 
 /** Metadata shared by connection labels; this does not prepare a provider. */
-export function useProviderConnections() {
+export function useProviderConnections(enabled = () => true) {
   const client = useClientProviders()
   const connections = shallowRef<readonly ProviderConnection[]>([])
   let open = true
@@ -21,6 +21,7 @@ export function useProviderConnections() {
     }
   })
   onMounted(() => {
+    if (!enabled()) return
     void read()
     stopListening = client.onProvidersChanged((message) => {
       if (message.what !== 'connections') return

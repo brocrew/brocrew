@@ -12,6 +12,8 @@ import type { LaunchChoices } from './launch-choices'
 import type { ModelLists } from './model-lists'
 
 export interface NewConversationProps {
+  /** The phone uses the same creation form in its touch layout. */
+  touch?: boolean
   team?: { profileId: string; name: string }
   busy: boolean
   error: string | null
