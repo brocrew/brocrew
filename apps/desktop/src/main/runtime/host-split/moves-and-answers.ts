@@ -27,7 +27,7 @@ import type {
   MoveRequestAck,
   DecideMoveRequestInput,
 } from '../../../shared/move-contracts'
-import type { PermissionDecision, UserInputResponse } from '@brobot2/runtime'
+import type { UserInputResponse } from '@brobot2/runtime'
 import { type ArchivedConversations } from '../../archived-file'
 import { recheckHandedPaths } from '../handed-path'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
@@ -36,7 +36,6 @@ import { type ReadLinkAnswer } from '../link-answers'
 import { pieceNumbersOf, type WorkThatNamesIt } from '../../../shared/piece-called'
 import {
   type AnswerAck,
-  type ProviderAnswerAck,
   type ResumedSession,
   type RuntimeEventMessage,
 } from '../../../shared/runtime-ipc'
@@ -228,15 +227,6 @@ export class MovesAndAnswers {
     }
   }
 
-  respondPermission(
-    sessionId: string,
-    requestId: string,
-    decision: PermissionDecision,
-    by: Caller,
-  ): Promise<ProviderAnswerAck> {
-    return this.providerAnswers.respondPermission(sessionId, requestId, decision, by)
-  }
-
   readLink(parsed: NonNullable<ReturnType<typeof parseLinkTarget>>): ReadLinkAnswer {
     try {
       if (parsed.kind === 'agent') {
@@ -381,7 +371,7 @@ export class MovesAndAnswers {
     if (replying != null && this.offersClosedWithTheReply.has(replying))
       return { outcome: 'refused', reason: MOVE_WORDS.ended }
     if (input.decision === 'here') {
-      const response = await this.respondUserInput(
+      const response = await this.providerAnswers.respondUserInput(
         input.sessionId,
         input.requestId,
         { kind: 'answer', answers: { answer: DO_IT_HERE } },
@@ -520,15 +510,6 @@ export class MovesAndAnswers {
     }
     this.host.theWorldMoved('work')
     return recorded.decision
-  }
-
-  respondUserInput(
-    sessionId: string,
-    requestId: string,
-    response: UserInputResponse,
-    by: Caller,
-  ): Promise<ProviderAnswerAck> {
-    return this.providerAnswers.respondUserInput(sessionId, requestId, response, by)
   }
 
   async aPersonAnswersAQuestionThisAppAsked(

@@ -407,8 +407,8 @@ function select(sessionId: string): void {
   void openConversation(sessionId)
 }
 
-function decide(requestId: string, decision: PermissionDecision): void {
-  if (activeId.value) void store.respondPermission(activeId.value, requestId, decision)
+function decide(requestId: string, decision: PermissionDecision, cardOrdinal?: number): void {
+  if (activeId.value) void store.respondPermission(activeId.value, requestId, decision, cardOrdinal)
 }
 
 async function moveRequest(
@@ -429,8 +429,8 @@ function moveFromConversation(requestId: string, decision: 'move' | 'here'): voi
   if (activeId.value !== null) void moveRequest(activeId.value, requestId, decision)
 }
 
-function respond(requestId: string, response: UserInputResponse): void {
-  if (activeId.value) void store.respondUserInput(activeId.value, requestId, response)
+function respond(requestId: string, response: UserInputResponse, cardOrdinal?: number): void {
+  if (activeId.value) void store.respondUserInput(activeId.value, requestId, response, cardOrdinal)
 }
 
 const attention = useRuntimeAttention({

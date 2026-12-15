@@ -15,11 +15,12 @@ export function pendingCardsIn(
     const session = slot.session
     if (session === null || session.openCards.size === 0 || onItsWayOut(slot)) continue
     const routed = new Set(store.routedRequestsOf(sessionId).map((one) => one.requestId))
-    for (const [requestId, { asked, at }] of session.openCards) {
+    for (const [requestId, { asked, at, ordinal }] of session.openCards) {
       cards.push({
         sessionId,
         asked,
         at,
+        ordinal,
         provider: session.provider,
         profileId: session.profileId,
         cwd: session.cwd,

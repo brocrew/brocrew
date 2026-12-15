@@ -193,6 +193,12 @@ describe('the loaded window', () => {
       const withoutAnswer = foldWindow([{ sessionId: SESSION, ordinal: 0, at: 1, event: request }])
       const pending = withoutAnswer.items.find((item) => item.kind === 'permission')
       expect(pending?.kind === 'permission' && pending.outcome).toBeNull()
+      const carried = foldWindow([], null, carryForward(withoutAnswer, []))
+      expect(carried.items.find((item) => item.kind === 'permission')).toMatchObject({
+        ordinal: 0,
+        at: 1,
+        outcome: null,
+      })
 
       // …and folded over a range that contains both, which is what scrolling back produces.
       const withAnswer = foldWindow([

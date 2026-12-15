@@ -281,18 +281,15 @@ export function useRuntimeQueueActions({
     )
   })
 
-  /** Re-finds the live card at press time, because queue rows can lag store.live. */
   function settleFromTheQueue(row: PersonsQueueRow, decision: AttentionDecision): void {
-    const live = needsYou.value.find((request) => request.key === row.key)
-    if (live === undefined && nobodyHolds.value.has(row.key)) {
-      void answerWhereNobodyHolds(row, decision)
-      return
-    }
-    if (live === undefined) {
+    if (
+      !needsYou.value.some((request) => request.key === row.key) &&
+      !nobodyHolds.value.has(row.key)
+    ) {
       say('Card gone. Open the conversation to answer.')
       return
     }
-    decideFromOverview(live, decision)
+    answerProviderCard(row, decision, row.liveCard?.ordinal)
   }
 
   /**
@@ -301,20 +298,20 @@ export function useRuntimeQueueActions({
    */
   async function answerWhereNobodyHolds(
     row: Pick<PersonsQueueRow, 'key' | 'sessionId' | 'requestId'>,
-    decision: AttentionDecision,
+    send: () => Promise<string | null>,
+    cardOrdinal: number | undefined,
   ): Promise<void> {
-    if (pressedWhereNobodyHolds.value.get(row.key)?.sent === true) return
-    pressedWhereNobodyHolds.value.set(row.key, { sent: true, refused: null })
-    const answer = answerFor(decision)
-    const said =
-      'permission' in answer
-        ? await store.respondPermission(row.sessionId, row.requestId, answer.permission)
-        : await store.respondUserInput(row.sessionId, row.requestId, answer.userInput)
+    const previous = pressedWhereNobodyHolds.value.get(row.key)
+    if (previous?.sent && previous.cardOrdinal === cardOrdinal) return
+    const identity = cardOrdinal === undefined ? {} : { cardOrdinal }
+    pressedWhereNobodyHolds.value.set(row.key, { ...identity, sent: true, refused: null })
+    const said = await send()
     await lookForWhatIsYours()
-    if (said === null) return
+    if (said === null || pressedWhereNobodyHolds.value.get(row.key)?.cardOrdinal !== cardOrdinal)
+      return
     const stillListed = !lastLookAnswered.value.decisions || stillAsked().has(row.key)
     if (stillListed) {
-      pressedWhereNobodyHolds.value.set(row.key, { sent: false, refused: said })
+      pressedWhereNobodyHolds.value.set(row.key, { ...identity, sent: false, refused: said })
       return
     }
     pressedWhereNobodyHolds.value.delete(row.key)
@@ -330,9 +327,15 @@ export function useRuntimeQueueActions({
     response: UserInputResponse,
   ): Promise<string | null> {
     let taken = false
-    const said = await store.respondUserInput(row.sessionId, row.requestId, response, () => {
-      taken = true
-    })
+    const said = await store.respondUserInput(
+      row.sessionId,
+      row.requestId,
+      response,
+      undefined,
+      () => {
+        taken = true
+      },
+    )
     await lookForWhatIsYours('action')
     if (said === null) return null
     // Taken but kept for later: its note is said, not returned as a refusal.
@@ -378,23 +381,23 @@ export function useRuntimeQueueActions({
     }
   }
 
-  /** False for a card drawn from the host's list: this window's transcript does not have it. */
-  const holdsTheCard = (request: AttentionRequest): boolean =>
-    store.get(request.sessionId)?.control.requestItems.has(request.requestId) === true
-
-  /** The host checks control on the way in. */
-  function decideFromOverview(request: AttentionRequest, decision: AttentionDecision): void {
-    if (!holdsTheCard(request)) {
-      void answerWhereNobodyHolds(request, decision)
-      return
-    }
-    // request.sessionId, not the active conversation: the card may be in another one.
+  function answerProviderCard(
+    row: Pick<PersonsQueueRow, 'key' | 'sessionId' | 'requestId'>,
+    decision: AttentionDecision,
+    cardOrdinal: number | undefined,
+  ): void {
+    const { sessionId, requestId } = row
     const answer = answerFor(decision)
-    if ('permission' in answer) {
-      void store.respondPermission(request.sessionId, request.requestId, answer.permission)
-      return
-    }
-    void store.respondUserInput(request.sessionId, request.requestId, answer.userInput)
+    const send = () =>
+      'permission' in answer
+        ? store.respondPermission(sessionId, requestId, answer.permission, cardOrdinal)
+        : store.respondUserInput(sessionId, requestId, answer.userInput, cardOrdinal)
+    if (store.get(sessionId)?.control.requestItems.has(requestId)) void send()
+    else void answerWhereNobodyHolds(row, send, cardOrdinal)
+  }
+
+  function decideFromOverview(request: AttentionRequest, decision: AttentionDecision): void {
+    answerProviderCard(request, decision, request.card?.ordinal)
   }
 
   function openRequest(request: AttentionRequest): void {

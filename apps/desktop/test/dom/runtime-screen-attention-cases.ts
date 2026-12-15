@@ -1,15 +1,18 @@
 import { expect, it, vi } from 'vitest'
 import { nextTick, type Component } from 'vue'
-import { runtime } from './runtime-screen-fixture'
+import { changed, changedAfterTheReadSpacing, runtime } from './a-card-on-the-screen.fixture'
 import { mount } from './harness'
 import { standInForMainsCount } from './mains-waiting-count'
 import { combinedPersonsQueue } from '../helpers/combined-persons-queue'
 import type { PendingCard } from '../../src/shared/question-contracts'
+import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
+import { permissionDecisionRow, routedPermission } from '../helpers/queue-fixtures'
 
 /** A card the host holds for a conversation this window has no transcript of. */
 const held: PendingCard = {
   sessionId: 'sess_elsewhere',
   at: Date.now(),
+  ordinal: 1,
   provider: 'claude',
   profileId: 'the-helper',
   cwd: '/tmp/probe-folder',
@@ -67,6 +70,7 @@ export function registerRootAttentionCases(RuntimeScreen: Component) {
           expect(refusal).toHaveBeenCalledWith({
             sessionId: 'sess_elsewhere',
             requestId: 'perm_1',
+            cardOrdinal: held.ordinal,
             decision: { outcome: 'deny' },
           })
         }
@@ -75,6 +79,55 @@ export function registerRootAttentionCases(RuntimeScreen: Component) {
     } finally {
       runtime.personsQueue.mockImplementation(answered)
       bridge.respondPermission = respond
+    }
+  })
+
+  it('a delayed queue press carries the row it was drawn from after the provider asks again', async () => {
+    const queue = usePersonsQueue()
+    const request = routedPermission(held.sessionId, held.asked.id, held.at, 'sess_parent')
+    let current = { ...held, routed: true as const }
+    const read = runtime.personsQueue.getMockImplementation()!
+    const bridge = window.api.runtime
+    const previousRespond = bridge.respondPermission
+    const respond = vi.fn(async () => ({
+      outcome: 'refused' as const,
+      reason: 'the agent is no longer waiting for an answer to this',
+      stillOpen: false,
+    }))
+    bridge.respondPermission = respond
+    runtime.personsQueue.mockImplementation(async () => ({
+      ...(await combinedPersonsQueue(runtime)),
+      decisions: {
+        rows: [permissionDecisionRow(request, () => 'Helper')],
+        walk: 'every-conversation-that-routed',
+        ledgers: 1,
+        rowsUnread: 0,
+      },
+      pendingCards: [current],
+    }))
+    const screen = mount(RuntimeScreen, {})
+    try {
+      const row = () => queue.view.value?.rows.find((one) => one.sessionId === held.sessionId)
+      await expect.poll(() => row()?.liveCard?.ordinal).toBe(1)
+      const original = row()!
+      current = { ...current, ordinal: 2 }
+      await changedAfterTheReadSpacing(() => changed({ what: 'persons' }))
+      await expect.poll(() => row()?.liveCard?.ordinal).toBe(2)
+      expect(row()?.key).toBe(original.key)
+
+      queue.settle(original, original.answers[0]!)
+      await expect.poll(() => respond.mock.calls.length).toBe(1)
+      expect(respond).toHaveBeenLastCalledWith(expect.objectContaining({ cardOrdinal: 1 }))
+      await expect.poll(() => row()?.answers.length).toBe(original.answers.length)
+      expect(row()?.refused).toBeNull()
+
+      queue.settle(row()!, row()!.answers[0]!)
+      await expect.poll(() => respond.mock.calls.length).toBe(2)
+      expect(respond).toHaveBeenLastCalledWith(expect.objectContaining({ cardOrdinal: 2 }))
+    } finally {
+      screen.unmount()
+      runtime.personsQueue.mockImplementation(read)
+      bridge.respondPermission = previousRespond
     }
   })
 

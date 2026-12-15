@@ -24,6 +24,7 @@ import {
   createTranscript,
   type TranscriptState,
 } from './transcript'
+import { itemById } from './transcript-parts/items'
 import { copyHumanAnswers } from './human-answers'
 import {
   WINDOW_MAX_EVENTS,
@@ -177,6 +178,10 @@ export function refold(
   return foldWindow(entries, record.liveFrom, carry, toolsInForce)
 }
 
+export function cardOrdinalIn(state: TranscriptState, requestId: string): number | undefined {
+  return itemById(state, state.requestItems.get(requestId))?.ordinal
+}
+
 export function requestDraft(record: SessionRecord, requestId: string): RequestDraft {
   // ⛔ **This lookup used to trust anything truthy, and the key is the provider's** (150, 148 H3).
   // `record.requests['__proto__']` returned `Object.prototype`; `constructor`/`toString`/
@@ -327,6 +332,14 @@ export function acceptEvent(record: SessionRecord, message: RuntimeEventMessage)
   // to the page it just loaded and `reopenAtLatest` to the end of one; both write `nextOrdinal`
   // directly, and neither goes through this door.
   record.nextOrdinal = Math.max(record.nextOrdinal, message.ordinal + 1)
+  const event = message.event
+  if (
+    (event.type === 'permission_request' || event.type === 'user_input_request') &&
+    record.requests.has(event.id) &&
+    cardOrdinalIn(record.control, event.id) !== message.ordinal
+  ) {
+    record.requests.delete(event.id)
+  }
 
   // ⛔ **The opening line, taken the one moment it is knowable** (211 §3). See
   // {@link SessionRecord.opening}.

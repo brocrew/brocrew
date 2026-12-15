@@ -85,6 +85,7 @@ export class ProviderAnswers {
     requestId: string,
     decision: PermissionDecision,
     by: Caller,
+    cardOrdinal?: number,
   ): Promise<ProviderAnswerAck> {
     const over = this.host.aPersonsAnswerComesTooLate(sessionId, requestId, by)
     if (over !== null) return over
@@ -92,6 +93,7 @@ export class ProviderAnswers {
     return await this.answerTheProvider(
       session,
       requestId,
+      cardOrdinal,
       () => session.handle.respondPermission(requestId, decision),
       () => this.aPermissionWasTaken(session, requestId, decision, by),
     )
@@ -123,6 +125,7 @@ export class ProviderAnswers {
     requestId: string,
     response: UserInputResponse,
     by: Caller,
+    cardOrdinal?: number,
   ): Promise<ProviderAnswerAck> {
     if (this.host.startupRepairs().has(sessionId)) await this.host.settleBeforeUse(sessionId)
     const asked = this.host.theWordsOf(sessionId, requestId)
@@ -141,6 +144,7 @@ export class ProviderAnswers {
     return await this.answerTheProvider(
       session,
       requestId,
+      cardOrdinal,
       () => session.handle.respondUserInput(requestId, response),
       () => this.aQuestionWasTaken(session, requestId, response, by),
     )
@@ -165,9 +169,13 @@ export class ProviderAnswers {
   private answerTheProvider(
     session: HostedSession,
     requestId: string,
+    cardOrdinal: number | undefined,
     answer: () => Promise<void>,
     taken: () => void,
   ): Promise<ProviderAnswerAck> {
+    if (cardOrdinal !== undefined && session.openCards.get(requestId)?.ordinal !== cardOrdinal) {
+      return Promise.resolve({ outcome: 'refused', reason: NO_LONGER_WAITING, stillOpen: false })
+    }
     let answering: Promise<void>
     try {
       answering = answer()

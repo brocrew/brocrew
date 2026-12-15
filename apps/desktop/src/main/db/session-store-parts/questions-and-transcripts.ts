@@ -804,7 +804,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       if (row === undefined) return null
       const asked = toPersistedEvents([row])[0]?.event
       if (asked?.type !== 'permission_request' && asked?.type !== 'user_input_request') return null
-      return asked.id === requestId ? asked : null
+      return asked.id === requestId ? { asked, ordinal: row.ordinal } : null
     },
     latestMoveOffer(sessionId) {
       const row = selectLatestMoveOffer.get(sessionId, activeGeneration(sessionId)) as

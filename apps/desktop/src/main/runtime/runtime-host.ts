@@ -290,11 +290,9 @@ import { CurrentProviderLimitFacts } from './current-provider-limit-facts'
 import type {
   AuthState,
   NotStartedBecause,
-  PermissionDecision,
   ReprovisionOutcome,
   RuntimeEvent,
   SessionRef,
-  UserInputResponse,
 } from '@brobot2/runtime'
 import { TurnInProgress, type AgentToolset, type AgentToolAnswer } from '@brobot2/runtime'
 import {
@@ -7025,12 +7023,9 @@ export class RuntimeHost implements LiveHost {
   })
 
   respondPermission(
-    sessionId: string,
-    requestId: string,
-    decision: PermissionDecision,
-    by: Caller,
+    ...args: Parameters<ProviderAnswers['respondPermission']>
   ): Promise<ProviderAnswerAck> {
-    return this.movesAndAnswers.respondPermission(sessionId, requestId, decision, by)
+    return this.providerAnswers.respondPermission(...args)
   }
 
   private readonly linkAnswers = new LinkAnswers(
@@ -7050,12 +7045,9 @@ export class RuntimeHost implements LiveHost {
   }
 
   respondUserInput(
-    sessionId: string,
-    requestId: string,
-    response: UserInputResponse,
-    by: Caller,
+    ...args: Parameters<ProviderAnswers['respondUserInput']>
   ): Promise<ProviderAnswerAck> {
-    return this.movesAndAnswers.respondUserInput(sessionId, requestId, response, by)
+    return this.providerAnswers.respondUserInput(...args)
   }
 
   interrupt(sessionId: string, by: Caller): Promise<void> {

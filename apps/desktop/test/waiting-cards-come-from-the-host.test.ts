@@ -109,10 +109,19 @@ describe('the cards a conversation waits on come from the host', () => {
   it('on connect and after a reconnect, then not once it is answered', async () => {
     const { window, sessionId } = await aConversationParks()
     const [card] = await fromTheHost()
-    expect(card).toMatchObject({ sessionId, routed: true, at: expect.any(Number) })
+    expect(card).toMatchObject({
+      sessionId,
+      routed: true,
+      at: expect.any(Number),
+      ordinal: expect.any(Number),
+    })
 
     const [onConnect] = await offered()
-    expect(onConnect).toMatchObject({ sessionId, noAnswerHere: null })
+    expect(onConnect).toMatchObject({
+      sessionId,
+      noAnswerHere: null,
+      liveCard: { ordinal: card!.ordinal },
+    })
     expect(onConnect?.answers.length).toBeGreaterThan(0)
     expect(onConnect?.disclosed?.scope.join('\n')).toContain('touch probe.txt')
 

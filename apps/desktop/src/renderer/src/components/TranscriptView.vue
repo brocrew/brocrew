@@ -460,7 +460,7 @@ defineExpose({ focusItem })
           :provider="props.provider ?? null"
           :taken-without-this-window="props.takenWithoutThisWindow"
           :paths="props.paths"
-          @decide="(id, decision) => $emit('decide', id, decision)"
+          @decide="(id, decision) => $emit('decide', id, decision, row.item.ordinal)"
           @take-it-over="$emit('takeItOver')"
         />
         <QuestionCard
@@ -471,7 +471,7 @@ defineExpose({ focusItem })
           :own-agent="props.ownAgent ?? null"
           :taken-without-this-window="props.takenWithoutThisWindow"
           :paths="props.paths"
-          @respond="(id, response) => $emit('respond', id, response)"
+          @respond="(id, response) => $emit('respond', id, response, row.item.ordinal)"
           @take-it-over="$emit('takeItOver')"
         />
         <ThinkingEntry v-else-if="row.item.kind === 'thinking'" :item="row.item" />

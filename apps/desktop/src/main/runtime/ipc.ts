@@ -136,6 +136,7 @@ export async function executeRuntimeCommand(
         command.requestId,
         command.decision,
         sink,
+        command.cardOrdinal,
       )) satisfies Answer<'respondPermission'>
     case 'resolveLink':
       return host.resolveLink(command.target) satisfies Answer<'resolveLink'>
@@ -148,6 +149,7 @@ export async function executeRuntimeCommand(
         command.requestId,
         command.response,
         sink,
+        command.cardOrdinal,
       )) satisfies Answer<'respondUserInput'>
     case 'answerAction':
       return (await host.answerAction(

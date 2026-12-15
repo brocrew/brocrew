@@ -133,9 +133,9 @@ export interface ConversationPaneEmits {
   openBook: [profileSlug: string]
   /** One event, so the text, intent and paths cannot part. */
   send: [text: string, intent: SendIntent, attachments: HandedPath[]]
-  decide: [requestId: string, decision: PermissionDecision]
+  decide: [requestId: string, decision: PermissionDecision, cardOrdinal?: number]
   move: [requestId: string, decision: 'move' | 'here']
-  respond: [requestId: string, response: UserInputResponse]
+  respond: [requestId: string, response: UserInputResponse, cardOrdinal?: number]
   interrupt: []
   /**
    * The drawer's confirmed Compact now. Not `send`: the person did not type these words,

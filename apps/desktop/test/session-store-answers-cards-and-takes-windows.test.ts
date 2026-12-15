@@ -3,8 +3,13 @@ import { computed } from 'vue'
 import { answerToForward } from '@brobot2/runtime'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
-import type { ResumedSession } from '../src/shared/runtime-ipc'
+import type {
+  ProviderAnswerAck,
+  ResumedSession,
+  UserInputResponse,
+} from '../src/shared/runtime-ipc'
 import { fakeBridge, hello } from './lib/session-store-double'
+import { deferred } from './helpers/test-timing'
 
 /**
  * The renderer's session store, continued: answering a card, a refusal that did not consume
@@ -149,6 +154,42 @@ describe('the session store', () => {
       expect(store.get(id)?.error, 'the session says so too, not just the card').toContain(
         'the pipe closed',
       )
+      store.dispose()
+    })
+
+    it('a late refusal leaves the replacement question and its new answer alone', async () => {
+      const { bridge, store, id } = await openQuestion()
+      const old = deferred<ProviderAnswerAck>()
+      const fresh = deferred<ProviderAnswerAck>()
+      const respond = vi.fn().mockReturnValueOnce(old.promise).mockReturnValueOnce(fresh.promise)
+      bridge.respondUserInput = respond
+      const response = {
+        kind: 'answer',
+        answers: { q0: ['the real one'] },
+      } satisfies UserInputResponse
+      const first = store.respondUserInput(id, 'toolu_1', response, 0)
+      bridge.__emit(id, 1, { type: 'request_resolved', id: 'toolu_1' })
+      bridge.__emit(id, 2, {
+        type: 'user_input_request',
+        id: 'toolu_1',
+        prompt: 'What about now?',
+        questions: QUESTIONS,
+      })
+      expect(store.get(id)?.requests.get('toolu_1')?.sent).toBeFalsy()
+
+      const second = store.respondUserInput(id, 'toolu_1', response, 2)
+      expect(respond).toHaveBeenLastCalledWith(expect.objectContaining({ cardOrdinal: 2 }))
+      old.resolve({ outcome: 'refused', reason: NOT_PENDING, stillOpen: false })
+      await expect(first).resolves.toBe(NOT_PENDING)
+      const record = store.get(id)!
+      expect(record.control.items.find((item) => item.ordinal === 2)).toMatchObject({
+        note: null,
+        refused: null,
+      })
+      expect(sessionPanel(record.control).waiting).toBe(1)
+      expect(record.requests.get('toolu_1')?.sent).toBe(true)
+      fresh.resolve({ outcome: 'taken' })
+      await expect(second).resolves.toBeNull()
       store.dispose()
     })
 
