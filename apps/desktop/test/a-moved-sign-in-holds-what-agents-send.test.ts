@@ -1,5 +1,5 @@
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
-import { deferred, pollUntil } from './helpers/test-timing'
+import { deferred } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -29,16 +29,17 @@ import { PROVIDER_NAME } from '../src/shared/runtime-ipc'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
-const waitFor = (predicate: () => boolean, what: string, timeoutMs = 2000) =>
-  pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
-
-async function observeTranscript(
+async function observeTranscript<T>(
   sink: RecordingSink,
   id: string,
-  matches: (event: TranscriptEvent) => boolean,
-  act: () => void | Promise<void>,
-): Promise<void> {
+  eventOrMatch: TranscriptEvent['type'] | ((event: TranscriptEvent) => boolean),
+  act: () => T | Promise<T>,
+): Promise<T> {
   const published = deferred()
+  const matches =
+    typeof eventOrMatch === 'function'
+      ? eventOrMatch
+      : (event: TranscriptEvent) => event.type === eventOrMatch
   const send = sink.send.bind(sink)
   const observation = vi.spyOn(sink, 'send').mockImplementation((message) => {
     send(message)
@@ -48,8 +49,9 @@ async function observeTranscript(
     observation.mockRestore()
   })
   try {
-    await act()
+    const result = await act()
     await published.promise
+    return result
   } finally {
     observation.mockRestore()
   }
@@ -164,6 +166,7 @@ describe.each(['claude', 'codex'] as const)(
     let handles: FakeSessionHandle[]
 
     beforeEach(() => {
+      vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
       userData = mkdtempSync(join(tmpdir(), 'brobot2-signin-held-'))
       watch = new Watch()
       handles = []
@@ -191,46 +194,16 @@ describe.each(['claude', 'codex'] as const)(
     })
 
     afterEach(async () => {
-      const began = performance.now()
-      const closing = host.closeAll()
-      const report = setTimeout(() => {
-        const live = host as unknown as {
-          launches: { size: number }
-          startsInFlight: Map<string, unknown>
-          slots: Map<
-            string,
-            {
-              phase: string
-              session: null | {
-                handle: SessionHandle
-                closing: Promise<unknown> | null
-                finalizing: Promise<unknown> | null
-              }
-            }
-          >
-        }
-        console.warn('sign-in fixture teardown is still pending', {
-          provider,
-          elapsedMs: performance.now() - began,
-          launches: live.launches.size,
-          starts: live.startsInFlight.size,
-          slots: [...live.slots.values()].map((slot) => ({
-            phase: slot.phase,
-            status: slot.session?.handle.status(),
-            closing: slot.session?.closing != null,
-            finalizing: slot.session?.finalizing != null,
-          })),
-        })
-      }, 1_000)
+      // Teardown must be able to reach its deadlines if a failed case left a launch pending.
+      vi.useRealTimers()
       try {
-        await closing
+        await host.closeAll()
+        expect([...host.workInFlight()]).toEqual([])
+        expect(handles.every((handle) => handle.status() === 'ended')).toBe(true)
       } finally {
-        clearTimeout(report)
+        db.close()
+        rmSync(userData, { recursive: true, force: true })
       }
-      expect([...host.workInFlight()]).toEqual([])
-      expect(handles.every((handle) => handle.status() === 'ended')).toBe(true)
-      db.close()
-      rmSync(userData, { recursive: true, force: true })
     })
 
     const open = async (
@@ -254,18 +227,18 @@ describe.each(['claude', 'codex'] as const)(
     const reopenedFor = (id: string): TranscriptEvent[] =>
       ledger(id).filter((event) => event.type === 'reopened')
 
-    const quiet = async (ms = 150): Promise<void> => {
-      await new Promise((resolve) => setTimeout(resolve, ms))
-    }
+    const reportBackgroundWork = (sink: RecordingSink, id: string, handle: FakeSessionHandle) =>
+      observeTranscript(sink, id, 'background_work', () => handle.simulateBackgroundWork())
 
     it('🔴 an idle conversation is reopened at once, on the current sign-in, and the words are not ended', async () => {
       const sender = await open({ approvalMode: 'auto' })
       const receiver = await open({ approvalMode: 'auto' })
       watch.moved = true
 
-      const said = await send(sender.id, receiver.id, 'a note that must not be lost')
+      const said = await observeTranscript(window, receiver.id, 'reopened', () =>
+        send(sender.id, receiver.id, 'a note that must not be lost'),
+      )
       expect(said.structured).toMatchObject({ outcome: 'ok' })
-      await waitFor(() => reopenedFor(receiver.id).length > 0, 'the app to reopen it')
       expect(reopenedFor(receiver.id)).toEqual([
         { type: 'reopened', because: 'the-sign-in-moved-on' },
       ])
@@ -280,19 +253,26 @@ describe.each(['claude', 'codex'] as const)(
     it('⚑ …and the control: with the sign-in unchanged the same note goes the ordinary way, and nothing reopens', async () => {
       const sender = await open({ approvalMode: 'auto' })
       const receiver = await open({ approvalMode: 'auto' })
-      const said = await send(sender.id, receiver.id, 'an ordinary note')
+      const note = 'an ordinary note'
+      const said = await observeTranscript(
+        window,
+        receiver.id,
+        (event) => event.type === 'assistant_message' && event.text.includes(note),
+        () => send(sender.id, receiver.id, note),
+      )
       expect(said.structured).toMatchObject({ outcome: 'ok' })
       expect(said.text).not.toContain(THE_SIGN_IN_CHANGED)
-      await quiet()
+      await vi.advanceTimersByTimeAsync(150)
       expect(reopenedFor(receiver.id)).toEqual([])
     })
 
     it('🔴 a turn in progress is not cut: the words are held, the receipt says the reopen comes when the turn ends', async () => {
       const sender = await open({ approvalMode: 'auto' })
       const receiver = await open({ approvalMode: 'auto' })
+      receiver.handle.holdNextTurn()
       await host.send(receiver.id, 'work on something long', window)
       receiver.handle.simulateThinking({ text: 'long work', redacted: false })
-      await waitFor(() => receiver.handle.status() === 'working', 'the receiver to be working')
+      expect(receiver.handle.status()).toBe('working')
       watch.moved = true
 
       const said = await send(sender.id, receiver.id, 'a note for after the turn')
@@ -302,7 +282,7 @@ describe.each(['claude', 'codex'] as const)(
       expect(host['waitsStaleAndLevels'].whyItWaitsForItsSignIn(receiver.id)).toContain(
         'once its turn ends',
       )
-      await quiet()
+      await vi.advanceTimersByTimeAsync(150)
       expect(reopenedFor(receiver.id), 'a running turn was cut for a reopen').toEqual([])
       expect(ledger(receiver.id).some((event) => event.type === 'message_queued')).toBe(true)
     })
@@ -310,46 +290,39 @@ describe.each(['claude', 'codex'] as const)(
     it('🔴 a card waiting on a person holds the reopen until it is answered', async () => {
       const sender = await open({ approvalMode: 'auto' })
       const receiver = await open()
-      await host.send(receiver.id, 'the first thing', window)
-      await waitFor(
-        () => ledger(receiver.id).some((event) => event.type === 'permission_request'),
-        'the card the turn parks on',
+      await observeTranscript(window, receiver.id, 'permission_request', () =>
+        host.send(receiver.id, 'the first thing', window),
       )
       watch.moved = true
       const said = await send(sender.id, receiver.id, 'a note behind the card')
       expect(said.text).toContain(THE_SIGN_IN_CHANGED)
       expect(said.text).toContain('once the question or permission it is waiting on is answered')
-      await quiet()
+      await vi.advanceTimersByTimeAsync(150)
       expect(reopenedFor(receiver.id)).toEqual([])
     })
 
     it('⛔ work in the background holds the reopen, because a reopen would stop it — and its end releases it', async () => {
       const sender = await open({ approvalMode: 'auto' })
       const receiver = await open({ approvalMode: 'auto' })
-      receiver.handle.simulateBackgroundWork()
-      await quiet(50)
+      await reportBackgroundWork(window, receiver.id, receiver.handle)
       watch.moved = true
 
       const said = await send(sender.id, receiver.id, 'a note for when the background work is done')
       expect(said.text).toContain(THE_SIGN_IN_CHANGED)
       expect(said.text).toContain('once the work it runs in the background has finished')
-      await quiet()
+      await vi.advanceTimersByTimeAsync(150)
       expect(reopenedFor(receiver.id), 'a reopen stopped the background work').toEqual([])
 
-      receiver.handle.simulateBackgroundWork({ running: [] })
-      await waitFor(() => reopenedFor(receiver.id).length > 0, 'the reopen once the work has ended')
+      await observeTranscript(window, receiver.id, 'reopened', () =>
+        receiver.handle.simulateBackgroundWork({ running: [] }),
+      )
     })
 
     it('🔴 …but an agent that interrupts it reopens it now, and it is told who and why', async () => {
       const sender = await open({ approvalMode: 'auto' })
       const pm = await open({ approvalMode: 'auto' })
       const receiver = await open({ approvalMode: 'auto' })
-      await observeTranscript(
-        window,
-        receiver.id,
-        (event) => event.type === 'background_work',
-        () => receiver.handle.simulateBackgroundWork(),
-      )
+      await reportBackgroundWork(window, receiver.id, receiver.handle)
       watch.moved = true
       const note = 'a note the landing needs now'
       const held = await send(sender.id, receiver.id, note)
@@ -386,31 +359,26 @@ describe.each(['claude', 'codex'] as const)(
     it('🔴 …and so does an agent that sends with interrupt: its words go in on the reopened life', async () => {
       const sender = await open({ approvalMode: 'auto' })
       const receiver = await open({ approvalMode: 'auto' })
-      receiver.handle.simulateBackgroundWork()
-      await quiet(50)
+      await reportBackgroundWork(window, receiver.id, receiver.handle)
       watch.moved = true
 
       const tool = agentToolsFor(host, sender.id).tools.find((one) => one.name === 'message_agent')!
-      const said = await tool.call({
-        agent: receiver.id,
-        text: 'read this before the landing',
-        kind: 'note',
-        interrupt: true,
-      })
+      const note = 'read this before the landing'
+      const isEcho = (event: TranscriptEvent) =>
+        event.type === 'assistant_message' && event.text.includes(note)
+      const said = await observeTranscript(window, receiver.id, isEcho, () =>
+        tool.call({ agent: receiver.id, text: note, kind: 'note', interrupt: true }),
+      )
       expect(said.structured).toMatchObject({ outcome: 'ok' })
 
-      await waitFor(() => reopenedFor(receiver.id).length > 0, 'the reopen the interrupt asked for')
       expect(reopenedFor(receiver.id)).toEqual([
         { type: 'reopened', because: 'the-sign-in-moved-on' },
       ])
-      const echoed = (): string[] =>
-        ledger(receiver.id).flatMap((event) =>
-          event.type === 'assistant_message' && event.text.includes('read this before the landing')
-            ? [event.text]
-            : [],
-        )
-      await waitFor(() => echoed().length > 0, 'the held words to go in on the reopened life')
-      expect(echoed()).toHaveLength(1)
+      const events = ledger(receiver.id)
+      expect(events.filter(isEcho)).toHaveLength(1)
+      expect(events.findIndex((event) => event.type === 'reopened')).toBeLessThan(
+        events.findIndex(isEcho),
+      )
       expect(said.text).toContain('reopening it on the current one')
     })
 
@@ -421,15 +389,14 @@ describe.each(['claude', 'codex'] as const)(
       const said = await send(sender.id, receiver.id, 'a note for a planner')
       expect(said.text).toContain(THE_SIGN_IN_CHANGED)
       expect(said.text).toContain('once a person ends its planning')
-      await quiet()
+      await vi.advanceTimersByTimeAsync(150)
       expect(reopenedFor(receiver.id)).toEqual([])
     })
 
     it('⛔ planning with background work running still holds it: an agent’s interrupt does not end the plan', async () => {
       const sender = await open({ approvalMode: 'auto' })
       const receiver = await open({ planMode: true, approvalMode: 'auto' })
-      receiver.handle.simulateBackgroundWork()
-      await quiet(50)
+      await reportBackgroundWork(window, receiver.id, receiver.handle)
       watch.moved = true
       const said = await send(sender.id, receiver.id, 'a note for a planner with work running')
       expect(said.text).toContain('once a person ends its planning')
@@ -439,7 +406,7 @@ describe.each(['claude', 'codex'] as const)(
         (one) => one.name === 'interrupt_agent',
       )!
       await interrupt.call({ agent: receiver.id, reason: 'not a reason to end a plan' })
-      await quiet()
+      await vi.advanceTimersByTimeAsync(150)
       expect(reopenedFor(receiver.id)).toEqual([])
     })
 
@@ -467,6 +434,13 @@ describe.each(['claude', 'codex'] as const)(
         rows(id).flatMap((event) => (event.type === 'user_turn' ? [event.text] : []))
       const sentOnce = (id: string, text: string): boolean =>
         turnsOf(id).filter((said) => said.includes(text)).length === 1
+      const observeTurn = (id: string, text: string, act: () => void | Promise<unknown>) =>
+        observeTranscript(
+          person,
+          id,
+          (event) => event.type === 'user_turn' && event.text.includes(text),
+          act,
+        )
       /** It went in after the reopen, never on the life before it. */
       const afterTheReopen = (id: string, text: string): boolean => {
         const all = rows(id)
@@ -481,9 +455,8 @@ describe.each(['claude', 'codex'] as const)(
         const { id } = await opened({ approvalMode: 'auto' })
         watch.moved = true
 
-        await host.send(id, 'carry on', person)
-
-        await waitFor(() => sentOnce(id, 'carry on'), 'the message to go in')
+        await observeTurn(id, 'carry on', () => host.send(id, 'carry on', person))
+        expect(sentOnce(id, 'carry on')).toBe(true)
         expect(reopens(id)).toEqual([{ type: 'reopened', because: 'the-sign-in-moved-on' }])
         expect(afterTheReopen(id, 'carry on')).toBe(true)
         expect(rows(id).filter((event) => event.type === 'message_unqueued')).toMatchObject([
@@ -493,43 +466,44 @@ describe.each(['claude', 'codex'] as const)(
 
       it('⚑ …and the control: with the sign-in unchanged it goes the ordinary way, and nothing reopens', async () => {
         const { id } = await opened({ approvalMode: 'auto' })
-        await host.send(id, 'carry on', person)
-        await quiet()
+        await observeTurn(id, 'carry on', () => host.send(id, 'carry on', person))
+        await vi.advanceTimersByTimeAsync(150)
         expect(sentOnce(id, 'carry on')).toBe(true)
         expect(reopens(id)).toEqual([])
       })
 
       it('⛔ a card waiting on a person holds it; answered, it reopens and the message goes in', async () => {
         const { id } = await opened()
-        await host.send(id, 'the first thing', person)
-        await waitFor(
-          () => rows(id).some((event) => event.type === 'permission_request'),
-          'the card the turn parks on',
+        await observeTranscript(person, id, 'permission_request', () =>
+          host.send(id, 'the first thing', person),
         )
         watch.moved = true
         expect((await host.queueMessage(id, 'and then this', person)).outcome).toBe('queued')
-        await quiet()
+        await vi.advanceTimersByTimeAsync(150)
         expect(reopens(id), 'a card was settled by a reopen').toEqual([])
 
         const card = rows(id).find((event) => event.type === 'permission_request')
-        await host.respondPermission(id, (card as { id: string }).id, { outcome: 'deny' }, person)
-        await waitFor(() => sentOnce(id, 'and then this'), 'the message to go in')
+        await observeTurn(id, 'and then this', () =>
+          host.respondPermission(id, (card as { id: string }).id, { outcome: 'deny' }, person),
+        )
+        expect(sentOnce(id, 'and then this')).toBe(true)
         expect(afterTheReopen(id, 'and then this')).toBe(true)
       })
 
       it('⛔ work in the background holds it, because a reopen would stop it; its end releases it', async () => {
         const { id, handle } = await opened({ approvalMode: 'auto' })
-        handle.simulateBackgroundWork()
-        await quiet(50)
+        await reportBackgroundWork(person, id, handle)
         watch.moved = true
 
         await host.send(id, 'when that is done', person)
-        await quiet()
+        await vi.advanceTimersByTimeAsync(150)
         expect(reopens(id), 'a reopen stopped the background work').toEqual([])
         expect(turnsOf(id)).toEqual([])
 
-        handle.simulateBackgroundWork({ running: [] })
-        await waitFor(() => sentOnce(id, 'when that is done'), 'the message to go in')
+        await observeTurn(id, 'when that is done', () =>
+          handle.simulateBackgroundWork({ running: [] }),
+        )
+        expect(sentOnce(id, 'when that is done')).toBe(true)
         expect(afterTheReopen(id, 'when that is done')).toBe(true)
       })
 
@@ -545,20 +519,14 @@ describe.each(['claude', 'codex'] as const)(
         expect(host.whyWhatIsHeldWaits(id)).toContain('once a person ends its planning')
         expect(reopens(id), 'a reopen ended the plan').toEqual([])
 
-        await observeTranscript(
-          person,
-          id,
-          (event) => event.type === 'user_turn' && event.text.includes(thought),
-          () => host.endPlanMode(id, person),
-        )
+        await observeTurn(id, thought, () => host.endPlanMode(id, person))
         expect(sentOnce(id, thought)).toBe(true)
         expect(afterTheReopen(id, thought)).toBe(true)
       })
 
       it('⛔ a held message the person cancels leaves nothing to reopen for', async () => {
         const { id, handle } = await opened({ approvalMode: 'auto' })
-        handle.simulateBackgroundWork()
-        await quiet(50)
+        await reportBackgroundWork(person, id, handle)
         watch.moved = true
         const queued = await host.queueMessage(id, 'never mind', person)
         expect(queued.outcome).toBe('queued')
@@ -566,8 +534,10 @@ describe.each(['claude', 'codex'] as const)(
         await host.cancelQueuedMessage(id, queued.messageId, person)
         const lives = handles.length
 
-        handle.simulateBackgroundWork({ running: [] })
-        await quiet()
+        await observeTranscript(person, id, 'background_work', () =>
+          handle.simulateBackgroundWork({ running: [] }),
+        )
+        await vi.advanceTimersByTimeAsync(150)
         expect(reopens(id)).toEqual([])
         expect(turnsOf(id)).toEqual([])
         // ⚑ …and it still runs, in the person's window: nothing stopped it to reopen for nothing.
@@ -579,8 +549,7 @@ describe.each(['claude', 'codex'] as const)(
 
       it('either of two quick Queue presses can be cancelled: nothing is being sent', async () => {
         const { id, handle } = await opened({ approvalMode: 'auto' })
-        handle.simulateBackgroundWork()
-        await quiet(50)
+        await reportBackgroundWork(person, id, handle)
         watch.moved = true
 
         const [first, second] = await Promise.all([
@@ -601,9 +570,8 @@ describe.each(['claude', 'codex'] as const)(
         watch.moved = true
         watch.movesAgainAtEachStart = true
 
-        await host.send(id, 'carry on', person)
-        await waitFor(() => reopens(id).length > 0, 'the reopen')
-        await quiet(300)
+        await observeTranscript(person, id, 'reopened', () => host.send(id, 'carry on', person))
+        await vi.advanceTimersByTimeAsync(300)
 
         expect(reopens(id), 'reopened once').toHaveLength(1)
         expect(turnsOf(id), 'never sent on a moved sign-in').toEqual([])
@@ -616,18 +584,20 @@ describe.each(['claude', 'codex'] as const)(
       it('⚑ what was held before the person wrote goes first, and each once', async () => {
         const sender = await open({ approvalMode: 'auto' })
         const { id, handle } = await opened({ approvalMode: 'auto' })
-        handle.simulateBackgroundWork()
-        await quiet(50)
+        await reportBackgroundWork(person, id, handle)
         watch.moved = true
         expect((await send(sender.id, id, 'an earlier note')).structured).toMatchObject({
           outcome: 'ok',
         })
         await host.send(id, 'my own words', person)
 
-        handle.simulateBackgroundWork({ running: [] })
-        await waitFor(
-          () => rows(id).filter((event) => event.type === 'message_unqueued').length === 2,
-          'both to go in',
+        await observeTranscript(
+          person,
+          id,
+          (event) =>
+            event.type === 'message_unqueued' &&
+            rows(id).filter((row) => row.type === 'message_unqueued').length >= 2,
+          () => handle.simulateBackgroundWork({ running: [] }),
         )
         expect(
           rows(id)
@@ -643,10 +613,8 @@ describe.each(['claude', 'codex'] as const)(
       it('⛔ Stop and send of a command that cannot carry its files is refused before the stop, though the sign-in moved', async () => {
         const { id, handle } = await opened()
         handle.compactsOnRequest()
-        await host.send(id, 'the first thing', person)
-        await waitFor(
-          () => rows(id).some((event) => event.type === 'permission_request'),
-          'the card the turn parks on',
+        await observeTranscript(person, id, 'permission_request', () =>
+          host.send(id, 'the first thing', person),
         )
         watch.moved = true
         const notes = join(userData, 'notes.md')
@@ -666,32 +634,30 @@ describe.each(['claude', 'codex'] as const)(
       })
 
       it('⛔ a quit while it is held starts nothing', async () => {
+        vi.useRealTimers()
         const { id, handle } = await opened({ approvalMode: 'auto' })
-        handle.simulateBackgroundWork()
-        await quiet(50)
+        await reportBackgroundWork(person, id, handle)
         watch.moved = true
         await host.send(id, 'when that is done', person)
         const lives = handles.length
 
         await host.closeAll()
-        await quiet()
         expect(handles.length, 'no reopen after the quit').toBe(lives)
         expect(reopens(id)).toEqual([])
       })
 
       it('⛔ a conversation the person closed while its message was held starts once, for what it held, and is not reopened again', async () => {
         const { id, handle } = await opened({ approvalMode: 'auto' })
-        handle.simulateBackgroundWork()
-        await quiet(50)
+        await reportBackgroundWork(person, id, handle)
         watch.moved = true
         await host.send(id, 'when that is done', person)
         const lives = handles.length
 
         // ⚑ A stop delivers what was held: it starts again, on the current sign-in, and the message
         // goes there.
-        await host.close(id, person)
-        await waitFor(() => sentOnce(id, 'when that is done'), 'the message to go in')
-        await quiet()
+        await observeTurn(id, 'when that is done', () => host.close(id, person))
+        await vi.advanceTimersByTimeAsync(150)
+        expect(sentOnce(id, 'when that is done')).toBe(true)
         expect(handles.length - lives, 'one start, and no reopen of this app’s on top').toBe(1)
         expect(
           reopens(id).filter(
@@ -708,9 +674,10 @@ describe.each(['claude', 'codex'] as const)(
       async () => {
         const conversation = await open({ approvalMode: 'auto' })
         watch.moved = true
-        await conversation.handle.runTurnRefusedOnItsLogin()
-        await waitFor(() => reopenedFor(conversation.id).length > 0, 'the app to reopen it')
-        await quiet(300)
+        await observeTranscript(window, conversation.id, 'reopened', () =>
+          conversation.handle.runTurnRefusedOnItsLogin(),
+        )
+        await vi.advanceTimersByTimeAsync(300)
         expect(reopenedFor(conversation.id)).toEqual([
           { type: 'reopened', because: 'the-sign-in-was-renewed' },
         ])
@@ -722,8 +689,10 @@ describe.each(['claude', 'codex'] as const)(
       '⚑ …and the control: a refusal on a login that has not moved stands, and nothing reopens',
       async () => {
         const conversation = await open({ approvalMode: 'auto' })
-        await conversation.handle.runTurnRefusedOnItsLogin()
-        await quiet()
+        await observeTranscript(window, conversation.id, 'turn', () =>
+          conversation.handle.runTurnRefusedOnItsLogin(),
+        )
+        await vi.advanceTimersByTimeAsync(150)
         expect(reopenedFor(conversation.id)).toEqual([])
       },
     )
