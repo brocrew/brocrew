@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { attachedLaneApp } from '../lib/attached-lane-app.mjs'
+import { assertListenerRunsOn, attachedLaneApp } from '../lib/attached-lane-app.mjs'
 
 /**
  * Step 82 can drive an app that is already open, but only a test app on the lane: its data folder
@@ -55,9 +55,14 @@ describe('attaching step 82 to a lane app', () => {
     expect(() => attachedLaneApp({ port: 9447, userDataDir: lane, laneRoot: lane })).toThrow(
       /outside the lane/,
     )
-    expect(() =>
-      attachedLaneApp({ port: 9447, userDataDir: `${lane}-other`, laneRoot: lane }),
-    ).toThrow()
+    // A sibling that really exists and holds a database, whose name starts with the lane's.
+    const sibling = `${lane}-other`
+    mkdirSync(sibling)
+    roots.push(sibling)
+    writeFileSync(join(sibling, 'brobot2.sqlite'), '')
+    expect(() => attachedLaneApp({ port: 9447, userDataDir: sibling, laneRoot: lane })).toThrow(
+      /outside the lane/,
+    )
   })
 
   it('refuses a link inside the lane that leads out of it', () => {
@@ -80,5 +85,35 @@ describe('attaching step 82 to a lane app', () => {
     expect(() => attachedLaneApp({ port: 9447, userDataDir: '', laneRoot: lane })).toThrow(
       /BROBOT_ATTACH_USER_DATA/,
     )
+  })
+})
+
+describe('the app on the port runs on the folder step 82 was told', () => {
+  const app = (folder) => ({ userDataDir: folder })
+
+  it('accepts an app started on that folder, however its other arguments read', () => {
+    const { folder } = aLane()
+    const args = `/Lane/BroCrew.app/Contents/MacOS/BroCrew --remote-debugging-port=9447 --user-data-dir=${folder} --other`
+    expect(() => assertListenerRunsOn(app(realpathSync(folder)), 41, () => args)).not.toThrow()
+  })
+
+  it('refuses an app on another folder, even another lane folder', () => {
+    const { lane, folder } = aLane()
+    const other = join(lane, 'w1', 'data-other', 'db')
+    mkdirSync(other, { recursive: true })
+    expect(() =>
+      assertListenerRunsOn(app(realpathSync(folder)), 41, () => `BroCrew --user-data-dir=${other}`),
+    ).toThrow(/not on/)
+  })
+
+  it('refuses an app that names no data folder or one that cannot be read', () => {
+    const { folder } = aLane()
+    expect(() => assertListenerRunsOn(app(folder), 41, () => 'BroCrew --flag')).toThrow(
+      /--user-data-dir/,
+    )
+    expect(() => assertListenerRunsOn(app(folder), 41, () => '')).toThrow(/--user-data-dir/)
+    expect(() =>
+      assertListenerRunsOn(app(folder), 41, () => 'BroCrew --user-data-dir=/no/such/folder'),
+    ).toThrow(/cannot be read/)
   })
 })

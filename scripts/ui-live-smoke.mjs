@@ -25,7 +25,7 @@ import { profileHome, nativeDelegationTools } from './lib/app-source.mjs'
 import { claims, asserted, unasserted, notPerformed, summarize } from './lib/smoke-verdicts.mjs'
 import { SESSION_ID_SHAPE } from './lib/turn-query.mjs'
 import { assertPortNotShared, assertPortOwnedByTree } from './lib/smoke-target.mjs'
-import { attachedLaneApp } from './lib/attached-lane-app.mjs'
+import { assertListenerRunsOn, attachedLaneApp } from './lib/attached-lane-app.mjs'
 import {
   ATTACH_MODE,
   ATTACH_USER_DATA,
@@ -217,6 +217,7 @@ async function main() {
   // Prove the listener belongs to THIS repo BEFORE connecting: a foreign target is refused with
   // no attach, no reload, no side effects at all.
   const owner = assertPortOwnedByTree({ port: PORT, repoRoot: launched?.ownerRoot ?? REPO_ROOT })
+  if (launched?.attached === true) assertListenerRunsOn(launched, owner.pid)
   record(true, `0 target is this tree's app — pid ${owner.pid}, port ${PORT}`, owner.path)
 
   const cdp = await Cdp.attach(PORT)

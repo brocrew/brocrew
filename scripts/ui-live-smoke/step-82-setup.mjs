@@ -480,13 +480,18 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
         10_000,
       )
     }
+    // An open lane app was not started with the run's switches; its window is on screen, and the
+    // visibility read above is what the timer needs.
+    const attached = launched?.attached === true
     const boundary = {
       visibility: 'visible',
-      timer: 'Chromium visible-page timer under the exact run-owned background switches',
+      timer: attached
+        ? 'Chromium visible-page timer of an open lane app, no run-owned switches'
+        : 'Chromium visible-page timer under the exact run-owned background switches',
       elapsedMs: null,
       electronArgs: launched?.electronArgs ?? [],
     }
-    if (!isDeepStrictEqual(boundary.electronArgs, PERMISSION_MATRIX_ELECTRON_ARGS)) {
+    if (!attached && !isDeepStrictEqual(boundary.electronArgs, PERMISSION_MATRIX_ELECTRON_ARGS)) {
       throw new Error(
         `${why} reached the page through the wrong owned-launch boundary: ` +
           JSON.stringify(boundary),
