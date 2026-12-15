@@ -8,6 +8,7 @@ import {
 import { providerConditions, readProviderLimit } from '../../src/shared/provider-limit'
 import { providersBridge } from '../../look/fixtures/providers'
 import { mount, unmountAll, type Mounted } from './harness'
+import { words } from './usage-cards'
 
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
 
@@ -82,7 +83,7 @@ it('draws the shared working count for a turn that needs a person', async () => 
   railFacts().update({ runningConversations: list })
   const m = await screen()
   await vi.waitFor(() =>
-    expect(m.q('connection-agents').textContent).toContain('2 agents · 1 working'),
+    expect(words(m.q('connection-agents'))).toContain('2 agents · 1 working'),
   )
   expect(m.q('connection-agents').querySelector('[data-working-count]')?.textContent?.trim()).toBe(
     '1 working',
