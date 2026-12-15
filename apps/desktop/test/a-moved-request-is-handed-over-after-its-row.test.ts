@@ -189,8 +189,12 @@ describe('a Pause and a moved request', () => {
     await host.send(target, 'The surviving queued input', world.window)
     let release!: () => void
     let entered!: () => void
-    const waiting = new Promise<void>((resolve) => { release = resolve })
-    const started = new Promise<void>((resolve) => { entered = resolve })
+    const waiting = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
     const prepare = host['prepareTurnBlock'].bind(host)
     let held = false
     host['prepareTurnBlock'] = async (...args) => {
@@ -201,17 +205,21 @@ describe('a Pause and a moved request', () => {
       }
       return prepare(...args)
     }
-    const session = host['slots'].get(target)!.session!
-    const ended = session.turnsEnded
     try {
       const resuming = host.pause('resume', world.window)
       await started
-      const handle = world.handles.find((one) => one.as === 'target')!.handle
+      const session = host['slots'].get(target)!.session!
+      const ended = session.turnsEnded
+      const handle = world.handles.filter((one) => one.as === 'target').at(-1)!.handle
       await handle.send('A competing provider turn')
       await expect.poll(() => session.turnsEnded).toBeGreaterThan(ended)
       release()
       await resuming
-      await expect.poll(() => world.sent.filter((one) => one.words.includes('The surviving queued input')).length).toBe(1)
+      await expect
+        .poll(
+          () => world.sent.filter((one) => one.words.includes('The surviving queued input')).length,
+        )
+        .toBe(1)
       expect(world.store.messagesWaitingIn(target)).toHaveLength(0)
     } finally {
       release()

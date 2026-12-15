@@ -165,7 +165,11 @@ interface QueuedDeliveriesHost {
   sendBlock(): Pick<SendBlock, 'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure'>
   turnHandover(): Pick<
     TurnHandover,
-    'beginMoveHandoff' | 'handToProvider' | 'handTogetherToProvider' | 'needsTurnBlock' | 'currentPieceFor'
+    | 'beginMoveHandoff'
+    | 'handToProvider'
+    | 'handTogetherToProvider'
+    | 'needsTurnBlock'
+    | 'currentPieceFor'
   >
   appendTheseRows: LedgerAppends['appendTheseRows']
   recordCommand: Resuming['recordCommand']
@@ -304,10 +308,15 @@ export class QueuedDeliveries {
       })
       const startedAt = session.personalHandover
       const endedAt = session.turnsEnded
-      const preparedPiece = turnHandover.currentPieceFor(going.map(({ queued }) => ({
-        queued,
-        handing: queued.piece === undefined || queued.label === undefined ? null : { piece: queued.piece },
-      })))
+      const preparedPiece = turnHandover.currentPieceFor(
+        going.map(({ queued }) => ({
+          queued,
+          handing:
+            queued.piece === undefined || queued.label === undefined
+              ? null
+              : { piece: queued.piece },
+        })),
+      )
       const prepare =
         going.length !== 1 ||
         only === undefined ||
@@ -316,8 +325,7 @@ export class QueuedDeliveries {
         ? await this.host.prepareTurnBlock(session, preparedPiece)
         : undefined
       if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
-      if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt)
-        return true
+      if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt) return true
       this.host.assertAcceptsMessages(session, 'send')
       if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
       if (
@@ -338,8 +346,11 @@ export class QueuedDeliveries {
           heldQueue.aCallersWordsGoNow(session, queued) && (!someWait || aPersonsOwn(queued)),
       )
       if (going.length === 0) return true
-      if (session.compactionWhenIdle !== undefined &&
-          (!aReplacementGoesFirst(session) || going[0]?.queued !== session.mailbox[0])) return false
+      if (
+        session.compactionWhenIdle !== undefined &&
+        (!aReplacementGoesFirst(session) || going[0]?.queued !== session.mailbox[0])
+      )
+        return false
       const pieces = going.some(({ queued }) => queued.piece !== undefined)
         ? this.deps.store.piecesOwnedBy(session.id)
         : []

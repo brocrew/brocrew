@@ -116,11 +116,15 @@ export class TurnHandover {
     return handoff
   }
 
-  currentPieceFor(messages: readonly {
-    readonly queued: Pick<QueuedMessage, 'drives'>
-    readonly handing: Pick<ThePieceATurnCarries, 'piece'> | null
-  }[]): string | null {
-    const named = new Set(messages.map(({ queued, handing }) => queued.drives ?? handing?.piece ?? null))
+  currentPieceFor(
+    messages: readonly {
+      readonly queued: Pick<QueuedMessage, 'drives'>
+      readonly handing: Pick<ThePieceATurnCarries, 'piece'> | null
+    }[],
+  ): string | null {
+    const named = new Set(
+      messages.map(({ queued, handing }) => queued.drives ?? handing?.piece ?? null),
+    )
     return named.size === 1 ? [...named][0]! : null
   }
 
@@ -128,9 +132,10 @@ export class TurnHandover {
     const compaction = aPersonsCompaction(text, from)
     return {
       compaction,
-      command: compaction === null
-        ? aPersonsCommand(text, from, session.commands, PROVIDER_COMMAND_PREFIX[session.provider])
-        : null,
+      command:
+        compaction === null
+          ? aPersonsCommand(text, from, session.commands, PROVIDER_COMMAND_PREFIX[session.provider])
+          : null,
     }
   }
 

@@ -1,5 +1,4 @@
-import type { WindowReadCache } from '../database/window-read-cache'
-import { sameWindowWriter } from '../database/window-stamps'
+import { sameWindowWriter, type WindowReadCache } from '../database'
 import { workStateWord } from '../../shared/work-state-words'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { questionKey } from './question-rails'
@@ -305,10 +304,16 @@ export class WorkReads {
     cache: Pick<WindowReadCache, 'sample' | 'readAtStamp'>,
   ): Promise<PreparedTurnBlock> {
     const query = { kind: 'turn-block-candidates', sessionId: conversation, after: null } as const
+    const incomplete = async (): Promise<PreparedTurnBlock> => ({
+      facts: await this.factsForTheTurnBlock(conversation, currentPiece, async () => {
+        throw new Error('turn helper reader unavailable')
+      }),
+      unmoved: () => true,
+    })
     for (let attempt = 0; attempt < 2; attempt++) {
       this.sources.checkCommitted()
       const before = cache.sample(query)
-      if (before === null) return { facts: incompleteTurnBlock(), unmoved: () => true }
+      if (before === null) return incomplete()
       const identities = new Map<string, readonly string[]>()
       const checks: (() => boolean)[] = []
       const facts = await this.factsForTheTurnBlock(
@@ -342,10 +347,7 @@ export class WorkReads {
       if (unmoved()) return { facts, unmoved }
     }
     // None of the mixed pages may escape. The established incomplete block keeps the turn usable.
-    return {
-      facts: incompleteTurnBlock(),
-      unmoved: () => true,
-    }
+    return incomplete()
   }
 
   /** Read bounded current work and waits without staging or committing a turn snapshot. */

@@ -70,7 +70,7 @@ export type {
   NotContinuedBecause,
 } from './sqlite/workspace/turns-the-app-cut'
 export { WindowReadUnavailable } from './window-reads'
-export { sameWindowContent } from './window-stamps'
+export { sameWindowContent, sameWindowWriter } from './window-stamps'
 export type { WindowContentStamp } from './window-stamps'
 export type { AgentCreationBook, AgentNotes, AgentRulesBook } from './agents'
 export type { BundleImports } from './bundle-imports'

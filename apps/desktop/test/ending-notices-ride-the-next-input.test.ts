@@ -824,9 +824,13 @@ describe('ending notices ride the next input', () => {
           factsForTheTurnBlock(
             session: { id: string },
             piece: null,
-          ): Promise<{ facts: { helpers: readonly { label: string }[]; helpersIncomplete: boolean } }>
+          ): Promise<{
+            facts: { helpers: readonly { label: string }[]; helpersIncomplete: boolean }
+          }>
         }
-      ).factsForTheTurnBlock({ id: pm }, null).then((read) => read.facts)
+      )
+        .factsForTheTurnBlock({ id: pm }, null)
+        .then((read) => read.facts)
 
     it('ended work given to 34 conversations leaves the one open piece counted exactly', async () => {
       await host.close(await world.open(host, 'claude', 'worker'), world.window)
