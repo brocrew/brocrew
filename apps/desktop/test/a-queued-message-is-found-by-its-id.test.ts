@@ -7,6 +7,7 @@ import type { AppDatabase } from '../src/main/db/connection'
 import { openWorkspaceDatabase } from '../src/main/db/open-workspace-database'
 import { buildLineage, type BuildMigration } from '../src/main/recovery/database-facts'
 import { QUEUED_ROWS_OF_A_MESSAGE } from '../src/main/db/queued-message-rows'
+import { createSessionStore } from '../src/main/db/session-store'
 
 const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.meta.url))
 let build: readonly BuildMigration[]
@@ -69,4 +70,17 @@ it('looks a queued message up by its id through the one index on queue rows, wha
   expect(plan.join('\n')).not.toMatch(/SCAN/)
   expect(lookup.get({ target: 'S', messageId: 'm5' })).toMatchObject({ ordinal: 11 })
   expect(lookup.get({ target: 'S', messageId: 'nothing' })).toBeUndefined()
+})
+
+it('does not take a queue row whose message id is not text for the message with that id as text', () => {
+  const found = aWorkspaceWithQueuedMessages(3)
+  found
+    .prepare(
+      `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+         VALUES ('odd', 'S', 0, 100, 'message_queued', '{"type":"message_queued","messageId":[],"text":"hello"}', 1)`,
+    )
+    .run()
+  const store = createSessionStore(found, () => 1)
+  expect(store.queuedPromptProgress('S', '[]', 'an-answer-is-still-owed')).toBe('missing')
+  expect(store.queuedPromptProgress('S', 'm1', 'an-answer-is-still-owed')).not.toBe('missing')
 })
