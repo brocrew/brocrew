@@ -29,7 +29,7 @@ describe('the listing is composed once until it moves', () => {
     world.anAgent('helper', 'normal')
     host = world.aHost()
     giver = await world.aPersonOpens(host, 'giver')
-    const read = vi.spyOn(world.store, 'resumable')
+    const read = vi.spyOn(world.store, 'catalogue')
     compositions = () => read.mock.calls.length
   })
   afterEach(async () => {

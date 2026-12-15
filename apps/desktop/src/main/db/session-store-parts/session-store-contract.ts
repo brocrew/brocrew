@@ -5,6 +5,7 @@ import {
   type ResumableSession,
   type LiveSessionRow,
   type UnresumableSession,
+  type Catalogue,
   type RecordedSession,
   type RecordedPageInput,
 } from '../session-catalogue-read'
@@ -340,6 +341,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   resumable(): ResumableSession[]
   /** The recorded sessions that cannot be reopened, each with the reason it cannot. */
   unresumable(): UnresumableSession[]
+  /** `resumable()` and `unresumable()` from one read, each list in the same order as its own read. */
+  catalogue(): Catalogue
   recorded(): RecordedSession[]
   recordedPage(input: RecordedPageInput): RecordedSession[]
   recordedOne(sessionId: string): RecordedSession | null

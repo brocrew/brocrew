@@ -73,6 +73,7 @@ type TurnReadsMethods = Pick<
   | 'nextOrdinal'
   | 'resumable'
   | 'unresumable'
+  | 'catalogue'
   | 'recorded'
   | 'recordedPage'
   | 'replacements'
@@ -920,6 +921,10 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
 
     unresumable() {
       return sessionCatalogueRead.unresumable()
+    },
+
+    catalogue() {
+      return sessionCatalogueRead.catalogue()
     },
 
     recorded() {
