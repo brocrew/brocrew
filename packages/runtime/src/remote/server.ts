@@ -71,6 +71,8 @@ interface Session {
   offered: RemoteTools | undefined
   approvals: Set<string>
   waits: Map<string, () => void>
+  /** Ends once every event of its handle has been told, the stream's end included. */
+  told?: Promise<void>
   answer?: Extract<RuntimeEvent, { type: 'assistant_message' }>
   ending?: Extract<RuntimeEvent, { type: 'turn' }>
 }
@@ -283,7 +285,7 @@ export function turnOperations(deps: {
           sessions.set(key, started)
           const tell = (extra: object) =>
             bridge.current?.link.tell(`event:${key}`, { state: stateOf(handle), ...extra })
-          void (async () => {
+          started.told = (async () => {
             try {
               for await (const event of handle.events()) {
                 recordEvent(started, event)
@@ -547,6 +549,8 @@ export function turnOperations(deps: {
           session.approvals.delete(args[0] as string)
         }
         if (method === 'close') {
+          // The close's own last events, its `ended` among them, go out before its answer.
+          await session.told
           sessions.delete(key)
           forget(key)
           // Closed once: its ended events must not close it again.
