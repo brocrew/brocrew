@@ -532,6 +532,7 @@ it("hands a file past the paste size to the shared save, which answers it as the
 })
 
 it('saves a large phone attachment without retaining its body in Buffer memory', async () => {
+  const MiB = 1024 * 1024
   const root = await mkdtemp(join(tmpdir(), 'brocrew-phone-upload-'))
   ends.push(() => rm(root, { recursive: true, force: true }))
   // Measure retained buffers in this test worker, independently of when V8 chooses to collect.
@@ -548,12 +549,26 @@ it('saves a large phone attachment without retaining its body in Buffer memory',
   }
   let peak = 0
   const sample = () => (peak = Math.max(peak, memory()))
+  const sampleEvery = 4 * MiB
+  async function* sampleAsSaved(bytes: AsyncIterable<Uint8Array>) {
+    let consumed = 0
+    let nextSample = sampleEvery
+    for await (const part of bytes) {
+      yield part
+      consumed += part.length
+      // A slow upload must not cause more full collections in this same worker.
+      if (consumed >= nextSample) {
+        sample()
+        nextSample += sampleEvery
+      }
+    }
+  }
   const access = await servePhoneOver(
     {},
     {
       handFile: async (file, cwd) => {
         sample()
-        return [await saveSentFileStream(root, file, cwd)]
+        return [await saveSentFileStream(root, { ...file, bytes: sampleAsSaved(file.bytes) }, cwd)]
       },
     },
   )
@@ -561,7 +576,6 @@ it('saves a large phone attachment without retaining its body in Buffer memory',
   const origin = new URL(access.scanUrl).origin
   const paired = await scanned(origin, new URL(access.scanUrl).hash.slice(1))
   expect(paired.status).toBe(204)
-  const MiB = 1024 * 1024
   const size = 33 * MiB
   const chunk = new Uint8Array(64 * 1024).fill(17)
   let remaining = size
@@ -573,31 +587,24 @@ it('saves a large phone attachment without retaining its body in Buffer memory',
     },
   })
   const start = sample()
-  const measurement = setInterval(sample, 25)
-  try {
-    const options = {
-      method: 'POST',
-      headers: {
-        Origin: origin,
-        Cookie: paired.cookie,
-        'Content-Type': 'application/octet-stream',
-        'Content-Length': String(size),
-      },
-      body,
-      duplex: 'half' as const,
-      signal: AbortSignal.timeout(10_000),
-    }
-    const upload = await fetch(`${origin}/api/attachment?name=fictional.bin`, options)
-    expect(upload.status).toBe(200)
-    const [{ handed }] = (await upload.json()) as [{ handed: { path: string } }]
-    expect((await stat(handed.path)).size).toBe(size)
-    console.info(`Phone attachment additional Buffer memory: ${sample() - start} bytes`)
-    expect(peak - start, 'peak additional Buffer bytes for the 33 MiB upload').toBeLessThan(
-      16 * MiB,
-    )
-  } finally {
-    clearInterval(measurement)
+  const options = {
+    method: 'POST',
+    headers: {
+      Origin: origin,
+      Cookie: paired.cookie,
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': String(size),
+    },
+    body,
+    duplex: 'half' as const,
+    signal: AbortSignal.timeout(10_000),
   }
+  const upload = await fetch(`${origin}/api/attachment?name=fictional.bin`, options)
+  expect(upload.status).toBe(200)
+  const [{ handed }] = (await upload.json()) as [{ handed: { path: string } }]
+  expect((await stat(handed.path)).size).toBe(size)
+  console.info(`Phone attachment additional Buffer memory: ${sample() - start} bytes`)
+  expect(peak - start, 'peak additional Buffer bytes for the 33 MiB upload').toBeLessThan(16 * MiB)
 })
 
 it('saves compressed attachment bytes and leaves no partial file after a decoding error', async () => {
