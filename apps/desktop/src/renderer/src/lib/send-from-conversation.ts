@@ -14,7 +14,7 @@ export function sendFromConversation(
       choiceFor(record: SessionRecord | null): ConversationStartChoice | null
       needsChoice(record: SessionRecord | null): boolean
     }
-    choice?: ConversationStartChoice
+    choice: ConversationStartChoice | undefined
     continueIt(choice: ConversationStartChoice | undefined): Promise<boolean>
   },
 ): Promise<boolean> {
@@ -22,7 +22,8 @@ export function sendFromConversation(
   const record = store.get(sessionId)
   if ((record === null || record.phase === 'recorded') && !starting) {
     const selected = launch.choice ?? launch.firstChoice.choiceFor(record) ?? undefined
-    if (launch.firstChoice.needsChoice(record) && selected === undefined) return Promise.resolve(false)
+    if (launch.firstChoice.needsChoice(record) && selected === undefined)
+      return Promise.resolve(false)
     return launch.continueIt(selected)
   }
   return store.send(sessionId, text, starting ? 'queue' : intent, attachments)
