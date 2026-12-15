@@ -43,12 +43,12 @@ export interface TurnAsItEnded {
 export function createTurnEvidenceRead(
   db: AppDatabase,
   activeGeneration: (sessionId: string) => number,
+  selectOpenTurn: AppStatement,
 ) {
   let cutTurnStatements:
     | {
         readonly leftRunning: AppStatement
         readonly lastMoment: AppStatement
-        readonly openTurn: AppStatement
         readonly newestTurn: AppStatement
         readonly turnFirstRow: AppStatement
         readonly lastLaunch: AppStatement
@@ -65,11 +65,6 @@ export function createTurnEvidenceRead(
       ),
       lastMoment: db.prepare(
         `SELECT created_at AS at FROM events WHERE session_id = ? AND generation = ?
-          ORDER BY ordinal DESC LIMIT 1`,
-      ),
-      openTurn: db.prepare(
-        `SELECT id, blocked_at, opened_at FROM turn
-          WHERE session_id = ? AND generation = ? AND closed_at IS NULL
           ORDER BY ordinal DESC LIMIT 1`,
       ),
       newestTurn: db.prepare(
@@ -100,7 +95,7 @@ export function createTurnEvidenceRead(
     })
   const theOpenTurnOf = (sessionId: string): OpenTurn | null => {
     const generation = activeGeneration(sessionId)
-    const row = cutTurnSql().openTurn.get(sessionId, generation) as
+    const row = selectOpenTurn.get(sessionId, generation) as
       { id: string; blocked_at: number | null; opened_at: number } | undefined
     if (row === undefined) return null
     return { id: row.id, generation, blocked: row.blocked_at !== null, openedAt: row.opened_at }

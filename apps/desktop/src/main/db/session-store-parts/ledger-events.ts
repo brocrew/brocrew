@@ -47,7 +47,7 @@ type FromTurnReads = Pick<
   | 'selectGeneration'
   | 'selectLastTurn'
   | 'selectMaxOrdinal'
-  | 'selectOpenTurnId'
+  | 'selectOpenTurn'
   | 'selectStatus'
   | 'sessionCatalogueRead'
   | 'settleTx'
@@ -133,7 +133,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     selectGeneration,
     selectLastTurn,
     selectMaxOrdinal,
-    selectOpenTurnId,
+    selectOpenTurn,
     selectStatus,
     sessionCatalogueRead,
     settleTx,
@@ -418,7 +418,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     aLifeOpenedTheTurn,
     howATurnEnded,
     whatBecameOfAMessage,
-  } = createTurnEvidenceRead(db, activeGeneration)
+  } = createTurnEvidenceRead(db, activeGeneration, selectOpenTurn)
 
   const settleOrphanRunsTx = db.transaction(
     (at: number, running: ReadonlySet<string>, owners?: ReadonlySet<string>): number => {
@@ -692,7 +692,7 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
         carryAskProvenance(sessionId, outgoing, generation)
         committed.whole(sessionId, 'promoted')
         ledgerWrites.set(sessionId, { ordinal: null, generation })
-        const open = selectOpenTurnId.get(sessionId, generation) as { id: string } | undefined
+        const open = selectOpenTurn.get(sessionId, generation) as { id: string } | undefined
         if (open) closeTurn(sessionId, now(), 'unknown', open.id)
         const status = selectStatus.get(sessionId) as { status: SessionStatus } | undefined
         if (status && status.status !== 'ended' && status.status !== 'errored') {
