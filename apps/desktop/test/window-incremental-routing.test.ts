@@ -84,6 +84,24 @@ it('advances complete routing answers through successive incident and publicatio
     }
     return actual
   }
+  async function checkListing(sent: readonly string[] | null) {
+    const listing = { kind: 'listing' } as const
+    const actual = await cache.query(listing, (answer) => answer)
+    const expected = cold.read(listing)
+    if (actual.kind !== 'listing' || expected.kind !== 'listing')
+      throw new Error('Expected a listing answer')
+    expect(actual.routes).toEqual(expected.routes)
+    expect(actual.work).toEqual(expected.work)
+    expect(actual.startedHereCounts).toEqual(expected.startedHereCounts)
+    expect(actual).not.toHaveProperty('routingDelta')
+    const raw = await read.mock.results.at(-1)!.value
+    if (raw.kind !== 'listing') throw new Error('Expected a listing reply')
+    if (sent === null) expect(raw).not.toHaveProperty('routingDelta')
+    else {
+      expect(raw).toHaveProperty('routingDelta.base', expect.any(String))
+      expect(raw.routes.map(({ sessionId }) => sessionId)).toEqual(sent)
+    }
+  }
   try {
     for (const id of ids)
       world.store.create({
@@ -116,6 +134,17 @@ it('advances complete routing answers through successive incident and publicatio
       parent: 'new-parent',
     })
     await check({ kind: 'routes' }, ['another-asker'])
+
+    raise('an-asker', 'for-listing', null)
+    await checkListing(['an-asker'])
+    append('an-asker', { type: 'request_resolved', id: 'for-listing' })
+    read.mockImplementationOnce(async (query) => {
+      const patch = worker.read(query)
+      expect(patch).toHaveProperty('routingDelta')
+      raise('another-asker', 'while-listing', null)
+      return patch
+    })
+    await checkListing(null)
 
     const torn = world.store.nextOrdinal('another-asker')
     append('another-asker', { type: 'request_resolved', id: 'torn' })
