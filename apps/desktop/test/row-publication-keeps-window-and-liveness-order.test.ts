@@ -31,7 +31,7 @@ it('delivers each row to its holder before observers, then publishes changed pro
     Object.defineProperty(handle, 'agentInfo', { value: { model: 'reported-model' } })
     handle.simulateActivity('thinking')
     await vi.waitFor(() => expect(order).toContain('holder:liveness'))
-    const row = holder.messages.findLast((message) => message.event.type === 'activity')!
+    const row = [...holder.messages].reverse().find((message) => message.event.type === 'activity')!
     expect(order).toEqual([
       `holder:row:${row.ordinal}`,
       `observer:row:${row.ordinal}`,
@@ -70,7 +70,7 @@ it('publishes settings liveness after the setting is committed and suppresses an
     const observed: string[] = []
     const send = holder.sendLiveness.bind(holder)
     holder.sendLiveness = (message) => {
-      observed.push(world.store.recordedOne(sessionId)!.approvalMode)
+      observed.push(world.store.resumable().find((row) => row.sessionId === sessionId)!.approvalMode!)
       send(message)
     }
     await host.setApprovalMode(sessionId, 'ask', { ownerId: holder.ownerId })
