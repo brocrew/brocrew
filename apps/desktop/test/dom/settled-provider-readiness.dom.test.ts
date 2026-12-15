@@ -32,59 +32,89 @@ const list = (provider: Provider, notAsked: ModelList['notAsked']): ModelList =>
 })
 providerLaunchFixture()
 
+/** The front door with every provider read held until the test answers it. */
+function doorWithHeldReads() {
+  const gates = new Map<
+    Provider,
+    {
+      resolve: (value: ProviderLaunchChoices) => void
+      reject: (error: Error) => void
+    }
+  >()
+  const read = vi.fn(
+    ({ provider }: { provider: Provider }) =>
+      new Promise<ProviderLaunchChoices>((resolve, reject) => {
+        gates.set(provider, { resolve, reject })
+      }),
+  )
+  const api = {
+    ...desktopClient(
+      () => window.api.runtime,
+      () => undefined,
+    ),
+    providerLaunchChoices: read,
+  }
+  const lists = createModelLists(() => api)
+  const start = vi.fn()
+  const handing = createAttachmentBook().handing(NEW_CONVERSATION)
+  const host = defineComponent({
+    setup() {
+      provide(CLIENT_PROVIDERS, api)
+      return () =>
+        h(NewConversation, {
+          busy: false,
+          error: null,
+          draft: 'Keep my draft.',
+          handing,
+          defaultProvider: 'codex',
+          providerReadiness: Object.fromEntries(
+            providers.map((provider) => [provider, lists.choices(provider)?.ready ?? null]),
+          ),
+          defaultApprovalMode: 'ask',
+          approvalDefaultChosen: true,
+          capabilities: null,
+          choices: { ...NO_LAUNCH_CHOICES },
+          lists,
+          onStart: start,
+        })
+    },
+  })
+  const view = mount(host, {}, { width: 1000, height: 900 })
+  const reads = providers.map((provider) => lists.read(provider))
+  return { gates, read, lists, start, view, reads }
+}
+
+it('offers no provider setup while the check runs, nor after it finds one', async () => {
+  const { gates, read, view, reads } = doorWithHeldReads()
+  await settle()
+  expect(view.host.innerText).toContain('Checking providers…')
+  expect(view.all('new-provider-setup')).toHaveLength(0)
+  expect(view.host.innerText).not.toContain('Set up a provider')
+
+  const signedIn = (provider: Provider): ProviderLaunchChoices => ({
+    ...providerLaunchChoices(list(provider, null), usable),
+    defaultConnectionId: `${provider}:sign-in`,
+  })
+  // The page reads again for the connection the first answer names.
+  read.mockImplementation(async ({ provider }) => signedIn(provider))
+  for (const provider of providers) gates.get(provider)!.resolve(signedIn(provider))
+  await Promise.all(reads)
+  await settle()
+  expect(view.host.innerText).not.toMatch(/checking/i)
+  expect(view.all('new-provider-setup')).toHaveLength(0)
+  expect(view.host.innerText).not.toContain('Set up a provider')
+  expect(view.all('send-prompt')).toHaveLength(1)
+})
+
 it.each(['unknown auth', 'refused catalogue', 'rejected read', 'omitted reason'] as const)(
   'ends checking on settled %s, preserves supplied facts, and updates after recovery',
   async (failure) => {
-    const gates = new Map<
-      Provider,
-      {
-        resolve: (value: ProviderLaunchChoices) => void
-        reject: (error: Error) => void
-      }
-    >()
-    const read = vi.fn(
-      ({ provider }: { provider: Provider }) =>
-        new Promise<ProviderLaunchChoices>((resolve, reject) => {
-          gates.set(provider, { resolve, reject })
-        }),
-    )
-    const api = {
-      ...desktopClient(
-        () => window.api.runtime,
-        () => undefined,
-      ),
-      providerLaunchChoices: read,
-    }
-    const lists = createModelLists(() => api)
-    const start = vi.fn()
-    const handing = createAttachmentBook().handing(NEW_CONVERSATION)
-    const host = defineComponent({
-      setup() {
-        provide(CLIENT_PROVIDERS, api)
-        return () =>
-          h(NewConversation, {
-            busy: false,
-            error: null,
-            draft: 'Keep my draft.',
-            handing,
-            defaultProvider: 'codex',
-            providerReadiness: Object.fromEntries(
-              providers.map((provider) => [provider, lists.choices(provider)?.ready ?? null]),
-            ),
-            defaultApprovalMode: 'ask',
-            approvalDefaultChosen: true,
-            capabilities: null,
-            choices: { ...NO_LAUNCH_CHOICES },
-            lists,
-            onStart: start,
-          })
-      },
-    })
-    const view = mount(host, {}, { width: 1000, height: 900 })
-    const reads = providers.map((provider) => lists.read(provider))
+    const { gates, read, lists, start, view, reads } = doorWithHeldReads()
     await settle()
     expect(view.host.innerText).toContain('Checking providers…')
     expect(view.all('provider-readiness-failure')).toHaveLength(0)
+    expect(view.all('new-provider-setup')).toHaveLength(0)
+    expect(view.host.innerText).not.toContain('Set up a provider')
     for (const provider of providers) expect(lists.readiness(provider).state).toBe('pending')
 
     const reason =
@@ -133,6 +163,8 @@ it.each(['unknown auth', 'refused catalogue', 'rejected read', 'omitted reason']
     expect(view.host.innerText).not.toContain(reason)
     expect(view.host.innerText).not.toContain('/fictional/provider/session.json')
     expect(view.q('new-provider-setup').textContent?.trim()).toBe('Set up a provider')
+    if (expectedReason === null)
+      expect(view.host.innerText).toContain('Set up a provider to start a conversation.')
     for (const provider of providers)
       expect(lists.readiness(provider)).toEqual({
         state: 'settled',
