@@ -6,7 +6,8 @@ import { providerRosterFrom } from './app-source.mjs'
 /**
  * What the permission matrix (step 82) reads off the app's source instead of restating it: the
  * providers it runs, the sentence a card with no describable grant says, the result Codex is given
- * for a declined agent tool, and the file each provider's launch publishes its bundle to. Each is a stop, never a default, when its source has moved.
+ * for a declined agent tool, the file each provider's launch publishes its bundle to, and which
+ * provider asks before an agent's give_work runs. Each is a stop, never a default, when its source has moved.
  */
 export function derivedFromSource(repoRoot) {
   const read = (path, what) => {
@@ -57,7 +58,12 @@ export function derivedFromSource(repoRoot) {
     ]),
   )
 
-  return { providers, cannotDescribeGrant, declinedAgentToolOutput, bundleLeaf }
+  const giveAsksFirst = giveAsksFirstFrom(
+    read('apps/desktop/src/main/runtime/tool-families/launch.ts', 'who asks before a give'),
+    read('packages/runtime/src/codex/runtime-parts/agent-tool-call.ts', 'who asks before a give'),
+  )
+
+  return { providers, cannotDescribeGrant, declinedAgentToolOutput, bundleLeaf, giveAsksFirst }
 }
 
 const unwrapped = (node) => {
@@ -130,4 +136,72 @@ export function bundleLeafFrom(instructionsSource, layoutSource) {
   const layout = ts.createSourceFile('layout.mjs', layoutSource, ts.ScriptTarget.Latest, true)
   const declared = unwrapped(exportedConst(layout, value.text))
   return declared && ts.isStringLiteral(declared) ? declared.text : fail()
+}
+
+const NOTHING_UNCOVERED = 'nothing-its-rails-do-not-cover'
+
+const stringNamed = (node) =>
+  node && (ts.isIdentifier(node) || ts.isStringLiteral(node)) ? node.text : null
+
+/**
+ * Which provider asks the person before an agent's give_work runs. Claude asks unless the give's
+ * rails cover it. Codex leaves the coordination calls its list names to the app's own handlers,
+ * and asks for the rest on the same rule. Read from the syntax: the give tool's own
+ * `beyondItsRails`, and the `call.tool === 'give_work'` test inside Codex's `appCoordination`.
+ */
+export function giveAsksFirstFrom(launchSource, codexCallSource) {
+  const fail = () => {
+    throw new Error('who asks before a give could not be derived from the agent-tool sources')
+  }
+  const launch = ts.createSourceFile('launch.ts', launchSource, ts.ScriptTarget.Latest, true)
+  let rails = null
+  const lookForRails = (node) => {
+    if (ts.isObjectLiteralExpression(node)) {
+      const own = (name) =>
+        node.properties.find(
+          (entry) => ts.isPropertyAssignment(entry) && stringNamed(entry.name) === name,
+        )?.initializer
+      const tool = unwrapped(own('name'))
+      const covered = unwrapped(own('beyondItsRails'))
+      if (tool && ts.isStringLiteral(tool) && tool.text === 'give_work') {
+        rails = covered && ts.isStringLiteral(covered) ? covered.text : null
+      }
+    }
+    ts.forEachChild(node, lookForRails)
+  }
+  lookForRails(launch)
+  if (rails === null) return fail()
+
+  const codex = ts.createSourceFile('agent-tool-call.ts', codexCallSource, ts.ScriptTarget.Latest, true)
+  let listed = null
+  const lookForList = (node) => {
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === 'appCoordination' &&
+      node.initializer
+    ) {
+      listed = false
+      const lookForGive = (inner) => {
+        if (
+          ts.isBinaryExpression(inner) &&
+          inner.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken &&
+          ts.isPropertyAccessExpression(inner.left) &&
+          inner.left.name.text === 'tool' &&
+          ts.isStringLiteral(inner.right) &&
+          inner.right.text === 'give_work'
+        ) {
+          listed = true
+        }
+        ts.forEachChild(inner, lookForGive)
+      }
+      lookForGive(node.initializer)
+    }
+    ts.forEachChild(node, lookForList)
+  }
+  lookForList(codex)
+  if (listed === null) return fail()
+
+  const railsAsk = rails !== NOTHING_UNCOVERED
+  return { claude: railsAsk, codex: railsAsk && !listed }
 }
