@@ -311,6 +311,8 @@ export interface RecordedPageInput {
   readonly from: number
   readonly to: number
   readonly after: { readonly at: number; readonly id: string } | null
+  /** Only rows at or above this place, in the same time-then-id order as `after`. */
+  readonly notBelow?: { readonly at: number; readonly id: string } | null
   readonly limit: number
 }
 
@@ -362,6 +364,7 @@ export function createSessionCatalogueRead(
     from,
     to,
     after,
+    notBelow,
     limit,
   }: RecordedPageInput): RecordedSession[] {
     return (
@@ -371,6 +374,8 @@ export function createSessionCatalogueRead(
         to,
         afterAt: after?.at ?? null,
         afterId: after?.id ?? null,
+        notBelowAt: notBelow?.at ?? null,
+        notBelowId: notBelow?.id ?? null,
         limit,
       }) as SessionRow[]
     ).map(recordedOf)
