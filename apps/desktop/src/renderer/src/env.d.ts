@@ -60,7 +60,7 @@ declare global {
         read: () => Promise<boolean>
         write: (signals: boolean) => Promise<boolean>
       }
-      /** Only where phone access exists: the private phone build or its switch. */
+      /** Available in the desktop windows that offer Phone access. */
       phoneAccess?: PhoneAccessClient
       /** This workspace's short name and colour on the Dock icon (`shared/dock-label.ts`). */
       recoveryRetention: RecoveryRetentionClient
