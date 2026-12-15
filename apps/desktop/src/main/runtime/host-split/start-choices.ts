@@ -4,6 +4,7 @@ import type { ModelCatalogues } from '../../models/catalogues'
 import { PROVIDER_NAME, type ConversationStartChoice } from '../../../shared/runtime-ipc'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { missingStartChoices, refuse, type SpawnRefusal } from '../spawn-rails'
+import { connectionSaid } from '../connections-said'
 
 /** What StartChoices reaches in RuntimeHost, each read only when called. */
 interface StartChoicesHost {
@@ -31,7 +32,7 @@ export class StartChoices {
       readonly provider: Provider
     }[] = this.deps().door.connections.list(),
   ): readonly string[] {
-    return connections.map((one) => `${one.name} (${one.id}, ${PROVIDER_NAME[one.provider]})`)
+    return connections.map((one) => connectionSaid(one))
   }
 
   /** The connection a new service names, on the provider its record says or `fallback`. */
