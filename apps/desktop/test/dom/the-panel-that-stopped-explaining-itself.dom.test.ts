@@ -11,6 +11,7 @@ import type {
   RevealResult,
   SessionPathTarget,
 } from '../../src/shared/runtime-ipc'
+import { deferred } from '../helpers/test-timing'
 import { drawerProps, META, mount, unmountAll, type Mounted } from './harness'
 
 /**
@@ -365,6 +366,22 @@ describe('a provider-reported file opens on the app’s own paper (356 §2)', ()
     expect(paper?.querySelector('[data-cy="doc-view-markdown"]')).not.toBeNull()
     expect(paper?.querySelector('[data-cy="doc-view-raw"]')).not.toBeNull()
     expect(preview.textContent).toContain('Read from disk now.')
+  })
+
+  it('keeps the most recently opened file when an earlier read finishes later', async () => {
+    const first = deferred<InstructionSourceResult>()
+    const readSecond = read({ text: 'Second file' })
+    const m = await reportedReader((index) => (index === 0 ? first.promise : readSecond(index)))
+
+    m.all('provider-open')[0]!.click()
+    expect((await openPreview(m, 1)).textContent).toContain('Second file')
+
+    first.resolve(await read({ text: 'First file' })(0))
+    await nextTick()
+    await nextTick()
+
+    expect(m.all('provider-read')).toHaveLength(1)
+    expect(m.q('provider-read').textContent).toContain('Second file')
   })
 
   it('⛔ the read names the ROW’s index — the confinement, from this side of it', async () => {

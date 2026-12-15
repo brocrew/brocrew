@@ -10,6 +10,7 @@ import type {
   SessionRef,
 } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
+import { useDiskFileReading } from '../composables/useDiskFileReading'
 import { whereItCameFrom } from '../lib/session-record'
 import DiskFileRow from './DiskFileRow.vue'
 import { PROFILE_OWNS } from '../lib/profile-words'
@@ -66,6 +67,7 @@ function toggle(row: string): void {
 type RevealRefusal = Extract<RevealResult, { ok: false }>['reason']
 
 const revealRefusal = ref<{ row: string; reason: RevealRefusal } | null>(null)
+const { reading, clearReading, toggleReading } = useDiskFileReading(() => props.onReadConfigFile)
 
 const REVEAL_WORDS: Record<string, string> = {
   'no-path': 'this session has no such path',
@@ -81,9 +83,8 @@ watch(
   () => {
     open.value = new Set()
     revealRefusal.value = null
-    reading.value = null
     // Also drop reads and reveals still in flight, so A's answer cannot land under B's row.
-    pressed += 1
+    clearReading()
     revealed += 1
   },
 )
@@ -100,11 +101,6 @@ async function reveal(row: string, target: SessionPathTarget): Promise<void> {
   if (!said.ok && mine === revealed) revealRefusal.value = { row, reason: said.reason }
 }
 
-const reading = ref<{ name: string; result: ConfigFileResult } | null>(null)
-
-/** Which press is the current one — see {@link readConfig}. Not reactive; nothing renders it. */
-let pressed = 0
-
 /**
  * A re-read can drop the open file, and its Open button with it; close the paper and drop the read.
  */
@@ -113,26 +109,11 @@ watch(
   () => {
     const open = reading.value
     if (open === null) return
-    if (!config.value.files.some((file) => file.name === open.name && file.exists)) {
-      reading.value = null
-      pressed += 1
+    if (!config.value.files.some((file) => file.name === open.key && file.exists)) {
+      clearReading()
     }
   },
 )
-
-async function readConfig(name: string): Promise<void> {
-  const ask = props.onReadConfigFile
-  if (!ask) return
-  if (reading.value?.name === name) {
-    reading.value = null
-    return
-  }
-  reading.value = null
-  // The row pressed last wins, not the read that resolves last.
-  const token = (pressed += 1)
-  const result = await ask(name)
-  if (token === pressed) reading.value = { name, result }
-}
 
 const fileManager = fileManagerHere()
 </script>
@@ -366,10 +347,10 @@ const fileManager = fileManagerHere()
             "
             :read-hook="`info-read-config-${file.name}`"
             read-refusal-hook="info-read-refusal"
-            :result="reading?.name === file.name ? reading.result : undefined"
+            :result="reading?.key === file.name ? reading.result : undefined"
             read-note="Current file; may differ from launch."
             no-file-note="this conversation has no such file"
-            @open="readConfig(file.name)"
+            @open="toggleReading(file.name)"
             @reveal="reveal(`config:${file.name}`, { of: 'config-file', name: file.name })"
           >
             <template v-if="!file.exists" #path-note>
