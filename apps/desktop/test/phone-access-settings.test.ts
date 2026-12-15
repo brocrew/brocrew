@@ -1,9 +1,11 @@
-import { EventEmitter } from 'node:events'
+import { EventEmitter, once } from 'node:events'
+import { createServer, type AddressInfo } from 'node:net'
 import { describe, expect, it, vi } from 'vitest'
 import { PHONE_ACCESS_CHANNELS, type PhoneAccessState } from '../src/shared/phone-access-setting'
 import type { PhoneAccess } from '../src/main/phone/phone-access'
 import { phoneAccessSwitch } from '../src/main/phone/phone-access-switch'
 import { registerPhoneAccessIpc } from '../src/main/phone/phone-access-ipc'
+import { servePhoneOver } from './helpers/phone-fixtures'
 
 vi.mock('electron', () => ({ ipcRenderer: { invoke: vi.fn(), on: vi.fn(), off: vi.fn() } }))
 
@@ -195,4 +197,31 @@ describe('the preload bridge', () => {
       Object.keys(phoneAccessBridge({ invoke }, ['--brocrew-phone-access']).phoneAccess!),
     ).toEqual(['read', 'start', 'stop', 'onChanged', 'onShow'])
   })
+})
+
+it('a failed bind leaves no heartbeat and normal start and stop still work', async () => {
+  const occupying = createServer()
+  const listening = once(occupying, 'listening')
+  occupying.listen(0, '127.0.0.1')
+  await listening
+  vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+  try {
+    const { port } = occupying.address() as AddressInfo
+    const before = vi.getTimerCount()
+    await expect(servePhoneOver({}, { port })).rejects.toMatchObject({ code: 'EADDRINUSE' })
+    const afterFailure = vi.getTimerCount()
+
+    const running = await servePhoneOver({})
+    const duringAccess = vi.getTimerCount()
+    await running.stop()
+
+    expect(duringAccess).toBe(afterFailure + 1)
+    expect(vi.getTimerCount()).toBe(afterFailure)
+    expect(afterFailure).toBe(before)
+  } finally {
+    vi.useRealTimers()
+    await new Promise<void>((resolve, reject) =>
+      occupying.close((error) => (error ? reject(error) : resolve())),
+    )
+  }
 })
