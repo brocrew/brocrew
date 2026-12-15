@@ -517,6 +517,46 @@ describe('a message sent while a turn is running (077)', () => {
     })
   })
 
+  it('a second flush keeps the in-flight batch and sends each message once in order', async () => {
+    const gated = gatedSendHost()
+    try {
+      const { runtime } = gated
+      const { sessionId } = await runtime.createSession({ provider: 'claude' }, sink)
+      await runtime.send(sessionId, 'open a turn', sink)
+      await waitFor(() => sink.types().includes('permission_request'), 'the card')
+      const first = await queueNamed(runtime, sessionId, 'first held words', sink)
+      const second = await queueNamed(runtime, sessionId, 'second held words', sink)
+      gated.armGate()
+      await runtime.respondPermission(sessionId, 'turn_1_perm', { outcome: 'allow' }, sink)
+      await gated.reachedGate
+
+      const session = runtime['slots'].get(sessionId)!.session!
+      const firstFlush = session.flushing
+      expect(firstFlush).not.toBeNull()
+      runtime['flushQueued'](session)
+      expect(session.flushing).toBe(firstFlush)
+      expect(gated.sends).toHaveLength(1)
+
+      gated.releaseGate()
+      await firstFlush
+      expect(gated.sends).toHaveLength(2)
+      expect(
+        eventsOfType('user_turn')
+          .at(-1)
+          ?.parts?.map((part) => part.text),
+      ).toEqual(['first held words', 'second held words'])
+      expect(
+        eventsOfType('message_unqueued').map((event) => [event.messageId, event.reason]),
+      ).toEqual([
+        [first, 'sent'],
+        [second, 'sent'],
+      ])
+    } finally {
+      gated.releaseGate()
+      await gated.runtime.closeAll()
+    }
+  })
+
   it('a message already being sent cannot be cancelled — the ledger never says both (review)', async () => {
     // ⚠️ **Also real and high severity.** `runFlush` captures the text into a local and then
     // suspends on `handle.send`; clearing `session.queued` from underneath it does NOT stop it. The
