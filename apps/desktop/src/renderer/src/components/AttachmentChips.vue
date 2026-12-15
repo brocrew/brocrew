@@ -6,6 +6,7 @@ export const MISSING_ON_RESTORE = 'File missing. Remove it to send.'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 
 import { computed, onUnmounted, reactive, ref } from 'vue'
+import { copyText } from '../lib/copy-text'
 
 import { assetUrl } from '../../../shared/asset-url'
 import { pathTail } from '../../../shared/path-tail'
@@ -68,16 +69,15 @@ async function open(handed: Entry): Promise<void> {
 
 async function copy(handed: Entry): Promise<void> {
   failure.value = null
-  try {
-    await navigator.clipboard.writeText(handed.path)
-    copied.value = handed.path
-    clearTimeout(reset)
-    reset = setTimeout(() => {
-      copied.value = null
-    }, 1600)
-  } catch {
+  if (!(await copyText(handed.path))) {
     failure.value = "That path didn't copy. Try copying it again."
+    return
   }
+  copied.value = handed.path
+  clearTimeout(reset)
+  reset = setTimeout(() => {
+    copied.value = null
+  }, 1600)
 }
 </script>
 
