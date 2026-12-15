@@ -48,11 +48,18 @@ it('keeps two immediate Sends in press order when the first footer read finishes
     await Promise.all([earlier, later])
   }
   await expect.poll(() => world.sent.filter((one) => one.as === 'fictional').length).toBe(2)
-  expect(
-    world.sent
-      .filter((one) => one.as === 'fictional')
-      .map((one) => withoutWhatThisAppAdds(one.words)),
-  ).toEqual(['First press', 'Second press'])
+  const texts = world
+    .ledger(conversation)
+    .filter((event) => event.type === 'user_turn')
+    .map((event) => event.text)
+  expect(texts).toEqual(['First press', 'Second press'])
+  const providerInputs = world.sent
+    .filter((one) => one.as === 'fictional')
+    .map((one) => withoutWhatThisAppAdds(one.words))
+  for (const [at, text] of texts.entries()) {
+    expect(providerInputs[at]?.startsWith('Sent by a person, typed into this app.\n\n')).toBe(true)
+    expect(providerInputs[at]?.endsWith(`\n\n${text}`)).toBe(true)
+  }
 })
 
 for (const path of ['immediate', 'queued'] as const) {
@@ -86,6 +93,7 @@ for (const path of ['immediate', 'queued'] as const) {
         return answer
       }
       let completion: Promise<unknown> = Promise.resolve()
+      let flushing: Promise<unknown> | null | undefined
       try {
         if (path === 'queued') {
           await host.pause('pause', world.window)
@@ -93,19 +101,25 @@ for (const path of ['immediate', 'queued'] as const) {
           completion = host.pause('resume', world.window)
         } else completion = host.send(conversation, 'Protected input', world.window)
         await entered.promise
+        const session = host['slots'].get(conversation)!.session!
+        flushing = path === 'queued' ? session.flushing : undefined
         if (change === 'stop') await host.pause('endProcesses', world.window)
         else {
+          const endedAt = session.turnsEnded
           const handle = world.handleOf('fictional')
           await handle.send('Competing provider turn')
-          await expect.poll(() => handle.status()).toBe('idle')
+          await expect.poll(() => session.turnsEnded).toBeGreaterThan(endedAt)
         }
       } finally {
         release.open()
         await completion
+        await flushing
       }
       expect(useFirst).not.toHaveBeenCalled()
       const delivered = () =>
-        world.sent.filter((one) => withoutWhatThisAppAdds(one.words) === 'Protected input')
+        world.sent.filter((one) =>
+          withoutWhatThisAppAdds(one.words).endsWith('\n\nProtected input'),
+        )
       if (change === 'stop') {
         expect(delivered()).toHaveLength(0)
         await host.pause('resume', world.window)
