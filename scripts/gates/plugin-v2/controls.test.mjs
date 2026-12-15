@@ -23,6 +23,7 @@ import { esbuildInvocation, nativeEsbuildTarget } from './tool-entry.mjs'
 import { fileURLToPath } from 'node:url'
 import { hash, hosted, networkReceipt, receipt, serviceReceipt } from './contract.mjs'
 import { project } from './projection.mjs'
+import { JOURNEY_PLUGINS, TARGET_PLUGINS, pluginSetFailure } from './expected-plugins.mjs'
 import { verifyOperation } from './verify-operation.mjs'
 import { projectDiagnostics } from './diagnostics.mjs'
 
@@ -147,7 +148,9 @@ function scratch(work) {
   }
 }
 test('the network receipt expects the fixed plugin set of its own target', () => {
-  assert.doesNotThrow(() => networkReceipt(networkFixture('darwin', ['chrome', 'google', 'whatsapp'])))
+  assert.doesNotThrow(() =>
+    networkReceipt(networkFixture('darwin', ['chrome', 'google', 'whatsapp'])),
+  )
   assert.doesNotThrow(() => networkReceipt(networkFixture('win32', ['chrome', 'whatsapp'])))
   for (const [os, ids, named] of [
     ['darwin', ['chrome', 'whatsapp'], /missing google/],
@@ -159,6 +162,27 @@ test('the network receipt expects the fixed plugin set of its own target', () =>
     ['darwin', ['chrome', 'google', 'whatsapp', 'fictional'], /unexpected fictional/],
   ])
     assert.throws(() => networkReceipt(networkFixture(os, ids)), named, `${os}: ${ids}`)
+})
+
+test('the fixed plugin table names what is missing, unexpected or listed twice', () => {
+  assert.deepEqual(TARGET_PLUGINS['darwin/arm64'], ['chrome', 'google', 'whatsapp'])
+  assert.deepEqual(TARGET_PLUGINS['win32/x64'], ['chrome', 'whatsapp'])
+  assert.deepEqual(JOURNEY_PLUGINS, ['chrome', 'whatsapp'])
+  assert.equal(pluginSetFailure('darwin', 'arm64', ['whatsapp', 'google', 'chrome']), null)
+  assert.equal(pluginSetFailure('win32', 'x64', ['chrome', 'whatsapp']), null)
+  assert.match(pluginSetFailure('darwin', 'arm64', ['chrome']), /missing google, whatsapp/)
+  assert.match(
+    pluginSetFailure('win32', 'x64', ['chrome', 'google', 'whatsapp']),
+    /unexpected google/,
+  )
+  assert.match(
+    pluginSetFailure('darwin', 'arm64', ['chrome', 'chrome', 'google', 'whatsapp']),
+    /listed twice chrome/,
+  )
+  assert.match(
+    pluginSetFailure('linux', 'x64', []),
+    /No plugin set is defined for target linux\/x64/,
+  )
 })
 
 test('the network proof checks the plugin set against the shared per-target table', () => {
