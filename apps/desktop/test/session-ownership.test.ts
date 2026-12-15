@@ -304,20 +304,20 @@ describe('one finalizer owns the end of a session (051)', () => {
     // outran the consumer; nothing tells the adapter, so before 051 the Claude query or the Codex
     // child carried on running while the app let go of the only handle that could stop it.
     const finalized = deferred()
-    let activeSession: string | undefined
+    const active: { sessionId?: string } = {}
     host = buildHost({
       highWaterMark: 2,
       announce: ({ what }) => {
         if (
           what === 'conversations' &&
-          activeSession !== undefined &&
-          !host.sessionIds.includes(activeSession)
+          active.sessionId !== undefined &&
+          !host.sessionIds.includes(active.sessionId)
         )
           finalized.resolve()
       },
     })
     const id = await openSessionMidTurn()
-    activeSession = id
+    active.sessionId = id
     handle.flood(6)
 
     await finalized.promise
