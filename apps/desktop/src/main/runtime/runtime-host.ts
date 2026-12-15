@@ -4259,7 +4259,6 @@ export class RuntimeHost implements LiveHost {
 
   private makeWorkspaceReads(): WorkspaceReads {
     return new WorkspaceReads({
-      workReads: () => this.workReads,
       deps: () => this.deps,
       launches: () => this.launches,
       slots: () => this.slots,
@@ -4288,8 +4287,11 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  whoCalledWhom(sessionId: string): WhoCalledWhom {
-    return this.workspaceReads.whoCalledWhom(sessionId)
+  whoCalledWhom(sessionId: string): Promise<WhoCalledWhom> {
+    return this.windowReads.query({ kind: 'work-given-edges', sessionId }, (result) => {
+      if (result.kind !== 'work-given-edges') throw new WindowReadUnavailable()
+      return this.workReads.whoCalledWhom(sessionId, result.work)
+    })
   }
 
   recordWhatTheOlderOnesRan(): Promise<{ recorded: number; noRecordLeft: number }> {

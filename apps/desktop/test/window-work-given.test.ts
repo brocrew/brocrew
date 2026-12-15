@@ -427,3 +427,64 @@ it('admits Files and listing while two Work replies still hold their reader perm
     }
   }
 }, 60_000)
+
+it('reads relationship edges without folding recipient history on main', async () => {
+  const f = fixture()
+  f.db.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<3000)
+    INSERT INTO events (id,session_id,generation,ordinal,type,payload,created_at)
+    SELECT 'recipient-status-' || i, 'holder', 0, i+10, 'status', '{"type":"status","state":"idle"}', 2
+    FROM n`)
+  f.store.append(
+    'holder',
+    f.store.nextOrdinal('holder'),
+    { type: 'work_replied', piece: 'given', outcome: 'done', summary: 'Done', resources: [] },
+    3,
+  )
+  const expected = createSessionStore(f.db).workThisOneGaveOut('giver')
+  const bundle = await bundleAWorker(
+    'src/main/db/window-reader.worker.ts',
+    f.directory,
+    'relationships.cjs',
+  )
+  const reader = new WindowWorkerReader(new Worker(bundle, { workerData: { file: f.file } }))
+  const { host } = hostWith(f, reader)
+  const foldedOnMain = vi.spyOn(f.store, 'workThisOneGaveOut')
+  const answer = await executeRuntimeCommand(host, new RecordingSink('relationships-window'), {
+    kind: 'whoCalledWhom',
+    sessionId: 'giver',
+  })
+  expect(answer).toMatchObject({ workGivenOut: expected })
+  expect(foldedOnMain).not.toHaveBeenCalled()
+}, 60_000)
+
+it('requires a current outgoing snapshot before composing the relationship read', async () => {
+  const f = fixture()
+  const engine = new WindowReadEngine(f.file)
+  const changes = [
+    { type: 'work_retitled', piece: 'given', title: 'Revised work', by: 'giver' },
+    { type: 'work_replied', piece: 'given', outcome: 'done', summary: 'Done', resources: [] },
+  ] as const
+  let attempts = 0
+  const { host } = hostWith(f, {
+    read: async (input) => {
+      const result = engine.read(input)
+      if (input.kind === 'work-given-edges') {
+        const change = changes[attempts++]
+        if (change !== undefined)
+          f.store.append('holder', f.store.nextOrdinal('holder'), change, 3 + attempts)
+      }
+      return result
+    },
+    close: async () => engine.close(),
+  })
+
+  await expect(host.whoCalledWhom('giver')).rejects.toMatchObject({ missed: 'writer-moved' })
+  expect(attempts).toBe(2)
+  const current = await host.whoCalledWhom('giver')
+  expect(current.workGivenOut).toEqual(f.store.workThisOneGaveOut('giver'))
+  expect(current.workGivenOut.rows[0]).toMatchObject({
+    title: 'Revised work',
+    state: 'answered',
+    outcome: 'done',
+  })
+})

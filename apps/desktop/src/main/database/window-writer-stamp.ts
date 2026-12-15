@@ -430,6 +430,7 @@ export function windowWriterSampler(
           query.kind === 'publication' ||
           query.kind === 'incidents' ||
           query.kind === 'work-given' ||
+          query.kind === 'work-given-edges' ||
           query.kind === 'files'
             ? row.complete
             : row.changes,

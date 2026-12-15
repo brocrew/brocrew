@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
@@ -520,7 +521,9 @@ describe('Service lifecycle', () => {
   })
 
   /** A service on `caller`'s piece, its turn held working, and `other`'s piece queued behind it. */
-  const aServiceWithWorkQueued = async (): Promise<{
+  const aServiceWithWorkQueued = async (
+    windowReads?: ReturnType<typeof snapshotWindowReads>,
+  ): Promise<{
     host: RuntimeHost
     caller: string
     other: string
@@ -533,7 +536,7 @@ describe('Service lifecycle', () => {
     world.anAgent('caller', 'nothing kept')
     world.anAgent('other-caller', 'nothing kept')
     world.store.setDefaultApprovalMode('auto')
-    const host = world.aHost()
+    const host = world.aHost(windowReads)
     const caller = await world.aPersonOpens(host, 'caller')
     const other = await world.aPersonOpens(host, 'other-caller')
     const turn = aGate()
@@ -888,11 +891,14 @@ describe('Service lifecycle', () => {
     })
 
     it('marks the piece a person may take back', async () => {
-      const { host, caller, one, releaseTheTurn } = await aServiceWithWorkQueued()
-      const marked = (): boolean | undefined =>
-        host.whoCalledWhom(caller).workGivenOut.rows.find((edge) => edge.piece === one.piece)
-          ?.aPersonMayTakeItBack
-      expect(marked()).toBe(true)
+      const { host, caller, one, releaseTheTurn } = await aServiceWithWorkQueued(
+        snapshotWindowReads(world.db.name, world.db),
+      )
+      const marked = async (): Promise<boolean | undefined> =>
+        (await host.whoCalledWhom(caller)).workGivenOut.rows.find(
+          (edge) => edge.piece === one.piece,
+        )?.aPersonMayTakeItBack
+      expect(await marked()).toBe(true)
       releaseTheTurn()
     })
 

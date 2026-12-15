@@ -231,7 +231,7 @@ describe('543 · who called whom', () => {
       }
       const rows = await readRows()
       for (const id of [pm, child, quiet, stranger, grandchild]) {
-        const children = host.whoCalledWhom(id).children
+        const children = (await host.whoCalledWhom(id)).children
         expect(children).toMatchObject({
           walk: 'every-conversation-this-one-spawned',
           rowsUnread: 0,
@@ -272,9 +272,9 @@ describe('543 · who called whom', () => {
       })
     })
 
-    it('🔴 the answer names every edge by CONVERSATION and never by slug', () => {
+    it('🔴 the answer names every edge by CONVERSATION and never by slug', async () => {
       const { pm, child, quiet, stranger } = aFamily()
-      const read = host.whoCalledWhom(pm)
+      const read = await host.whoCalledWhom(pm)
 
       expect(read.conversation).toBe(pm)
       expect(read.parent).toBeNull()
@@ -292,13 +292,13 @@ describe('543 · who called whom', () => {
         'project-manager',
       ])
       // ⚑ **And the child's own side of the same edge**, read from ITS conversation.
-      const fromTheChild = host.whoCalledWhom(child)
+      const fromTheChild = await host.whoCalledWhom(child)
       expect(fromTheChild.parent?.conversation).toBe(pm)
       expect(fromTheChild.workTakenIn.rows.map((row) => [row.from, row.to])).toEqual([[pm, child]])
       expect(fromTheChild.workGivenOut.rows).toEqual([])
     })
 
-    it('⛔ the case a SLUG cannot tell apart — one identity, two conversations, two edges', () => {
+    it('⛔ the case a SLUG cannot tell apart — one identity, two conversations, two edges', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       // One conversation of this identity is a child and the other is not, both are given work
       // with the same title, so only explicit ids can separate them.
@@ -307,7 +307,7 @@ describe('543 · who called whom', () => {
       giveWork(pm, born, 'work_a', { title: 'do the thing' })
       giveWork(pm, adopted, 'work_b', { title: 'do the thing' })
 
-      const read = host.whoCalledWhom(pm)
+      const read = await host.whoCalledWhom(pm)
       expect(read.children.rows.map((row) => row.conversation)).toEqual([born])
       expect(read.children.rows.map((row) => row.identity)).toEqual(['worker'])
       expect(read.workGivenOut.rows.map((row) => row.to)).toEqual([born, adopted])
@@ -321,10 +321,10 @@ describe('543 · who called whom', () => {
     })
 
     // ⚑ **D-016** · it named where the parent was placed too, until projects went.
-    it('⚠️ a breadcrumb names the identity the parent runs as', () => {
+    it('⚠️ a breadcrumb names the identity the parent runs as', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       const child = conversation('sess_child', 'worker', { parent: pm })
-      const parent = host.whoCalledWhom(child).parent
+      const parent = (await host.whoCalledWhom(child)).parent
       expect(parent).toEqual({
         conversation: pm,
         identity: 'project-manager',
@@ -333,7 +333,7 @@ describe('543 · who called whom', () => {
       })
     })
 
-    it('⛔ a conversation this app never PLACED is still an edge, with a null identity', () => {
+    it('⛔ a conversation this app never PLACED is still an edge, with a null identity', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       // ⚑ `438`'s `never-placed` — `agent_identity_id IS NULL`, which an INNER join would have
       // dropped out of a list whose whole subject is *what did this conversation start*.
@@ -350,7 +350,7 @@ describe('543 · who called whom', () => {
         pm,
         'sess_swept',
       )
-      const read = host.whoCalledWhom(pm)
+      const read = await host.whoCalledWhom(pm)
       expect(read.children.rows).toEqual([
         {
           conversation: 'sess_swept',
@@ -364,7 +364,7 @@ describe('543 · who called whom', () => {
       expect(read.children.rows[0]?.provider).not.toBeNull()
     })
 
-    it('🔴 a parent id this app holds NO row for is named, and says it cannot name it', () => {
+    it('🔴 a parent id this app holds NO row for is named, and says it cannot name it', async () => {
       const child = conversation('sess_child', 'worker')
       // ⚑ **A database this app did not write** — the FK is `ON` at every door of this app, so the
       // only way to build this row is to turn it off, which is exactly the provenance the field's
@@ -375,7 +375,7 @@ describe('543 · who called whom', () => {
         child,
       )
       db.pragma('foreign_keys = ON')
-      const parent = host.whoCalledWhom(child).parent
+      const parent = (await host.whoCalledWhom(child)).parent
       expect(parent?.conversation).toBe('sess_ghost')
       // ⛔ **The one null on this shape that is about the READ** — the column is `NOT NULL`, so a
       // row that exists always answers it.
@@ -387,8 +387,8 @@ describe('543 · who called whom', () => {
   /* ═══════════════════════════ §3 · completeness, four ways and three words ══════════════════ */
 
   describe('§3 · every list says what it covered (brief §4)', () => {
-    it('🔴 an id this app holds no conversation for is `no-such-conversation`, never `0 spawned`', () => {
-      const read = host.whoCalledWhom('sess_nobody')
+    it('🔴 an id this app holds no conversation for is `no-such-conversation`, never `0 spawned`', async () => {
+      const read = await host.whoCalledWhom('sess_nobody')
       expect(read.children.walk).toBe('no-such-conversation')
       expect(read.children.rows).toEqual([])
       expect(read.parent).toBeNull()
@@ -400,17 +400,19 @@ describe('543 · who called whom', () => {
       // ⚑ **The control**: a conversation that really exists and spawned nothing gets the OTHER
       // word over the same empty list.
       const lonely = conversation('sess_lonely', 'worker')
-      expect(host.whoCalledWhom(lonely).children.walk).toBe('every-conversation-this-one-spawned')
-      expect(host.whoCalledWhom(lonely).children.rows).toEqual([])
+      expect((await host.whoCalledWhom(lonely)).children.walk).toBe(
+        'every-conversation-this-one-spawned',
+      )
+      expect((await host.whoCalledWhom(lonely)).children.rows).toEqual([])
     })
 
-    it('⛔ the LEDGER half still answers over an id no session row holds, and says which walk', () => {
+    it('⛔ the LEDGER half still answers over an id no session row holds, and says which walk', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       // ⚑ A ledger that names a `session_id` no `provider_session` row holds is exactly what
       // `selectSessionsAssignedBy` LEFT-joins for — so the lineage half refuses and the work half
       // does not, which is the reason `no-such-conversation` is documented as the lineage's word.
       giveWork(pm, pm, 'work_self')
-      const read = host.whoCalledWhom('sess_nobody')
+      const read = await host.whoCalledWhom('sess_nobody')
       expect(read.children.walk).toBe('no-such-conversation')
       expect(read.workGivenOut.walk).toBe('every-conversation-this-one-gave-work-to')
       expect(read.workTakenIn.walk).toBe('every-piece-of-work-this-one-was-given')
@@ -445,24 +447,28 @@ describe('543 · who called whom', () => {
       )
     })
 
-    it('🔴 `workTakenIn` opens exactly ONE ledger, and says so in its count', () => {
+    it('🔴 `workTakenIn` opens exactly ONE ledger, and says so in its count', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       const other = conversation('sess_other', 'lead')
       const worker = conversation('sess_worker', 'worker')
       giveWork(pm, worker, 'work_a')
       giveWork(other, worker, 'work_b')
-      const read = host.whoCalledWhom(worker)
+      const read = await host.whoCalledWhom(worker)
       // ⛔ **Two GIVERS, one ledger** — the work a conversation was given is exactly what its own
       // ledger holds, which is why this is not the other walk with its arguments swapped.
       expect(read.workTakenIn.ledgers).toBe(1)
       expect(read.workTakenIn.rows.map((row) => row.from)).toEqual([pm, other])
       expect(read.workTakenIn.rows.every((row) => row.to === worker)).toBe(true)
       // ⚑ **And the giver's side agrees**: each of them sees one edge, to this conversation.
-      expect(host.whoCalledWhom(pm).workGivenOut.rows.map((row) => row.to)).toEqual([worker])
-      expect(host.whoCalledWhom(other).workGivenOut.rows.map((row) => row.to)).toEqual([worker])
+      expect((await host.whoCalledWhom(pm)).workGivenOut.rows.map((row) => row.to)).toEqual([
+        worker,
+      ])
+      expect((await host.whoCalledWhom(other)).workGivenOut.rows.map((row) => row.to)).toEqual([
+        worker,
+      ])
     })
 
-    it('⚠️ a ledger row this app cannot parse is COUNTED on the work walks, not dropped in silence', () => {
+    it('⚠️ a ledger row this app cannot parse is COUNTED on the work walks, not dropped in silence', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       const worker = conversation('sess_worker', 'worker')
       giveWork(pm, worker, 'work_a')
@@ -474,17 +480,17 @@ describe('543 · who called whom', () => {
         `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
          VALUES (?, ?, 0, ?, 'work_replied', ?, ?)`,
       ).run('evt_torn', worker, 900, '{not json', NOW + 50)
-      const read = host.whoCalledWhom(worker)
+      const read = await host.whoCalledWhom(worker)
       expect(read.workTakenIn.rowsUnread).toBe(1)
       expect(read.workTakenIn.rows).toHaveLength(1)
       // ⚑ **The giver's walk opens the same ledger and counts the same row** — one fact, both ends.
-      expect(host.whoCalledWhom(pm).workGivenOut.rowsUnread).toBe(1)
-      expect(host.whoCalledWhom(pm).workGivenOut.ledgers).toBe(1)
+      expect((await host.whoCalledWhom(pm)).workGivenOut.rowsUnread).toBe(1)
+      expect((await host.whoCalledWhom(pm)).workGivenOut.ledgers).toBe(1)
       // ⚑ **The control that this is measuring the SKIP and not the fixture**: a conversation whose
       // ledger holds nothing torn counts none.
       const clean = conversation('sess_clean', 'clean')
       giveWork(pm, clean, 'work_c')
-      expect(host.whoCalledWhom(clean).workTakenIn.rowsUnread).toBe(0)
+      expect((await host.whoCalledWhom(clean)).workTakenIn.rowsUnread).toBe(0)
     })
 
     /**
@@ -498,14 +504,14 @@ describe('543 · who called whom', () => {
      * from *throws* to *answers, and says so*. ⛔ **`664` F1's growth of the blast radius is gone with
      * it**: nothing on this list fails any more.
      */
-    it('🔴 a payload that is not JSON at all is COUNTED on every walk that meets it, and none of them raises', () => {
+    it('🔴 a payload that is not JSON at all is COUNTED on every walk that meets it, and none of them raises', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       const worker = conversation('sess_worker', 'worker')
       giveWork(pm, worker, 'work_a')
       // ⚑ **THE CONTROL, before anything is torn**: the same four reads on a clean database count 0.
-      expect(host.whoCalledWhom(pm).workGivenOut.rowsUnread).toBe(0)
+      expect((await host.whoCalledWhom(pm)).workGivenOut.rowsUnread).toBe(0)
       expect(store.workGivenOutBy(pm).rowsUnread).toBe(0)
-      expect(host.whoCalledWhom(worker).workTakenIn.rowsUnread).toBe(0)
+      expect((await host.whoCalledWhom(worker)).workTakenIn.rowsUnread).toBe(0)
       expect(store.workThisOneWasGiven(worker).rowsUnread).toBe(0)
       db.prepare(
         `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
@@ -513,7 +519,7 @@ describe('543 · who called whom', () => {
       ).run('evt_bytes', worker, 901, '{not json', NOW + 60)
       // 🔴 **The giver's drawer answers, and the torn row is ONE row** — the fold of the worker's
       // ledger meets it; `RowsUnread` counts it once.
-      const drawer = host.whoCalledWhom(pm).workGivenOut
+      const drawer = (await host.whoCalledWhom(pm)).workGivenOut
       expect(drawer.rows.map((edge) => edge.piece)).toEqual(['work_a'])
       expect(drawer.rowsUnread).toBe(1)
       // ⚑ **The shipped Work-tab reader walks the same statement and answers identically.**
@@ -522,8 +528,8 @@ describe('543 · who called whom', () => {
       // ⚠️ **ONE torn row reaches only the reads that open the ledger holding it** — the candidates
       // of *what I gave out* are `work` rows naming the giver, never a scan of every ledger — so
       // the worker, which gave nothing out, opens no ledger and has nothing to count.
-      expect(host.whoCalledWhom(worker).workGivenOut.rows).toEqual([])
-      expect(host.whoCalledWhom(worker).workGivenOut.rowsUnread).toBe(0)
+      expect((await host.whoCalledWhom(worker)).workGivenOut.rows).toEqual([])
+      expect((await host.whoCalledWhom(worker)).workGivenOut.rowsUnread).toBe(0)
       // 🔴 **The receiver's line answers WHILE the work is open** — its composition's wait read asks
       // what the worker gave out, which RAISED here before `671`. ⚠️ **The count is 1 because the
       // worker's OWN fold meets the row** (it is in the worker's ledger); so this pins *answers, and
@@ -532,7 +538,7 @@ describe('543 · who called whom', () => {
       const line = store.workThisOneWasGiven(worker)
       expect(line.rows).toHaveLength(1)
       expect(line.rowsUnread).toBe(1)
-      expect(host.whoCalledWhom(worker).workTakenIn.rowsUnread).toBe(1)
+      expect((await host.whoCalledWhom(worker)).workTakenIn.rowsUnread).toBe(1)
       // ⚑ **And once the work has finished it still counts the row** — its own ledger holds it.
       answerWork(worker, 'work_a')
       expect(store.workThisOneWasGiven(worker).rowsUnread).toBe(1)
@@ -543,10 +549,10 @@ describe('543 · who called whom', () => {
   /* ══════════════════ §4 · one aggregate read, one honest completion point ═══════════════════ */
 
   describe('§4 · `540` MI-19, decided: one read and one `readAt` (brief §3.2)', () => {
-    it('⛔ `readAt` is taken LAST, inside the call, and is a completion point', () => {
+    it('⛔ `readAt` is taken LAST, inside the call, and is a completion point', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       const before = Date.now()
-      const read = host.whoCalledWhom(pm)
+      const read = await host.whoCalledWhom(pm)
       const after = Date.now()
       expect(read.readAt).toBeGreaterThanOrEqual(before)
       expect(read.readAt).toBeLessThanOrEqual(after)
@@ -555,9 +561,9 @@ describe('543 · who called whom', () => {
       expect(read.readAt).not.toBe(NOW)
     })
 
-    it('⛔ there is exactly ONE stamp on the answer, and no per-list time', () => {
+    it('⛔ there is exactly ONE stamp on the answer, and no per-list time', async () => {
       const pm = conversation('sess_pm', 'project-manager')
-      const read = host.whoCalledWhom(pm)
+      const read = await host.whoCalledWhom(pm)
       const stamped = Object.entries(read).filter(([key]) => /At$|^at$|time/i.test(key))
       expect(stamped.map(([key]) => key)).toEqual(['readAt'])
       // ⚑ **The alternative `540` offered was per-scope times**, and it is refused rather than
@@ -571,7 +577,7 @@ describe('543 · who called whom', () => {
   /* ═══════════════════ §5 · the status fold is lossy, and the loss is the surface's ══════════ */
 
   describe('§5 · the product state is carried and never folded here (brief §3.3)', () => {
-    it('🔴 a work edge carries the PRODUCT state, not v2.8’s two-valued view of it', () => {
+    it('🔴 a work edge carries the PRODUCT state, not v2.8’s two-valued view of it', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       const worker = conversation('sess_worker', 'worker')
       giveWork(pm, worker, 'work_open')
@@ -579,7 +585,7 @@ describe('543 · who called whom', () => {
       giveWork(pm, worker, 'work_done')
       answerWork(worker, 'work_done')
       const states = new Map(
-        host.whoCalledWhom(pm).workGivenOut.rows.map((row) => [row.piece, row.state]),
+        (await host.whoCalledWhom(pm)).workGivenOut.rows.map((row) => [row.piece, row.state]),
       )
       // ⛔ **Three different words where `open | answered` has two** — `540`: *"the status fold is
       // LOSSY and must not silently be."*
@@ -594,7 +600,7 @@ describe('543 · who called whom', () => {
       expect(TASK_STATES).toContain('withdrawn')
     })
 
-    it('⛔ *answered* is NEVER inferred from the CONVERSATION’s state', () => {
+    it('⛔ *answered* is NEVER inferred from the CONVERSATION’s state', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       const worker = conversation('sess_worker', 'worker')
       giveWork(pm, worker, 'work_open')
@@ -603,7 +609,7 @@ describe('543 · who called whom', () => {
       // conversation that ended has none.
       store.terminate(worker, 'ended', 'completed', tick())
       expect(store.recordedOne(worker)?.status).toBe('ended')
-      const row = host.whoCalledWhom(pm).workGivenOut.rows[0]
+      const row = (await host.whoCalledWhom(pm)).workGivenOut.rows[0]
       // ⛔ **`540` calls this out by name.** The work is still `working`, and `outcome` is ABSENT
       // rather than a fourth value: *"null is not a fourth outcome and must never be read as one."*
       expect(row?.state).toBe('working')
@@ -611,7 +617,7 @@ describe('543 · who called whom', () => {
       expect(row?.endedAt).toBeNull()
       // ⚑ **The control**: a task that really was answered carries the outcome and an ending.
       answerWork(worker, 'work_open')
-      const answered = host.whoCalledWhom(pm).workGivenOut.rows[0]
+      const answered = (await host.whoCalledWhom(pm)).workGivenOut.rows[0]
       expect(answered?.state).toBe('answered')
       expect(answered?.outcome).toBe('done')
       expect(answered?.endedAt).not.toBeNull()
@@ -621,10 +627,10 @@ describe('543 · who called whom', () => {
   /* ══════════════ §6 · the FOURTH navigation state, left reachable rather than folded ════════ */
 
   describe('§6 · `open-in-another-window` stays reachable (brief §3.4)', () => {
-    it('🔴 the read carries the raw `running`, and *open in another window* is reachable from it', () => {
+    it('🔴 the read carries the raw `running`, and *open in another window* is reachable from it', async () => {
       const pm = conversation('sess_pm', 'project-manager')
       const child = conversation('sess_child', 'worker', { parent: pm })
-      const row = host.whoCalledWhom(pm).children.rows[0]
+      const row = (await host.whoCalledWhom(pm)).children.rows[0]
       expect(row?.conversation).toBe(child)
       expect(row?.running).toBe('not-running')
       // ⛔ **The fold is the WINDOW's, because it needs a fact the host does not have.** `held` is
@@ -681,7 +687,7 @@ describe('543 · who called whom', () => {
       giveWork(pm, worker, 'work_a')
       // `giveWork` writes to the store directly; the announcement belongs to the host's verbs
       // (`recordTheGive`, `replyToParent`, ...), so a raw write announces nothing.
-      expect(host.whoCalledWhom(pm).workGivenOut.rows).toHaveLength(1)
+      expect((await host.whoCalledWhom(pm)).workGivenOut.rows).toHaveLength(1)
       // Only `persons`, which the store's record of the commit carries for the work a person is
       // asked about; every other subject is the verb's.
       expect(announced.filter((message) => message.what !== 'persons')).toEqual([])

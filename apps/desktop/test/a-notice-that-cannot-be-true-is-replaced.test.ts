@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { giveParkedWorker } from './lib/give-fixture'
 import { forestOf } from './lib/forest-of-host'
@@ -56,6 +57,7 @@ describe('711 · a notice that cannot be true is replaced', () => {
     makeRuntime: (provider, { handles, issued }) =>
       new ProviderDouble(provider, handles, issued, gate),
     hostClass: RuntimeHost,
+    extraDeps: ({ db }) => snapshotWindowReads(db.name, db),
   })
 
   /** ⛔ `646` §2's restart — a graceful quit, then a new host over a new `SessionStore` object. */
@@ -319,9 +321,8 @@ describe('711 · a notice that cannot be true is replaced', () => {
         const inTheForest = (await forestOf(world.host)).nodes.rows.find(
           (node) => node.node === 'a-conversation' && node.conversation === id,
         )
-        const asAnEdge = world.host
-          .whoCalledWhom(parent)
-          .children.rows.find((edge) => edge.conversation === id)
+        const relationships = await world.host.whoCalledWhom(parent)
+        const asAnEdge = relationships.children.rows.find((edge) => edge.conversation === id)
         const onTheRail = world.host.resumableSessions().find((one) => one.sessionId === id)
         const said = (row: unknown): unknown =>
           row === undefined
@@ -354,7 +355,7 @@ describe('711 · a notice that cannot be true is replaced', () => {
           rail: 'not-running',
         })
         // ⚑ …and the edge's OTHER end: the child's own read names its parent, with no word either.
-        const parent = world.host.whoCalledWhom(worker).parent
+        const parent = (await world.host.whoCalledWhom(worker)).parent
         expect(parent).toMatchObject({ running: 'not-running' })
         expect(parent).not.toHaveProperty('keptOpenAcrossAQuit')
       })
@@ -382,7 +383,9 @@ describe('711 · a notice that cannot be true is replaced', () => {
         })
         // ⚑ A person's start (what their message runs) — the positive control: every list moves.
         await world.host.resumeSession(pm, world.window)
-        expect(world.host.whoCalledWhom(worker).parent).toMatchObject({ running: 'in-a-window' })
+        expect((await world.host.whoCalledWhom(worker)).parent).toMatchObject({
+          running: 'in-a-window',
+        })
         expect(await whatEachListSays(pm, pm)).toEqual({
           forest: 'in-a-window',
           edge: 'n/a',

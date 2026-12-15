@@ -45,6 +45,8 @@ const foldReuse = z
   })
   .strict()
 
+const givenWork = z.object({ sessionId: conversationId, reuse: foldReuse.optional() }).strict()
+
 export const windowReadQuery = z.discriminatedUnion('kind', [
   z
     .object({
@@ -99,13 +101,8 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('reconciliation-owners') }).strict(),
-  z
-    .object({
-      kind: z.literal('work-given'),
-      sessionId: conversationId,
-      reuse: foldReuse.optional(),
-    })
-    .strict(),
+  givenWork.extend({ kind: z.literal('work-given') }),
+  givenWork.extend({ kind: z.literal('work-given-edges') }),
   z
     .object({
       kind: z.literal('activity'),
@@ -158,6 +155,10 @@ interface WindowPublication {
 interface WindowWorkGiven {
   readonly kind: 'work-given'
   readonly work: ReturnType<SessionStore['workGivenOutBy']>
+}
+interface WindowWorkGivenEdges {
+  readonly kind: 'work-given-edges'
+  readonly work: ReturnType<SessionStore['workThisOneGaveOut']>
 }
 interface WindowFiles {
   readonly kind: 'files'
@@ -264,6 +265,7 @@ export type WindowReadResult =
   | WindowForestNodes
   | WindowPublication
   | WindowWorkGiven
+  | WindowWorkGivenEdges
 
 const skipped = z.union([z.number().int().nonnegative().safe(), z.literal('the-whole-ledger')])
 const walk = z
@@ -463,6 +465,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('work-given'), work: walk }).strict(),
+  z.object({ kind: z.literal('work-given-edges'), work: walk }).strict(),
   z
     .object({
       kind: z.literal('checkpoint'),
