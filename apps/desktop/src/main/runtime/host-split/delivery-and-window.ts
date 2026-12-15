@@ -40,6 +40,7 @@ import type { QueuedMessageEvent, ReopenedEvent } from '../../../shared/conversa
 import type { AdmittedSpawn } from '../spawn-rails'
 import type { Launching } from './launching'
 import type { ReopenAndAttach } from './reopen-and-attach'
+import type { ReplacedConversations } from './replaced-conversations'
 
 /** The live RuntimeHost state and operations these doors use. */
 export interface DeliveryAndWindowHost {
@@ -71,7 +72,7 @@ export interface DeliveryAndWindowHost {
   rebuiltFromItsRow(row: WaitingMessage): QueuedMessage
   refusalTranslated(error: unknown, refused?: string): unknown
   refusalsTranslated<T>(run: () => T, reopening?: boolean): T
-  replacedBy(): Map<string, string>
+  replacedBy(): ReplacedConversations
   reserve: Launching['reserve']
   resumeSession(
     sessionId: string,
@@ -206,9 +207,7 @@ export class DeliveryAndWindow {
   }
 
   private theOnesItTookThePlaceOf(sessionId: string): readonly string[] {
-    return [...this.host.replacedBy().keys()].filter(
-      (old) => old !== sessionId && this.theOneInItsPlace(old) === sessionId,
-    )
+    return this.host.replacedBy().standingBehind(sessionId)
   }
 
   commandedNow(target: { readonly ownerId: string | null; readonly commandedBy: string | null }): {
