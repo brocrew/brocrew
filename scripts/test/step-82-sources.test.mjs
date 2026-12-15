@@ -160,6 +160,10 @@ describe('which provider asks before an agent tool runs', () => {
       // No namespace check, or one on another object.
       "const appCoordination = (call.tool === 'give_work')",
       "const appCoordination = (other.namespace === null || other.namespace === 1) && (call.tool === 'give_work')",
+      // A namespace check that is not null-or-this-server.
+      "const appCoordination = (call.namespace === 'foreign') && (call.tool === 'give_work')",
+      "const appCoordination = (call.namespace === null) && (call.tool === 'give_work')",
+      "const appCoordination = (call.namespace === null || call.namespace === 'x') && (call.tool === 'give_work')",
       // A negation, another object's tool, or an extra condition on the tool being read.
       `const appCoordination = ${NAMESPACE} && !(call.tool === 'give_work')`,
       listOf("call.tool !== 'give_work'"),
