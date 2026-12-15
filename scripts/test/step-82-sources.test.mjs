@@ -169,7 +169,9 @@ describe('which provider asks before an agent tool runs', () => {
     const real =
       "const appCoordination = (call.namespace === null || call.namespace === context.tools?.server) && (call.tool === 'give_work' || (call.tool === 'message_agent' && readField(call.arguments, 'interrupt') === true))"
     expect(agentToolAsksFirstFrom('give_work', launch(OUTSIDE), real).codex).toBe(false)
-    expect(agentToolAsksFirstFrom('interrupt_agent', launch(OUTSIDE, 'interrupt_agent'), real).codex).toBe(true)
+    expect(
+      agentToolAsksFirstFrom('interrupt_agent', launch(OUTSIDE, 'interrupt_agent'), real).codex,
+    ).toBe(true)
   })
 
   it('refuses source with no coordination list', () => {
