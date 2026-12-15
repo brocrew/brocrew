@@ -7959,6 +7959,15 @@ export class RuntimeHost implements LiveHost {
     return this.quitRecord.quitting
   }
 
+  /** The quit's record of what it closed; it never rejects, and `closeAll` waits for it. */
+  private get quitClosedRecorded(): Promise<void> {
+    return this.quitRecord.whenRecorded()
+  }
+
+  private get pickSaves(): readonly Promise<PromiseSettledResult<void>[]>[] | undefined {
+    return this.quitRecord.pickSaves
+  }
+
   private readonly quitRecord = new QuitRecord({
     slots: () => this.slots,
     now: () => this.now(),
@@ -8033,9 +8042,9 @@ export class RuntimeHost implements LiveHost {
     } catch (error) {
       failures.push(error)
     } finally {
-      await this.quitRecord.whenRecorded()
+      await this.quitClosedRecorded
       if (this.startupAdvance !== undefined) await Promise.allSettled([this.startupAdvance])
-      const pickSaves = await this.quitRecord.picksSaved()
+      const pickSaves = (await Promise.all(this.pickSaves ?? [])).flat()
       for (const result of [...(await readersClosed), ...pickSaves])
         if (result.status === 'rejected') failures.push(result.reason)
       while (this.agentKnowledgeOperations.size > 0)

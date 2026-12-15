@@ -198,7 +198,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       const a = await aTurnRunsIn()
       const host = now.host
       // The quit keeps what it is about to cut, then dies before any close.
-      host['restartCuts'].keepTheTurnsTheQuitCuts(host['whatTheQuitCloses']())
+      host['restartCuts'].keepTheTurnsTheQuitCuts(host['quitRecord']['whatTheQuitCloses']())
       expect(stateOf(a)).toBe('pending')
       starts(SOON)
       await waitFor(() => continuations(a).length === 1, 'the continuation')

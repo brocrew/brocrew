@@ -23,7 +23,7 @@ interface QuitRecordHost {
  */
 export class QuitRecord {
   private recorded = false
-  private pickSaves: Promise<PromiseSettledResult<void>[]>[] | undefined
+  private picks: Promise<PromiseSettledResult<void>[]>[] | undefined
 
   /** The quit's record of what it closed; it never rejects, and the quit waits for it. */
   private closedRecorded: Promise<void> = Promise.resolve()
@@ -63,12 +63,12 @@ export class QuitRecord {
 
   /** A person's pick still being saved: the quit waits for it before it ends. */
   theQuitWaitsFor(save: Promise<void>): void {
-    ;(this.pickSaves ??= []).push(Promise.allSettled([save]))
+    ;(this.picks ??= []).push(Promise.allSettled([save]))
   }
 
-  /** How each pick the quit waited for was saved. */
-  async picksSaved(): Promise<PromiseSettledResult<void>[]> {
-    return (await Promise.all(this.pickSaves ?? [])).flat()
+  /** The saves of the picks the quit waits for, none until one is asked for. */
+  get pickSaves(): readonly Promise<PromiseSettledResult<void>[]>[] | undefined {
+    return this.picks
   }
 
   private whatTheQuitCloses(): readonly HostedSession[] {
