@@ -34,7 +34,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
    * Deliberately not another adapter test. A real Codex parent gives each Claude or Codex child
    * the one action, the give that starts it. The unowned child's real request must write
    * `request_routed` and appear on HOME with zero answers; the smoke presses Take over, reads the
-   * offer on PersonsQueue, AttentionQueue and PermissionCard, then presses the selected surface's
+   * offer on PersonsQueue and PermissionCard, then presses the selected surface's
    * exact button. That answer crosses the untouched frozen preload object, `ipcRenderer.invoke`,
    * `ipcMain.handle`, the host and the live adapter. The first observation after the press is the
    * run-owned SQLite ledger: exactly one matching `user_decision` must exist before any effect or
@@ -152,7 +152,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
   }
   const evidencePath = join(EVIDENCE, 'permission-matrix.json')
   const criterion17EvidencePath = join(EVIDENCE, 'criterion-17-undisplayable.json')
-  const criterion20EvidencePath = join(EVIDENCE, 'criterion-20-three-surfaces.json')
+  const criterion20EvidencePath = join(EVIDENCE, 'criterion-20-surfaces.json')
   const effectSource = readFileSync(
     join(REPO_ROOT, 'apps/desktop/src/renderer/src/lib/user-input-offer.ts'),
     'utf8',
@@ -229,11 +229,6 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
       ? screenEffects[candidate]
       : `${coversPrefix}${rules.map((rule) => ruleWords(rule, scope?.cwd)).join('; ')}`
   }
-  const attentionSource = readFileSync(
-    join(REPO_ROOT, 'apps/desktop/src/renderer/src/lib/attention.ts'),
-    'utf8',
-  )
-  const labelsMatch = attentionSource.match(/const OUTCOME_LABEL:[^{]+\{([\s\S]*?)\n\}/)
   // A label may be a constant, not a literal (`allow` is the shared `ALLOW`, `allow_always` is
   // `ALWAYS_ALLOW`, both in `permission-offer.ts`), so an identifier is resolved from that module's
   // own `export const NAME = '...'`, never typed here.
@@ -250,8 +245,6 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
         match[2] ?? offerWords[match[3]],
       ]),
     )
-  const allLabels = labelsMatch ? wordsIn(labelsMatch[1]) : {}
-  const labels = Object.fromEntries(outcomes.map((outcome) => [outcome, allLabels[outcome]]))
   const permissionCardSource = readFileSync(
     join(REPO_ROOT, 'apps/desktop/src/renderer/src/components/PermissionCard.vue'),
     'utf8',
@@ -283,12 +276,11 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
     !outcomes.every(
       (outcome) =>
         typeof screenEffects[outcome] === 'string' &&
-        typeof labels[outcome] === 'string' &&
         typeof cardLabels[outcome] === 'string',
     )
   ) {
     throw new Error(
-      `the narrow labels/effect sentences could not be derived: ${JSON.stringify({ labels, cardLabels, screenEffects })}`,
+      `the narrow labels/effect sentences could not be derived: ${JSON.stringify({ cardLabels, screenEffects })}`,
     )
   }
 
@@ -517,8 +509,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
           runId: RUN_ID,
           generatedAt: new Date().toISOString(),
           boundary:
-            'given unowned child -> request_routed -> PersonsQueue Take over -> PermissionCard + AttentionQueue + PersonsQueue DOM -> selected exact answer -> frozen preload -> Electron IPC -> host -> live adapter/provider',
-          labels,
+            'given unowned child -> request_routed -> PersonsQueue Take over -> PersonsQueue row + PermissionCard DOM -> selected exact answer -> frozen preload -> Electron IPC -> host -> live adapter/provider',
           cardLabels,
           screenEffects,
           cannotDescribeGrant,
@@ -640,7 +631,6 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
     evidencePath,
     cancelEffect,
     effectFor,
-    labels,
     cardLabels,
     cardVerdicts,
     parsedJsonOrNull,

@@ -20,13 +20,20 @@ const OPEN_APPROVALS = `await (async () => {
   if (held) { held.click(); await pause() }
 })()`
 
+/** Page side: the answers a permission card draws, as the card's own buttons say them. */
+const CARD_BUTTONS = `const cardButtons = (card) => [...card.querySelectorAll('.permission-actions button')].map((button) => ({
+  outcome: button.dataset.cy?.replace(/^permission-/, '') ?? null,
+  label: button.querySelector('strong')?.textContent?.trim() ?? null,
+  effect: button.querySelector('small')?.textContent?.replace(/\\s+/g, ' ').trim() ?? null,
+  disabled: button.disabled,
+}))`
+
 export function step82Pressing({
   cdp,
   budget,
   outcomes,
   fileOffer,
   effectFor,
-  labels,
   cardLabels,
   cardVerdicts,
   sessionControl,
@@ -182,13 +189,15 @@ export function step82Pressing({
     return { request, route, before }
   }
 
-  // One open request, read through every surface before one of them answers. The three renderers
-  // consume the same offer but remain three independently wired DOM gestures: reading all three
-  // catches copy drift, and choosing `pressedOn` proves each door can carry the person's exact
-  // answer through the frozen preload. The queues live on Waiting on you (`rail-waiting`), and the
-  // queue's `data-place` names what the copy is (`in-flow`, not `home`). It also keeps the two
-  // checks the inline PersonsQueue press had: the row is still an `a-decision`, and the preload is
-  // still frozen at the moment it is read.
+  // One open request, read through both surfaces that draw it before either answers: its row on the
+  // person's queue (the compact PermissionCard inside it, with its door to the conversation) and its
+  // card in the conversation. A routed request is listed nowhere else on Waiting on you
+  // (`listedNowhereElse`). Both draw the one PermissionCard, so reading both catches a copy that
+  // drifts, and choosing `pressedOn` proves each door can carry the person's exact answer through
+  // the frozen preload. The queue lives on Waiting on you (`rail-waiting`), and its `data-place`
+  // names what the copy is (`in-flow`, not `home`). It also keeps the two checks the inline
+  // PersonsQueue press had: the row is still an `a-decision`, and the preload is still frozen at the
+  // moment it is read.
   const observeOwnedAndPress = async (
     sessionId,
     requestId,
@@ -197,15 +206,9 @@ export function step82Pressing({
     pressedOn,
     scope = undefined,
   ) => {
-    const timerBoundary = await ensureMatrixPageVisible(`${outcome} three-surface observation`)
+    const timerBoundary = await ensureMatrixPageVisible(`${outcome} two-surface observation`)
     const rowCy = `persons-queue-row-${sessionId}:${requestId}`
-    const attentionCy = `attention-request-${sessionId}`
     const orderedOffer = outcomes.filter((candidate) => offered.includes(candidate))
-    const expectedHomeButtons = orderedOffer.map((candidate) => ({
-      label: labels[candidate],
-      effect: effectFor(candidate, scope),
-      disabled: false,
-    }))
     const expectedCardButtons = orderedOffer.map((candidate) => ({
       outcome: candidate,
       label: cardLabels[candidate],
@@ -215,73 +218,42 @@ export function step82Pressing({
 
     await clickWhenReady(cdp, 'rail-waiting')
     const home = await waitFor(
-      `${outcome} owned request on PersonsQueue and AttentionQueue`,
+      `${outcome} owned request on PersonsQueue`,
       async () =>
         await cdp.evaluate(`
               const flat = (node) => node?.textContent?.replace(/\\s+/g, ' ').trim() ?? null
+              ${CARD_BUTTONS}
               // A permission is drawn in the Approvals list: open it first.
               ${OPEN_APPROVALS}
-              // Every routed row the Approvals list draws, each in its own copy of the queue.
+              // Every routed row the Approvals list draws, in its own copy of the queue.
               const personsMatches = [...document.querySelectorAll('[data-cy=waiting-list-approvals] [data-cy=persons-queue][data-place=in-flow] [data-cy^=persons-queue-row-]')]
                 .filter((one) => one.dataset.cy === ${JSON.stringify(rowCy)})
-              const attentionMatches = [...document.querySelectorAll('[data-cy=waiting-list-approvals] [data-cy^=attention-request-]')]
-                .filter((one) => one.dataset.cy === ${JSON.stringify(attentionCy)})
-              if (personsMatches.length !== 1 || attentionMatches.length !== 1) return null
+              if (personsMatches.length !== 1) return null
               const persons = personsMatches[0]
-              const attention = attentionMatches[0]
-              const buttons = (row, selector) => [...row.querySelectorAll(selector)].map((button) => ({
-                label: button.querySelector('strong')?.textContent?.trim() ?? null,
-                effect: button.querySelector('small')?.textContent?.replace(/\\s+/g, ' ').trim() ?? null,
-                disabled: button.disabled,
-              }))
-              const personsButtons = buttons(persons, '.pq-answer')
-              const attentionButtons = [
-                ...attention.querySelectorAll('[data-cy^=attention-decide-]'),
-              ]
-                .filter(
-                  (button) =>
-                    button.dataset.cy ===
-                    ${JSON.stringify(`attention-decide-${sessionId}`)},
-                )
-                .map((button) => ({
-                  label: button.querySelector('strong')?.textContent?.trim() ?? null,
-                  effect:
-                    button.querySelector('small')?.textContent?.replace(/\\s+/g, ' ').trim() ??
-                    null,
-                  disabled: button.disabled,
-                }))
-              if (personsButtons.length === 0 || attentionButtons.length === 0) return null
-              const personsCannot = [
-                ...persons.querySelectorAll('[data-cy^=persons-queue-cannot-allow-]'),
-              ].find(
-                (one) =>
-                  one.dataset.cy ===
-                  ${JSON.stringify(`persons-queue-cannot-allow-${sessionId}:${requestId}`)},
-              )
+              const cards = [...persons.querySelectorAll('[data-cy=permission-card]')]
+                .filter((one) => one.dataset.requestId === ${JSON.stringify(requestId)})
+              if (cards.length !== 1) return null
+              const buttons = cardButtons(cards[0])
+              if (buttons.length === 0) return null
               return {
-                persons: {
-                  kind: persons.dataset.kind ?? null,
-                  runtimeFrozen: Object.isFrozen(window.api.runtime),
-                  buttons: personsButtons,
-                  noPositive: flat(personsCannot),
-                },
-                attention: {
-                  buttons: attentionButtons,
-                  noPositive: flat(attention.querySelector('[data-cy=attention-cannot-allow]')),
-                },
+                kind: persons.dataset.kind ?? null,
+                runtimeFrozen: Object.isFrozen(window.api.runtime),
+                buttons,
+                noPositive: flat(cards[0].querySelector('[data-cy=permission-cannot-allow]')),
+                door: persons.querySelector(${JSON.stringify(`[data-cy="persons-queue-go-${sessionId}:${requestId}"]`)}) !== null,
               }`),
       budget(60_000),
       250,
     )
     if (
-      home.persons.kind !== 'a-decision' ||
-      !home.persons.runtimeFrozen ||
-      !isDeepStrictEqual(home.persons.buttons, expectedHomeButtons) ||
-      !isDeepStrictEqual(home.attention.buttons, expectedHomeButtons)
+      home.kind !== 'a-decision' ||
+      !home.runtimeFrozen ||
+      !home.door ||
+      !isDeepStrictEqual(home.buttons, expectedCardButtons)
     ) {
       throw new Error(
-        `${outcome} did not render the same source-backed offer on both Waiting surfaces: ` +
-          JSON.stringify({ home, expectedHomeButtons }),
+        `${outcome} did not render the source-backed offer on its PersonsQueue row: ` +
+          JSON.stringify({ home, expectedCardButtons }),
       )
     }
 
@@ -297,16 +269,14 @@ export function step82Pressing({
       async () =>
         await cdp.evaluate(`
               const flat = (node) => node?.textContent?.replace(/\\s+/g, ' ').trim() ?? null
+              ${CARD_BUTTONS}
+              // The conversation's own card: the queue's copy of it is read above.
               const cards = [...document.querySelectorAll('[data-cy=permission-card]')]
-                .filter((one) => one.dataset.requestId === ${JSON.stringify(requestId)})
+                .filter((one) => one.dataset.requestId === ${JSON.stringify(requestId)} &&
+                  !one.closest('[data-cy=persons-queue]'))
               if (cards.length !== 1) return null
               const card = cards[0]
-              const buttons = [...card.querySelectorAll('.permission-actions button')].map((button) => ({
-                outcome: button.dataset.cy?.replace(/^permission-/, '') ?? null,
-                label: button.querySelector('strong')?.textContent?.trim() ?? null,
-                effect: button.querySelector('small')?.textContent?.replace(/\\s+/g, ' ').trim() ?? null,
-                disabled: button.disabled,
-              }))
+              const buttons = cardButtons(card)
               if (buttons.length === 0) return null
               const cannot = card.querySelector('[data-cy=permission-cannot-allow]')
               return {
@@ -320,14 +290,13 @@ export function step82Pressing({
     )
     if (!isDeepStrictEqual(card.buttons, expectedCardButtons)) {
       throw new Error(
-        `${outcome} PermissionCard did not match both Home offers: ` +
+        `${outcome} PermissionCard did not match its PersonsQueue row: ` +
           JSON.stringify({ card, expectedCardButtons }),
       )
     }
     const surfaceCopy = {
       permissionCard: card.buttons.find((button) => button.outcome === outcome),
-      attentionQueue: home.attention.buttons.find((button) => button.label === labels[outcome]),
-      personsQueue: home.persons.buttons.find((button) => button.label === labels[outcome]),
+      personsQueue: home.buttons.find((button) => button.outcome === outcome),
     }
     if (
       Object.values(surfaceCopy).some(
@@ -335,7 +304,7 @@ export function step82Pressing({
       )
     ) {
       throw new Error(
-        `${outcome} was absent or did not make one claim on all three surfaces: ` +
+        `${outcome} was absent or did not make one claim on both surfaces: ` +
           JSON.stringify(surfaceCopy),
       )
     }
@@ -344,7 +313,8 @@ export function step82Pressing({
     if (pressedOn === 'permission-card') {
       pressed = await cdp.evaluate(`
             const card = [...document.querySelectorAll('[data-cy=permission-card]')]
-              .find((one) => one.dataset.requestId === ${JSON.stringify(requestId)})
+              .find((one) => one.dataset.requestId === ${JSON.stringify(requestId)} &&
+                !one.closest('[data-cy=persons-queue]'))
             const button = [...(card?.querySelectorAll('[data-cy^=permission-]') ?? [])]
               .find((one) => one.dataset.cy === ${JSON.stringify(`permission-${outcome}`)})
             if (!button || button.disabled) return false
@@ -355,23 +325,10 @@ export function step82Pressing({
       pressed = await cdp.evaluate(`
             // A permission is drawn in the Approvals list: open it first.
             ${OPEN_APPROVALS}
-            const rowCy = ${JSON.stringify(rowCy)}
-            const label = ${JSON.stringify(labels[outcome])}
-            const root =
-              ${JSON.stringify(pressedOn)} === 'attention'
-                ? [...document.querySelectorAll('[data-cy=waiting-list-approvals] [data-cy^=attention-request-]')]
-                    .find((one) => one.dataset.cy === ${JSON.stringify(attentionCy)})
-                : [...document.querySelectorAll('[data-cy=waiting-list-approvals] [data-cy=persons-queue][data-place=in-flow] [data-cy^=persons-queue-row-]')]
-                    .find((one) => one.dataset.cy === rowCy)
-            const candidates = ${JSON.stringify(pressedOn)} === 'attention'
-              ? [...(root?.querySelectorAll('[data-cy^=attention-decide-]') ?? [])]
-                  .filter(
-                    (one) =>
-                      one.dataset.cy === ${JSON.stringify(`attention-decide-${sessionId}`)},
-                  )
-              : [...(root?.querySelectorAll('.pq-answer') ?? [])]
-            const button = candidates
-              .find((one) => one.querySelector('strong')?.textContent?.trim() === label)
+            const row = [...document.querySelectorAll('[data-cy=waiting-list-approvals] [data-cy=persons-queue][data-place=in-flow] [data-cy^=persons-queue-row-]')]
+              .find((one) => one.dataset.cy === ${JSON.stringify(rowCy)})
+            const button = [...(row?.querySelectorAll('.permission-actions button') ?? [])]
+              .find((one) => one.dataset.cy === ${JSON.stringify(`permission-${outcome}`)})
             if (!button || button.disabled) return false
             button.click()
             return true`)
@@ -383,12 +340,7 @@ export function step82Pressing({
       home,
       card,
       surfaceCopy,
-      target:
-        pressedOn === 'attention'
-          ? surfaceCopy.attentionQueue
-          : pressedOn === 'permission-card'
-            ? surfaceCopy.permissionCard
-            : surfaceCopy.personsQueue,
+      target: pressedOn === 'permission-card' ? surfaceCopy.permissionCard : surfaceCopy.personsQueue,
       offered: orderedOffer,
       pressedOn,
       timerBoundary,
@@ -451,7 +403,7 @@ export function step82Pressing({
                   runtimeFrozen: Object.isFrozen(window.api.runtime),
                   takeOver: flat(row.querySelector('.pq-take-over')),
                   noAnswer: flat(row.querySelector('.pq-no-answer')),
-                  answers: row.querySelectorAll('.pq-answer').length,
+                  answers: row.querySelectorAll('.permission-actions button').length,
                   went: durable.request.went,
                   state: durable.request.state,
                 },
@@ -558,12 +510,11 @@ export function step82Pressing({
 
   const waitForProjectionSettlement = async (sessionId, requestId, outcome) => {
     const rowCy = `persons-queue-row-${sessionId}:${requestId}`
-    const attentionCy = `attention-request-${sessionId}`
-    // The two projections live on Waiting on you. Anywhere else they are never present, so an absence
-    // read there would pass without looking: the root must render.
+    // The row lives on Waiting on you. Anywhere else it is never present, so an absence read there
+    // would pass without looking: the root must render.
     await clickWhenReady(cdp, 'rail-waiting')
     const home = await waitFor(
-      `${outcome} to clear both Waiting projections`,
+      `${outcome} to clear its Waiting row`,
       async () =>
         await cdp.evaluate(`
               if (!document.querySelector('[data-cy=waiting-on-you]')) return null
@@ -584,9 +535,7 @@ export function step82Pressing({
               if (!list) return null
               const persons = [...list.querySelectorAll('[data-cy^=persons-queue-row-]')]
                 .some((one) => one.dataset.cy === ${JSON.stringify(rowCy)})
-              const attention = [...list.querySelectorAll('[data-cy^=attention-request-]')]
-                .some((one) => one.dataset.cy === ${JSON.stringify(attentionCy)})
-              return !persons && !attention ? { persons: false, attention: false } : null`),
+              return !persons ? { persons: false } : null`),
       budget(30_000),
       250,
     )
