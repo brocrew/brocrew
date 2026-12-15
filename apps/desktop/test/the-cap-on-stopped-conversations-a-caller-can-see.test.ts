@@ -120,4 +120,29 @@ describe('the conversations a caller can list', () => {
     // The two pages together promised every matching conversation; this one was never shown.
     expect(listed).toContain(stopped[0])
   })
+
+  it('lists again, marked newly active, a conversation shown on an earlier page that became active since', async () => {
+    const host = world.aHost()
+    await world.aPersonOpens(host, DEFAULT_PROFILE_ID)
+    const tools = agentToolsFor(host, 'unrecorded-test-caller')
+    for (let i = 0; i < CONVERSATIONS_LISTED; i++) {
+      world.anAgent(`worker${String(i)}`, 'normal')
+      await host.close(await world.aPersonOpens(host, `worker${String(i)}`), world.window)
+    }
+    type Page = { agents: { agent: string; newlyActive?: true }[]; next?: string }
+    const first = (await callOn(tools, 'list_agents')) as Page
+    expect(first.agents.some((one) => one.newlyActive)).toBe(false)
+    const shown = first.agents[0]!.agent
+    world.store.append(
+      shown,
+      world.store.nextOrdinal(shown),
+      { type: 'assistant_message', text: 'again' } as TranscriptEvent,
+      Date.UTC(2030, 0, 2),
+    )
+    const second = (await callOn(tools, 'list_agents', { cursor: first.next })) as Page
+    expect(second.agents.filter((one) => one.newlyActive)).toEqual([
+      expect.objectContaining({ agent: shown, newlyActive: true }),
+    ])
+    expect(second.agents).toHaveLength(2)
+  })
 })
