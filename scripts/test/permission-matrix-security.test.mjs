@@ -700,7 +700,9 @@ describe('step 82 against an open lane app', () => {
     // The process on the port must run from the lane, not from the repository, when attached.
     expect(smoke).toContain('repoRoot: launched?.ownerRoot ?? REPO_ROOT')
     // The app on the port must run on the folder the run was told, before anything is pressed.
-    expect(smoke).toContain('if (launched?.attached === true) assertListenerRunsOn(launched, owner.pid)')
+    expect(smoke).toContain(
+      'if (launched?.attached === true) assertListenerRunsOn(launched, owner.pid)',
+    )
     // An open lane app was not started with the run's switches: only a launched app is held to them.
     expect(stepModule('step-82-setup.mjs')).toContain(
       'if (!attached && !isDeepStrictEqual(boundary.electronArgs, PERMISSION_MATRIX_ELECTRON_ARGS)) {',
