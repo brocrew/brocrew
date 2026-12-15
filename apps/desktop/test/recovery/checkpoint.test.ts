@@ -4,7 +4,6 @@ import {
   MIGRATIONS_FOLDER as MIGRATIONS,
   BUILD_LINEAGE as THE_BUILDS,
 } from './lib/migration-journal'
-import Database from 'better-sqlite3'
 import { randomUUID } from 'node:crypto'
 import {
   copyFileSync,
@@ -72,7 +71,7 @@ import {
   flipLastByte,
 } from './lib/a-checkpoint-world'
 
-describe('makeCheckpoint', () => {
+describe('capture and finish a checkpoint', () => {
   it('makes a copy SQLite checks, with the state files beside it and a manifest this build reads', async () => {
     const userData = aLiveWorkspace()
     const planted: Record<string, string> = {
@@ -269,35 +268,6 @@ describe('makeCheckpoint', () => {
     expect(readdirSync(join(userData, 'backups'))).toEqual(['workspace-id'])
   })
 
-  it('refuses a copy of damaged data, keeps nothing, and leaves the data as it was', async () => {
-    const userData = aLiveWorkspace()
-    const file = liveFile(userData)
-    const db = new Database(file)
-    db.exec('CREATE TABLE damaged (x TEXT); CREATE INDEX damaged_x ON damaged (x)')
-    const insert = db.prepare('INSERT INTO damaged VALUES (?)')
-    for (let n = 0; n < 20; n += 1) insert.run(`needle-${String(n).padStart(3, '0')}`)
-    const { rootpage } = db
-      .prepare(`SELECT rootpage FROM sqlite_master WHERE name = 'damaged'`)
-      .get() as { rootpage: number }
-    const pageSize = Number(db.pragma('page_size', { simple: true }))
-    db.close()
-    const bytes = readFileSync(file)
-    const page = bytes.subarray((rootpage - 1) * pageSize, rootpage * pageSize)
-    const at = page.indexOf('needle-007')
-    expect(at).toBeGreaterThan(-1)
-    page.write('needle-XYZ', at)
-    writeFileSync(file, bytes)
-    const before = fingerprint(file)
-
-    const failure = await make(userData).catch((error: unknown) => error)
-
-    expect(failure).toBeInstanceOf(CheckpointFailed)
-    expect((failure as CheckpointFailed).canRetry).toBe(false)
-    expect((failure as Error).message).toContain("did not pass SQLite's own check")
-    expect(existsSync(join(userData, 'backups'))).toBe(false)
-    expect(fingerprint(file)).toEqual(before)
-  })
-
   const stops: [string, (userData: string) => Partial<MakeCheckpointOptions>][] = [
     [
       'a progress listener that throws',
@@ -307,7 +277,7 @@ describe('makeCheckpoint', () => {
         },
       }),
     ],
-    ...(['copy', 'verify', 'files', 'manifest'] as CheckpointStep[]).map(
+    ...(['copy', 'verify', 'files'] as CheckpointStep[]).map(
       (stop): [string, () => Partial<MakeCheckpointOptions>] => [
         `a fault before the ${stop} step`,
         () => ({
@@ -326,18 +296,6 @@ describe('makeCheckpoint', () => {
             from.endsWith('drafts.json')
               ? Promise.reject(coded('ENOSPC'))
               : nodeFs.copyFile(from, to, mode),
-        } satisfies RecoveryFs,
-      }),
-    ],
-    [
-      'a manifest that cannot be written',
-      () => ({
-        fs: {
-          ...nodeFs,
-          open: (path, flags, mode) =>
-            path.includes('manifest.json') && flags === 'wx'
-              ? Promise.reject(coded('ENOSPC'))
-              : nodeFs.open(path, flags, mode),
         } satisfies RecoveryFs,
       }),
     ],
@@ -373,7 +331,7 @@ describe('makeCheckpoint', () => {
   )
 })
 
-describe('makeCheckpoint, on disk', () => {
+describe('checkpoint on disk', () => {
   it('puts the copy, each state file and their folder on disk before the manifest names them', async () => {
     const userData = aLiveWorkspace()
     writeFileSync(join(userData, 'drafts.json'), '{"version":1}\n')

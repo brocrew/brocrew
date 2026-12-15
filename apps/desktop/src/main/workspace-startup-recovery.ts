@@ -48,14 +48,6 @@ export function createWorkspaceStartupRecovery({
   let recoveryService: RecoveryService | null = null
   let theOneAppAnswer: HostGateVerdict = 'unknown'
   let thisBuildsMigrations: readonly BuildMigration[] | null = null
-  const recoveryCopyVerifier = verifyInAWorker((request) =>
-    withWorkerMemory('recovery-verify', () =>
-      startRecoveryVerifier({
-        workerData: request,
-        resourceLimits: { maxOldGenerationSizeMb: 64, maxYoungGenerationSizeMb: 8 },
-      }),
-    ),
-  )
   const recoveryWork = new Set<Promise<unknown>>()
   const recoveryCaptureAbort = new AbortController()
   const launchCompaction = workspaceCompaction(storageMaintenance)
@@ -87,12 +79,7 @@ export function createWorkspaceStartupRecovery({
   function stopRecoveryWork(): Promise<void> {
     stoppingRecoveryWork ??= (async () => {
       recoveryCaptureAbort.abort()
-      await Promise.all([
-        launchCompaction.stop(),
-        launchOpening.stop(),
-        recoveryCopyHasher.stop(),
-        recoveryCopyVerifier.stop(),
-      ])
+      await Promise.all([launchCompaction.stop(), launchOpening.stop(), recoveryCopyHasher.stop()])
       await Promise.allSettled([...recoveryWork])
     })()
     return stoppingRecoveryWork
@@ -167,7 +154,6 @@ export function createWorkspaceStartupRecovery({
       log: sayAtOnce,
       working,
       progress,
-      verifyCopy: recoveryCopyVerifier.verify,
       hashCopy: recoveryCopyHasher.verify,
       signal: recoveryCaptureAbort.signal,
     }
@@ -239,7 +225,6 @@ export function createWorkspaceStartupRecovery({
                 {
                   ...options,
                   build: commit === '' ? null : commit,
-                  verifyCopy: recoveryCopyVerifier.verify,
                   hashCopy: recoveryCopyHasher.verify,
                   progress,
                 },

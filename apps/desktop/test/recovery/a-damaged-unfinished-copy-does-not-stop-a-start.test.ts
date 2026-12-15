@@ -7,7 +7,6 @@ import { afterEach, expect, it } from 'vitest'
 import { captureCheckpoint, isIntact, listCheckpoints } from '../../src/main/recovery/checkpoint'
 import { type CoordinatorDeps, inspect } from '../../src/main/recovery/coordinator'
 import { COPY_FILE, checkpointDir, workspaceIdFile } from '../../src/main/recovery/layout'
-import { checkTheCopyHere } from '../helpers/check-the-copy-here'
 import { THIS_BUILD, THIS_VERSION, checkOf, makeRecoveryFixture } from './lib/recovery-fixture'
 import { aBuildWithOneMoreMigration } from './lib/seat-b-folders'
 
@@ -45,7 +44,6 @@ async function aWorkspaceBeside(
     appVersion: THIS_VERSION,
     build: null,
     reason: 'before-migration',
-    verifyCopy: checkTheCopyHere,
   })
   await DAMAGES[damage](userData, captured.manifest.id)
   return { userData, damaged: checkpointDir(userData, captured.manifest.id) }

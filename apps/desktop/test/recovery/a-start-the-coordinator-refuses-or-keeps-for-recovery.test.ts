@@ -34,7 +34,6 @@ import {
   makeRecoveryFixture,
   checkOf,
 } from './lib/recovery-fixture'
-import { checkTheCopyHere } from '../helpers/check-the-copy-here'
 import {
   installCoordinatorFixture,
   aBuildWithOneMoreMigration,
@@ -115,7 +114,6 @@ describe('only the sole app on the folder changes its data', () => {
       const { deps, seen } = checkOf(userData, {
         ...owned(ownership),
         buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-        verifyCopy: checkTheCopyHere,
       })
       expect(await inspect(deps)).toEqual(notTheOnlyApp(ownership))
       expect(seen.lines).toEqual([])
@@ -177,7 +175,6 @@ describe('a start the one-app check could not decide', () => {
     const service = createRecoveryService(
       checkOf(userData, {
         buildMigrationsFolder: await aBuildWithOneMoreMigration(),
-        verifyCopy: checkTheCopyHere,
         ownership: () => Promise.resolve(answers.shift() ?? 'unknown'),
       }).deps,
     )
@@ -561,9 +558,6 @@ it.each([
       buildMigrationsFolder: pending ? await aBuildWithOneMoreMigration() : MIGRATIONS_FOLDER,
       packaged: true,
       now: checkpointTime,
-      verifyCopy: async () => {
-        throw new Error('no startup full integrity check')
-      },
       hashCopy: async (file) => {
         hashes++
         return { kind: 'ok', sha256: await sha256Of(file) }
@@ -586,7 +580,6 @@ it.each([
         build: null,
         reason: legacyReleaseCapture ? 'first-start-of-release' : 'before-migration',
         now: checkpointTime,
-        verifyCopy: checkTheCopyHere,
         hashCopy: deps.hashCopy,
       })
       resumedId = captured.manifest.id

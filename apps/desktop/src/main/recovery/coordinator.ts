@@ -104,8 +104,7 @@ export interface CoordinatorDeps {
   readonly working?: (what: WorkingOn) => void
   /** That step's progress. */
   readonly progress?: ProgressListener
-  /** Checks a recovery copy before it is kept: in the app, in a worker. */
-  readonly verifyCopy: VerifyCopy
+  /** Hashes a captured recovery copy before publishing its manifest. */
   readonly hashCopy?: VerifyCopy
   readonly signal?: AbortSignal
 }
@@ -468,7 +467,6 @@ async function decide(
     build: deps.build,
     reason: 'before-migration' as const,
     fs,
-    verifyCopy: deps.verifyCopy,
     hashCopy: deps.hashCopy,
     signal: deps.signal,
     expectedMigrations: applied,

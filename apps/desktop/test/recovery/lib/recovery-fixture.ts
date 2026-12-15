@@ -24,10 +24,8 @@ import { openDatabase, type AppDatabase } from '../../../src/main/db/connection'
 import { applyMigrations } from '../../../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../../../src/main/db/session-store'
 
-import {
-  makeCheckpoint as writeACheckpoint,
-  type Checkpoint,
-} from '../../../src/main/recovery/checkpoint'
+import { type Checkpoint } from '../../../src/main/recovery/checkpoint'
+import { finishedCheckpoint } from './finished-checkpoint'
 import {
   STEPS,
   parseGate,
@@ -63,7 +61,6 @@ import {
 } from '../../../src/main/recovery/layout'
 import { restore, RestoreStopped } from '../../../src/main/recovery/restore'
 import { APP_STATE_FILES, type AppStateFile } from '../../../src/main/recovery/state-files'
-import { checkTheCopyHere } from '../../helpers/check-the-copy-here'
 
 /**
  * A data folder for recovery tests, laid down from real files: a database built by the app's own
@@ -598,8 +595,7 @@ async function checkpointByTheWriter(
     await writeFile(workspaceIdFile(writing), `${workspaceId}\n`, { mode: 0o600 })
     await source.backup(databaseFile(writing))
     await writeStateFiles(writing, texts)
-    made = await writeACheckpoint({
-      verifyCopy: checkTheCopyHere,
+    made = await finishedCheckpoint({
       userData: writing,
       ownership: 'sole',
       appVersion: plan.appVersion,
@@ -746,7 +742,6 @@ export function checkOf(
     deps: {
       userData,
       buildMigrationsFolder: MIGRATIONS_FOLDER,
-      verifyCopy: checkTheCopyHere,
       appVersion: THIS_VERSION,
       build: null,
       packaged: false,

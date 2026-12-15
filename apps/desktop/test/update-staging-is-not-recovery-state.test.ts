@@ -13,11 +13,10 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
-import { makeCheckpoint } from '../src/main/recovery/checkpoint'
 import { restore } from '../src/main/recovery/restore'
 import { APP_STATE_FILES } from '../src/main/recovery/state-files'
+import { finishedCheckpoint } from './recovery/lib/finished-checkpoint'
 import { NOT_STATE } from './recovery/lib/not-state'
-import { checkTheCopyHere } from './helpers/check-the-copy-here'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 let root: string
@@ -43,8 +42,7 @@ beforeEach(() => {
 afterEach(() => rmSync(root, { recursive: true, force: true }))
 
 const checkpoint = () =>
-  makeCheckpoint({
-    verifyCopy: checkTheCopyHere,
+  finishedCheckpoint({
     userData,
     ownership: 'sole',
     appVersion: '1.0.0',

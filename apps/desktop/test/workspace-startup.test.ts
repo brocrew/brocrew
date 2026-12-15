@@ -140,7 +140,6 @@ async function startup(
     createRecoveryService,
     compactDataBeforeOpen: async () => workspaceStartup(fake)?.assertDatabase(),
     withRecoveryWork: <T>(work: () => Promise<T>) => work(),
-    recoveryCopyVerifier: { verify: checkTheCopyHere, stop: async () => {} },
     recoveryCopyHasher: { verify: checkTheCopyHere, stop: async () => {} },
     recoveryCaptureAbort: new AbortController(),
     mainThreadWork: { timed: <T>(_what: string, work: () => T): T => work() },
@@ -303,7 +302,6 @@ it('configured recovery names a missing database, ordinary new workspaces still 
   const deps = {
     userData: workspace,
     buildMigrationsFolder: migrations,
-    verifyCopy: checkTheCopyHere,
     appVersion: '0.0.0',
     build: null,
     packaged: true,

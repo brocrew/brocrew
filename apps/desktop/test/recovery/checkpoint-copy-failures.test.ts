@@ -1,10 +1,9 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { basename } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { makeCheckpoint, type MakeCheckpointOptions } from '../../src/main/recovery/checkpoint'
+import { captureCheckpoint, type MakeCheckpointOptions } from '../../src/main/recovery/checkpoint'
 import { nodeFs } from '../../src/main/recovery/files'
 import { backupsDir, COPY_FILE, databaseFile } from '../../src/main/recovery/layout'
-import { checkTheCopyHere } from '../helpers/check-the-copy-here'
 import { fixtureDatabase, fixtureFolder } from '../lib/host-fixture'
 import { databaseContents } from './lib/recovery-files'
 
@@ -60,10 +59,9 @@ describe('recovery copy failures after writable open', () => {
       expect(journalMode()).toEqual([2, 2])
 
       await expect(
-        makeCheckpoint({
+        captureCheckpoint({
           userData,
           ownership: 'sole',
-          verifyCopy: checkTheCopyHere,
           appVersion: '0.1.0',
           build: 'b7c1d2e',
           reason: 'first-start-of-release',

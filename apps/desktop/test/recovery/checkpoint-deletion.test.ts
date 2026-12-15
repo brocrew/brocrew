@@ -21,13 +21,12 @@ import {
   deleteRetainedCopy,
   isIntact,
   listOfferable,
-  makeCheckpoint,
   prune,
   recordSuccessfulStart,
   retainedCopyInfo,
 } from '../../src/main/recovery/checkpoint'
+import { finishedCheckpoint } from './lib/finished-checkpoint'
 import { nodeFs } from '../../src/main/recovery/files'
-import { checkTheCopyHere } from '../helpers/check-the-copy-here'
 
 const roots: string[] = []
 afterEach(() => {
@@ -53,8 +52,7 @@ async function fixture(withTrees = false) {
       writeFileSync(join(userData, name, 'my-notes.txt'), 'fictional app-copied skill content')
     }
   const lineage = await buildLineage(migrations)
-  const copy = await makeCheckpoint({
-    verifyCopy: checkTheCopyHere,
+  const copy = await finishedCheckpoint({
     userData,
     ownership: 'sole',
     appVersion: '0.1.9',

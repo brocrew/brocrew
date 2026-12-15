@@ -1,7 +1,6 @@
 import Database from 'better-sqlite3'
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -26,7 +25,6 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { startEventRetention } from '../src/main/storage/event-retention'
 import { workspaceCompaction } from '../src/main/storage/workspace-compaction'
-import { CheckpointFailed, makeCheckpoint } from '../src/main/recovery/checkpoint'
 import { checkTheCopy, verifyInAWorker, type VerifyCopy } from '../src/main/recovery/copy-check'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
@@ -651,56 +649,6 @@ describe('the recovery copy is checked off the main thread', () => {
     } finally {
       db.close()
     }
-  })
-
-  describe('a checkpoint says each outcome as it did, and keeps nothing it could not check', () => {
-    const aWorkspace = (): string => {
-      const userData = join(aRoot(), 'data')
-      mkdirSync(userData)
-      const db = openDatabase(join(userData, 'brobot2.sqlite'))
-      applyMigrations(db, migrations)
-      db.close()
-      return userData
-    }
-    const make = (userData: string, verifyCopy: VerifyCopy) =>
-      makeCheckpoint({
-        userData,
-        ownership: 'sole',
-        appVersion: '0.1.0',
-        build: null,
-        reason: 'first-start-of-release',
-        log: () => undefined,
-        verifyCopy,
-      }).catch((error: unknown) => error)
-
-    it('damage is not retried, and the copy is not kept', async () => {
-      const userData = aWorkspace()
-      const failure = await make(userData, async () => ({
-        kind: 'damaged',
-        check: 'row 7 missing',
-      }))
-      expect(failure).toBeInstanceOf(CheckpointFailed)
-      expect((failure as CheckpointFailed).canRetry).toBe(false)
-      expect((failure as Error).message).toContain(
-        "did not pass SQLite's own check (row 7 missing)",
-      )
-      expect(existsSync(join(userData, 'backups'))).toBe(false)
-    })
-
-    it('a check that could not run is retried, and the copy is not kept', async () => {
-      const userData = aWorkspace()
-      const failure = await make(userData, async () => ({ kind: 'failed', message: 'locked' }))
-      expect(failure).toBeInstanceOf(CheckpointFailed)
-      expect((failure as CheckpointFailed).canRetry).toBe(true)
-      expect((failure as Error).message).toContain('locked')
-      expect(existsSync(join(userData, 'backups'))).toBe(false)
-    })
-
-    it('a copy the worker passes is kept', async () => {
-      const userData = aWorkspace()
-      const made = await make(userData, inAWorker())
-      expect(made).not.toBeInstanceOf(Error)
-    })
   })
 
   describe('launch compaction', () => {

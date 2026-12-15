@@ -13,7 +13,7 @@ export const BACKUPS_DIRNAME = 'backups'
 export const RECOVERY_DIRNAME = 'recovery'
 
 const WORKSPACE_ID_FILE = 'workspace-id'
-export const MANIFEST_FILE = 'manifest.json'
+const MANIFEST_FILE = 'manifest.json'
 /** The empty file a checkpoint folder holds until its manifest is written. */
 export const UNFINISHED_FILE = 'unfinished'
 export const JOURNAL_FILE = 'restore-journal.json'

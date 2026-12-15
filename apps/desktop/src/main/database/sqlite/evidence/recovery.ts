@@ -1,9 +1,8 @@
 import Database from 'better-sqlite3'
 import { observeDatabaseMemory } from '../../../database-memory'
 import { gzipCheckpoint, type PlainDatabaseFacts } from '../../../recovery/checkpoint-compression'
-import { CheckpointFailed, checkFreeSpace } from '../../../recovery/checkpoint-space'
+import { checkFreeSpace } from '../../../recovery/checkpoint-space'
 import type { Migration } from '../../../recovery/contract'
-import type { VerifyCopy } from '../../../recovery/copy-check'
 import {
   migrationsRecordedIn,
   sameMigrations,
@@ -30,11 +29,9 @@ export function prepareDatabaseSnapshot(
     readonly freeBytes: (path: string) => number | null
     /** What copies being replaced give back once this one is complete. */
     readonly credit?: () => number
-    readonly verifySource?: VerifyCopy
   },
 ): DatabaseSnapshotPlan {
   const fs = options.fs ?? nodeFs
-  const verifySource = options.verifySource
   const readonlySource = new Database(file, { readonly: true, fileMustExist: true })
   observeDatabaseMemory(readonlySource, 'recovery-source')
   let bytes: number
@@ -51,13 +48,6 @@ export function prepareDatabaseSnapshot(
     bytes,
     copyTo: async (copy, copyBytes = bytes) => {
       options.signal?.throwIfAborted()
-      const checked = await verifySource?.(file, true)
-      if (checked?.kind === 'damaged')
-        throw new CheckpointFailed(
-          `The live database did not pass SQLite's own check (${checked.check}).`,
-          false,
-        )
-      if (checked?.kind === 'failed') throw new Error(checked.message)
       try {
         const source = new Database(file, { fileMustExist: true })
         observeDatabaseMemory(source, 'recovery-source')
