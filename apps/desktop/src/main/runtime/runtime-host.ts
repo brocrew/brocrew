@@ -4791,7 +4791,8 @@ export class RuntimeHost implements LiveHost {
     renewalNotice: (...args) => this.providerCredentials.renewalNotice(...args),
     finishItsReturnFromTheArchive: (...args) =>
       this.finalizeAndArchive.finishItsReturnFromTheArchive(...args),
-    putBackWhatWaitedForThisStart: (...args) => this.heldQueue.putBackWhatWaitedForThisStart(...args),
+    putBackWhatWaitedForThisStart: (...args) =>
+      this.heldQueue.putBackWhatWaitedForThisStart(...args),
     providerBlockDisclosure: (...args) => this.providerLimitReads.providerBlockDisclosure(...args),
   })
 

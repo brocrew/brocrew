@@ -68,11 +68,7 @@ beforeEach(() => {
   folderAskedOn = []
   started = []
   resumed = []
-  const base = aDoor(() => userData, [
-    aSignInRecord('claude'),
-    aSignInRecord('codex'),
-    other,
-  ])
+  const base = aDoor(() => userData, [aSignInRecord('claude'), aSignInRecord('codex'), other])
   const door: AgentDoor = {
     ...base,
     chosen: (provider, recorded) => {
