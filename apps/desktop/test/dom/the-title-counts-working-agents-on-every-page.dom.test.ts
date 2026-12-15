@@ -234,6 +234,9 @@ describe('working counts in the title bar', () => {
     expect(avatar.querySelector('[data-cy="agent-needing"]')).not.toBeNull()
     expect(fullText(m)).toContain('2 working of 4 agents open')
     expect(pillCounts(m)).toEqual(['Claude subscription: 2', 'Codex ChatGPT: 0'])
+    for (const pill of usagePills(m)) {
+      expect(pill.querySelector('.pill-count[data-working-count]')).not.toBeNull()
+    }
     m.q('app-usage').click()
     await nextTick()
     expect(words(m.q('usage-working'))).toBe('2 working')
@@ -241,6 +244,10 @@ describe('working counts in the title bar', () => {
       'Claude subscription: 2 working',
       'Codex ChatGPT · subscription: None working',
     ])
+    expect(m.q('usage-working').querySelector('[data-working-count]')).not.toBeNull()
+    for (const card of connectionCards(m)) {
+      expect(card.querySelector('.count[data-working-count]')).not.toBeNull()
+    }
     expect(words(m.q('usage-row-turn-with-question'))).toContain('needs you')
     expect(words(m.q('usage-row-permission-card'))).toContain('needs you')
   })

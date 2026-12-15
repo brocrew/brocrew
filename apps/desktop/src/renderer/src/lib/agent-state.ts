@@ -128,7 +128,7 @@ export function facetsForRecord(
     ...being,
     ...shown,
     ...(local.work === undefined ? {} : { work: local.work }),
-    ...((state.is === 'active' || (state.is === 'needs-you' && state.working === true)) &&
+    ...(shown.doing === 'working' &&
     local.doing !== undefined &&
     local.doing !== 'idle' &&
     local.doing !== 'unknown'

@@ -76,6 +76,19 @@ async function drawn(m: Mounted, list: RunningConversation[]) {
   return { area, seen, more }
 }
 
+it('draws the shared working count for a turn that needs a person', async () => {
+  const list = agents(false, 2)
+  list[0] = { ...list[0]!, state: { is: 'needs-you', working: true } }
+  railFacts().update({ runningConversations: list })
+  const m = await screen()
+  await vi.waitFor(() =>
+    expect(m.q('connection-agents').textContent).toContain('2 agents · 1 working'),
+  )
+  expect(m.q('connection-agents').querySelector('[data-working-count]')?.textContent?.trim()).toBe(
+    '1 working',
+  )
+})
+
 it('warns on the tile of a provider that reported a stop, with no usage reading', async () => {
   const stop = {
     ...readProviderLimit('codex is rate-limited (seven_day)', Date.now())!,
