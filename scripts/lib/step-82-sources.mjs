@@ -49,7 +49,10 @@ export function derivedFromSource(repoRoot) {
           `apps/desktop/src/main/providers/${provider}/instructions.ts`,
           `the ${provider} bundle file`,
         ),
-        read(`apps/desktop/src/main/providers/${provider}/layout.mjs`, `the ${provider} bundle file`),
+        read(
+          `apps/desktop/src/main/providers/${provider}/layout.mjs`,
+          `the ${provider} bundle file`,
+        ),
       ),
     ]),
   )
@@ -87,7 +90,12 @@ export function bundleLeafFrom(instructionsSource, layoutSource) {
   const fail = () => {
     throw new Error('the bundle file could not be derived from the provider’s instructions')
   }
-  const tree = ts.createSourceFile('instructions.ts', instructionsSource, ts.ScriptTarget.Latest, true)
+  const tree = ts.createSourceFile(
+    'instructions.ts',
+    instructionsSource,
+    ts.ScriptTarget.Latest,
+    true,
+  )
   const object = unwrapped(exportedConst(tree, 'instructions'))
   if (!object || !ts.isObjectLiteralExpression(object)) return fail()
   const named = object.properties.find(
