@@ -157,7 +157,7 @@ describe('the turn footer reads open candidates', () => {
       text: '',
     })
     const change = db.prepare(
-      "UPDATE events SET payload = ? WHERE session_id = 'holder' AND ordinal = ?",
+      "UPDATE events SET type = ?, payload = ? WHERE session_id = 'holder' AND ordinal = ?",
     )
     const stillOpen = () => {
       expect(candidates()).toEqual(['duplicate'])
@@ -169,18 +169,25 @@ describe('the turn footer reads open candidates', () => {
       ).toEqual(['duplicate'])
     }
     change.run(
+      'message_unqueued',
       '{"type":"message_unqueued","messageId":"current-brief","reason":"cancelled","reason":"sent","text":""}',
       ordinal,
     )
     stillOpen()
-    change.run('{"type":"work_closed","piece":"duplicate","piece":"other","by":"giver"}', ordinal)
+    change.run(
+      'work_closed',
+      '{"type":"work_closed","piece":"duplicate","piece":"other","by":"giver"}',
+      ordinal,
+    )
     stillOpen()
     change.run(
+      'work_closed',
       '{"type":"work_closed","type":"status","piece":"duplicate","state":"working","by":"giver"}',
       ordinal,
     )
     stillOpen()
     change.run(
+      'message_unqueued',
       '{"type":"message_unqueued","messageId":"other","messageId":"current-brief","reason":"cancelled","text":""}',
       ordinal,
     )
