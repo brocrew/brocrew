@@ -24,12 +24,16 @@ import {
 import { type Startable } from './deliveries'
 import { type HostedSession } from './hosted-session'
 import {
-  A_CUT_TURN_IS_CONTINUED_WITHIN_MS,
   A_LIMIT_IS_WAITED_FOR_AT_MOST_MS,
   AUTOMATIC_CONTINUATIONS_IN_A_ROW,
   continuationsInARow,
   theTurnWasCut,
 } from './wakes-and-restarts'
+import {
+  aTurnLeftRunningVerdict,
+  cutInFlightVerdict,
+  pendingCutVerdict,
+} from '../../restart-disposition'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 
 type RestartCutsDeps = Pick<RuntimeHostDeps, 'store' | 'turnsTheAppCut'>
@@ -340,12 +344,14 @@ export class RestartCuts {
       }
       for (const [conversation, record] of Object.entries(cuts)) {
         if (owners !== undefined && !owners.has(conversation)) continue
-        if (record.state === 'starting') end(conversation, 'start-uncertain')
-        else if (record.state === 'queued') {
-          const became = this.deps.store.whatBecameOfAMessage(conversation, record.noticeId)
-          if (became === 'sent') cuts[conversation] = { ...record, state: 'sent', at: now }
-          else end(conversation, became === 'absent' ? 'never-queued' : 'handover-uncertain')
-        }
+        if (record.state !== 'starting' && record.state !== 'queued') continue
+        const became =
+          record.state === 'queued'
+            ? this.deps.store.whatBecameOfAMessage(conversation, record.noticeId)
+            : null
+        const settled = cutInFlightVerdict(record.state, became)
+        if (settled === 'sent') cuts[conversation] = { ...record, state: 'sent', at: now }
+        else end(conversation, settled.ended)
       }
       for (const left of leftRunning) {
         if (owners !== undefined && !owners.has(left.sessionId)) continue
@@ -353,8 +359,12 @@ export class RestartCuts {
         const blocked = left.turn.blocked || left.status === 'waiting_permission'
         // A quit that kept this turn and then died before closing it: it stands, unless the turn
         // has since come to wait on a person.
-        if (cuts[left.sessionId]?.turn === left.turn.id) {
-          if (blocked) end(left.sessionId, 'blocked')
+        const verdict = aTurnLeftRunningVerdict(
+          blocked,
+          cuts[left.sessionId]?.turn === left.turn.id,
+        )
+        if (!('record' in verdict)) {
+          if ('end' in verdict) end(left.sessionId, verdict.end)
           continue
         }
         const recorded = this.deps.store.find(left.sessionId)
@@ -376,43 +386,26 @@ export class RestartCuts {
               : null,
           noticeId: newNoticeId(),
           aPersonStartedIt: false,
-          state: blocked ? { ended: 'blocked' } : 'pending',
+          state: verdict.record,
           at: now,
         }
       }
       for (const [conversation, record] of Object.entries(cuts)) {
         if (owners !== undefined && !owners.has(conversation)) continue
         if (record.state !== 'pending') continue
-        const since = record.kind === 'limit' ? (record.resetsAt ?? record.cutAt) : record.cutAt
-        if (launchedAt - since > A_CUT_TURN_IS_CONTINUED_WITHIN_MS) {
-          end(conversation, 'too-old')
+        const verdict = pendingCutVerdict({
+          record,
+          launchedAt,
+          turn: () => this.deps.store.howATurnEnded(conversation, record.turn),
+          newestTurn: () => this.deps.store.theNewestTurn(conversation),
+          service: this.cutTurnContinuations.serviceFacts(conversation),
+        })
+        if (!verdict.continues) {
+          end(conversation, verdict.ended)
           continue
         }
-        const turn = this.deps.store.howATurnEnded(conversation, record.turn)
-        if (turn === null || !theTurnWasCut(record.kind, turn, record.generation)) {
-          end(conversation, 'not-cut')
-          continue
-        }
-        // A turn has gone in since: a continuation of the cut one would come after newer work.
-        if (this.deps.store.theNewestTurn(conversation) !== record.turn) {
-          end(conversation, 'overtaken')
-          continue
-        }
-        if ((record.inARow ?? 0) >= AUTOMATIC_CONTINUATIONS_IN_A_ROW) {
-          end(conversation, 'continued-twice')
-          continue
-        }
-        if (record.expected === null) {
-          end(conversation, 'account-not-known')
-          continue
-        }
-        const service = this.theServicesPieceToGoOnWith(conversation, turn.piecesItNamed)
-        if (service === false) {
-          end(conversation, 'a-service')
-          continue
-        }
-        if (service !== null) piecesOn.set(conversation, service)
-        cuts[conversation] = { ...record, aPersonStartedIt: turn.aPersonStartedIt }
+        if (verdict.piece !== null) piecesOn.set(conversation, verdict.piece)
+        cuts[conversation] = { ...record, aPersonStartedIt: verdict.aPersonStartedIt }
         continuing.add(conversation)
       }
       if (!this.keepTheCuts({ ...this.cutsKept, cuts })) return new Set()

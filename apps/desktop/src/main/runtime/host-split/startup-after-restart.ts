@@ -1,4 +1,5 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import { piecesAWakeWouldHaveDriven } from '../../restart-disposition'
 import type { LaunchRegistry } from '../launch-registry'
 import { type PlannedWake } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -348,10 +349,7 @@ export class StartupAfterRestart {
   stallWhatItsJobWouldHaveDriven(conversation: string): void {
     if (!this.notStalledAtTheLaunch.delete(conversation)) return
     try {
-      const held = this.deps.store
-        .piecesOwnedBy(conversation)
-        .filter((piece) => piece.state === 'working' && piece.inTheBackground !== undefined)
-        .map((piece) => piece.piece)
+      const held = piecesAWakeWouldHaveDriven(this.deps.store.piecesOwnedBy(conversation))
       if (held.length === 0 || this.slots.has(conversation)) return
       this.deps.store.restartedWorkLate(conversation, held, this.now())
       this.host.tellWhoeverGaveTheWork(conversation)

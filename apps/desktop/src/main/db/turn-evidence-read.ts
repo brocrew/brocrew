@@ -1,11 +1,11 @@
-import { turnEndingSchema, type TurnEnding } from '@brobot2/shared'
+import { turnEndingSchema } from '@brobot2/shared'
 import type { AppDatabase, AppStatement } from './connection'
 import { QUEUED_ROWS_OF_A_MESSAGE } from './queued-message-rows'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
+import { A_RESTART_LEFT_THE_MESSAGE_WAITING, type TurnAsItEnded } from '../restart-disposition'
 
-export const A_RESTART_LEFT_THE_MESSAGE_WAITING =
-  'the app stopped while this message was still waiting to be sent'
+export type { TurnAsItEnded }
 
 export interface OpenTurn {
   readonly id: string
@@ -20,24 +20,6 @@ export interface LeftRunning {
   readonly turn: OpenTurn | null
   /** Its last recorded moment, epoch ms; `null` for a ledger with no row. */
   readonly lastAt: number | null
-}
-
-export interface TurnAsItEnded {
-  /** How it ended; `null` while it is open. */
-  readonly ending: TurnEnding | null
-  readonly generation: number
-  /** Whether its ending is this app's word, not its provider's. */
-  readonly theAppsWord: boolean
-  /** Whether a stop was asked of it. */
-  readonly stopAsked: boolean
-  /** Whether this app's continuation of a cut turn opened it. */
-  readonly aContinuation: boolean
-  readonly aPersonStartedIt: boolean
-  /** Whether its ending names its provider's usage limit. */
-  readonly endedOnALimit: boolean
-  /** Whether its provider refused the login it ran on, or the account's bill. */
-  readonly refused: boolean
-  readonly piecesItNamed: readonly string[]
 }
 
 export function createTurnEvidenceRead(
