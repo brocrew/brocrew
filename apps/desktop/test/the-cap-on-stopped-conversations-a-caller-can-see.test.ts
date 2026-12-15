@@ -192,15 +192,21 @@ describe('the conversations a caller can list', () => {
     it.each([
       ['the clock has passed the activity', true],
       ['the clock is still behind the activity', false],
-    ])('lists every one of them, a page at a time, when %s', async (_said, clockPassesIt) => {
-      const { ids, pages } = await everyPageAfterActivity(clockPassesIt)
-      expect(pages.at(-1)!.next).toBeUndefined()
-      for (const page of pages) expect(page.agents.length).toBeLessThanOrEqual(CONVERSATIONS_LISTED)
-      // A page with more to come never says that nothing more is left.
-      for (const page of pages) if (page.next !== undefined) expect(page.notListed).not.toBe(0)
-      const listed = new Set(pages.flatMap((page) => page.agents.map(({ agent }) => agent)))
-      expect([...listed].sort()).toEqual([...ids].sort())
-    }, 60_000)
+    ])(
+      'lists every one of them, a page at a time, when %s',
+      async (_said, clockPassesIt) => {
+        const { ids, pages } = await everyPageAfterActivity(clockPassesIt)
+        expect(pages.at(-1)!.next).toBeUndefined()
+        for (const page of pages) {
+          expect(page.agents.length).toBeLessThanOrEqual(CONVERSATIONS_LISTED)
+        }
+        // A page with more to come never says that nothing more is left.
+        for (const page of pages) if (page.next !== undefined) expect(page.notListed).not.toBe(0)
+        const listed = new Set(pages.flatMap((page) => page.agents.map(({ agent }) => agent)))
+        expect([...listed].sort()).toEqual([...ids].sort())
+      },
+      60_000,
+    )
 
     it('continues from a cursor made before listings were marked, once, then marks again', async () => {
       const { tools, ids, first } = await aLongListing()
