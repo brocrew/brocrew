@@ -224,7 +224,9 @@ export function conversationDirectoryPage(
   // where this read would never reach: list it again, marked, ahead of the rest.
   const caughtUp =
     after?.since === undefined ? null : scan(Math.max(from, after.since), after.caughtUpTo ?? null)
-  const listedAgain = listable(caughtUp?.examined ?? []).map((row) => ({
+  const abovePosition = (row: { at: number; id: string }) =>
+    after === undefined || row.at > after.at || (row.at === after.at && row.id >= after.id)
+  const listedAgain = listable((caughtUp?.examined ?? []).filter(abovePosition)).map((row) => ({
     ...row,
     newlyActive: true as const,
   }))
@@ -243,18 +245,25 @@ export function conversationDirectoryPage(
     moreRest > 0
       ? (page.filter((row) => !row.newlyActive).at(-1) ?? after)
       : (ordinary.examined.at(-1) ?? after)
+  const placeOf = (row: { at: number; id: string } | undefined) =>
+    row === undefined ? undefined : { at: row.at, id: row.id }
+  // Past what it has taken, or past everything it scanned once it has taken all that qualifies.
   const listing = moreAgain
     ? {
         since: after!.since,
-        caughtUpTo: again.at(-1) ?? after!.caughtUpTo,
+        caughtUpTo: placeOf(
+          listedAgain.length > again.length ? again.at(-1) : caughtUp!.examined.at(-1),
+        ),
         began: after!.began ?? now,
       }
     : { since: after?.began ?? now }
   const more = ordinary.unexamined || moreRest > 0
+  // Having listed a long run, look once more at what became active while it was being listed.
+  const lookAgain = moreAgain || after?.began !== undefined
   return {
     rows,
     notListed: ordinary.unexamined || moreAgain ? null : moreRest,
-    ...(through === undefined || (!more && !moreAgain)
+    ...(through === undefined || (!more && !lookAgain)
       ? {}
       : {
           next: nextDirectoryPage({ at: through.at, id: through.id, ...listing }, input, archived),
