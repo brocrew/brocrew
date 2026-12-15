@@ -34,8 +34,9 @@ const directoryPoint = directoryPlace.extend({
   since: z.number().finite().optional(),
   /** Where listing those got to, when a page could not hold them all. */
   caughtUpTo: directoryPlace.optional(),
-  /** The newest conversation that listing took: once it is done, only those above it are new. */
+  /** The newest conversation that listing took, and when it began. */
   top: directoryPlace.optional(),
+  began: z.number().finite().optional(),
   /** Set when looking again after such a listing: only conversations above it are listed. */
   above: directoryPlace.optional(),
 })
@@ -258,6 +259,15 @@ export function conversationDirectoryPage(
       : (ordinary.examined.at(-1) ?? after)
   const placeOf = (row: { at: number; id: string } | undefined) =>
     row === undefined ? undefined : { at: row.at, id: row.id }
+  // Once a long listing is done, what became active since it began is new: from its start, ties
+  // included, unless what it took is stamped ahead of that, where only what is above it is new
+  // (else the same rows would be listed again for ever).
+  const lookingAgainFrom =
+    after?.top === undefined
+      ? undefined
+      : after.top.at > (after.began ?? now)
+        ? after.top
+        : { at: after.began ?? now, id: '' }
   // Past what it has taken, or past everything it scanned once it has taken all that qualifies.
   const listing = moreAgain
     ? {
@@ -266,9 +276,10 @@ export function conversationDirectoryPage(
           listedAgain.length > again.length ? again.at(-1) : caughtUp!.examined.at(-1),
         ),
         top: after!.top ?? placeOf(caughtUp!.examined[0]),
+        began: after!.began ?? now,
         above: after!.above,
       }
-    : { since: after?.top?.at ?? now, above: after?.top }
+    : { since: lookingAgainFrom?.at ?? now, above: lookingAgainFrom }
   const more = ordinary.unexamined || moreRest > 0
   // Having listed a long run, look once more at what became active while it was being listed.
   const lookAgain = moreAgain || after?.top !== undefined
