@@ -96,14 +96,23 @@ describe('a service is reached through the piece it is on', () => {
     })
 
     it('hands the next piece over once the bound has passed, for a stop its provider never answers', async () => {
+      const interruptWaitMs = 200
       const { host, caller, service, one, two, releaseTheTurn } = await aServiceOnTheFirstPiece({
         turnHeld: true,
-        interruptWaitMs: 200,
+        interruptWaitMs,
       })
       world.stopsWait = aGate().held
-      const taken = await call(host, caller, 'withdraw_task', { piece: one.label })
-      expect(taken.structured).toMatchObject({ outcome: 'ok', askedItsTurnToStop: true })
-      releaseTheTurn()
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+      try {
+        const taken = await call(host, caller, 'withdraw_task', { piece: one.label })
+        expect(taken.structured).toMatchObject({ outcome: 'ok', askedItsTurnToStop: true })
+        releaseTheTurn()
+        await vi.advanceTimersByTimeAsync(interruptWaitMs - 1)
+        expect(stateOf(service, two.piece)).toBe('waiting')
+        await vi.advanceTimersByTimeAsync(1)
+      } finally {
+        vi.useRealTimers()
+      }
       await handedOver(service, two.piece)
       await vi.waitFor(() => {
         expect(rows(service, 'turn')).toHaveLength(2)
