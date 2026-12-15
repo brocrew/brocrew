@@ -96,3 +96,64 @@ it('a key change reaches only the running conversations on that key’s connecti
   await moss.send('after Willow’s key was removed')
   expect([moss.reopens(), ranOn(moss.id)]).toEqual([0, ['fictional-moss-key']])
 })
+
+it.each(['direct', 'queued'] as const)(
+  'rechecks the same connection key after %s footer preparation',
+  async (route) => {
+    const keys = await ApiKeys.open(dir)
+    fixture(keys)
+    saved.add('claude')
+    const { id } = addProviderConnection(db, { provider: 'claude', name: 'Fictional connection' })
+    await keys.set('claude', 'fictional-key-before', id)
+    const { sessionId } = await host.createSession(
+      { provider: 'claude', profileId: 'worker', connectionId: id, approvalMode: 'auto' },
+      sink,
+    )
+    const old = host['slots'].get(sessionId)!.session!
+    const oldSend = vi.spyOn(old.handle, 'send')
+    let release!: () => void
+    let entered!: () => void
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const started = new Promise<void>((resolve) => {
+      entered = resolve
+    })
+    const prepare = host['prepareTurnBlock'].bind(host)
+    let first = true
+    host['prepareTurnBlock'] = async (...args) => {
+      const answer = await prepare(...args)
+      if (args[0].id === sessionId && first) {
+        first = false
+        entered()
+        await held
+      }
+      return answer
+    }
+    const words = 'The input after a fictional key replacement'
+    if (route === 'queued') {
+      await host.pause('pause', sink)
+      expect((await host.queueMessage(sessionId, words, sink)).outcome).toBe('queued')
+    }
+    const delivering =
+      route === 'direct' ? host.send(sessionId, words, sink) : host.pause('resume', sink)
+    try {
+      await started
+      await host.setApiKey('claude', 'fictional-key-after', id)
+      release()
+      await delivering
+      await vi.waitFor(() => expect(host['slots'].get(sessionId)!.session).not.toBe(old))
+      await vi.waitFor(() =>
+        expect(
+          host['deps'].store
+            .events(sessionId)
+            .filter(({ event }) => event.type === 'user_turn' && event.text === words),
+        ).toHaveLength(1),
+      )
+      expect(oldSend).not.toHaveBeenCalled()
+    } finally {
+      release()
+      host['prepareTurnBlock'] = prepare
+    }
+  },
+)

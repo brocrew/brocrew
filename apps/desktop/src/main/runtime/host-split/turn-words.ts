@@ -152,7 +152,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
       aPersonStartedIt,
       thePersonLastWroteAt: session.aPersonLastWroteAt,
       questions: facts.questions,
-      waiting: this.whoWaitsOnItAtHand(session),
+      waiting: facts.waiting === undefined ? this.whoWaitsOnItAtHand(session) : facts.waiting,
       extra: {
         ...changed.extra,
         openHeldCount: facts.openHeldCount,

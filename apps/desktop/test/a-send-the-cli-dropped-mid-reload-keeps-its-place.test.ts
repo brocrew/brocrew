@@ -1,4 +1,3 @@
-import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { EventEmitter } from 'node:events'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -124,7 +123,6 @@ describe('a send the CLI dropped mid-reload keeps its place', () => {
     reloadsAsked = 0
     host = new RuntimeHost({
       store,
-      ...snapshotWindowReads(db.name, db),
       ...fixtureHostPaths(() => userData),
       createRuntime: () => runtime(),
       newSessionId: () => 'sess_reload_order',
@@ -173,6 +171,14 @@ describe('a send the CLI dropped mid-reload keeps its place', () => {
       'birch and cedar held',
     )
 
+    expect(store.messagesWaitingIn(sessionId).map((one) => one.text)).toEqual(['birch', 'cedar'])
+    console.log(
+      'PRE_EXIT_QUEUE',
+      store
+        .events(sessionId)
+        .filter(({ event }) => event.type === 'message_queued')
+        .map(({ event, at }) => ({ event, at })),
+    )
     children[0]!.emit('exit', 1, null)
     queries[0]!.fail(new Error(EXIT))
     failReload(new Error(EXIT))

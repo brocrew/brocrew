@@ -37,15 +37,6 @@ interface TurnGateHost {
   publishStateIfChanged(session: HostedSession): void
 }
 
-/** Recheck synchronous send eligibility after read-only preparation has yielded. */
-export function assertPreparedTurnEligible(
-  session: HostedSession,
-  gate: Pick<TurnGate, 'assertAcceptsMessages'>,
-): void {
-  gate.assertAcceptsMessages(session, 'send')
-  if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
-}
-
 /** What a turn must pass before it begins: closing and over, the sign-in, and which command it is. */
 export class TurnGate {
   constructor(private readonly host: TurnGateHost) {}
@@ -81,6 +72,19 @@ export class TurnGate {
     if (status === 'ended' || status === 'errored') {
       throw new Error(`cannot ${verb}: this conversation is over`)
     }
+  }
+
+  /** Recheck the existing send and key-change signals after read-only preparation. */
+  assertPreparedTurnEligible(session: HostedSession): void {
+    this.assertAcceptsMessages(session, 'send')
+    if (
+      this.host.keyChangedSince(
+        session.connection.id,
+        this.host.slots().get(session.id)?.keyChange ?? 0,
+      )
+    )
+      this.signInMoved(session, 'send', true)
+    if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
   }
 
   async assertCanTakeTurn(
@@ -154,6 +158,10 @@ export class TurnGate {
       delete session.reopenedForWhatWaited
       return
     }
+    this.signInMoved(session, verb, keyChanged)
+  }
+
+  private signInMoved(session: HostedSession, verb: 'send' | 'queue', keyChanged: boolean): never {
     if (session.itsSignInMovedOn !== true) {
       this.host.providersMoved({ what: 'login', provider: session.provider })
       const { provider } = session

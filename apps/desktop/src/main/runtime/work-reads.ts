@@ -380,6 +380,7 @@ export class WorkReads {
               ]
             : []
         })
+      facts.waiting = this.whoWaitsOnItAtHand(conversation)
       return { facts, mine, instructions, personRequests }
     } catch (error) {
       console.warn(`turn block facts unavailable for ${conversation}: ${errorMessage(error)}`)
@@ -645,6 +646,7 @@ export class WorkReads {
       }
       return {
         helpers: [...helperRows.values()],
+        waiting: local.facts.waiting,
         helpersIncomplete,
         questions,
         personWait,
@@ -657,6 +659,7 @@ export class WorkReads {
       console.warn(`turn block facts unavailable for ${conversation}: ${errorMessage(error)}`)
       return {
         helpers: [...helperRows.values()],
+        waiting: local.facts.waiting,
         helpersIncomplete: true,
         questions,
         personWait,
@@ -774,6 +777,7 @@ export class WorkReads {
 }
 
 export interface TurnBlockFacts {
+  readonly waiting?: WhoWaitsOnIt | null
   readonly helpers: readonly AHelperInTheTurn[]
   readonly helpersIncomplete: boolean
   readonly questions: readonly AQuestionItHasOpen[] | null

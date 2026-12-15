@@ -107,12 +107,10 @@ describe('657 · hold the second message instead of refusing it', () => {
                 return async (text: string) => {
                   sends.push(text)
                   handedOver = true
-                  const sent = await (h as unknown as { send: (t: string) => Promise<void> })
-                    .send(text)
-                    .catch((error: unknown) => {
-                      if (gateTheSecondAttempt) signInGate = latch()
-                      throw error
-                    })
+                  const sent = await (h as unknown as { send: (t: string) => Promise<void> }).send(
+                    text,
+                  )
+
                   if (sendGate !== null) await sendGate.promise
                   return sent
                 }
@@ -168,12 +166,10 @@ describe('657 · hold the second message instead of refusing it', () => {
       }),
       ...(deliveryWaitMs === undefined ? {} : { deliveryWaitMs }),
     })
-    const prepare = built['prepareTurnBlock'].bind(built)
-    built['prepareTurnBlock'] = async (...args) => {
-      const started = args[0].personalHandover
-      const answer = await prepare(...args)
-      if (gateTheSecondAttempt && args[0].personalHandover !== started) signInGate = latch()
-      return answer
+    const queue = built['queuedDeliveries'].queueAs.bind(built['queuedDeliveries'])
+    built['queuedDeliveries'].queueAs = (...args) => {
+      if (gateTheSecondAttempt && args[7] === 'after-a-lost-race') signInGate ??= latch()
+      return queue(...args)
     }
     return built
   }
@@ -440,6 +436,16 @@ describe('657 · hold the second message instead of refusing it', () => {
 
     // ⚑ message_agent keeps its text through an awaited write before it reads its receiver, so
     // the give starts once the message waits at the sign-in check: the gap the race is about.
+    const preparedTogether = latch()
+    let preparing = 0
+    const prepare = host['prepareTurnBlock'].bind(host)
+    host['prepareTurnBlock'] = async (...args) => {
+      if (args[0].id === child && ++preparing <= 2) {
+        if (preparing === 2) preparedTogether.open()
+        await preparedTogether.promise
+      }
+      return prepare(...args)
+    }
     signInGate = latch()
     const asking = call('message_agent', asked)
     await signInReached.promise
@@ -447,6 +453,7 @@ describe('657 · hold the second message instead of refusing it', () => {
     signInGate.open()
     signInGate = null
     const answers = (await Promise.all([asking, giving])).map(payload)
+    expect(preparing).toBeGreaterThanOrEqual(2)
 
     // The losing preparation is caught before a second adapter call; both inputs remain owned.
     expect(
@@ -787,6 +794,10 @@ describe('657 · hold the second message instead of refusing it', () => {
     gateTheSecondAttempt = true
     const first = host.send(child, 'first words', window)
     first.catch(() => undefined)
+    await until(
+      () => sends.some((text) => text.includes('first words')),
+      'the winner to enter the adapter',
+    )
     const second = host.send(child, 'second words', window)
     await signInReached.promise
     gateTheSecondAttempt = false
@@ -825,6 +836,10 @@ describe('657 · hold the second message instead of refusing it', () => {
     gateTheSecondAttempt = true
     const first = host.send(child, 'first words', window)
     first.catch(() => undefined)
+    await until(
+      () => sends.some((text) => text.includes('first words')),
+      'the winner to enter the adapter',
+    )
     const second = host.send(child, 'second words', window)
     await signInReached.promise
     gateTheSecondAttempt = false

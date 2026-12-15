@@ -1,4 +1,3 @@
-import { assertPreparedTurnEligible } from './turn-gate'
 import { incompleteTurnBlock, type PreparedTurnBlock } from '../work-reads'
 import type { RuntimeEventSink, Caller } from '../conversation-caller'
 import { sessionSignInKey } from './sign-ins'
@@ -123,6 +122,7 @@ interface QueuedDeliveriesHost {
     },
   ): Promise<WordsKeptForItsStart | void>
   noteTheSending: SendNotices['noteTheSending']
+  assertPreparedTurnEligible(session: HostedSession): void
   assertAcceptsMessages(session: HostedSession, verb: 'queue' | 'send'): void
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
   forgetTheMoveHandoff(session: HostedSession, by: Caller): void
@@ -327,7 +327,7 @@ export class QueuedDeliveries {
         : undefined
       if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
       if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt) return true
-      assertPreparedTurnEligible(session, this.host)
+      this.host.assertPreparedTurnEligible(session)
       if (
         this.host.paused() ||
         session.explicitCompaction !== undefined ||

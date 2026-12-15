@@ -4331,6 +4331,7 @@ export class RuntimeHost implements LiveHost {
       requireToMessage: (...args) => this.callerGates.requireToMessage(...args),
       sessionFor: (...args) => this.callerGates.sessionFor(...args),
       assertAcceptsMessages: (...args) => this.turnGate.assertAcceptsMessages(...args),
+      assertPreparedTurnEligible: (session) => this.turnGate.assertPreparedTurnEligible(session),
       assertCanTakeTurn: (...args) => this.turnGate.assertCanTakeTurn(...args),
       originOf: (...args) => this.sendNotices.originOf(...args),
       itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
@@ -4398,7 +4399,9 @@ export class RuntimeHost implements LiveHost {
     attachments: readonly HandedPath[] = [],
     facts: FactsAQueueCarries = {},
   ): Promise<WordsKeptForItsStart | void> {
-    return this.sendBlock.send(sessionId, text, by, attachments, facts)
+    return this.sendAndQueue.withAPersonPress(sessionId, by, (pressed) =>
+      this.sendBlock.send(sessionId, text, by, attachments, facts, pressed),
+    )
   }
 
   noteRefusal(sessionId: string, tool: ToolName, refused: RefusalFacts): void {
@@ -5020,6 +5023,7 @@ export class RuntimeHost implements LiveHost {
         receiver,
       ),
     assertAcceptsMessages: (session, verb) => this.turnGate.assertAcceptsMessages(session, verb),
+    assertPreparedTurnEligible: (session) => this.turnGate.assertPreparedTurnEligible(session),
     thePieceTheseWordsDrive: (recipient, facts) =>
       this.sendBlock.thePieceTheseWordsDrive(recipient, facts),
     forgetTheMoveHandoff: (session, by) => this.movesAndAnswers.forgetTheMoveHandoff(session, by),

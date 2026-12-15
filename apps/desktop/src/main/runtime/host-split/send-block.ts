@@ -1,7 +1,7 @@
-import { assertPreparedTurnEligible } from './turn-gate'
+import type { PressStamp } from '../../../shared/mailbox'
 import { type PreparedTurnBlock } from '../work-reads'
 import { newQueuedMessageId, rowOfHeldMessage, type QueuedMessage } from '../queued-message'
-import { sessionSignInKey } from './sign-ins'
+import { sessionSignInKey, ItsSignInMovedOn } from './sign-ins'
 import type { AskHandoffInput } from '../../../shared/ask-delivery-contracts'
 import type { HostedSession, ProviderHandover } from './hosted-session'
 import type {
@@ -123,6 +123,7 @@ interface SendBlockHost {
   sessionFor(sessionId: string, gate: (slot: SessionSlot) => void): HostedSession
   assertAcceptsMessages: TurnGate['assertAcceptsMessages']
   assertCanTakeTurn: TurnGate['assertCanTakeTurn']
+  assertPreparedTurnEligible: TurnGate['assertPreparedTurnEligible']
   originOf(by: Caller): TurnOrigin | null
   itStoppedUnder(session: HostedSession): boolean
   readonly homeCopies: ReadonlyMap<Provider, ReadonlyMap<string, { readonly state: string }>>
@@ -137,6 +138,7 @@ interface SendBlockHost {
     says: AgentMessageKind | null,
     mode: 'as-it-finds-it' | 'after-a-lost-race' | 'with-what-waits',
     onAStop?: (to: string) => Promise<QueueOutcome>,
+    pressed?: PressStamp,
   ): Promise<QueueOutcome>
   thePieceTheseWordsDrive(recipient: string, facts: TurnFacts): string | null
   readonly profileOf: (conversation: string) => string | null
@@ -236,6 +238,7 @@ export class SendBlock {
     by: Caller,
     attachments: readonly HandedPath[] = [],
     facts: FactsAQueueCarries = {},
+    pressed?: PressStamp,
   ): Promise<WordsKeptForItsStart | void> {
     let now: boolean
     try {
@@ -253,6 +256,7 @@ export class SendBlock {
         : undefined
       const sent = this.host.sendAs(sessionId, text, by, attachments, {
         facts,
+        pressed,
         ifItLosesTheRace: 'hold-it',
         onAStop: 'start-it-again',
         ...(held === undefined ? {} : { onHeld }),
@@ -261,7 +265,7 @@ export class SendBlock {
     }
     const straightIn = (to: string): Promise<QueueOutcome> =>
       this.host
-        .sendAs(to, text, by, attachments, { facts, ifItLosesTheRace: 'hold-it' })
+        .sendAs(to, text, by, attachments, { facts, pressed, ifItLosesTheRace: 'hold-it' })
         .then(() => ({
           outcome: 'sent',
         }))
@@ -305,6 +309,7 @@ export class SendBlock {
         }
     ) & {
       readonly onAStop?: 'start-it-again'
+      readonly pressed?: PressStamp
       readonly onHeld?: () => void
     },
   ): Promise<WordsKeptForItsStart | void> {
@@ -347,6 +352,8 @@ export class SendBlock {
           how.facts,
           WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
           'after-a-lost-race',
+          undefined,
+          how.pressed,
         )
         return
       }
@@ -393,6 +400,7 @@ export class SendBlock {
               authorship,
               ...(from === null ? {} : { origin: from }),
               ...(drives === null ? {} : { drives }),
+              ...(how.pressed === undefined ? {} : { pressed: how.pressed }),
               sendInProgress: true,
               cancelBeforeSend,
             }
@@ -409,7 +417,7 @@ export class SendBlock {
       if (this.host.itStoppedUnder(session)) throw new ItStoppedUnderTheDelivery()
       if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt)
         throw new TurnInProgress()
-      assertPreparedTurnEligible(session, this.host)
+      this.host.assertPreparedTurnEligible(session)
       const turnBlock = prepared?.atUse()
       if (
         facts.messageAct === undefined &&
@@ -420,7 +428,6 @@ export class SendBlock {
       // Held words that wait for the next input go with these: they are held, and the flush carries both.
       this.host.compactBeforeTheNextInput(session)
       if (
-        session.flushing !== null ||
         this.host.paused() ||
         session.explicitCompaction !== undefined ||
         session.compactionWhenIdle !== undefined ||
@@ -494,7 +501,11 @@ export class SendBlock {
       ) {
         return this.aDeliveryAStopCaught(sessionId, text, by, attachments, how)
       }
-      if (how.ifItLosesTheRace === 'pass-it-on' || !(error instanceof TurnInProgress)) throw error
+      if (
+        how.ifItLosesTheRace === 'pass-it-on' ||
+        !(error instanceof TurnInProgress || error instanceof ItsSignInMovedOn)
+      )
+        throw error
       const again = (address: string): Promise<QueueOutcome> =>
         this.host.keepThenStart(
           address,
@@ -514,6 +525,8 @@ export class SendBlock {
               how.facts,
               WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
               'as-it-finds-it',
+              undefined,
+              how.pressed,
             ),
         )
       try {
@@ -527,6 +540,7 @@ export class SendBlock {
           WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
           'after-a-lost-race',
           how.onAStop === undefined ? undefined : again,
+          how.pressed,
         )
       } catch (thrown) {
         return this.whatAFailedStartKept(thrown)
@@ -668,9 +682,10 @@ export class SendBlock {
     text: string,
     by: Caller,
     attachments: readonly HandedPath[],
-    how:
+    how: (
       | { readonly facts: FactsAQueueCarries; readonly ifItLosesTheRace: 'hold-it' }
-      | { readonly ifItLosesTheRace: 'pass-it-on' },
+      | { readonly ifItLosesTheRace: 'pass-it-on' }
+    ) & { readonly pressed?: PressStamp },
   ): Promise<WordsKeptForItsStart | void> {
     if (how.ifItLosesTheRace === 'pass-it-on')
       return Promise.reject(new ItStoppedUnderTheDelivery())
@@ -688,6 +703,7 @@ export class SendBlock {
         (to) =>
           this.host.sendAs(to, text, by, attachments, {
             facts: how.facts,
+            pressed: how.pressed,
             ifItLosesTheRace: 'hold-it',
           }),
         how.facts.messageAct,
