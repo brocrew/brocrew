@@ -30,7 +30,7 @@ import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { NO_SURFACE } from './unclaimed-sessions'
 import type { HostedSession } from './hosted-session'
 import { ITS_JOB_MESSAGES_WERE_NOT_DELIVERED } from './wakes-and-restarts'
-import { type QueuedMessage, newQueuedMessageId } from '../queued-message'
+import { type QueuedMessage, newQueuedMessageId, rowOfHeldMessage } from '../queued-message'
 import type { IntoItsLedger, Startable } from './deliveries'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { LaunchRegistry } from '../launch-registry'
@@ -519,25 +519,24 @@ export class DeliveryAndWindow {
       }
       delete held.interrupting
       next.mailbox.push(held)
-      this.host.publishOurs(next, {
-        type: 'message_queued',
-        messageId: held.id,
-        kind: held.kind,
-        text: held.text,
-        ...(held.attachments.length > 0 ? { attachments: [...held.attachments] } : {}),
-        ...held.authorship,
-        ...(held.drives === undefined ? {} : { drives: held.drives }),
-        ...(held.about === undefined ? {} : { about: held.about }),
-        ...(held.unansweredQuestion === undefined
-          ? {}
-          : { unansweredQuestion: held.unansweredQuestion }),
-        ...(held.asks === undefined ? {} : { asks: held.asks }),
-        ...(held.messageAct === undefined ? {} : { messageAct: held.messageAct }),
-        ...(held.pressed === undefined ? {} : { pressed: held.pressed }),
-        ...(held.providerFailureHolder === undefined
-          ? {}
-          : { providerFailureHolder: held.providerFailureHolder }),
-      })
+      this.host.publishOurs(
+        next,
+        rowOfHeldMessage({
+          id: held.id,
+          kind: held.kind,
+          text: held.text,
+          since: held.since,
+          attachments: held.attachments,
+          authorship: held.authorship,
+          drives: held.drives,
+          about: held.about,
+          unansweredQuestion: held.unansweredQuestion,
+          asks: held.asks,
+          messageAct: held.messageAct,
+          pressed: held.pressed,
+          providerFailureHolder: held.providerFailureHolder,
+        }),
+      )
       moved += 1
     }
     if (moved === 0) return
