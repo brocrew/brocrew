@@ -486,7 +486,10 @@ export class MovesAndAnswers {
           destinationTitle: destinationName,
           archived: this.archived,
           commands: this.movedRequests,
-          leavingTheArchive: this.finalizeAndArchive.prepareArchiveRestoration(offer.destination, at),
+          leavingTheArchive: this.finalizeAndArchive.prepareArchiveRestoration(
+            offer.destination,
+            at,
+          ),
           // As the rows commit: each running conversation's counter moves past its rows, and they
           // are shown.
           onRecorded: (entries) => {
