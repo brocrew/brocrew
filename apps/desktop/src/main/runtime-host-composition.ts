@@ -1,4 +1,5 @@
 import { toolRepliesFolder } from './runtime/tool-families/long-replies'
+import { keepTheWallsReadAhead } from './provider-walls-ahead'
 import { wholeOpenRequests, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { providerKnowledge } from './providers/index'
 import { WorkspacePluginAttachments } from './plugins/attachments'
@@ -202,22 +203,21 @@ export async function composeRuntimeHost(
     (profileId) => profileSkillAccess(store, profileId),
   )
   let wallsAheadFailed = false
-  const readTheWallsAhead = (): void => {
-    if (!database.open) return
-    let whole = true
+  const readTheWallsAhead = (): boolean => {
+    if (!database.open) return true
     try {
-      whole = store.readAheadProviderWalls(Date.now(), 15)
+      return store.readAheadProviderWalls(Date.now(), 15)
     } catch (error) {
       if (!wallsAheadFailed)
         console.warn(
           `the provider limits could not be read ahead: ${error instanceof Error ? error.message : String(error)}`,
         )
       wallsAheadFailed = true
+      return true
     }
-    setTimeout(readTheWallsAhead, whole ? 5_000 : 0).unref()
   }
   void firstListAccepted.then(() => {
-    setTimeout(readTheWallsAhead, 0).unref()
+    keepTheWallsReadAhead(readTheWallsAhead, (heard) => committed.listen(() => heard()))
   })
   const ruleFolders = (): string[] => {
     const records = store.recorded()
