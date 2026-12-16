@@ -40,7 +40,7 @@ export interface WindowWorkReading {
       readonly namingTaskStatus?: string
       readonly waitingOnPurpose: StateWait | null
       /** Its address and saved title, as its header reads them; read for the listing only. */
-      readonly called?: ConversationIdentity | null
+      readonly called?: ListedCalled | null
     }>
   }[]
   readonly namesUnder: readonly (readonly [string, string, WindowFact<Name>])[]
@@ -76,6 +76,21 @@ function counted<T>(read: (unread: RowsUnread) => T): WindowFact<T> {
     },
   }
   return { value: read(unread), skipped: [...skipped].map(([id, rows]) => [id, [...rows]]) }
+}
+
+/** An identity as the listing reading carries it: keyed by its conversation, author only if any. */
+export type ListedCalled = Pick<ConversationIdentity, 'address' | 'title' | 'profileFallback'> & {
+  readonly author?: ConversationIdentity['author']
+}
+
+function listedCalled(identity: ConversationIdentity | null): ListedCalled | null {
+  if (identity === null) return null
+  return {
+    address: identity.address,
+    title: identity.title,
+    ...(identity.author === null ? {} : { author: identity.author }),
+    ...(identity.profileFallback ? { profileFallback: identity.profileFallback } : {}),
+  }
 }
 
 export interface WindowPieces {
@@ -121,7 +136,9 @@ export function projectWindowPieces(
                 label: waitingOnPurpose.label,
                 statusLine: waitingOnPurpose.statusLine,
               },
-        ...(listingOnly ? { called: identityOfConversation(store, id, rootless) } : {}),
+        ...(listingOnly
+          ? { called: listedCalled(identityOfConversation(store, id, rootless)) }
+          : {}),
       }),
     },
   }

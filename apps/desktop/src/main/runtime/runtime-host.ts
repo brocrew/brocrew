@@ -6025,10 +6025,11 @@ export class RuntimeHost implements LiveHost {
   ): Pick<ResumableSessionInfo, 'named' | 'waitingOnPurpose' | 'namingTaskStatus' | 'called'> {
     // Read in the window's worker with its naming; this thread reads it only without one.
     const naming = this.windowRoutingReads.naming(conversation)
+    const listed = naming?.called
     const called =
-      naming?.called === undefined
+      listed === undefined
         ? this.perAnswerReads.readConversationIdentity(conversation)
-        : naming.called
+        : listed && { conversation, ...listed, author: listed.author ?? null }
     if (
       this.roster.theServiceOf(conversation, () =>
         this.windowRoutingReads.rootless(conversation),
