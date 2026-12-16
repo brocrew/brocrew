@@ -80,4 +80,10 @@ export { ClaudeToolRuns } from './claude/native-runs'
 
 export { takeAssistantNotice } from './claude/assistant-notice'
 
+export {
+  assistantPieces,
+  isFinalAssistantMessage,
+  type AssistantPiece,
+} from './claude/assistant-content'
+
 export { claudeServerReadiness, type ClaudeServerSeams } from './claude/server-readiness'

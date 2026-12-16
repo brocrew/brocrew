@@ -10,6 +10,7 @@ import { BackgroundTasks } from './background-tasks'
 import { boundCommands, type ProviderCommand } from '../provider-commands'
 import { CLAUDE_COMMAND_PREFIX } from './command-prefix'
 import { takeAssistantNotice } from './assistant-notice'
+import { assistantPieces, isFinalAssistantMessage } from './assistant-content'
 import { decodeClaudeLimitFrame, rateLimitNotice } from './limit-frame'
 import { summarizeToolInput, summarizeToolResult, textParts } from './tool-summary'
 import { FileEdits } from './file-edits'
@@ -73,54 +74,42 @@ export function normalizeMessage(
       const events: RuntimeEvent[] = []
       const content = message.message.content
       const parent = subAgentParent(message)
-      const final =
-        message.message.stop_reason === 'end_turn' &&
-        message.error === undefined &&
-        message.aborted !== true &&
-        (typeof content === 'string' || !content.some((block) => block.type === 'tool_use'))
+      const final = isFinalAssistantMessage({
+        stopReason: message.message.stop_reason,
+        error: message.error,
+        aborted: message.aborted,
+        content,
+      })
       const credential = typeof message.error === 'string' && isCredentialFailure(message.error)
-      let run = ''
       const messageId = finalAnswers?.messageId(message)
-      const flushText = (): void => {
-        if (run)
+      for (const piece of assistantPieces(content)) {
+        if (piece.kind === 'text') {
           events.push({
             type: 'assistant_message',
-            text: run,
+            text: piece.text,
             ...(final ? { phase: 'final' as const } : {}),
             ...(messageId === undefined ? {} : { messageId }),
             ...(parent ? { parentToolCallId: parent } : {}),
           })
-        run = ''
-      }
-      if (typeof content === 'string') {
-        run = content
-      } else if (Array.isArray(content)) {
-        for (const block of content) {
-          if (!isRecord(block)) continue
-          if (block['type'] === 'text' && typeof block['text'] === 'string') {
-            run += block['text']
-          } else if (block['type'] === 'tool_use' && typeof block['id'] === 'string') {
-            flushText()
-            const name = typeof block['name'] === 'string' ? block['name'] : 'tool'
-            receipts?.called(block['id'], name, message.parent_tool_use_id)
-            const runFacts = background.called(block['id'], name, block['input'])
-            const memoryPath = memory.target(block['input'])
-            const displayName = splitQualified(CLAUDE_TOOL_NAMING, name)?.tool
-            events.push({
-              type: 'tool_call',
-              ...(runFacts?.kind === 'command' ? { run: runFacts } : {}),
-              id: block['id'],
-              name,
-              ...(displayName === undefined ? {} : { displayName }),
-              summary: summarizeToolInput(name, block['input']),
-              ...(memoryPath === null ? {} : { memoryPath }),
-              ...(parent ? { parentToolCallId: parent } : {}),
-            })
-            edits.called(block['id'], name, block['input'])
-          }
+          continue
         }
+        const { id, name, input } = piece
+        receipts?.called(id, name, message.parent_tool_use_id)
+        const runFacts = background.called(id, name, input)
+        const memoryPath = memory.target(input)
+        const displayName = splitQualified(CLAUDE_TOOL_NAMING, name)?.tool
+        events.push({
+          type: 'tool_call',
+          ...(runFacts?.kind === 'command' ? { run: runFacts } : {}),
+          id,
+          name,
+          ...(displayName === undefined ? {} : { displayName }),
+          summary: summarizeToolInput(name, input),
+          ...(memoryPath === null ? {} : { memoryPath }),
+          ...(parent ? { parentToolCallId: parent } : {}),
+        })
+        edits.called(id, name, input)
       }
-      flushText()
       const theClisNotice = isTheClisNotice(message)
       if (typeof message.error === 'string' || theClisNotice) {
         const notice = theClisNotice ? takeAssistantNotice(events) : ''
