@@ -42,6 +42,8 @@ const variants: Record<string, string> = {
   base: `${HEAD} AND ${STATUS} AND ${BOUND} ORDER BY ordinal`,
   // The ordinal bound first: a status row below the floor is not read for its payload.
   boundFirst: `${HEAD} AND ${BOUND} AND ${STATUS} ORDER BY ordinal`,
+  // As a read-only connection runs it (the window worker): the hint is stripped, SQLite plans.
+  unhinted: `${HEAD} AND ${STATUS} AND ${BOUND} ORDER BY ordinal`.replace(/\s+INDEXED\s+BY\s+\w+/g, ''),
   // Not asked for status rows at all, to see what the status payload reads cost.
   noStatusRows: `${HEAD} AND type != 'status' AND ${BOUND} ORDER BY ordinal`,
 }
