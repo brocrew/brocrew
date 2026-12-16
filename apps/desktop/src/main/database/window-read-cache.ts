@@ -465,27 +465,25 @@ class WindowReadCache {
         !sameWindowWriter(origin, after) &&
         changedOwners(origin, after)?.length !== 0
       const current = sameWindowWriter(origin, before) && sameWindowWriter(origin, after)
-      if (query.kind === 'listing' && oneWriter) {
-        if (rewritten) continue
-        if (result.kind === 'listing' && result.routingDelta !== undefined) {
-          const complete = current ? completeRouting(result, dispatchedRoutingBase) : undefined
-          if (complete === undefined) continue
-          result = complete
-        }
-        this.windowListingKept = { stamp: origin, result, floor }
-        return compose(result, floor, !sameWindowWriter(origin, after))
-      }
       // An overtaken snapshot is kept under its origin stamp so the next read asks again.
       if (rewritten) rewriteSeen = true
       // When only rows the queue skips landed meanwhile, the answer is current for these reads.
       // Keep the original stamp for readers that still compare the broader revision.
       const answers =
         current || (readsQueue && oneWriter && !rewritten && sameForTheQueue(origin, after))
-      if (folded?.kind === 'routes' && folded.routingDelta !== undefined) {
+      if (
+        (folded?.kind === 'routes' || folded?.kind === 'listing') &&
+        folded.routingDelta !== undefined
+      ) {
         // The patch covers the stamped change set. A changed answer must be retried in full.
         const completed = answers ? completeRouting(result, dispatchedRoutingBase) : undefined
         if (completed === undefined) continue
         result = completed
+      }
+      if (query.kind === 'listing' && oneWriter) {
+        if (rewritten) continue
+        this.windowListingKept = { stamp: origin, result, floor }
+        return compose(result, floor, !sameWindowWriter(origin, after))
       }
       if (answers || (oneWriter && !rewritten && attempt === 1)) {
         const stamp = current ? after! : origin
