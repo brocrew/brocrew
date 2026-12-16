@@ -335,7 +335,8 @@ describe('480 §6 security propagation', () => {
     expect(giveController).toContain("attribution: 'app_authored'")
     expect(giveController).toContain('relayedFrom: state.parentSessionId')
     expect(giveController).toContain('piece: settled.piece.piece,')
-    expect(giveController).toContain('!isDeepStrictEqual(settled.brief, exactReceived)')
+    expect(giveController).toContain('!briefReceivedAsGiven(settled.brief, exactReceived)')
+    expect(giveController).not.toContain('isDeepStrictEqual(settled.brief')
     expect(giveController).toContain('settled.piece.givenBy !== state.parentSessionId')
     expect(matrixStep).toContain('const pieces = piecesIn(child.sessionId)')
   })
@@ -385,11 +386,6 @@ describe('480 §6 security propagation', () => {
     expect(matrixStep).toContain('samePath(call.summary, childCwd, path)')
     expect(matrixStep).not.toMatch(/samePath\([^)]*, matrixCwd, path\)/)
     expect(matrixStep).not.toMatch(/fileChangeNamesPath\(event, matrixCwd/)
-  })
-
-  it('⛔ the child’s first turn is held to the brief through the shared comparison', () => {
-    expect(giveController).toContain('!briefReceivedAsGiven(settled.brief, exactReceived)')
-    expect(giveController).not.toContain('!isDeepStrictEqual(settled.brief, exactReceived)')
   })
 
   it('🔴 D-014: the controller runs on the one default set — nothing is granted before its give', () => {

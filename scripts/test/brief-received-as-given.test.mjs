@@ -38,6 +38,7 @@ describe('a child received the brief its controller gave', () => {
 
   it('refuses any other added field, and a field taken away', () => {
     expect(briefReceivedAsGiven({ ...expected, extra: 'x' }, expected)).toBe(false)
-    expect(briefReceivedAsGiven({ ...expected, label: undefined }, expected)).toBe(false)
+    const without = Object.fromEntries(Object.entries(expected).filter(([field]) => field !== 'label'))
+    expect(briefReceivedAsGiven(without, expected)).toBe(false)
   })
 })
