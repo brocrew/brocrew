@@ -281,9 +281,16 @@ export class HeldQueue {
     this.host.compactBeforeTheNextInput(session)
     return (
       mode === 'as-it-finds-it' &&
-      !this.host.paused() &&
+      this.immediateSendCanGo(session) &&
       session.handle.status() === 'idle' &&
-      !session.holdingQueue &&
+      !session.holdingQueue
+    )
+  }
+
+  /** Read again after preparation: pause, compaction and held words can change during the wait. */
+  immediateSendCanGo(session: HostedSession): boolean {
+    return (
+      !this.host.paused() &&
       session.explicitCompaction === undefined &&
       session.compactionWhenIdle === undefined &&
       session.mailbox.every(
