@@ -32,11 +32,25 @@ const listing = {
 }
 
 /** A phone linked to a Mac that answers its lists and refuses to read the launch choices. */
-export function aPhoneWhoseLaunchChoicesFail(detail: string): {
+export function aPhoneWhoseLaunchChoicesFail(detail: string): FakeMac {
+  return aPhoneWhoseLaunchChoicesSay(async () => Response.json({ error: detail }, { status: 409 }))
+}
+
+/** A phone linked to a Mac that answers its lists and never finishes reading the launch choices. */
+export function aPhoneWhoseLaunchChoicesNeverArrive(): FakeMac {
+  return aPhoneWhoseLaunchChoicesSay(() => new Promise<Response>(() => {}))
+}
+
+interface FakeMac {
   asked: () => number
   listed: () => boolean
-} {
+  /** The Mac's link closes and stays closed, as when the phone loses it. */
+  drop: () => void
+}
+
+function aPhoneWhoseLaunchChoicesSay(choices: () => Promise<Response>): FakeMac {
   let asked = 0
+  let dropped = false
   let listed = false
   vi.stubGlobal(
     'fetch',
@@ -53,7 +67,7 @@ export function aPhoneWhoseLaunchChoicesFail(detail: string): {
       }
       if (kind === 'resolveProviderLaunch') {
         asked += 1
-        return Response.json({ error: detail }, { status: 409 })
+        return choices()
       }
       return Response.json({}, { status: 500 })
     }),
@@ -64,14 +78,21 @@ export function aPhoneWhoseLaunchChoicesFail(detail: string): {
     readyState = 1
     onclose: (() => void) | null = null
     onmessage: ((event: { data: string }) => void) | null = null
+    static last: LinkedSocket | null = null
     constructor() {
+      LinkedSocket.last = this
       const link = { kind: 'link', id: 'fictional-link', beat: 4000 }
-      queueMicrotask(() => this.onmessage?.({ data: JSON.stringify(link) }))
+      // A dropped Mac takes no new link, so the phone stays disconnected.
+      if (!dropped) queueMicrotask(() => this.onmessage?.({ data: JSON.stringify(link) }))
     }
     close(): void {}
   }
   vi.stubGlobal('WebSocket', LinkedSocket)
-  return { asked: () => asked, listed: () => listed }
+  const drop = (): void => {
+    dropped = true
+    LinkedSocket.last?.onclose?.()
+  }
+  return { asked: () => asked, listed: () => listed, drop }
 }
 
 /** The phone has its lists, so it counts as connected and a New conversation reads the choices. */

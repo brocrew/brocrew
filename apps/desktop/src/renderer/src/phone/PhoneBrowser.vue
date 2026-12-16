@@ -14,6 +14,8 @@ import LaunchChoicesStatus from '../components/LaunchChoicesStatus.vue'
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watch, watchEffect } from 'vue'
 import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
 import NewConversation from '../components/NewConversation.vue'
+import SessionHeader from '../components/SessionHeader.vue'
+import { LAUNCHER_FACETS } from '../lib/new-conversation-props'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
 import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
@@ -485,7 +487,20 @@ onUnmounted(() => {
         @open-request="(request) => open(request.sessionId)"
       />
     </template>
-    <template #new="{ back }">
+    <template #heading="{ back }">
+      <!-- The conversation's light zone, which the form and every conversation header sit in. -->
+      <div data-chat-theme="light">
+        <SessionHeader
+          compact
+          :go-back="back"
+          :session="null"
+          :status="null"
+          :facets="LAUNCHER_FACETS"
+          :starting="starting || resolving"
+        />
+      </div>
+    </template>
+    <template #new>
       <LaunchChoicesStatus
         class="phone-empty"
         :loading="
@@ -504,7 +519,6 @@ onUnmounted(() => {
       <NewConversation
         v-if="defaultProvider !== null && identities !== null"
         touch
-        :go-back="back"
         :busy="starting || resolving || choiceError !== null"
         :error="conversationStore?.launchError.value ?? null"
         :refused-as="conversationStore?.launchRefusal.value ?? null"
