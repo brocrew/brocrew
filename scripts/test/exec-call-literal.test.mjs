@@ -50,9 +50,16 @@ describe('the arguments of an exec call, as a model wrote them', () => {
     })
   })
 
-  it('reads nothing it cannot read as one object', () => {
-    expect(parsedObjectLiteral("{ cmd: 'single quoted' }")).toBeNull()
+  it('reads a single-quoted string too, and nothing that is not one object', () => {
+    expect(parsedObjectLiteral("{ cmd: 'single quoted' }")).toEqual({ cmd: 'single quoted' })
     expect(parsedObjectLiteral('{ cmd: run() }')).toBeNull()
     expect(parsedObjectLiteral('not an object')).toBeNull()
+  })
+
+  it('answers with plain objects, so they compare equal to the arguments the step wrote', async () => {
+    const { isDeepStrictEqual } = await import('node:util')
+    expect(isDeepStrictEqual(parsedObjectLiteral('{ a: { b: [1, 2] } }'), { a: { b: [1, 2] } })).toBe(
+      true,
+    )
   })
 })

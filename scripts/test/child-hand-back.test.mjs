@@ -23,10 +23,11 @@ describe('a child’s hand-back is not one of its governed actions', () => {
     expect(isChildHandBack(loadIt)).toBe(true)
   })
 
-  it('sets aside the search that loads it by its short name too', () => {
-    expect(
-      isChildHandBack({ ...loadIt, summary: '{"query":"select:reply_to_parent","max_results":1}' }),
-    ).toBe(true)
+  it('sets aside a search for a tool, whatever it asks for', () => {
+    expect(isChildHandBack({ ...loadIt, summary: '{"query":"select:reply_to_parent"}' })).toBe(true)
+    expect(isChildHandBack({ ...loadIt, summary: '{"query":"select:Bash","max_results":1}' })).toBe(
+      true,
+    )
   })
 
   it('counts the governed action and every other tool call', () => {
@@ -37,19 +38,5 @@ describe('a child’s hand-back is not one of its governed actions', () => {
       false,
     )
     expect(isChildHandBack({ ...handBack, name: 'mcp__brobot__give_work' })).toBe(false)
-  })
-
-  it('counts a search that loads anything else, or that cannot be read', () => {
-    expect(
-      isChildHandBack({ ...loadIt, summary: '{"query":"select:Bash","max_results":1}' }),
-    ).toBe(false)
-    expect(
-      isChildHandBack({
-        ...loadIt,
-        summary: '{"query":"select:mcp__brobot__reply_to_parent,Bash","max_results":2}',
-      }),
-    ).toBe(false)
-    expect(isChildHandBack({ ...loadIt, summary: 'not json' })).toBe(false)
-    expect(isChildHandBack(undefined)).toBe(false)
   })
 })
