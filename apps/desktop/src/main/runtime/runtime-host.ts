@@ -163,16 +163,6 @@ import type {
   CurrentRulesSetEvent,
 } from '../../shared/conversation-title'
 import { canonicalAddressOf, resolveConversationAddress } from '../../shared/conversation-address'
-import type { WorkReplies } from '../database/work-replies'
-import type { WorkRecords } from '../database/work-records'
-import { sqliteWorkReplies } from '../database/sqlite/ledger/work-replies'
-import type { KeptResources } from '../database/kept-resources'
-import { sqliteKeptResources } from '../database/sqlite/ledger/kept-resources'
-import { sqliteLedgerAppends } from '../database/sqlite/ledger/appends'
-import { sqliteWorkRecords } from '../database/sqlite/ledger/work-records'
-import type { MovedRequests } from '../database/moved-requests'
-import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
-import type { LedgerAppends } from '../database/ledger-appends'
 import { anOverflowToKeep, madeFilesToKeep } from './kept-files'
 import { sendReceipt, type SendFacts } from './send-receipt'
 import { type PreparedSendFiles, type PreparedSendText, type SendOverflow } from './send-overflow'
@@ -309,9 +299,6 @@ export type { GiveOutcome } from './spawn-rails'
 import type { SpawnRefusal } from './spawn-rails'
 import { StartChoices } from './host-split/start-choices'
 import { foldProfileName } from '../../shared/identity'
-import { createSqliteAgentNotes } from '../database/sqlite/agents/own-notes'
-import type { AgentCreationBook, AgentNotes, AgentRulesBook } from '../database/agents'
-import { asyncAgentCreationBook, asyncAgentRulesBook } from '../database/sqlite/agents/rules-book'
 import { LinkAnswers } from './link-answers'
 import type { ReceivedInATurn, TranscriptAsked } from '../../shared/last-exchange'
 import type { WhatARestartWouldStopIn } from '../../shared/updates'
@@ -542,6 +529,7 @@ import {
   type ListingReadFloor,
 } from './host-split/answer-reads'
 import { openWindowReads } from '../database/open-window-reads'
+import { hostStorageOver, type HostStorage } from '../database/index'
 import { type HostedSession, livenessFor } from './host-split/hosted-session'
 import {
   type WhatAReopenWaitsFor,
@@ -580,14 +568,6 @@ import {
 import { type SessionSlot, onItsWayOut } from './host-split/session-slot'
 import { FinalizeAndArchive } from './host-split/finalize-and-archive'
 import { McpServerRequests } from './host-split/mcp-server-decisions'
-import type { SessionSettingRows } from '../database/session-settings'
-import type { SessionLives } from '../database/session-lives'
-import { asyncSessionLives } from '../database/sqlite/session-lives'
-import type { BundleImports } from '../database/bundle-imports'
-import { asyncBundleImports } from '../database/sqlite/ledger/bundle-imports'
-import type { WindowCheckpoint } from '../database/window-checkpoint'
-import { asyncWindowCheckpoint } from '../database/sqlite/window-checkpoint'
-import { asyncSessionSettingRows } from '../database/sqlite/session-settings'
 import { LibraryImport } from './host-split/library-import'
 import { CURRENT_RULES_CHARS, PREVIEW_CHARS } from '../../shared/text-budgets'
 import type { AcceptedAskReceipt } from './host-split/ask-handoffs'
@@ -901,13 +881,11 @@ export class RuntimeHost implements LiveHost {
     publicationEpoch: () => this.publicationEpoch,
     publicationSeq: () => this.publicationSeq,
     keepWindowFoldCheckpoint: (madeBy, rows, seenAt) =>
-      this.windowCheckpoint.keep(madeBy, rows, seenAt),
+      this.storage.windowCheckpoint.keep(madeBy, rows, seenAt),
     invalidateListing: () => {
       this.listingKept = undefined
     },
   })
-  /** The window reader's folds, kept as an awaited command; the store is read when used. */
-  private readonly windowCheckpoint: WindowCheckpoint = asyncWindowCheckpoint(() => this.deps.store)
   private readonly windowRoutingReads = this.windowReading.routing
   private readonly windowIncidentReads = this.windowReading.incidents
   private readonly windowReads = this.windowReading.cache
@@ -917,15 +895,12 @@ export class RuntimeHost implements LiveHost {
   private readonly giveWorkRunner: GiveWork
   private readonly schedulePlanning: SchedulePlanning
   private readonly conversationInspection: ConversationInspection
-  private readonly agentNotes: AgentNotes
   private readonly workspaceAnswers: WorkspaceAnswers
-  /** The awaited write commands a Move and a reply are recorded through (card 327). */
-  private readonly workReplies: WorkReplies
-  private readonly keptResources: KeptResources
-  /** The awaited command this app's own ledger rows are written through (card 327 W7). */
-  private readonly ledgerAppends: LedgerAppends
-  private readonly workRecords: WorkRecords = sqliteWorkRecords(() => this.deps.store)
-  private readonly movedRequests: MovedRequests
+  /** The workspace's commands and books, over the scoped store (card 327). */
+  private readonly storage: HostStorage
+  private get agentNotes(): HostStorage['agentNotes'] {
+    return this.storage.agentNotes
+  }
 
   constructor(private readonly deps: RuntimeHostDeps) {
     this.ledgerIdentity = deps.store
@@ -959,10 +934,6 @@ export class RuntimeHost implements LiveHost {
       providerHomeFor: (session) => this.providerHomeFor(session),
       now: () => this.now(),
     })
-    this.agentNotes = createSqliteAgentNotes(this.deps.store)
-    this.workReplies = sqliteWorkReplies(this.deps.store)
-    this.keptResources = sqliteKeptResources(this.deps.store)
-    this.ledgerAppends = sqliteLedgerAppends(this.deps.store)
     this.mcpServerRequests = new McpServerRequests(this.deps, {
       slotOf: (sessionId) => this.slots.get(sessionId),
       runningAs: (sessionId) => this.agentDirectoryReads.runningAs(sessionId),
@@ -1168,7 +1139,7 @@ export class RuntimeHost implements LiveHost {
     }
 
     this.archived = deps.archived ?? archivedInMemory()
-    this.movedRequests = sqliteMovedRequests(this.deps.store, this.archived)
+    this.storage = hostStorageOver(this.deps.store, this.archived)
     this.workSearch = new WorkSearch(this.deps, this.launches, this.archived)
     this.personsQuestions = new PersonsQuestions({
       store: this.deps.store,
@@ -1222,7 +1193,7 @@ export class RuntimeHost implements LiveHost {
         theWorldMoved: (kind) => this.theWorldMoved(kind),
         handBackTheMainProcess,
       },
-      { keepResources: (resources, at) => this.keptResources.keepResources(resources, at) },
+      { keepResources: (resources, at) => this.storage.keptResources.keepResources(resources, at) },
     )
     this.modelCatalogues = new ModelCatalogues(
       this.deps.store,
@@ -2891,7 +2862,7 @@ export class RuntimeHost implements LiveHost {
     takeLedgerOrdinal: (session) => this.registration.takeLedgerOrdinal(session),
     rememberLedgerOrdinal: (session, ordinal) =>
       this.registration.rememberLedgerOrdinal(session, ordinal),
-    recordWorkReply: (reply) => this.workReplies.recordWorkReply(reply),
+    recordWorkReply: (reply) => this.storage.workReplies.recordWorkReply(reply),
     writeTheRecord: (sessionId, table, write) =>
       this.pieceEndings.writeTheRecord(sessionId, table, write),
     showWhatIsDown: (entry, show) => this.pieceEndings.showWhatIsDown(entry, show),
@@ -2924,7 +2895,7 @@ export class RuntimeHost implements LiveHost {
     const named = overflows.map((one) =>
       one === null ? null : anOverflowToKeep(piece, one.overflow, addedBy, one.role),
     )
-    const written = await this.keptResources.keepResources(
+    const written = await this.storage.keptResources.keepResources(
       [
         ...madeFilesToKeep(piece, files, addedBy).map((one) => ({ ...one, role })),
         ...named.filter((one) => one !== null),
@@ -3019,7 +2990,7 @@ export class RuntimeHost implements LiveHost {
       this.registration.writeRecord(sessionId, table, write),
     writeTheRecord: (sessionId, table, write) =>
       this.pieceEndings.writeTheRecord(sessionId, table, write),
-    ledgerAppends: () => this.ledgerAppends,
+    ledgerAppends: () => this.storage.ledgerAppends,
     repairingStartup: () => this.repairingStartup,
     profileOf: (conversation) => this.profileOf(conversation),
   })
@@ -3526,7 +3497,7 @@ export class RuntimeHost implements LiveHost {
       deps: () => this.deps,
       launches: () => this.launches,
       slots: () => this.slots,
-      settingRows: () => this.settingRows,
+      settingRows: () => this.storage.settingRows,
       providerHomeFor: (...args) => this.providerHomeFor(...args),
       theWorldMoved: (...args) => this.theWorldMoved(...args),
       contextAsLastRead: () => this.contextAsLastRead,
@@ -4143,7 +4114,6 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** What a conversation's settings write, as awaited commands; the store is read when used. */
-  private readonly settingRows: SessionSettingRows = asyncSessionSettingRows(() => this.deps.store)
 
   private readonly sessionSettings = new SessionSettings(() => this.deps, {
     slots: () => this.slots,
@@ -4157,7 +4127,7 @@ export class RuntimeHost implements LiveHost {
     recordCommand: (session, command, table) =>
       this.resuming.recordCommand(session, command, table),
     require: (sessionId, by) => this.callerGates.require(sessionId, by),
-    settingRows: () => this.settingRows,
+    settingRows: () => this.storage.settingRows,
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
@@ -4206,7 +4176,7 @@ export class RuntimeHost implements LiveHost {
     try {
       await this.resuming.recordCommand(
         session,
-        () => this.settingRows.endPlanMode(sessionId, this.now()),
+        () => this.storage.settingRows.endPlanMode(sessionId, this.now()),
         'provider_session',
       )
     } catch (error) {
@@ -4751,7 +4721,7 @@ export class RuntimeHost implements LiveHost {
       heldBehindATurn: (...args) => this.stopAsks.heldBehindATurn(...args),
       slots: () => this.slots,
       modelCatalogues: () => this.modelCatalogues,
-      creationBook: () => this.creationBook,
+      creationBook: () => this.storage.creationBook,
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
       oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
       record: (...args) => this.registration.record(...args),
@@ -4802,7 +4772,7 @@ export class RuntimeHost implements LiveHost {
       theParentInItsPlace: (...args) => this.deliveryAndWindow.theParentInItsPlace(...args),
       keptFor: (...args) => this.questionDelivery.keptFor<never>(...args),
       now: (...args) => this.now(...args),
-      workRecords: () => this.workRecords,
+      workRecords: () => this.storage.workRecords,
       emitOurs: (...args) => this.emitOurs(...args),
       theWorldMoved: (...args) => this.theWorldMoved(...args),
       queueMessage: (...args) => this.queueMessage(...args),
@@ -5060,7 +5030,7 @@ export class RuntimeHost implements LiveHost {
     heldQueue: () => this.heldQueue,
     sendBlock: () => this.sendBlock,
     turnHandover: () => this.turnHandover,
-    appendTheseRows: (...args) => this.ledgerAppends.appendTheseRows(...args),
+    appendTheseRows: (...args) => this.storage.ledgerAppends.appendTheseRows(...args),
     recordCommand: (...args) => this.resuming.recordCommand(...args),
     tellGiverOfItsUnstartedBrief: (...args) =>
       this.wakeUpRuns.tellGiverOfItsUnstartedBrief(...args),
@@ -5343,7 +5313,7 @@ export class RuntimeHost implements LiveHost {
     answeredInThisRun: () => this.answeredInThisRun,
     archived: () => this.archived,
     finalizeAndArchive: () => this.finalizeAndArchive,
-    movedRequests: () => this.movedRequests,
+    movedRequests: () => this.storage.movedRequests,
     now: () => this.now,
     offersClosedWithTheReply: () => this.offersClosedWithTheReply,
     profileOf: () => this.profileOf,
@@ -5765,7 +5735,6 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** How a conversation's life ends on its row, as awaited commands; the store is read when used. */
-  private readonly sessionLives: SessionLives = asyncSessionLives(() => this.deps.store)
 
   private readonly finalizeAndArchive: FinalizeAndArchive = new FinalizeAndArchive(
     () => this.deps,
@@ -5828,7 +5797,7 @@ export class RuntimeHost implements LiveHost {
         this.wakeUpRuns.recordItsMissingSessionWake(conversation),
       recordCommand: (session, command, table) =>
         this.resuming.recordCommand(session, command, table),
-      sessionLives: () => this.sessionLives,
+      sessionLives: () => this.storage.sessionLives,
       settleTheNoticesFor: (session) => this.stallNotices.settleTheNoticesFor(session),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
       stopProvider: (session) => this.teardown.stopProvider(session),
@@ -6322,10 +6291,9 @@ export class RuntimeHost implements LiveHost {
   })
 
   /** What creating an agent writes, as awaited commands; the store is read when used. */
-  private readonly creationBook: AgentCreationBook = asyncAgentCreationBook(() => this.deps.store)
 
   private readonly agentCreation: AgentCreation = new AgentCreation({
-    creation: () => this.creationBook,
+    creation: () => this.storage.creationBook,
     profileOf: (conversation) =>
       this.agentDirectoryReads.runningAs(conversation)?.profileId ??
       this.deps.store.recordedOne(conversation)?.profileId ??
@@ -6722,11 +6690,10 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** What an agent's rules write, as awaited commands; the store is read when used. */
-  private readonly rulesBook: AgentRulesBook = asyncAgentRulesBook(() => this.deps.store)
 
   private readonly instructionDecisions: InstructionDecisions = new InstructionDecisions({
     store: () => this.deps.store,
-    rules: () => this.rulesBook,
+    rules: () => this.storage.rulesBook,
     readCurrentAgentRules: (profile) =>
       this.deps.readCurrentAgentRules?.(profile) ?? this.deps.store.readCurrentAgentRules(profile),
     writeDirectAgentRules: (...args) =>
@@ -6826,7 +6793,7 @@ export class RuntimeHost implements LiveHost {
   async setDefaultApprovalMode(
     mode: 'ask' | 'auto',
   ): Promise<{ defaultApprovalMode: 'ask' | 'auto' }> {
-    await this.settingRows.setDefaultApprovalMode(mode)
+    await this.storage.settingRows.setDefaultApprovalMode(mode)
     return { defaultApprovalMode: this.deps.store.defaultApprovalMode() }
   }
 
@@ -6849,10 +6816,9 @@ export class RuntimeHost implements LiveHost {
   })
 
   /** A bundle taken in, as one awaited command; the store is read when used. */
-  private readonly bundleImports: BundleImports = asyncBundleImports(() => this.deps.store)
 
   private readonly sessionBundles = new SessionBundles(() => this.deps, {
-    bundleImports: () => this.bundleImports,
+    bundleImports: () => this.storage.bundleImports,
     theWorldMoved: (what) => this.theWorldMoved(what),
     providerHomeFor: (session) => this.providerHomeFor(session),
     announceStarredRecordsChanged: (ids) => this.libraryImport.announceStarredRecordsChanged(ids),
@@ -6970,7 +6936,7 @@ export class RuntimeHost implements LiveHost {
       launchAnAgent: (...args) => this.launchAnAgent(...args),
       now: (...args) => this.now(...args),
       theSelectedModel: (...args) => this.agentBookAndModels.theSelectedModel(...args),
-      sessionLives: () => this.sessionLives,
+      sessionLives: () => this.storage.sessionLives,
       agentToolsForSession: (...args) => this.agentToolsForSession(...args),
       whyNotOurs: (...args) => this.launching.whyNotOurs(...args),
       awaitLaunch: (...args) => this.launching.awaitLaunch(...args),
@@ -7086,7 +7052,8 @@ export class RuntimeHost implements LiveHost {
     sendTheStopStillOwed: (session, stillWorking) =>
       this.stopAsks.sendTheStopStillOwed(session, stillWorking),
     finalize: (session, ending) => this.teardown.finalize(session, ending),
-    terminate: (id) => this.sessionLives.terminate(id, 'ended', 'unknown', this.now(), null),
+    terminate: (id) =>
+      this.storage.sessionLives.terminate(id, 'ended', 'unknown', this.now(), null),
     close: (id) => this.close(id, THE_APP_ITSELF),
     whatAClosingReopenWaitsFor: (session) => this.whatAClosingReopenWaitsFor(session),
     look: (id, sink, claim, arrived) => this.look(id, sink, claim, arrived),
@@ -7209,7 +7176,8 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
     keepThePendingPicks: () => this.sessionSettings.keepThePendingPicks(),
     keepTheTurnsTheQuitCuts: (sessions) => this.restartCuts.keepTheTurnsTheQuitCuts(sessions),
-    closedByTheQuit: (conversations, at) => this.sessionLives.closedByTheQuit(conversations, at),
+    closedByTheQuit: (conversations, at) =>
+      this.storage.sessionLives.closedByTheQuit(conversations, at),
     keepTheUsage: () => this.usageReadings.keepTheUsage(),
     closeAdmission: () => this.launches.closeAdmission(),
     rejectWindowWaiters: () => this.windowReads.rejectWaiters(),
