@@ -7,14 +7,11 @@ const READING = 'Reading launch choices…'
 </script>
 
 <template>
-  <component
-    :is="loading && loadingParagraph ? 'p' : 'div'"
-    v-if="loading || error"
-    role="status"
-    data-cy="overlay-provider-status"
-  >
-    <template v-if="loading && loadingParagraph">{{ READING }}</template>
-    <p v-else-if="loading">{{ READING }}</p>
+  <p v-if="loading && loadingParagraph" role="status" data-cy="overlay-provider-status">
+    {{ READING }}
+  </p>
+  <div v-else-if="loading || error" role="status" data-cy="overlay-provider-status">
+    <p v-if="loading">{{ READING }}</p>
     <template v-else>
       <p>{{ error }}</p>
       <button type="button" data-cy="overlay-provider-retry" @click="$emit('retry')">
@@ -22,5 +19,5 @@ const READING = 'Reading launch choices…'
       </button>
     </template>
     <slot />
-  </component>
+  </div>
 </template>
