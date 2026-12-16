@@ -37,6 +37,14 @@ import { WindowReadUnavailable } from '../database/window-reads'
 
 /** A read with an older or unknown token is cold. */
 const TOKENS_KEPT = 256
+/** A queued read can still name a base after two other routing replies advance it. */
+const ROUTING_SNAPSHOTS_KEPT = 3
+
+interface RoutingSnapshot {
+  readonly snapshot: string
+  readonly routes: ReadonlyMap<string, RoutingReading>
+  readonly raised: ReadonlyMap<string, WindowWorkReading['raised'][number]>
+}
 
 function withoutBrief<T extends { brief: unknown }>({ brief: _brief, ...row }: T) {
   void _brief
@@ -197,13 +205,7 @@ export class WindowReadEngine {
    * Kept while each table's stamp is unchanged; cold reads and failures drop them.
    */
   private readonly wholeTables: WholeTableReadings = {}
-  private routing:
-    | {
-        readonly snapshot: string
-        readonly routes: ReadonlyMap<string, RoutingReading>
-        readonly raised: ReadonlyMap<string, WindowWorkReading['raised'][number]>
-      }
-    | undefined
+  private readonly routing: RoutingSnapshot[] = []
   /** While one conversation's incident reading is made, the ids its statements are bound to. */
   private asking: Set<string> | undefined
   /**
@@ -363,9 +365,10 @@ export class WindowReadEngine {
       )
       const wholeTables = this.wholeTables
       const requestedRouting = 'reuse' in query ? query.reuse?.routing : undefined
-      const previousRouting =
-        requestedRouting?.snapshot === this.routing?.snapshot ? this.routing : undefined
-      let nextRouting: WindowReadEngine['routing']
+      const previousRouting = this.routing.find(
+        ({ snapshot }) => snapshot === requestedRouting?.snapshot,
+      )
+      let nextRouting: RoutingSnapshot | undefined
       function readRoutes(listingOnly: true): WindowListingStates
       function readRoutes(
         listingOnly?: false,
@@ -695,7 +698,10 @@ export class WindowReadEngine {
       if (refused !== undefined) throw refused
       checkCancelled()
       this.db.exec('COMMIT')
-      if (nextRouting !== undefined) this.routing = nextRouting
+      if (nextRouting !== undefined) {
+        this.routing.push(nextRouting)
+        if (this.routing.length > ROUTING_SNAPSHOTS_KEPT) this.routing.shift()
+      }
       if (result.kind === 'routes' || result.kind === 'listing') {
         this.cacheToken ??= this.aNewToken()
         result = { ...result, cacheToken: this.cacheToken }
@@ -749,7 +755,7 @@ export class WindowReadEngine {
   }
 
   private forgetWholeTables(): void {
-    this.routing = undefined
+    this.routing.length = 0
     delete this.wholeTables.work
     delete this.wholeTables.routed
   }
