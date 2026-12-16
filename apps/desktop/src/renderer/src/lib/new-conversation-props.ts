@@ -24,8 +24,6 @@ export const LAUNCHER_FACETS = sessionFacets({
 export interface NewConversationProps {
   /** The phone uses the same creation form in its touch layout. */
   touch?: boolean
-  /** The phone's way back from the form, drawn in the shared header. */
-  goBack?: () => void
   team?: { profileId: string; name: string }
   busy: boolean
   error: string | null

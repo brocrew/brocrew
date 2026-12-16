@@ -487,16 +487,17 @@ onUnmounted(() => {
         @open-request="(request) => open(request.sessionId)"
       />
     </template>
-    <template #new="{ back }">
-      <!-- Until the form can show and draw this header, the page keeps its title and Back. -->
+    <template #heading="{ back }">
       <SessionHeader
-        v-if="defaultProvider === null || identities === null"
         compact
         :go-back="back"
         :session="null"
         :status="null"
         :facets="LAUNCHER_FACETS"
+        :starting="starting || resolving"
       />
+    </template>
+    <template #new>
       <LaunchChoicesStatus
         class="phone-empty"
         :loading="
@@ -515,7 +516,6 @@ onUnmounted(() => {
       <NewConversation
         v-if="defaultProvider !== null && identities !== null"
         touch
-        :go-back="back"
         :busy="starting || resolving || choiceError !== null"
         :error="conversationStore?.launchError.value ?? null"
         :refused-as="conversationStore?.launchRefusal.value ?? null"
