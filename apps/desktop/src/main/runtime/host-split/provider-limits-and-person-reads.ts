@@ -14,8 +14,7 @@ import {
   type WindowRoutingReads,
   WindowReadUnavailable,
 } from '../../database/index'
-import { type SessionStore, ledgersSkippedOf } from '../../db/session-store'
-import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
+import { ledgersSkippedOf } from '../../db/session-store'
 import type { Provider } from '@brobot2/shared'
 import type { ProviderLimitAccountLife, ProviderLimitSeen } from '../../../shared/provider-limit'
 import { errorMessage } from '@brobot2/runtime/wire-values'
@@ -51,7 +50,6 @@ interface ProviderLimitReadsHost {
   itsHolderIsStopped(holder: string, answer?: RowsUnread): boolean
   limitAccountOf(conversation: string, at: number): string | null
   limitAccountSnapshot(): ProviderLimitAccountLife[] | undefined
-  mcpServerRequestsNow(): ReturnType<SessionStore['mcpServerRequestsWaiting']>
   moveTheListing(): void
   nameByItsWorkUnder(conversation: string, piece: string | null): string
   oneCallingPerAnswer(): (conversation: string) => string
@@ -64,9 +62,7 @@ interface ProviderLimitReadsHost {
   publishStateIfChanged(session: HostedSession): void
   shown<Row>(walk: LedgerWalk<Row>, conversationOf: (row: Row) => string): LedgerWalk<Row>
   stateMayHaveMoved(conversation: string): void
-  theOneInItsPlace(sessionId: string): string
   usageInUse(): Record<Provider, ReadingInUse[]>
-  whatToCallTheConversation(conversation: string): string
 }
 
 type ProviderLimitReadsDeps = Pick<RuntimeHostDeps, 'limitsReader' | 'limitsWriterStamp' | 'store'>
@@ -400,25 +396,6 @@ export class ProviderLimitReads {
 
   private instructionAsksForAPersonComposed(): readonly InstructionAskWaiting[] {
     return this.host.instructionAsksNow()
-  }
-
-  /**
-   * Every agent's request to register an MCP server that waits on a person, oldest first, each
-   * with what its asking conversation is called. A read, on no toolset.
-   */
-  mcpServerRequestsForAPerson(): readonly McpServerRequestForAPerson[] {
-    return this.host.forAPerson('mcpServerRequestsForAPerson', () =>
-      this.mcpServerRequestsForAPersonComposed(),
-    )
-  }
-
-  private mcpServerRequestsForAPersonComposed(): readonly McpServerRequestForAPerson[] {
-    return this.host.mcpServerRequestsNow().map((one) => ({
-      ...one,
-      askerCalled: this.host.whatToCallTheConversation(
-        this.host.theOneInItsPlace(one.conversation),
-      ),
-    }))
   }
 
   stalledWorkForAPerson(): LedgerWalk<StalledWork> {

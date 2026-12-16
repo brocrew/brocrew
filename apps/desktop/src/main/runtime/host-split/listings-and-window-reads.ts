@@ -54,6 +54,7 @@ import type {
   PersonsQueueRefused,
 } from '../../../shared/persons-published'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
+import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
 import type { McpServerRequestWaiting } from '../../../shared/mcp-server-requests'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
@@ -106,7 +107,6 @@ interface ListingsAndWindowReadsHost {
   identityUseNow: AgentKnowledge['identityUseNow']
   incidentsForWindow<T>(compose: () => T): Promise<T>
   initialReconciliation(): Promise<void> | undefined
-  mcpServerRequestsForAPerson: ProviderLimitReads['mcpServerRequestsForAPerson']
   moveThePersons(): void
   now(): number
   oneNamingPerAnswer(identities?: () => readonly AgentIdentity[]): (id: string) => string
@@ -129,6 +129,7 @@ interface ListingsAndWindowReadsHost {
   stalledWorkForAPerson: ProviderLimitReads['stalledWorkForAPerson']
   stoppedWorkForAPerson: ProviderLimitReads['stoppedWorkForAPerson']
   theIdsItStandsFor(sessionId: string): readonly string[]
+  theOneInItsPlace(sessionId: string): string
   theListing(): {
     readonly at: number
     readonly resumable: ResumableSessionInfo[]
@@ -332,6 +333,25 @@ export class ListingsAndWindowReads {
     })
   }
 
+  /**
+   * Every agent's request to register an MCP server that waits on a person, oldest first, each
+   * with what its asking conversation is called. A read, on no toolset.
+   */
+  mcpServerRequestsForAPerson(): readonly McpServerRequestForAPerson[] {
+    return this.host.forAPerson('mcpServerRequestsForAPerson', () =>
+      this.mcpServerRequestsForAPersonComposed(),
+    )
+  }
+
+  private mcpServerRequestsForAPersonComposed(): readonly McpServerRequestForAPerson[] {
+    return this.mcpServerRequestsCounted().rows.map((one) => ({
+      ...one,
+      askerCalled: this.host.whatToCallTheConversation(
+        this.host.theOneInItsPlace(one.conversation),
+      ),
+    }))
+  }
+
   waitingOnAPersonForTheDock(initial: Promise<void> | undefined): number | Promise<number> {
     if (this.deps.windowReader === undefined) return this.host.waitingOnAPerson()
     return (initial ?? Promise.resolve()).then(() =>
@@ -424,7 +444,7 @@ export class ListingsAndWindowReads {
         decisions: part(() => this.host.decisionsForAPerson()),
         instructionAsks: part(() => this.instructionAsksCounted()),
         mcpServerRequests: part(() => ({
-          rows: this.host.mcpServerRequestsForAPerson(),
+          rows: this.mcpServerRequestsForAPerson(),
           rowsUnread: this.mcpServerRequestsCounted().rowsUnread,
         })),
         stalled: part(() => this.host.stalledWorkForAPerson()),
