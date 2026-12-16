@@ -412,7 +412,9 @@ export async function composeRuntimeHost(
     readTextPack: () => readTextPack(process.env, app.isPackaged, shippedVersion),
     recordStartAttempt: (line) => logInfo('launch', line.stage, { ...line }),
     ...providerHomePaths,
-    listProfiles: (provider) => listProfileIds(userData, provider),
+    // Read from disk on the main thread by the agents command, so it is told apart in the stall table.
+    listProfiles: (provider) =>
+      mainThreadWork.timed('profile folders', () => listProfileIds(userData, provider)),
     programFound: providerProgramPathsFromModules(providerModules),
     providerVersions: providerVersionsFromModules(providerModules),
     providerVersion: providerVersionFromModules(providerModules),
