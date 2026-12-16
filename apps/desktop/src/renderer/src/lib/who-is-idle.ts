@@ -55,6 +55,11 @@ export function wordOfConversation(
     : agentStateWords(reading.state, called)
 }
 
+/** How many are running a turn, in the words every count of them says. */
+export function workingWords(count: number): string {
+  return `${count} working`
+}
+
 /** Running a turn. A background job is not a turn: its row reads "running in the background". */
 export function isWorking(state: AgentState): boolean {
   return facetsOfState(state).doing === 'working'

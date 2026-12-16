@@ -16,7 +16,7 @@ import {
   type UsageProviderNames,
 } from '../lib/usage-limit'
 import { useMinuteClock } from './useMinuteClock'
-import { isWorking } from '../lib/who-is-idle'
+import { isWorking, workingWords } from '../lib/who-is-idle'
 import { useConnectionKinds } from './useConnectionKinds'
 import { useProviderUsage } from './useProviderUsage'
 import { useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
@@ -196,7 +196,7 @@ export function useConnectionUsage(
             agents,
             working,
             words: [
-              `${label}: ${working.length} working`,
+              `${label}: ${workingWords(working.length)}`,
               ...(atItsLimit === null ? [] : [`${label}: ${atItsLimit}`]),
               ...saying,
             ].join('. '),
