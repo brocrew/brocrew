@@ -172,6 +172,8 @@ jobs:
   # invocations in turn; each browser exits with its group. Measured: about 4 GB at most.
   dom:
     name: dom (in groups) ${{ matrix.part }}/4
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
     needs: gated
     if: ${{ !cancelled() && needs.gated.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
@@ -202,6 +204,14 @@ jobs:
               --outputFile.json="dom-results/dom-$group.json" || failed=1
           done
           exit "$failed"
+
+      - name: Build and test the phone browser
+        if: ${{ !cancelled() && matrix.part == 1 }}
+        run: |
+          pnpm --filter @brobot2/desktop build:phone
+          BROCREW_TEST_PHONE=1 pnpm exec vitest run --project desktop apps/desktop/test/phone-*.test.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="dom-results/phone.json"
 
       - name: Keep native DOM results
         if: always()
