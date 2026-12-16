@@ -59,6 +59,7 @@ describe('bench', () => {
     }
     console.log('whole fold ms', times.join(' '))
     ro.close()
-    rmSync(dir, { recursive: true, force: true })
+    if (process.env.BENCH_KEEP) console.log('kept', file)
+    else rmSync(dir, { recursive: true, force: true })
   }, 600_000)
 })
