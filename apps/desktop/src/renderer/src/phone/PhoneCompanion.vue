@@ -11,6 +11,7 @@ import { processMemoryWords } from '../lib/process-memory'
 import { NOT_MEASURED, totalMemoryWords } from '../lib/agent-panel'
 import { readOrNull } from '../lib/read-or-null'
 import ConversationGroup from '../components/ConversationGroup.vue'
+import LibraryEmptyState from '../components/LibraryEmptyState.vue'
 import type { RailRow } from '../composables/useRailRows'
 import { starredRailRows, useRailSections } from '../composables/useRailSections'
 import { useRailRowViews } from '../composables/useRailRowViews'
@@ -230,9 +231,18 @@ defineExpose({ showConversation })
           <p v-if="conversations === null" class="phone-empty" role="status">
             Conversations unavailable
           </p>
-          <p v-else-if="sections.length === 0" class="phone-empty">
-            {{ coverageComplete ? 'No conversations' : 'No conversations shown' }}
-          </p>
+          <div v-else-if="sections.length === 0" class="phone-empty">
+            <LibraryEmptyState
+              :filtered="false"
+              :searching="false"
+              :first-run="false"
+              :counts="null"
+              query=""
+              :scope-note="null"
+              :constraints="[]"
+              :phone="coverageComplete ? 'complete' : 'partial'"
+            />
+          </div>
           <div :inert="!connected || undefined">
             <ConversationGroup
               v-for="section in sections"

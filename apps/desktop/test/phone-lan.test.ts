@@ -401,7 +401,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         listOrdinary = false
         access.publish({ kind: 'change', message: { what: 'conversations' } })
         await recent.waitFor({ state: 'detached' })
-        expect(await conversations.getByText('No conversations', { exact: true }).count()).toBe(0)
+        expect(await conversations.getByText('No conversations yet', { exact: true }).count()).toBe(
+          0,
+        )
         await starredGroup.getByRole('button', { name: /^Starred/ }).click()
         await kept.waitFor({ state: 'hidden' })
         await starredGroup.getByRole('button', { name: /^Starred/ }).click()
@@ -419,7 +421,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         stars = []
         access.publish({ kind: 'change', message: { what: 'starred-conversations' } })
         await starredGroup.waitFor({ state: 'detached' })
-        await conversations.getByText('No conversations', { exact: true }).waitFor()
+        await conversations.getByText('No conversations yet', { exact: true }).waitFor()
         listOrdinary = true
         access.publish({ kind: 'change', message: { what: 'conversations' } })
         const worker = conversations.getByRole('button', { name: /worker/i })
