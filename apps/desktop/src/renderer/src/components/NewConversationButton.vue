@@ -58,6 +58,8 @@ withDefaults(
 .new-conversation-button[data-touch] {
   width: auto;
   min-height: 44px;
+  flex: none;
+  padding-inline: var(--space-5);
 }
 
 .new-conversation-button[data-collapsed] {
