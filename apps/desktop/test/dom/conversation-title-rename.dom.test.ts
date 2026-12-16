@@ -713,11 +713,12 @@ it('the palette row, its Export detail and the Back name say the saved title', a
     new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }),
   )
   // The palette is drawn over the whole window, outside the screen's own element.
-  const said = (cy: string) => () =>
-    document.querySelector(`[data-cy="${cy}"]`)?.textContent ?? ''
+  const said = (cy: string) => () => document.querySelector(`[data-cy="${cy}"]`)?.textContent ?? ''
   await expect.poll(said(`palette-row-open-${sessionId}`)).toContain(saved.title)
   expect(said(`palette-row-open-${sessionId}`)()).not.toContain(task.title)
-  expect(said('palette-row-this-export-native')()).toContain(saved.title)
+  // The export rows wait for the footer's Export.
+  document.querySelector<HTMLElement>('[data-cy="palette-export"]')?.click()
+  await expect.poll(said('palette-row-this-export-native')).toContain(saved.title)
   expect(said('palette-row-this-export-native')()).not.toContain(task.title)
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await expect.poll(() => document.querySelector('[data-cy="palette-panel"]')).toBeNull()
