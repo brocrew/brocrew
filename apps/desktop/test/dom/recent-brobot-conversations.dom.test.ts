@@ -249,61 +249,40 @@ it('says stalled work where the picker would say idle, in the row and its label'
   expect(plain.textContent).not.toContain('not being worked on')
 })
 
-it('a renamed conversation shows its saved title, and a later rename reaches the card', async () => {
-  let saved = 'Bakery launch plan'
+it('a renamed conversation shows the saved title its listing carries, with no title read', async () => {
+  const read = vi.fn(async () => [])
   const facts = screenFacts()
-  facts.update({
-    readIdentities: async ({ sessionIds }) =>
-      sessionIds.map((conversation) => ({
-        conversation,
-        address: 'W7',
-        title: saved,
-        author: { kind: 'person' as const },
-      })),
-    identityRevision: 0,
-  })
+  facts.update({ readIdentities: read, identityRevision: 0 })
   try {
-    const { m } = open([row('renamed', 'Old work title', 1)])
-    const card = () => m.q('recent-conversation-renamed')
-    await expect.poll(() => card().textContent).toContain('Bakery launch plan')
-    expect(card().textContent).not.toContain('Old work title')
-    expect(card().getAttribute('aria-label')).toContain('Bakery launch plan')
-    saved = 'Bakery opening week'
-    facts.update({ identityRevision: 1 })
-    await expect.poll(() => card().textContent).toContain('Bakery opening week')
+    const renamed: ListedConversation = {
+      ...row('renamed', 'Old work title', 1),
+      called: {
+        conversation: 'renamed',
+        address: 'W7',
+        title: 'Bakery launch plan',
+        author: { kind: 'person' },
+      },
+    }
+    const { m } = open([renamed])
+    await nextTick()
+    const card = m.q('recent-conversation-renamed')
+    expect(card.textContent).toContain('Bakery launch plan')
+    expect(card.textContent).not.toContain('Old work title')
+    expect(card.getAttribute('aria-label')).toContain('Bakery launch plan')
+    expect(read).not.toHaveBeenCalled()
   } finally {
     facts.release()
   }
 })
 
-it('a typed word that only the work title matches does not keep the cards trading places', async () => {
-  const rows = [
-    ...Array.from({ length: 6 }, (_, i) => row(String(i), `Other ${i}`, i + 10)),
-    row('renamed', 'Garden ideas', 1),
-  ]
-  const saved = new Map([['renamed', 'Kitchen plan']])
-  let reads = 0
-  const facts = screenFacts()
-  facts.update({
-    readIdentities: async ({ sessionIds }) => {
-      reads += 1
-      return sessionIds.map((conversation) => ({
-        conversation,
-        address: 'W7',
-        title: saved.get(conversation) ?? `Saved ${conversation}`,
-        author: null,
-      }))
-    },
-    identityRevision: 0,
-  })
-  try {
-    const { m } = open(rows, 'garden')
-    await expect.poll(() => order(m.host)).not.toContain('recent-conversation-renamed')
-    const settled = reads
-    await new Promise((resolve) => setTimeout(resolve, 300))
-    expect(reads).toBe(settled)
-    expect(order(m.host)).not.toContain('recent-conversation-renamed')
-  } finally {
-    facts.release()
+it('an older conversation that only its saved title matches ranks first', async () => {
+  const quiet: ListedConversation = {
+    ...row('quiet', 'Old notes', 1),
+    called: { conversation: 'quiet', address: 'W7', title: 'Kitchen plan', author: null },
   }
+  const rows = [...Array.from({ length: 6 }, (_, i) => row(String(i), `Other ${i}`, i + 10)), quiet]
+  const { m } = open(rows, 'kitchen')
+  await nextTick()
+  expect(order(m.host)[0]).toBe('recent-conversation-quiet')
+  expect(m.q('recent-conversation-quiet').textContent).toContain('Kitchen plan')
 })

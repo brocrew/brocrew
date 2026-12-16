@@ -629,7 +629,11 @@ export function useRuntimeScreenReadings({
    * directly.
    */
   const rereadSelectedIdentity = oneReadAtATime(readSelectedIdentity)
-  watch(titleRevision, () => void rereadSelectedIdentity())
+  // The listing carries every listed conversation's saved title, so it is read again too.
+  watch(titleRevision, () => {
+    void rereadSelectedIdentity()
+    void rail.value?.refreshResumable()
+  })
 
   watch(
     selectedForIdentity,

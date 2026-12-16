@@ -701,10 +701,11 @@ it('the palette row, its Export detail and the Back name say the saved title', a
     author: { kind: 'person' },
   }
   window.api.runtime.readConversationIdentity = async () => saved
-  window.api.runtime.readConversationIdentities = async ({ sessionIds }) =>
-    sessionIds.map((id) => ({ ...saved, conversation: id }))
+  // The listing carries the saved title: no listed row's title is read on its own.
+  const readTitles = vi.fn<RuntimeBridge['readConversationIdentities']>(async () => [])
+  window.api.runtime.readConversationIdentities = readTitles
   await page.viewport(1200, 800)
-  const m = await mountWith([row(sessionId, task)])
+  const m = await mountWith([{ ...row(sessionId, task), called: saved }])
   await expect
     .poll(() => m.q(`open-session-${sessionId}`).getAttribute('aria-label'))
     .toBe(saved.title)
@@ -730,4 +731,5 @@ it('the palette row, its Export detail and the Back name say the saved title', a
   await nextTick()
   m.q('rail-waiting').click()
   await expect.poll(() => m.q('nav-back').title).toContain(`Back to ${saved.title} (`)
+  expect(readTitles).not.toHaveBeenCalled()
 })

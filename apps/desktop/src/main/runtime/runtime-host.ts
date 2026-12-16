@@ -6104,6 +6104,7 @@ export class RuntimeHost implements LiveHost {
       libraryImport: () => this.libraryImport,
       locationAccess: () => this.locationAccess,
       conversationInspection: () => this.conversationInspection,
+      listedIdentity: (id) => this.perAnswerReads.readConversationIdentity(id),
     })
   }
 

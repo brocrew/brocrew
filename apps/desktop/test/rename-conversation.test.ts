@@ -145,6 +145,33 @@ describe('renaming a conversation', () => {
     expect(ids.map((id) => world.store.events(id))).toEqual(before)
   })
 
+  it('lists each conversation with the identity its own read answers, and follows a rename and a profile name', async () => {
+    const quiet = 'sess_listed_quiet'
+    world.store.create({
+      id: quiet,
+      provider: 'claude',
+      cwd: '/work',
+      approvalMode: 'ask',
+      profileId: 'worker',
+      parentSessionId: caller,
+    })
+    const called = async (id: string) => {
+      const answer = await executeRuntimeCommand(host, world.window, { kind: 'listConversations' })
+      if ('refused' in answer) throw new Error(answer.refused)
+      return [...answer.resumable, ...answer.unresumable].find((row) => row.sessionId === id)
+        ?.called
+    }
+    expect(await called(target)).toEqual(await readIdentity(target))
+    expect(await called(quiet)).toMatchObject({ title: profileName, profileFallback: true })
+
+    await agentRenames(target, 'Kitchen plan')
+    expect(await called(target)).toMatchObject({ title: 'Kitchen plan' })
+    expect(await called(target)).toEqual(await readIdentity(target))
+
+    expect(world.store.setAgentDisplayName('worker', 'Renamed worker')).toBe(true)
+    expect(await called(quiet)).toMatchObject({ title: 'Renamed worker', profileFallback: true })
+  })
+
   it('uses the first person message in stored order when the conversation has no work title', async () => {
     const conversation = await world.aPersonOpens(host, DEFAULT_PROFILE_ID)
     const root = world.store.rootOf(conversation)!

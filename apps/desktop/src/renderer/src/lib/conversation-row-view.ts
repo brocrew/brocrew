@@ -228,6 +228,8 @@ export function listedConversationRow(
     agentLabel: host.label,
     label: workerLabel(host.label, host.worker, host.named),
     named: host.named,
+    // Its saved title came with the listing, so the rail need not read it.
+    ...(host.called ? { initialIdentity: host.called } : {}),
     place: host.place,
     opening,
     elsewhere: host.inAnotherWindow,

@@ -1,4 +1,5 @@
 import type { CardReads } from './answer-reads'
+import type { ConversationIdentity } from '../../../shared/conversation-title'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { StateLedger, WorkOutOf } from '../work-records'
 import type { OwedBy } from './deliveries'
@@ -18,6 +19,8 @@ import type { WorkCardReads } from './work-card-reads'
 
 /** The live RuntimeHost state and operations the listing reads use. */
 export interface ListingReadsHost {
+  /** A listed conversation's address and saved title, as its own identity read answers. */
+  listedIdentity(conversation: string): ConversationIdentity | null
   cardReads(): CardReads
   oneStateLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => StateLedger
   oneOwedReadPerAnswer(ledgerOf: (id: string) => StateLedger): OwedBy

@@ -1,6 +1,7 @@
 import type { SessionRef } from '@brobot2/runtime'
 import type { Provider, SessionStatus, TurnEnding } from '@brobot2/shared'
 import type { AgentState } from './agent-state-contracts'
+import type { ConversationIdentity } from './conversation-title'
 import type { RunningState } from './conversation-running'
 import type { ReportedModel } from './model-choice-contracts'
 import type { WorkThatNamesIt } from './piece-called'
@@ -41,6 +42,8 @@ export interface ConversationCardFacts {
   readonly startedHereCount?: number
   /** Latest status text of the task that names this conversation, when available. */
   readonly namingTaskStatus?: string
+  /** Its address and saved title, as its own identity read answers; `null` when it has none. */
+  readonly called?: ConversationIdentity | null
 }
 
 /**

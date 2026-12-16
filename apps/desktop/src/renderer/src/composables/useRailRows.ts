@@ -319,6 +319,7 @@ export function useRailRows(
         // 🔴 **D-016 · commit 7 · R2 — the work that names it is the host's**, off the row already
         // looked up for its order: a record this window is fed holds no tree.
         named: host?.named ?? null,
+        ...(host?.called ? { initialIdentity: host.called } : {}),
         // ⛔ **449 · the second of the two facts a row needs**, and the palette takes it too.
         place: placeOf(record),
         // ⛔ **The one fact that tells two rows apart** (211 §3), read off the record.
