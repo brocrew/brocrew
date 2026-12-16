@@ -1,10 +1,10 @@
 import type { PromptUpdateBaseline } from '../../../shared/human-answer-contracts'
 import { foldProfileName } from '../../../shared/identity'
 import { readPluginInstructions, pluginInstructionSection } from '../../plugins/instructions'
-import { sha256Hex } from '../../resources/resources'
 import { savedMethodsHelp } from '../../saved-methods'
 import type { InstructionContext, TheBuildRunning } from '../factory-text'
 import type { RuntimeHostDeps } from '../host-dependencies'
+import { notePromptUpdateBaseline, pluginPromptUpdate, skillPromptUpdate } from '../turn-block-changes'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { peerActivityText } from '../what-this-app-adds-to-a-turn'
 import type { TurnWords } from './turn-words'
@@ -110,27 +110,20 @@ export class LaunchInstructionFacts {
   }
 
   promptUpdateBaseline(context: InstructionContext): PromptUpdateBaseline {
-    const notes = context.ownNotes?.notes
+    const plugins = pluginPromptUpdate(
+      pluginInstructionSection(context.plugins ?? null, context.pluginsRunElsewhere),
+    )
     return {
-      ...(notes === undefined
-        ? { notes: String(context.ownNotes?.version ?? 0) }
-        : {
-            'note:': 'seen',
-            ...Object.fromEntries(notes.map(({ id, version }) => [`note:${id}`, String(version)])),
-          }),
+      ...notePromptUpdateBaseline(context.ownNotes?.notes, context.ownNotes?.version ?? 0),
       rules: String(context.rulesVersion ?? 0),
-      plugins: sha256Hex(
-        Buffer.from(
-          pluginInstructionSection(context.plugins ?? null, context.pluginsRunElsewhere) ?? '',
-        ),
-      ),
+      [plugins.key]: plugins.revision,
       starter: context.startedBy ?? '',
       ...(context.peerRevision === undefined ? {} : { peers: context.peerRevision }),
       ...Object.fromEntries(
-        (this.deps.readPromptSkills?.()?.entries ?? []).map(({ id, revision }) => [
-          `skill:${id}`,
-          revision,
-        ]),
+        (this.deps.readPromptSkills?.()?.entries ?? []).map((skill) => {
+          const { key, revision } = skillPromptUpdate(skill)
+          return [key, revision]
+        }),
       ),
     }
   }
