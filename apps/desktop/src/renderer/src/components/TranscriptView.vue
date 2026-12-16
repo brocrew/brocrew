@@ -592,7 +592,7 @@ defineExpose({ focusItem, jumpBack })
          counts events — every thinking delta among them — and has nothing to say about the screen.
          See the `atTail` prop. -->
     <div
-      v-if="loadingCard || (jumpOffered && !props.touch)"
+      v-if="loadingCard || jumpOffered"
       class="behind"
       :class="{ 'scrolled-up': props.atTail && !loadingCard }"
       data-cy="transcript-behind"
@@ -601,7 +601,7 @@ defineExpose({ focusItem, jumpBack })
         {{ cardLoadingWords[loadingCard] }}
       </p>
       <button
-        v-if="jumpOffered && !props.touch"
+        v-if="jumpOffered"
         type="button"
         class="jump-latest"
         data-cy="jump-to-latest"
