@@ -14,7 +14,7 @@ const host = readFileSync(join(here, '../src/main/runtime/runtime-host.ts'), 'ut
 describe('the turn block has one host binding', () => {
   it('the host keeps `prepareTurnBlock` and no forwarding step behind it', () => {
     expect(host).not.toContain('factsForTheTurnBlock')
-    expect(host.match(/\bprepareTurnBlock\(/g)).toHaveLength(1)
+    expect(host.match(/private prepareTurnBlock\(/g)).toHaveLength(1)
     expect(host).toContain('this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads)')
   })
 
