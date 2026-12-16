@@ -455,3 +455,30 @@ it('keeps the loaded conversation Back usable when the link drops', async () => 
   ).not.toBe('none')
   expect(draft.value).toBe('Keep this draft')
 })
+
+it.each([
+  [true, 'No conversations yet', 'Start one with New.'],
+  [false, 'No conversations to show', "Some aren't listed on the phone."],
+])('an empty list says %s', async (coverageComplete, heading, next) => {
+  const m = mount(
+    throughTheClient(
+      defineComponent({
+        setup: () => () =>
+          h(PhoneCompanion, {
+            ...readyPhoneProps(),
+            coverageComplete,
+            connected: true,
+            conversations: [],
+            conversation: null,
+          }),
+      }),
+      { processMemory: async () => null },
+    ),
+    {},
+    { width: 390, height: 844 },
+  )
+  const empty = () =>
+    m.host.querySelector('[data-screen="conversations"] [data-cy="library-empty"]')
+  await expect.poll(() => empty()?.querySelector('h2')?.textContent).toBe(heading)
+  expect(empty()?.querySelector('p')?.textContent).toBe(next)
+})

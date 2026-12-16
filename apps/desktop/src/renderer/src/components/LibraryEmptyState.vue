@@ -12,6 +12,8 @@ defineProps<{
   query: string
   scopeNote: string | null
   constraints: readonly Constraint[]
+  /** The phone's list, which can hold fewer than the library: whether it holds them all. */
+  phone?: 'complete' | 'partial'
 }>()
 
 const emit = defineEmits<{
@@ -80,6 +82,16 @@ const emit = defineEmits<{
       <div class="mk" aria-hidden="true">◇</div>
       <h2 data-cy="library-first-run">Nothing swept yet</h2>
       <p>No conversations yet. Start one with New conversation.</p>
+    </template>
+
+    <template v-else-if="phone === 'complete'">
+      <h2>No conversations yet</h2>
+      <p>Start one with New.</p>
+    </template>
+
+    <template v-else-if="phone === 'partial'">
+      <h2>No conversations to show</h2>
+      <p>Some aren't listed on the phone.</p>
     </template>
 
     <template v-else>
