@@ -132,8 +132,7 @@ const recentConversations = computed(() => {
 watchEffect(() => {
   const held = new Set(shownIds.value)
   const added = recentConversations.value.filter(({ row }) => !held.has(row.sessionId))
-  if (added.length > 0)
-    shownIds.value = [...held, ...added.map(({ row }) => row.sessionId)].sort()
+  if (added.length > 0) shownIds.value = [...held, ...added.map(({ row }) => row.sessionId)].sort()
 })
 
 const minute = useMinuteClock()
