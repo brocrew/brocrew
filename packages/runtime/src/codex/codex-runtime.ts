@@ -94,8 +94,7 @@ import type { LaunchSetting } from '../launch-settings'
 import { ManagedPluginSessionReadiness } from './managed-plugin-readiness'
 import { AsyncQueue } from '../internal/async-queue'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
-import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
-import { isProviderWork } from '../internal/provider-work'
+import { SessionEventDelivery } from '../internal/session-event-delivery'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
 import { RateLimitWatch, normalizeNotification } from './normalize'
@@ -129,7 +128,7 @@ export {
 export class CodexSessionHandle implements SessionHandle {
   private readonly provider = 'codex' as const
   private readonly eventQueue = new AsyncQueue<RuntimeEvent>()
-  private readonly coalescer = new DeltaCoalescer((event) => this.deliver(event))
+  private readonly coalescer = new DeltaCoalescer((event) => this.delivery.deliver(event))
   private readonly machine = new SessionMachine((event) => this.emit(event))
   private readonly outputs = new CodexToolOutputs()
   private readonly requests: CodexRequestLifecycle
@@ -139,17 +138,15 @@ export class CodexSessionHandle implements SessionHandle {
   readonly respondPermission: SessionHandle['respondPermission']
   readonly respondUserInput: SessionHandle['respondUserInput']
 
-  private _ref: SessionRef | null
   private readonly backgroundTerminals = new BackgroundTerminals({
     request: (method, params) => this.transport.request(method, params),
     emit: (event) => {
       this.outputs.closeEndedCommandOutput(event)
       this.emit(event)
     },
-    threadId: () => this._ref?.sessionId,
+    threadId: () => this.delivery.ref?.sessionId,
     open: () => !this.terminated && !this.machine.isTerminal,
   })
-  private currentStatus: SessionStatus = 'idle'
   private currentTurn: CodexTurn | null = null
   private readonly managedPluginReadiness: ManagedPluginSessionReadiness
   private terminated = false
@@ -157,10 +154,8 @@ export class CodexSessionHandle implements SessionHandle {
 
   private readonly _targetRef: SessionRef | null
 
-  // Child status can arrive after the parent turn ends; openSubAgents seals any remaining cards.
-  private readonly subAgents = new CodexSubAgents(() => this._ref?.sessionId)
-
-  private readonly openSubAgents = new OpenSubAgents()
+  // Child status can arrive after the parent turn ends; delivery seals any remaining cards.
+  private readonly subAgents = new CodexSubAgents(() => this.delivery.ref?.sessionId)
 
   private readonly patches = new PatchTargets()
 
@@ -192,13 +187,12 @@ export class CodexSessionHandle implements SessionHandle {
     private readonly signIn?: CodexFolderSignIn,
   ) {
     this._targetRef = targetRef ?? null
-    this._ref = null
     this.managedPluginReadiness = new ManagedPluginSessionReadiness(
       transport,
       managedPluginMcp,
       managedPluginObserver,
       {
-        threadId: () => this._ref?.sessionId,
+        threadId: () => this.delivery.ref?.sessionId,
         turnId: () => this.currentTurn?.localId,
         isIdle: () => this.status() === 'idle',
         isShuttingDown: () => this.isShuttingDown,
@@ -218,7 +212,7 @@ export class CodexSessionHandle implements SessionHandle {
       mcpCalls: this.mcpCalls,
       terminated: () => this.terminated,
       isShuttingDown: () => this.isShuttingDown,
-      ref: () => this._ref,
+      ref: () => this.delivery.ref,
       turn: () => this.currentTurn,
       emit: (event) => this.emit(event),
       stopTurn: (id) => this.askTheTurnToStop(id),
@@ -234,7 +228,7 @@ export class CodexSessionHandle implements SessionHandle {
       endCurrentTurn: () => {
         this.currentTurn = null
       },
-      ref: () => this._ref,
+      ref: () => this.delivery.ref,
       terminated: () => this.terminated,
       sendInterruptRpc: (providerTurnId) => this.sendInterruptRpc(providerTurnId),
       finishUnexpected: (reason, endedByThisAdapter) =>
@@ -394,7 +388,7 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   get ref(): SessionRef | null {
-    return this._ref
+    return this.delivery.ref
   }
 
   private get isShuttingDown(): boolean {
@@ -542,29 +536,17 @@ export class CodexSessionHandle implements SessionHandle {
     this.reportStall(idleMs, afterReasoning),
   )
 
-  private readonly reportStall = StallWatchdog.reporterFor(
-    this.machine,
-    () => this.terminated,
-    () => this.currentStatus,
-    (event) => this.emit(event),
-  )
+  private readonly delivery = new SessionEventDelivery({
+    machine: this.machine,
+    watchdog: this.stallWatchdog,
+    terminated: () => this.terminated,
+    emitStall: (event) => this.emit(event),
+    push: (event) => this.eventQueue.push(event),
+    retireSettledRequests: () => this.requests.retireSettled(),
+    sealSubAgent: (ending) => this.subAgents.seal(ending),
+  })
 
-  // The watchdog reads hasProviderWork from before noteProviderWork sees this event.
-  private deliver(event: RuntimeEvent): void {
-    this.stallWatchdog.progress(event, this.machine.hasProviderWork)
-    if (isProviderWork(event)) this.machine.noteProviderWork(event.type)
-    if (event.type === 'status') this.currentStatus = event.state
-    if (event.type === 'session' && event.state !== 'ended') this._ref = event.ref
-    if (endsOpenSubAgents(event)) {
-      for (const closing of this.openSubAgents.closeAll()) {
-        this.subAgents.seal(closing)
-        this.eventQueue.push(closing)
-      }
-    }
-    this.openSubAgents.note(event)
-    if (event.type === 'turn') this.requests.retireSettled()
-    this.eventQueue.push(event)
-  }
+  private readonly reportStall = this.delivery.reportStall
 
   private async runLoop(): Promise<void> {
     try {
@@ -580,7 +562,7 @@ export class CodexSessionHandle implements SessionHandle {
 
   // Notification scope tolerates absent ids; thread/status/changed names its subject, not its scope.
   private namesForeignThread(method: string, params: unknown): boolean {
-    return namesForeignThread(method, params, this._ref)
+    return namesForeignThread(method, params, this.delivery.ref)
   }
 
   // Keep thread filtering, turn filtering, parser updates and event delivery in wire order.
@@ -669,7 +651,7 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   private resolveImage(event: RuntimeEvent): RuntimeEvent {
-    return resolvedImage(event, this.providerHome, this._ref?.sessionId)
+    return resolvedImage(event, this.providerHome, this.delivery.ref?.sessionId)
   }
 
   private planSteps: PlanStep[] = []
@@ -686,7 +668,7 @@ export class CodexSessionHandle implements SessionHandle {
     return Promise.resolve(
       this.transport.request(
         'turn/interrupt',
-        turnInterruptParams(this._ref!.sessionId, providerTurnId),
+        turnInterruptParams(this.delivery.ref!.sessionId, providerTurnId),
       ),
     )
       .then(() => undefined)
@@ -736,18 +718,12 @@ export class CodexSessionHandle implements SessionHandle {
   }
 
   status(): SessionStatus {
-    return this.currentStatus
+    return this.delivery.status
   }
 
   // Shares the request handlers' counted wait so one answered card cannot resume a waiting session.
   waitForAPerson(): () => void {
-    this.machine.beginWait()
-    let held = true
-    return (): void => {
-      if (!held) return
-      held = false
-      this.machine.endWait()
-    }
+    return this.machine.holdWait()
   }
 
   send(text: string, _origin?: TurnProvenance, onInputAccepted?: () => void): Promise<void> {
@@ -814,7 +790,7 @@ export class CodexSessionHandle implements SessionHandle {
         return this.transport.request(
           'turn/start',
           turnStartParams(
-            this._ref!.sessionId,
+            this.delivery.ref!.sessionId,
             text,
             askedEffort,
             approvalMode,
@@ -910,7 +886,7 @@ export class CodexSessionHandle implements SessionHandle {
 
   // thread/read reads the child without resuming it; absent fields stay unknown.
   async childState(childId: string): Promise<ChildThreadState> {
-    if (this.terminated || this.machine.isTerminal || !this._ref) return CHILD_STATE_UNKNOWN
+    if (this.terminated || this.machine.isTerminal || !this.delivery.ref) return CHILD_STATE_UNKNOWN
     const response = await readChildThread(this.transport, childId)
     return childStateFrom(response)
   }
@@ -991,7 +967,7 @@ export class CodexSessionHandle implements SessionHandle {
       this.currentTurn = null
       this.machine.forceEnd()
     }
-    this.machine.closeSession(this._ref)
+    this.machine.closeSession(this.delivery.ref)
     this.terminated = true
     this.eventQueue.close()
     await this.transport.close()
