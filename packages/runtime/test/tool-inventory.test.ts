@@ -253,6 +253,17 @@ describe('flattening a tool’s arguments (358)', () => {
     ])
   })
 
+  it('a union of types answers with each arm once, and an unreadable arm adds nothing', () => {
+    const params = parametersOf({
+      either: z.union([z.string(), z.number(), z.string()]),
+      maybe: z.string().nullable(),
+    })
+    expect(params.map(({ name, type }) => [name, type])).toEqual([
+      ['either', 'string | number'],
+      ['maybe', 'string | null'],
+    ])
+  })
+
   it('⛔ an enum answers with its MEMBERS, not with the word `string`', () => {
     // 🔴 **Zod 4 emits `{type:'string', enum:[…]}`**, so a reader that took `type` first would print
     // `string` about an argument with exactly two legal values — which is what the first draft of

@@ -66,14 +66,13 @@ export function streamEventCategory(
     case 'content_block_start':
     case 'content_block_stop':
       return 'lifecycle'
-    default:
-      return assertStreamEventExhaustive(type)
+    default: {
+      // Exhaustive: a stream-event type this switch does not name is a compile error here.
+      const unnamed: never = type
+      void unnamed
+      return 'unrecognized'
+    }
   }
-}
-
-function assertStreamEventExhaustive(type: never): UnknownCategory {
-  void type
-  return 'unrecognized'
 }
 
 export function blockDeltaCategory(type: Exclude<BlockDeltaType, 'text_delta'>): UnknownCategory {

@@ -107,6 +107,20 @@ describe('AskUserQuestion — multi-select (139)', () => {
     await consumer
   })
 
+  it('a wait the host holds keeps the session waiting until it is released once, and holds no answers of its own', async () => {
+    const { fq, handle, events, consumer } = await startFake()
+    const states = () => events.flatMap((e) => (e.type === 'status' ? [e.state] : []))
+    const release = handle.waitForAPerson()
+    await vi.waitFor(() => expect(states().at(-1)).toBe('waiting_permission'))
+    expect(await handle.toolAnswer?.('tu_nobody'), 'an id it holds nothing for').toBeNull()
+    release()
+    release()
+    await vi.waitFor(() => expect(states().at(-1)).not.toBe('waiting_permission'))
+    await handle.close()
+    fq.end()
+    await consumer
+  })
+
   it('refuses several answers to a question that declared ONE, rather than joining them', async () => {
     // ⛔ The join above is the provider's multi-select shape. Applied to a single-select question it
     // would build `"a subfolder, the root"` — one compound choice, indistinguishable on the wire

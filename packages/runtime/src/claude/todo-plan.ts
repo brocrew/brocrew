@@ -100,8 +100,12 @@ export class TodoPlan {
         return this.update(input)
       case 'TodoWrite':
         return this.write(input)
-      default:
-        return unhandledTodoTool(name)
+      default: {
+        // The exhaustive switch makes this unreachable; returning false keeps the message loop running.
+        const unhandled: never = name
+        void unhandled
+        return false
+      }
     }
   }
 
@@ -223,10 +227,4 @@ function isTodoWriteTool(name: string): name is TodoWriteTool {
  */
 export function isTodoTool(name: string): name is TodoTool {
   return (TODO_TOOLS as readonly string[]).includes(name)
-}
-
-/** The exhaustive switch makes this unreachable; returning false keeps the message loop running. */
-function unhandledTodoTool(name: never): boolean {
-  void name
-  return false
 }

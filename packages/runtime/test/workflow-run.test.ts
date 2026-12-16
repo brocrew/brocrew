@@ -120,6 +120,33 @@ describe('the workflow gate — which tracked tasks become a run (108)', () => {
     expect(run.source).toBe('task_started')
   })
 
+  it('a progress frame with no summary names what each running agent is on', () => {
+    const feed = session()
+    feed(started())
+    const run = onlyRun(
+      feed(
+        progress({
+          summary: undefined,
+          workflow_progress: [
+            ...phases,
+            agentEntry({ state: 'progress', lastToolSummary: 'Reading the notes' }),
+            agentEntry({
+              label: 'drafter:two',
+              agentId: 'a2',
+              state: 'start',
+              lastToolName: 'Bash',
+            }),
+            agentEntry({ label: 'judge', agentId: 'a3', state: 'done', lastToolName: 'Edit' }),
+          ],
+        }),
+      ),
+    )
+    expect(run.run).toMatchObject({
+      kind: 'workflow',
+      progress: 'drafter:one: Reading the notes; drafter:two: Bash',
+    })
+  })
+
   it('a local_bash task is NOT a run — it stays the chatter it always was', () => {
     // 8 of the 12 `task_started` messages measured are `local_bash`. If this gate admitted them,
     // every backgrounded shell command would grow a phase tree with no phases in it.

@@ -81,6 +81,22 @@ function aPlanAfterTwoCreates() {
 }
 
 describe('TodoPlan — Claude`s incremental todo tools → one wholesale checklist (028)', () => {
+  it('a proposed document restates the whole checklist beside its body', () => {
+    const plan = new TodoPlan()
+    created(plan, 'toolu_a', '1', 'Sort the files')
+    created(plan, 'toolu_b', '2', 'Remove duplicates')
+    const event = plan.document('Fictional proposal text')
+    expect(event).toMatchObject({
+      type: 'plan_update',
+      body: 'Fictional proposal text',
+      steps: [
+        { text: 'Sort the files', status: 'pending' },
+        { text: 'Remove duplicates', status: 'pending' },
+      ],
+    })
+    expect(runtimeEventSchema.safeParse(event).success).toBe(true)
+  })
+
   it('rebuilds the COMPLETE list from increments: each event states every step, not the delta', () => {
     // This is the heart of the task. `TaskCreate` adds ONE task, but the neutral event replaces the
     // whole list — so if the adapter emitted the increment, the checklist would flicker down to a

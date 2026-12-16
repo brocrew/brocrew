@@ -18,6 +18,18 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 }
 
 describe('AsyncQueue — hardened (007 P2-3)', () => {
+  it('an iterator over the queue is itself iterable, so one loop can resume another', async () => {
+    const q = new AsyncQueue<number>()
+    q.push(1)
+    q.push(2)
+    q.close()
+    const iterator = q[Symbol.asyncIterator]() as AsyncIterableIterator<number>
+    expect(iterator[Symbol.asyncIterator]()).toBe(iterator)
+    const seen: number[] = []
+    for await (const value of iterator[Symbol.asyncIterator]()) seen.push(value)
+    expect(seen).toEqual([1, 2])
+  })
+
   it('drains pushed values in order, then ends on close()', async () => {
     const q = new AsyncQueue<number>()
     q.push(1)
