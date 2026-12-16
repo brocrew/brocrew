@@ -93,7 +93,7 @@ export function conversationRowView(
       plateLabel: label,
       head: 'plain',
       title: context.identity ? conversationRowTitle(row, context.identity) : label,
-      status: { word: row.named?.title ?? row.named?.label ?? null },
+      status: { word: row.shortWord ?? row.word },
     }
   }
   const { identity, agents, minute, workByHolder, providerLabel } = context

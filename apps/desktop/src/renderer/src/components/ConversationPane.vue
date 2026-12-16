@@ -419,6 +419,7 @@ const fromPane: PanelFromThePane = {
       :drawer-open="props.drawerOpen"
       :waiting="waitingOnYou"
       :facets="agentFacets"
+      :state="agentState"
       :provider-limit="providerLimit"
       :waits-on-purpose="waitsOnPurpose"
       :own-wait="ownWait"

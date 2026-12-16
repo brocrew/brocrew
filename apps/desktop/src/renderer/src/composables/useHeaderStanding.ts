@@ -1,5 +1,5 @@
 import { computed, onScopeDispose, ref } from 'vue'
-import { standingOf, STANDING_LABEL, STANDING_TONE } from '../lib/agent-state'
+import { standingOf, standingWord, STANDING_LABEL, STANDING_TONE } from '../lib/agent-state'
 import { stillThinkingSays } from '../lib/still-thinking'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 
@@ -8,7 +8,10 @@ import type { SessionHeaderProps } from '../lib/session-header-props'
  */
 export function useHeaderStanding(
   props: Readonly<
-    Pick<SessionHeaderProps, 'session' | 'facets' | 'providerLimit' | 'waitsOnPurpose' | 'ownWait'>
+    Pick<
+      SessionHeaderProps,
+      'session' | 'facets' | 'state' | 'providerLimit' | 'waitsOnPurpose' | 'ownWait'
+    >
   >,
 ) {
   /**
@@ -32,8 +35,10 @@ export function useHeaderStanding(
       : (props.providerLimit?.word ??
         onPurpose.value?.says ??
         (holderWait.value === null
-          ? STANDING_LABEL[standing.value]
-          : holderWait.value.word.charAt(0).toUpperCase() + holderWait.value.word.slice(1))),
+          ? standing.value === 'elsewhere' || standing.value === 'owes'
+            ? capitalise(standingWord(props.facets, props.state))
+            : STANDING_LABEL[standing.value]
+          : capitalise(holderWait.value.word))),
   )
   const statusDetail = computed(
     () => props.providerLimit?.detail ?? onPurpose.value?.whole ?? holderWait.value?.detail,
@@ -81,4 +86,8 @@ export function useHeaderStanding(
     providerSilent,
     livenessDetail,
   }
+}
+
+function capitalise(word: string): string {
+  return word.charAt(0).toUpperCase() + word.slice(1)
 }
