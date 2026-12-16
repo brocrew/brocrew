@@ -5,7 +5,7 @@ import type { FactsAQueueCarries } from '../message-records'
 import { type Caller } from '../conversation-caller'
 import { PROVIDER_COMMAND_PREFIX, withDeadline } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
-import { recheckHandedPaths } from '../handed-path'
+import { prepareHandedFiles } from './handed-files'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { MAX_TURN_PARTS } from '../../../shared/runtime-ipc'
 import type { PressStamp } from '../../../shared/mailbox'
@@ -451,16 +451,9 @@ export class HeldQueue {
       this.endItUnsent(session, queued, itNoLongerGoes)
       return null
     }
-    let handed = await recheckHandedPaths(queued.attachments, session.cwd)
-    // A program on a server reads copies there; a file that cannot be copied ends the message
-    // unsent with the reason, as a file that is gone does.
-    if (!('refusal' in handed) && session.handedOnTheServer !== undefined) {
-      try {
-        await session.handedOnTheServer.copy(handed.paths)
-      } catch (error) {
-        handed = { refusal: errorMessage(error) }
-      }
-    }
+    const handed = await prepareHandedFiles(session, queued.attachments, (error) => ({
+      refusal: errorMessage(error),
+    }))
     if (!this.holdsQueued(session, queued)) return null
     if ('refusal' in handed) {
       this.takeQueued(session, queued)

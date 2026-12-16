@@ -65,7 +65,7 @@ import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import type { SessionStore } from '../../db/session-store'
 import { AStartAfterItsWordsWereKept, ItStoppedUnderTheDelivery } from './deliveries'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { recheckHandedPaths } from '../handed-path'
+import { prepareHandedFiles } from './handed-files'
 import { StoppedBeforeSend, TurnInProgress } from '@brobot2/runtime'
 import type { ToolName } from '../tool-families/catalog'
 import type { RefusalFacts } from '../../../shared/refusals'
@@ -318,16 +318,14 @@ export class SendBlock {
       facts.giving === undefined
         ? this.host.requireToMessage(sessionId, by, facts.messageAct)
         : this.host.sessionFor(sessionId, () => {})
-    let handed: Awaited<ReturnType<typeof recheckHandedPaths>>
+    let handed: Awaited<ReturnType<typeof prepareHandedFiles>>
     try {
       await this.host.assertCanTakeTurn(session, 'send', {
         text,
         attached: attachments.length,
         from: this.host.originOf(by),
       })
-      handed = await recheckHandedPaths(attachments, session.cwd)
-      // A program on a server reads copies there: a file that cannot be copied stops the send.
-      if (!('refusal' in handed)) await session.handedOnTheServer?.copy(handed.paths)
+      handed = await prepareHandedFiles(session, attachments)
     } catch (error) {
       if (
         how.onAStop === 'start-it-again' &&
