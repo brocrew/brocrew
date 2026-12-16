@@ -73,6 +73,7 @@ type LedgerEventsMethods = Pick<
   | 'conversationTitle'
   | 'conversationTitleHistory'
   | 'appendMany'
+  | 'inTransaction'
   | 'atomically'
   | 'onCommitted'
   | 'checkCommitted'
@@ -534,6 +535,10 @@ export function createLedgerEventsPart(deps: LedgerEventsPartDeps) {
     appendMany(sessionId, entries) {
       if (entries.length === 0) return
       appendManyTx(sessionId, entries, activeGeneration(sessionId), true)
+    },
+
+    inTransaction() {
+      return db.inTransaction
     },
 
     atomically(work) {

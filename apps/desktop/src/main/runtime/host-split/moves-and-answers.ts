@@ -33,6 +33,7 @@ import { recheckHandedPaths } from '../handed-path'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { agentIdentityRowId } from '../../../shared/identity'
 import { type ReadLinkAnswer } from '../link-answers'
+import type { LinkStateReads } from '../link-state'
 import { pieceNumbersOf, type WorkThatNamesIt } from '../../../shared/piece-called'
 import {
   type AnswerAck,
@@ -89,6 +90,13 @@ interface MovesAndAnswersHost {
   settleBeforeUse(owner: string): Promise<void>
   showTheWindowsLookingAt(sessionId: string, message: RuntimeEventMessage): void
   showWhatIsDown(entry: RuntimeEventMessage, show: () => void): void
+  prepareLink(
+    sessionId: string,
+    current: () => boolean,
+    finish: (prepared?: LinkStateReads) => ReadLinkAnswer,
+    unavailable: () => ReadLinkAnswer,
+  ): ReadLinkAnswer | Promise<ReadLinkAnswer>
+  oneLinkOwedRead(prepared: LinkStateReads): NonNullable<Parameters<WorkCardReads['stateOf']>[5]>
   stateOf: WorkCardReads['stateOf']
   theOneInItsPlace(sessionId: string): string
   theWordsOf(
@@ -227,7 +235,10 @@ export class MovesAndAnswers {
     }
   }
 
-  readLink(parsed: NonNullable<ReturnType<typeof parseLinkTarget>>): ReadLinkAnswer {
+  readLink(
+    parsed: NonNullable<ReturnType<typeof parseLinkTarget>>,
+    current: () => boolean,
+  ): ReadLinkAnswer | Promise<ReadLinkAnswer> {
     try {
       if (parsed.kind === 'agent') {
         const identity = this.deps.store.agentIdentityNameById(parsed.id)
@@ -262,51 +273,70 @@ export class MovesAndAnswers {
               ? deletedLink(parsed.kind)
               : unavailableLink(parsed.kind),
         }
-      const names = new Map<string, string>()
-      const nameOf = (conversation: string): string => {
-        const held = names.get(conversation)
-        if (held !== undefined) return held
-        const profile = this.profileOf(conversation)
-        const identity =
-          profile === null
-            ? null
-            : this.deps.store.agentIdentityNameById(agentIdentityRowId(profile))
-        const name = nameTheConversation(
-          whoseConversationIs(profile, identity === null ? [] : [identity]),
-        )
-        names.set(conversation, name)
-        return name
-      }
-      const unread = rowsUnreadOnce()
-      // A store that can't read the asks answers unavailable, as any other failed read here does.
-      const asks = this.deps.store.instructionAsksWaitingIn(sessionId, rowsUnreadOnce())
-      if (asks === null) throw new Error('instruction asks unavailable')
-      const state = this.host.stateOf(
+      const unavailable = (): ReadLinkAnswer => ({
+        answer: unavailableLink(parsed.kind),
+        cacheable: false,
+      })
+      return this.host.prepareLink(
         sessionId,
-        {
-          roster: [],
-          nameOf,
-          askingForRules: new Set(asks.map((one) => one.conversation)),
-          // Read here for this conversation alone, not from the replay.
-          asksUnread: 0,
+        current,
+        (prepared) => {
+          try {
+            const names = new Map<string, string>()
+            const nameOf = (conversation: string): string => {
+              const held = names.get(conversation)
+              if (held !== undefined) return held
+              const profile = this.profileOf(conversation)
+              const identity =
+                profile === null
+                  ? null
+                  : this.deps.store.agentIdentityNameById(agentIdentityRowId(profile))
+              const name = nameTheConversation(
+                whoseConversationIs(profile, identity === null ? [] : [identity]),
+              )
+              names.set(conversation, name)
+              return name
+            }
+            const unread = rowsUnreadOnce()
+            // A store that can't read the asks answers unavailable, as any other failed read here does.
+            const asks = this.deps.store.instructionAsksWaitingIn(sessionId, rowsUnreadOnce())
+            if (asks === null) throw new Error('instruction asks unavailable')
+            const state = this.host.stateOf(
+              sessionId,
+              {
+                roster: [],
+                nameOf,
+                askingForRules: new Set(asks.map((one) => one.conversation)),
+                // Read here for this conversation alone, not from the replay.
+                asksUnread: 0,
+              },
+              unread,
+              prepared?.ledger(sessionId, unread),
+              prepared === undefined ? undefined : () => prepared.given(unread),
+              prepared === undefined ? undefined : this.host.oneLinkOwedRead(prepared),
+              prepared === undefined ? undefined : (id) => prepared.ledger(id, unread),
+            )
+            const named = this.host.workThatNames(sessionId, unread)
+            if (unread.count !== 0 || unread.ledgersSkipped !== 0)
+              return { answer: unavailableLink(parsed.kind), cacheable: false }
+            return {
+              answer: {
+                state: this.archived.has(sessionId) ? 'archived' : 'available',
+                kind: parsed.kind,
+                title: Array.from(named?.title ?? nameOf(sessionId))
+                  .slice(0, LINK_TITLE_CHARS)
+                  .join(''),
+                status: agentStateWords(state),
+                opens: { sessionId },
+              },
+              state,
+            }
+          } catch {
+            return unavailable()
+          }
         },
-        unread,
+        unavailable,
       )
-      const named = this.host.workThatNames(sessionId, unread)
-      if (unread.count !== 0 || unread.ledgersSkipped !== 0)
-        return { answer: unavailableLink(parsed.kind), cacheable: false }
-      return {
-        answer: {
-          state: this.archived.has(sessionId) ? 'archived' : 'available',
-          kind: parsed.kind,
-          title: Array.from(named?.title ?? nameOf(sessionId))
-            .slice(0, LINK_TITLE_CHARS)
-            .join(''),
-          status: agentStateWords(state),
-          opens: { sessionId },
-        },
-        state,
-      }
     } catch {
       return { answer: unavailableLink(parsed.kind), cacheable: false }
     }

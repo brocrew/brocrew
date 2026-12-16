@@ -1,6 +1,6 @@
 import type { AgentState } from '../../shared/agent-state-contracts'
 import { agentStateWords } from '../../shared/agent-state'
-import type { LinkResolution } from '../../shared/link-resolution'
+import { unavailableLink, type LinkResolution } from '../../shared/link-resolution'
 import {
   type LimitsWriterStamp,
   type WindowWriterStamp,
@@ -50,7 +50,15 @@ export class LinkAnswers {
     }
   }
 
-  read(target: string, read: () => ReadLinkAnswer): LinkResolution {
+  read(target: string, read: (current: () => boolean) => ReadLinkAnswer): LinkResolution
+  read(
+    target: string,
+    read: (current: () => boolean) => ReadLinkAnswer | Promise<ReadLinkAnswer>,
+  ): LinkResolution | Promise<LinkResolution>
+  read(
+    target: string,
+    read: (current: () => boolean) => ReadLinkAnswer | Promise<ReadLinkAnswer>,
+  ): LinkResolution | Promise<LinkResolution> {
     const before = this.sample()
     if (!sameWindowContent(this.stamp, before)) this.invalidate()
     this.stamp = before
@@ -71,21 +79,27 @@ export class LinkAnswers {
     }
     this.answers.delete(target)
     const epoch = this.epoch
-    const current = read()
-    const after = this.sample()
-    if (
-      epoch === this.epoch &&
-      sameWindowContent(before, after) &&
-      current.cacheable !== false &&
-      Number.isFinite(now)
-    ) {
-      this.stamp = after
-      this.answers.set(target, { ...current, capturedAt: now, answer: copy(current.answer) })
-      if (this.answers.size > LINK_ANSWER_LIMIT)
-        this.answers.delete(this.answers.keys().next().value!)
-    } else {
-      this.invalidate()
+    const isCurrent = () => epoch === this.epoch && sameWindowContent(before, this.sample())
+    const publish = (current: ReadLinkAnswer): LinkResolution => {
+      const after = this.sample()
+      if (
+        epoch === this.epoch &&
+        sameWindowContent(before, after) &&
+        current.cacheable !== false &&
+        Number.isFinite(now)
+      ) {
+        this.stamp = after
+        this.answers.set(target, { ...current, capturedAt: now, answer: copy(current.answer) })
+        if (this.answers.size > LINK_ANSWER_LIMIT)
+          this.answers.delete(this.answers.keys().next().value!)
+      }
+      return copy(current.answer)
     }
-    return copy(current.answer)
+    const current = read(isCurrent)
+    return current instanceof Promise
+      ? current.then((answer) =>
+          isCurrent() ? publish(answer) : unavailableLink(answer.answer.kind),
+        )
+      : publish(current)
   }
 }

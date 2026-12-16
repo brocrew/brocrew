@@ -156,4 +156,34 @@ describe('cached link answers', () => {
     expect(read).toHaveBeenCalledTimes(514)
     expect(LINK_ANSWER_LIMIT).toBe(512)
   })
+  it('rejects asynchronous publication after invalidation without evicting a newer hit', async () => {
+    const f = fixture()
+    let release!: (value: ReadLinkAnswer) => void
+    const old = f.cache.read(
+      'one',
+      () =>
+        new Promise<ReadLinkAnswer>((done) => {
+          release = done
+        }),
+    )
+    f.cache.invalidate()
+    const current = f.cache.read('one', () => available('Current'))
+    release(available('Old'))
+    expect(await old).toMatchObject({ state: 'unavailable' })
+    const read = vi.fn(() => available('Unexpected'))
+    expect(f.cache.read('one', read)).toEqual(current)
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('rejects a write queued between async finish and publication', async () => {
+    const f = fixture()
+    const result = f.cache.read('one', async () => {
+      queueMicrotask(() =>
+        f.content({ writer: f.writer, totalChanges: 2n, dataVersion: 1n, at: 101 }),
+      )
+      return available('Before write')
+    })
+    expect(await result).toMatchObject({ state: 'unavailable' })
+    expect(f.cache.read('one', () => available('After write')).title).toBe('After write')
+  })
 })

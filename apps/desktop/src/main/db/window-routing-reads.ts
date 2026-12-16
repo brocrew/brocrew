@@ -1,12 +1,16 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
+import { readWindowFact } from '../database/window-work-reading'
 import type { SessionStore } from './session-store'
+import { readWindowFact } from '../database/window-work-reading'
 import type { RowsUnread } from '../../shared/rows-unread'
+import { readWindowFact } from '../database/window-work-reading'
 import type {
   RoutingReading,
   WindowRoutes,
   WindowListingStates,
 } from '../database/window-read-protocol'
 import { WindowReadUnavailable } from '../database/window-reads'
+import { readWindowFact } from '../database/window-work-reading'
 import type { WindowFact, WindowWorkReading } from '../database/window-work-reading'
 
 type Reading = {
@@ -53,8 +57,7 @@ export class WindowRoutingReads {
   }
 
   private fact<T>(fact: WindowFact<T>, unread?: RowsUnread): T {
-    for (const [id, rows] of fact.skipped) for (const ordinal of rows) unread?.in(id)(ordinal)
-    return fact.value
+    return readWindowFact(fact, unread)
   }
 
   private owner(id: string): WindowWorkReading['owners'][number] | undefined {
@@ -182,11 +185,13 @@ export class WindowRoutingReads {
             return named === undefined ? this.naming(id, unread)!.named : this.fact(named, unread)
           }
         if (key === 'whoRoutedToWhom')
-          return () => {
+          return (parents?: readonly string[]) => {
             const reading = current()
-            if (reading === undefined) return store.whoRoutedToWhom()
+            if (reading === undefined) return store.whoRoutedToWhom(parents)
             if (reading.snapshot.work === undefined) throw new WindowReadUnavailable()
-            return reading.snapshot.work.routedTo
+            return reading.snapshot.work.routedTo.filter(
+              (one) => parents === undefined || parents.includes(one.parent),
+            )
           }
         if (key === 'routedRequestsOf')
           return (sessionId: string, unread?: RowsUnread) => {

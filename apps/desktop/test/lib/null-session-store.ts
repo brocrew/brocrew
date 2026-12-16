@@ -21,6 +21,7 @@ const EMPTY_FOREST_STORE: ForestStore = {
 }
 
 export const NULL_SESSION_STORE: SessionStore = {
+  inTransaction: () => false,
   scheduledWork: () => ({
     add: () => {},
     list: () => [],

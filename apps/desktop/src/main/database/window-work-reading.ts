@@ -54,7 +54,12 @@ export interface WindowWorkReading {
   readonly routedTo: ReturnType<SessionStore['whoRoutedToWhom']>
 }
 
-function counted<T>(read: (unread: RowsUnread) => T): WindowFact<T> {
+export function readWindowFact<T>(fact: WindowFact<T>, unread?: RowsUnread): T {
+  for (const [id, rows] of fact.skipped) for (const row of rows) unread?.in(id)(row)
+  return fact.value
+}
+
+export function counted<T>(read: (unread: RowsUnread) => T): WindowFact<T> {
   const skipped = new Map<string, Set<SkippedRow>>()
   const counts = rowsUnreadOnce()
   const unread: RowsUnread = {
@@ -121,7 +126,7 @@ export function projectWindowPieces(
   }
 }
 
-function stateWork({ piece, parent, owner, state, givenAt }: PieceRow): StateWork {
+export function stateWork({ piece, parent, owner, state, givenAt }: PieceRow): StateWork {
   return { piece, parent, owner, state, givenAt }
 }
 
