@@ -111,16 +111,18 @@ SectionEnd
     & $MakeNsis /V2 "$work\test.nsi"
     if ($LASTEXITCODE -ne 0) { throw 'Could not compile the installer harness.' }
 
-    # Windows looks over a script and a program the first time they run on a fresh runner: there,
-    # the installer's first Codex check took 7 to 10 s against about 0.5 s for every later one, and
-    # over 30 s on a slow one. Run that check once, as the installer runs it, so the deadline below
-    # times the installer and not that first look.
+    # The first run of the installer's Codex check on a fresh runner is slow: on hosted Windows it
+    # took 7 to 10 s, against about 0.5 s for every later one, and over 30 s on a slow runner. Run
+    # that check once, as the installer runs it, so the deadline below times the installer and not
+    # that first run. The cut-short stand-in must be refused, as the installer's check refuses it.
     $first = Join-Path $work 'first-check'
     New-Item -ItemType Directory $first | Out-Null
     [IO.File]::WriteAllBytes("$first\codex.exe", [IO.File]::ReadAllBytes("$work\codex.exe")[0..511])
     & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive `
         -ExecutionPolicy Bypass -File "$buildResources\check-codex.ps1" `
         -Program "$first\codex.exe" -HomeRoot "$first\codex-home"
+    if ($LASTEXITCODE -ne 1) { throw "The first Codex check did not refuse a cut-short stand-in: $LASTEXITCODE" }
+    $global:LASTEXITCODE = 0
 
     function Invoke-Install([string]$kind, [bool]$update, [bool]$silent, [string]$target = '') {
         $install = if ($target) { $target } else { Join-Path $work "$kind-$update-$silent install" }
