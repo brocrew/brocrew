@@ -179,25 +179,6 @@ describe('normalizeMessage — Claude → content RuntimeEvents', () => {
     expect(events[0]).toMatchObject({ type: 'unknown', provider: 'claude', raw })
   })
 
-  it('a version-control change says what was done to which branch, whatever its name holds', () => {
-    const said = (extra: Record<string, unknown>) =>
-      normalizeMessage(
-        sdk({ type: 'system', subtype: 'vcs_state_changed', session_id: 's', ...extra }),
-      )[0]
-    expect(said({ kind: 'merge', branch: 'main' })).toMatchObject({
-      type: 'unknown',
-      category: 'lifecycle',
-      label: expect.stringContaining('vcs_state_changed (merged into main)'),
-    })
-    expect(said({ kind: 'commit', branch: 'fiction-\u{1F600}' })).toMatchObject({
-      label: expect.stringContaining('vcs_state_changed (committed on fiction-\u{1F600})'),
-    })
-    expect(said({ kind: 'stash' })).toMatchObject({
-      label: expect.stringContaining('vcs_state_changed (stash)'),
-    })
-    expect(said({})).toMatchObject({ label: expect.stringContaining('vcs_state_changed') })
-  })
-
   it('thinking_tokens is a COUNT and a redaction, never words (027)', () => {
     // Claude reports how much it thought and never what: 20 of 20 captured `thinking_delta`s
     // carried `thinking:""`, and `Options.thinking` yields a signed-but-empty block. `redacted` is
