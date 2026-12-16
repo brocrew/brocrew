@@ -1,8 +1,7 @@
 import { routeAtHost, type AgentToolAnswer } from '../agent-tools'
-import { answerCodexToolCall } from './agent-tools'
 import type { AgentMcpLaunch } from '../agent-mcp-http'
 import { CORE_TOOL_WAIT_SECONDS } from './core-tool-deadline'
-import { handleAgentToolCall, type AgentCallContext } from './runtime-parts/agent-tool-call'
+import { runAgentToolCall, type AgentCallContext } from './runtime-parts/agent-tool-call'
 import { isRecord, readString, requestKey } from '../wire-values'
 import type { JsonValue } from './protocol/serde_json/JsonValue'
 
@@ -39,55 +38,28 @@ function codexToolCheck(
     const key = requestKey(id)
     if (context.states.has(key)) return { text: 'this session cannot take tool calls right now' }
     context.states.set(key, { phase: 'claimed', rawId: id, kind: { kind: 'agentTool' } })
-    let answer: AgentToolAnswer | undefined
-    let executed = false
-    let response: unknown
-    const running = handleAgentToolCall(
+    const running = runAgentToolCall(
       context,
       id,
       {
-        threadId: thread(),
-        turnId: turn.providerTurnId,
         callId,
-        namespace: context.tools?.server,
+        namespace: context.tools?.server ?? null,
         tool: name,
         arguments: args,
       },
       {
-        reply: (value) => {
-          spend(id)
-          response = value
-        },
         signal: extra.signal,
-        execute: (offered, call, completed) => {
-          executed = true
-          return answerCodexToolCall(
-            offered && {
-              ...offered,
-              tools: offered.tools.map((one) =>
-                one.name === name ? { ...one, call: perform } : one,
-              ),
-            },
-            call,
-            (value) => {
-              answer = value
-              completed?.(value)
-            },
-          )
-        },
+        perform,
       },
     )
-    context.track(running)
-    await running
-    if (answer !== undefined) return answer
-    const items =
-      isRecord(response) && Array.isArray(response['contentItems']) ? response['contentItems'] : []
-    const text = items.map((item) => readString(item, 'text')).join('\n')
-    if (executed && isRecord(response) && response['success'] === false) {
-      const prefix = `${name} failed: `
-      throw new Error(text.startsWith(prefix) ? text.slice(prefix.length) : text)
-    }
-    return { text }
+    context.track(running.then(() => undefined))
+    const result = await running
+    spend(id)
+    if (result === null) return { text: 'this session cannot take tool calls right now' }
+    if ('answer' in result) return result.answer
+    const text = result.failure
+    const prefix = `${name} failed: `
+    throw new Error(text.startsWith(prefix) ? text.slice(prefix.length) : text)
   }
 }
 
