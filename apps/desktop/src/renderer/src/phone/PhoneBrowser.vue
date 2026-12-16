@@ -469,7 +469,7 @@ onUnmounted(() => {
         @open-request="(request) => open(request.sessionId)"
       />
     </template>
-    <template #new>
+    <template #new="{ back }">
       <LaunchChoicesStatus
         class="phone-empty"
         :loading="
@@ -489,6 +489,7 @@ onUnmounted(() => {
       <NewConversation
         v-if="defaultProvider !== null && identities !== null"
         touch
+        :go-back="back"
         :busy="starting || resolving || choiceError !== null"
         :error="conversationStore?.launchError.value ?? null"
         :refused-as="conversationStore?.launchRefusal.value ?? null"
