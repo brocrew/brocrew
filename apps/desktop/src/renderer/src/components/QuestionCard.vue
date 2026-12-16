@@ -580,7 +580,11 @@ watch(
               :text="option.description"
               :paths="props.paths ?? queuePaths"
             />
-            <small v-if="!hideChoiceEffects && queuedChoice(part, option.label)" class="describe">{{
+            <small
+              v-if="!hideChoiceEffects && queuedChoice(part, option.label)"
+              class="describe"
+              :class="{ 'bb-only-for-a-reader': quickChoices }"
+              >{{
               whatThisAnswerDoes(queuedChoice(part, option.label)!)
             }}</small>
           </div>
@@ -704,7 +708,11 @@ watch(
         @click="open && submit({ kind: 'reject' })"
       >
         <strong>Reject</strong>
-        <small v-if="!hideChoiceEffects" data-cy="user-input-reject-does">{{
+        <small
+          v-if="!hideChoiceEffects"
+          :class="{ 'bb-only-for-a-reader': quickChoices }"
+          data-cy="user-input-reject-does"
+          >{{
           offer.rejectDoes
         }}</small>
       </button>

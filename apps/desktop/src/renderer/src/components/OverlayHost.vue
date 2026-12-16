@@ -255,7 +255,7 @@ onUnmounted(() => {
       <!-- ⚠️ **The shell's region cannot be heard from in here** — see the setup above. This one
            can, and with two hosts mounted only the innermost is the active dialog, so the pair
            cannot double up. -->
-      <div class="only-for-a-reader" role="status" data-cy="overlay-queue-announcement">
+      <div class="bb-only-for-a-reader" role="status" data-cy="overlay-queue-announcement">
         {{ persons.view.value?.announcement ?? '' }}
       </div>
 
@@ -269,25 +269,6 @@ onUnmounted(() => {
 <style scoped>
 /* The host IS the backdrop and the layout box: an overlay child centres itself here, and a drawer
    pushes itself flush right with `margin-left: auto`. */
-/* ⛔ **Off-screen without being hidden.** `display: none` and `visibility: hidden` take an element
-   out of the accessibility tree, which would make the region above announce nothing at all; the
-   clip-rect pattern leaves it in the tree and out of the picture. ⚠️ `white-space: nowrap` so a
-   sentence cannot wrap into a 1px box and be laid out at a height a reader's cursor lands in.
-   ⚑ Declared here as well as in `RuntimeScreen` because both style blocks are scoped — a class is
-   not a shared utility in this app, and pretending otherwise is how one of the two silently
-   becomes a visible 1px box. */
-.only-for-a-reader {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  border: 0;
-  margin: -1px;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .overlay-corner {
   position: absolute;
   z-index: 2;

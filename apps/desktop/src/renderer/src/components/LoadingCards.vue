@@ -9,7 +9,7 @@ withDefaults(defineProps<{ count?: number }>(), { count: 2 })
 
 <template>
   <ol class="loading-cards" aria-busy="true" data-cy="loading-cards">
-    <li class="only-for-a-reader" role="status">Loading</li>
+    <li class="bb-only-for-a-reader" role="status">Loading</li>
     <li v-for="index in count" :key="index" class="loading-card" aria-hidden="true">
       <span class="face"></span>
       <span class="lines">
@@ -95,16 +95,5 @@ withDefaults(defineProps<{ count?: number }>(), { count: 2 })
   width: 88px;
   height: var(--control-h);
   border-radius: var(--radius-sm);
-}
-
-.only-for-a-reader {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  border: 0;
-  margin: -1px;
-  clip-path: inset(50%);
 }
 </style>
