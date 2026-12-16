@@ -86,7 +86,10 @@ export function readWindowFact<T>(fact: WindowFact<T>, unread?: RowsUnread): T {
   return fact.value
 }
 
-export function counted<T>(read: (unread: RowsUnread) => T): WindowFact<T> {
+export function skippedRowCollector(): {
+  skipped: Map<string, Set<SkippedRow>>
+  unread: RowsUnread
+} {
   const skipped = new Map<string, Set<SkippedRow>>()
   const counts = rowsUnreadOnce()
   const unread: RowsUnread = {
@@ -103,6 +106,11 @@ export function counted<T>(read: (unread: RowsUnread) => T): WindowFact<T> {
       return counts.ledgersSkipped
     },
   }
+  return { skipped, unread }
+}
+
+export function counted<T>(read: (unread: RowsUnread) => T): WindowFact<T> {
+  const { skipped, unread } = skippedRowCollector()
   return { value: read(unread), skipped: [...skipped].map(([id, rows]) => [id, [...rows]]) }
 }
 
