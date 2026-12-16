@@ -182,7 +182,6 @@ export interface TranscriptViewProps {
 
 export interface TranscriptViewEmits {
   /** Whether the way back to the newest message is on offer; sent only on a touch screen. */
-  behind: [shown: boolean]
   signIn: []
   retrySignIn: []
   decide: [requestId: string, decision: PermissionDecision, cardOrdinal?: number]

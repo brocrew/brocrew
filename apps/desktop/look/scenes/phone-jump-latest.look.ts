@@ -12,7 +12,7 @@ scene('phone-jump-latest', async (stage) => {
   held.window.atTail = false
   const mounted = stage.mount(
     ConversationPane,
-    paneProps({ record: held, touch: true, drawerOpen: false }),
+    paneProps({ record: held, touch: true, drawerOpen: false, onJumpToLatest: async () => {} }),
   )
   await nextTick()
   await document.fonts.ready

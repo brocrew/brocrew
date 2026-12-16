@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref } from 'vue'
 import { cardLoadingWords, useCardJump } from '../composables/useCardJump'
 import { useOlderHistory } from '../composables/useOlderHistory'
 import { useLogging } from '../composables/useLogging'
@@ -190,13 +190,6 @@ function onScroll(): void {
 const jumping = ref(false)
 const jumpOffered = computed(
   () => props.jumpToLatest !== undefined && (!props.atTail || !endInView.value),
-)
-watch(
-  jumpOffered,
-  (offered) => {
-    if (props.touch) emit('behind', offered)
-  },
-  { immediate: true },
 )
 
 function loadEarlier(): void {
