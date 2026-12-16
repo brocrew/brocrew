@@ -210,24 +210,11 @@ export function readOfferedFile(
 ): OfferedFileBytes | Extract<OfferedResource, { readonly ok: false }> {
   const name = basename(realPath)
   const form = formOfName(name)
-  let fd: number
-  try {
-    fd = openSync(realPath, constants.O_RDONLY | constants.O_NONBLOCK)
-  } catch {
+  const read = readOwnFile(realPath)
+  if (!read.ok) {
     return { ok: false, refusal: refuseResource('resource-unreadable', { path: realPath }) }
   }
-  let bytes: Buffer
-  try {
-    const stat = fstatSync(fd)
-    if (!stat.isFile()) {
-      return { ok: false, refusal: refuseResource('resource-unreadable', { path: realPath }) }
-    }
-    bytes = readBounded(fd, stat.size)
-  } catch {
-    return { ok: false, refusal: refuseResource('resource-unreadable', { path: realPath }) }
-  } finally {
-    closeQuietly(fd)
-  }
+  const { bytes } = read
   return { ok: true, name, form, bytes, sourcePath: realPath }
 }
 
