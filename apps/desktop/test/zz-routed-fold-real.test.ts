@@ -60,6 +60,17 @@ describe('real bench', () => {
       )
       .all(top) as { id: string; statuses: number }[]
     console.log('BENCH ranked', sessions.length, 'conversations in', Math.round(performance.now() - t0), 'ms')
+    const byRoutedRows = db
+      .prepare(
+        `SELECT session_id AS id, count(*) AS statuses
+           FROM events INDEXED BY events_kind_owner_idx
+          WHERE type IN (${TYPES}) AND type != 'status' GROUP BY session_id
+          ORDER BY statuses DESC LIMIT ?`,
+      )
+      .all(Number(process.env.BENCH_TOP_ROUTED ?? 8)) as { id: string; statuses: number }[]
+    for (const one of byRoutedRows)
+      if (!sessions.some((known) => known.id === one.id)) sessions.push(one)
+    console.log('BENCH conversations', sessions.length)
     const generationOf = db.prepare('SELECT active FROM derived_generation WHERE session_id = ?')
     const statements = Object.fromEntries(
       Object.entries(variants).map(([name, sql]) => [name, db.prepare(sql)]),
