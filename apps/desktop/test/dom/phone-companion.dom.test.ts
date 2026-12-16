@@ -182,9 +182,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   await click('.phone-status-link')
   expect(processMemory).toHaveBeenCalledTimes(1)
   expect(host.querySelector(`${status} .conversation-row strong`)?.textContent).toBe(row.label)
-  expect(host.querySelector(`${status} .conversation-row`)?.textContent).toContain(
-    'Illustration notes',
-  )
+  expect(host.querySelector(`${status} .conversation-row`)?.textContent).toContain('working')
   expect([...host.querySelectorAll(`${status} dd`)].map((dd) => dd.textContent)).toEqual([
     '3',
     '942 MB',
@@ -194,9 +192,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
       (title) => title.textContent,
     ),
   ).toEqual([row.label, 'Worker', 'Worker'])
-  expect(host.querySelectorAll(`${status} .phone-status-row`)[1]?.textContent).toContain(
-    'Worker notes',
-  )
+  expect(host.querySelectorAll(`${status} .phone-status-row`)[1]?.textContent).toContain('active')
   const shell = host.querySelector<HTMLElement>('.phone-companion')!
   expect(shell.scrollWidth).toBeLessThanOrEqual(width)
   await back(() => click(`${status} button`))

@@ -12,6 +12,7 @@ import type {
 } from '../../../shared/conversation-title'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type { ActivityLine, AgentFacets } from './agent-state'
+import type { AgentState } from '../../../shared/agent-state-contracts'
 
 /** What `SessionHeader` is given (moved out of `SessionHeader.vue` unchanged). */
 export interface SessionHeaderProps {
@@ -68,6 +69,8 @@ export interface SessionHeaderProps {
    * `NewConversation.LAUNCHER_FACETS`).
    */
   facets: AgentFacets
+  /** The host's state, so a wait on another agent is said in the list's and panel's words. */
+  state?: AgentState
   providerLimit?: ProviderLimitDisplay | null
   /**
    * While a piece this conversation gave waits on purpose: whom it waits on and why, said in

@@ -208,14 +208,14 @@ describe('a phone row names the work first', () => {
     expect(ends.status.word).toBe('idle · answered')
   })
 
-  it('leaves the Mac rows and the status screen as they were', () => {
+  it('leaves the Mac rows as they were, and the status screen says the state', () => {
     const mac = conversationRowView(named, context)
     expect(mac.head).toBe('worker')
     expect(mac.title).toBe('Worker · W3')
     expect(mac.topWord).toBe(`waiting on ${ADA}`)
     const agent = conversationRowView(named, { ...context, form: 'agent' })
     expect(agent.title).toBe('Worker')
-    expect(agent.status).toEqual({ word: 'Build the menu page' })
+    expect(agent.status).toEqual({ word: 'waiting on Ada', whole: `waiting on ${ADA}` })
   })
 
   it('adds nothing to a row whose words are already short', () => {
