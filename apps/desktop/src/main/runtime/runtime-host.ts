@@ -4129,7 +4129,7 @@ export class RuntimeHost implements LiveHost {
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
     theQuitWaitsFor: (save) => this.quitRecord.theQuitWaitsFor(save),
     recordCommand: (session, command, table) =>
-      this.resuming.recordCommand(session, command, table),
+      this.registration.recordCommand(session, command, table),
     require: (sessionId, by) => this.callerGates.require(sessionId, by),
     settingRows: () => this.settingRows,
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
@@ -4178,7 +4178,7 @@ export class RuntimeHost implements LiveHost {
     }
     await session.handle.setPlanMode(false)
     try {
-      await this.resuming.recordCommand(
+      await this.registration.recordCommand(
         session,
         () => this.settingRows.endPlanMode(sessionId, this.now()),
         'provider_session',
@@ -5030,7 +5030,7 @@ export class RuntimeHost implements LiveHost {
     sendBlock: () => this.sendBlock,
     turnHandover: () => this.turnHandover,
     appendTheseRows: (...args) => this.ledgerAppends.appendTheseRows(...args),
-    recordCommand: (...args) => this.resuming.recordCommand(...args),
+    recordCommand: (...args) => this.registration.recordCommand(...args),
     tellGiverOfItsUnstartedBrief: (...args) =>
       this.wakeUpRuns.tellGiverOfItsUnstartedBrief(...args),
     takeLedgerOrdinal: (session) => this.registration.takeLedgerOrdinal(session),
@@ -5842,7 +5842,7 @@ export class RuntimeHost implements LiveHost {
       recordItsMissingSessionWake: (conversation) =>
         this.wakeUpRuns.recordItsMissingSessionWake(conversation),
       recordCommand: (session, command, table) =>
-        this.resuming.recordCommand(session, command, table),
+        this.registration.recordCommand(session, command, table),
       sessionLives: () => this.sessionLives,
       settleTheNoticesFor: (session) => this.stallNotices.settleTheNoticesFor(session),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
@@ -6543,7 +6543,6 @@ export class RuntimeHost implements LiveHost {
     listingKept: () => this.listingKept,
     ownedWaits: () => this.ownedWaits,
     profileOf: () => this.profileOf,
-    registration: () => this.registration,
     replacedBy: () => this.replacedBy,
     routedTo: () => this.routedTo,
     settingAside: () => this.settingAside,

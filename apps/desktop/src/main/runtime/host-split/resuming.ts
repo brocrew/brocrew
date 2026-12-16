@@ -1,6 +1,5 @@
 import { WorkspaceAnswers } from './workspace-answers'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { RegistrationAndLedger } from './registration-and-ledger'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { ItsLedger } from '../work-records'
 import { agentCallerId, type RuntimeEventSink } from '../conversation-caller'
@@ -89,7 +88,6 @@ interface ResumingHost {
     | undefined
   ownedWaits(): Set<{ readonly ownerId: string; released: boolean }>
   profileOf(): (conversation: string) => string | null
-  registration(): RegistrationAndLedger
   replacedBy(): Map<string, string>
   routedTo(): Map<string, Set<string>> | null
   settingAside(): Map<string, SetAsideFor>
@@ -159,10 +157,6 @@ export class Resuming {
 
   private get profileOf(): (conversation: string) => string | null {
     return this.host.profileOf()
-  }
-
-  private get registration(): RegistrationAndLedger {
-    return this.host.registration()
   }
 
   private get replacedBy(): Map<string, string> {
@@ -399,20 +393,6 @@ export class Resuming {
     } finally {
       if (waiting !== null) this.ownedWaits.delete(waiting)
       if (broughtBack !== null) this.host.putBackWhatAFailedStartBroughtBack(sessionId, broughtBack)
-    }
-  }
-
-  /** {@link record} for an awaited command, which keeps its own transaction. */
-  async recordCommand(
-    session: HostedSession,
-    command: () => Promise<void>,
-    table = 'events',
-    saying?: string,
-  ): Promise<void> {
-    try {
-      await command()
-    } catch (error) {
-      throw this.registration.failedWrite(session.id, table, error, saying)
     }
   }
 
