@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { followLaunchChanges } from './follow-launch-changes'
 import { createAgentStore } from '../lib/agent-store'
+import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
+import { theWorkIn } from '../lib/conversation-waits'
 import type { ClientAgentApi } from '../../../shared/client-agent-api'
 import { startConversation } from '../lib/start-conversation'
 import { useLaunchProvider } from '../composables/useLaunchProvider'
@@ -67,6 +69,7 @@ const starredEntries = computed(
 const persons = usePersonsQueue()
 const connected = ref(false)
 const listing = shallowRef<Exclude<ListingAnswer, { refused: string }> | null>(null)
+const conversationWaits = shallowRef<WhatEachConversationIsWaitingOn | null>(null)
 const pressed = ref(new Map<string, CardPress>())
 const nameOf = (slug: string) => agentName(slug, agentStore.identities.value?.identities ?? null)
 // A part a read leaves out keeps its last answer, as on the desktop.
@@ -301,6 +304,15 @@ const doors: PersonsQueueDoors = {
   decideMcpServerRequest: wire.decideMcpServerRequest,
 }
 
+const refreshWork = oneReadAtATime(async () => {
+  const readingFrom = socket
+  const store = conversationStore.value
+  if (readingFrom?.readyState !== WebSocket.OPEN || !store) return
+  const waits = await store.whatEachConversationIsWaitingOn()
+  if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
+  if (waits !== null) conversationWaits.value = waits
+})
+
 const refresh = oneReadAtATime(async () => {
   const readingFrom = socket
   if (readingFrom?.readyState !== WebSocket.OPEN) return
@@ -370,6 +382,7 @@ function connect(): void {
               if (socket === next && selected.value === showing) selected.value = restored
             })
       void refresh()
+      void refreshWork()
       void refreshStars()
       void refreshIdentities()
       savedTitles.connectedAgain()
@@ -380,6 +393,7 @@ function connect(): void {
     isCurrent: () => socket === next,
     moved: (message) => {
       savedTitles.heardChange(message.what)
+      if (message.what === 'work') void refreshWork()
       if (message.what === 'persons' || message.what === 'conversations') void refresh()
       if (message.what === 'conversations' || message.what === 'starred-conversations')
         void refreshStars()
@@ -505,6 +519,7 @@ onUnmounted(() => {
         :identity="selectedIdentity"
         :fallback-title="starredTitle"
         :listed-state="activeListed?.state"
+        :held-work="theWorkIn(conversationWaits, active.sessionId)"
         :identities="identities?.identities"
         touch
         :drawer-open="false"
