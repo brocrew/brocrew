@@ -83,10 +83,11 @@ function report(tests) {
   }
 }
 
-function setup({ lines = 800, hit = { main: 9, shared: 9 }, skip = [] } = {}) {
+function setup({ lines = 800, hit = { main: 9, shared: 9 }, skip = [], server = false } = {}) {
   const sources = {
     'apps/desktop/src/main/a.ts': 'main',
     'apps/desktop/src/shared/b.ts': 'shared',
+    ...(server ? { 'apps/desktop/src/server/agent-folders.ts': 'main' } : {}),
   }
   for (const file of [
     ...Object.keys(sources),
@@ -174,6 +175,22 @@ describe('which sources are judged, and in which row', () => {
 })
 
 describe('a measurement against the committed floors', () => {
+  it('counts measured server-host source in main and overall without changing the committed floors', async () => {
+    const coverageFinal = setup({ server: true })
+    const floors = readFileSync(join(root, 'coverage-floors.json'), 'utf8')
+    const result = await run(coverageFinal, [])
+    expect(result.exitCode).toBe(0)
+    expect(result.rows.find((row) => row.area === 'main' && row.metric === 'lines')).toMatchObject({
+      covered: 18,
+      total: 20,
+    })
+    expect(result.rows.find((row) => row.area === 'overall' && row.metric === 'lines')).toMatchObject({
+      covered: 27,
+      total: 30,
+    })
+    expect(readFileSync(join(root, 'coverage-floors.json'), 'utf8')).toBe(floors)
+  })
+
   it('⚑ passes with every row at or above its floor, and writes the raised floors beside the table', async () => {
     const result = await run(setup(), [{ status: 'passed', name: 'reads' }])
     expect(result.exitCode).toBe(0)

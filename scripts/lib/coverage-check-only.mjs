@@ -30,6 +30,7 @@ export function shippedSources(paths) {
 export function areaOf(file) {
   if (file.startsWith('packages/runtime/')) return 'runtime'
   if (file.startsWith('packages/')) return 'other packages'
+  if (file.startsWith('apps/desktop/src/server/')) return 'main'
   return file.split('/')[3]
 }
 
