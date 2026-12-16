@@ -701,7 +701,7 @@ it('the palette row, its Export detail and the Back name say the saved title', a
     author: { kind: 'person' },
   }
   window.api.runtime.readConversationIdentity = async () => saved
-  // The listing carries the saved title: no listed row's title is read on its own.
+  // The listing carries the saved title: the palette, Export and Back read none of their own.
   const readTitles = vi.fn<RuntimeBridge['readConversationIdentities']>(async () => [])
   window.api.runtime.readConversationIdentities = readTitles
   await page.viewport(1200, 800)
@@ -709,6 +709,8 @@ it('the palette row, its Export detail and the Back name say the saved title', a
   await expect
     .poll(() => m.q(`open-session-${sessionId}`).getAttribute('aria-label'))
     .toBe(saved.title)
+  // An open conversation drawn before the listing answers may be read once; nothing after.
+  const readsBefore = readTitles.mock.calls.length
 
   window.dispatchEvent(
     new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }),
@@ -731,5 +733,5 @@ it('the palette row, its Export detail and the Back name say the saved title', a
   await nextTick()
   m.q('rail-waiting').click()
   await expect.poll(() => m.q('nav-back').title).toContain(`Back to ${saved.title} (`)
-  expect(readTitles).not.toHaveBeenCalled()
+  expect(readTitles).toHaveBeenCalledTimes(readsBefore)
 })

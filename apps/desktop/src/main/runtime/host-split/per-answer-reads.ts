@@ -20,6 +20,7 @@ import { nameTheConversation, whoseConversationIs } from './whose-words'
 import {
   canonicalAddressOf,
   describeConversationForRead,
+  identityOfConversation,
 } from '../../../shared/conversation-address'
 import type {
   ConversationIdentity,
@@ -275,23 +276,11 @@ export class PerAnswerReads {
   }
 
   readConversationIdentity(conversation: string): ConversationIdentity | null {
-    const { store } = this.deps
-    if (store.conversationBinding(conversation) === null) return null
-    const savedTitle = store.conversationTitle(conversation)
-    const { address, title, profileFallback } = describeConversationForRead(
-      store,
+    return identityOfConversation(
+      this.deps.store,
       conversation,
       this.host.itIsAService(conversation),
-      savedTitle,
-      true,
     )
-    return {
-      conversation,
-      address,
-      title,
-      author: savedTitle?.author ?? null,
-      ...(profileFallback ? { profileFallback } : {}),
-    }
   }
 
   readConversationIdentities(

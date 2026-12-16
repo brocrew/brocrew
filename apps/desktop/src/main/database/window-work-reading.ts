@@ -5,6 +5,8 @@ import type { PieceRow, StateWork } from '../../shared/task-contracts'
 import type { LedgerWalk, RaisedQuestion, WorkInHand } from '../../shared/question-contracts'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import { openWorkOf } from '../../shared/piece-called'
+import { identityOfConversation } from '../../shared/conversation-address'
+import type { ConversationIdentity } from '../../shared/conversation-title'
 import type { SkipNote } from '../../shared/rows-unread'
 type SkippedRow = Parameters<SkipNote>[0]
 
@@ -37,6 +39,8 @@ export interface WindowWorkReading {
       readonly named: Name
       readonly namingTaskStatus?: string
       readonly waitingOnPurpose: StateWait | null
+      /** Its address and saved title, as its header reads them. */
+      readonly called: ConversationIdentity | null
     }>
   }[]
   readonly namesUnder: readonly (readonly [string, string, WindowFact<Name>])[]
@@ -96,12 +100,13 @@ export function projectWindowPieces(
     listingOnly,
   )
   const fact = <T>(value: T): WindowFact<T> => ({ value, skipped: folded.skipped })
+  const rootless = store.serviceBorn(id)
   return {
     open,
     skipped: folded.skipped,
     owner: {
       id,
-      rootless: store.serviceBorn(id),
+      rootless,
       openWork: fact([...(root === null ? [] : [{ label: root.label }]), ...openWorkOf(open)]),
       naming: fact({
         named,
@@ -116,6 +121,7 @@ export function projectWindowPieces(
                 label: waitingOnPurpose.label,
                 statusLine: waitingOnPurpose.statusLine,
               },
+        called: identityOfConversation(store, id, rootless),
       }),
     },
   }

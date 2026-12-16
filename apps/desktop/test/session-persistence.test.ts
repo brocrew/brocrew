@@ -460,6 +460,14 @@ describe('session persistence', () => {
         // A known zero, not an unavailable count: the row is stored and started no conversation.
         // No status line was set on its root, so `namingTaskStatus` stays absent.
         startedHereCount: 0,
+        // 1259 · its address and title, as its header reads them: named by its profile for now.
+        called: {
+          conversation: 'sess_refless',
+          address: 'W1',
+          title: expect.any(String),
+          author: null,
+          profileFallback: true,
+        },
         profileId: 'default',
         // We ran this one ourselves, so it is not adopted from anywhere.
         adoptedAt: null,

@@ -6022,18 +6022,21 @@ export class RuntimeHost implements LiveHost {
   private whatTheListSaysOfItsWork(
     conversation: string,
     waiting: (id: string) => WhatAConversationIsWaitingOn,
-  ): Pick<ResumableSessionInfo, 'named' | 'waitingOnPurpose' | 'namingTaskStatus'> {
+  ): Pick<ResumableSessionInfo, 'named' | 'waitingOnPurpose' | 'namingTaskStatus' | 'called'> {
+    // Read in the window's worker with its naming; this thread reads it only without one.
+    const naming = this.windowRoutingReads.naming(conversation)
+    const called = naming?.called ?? this.perAnswerReads.readConversationIdentity(conversation)
     if (
       this.roster.theServiceOf(conversation, () =>
         this.windowRoutingReads.rootless(conversation),
       ) !== null
     )
-      return { named: null }
+      return { named: null, called }
     const { named, namingTaskStatus, waitingOnPurpose } =
-      this.windowRoutingReads.naming(conversation) ??
-      this.deps.store.workThatNamesAndItsWait(conversation, undefined, undefined, true)
+      naming ?? this.deps.store.workThatNamesAndItsWait(conversation, undefined, undefined, true)
     const work = {
       named,
+      called,
       ...(namingTaskStatus === undefined
         ? {}
         : {
@@ -6104,7 +6107,6 @@ export class RuntimeHost implements LiveHost {
       libraryImport: () => this.libraryImport,
       locationAccess: () => this.locationAccess,
       conversationInspection: () => this.conversationInspection,
-      listedIdentity: (id) => this.perAnswerReads.readConversationIdentity(id),
     })
   }
 

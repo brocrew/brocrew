@@ -1,5 +1,5 @@
 import { agentIdentityRowId } from './identity'
-import type { ConversationTitle } from './conversation-title'
+import type { ConversationIdentity, ConversationTitle } from './conversation-title'
 import { profileLabel } from './runtime-ipc'
 
 /** What resolving an address reads. */
@@ -82,6 +82,32 @@ export function describeConversation(
     savedTitle,
   )
   return { address, ...resolved, line: conversationLine(address, resolved.title) }
+}
+
+/**
+ * A conversation's identity, as its header and every list read it: its address and saved title,
+ * and who saved that title. `null` for one with no binding.
+ */
+export function identityOfConversation(
+  reads: AddressReads & DisplayTitleReads,
+  conversation: string,
+  service: boolean,
+): ConversationIdentity | null {
+  if (reads.conversationBinding(conversation) === null) return null
+  const savedTitle = reads.conversationTitle(conversation)
+  const { address, title, profileFallback } = describeConversation(
+    reads,
+    conversation,
+    service,
+    savedTitle,
+  )
+  return {
+    conversation,
+    address,
+    title,
+    author: savedTitle?.author ?? null,
+    ...(profileFallback ? { profileFallback } : {}),
+  }
 }
 
 export function conversationLine(address: string, title: string): string {

@@ -76,7 +76,6 @@ export class ListingReads {
         return {
           ...this.host.whatTheListSaysOfItsWork(sessionId, waiting),
           ...(startedHereCount === undefined ? {} : { startedHereCount }),
-          called: this.host.listedIdentity(sessionId),
         }
       },
     }
