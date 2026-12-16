@@ -137,6 +137,41 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     .strict(),
 ])
 export type WindowReadQuery = z.infer<typeof windowReadQuery>
+
+/** The kinds whose reads keep the folds they make for a later read to reuse, token or not. */
+const KINDS_THAT_KEEP_FOLDS: ReadonlySet<WindowReadQuery['kind']> = new Set([
+  'routes',
+  'listing',
+  'publication',
+  'incidents',
+  'checkpoint',
+])
+/** The kinds whose wire shape has a `reuse` field: the ones that may carry a fold token. */
+const KINDS_THAT_TAKE_A_TOKEN: ReadonlySet<WindowReadQuery['kind']> = new Set(
+  windowReadQuery.options.filter((one) => 'reuse' in one.shape).map((one) => one.shape.kind.value),
+)
+
+/** The queries whose wire shape has a `reuse` field. */
+export type WindowReadQueryWithAToken = Extract<WindowReadQuery, { reuse?: unknown }>
+
+/** Whether this query may carry a fold token. */
+export function takesAFoldToken(query: WindowReadQuery): query is WindowReadQueryWithAToken {
+  return KINDS_THAT_TAKE_A_TOKEN.has(query.kind)
+}
+
+/** Whether a read of this kind keeps its folds even when it is sent without a token. */
+export function keepsFoldsWithoutAToken(kind: WindowReadQuery['kind']): boolean {
+  return KINDS_THAT_KEEP_FOLDS.has(kind)
+}
+
+/**
+ * Whether the worker keeps the folds this read makes: always for the kinds above; for the other
+ * kinds that take a token (work, files, the reconciliation sweep, which read the same piece folds)
+ * only when the read carries one.
+ */
+export function keepsFolds(query: WindowReadQuery): boolean {
+  return keepsFoldsWithoutAToken(query.kind) || ('reuse' in query && query.reuse !== undefined)
+}
 export type SkippedRow = Parameters<SkipNote>[0]
 export interface RoutingReading {
   readonly sessionId: string
