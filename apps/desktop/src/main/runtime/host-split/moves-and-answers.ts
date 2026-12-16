@@ -472,7 +472,6 @@ export class MovesAndAnswers {
       const at = this.now()
       const forNextStart = !this.host.runsNow(offer.destination)
       const destinationName = named?.title ?? this.host.whatToCallTheConversation(offer.destination)
-      const archivedAt = this.archived.archivedAt(offer.destination)
       recorded = await recordMovedRequest(
         this.deps.store,
         input.sessionId,
@@ -487,10 +486,7 @@ export class MovesAndAnswers {
           destinationTitle: destinationName,
           archived: this.archived,
           commands: this.movedRequests,
-          leavingTheArchive:
-            archivedAt === null
-              ? []
-              : this.finalizeAndArchive.archivedWaitStatuses(offer.destination, archivedAt, at),
+          leavingTheArchive: this.finalizeAndArchive.prepareArchiveRestoration(offer.destination, at),
           // As the rows commit: each running conversation's counter moves past its rows, and they
           // are shown.
           onRecorded: (entries) => {
