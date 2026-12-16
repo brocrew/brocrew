@@ -86,7 +86,7 @@ const titleSections = computed(() =>
 )
 const views = useRailRowViews(groupProps, titleSections, minute, ref(new Map()), useProviderLabel())
 
-/** Model and effort are not drawn on a Status row: its memory is the one figure there. */
+/** A Status row says no model or effort; with the card's words, the memory is its one figure. */
 const UNSHOWN = { value: null, why: '' } as const
 const memory = ref<ProcessMemory | null>(null)
 const bytesByConversation = computed(
@@ -352,7 +352,6 @@ defineExpose({ showConversation })
                   :model="UNSHOWN"
                   :effort="UNSHOWN"
                   :memory="{ value: processMemoryWords(bytesByConversation.get(row.sessionId)!) }"
-                  :only="['memory']"
                   card-words
                 />
               </template>
