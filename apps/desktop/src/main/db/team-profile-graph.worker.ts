@@ -1,7 +1,7 @@
 import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
-import { readerWorkCallbacks } from './reader-work-callbacks'
+import { listenForReaderWork } from './reader-worker-messages'
 import { TeamProfileGraphEngine } from './team-profile-graph-engine'
 import {
   teamProfileGraphRequest,
@@ -28,25 +28,7 @@ if (parentPort !== null) {
       port.close()
     }
     port.postMessage({ type: 'ready' })
-    port.on('message', (message: unknown) => {
-      if (
-        typeof message === 'object' &&
-        message !== null &&
-        'type' in message &&
-        message.type === 'close'
-      ) {
-        close()
-        return
-      }
-      const parsed = incoming.safeParse(message)
-      if (!parsed.success) {
-        close()
-        return
-      }
-      const { id, request, context, cancellation } = parsed.data
-      const callbacks = readerWorkCallbacks(cancellation, (completed) =>
-        port.postMessage({ type: 'progress', id, completed }),
-      )
+    listenForReaderWork(port, incoming, close, ({ id, request, context }, callbacks) => {
       const result = engine.read(request, context, callbacks.cancelled, callbacks.progress)
       if (request.operation === 'snapshot' && expiry) {
         clearTimeout(expiry)
