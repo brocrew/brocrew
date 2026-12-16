@@ -39,7 +39,15 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         await phone.locator(`[data-cy="open-session-${SESSION}"]`).click()
-        const state = phone.locator('[data-screen="conversation"] [data-cy="agent-state"]')
+        const state = phone.locator('[data-screen="conversation"] [data-cy="session-status"]')
+        access.publish({
+          kind: 'states',
+          message: {
+            moved: [{ conversation: SESSION, state: { is: 'idle' } }],
+            kept: [],
+            published: { epoch: { run: 'fictional-held-work', n: 0 }, seq: 2 },
+          },
+        })
         await expect.poll(() => state.textContent()).toBe('Idle')
         first.resolve(reading)
         await expect.poll(() => state.textContent()).toBe('Not being worked on')
