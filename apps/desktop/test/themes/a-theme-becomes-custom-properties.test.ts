@@ -42,6 +42,19 @@ describe('a theme becomes one block of custom properties', () => {
     expect(rootBlock).not.toContain('#2f525c')
   })
 
+  it('text on the conversation background is the content text, only where a theme paints one', () => {
+    const painted = sample('valentine')
+    expect(painted.conversation?.background).toBeDefined()
+    expect(declarations(themeCss(painted))).toContainEqual([
+      '--conversation-ink',
+      'var(--content-ink)',
+    ])
+    const unpainted: Theme = { ...painted, conversation: undefined }
+    expect(declarations(themeCss(unpainted)).map(([name]) => name)).not.toContain(
+      '--conversation-ink',
+    )
+  })
+
   it('a preview takes another scope', () => {
     expect(themeCss(sample('zen'), { scope: "[data-theme-preview='zen']" })).toMatch(
       /^\[data-theme-preview='zen'\] \{$/m,

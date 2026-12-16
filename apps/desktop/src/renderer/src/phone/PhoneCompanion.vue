@@ -464,6 +464,13 @@ defineExpose({ showConversation })
   margin: 0;
   font-size: var(--type-title);
 }
+/* The shell's own words on the conversation background, in the text made for it where a theme
+   paints one. */
+.phone-title h1,
+.phone-status h2,
+.phone-status > p {
+  color: var(--conversation-ink, var(--text));
+}
 .phone-scroll {
   flex: 1;
   min-height: 0;

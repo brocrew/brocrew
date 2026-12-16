@@ -36,6 +36,11 @@ export const THEME_ATTRIBUTES: readonly string[] = (() => {
 })()
 
 const BRAND_MARK_FIGURE = '--brand-mark-figure'
+/**
+ * Text that reads on the conversation background, set only where a theme paints one: that
+ * background is made for the content's text, whatever the frame around it.
+ */
+const CONVERSATION_INK = '--conversation-ink'
 
 /** The longhands a background setting is written as, after its name. */
 const FILL_LONGHANDS = ['color', 'image', 'size', 'position', 'repeat', 'rendering'] as const
@@ -52,7 +57,7 @@ export const THEME_CUSTOM_PROPERTIES: readonly string[] = (() => {
     }
   }
   walk(THEME_SCHEMA)
-  out.push(BRAND_MARK_FIGURE)
+  out.push(BRAND_MARK_FIGURE, CONVERSATION_INK)
   return out
 })()
 
@@ -248,6 +253,8 @@ export function themeCss(theme: Theme, options: ThemeCssOptions = {}): string {
   if (theme.brand?.markInk !== undefined) declarations.push([BRAND_MARK_FIGURE, 'hidden'])
   for (const [name, value] of Object.entries(theme.tokens?.frame ?? {}))
     declarations.push([`--${name}`, value])
+  if (theme.conversation?.background !== undefined)
+    declarations.push([CONVERSATION_INK, 'var(--content-ink)'])
 
   const block = (selector: string, decls: [string, string][]): string =>
     `${selector} {\n${decls.map(([n, v]) => `  ${n}: ${v};`).join('\n')}\n}`

@@ -81,6 +81,7 @@ exports[`a theme becomes one block of custom properties > Retro Desktop 1`] = `
   --scrollbar-track-repeat: repeat;
   --scrollbar-track-rendering: auto;
   --brand-mark-figure: hidden;
+  --conversation-ink: var(--content-ink);
 }
 "
 `;
@@ -130,6 +131,7 @@ exports[`a theme becomes one block of custom properties > Valentine 1`] = `
   --brand-mark-figure: hidden;
   --muted: #ffc9d6;
   --faint: #ffc9d6;
+  --conversation-ink: var(--content-ink);
 }
 :root[data-theme='valentine'] [data-chat-theme='light'],
 :root[data-theme='valentine'] [data-on-white] {
