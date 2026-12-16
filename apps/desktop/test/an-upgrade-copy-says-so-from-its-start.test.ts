@@ -135,7 +135,11 @@ describe('an upgrade copy says so from its start', () => {
     const liveJournal: SwitchLiveJournal = (at, mode) =>
       Promise.resolve(
         mode === 'wal'
-          ? { kind: 'failed', message: 'the journal switch was ended, as BroCrew is closing' }
+          ? {
+              kind: 'failed',
+              message: 'the journal switch was ended, as BroCrew is closing',
+              closing: true,
+            }
           : switchLiveJournal(at, mode),
       )
     const plan = await prepareDatabaseSnapshot(file, {
@@ -165,7 +169,80 @@ describe('an upgrade copy says so from its start', () => {
     await expect(worker.switchLiveJournal(aWalDatabase(), 'delete')).resolves.toEqual({
       kind: 'failed',
       message: 'the journal switch was not started, as BroCrew is closing',
+      closing: true,
     })
+  })
+
+  it('a switch a quit ends while it runs says it was ended by the quit', async () => {
+    const worker = verifyInAWorker(
+      () =>
+        new Worker(
+          "require('node:worker_threads').parentPort.on('message', () => process.exit(0))",
+          {
+            eval: true,
+          },
+        ),
+    )
+    const pending = worker.switchLiveJournal(aWalDatabase(), 'read')
+    await worker.stop()
+    await expect(pending).resolves.toEqual({
+      kind: 'failed',
+      message: 'the journal switch was ended, as BroCrew is closing',
+      closing: true,
+    })
+  })
+
+  /** What a switch back that fails for its own reasons, not a quit's, is answered with. */
+  const walSwitchFailsBy = (how: 'start' | 'exit' | 'answer'): SwitchLiveJournal => {
+    if (how === 'answer')
+      return (at, mode) =>
+        Promise.resolve(
+          mode === 'wal'
+            ? { kind: 'failed', message: 'the journal switch stopped: the disk refused it' }
+            : switchLiveJournal(at, mode),
+        )
+    const worker = verifyInAWorker((request) => {
+      if (request.liveJournal !== 'wal') return new Worker(bundle, { workerData: request })
+      if (how === 'start') throw new Error('no worker could be made')
+      return new Worker('process.exit(0)', { eval: true })
+    })
+    return worker.switchLiveJournal
+  }
+
+  it.each([
+    ['could not start', 'start', /could not start/],
+    ['ended without an answer', 'exit', /ended without an answer/],
+    ['answered that it failed', 'answer', /the disk refused it/],
+  ] as const)(
+    'a switch back the worker %s on its own is not retried on this thread',
+    async (_name, how, said) => {
+      const file = aWalDatabase()
+      const plan = await prepareDatabaseSnapshot(file, {
+        userData: folder,
+        freeBytes: () => Number.MAX_SAFE_INTEGER,
+        liveJournal: walSwitchFailsBy(how),
+      })
+      await expect(
+        plan.copyTo(join(folder, `copy-own-${how}-${String(Date.now())}.gz`)),
+      ).rejects.toThrow(said)
+      // The write was not repeated on the main thread: the file is as the copy left it.
+      expect(modeOf(file)).toBe('delete')
+    },
+  )
+
+  it('a switch back a quit stopped is made on this thread, with the real worker', async () => {
+    const file = aWalDatabase()
+    const worker = verifyInAWorker((request) => new Worker(bundle, { workerData: request }))
+    const plan = await prepareDatabaseSnapshot(file, {
+      userData: folder,
+      freeBytes: () => Number.MAX_SAFE_INTEGER,
+      liveJournal: async (at, mode) => {
+        if (mode === 'wal') await worker.stop()
+        return worker.switchLiveJournal(at, mode)
+      },
+    })
+    await plan.copyTo(join(folder, `copy-quit-${String(Date.now())}.gz`))
+    expect(modeOf(file)).toBe('wal')
   })
 
   /** A startup window lifetime on a fake clock, for one case. */
