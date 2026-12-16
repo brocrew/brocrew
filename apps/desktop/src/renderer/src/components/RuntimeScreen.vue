@@ -42,6 +42,7 @@ import { appClosing } from '../lib/app-closing'
 import WaitingOnYou from './WaitingOnYou.vue'
 import CanonicalDocumentOverlay from './CanonicalDocumentOverlay.vue'
 import RecentActivity from './RecentActivity.vue'
+import LaunchChoicesStatus from './LaunchChoicesStatus.vue'
 import ScheduledPage from './ScheduledPage.vue'
 import { usePersonsQueue } from '../lib/persons-queue'
 import { WAITING_CORNER } from '../lib/waiting-corner'
@@ -909,13 +910,13 @@ onUnmounted(() => {
               Could not read launch choices. {{ frontDoorChoiceError }}
               <button type="button" @click="resolveFrontDoor">Try again</button>
             </p>
-            <p
+            <LaunchChoicesStatus
               v-else-if="frontDoorProvider === null"
-              role="status"
+              loading
+              :error="null"
+              loading-paragraph
               data-cy="launch-choices-loading"
-            >
-              Reading launch choices…
-            </p>
+            />
             <NewConversation
               v-if="frontDoorProvider !== null"
               ref="frontDoor"
