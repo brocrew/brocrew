@@ -2,9 +2,11 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ProcessMemory } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
-import BrandMark from '../components/BrandMark.vue'
+import BackButton from '../components/BackButton.vue'
+import BrandLockup from '../components/BrandLockup.vue'
 import ConversationRow from '../components/ConversationRow.vue'
 import ToastStack from '../components/ToastStack.vue'
+import WorkingCount from '../components/WorkingCount.vue'
 import { processMemoryWords } from '../lib/process-memory'
 import { readOrNull } from '../lib/read-or-null'
 import ConversationGroup from '../components/ConversationGroup.vue'
@@ -184,8 +186,7 @@ defineExpose({ showConversation })
 <template>
   <div class="phone-companion" :class="{ conversing: screen === 'conversation' }">
     <header class="phone-head">
-      <BrandMark />
-      <strong class="phone-brand">BroCrew</strong>
+      <BrandLockup />
       <span
         class="phone-dot"
         :data-on="connected || undefined"
@@ -202,7 +203,9 @@ defineExpose({ showConversation })
         New
       </button>
       <button type="button" class="phone-head-button phone-status-link" @click="go('status')">
-        <template v-if="running !== null">{{ running.length }} running</template>
+        <template v-if="running !== null"
+          ><WorkingCount :count="running.length" compact /> running</template
+        >
         <template v-else>Status</template>
       </button>
     </header>
@@ -262,9 +265,7 @@ defineExpose({ showConversation })
         tabindex="-1"
       >
         <div class="phone-title">
-          <button type="button" class="phone-back" @click="back">
-            <span aria-hidden="true">‹</span> Back
-          </button>
+          <BackButton class="phone-back" @click="back" />
           <h1>New conversation</h1>
         </div>
         <div class="phone-conversation-body" :inert="!connected || undefined">
@@ -279,9 +280,7 @@ defineExpose({ showConversation })
         tabindex="-1"
       >
         <div v-if="!conversationReady" class="phone-conversation-title">
-          <button type="button" class="phone-back" @click="back">
-            <span aria-hidden="true">‹</span> Back
-          </button>
+          <BackButton class="phone-back" @click="back" />
         </div>
         <div
           v-if="conversation !== null"
@@ -299,16 +298,17 @@ defineExpose({ showConversation })
         tabindex="-1"
       >
         <div class="phone-title">
-          <button type="button" class="phone-back" @click="back">
-            <span aria-hidden="true">‹</span> Back
-          </button>
+          <BackButton class="phone-back" @click="back" />
           <h1>Status</h1>
         </div>
         <div class="phone-scroll phone-status">
           <dl class="phone-totals">
             <div>
               <dt>agents running</dt>
-              <dd>{{ running?.length ?? '—' }}</dd>
+              <dd>
+                <WorkingCount v-if="running !== null" :count="running.length" compact />
+                <template v-else>—</template>
+              </dd>
             </div>
             <div>
               <dt>total agent memory</dt>
@@ -395,7 +395,11 @@ defineExpose({ showConversation })
   min-height: 44px;
   padding: 0 var(--space-3) 0 var(--space-6);
 }
-.phone-brand {
+/* The name sits in the bar as the mark's neighbour, in the bar's own type. */
+.phone-head :deep(.brand-copy) {
+  display: contents;
+}
+.phone-head :deep(.brand-copy strong) {
   font-size: var(--type-heading);
   font-weight: var(--fw-semibold);
 }

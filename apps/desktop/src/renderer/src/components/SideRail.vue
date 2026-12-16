@@ -6,7 +6,7 @@ import { providerNamesIn } from '../lib/front-door-words'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 
 import { chordKeys, chordSaid, platformHere } from '../lib/this-computer'
-import BrandMark from './BrandMark.vue'
+import BrandLockup from './BrandLockup.vue'
 import { computed, ref } from 'vue'
 import type { ListedConversation } from '../lib/conversation-list'
 import { RECENT_CONVERSATION_PAGE_SIZE } from '../../../shared/listing-published'
@@ -296,10 +296,7 @@ const platform = platformHere()
 <template>
   <aside class="rail" data-cy="side-rail" :data-collapsed="props.collapsed">
     <div class="brand-row">
-      <BrandMark />
-      <div class="brand-copy" title="BroCrew · Control room">
-        <strong>BroCrew</strong><span>Control room</span>
-      </div>
+      <BrandLockup subtitle="Control room" />
       <!-- ⚠️ **The title names the SURFACE, not a list of verbs** (found in this dispatch's own
            review). It read *"jump to a conversation, reopen one, or export this one"* — three
            promises, each false in a state the app is often in: no conversation on screen means no

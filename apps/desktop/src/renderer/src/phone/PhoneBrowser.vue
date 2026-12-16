@@ -7,6 +7,7 @@ import { useLaunchProvider } from '../composables/useLaunchProvider'
 import { useFirstConversationChoice } from '../composables/useFirstConversationChoice'
 import { useModelLists } from '../composables/useModelLists'
 import ErrorDetails from '../components/ErrorDetails.vue'
+import LaunchChoicesStatus from '../components/LaunchChoicesStatus.vue'
 
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watchEffect } from 'vue'
 import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
@@ -457,13 +458,11 @@ onUnmounted(() => {
       />
     </template>
     <template #new>
-      <p
-        v-if="(defaultProvider === null || identities === null) && !choiceError && !settingsError"
+      <LaunchChoicesStatus
         class="phone-empty"
-        role="status"
-      >
-        Reading launch choices…
-      </p>
+        :loading="(defaultProvider === null || identities === null) && !choiceError && !settingsError"
+        :error="null"
+      />
       <p v-if="settingsError" class="phone-empty" role="alert">
         Could not read launch settings.
         <button type="button" @click="refreshIdentities">Try again</button>

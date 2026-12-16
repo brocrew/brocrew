@@ -2,6 +2,7 @@
 import ProviderLabel from './ProviderLabel.vue'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import { useHeaderStanding } from '../composables/useHeaderStanding'
+import BackButton from './BackButton.vue'
 import ConversationRow from './ConversationRow.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import ProviderLimitHistory from './ProviderLimitHistory.vue'
@@ -185,9 +186,7 @@ const panelToggleName = computed(() =>
     :title="reportedAtFull || undefined"
     data-cy="session-header"
   >
-    <button v-if="props.goBack" type="button" class="header-back" @click="props.goBack">
-      <span aria-hidden="true">‹</span> Back
-    </button>
+    <BackButton v-if="props.goBack" class="header-back" @click="props.goBack" />
     <ConversationRow
       :inert="props.inactive || undefined"
       :form="props.compact && props.goBack ? 'stacked' : 'compact'"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { workingWords } from '../lib/who-is-idle'
 
-/** The Mac's working count; compact places keep just the figure, cards keep their zero wording. */
+/** A count of agents; compact places keep just the figure, cards keep their zero wording. */
 const props = defineProps<{
   count: number | null
   compact?: boolean
