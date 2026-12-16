@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { parsedObjectLiteral } from '../lib/exec-call-literal.mjs'
 import { waitFor } from './waits.mjs'
 
 export function step82Cases({
@@ -13,7 +14,6 @@ export function step82Cases({
   cannotDescribeGrant,
   codexProtocolVersion,
   cancelEffect,
-  parsedJsonOrNull,
   eventPayloadsIn,
   sessionControl,
   decisionsFor,
@@ -42,7 +42,7 @@ export function step82Cases({
   runOwnedExecInputContaining,
   giveChild,
   waitForIntendedRequest,
-  takeOverAndPress,
+  pressOnTheUnheldRow,
   waitForDecision,
   waitForProjectionSettlement,
   waitForTurnOrExtraPermission,
@@ -52,10 +52,11 @@ export function step82Cases({
     const saysOnce = /\bmay do this once\b/i.test(sentence) && !/\bconversation\b/i.test(sentence)
     // The conversation grant is the provider's own rule for the ask, and its sentence says that
     // (`PERMISSION_EFFECTS`).
+    // The cards say they allow this and what the provider's rule covers for this conversation, and
+    // name the rule where they carry one.
     const saysSession =
-      /\bmay do this\b/i.test(sentence) &&
-      /\bprovider[’']s own rule\b/i.test(sentence) &&
-      /\bconversation\b/i.test(sentence)
+      /\bwhat the provider[’']s rule covers\b/i.test(sentence) &&
+      /\bfor this conversation\b/i.test(sentence)
     const saysNarrowRefusal = /\brefused this one thing\b/i.test(sentence)
     if (outcome === 'cancel') {
       const isExactSourceCopy = sentence === cancelEffect
@@ -125,7 +126,7 @@ export function step82Cases({
       requestId: routed.request.id,
       route: routed.route,
     })
-    const control = await takeOverAndPress(
+    const control = await pressOnTheUnheldRow(
       child.sessionId,
       routed.request.id,
       outcome,
@@ -416,19 +417,19 @@ export function step82Cases({
     }
     const rollout = await waitFor(
       'criterion 17 exact run-owned Codex rollout input',
-      async () => runOwnedExecInputContaining(specialPath),
+      async () => runOwnedExecInputContaining(markerFile),
       budget(30_000),
       250,
     )
     const execInputMatch = rollout.input.match(/tools\.exec_command\s*\((\{[\s\S]*\})\s*\)/)
-    const rolloutArguments = execInputMatch ? parsedJsonOrNull(execInputMatch[1]) : null
+    const rolloutArguments = execInputMatch ? parsedObjectLiteral(execInputMatch[1]) : null
     if (typeof rollout.callId !== 'string' || !isDeepStrictEqual(rolloutArguments, execArguments)) {
       throw new Error(
         `criterion 17 rollout did not contain the exact exec arguments: ` +
           JSON.stringify({ rollout, rolloutArguments, execArguments }),
       )
     }
-    const control = await takeOverAndPress(
+    const control = await pressOnTheUnheldRow(
       child.sessionId,
       request.id,
       'cancel',

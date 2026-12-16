@@ -47,7 +47,7 @@ export function step82Pressing({
   permissionRequestsIn,
   permissionCount,
   routesIn,
-  toolCallsIn,
+  workCallsIn,
   fileChangesIn,
   userTurnsIn,
   piecesIn,
@@ -90,7 +90,7 @@ export function step82Pressing({
     )
     if (request === WAIT_TIMED_OUT) {
       const control = sessionControl(child.sessionId)
-      const calls = toolCallsIn(child.sessionId)
+      const calls = workCallsIn(child.sessionId)
       const fileChanges = fileChangesIn(child.sessionId)
       const intendedActionReached =
         provider === 'claude'
@@ -189,7 +189,7 @@ export function step82Pressing({
     const before = sessionControl(child.sessionId)
     if (before?.status !== 'waiting_permission') {
       throw new Error(
-        `${provider}/${outcome} was not waiting_permission before takeover: ${JSON.stringify(before)}`,
+        `${provider}/${outcome} was not waiting_permission before its row was read: ${JSON.stringify(before)}`,
       )
     }
     return { request, route, before }
@@ -246,7 +246,8 @@ export function step82Pressing({
                 runtimeFrozen: Object.isFrozen(window.api.runtime),
                 buttons,
                 noPositive: flat(cards[0].querySelector('[data-cy=permission-cannot-allow]')),
-                door: persons.querySelector(${JSON.stringify(`[data-cy="persons-queue-go-${sessionId}:${requestId}"]`)}) !== null,
+                door: [...persons.querySelectorAll('[data-cy^=persons-queue-go-]')]
+                  .some((one) => one.dataset.cy === ${JSON.stringify(`persons-queue-go-${sessionId}:${requestId}`)}),
               }`),
       budget(60_000),
       250,
@@ -354,7 +355,7 @@ export function step82Pressing({
     }
   }
 
-  const takeOverAndPress = async (
+  const pressOnTheUnheldRow = async (
     sessionId,
     requestId,
     outcome,
@@ -441,9 +442,12 @@ export function step82Pressing({
       !isDeepStrictEqual(before, {
         kind: 'a-decision',
         runtimeFrozen: true,
-        takeOver: 'Take it over to answer here',
-        noAnswer: 'Nobody holds that conversation yet.',
-        answers: 0,
+        // The backend delivers the waiting card to this window whoever holds the conversation, so
+        // the row carries every answer it offers and has no Take over and no reason it cannot be
+        // answered here.
+        takeOver: null,
+        noAnswer: null,
+        answers: offered.length,
         // The whole arm a refused permission routes to, never one field of it.
         went: {
           is: 'the-person-the-channel-left-it-with',
@@ -454,19 +458,9 @@ export function step82Pressing({
       })
     ) {
       throw new Error(
-        `${outcome} was not an unowned routed PersonsQueue row: ${JSON.stringify(before)}`,
+        `${outcome} was not a routed PersonsQueue row carrying its offer: ${JSON.stringify(before)}`,
       )
     }
-    const claimed = await cdp.evaluate(`
-          // A permission is drawn in the Approvals list: open it first.
-          ${OPEN_APPROVALS}
-          const row = [...document.querySelectorAll('[data-cy=waiting-list-approvals] [data-cy=persons-queue][data-place=in-flow] [data-cy^=persons-queue-row-]')]
-            .find((one) => one.dataset.cy === ${JSON.stringify(rowCy)})
-          const button = row?.querySelector('.pq-take-over')
-          if (!button || button.disabled) return false
-          button.click()
-          return true`)
-    if (!claimed) throw new Error(`${outcome} Take over was not pressed`)
     const observed = await observeOwnedAndPress(
       sessionId,
       requestId,
@@ -623,7 +617,7 @@ export function step82Pressing({
     const permissionsBefore = permissionCount(sessionId)
     const turnsBefore = turnsIn(sessionId).length
     const userTurnsBefore = userTurnsIn(sessionId).length
-    const toolCallsBefore = toolCallsIn(sessionId).length
+    const toolCallsBefore = workCallsIn(sessionId).length
     const fileChangesBefore = fileChangesIn(sessionId).length
     await send(sessionId, secondPrompt, `${provider}/${outcome} same-operation follow-up`)
     const next = await waitForTurnOrExtraPermission(
@@ -642,7 +636,7 @@ export function step82Pressing({
         !isDeepStrictEqual(next.request.scope?.availableDecisions, fileOffer) ||
         next.request.scope?.underDisclosed !== false ||
         next.request.scope?.approvalMode !== 'ask' ||
-        toolCallsIn(sessionId).length !== toolCallsBefore + 1 ||
+        workCallsIn(sessionId).length !== toolCallsBefore + 1 ||
         fileChangesIn(sessionId).length !== fileChangesBefore ||
         readText(path) !== firstContents
       ) {
@@ -720,7 +714,7 @@ export function step82Pressing({
       }
     }
 
-    const newToolCalls = toolCallsIn(sessionId).slice(toolCallsBefore)
+    const newToolCalls = workCallsIn(sessionId).slice(toolCallsBefore)
     const newFileChanges = fileChangesIn(sessionId).slice(fileChangesBefore)
     const wantedName = provider === 'claude' ? 'Write' : 'apply_patch'
     const actionObserved =
@@ -780,7 +774,7 @@ export function step82Pressing({
 
   return {
     waitForIntendedRequest,
-    takeOverAndPress,
+    pressOnTheUnheldRow,
     waitForDecision,
     waitForProjectionSettlement,
     waitForTurnOrExtraPermission,

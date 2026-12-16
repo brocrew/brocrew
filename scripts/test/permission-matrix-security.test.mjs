@@ -53,7 +53,7 @@ const matrixComplete = matrixStep.indexOf(matrixCompleteAnchor)
 const giveControllerStart = matrixStep.indexOf('const giveChild = async')
 const giveControllerEnd = matrixStep.indexOf('const waitForIntendedRequest = async')
 const giveController = matrixStep.slice(giveControllerStart, giveControllerEnd)
-const queueBoundaryStart = matrixStep.indexOf('const takeOverAndPress = async')
+const queueBoundaryStart = matrixStep.indexOf('const pressOnTheUnheldRow = async')
 const queueBoundaryEnd = matrixStep.indexOf('const waitForDecision = async')
 const queueBoundary = matrixStep.slice(queueBoundaryStart, queueBoundaryEnd)
 const recoveryStart = matrixStep.indexOf('const closeAfterFailedRow = async')
@@ -218,7 +218,7 @@ describe('480 permission-matrix source boundaries', () => {
 
     const observe = matrixStep.slice(
       matrixStep.indexOf('const observeOwnedAndPress = async ('),
-      matrixStep.indexOf('const takeOverAndPress = async'),
+      matrixStep.indexOf('const pressOnTheUnheldRow = async'),
     )
     expect(observe).toContain('kind: persons.dataset.kind ?? null')
     expect(observe).toContain('runtimeFrozen: Object.isFrozen(window.api.runtime)')
@@ -477,6 +477,27 @@ describe('480 §6 security propagation', () => {
     expect(smoke).toContain(
       'const ownershipOverride = electronArgs.find(electronArgumentOverridesSmokeOwnership)',
     )
+  })
+
+  it('🔴 reads a routed permission nobody holds with its offer already on the row, and presses no Take over', () => {
+    // The backend delivers the waiting card to the window whoever holds the conversation, so the
+    // row carries its answers and offers no Take over; the answer is pressed from where it stands.
+    expect(queueBoundary).toContain('takeOver: null,')
+    expect(queueBoundary).toContain('noAnswer: null,')
+    expect(queueBoundary).toContain('answers: offered.length,')
+    expect(queueBoundary).not.toContain('Take it over to answer here')
+    expect(queueBoundary).not.toContain('Take over was not pressed')
+  })
+
+  it('⛔ names every hook literally or filters in the page: no selector is built at runtime', () => {
+    // The tab-flow walk refuses a hook name assembled at runtime, so a read written that way fails
+    // the step the first time it runs, not when it is written.
+    expect(matrixStep).not.toMatch(/\[data-cy[^\]]*\$\{/)
+  })
+
+  it('🔴 finds criterion 17’s rollout by this run’s own marker file, not by a path every run shares', () => {
+    expect(matrixStep).toContain('runOwnedExecInputContaining(markerFile)')
+    expect(matrixStep).not.toContain('runOwnedExecInputContaining(specialPath)')
   })
 
   it('⛔ requires one exact DOM row and one independent exact durable decision', () => {
