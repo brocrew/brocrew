@@ -220,9 +220,9 @@ export function createPersonsQueue(): PersonsQueue {
   // Take-backs pressed on a work entry, by list and piece, fenced per press.
   const takingEntry = reactive(new Map<string, { entry: WorkEntry; press: number }>())
   const entrySaid = reactive(new Map<string, { entry: WorkEntry; said: string }>())
-  let entryPresses = 0
   const entryKey = (part: WorkPart, entry: WorkEntry): string => `${part}:${entry.key}`
-  let handBackPresses = 0
+  // One count for every take-back press, from a stopped-work card or a work entry.
+  let takeBackPresses = 0
   const handedBack = reactive(new Map<string, { row: StoppedWorkRow; said: string }>())
 
   const beginPress = <Pending extends { press: number }, Result>(
@@ -238,6 +238,28 @@ export function createPersonsQueue(): PersonsQueue {
       if (stillMine()) pending.delete(key)
     }
     return { stillMine, finish }
+  }
+
+  /**
+   * Takes a piece back once per press, from either place that offers it: a second press while one
+   * is out does nothing, and only the press still out keeps the answer.
+   */
+  const takeBack = <Pending extends { press: number }, Result>(
+    pending: Map<string, Pending>,
+    results: Map<string, Result>,
+    key: string,
+    label: string,
+    pressed: (press: number) => Pending,
+    answered: (said: string) => Result,
+  ): void => {
+    const door = doors?.handBack
+    if (door === undefined || pending.has(key)) return
+    const { stillMine, finish } = beginPress(pending, results, key, pressed(++takeBackPresses))
+    void door(label)
+      .then((said) => {
+        if (stillMine()) results.set(key, answered(said))
+      })
+      .finally(finish)
   }
 
   // A question the host marked as an action is a to-do, drawn on its own card and not as a question.
@@ -455,16 +477,14 @@ export function createPersonsQueue(): PersonsQueue {
       doors?.open(row.sessionId)
     },
     handBack(row) {
-      const door = doors?.handBack
-      const key = stopKey(row)
-      if (door === undefined || handingBack.has(key)) return
-      const press = ++handBackPresses
-      const { stillMine, finish } = beginPress(handingBack, handedBack, key, { row, press })
-      void door(row.label)
-        .then((said) => {
-          if (stillMine()) handedBack.set(key, { row, said })
-        })
-        .finally(finish)
+      takeBack(
+        handingBack,
+        handedBack,
+        stopKey(row),
+        row.label,
+        (press) => ({ row, press }),
+        (said) => ({ row, said }),
+      )
     },
     stoppedCards,
     closingWork,
@@ -526,16 +546,14 @@ export function createPersonsQueue(): PersonsQueue {
     },
     workCards,
     takeBackEntry(part, entry) {
-      const door = doors?.handBack
-      const key = entryKey(part, entry)
-      if (door === undefined || takingEntry.has(key)) return
-      const press = ++entryPresses
-      const { stillMine, finish } = beginPress(takingEntry, entrySaid, key, { entry, press })
-      void door(entry.label)
-        .then((said) => {
-          if (stillMine()) entrySaid.set(key, { entry, said })
-        })
-        .finally(finish)
+      takeBack(
+        takingEntry,
+        entrySaid,
+        entryKey(part, entry),
+        entry.label,
+        (press) => ({ entry, press }),
+        (said) => ({ entry, said }),
+      )
     },
     dismissEntry(part, entry) {
       entrySaid.delete(entryKey(part, entry))
