@@ -3,18 +3,24 @@ import type { LibraryPage } from '../../../shared/runtime-ipc'
 import { A_PROVIDER_FOLDER } from '../../../shared/runtime-ipc'
 import type { Constraint } from '../lib/library-filters'
 
-/** The library's empty list: emptied by filters, by a search, on a first run, or with nothing found. */
-defineProps<{
-  filtered: boolean
-  searching: boolean
-  firstRun: boolean
-  counts: LibraryPage['counts'] | null
-  query: string
-  scopeNote: string | null
-  constraints: readonly Constraint[]
-  /** The phone's list, which can hold fewer than the library: whether it holds them all. */
-  phone?: 'complete' | 'partial'
-}>()
+/**
+ * The library's empty list: emptied by filters, by a search, on a first run, or with nothing found.
+ * A list with none of those gives its own two lines, `title` and `detail`.
+ */
+withDefaults(
+  defineProps<{
+    filtered?: boolean
+    searching?: boolean
+    firstRun?: boolean
+    counts?: LibraryPage['counts'] | null
+    query?: string
+    scopeNote?: string | null
+    constraints?: readonly Constraint[]
+    title?: string
+    detail?: string
+  }>(),
+  { title: 'No conversations to show', detail: `None here or in ${A_PROVIDER_FOLDER}.` },
+)
 
 const emit = defineEmits<{
   dropConstraint: [constraint: Constraint]
@@ -84,19 +90,9 @@ const emit = defineEmits<{
       <p>No conversations yet. Start one with New conversation.</p>
     </template>
 
-    <template v-else-if="phone === 'complete'">
-      <h2>No conversations yet</h2>
-      <p>Start one with New.</p>
-    </template>
-
-    <template v-else-if="phone === 'partial'">
-      <h2>No conversations to show</h2>
-      <p>Some aren't listed on the phone.</p>
-    </template>
-
     <template v-else>
-      <h2>No conversations to show</h2>
-      <p>None here or in {{ A_PROVIDER_FOLDER }}.</p>
+      <h2>{{ title }}</h2>
+      <p>{{ detail }}</p>
     </template>
   </div>
 </template>
