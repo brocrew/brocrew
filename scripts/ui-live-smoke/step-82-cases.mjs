@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { parsedObjectLiteral } from '../lib/exec-call-literal.mjs'
+import { saysSessionGrant } from '../lib/session-grant-words.mjs'
 import { waitFor } from './waits.mjs'
 
 export function step82Cases({
@@ -52,10 +53,7 @@ export function step82Cases({
     const saysOnce = /\bmay do this once\b/i.test(sentence) && !/\bconversation\b/i.test(sentence)
     // The conversation grant is the provider's own rule for the ask, and its sentence says that
     // (`PERMISSION_EFFECTS`).
-    const saysSession =
-      /\bmay do this\b/i.test(sentence) &&
-      /\bprovider[’']s own rule\b/i.test(sentence) &&
-      /\bconversation\b/i.test(sentence)
+    const saysSession = saysSessionGrant(sentence)
     const saysNarrowRefusal = /\brefused this one thing\b/i.test(sentence)
     if (outcome === 'cancel') {
       const isExactSourceCopy = sentence === cancelEffect
