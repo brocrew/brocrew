@@ -27,6 +27,7 @@ import type { FinalizeAndArchive } from './finalize-and-archive'
 import type { ProviderLimitReads } from './provider-limits-and-person-reads'
 import { externalMcpContext } from './server-requests'
 import { workFoldersIn } from './whose-words'
+import { registrationRefusal } from './session-registration'
 import type { AgentToolset } from '@brobot2/runtime'
 
 interface FirstLaunchesHost {
@@ -205,15 +206,10 @@ export class FirstLaunches {
       throw new ProviderConnectionUnavailable()
     }
     // Nothing may await before register: a close in that gap can wait on this start.
-    const refused = this.host.whyNotOurs(slot)
+    const refused = registrationRefusal(this.host, slot, builtInSkills)
     if (refused !== null) {
       await this.host.handBack(slot, handle)
-      throw new SessionUnavailable('lost-its-place', `session ${id} ${refused}`)
-    }
-
-    if (builtInSkills && !builtInSkills.isCurrent()) {
-      await this.host.handBack(slot, handle)
-      throw new Error(BUILT_IN_SKILLS_FAILURE)
+      throw refused
     }
     const launchGave = this.host.whatALaunchGave(
       input.provider,
