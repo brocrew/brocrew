@@ -166,13 +166,8 @@ import type {
 import { canonicalAddressOf, resolveConversationAddress } from '../../shared/conversation-address'
 import type { WorkReplies } from '../database/work-replies'
 import type { WorkRecords } from '../database/work-records'
-import { sqliteWorkReplies } from '../database/sqlite/ledger/work-replies'
 import type { KeptResources } from '../database/kept-resources'
-import { sqliteKeptResources } from '../database/sqlite/ledger/kept-resources'
-import { sqliteLedgerAppends } from '../database/sqlite/ledger/appends'
-import { sqliteWorkRecords } from '../database/sqlite/ledger/work-records'
 import type { MovedRequests } from '../database/moved-requests'
-import { sqliteMovedRequests } from '../database/sqlite/ledger/moved-requests'
 import type { LedgerAppends } from '../database/ledger-appends'
 import { anOverflowToKeep, madeFilesToKeep } from './kept-files'
 import { sendReceipt, type SendFacts } from './send-receipt'
@@ -310,9 +305,7 @@ export type { GiveOutcome } from './spawn-rails'
 import type { SpawnRefusal } from './spawn-rails'
 import { StartChoices } from './host-split/start-choices'
 import { foldProfileName } from '../../shared/identity'
-import { createSqliteAgentNotes } from '../database/sqlite/agents/own-notes'
 import type { AgentCreationBook, AgentNotes, AgentRulesBook } from '../database/agents'
-import { asyncAgentCreationBook, asyncAgentRulesBook } from '../database/sqlite/agents/rules-book'
 import { LinkAnswers } from './link-answers'
 import { LinkStateReads } from './link-state'
 import type { ReceivedInATurn, TranscriptAsked } from '../../shared/last-exchange'
@@ -544,6 +537,7 @@ import {
   type ListingReadFloor,
 } from './host-split/answer-reads'
 import { openWindowReads } from '../database/open-window-reads'
+import { hostStorageOver } from '../database/index'
 import { type HostedSession, livenessFor } from './host-split/hosted-session'
 import {
   type WhatAReopenWaitsFor,
@@ -584,12 +578,8 @@ import { FinalizeAndArchive } from './host-split/finalize-and-archive'
 import { McpServerRequests } from './host-split/mcp-server-decisions'
 import type { SessionSettingRows } from '../database/session-settings'
 import type { SessionLives } from '../database/session-lives'
-import { asyncSessionLives } from '../database/sqlite/session-lives'
 import type { BundleImports } from '../database/bundle-imports'
-import { asyncBundleImports } from '../database/sqlite/ledger/bundle-imports'
 import type { WindowCheckpoint } from '../database/window-checkpoint'
-import { asyncWindowCheckpoint } from '../database/sqlite/window-checkpoint'
-import { asyncSessionSettingRows } from '../database/sqlite/session-settings'
 import { LibraryImport } from './host-split/library-import'
 import { CURRENT_RULES_CHARS, PREVIEW_CHARS } from '../../shared/text-budgets'
 import type { AcceptedAskReceipt } from './host-split/ask-handoffs'
@@ -909,7 +899,7 @@ export class RuntimeHost implements LiveHost {
     },
   })
   /** The window reader's folds, kept as an awaited command; the store is read when used. */
-  private readonly windowCheckpoint: WindowCheckpoint = asyncWindowCheckpoint(() => this.deps.store)
+  private readonly windowCheckpoint: WindowCheckpoint
   private readonly windowRoutingReads = this.windowReading.routing
   private readonly windowIncidentReads = this.windowReading.incidents
   private readonly windowReads = this.windowReading.cache
@@ -926,7 +916,7 @@ export class RuntimeHost implements LiveHost {
   private readonly keptResources: KeptResources
   /** The awaited command this app's own ledger rows are written through (card 327 W7). */
   private readonly ledgerAppends: LedgerAppends
-  private readonly workRecords: WorkRecords = sqliteWorkRecords(() => this.deps.store)
+  private readonly workRecords: WorkRecords
   private readonly movedRequests: MovedRequests
 
   constructor(private readonly deps: RuntimeHostDeps) {
@@ -961,10 +951,6 @@ export class RuntimeHost implements LiveHost {
       providerHomeFor: (session) => this.providerHomeFor(session),
       now: () => this.now(),
     })
-    this.agentNotes = createSqliteAgentNotes(this.deps.store)
-    this.workReplies = sqliteWorkReplies(this.deps.store)
-    this.keptResources = sqliteKeptResources(this.deps.store)
-    this.ledgerAppends = sqliteLedgerAppends(this.deps.store)
     this.mcpServerRequests = new McpServerRequests(this.deps, {
       slotOf: (sessionId) => this.slots.get(sessionId),
       runningAs: (sessionId) => this.agentDirectoryReads.runningAs(sessionId),
@@ -1170,7 +1156,19 @@ export class RuntimeHost implements LiveHost {
     }
 
     this.archived = deps.archived ?? archivedInMemory()
-    this.movedRequests = sqliteMovedRequests(this.deps.store, this.archived)
+    const storage = hostStorageOver(this.deps.store, this.archived)
+    this.windowCheckpoint = storage.windowCheckpoint
+    this.workRecords = storage.workRecords
+    this.settingRows = storage.settingRows
+    this.sessionLives = storage.sessionLives
+    this.creationBook = storage.creationBook
+    this.rulesBook = storage.rulesBook
+    this.bundleImports = storage.bundleImports
+    this.agentNotes = storage.agentNotes
+    this.workReplies = storage.workReplies
+    this.keptResources = storage.keptResources
+    this.ledgerAppends = storage.ledgerAppends
+    this.movedRequests = storage.movedRequests
     this.workSearch = new WorkSearch(this.deps, this.launches, this.archived)
     this.personsQuestions = new PersonsQuestions({
       store: this.deps.store,
@@ -4139,7 +4137,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** What a conversation's settings write, as awaited commands; the store is read when used. */
-  private readonly settingRows: SessionSettingRows = asyncSessionSettingRows(() => this.deps.store)
+  private readonly settingRows: SessionSettingRows
 
   private readonly sessionSettings = new SessionSettings(() => this.deps, {
     slots: () => this.slots,
@@ -5799,7 +5797,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** How a conversation's life ends on its row, as awaited commands; the store is read when used. */
-  private readonly sessionLives: SessionLives = asyncSessionLives(() => this.deps.store)
+  private readonly sessionLives: SessionLives
 
   private readonly finalizeAndArchive: FinalizeAndArchive = new FinalizeAndArchive(
     () => this.deps,
@@ -6363,7 +6361,7 @@ export class RuntimeHost implements LiveHost {
   })
 
   /** What creating an agent writes, as awaited commands; the store is read when used. */
-  private readonly creationBook: AgentCreationBook = asyncAgentCreationBook(() => this.deps.store)
+  private readonly creationBook: AgentCreationBook
 
   private readonly agentCreation: AgentCreation = new AgentCreation({
     creation: () => this.creationBook,
@@ -6763,7 +6761,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** What an agent's rules write, as awaited commands; the store is read when used. */
-  private readonly rulesBook: AgentRulesBook = asyncAgentRulesBook(() => this.deps.store)
+  private readonly rulesBook: AgentRulesBook
 
   private readonly instructionDecisions: InstructionDecisions = new InstructionDecisions({
     store: () => this.deps.store,
@@ -6890,7 +6888,7 @@ export class RuntimeHost implements LiveHost {
   })
 
   /** A bundle taken in, as one awaited command; the store is read when used. */
-  private readonly bundleImports: BundleImports = asyncBundleImports(() => this.deps.store)
+  private readonly bundleImports: BundleImports
 
   private readonly sessionBundles = new SessionBundles(() => this.deps, {
     bundleImports: () => this.bundleImports,
