@@ -8,6 +8,7 @@ import { windowFoldCache } from './window-fold-cache'
 import { checkpointRowsOf, foldHeads, seedFromCheckpoint } from './window-fold-checkpoint'
 import {
   counted,
+  skippedRowCollector,
   stateWork,
   openGivenWork,
   keptRouted,
@@ -382,22 +383,7 @@ export class WindowReadEngine {
         const base = previousRouting
         const touched = new Set(base === undefined ? [] : requestedRouting?.touched)
         const routes: RoutingReading[] = []
-        const skipped = new Map<string, Set<SkippedRow>>()
-        const counts = rowsUnreadOnce()
-        const unread: RowsUnread = {
-          in: (sessionId) => (ordinal) => {
-            let seen = skipped.get(sessionId)
-            if (seen === undefined) skipped.set(sessionId, (seen = new Set()))
-            seen.add(ordinal)
-            counts.in(sessionId)(ordinal)
-          },
-          get count() {
-            return counts.count
-          },
-          get ledgersSkipped() {
-            return counts.ledgersSkipped
-          },
-        }
+        const { skipped, unread } = skippedRowCollector()
         for (const id of candidates) {
           checkCancelled()
           const kept = touched.has(id) ? undefined : base?.routes.get(id)
