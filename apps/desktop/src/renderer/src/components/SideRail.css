@@ -56,7 +56,7 @@
   min-height: var(--space-24);
 }
 
-.brand-row :deep(.brand-copy) {
+:deep(.brand-copy) {
   min-width: 0;
   /* Takes the row's free space and asks for none, so the name never widens the menu. */
   flex: 1 1 0;
@@ -69,14 +69,14 @@
 
 /* One line each, cut at the end when the row is short, never wrapped: the whole name is on the
    block's title. */
-.brand-row :deep(.brand-copy strong),
-.brand-row :deep(.brand-copy span) {
+:deep(.brand-copy strong),
+:deep(.brand-copy span) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.brand-row :deep(.brand-copy strong) {
+:deep(.brand-copy strong) {
   display: block;
   font-size: var(--type-reading);
   /* The name is a strong: a step bolder than the line under it, unless a theme sets its weight. */
@@ -85,7 +85,7 @@
   line-height: var(--leading-tight);
 }
 
-.brand-row :deep(.brand-copy span) {
+:deep(.brand-copy span) {
   display: block;
   margin-top: var(--space-1);
   color: var(--muted);
