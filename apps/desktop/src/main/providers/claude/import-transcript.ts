@@ -2,6 +2,8 @@ import type { TranscriptEvent } from '../../../shared/conversation-events'
 import type { ImportedEntry, ImportedTranscript } from '../../archive/transcript-types'
 import {
   assistantErrorWords,
+  assistantPieces,
+  isFinalAssistantMessage,
   ClaudeToolRuns,
   FileEdits,
   summarizeToolInput,
@@ -83,46 +85,32 @@ function assistantEvents(record: Record_, state: ImportState): TranscriptEvent[]
   const message = record['message']
   const final =
     isRecord(message) &&
-    message['stop_reason'] === 'end_turn' &&
-    record['error'] === undefined &&
-    record['aborted'] !== true &&
-    (typeof content === 'string' ||
-      (Array.isArray(content) &&
-        !content.some((block) => isRecord(block) && block['type'] === 'tool_use')))
-  let run = ''
-  const flush = (): void => {
-    if (run)
+    isFinalAssistantMessage({
+      stopReason: message['stop_reason'],
+      error: record['error'],
+      aborted: record['aborted'],
+      content,
+    })
+  for (const piece of assistantPieces(content)) {
+    if (piece.kind === 'text') {
       events.push({
         type: 'assistant_message',
-        text: run,
+        text: piece.text,
         ...(final ? { phase: 'final' as const } : {}),
       })
-    run = ''
-  }
-
-  if (typeof content === 'string') {
-    run = content
-  } else if (Array.isArray(content)) {
-    for (const block of content) {
-      if (!isRecord(block)) continue
-      if (block['type'] === 'text' && typeof block['text'] === 'string') {
-        run += block['text']
-      } else if (block['type'] === 'tool_use' && typeof block['id'] === 'string') {
-        flush()
-        const name = typeof block['name'] === 'string' ? block['name'] : 'tool'
-        const runFacts = state.runs.called(block['id'], name, block['input'])
-        events.push({
-          type: 'tool_call',
-          ...(runFacts?.kind === 'command' ? { run: runFacts } : {}),
-          id: block['id'],
-          name,
-          summary: summarizeToolInput(name, block['input']),
-        })
-        state.edits.called(block['id'], name, block['input'])
-      }
+      continue
     }
+    const { id, name, input } = piece
+    const runFacts = state.runs.called(id, name, input)
+    events.push({
+      type: 'tool_call',
+      ...(runFacts?.kind === 'command' ? { run: runFacts } : {}),
+      id,
+      name,
+      summary: summarizeToolInput(name, input),
+    })
+    state.edits.called(id, name, input)
   }
-  flush()
 
   const error = isRecord(message) ? record['error'] : undefined
   const theClis = isRecord(message) && message['model'] === THE_CLIS_OWN_MODEL
