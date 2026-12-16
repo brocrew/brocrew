@@ -302,26 +302,24 @@ const doors: PersonsQueueDoors = {
   decideMcpServerRequest: wire.decideMcpServerRequest,
 }
 
+const refreshListing = oneReadAtATime(async () => {
+  const readingFrom = socket
+  if (readingFrom?.readyState !== WebSocket.OPEN) return
+  const conversations = await sessions
+    .listConversations()
+    .catch((error: unknown) => ({ refused: readableError(error) }))
+  if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
+  listError.value = 'refused' in conversations ? conversations.refused : null
+  if (!('refused' in conversations)) listing.value = conversations
+})
+
 const refresh = oneReadAtATime(async () => {
   const readingFrom = socket
   if (readingFrom?.readyState !== WebSocket.OPEN) return
   try {
-    const [queue, conversations] = await Promise.all([
-      sessions.personsQueue(),
-      sessions
-        .listConversations()
-        .catch((error: unknown) => ({ refused: readableError(error) }))
-        .then((conversations) => {
-          if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN)
-            return conversations
-          listError.value = 'refused' in conversations ? conversations.refused : null
-          if (!('refused' in conversations)) listing.value = conversations
-          return conversations
-        }),
-      restoring,
-    ])
+    const [queue] = await Promise.all([sessions.personsQueue(), refreshListing(), restoring])
     if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
-    if ('refused' in queue || 'refused' in conversations) {
+    if ('refused' in queue || listError.value !== null) {
       connected.value = false
       return
     }
