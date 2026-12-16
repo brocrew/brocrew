@@ -246,10 +246,15 @@ export class BackgroundTerminals {
     this.failures += 1
     if (this.level.length === 0 || !this.usable()) return
     if (this.watching !== null) this.timers.clearTimeout(this.watching)
+    this.armTimer(retryDelay(this.failures))
+  }
+
+  /** Reads again after `delay`; the caller has already cleared any timer it replaces. */
+  private armTimer(delay: number): void {
     this.watching = this.timers.setTimeout(() => {
       this.watching = null
       this.refresh()
-    }, retryDelay(this.failures))
+    }, delay)
   }
 
   /** The timer starts from the last answer. */
@@ -259,10 +264,7 @@ export class BackgroundTerminals {
       this.watching = null
     }
     if (!running || !this.usable()) return
-    this.watching = this.timers.setTimeout(() => {
-      this.watching = null
-      this.refresh()
-    }, WHILE_RUNNING_MS)
+    this.armTimer(WHILE_RUNNING_MS)
   }
 
   private async readPages(threadId: string, maxRows = Infinity) {
