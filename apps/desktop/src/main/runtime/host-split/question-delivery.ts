@@ -41,7 +41,7 @@ import {
   type AnAnswersOrigin,
   type WithdrawQuestionOutcome,
 } from '../question-rails'
-import { type OwedBy } from './deliveries'
+import { type OwedBy, type WhereHeldWordsWait } from './deliveries'
 import { type HostedSession } from './hosted-session'
 import { type SessionSlot } from './session-slot'
 import type { AcceptedAskReceipt } from './ask-handoffs'
