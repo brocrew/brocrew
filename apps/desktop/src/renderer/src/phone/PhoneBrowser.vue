@@ -337,9 +337,9 @@ const refreshQueue = oneReadAtATime(async () => {
   queueLooked.value = true
 })
 
-function refresh(): void {
-  void refreshQueue()
+function refresh(): Promise<void> {
   void refreshListing()
+  return refreshQueue()
 }
 watchEffect(() => {
   if (!queueLooked.value) return
