@@ -373,8 +373,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           })()`)
           await reopened
           await reloading.promise
-          await paired.getByTitle('Mac · Disconnected', { exact: true }).waitFor()
-          expect(await option.evaluate((button) => button.closest('[inert]') !== null)).toBe(true)
+          await paired.getByTitle('Mac · Connected', { exact: true }).waitFor()
+          expect(await option.evaluate((button) => button.closest('[inert]') !== null)).toBe(false)
         } finally {
           releaseListing.resolve()
         }
