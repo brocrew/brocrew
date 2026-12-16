@@ -184,7 +184,9 @@ describe('a measurement against the committed floors', () => {
       covered: 18,
       total: 20,
     })
-    expect(result.rows.find((row) => row.area === 'overall' && row.metric === 'lines')).toMatchObject({
+    expect(
+      result.rows.find((row) => row.area === 'overall' && row.metric === 'lines'),
+    ).toMatchObject({
       covered: 27,
       total: 30,
     })
