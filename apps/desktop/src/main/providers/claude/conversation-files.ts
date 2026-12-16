@@ -6,32 +6,26 @@ import { ownsRecord } from './native-record'
 import type { ProviderSessionOf } from '../../db/conversation-tree'
 import {
   entryAt,
-  isOneSegment,
   frontMatterOf,
+  providerFilesOf,
   type ProviderFile,
   type MemoryNote,
 } from '../../conversation-file-io'
 export function filesOf(home: string, sessions: readonly ProviderSessionOf[]): ProviderFile[] {
-  const files = new Map<string, ProviderFile>()
-  const add = (path: string | null): void => {
-    if (path === null || files.has(path)) return
-    const found = entryAt(home, path)
-    if (found !== null) files.set(path, found)
-  }
-
-  for (const { sessionId, cwd } of sessions) {
-    if (!isOneSegment(sessionId)) continue
+  return providerFilesOf(home, sessions, ({ sessionId, cwd }) => {
+    const paths: string[] = []
     const transcript = claudeTranscriptPath(sessionId, cwd, home)
     if (transcript !== null && ownsRecord(home, transcript)) {
-      add(transcript)
-      add(join(dirname(transcript), sessionId))
+      paths.push(transcript, join(dirname(transcript), sessionId))
     }
-    add(join(home, 'file-history', sessionId))
-    add(join(home, 'tasks', sessionId))
-    add(join(home, 'session-env', sessionId))
-    add(join(home, 'debug', `${sessionId}.txt`))
-  }
-  return [...files.values()]
+    paths.push(
+      join(home, 'file-history', sessionId),
+      join(home, 'tasks', sessionId),
+      join(home, 'session-env', sessionId),
+      join(home, 'debug', `${sessionId}.txt`),
+    )
+    return paths
+  })
 }
 
 /**

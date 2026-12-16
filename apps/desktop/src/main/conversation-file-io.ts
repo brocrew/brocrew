@@ -2,6 +2,7 @@ import { lstatSync, readdirSync, realpathSync, rmSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { retrying } from './recovery/files'
+import type { ProviderSessionOf } from './db/conversation-tree'
 
 export interface ProviderFile {
   readonly path: string
@@ -121,6 +122,29 @@ export function entryAt(home: string, path: string): ProviderFile | null {
   return stats.isFile()
     ? { path: lexical, kind: 'file', bytes: stats.size }
     : { path: lexical, kind: 'folder', bytes: bytesIn(lexical) }
+}
+
+/**
+ * What `pathsOf` names for each of `sessions` that is a real file or folder inside `home`
+ * ({@link entryAt}), in the order named, each path once. A session whose id is not one path
+ * segment is skipped: its id would name something outside its own files. Each provider says where
+ * its files are; this says which of them are there to be shown and removed.
+ */
+export function providerFilesOf(
+  home: string,
+  sessions: readonly ProviderSessionOf[],
+  pathsOf: (session: ProviderSessionOf) => Iterable<string>,
+): ProviderFile[] {
+  const files = new Map<string, ProviderFile>()
+  for (const session of sessions) {
+    if (!isOneSegment(session.sessionId)) continue
+    for (const path of pathsOf(session)) {
+      if (files.has(path)) continue
+      const found = entryAt(home, path)
+      if (found !== null) files.set(path, found)
+    }
+  }
+  return [...files.values()]
 }
 
 /** Links are not followed. */
