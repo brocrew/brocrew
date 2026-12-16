@@ -228,7 +228,9 @@ export function useConnectionUsage(
   const description = computed(() => {
     const { open, working, memory, unmeasured } = totals.value
     return [
-      open === null ? 'Agents: not read yet' : `${working} working of ${open} agents open`,
+      open === null || working === null
+        ? 'Agents: not read yet'
+        : `${workingWords(working)} of ${open} agents open`,
       `Their memory: ${unmeasured ?? memory ?? 'not read yet'}`,
       ...groups.value.map((group) => group.words),
     ].join('. ')
