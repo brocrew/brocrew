@@ -5335,7 +5335,7 @@ export class RuntimeHost implements LiveHost {
         this.perAnswerReads.oneOwedReadPerAnswer(
           this.perAnswerReads.ledgerAsKept((id) => prepared.ledger(id)),
           (id) => this.deliveryAndWindow.theIdsItStandsFor(id),
-          (parent) => prepared.askersOf(parent),
+          (parent) => prepared.askersOf(parent, this.routedTo?.get(parent)),
         ),
       ),
     stateOf: (...args) => this.workCardReads.stateOf(...args),

@@ -118,11 +118,47 @@ it('keeps represented-parent order for equal-time owed questions', async () => {
   expect(owed('current').map((one) => one.askedBy)).toEqual(['new-asker', 'old-asker'])
 })
 
+it('keeps already-held same-parent asker order and appends worker-only members', () => {
+  const world = aServiceWorld()
+  worlds.push(world)
+  const host = world.aHost()
+  host['routedTo'] = new Map([['target', new Set(['z-asker', 'removed', 'a-asker'])]])
+  const askers = ['a-asker', 'z-asker', 'worker-only']
+  const prepared = new LinkStateReads({
+    kind: 'link-state',
+    given: { value: [], skipped: [] },
+    routedTo: askers.map((asker) => ({ asker, parent: 'target' })),
+    ledgers: askers.map((asker) => [
+      asker,
+      {
+        skipped: [],
+        value: {
+          routings: [
+            {
+              askedBy: asker,
+              requestId: asker,
+              parent: 'target',
+              went: { is: 'the-parent', to: 'the-parent' },
+              at: 100,
+              state: 'open',
+              endedAt: null,
+              escalatedAt: null,
+            },
+          ],
+          raised: [[asker, { piece: null, raisedBy: 'this-app', passedUpFrom: null }]],
+        },
+      },
+    ]),
+  })
+  const owed = host['movesAndAnswers']['host'].oneLinkOwedRead(prepared)
+  expect(owed('target').map((one) => one.askedBy)).toEqual(['z-asker', 'a-asker', 'worker-only'])
+})
+
 it('matches nonempty given and stalled owed work, and rejects unread stalled evidence', async () => {
   const world = aServiceWorld()
   worlds.push(world)
   world.anAgent('fictional', 'normal')
-  for (const id of ['target', 'holder', 'asker'])
+  for (const id of ['target', 'holder', 'asker', 'unconsulted'])
     world.store.create({
       id,
       provider: 'claude',
@@ -165,6 +201,18 @@ it('matches nonempty given and stalled owed work, and rejects unread stalled evi
     questions: [{ id: 'choice', prompt: 'Choose', options: [{ label: 'Yes' }] }],
   })
   append('asker', { type: 'request_routed', requestId: 'ask', to: 'the-parent', parent: 'target' })
+  append('unconsulted', {
+    type: 'question_asked',
+    requestId: 'other',
+    prompt: 'Other',
+    questions: [{ id: 'choice', prompt: 'Other', options: [{ label: 'Yes' }] }],
+  })
+  append('unconsulted', {
+    type: 'request_routed',
+    requestId: 'other',
+    to: 'the-parent',
+    parent: 'target',
+  })
   vi.spyOn(world.store, 'queuedPromptProgress').mockReturnValue('turn-ended')
   const baseline = world.aHost({ deferStartupUntilFirstList: true })
   const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
@@ -176,7 +224,6 @@ it('matches nonempty given and stalled owed work, and rejects unread stalled evi
       () => world.store.canReadFreshSnapshot?.() === true,
     ),
   })
-  while (host['workReconciler'].currentPass() != null) await host['workReconciler'].currentPass()
   const expected = await baseline.resolveLink('brocrew://conversation/target')
   expect(expected.state).toBe('available')
   const stalled = vi.spyOn(host['questionDelivery'], 'questionHasStalled')
@@ -195,9 +242,31 @@ it('matches nonempty given and stalled owed work, and rejects unread stalled evi
   })
   expect(result).toEqual(expected)
   expect(stalled).toHaveReturnedWith(true)
+  expect(host['waitsOnTheWorkOf'].get('target')).toContain('holder')
   expect(given).not.toHaveBeenCalled()
   expect(routes).not.toHaveBeenCalled()
   expect(raised).not.toHaveBeenCalled()
+  const damageQuestion = (id: string) => {
+    append(id, {
+      type: 'question_asked',
+      requestId: 'unread',
+      prompt: 'Unread',
+      questions: [{ id: 'choice', prompt: 'Choose', options: [{ label: 'Yes' }] }],
+    })
+    world.db
+      .prepare(
+        "UPDATE events SET payload = '{' WHERE session_id = ? AND type = 'question_asked' AND ordinal = ?",
+      )
+      .run(id, world.store.nextOrdinal(id) - 1)
+  }
+  damageQuestion('unconsulted')
+  expect(
+    await executeRuntimeCommand(host, world.window, {
+      kind: 'resolveLink',
+      target: 'brocrew://conversation/target',
+    }),
+  ).toEqual(expected)
+  expect(stalled.mock.calls.map(([asker]) => asker)).not.toContain('unconsulted')
   append('asker', {
     type: 'question_asked',
     requestId: 'unread',

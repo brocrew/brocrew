@@ -19,8 +19,10 @@ export class LinkStateReads {
     )
   }
 
-  askersOf(parent: string): ReadonlySet<string> {
-    return this.askers.get(parent) ?? new Set()
+  askersOf(parent: string, held?: ReadonlySet<string>): ReadonlySet<string> {
+    const current = this.askers.get(parent) ?? new Set<string>()
+    if (held === undefined) return current
+    return new Set([...held].filter((asker) => current.has(asker)).concat([...current]))
   }
 
   ledger(id: string, unread?: RowsUnread): QuestionLedger {
