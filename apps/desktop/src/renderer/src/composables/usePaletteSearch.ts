@@ -38,6 +38,7 @@ export function usePaletteSearch(
   props: PaletteSearchProps,
   query: Ref<string>,
   showing: Ref<boolean>,
+  titleOf: (row: PaletteOpenRow) => string = (row) => conversationTitle(row.label, row.named),
 ) {
   const profile = ref('')
   const grouped = ref(false)
@@ -181,7 +182,7 @@ export function usePaletteSearch(
     const row = loadedConversations.value.get(hit.conversation)
     // ⚑ **The name the screen's own row says, when it names one**: the hit's title is what the
     // search read, and a conversation renamed while the palette stays open must not keep it.
-    const title = row?.named ? conversationTitle(row.label, row.named) : hit.title
+    const title = row?.named ? titleOf(row) : hit.title
     return {
       id: `open-${hit.conversation}`,
       title,

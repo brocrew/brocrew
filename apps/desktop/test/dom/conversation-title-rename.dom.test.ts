@@ -692,3 +692,42 @@ it.each([
     ).toEqual(brobot ? ['STRONG', 'SMALL'] : ['STRONG', 'SMALL', 'SMALL'])
   },
 )
+
+it('the palette row, its Export detail and the Back name say the saved title', async () => {
+  const saved: ConversationIdentity = {
+    conversation: sessionId,
+    address,
+    title: 'Garden plan for spring',
+    author: { kind: 'person' },
+  }
+  window.api.runtime.readConversationIdentity = async () => saved
+  window.api.runtime.readConversationIdentities = async ({ sessionIds }) =>
+    sessionIds.map((id) => ({ ...saved, conversation: id }))
+  await page.viewport(1200, 800)
+  const m = await mountWith([row(sessionId, task)])
+  await expect
+    .poll(() => m.q(`open-session-${sessionId}`).getAttribute('aria-label'))
+    .toBe(saved.title)
+
+  window.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }),
+  )
+  // The palette is drawn over the whole window, outside the screen's own element.
+  const said = (cy: string) => () => document.querySelector(`[data-cy="${cy}"]`)?.textContent ?? ''
+  await expect.poll(said(`palette-row-open-${sessionId}`)).toContain(saved.title)
+  expect(said(`palette-row-open-${sessionId}`)()).not.toContain(task.title)
+  // The export rows wait for the footer's Export.
+  document.querySelector<HTMLElement>('[data-cy="palette-export"]')?.click()
+  await expect.poll(said('palette-row-this-export-native')).toContain(saved.title)
+  expect(said('palette-row-this-export-native')()).not.toContain(task.title)
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await expect.poll(() => document.querySelector('[data-cy="palette-panel"]')).toBeNull()
+
+  // With its rail section folded the rail no longer reads it; Back still names its saved title.
+  const section = m.q(`open-session-${sessionId}`).closest('[data-cy^="rail-section-"]')
+  const key = section?.getAttribute('data-cy')?.replace('rail-section-', '')
+  m.q(`rail-toggle-${String(key)}`).click()
+  await nextTick()
+  m.q('rail-waiting').click()
+  await expect.poll(() => m.q('nav-back').title).toContain(`Back to ${saved.title} (`)
+})

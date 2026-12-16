@@ -51,8 +51,8 @@ import LaunchRefusalBox from './LaunchRefusalBox.vue'
 import ModelPicker from './ModelPicker.vue'
 import LoadingCards from './LoadingCards.vue'
 import ConversationRow from './ConversationRow.vue'
-import { conversationTitle, type ListedConversation } from '../lib/conversation-list'
-import { conversationRowTitle, listedConversationRow } from '../lib/conversation-row-view'
+import type { ListedConversation } from '../lib/conversation-list'
+import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
 import { useConversationIdentities } from '../composables/useConversationIdentities'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useMinuteClock } from '../composables/useMinuteClock'
@@ -107,12 +107,8 @@ const recentIdentities = useConversationIdentities(
   () => cast.readIdentities.value,
   () => cast.identityRevision.value,
 )
-function recentTitle(row: ListedConversation): string {
-  const identity = recentIdentities.value.get(row.sessionId)
-  return identity
-    ? conversationRowTitle(listedConversationRow(row, null, null), identity)
-    : conversationTitle(row.label, row.named)
-}
+const recentTitle = (row: ListedConversation): string =>
+  savedTitleOr(listedConversationRow(row, null, null), recentIdentities.value.get(row.sessionId))
 const recentConversations = computed(() => {
   const words = [...new Set(foldTitle(props.draft).match(/[\p{L}\p{N}]+/gu) ?? [])]
   return (props.recent ?? [])

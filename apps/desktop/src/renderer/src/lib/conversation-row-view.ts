@@ -50,8 +50,10 @@ export type RailSectionRow = Omit<
   readonly initialIdentity?: RailRow['initialIdentity'] | null
 }
 
+type TitledRow = Pick<RailSectionRow, 'label' | 'named'> & { readonly brobot?: boolean }
+
 export function conversationRowTitle(
-  row: RailSectionRow,
+  row: TitledRow,
   identity: ConversationIdentity | null | undefined,
 ): string {
   if (row.brobot) {
@@ -59,6 +61,17 @@ export function conversationRowTitle(
     return [identity?.address ?? row.label, title?.trim()].filter(Boolean).join(' · ')
   }
   return identity?.title ?? conversationTitle(row.label, row.named)
+}
+
+/**
+ * A conversation's saved title as the rail draws it, once the screen's one title read has it; until
+ * then, the work that names it.
+ */
+export function savedTitleOr(
+  row: TitledRow,
+  identity: ConversationIdentity | null | undefined,
+): string {
+  return identity ? conversationRowTitle(row, identity) : conversationTitle(row.label, row.named)
 }
 
 export function conversationRowView(

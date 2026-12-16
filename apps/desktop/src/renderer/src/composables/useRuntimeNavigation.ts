@@ -19,7 +19,8 @@ import type { createMessageLinkResolver } from '../lib/runtime-message-links'
 import { createPlaceHistory, type HistoryEntry, type Place } from '../lib/place-history'
 import { usePersistentChoice } from './usePersistentToggle'
 import { aDialogIsOpen } from '../lib/a-dialog-is-open'
-import { conversationTitle } from '../lib/conversation-list'
+import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
+import { useConversationIdentities } from './useConversationIdentities'
 import { platformHere } from '../lib/this-computer'
 import { provideMainTab, type MainTab } from './useMainTab'
 import { providePlaceNavigator } from './usePlaceNavigator'
@@ -274,11 +275,18 @@ export function useRuntimeNavigation({
     settings: 'Settings',
   }
 
+  // The open conversation's saved title, from the screen's one title read, for the name Back says.
+  const cast = useWhoCalledWhom()
+  const openTitle = useConversationIdentities(
+    computed(() => (activeId.value === null ? [] : [activeId.value])),
+    () => cast.readIdentities.value,
+    () => cast.identityRevision.value,
+  )
+
   function conversationName(sessionId: string): string {
-    const row = useWhoCalledWhom().listedConversations.value?.find(
-      (one) => one.sessionId === sessionId,
-    )
-    return row === undefined ? 'a conversation' : conversationTitle(row.label, row.named)
+    const row = cast.listedConversations.value?.find((one) => one.sessionId === sessionId)
+    if (row === undefined) return 'a conversation'
+    return savedTitleOr(listedConversationRow(row, null, null), openTitle.value.get(sessionId))
   }
 
   /** The place on screen now, or `null` while it shows nothing a person chose. */
