@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import NewConversationButton from './NewConversationButton.vue'
+import ConversationListStatus from './ConversationListStatus.vue'
 import { useClientApi } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useProviderLabel } from '../composables/useProviderLabel'
@@ -516,23 +517,12 @@ const platform = platformHere()
 
       <!-- Work needing you stays above the paged Recent list. -->
       <div class="rail-section rail-conversations" data-wired="true" data-cy="rail-conversations">
-        <p
-          v-if="!looked && !listError"
+        <ConversationListStatus
           class="rail-empty"
-          role="status"
-          data-cy="conversations-loading"
-          :title="props.collapsed ? 'Loading conversations…' : undefined"
-        >
-          Loading conversations…
-        </p>
-        <p
-          v-if="listError"
-          class="rail-empty err"
-          data-cy="conversations-error"
-          :title="props.collapsed ? `Could not read the conversations: ${listError}` : undefined"
-        >
-          Could not read the conversations: {{ listError }}
-        </p>
+          :loading="!looked"
+          :error="listError"
+          :collapsed="props.collapsed"
+        />
         <ConversationGroup
           v-for="section in sections"
           :key="section.key"

@@ -49,6 +49,7 @@ import type { ListingAnswer } from '../../../shared/listing-published'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
+import { readableError } from '../lib/session-record'
 import { createDraftBook, draftSlot, joiningTheBox } from '../lib/drafts'
 import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { sendFromConversation } from '../lib/send-from-conversation'
@@ -67,6 +68,7 @@ const starredEntries = computed(
     ),
 )
 const persons = usePersonsQueue()
+const listError = ref<string | null>(null)
 const connected = ref(false)
 const listing = shallowRef<Exclude<ListingAnswer, { refused: string }> | null>(null)
 const conversationWaits = shallowRef<WhatEachConversationIsWaitingOn | null>(null)
@@ -280,6 +282,17 @@ const { nobodyHolds, settleFromTheQueue, answerFromTheQueue, decideFromOverview 
   },
 )
 
+const refreshListing = oneReadAtATime(async () => {
+  const readingFrom = socket
+  if (readingFrom?.readyState !== WebSocket.OPEN) return
+  const conversations = await sessions
+    .listConversations()
+    .catch((error: unknown) => ({ refused: readableError(error) }))
+  if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
+  listError.value = 'refused' in conversations ? conversations.refused : null
+  if (!('refused' in conversations)) listing.value = conversations
+})
+
 const doors: PersonsQueueDoors = {
   travel: (row) => open(row.sessionId),
   takeOver: (row) => open(row.sessionId),
@@ -317,19 +330,14 @@ const refresh = oneReadAtATime(async () => {
   const readingFrom = socket
   if (readingFrom?.readyState !== WebSocket.OPEN) return
   try {
-    const [queue, conversations] = await Promise.all([
-      sessions.personsQueue(),
-      sessions.listConversations(),
-      restoring,
-    ])
+    const [queue] = await Promise.all([sessions.personsQueue(), refreshListing(), restoring])
     if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
-    if ('refused' in queue || 'refused' in conversations) {
+    if ('refused' in queue || listError.value !== null) {
       connected.value = false
       return
     }
     queueReading.take(queue)
     queueLooked.value = true
-    listing.value = conversations
     connected.value = true
   } catch {
     if (readingFrom === socket) connected.value = false
@@ -406,6 +414,7 @@ function connect(): void {
     closed: () => {
       if (socket !== next) return
       connected.value = false
+      listError.value = 'Connection lost.'
       if (!previouslyConnected) return
       retryTimer = setTimeout(connect, retryDelays[Math.min(retry, retryDelays.length - 1)])
       retry += 1
@@ -421,7 +430,12 @@ const onVisible = (): void => {
   if (document.visibilityState === 'visible') wake()
 }
 onMounted(async () => {
-  if (await wire.scan().catch(() => false)) connect()
+  try {
+    if (await wire.scan()) connect()
+    else listError.value = 'Could not pair with the Mac.'
+  } catch (error) {
+    listError.value = readableError(error)
+  }
   window.addEventListener('online', wake)
   document.addEventListener('visibilitychange', onVisible)
 })
@@ -448,6 +462,7 @@ onUnmounted(() => {
     :coverage-complete="listing?.published.covers.complete ?? false"
     :minute="minute"
     :conversations="views"
+    :conversation-error="listError"
     :starred-entries="starredEntries"
     :conversation="selected"
     :conversation-ready="!!active?.meta"

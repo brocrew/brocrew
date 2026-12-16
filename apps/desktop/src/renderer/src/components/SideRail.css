@@ -169,18 +169,6 @@
   color: var(--muted);
 }
 
-.rail-empty {
-  margin: var(--space-2) 0 0;
-  padding: 0 var(--space-4);
-  color: var(--faint);
-  font-size: var(--type-caption);
-  line-height: var(--leading-snug);
-}
-
-.rail-empty.err {
-  color: var(--danger);
-}
-
 .rail-bottom {
   flex: 0 0 auto;
   padding: var(--space-3) var(--space-6) 0;
