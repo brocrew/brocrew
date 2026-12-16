@@ -3,7 +3,6 @@
  * repaired refusal and cancel branches, crossing real IPC.
  */
 
-import { isDeepStrictEqual } from 'node:util'
 import { asserted, claims, notPerformed, unasserted } from '../lib/smoke-verdicts.mjs'
 import { PERMISSION_MATRIX_UNITS } from './settings.mjs'
 import { LiveRunDeadline, fatalPageStall } from './step-runner.mjs'

@@ -780,7 +780,6 @@ export function step82Pressing({
 
   return {
     waitForIntendedRequest,
-    observeOwnedAndPress,
     takeOverAndPress,
     waitForDecision,
     waitForProjectionSettlement,

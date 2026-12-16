@@ -33,7 +33,6 @@ export async function step82Controller({
   parsedJsonOrNull,
   sessionControl,
   childrenOf,
-  decisionsFor,
   permissionRequestsIn,
   toolCallsIn,
   fileChangesIn,
@@ -231,42 +230,6 @@ export async function step82Controller({
           callId: found.row.payload.call_id,
           turnId: found.row.payload.internal_chat_message_metadata_passthrough?.turn_id ?? null,
           input: found.row.payload.input,
-        }
-      : null
-  }
-  const runOwnedToolOutputFor = (toolCall) => {
-    if (typeof toolCall?.callId !== 'string' || toolCall.callId.length === 0) return null
-    const found = runOwnedRolloutRows().find(
-      ({ relativeRollout, row }) =>
-        relativeRollout === toolCall.relativeRollout &&
-        row?.type === 'response_item' &&
-        row.payload?.type === 'custom_tool_call_output' &&
-        row.payload?.call_id === toolCall.callId,
-    )
-    return found
-      ? {
-          relativeRollout: found.relativeRollout,
-          callId: found.row.payload.call_id,
-          output: found.row.payload.output,
-        }
-      : null
-  }
-  const runOwnedTurnAbortedFor = (toolCall) => {
-    if (typeof toolCall?.turnId !== 'string' || toolCall.turnId.length === 0) return null
-    const found = runOwnedRolloutRows().find(
-      ({ relativeRollout, row }) =>
-        relativeRollout === toolCall.relativeRollout &&
-        row?.type === 'event_msg' &&
-        row.payload?.type === 'turn_aborted' &&
-        row.payload?.turn_id === toolCall.turnId &&
-        row.payload?.reason === 'interrupted',
-    )
-    return found
-      ? {
-          relativeRollout: found.relativeRollout,
-          turnId: found.row.payload.turn_id,
-          reason: found.row.payload.reason,
-          durationMs: found.row.payload.duration_ms,
         }
       : null
   }
@@ -624,8 +587,6 @@ export async function step82Controller({
   return {
     ownedCodexConfig,
     runOwnedExecInputContaining,
-    runOwnedToolOutputFor,
-    runOwnedTurnAbortedFor,
     giveChild,
     recoverFailedRow,
   }
