@@ -63,10 +63,7 @@ import type { TurnOrigin } from '../turn-origin'
 import type { Provider } from '@brobot2/shared'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import type { SessionStore } from '../../db/session-store'
-import {
-  AStartAfterItsWordsWereKept,
-  ItStoppedUnderTheDelivery,
-} from './deliveries'
+import { AStartAfterItsWordsWereKept, ItStoppedUnderTheDelivery } from './deliveries'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { recheckHandedPaths } from '../handed-path'
 import { StoppedBeforeSend, TurnInProgress } from '@brobot2/runtime'
