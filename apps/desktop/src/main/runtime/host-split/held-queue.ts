@@ -299,11 +299,7 @@ export class HeldQueue {
     )
   }
 
-  abandonHeldMessage(
-    session: HostedSession,
-    queued: QueuedMessage,
-    said: string,
-  ): void {
+  abandonHeldMessage(session: HostedSession, queued: QueuedMessage, said: string): void {
     this.takeQueued(session, queued)
     this.host.publishOurs(session, {
       type: 'message_unqueued',
