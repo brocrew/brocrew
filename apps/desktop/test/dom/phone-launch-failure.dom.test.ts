@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import PhoneBrowser from '../../src/renderer/src/phone/PhoneBrowser.vue'
-import { aPhoneWhoseLaunchChoicesFail } from './phone-fake-mac'
+import { aPhoneWhoseLaunchChoicesFail, linked } from './phone-fake-mac'
 import { mount, unmountAll } from './harness'
 
 afterEach(() => {
@@ -14,6 +14,7 @@ it("shows a failed launch read in the Mac's status block: the error, Try again, 
   const { host } = mount(PhoneBrowser, {}, { width: 390, height: 844 })
   await expect.poll(() => host.querySelector('nav button:last-child')).not.toBeNull()
   host.querySelector<HTMLElement>('nav button:last-child')!.click()
+  await linked(mac)
   await expect.poll(() => host.querySelector('.phone-new')).not.toBeNull()
   host.querySelector<HTMLElement>('.phone-new')!.click()
   await expect.poll(() => host.querySelector('[data-cy="overlay-provider-status"]')).not.toBeNull()

@@ -1,4 +1,4 @@
-import { vi } from 'vitest'
+import { expect, vi } from 'vitest'
 
 const epoch = { run: 'fictional-run', n: 0 }
 const walk = { rows: [], walk: 'every-conversation-that-routed', ledgers: 1, rowsUnread: 0 }
@@ -32,14 +32,25 @@ const listing = {
 }
 
 /** A phone linked to a Mac that answers its lists and refuses to read the launch choices. */
-export function aPhoneWhoseLaunchChoicesFail(detail: string): { asked: () => number } {
+export function aPhoneWhoseLaunchChoicesFail(detail: string): {
+  asked: () => number
+  listed: () => boolean
+} {
   let asked = 0
+  let listed = false
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: string, init: { body: string }) => {
       const { kind } = JSON.parse(init.body) as { kind: string }
       if (kind === 'personsQueue') return Response.json({ value: queue })
-      if (kind === 'listConversations') return Response.json({ value: listing })
+      if (kind === 'listConversations') {
+        listed = true
+        return Response.json({ value: listing })
+      }
+      if (kind === 'agentIdentities') {
+        const value = { identities: [], foldersWithoutARow: [], defaultApprovalMode: 'ask' }
+        return Response.json({ value })
+      }
       if (kind === 'resolveProviderLaunch') {
         asked += 1
         return Response.json({ error: detail }, { status: 409 })
@@ -60,5 +71,11 @@ export function aPhoneWhoseLaunchChoicesFail(detail: string): { asked: () => num
     close(): void {}
   }
   vi.stubGlobal('WebSocket', LinkedSocket)
-  return { asked: () => asked }
+  return { asked: () => asked, listed: () => listed }
+}
+
+/** The phone has its lists, so it counts as connected and a New conversation reads the choices. */
+export async function linked(mac: { listed: () => boolean }): Promise<void> {
+  await expect.poll(mac.listed).toBe(true)
+  await new Promise((done) => setTimeout(done, 0))
 }
