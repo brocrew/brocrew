@@ -447,9 +447,12 @@ export class HeldQueue {
       this.endItUnsent(session, queued, itNoLongerGoes)
       return null
     }
-    const handed = await prepareHandedFiles(session, queued.attachments, (error) => ({
-      refusal: errorMessage(error),
-    }))
+    let handed: Awaited<ReturnType<typeof prepareHandedFiles>>
+    try {
+      handed = await prepareHandedFiles(session, queued.attachments)
+    } catch (error) {
+      handed = { refusal: errorMessage(error) }
+    }
     if (!this.holdsQueued(session, queued)) return null
     if ('refusal' in handed) {
       this.abandonHeldMessage(session, queued, handed.refusal)
