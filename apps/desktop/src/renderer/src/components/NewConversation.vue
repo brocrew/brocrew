@@ -30,7 +30,6 @@ import type {
   ProviderProgram,
 } from '../../../shared/runtime-ipc'
 import { A_STANDING_WARNS, DEFAULT_PROFILE_ID } from '../../../shared/runtime-ipc'
-import { sessionFacets } from '../lib/agent-state'
 import type { ConversationRowView } from '../lib/conversation-row'
 import type { LaunchChoices } from '../lib/launch-choices'
 import { theFormSends, type PickedModel } from '../lib/model-lists'
@@ -54,16 +53,12 @@ import ConversationRow from './ConversationRow.vue'
 import type { ListedConversation } from '../lib/conversation-list'
 import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
 import { useMinuteClock } from '../composables/useMinuteClock'
-import type { NewConversationEmits, NewConversationProps } from '../lib/new-conversation-props'
+import {
+  LAUNCHER_FACETS,
+  type NewConversationEmits,
+  type NewConversationProps,
+} from '../lib/new-conversation-props'
 import { wordOfConversation } from '../lib/who-is-idle'
-
-const LAUNCHER_FACETS = sessionFacets({
-  phase: null,
-  status: null,
-  activity: null,
-  streaming: false,
-  liveness: null,
-})
 
 const props = withDefaults(defineProps<NewConversationProps>(), {
   approvalDefaultChosen: undefined,

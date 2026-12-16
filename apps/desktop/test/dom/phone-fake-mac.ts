@@ -36,6 +36,21 @@ export function aPhoneWhoseLaunchChoicesFail(detail: string): {
   asked: () => number
   listed: () => boolean
 } {
+  return aPhoneWhoseLaunchChoicesSay(async () => Response.json({ error: detail }, { status: 409 }))
+}
+
+/** A phone linked to a Mac that answers its lists and never finishes reading the launch choices. */
+export function aPhoneWhoseLaunchChoicesNeverArrive(): {
+  asked: () => number
+  listed: () => boolean
+} {
+  return aPhoneWhoseLaunchChoicesSay(() => new Promise<Response>(() => {}))
+}
+
+function aPhoneWhoseLaunchChoicesSay(choices: () => Promise<Response>): {
+  asked: () => number
+  listed: () => boolean
+} {
   let asked = 0
   let listed = false
   vi.stubGlobal(
@@ -53,7 +68,7 @@ export function aPhoneWhoseLaunchChoicesFail(detail: string): {
       }
       if (kind === 'resolveProviderLaunch') {
         asked += 1
-        return Response.json({ error: detail }, { status: 409 })
+        return choices()
       }
       return Response.json({}, { status: 500 })
     }),

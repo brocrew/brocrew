@@ -14,6 +14,8 @@ import LaunchChoicesStatus from '../components/LaunchChoicesStatus.vue'
 import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watch, watchEffect } from 'vue'
 import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
 import NewConversation from '../components/NewConversation.vue'
+import SessionHeader from '../components/SessionHeader.vue'
+import { LAUNCHER_FACETS } from '../lib/new-conversation-props'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
 import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
 import { agentName } from '../../../shared/runtime-ipc'
@@ -486,6 +488,15 @@ onUnmounted(() => {
       />
     </template>
     <template #new="{ back }">
+      <!-- Until the form can show and draw this header, the page keeps its title and Back. -->
+      <SessionHeader
+        v-if="defaultProvider === null || identities === null"
+        compact
+        :go-back="back"
+        :session="null"
+        :status="null"
+        :facets="LAUNCHER_FACETS"
+      />
       <LaunchChoicesStatus
         class="phone-empty"
         :loading="

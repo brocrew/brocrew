@@ -10,6 +10,16 @@ import type { ListedConversation } from './conversation-list'
 import type { DraftHanding } from './drafts'
 import type { LaunchChoices } from './launch-choices'
 import type { ModelLists } from './model-lists'
+import { sessionFacets } from './agent-state'
+
+/** The header's facts before any conversation exists: nothing is running yet. */
+export const LAUNCHER_FACETS = sessionFacets({
+  phase: null,
+  status: null,
+  activity: null,
+  streaming: false,
+  liveness: null,
+})
 
 export interface NewConversationProps {
   /** The phone uses the same creation form in its touch layout. */
