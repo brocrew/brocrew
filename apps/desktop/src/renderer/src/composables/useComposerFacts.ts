@@ -9,6 +9,7 @@ import { CLOSING_BLOCK, DISCONNECTED_BLOCK, SIGN_IN_SUPERSEDED_BLOCK } from '../
 import { aCommandInTheBox, aCommandTakesNoAttachmentsYet } from '../lib/a-command-with-files'
 import type { SendBlock } from '../lib/composer-notice'
 import { takesAMessage, type ComposerState } from '../lib/composer-state'
+import { isWorking } from '../lib/who-is-idle'
 import type { ConversationPaneProps } from '../lib/conversation-pane-props'
 
 /** What the composer may do now: its state, what blocks a send, the go-ahead and Stop. */
@@ -25,9 +26,12 @@ export function useComposerFacts(
     providerIsYetToStart(control.value.status, props.record.agentState, props.launching),
   )
 
-  // Drawn from its ledger while the host says active: no Stop and send.
+  // Drawn from its ledger while a turn runs, needing you or not: no Stop and send.
   const runsWithoutThisWindow = computed(
-    () => props.record.phase === 'recorded' && agentState.value?.is === 'active',
+    () =>
+      props.record.phase === 'recorded' &&
+      agentState.value !== undefined &&
+      isWorking(agentState.value),
   )
   const aTurnOnItsPage = computed(() =>
     ['working', 'waiting_permission'].includes(control.value.status),
@@ -40,7 +44,7 @@ export function useComposerFacts(
   const composerState = computed<ComposerState>(() => {
     if (props.launching === true) return 'busy'
     // A view drawn from its ledger takes its next message, ahead of the cards: a card there
-    // is answered by the window holding it or by taking it over. Busy while the host says active.
+    // is answered by the window holding it or by taking it over. Busy while a turn runs.
     if (props.record.phase === 'recorded') return runsWithoutThisWindow.value ? 'busy' : 'idle'
     if (panel.value.permissions.length + panel.value.questions.length > 0) return 'frozen'
     // The host holds it on a person even when the card is outside this window's fold.

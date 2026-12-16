@@ -64,6 +64,19 @@ describe('a conversation running without this window offers Stop', () => {
     expect(asked).toEqual(['stop'])
   })
 
+  it('🔴 needing you while its turn runs is still working: no plain Send, and Stop asks the host', () => {
+    const asked: string[] = []
+    const m = shownFromItsLedger(
+      'working',
+      { is: 'needs-you', working: true },
+      { onInterrupt: () => asked.push('stop') },
+    )
+    expect(m.q('queue-prompt').hasAttribute('disabled')).toBe(true)
+    expect(m.all('send-prompt')).toHaveLength(0)
+    m.q('interrupt-session').click()
+    expect(asked).toEqual(['stop'])
+  })
+
   it('⚑ the state published for the record itself counts the same as its row', () => {
     const asked: string[] = []
     const r = record([{ type: 'status', state: 'working' } as never])
