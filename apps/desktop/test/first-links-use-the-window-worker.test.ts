@@ -53,6 +53,9 @@ it('prepares the first link off main, caches the answer and rejects a retitle du
   const routes = vi.spyOn(world.store, 'routedRequestsOf').mockImplementation(() => {
     throw new Error('main routing read')
   })
+  const named = vi.spyOn(world.store, 'workThatNames').mockImplementation(() => {
+    throw new Error('main target naming read')
+  })
   const resolve = () =>
     executeRuntimeCommand(host, world.window, {
       kind: 'resolveLink',
@@ -64,6 +67,7 @@ it('prepares the first link off main, caches the answer and rejects a retitle du
   expect(read).toHaveBeenCalledTimes(count)
   expect(given).not.toHaveBeenCalled()
   expect(routes).not.toHaveBeenCalled()
+  expect(named).not.toHaveBeenCalled()
   host.retitleForAPerson(root.piece, 'Before wait')
   gate = new Promise<void>((done) => {
     release = done
