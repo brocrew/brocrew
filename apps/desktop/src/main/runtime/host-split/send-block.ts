@@ -687,7 +687,6 @@ export class SendBlock {
         text,
         by,
         attachments,
-        WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
         (to) =>
           this.host.sendAs(to, text, by, attachments, {
             facts: how.facts,

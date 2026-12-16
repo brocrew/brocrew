@@ -1,11 +1,7 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { pieceLine } from '../../../shared/piece-called'
 import type { QueueOutcome } from '../../../shared/runtime-ipc'
-import type {
-  AgentMessageKind,
-  PieceAConversationGave,
-  PieceRow,
-} from '../../../shared/task-contracts'
+import type { PieceAConversationGave, PieceRow } from '../../../shared/task-contracts'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { THE_APP_ITSELF, type Caller } from '../conversation-caller'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -86,7 +82,7 @@ export class PieceUpdateDelivery {
   ): Promise<Told<NewBriefDelivery>> {
     try {
       if (withItsGive) {
-        const delivered = await this.toItsHolderAlone(piece, brief, by, null, (to) =>
+        const delivered = await this.toItsHolderAlone(piece, brief, by, (to) =>
           this.whereTheGiveItRidesStands(to, piece),
         )
         if (delivered === null) return deliveryOf(null)
@@ -164,7 +160,6 @@ export class PieceUpdateDelivery {
     piece: Pick<PieceRow, 'owner' | 'label'>,
     text: string,
     by: Caller,
-    says: AgentMessageKind | null,
     atTheHolder: (
       holder: string,
       onAStop?: (to: string) => Promise<QueueOutcome>,
@@ -180,7 +175,7 @@ export class PieceUpdateDelivery {
         ? atTheHolder(to, onAStop)
         : Promise.reject(new ItsPlaceWasTaken(to, holder, piece.label))
     const started = (address: string): Promise<QueueOutcome> =>
-      this.host.deliverWhenItRuns(address, text, by, [], says, (to) => deliver(to))
+      this.host.deliverWhenItRuns(address, text, by, [], (to) => deliver(to))
     return this.host.takesADeliveryNow(holder) ? deliver(holder, started) : started(holder)
   }
 }

@@ -7,7 +7,6 @@ import {
   type RuntimeEventSink,
 } from '../conversation-caller'
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { AStartThatDidNotHappen } from '../session-unavailable'
 import {
   type CreatedSession,
@@ -129,7 +128,6 @@ export class DeliveryAndWindow {
     text: string,
     by: Caller,
     attachments: readonly HandedPath[],
-    _says: AgentMessageKind | null,
     deliver: (to: string) => Promise<T>,
     messageAct?: string,
   ): Promise<T> {
