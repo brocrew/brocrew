@@ -3,7 +3,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { againstTheSharedFolder } from '../lib/clean-base.mjs'
-import { trustedAnchor } from '../lib/safe-remove.mjs'
+import { trustedAnchor } from '../lib/path-anchors.mjs'
 import { DATA_FOLDER_NAME, defaultUserData, pastedImagesRoot } from '../lib/user-data.mjs'
 import { fixture, removeFixtures } from './fixtures/a-planted-user-data.mjs'
 

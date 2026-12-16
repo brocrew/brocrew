@@ -1,7 +1,8 @@
 import { lstatSync, readdirSync, readlinkSync, realpathSync, rmdirSync, statSync } from 'node:fs'
 import { basename, dirname, join, resolve } from 'node:path'
 
-import { identityOf, isAncestor, mayRemove, removeChecked, whereItStands } from './safe-remove.mjs'
+import { mayRemove, removeChecked } from './safe-remove.mjs'
+import { identityOf, isAncestor, whereItStands } from './path-anchors.mjs'
 import { defaultUserData } from './user-data.mjs'
 import {
   DRAFTS,
@@ -19,21 +20,6 @@ import {
   UPDATES,
   UPDATE_SETTINGS_PART,
   USAGE,
-  WORKSPACE,
-  WORKSPACES,
-  WORKSPACES_PART,
-} from './data-folder.mjs'
-
-export {
-  DRAFTS,
-  DRAFTS_PART,
-  EXPORTS,
-  EXPORTS_DIRNAME,
-  HOMES,
-  LEDGER,
-  MANIFEST,
-  UPDATES,
-  UPDATE_SETTINGS_PART,
   WORKSPACE,
   WORKSPACES,
   WORKSPACES_PART,

@@ -2,8 +2,9 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
-import { EXPORTS, planCleanBase, REPORT_ORDER } from '../lib/clean-base.mjs'
-import { trustedAnchor } from '../lib/safe-remove.mjs'
+import { planCleanBase, REPORT_ORDER } from '../lib/clean-base.mjs'
+import { EXPORTS } from '../lib/data-folder.mjs'
+import { trustedAnchor } from '../lib/path-anchors.mjs'
 import { fixture, plantUserData, removeFixtures } from './fixtures/a-planted-user-data.mjs'
 
 /**
