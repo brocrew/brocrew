@@ -1,7 +1,7 @@
 import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
-import { readerWorkCallbacks } from './reader-work-callbacks'
+import { listenForReaderWork } from './reader-worker-messages'
 import { FilesLibraryEngine } from './files-library-engine'
 import { filesLibraryRequest, libraryReadContext } from '../../shared/files-library'
 
@@ -18,27 +18,11 @@ if (parentPort !== null) {
   try {
     const engine = new FilesLibraryEngine(options.parse(workerData).file)
     port.postMessage({ type: 'ready' })
-    port.on('message', (message: unknown) => {
-      if (
-        typeof message === 'object' &&
-        message !== null &&
-        'type' in message &&
-        message.type === 'close'
-      ) {
-        engine.close()
-        port.close()
-        return
-      }
-      const parsed = incoming.safeParse(message)
-      if (!parsed.success) {
-        engine.close()
-        port.close()
-        return
-      }
-      const { id, request, context, cancellation } = parsed.data
-      const callbacks = readerWorkCallbacks(cancellation, (completed) =>
-        port.postMessage({ type: 'progress', id, completed }),
-      )
+    const close = () => {
+      engine.close()
+      port.close()
+    }
+    listenForReaderWork(port, incoming, close, ({ id, request, context }, callbacks) => {
       port.postMessage({
         type: 'read',
         id,

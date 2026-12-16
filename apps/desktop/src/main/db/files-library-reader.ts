@@ -46,10 +46,7 @@ export class FilesLibraryLifetime implements FilesLibraryReader {
   }
 
   read(input: FilesLibraryRequest, context: LibraryReadContext): Promise<FilesLibraryResult> {
-    const request = filesLibraryRequest.safeParse(input)
-    const source = libraryReadContext.safeParse(context)
-    if (!request.success || !source.success) return Promise.resolve(libraryUnavailable('worker'))
-    return this.lifetime.read(request.data, source.data)
+    return this.lifetime.readValidated(input, context, filesLibraryRequest, libraryReadContext)
   }
 
   close(): Promise<void> {

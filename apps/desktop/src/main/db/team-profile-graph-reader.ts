@@ -50,10 +50,7 @@ export class TeamProfileGraphLifetime implements TeamProfileGraphReader {
     input: TeamProfileGraphRequest,
     context: TeamProfileGraphReadContext,
   ): Promise<TeamProfileGraphResult> {
-    const request = teamProfileGraphRequest.safeParse(input)
-    const source = graphReadContext.safeParse(context)
-    if (!request.success || !source.success) return Promise.resolve(graphUnavailable('worker'))
-    return this.lifetime.read(request.data, source.data)
+    return this.lifetime.readValidated(input, context, teamProfileGraphRequest, graphReadContext)
   }
 
   close(): Promise<void> {

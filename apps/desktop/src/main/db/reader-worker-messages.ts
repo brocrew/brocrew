@@ -1,0 +1,35 @@
+import type { MessagePort } from 'node:worker_threads'
+import type { ZodType } from 'zod'
+import { readerWorkCallbacks } from './reader-work-callbacks'
+
+/** Dispatch reader work while each engine keeps its own result and lifetime rules. */
+export function listenForReaderWork<
+  Message extends { id: number; cancellation: SharedArrayBuffer },
+>(
+  port: MessagePort,
+  incoming: ZodType<Message>,
+  close: () => void,
+  read: (message: Message, callbacks: ReturnType<typeof readerWorkCallbacks>) => void,
+): void {
+  port.on('message', (message: unknown) => {
+    if (
+      typeof message === 'object' &&
+      message !== null &&
+      'type' in message &&
+      message.type === 'close'
+    ) {
+      close()
+      return
+    }
+    const parsed = incoming.safeParse(message)
+    if (!parsed.success) {
+      close()
+      return
+    }
+    const { id, cancellation } = parsed.data
+    const callbacks = readerWorkCallbacks(cancellation, (completed) =>
+      port.postMessage({ type: 'progress', id, completed }),
+    )
+    read(parsed.data, callbacks)
+  })
+}

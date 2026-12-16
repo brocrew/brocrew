@@ -1,3 +1,4 @@
+import type { ZodType } from 'zod'
 import type { Worker } from 'node:worker_threads'
 import { serialize } from 'node:v8'
 
@@ -71,6 +72,19 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
     private readonly deadlineMs: number,
     private readonly rules: ReaderRules<Request, Result>,
   ) {}
+
+  readValidated(
+    input: Request,
+    context: Context,
+    requestSchema: ZodType<Request>,
+    contextSchema: ZodType<Context>,
+  ): Promise<Result> {
+    const request = requestSchema.safeParse(input)
+    const source = contextSchema.safeParse(context)
+    if (!request.success || !source.success)
+      return Promise.resolve(this.rules.unavailable('worker'))
+    return this.read(request.data, source.data)
+  }
 
   read(request: Request, context: Context): Promise<Result> {
     if (this.closed) return Promise.resolve(this.rules.unavailable('closed'))
