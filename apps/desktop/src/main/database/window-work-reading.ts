@@ -39,8 +39,8 @@ export interface WindowWorkReading {
       readonly named: Name
       readonly namingTaskStatus?: string
       readonly waitingOnPurpose: StateWait | null
-      /** Its address and saved title, as its header reads them. */
-      readonly called: ConversationIdentity | null
+      /** Its address and saved title, as its header reads them; read for the listing only. */
+      readonly called?: ConversationIdentity | null
     }>
   }[]
   readonly namesUnder: readonly (readonly [string, string, WindowFact<Name>])[]
@@ -121,7 +121,7 @@ export function projectWindowPieces(
                 label: waitingOnPurpose.label,
                 statusLine: waitingOnPurpose.statusLine,
               },
-        called: identityOfConversation(store, id, rootless),
+        ...(listingOnly ? { called: identityOfConversation(store, id, rootless) } : {}),
       }),
     },
   }

@@ -114,7 +114,7 @@ describe('D-019 · the rail learns what an agent is doing from the push, not by 
     // conversation's saved title, which an agent's new name can change (1259). The library read
     // is separate.
     const conversations = SCREEN.code.slice(conversationsAt, workAt)
-    const agents = SCREEN.code.slice(agentsAt, once('      persons: () => {'))
+    const agents = SCREEN.code.slice(agentsAt, once('    persons: () => {'))
     expect(conversations).toContain('void library.value?.reread()')
     expect(arm).not.toContain('library.value?.reread()')
     const places = [conversations, arm, agents]

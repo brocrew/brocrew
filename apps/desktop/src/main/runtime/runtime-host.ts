@@ -6026,7 +6026,7 @@ export class RuntimeHost implements LiveHost {
     // Read in the window's worker with its naming; this thread reads it only without one.
     const naming = this.windowRoutingReads.naming(conversation)
     const called =
-      naming === undefined
+      naming?.called === undefined
         ? this.perAnswerReads.readConversationIdentity(conversation)
         : naming.called
     if (
