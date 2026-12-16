@@ -76,19 +76,13 @@ function reconciliationWorkFromOpenPieces(
   store: SessionStore,
   sessionId: string,
   pieces: ReturnType<SessionStore['openPiecesOf']>,
-  skipped: ReadonlySet<SkippedRow>,
   unread: RowsUnread,
 ) {
   // Reuse the open-piece fold already read for this owner.
-  const foldedStore: typeof store = {
-    ...store,
-    openPiecesOf(owner, notes) {
-      if (owner !== sessionId) throw new WindowReadUnavailable()
-      for (const ordinal of skipped) notes?.in(owner)(ordinal)
-      return pieces
-    },
-  }
-  return foldedStore.reconciliationWork(new Set([sessionId]), unread)
+  return store.reconciliationWork(new Set([sessionId]), unread, (owner) => {
+    if (owner !== sessionId) throw new WindowReadUnavailable()
+    return pieces
+  })
 }
 
 /**
@@ -493,13 +487,7 @@ export class WindowReadEngine {
             const piecesSkipped = new Set<SkippedRow>()
             const noted = noteOwnerSkips(sessionId, piecesSkipped)
             const pieces = store.openPiecesOf(sessionId, noted)
-            const work = reconciliationWorkFromOpenPieces(
-              store,
-              sessionId,
-              pieces,
-              piecesSkipped,
-              noted,
-            )
+            const work = reconciliationWorkFromOpenPieces(store, sessionId, pieces, noted)
             reads.forHolder(sessionId, pieces, work, cuts.get(sessionId))
             return {
               sessionId,
@@ -557,7 +545,6 @@ export class WindowReadEngine {
             store,
             sessionId,
             pieces,
-            piecesSkipped,
             noted(piecesSkipped),
           )
           const newestTurn = reconciled.newestTurn

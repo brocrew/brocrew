@@ -695,13 +695,14 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
         : selectReconciliationOwners
       return (owners.all() as { id: string }[]).map((one) => one.id)
     },
-    reconciliationWork(holders, unread) {
+    reconciliationWork(holders, unread, openPieces) {
       const owners =
         holders === undefined
           ? (selectReconciliationOwners.all() as { id: string }[]).map((one) => one.id)
           : [...holders]
       return owners.flatMap((owner) => {
-        const pieces = this.openPiecesOf(owner, unread)
+        const pieces =
+          openPieces === undefined ? this.openPiecesOf(owner, unread) : openPieces(owner)
         const root = workSql().rootOwnedBy.get(owner) as WorkDbRow | undefined
         const rows = root === undefined ? [] : [workRowWalked(root)]
         for (const piece of pieces) {
