@@ -531,7 +531,20 @@ import {
   type ListingReadFloor,
 } from './host-split/answer-reads'
 import { openWindowReads } from '../database/open-window-reads'
-import { hostStorageOver } from '../database/index'
+import {
+  asyncAgentCreationBook,
+  asyncAgentRulesBook,
+  asyncBundleImports,
+  asyncSessionLives,
+  asyncSessionSettingRows,
+  asyncWindowCheckpoint,
+  createSqliteAgentNotes,
+  sqliteKeptResources,
+  sqliteLedgerAppends,
+  sqliteMovedRequests,
+  sqliteWorkRecords,
+  sqliteWorkReplies,
+} from '../database/index'
 import { type HostedSession, livenessFor } from './host-split/hosted-session'
 import {
   type WhatAReopenWaitsFor,
@@ -1149,19 +1162,20 @@ export class RuntimeHost implements LiveHost {
     }
 
     this.archived = deps.archived ?? archivedInMemory()
-    const storage = hostStorageOver(this.deps.store, this.archived)
-    this.windowCheckpoint = storage.windowCheckpoint
-    this.workRecords = storage.workRecords
-    this.settingRows = storage.settingRows
-    this.sessionLives = storage.sessionLives
-    this.creationBook = storage.creationBook
-    this.rulesBook = storage.rulesBook
-    this.bundleImports = storage.bundleImports
-    this.agentNotes = storage.agentNotes
-    this.workReplies = storage.workReplies
-    this.keptResources = storage.keptResources
-    this.ledgerAppends = storage.ledgerAppends
-    this.movedRequests = storage.movedRequests
+    const itsStore = this.deps.store
+    const current = (): SessionStore => itsStore
+    this.windowCheckpoint = asyncWindowCheckpoint(current)
+    this.workRecords = sqliteWorkRecords(current)
+    this.settingRows = asyncSessionSettingRows(current)
+    this.sessionLives = asyncSessionLives(current)
+    this.creationBook = asyncAgentCreationBook(current)
+    this.rulesBook = asyncAgentRulesBook(current)
+    this.bundleImports = asyncBundleImports(current)
+    this.agentNotes = createSqliteAgentNotes(itsStore)
+    this.workReplies = sqliteWorkReplies(itsStore)
+    this.keptResources = sqliteKeptResources(itsStore)
+    this.ledgerAppends = sqliteLedgerAppends(itsStore)
+    this.movedRequests = sqliteMovedRequests(itsStore, this.archived)
     this.workSearch = new WorkSearch(this.deps, this.launches, this.archived)
     this.personsQuestions = new PersonsQuestions({
       store: this.deps.store,
