@@ -21,7 +21,7 @@ export function blockingGroupShows(input: {
 
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import { computed, nextTick, onMounted, ref, useId, watch, watchEffect } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { onAServer as runsOnServer } from '@brobot2/shared'
 import type {
   CapabilityStatus,
@@ -99,11 +99,14 @@ function useAgentHome(): void {
 const foldTitle = (text: string): string =>
   text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 // Each card's title is its saved one, from the screen's one title read, as the rail draws it; until
-// that is read, the work that names it.
+// that is read, the work that names it. Every candidate the draft is scored against is read, so the
+// ranking and the cards use one title for each.
 const cast = useWhoCalledWhom()
-const shownIds = ref<readonly string[]>([])
+const candidates = computed(() =>
+  (props.recent ?? []).filter((row) => row.identity === profileId.value),
+)
 const recentIdentities = useConversationIdentities(
-  shownIds,
+  computed(() => candidates.value.map((row) => row.sessionId)),
   () => cast.readIdentities.value,
   () => cast.identityRevision.value,
 )
@@ -111,8 +114,7 @@ const recentTitle = (row: ListedConversation): string =>
   savedTitleOr(listedConversationRow(row, null, null), recentIdentities.value.get(row.sessionId))
 const recentConversations = computed(() => {
   const words = [...new Set(foldTitle(props.draft).match(/[\p{L}\p{N}]+/gu) ?? [])]
-  return (props.recent ?? [])
-    .filter((row) => row.identity === profileId.value)
+  return candidates.value
     .map((row) => ({
       row,
       matches: words.filter((word) => foldTitle(recentTitle(row)).includes(word)).length,
@@ -124,13 +126,6 @@ const recentConversations = computed(() => {
         a.row.sessionId.localeCompare(b.row.sessionId),
     )
     .slice(0, 6)
-})
-// A card that has been shown keeps its read title: dropping it when typed words reorder the cards
-// would rank it on its work title again, and the cards would trade places with every read.
-watchEffect(() => {
-  const held = new Set(shownIds.value)
-  const added = recentConversations.value.filter(({ row }) => !held.has(row.sessionId))
-  if (added.length > 0) shownIds.value = [...held, ...added.map(({ row }) => row.sessionId)].sort()
 })
 
 const minute = useMinuteClock()
