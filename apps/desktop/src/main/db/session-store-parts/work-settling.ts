@@ -537,36 +537,44 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     },
   )
 
+  function walkStalledWork(
+    alreadyTold: boolean,
+    ...[counted, noOpenPieces, work]: Parameters<SessionStore['stalledWorkNobodyWasToldAbout']>
+  ) {
+    const holders = selectOwnersOfPiecesAConversationGave.all() as { id: string }[]
+    const unread = counted ?? rowsUnreadOnce()
+    const told = new Map<string, ReadonlySet<string>>()
+    const toldAbout = (giver: string): ReadonlySet<string> => {
+      const held = told.get(giver)
+      if (held !== undefined) return held
+      const receipts = stallsToldToSession(giver, unread.in(giver))
+      told.set(giver, receipts)
+      return receipts
+    }
+    const waiting = oneWaitReadPerHolder(unread, work)
+    return walkLedgers(
+      'every-conversation-that-was-given-work',
+      holders,
+      (sessionId, noteSkip) =>
+        oneSnapshot && db.inTransaction && noOpenPieces?.(sessionId)
+          ? []
+          : composeWhatEachPieceIsWaitingOn(
+              work === undefined
+                ? piecesOfSession(sessionId, noteSkip)
+                : work.ownedBy(sessionId, noteSkip),
+              waiting,
+            ).filter(
+              (piece) =>
+                aStallItsGiverCanBeToldOf(piece) &&
+                toldAbout(piece.giver).has(piece.piece) === alreadyTold,
+            ),
+      unread,
+    )
+  }
+
   const methods: WorkSettlingMethods & ThisType<SessionStore> = {
     stalledWorkNobodyWasToldAbout(counted, noOpenPieces, work) {
-      const holders = selectOwnersOfPiecesAConversationGave.all() as { id: string }[]
-      const unread = counted ?? rowsUnreadOnce()
-      const told = new Map<string, ReadonlySet<string>>()
-      const toldAbout = (giver: string): ReadonlySet<string> => {
-        const held = told.get(giver)
-        if (held !== undefined) return held
-        const receipts = stallsToldToSession(giver, unread.in(giver))
-        told.set(giver, receipts)
-        return receipts
-      }
-      const waiting = oneWaitReadPerHolder(unread, work)
-      const walked = walkLedgers(
-        'every-conversation-that-was-given-work',
-        holders,
-        (sessionId, noteSkip) =>
-          oneSnapshot && db.inTransaction && noOpenPieces?.(sessionId)
-            ? []
-            : composeWhatEachPieceIsWaitingOn(
-                work === undefined
-                  ? piecesOfSession(sessionId, noteSkip)
-                  : work.ownedBy(sessionId, noteSkip),
-                waiting,
-              ).filter(
-                (piece) =>
-                  aStallItsGiverCanBeToldOf(piece) && !toldAbout(piece.giver).has(piece.piece),
-              ),
-        unread,
-      )
+      const walked = walkStalledWork(false, counted, noOpenPieces, work)
       return {
         walk: walked.walk,
         ledgers: walked.ledgers,
@@ -583,35 +591,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       }
     },
     stalledWorkItsGiverWasToldAbout(counted, noOpenPieces, work) {
-      const holders = selectOwnersOfPiecesAConversationGave.all() as { id: string }[]
-      const unread = counted ?? rowsUnreadOnce()
-      const told = new Map<string, ReadonlySet<string>>()
-      const wasToldOf = (giver: string, piece: string): boolean => {
-        let receipts = told.get(giver)
-        if (receipts === undefined) {
-          receipts = stallsToldToSession(giver, unread.in(giver))
-          told.set(giver, receipts)
-        }
-        return receipts.has(piece)
-      }
-      const waits = oneWaitReadPerHolder(unread, work)
-      const found = walkLedgers(
-        'every-conversation-that-was-given-work',
-        holders,
-        (holder, noteSkip) =>
-          oneSnapshot && db.inTransaction && noOpenPieces?.(holder)
-            ? []
-            : composeWhatEachPieceIsWaitingOn(
-                work === undefined
-                  ? piecesOfSession(holder, noteSkip)
-                  : work.ownedBy(holder, noteSkip),
-                waits,
-              ).filter(
-                (piece) => aStallItsGiverCanBeToldOf(piece) && wasToldOf(piece.giver, piece.piece),
-              ),
-        unread,
-      )
-      return stalledInOrder(found)
+      return stalledInOrder(walkStalledWork(true, counted, noOpenPieces, work))
     },
     providerLimitsSeen,
     readAheadProviderWalls,
