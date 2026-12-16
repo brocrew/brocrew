@@ -488,16 +488,17 @@ onUnmounted(() => {
       />
     </template>
     <template #heading="{ back }">
-      <!-- The conversation's light zone, as the form and every conversation header wear it. -->
-      <SessionHeader
-        data-chat-theme="light"
-        compact
-        :go-back="back"
-        :session="null"
-        :status="null"
-        :facets="LAUNCHER_FACETS"
-        :starting="starting || resolving"
-      />
+      <!-- The conversation's light zone, which the form and every conversation header sit in. -->
+      <div data-chat-theme="light">
+        <SessionHeader
+          compact
+          :go-back="back"
+          :session="null"
+          :status="null"
+          :facets="LAUNCHER_FACETS"
+          :starting="starting || resolving"
+        />
+      </div>
     </template>
     <template #new>
       <LaunchChoicesStatus
