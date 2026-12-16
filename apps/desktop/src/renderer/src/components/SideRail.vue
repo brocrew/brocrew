@@ -195,7 +195,7 @@ const { sectionOpen, recentLimit, rowsIdOf, waitingRows, sections, moreRecent } 
   starredRows,
 )
 
-const { identityOf, savedIdentityOf, rowTitle, railView, railCy } = useRailRowViews(
+const { identityOf, rowTitle, railView, railCy } = useRailRowViews(
   props,
   sections,
   railMinute,
@@ -288,7 +288,6 @@ defineExpose({
   listError: computed(() => listError.value),
   /** Each row's facets, word, model and effort by conversation, for the agent panel's cards. */
   says,
-  savedIdentityOf,
 })
 
 const platform = platformHere()

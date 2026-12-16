@@ -20,7 +20,7 @@ import { createPlaceHistory, type HistoryEntry, type Place } from '../lib/place-
 import { usePersistentChoice } from './usePersistentToggle'
 import { aDialogIsOpen } from '../lib/a-dialog-is-open'
 import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
-import type { ConversationIdentity } from '../../../shared/conversation-title'
+import { useConversationIdentities } from './useConversationIdentities'
 import { platformHere } from '../lib/this-computer'
 import { provideMainTab, type MainTab } from './useMainTab'
 import { providePlaceNavigator } from './usePlaceNavigator'
@@ -42,7 +42,6 @@ export function useRuntimeNavigation({
   runtime,
   resolveMessageLink,
   say,
-  railIdentity = () => undefined,
 }: {
   store: SessionStore
   agentStore: AgentStore
@@ -56,8 +55,6 @@ export function useRuntimeNavigation({
   runtime: () => ClientScreenApi
   resolveMessageLink: ReturnType<typeof createMessageLinkResolver>
   say: (message: string) => void
-  /** A listed conversation's saved identity, as the rail read it. */
-  railIdentity?: (sessionId: string) => ConversationIdentity | null | undefined
 }) {
   /**
    * A Library entry with no record (never imported), shown in the Library reader.
@@ -278,12 +275,18 @@ export function useRuntimeNavigation({
     settings: 'Settings',
   }
 
+  // The open conversation's saved title, from the screen's one title read, for the name Back says.
+  const cast = useWhoCalledWhom()
+  const openTitle = useConversationIdentities(
+    computed(() => (activeId.value === null ? [] : [activeId.value])),
+    () => cast.readIdentities.value,
+    () => cast.identityRevision.value,
+  )
+
   function conversationName(sessionId: string): string {
-    const row = useWhoCalledWhom().listedConversations.value?.find(
-      (one) => one.sessionId === sessionId,
-    )
+    const row = cast.listedConversations.value?.find((one) => one.sessionId === sessionId)
     if (row === undefined) return 'a conversation'
-    return savedTitleOr(listedConversationRow(row, null, null), railIdentity(sessionId))
+    return savedTitleOr(listedConversationRow(row, null, null), openTitle.value.get(sessionId))
   }
 
   /** The place on screen now, or `null` while it shows nothing a person chose. */

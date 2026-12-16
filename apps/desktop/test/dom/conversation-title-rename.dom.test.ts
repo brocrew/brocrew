@@ -720,6 +720,11 @@ it('the palette row, its Export detail and the Back name say the saved title', a
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   await expect.poll(() => m.all('palette-panel').length).toBe(0)
 
+  // With its rail section folded the rail no longer reads it; Back still names its saved title.
+  const section = m.q(`open-session-${sessionId}`).closest('[data-cy^="rail-section-"]')
+  const key = section?.getAttribute('data-cy')?.replace('rail-section-', '')
+  m.q(`rail-toggle-${String(key)}`).click()
+  await nextTick()
   m.q('rail-waiting').click()
   await expect.poll(() => m.q('nav-back').title).toContain(`Back to ${saved.title} (`)
 })

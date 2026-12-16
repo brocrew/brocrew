@@ -294,7 +294,6 @@ const {
   runtime,
   resolveMessageLink,
   say,
-  railIdentity: (id) => rail.value?.savedIdentityOf(id),
 })
 
 function searchConversations(conversation: string, query: WorkSearchQuery) {
