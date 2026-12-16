@@ -14,7 +14,6 @@ import {
 } from '../../runtime'
 import type { SessionRef } from '../../session-ref'
 import { AuthUnavailableError, type AuthHealth } from '../../internal/auth'
-import type { CodexCopyIdentity } from '../auth'
 import { assertNotCancelled, cancelWith } from '../../internal/bounded'
 import { codexNoLongerHasTheThread } from '../lost-thread'
 import { beginCodexHomeBoot } from '../home-boot'
