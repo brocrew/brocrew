@@ -12,6 +12,7 @@ import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { aServiceWorld } from './helpers/a-service-world'
+import { deferredRelease } from './helpers/test-timing'
 
 function routesIn(result: WindowReadResult): WindowRoutes {
   const routes =
@@ -44,7 +45,11 @@ it('advances complete routing answers through successive incident and publicatio
       windowReadResult.parse(structuredClone(worker.read(query))) as WindowReadResult,
   )
   let wallTime = 1_000
-  const stamp = windowWriterSampler(world.db, () => true, () => wallTime)
+  const stamp = windowWriterSampler(
+    world.db,
+    () => true,
+    () => wallTime,
+  )
   const checkCommitted = vi.fn()
   const cache = new WindowReadCache({
     windowReader: () => ({ read, close: async () => worker.close() }),
@@ -137,7 +142,7 @@ it('advances complete routing answers through successive incident and publicatio
     await check({ kind: 'routes' }, ['another-asker'])
 
     raise('an-asker', 'for-listing', null)
-    const listingMayReply = Promise.withResolvers<void>()
+    const listingMayReply = deferredRelease()
     read.mockImplementationOnce(async (query) => {
       const patch = windowReadResult.parse(structuredClone(worker.read(query))) as WindowReadResult
       await listingMayReply.promise
@@ -148,7 +153,7 @@ it('advances complete routing answers through successive incident and publicatio
     const secondListing = checkListing(['an-asker'])
     // Both calls share the reply, which lands between their two wall-clock samples.
     wallTime -= 5
-    listingMayReply.resolve()
+    listingMayReply.release()
     await Promise.all([firstListing, secondListing])
     wallTime += 5
     append('an-asker', { type: 'request_resolved', id: 'for-listing' })
