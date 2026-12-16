@@ -143,12 +143,8 @@ describe('a link reads only its target', () => {
       const asks = vi.spyOn(world.store, 'instructionAsksWaiting').mockImplementation(() => {
         throw new Error('all asks')
       })
-      expect(
-        await Promise.all(targets.map(async (target) => await host.resolveLink(target))),
-      ).toEqual(expected)
-      expect(
-        await Promise.all(targets.map(async (target) => await host.resolveLink(target))),
-      ).toEqual(expected)
+      expect(targets.map((target) => host.resolveLink(target))).toEqual(expected)
+      expect(targets.map((target) => host.resolveLink(target))).toEqual(expected)
       expect(roster).not.toHaveBeenCalled()
       expect(asks).not.toHaveBeenCalled()
       roster.mockRestore()
@@ -172,10 +168,9 @@ describe('a link reads only its target', () => {
     const roster = vi.spyOn(world.store, 'agentIdentities').mockImplementation(() => {
       throw new Error('whole roster')
     })
-    expect(
-      await Promise.all(targets.map(async (target) => await host.resolveLink(target))),
-    ).toEqual(expected)
+    expect(targets.map((target) => host.resolveLink(target))).toEqual(expected)
     expect(roster).not.toHaveBeenCalled()
+    roster.mockRestore()
   })
 
   it('refreshes contents while canonical routing facts stay unchanged and work stamps advance', async () => {
