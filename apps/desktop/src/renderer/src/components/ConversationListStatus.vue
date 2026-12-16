@@ -14,7 +14,7 @@ const words = computed(() =>
 <template>
   <p
     v-if="error || loading"
-    class="conversation-list-status"
+    class="rail-empty"
     :class="{ err: !!error }"
     :role="error ? undefined : 'status'"
     :data-cy="error ? 'conversations-error' : 'conversations-loading'"
@@ -25,7 +25,15 @@ const words = computed(() =>
 </template>
 
 <style scoped>
-.conversation-list-status.err {
+.rail-empty {
+  margin: var(--space-2) 0 0;
+  padding: 0 var(--space-4);
+  color: var(--faint);
+  font-size: var(--type-caption);
+  line-height: var(--leading-snug);
+}
+
+.rail-empty.err {
   color: var(--danger);
 }
 </style>

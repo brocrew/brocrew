@@ -230,11 +230,12 @@ defineExpose({ showConversation })
         tabindex="-1"
       >
         <div class="phone-scroll">
-          <ConversationListStatus
-            class="phone-empty"
-            :loading="conversations === null"
-            :error="conversationError ?? null"
-          />
+          <div class="phone-empty">
+            <ConversationListStatus
+              :loading="conversations === null"
+              :error="conversationError ?? null"
+            />
+          </div>
           <p v-if="conversations !== null && sections.length === 0" class="phone-empty">
             {{ coverageComplete ? 'No conversations' : 'No conversations shown' }}
           </p>

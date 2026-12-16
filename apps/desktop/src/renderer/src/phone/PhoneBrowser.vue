@@ -308,18 +308,25 @@ const refresh = oneReadAtATime(async () => {
   try {
     const [queue, conversations] = await Promise.all([
       sessions.personsQueue(),
-      sessions.listConversations().catch((error: unknown) => ({ refused: readableError(error) })),
+      sessions
+        .listConversations()
+        .catch((error: unknown) => ({ refused: readableError(error) }))
+        .then((conversations) => {
+          if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN)
+            return conversations
+          listError.value = 'refused' in conversations ? conversations.refused : null
+          if (!('refused' in conversations)) listing.value = conversations
+          return conversations
+        }),
       restoring,
     ])
     if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
-    listError.value = 'refused' in conversations ? conversations.refused : null
     if ('refused' in queue || 'refused' in conversations) {
       connected.value = false
       return
     }
     queueReading.take(queue)
     queueLooked.value = true
-    listing.value = conversations
     connected.value = true
   } catch {
     if (readingFrom === socket) connected.value = false
@@ -410,7 +417,12 @@ const onVisible = (): void => {
   if (document.visibilityState === 'visible') wake()
 }
 onMounted(async () => {
-  if (await wire.scan().catch(() => false)) connect()
+  try {
+    if (await wire.scan()) connect()
+    else listError.value = 'Could not pair with the Mac.'
+  } catch (error) {
+    listError.value = readableError(error)
+  }
   window.addEventListener('online', wake)
   document.addEventListener('visibilitychange', onVisible)
 })
