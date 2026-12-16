@@ -14,6 +14,7 @@ import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
 import NewConversation from '../components/NewConversation.vue'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
 import type { ConversationStartChoice, CreateSessionInput } from '../../../shared/runtime-ipc'
+import { agentName } from '../../../shared/runtime-ipc'
 import ConversationPane from '../components/ConversationPane.vue'
 import IconSprite from '../components/IconSprite.vue'
 import WaitingOnYou from '../components/WaitingOnYou.vue'
@@ -67,7 +68,7 @@ const persons = usePersonsQueue()
 const connected = ref(false)
 const listing = shallowRef<Exclude<ListingAnswer, { refused: string }> | null>(null)
 const pressed = ref(new Map<string, CardPress>())
-const nameOf = (slug: string) => slug
+const nameOf = (slug: string) => agentName(slug, agentStore.identities.value?.identities ?? null)
 // A part a read leaves out keeps its last answer, as on the desktop.
 const queueReading = useQueueReading()
 const { pendingCards, decided, escalated, lastLookAnswered, queueLooked } = queueReading
