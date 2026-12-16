@@ -79,7 +79,7 @@ function counted<T>(read: (unread: RowsUnread) => T): WindowFact<T> {
 }
 
 /** An identity as the listing reading carries it: keyed by its conversation, author only if any. */
-export type ListedCalled = Pick<ConversationIdentity, 'address' | 'title' | 'profileFallback'> & {
+type ListedCalled = Pick<ConversationIdentity, 'address' | 'title' | 'profileFallback'> & {
   readonly author?: ConversationIdentity['author']
 }
 

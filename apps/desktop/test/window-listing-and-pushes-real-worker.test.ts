@@ -601,7 +601,8 @@ async function exercise(measureAtScale: boolean, signal: AbortSignal) {
         kind,
       ).toBe(true)
     const bytesPerConversation: Record<string, number> = {
-      listing: 400,
+      // 1259: the listing carries each conversation's address and saved title, about 50 bytes.
+      listing: 450,
       routes: 400,
       incidents: 900,
     }
