@@ -23,6 +23,10 @@
       "types": "./src/sized-read.ts",
       "default": "./src/sized-read.ts"
     },
+    "./permission-outcomes": {
+      "types": "./src/permission-outcomes.ts",
+      "default": "./src/permission-outcomes.ts"
+    },
     "./wire-values": {
       "types": "./src/wire-values.ts",
       "default": "./src/wire-values.ts"

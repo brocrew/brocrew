@@ -1,3 +1,4 @@
+import { OUTCOME_SENSE } from '@brobot2/runtime/permission-outcomes'
 import { heldProviderName } from './held-provider-names'
 import type { PermissionDecision, Provider } from '../../../shared/runtime-ipc'
 
@@ -25,21 +26,8 @@ const PLACE: Record<PermissionOutcome, number | 'apart'> = {
   [WIDE]: 'apart',
 }
 
-/**
- * Kept apart from the runtime's ALWAYS_HONOURED because importing it would pull zod into
- * the renderer. the-card-nobody-could-answer.render.test.ts checks the two agree.
- */
-const SENSE: Record<PermissionOutcome, 'allows' | 'refuses'> = {
-  allow: 'allows',
-  allow_for_session: 'allows',
-  allow_all_for_session: 'allows',
-  allow_always: 'allows',
-  deny: 'refuses',
-  cancel: 'refuses',
-}
-
 export function outcomeAllows(outcome: PermissionOutcome): boolean {
-  return SENSE[outcome] === 'allows'
+  return OUTCOME_SENSE[outcome] === 'allows'
 }
 
 interface WideGrant {

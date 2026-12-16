@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { OUTCOME_SENSE, PERMISSION_OUTCOMES, type PermissionOutcome } from './permission-outcomes'
 
 /**
  * `deny` declines and the turn goes on; `cancel` can also end the turn. `allow_all_for_session`
@@ -24,21 +25,16 @@ export const permissionDecisionSchema = z.discriminatedUnion('outcome', [
 
 export type PermissionDecision = z.infer<typeof permissionDecisionSchema>
 
-export const permissionOutcomeSchema = z.enum([
-  'allow',
-  'allow_for_session',
-  'allow_all_for_session',
-  'allow_always',
-  'deny',
-  'cancel',
-])
-export type PermissionOutcome = z.infer<typeof permissionOutcomeSchema>
+export const permissionOutcomeSchema = z.enum(PERMISSION_OUTCOMES)
+export type { PermissionOutcome }
 
 /**
  * Refusals both adapters accept whatever the request offered, so a person can still decline.
  * Producers add them through {@link publishedOffer}.
  */
-export const ALWAYS_HONOURED: readonly PermissionOutcome[] = ['deny', 'cancel']
+export const ALWAYS_HONOURED: readonly PermissionOutcome[] = PERMISSION_OUTCOMES.filter(
+  (outcome) => OUTCOME_SENSE[outcome] === 'refuses',
+)
 
 export function isAlwaysHonoured(outcome: PermissionOutcome): boolean {
   return ALWAYS_HONOURED.includes(outcome)
