@@ -25,7 +25,7 @@ export function registerLimitCutResumeTimeCase(
   db: () => AppDatabase,
 ): void {
   const record = (owner: string, event: TranscriptEvent) => {
-    const delivery = context.host()['questionDelivery']
+    const delivery = context.host()['ledgerWrites']
     delivery.writeIntoItsLedger(owner, event as Parameters<typeof delivery.writeIntoItsLedger>[1])
   }
   it('a limit cut picks up again when the host will continue it, not before a limit that still stands', async () => {

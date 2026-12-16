@@ -67,7 +67,7 @@ export function registerPendingCutSweepCase(
   it("a pending cut's closed turn is recovered the same with the worker's read", async () => {
     const { owner, work } = await context.create()
     const inside = () => context.host() as unknown as SweepInternals
-    const delivery = context.host()['questionDelivery']
+    const delivery = context.host()['ledgerWrites']
     delivery.writeIntoItsLedger(owner, {
       type: 'user_turn',
       text: 'Fictional work underway',

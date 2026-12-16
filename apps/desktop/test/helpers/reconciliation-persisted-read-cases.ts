@@ -243,7 +243,7 @@ export function registerReconciliationPersistedReadCases(
     return given.structured as { piece: string; label: string; agent: string }
   }
   const waitsOn = (owner: string, piece: string, on: WaitOn, by = owner) =>
-    context.host()['questionDelivery'].writeIntoItsLedger(owner, {
+    context.host()['ledgerWrites'].writeIntoItsLedger(owner, {
       type: 'work_status_set',
       piece,
       line: 'waiting for the fictional target',
@@ -281,7 +281,7 @@ export function registerReconciliationPersistedReadCases(
     const b = await context.create()
     const target = await aGivenPiece(b.owner)
     waitsOn(a.owner, a.work.piece, { kind: 'agent', piece: target.piece, label: target.label })
-    const ledger = context.host()['questionDelivery'] as unknown as {
+    const ledger = context.host()['ledgerWrites'] as unknown as {
       writeIntoItsLedger(owner: string, row: WorkRepliedEvent): void
     }
     ledger.writeIntoItsLedger(target.agent, {
@@ -317,7 +317,7 @@ export function registerReconciliationPersistedReadCases(
     const recorder = await context.create()
     const answerer = await context.create()
     const requestId = 'req_fictional_recorded_elsewhere'
-    context.host()['questionDelivery'].writeIntoItsLedger(recorder.owner, {
+    context.host()['ledgerWrites'].writeIntoItsLedger(recorder.owner, {
       type: 'question_asked',
       requestId,
       prompt: 'Which fictional colour should the chart use?',
@@ -325,7 +325,7 @@ export function registerReconciliationPersistedReadCases(
         { id: 'answer', prompt: 'Which fictional colour should the chart use?', options: [] },
       ],
     })
-    context.host()['questionDelivery'].writeIntoItsLedger(recorder.owner, {
+    context.host()['ledgerWrites'].writeIntoItsLedger(recorder.owner, {
       type: 'request_routed',
       requestId,
       to: 'an-agent',

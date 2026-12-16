@@ -249,14 +249,14 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
       })
       const completed = vi.fn()
       if (path === 'ledger') {
-        const ledger = host['questionDelivery'] as unknown as WithdrawalLedger
+        const ledger = host['ledgerWrites'] as unknown as WithdrawalLedger
         ledger.writeIntoItsLedger(
           giver,
           { type: 'question_withdrawn', requestId: 'startup-question' },
           completed,
         )
       } else
-        host['questionDelivery'].holdUntilItStarts(
+        host['ledgerWrites'].holdUntilItStarts(
           giver,
           'Fictional deferred notice.',
           {},
@@ -303,7 +303,7 @@ describe('a recorder failure leaves the provider lifecycle intact', () => {
           return append(...args)
         })
       const landed = vi.fn()
-      const ledger = host['questionDelivery'] as unknown as WithdrawalLedger
+      const ledger = host['ledgerWrites'] as unknown as WithdrawalLedger
       ledger.writeIntoItsLedger(
         id,
         { type: 'question_withdrawn', requestId: 'fictional-question' },

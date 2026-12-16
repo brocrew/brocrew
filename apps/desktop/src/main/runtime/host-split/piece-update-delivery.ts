@@ -21,7 +21,7 @@ import {
   notTold,
 } from './deliveries'
 import type { HostedSession } from './hosted-session'
-import type { QuestionDelivery } from './question-delivery'
+import type { LedgerWrites } from './ledger-writes'
 import type { SendAndQueue } from './send-and-queue'
 import type { SessionSlot } from './session-slot'
 
@@ -30,7 +30,7 @@ type PieceUpdateDeliveryDeps = Pick<RuntimeHostDeps, 'store'>
 interface PieceUpdateDeliveryHost {
   deliverWhenItRuns: DeliveryAndWindow['deliverWhenItRuns']
   deliveryWaitMs(): number
-  holdUntilItStarts: QuestionDelivery['holdUntilItStarts']
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   itsGiveStillWaits(piece: PieceRow): boolean
   queueMessage: SendAndQueue['queueMessage']
   slots(): ReadonlyMap<string, SessionSlot>

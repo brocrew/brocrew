@@ -53,13 +53,13 @@ export function registerPersonIncidentAnnouncementCase(
     } as const
 
     shown.length = 0
-    host['questionDelivery'].writeIntoItsLedger(owner, listed)
+    host['ledgerWrites'].writeIntoItsLedger(owner, listed)
     await settle()
     expect(context.host().workIncidentsForAPerson().rows).toHaveLength(1)
     expect.soft(shown).toContain('persons')
 
     shown.length = 0
-    host['questionDelivery'].writeIntoItsLedger(owner, {
+    host['ledgerWrites'].writeIntoItsLedger(owner, {
       ...listed,
       step: 'resolved',
       outcome: 'resolved',

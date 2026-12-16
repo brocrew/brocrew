@@ -185,7 +185,7 @@ describe('Windows-suite Codex delegation round trip', () => {
     holdExit = true
     const parent = await open('birch-lead')
     await host.close(parent, window)
-    host['questionDelivery'].holdUntilItStarts(parent, 'A fictional missed job', {
+    host['ledgerWrites'].holdUntilItStarts(parent, 'A fictional missed job', {
       appNotice: 'a-scheduled-job-that-will-not-run',
     })
     proveExit()

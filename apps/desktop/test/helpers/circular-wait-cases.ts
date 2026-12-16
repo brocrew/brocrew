@@ -100,7 +100,7 @@ export function registerCircularWaitCases(context: CircleContext): void {
     const { a, b } = await onEachOther()
     await cycle()
     const write = (event: Record<string, unknown>) => {
-      const delivery = host()['questionDelivery']
+      const delivery = host()['ledgerWrites']
       delivery.writeIntoItsLedger(
         a.owner,
         event as unknown as Parameters<typeof delivery.writeIntoItsLedger>[1],

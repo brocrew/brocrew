@@ -34,7 +34,7 @@ export function registerTimedWaitWithAPersonRequestCase(context: TimedWaitContex
   it('wakes an expired timed wait while the conversation has an open request to the person', async () => {
     const { owner, work } = await context.create()
     const record = (event: TranscriptEvent) => {
-      const delivery = context.host()['questionDelivery']
+      const delivery = context.host()['ledgerWrites']
       delivery.writeIntoItsLedger(owner, event as Parameters<typeof delivery.writeIntoItsLedger>[1])
     }
     record({

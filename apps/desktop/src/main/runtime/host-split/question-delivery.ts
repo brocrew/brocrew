@@ -6,7 +6,6 @@ import { SendBlock } from './send-block'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { FactsAQueueCarries } from '../message-records'
 import { KeptFiles } from '../kept-files'
-import { ReplyDelivery } from './reply-delivery'
 import { describeConversation } from '../../../shared/conversation-address'
 import { outboundQuestionText } from '../outbound-question-words'
 import { questionPromptForModel } from '../send-overflow'
@@ -26,12 +25,11 @@ import { type WorkThatNamesIt } from '../../../shared/piece-called'
 import { type OfferedFile, type ResourceRefusal } from '../../resources/resources'
 import { type RuntimeEventMessage, type QueueOutcome } from '../../../shared/runtime-ipc'
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import type { QueuedMessageEvent, MailboxKind } from '../../../shared/conversation-events'
+import type { MailboxKind } from '../../../shared/conversation-events'
 import type { ResourceRow } from '../../db/session-store'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { type ReplyRefusal } from '../reply-rails'
 import type { AgentMessageKind } from '../../../shared/task-contracts'
-import type { PieceAConversationGave, TaskOutcome } from '../../../shared/task-contracts'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import type { RequestState, RoutedRequest } from '../../../shared/question-contracts'
 import {
@@ -43,14 +41,8 @@ import {
   type AnAnswersOrigin,
   type WithdrawQuestionOutcome,
 } from '../question-rails'
-import type { QueuedMessage } from '../queued-message'
-import {
-  type OwedBy,
-  type IntoItsLedger,
-  type WhereAReplyWent,
-  type WhereHeldWordsWait,
-} from './deliveries'
-import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
+import { type OwedBy, type WhereHeldWordsWait } from './deliveries'
+import { type HostedSession } from './hosted-session'
 import { type SessionSlot } from './session-slot'
 import type { AcceptedAskReceipt } from './ask-handoffs'
 import type { AskRecording } from './ask-recording'
@@ -104,7 +96,6 @@ interface QuestionDeliveryHost {
   keptFiles(): KeptFiles
   ledgerWrites(): LedgerWrites
   now(): () => number
-  replyDelivery(): ReplyDelivery
   slots(): Map<string, SessionSlot>
 }
 
@@ -133,10 +124,6 @@ export class QuestionDelivery {
 
   private get now(): () => number {
     return this.host.now()
-  }
-
-  private get replyDelivery(): ReplyDelivery {
-    return this.host.replyDelivery()
   }
 
   private get slots(): Map<string, SessionSlot> {
@@ -169,61 +156,6 @@ export class QuestionDelivery {
     | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
     | { readonly ok: false; readonly refusal: ResourceRefusal } {
     return this.keptFiles.keepFilesForSend(conversation, spelled)
-  }
-
-  deliverReply(
-    piece: PieceAConversationGave,
-    input: { outcome: TaskOutcome; summary: string; needsUserAction: boolean },
-    resources: readonly ResourceRow[],
-    replier: HostedSession,
-    aNewBriefWaited: boolean,
-  ): Promise<WhereAReplyWent> {
-    return this.replyDelivery.deliverReply(piece, input, resources, replier, aNewBriefWaited)
-  }
-
-  keptForItsNextStart(
-    giver: string,
-    text: string,
-    facts: FactsAQueueCarries,
-  ): Promise<{ readonly where: WhereHeldWordsWait; readonly queueId?: string }> {
-    return new Promise((resolve) => {
-      try {
-        this.holdUntilItStarts(giver, text, facts, 'work', (where, queueId) =>
-          resolve({ where, ...(queueId === undefined ? {} : { queueId }) }),
-        )
-      } catch (error) {
-        console.warn(`runtime host could not hold the reply for ${giver}: ${errorMessage(error)}`)
-        resolve({ where: 'nowhere' })
-      }
-    })
-  }
-
-  writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void {
-    return this.ledgerWrites.writeIntoItsLedger(sessionId, row, landed)
-  }
-
-  holdUntilItStarts(
-    sessionId: string,
-    text: string,
-    facts: FactsAQueueCarries,
-    kind: MailboxKind = 'notice',
-    kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    id?: string,
-    /** Sender and attachment facts when an outbound message is held before starting. */
-    left?: WordsForTheNextStart,
-  ): void {
-    return this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left)
-  }
-
-  wordsThisAppHolds(
-    sessionId: string,
-    text: string,
-    facts: FactsAQueueCarries,
-    kind: MailboxKind,
-    id?: string,
-    left?: WordsForTheNextStart,
-  ): { readonly held: QueuedMessage; readonly row: QueuedMessageEvent } {
-    return this.ledgerWrites.wordsThisAppHolds(sessionId, text, facts, kind, id, left)
   }
 
   routeRequest(
@@ -466,7 +398,7 @@ export class QuestionDelivery {
         })
       } else if (progress === 'missing') {
         const { address, title } = this.questionConversation(askedBy)
-        this.holdUntilItStarts(
+        this.ledgerWrites.holdUntilItStarts(
           session.id,
           `Question ${requestId} from conversation ${address} · ${title} is still open. Answer it with answer_question, using asked_by ${address}, or give cannot_answer with your reason.`,
           {
@@ -555,7 +487,7 @@ export class QuestionDelivery {
       if (kept) return
       const { address, title } = this.questionConversation(answerer)
       const where = await new Promise<WhereHeldWordsWait>((resolve) =>
-        this.holdUntilItStarts(
+        this.ledgerWrites.holdUntilItStarts(
           to,
           stoppedByPerson
             ? `Conversation ${address} · ${title} was stopped by the person before answering question ${question}.`

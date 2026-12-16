@@ -21,6 +21,7 @@ import type { ReplyUndeliveredEvent, MailboxKind } from '../../../shared/convers
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { QueueOutcome } from '../../../shared/runtime-ipc'
 import type { SendRecipientState } from '../../../shared/tool-outcome'
+import type { LedgerWrites } from './ledger-writes'
 
 /** What ReplyDelivery reaches in RuntimeHost, each read only when called. */
 interface ReplyDeliveryHost {
@@ -38,11 +39,7 @@ interface ReplyDeliveryHost {
   ): Promise<QueueOutcome>
   sendFailedAfterRecording(error: unknown): Extract<SendRecipientState, { kind: 'cannot-run' }>
   theOneInItsPlace(sessionId: string): string
-  keptForItsNextStart(
-    giver: string,
-    text: string,
-    facts: FactsAQueueCarries,
-  ): Promise<{ readonly where: WhereHeldWordsWait; readonly queueId?: string }>
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
 }
 
 /** A reply handed to the conversation that gave the piece, and what became of its delivery. */
@@ -121,7 +118,7 @@ export class ReplyDelivery {
         return { to: thrown.to, delivered: 'kept', why, state }
       if (words === null) return { to, delivered: 'not-delivered', why, state }
       to = this.host.theOneInItsPlace(piece.giver)
-      const kept = await this.host.keptForItsNextStart(to, words.text, words.facts)
+      const kept = await this.keptForItsNextStart(to, words.text, words.facts)
       if (kept.where === 'its-mailbox')
         return {
           to,
@@ -132,5 +129,22 @@ export class ReplyDelivery {
       if (kept.where === 'its-ledger') return { to, delivered: 'kept', why, state }
       return { to, delivered: 'not-delivered', why: ITS_RECORD_WOULD_NOT_TAKE_IT, state }
     }
+  }
+
+  private keptForItsNextStart(
+    giver: string,
+    text: string,
+    facts: FactsAQueueCarries,
+  ): Promise<{ readonly where: WhereHeldWordsWait; readonly queueId?: string }> {
+    return new Promise((resolve) => {
+      try {
+        this.host.holdUntilItStarts(giver, text, facts, 'work', (where, queueId) =>
+          resolve({ where, ...(queueId === undefined ? {} : { queueId }) }),
+        )
+      } catch (error) {
+        console.warn(`runtime host could not hold the reply for ${giver}: ${errorMessage(error)}`)
+        resolve({ where: 'nowhere' })
+      }
+    })
   }
 }
