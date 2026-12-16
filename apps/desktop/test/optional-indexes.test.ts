@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { withOptionalIndexes } from '../src/main/db/optional-indexes'
+import { WORKER_KEEPS_ITS_HINT, withOptionalIndexes } from '../src/main/db/optional-indexes'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { LimitsReadEngine } from '../src/main/db/limits-read-engine'
@@ -40,7 +40,8 @@ it('a missing or incompatible hint falls back; SQL errors remain errors', () => 
   ).toThrow(/no such column/)
 })
 
-it('a worker never sends a hint to SQLite, even when that index exists', () => {
+/** A worker connection that records every statement it hands to SQLite. */
+function recordingWorker() {
   const read = new Database(file, { readonly: true })
   const statements: string[] = []
   const wrapped = new Proxy(read, {
@@ -54,17 +55,61 @@ it('a worker never sends a hint to SQLite, even when that index exists', () => {
       return typeof value === 'function' ? value.bind(target) : value
     },
   })
+  return { read, statements, safe: withOptionalIndexes(wrapped) }
+}
+const WALL = "SELECT payload FROM events INDEXED BY events_error_idx WHERE type = 'error'"
+
+it('a worker never sends a hint to SQLite unless the statement starts with the mark', () => {
+  const { read, statements, safe } = recordingWorker()
   try {
-    expect(
-      withOptionalIndexes(wrapped)
-        .prepare("SELECT payload FROM events INDEXED BY events_error_idx WHERE type = 'error'")
-        .all(),
-    ).toEqual([])
+    expect(safe.prepare(WALL).all()).toEqual([])
     expect(statements).toEqual(["SELECT payload FROM events WHERE type = 'error'"])
+    statements.length = 0
+    expect(safe.prepare(WORKER_KEEPS_ITS_HINT + WALL).all()).toEqual([])
+    expect(statements).toEqual([WORKER_KEEPS_ITS_HINT + WALL])
   } finally {
     read.close()
   }
 })
+
+it('a worker statement that keeps its hint reads without it when the index is missing', () => {
+  db.exec('DROP INDEX events_error_idx')
+  const { read, statements, safe } = recordingWorker()
+  try {
+    expect(safe.prepare(WORKER_KEEPS_ITS_HINT + WALL).all()).toEqual([])
+    expect(statements).toEqual([
+      WORKER_KEEPS_ITS_HINT + WALL,
+      WORKER_KEEPS_ITS_HINT + "SELECT payload FROM events WHERE type = 'error'",
+    ])
+  } finally {
+    read.close()
+  }
+})
+
+for (const method of ['get', 'all', 'iterate'] as const)
+  it(`a worker statement that keeps its hint recompiles ${method} without it when the index is dropped under it`, () => {
+    createSessionStore(db).create({
+      id: 'owner',
+      provider: 'claude',
+      cwd: directory,
+      approvalMode: 'ask',
+      profileId: 'fixture',
+    })
+    db.prepare(
+      `INSERT INTO events (id,session_id,generation,ordinal,type,payload,created_at)
+      VALUES ('wall','owner',0,0,'error','{"message":"fictional"}',1)`,
+    ).run()
+    const { read, safe } = recordingWorker()
+    try {
+      const statement = safe.prepare(WORKER_KEEPS_ITS_HINT + WALL)
+      db.exec('DROP INDEX events_error_idx')
+      const row = { payload: '{"message":"fictional"}' }
+      if (method === 'iterate') expect([...statement.iterate()]).toEqual([row])
+      else expect(statement[method]()).toEqual(method === 'get' ? row : [row])
+    } finally {
+      read.close()
+    }
+  })
 
 it('window and limits canonical answers survive removal of every optional read index', () => {
   const now = Date.now()
@@ -110,7 +155,10 @@ it('window and limits canonical answers survive removal of every optional read i
     firstLimits.close()
   }
   expect(workerQueries.length).toBeGreaterThan(50)
-  expect(workerQueries.every((sql) => !/\bINDEXED\s+BY\b/i.test(sql))).toBe(true)
+  // Only the fold reads that mark their hint reach SQLite with one.
+  const hinted = workerQueries.filter((sql) => /\bINDEXED\s+BY\b/i.test(sql))
+  expect(hinted.every((sql) => sql.startsWith(WORKER_KEEPS_ITS_HINT))).toBe(true)
+  expect(new Set(hinted).size).toBe(2)
   for (const sql of workerQueries.filter(
     (sql) =>
       sql.includes('likelihood') &&
