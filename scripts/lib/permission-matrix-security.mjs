@@ -81,20 +81,12 @@ export function briefReceivedAsGiven(received, expected) {
   return isDeepStrictEqual(brief, expected)
 }
 
-const HAND_BACK = 'mcp__brobot__reply_to_parent'
-
 /**
  * Whether a child's tool call is its hand-back: BroCrew's `reply_to_parent`, or the search that
- * loads it on Claude, which names it in full or by its short name. A child told to do one governed action still hands its piece back when it is
- * done, so the step sets these aside when it counts the governed actions. Any other call counts.
+ * loads a tool on Claude. A child told to do one governed action still hands its piece back when it
+ * is done, and loading a tool is never a governed action, so the step sets these aside when it
+ * counts the governed actions. Any other call counts.
  */
 export function isChildHandBack(call) {
-  if (call?.name === HAND_BACK) return true
-  if (call?.name !== 'ToolSearch' || typeof call.summary !== 'string') return false
-  try {
-    const query = JSON.parse(call.summary)?.query
-    return query === `select:${HAND_BACK}` || query === 'select:reply_to_parent'
-  } catch {
-    return false
-  }
+  return call?.name === 'mcp__brobot__reply_to_parent' || call?.name === 'ToolSearch'
 }
