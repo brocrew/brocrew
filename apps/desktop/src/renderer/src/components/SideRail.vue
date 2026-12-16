@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import NewConversationButton from './NewConversationButton.vue'
 import { useClientApi } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useProviderLabel } from '../composables/useProviderLabel'
@@ -351,18 +352,14 @@ const platform = platformHere()
 
     <!-- WIRED — opens the surface a conversation actually starts on. -->
     <div class="rail-primary-action">
-      <button
-        class="new-conversation-button"
+      <NewConversationButton
         :class="{ active: props.place === 'new' }"
-        type="button"
+        :collapsed="props.collapsed"
+        :shortcut="chordKeys(platform, 'N')"
         data-cy="new-conversation"
         :title="props.collapsed ? 'New conversation' : undefined"
         @click="emit('newConversation')"
-      >
-        <svg class="icon"><use href="#i-chat" /></svg>
-        New conversation
-        <span>{{ chordKeys(platform, 'N') }}</span>
-      </button>
+      />
       <p
         v-if="providerNotice"
         class="rail-live"
