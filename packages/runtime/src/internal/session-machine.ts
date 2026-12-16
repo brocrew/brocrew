@@ -23,6 +23,8 @@ export type SessionState = 'unstarted' | 'starting' | 'active' | 'closing' | 'cl
 export type TurnOutcome = 'completed' | 'failed' | 'interrupted'
 
 export class SessionMachine {
+  deliveredStatus: SessionStatus = 'idle'
+  deliveredRef: SessionRef | null = null
   private _state: SessionState = 'unstarted'
   private turn: TrackedTurn | null = null
   private turnCounter = 0
@@ -432,6 +434,8 @@ export class SessionMachine {
   noteDelivered(event: RuntimeEvent, watchdog: StallWatchdog): void {
     watchdog.progress(event, this.hasProviderWork)
     if (isProviderWork(event)) this.noteProviderWork(event.type)
+    if (event.type === 'status') this.deliveredStatus = event.state
+    if (event.type === 'session' && event.state !== 'ended') this.deliveredRef = event.ref
   }
 
   /** Take one counted wait and give its caller an idempotent release. */

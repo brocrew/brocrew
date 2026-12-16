@@ -160,8 +160,6 @@ export class ClaudeSessionHandle implements SessionHandle {
   private accountSaid: SessionAccount | null | undefined = undefined
 
   private child!: ClaudeChildWitness
-  private _ref: SessionRef | null
-  private currentStatus: SessionStatus = 'idle'
   private opening: 'started' | 'resumed' = 'started'
 
   private terminated = false
@@ -211,7 +209,6 @@ export class ClaudeSessionHandle implements SessionHandle {
     private readonly ownSignIn = false,
   ) {
     this._targetRef = targetRef ?? null
-    this._ref = null
     this.approvals = new ApprovalModeSwitch(approvalMode)
     this.turnSettings = new ClaudeSessionSettings(
       this.cwd,
@@ -318,7 +315,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   launchSettings: readonly LaunchSetting[] | undefined
 
   get ref(): SessionRef | null {
-    return this._ref
+    return this.machine.deliveredRef
   }
 
   holdLaunchRef(sessionId: string, recorded: () => Promise<string | null>): void {
@@ -506,16 +503,14 @@ export class ClaudeSessionHandle implements SessionHandle {
   private readonly reportStall = StallWatchdog.reporterFor(
     this.machine,
     () => this.terminated,
-    () => this.currentStatus,
+    () => this.machine.deliveredStatus,
     (event) => this.emit(event),
   )
 
   private deliver(event: RuntimeEvent): void {
     this.machine.noteDelivered(event, this.stallWatchdog)
-    if (event.type === 'status') this.currentStatus = event.state
-    if (event.type === 'session' && event.state !== 'ended') this._ref = event.ref
 
-    if (event.type === 'conversation_reset') this._ref = event.ref
+    if (event.type === 'conversation_reset') this.machine.deliveredRef = event.ref
 
     if (endsOpenSubAgents(event)) {
       for (const closing of this.openSubAgents.closeAll(event)) this.eventQueue.push(closing)
@@ -618,7 +613,7 @@ export class ClaudeSessionHandle implements SessionHandle {
           }
         } else if (candidate && this.resetPending !== null) {
           this.resetPending = null
-          const moved = refAfterReset(this._ref, candidate.sessionId)
+          const moved = refAfterReset(this.machine.deliveredRef, candidate.sessionId)
           if (moved) this.emit({ type: 'conversation_reset', ref: moved, source: RESET_SOURCE })
         }
 
@@ -751,7 +746,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   status(): SessionStatus {
-    return this.currentStatus
+    return this.machine.deliveredStatus
   }
 
   isRetiring(): boolean {
@@ -915,8 +910,8 @@ export class ClaudeSessionHandle implements SessionHandle {
     await this.detachQueryAwaitingExit()
     this.input.close()
 
-    this._ref ??= await this.launchRefIfRecorded()
-    this.machine.closeSession(this._ref)
+    this.machine.deliveredRef ??= await this.launchRefIfRecorded()
+    this.machine.closeSession(this.machine.deliveredRef)
     this.terminated = true
     this.eventQueue.close()
   }
