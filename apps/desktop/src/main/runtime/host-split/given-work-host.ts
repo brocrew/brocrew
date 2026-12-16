@@ -29,6 +29,7 @@ import type { TheHeldMessagesCarrying, IntoItsLedger } from './deliveries'
 import type { ToolRefusal } from '../agent-tools'
 import type { ResourceRole } from '../../../shared/documents'
 import type { SendOverflow } from '../send-overflow'
+import type { KeptForAPiece } from '../kept-files'
 import type { WhatMadeItFalse } from '../reply-rails'
 import type { GivenFolder } from '../../../shared/work-folders'
 import type { PieceEndings } from './piece-endings'
@@ -120,12 +121,7 @@ export interface GivenWorkHost {
     addedBy: string,
     at: number,
     overflows: readonly ({ overflow: SendOverflow; role: ResourceRole } | null)[],
-  ): Promise<{
-    rows: readonly ResourceRow[]
-    overflowRow: ResourceRow | null
-    doneOverflowRow: ResourceRow | null
-    closeOverflowRow: ResourceRow | null
-  }>
+  ): Promise<KeptForAPiece>
   endThePiece(owner: string, row: WorkTakenBackEvent | WorkClosedEvent): void
   takeBackTheHeldMessages(piece: PieceRow, held: TheHeldMessagesCarrying): boolean
   takeBackWhatALaterFactMadeFalse(piece: PieceAConversationGave, fact: WhatMadeItFalse): void
