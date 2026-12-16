@@ -241,6 +241,9 @@ it('matches nonempty given and stalled owed work, and rejects unread stalled evi
     target: 'brocrew://conversation/target',
   })
   expect(result).toEqual(expected)
+  expect(result).toMatchObject({
+    status: 'stalled: 2 questions unanswered after a reminder (latest other)',
+  })
   expect(stalled).toHaveReturnedWith(true)
   expect(host['waitsOnTheWorkOf'].get('target')).toContain('holder')
   expect(given).not.toHaveBeenCalled()
@@ -259,6 +262,7 @@ it('matches nonempty given and stalled owed work, and rejects unread stalled evi
       )
       .run(id, world.store.nextOrdinal(id) - 1)
   }
+  stalled.mockClear()
   damageQuestion('unconsulted')
   expect(
     await executeRuntimeCommand(host, world.window, {
@@ -266,6 +270,7 @@ it('matches nonempty given and stalled owed work, and rejects unread stalled evi
       target: 'brocrew://conversation/target',
     }),
   ).toEqual(expected)
+  expect(stalled).toHaveBeenCalledWith('asker', 'ask', ['target'], expect.any(Function))
   expect(stalled.mock.calls.map(([asker]) => asker)).not.toContain('unconsulted')
   damageQuestion('asker')
   expect(
