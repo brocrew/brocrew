@@ -6,6 +6,7 @@ import { randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
+import { parsedObjectLiteral } from '../lib/exec-call-literal.mjs'
 import { waitFor } from './waits.mjs'
 
 export function step82Cases({
@@ -13,7 +14,6 @@ export function step82Cases({
   cannotDescribeGrant,
   codexProtocolVersion,
   cancelEffect,
-  parsedJsonOrNull,
   eventPayloadsIn,
   sessionControl,
   decisionsFor,
@@ -421,7 +421,7 @@ export function step82Cases({
       250,
     )
     const execInputMatch = rollout.input.match(/tools\.exec_command\s*\((\{[\s\S]*\})\s*\)/)
-    const rolloutArguments = execInputMatch ? parsedJsonOrNull(execInputMatch[1]) : null
+    const rolloutArguments = execInputMatch ? parsedObjectLiteral(execInputMatch[1]) : null
     if (typeof rollout.callId !== 'string' || !isDeepStrictEqual(rolloutArguments, execArguments)) {
       throw new Error(
         `criterion 17 rollout did not contain the exact exec arguments: ` +

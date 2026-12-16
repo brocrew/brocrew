@@ -22,6 +22,7 @@ import {
   claudeSessionOf,
   isClaudeTranscriptOf,
 } from '../lib/turn-query.mjs'
+import { whileTorn } from '../lib/torn-copy.mjs'
 import { EVIDENCE, ATTACH_MODE } from './settings.mjs'
 
 // --- the run ---
@@ -35,8 +36,15 @@ import { EVIDENCE, ATTACH_MODE } from './settings.mjs'
  *
  * The `-wal` is copied along with the database: without it the copy misses every transaction the
  * app had not checkpointed, and the query would report a clean absence of the thing under test.
+ *
+ * The app keeps writing while the files are copied one after another, so a copy can be torn; SQLite
+ * says so, and {@link whileTorn} reads again from a fresh copy.
  */
 function queryDatabase(dbPath, sql, timeoutMs = 10_000) {
+  return whileTorn(() => queryCopyOf(dbPath, sql, timeoutMs))
+}
+
+function queryCopyOf(dbPath, sql, timeoutMs) {
   const scratch = mkdtempSync(join(tmpdir(), 'brobot2-smoke-db-'))
   try {
     const copy = join(scratch, 'copy.sqlite')
