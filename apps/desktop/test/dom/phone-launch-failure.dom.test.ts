@@ -17,7 +17,8 @@ it("shows a failed launch read in the Mac's status block: the error, Try again, 
   await linked(mac)
   await expect.poll(() => host.querySelector('.phone-new')).not.toBeNull()
   host.querySelector<HTMLElement>('.phone-new')!.click()
-  await expect.poll(() => host.querySelector('[data-cy="overlay-provider-status"]')).not.toBeNull()
+  // The block first reads "Reading launch choices…"; Try again means the failure is on the page.
+  await expect.poll(() => host.querySelector('[data-cy="overlay-provider-retry"]')).not.toBeNull()
   const block = host.querySelector<HTMLElement>('[data-cy="overlay-provider-status"]')!
   expect(block.getAttribute('role')).toBe('status')
   expect([...block.children].map((part) => part.tagName)).toEqual(['P', 'BUTTON', 'DETAILS'])
