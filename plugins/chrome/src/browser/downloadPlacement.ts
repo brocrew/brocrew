@@ -91,6 +91,10 @@ function copyIntoSync(src: string, dest: string, files: PrivateDownloadFiles): v
     files.remove(tmp)
   }
 }
+function preparePlacement(src: string, dir: string, files: PrivateDownloadFiles): void {
+  files.requireFile(src)
+  files.prepare(dir)
+}
 export async function placeFile(
   src: string,
   dir: string,
@@ -99,14 +103,12 @@ export async function placeFile(
   files = new PrivateDownloadFiles(path.dirname(src)),
 ): Promise<string | null> {
   if (!fs.existsSync(src)) return null
-  files.requireFile(src)
-  files.prepare(dir)
+  preparePlacement(src, dir, files)
   for (const name of candidates(userFileName(suggested))) {
     const dest = path.join(dir, name)
     try {
       try {
-        files.requireFile(src)
-        files.prepare(dir)
+        preparePlacement(src, dir, files)
         await fs.promises.link(src, dest)
       } catch (e) {
         if (!CROSS_DEVICE.has(code(e))) throw e
@@ -129,14 +131,12 @@ export function placeFileSync(
   files = new PrivateDownloadFiles(path.dirname(src)),
 ): string | null {
   if (!fs.existsSync(src)) return null
-  files.requireFile(src)
-  files.prepare(dir)
+  preparePlacement(src, dir, files)
   for (const name of candidates(userFileName(suggested))) {
     const dest = path.join(dir, name)
     try {
       try {
-        files.requireFile(src)
-        files.prepare(dir)
+        preparePlacement(src, dir, files)
         fs.linkSync(src, dest)
       } catch (e) {
         if (!CROSS_DEVICE.has(code(e))) throw e
