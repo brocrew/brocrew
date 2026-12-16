@@ -208,7 +208,7 @@ describe('a phone row names the work first', () => {
     expect(ends.status.word).toBe('idle · answered')
   })
 
-  it('leaves the Mac rows and the status screen as they were', () => {
+  it('leaves the Mac rows as they were, and the status screen says the state', () => {
     const mac = conversationRowView(named, context)
     expect(mac.head).toBe('worker')
     expect(mac.title).toBe('Worker · W3')

@@ -272,7 +272,7 @@ describe('the giver’s header', () => {
     assertClippedButTold(word, 'the giver’s wait on purpose', m.host)
   })
 
-  it('the control: a give still being worked on reads as before', async () => {
+  it('the control: a give still being worked on names who holds it', async () => {
     const m = await giver('working', false)
     expect(read(m.q('session-status'))).toBe(
       'Waiting on Mira (the owner of W90.1 · Coach the person through a week of openings)',
