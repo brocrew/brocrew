@@ -489,6 +489,12 @@ describe('480 §6 security propagation', () => {
     expect(queueBoundary).not.toContain('Take over was not pressed')
   })
 
+  it('⛔ names every hook literally or filters in the page: no selector is built at runtime', () => {
+    // The tab-flow walk refuses a hook name assembled at runtime, so a read written that way fails
+    // the step the first time it runs, not when it is written.
+    expect(matrixStep).not.toMatch(/\[data-cy[^\]]*\$\{/)
+  })
+
   it('🔴 finds criterion 17’s rollout by this run’s own marker file, not by a path every run shares', () => {
     expect(matrixStep).toContain('runOwnedExecInputContaining(markerFile)')
     expect(matrixStep).not.toContain('runOwnedExecInputContaining(specialPath)')
