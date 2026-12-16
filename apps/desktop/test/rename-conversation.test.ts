@@ -166,6 +166,17 @@ describe('renaming a conversation', () => {
     }
     expect(await called(target)).toEqual(await readIdentity(target))
     expect(await called(quiet)).toMatchObject({ title: profileName, profileFallback: true })
+    // A service is named by its agent in the listing as in its header.
+    const service = 'sess_listed_service'
+    world.store.create({
+      id: service,
+      provider: 'claude',
+      cwd: '/work',
+      approvalMode: 'ask',
+      profileId: 'rail-service',
+      service: true,
+    })
+    expect(await called(service)).toEqual(await readIdentity(service))
 
     await agentRenames(target, 'Kitchen plan')
     expect(await called(target)).toMatchObject({ title: 'Kitchen plan' })
