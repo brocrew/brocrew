@@ -137,13 +137,19 @@ it('advances complete routing answers through successive incident and publicatio
     await check({ kind: 'routes' }, ['another-asker'])
 
     raise('an-asker', 'for-listing', null)
+    const listingMayReply = Promise.withResolvers<void>()
     read.mockImplementationOnce(async (query) => {
       const patch = windowReadResult.parse(structuredClone(worker.read(query))) as WindowReadResult
-      // Move only the wall clock while the listing reply is in flight.
-      wallTime -= 5
+      await listingMayReply.promise
       return patch
     })
-    await checkListing(['an-asker'])
+    const firstListing = checkListing(['an-asker'])
+    wallTime += 10
+    const secondListing = checkListing(['an-asker'])
+    // Both calls share the reply, which lands between their two wall-clock samples.
+    wallTime -= 5
+    listingMayReply.resolve()
+    await Promise.all([firstListing, secondListing])
     wallTime += 5
     append('an-asker', { type: 'request_resolved', id: 'for-listing' })
     read.mockImplementationOnce(async (query) => {
