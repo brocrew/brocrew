@@ -3257,7 +3257,6 @@ export class RuntimeHost implements LiveHost {
       itsHolderIsStopped: (holder, answer) => this.workCardReads.itsHolderIsStopped(holder, answer),
       limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
       limitAccountSnapshot: () => this.limitHold.limitAccountSnapshot(),
-      mcpServerRequestsNow: () => this.mcpServerRequestsNow(),
       moveTheListing: () => this.moveTheListing(),
       nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
       oneCallingPerAnswer: () => this.perAnswerReads.oneCallingPerAnswer(),
@@ -3266,9 +3265,7 @@ export class RuntimeHost implements LiveHost {
       publishStateIfChanged: (session) => this.publishStateIfChanged(session),
       shown: (walk, conversationOf) => this.workspaceReads.shown(walk, conversationOf),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
-      theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
       usageInUse: () => this.usageReadings.usageInUse(),
-      whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
       get providerLimitEpoch() {
         return host.providerLimitEpoch
       },
@@ -3301,7 +3298,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   mcpServerRequestsForAPerson() {
-    return this.providerLimitReads.mcpServerRequestsForAPerson()
+    return this.listingsAndWindowReads.mcpServerRequestsForAPerson()
   }
 
   stalledWorkForAPerson() {
@@ -3427,7 +3424,6 @@ export class RuntimeHost implements LiveHost {
       identityUseNow: (identities) => this.agentKnowledge.identityUseNow(identities),
       incidentsForWindow: this.windowReading.incidentsForWindow,
       initialReconciliation: () => this.initialReconciliation,
-      mcpServerRequestsForAPerson: () => this.mcpServerRequestsForAPerson(),
       moveThePersons: () => this.moveThePersons(),
       now: () => this.now(),
       oneNamingPerAnswer: (...args) => this.perAnswerReads.oneNamingPerAnswer(...args),
@@ -3442,6 +3438,7 @@ export class RuntimeHost implements LiveHost {
       stalledWorkForAPerson: () => this.stalledWorkForAPerson(),
       stoppedWorkForAPerson: () => this.stoppedWorkForAPerson(),
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
+      theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
       theListing: (...args) => this.theListing(...args),
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
       waitingOnAPerson: () => this.waitingOnAPerson(),
