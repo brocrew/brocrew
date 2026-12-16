@@ -8,9 +8,9 @@ export async function prepareHandedFiles(
   copyFailed?: (error: unknown) => { refusal: string },
 ): ReturnType<typeof recheckHandedPaths> {
   const handed = await recheckHandedPaths(attachments, session.cwd)
-  if ('refusal' in handed) return handed
+  if ('refusal' in handed || session.handedOnTheServer === undefined) return handed
   try {
-    await session.handedOnTheServer?.copy(handed.paths)
+    await session.handedOnTheServer.copy(handed.paths)
   } catch (error) {
     if (copyFailed === undefined) throw error
     return copyFailed(error)
