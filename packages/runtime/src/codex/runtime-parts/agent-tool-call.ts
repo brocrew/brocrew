@@ -29,7 +29,10 @@ export async function handleAgentToolCall(
 ): Promise<void> {
   const call = codexToolCall(params)
   const result = call === null ? null : await runAgentToolCall(context, id, call)
-  context.respond(id, result === null ? safeRefusal({ kind: 'agentTool' }) : codexToolResponse(result))
+  context.respond(
+    id,
+    result === null ? safeRefusal({ kind: 'agentTool' }) : codexToolResponse(result),
+  )
 }
 
 export async function runAgentToolCall(
