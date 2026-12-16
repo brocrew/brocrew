@@ -127,9 +127,13 @@ const recentConversations = computed(() => {
     )
     .slice(0, 6)
 })
+// A card that has been shown keeps its read title: dropping it when typed words reorder the cards
+// would rank it on its work title again, and the cards would trade places with every read.
 watchEffect(() => {
-  const ids = recentConversations.value.map(({ row }) => row.sessionId).sort()
-  if (ids.join('\n') !== shownIds.value.join('\n')) shownIds.value = ids
+  const held = new Set(shownIds.value)
+  const added = recentConversations.value.filter(({ row }) => !held.has(row.sessionId))
+  if (added.length > 0)
+    shownIds.value = [...held, ...added.map(({ row }) => row.sessionId)].sort()
 })
 
 const minute = useMinuteClock()

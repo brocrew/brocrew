@@ -275,3 +275,35 @@ it('a renamed conversation shows its saved title, and a later rename reaches the
     facts.release()
   }
 })
+
+it('a typed word that only the work title matches does not keep the cards trading places', async () => {
+  const rows = [
+    ...Array.from({ length: 6 }, (_, i) => row(String(i), `Other ${i}`, i + 10)),
+    row('renamed', 'Garden ideas', 1),
+  ]
+  const saved = new Map([['renamed', 'Kitchen plan']])
+  let reads = 0
+  const facts = screenFacts()
+  facts.update({
+    readIdentities: async ({ sessionIds }) => {
+      reads += 1
+      return sessionIds.map((conversation) => ({
+        conversation,
+        address: 'W7',
+        title: saved.get(conversation) ?? `Saved ${conversation}`,
+        author: null,
+      }))
+    },
+    identityRevision: 0,
+  })
+  try {
+    const { m } = open(rows, 'garden')
+    await expect.poll(() => order(m.host)).not.toContain('recent-conversation-renamed')
+    const settled = reads
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(reads).toBe(settled)
+    expect(order(m.host)).not.toContain('recent-conversation-renamed')
+  } finally {
+    facts.release()
+  }
+})
