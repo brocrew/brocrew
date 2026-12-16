@@ -43,7 +43,8 @@ it('advances complete routing answers through successive incident and publicatio
     async (query: WindowReadQuery) =>
       windowReadResult.parse(structuredClone(worker.read(query))) as WindowReadResult,
   )
-  const stamp = windowWriterSampler(world.db, () => true)
+  let wallTime = 1_000
+  const stamp = windowWriterSampler(world.db, () => true, () => wallTime)
   const checkCommitted = vi.fn()
   const cache = new WindowReadCache({
     windowReader: () => ({ read, close: async () => worker.close() }),
@@ -136,7 +137,14 @@ it('advances complete routing answers through successive incident and publicatio
     await check({ kind: 'routes' }, ['another-asker'])
 
     raise('an-asker', 'for-listing', null)
+    read.mockImplementationOnce(async (query) => {
+      const patch = windowReadResult.parse(structuredClone(worker.read(query))) as WindowReadResult
+      // Move only the wall clock while the listing reply is in flight.
+      wallTime -= 5
+      return patch
+    })
     await checkListing(['an-asker'])
+    wallTime += 5
     append('an-asker', { type: 'request_resolved', id: 'for-listing' })
     read.mockImplementationOnce(async (query) => {
       const patch = worker.read(query)
