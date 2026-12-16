@@ -546,6 +546,7 @@ defineExpose({ showConversation })
   font-weight: var(--fw-semibold);
 }
 .phone-totals dd.phone-unmeasured {
+  color: var(--muted);
   font-size: var(--type-reading);
   font-weight: normal;
 }
