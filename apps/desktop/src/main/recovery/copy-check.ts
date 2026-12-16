@@ -150,7 +150,7 @@ export function verifyInAWorker(
               stopped
                 ? failed(`${name} was ended, as BroCrew is closing`, true)
                 : (answer ??
-                  failed(`${name} ended without an answer (exit ${String(code)})`, false)),
+                    failed(`${name} ended without an answer (exit ${String(code)})`, false)),
             )
             exited()
           })

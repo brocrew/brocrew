@@ -176,9 +176,12 @@ describe('an upgrade copy says so from its start', () => {
   it('a switch a quit ends while it runs says it was ended by the quit', async () => {
     const worker = verifyInAWorker(
       () =>
-        new Worker("require('node:worker_threads').parentPort.on('message', () => process.exit(0))", {
-          eval: true,
-        }),
+        new Worker(
+          "require('node:worker_threads').parentPort.on('message', () => process.exit(0))",
+          {
+            eval: true,
+          },
+        ),
     )
     const pending = worker.switchLiveJournal(aWalDatabase(), 'read')
     await worker.stop()
