@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { defineComponent, h, type Component } from 'vue'
+import type { Component } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import RunFigures from '../../src/renderer/src/components/RunFigures.vue'
@@ -41,10 +41,11 @@ function phone(shown: Record<string, unknown>, bytes: number | null = null): Mou
   const ids = ((shown['running'] ?? []) as { sessionId: string }[]).map((one) => one.sessionId)
   const processMemory = async () =>
     bytes === null ? null : { conversations: ids.map((conversation) => ({ conversation, bytes })) }
-  const surface = defineComponent({
-    setup: () => () => h(PhoneCompanion, { ...NOTHING_YET, ...shown }),
-  })
-  return mount(throughTheClient(surface, { processMemory }), {}, { width: 390, height: 844 })
+  return mount(
+    throughTheClient(PhoneCompanion, { processMemory }),
+    { ...NOTHING_YET, ...shown },
+    { width: 390, height: 844 },
+  )
 }
 
 it("draws the phone's count with the rail's own badge, starred when read in part", async () => {
@@ -68,6 +69,7 @@ it("draws the phone's count with the rail's own badge, starred when read in part
   const onTheRail = rail.q('waiting-badge')
   for (const badge of [onThePhone, onTheRail]) {
     expect(drawnBy(badge)).toBe(WaitingBadge)
+    expect(badge.classList.contains('badge')).toBe(true)
     expect(badge.textContent?.trim()).toBe('3*')
     expect(badge.title).toBe(PARTIAL_WAITING_COUNT)
   }
