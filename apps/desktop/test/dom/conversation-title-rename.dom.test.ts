@@ -712,13 +712,15 @@ it('the palette row, its Export detail and the Back name say the saved title', a
   window.dispatchEvent(
     new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }),
   )
-  const said = (cy: string) => () => m.all(cy)[0]?.textContent ?? ''
+  // The palette is drawn over the whole window, outside the screen's own element.
+  const said = (cy: string) => () =>
+    document.querySelector(`[data-cy="${cy}"]`)?.textContent ?? ''
   await expect.poll(said(`palette-row-open-${sessionId}`)).toContain(saved.title)
   expect(said(`palette-row-open-${sessionId}`)()).not.toContain(task.title)
   expect(said('palette-row-this-export-native')()).toContain(saved.title)
   expect(said('palette-row-this-export-native')()).not.toContain(task.title)
   window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-  await expect.poll(() => m.all('palette-panel').length).toBe(0)
+  await expect.poll(() => document.querySelector('[data-cy="palette-panel"]')).toBeNull()
 
   // With its rail section folded the rail no longer reads it; Back still names its saved title.
   const section = m.q(`open-session-${sessionId}`).closest('[data-cy^="rail-section-"]')
