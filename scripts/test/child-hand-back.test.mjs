@@ -34,9 +34,9 @@ describe('a child’s hand-back is not one of its governed actions', () => {
     expect(isChildHandBack({ type: 'tool_call', name: 'Write', summary: '/tmp/effect.txt' })).toBe(
       false,
     )
-    expect(isChildHandBack({ type: 'tool_call', name: 'apply_patch', summary: 'file change' })).toBe(
-      false,
-    )
+    expect(
+      isChildHandBack({ type: 'tool_call', name: 'apply_patch', summary: 'file change' }),
+    ).toBe(false)
     expect(isChildHandBack({ ...handBack, name: 'mcp__brobot__give_work' })).toBe(false)
   })
 })

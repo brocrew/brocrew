@@ -11,9 +11,12 @@ const torn = Object.assign(new Error('Command failed'), {
 
 describe('reading a copy of a database that is being written', () => {
   it('reads again when the copy was torn, and returns the first whole read', () => {
-    const read = vi.fn().mockImplementationOnce(() => {
-      throw torn
-    }).mockImplementation(() => 'rows')
+    const read = vi
+      .fn()
+      .mockImplementationOnce(() => {
+        throw torn
+      })
+      .mockImplementation(() => 'rows')
     expect(whileTorn(read)).toBe('rows')
     expect(read).toHaveBeenCalledTimes(2)
   })

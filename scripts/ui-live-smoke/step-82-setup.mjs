@@ -317,8 +317,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
   const routesIn = (sessionId) => eventPayloadsIn(sessionId, 'request_routed')
   const toolCallsIn = (sessionId) => eventPayloadsIn(sessionId, 'tool_call')
   // A child's governed actions: its hand-back is set aside, as it is bookkeeping, not an action.
-  const workCallsIn = (sessionId) =>
-    toolCallsIn(sessionId).filter((call) => !isChildHandBack(call))
+  const workCallsIn = (sessionId) => toolCallsIn(sessionId).filter((call) => !isChildHandBack(call))
   const fileChangesIn = (sessionId) => eventPayloadsIn(sessionId, 'file_change')
   const userTurnsIn = (sessionId) => eventPayloadsIn(sessionId, 'user_turn')
   const piecesIn = (sessionId) => eventPayloadsIn(sessionId, 'work_given')

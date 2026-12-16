@@ -13,7 +13,10 @@ const wanted = {
   additional_permissions: {
     file_system: {
       entries: [
-        { path: { type: 'special', value: { kind: 'unknown', path: ':x-undisplayable' } }, access: 'write' },
+        {
+          path: { type: 'special', value: { kind: 'unknown', path: ':x-undisplayable' } },
+          access: 'write',
+        },
       ],
     },
   },
@@ -58,8 +61,8 @@ describe('the arguments of an exec call, as a model wrote them', () => {
 
   it('answers with plain objects, so they compare equal to the arguments the step wrote', async () => {
     const { isDeepStrictEqual } = await import('node:util')
-    expect(isDeepStrictEqual(parsedObjectLiteral('{ a: { b: [1, 2] } }'), { a: { b: [1, 2] } })).toBe(
-      true,
-    )
+    expect(
+      isDeepStrictEqual(parsedObjectLiteral('{ a: { b: [1, 2] } }'), { a: { b: [1, 2] } }),
+    ).toBe(true)
   })
 })
