@@ -56,7 +56,7 @@
   min-height: var(--space-24);
 }
 
-:deep(.brand-copy) {
+.brand-copy {
   min-width: 0;
   /* Takes the row's free space and asks for none, so the name never widens the menu. */
   flex: 1 1 0;
@@ -69,14 +69,14 @@
 
 /* One line each, cut at the end when the row is short, never wrapped: the whole name is on the
    block's title. */
-:deep(.brand-copy strong),
-:deep(.brand-copy span) {
+.brand-copy strong,
+.brand-copy span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-:deep(.brand-copy strong) {
+.brand-copy strong {
   display: block;
   font-size: var(--type-reading);
   /* The name is a strong: a step bolder than the line under it, unless a theme sets its weight. */
@@ -85,7 +85,7 @@
   line-height: var(--leading-tight);
 }
 
-:deep(.brand-copy span) {
+.brand-copy span {
   display: block;
   margin-top: var(--space-1);
   color: var(--muted);
@@ -375,7 +375,7 @@
   margin-left: 0;
 }
 
-.rail[data-collapsed='true'] :deep(.brand-copy),
+.rail[data-collapsed='true'] .brand-copy,
 .rail[data-collapsed='true'] .rail-live,
 .rail[data-collapsed='true'] :deep(.rail-copy),
 .rail[data-collapsed='true'] :deep(.count:not(.badge)),
