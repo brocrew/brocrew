@@ -1,19 +1,3 @@
-/* ⛔ **Off-screen without being hidden** (401). `display: none` and `visibility: hidden` take an
-   element out of the accessibility tree, which would make the region above announce nothing at
-   all; the clip-rect pattern leaves it in the tree and out of the picture. ⚠️ `white-space: nowrap`
-   so a sentence cannot wrap into a 1px box and be laid out at a height a reader's cursor lands in. */
-.only-for-a-reader {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  border: 0;
-  margin: -1px;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
-
 .app {
   display: grid;
   width: 100vw;

@@ -109,16 +109,6 @@
 .composer-foot:has(.voice-status) {
   flex-wrap: wrap;
 }
-.voice-status.only-for-a-reader {
-  position: absolute;
-  overflow: hidden;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  border: 0;
-  margin: -1px;
-  clip-path: inset(50%);
-}
 .voice-cancel {
   height: var(--control-h);
   padding: 0 var(--space-4);

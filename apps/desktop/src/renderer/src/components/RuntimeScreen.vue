@@ -639,7 +639,7 @@ onUnmounted(() => {
            ⚑ **Mounted once, in the shell, and never inside the queue component** — which is drawn
            twice, and would announce everything twice. ⚠️ Empty while nothing is waiting, so it says
            nothing rather than reading out an all-clear. -->
-      <div class="only-for-a-reader" role="status" data-cy="persons-queue-announcement">
+      <div class="bb-only-for-a-reader" role="status" data-cy="persons-queue-announcement">
         {{ persons.view.value?.announcement ?? '' }}
       </div>
 

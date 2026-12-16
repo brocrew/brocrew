@@ -580,9 +580,12 @@ watch(
               :text="option.description"
               :paths="props.paths ?? queuePaths"
             />
-            <small v-if="!hideChoiceEffects && queuedChoice(part, option.label)" class="describe">{{
-              whatThisAnswerDoes(queuedChoice(part, option.label)!)
-            }}</small>
+            <small
+              v-if="!hideChoiceEffects && queuedChoice(part, option.label)"
+              class="describe"
+              :class="{ 'bb-only-for-a-reader': quickChoices }"
+              >{{ whatThisAnswerDoes(queuedChoice(part, option.label)!) }}</small
+            >
           </div>
         </div>
         <!-- ⚑ **Chips a person reads, not presses** — a question this surface does not answer, or one
@@ -704,9 +707,12 @@ watch(
         @click="open && submit({ kind: 'reject' })"
       >
         <strong>Reject</strong>
-        <small v-if="!hideChoiceEffects" data-cy="user-input-reject-does">{{
-          offer.rejectDoes
-        }}</small>
+        <small
+          v-if="!hideChoiceEffects"
+          :class="{ 'bb-only-for-a-reader': quickChoices }"
+          data-cy="user-input-reject-does"
+          >{{ offer.rejectDoes }}</small
+        >
       </button>
     </div>
     <div v-else-if="showSend" class="question-foot">

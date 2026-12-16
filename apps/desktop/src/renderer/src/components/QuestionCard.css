@@ -374,13 +374,6 @@
   padding: 2px var(--space-3);
   font-size: var(--type-caption);
 }
-.quick-choices .option small {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
 .choices-only {
   gap: 0;
 }

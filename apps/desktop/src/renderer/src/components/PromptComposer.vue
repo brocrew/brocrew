@@ -690,7 +690,7 @@ defineExpose({
       <p
         v-if="voiceActive"
         class="voice-status"
-        :class="{ 'only-for-a-reader': voicePhase === 'listening' }"
+        :class="{ 'bb-only-for-a-reader': voicePhase === 'listening' }"
         role="status"
         data-cy="voice-status"
       >

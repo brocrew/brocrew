@@ -184,7 +184,7 @@ const tailParts = computed(() =>
               :aria-hidden="part.key === 'word' && s.whole ? true : undefined"
               >{{ part.text }}</span
             ></template
-          ><span v-if="s.whole" class="whole-words">{{ s.whole }}</span></small
+          ><span v-if="s.whole" class="whole-words bb-only-for-a-reader">{{ s.whole }}</span></small
         >
       </slot>
       <small
@@ -226,7 +226,7 @@ const tailParts = computed(() =>
                 :aria-hidden="s.whole ? true : undefined"
                 :data-cy="props.layout === 'own' ? props.cy.word : undefined"
                 >{{ s.word }}</span
-              ><span v-if="s.whole" class="whole-words">{{ s.whole }}</span>
+              ><span v-if="s.whole" class="whole-words bb-only-for-a-reader">{{ s.whole }}</span>
             </span></template
           ></span
         ><span v-if="age !== null" class="rail-standing-age">
@@ -278,15 +278,6 @@ const tailParts = computed(() =>
 </template>
 
 <style scoped>
-/* The whole words of a state drawn short: heard by a reader, never seen. */
-.whole-words {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-}
 .conversation-row[data-layout='contents'] {
   display: contents;
 }

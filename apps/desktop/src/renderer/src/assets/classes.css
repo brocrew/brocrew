@@ -26,6 +26,19 @@
   font-size: var(--type-caption);
   color: var(--muted);
 }
+/* Heard by a screen reader, never seen. It stays in the accessibility tree, as `display: none` or
+   `visibility: hidden` would not, and keeps to one line so a sentence cannot wrap in its 1px box. */
+.bb-only-for-a-reader {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  border: 0;
+  margin: -1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .bb-mono {
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
