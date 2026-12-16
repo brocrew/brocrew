@@ -430,7 +430,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await worker.click()
         await paired.getByText('Earlier fictional reply', { exact: true }).waitFor()
         const standing = paired.locator('[data-cy="session-status"]')
-        expect(await standing.getAttribute('data-standing')).toBe('unknown')
+        expect(await standing.getAttribute('data-standing')).toBe('idle')
         access.publish({
           kind: 'states',
           message: {
