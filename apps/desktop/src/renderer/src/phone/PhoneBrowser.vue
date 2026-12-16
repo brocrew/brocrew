@@ -460,16 +460,15 @@ onUnmounted(() => {
         :loading="
           (defaultProvider === null || identities === null) && !choiceError && !settingsError
         "
-        :error="null"
-      />
+        :error="choiceError ? 'Could not read launch choices.' : null"
+        @retry="readChoices"
+      >
+        <ErrorDetails v-if="choiceError" :detail="choiceError" />
+      </LaunchChoicesStatus>
       <p v-if="settingsError" class="phone-empty" role="alert">
         Could not read launch settings.
         <button type="button" @click="refreshIdentities">Try again</button>
         <ErrorDetails :detail="settingsError" />
-      </p>
-      <p v-if="choiceError" class="phone-empty" role="alert">
-        Could not read launch choices. <button type="button" @click="readChoices">Try again</button
-        ><ErrorDetails :detail="choiceError" />
       </p>
       <NewConversation
         v-if="defaultProvider !== null && identities !== null"
