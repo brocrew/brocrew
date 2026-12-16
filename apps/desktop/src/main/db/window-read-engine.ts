@@ -7,6 +7,9 @@ import type { SnapshotFoldAnswers } from './ledger-fold-state'
 import { windowFoldCache } from './window-fold-cache'
 import { checkpointRowsOf, foldHeads, seedFromCheckpoint } from './window-fold-checkpoint'
 import {
+  counted,
+  stateWork,
+  openGivenWork,
   keptRouted,
   readWindowWork,
   projectWindowPieces,
@@ -631,6 +634,26 @@ export class WindowReadEngine {
           reported: [...reported],
           routing: readRoutes(false, projected),
         }
+      } else if (query.kind === 'link-state') {
+        const routedTo = store.whoRoutedToWhom(query.represented)
+        const askers = [...new Set(routedTo.map((one) => one.asker))]
+        const ledgers = [...new Set([query.sessionId, ...query.represented, ...askers])].map(
+          (id) =>
+            [
+              id,
+              counted((unread) => ({
+                routings: store.routedRequestsOf(id, unread),
+                raised: [...store.questionsRaisedIn(id, unread)].map(
+                  ([key, { piece, raisedBy, passedUpFrom }]) =>
+                    [key, { piece, raisedBy, passedUpFrom }] as const,
+                ),
+              })),
+            ] as const,
+        )
+        const given = counted((unread) =>
+          openGivenWork(query.represented, (id) => store.piecesGivenBy(id, unread)).map(stateWork),
+        )
+        result = { kind: 'link-state', ledgers, given, routedTo }
       } else if (query.kind === 'work-given') {
         result = { kind: 'work-given', work: store.workGivenOutBy(query.sessionId) }
       } else if (query.kind === 'work-given-edges') {

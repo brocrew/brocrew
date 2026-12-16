@@ -127,7 +127,7 @@ export async function executeRuntimeCommand(
         command.cardOrdinal,
       )) satisfies Answer<'respondPermission'>
     case 'resolveLink':
-      return host.resolveLink(command.target) satisfies Answer<'resolveLink'>
+      return (await host.resolveLink(command.target)) satisfies Answer<'resolveLink'>
     case 'decideMoveRequest':
       if (!sink.aPersonIsBehindIt) throw new Error(MOVE_WORDS.personOnly)
       return (await host.decideMoveRequest(command, sink)) satisfies Answer<'decideMoveRequest'>

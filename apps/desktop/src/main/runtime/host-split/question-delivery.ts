@@ -11,7 +11,7 @@ import { describeConversation } from '../../../shared/conversation-address'
 import { outboundQuestionText } from '../outbound-question-words'
 import { questionPromptForModel } from '../send-overflow'
 import type { SendReceipt, SendRecipientState } from '../../../shared/tool-outcome'
-import type { ItsLedger, StateLedger } from '../work-records'
+import type { ItsLedger, QuestionLedger, StateLedger } from '../work-records'
 import {
   THE_APP_ITSELF,
   sessionSpeakingAs,
@@ -363,7 +363,7 @@ export class QuestionDelivery {
     asker: string,
     id: string,
     answererIds: readonly string[],
-    ledgerOf: (conversation: string) => ItsLedger = this.host.oneLedgerReadPerAnswer(),
+    ledgerOf: (conversation: string) => QuestionLedger = this.host.oneLedgerReadPerAnswer(),
   ): boolean {
     const original = ledgerOf(asker).raised.get(id)
     return (
@@ -379,7 +379,7 @@ export class QuestionDelivery {
     asker: string,
     id: string,
     answererIds: readonly string[],
-    ledgerOf: (conversation: string) => ItsLedger = this.host.oneLedgerReadPerAnswer(),
+    ledgerOf: (conversation: string) => QuestionLedger = this.host.oneLedgerReadPerAnswer(),
   ): boolean {
     return (
       this.isAnUnforwardedAppQuestion(asker, id, answererIds, ledgerOf) &&

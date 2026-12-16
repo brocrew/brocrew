@@ -150,7 +150,10 @@ export interface StateLedger {
   readonly routings: readonly RoutedRequest[]
   readonly raised: ReadonlyMap<string, Pick<RaisedQuestion, 'piece' | 'raisedBy'>>
 }
-export interface ItsLedger extends StateLedger {
+export interface QuestionLedger extends StateLedger {
+  readonly raised: ReadonlyMap<string, Pick<RaisedQuestion, 'piece' | 'raisedBy' | 'passedUpFrom'>>
+}
+export interface ItsLedger extends QuestionLedger {
   readonly raised: ReadonlyMap<string, RaisedQuestion>
 }
 

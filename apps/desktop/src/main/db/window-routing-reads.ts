@@ -7,7 +7,12 @@ import type {
   WindowListingStates,
 } from '../database/window-read-protocol'
 import { WindowReadUnavailable } from '../database/window-reads'
-import type { WindowFact, WindowWorkReading } from '../database/window-work-reading'
+import {
+  readWindowFact,
+  routedAskersByParent,
+  type WindowFact,
+  type WindowWorkReading,
+} from '../database/window-work-reading'
 
 type Reading = {
   active: boolean
@@ -53,8 +58,7 @@ export class WindowRoutingReads {
   }
 
   private fact<T>(fact: WindowFact<T>, unread?: RowsUnread): T {
-    for (const [id, rows] of fact.skipped) for (const ordinal of rows) unread?.in(id)(ordinal)
-    return fact.value
+    return readWindowFact(fact, unread)
   }
 
   private owner(id: string): WindowWorkReading['owners'][number] | undefined {
@@ -135,12 +139,7 @@ export class WindowRoutingReads {
         if (own === undefined) names.set(owner, (own = new Map()))
         own.set(piece, name)
       }
-      const askers = new Map<string, Set<string>>()
-      for (const { asker, parent } of snapshot.work.routedTo) {
-        let from = askers.get(parent)
-        if (from === undefined) askers.set(parent, (from = new Set()))
-        from.add(asker)
-      }
+      const askers = routedAskersByParent(snapshot.work.routedTo)
       work = {
         owners: new Map(snapshot.work.owners.map((owner) => [owner.id, owner])),
         names,
@@ -182,11 +181,13 @@ export class WindowRoutingReads {
             return named === undefined ? this.naming(id, unread)!.named : this.fact(named, unread)
           }
         if (key === 'whoRoutedToWhom')
-          return () => {
+          return (parents?: readonly string[]) => {
             const reading = current()
-            if (reading === undefined) return store.whoRoutedToWhom()
+            if (reading === undefined) return store.whoRoutedToWhom(parents)
             if (reading.snapshot.work === undefined) throw new WindowReadUnavailable()
-            return reading.snapshot.work.routedTo
+            return reading.snapshot.work.routedTo.filter(
+              (one) => parents === undefined || parents.includes(one.parent),
+            )
           }
         if (key === 'routedRequestsOf')
           return (sessionId: string, unread?: RowsUnread) => {

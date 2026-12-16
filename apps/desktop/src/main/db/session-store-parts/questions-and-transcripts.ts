@@ -143,6 +143,11 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
        FROM events
       WHERE type = 'request_routed' AND ${ROUTED_TO} IS NOT 'a-person'`,
   )
+  const selectWhoRoutedToParent = db.prepare(
+    `SELECT DISTINCT session_id AS asker, ${ROUTED_PARENT} AS parent
+       FROM events WHERE type = 'request_routed' AND ${ROUTED_PARENT} = ?
+       AND ${ROUTED_TO} IS NOT 'a-person'`,
+  )
   const selectLatestMoveOffer = db.prepare(
     `SELECT payload FROM events INDEXED BY events_kind_owner_idx
       WHERE ${FOLD_TERM} AND session_id = ? AND generation = ? AND type = 'question_asked'
@@ -780,8 +785,15 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     questionStatesIn(sessionId, unread) {
       return questionStatesInSession(sessionId, unread?.in(sessionId))
     },
-    whoRoutedToWhom() {
-      return (selectWhoRoutedToWhom.all() as { asker: string; parent: unknown }[]).flatMap((row) =>
+    whoRoutedToWhom(parents) {
+      return (
+        (parents === undefined
+          ? selectWhoRoutedToWhom.all()
+          : parents.flatMap((parent) => selectWhoRoutedToParent.all(parent))) as {
+          asker: string
+          parent: unknown
+        }[]
+      ).flatMap((row) =>
         typeof row.parent === 'string' && row.parent !== ''
           ? [{ asker: row.asker, parent: row.parent }]
           : [],

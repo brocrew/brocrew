@@ -1,3 +1,4 @@
+import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -169,21 +170,24 @@ describe('a link reads only its target', () => {
     })
     expect(targets.map((target) => host.resolveLink(target))).toEqual(expected)
     expect(roster).not.toHaveBeenCalled()
+    roster.mockRestore()
   })
 
   it('refreshes contents while canonical routing facts stay unchanged and work stamps advance', async () => {
     const root = create('fictional-card')
-    host.resolveLink(link('fictional-card'))
+    await host.resolveLink(link('fictional-card'))
     const before = sample({ kind: 'routes' })!
     const routing = world.store.routedRequestsOf('fictional-card')
     host.retitleForAPerson(root.piece, 'Renamed plan')
     expect(sample({ kind: 'routes' })!.revision).toBeGreaterThan(before.revision)
     expect(world.store.routedRequestsOf('fictional-card')).toEqual(routing)
-    expect(host.resolveLink(link('fictional-card')).title).toBe('Renamed plan')
-    expect(host.resolveLink('brocrew://agent/aid%3Afictional').title).toBe('Ada')
+    expect((await host.resolveLink(link('fictional-card'))).title).toBe('Renamed plan')
+    expect((await host.resolveLink('brocrew://agent/aid%3Afictional')).title).toBe('Ada')
     await host.setAgentDisplayName('fictional', 'Fictional adviser')
     expect(world.store.routedRequestsOf('fictional-card')).toEqual(routing)
-    expect(host.resolveLink('brocrew://agent/aid%3Afictional').title).toBe('Fictional adviser')
+    expect((await host.resolveLink('brocrew://agent/aid%3Afictional')).title).toBe(
+      'Fictional adviser',
+    )
     append('fictional-card', {
       type: 'instruction_proposed',
       askId: 'new-rule',
@@ -193,42 +197,50 @@ describe('a link reads only its target', () => {
       text: 'A rule.',
       why: 'A reason.',
     })
-    expect(host.resolveLink(link('fictional-card')).status).toBe('needs you')
+    expect((await host.resolveLink(link('fictional-card'))).status).toBe('needs you')
     append('fictional-card', { type: 'instruction_settled', askId: 'new-rule', ending: 'refused' })
     expect(world.store.routedRequestsOf('fictional-card')).toEqual(routing)
-    expect(host.resolveLink(link('fictional-card')).status).toBe('idle')
+    expect((await host.resolveLink(link('fictional-card'))).status).toBe('idle')
   })
 
-  it('reuses a target with no store read, and refreshes unknown targets after creation', () => {
+  it('reuses a target with no store read, and refreshes unknown targets after creation', async () => {
     const read = vi.spyOn(world.store, 'recordedOne')
-    expect(host.resolveLink(link('fictional-card')).state).toBe('deleted')
+    expect((await host.resolveLink(link('fictional-card'))).state).toBe('deleted')
     const count = read.mock.calls.length
-    host.resolveLink(link('fictional-card'))
+    await host.resolveLink(link('fictional-card'))
     expect(read).toHaveBeenCalledTimes(count)
     create('fictional-card')
-    expect(host.resolveLink(link('fictional-card')).state).toBe('available')
+    expect((await host.resolveLink(link('fictional-card'))).state).toBe('available')
     const after = read.mock.calls.length
-    host.resolveLink(link('fictional-card'))
+    await host.resolveLink(link('fictional-card'))
     expect(read).toHaveBeenCalledTimes(after)
   })
 
-  it('does not reuse or publish speculative transaction answers, including after rollback', () => {
+  it('does not reuse or publish speculative transaction answers, including after rollback', async () => {
+    const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
+    const dispatch = vi.spyOn(reads.windowReader!, 'read')
+    host = world.aHost({ ...reads, limitsWriterStamp: limitsWriterSampler(world.db, () => true) })
     const root = create('fictional-card')
     host.retitleForAPerson(root.piece, 'Committed plan')
-    expect(host.resolveLink(link('fictional-card')).title).toBe('Committed plan')
+    expect((await host.resolveLink(link('fictional-card'))).title).toBe('Committed plan')
+    let speculative: ReturnType<typeof host.resolveLink> | undefined
     expect(() =>
       world.store.atomically(() => {
         host.retitleForAPerson(root.piece, 'Speculative plan')
-        expect(host.resolveLink(link('fictional-card')).title).toBe('Speculative plan')
+        const before = dispatch.mock.calls.length
+        speculative = host.resolveLink(link('fictional-card'))
+        expect(speculative).not.toBeInstanceOf(Promise)
+        expect(dispatch).toHaveBeenCalledTimes(before)
         throw new Error('rollback')
       }),
     ).toThrow('rollback')
-    expect(host.resolveLink(link('fictional-card')).title).toBe('Committed plan')
+    expect((await speculative)?.title).toBe('Speculative plan')
+    expect((await host.resolveLink(link('fictional-card'))).title).toBe('Committed plan')
   })
 
-  it('invalidates on external writers and on runtime-only state changes', () => {
+  it('invalidates on external writers and on runtime-only state changes', async () => {
     create('fictional-card')
-    host.resolveLink('brocrew://agent/aid%3Afictional')
+    await host.resolveLink('brocrew://agent/aid%3Afictional')
     const other = openDatabase(join(world.folder, 'brobot2.sqlite'))
     try {
       other
@@ -237,38 +249,40 @@ describe('a link reads only its target', () => {
     } finally {
       other.close()
     }
-    expect(host.resolveLink('brocrew://agent/aid%3Afictional').title).toBe('Externally named')
+    expect((await host.resolveLink('brocrew://agent/aid%3Afictional')).title).toBe(
+      'Externally named',
+    )
     const target = link('fictional-card')
-    expect(host.resolveLink(target).status).toBe('idle')
+    expect((await host.resolveLink(target)).status).toBe('idle')
     const internals = host as unknown as {
       startsInFlight: Map<string, Promise<string>>
       stateMayHaveMoved(id: string): void
     }
     internals.startsInFlight.set('fictional-card', Promise.resolve('fictional-card'))
     internals.stateMayHaveMoved('fictional-card')
-    expect(host.resolveLink(target).status).toBe('active')
+    expect((await host.resolveLink(target)).status).toBe('active')
     internals.startsInFlight.delete('fictional-card')
     internals.stateMayHaveMoved('fictional-card')
-    expect(host.resolveLink(target).status).toBe('idle')
+    expect((await host.resolveLink(target)).status).toBe('idle')
   })
 
   it('drops a temporary unavailable answer when a failed archive finishes setting the conversation aside', async () => {
     create('fictional-card')
     const target = link('fictional-card')
-    expect(host.resolveLink(target).state).toBe('available')
+    expect((await host.resolveLink(target)).state).toBe('available')
     const internals = host['finalizeAndArchive']
     const stop = vi
       .spyOn(internals, 'stopTheTree')
       .mockRejectedValue(new Error('fictional stop failed'))
     const archiving = host.archiveConversation('fictional-card')
-    expect(host.resolveLink(target).state).toBe('unavailable')
+    expect((await host.resolveLink(target)).state).toBe('unavailable')
     await expect(archiving).rejects.toThrow('fictional stop failed')
     stop.mockRestore()
-    expect(host.resolveLink(target)).toEqual(fullRead(world, host, target))
-    expect(host.resolveLink(target).state).toBe('archived')
+    expect(await host.resolveLink(target)).toEqual(fullRead(world, host, target))
+    expect((await host.resolveLink(target)).state).toBe('archived')
   })
 
-  it('uses indexed identity and per-conversation instruction probes', () => {
+  it('uses indexed identity and per-conversation instruction probes', async () => {
     const identity = world.db
       .prepare(
         'EXPLAIN QUERY PLAN SELECT id, slug, display_name AS displayName FROM agent_identity WHERE id = ?',

@@ -102,6 +102,13 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('reconciliation-owners') }).strict(),
+  z
+    .object({
+      kind: z.literal('link-state'),
+      sessionId: conversationId,
+      represented: conversationIds,
+    })
+    .strict(),
   givenWork.extend({ kind: z.literal('work-given') }),
   givenWork.extend({ kind: z.literal('work-given-edges') }),
   z
@@ -171,6 +178,26 @@ interface WindowWorkGivenEdges {
 interface WindowTurnBlockCandidates {
   readonly kind: 'turn-block-candidates'
   readonly rows: ReturnType<SessionStore['turnBlockCandidates']>
+}
+export interface WindowLinkState {
+  readonly kind: 'link-state'
+  readonly ledgers: readonly (readonly [
+    string,
+    import('./window-work-reading').WindowFact<{
+      readonly routings: ReturnType<SessionStore['routedRequestsOf']>
+      readonly raised: readonly (readonly [
+        string,
+        Pick<
+          import('../../shared/question-contracts').RaisedQuestion,
+          'piece' | 'raisedBy' | 'passedUpFrom'
+        >,
+      ])[]
+    }>,
+  ])[]
+  readonly given: import('./window-work-reading').WindowFact<
+    readonly import('../../shared/task-contracts').StateWork[]
+  >
+  readonly routedTo: ReturnType<SessionStore['whoRoutedToWhom']>
 }
 interface WindowFiles {
   readonly kind: 'files'
@@ -279,6 +306,7 @@ export type WindowReadResult =
   | WindowWorkGiven
   | WindowWorkGivenEdges
   | WindowTurnBlockCandidates
+  | WindowLinkState
 
 const skipped = z.union([z.number().int().nonnegative().safe(), z.literal('the-whole-ledger')])
 const walk = z
@@ -475,6 +503,14 @@ export const windowReadResult = z.discriminatedUnion('kind', [
         })
         .strict(),
       decisions: walk,
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('link-state'),
+      ledgers: z.array(z.tuple([z.string(), z.unknown()])),
+      given: z.unknown(),
+      routedTo: z.array(z.object({ asker: z.string(), parent: z.string() }).strict()),
     })
     .strict(),
   z.object({ kind: z.literal('work-given'), work: walk }).strict(),
