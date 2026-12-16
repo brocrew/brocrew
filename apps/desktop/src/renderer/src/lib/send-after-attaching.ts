@@ -22,7 +22,7 @@ export async function attachedForSend(handing: DraftHanding): Promise<boolean> {
  * the press goes once it is, with what the box then holds. If the file does not attach, nothing
  * goes, the box keeps its words, and one line there says so.
  */
-export async function sendOnceAttached(
+async function sendOnceAttached(
   drafts: DraftBook,
   key: string,
   send: (text: string, attachments: HandedPath[]) => Promise<void>,
