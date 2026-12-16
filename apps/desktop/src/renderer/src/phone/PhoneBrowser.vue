@@ -488,7 +488,9 @@ onUnmounted(() => {
       />
     </template>
     <template #heading="{ back }">
+      <!-- The conversation's light zone, as the form and every conversation header wear it. -->
       <SessionHeader
+        data-chat-theme="light"
         compact
         :go-back="back"
         :session="null"
