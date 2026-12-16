@@ -4435,7 +4435,6 @@ export class RuntimeHost implements LiveHost {
       text: string,
       by: Caller,
       attachments: readonly HandedPath[],
-      _says: AgentMessageKind | null,
       deliver: (to: string) => Promise<T>,
       messageAct?: string,
     ) =>
@@ -4444,7 +4443,6 @@ export class RuntimeHost implements LiveHost {
         text,
         by,
         attachments,
-        _says,
         deliver,
         messageAct,
       ),

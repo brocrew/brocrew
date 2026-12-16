@@ -305,7 +305,6 @@ export class SendAndQueue {
         text,
         by,
         attachments,
-        says,
         (to) => {
           onRecipient?.(to)
           return into(to)

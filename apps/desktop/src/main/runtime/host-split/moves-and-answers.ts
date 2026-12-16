@@ -533,7 +533,6 @@ export class MovesAndAnswers {
             original.event.text,
             by,
             handed.paths,
-            null,
             async (to) => {
               if (to !== offer.destination) throw new Error(MOVE_WORDS.unavailable)
               const running = this.slots.get(to)?.session
