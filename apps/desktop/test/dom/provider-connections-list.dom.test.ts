@@ -2,9 +2,10 @@ import { settleTicks } from '../helpers/test-timing'
 import { compatibilityConnectionId, providerDescriptor } from '@brobot2/shared'
 import type { ModelList } from '../../src/shared/model-choice-contracts'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, reactive } from 'vue'
+import { defineComponent, h, nextTick, reactive, type ComponentInternalInstance } from 'vue'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
+import ConnectionStatusBadge from '../../src/renderer/src/components/ConnectionStatusBadge.vue'
 import { ScreenCard } from './the-screens-card'
 
 import { providersBridge } from '../../look/fixtures/providers'
@@ -361,5 +362,24 @@ for (const state of ['absent', 'unknown'] as const) {
     // A sign-in that was never made isn't set up, so it has no entry of its own.
     const said = state === 'absent' ? 'provider-connections' : 'provider-connection'
     expect(m.q(said).textContent).not.toMatch(/Selected|In use/)
+  })
+}
+
+for (const state of ['usable', 'unknown'] as const) {
+  it(`draws a ${state} connection's status with one badge in its row and its detail`, async () => {
+    if (state === 'unknown')
+      window.api.runtime.checkProviderAuth = async () => ({ state, reason: 'Fictional status' })
+    const { m } = card(async () => rows('claude'))
+    await settle()
+    const badges = [m.q('connection-row').querySelector('.standing'), m.q('connection-status')]
+    for (const badge of badges)
+      expect(
+        (badge as { __vueParentComponent?: ComponentInternalInstance } | null)?.__vueParentComponent
+          ?.type,
+      ).toBe(ConnectionStatusBadge)
+    const [row, detail] = badges as [HTMLElement, HTMLElement]
+    expect(detail.textContent).toBe(row.textContent)
+    expect(detail.className).toBe(row.className)
+    expect(row.classList.contains('ready')).toBe(state === 'usable')
   })
 }
