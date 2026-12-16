@@ -18,7 +18,7 @@ import {
   sweepDrafts,
 } from '../lib/drafts'
 import { keepTheDraftBook, SAVED_DRAFTS, withCardDrafts } from '../lib/kept-drafts'
-import { sendOnceAttached } from '../lib/send-after-attaching'
+import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { appClosing } from '../lib/app-closing'
 import { createLaunchGuard } from '../lib/first-approval'
 import { LAUNCHER, type Surface } from './useSurface'
@@ -232,14 +232,9 @@ export function useRuntimeConversations({
   }
 
   /** Keep the pair shown when an attaching file outlives its composer. */
-  const sendAfterAttaching = computed(() => {
-    const choice = firstChoice.choiceFor(active.value ?? null) ?? undefined
-    return (sessionId: string, intent: SendIntent): void => {
-      void sendOnceAttached(drafts, draftKey(sessionId), (text, attachments) =>
-        send(text, intent, attachments, sessionId, choice),
-      )
-    }
-  })
+  const sendAfterAttaching = computed(() =>
+    createSendAfterAttaching(drafts, () => firstChoice.choiceFor(active.value ?? null), send),
+  )
 
   async function continueIt(
     sessionId: string,

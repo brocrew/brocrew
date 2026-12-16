@@ -47,7 +47,7 @@ import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
 import { createDraftBook, draftSlot, joiningTheBox } from '../lib/drafts'
-import { sendOnceAttached } from '../lib/send-after-attaching'
+import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { sendFromConversation } from '../lib/send-from-conversation'
 import PhoneCompanion from './PhoneCompanion.vue'
 
@@ -257,14 +257,9 @@ async function send(
   )
 }
 
-const sendAfterAttaching = computed(() => {
-  const choice = firstChoice.choiceFor(active.value ?? null) ?? undefined
-  return (sessionId: string, intent: SendIntent): void => {
-    void sendOnceAttached(drafts, draftSlot(sessionId), (text, attachments) =>
-      send(text, intent, attachments, sessionId, choice),
-    )
-  }
-})
+const sendAfterAttaching = computed(() =>
+  createSendAfterAttaching(drafts, () => firstChoice.choiceFor(active.value ?? null), send),
+)
 
 const { nobodyHolds, settleFromTheQueue, answerFromTheQueue, decideFromOverview } = useQueueAnswers(
   {
