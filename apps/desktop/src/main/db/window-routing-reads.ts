@@ -9,6 +9,7 @@ import type {
 import { WindowReadUnavailable } from '../database/window-reads'
 import {
   readWindowFact,
+  routedAskersByParent,
   type WindowFact,
   type WindowWorkReading,
 } from '../database/window-work-reading'
@@ -138,12 +139,7 @@ export class WindowRoutingReads {
         if (own === undefined) names.set(owner, (own = new Map()))
         own.set(piece, name)
       }
-      const askers = new Map<string, Set<string>>()
-      for (const { asker, parent } of snapshot.work.routedTo) {
-        let from = askers.get(parent)
-        if (from === undefined) askers.set(parent, (from = new Set()))
-        from.add(asker)
-      }
+      const askers = routedAskersByParent(snapshot.work.routedTo)
       work = {
         owners: new Map(snapshot.work.owners.map((owner) => [owner.id, owner])),
         names,

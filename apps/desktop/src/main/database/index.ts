@@ -108,7 +108,7 @@ export type { MethodChangeReconciler, MethodChangeStore } from './sqlite/agents/
 export type { StarredConversations } from './starred-conversations'
 export type { TeamProfileGraphWindows } from './team-profile-graph-windows'
 export type { ListingReadFloor, WindowReadCache } from './window-read-cache'
-export { readWindowFact } from './window-work-reading'
+export { readWindowFact, openGivenWork, routedAskersByParent } from './window-work-reading'
 export type { WindowFact } from './window-work-reading'
 export type { WindowLinkState } from './window-read-protocol'
 export type { WindowReadQuery, WindowReadResult, WindowStoreReader } from './window-read-protocol'

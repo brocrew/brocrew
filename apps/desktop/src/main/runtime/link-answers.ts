@@ -80,14 +80,11 @@ export class LinkAnswers {
     this.answers.delete(target)
     const epoch = this.epoch
     const isCurrent = () => epoch === this.epoch && sameWindowContent(before, this.sample())
-    const publish = (current: ReadLinkAnswer): LinkResolution => {
+    const publish = (current: ReadLinkAnswer, asynchronous = false): LinkResolution => {
       const after = this.sample()
-      if (
-        epoch === this.epoch &&
-        sameWindowContent(before, after) &&
-        current.cacheable !== false &&
-        Number.isFinite(now)
-      ) {
+      const valid = epoch === this.epoch && sameWindowContent(before, after)
+      if (asynchronous && !valid) return unavailableLink(current.answer.kind)
+      if (valid && current.cacheable !== false && Number.isFinite(now)) {
         this.stamp = after
         this.answers.set(target, { ...current, capturedAt: now, answer: copy(current.answer) })
         if (this.answers.size > LINK_ANSWER_LIMIT)
@@ -97,9 +94,7 @@ export class LinkAnswers {
     }
     const current = read(isCurrent)
     return current instanceof Promise
-      ? current.then((answer) =>
-          isCurrent() ? publish(answer) : unavailableLink(answer.answer.kind),
-        )
+      ? current.then((answer) => publish(answer, true))
       : publish(current)
   }
 }

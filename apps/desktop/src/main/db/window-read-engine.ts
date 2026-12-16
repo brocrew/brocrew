@@ -9,6 +9,7 @@ import { checkpointRowsOf, foldHeads, seedFromCheckpoint } from './window-fold-c
 import {
   counted,
   stateWork,
+  openGivenWork,
   keptRouted,
   readWindowWork,
   projectWindowPieces,
@@ -650,11 +651,7 @@ export class WindowReadEngine {
             ] as const,
         )
         const given = counted((unread) =>
-          query.represented
-            .flatMap((id) => store.piecesGivenBy(id, unread))
-            .filter((one) => TASK_IS_OPEN[one.state])
-            .sort((left, right) => left.givenAt - right.givenAt)
-            .map(stateWork),
+          openGivenWork(query.represented, (id) => store.piecesGivenBy(id, unread)).map(stateWork),
         )
         result = { kind: 'link-state', ledgers, given, routedTo }
       } else if (query.kind === 'work-given') {

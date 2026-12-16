@@ -186,4 +186,26 @@ describe('cached link answers', () => {
     expect(await result).toMatchObject({ state: 'unavailable' })
     expect(f.cache.read('one', () => available('After write')).title).toBe('After write')
   })
+  it.each([false, true])(
+    'uses one final async sample, with a missing final stamp %s',
+    async (missing) => {
+      const writer = {}
+      const window = vi.fn(() => ({
+        writer,
+        revision: 1n,
+        dataVersion: 1n,
+        schemaVersion: 1n,
+        at: 100,
+      }))
+      const content = vi.fn(() => ({ writer, totalChanges: 1n, dataVersion: 1n, at: 100 }))
+      const cache = new LinkAnswers(
+        window,
+        () => (content.mock.calls.length === 1 && missing ? null : content()),
+        () => 100,
+      )
+      const answer = await cache.read('one', async () => available())
+      expect(answer.state).toBe(missing ? 'unavailable' : 'available')
+      expect(window).toHaveBeenCalledTimes(2)
+    },
+  )
 })

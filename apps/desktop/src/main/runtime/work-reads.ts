@@ -1,4 +1,4 @@
-import { sameWindowWriter, type WindowReadCache } from '../database'
+import { openGivenWork, sameWindowWriter, type WindowReadCache } from '../database'
 import { workStateWord } from '../../shared/work-state-words'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { questionKey } from './question-rails'
@@ -765,11 +765,9 @@ export class WorkReads {
     return (id) => {
       const mine = held.get(id)
       if (mine !== undefined) return mine
-      const read = this.sources
-        .idsForTurnRead(id)
-        .flatMap((one) => this.sources.currentStore().piecesGivenBy(one, unread))
-        .filter((one) => TASK_IS_OPEN[one.state])
-        .sort((left, right) => left.givenAt - right.givenAt)
+      const read = openGivenWork(this.sources.idsForTurnRead(id), (one) =>
+        this.sources.currentStore().piecesGivenBy(one, unread),
+      )
       held.set(id, read)
       return read
     }

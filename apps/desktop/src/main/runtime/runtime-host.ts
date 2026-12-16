@@ -1,3 +1,4 @@
+import { routedAskersByParent } from '../database/index'
 import type { ConnectionView } from '../../shared/connection-views'
 import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
 import type { AddedProviderConnection } from '../../shared/provider-connection-edit'
@@ -3672,13 +3673,7 @@ export class RuntimeHost implements LiveHost {
     const snapshot = this.windowRoutingReads.askersOf(parent)
     if (snapshot !== undefined) return snapshot
     if (this.routedTo === null) {
-      const seeded = new Map<string, Set<string>>()
-      for (const { asker, parent: to } of this.deps.store.whoRoutedToWhom()) {
-        let askers = seeded.get(to)
-        if (askers === undefined) seeded.set(to, (askers = new Set()))
-        askers.add(asker)
-      }
-      this.routedTo = seeded
+      this.routedTo = routedAskersByParent(this.deps.store.whoRoutedToWhom())
     }
     return this.routedTo.get(parent) ?? new Set()
   }

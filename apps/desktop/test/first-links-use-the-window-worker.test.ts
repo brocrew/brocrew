@@ -117,3 +117,102 @@ it('keeps represented-parent order for equal-time owed questions', async () => {
   )
   expect(owed('current').map((one) => one.askedBy)).toEqual(['new-asker', 'old-asker'])
 })
+
+it('matches nonempty given and stalled owed work, and rejects unread stalled evidence', async () => {
+  const world = aServiceWorld()
+  worlds.push(world)
+  world.anAgent('fictional', 'normal')
+  for (const id of ['target', 'holder', 'asker'])
+    world.store.create({
+      id,
+      provider: 'claude',
+      cwd: world.folder,
+      approvalMode: 'ask',
+      profileId: 'fictional',
+    })
+  const root = world.store.rootOf('target')!
+  world.store.recordGive(
+    {
+      piece: 'given',
+      parent: root.piece,
+      number: 1,
+      owner: 'holder',
+      givenBy: 'target',
+      title: 'Nonempty work',
+      brief: 'Do it',
+      folder: null,
+      inputs: [],
+    },
+    world.store.nextOrdinal('holder'),
+    {
+      type: 'work_given',
+      piece: 'given',
+      label: `${root.label}.1`,
+      parent: root.piece,
+      givenBy: 'target',
+      title: 'Nonempty work',
+      brief: 'Do it',
+    },
+    world.clock++,
+  )
+  const append = (id: string, event: Parameters<typeof world.store.append>[2]) =>
+    world.store.append(id, world.store.nextOrdinal(id), event, world.clock++)
+  append('asker', { type: 'launched' })
+  append('asker', {
+    type: 'question_asked',
+    requestId: 'ask',
+    prompt: 'Choose',
+    questions: [{ id: 'choice', prompt: 'Choose', options: [{ label: 'Yes' }] }],
+  })
+  append('asker', { type: 'request_routed', requestId: 'ask', to: 'the-parent', parent: 'target' })
+  vi.spyOn(world.store, 'queuedPromptProgress').mockReturnValue('turn-ended')
+  const baseline = world.aHost({ deferStartupUntilFirstList: true })
+  const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
+  const host = world.aHost({
+    ...reads,
+    deferStartupUntilFirstList: true,
+    limitsWriterStamp: limitsWriterSampler(
+      world.db,
+      () => world.store.canReadFreshSnapshot?.() === true,
+    ),
+  })
+  while (host['workReconciler'].currentPass() != null) await host['workReconciler'].currentPass()
+  const expected = await baseline.resolveLink('brocrew://conversation/target')
+  expect(expected.state).toBe('available')
+  const stalled = vi.spyOn(host['questionDelivery'], 'questionHasStalled')
+  const given = vi.spyOn(world.store, 'piecesGivenBy').mockImplementation(() => {
+    throw new Error('main given')
+  })
+  const routes = vi.spyOn(world.store, 'routedRequestsOf').mockImplementation(() => {
+    throw new Error('main routing')
+  })
+  const raised = vi.spyOn(world.store, 'questionsRaisedIn').mockImplementation(() => {
+    throw new Error('main questions')
+  })
+  const result = await executeRuntimeCommand(host, world.window, {
+    kind: 'resolveLink',
+    target: 'brocrew://conversation/target',
+  })
+  expect(result).toEqual(expected)
+  expect(stalled).toHaveReturnedWith(true)
+  expect(given).not.toHaveBeenCalled()
+  expect(routes).not.toHaveBeenCalled()
+  expect(raised).not.toHaveBeenCalled()
+  append('asker', {
+    type: 'question_asked',
+    requestId: 'unread',
+    prompt: 'Unread',
+    questions: [{ id: 'choice', prompt: 'Choose', options: [{ label: 'Yes' }] }],
+  })
+  world.db
+    .prepare(
+      "UPDATE events SET payload = '{' WHERE session_id = ? AND type = 'question_asked' AND ordinal = ?",
+    )
+    .run('asker', world.store.nextOrdinal('asker') - 1)
+  expect(
+    await executeRuntimeCommand(host, world.window, {
+      kind: 'resolveLink',
+      target: 'brocrew://conversation/target',
+    }),
+  ).toMatchObject({ state: 'unavailable' })
+})

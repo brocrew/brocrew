@@ -54,6 +54,29 @@ export interface WindowWorkReading {
   readonly routedTo: ReturnType<SessionStore['whoRoutedToWhom']>
 }
 
+/** Canonical represented-chain selection, preserving counted reads even for closed work. */
+export function openGivenWork<T extends StateWork>(
+  ids: readonly string[],
+  read: (id: string) => readonly T[],
+): T[] {
+  return ids
+    .flatMap((id) => read(id))
+    .filter((one) => TASK_IS_OPEN[one.state])
+    .sort((a, b) => a.givenAt - b.givenAt)
+}
+
+export function routedAskersByParent(
+  pairs: readonly { asker: string; parent: string }[],
+): Map<string, Set<string>> {
+  const grouped = new Map<string, Set<string>>()
+  for (const { asker, parent } of pairs) {
+    let askers = grouped.get(parent)
+    if (askers === undefined) grouped.set(parent, (askers = new Set()))
+    askers.add(asker)
+  }
+  return grouped
+}
+
 export function readWindowFact<T>(fact: WindowFact<T>, unread?: RowsUnread): T {
   for (const [id, rows] of fact.skipped) for (const row of rows) unread?.in(id)(row)
   return fact.value

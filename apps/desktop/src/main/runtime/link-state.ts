@@ -1,4 +1,4 @@
-import { readWindowFact, type WindowLinkState } from '../database/index'
+import { readWindowFact, routedAskersByParent, type WindowLinkState } from '../database/index'
 import type { RowsUnread } from '../../shared/rows-unread'
 import type { QuestionLedger } from './work-records'
 
@@ -8,7 +8,9 @@ export class LinkStateReads {
     string,
     { fact: WindowLinkState['ledgers'][number][1]; value: QuestionLedger }
   >
+  private readonly askers: Map<string, Set<string>>
   constructor(readonly snapshot: WindowLinkState) {
+    this.askers = routedAskersByParent(snapshot.routedTo)
     this.ledgers = new Map(
       snapshot.ledgers.map(([id, fact]) => [
         id,
@@ -18,9 +20,7 @@ export class LinkStateReads {
   }
 
   askersOf(parent: string): ReadonlySet<string> {
-    return new Set(
-      this.snapshot.routedTo.filter((one) => one.parent === parent).map((one) => one.asker),
-    )
+    return this.askers.get(parent) ?? new Set()
   }
 
   ledger(id: string, unread?: RowsUnread): QuestionLedger {
