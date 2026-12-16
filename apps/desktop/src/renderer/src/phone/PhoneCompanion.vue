@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ProcessMemory } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import BackButton from '../components/BackButton.vue'
+import NewConversationButton from '../components/NewConversationButton.vue'
 import BrandLockup from '../components/BrandLockup.vue'
 import ConversationRow from '../components/ConversationRow.vue'
 import ToastStack from '../components/ToastStack.vue'
@@ -193,15 +194,14 @@ defineExpose({ showConversation })
         :title="`${mac} · ${connected ? 'Connected' : 'Disconnected'}`"
       ></span>
       <span class="phone-spacer"></span>
-      <button
+      <NewConversationButton
         v-if="screen === 'conversations'"
-        type="button"
-        class="phone-head-button phone-new"
+        class="phone-new"
+        label="New"
+        touch
         :disabled="!connected"
         @click="newConversation"
-      >
-        New
-      </button>
+      />
       <button type="button" class="phone-head-button phone-status-link" @click="go('status')">
         <template v-if="running !== null"
           ><WorkingCount :count="running.length" compact /> running</template
@@ -422,10 +422,6 @@ defineExpose({ showConversation })
   padding: 0 var(--space-5);
   border: none;
   background: none;
-}
-.phone-new {
-  color: var(--accent-text);
-  font-weight: var(--fw-semibold);
 }
 .phone-status-link {
   color: var(--success);

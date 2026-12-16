@@ -118,42 +118,6 @@
   gap: var(--space-4);
 }
 
-.new-conversation-button {
-  display: flex;
-  width: 100%;
-  min-height: 36px;
-  align-items: center;
-  padding: 0 var(--space-3);
-  border: var(--border-width) solid var(--accent-border);
-  border-radius: var(--radius-md);
-  background: var(--accent-fill-weak);
-  color: var(--accent-text);
-  font-size: var(--type-small);
-  font-weight: var(--fw-semibold);
-  gap: var(--space-2);
-  text-align: left;
-}
-
-.new-conversation-button:hover,
-.new-conversation-button.active {
-  border-color: var(--accent-border-hover);
-  background: var(--accent-fill-strong);
-}
-
-.new-conversation-button .icon {
-  width: 14px;
-  height: 14px;
-}
-
-.new-conversation-button span:last-child {
-  flex: none;
-  margin-left: auto;
-  white-space: nowrap;
-  color: var(--accent-text-weak);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-bold);
-}
-
 .rail-scroll {
   min-height: 0;
   flex: 1;
@@ -409,16 +373,6 @@
 .rail[data-collapsed='true'] .rail-scroll {
   padding-right: var(--space-4);
   padding-left: var(--space-4);
-}
-
-.rail[data-collapsed='true'] .new-conversation-button {
-  justify-content: center;
-  padding: 0;
-  font-size: 0;
-}
-
-.rail[data-collapsed='true'] .new-conversation-button span:last-child {
-  display: none;
 }
 
 .rail[data-collapsed='true'] .rail-item {
