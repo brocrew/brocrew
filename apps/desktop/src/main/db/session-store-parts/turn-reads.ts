@@ -18,6 +18,7 @@ import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
 import { committedChangesOf, committedRowOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
 import { FOLD_TERM } from '../fold-index'
+import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
 import { prepareFirstPersonOpening } from '../human-answer-reader'
 import { newEventId, newTurnId } from '../../ids'
 import { createLedgerFoldState, type SnapshotFoldAnswers } from '../ledger-fold-state'
@@ -227,7 +228,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
           ELSE 1 END`
   // Sorts rowids, not payloads, so a long ledger's sort does not spill to a temp file.
   const selectRoutedRequestEvents = db.prepare(
-    `SELECT rowid AS row, ordinal, type FROM events
+    `${WORKER_KEEPS_ITS_HINT}SELECT rowid AS row, ordinal, type FROM events
         INDEXED BY events_kind_owner_idx
       WHERE ${FOLD_TERM} AND session_id = @session AND generation = @generation
         AND type IN (${ROUTED_REQUEST_EVENT_TYPES.map((type) => `'${type}'`).join(', ')})
@@ -267,7 +268,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       ORDER BY ordinal`,
   )
   const selectQuestionsRaised = db.prepare(
-    `SELECT COALESCE(json_extract(payload, '$.id'), json_extract(payload, '$.requestId')) AS id,
+    `${WORKER_KEEPS_ITS_HINT}SELECT COALESCE(json_extract(payload, '$.id'), json_extract(payload, '$.requestId')) AS id,
             -- The kind of the field the id above was read from.
             CASE WHEN json_extract(payload, '$.id') IS NOT NULL THEN json_type(payload, '$.id')
                  ELSE json_type(payload, '$.requestId') END AS idIs,

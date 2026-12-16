@@ -7,14 +7,23 @@ const rejectedHint = (error: unknown): boolean =>
   error.code === 'SQLITE_ERROR' &&
   /no such index:|no query solution/.test(error.message)
 
-/** Workers leave planning to SQLite; optional main-thread hints never require an index. */
+/**
+ * Starts a statement a worker may send with its index hint. The two fold reads that name the kind
+ * index (routed requests, raised questions) walk every fold row of a conversation, payload
+ * included, when SQLite plans them itself, which is most of a cold listing read. A missing or
+ * dropped index still falls back to the statement without its hint.
+ */
+export const WORKER_KEEPS_ITS_HINT = '/* worker keeps its index hint */ '
+
+/** Workers leave planning to SQLite, except for statements that start with the mark above. */
 export function withOptionalIndexes(db: AppDatabase): AppDatabase {
   return new Proxy(db, {
     get(database, key) {
       if (key === 'prepare')
         return (sql: string) => {
           const unhinted = sql.replace(hint, '')
-          if (unhinted === sql || database.readonly) return database.prepare(unhinted)
+          if (unhinted === sql || (database.readonly && !sql.startsWith(WORKER_KEEPS_ITS_HINT)))
+            return database.prepare(unhinted)
           let statement: AppStatement
           try {
             statement = database.prepare(sql)
