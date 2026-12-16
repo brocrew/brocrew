@@ -296,7 +296,7 @@ for (const provider of ['claude', 'codex'] as const) {
     const answer = await f.host.providerLaunchChoices(provider, DEFAULT_PROFILE_ID)
     expect(answer.list.models.map((row) => row.id)).toEqual(['local-model'])
     expect(answer.defaultConnectionId).toBe(f.legacy.id)
-    expect(auth.mock.calls[0]).toEqual([provider, DEFAULT_PROFILE_ID])
+    expect(auth.mock.calls[0]).toEqual([provider, DEFAULT_PROFILE_ID, false, f.legacy.id])
     expect(f.readVersions).not.toHaveBeenCalled()
   })
 
