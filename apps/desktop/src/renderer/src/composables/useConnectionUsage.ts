@@ -3,9 +3,8 @@ import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import { onAServer, type ProviderConnection } from '@brobot2/shared'
 import type { Provider, ProviderUsageReading } from '../../../shared/runtime-ipc'
 import { drawnInTheTitleBar, TITLE_BAR_WINDOWS } from '../../../shared/usage-window'
-import { NOT_MEASURED } from '../lib/agent-panel'
+import { totalMemoryWords } from '../lib/agent-panel'
 import { currentUsageWarnings } from '../lib/current-usage-warnings'
-import { processMemoryWords } from '../lib/process-memory'
 import {
   atItsLimitSays,
   NO_USAGE_TO_SHOW,
@@ -215,14 +214,8 @@ export function useConnectionUsage(
     }
     // Where main could measure no process, the memory says so as the agent cards do.
     const unmeasured = cast.memoryUnmeasured.value
-    if (unmeasured !== null) return { ...counts, memory: NOT_MEASURED, unmeasured }
-    if (rows.some((row) => !cast.processMemory.value.has(row.sessionId)))
-      return { ...counts, memory: null, unmeasured }
-    const bytes = rows.reduce(
-      (sum, row) => sum + (cast.processMemory.value.get(row.sessionId) ?? 0),
-      0,
-    )
-    return { ...counts, memory: processMemoryWords(bytes), unmeasured }
+    const memory = totalMemoryWords(rows, cast.processMemory.value, unmeasured)
+    return { ...counts, memory, unmeasured }
   })
 
   const description = computed(() => {

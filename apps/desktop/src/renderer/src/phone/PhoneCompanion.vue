@@ -8,6 +8,7 @@ import ConversationRow from '../components/ConversationRow.vue'
 import ToastStack from '../components/ToastStack.vue'
 import WorkingCount from '../components/WorkingCount.vue'
 import { processMemoryWords } from '../lib/process-memory'
+import { NOT_MEASURED, totalMemoryWords } from '../lib/agent-panel'
 import { readOrNull } from '../lib/read-or-null'
 import ConversationGroup from '../components/ConversationGroup.vue'
 import type { RailRow } from '../composables/useRailRows'
@@ -82,17 +83,15 @@ const bytesByConversation = computed(
   () =>
     new Map(memory.value?.conversations.map(({ conversation, bytes }) => [conversation, bytes])),
 )
+/** The total memory card's words: the figure, or why there is none, as the Mac says it. */
 const totalMemory = computed(() => {
   const rows = props.running
-  if (rows === null || memory.value === null || memory.value.unmeasured) return null
-  let total = 0
-  for (const row of rows) {
-    const bytes = bytesByConversation.value.get(row.sessionId)
-    if (bytes === undefined) return null
-    total += bytes
-  }
-  return processMemoryWords(total)
+  if (rows === null || memory.value === null) return null
+  return totalMemoryWords(rows, bytesByConversation.value, memory.value.unmeasured ?? null)
 })
+const totalMemoryHasFigure = computed(
+  () => totalMemory.value !== null && totalMemory.value !== NOT_MEASURED,
+)
 
 watch(
   [screen, () => props.connected, () => props.running],
@@ -312,7 +311,9 @@ defineExpose({ showConversation })
             </div>
             <div>
               <dt>total agent memory</dt>
-              <dd>{{ totalMemory ?? '—' }}</dd>
+              <dd :class="{ 'phone-unmeasured': !totalMemoryHasFigure }">
+                {{ totalMemory ?? 'not read yet' }}
+              </dd>
             </div>
           </dl>
           <p v-if="running === null" role="status">Agent status unavailable</p>
@@ -543,6 +544,11 @@ defineExpose({ showConversation })
   margin: 0;
   font-size: var(--type-display);
   font-weight: var(--fw-semibold);
+}
+.phone-totals dd.phone-unmeasured {
+  color: var(--muted);
+  font-size: var(--type-reading);
+  font-weight: normal;
 }
 .phone-memory {
   font-weight: var(--fw-semibold);
