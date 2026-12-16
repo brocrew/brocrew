@@ -638,17 +638,7 @@ export class PieceEndings {
       reasonSaid(reason),
       ...this.itsOpenPiecesAreStillYours(piece),
     ].join(' ')
-    try {
-      if (endedBy === null && (actor === undefined || actor.who === 'a-person')) {
-        return await this.aNoticeForItsHolder(piece, text, 'a-piece-a-person-took-back')
-      }
-      return await this.aNoticeForItsHolder(piece, text, 'a-piece-taken-back')
-    } catch (error) {
-      console.warn(
-        `runtime host could not tell ${piece.owner} that ${piece.label} was taken back: ${errorMessage(error)}`,
-      )
-      return notTold(error)
-    }
+    return this.tellItsOwnerHowItEnded(piece, text, 'taken back', endedBy, actor)
   }
 
   async tellItsOwnerItWasClosed(
@@ -666,17 +656,30 @@ export class PieceEndings {
       endedBy === null ? `${words} ${reasonSaid(reason)}` : words,
       ...this.itsOpenPiecesAreStillYours(piece),
     ].join(' ')
-    try {
-      return await this.aNoticeForItsHolder(
-        piece,
-        text,
-        endedBy === null && (actor === undefined || actor.who === 'a-person')
+    return this.tellItsOwnerHowItEnded(piece, text, 'closed', endedBy, actor)
+  }
+
+  private async tellItsOwnerHowItEnded(
+    piece: PieceRow,
+    text: string,
+    ending: 'closed' | 'taken back',
+    endedBy: string | null,
+    actor?: ActedBy,
+  ): Promise<Told> {
+    const byPerson = endedBy === null && (actor === undefined || actor.who === 'a-person')
+    const notice =
+      ending === 'closed'
+        ? byPerson
           ? 'a-piece-a-person-closed'
-          : 'a-piece-closed',
-      )
+          : 'a-piece-closed'
+        : byPerson
+          ? 'a-piece-a-person-took-back'
+          : 'a-piece-taken-back'
+    try {
+      return await this.aNoticeForItsHolder(piece, text, notice)
     } catch (error) {
       console.warn(
-        `runtime host could not tell ${piece.owner} that ${piece.label} was closed: ${errorMessage(error)}`,
+        `runtime host could not tell ${piece.owner} that ${piece.label} was ${ending}: ${errorMessage(error)}`,
       )
       return notTold(error)
     }
