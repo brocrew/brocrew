@@ -12,6 +12,7 @@ import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { aServiceWorld } from './helpers/a-service-world'
+import { deferredRelease } from './helpers/test-timing'
 
 function routesIn(result: WindowReadResult): WindowRoutes {
   const routes =
@@ -43,7 +44,12 @@ it('advances complete routing answers through successive incident and publicatio
     async (query: WindowReadQuery) =>
       windowReadResult.parse(structuredClone(worker.read(query))) as WindowReadResult,
   )
-  const stamp = windowWriterSampler(world.db, () => true)
+  let wallTime = 1_000
+  const stamp = windowWriterSampler(
+    world.db,
+    () => true,
+    () => wallTime,
+  )
   const checkCommitted = vi.fn()
   const cache = new WindowReadCache({
     windowReader: () => ({ read, close: async () => worker.close() }),
@@ -84,6 +90,24 @@ it('advances complete routing answers through successive incident and publicatio
     }
     return actual
   }
+  async function checkListing(sent: readonly string[] | null) {
+    const listing = { kind: 'listing' } as const
+    const actual = await cache.query(listing, (answer) => answer)
+    const expected = cold.read(listing)
+    if (actual.kind !== 'listing' || expected.kind !== 'listing')
+      throw new Error('Expected a listing answer')
+    expect(actual.routes).toEqual(expected.routes)
+    expect(actual.work).toEqual(expected.work)
+    expect(actual.startedHereCounts).toEqual(expected.startedHereCounts)
+    expect(actual).not.toHaveProperty('routingDelta')
+    const raw: WindowReadResult = await read.mock.results.at(-1)!.value
+    if (raw.kind !== 'listing') throw new Error('Expected a listing reply')
+    if (sent === null) expect(raw).not.toHaveProperty('routingDelta')
+    else {
+      expect(raw).toHaveProperty('routingDelta.base', expect.any(String))
+      expect(raw.routes.map(({ sessionId }) => sessionId)).toEqual(sent)
+    }
+  }
   try {
     for (const id of ids)
       world.store.create({
@@ -116,6 +140,30 @@ it('advances complete routing answers through successive incident and publicatio
       parent: 'new-parent',
     })
     await check({ kind: 'routes' }, ['another-asker'])
+
+    raise('an-asker', 'for-listing', null)
+    const listingMayReply = deferredRelease()
+    read.mockImplementationOnce(async (query) => {
+      const patch = windowReadResult.parse(structuredClone(worker.read(query))) as WindowReadResult
+      await listingMayReply.promise
+      return patch
+    })
+    const firstListing = checkListing(['an-asker'])
+    wallTime += 10
+    const secondListing = checkListing(['an-asker'])
+    // Both calls share the reply, which lands between their two wall-clock samples.
+    wallTime -= 5
+    listingMayReply.release()
+    await Promise.all([firstListing, secondListing])
+    wallTime += 5
+    append('an-asker', { type: 'request_resolved', id: 'for-listing' })
+    read.mockImplementationOnce(async (query) => {
+      const patch = worker.read(query)
+      expect(patch).toHaveProperty('routingDelta')
+      raise('another-asker', 'while-listing', null)
+      return patch
+    })
+    await checkListing(null)
 
     const torn = world.store.nextOrdinal('another-asker')
     append('another-asker', { type: 'request_resolved', id: 'torn' })
