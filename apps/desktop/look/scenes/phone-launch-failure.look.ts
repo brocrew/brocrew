@@ -16,6 +16,7 @@ scene('phone-launch-failure', async (stage) => {
   host.querySelector<HTMLElement>('nav button:last-child')!.click()
   await found('.phone-new')
   host.querySelector<HTMLElement>('.phone-new')!.click()
-  await found('[data-cy="overlay-provider-status"]')
+  // Said before and after the change, so the picture is taken once the failure is on the page.
+  await expect.poll(() => host.textContent).toContain('Could not read launch choices.')
   await crop('phone-launch-failure', boxOf(host))
 })
