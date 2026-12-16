@@ -47,6 +47,25 @@ export const NOT_RUNNING_NOW = 'Not running now.'
 const NOT_MEASURED_YET = 'Not measured yet.'
 /** The short word where a memory figure could not be measured. */
 export const NOT_MEASURED = 'not measured'
+
+/**
+ * The total memory of running conversations, said as every surface says it: {@link NOT_MEASURED}
+ * where main measured no process, null while a running conversation has no figure yet, else the sum.
+ */
+export function totalMemoryWords(
+  rows: readonly { readonly sessionId: string }[],
+  bytesBy: ReadonlyMap<string, number>,
+  unmeasured: string | null,
+): string | null {
+  if (unmeasured !== null) return NOT_MEASURED
+  let total = 0
+  for (const { sessionId } of rows) {
+    const bytes = bytesBy.get(sessionId)
+    if (bytes === undefined) return null
+    total += bytes
+  }
+  return processMemoryWords(total)
+}
 const missing = (why: string): Fact<never> => ({ value: null, why })
 
 export interface AgentPanelInput {
