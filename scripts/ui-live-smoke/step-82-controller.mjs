@@ -12,7 +12,6 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join, relative } from 'node:path'
-import { isDeepStrictEqual } from 'node:util'
 import { REPO_ROOT, THE_CHEAP_ONE_LISTED } from './settings.mjs'
 import { derivedFromSource } from '../lib/step-82-sources.mjs'
 import { briefReceivedAsGiven } from '../lib/permission-matrix-security.mjs'
