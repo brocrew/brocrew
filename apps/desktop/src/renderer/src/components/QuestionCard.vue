@@ -584,9 +584,8 @@ watch(
               v-if="!hideChoiceEffects && queuedChoice(part, option.label)"
               class="describe"
               :class="{ 'bb-only-for-a-reader': quickChoices }"
-              >{{
-              whatThisAnswerDoes(queuedChoice(part, option.label)!)
-            }}</small>
+              >{{ whatThisAnswerDoes(queuedChoice(part, option.label)!) }}</small
+            >
           </div>
         </div>
         <!-- ⚑ **Chips a person reads, not presses** — a question this surface does not answer, or one
@@ -712,9 +711,8 @@ watch(
           v-if="!hideChoiceEffects"
           :class="{ 'bb-only-for-a-reader': quickChoices }"
           data-cy="user-input-reject-does"
-          >{{
-          offer.rejectDoes
-        }}</small>
+          >{{ offer.rejectDoes }}</small
+        >
       </button>
     </div>
     <div v-else-if="showSend" class="question-foot">
