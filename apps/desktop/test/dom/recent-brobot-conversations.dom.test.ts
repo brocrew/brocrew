@@ -8,6 +8,7 @@ import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { mount, unmountAll } from './harness'
 import { listsWithLastPick } from './provider-launch.fixture'
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 
 const originalApi = window.api
 afterEach(() => {
@@ -246,4 +247,31 @@ it('says stalled work where the picker would say idle, in the row and its label'
   const plain = m.q('recent-conversation-plain')
   expect(plain.getAttribute('aria-label')).toContain('idle')
   expect(plain.textContent).not.toContain('not being worked on')
+})
+
+it('a renamed conversation shows its saved title, and a later rename reaches the card', async () => {
+  let saved = 'Bakery launch plan'
+  const facts = screenFacts()
+  facts.update({
+    readIdentities: async ({ sessionIds }) =>
+      sessionIds.map((conversation) => ({
+        conversation,
+        address: 'W7',
+        title: saved,
+        author: { kind: 'person' as const },
+      })),
+    identityRevision: 0,
+  })
+  try {
+    const { m } = open([row('renamed', 'Old work title', 1)])
+    const card = () => m.q('recent-conversation-renamed')
+    await expect.poll(() => card().textContent).toContain('Bakery launch plan')
+    expect(card().textContent).not.toContain('Old work title')
+    expect(card().getAttribute('aria-label')).toContain('Bakery launch plan')
+    saved = 'Bakery opening week'
+    facts.update({ identityRevision: 1 })
+    await expect.poll(() => card().textContent).toContain('Bakery opening week')
+  } finally {
+    facts.release()
+  }
 })

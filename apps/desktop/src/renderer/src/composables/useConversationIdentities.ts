@@ -1,10 +1,15 @@
-import { ref, watch, watchEffect, type Ref } from 'vue'
+import { readonly, ref, watch, watchEffect, type Ref } from 'vue'
 import {
   CONVERSATION_IDENTITY_BATCH_SIZE,
   type ConversationIdentity,
   type ConversationIdentityBatchInput,
 } from '../../../shared/conversation-title'
-import type { RuntimeBridge } from '../../../shared/runtime-ipc'
+import { firstHumanMessageOf } from '../../../shared/human-turn-answer'
+import type {
+  RuntimeBridge,
+  RuntimeChangeMessage,
+  RuntimeEventMessage,
+} from '../../../shared/runtime-ipc'
 import { appClosing } from '../lib/app-closing'
 
 export type ReadConversationIdentities = (
@@ -72,6 +77,28 @@ export function useConversationIdentities(
   return identities
 }
 
+/**
+ * The one rule, on Mac and phone alike, for when a saved conversation title may read differently: a
+ * change to the work (a rename, or the piece that names a conversation), to the agents (an agent's
+ * name), or a conversation's first message from the person. Every title read follows `revision`.
+ */
+export function followSavedTitles() {
+  const revision = ref(0)
+  return {
+    revision: readonly(revision),
+    heardChange(what: RuntimeChangeMessage['what']): void {
+      if (what === 'work' || what === 'agents') revision.value += 1
+    },
+    heardEvent({ event }: RuntimeEventMessage): void {
+      if (event.type === 'user_turn' && firstHumanMessageOf(event) !== null) revision.value += 1
+    },
+    /** A surface that was away from the host, as a phone between links, may have missed a change. */
+    connectedAgain(): void {
+      revision.value += 1
+    },
+  }
+}
+
 /** Hands the cards the screen's title read, and the revision at which to read again. */
 export function publishTitles(
   facts: {
@@ -81,13 +108,13 @@ export function publishTitles(
     }): void
   },
   runtime: () => Pick<RuntimeBridge, 'readConversationIdentities'>,
-  revisions: readonly Readonly<Ref<number>>[],
+  revision: Readonly<Ref<number>>,
 ): void {
   facts.update({
     readIdentities: (input) =>
       appClosing.value ? Promise.resolve([]) : runtime().readConversationIdentities(input),
   })
   watchEffect(() => {
-    facts.update({ identityRevision: revisions.reduce((sum, one) => sum + one.value, 0) })
+    facts.update({ identityRevision: revision.value })
   })
 }
