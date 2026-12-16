@@ -1,17 +1,17 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { readWindowFact } from '../database/window-work-reading'
 import type { SessionStore } from './session-store'
-import { readWindowFact } from '../database/window-work-reading'
 import type { RowsUnread } from '../../shared/rows-unread'
-import { readWindowFact } from '../database/window-work-reading'
 import type {
   RoutingReading,
   WindowRoutes,
   WindowListingStates,
 } from '../database/window-read-protocol'
 import { WindowReadUnavailable } from '../database/window-reads'
-import { readWindowFact } from '../database/window-work-reading'
-import type { WindowFact, WindowWorkReading } from '../database/window-work-reading'
+import {
+  readWindowFact,
+  type WindowFact,
+  type WindowWorkReading,
+} from '../database/window-work-reading'
 
 type Reading = {
   active: boolean
