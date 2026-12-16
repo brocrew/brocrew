@@ -64,6 +64,7 @@ it.each(['success', 'sign-in failure', 'session failure', 'link reader failure']
       windowIncidentReads: { invalidate() {} },
       windowReading: { stopCheckpointing() {} },
       windowReads: { forgetKept() {} },
+      changeTracking: { pendingFlush: undefined },
       listingsAndWindowReads: { closeWaitingCount() {} },
       serverConversations: { stop() {} },
       launches: { closeAdmission() {}, pending: () => Promise.resolve(), size: 0 },
