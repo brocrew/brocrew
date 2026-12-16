@@ -37,8 +37,10 @@ import { usePersonsQueue, type PersonsQueueDoors } from '../lib/persons-queue'
 import { listedConversationRow } from '../lib/conversation-row-view'
 import { providerLimitDisplay } from '../lib/provider-limit-status'
 import { useMinuteClock } from '../composables/useMinuteClock'
-import { useConversationIdentities } from '../composables/useConversationIdentities'
-import { firstHumanMessageOf } from '../../../shared/human-turn-answer'
+import {
+  followSavedTitles,
+  useConversationIdentities,
+} from '../composables/useConversationIdentities'
 import type { ListingAnswer } from '../../../shared/listing-published'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { HandedPath } from '../../../shared/attachment-contracts'
@@ -105,7 +107,8 @@ function say(message: string): void {
 const active = computed(() =>
   selected.value ? conversationStore.value?.get(selected.value) : null,
 )
-const identityRevision = ref(0)
+const savedTitles = followSavedTitles()
+const identityRevision = savedTitles.revision
 const selectedIdentityIds = computed(() => (selected.value ? [selected.value] : []))
 const conversationIdentities = useConversationIdentities(
   selectedIdentityIds,
@@ -115,10 +118,7 @@ const conversationIdentities = useConversationIdentities(
 const selectedIdentity = computed(() =>
   selected.value ? conversationIdentities.value.get(selected.value) : null,
 )
-const stopHearingIdentityEvents = sessions.onEvent((message) => {
-  if (message.event.type === 'user_turn' && firstHumanMessageOf(message.event) !== null)
-    identityRevision.value += 1
-})
+const stopHearingIdentityEvents = sessions.onEvent(savedTitles.heardEvent)
 const drafts = createDraftBook()
 const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
 const agentStore = createAgentStore(wire.client.agents as ClientAgentApi)
@@ -319,7 +319,6 @@ const refresh = oneReadAtATime(async () => {
     queueReading.take(queue)
     queueLooked.value = true
     listing.value = conversations
-    identityRevision.value += 1
     connected.value = true
   } catch {
     if (readingFrom === socket) connected.value = false
@@ -374,13 +373,14 @@ function connect(): void {
       void refresh()
       void refreshStars()
       void refreshIdentities()
+      savedTitles.connectedAgain()
       void readChoices()
       void followTheme()
     },
     theme: () => void followTheme(),
     isCurrent: () => socket === next,
     moved: (message) => {
-      if (message.what === 'work' || message.what === 'agents') identityRevision.value += 1
+      savedTitles.heardChange(message.what)
       if (message.what === 'persons' || message.what === 'conversations') void refresh()
       if (message.what === 'conversations' || message.what === 'starred-conversations')
         void refreshStars()

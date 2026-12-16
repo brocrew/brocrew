@@ -486,7 +486,6 @@ const {
   activityRead,
   activityReading,
   activityWindowMs,
-  agentIdentityRevision,
   beingDone,
   chooseActivityWindow,
   chooseForestWindow,
@@ -498,7 +497,6 @@ const {
   listedStateOfActive,
   ownForestError,
   ownForestPending,
-  personIdentityRevision,
   readAllTasks,
   setRules,
   readConversationForest,
@@ -510,6 +508,7 @@ const {
   sinceLastHere,
   theForest,
   theForestView,
+  titleRevision,
   work,
   workRevision,
 } = readings
@@ -681,7 +680,7 @@ onUnmounted(() => {
           @new-conversation="place = 'new'"
           @select="select"
           :read-identities="readRailIdentities"
-          :identity-revision="workRevision + agentIdentityRevision + personIdentityRevision"
+          :identity-revision="titleRevision"
           :search-conversations="searchConversations"
           :library-search-caller="librarySearchCaller"
           @read-conversation="openFoundConversation"

@@ -8,6 +8,7 @@ import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { mount, unmountAll } from './harness'
 import { listsWithLastPick } from './provider-launch.fixture'
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 
 const originalApi = window.api
 afterEach(() => {
@@ -246,4 +247,63 @@ it('says stalled work where the picker would say idle, in the row and its label'
   const plain = m.q('recent-conversation-plain')
   expect(plain.getAttribute('aria-label')).toContain('idle')
   expect(plain.textContent).not.toContain('not being worked on')
+})
+
+it('a renamed conversation shows its saved title, and a later rename reaches the card', async () => {
+  let saved = 'Bakery launch plan'
+  const facts = screenFacts()
+  facts.update({
+    readIdentities: async ({ sessionIds }) =>
+      sessionIds.map((conversation) => ({
+        conversation,
+        address: 'W7',
+        title: saved,
+        author: { kind: 'person' as const },
+      })),
+    identityRevision: 0,
+  })
+  try {
+    const { m } = open([row('renamed', 'Old work title', 1)])
+    const card = () => m.q('recent-conversation-renamed')
+    await expect.poll(() => card().textContent).toContain('Bakery launch plan')
+    expect(card().textContent).not.toContain('Old work title')
+    expect(card().getAttribute('aria-label')).toContain('Bakery launch plan')
+    saved = 'Bakery opening week'
+    facts.update({ identityRevision: 1 })
+    await expect.poll(() => card().textContent).toContain('Bakery opening week')
+  } finally {
+    facts.release()
+  }
+})
+
+it('a typed word that only the work title matches does not keep the cards trading places', async () => {
+  const rows = [
+    ...Array.from({ length: 6 }, (_, i) => row(String(i), `Other ${i}`, i + 10)),
+    row('renamed', 'Garden ideas', 1),
+  ]
+  const saved = new Map([['renamed', 'Kitchen plan']])
+  let reads = 0
+  const facts = screenFacts()
+  facts.update({
+    readIdentities: async ({ sessionIds }) => {
+      reads += 1
+      return sessionIds.map((conversation) => ({
+        conversation,
+        address: 'W7',
+        title: saved.get(conversation) ?? `Saved ${conversation}`,
+        author: null,
+      }))
+    },
+    identityRevision: 0,
+  })
+  try {
+    const { m } = open(rows, 'garden')
+    await expect.poll(() => order(m.host)).not.toContain('recent-conversation-renamed')
+    const settled = reads
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(reads).toBe(settled)
+    expect(order(m.host)).not.toContain('recent-conversation-renamed')
+  } finally {
+    facts.release()
+  }
 })

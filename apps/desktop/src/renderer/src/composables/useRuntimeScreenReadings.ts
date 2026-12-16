@@ -9,7 +9,7 @@ import {
   type Ref,
 } from 'vue'
 import type { AppInfo } from '@brobot2/shared'
-import type { KeptFile, Provider } from '../../../shared/runtime-ipc'
+import type { KeptFile, Provider, RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID, HELD_ELSEWHERE } from '../../../shared/runtime-ipc'
 import { type AgentStore } from '../lib/agent-store'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
@@ -18,7 +18,7 @@ import { leftTheListsFromElsewhere, sayWhatBecameOfThem } from '../lib/archive-a
 import type { ResolveMessageLink } from '../lib/message-links'
 import { whenTheWorldMoves } from '../lib/the-world-moved'
 import { appClosing } from '../lib/app-closing'
-import { publishTitles } from './useConversationIdentities'
+import { followSavedTitles, publishTitles } from './useConversationIdentities'
 import { readableError } from '../lib/session-record'
 import { LOOK_EVERY_MS, type PersonsQueue } from '../lib/persons-queue'
 import { pickInAConversation } from '../lib/model-lists'
@@ -46,7 +46,6 @@ import {
 import { useLastSeen } from './useLastSeen'
 import type { TitleHistorySource } from '../components/ConversationTitleHistory.vue'
 import type { TaskPageSource } from './useConversationTaskPage'
-import { firstHumanMessageOf } from '../../../shared/human-turn-answer'
 import { listenProviderStates } from '../lib/provider-limit-facts'
 import type { ModelLists } from '../lib/model-lists'
 import type { SessionStore } from '../lib/session-store'
@@ -591,9 +590,9 @@ export function useRuntimeScreenReadings({
   )
   const conversationIdentity = ref<ConversationIdentity | null>(null)
   const workRevision = ref(0)
-  const agentIdentityRevision = ref(0)
-  const personIdentityRevision = ref(0)
-  publishTitles(castFacts, runtime, [workRevision, agentIdentityRevision, personIdentityRevision])
+  const savedTitles = followSavedTitles()
+  const titleRevision = savedTitles.revision
+  publishTitles(castFacts, runtime, titleRevision)
   const readTitleHistory: TitleHistorySource['read'] = (input) =>
     appClosing.value ? Promise.resolve(null) : runtime().readConversationTitleHistory(input)
   const readTaskPage: TaskPageSource['read'] = (input) =>
@@ -630,6 +629,7 @@ export function useRuntimeScreenReadings({
    * directly.
    */
   const rereadSelectedIdentity = oneReadAtATime(readSelectedIdentity)
+  watch(titleRevision, () => void rereadSelectedIdentity())
 
   watch(
     selectedForIdentity,
@@ -667,11 +667,7 @@ export function useRuntimeScreenReadings({
       if (message.what === 'login' || message.what === 'key')
         authChangedFor(DEFAULT_PROFILE_ID, message.provider)
     })
-    stopHearingIdentityEvents = runtime().onEvent((message) => {
-      if (message.event.type !== 'user_turn' || firstHumanMessageOf(message.event) === null) return
-      if (selectedForIdentity.value?.sessionId === message.sessionId) void rereadSelectedIdentity()
-      personIdentityRevision.value += 1
-    })
+    stopHearingIdentityEvents = runtime().onEvent(savedTitles.heardEvent)
     stopHearingStates = listenProviderStates(runtime(), store, (message) => {
       rail.value?.hearStates(message)
       void readWhoIsWorking()
@@ -679,7 +675,12 @@ export function useRuntimeScreenReadings({
     })
     // Files have no clock of their own, so a remount on an open conversation reads them here.
     void readTheFiles()
-    stopListening = whenTheWorldMoves((listener) => runtime().onChanged(listener), {
+    const titlesHear = (listener: (message: RuntimeChangeMessage) => void) =>
+      runtime().onChanged((message) => {
+        savedTitles.heardChange(message.what)
+        listener(message)
+      })
+    stopListening = whenTheWorldMoves(titlesHear, {
       'starred-conversations': () => void refreshConversationStars(),
       'scheduled-work': () => undefined,
       conversations: () => {
@@ -693,7 +694,6 @@ export function useRuntimeScreenReadings({
         lookAfterAQueueNotice()
       },
       work: () => {
-        void rereadSelectedIdentity()
         workRevision.value += 1
         void rereadTheCast()
         void readOwnForest()
@@ -706,8 +706,6 @@ export function useRuntimeScreenReadings({
       },
       // Model lists too: a last pick, a default or a hand-added model may have moved.
       agents: () => {
-        void rereadSelectedIdentity()
-        agentIdentityRevision.value += 1
         refreshAgents()
         void modelLists.reread()
         // File rows name the agent that added each one, so a rename re-reads them.
@@ -819,8 +817,7 @@ export function useRuntimeScreenReadings({
     listedNamedOfActive,
     conversationIdentity,
     workRevision,
-    agentIdentityRevision,
-    personIdentityRevision,
+    titleRevision,
     readTitleHistory,
     readTaskPage,
     readAllTasks,
