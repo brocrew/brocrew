@@ -170,27 +170,13 @@ describe('480 permission-matrix source boundaries', () => {
     ])
       expect(matrixStep).not.toContain(retired)
     expect(matrixStep).not.toContain('JSON.stringify(`[data-cy="permission-${outcome}')
-    expect(matrixStep).not.toContain('declined-result')
-    expect(matrixStep).toContain('control.surfaceCopy.permissionCard?.effect !== cancelEffect')
-    expect(matrixStep).toContain('control.surfaceCopy.personsQueue?.effect !== cancelEffect')
-    expect(matrixStep).toContain("calls[0]?.name !== 'brobot__interrupt_agent'")
-    expect(matrixStep).toContain("terminal.turn.state !== 'interrupted'")
-    expect(matrixStep).toContain('runOwnedToolOutputFor(providerToolCall)')
-    expect(matrixStep).toContain('row.payload?.call_id === toolCall.callId')
-    expect(matrixStep).toContain('runOwnedTurnAbortedFor(providerToolCall)')
-    expect(matrixStep).toContain("row.payload?.reason === 'interrupted'")
-    expect(matrixStep).toContain('/^aborted by user after \\d+(?:\\.\\d+)?s$/')
-    expect(matrixStep).toContain("? 'aborted-result'")
-    expect(matrixStep).toContain('providerAnswer: `${providerResultKind}-and-turn-interrupted`')
     expect(matrixStep).toContain('const providerRunOrder = [...providers].reverse()')
     expect(matrixStep).toContain('const repairRetakesComplete =')
-    expect(matrixStep).toContain("495's mandatory C17 + two-surface C20 retake set was incomplete")
+    expect(matrixStep).toContain("495's mandatory C17 retake set was incomplete")
     expectOrdered(
       matrixStep.indexOf('const repairRetakesComplete ='),
       matrixStep.indexOf('if (stopped.length > 0)'),
     )
-    expect(matrixStep).toContain("['permission-card', 'persons-queue']")
-    expect(matrixStep).toContain("'criterion-20-surfaces.json'")
   })
 
   it("⚠ reads the card's words from the card and compares one effect on both surfaces", () => {
@@ -339,35 +325,35 @@ describe('480 §6 security propagation', () => {
     expect(matrixStep).toContain('const pieces = piecesIn(child.sessionId)')
   })
 
-  it('⛔ keeps the controller in ask, grants nothing, and gives through exactly one card where one is raised', () => {
+  it('⛔ keeps the controller in ask, grants nothing, and lets its one give run with no card', () => {
     expect(giveController).toContain("approvalMode: 'ask'")
     expect(giveController).not.toContain("approvalMode: 'auto'")
     expect(giveController).toContain("model: 'gpt-5.6-sol'")
-    expect(giveController).toContain("giveRequest.action !== 'give_work'")
     expect(giveController).toContain("giveCalls[0]?.name !== 'mcp__brobot__give_work'")
-    expect(giveController).toContain('!isDeepStrictEqual(requestedWith, expectedGive)')
-    expect(giveController).toContain("decision: { outcome: 'allow' }")
     expect(giveController).toContain('settled.calls.length !== 1')
-    // A provider whose give raises no card (read from source) runs it unasked, with no request and
-    // no decision; one that raises a card has exactly one request and its one recorded Allow.
-    expect(giveController).toContain('const asksFirst = giveAsksFirst.codex')
-    expect(giveController).toContain('settled.requests.length !== (asksFirst ? 1 : 0)')
-    expect(giveController).toContain('if (giveRequest === GIVE_RAN_UNASKED) {')
+    // No BroCrew tool asks first: the give runs with no request and no decision, and a card for it
+    // is a failure.
+    expect(giveController).toContain('settled.requests.length !== 0')
+    expect(giveController).toContain('controller was asked about a give')
+    expect(giveController).not.toContain('respondPermission')
     // The give carries the brief: no second verb, and no second card to answer.
     expect(giveController).not.toContain('message_agent')
     expect(giveController).not.toContain('handWork')
   })
 
-  it('⛔ a provider that raises no card for interrupt_agent has no criterion 20 unit, and the record says so', () => {
-    // Read from source (`interruptAsksFirst`), so a build where Codex asks again measures both
-    // cancels, and one where it does not records why there are none instead of waiting for a card.
-    expect(matrixStep).toContain("provider === 'codex' && interruptAsksFirst.codex")
-    expect(matrixStep).toContain('const criterion20Applies = interruptAsksFirst.codex')
+  it('⛔ no BroCrew tool asks first, so there is no criterion 20 cancel to measure, and the record says so', () => {
     expect(matrixStep).toContain("kind: 'criterion-20-not-applicable'")
-    expect(matrixStep).toContain(
-      'criterion20Retakes.length === (criterion20Applies ? PERMISSION_MATRIX_UNITS.criterion20 : 0)',
-    )
-    expect(matrixStep).toContain("criterion20Applies ? ['permission-card', 'persons-queue'] : []")
+    for (const gone of [
+      'runAgentToolCancelRetake',
+      'criterion-20-agent-tool-cancel',
+      'criterion-20-surfaces.json',
+      'interrupt_agent tool exactly once',
+      'declinedAgentToolOutput',
+      'asksFirst',
+      'giveAsksFirst',
+      'interruptAsksFirst',
+    ])
+      expect(matrixStep).not.toContain(gone)
   })
 
   it('⛔ a child runs in its profile’s own home, so every read of its folder names that home', () => {
@@ -627,8 +613,6 @@ describe('480 §6 security propagation', () => {
     )
     expect(unitBody.match(/keep\(failure, true\)/g)).toHaveLength(3)
     expect(unitBody).toContain('result.clock = clockNow()\n      keep(result, false)')
-    // And a C20 unit, which runs inside a Codex row, carries its own.
-    expect(matrixStep).toContain('criterion20.clock = {')
   })
 
   it('⛔ 665 · F7 + F8: a selected run ends through ONE finisher on every path, never 0 unmeasured', () => {

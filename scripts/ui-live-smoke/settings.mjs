@@ -154,7 +154,7 @@ const LAUNCH_CDP_WAIT_MS = 120_000
 const LAUNCH_MOUNT_WAIT_MS = 120_000
 const PERMISSION_MATRIX_STEP =
   '82 both-provider permission answers and the repaired refusal/cancel branches cross real IPC (495)'
-const PERMISSION_MATRIX_UNITS = { rows: 2 * 5, criterion17: 1, criterion20: 2 }
+const PERMISSION_MATRIX_UNITS = { rows: 2 * 5, criterion17: 1 }
 // Keep the existing step and launch-to-result timeouts when running the matrix alone.
 const PERMISSION_MATRIX_STEP_BUDGET_MS = 52_791_000
 const PERMISSION_MATRIX_RUN_BUDGET_MS = 53_678_400

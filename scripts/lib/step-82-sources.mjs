@@ -49,16 +49,10 @@ export function derivedFromSource(repoRoot) {
     ]),
   )
 
-  // No BroCrew tool asks first, on either provider (see AgentToolset's tools).
-  const giveAsksFirst = { claude: false, codex: false }
-  const interruptAsksFirst = { claude: false, codex: false }
-
   return {
     providers,
     cannotDescribeGrant,
     bundleLeaf,
-    giveAsksFirst,
-    interruptAsksFirst,
   }
 }
 

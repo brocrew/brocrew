@@ -34,7 +34,6 @@ async function runTheMatrix({
   ROWS_NOT_BUILT_YET,
   codexProtocolVersion,
   evidencePath,
-  interruptAsksFirst,
   MatrixStop,
   retakes,
   results,
@@ -51,11 +50,9 @@ async function runTheMatrix({
   // something else), after the give settled it joins `stopped`, before it the run stops there, and
   // anything else is a product FAIL, recovered so the next unit runs.
   // Every C17 and row clock is in the record, finished or failed, so the allocation can be derived.
-  // A criterion-20 retake carries its own clock when it finishes; one that throws fails its Codex
-  // row, whose failure clock then includes it.
   const stopped = []
   // The rows `ROWS_NOT_BUILT_YET` records, kept out of `stopped` (the provider-controlled rows a
-  // run could not reach): folding them in made the green branch (and its C17/C20 claims)
+  // run could not reach): folding them in made the green branch (and its C17 claim)
   // unreachable.
   const notBuiltRows = []
   const productFailures = []
@@ -236,30 +233,19 @@ async function runTheMatrix({
           .join(' · '),
     )
   }
-  const criterion20Retakes = retakes.filter(
-    (result) => result.kind === 'criterion-20-agent-tool-cancel',
-  )
-  // Codex's own handlers gate interrupt_agent where its source says so, so no card is raised and
-  // there is no cancel to measure: the record says so, and it is outside the claim count.
-  const criterion20Applies = interruptAsksFirst.codex
-  if (!criterion20Applies) {
-    retakes.push({
-      kind: 'criterion-20-not-applicable',
-      why: 'Codex raises no card for interrupt_agent on this build; its app handlers gate the call',
-    })
-    preserve()
-  }
+  // No BroCrew tool asks first, so there is no card for an agent-tool cancel to answer: criterion 20
+  // has nothing to measure. The record says so, and it is outside the claim count.
+  retakes.push({
+    kind: 'criterion-20-not-applicable',
+    why: 'no BroCrew tool asks the person first, so interrupt_agent raises no card to cancel',
+  })
+  preserve()
   const repairRetakesComplete =
-    // The measured units are the child turns: the C17 command retake and the C20 cancels. The config
-    // retake is a file write, not a unit, and stays exactly one.
-    criterion20Retakes.length === (criterion20Applies ? PERMISSION_MATRIX_UNITS.criterion20 : 0) &&
+    // The measured unit is the child turn of the C17 command retake. The config retake is a file
+    // write, not a unit, and stays exactly one.
     retakes.filter((result) => result.kind === 'criterion-17-undisplayable-command').length ===
       PERMISSION_MATRIX_UNITS.criterion17 &&
-    retakes.filter((result) => result.kind === 'criterion-17-config').length === 1 &&
-    isDeepStrictEqual(
-      criterion20Retakes.map((result) => result.pressedOn),
-      criterion20Applies ? ['permission-card', 'persons-queue'] : [],
-    )
+    retakes.filter((result) => result.kind === 'criterion-17-config').length === 1
   // Each not-built row, said as what it is, never as a row that ran and passed.
   const notBuiltClaims = notBuiltRows.map((row) =>
     unasserted(`${row.provider}/${row.outcome}: not performed — ${row.error}`),
@@ -271,7 +257,7 @@ async function runTheMatrix({
       `boundary; ${notBuiltRows.length} not built (739); partial evidence ${evidencePath}`
     if (!repairRetakesComplete) {
       return notPerformed(
-        `495's mandatory C17 + two-surface C20 retake set was incomplete; ${message}`,
+        `495's mandatory C17 retake set was incomplete; ${message}`,
         {
           deadlineMs: Math.max(...stopped.map((failure) => failure.deadlineMs ?? 0)),
         },
@@ -306,14 +292,6 @@ async function runTheMatrix({
       `criterion 17 exact branch · pinned Codex ${codexProtocolVersion} + preserved exec_permission_approvals · ` +
         `offered Deny/Cancel only · truthful neutral sentence on both surfaces · ` +
         `PermissionCard Cancel crossed IPC and left the command unrun`,
-    ),
-    ...criterion20Retakes.map((result) =>
-      asserted(
-        `criterion 20 ${result.pressedOn} · exact new sentence on PermissionCard ` +
-          `and PersonsQueue · one a-person Cancel · provider terminal ` +
-          `${result.providerTerminal} · provider rollout bound the same outer call to ` +
-          `${result.providerResultKind} and turn_aborted/interrupted`,
-      ),
     ),
     ...results
       .filter((result) => result.performed !== false)
