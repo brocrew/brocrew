@@ -84,6 +84,15 @@ async function partOf(m: Mounted, provider: string, part: ProviderPart) {
   const body = document.getElementById(press.getAttribute('aria-controls') ?? '')
   return { section, press, body }
 }
+/** The fixture's provider versions, with Claude's program older than the tested one. */
+async function claudeOlderThanTested() {
+  providersBridge()
+  const read = await window.api.runtime.providerVersions()
+  return {
+    ...read,
+    claude: { ...read.claude, program: { ...read.claude.program!, standing: 'older-than-tested' } },
+  }
+}
 const shown = (el: HTMLElement | null): boolean => {
   if (el === null || getComputedStyle(el).display === 'none') return false
   if (getComputedStyle(el).display !== 'contents') return el.getClientRects().length > 0
@@ -193,15 +202,7 @@ describe('the same part-fold preferences apply to each provider', () => {
     expect(document.activeElement).toBe(press)
   })
   it('a folded part with a new warning still opens itself', async () => {
-    providersBridge()
-    const read = await window.api.runtime.providerVersions()
-    const older = {
-      ...read,
-      claude: {
-        ...read.claude,
-        program: { ...read.claude.program!, standing: 'older-than-tested' },
-      },
-    }
+    const older = await claudeOlderThanTested()
     const m = await screen(WIDTHS[0], older)
     const warned = await partOf(m, 'claude', 'version')
     expect(warned.press.getAttribute('aria-expanded')).toBe('true')
@@ -236,15 +237,7 @@ describe('the same part-fold preferences apply to each provider', () => {
 
 describe('one badge draws a program standing', () => {
   it('the card band and the Version fold draw a tested and a warning program alike', async () => {
-    providersBridge()
-    const read = await window.api.runtime.providerVersions()
-    const older = {
-      ...read,
-      claude: {
-        ...read.claude,
-        program: { ...read.claude.program!, standing: 'older-than-tested' },
-      },
-    }
+    const older = await claudeOlderThanTested()
     for (const [versions, warns] of [
       [undefined, false],
       [older, true],
