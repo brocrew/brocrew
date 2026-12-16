@@ -14,7 +14,6 @@ import {
 } from '../../runtime'
 import type { SessionRef } from '../../session-ref'
 import { AuthUnavailableError, type AuthHealth } from '../../internal/auth'
-import type { CodexCopyIdentity } from '../auth'
 import { assertNotCancelled, cancelWith } from '../../internal/bounded'
 import { codexNoLongerHasTheThread } from '../lost-thread'
 import { beginCodexHomeBoot } from '../home-boot'
@@ -85,25 +84,43 @@ export class CodexRuntime implements AgentRuntime {
     )
   }
 
-  // Acquire the home boot lease before spawning; cancellation owns the transport until begin settles.
-  async start(opts: StartOptions): Promise<SessionHandle> {
-    assertNotCancelled(opts.signal, 'codex start')
-    removeStaleCodexPermissionConfig(opts.providerHome)
-    const memoryConfig = ensureCodexMemoryConfig(opts.providerHome)
-    this.assertAuthHealthy(opts.providerHome)
-    const phase = phasesOf(opts.startPhases)
+  /**
+   * What a first start and a reopen do the same way before they take the boot lease: the home's
+   * configuration and the account check. Each caller then awaits the lease itself, so what follows
+   * the wait runs in the same turn of the event loop as it always did.
+   */
+  private prepareHome(context: ProviderRuntimeContext) {
+    removeStaleCodexPermissionConfig(context.providerHome)
+    const memoryConfig = ensureCodexMemoryConfig(context.providerHome)
+    this.assertAuthHealthy(context.providerHome)
+    const phase = phasesOf(context.startPhases)
     phase('boot-gate-entered')
-    const bootSettled = sayingTheRelease(
-      await beginCodexHomeBoot(opts.providerHome, { signal: opts.signal }),
-      phase,
-    )
+    return { memoryConfig, phase }
+  }
+
+  /**
+   * What they do the same way once they hold the lease: the account the launch signed in and the
+   * transport. A transport that cannot be made gives the lease back.
+   */
+  private spawnAfterLease(
+    context: ProviderRuntimeContext,
+    cwd: string,
+    home: ReturnType<CodexRuntime['prepareHome']>,
+    lease: Parameters<typeof sayingTheRelease>[0],
+  ) {
+    const { memoryConfig, phase } = home
+    const bootSettled = sayingTheRelease(lease, phase)
     phase('boot-gate-passed')
-    const launch = signInAtLaunch(this.signIn, this.apiKey, opts.providerHome)
+    const { launchAccount, launchCopy } = signInAtLaunch(
+      this.signIn,
+      this.apiKey,
+      context.providerHome,
+    )
     let transport: CodexTransport
     try {
       transport = this.transportFactory({
-        cwd: opts.cwd,
-        providerHome: opts.providerHome,
+        cwd,
+        providerHome: context.providerHome,
         ...(this.apiKey === undefined ? {} : { apiKeyBound: true }),
       })
     } catch (error) {
@@ -111,10 +128,43 @@ export class CodexRuntime implements AgentRuntime {
       throw error
     }
     phase('spawned')
-    const cancel = cancelWith(opts.signal, () => transport.close())
-    const handle = this.createHandle(transport, opts, memoryConfig, opts.cwd, 0)
-    handle.noteLaunchAccount(launch.launchAccount, launch.launchCopy)
-    handle.noteStartPhases(phase)
+    return { memoryConfig, bootSettled, launchAccount, launchCopy, transport, phase }
+  }
+
+  /** The handle over a prepared transport, with a cancellation that closes the transport. */
+  private openHandle(
+    boot: ReturnType<CodexRuntime['spawnAfterLease']>,
+    context: ProviderRuntimeContext,
+    cwd: string,
+    rotation: number,
+    targetRef?: SessionRef,
+  ) {
+    const cancel = cancelWith(context.signal, () => boot.transport.close())
+    const handle = this.createHandle(
+      boot.transport,
+      context,
+      boot.memoryConfig,
+      cwd,
+      rotation,
+      targetRef,
+    )
+    handle.noteLaunchAccount(boot.launchAccount, boot.launchCopy)
+    handle.noteStartPhases(boot.phase)
+    return { handle, cancel }
+  }
+
+  // Acquire the home boot lease before spawning; cancellation owns the transport until begin settles.
+  async start(opts: StartOptions): Promise<SessionHandle> {
+    assertNotCancelled(opts.signal, 'codex start')
+    const home = this.prepareHome(opts)
+    const boot = this.spawnAfterLease(
+      opts,
+      opts.cwd,
+      home,
+      await beginCodexHomeBoot(opts.providerHome, { signal: opts.signal }),
+    )
+    const { transport, bootSettled } = boot
+    const { handle, cancel } = this.openHandle(boot, opts, opts.cwd, 0)
     try {
       opts.onSessionCreated?.(handle)
       await handle.begin('started', opts.model, opts.systemHint, bootSettled)
@@ -165,48 +215,22 @@ export class CodexRuntime implements AgentRuntime {
     if (ref.provider !== 'codex') {
       throw new ResumeError(ref, `wrong provider: expected codex, got ${ref.provider}`)
     }
-    let bootSettled: () => void
-    let transport: CodexTransport
-    let launchAccount: string | null
-    let launchCopy: CodexCopyIdentity | null
-    let memoryConfig: CodexMemoryConfigResult
-    const phase = phasesOf(options.startPhases)
+    let boot: ReturnType<CodexRuntime['spawnAfterLease']>
     try {
       assertNotCancelled(options.signal, 'codex resume') // nothing spawned, nothing to unwind
-      removeStaleCodexPermissionConfig(options.providerHome)
-      memoryConfig = ensureCodexMemoryConfig(options.providerHome)
-      this.assertAuthHealthy(options.providerHome)
-      phase('boot-gate-entered')
-      const settled = sayingTheRelease(
+      const home = this.prepareHome(options)
+      boot = this.spawnAfterLease(
+        options,
+        ref.cwd,
+        home,
         await beginCodexHomeBoot(options.providerHome, { signal: options.signal }),
-        phase,
       )
-      phase('boot-gate-passed')
-      bootSettled = settled
-      ;({ launchAccount, launchCopy } = signInAtLaunch(
-        this.signIn,
-        this.apiKey,
-        options.providerHome,
-      ))
-      try {
-        transport = this.transportFactory({
-          cwd: ref.cwd,
-          providerHome: options.providerHome,
-          ...(this.apiKey === undefined ? {} : { apiKeyBound: true }),
-        })
-      } catch (error) {
-        settled()
-        throw error
-      }
-      phase('spawned')
     } catch (error) {
       if (error instanceof ResumeError || error instanceof AuthUnavailableError) throw error
       throw new ResumeError(ref, `resume setup failed: ${errorMessage(error)}`, { cause: error })
     }
-    const cancel = cancelWith(options.signal, () => transport.close()) // as in `start` above
-    const handle = this.createHandle(transport, options, memoryConfig, ref.cwd, ref.rotation, ref)
-    handle.noteLaunchAccount(launchAccount, launchCopy)
-    handle.noteStartPhases(phase)
+    const { transport, bootSettled } = boot
+    const { handle, cancel } = this.openHandle(boot, options, ref.cwd, ref.rotation, ref) // as in `start` above
     try {
       options.onSessionCreated?.(handle)
       await handle.begin('resumed', options.model, options.systemHint, bootSettled)
