@@ -32,6 +32,11 @@ export class LinkStateReads {
     return kept.value
   }
 
+  named(unread: RowsUnread) {
+    if (this.snapshot.named === null) throw new Error('The link name was not prepared.')
+    return readWindowFact(this.snapshot.named, unread)
+  }
+
   given(unread: RowsUnread) {
     return readWindowFact(this.snapshot.given, unread)
   }

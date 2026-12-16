@@ -104,7 +104,11 @@ interface MovesAndAnswersHost {
   ): ReturnType<QuestionsItRaises['theWordsOf']>
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   whatToCallTheConversation(conversation: string): string
-  workThatNames(conversation: string, unread?: RowsUnread): WorkThatNamesIt | null
+  workThatNames(
+    conversation: string,
+    unread?: RowsUnread,
+    prepared?: () => WorkThatNamesIt | null,
+  ): WorkThatNamesIt | null
   writeRecord<T>(sessionId: string, table: string, write: () => T): T
   answeredInThisRun(): Map<string, 'answered' | 'rejected'>
   archived(): ArchivedConversations
@@ -316,7 +320,11 @@ export class MovesAndAnswers {
               prepared === undefined ? undefined : this.host.oneLinkOwedRead(prepared),
               prepared === undefined ? undefined : (id) => prepared.ledger(id, unread),
             )
-            const named = this.host.workThatNames(sessionId, unread)
+            const named = this.host.workThatNames(
+              sessionId,
+              unread,
+              prepared === undefined ? undefined : () => prepared.named(unread),
+            )
             if (unread.count !== 0 || unread.ledgersSkipped !== 0)
               return { answer: unavailableLink(parsed.kind), cacheable: false }
             return {

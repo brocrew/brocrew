@@ -5403,7 +5403,12 @@ export class RuntimeHost implements LiveHost {
     const represented =
       representative === sessionId ? [...this.deliveryAndWindow.theIdsItStandsFor(sessionId)] : []
     return this.windowReads
-      .readAtStamp({ kind: 'link-state', sessionId, represented })
+      .readAtStamp({
+        kind: 'link-state',
+        sessionId,
+        represented,
+        nameNeeded: !this.serviceStarts.itIsAService(sessionId),
+      })
       .then((answer) => {
         if (
           answer?.result.kind !== 'link-state' ||

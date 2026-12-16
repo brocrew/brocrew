@@ -101,6 +101,7 @@ it('keeps represented-parent order for equal-time owed questions', async () => {
   }))
   const prepared = new LinkStateReads({
     kind: 'link-state',
+    named: null,
     given: { value: [], skipped: [] },
     routedTo: routes.map((one) => ({ asker: one.askedBy, parent: one.parent })),
     ledgers: routes.map((one) => [
@@ -130,6 +131,7 @@ it('keeps already-held same-parent asker order and appends worker-only members',
   const askers = ['a-asker', 'z-asker', 'worker-only']
   const prepared = new LinkStateReads({
     kind: 'link-state',
+    named: null,
     given: { value: [], skipped: [] },
     routedTo: askers.map((asker) => ({ asker, parent: 'target' })),
     ledgers: askers.map((asker) => [
@@ -283,4 +285,203 @@ it('matches nonempty given and stalled owed work, and rejects unread stalled evi
       target: 'brocrew://conversation/target',
     }),
   ).toMatchObject({ state: 'unavailable' })
+})
+
+it.each(['conversation', 'piece'] as const)(
+  'prepares rootless %s link names through open and ended work',
+  async (kind) => {
+    const world = aServiceWorld()
+    worlds.push(world)
+    world.anAgent('fictional', 'normal')
+    for (const id of ['giver', 'target'])
+      world.store.create({
+        id,
+        provider: 'claude',
+        cwd: world.folder,
+        approvalMode: 'ask',
+        profileId: 'fictional',
+        ...(id === 'target' ? { parentSessionId: 'giver' } : {}),
+      })
+    expect(world.store.rootOf('target')).toBeNull()
+    const root = world.store.rootOf('giver')!
+    const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
+    const host = world.aHost({
+      ...reads,
+      deferStartupUntilFirstList: true,
+      limitsWriterStamp: limitsWriterSampler(
+        world.db,
+        () => world.store.canReadFreshSnapshot?.() === true,
+      ),
+    })
+    const target =
+      kind === 'conversation' ? 'brocrew://conversation/target' : 'brocrew://piece/first'
+    const original = world.store.workThatNames.bind(world.store)
+    const resolve = () => executeRuntimeCommand(host, world.window, { kind: 'resolveLink', target })
+    const check = async (title: string) => {
+      const named = vi.spyOn(world.store, 'workThatNames').mockImplementation((id, unread) => {
+        if (id === 'target' && unread !== undefined) throw new Error('main target naming')
+        return original(id, unread)
+      })
+      try {
+        expect(await resolve()).toMatchObject({ state: 'available', title })
+        expect(
+          named.mock.calls.filter(([id, unread]) => id === 'target' && unread !== undefined),
+        ).toHaveLength(0)
+      } finally {
+        named.mockRestore()
+      }
+    }
+    const give = (piece: string, number: number) =>
+      world.store.recordGive(
+        {
+          piece,
+          parent: root.piece,
+          number,
+          owner: 'target',
+          givenBy: 'giver',
+          title: piece,
+          brief: piece,
+          folder: null,
+          inputs: [],
+        },
+        world.store.nextOrdinal('target'),
+        {
+          type: 'work_given',
+          piece,
+          label: `${root.label}.${number}`,
+          parent: root.piece,
+          givenBy: 'giver',
+          title: piece,
+          brief: piece,
+        },
+        world.clock++,
+      )
+    if (kind === 'conversation') await check('fictional')
+    give('first', 1)
+    await check('first')
+    give('second', 2)
+    await check('second')
+    for (const piece of ['second', 'first']) {
+      world.store.append(
+        'target',
+        world.store.nextOrdinal('target'),
+        { type: 'work_closed', piece, by: 'giver' },
+        world.clock++,
+      )
+      await check('first')
+    }
+    const ordinal = world.store.nextOrdinal('target')
+    world.store.append(
+      'target',
+      ordinal,
+      { type: 'work_retitled', piece: 'first', title: 'Unread', by: null },
+      world.clock++,
+    )
+    world.db
+      .prepare("UPDATE events SET payload = '{' WHERE session_id = 'target' AND ordinal = ?")
+      .run(ordinal)
+    expect(await resolve()).toMatchObject({ state: 'unavailable' })
+  },
+)
+
+it('retains dependencies on a failed name and ignores that fact when a service becomes excluded', async () => {
+  const world = aServiceWorld()
+  worlds.push(world)
+  world.anAgent('fictional', 'normal')
+  for (const id of ['target', 'holder'])
+    world.store.create({
+      id,
+      provider: 'claude',
+      cwd: world.folder,
+      approvalMode: 'ask',
+      profileId: 'fictional',
+    })
+  const root = world.store.rootOf('target')!
+  world.store.recordGive(
+    {
+      piece: 'given',
+      parent: root.piece,
+      number: 1,
+      owner: 'holder',
+      givenBy: 'target',
+      title: 'Held work',
+      brief: 'Do it',
+      folder: null,
+      inputs: [],
+    },
+    world.store.nextOrdinal('holder'),
+    {
+      type: 'work_given',
+      piece: 'given',
+      label: `${root.label}.1`,
+      parent: root.piece,
+      givenBy: 'target',
+      title: 'Held work',
+      brief: 'Do it',
+    },
+    world.clock++,
+  )
+  world.store.append(
+    'target',
+    world.store.nextOrdinal('target'),
+    {
+      type: 'work_rebriefed',
+      piece: root.piece,
+      brief: 'Do it',
+      definitionOfDone: 'Done',
+      by: null,
+    },
+    world.clock++,
+  )
+  world.db
+    .prepare(
+      "UPDATE events SET payload = json_set(payload, '$.definitionOfDone', 42) WHERE session_id = 'target' AND type = 'work_rebriefed'",
+    )
+    .run()
+  expect(() => world.store.workThatNames('target')).toThrow('unread done condition')
+  const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
+  let gate = Promise.resolve()
+  let entered: (() => void) | undefined
+  const read = vi.fn(
+    async (query: Parameters<NonNullable<typeof reads.windowReader>['read']>[0]) => {
+      const result = await reads.windowReader!.read(query)
+      expect(result).toMatchObject({ kind: 'link-state', named: null })
+      entered?.()
+      await gate
+      return result
+    },
+  )
+  const host = world.aHost({
+    ...reads,
+    deferStartupUntilFirstList: true,
+    windowReader: { read, close: () => reads.windowReader!.close() },
+    limitsWriterStamp: limitsWriterSampler(
+      world.db,
+      () => world.store.canReadFreshSnapshot?.() === true,
+    ),
+  })
+  const resolve = () =>
+    executeRuntimeCommand(host, world.window, {
+      kind: 'resolveLink',
+      target: 'brocrew://conversation/target',
+    })
+  expect(await resolve()).toMatchObject({ state: 'unavailable' })
+  expect(host['waitsOnTheWorkOf'].get('target')).toContain('holder')
+  host['waitsOnTheWorkOf'].delete('target')
+  const previous = read.mock.calls.length
+  let release!: () => void
+  gate = new Promise<void>((done) => {
+    release = done
+  })
+  const started = new Promise<void>((done) => {
+    entered = done
+  })
+  const pending = resolve()
+  await started
+  const service = vi.spyOn(host['roster'], 'theServiceOf').mockReturnValue('unknown')
+  release()
+  expect(await pending).toMatchObject({ state: 'available', title: 'fictional' })
+  expect(read.mock.calls.length).toBeGreaterThan(previous)
+  expect(host['waitsOnTheWorkOf'].get('target')).toContain('holder')
+  service.mockRestore()
 })
