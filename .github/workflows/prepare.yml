@@ -1,148 +1,51 @@
-# Preparation for a freeze, on GitHub's Linux runners instead of a Mac: format the changed files,
-# lint the formatted tree, and typecheck.
-# Started by a pull request to main, a push to a gate branch, or by hand once this file
-# is on the default branch (`gh workflow run prepare.yml --ref <branch>`). A push needs no
-# registration, so it works from any branch that carries this file.
-#
-# It never pushes and never commits. What it changed comes back as `prepare.patch` in the
-# `prepare` artifact, next to every log, and the run fails if lint or the typecheck fails — but
-# the patch is uploaded either way, so a failing check still shows what was written.
+# Temporary, on a picture branch only: the two phone scenes at the build (after), then with main's
+# app source (before).
 name: Prepare
 
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: ['gate/prepare-*']
   workflow_dispatch:
-    inputs:
-      ref:
-        description: 'The commit or branch to prepare (default: the ref this run was started on)'
-        required: false
-        default: ''
-      paths:
-        description: 'Files for prettier, separated by spaces (default: the whole tree)'
-        required: false
-        default: ''
 
 permissions:
   contents: read
 
-concurrency:
-  group: prepare-${{ github.ref }}
-  cancel-in-progress: false
-
 jobs:
-  prepare:
-    name: prepare
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+  pictures:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
+      BEFORE: b9589e51ab9d71fd79269915170fe803dd404cc6
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.ref || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node
-        uses: actions/setup-node@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: '.nvmrc'
           cache: pnpm
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      # The workflow's own files live outside the checkout, so the patch holds only source changes.
-      - name: Say what is being prepared
-        env:
-          WANTED_PATHS: ${{ inputs.paths }}
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - name: Pictures
         shell: bash
         run: |
-          set -uo pipefail
-          echo "OUT=${RUNNER_TEMP}/prepare-out" >> "$GITHUB_ENV"
-          OUT="${RUNNER_TEMP}/prepare-out"
+          set +e
+          OUT="$RUNNER_TEMP/look"
           mkdir -p "$OUT"
-          git rev-parse HEAD 'HEAD^{tree}' > "$OUT"/input-pin.txt
-          # No paths (a push, or a run without them): the whole tree. It is prettier-clean on the
-          # branches the team lands from, so only the files an author left unformatted change.
-          if [ -n "${WANTED_PATHS}" ]; then
-            tr -s ' \n' '\n\n' <<< "${WANTED_PATHS}" > "$OUT"/wanted.txt
-            # Only files that exist; prettier's own ignore file decides the rest.
-            while IFS= read -r f; do [ -n "$f" ] && [ -f "$f" ] && printf '%s\n' "$f"; done \
-              < "$OUT"/wanted.txt | sort -u > "$OUT"/format-paths.txt
-            wc -l < "$OUT"/format-paths.txt | sed 's/^ *//; s/$/ files to format/'
-          else
-            echo "the whole tree" | tee "$OUT"/format-paths.txt
-          fi
-
-      - name: Format
-        id: format
-        continue-on-error: true
-        env:
-          WANTED_PATHS: ${{ inputs.paths }}
-        shell: bash
-        run: |
-          set -uo pipefail
-          rc=0
-          if [ -z "${WANTED_PATHS}" ]; then
-            pnpm exec prettier --write --ignore-unknown . > "$OUT"/format.log 2>&1 || rc=$?
-          elif [ -s "$OUT"/format-paths.txt ]; then
-            xargs pnpm exec prettier --write --ignore-unknown < "$OUT"/format-paths.txt \
-              > "$OUT"/format.log 2>&1 || rc=$?
-          else
-            echo "nothing to format" > "$OUT"/format.log
-          fi
-          cat "$OUT"/format.log
-          exit "$rc"
-
-      # On the formatted tree, so a lint error is never one the patch already fixes.
-      - name: Lint
-        id: lint
-        continue-on-error: true
-        shell: bash
-        run: pnpm run lint 2>&1 | tee "$OUT"/lint.log; exit "${PIPESTATUS[0]}"
-
-      - name: Typecheck
-        id: typecheck
-        continue-on-error: true
-        shell: bash
-        run: pnpm run typecheck 2>&1 | tee "$OUT"/typecheck.log; exit "${PIPESTATUS[0]}"
-
-      - name: Collect what changed
-        if: always()
-        shell: bash
-        run: |
-          set -uo pipefail
-          git add -A
-          git diff --cached --binary > "$OUT"/prepare.patch
-          git diff --cached --stat > "$OUT"/prepare.stat
-          {
-            echo "### prepare"
-            echo "| step | result |"
-            echo "|---|---|"
-            echo "| format | ${{ steps.format.outcome }} |"
-            echo "| lint | ${{ steps.lint.outcome }} |"
-            echo "| typecheck | ${{ steps.typecheck.outcome }} |"
-            echo
-            echo "Files in the patch: $(git diff --cached --name-only | wc -l | tr -d ' ')"
-          } | tee "$OUT"/summary.md >> "$GITHUB_STEP_SUMMARY"
-
-      - uses: actions/upload-artifact@v7
+          git rev-parse HEAD > "$OUT/head.txt"
+          capture() {
+            pnpm run look:capture -- "phone-reuse-$1" "$OUT/$2/$1/all.png" --width 1000 --height 720 \
+              > "$OUT/$2-$1.log" 2>&1
+            echo "$2 $1 exit $?" | tee -a "$OUT/summary.txt"
+          }
+          for n in 03 14; do capture "$n" after; done
+          git checkout "$BEFORE" -- apps/desktop/src
+          for n in 03 14; do capture "$n" before; done
+          grep -h "320 px" "$OUT"/*-03.log | tee -a "$OUT/summary.txt"
+          cat "$OUT/summary.txt"
+      - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: prepare
-          path: ${{ runner.temp }}/prepare-out/
-
-      - name: Fail if any check did
-        if: always()
-        shell: bash
-        run: |
-          failed=0
-          [ "${{ steps.lint.outcome }}" = success ] || { echo "lint failed"; failed=1; }
-          [ "${{ steps.typecheck.outcome }}" = success ] || { echo "typecheck failed"; failed=1; }
-          [ "${{ steps.format.outcome }}" = success ] || { echo "prettier failed (a file with a syntax error?)"; failed=1; }
-          exit "$failed"
+          name: pictures
+          path: ${{ runner.temp }}/look
