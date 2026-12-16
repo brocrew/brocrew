@@ -807,15 +807,3 @@ export function elicitationPayloadFor(
   if ('refusal' in built) return { refusal: built.refusal }
   return { payload: { action: 'accept', content: built.content, _meta: null } }
 }
-
-export function declinedToolCall(tool: string) {
-  return {
-    contentItems: [
-      {
-        type: 'inputText',
-        text: `the person using this app declined the ${tool} call, so nothing was done`,
-      },
-    ],
-    success: false,
-  }
-}

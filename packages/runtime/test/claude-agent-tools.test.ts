@@ -31,7 +31,6 @@ const oneTool: AgentToolset = {
     {
       name: 'ping',
       description: 'ping',
-      beyondItsRails: 'nothing-its-rails-do-not-cover',
       input: { text: z.string() },
       call: async () => ({ text: 'pong' }),
     },
@@ -275,7 +274,6 @@ describe('348 · what the child’s arguments look like by the time a tool sees 
       {
         name: 'spawn_agent',
         description: 'Create another agent.',
-        beyondItsRails: 'it-starts-something-outside-this-app',
         input: {
           profile_slug: z.string(),
           purpose: z.string(),

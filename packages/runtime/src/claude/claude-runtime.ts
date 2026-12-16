@@ -12,7 +12,7 @@ import { claudeMcpServersFor, openClaudeAgentTools } from './agent-tools'
 import type { ExternalMcpReach } from '../external-mcp'
 import { qualifyWith } from '../tool-inventory'
 import { CLAUDE_TOOL_NAMING } from './tool-naming'
-import { beyondItsRailsOf, type AgentToolset } from '../agent-tools'
+import type { AgentToolset } from '../agent-tools'
 import type { Options, SDKUserMessage, Settings } from '@anthropic-ai/claude-agent-sdk'
 import {
   type ClaudeChildWitness,
@@ -74,18 +74,12 @@ import { claudeEffort, flagSettingsFor, permissionModeFor } from './claude-sessi
 
 export { ClaudeSessionHandle, type ClaudeQuery }
 
-function railsAreTheWholeGate(
-  toolset: AgentToolset | undefined,
-): (toolName: string, toolInput: unknown) => boolean | Promise<boolean> {
+function railsAreTheWholeGate(toolset: AgentToolset | undefined): (toolName: string) => boolean {
   if (toolset === undefined) return () => false
-  const byName = new Map(
-    toolset.tools.map((one) => [qualifyWith(CLAUDE_TOOL_NAMING, toolset.server, one.name), one]),
+  const ours = new Set(
+    toolset.tools.map((one) => qualifyWith(CLAUDE_TOOL_NAMING, toolset.server, one.name)),
   )
-  return async (toolName, toolInput) => {
-    const tool = byName.get(toolName)
-    if (tool === undefined) return false
-    return (await beyondItsRailsOf(tool, toolInput)) === 'nothing-its-rails-do-not-cover'
-  }
+  return (toolName) => ours.has(toolName)
 }
 
 const SEARCH_TOOLS_VOCABULARY: readonly string[] = ['preset:default', 'Grep', 'Glob']
@@ -224,7 +218,7 @@ function schedulingReceiptHooks(
 function promptGuardHooks(
   effectiveMode: () => ApprovalMode,
 
-  railsGateThis: (toolName: string, toolInput: unknown) => boolean | Promise<boolean>,
+  railsGateThis: (toolName: string) => boolean,
 ): { PreToolUse: NonNullable<NonNullable<Options['hooks']>['PreToolUse']> } {
   return {
     PreToolUse: [
@@ -237,7 +231,7 @@ function promptGuardHooks(
               return askFor('questions')
             }
 
-            if (await railsGateThis(input.tool_name, input.tool_input)) {
+            if (railsGateThis(input.tool_name)) {
               return allowFor('BroCrew gates its own tools with rails, not with a card')
             }
 

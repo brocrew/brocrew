@@ -654,21 +654,18 @@ describe('ClaudeRuntime — permissions via canUseTool', () => {
           name: 'create_project',
           description:
             'Put a new piece of work in front of the person. Nothing is created unless they approve.',
-          beyondItsRails: 'nothing-its-rails-do-not-cover',
           input: { name: z.string(), shape: z.string(), why: z.string() },
           call: async () => ({ text: 'ok' }),
         },
         {
           name: 'spawn_agent',
           description: 'Start another agent.',
-          beyondItsRails: 'it-starts-something-outside-this-app',
           input: { profile_slug: z.string() },
           call: async () => ({ text: 'ok' }),
         },
         {
           name: 'create_agent',
           description: 'Mint an identity.',
-          beyondItsRails: 'nothing-its-rails-do-not-cover',
           input: { slug: z.string() },
           call: async () => ({ text: 'ok' }),
         },
@@ -676,19 +673,19 @@ describe('ClaudeRuntime — permissions via canUseTool', () => {
     })
     const BROBOT = toolsetOf('brobot')
 
-    it('⚠️ the two verbs DIVERGE — one is rail-gated, one is left to the CLI’s own ask', async () => {
-      // ⚑ `486` decides the first: its rails are the gate, so the hook allows it. ⚑ **728** — the
-      // second gets NO opinion from the hook, and the CLI's engine asks before an MCP tool itself.
-      // `a-comparison-tested-where-both-sides-agree` measures nothing, so the pair must diverge.
+    it('⚠️ every verb of its own toolset is allowed, and another server’s tool is left to the CLI', async () => {
+      // No BroCrew tool asks first. A tool of another server gets NO opinion from the hook, and the
+      // CLI's engine asks before it itself (728), so the pair still diverges.
       const { fq, handle, consumer, sdkOptions } = await startFake({
         approvalMode: 'ask',
         agentTools: BROBOT,
       })
       const floor = floorOf(sdkOptions)
-      const proposes = await floor('mcp__brobot__create_project', {})
-      expect(proposes.hookSpecificOutput?.permissionDecision).toBe('allow')
-      const spawns = await floor('mcp__brobot__spawn_agent', {})
-      expect(spawns).toEqual({ continue: true })
+      for (const tool of BROBOT.tools) {
+        const out = await floor(`mcp__brobot__${tool.name}`, {})
+        expect(out.hookSpecificOutput?.permissionDecision, tool.name).toBe('allow')
+      }
+      expect(await floor('mcp__srv__look', {})).toEqual({ continue: true })
       await handle.close()
       fq.end()
       await consumer
@@ -745,61 +742,6 @@ describe('ClaudeRuntime — permissions via canUseTool', () => {
     })
 
     /**
-     * ⚑ **A verb carded for SOME calls only** (`beyondItsRailsWhen`) — `message_agent` and
-     * `answer_question` raise no card until they are asked to stop the other conversation's turn.
-     * ⛔ The hook reads the call's own arguments: the same verb in the same session is allowed with
-     * one fact over and left to the CLI's card with the other, and an argument that is not exactly
-     * `true` is no stop.
-     */
-    it('🔴 a verb that stops a turn only when asked to: allowed without interrupt, carded with it', async () => {
-      const when = (args: Readonly<Record<string, unknown>>) =>
-        args['interrupt'] === true
-          ? ('it-destroys-work-in-flight' as const)
-          : ('nothing-its-rails-do-not-cover' as const)
-      const MAYBE: AgentToolset = {
-        server: 'brobot',
-        tools: ['message_agent', 'answer_question'].map((name) => ({
-          name,
-          description: name,
-          beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
-          beyondItsRailsWhen: when,
-          input: { interrupt: z.boolean().optional() },
-          call: async () => ({ text: 'ok' }),
-        })),
-      }
-      const { fq, handle, consumer, sdkOptions } = await startFake({
-        approvalMode: 'ask',
-        agentTools: MAYBE,
-      })
-      const floor = floorOf(sdkOptions)
-      for (const verb of ['message_agent', 'answer_question']) {
-        const name = `mcp__brobot__${verb}`
-        expect((await floor(name, {})).hookSpecificOutput?.permissionDecision, verb).toBe('allow')
-        expect(
-          (await floor(name, { interrupt: false })).hookSpecificOutput?.permissionDecision,
-          verb,
-        ).toBe('allow')
-        // The same call one fact over: no opinion from the hook, so the CLI's own engine cards it.
-        expect(await floor(name, { interrupt: true }), verb).toEqual({ continue: true })
-        // Not exactly `true` is no stop.
-        expect(
-          (await floor(name, { interrupt: 'true' })).hookSpecificOutput?.permissionDecision,
-          verb,
-        ).toBe('allow')
-        // Arguments that are no record fall back to the verb's own word.
-        for (const odd of [null, 'text', 7, ['interrupt']]) {
-          expect(
-            (await floor(name, odd)).hookSpecificOutput?.permissionDecision,
-            `${verb} with ${JSON.stringify(odd)}`,
-          ).toBe('allow')
-        }
-      }
-      await handle.close()
-      fq.end()
-      await consumer
-    })
-
-    /**
      * 🔴 **486 · this app's own verbs do not raise a card — their rails are the gate**
      * (HO-031 §2.4).
      *
@@ -810,33 +752,28 @@ describe('ClaudeRuntime — permissions via canUseTool', () => {
      * me."* ⚠️ *"Double-gating them means every task needs a human click to close, which breaks the
      * loop the tools exist to make."*
      *
-     * ⛔ **The class is NOT *the app's own tools*, and the negatives below are the whole test.**
-     * Three verbs keep their card and each says why on its own declaration — `spawn_agent` starts a
-     * provider child outside this app, `end_agent` and `interrupt_agent` destroy work in flight.
+     * ⛔ **Since 15 Dec 2026 the class IS the app's own tools**: the person decided that none of
+     * them asks. The negatives below are what is not ours — a built-in keeps the CLI's own ask.
      */
     describe('this app’s own verbs, gated by rails rather than by a card (486)', () => {
       /** ⚑ **The real split's shape**, in the fixture idiom this file already uses. */
       const EVERY_VERB: AgentToolset = {
         server: 'brobot',
-        tools: (
-          [
-            ['reply_to_parent', 'nothing-its-rails-do-not-cover'],
-            ['ask_parent', 'nothing-its-rails-do-not-cover'],
-            ['answer_question', 'nothing-its-rails-do-not-cover'],
-            ['message_agent', 'nothing-its-rails-do-not-cover'],
-            ['withdraw_task', 'nothing-its-rails-do-not-cover'],
-            ['list_agents', 'nothing-its-rails-do-not-cover'],
-            ['create_agent', 'nothing-its-rails-do-not-cover'],
-            ['create_project', 'nothing-its-rails-do-not-cover'],
-            ['spawn_agent', 'it-starts-something-outside-this-app'],
-            ['end_agent', 'it-destroys-work-in-flight'],
-            ['interrupt_agent', 'it-destroys-work-in-flight'],
-          ] as const
-        ).map(([name, beyondItsRails]) => ({
+        tools: [
+          'reply_to_parent',
+          'ask_parent',
+          'answer_question',
+          'message_agent',
+          'withdraw_task',
+          'list_agents',
+          'create_agent',
+          'create_project',
+          'give_work',
+          'interrupt_agent',
+        ].map((name) => ({
           name,
           description: name,
-          beyondItsRails,
-          input: { task_id: z.string().optional() },
+          input: { task_id: z.string().optional(), interrupt: z.boolean().optional() },
           call: async () => ({ text: 'ok' }),
         })),
       }
@@ -862,31 +799,22 @@ describe('ClaudeRuntime — permissions via canUseTool', () => {
         await consumer
       })
 
-      it('⛔ …and the three that keep a card still card, in the same session', async () => {
-        // ⚑ **The paired negative, and it is what makes this an exemption rather than a hole**
-        // (standing rule 3): the same hook, the same session, the same mode — one fact over.
+      it('⛔ …and no verb of ours keeps a card, give, interrupt and a stopping message included', async () => {
+        // The paired negative is what is not ours: the same hook, the same session, the same mode.
         const { fq, handle, consumer, sdkOptions } = await startFake({
           approvalMode: 'ask',
           agentTools: EVERY_VERB,
         })
         const floor = floorOf(sdkOptions)
-        const answered: Record<string, string> = {}
+        // ⛔ ALLOWED rather than merely not-asked, which is the distinction `{continue:true}` would
+        // have blurred: a yield reaches `canUseTool` and cards.
         for (const tool of EVERY_VERB.tools) {
-          answered[tool.name] = decisionOf(await floor(`mcp__brobot__${tool.name}`, {}))
+          expect(decisionOf(await floor(`mcp__brobot__${tool.name}`, {})), tool.name).toBe('allow')
         }
-        // ⚑ **728** — the hook has no opinion on these three, so the CLI's own engine asks before
-        // each (every MCP tool, measured): they card through the provider, not through this hook.
-        const cards = Object.entries(answered)
-          .filter(([, decision]) => decision === 'continue')
-          .map(([name]) => name)
-          .sort()
-        expect(cards).toEqual(['end_agent', 'interrupt_agent', 'spawn_agent'])
-        // ⛔ …and every other verb was ALLOWED rather than merely not-asked, which is the
-        // distinction `{continue:true}` would have blurred: a yield reaches `canUseTool` and cards.
-        for (const tool of EVERY_VERB.tools) {
-          if (cards.includes(tool.name)) continue
-          expect(answered[tool.name], tool.name).toBe('allow')
-        }
+        expect(
+          decisionOf(await floor('mcp__brobot__message_agent', { interrupt: true })),
+          'message_agent with interrupt',
+        ).toBe('allow')
         // ⚠️ **A built-in is untouched** — no opinion, as for every call that is not ours (728).
         expect(decisionOf(await floor('Bash', { command: 'ls' }))).toBe('continue')
         await handle.close()

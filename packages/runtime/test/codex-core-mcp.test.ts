@@ -1,5 +1,4 @@
 import './helpers/runtimes-with-no-host'
-import * as coreDeadline from '../src/codex/core-tool-deadline'
 import { MessageActCalls } from '../src/message-act'
 import { requestKey } from '../src/wire-values'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -13,7 +12,7 @@ import type { AgentToolDefinition, AgentToolset } from '../src/agent-tools'
 import type { RuntimeEvent } from '../src'
 import type { SessionRef } from '../src/session-ref'
 import { readinessHomes, Wire } from './fixtures/plugin-readiness'
-import { CORE_APPROVAL_TIMEOUT, CORE_TOOL_WAIT_SECONDS } from '../src/codex/core-tool-deadline'
+import { CORE_TOOL_WAIT_SECONDS } from '../src/codex/core-tool-deadline'
 
 const clients: Client[] = []
 afterEach(async () => {
@@ -23,7 +22,7 @@ const { home, handles } = readinessHomes()
 beforeEach(() => vi.useRealTimers())
 afterEach(() => vi.restoreAllMocks())
 
-function offered(call: AgentToolDefinition['call'], covered = true): AgentToolset {
+function offered(call: AgentToolDefinition['call']): AgentToolset {
   return {
     server: 'brobot',
     tools: [
@@ -31,9 +30,6 @@ function offered(call: AgentToolDefinition['call'], covered = true): AgentToolse
         name: 'compact_agent',
         description: 'Compact the current conversation history.',
         input: { agent: z.string() },
-        beyondItsRails: covered
-          ? 'nothing-its-rails-do-not-cover'
-          : 'it-starts-something-outside-this-app',
         call,
       },
     ],
@@ -143,54 +139,6 @@ it('fresh and resumed threads discover the current core catalogue, without fresh
   expect(next.events.some((event) => event.type === 'permission_request')).toBe(false)
 })
 
-it('keeps the existing app prompt and uses its answer rather than a second native approval', async () => {
-  const calls: unknown[] = []
-  const fixture = await opened(
-    offered(async (args) => {
-      calls.push(args)
-      return { text: 'approved' }
-    }, false),
-  )
-  await fixture.handle.send('work')
-  const result = fixture.client.callTool({
-    name: 'compact_agent',
-    arguments: { agent: 'other' },
-    _meta: metadata('prompted'),
-  })
-  await vi.waitFor(() =>
-    expect(fixture.events.filter((event) => event.type === 'permission_request')).toHaveLength(1),
-  )
-  expect(calls).toEqual([])
-  const card = fixture.events.find((event) => event.type === 'permission_request')!
-  await fixture.handle.respondPermission(card.id, { outcome: 'allow' })
-  expect((await result).content).toEqual([{ type: 'text', text: 'approved' }])
-  expect(calls).toEqual([{ agent: 'other' }])
-})
-
-it('closes a cancelled pending prompt and never runs it after a late approval', async () => {
-  const call = vi.fn(async () => ({ text: 'must not run' }))
-  const fixture = await opened(offered(call, false))
-  await fixture.handle.send('work')
-  const abort = new AbortController()
-  const result = fixture.client.callTool(
-    { name: 'compact_agent', arguments: { agent: 'other' }, _meta: metadata('cancelled') },
-    undefined,
-    { signal: abort.signal },
-  )
-  const failed = expect(result).rejects.toThrow()
-  await vi.waitFor(() =>
-    expect(fixture.events.some((event) => event.type === 'permission_request')).toBe(true),
-  )
-  const card = fixture.events.find((event) => event.type === 'permission_request')!
-  abort.abort()
-  await failed
-  await vi.waitFor(() =>
-    expect(fixture.events).toContainEqual({ type: 'request_resolved', id: card.id }),
-  )
-  await expect(fixture.handle.respondPermission(card.id, { outcome: 'allow' })).rejects.toThrow()
-  expect(call).not.toHaveBeenCalled()
-})
-
 it('preserves a rail refusal and rejects unbound, late and repeated calls', async () => {
   const call = vi.fn(async () => ({
     text: 'Refused by the existing rail.',
@@ -250,30 +198,6 @@ it('pairs a message receipt with the exact native MCP completion', async () => {
       fixture.events.some((event) => event.type === 'tool_result' && event.messageAct === act),
     ).toBe(true),
   )
-})
-
-it('expires a prompted call with a short injected deadline and never accepts a late action', async () => {
-  const call = vi.fn(async () => ({ text: 'must not run' }))
-  const fixture = await opened(offered(call, false))
-  await fixture.handle.send('work')
-  const deadline = coreDeadline.coreApprovalDeadline
-  vi.spyOn(coreDeadline, 'coreApprovalDeadline').mockImplementation((signal) =>
-    deadline(signal, 25),
-  )
-  const result = fixture.client.callTool({
-    name: 'compact_agent',
-    arguments: { agent: 'other' },
-    _meta: metadata('approval-deadline'),
-  })
-  await vi.waitFor(() =>
-    expect(fixture.events.some((event) => event.type === 'permission_request')).toBe(true),
-  )
-  const card = fixture.events.find((event) => event.type === 'permission_request')!
-  expect((await result).content).toEqual([{ type: 'text', text: CORE_APPROVAL_TIMEOUT }])
-  expect(fixture.events).toContainEqual({ type: 'request_resolved', id: card.id })
-  await expect(fixture.handle.respondPermission(card.id, { outcome: 'allow' })).rejects.toThrow()
-  expect(call).not.toHaveBeenCalled()
-  vi.useRealTimers()
 })
 
 it('does not cancel or retry a tool after its side effect has begun', async () => {

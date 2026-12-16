@@ -42,7 +42,6 @@ describe('ClaudeRuntime internal message receipts', () => {
         name: 'message_agent',
         description: 'Deliver a note.',
         input: {},
-        beyondItsRails: 'nothing-its-rails-do-not-cover',
         call: async () => ({
           text: 'Done.',
           structured: {

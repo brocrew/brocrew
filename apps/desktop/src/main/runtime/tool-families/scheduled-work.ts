@@ -55,7 +55,6 @@ export function createScheduleWorkTool(
       'Schedule a reminder or work for the person, this conversation, or another conversation. ' +
       'BroCrew keeps it across a restart. Use at once, daily_at every day, or every_hours to repeat at an hourly interval. ' +
       'Upcoming items appear in each relevant conversation and under Scheduled.',
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input,
     call: async (args) => {
       const parsed = fields.safeParse(args)
@@ -104,7 +103,6 @@ export function createListSchedulesTool(
     name: 'list_schedules',
     description:
       'List your upcoming schedules with their ids. To change one, cancel_schedule it, then schedule_work again.',
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {},
     call: async () => {
       const mine = host.schedulesOf(by)
@@ -146,7 +144,6 @@ export function createCancelScheduleTool(
   return {
     name: 'cancel_schedule',
     description: 'Cancel one of your upcoming schedules by id.',
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: { id: z.string().describe('The schedule, from list_schedules.') },
     call: async (args) => {
       const id = typeof args.id === 'string' ? args.id.trim() : ''

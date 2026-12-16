@@ -229,18 +229,12 @@ export class CodexRequestLifecycle {
   private agentCallContext(): AgentCallContext {
     return {
       tools: this.context.agentTools,
-      cwd: this.context.cwd,
       states: this.requestStates,
-      permissions: this.permissions,
-      machine: this.context.machine,
       isShuttingDown: () => this.context.isShuttingDown(),
       turn: () => this.context.turn(),
       calls: () => this.callsForTheCurrentTurn(),
-      mode: () => this.context.approvals.effective,
-      emit: (event) => this.context.emit(event),
       respond: (id, value) => this.respondToProvider(id, value),
       track: (task) => this.track(task),
-      stopTurn: (id) => this.context.stopTurn(id),
     }
   }
 

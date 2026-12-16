@@ -44,14 +44,12 @@ const TOOLSET: AgentToolset = {
     {
       name: 'reply_to_parent',
       description: 'Reply.',
-      beyondItsRails: 'nothing-its-rails-do-not-cover',
       input: { text: z.string() },
       call: async () => ({ text: 'ok' }),
     },
     {
       name: 'spawn_agent',
       description: 'Start another agent.',
-      beyondItsRails: 'it-starts-something-outside-this-app',
       input: { profile_slug: z.string() },
       call: async () => ({ text: 'ok' }),
     },
@@ -119,7 +117,6 @@ describe('728 · R93 — the hook asks nothing of its own', () => {
       ['Write', { file_path: '/tmp/x/a.txt', content: 'x' }],
       ['WebFetch', { url: 'https://example.invalid/', prompt: 'x' }],
       ['mcp__probe728__note_it', { note: 'x' }],
-      ['mcp__brobot__spawn_agent', { profile_slug: 'x' }],
     ] as const) {
       expect(await hook(tool, input), `${tool} ${JSON.stringify(input)}`).toEqual(NO_OPINION)
     }
@@ -157,9 +154,10 @@ describe('728 · R93 — the hook asks nothing of its own', () => {
     }
   })
 
-  it('⚑ CONTROL · this app’s own rail-gated verb is still ALLOWED — orchestration, which R93 keeps', async () => {
+  it('⚑ CONTROL · every verb of this app’s own is ALLOWED — none of them asks, since 15 Dec 2026', async () => {
     const { handle, hook } = await launched({ approvalMode: 'ask' })
     expect(decisionOf(await hook('mcp__brobot__reply_to_parent', { text: 'x' }))).toBe('allow')
+    expect(decisionOf(await hook('mcp__brobot__spawn_agent', { profile_slug: 'x' }))).toBe('allow')
     await handle.close()
   })
 

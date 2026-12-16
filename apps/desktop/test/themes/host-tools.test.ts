@@ -68,7 +68,6 @@ describe('theme tools use the workspace store and carry their facts once', () =>
     for (const name of THEME_TOOL_NAMES) {
       const tool = set.tools.find((one) => one.name === name)!
       expect(tool.description).toBe(THEME_TOOL_DESCRIPTIONS[name])
-      expect(tool.beyondItsRails).toBe('nothing-its-rails-do-not-cover')
     }
   })
 

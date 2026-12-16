@@ -1,20 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import {
-  QUESTION_REQUEST_KEYS,
-  askedOfTheChannel,
-  type RuntimeEvent,
-  type SessionHandle,
-} from '../src/index'
+import { QUESTION_REQUEST_KEYS, askedOfTheChannel, type RuntimeEvent } from '../src/index'
 import { z } from 'zod'
 import type { AgentToolset } from '../src/agent-tools'
 import { completedTurn, turnCompletedNotification } from './fixtures/codex-protocol'
-import {
-  FakeTransport,
-  firstOfType,
-  has,
-  startCodexInTurn,
-  inTurn,
-} from './helpers/fake-codex-transport'
+import { FakeTransport, has, startCodexInTurn, inTurn } from './helpers/fake-codex-transport'
 
 describe('348 · dynamic tools, on the wire', () => {
   const firstAct = 'message_act_00000000-0000-4000-8000-000000000001'
@@ -32,7 +21,6 @@ describe('348 · dynamic tools, on the wire', () => {
         {
           name: 'message_agent',
           description: 'Deliver a note.',
-          beyondItsRails: 'nothing-its-rails-do-not-cover',
           input: { act: z.string() },
           call,
         },
@@ -67,22 +55,6 @@ describe('348 · dynamic tools, on the wire', () => {
       arguments: { act },
     })
   }
-  /** On the `card` path the tool asks a person first; on the others the set is used as given. */
-  function behindACard(original: AgentToolset, path: 'auto' | 'rails' | 'card'): AgentToolset {
-    return path === 'card'
-      ? {
-          ...original,
-          tools: original.tools.map((one) => ({
-            ...one,
-            beyondItsRails: 'it-destroys-work-in-flight',
-          })),
-        }
-      : original
-  }
-  async function allowTheCard(events: RuntimeEvent[], handle: SessionHandle): Promise<void> {
-    const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
-    await handle.respondPermission(card.id, { outcome: 'allow' })
-  }
   const toolResults = (events: RuntimeEvent[]) =>
     events.filter((event) => event.type === 'tool_result')
   const waitForToolResults = (events: RuntimeEvent[], count: number) =>
@@ -90,21 +62,13 @@ describe('348 · dynamic tools, on the wire', () => {
   const waitForAToolResult = (events: RuntimeEvent[]) =>
     vi.waitFor(() => expect(events.some((event) => event.type === 'tool_result')).toBe(true))
 
-  it.each(['auto', 'rails', 'card'] as const)(
+  it.each(['auto', 'rails'] as const)(
     'the %s dispatch exit keeps a receipt inside the app',
     async (path) => {
-      const set = behindACard(
-        messageTools(async () => messageAnswer(firstAct)),
-        path,
-      )
+      const set = messageTools(async () => messageAnswer(firstAct))
       const { transport, handle, events } = await inTurn(set, path === 'auto' ? 'auto' : 'ask')
       try {
         messageCall(transport, 1, 'a', firstAct)
-        if (path === 'card') {
-          const card = await vi.waitFor(() => firstOfType(events, 'permission_request'))
-          expect(transport.responses).toHaveLength(0)
-          await handle.respondPermission(card.id, { outcome: 'allow' })
-        }
         await vi.waitFor(() => expect(transport.responses).toHaveLength(1))
         expect(transport.responses[0]!.result).toEqual({
           contentItems: [{ type: 'inputText', text: 'Done.' }],
@@ -241,36 +205,24 @@ describe('348 · dynamic tools, on the wire', () => {
     }
   })
 
-  it.each(['auto', 'rails', 'card'] as const)(
+  it.each(['auto', 'rails'] as const)(
     'a provider resolves a deferred %s message before its response, so its late answer has no receipt',
     async (path) => {
       let finish: ((answer: import('../src/agent-tools').AgentToolAnswer) => void) | undefined
-      const set = behindACard(
-        messageTools(async (args) =>
-          args.act === firstAct
-            ? new Promise((resolve) => {
-                finish = resolve
-              })
-            : messageAnswer(secondAct),
-        ),
-        path,
+      const set = messageTools(async (args) =>
+        args.act === firstAct
+          ? new Promise((resolve) => {
+              finish = resolve
+            })
+          : messageAnswer(secondAct),
       )
       const { transport, handle, events } = await inTurn(set, path === 'auto' ? 'auto' : 'ask')
       try {
         messageCall(transport, 700, 'a', firstAct)
-        if (path === 'card') await allowTheCard(events, handle)
         await vi.waitFor(() => expect(finish).toBeDefined())
         expect(transport.responses).toHaveLength(0)
         transport.notification('serverRequest/resolved', { threadId: 'th_1', requestId: 700 })
         messageCall(transport, 701, 'b', secondAct)
-        if (path === 'card') {
-          const next = await vi.waitFor(() => {
-            const cards = events.filter((event) => event.type === 'permission_request')
-            expect(cards).toHaveLength(2)
-            return cards[1]!
-          })
-          await handle.respondPermission(next.id, { outcome: 'allow' })
-        }
         await vi.waitFor(() => expect(transport.responses.map((one) => one.id)).toEqual([701]))
         finish!(messageAnswer(firstAct))
         finishedMessage(transport, 'a')
@@ -288,17 +240,13 @@ describe('348 · dynamic tools, on the wire', () => {
     },
   )
 
-  it.each(['auto', 'rails', 'card'] as const)(
+  it.each(['auto', 'rails'] as const)(
     'a response sent before provider resolution keeps its %s message receipt',
     async (path) => {
-      const set = behindACard(
-        messageTools(async () => messageAnswer(firstAct)),
-        path,
-      )
+      const set = messageTools(async () => messageAnswer(firstAct))
       const { transport, handle, events } = await inTurn(set, path === 'auto' ? 'auto' : 'ask')
       try {
         messageCall(transport, 700, 'a', firstAct)
-        if (path === 'card') await allowTheCard(events, handle)
         await vi.waitFor(() => expect(transport.responses.map((one) => one.id)).toEqual([700]))
         transport.notification('serverRequest/resolved', { threadId: 'th_1', requestId: 700 })
         finishedMessage(transport, 'a')

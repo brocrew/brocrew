@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto'
 import { z, type ZodRawShape } from 'zod'
 import type { RemoteLink } from '@brobot2/shared/remote-link'
 import {
-  beyondItsRailsOf,
   type AgentToolAnswer,
   type HostedToolCheck,
   type AgentToolDefinition,
@@ -19,8 +18,6 @@ export interface RemoteTools {
     description: string
     /** As this Mac's MCP server lists it. */
     input: z.core.JSONSchema.JSONSchema
-    beyondItsRails: AgentToolDefinition['beyondItsRails']
-    classifiesArguments?: boolean
   }[]
 }
 
@@ -152,10 +149,6 @@ export function offerTools(
     const given = (await input.parseAsync(args)) as Record<string, unknown>
     return callTool(tool, given, around)
   })
-  const removeClassify = link.handle(`classify:${key}`, (raw) => {
-    const { name, args } = raw as { name: string; args: unknown }
-    return beyondItsRailsOf(lookup(name).tool, args)
-  })
   return {
     offered: {
       server: tools.server,
@@ -165,14 +158,11 @@ export function offerTools(
         description: tool.description,
         // With the options this Mac's MCP server lists it with.
         input: z.toJSONSchema(input, { target: 'draft-07', io: 'input' }),
-        beyondItsRails: tool.beyondItsRails,
-        ...(tool.beyondItsRailsWhen ? { classifiesArguments: true } : {}),
       })),
     },
     dispose() {
       removeCheck()
       removeCall()
-      removeClassify()
     },
   }
 }
@@ -199,7 +189,7 @@ function advertised(input: z.core.JSONSchema.JSONSchema): ZodRawShape {
   )
 }
 
-/** Classification, and the run of an old thread's dynamic call, stay with the app's handlers. */
+/** The run of an old thread's dynamic call stays with the app's handlers. */
 export function toolsOnServer(
   link: RemoteLink,
   key: string,
@@ -215,15 +205,6 @@ export function toolsOnServer(
     tools: offered.tools.map((one) => ({
       ...one,
       input: advertised(one.input),
-      ...(one.classifiesArguments
-        ? {
-            beyondItsRailsWhen: (args: Readonly<Record<string, unknown>>) =>
-              askMac<AgentToolDefinition['beyondItsRails']>(`classify:${key}`, {
-                name: one.name,
-                args,
-              }),
-          }
-        : {}),
       // Reached only by a dynamic tool call of a Codex thread older than the host's route.
       call: (args) => askMac(`tool:${key}`, { name: one.name, args }),
     })),

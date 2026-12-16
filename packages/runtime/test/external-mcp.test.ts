@@ -139,7 +139,6 @@ const TOOLSET: AgentToolset = {
       name: 'spawn_agent',
       description: 'start a conversation',
       input: {},
-      beyondItsRails: 'it-starts-something-outside-this-app',
       call: async () => ({ text: 'never called' }),
     },
   ],
