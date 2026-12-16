@@ -500,9 +500,7 @@ watch(
     data-chat-theme="light"
   >
     <SessionHeader
-      v-if="!props.team"
-      :compact="touch"
-      :go-back="props.goBack"
+      v-if="!props.team && !touch"
       :session="null"
       :status="null"
       :default-provider="headerProvider"

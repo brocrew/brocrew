@@ -46,7 +46,7 @@ const emit = defineEmits<{ open: [id: string]; new: [] }>()
 defineSlots<{
   waiting(): unknown
   conversation(props: { back: () => void }): unknown
-  new: (props: { back: () => void }) => unknown
+  new: () => unknown
 }>()
 
 type Screen = 'waiting' | 'conversations' | 'conversation' | 'status' | 'new'
@@ -284,8 +284,12 @@ defineExpose({ showConversation })
         data-screen="new"
         tabindex="-1"
       >
+        <div class="phone-title">
+          <BackButton class="phone-back" @click="back" />
+          <h1>New conversation</h1>
+        </div>
         <div class="phone-conversation-body" :inert="!connected || undefined">
-          <slot name="new" :back="back" />
+          <slot name="new" />
         </div>
       </section>
       <section
