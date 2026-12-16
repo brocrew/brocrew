@@ -267,7 +267,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
       conversationConnections: connections,
     })
     expect(modelRead).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
-    expect(authRead).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
+    expect(authRead).toHaveBeenCalledExactlyOnceWith('codex', 'fern', false, 'codex:sign-in')
     expect(host.sessionIds).toEqual([])
   })
 
@@ -325,7 +325,7 @@ describe('the existing runtime transport supplies launch decisions', () => {
     expect(authRead).not.toHaveBeenCalled()
     settle(list())
     expect((await pending).ready).toBe(false)
-    expect(authRead).toHaveBeenCalledExactlyOnceWith('codex', 'fern')
+    expect(authRead).toHaveBeenCalledExactlyOnceWith('codex', 'fern', false, 'codex:sign-in')
   })
 
   it('carries the original explicit programme standing through the no-probe IPC decision', async () => {

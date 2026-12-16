@@ -447,19 +447,15 @@ export class AgentKnowledgeAndSettings {
     if (removed !== undefined) return this.choicesOnARemovedConnection(provider, profileId, removed)
     const explicit = named === undefined ? undefined : this.deps.door.chosen(provider, named)
     const selected = explicit?.id
+    // The connection every answer below describes: the one named, else the default as it is now,
+    // before anything is awaited. An unnamed list is read for that same default in this turn.
+    const route = explicit ?? this.deps.door.chosen(provider)
     const list =
       selected === undefined
         ? await this.host.modelList(provider, profileId)
         : await this.host.modelList(provider, profileId, selected)
-    // Which connection an unnamed check answers for, as it is when asked: the default can move
-    // while the answer is awaited.
-    const answers = selected ?? this.deps.door.chosen(provider).id
-    const own = explicit === undefined ? null : await this.deps.door.ownStanding(explicit.id)
-    const auth =
-      own?.auth ??
-      (selected === undefined
-        ? await this.host.checkProviderAuth(provider, profileId)
-        : await this.host.checkProviderAuth(provider, profileId, false, selected))
+    // Its own standing, else the program's sign-in check, decided in one place.
+    const auth = await this.host.checkProviderAuth(provider, profileId, false, route.id)
     // A deleted latest pick leaves the form to ask on any read of any connection, named by the
     // window or not: no model is preselected until he picks, and never an older one.
     const choices =
@@ -472,15 +468,14 @@ export class AgentKnowledgeAndSettings {
         : launchChoicesFor(list, auth)
     const connections = await this.setUpConnections(provider, profileId, {
       ...(selected === undefined ? {} : { connectionId: selected }),
-      answers,
+      answers: route.id,
       auth,
     })
-    const connection = explicit ?? this.deps.door.chosen(provider)
     return {
       ...choices,
       connections,
-      conversationConnections: this.choicesForConversation(connection, connections),
-      defaultConnectionId: connection.id,
+      conversationConnections: this.choicesForConversation(route, connections),
+      defaultConnectionId: route.id,
     }
   }
 

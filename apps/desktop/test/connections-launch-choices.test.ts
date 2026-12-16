@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
-import type { ApiKeyStatus } from '../src/shared/runtime-ipc'
+import type { ApiKeyStatus, AuthState } from '../src/shared/runtime-ipc'
 import { listProviderConnections, resolveProviderConnection } from '../src/main/connections/records'
 import { runtimeCommandSchema, executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
@@ -56,7 +56,17 @@ function fixture(provider: Provider) {
     standIn: null,
     notAsked: { ok: false, reason: 'no-profile' },
   })
-  const auth = vi.spyOn(host, 'checkProviderAuth').mockResolvedValue({
+  // The program's sign-in check, the part of a connection's auth that Connections cannot answer
+  // by itself: a saved key's own standing is read by the real shared reading before it.
+  const credentials = Reflect.get(host, 'providerCredentials') as {
+    runProviderAuthCheck: (
+      provider: Provider,
+      profileId: string,
+      probe: boolean,
+      connection: { readonly id: string },
+    ) => Promise<AuthState>
+  }
+  const auth = vi.spyOn(credentials, 'runProviderAuthCheck').mockResolvedValue({
     state: 'absent',
     reason: 'Fictional account not ready',
   })
@@ -123,7 +133,9 @@ for (const provider of ['claude', 'codex'] as const) {
   it.each([true, false])(
     `${provider}: an unnamed check answers only for what was the default when asked (a sign-in then: %s)`,
     async (signedInWhenAsked) => {
-      const { host, auth, key, signInIs } = fixture(provider)
+      const { host, key, signInIs } = fixture(provider)
+      // The whole reading is replaced here, so the answer is the one asked for the default.
+      const auth = vi.spyOn(host, 'checkProviderAuth')
       key({})
       signInIs(signedInWhenAsked)
       const first = { state: 'unknown', reason: 'Fictional answer while asked.' } as const
@@ -140,6 +152,43 @@ for (const provider of ['claude', 'codex'] as const) {
       )
     },
   )
+
+  it(`${provider}: the default moving while the models are read leaves models and readiness on one connection`, async () => {
+    const { host, models, auth, key, signInIs } = fixture(provider)
+    const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
+    key({})
+    signInIs(true)
+    const list = {
+      provider,
+      models: [],
+      lastPicked: null,
+      startsOn: null,
+      standIn: null,
+      notAsked: null,
+    }
+    let readOn = ''
+    // The unnamed list is read for the default as it is when asked; then the sign-in goes, so a
+    // fresh look at the default finds the saved key.
+    models.mockImplementationOnce(async () => {
+      readOn = deps.door.chosen(provider).id
+      signInIs(false)
+      return list
+    })
+    auth.mockImplementation(async (_provider, _profile, _probe, connection) => ({
+      state: 'unknown',
+      reason: `Fictional answer for ${connection.id}`,
+    }))
+
+    const choices = await host.providerLaunchChoices(provider, 'moss')
+
+    expect(readOn).toBe(`${provider}:sign-in`)
+    expect(choices.defaultConnectionId).toBe(readOn)
+    expect(auth.mock.calls.map((call) => call[3].id)).toEqual([readOn])
+    expect(choices.connections?.find((row) => row.id === readOn)?.auth).toEqual({
+      state: 'unknown',
+      reason: `Fictional answer for ${readOn}`,
+    })
+  })
 
   it(`${provider}: a key the provider rejected stays offered as refused`, async () => {
     const { host, key, refused } = fixture(provider)
