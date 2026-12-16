@@ -19,7 +19,7 @@ withDefaults(
     title?: string
     detail?: string
   }>(),
-  { title: 'No conversations to show', detail: `None here or in ${A_PROVIDER_FOLDER}.` },
+  { query: '', title: 'No conversations to show', detail: `None here or in ${A_PROVIDER_FOLDER}.` },
 )
 
 const emit = defineEmits<{
