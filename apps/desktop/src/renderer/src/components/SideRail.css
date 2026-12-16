@@ -213,10 +213,6 @@
   line-height: var(--leading-snug);
 }
 
-.rail-empty.err {
-  color: var(--danger);
-}
-
 .rail-bottom {
   flex: 0 0 auto;
   padding: var(--space-3) var(--space-6) 0;
