@@ -94,7 +94,7 @@ it('advances complete routing answers through successive incident and publicatio
     expect(actual.work).toEqual(expected.work)
     expect(actual.startedHereCounts).toEqual(expected.startedHereCounts)
     expect(actual).not.toHaveProperty('routingDelta')
-    const raw = await read.mock.results.at(-1)!.value
+    const raw: WindowReadResult = await read.mock.results.at(-1)!.value
     if (raw.kind !== 'listing') throw new Error('Expected a listing reply')
     if (sent === null) expect(raw).not.toHaveProperty('routingDelta')
     else {

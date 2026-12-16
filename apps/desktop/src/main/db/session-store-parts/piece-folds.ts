@@ -194,10 +194,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
             json_valid(payload) AS valid,
             CASE WHEN json_valid(payload) THEN json_extract(payload, '$.messageId') END AS message_id,
             CASE WHEN type = 'message_queued' AND json_valid(payload)
-                 THEN json_extract(payload, '$.forItsNextStart') END AS for_its_next_start,
-            CASE WHEN type = 'message_queued' AND json_valid(payload)
-                 THEN json_extract(payload, '$.text') END AS text,
-            CASE WHEN type = 'message_queued' AND json_valid(payload) THEN payload END AS payload
+                 THEN json_extract(payload, '$.forItsNextStart') END AS for_its_next_start
        FROM events INDEXED BY events_kind_owner_idx
       WHERE ${FOLD_TERM} AND session_id = @session
         AND generation = COALESCE(
@@ -212,6 +209,12 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       ORDER BY ordinal`,
   )
   theFoldIndexHolds(selectHeldMessageRowsOf)
+  // Look up bodies only once the queue metadata leaves a message for the repair to consider.
+  const selectHeldMessageBody = db.prepare(
+    `SELECT payload, json_extract(payload, '$.text') AS text FROM events WHERE rowid = ?`,
+  )
+  const heldMessageBody = (row: number) =>
+    selectHeldMessageBody.get(row) as { payload: string; text: string | null } | undefined
 
   function* strandedMessageSteps(
     owners?: ReadonlySet<string>,
@@ -240,8 +243,6 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           valid: number
           message_id: unknown
           for_its_next_start: unknown
-          text: unknown
-          payload: string | null
         }[]
         const ended = new Map<unknown, number>()
         const lastQueued = new Map<unknown, (typeof rows)[number]>()
@@ -262,16 +263,21 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         }
         for (const one of rows) {
           if (one.type !== 'message_queued' || one.valid !== 1 || one.message_id === null) continue
-          if (one.payload === null) continue
           if (one.for_its_next_start === 1 && lastStart <= one.ordinal) continue
+          const endedAt = ended.get(one.message_id)
+          if ((endedAt !== undefined && endedAt >= one.ordinal) || lastTornEnding > one.ordinal)
+            continue
           const latest = lastQueued.get(one.message_id)
           if (
             latest !== undefined &&
             latest !== one &&
-            typeof aStoredObject(latest.payload)?.sendInProgress === 'boolean'
+            typeof aStoredObject(heldMessageBody(latest.row)?.payload ?? null)?.sendInProgress ===
+              'boolean'
           )
             continue
-          const stored = aStoredObject(one.payload)
+          const body = heldMessageBody(one.row)
+          if (body === undefined) continue
+          const stored = aStoredObject(body.payload)
           const origin = moveOriginOf(stored?.movedFrom)
           if (origin !== undefined) {
             const decisionRow = selectTheDecisionOn.get(
@@ -288,17 +294,13 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
             )
               continue
           }
-          if (
-            queueEndingStillApplies(ended.get(one.message_id), one.ordinal, stored) ||
-            lastTornEnding > one.ordinal
-          )
-            continue
+          if (queueEndingStillApplies(endedAt, one.ordinal, stored)) continue
           heldHere.push({
             row: one.row,
             session_id: conversation.id,
             message_id: one.message_id as string,
-            text: one.text as string | null,
-            payload: one.payload,
+            text: body.text,
+            payload: body.payload,
           })
         }
         stranded.push(...heldHere)

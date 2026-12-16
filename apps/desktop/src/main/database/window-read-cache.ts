@@ -68,13 +68,12 @@ function completeRouting(
       ? result.routing
       : result.kind === 'publication'
         ? result.states
-        : result.kind === 'routes'
+        : result.kind === 'routes' || result.kind === 'listing'
           ? result
           : null
   const delta = update?.routingDelta
   if (update === null || delta === undefined) return result
-  if (kept?.snapshot !== delta.base || kept.work === undefined || update.work === undefined)
-    return undefined
+  if (kept?.snapshot !== delta.base) return undefined
   const rows = new Map(kept.routes.map((row) => [row.sessionId, row]))
   for (const row of update.routes) rows.set(row.sessionId, row)
   const routes = []
@@ -83,6 +82,12 @@ function completeRouting(
     if (row === undefined) return undefined
     routes.push(row)
   }
+  if (update.kind === 'listing') {
+    const { routingDelta, ...listing } = update
+    void routingDelta
+    return { ...listing, routes }
+  }
+  if (kept.work === undefined || update.work === undefined) return undefined
   const questions = new Map(kept.work.raised)
   for (const [id, fact] of update.work.raised) questions.set(id, fact)
   const raised = []
@@ -335,6 +340,7 @@ class WindowReadCache {
           const routingTouched =
             attempt === 0 &&
             (query.kind === 'routes' ||
+              query.kind === 'listing' ||
               query.kind === 'incidents' ||
               query.kind === 'publication') &&
             routingBase !== undefined &&
@@ -458,12 +464,17 @@ class WindowReadCache {
         changedOwners !== undefined &&
         !sameWindowWriter(origin, after) &&
         changedOwners(origin, after)?.length !== 0
+      const current = sameWindowWriter(origin, before) && sameWindowWriter(origin, after)
       if (query.kind === 'listing' && oneWriter) {
         if (rewritten) continue
+        if (result.kind === 'listing' && result.routingDelta !== undefined) {
+          const complete = current ? completeRouting(result, dispatchedRoutingBase) : undefined
+          if (complete === undefined) continue
+          result = complete
+        }
         this.windowListingKept = { stamp: origin, result, floor }
         return compose(result, floor, !sameWindowWriter(origin, after))
       }
-      const current = sameWindowWriter(origin, before) && sameWindowWriter(origin, after)
       // An overtaken snapshot is kept under its origin stamp so the next read asks again.
       if (rewritten) rewriteSeen = true
       // When only rows the queue skips landed meanwhile, the answer is current for these reads.
