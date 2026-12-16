@@ -187,7 +187,6 @@ async function start(
 }
 const draftKey = computed(() => draftSlot(selected.value))
 let socket: WebSocket | undefined
-let restoring: Promise<void> | undefined
 let stopped = false
 let previouslyConnected = false
 let retry = 0
@@ -328,23 +327,20 @@ const refreshWork = oneReadAtATime(async () => {
   if (waits !== null) conversationWaits.value = waits
 })
 
-const refresh = oneReadAtATime(async () => {
+const refreshQueue = oneReadAtATime(async () => {
   const readingFrom = socket
-  if (readingFrom?.readyState !== WebSocket.OPEN) return
-  try {
-    const [queue] = await Promise.all([sessions.personsQueue(), refreshListing(), restoring])
-    if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
-    if ('refused' in queue || listError.value !== null) {
-      connected.value = false
-      return
-    }
-    queueReading.take(queue)
-    queueLooked.value = true
-    connected.value = true
-  } catch {
-    if (readingFrom === socket) connected.value = false
-  }
+  const store = conversationStore.value
+  if (readingFrom?.readyState !== WebSocket.OPEN || !store) return
+  const queue = await store.personsQueue()
+  if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
+  queueReading.take(queue !== null && !('refused' in queue) ? queue : null)
+  queueLooked.value = true
 })
+
+function refresh(): void {
+  void refreshQueue()
+  void refreshListing()
+}
 watchEffect(() => {
   if (!queueLooked.value) return
   persons.supply(
@@ -376,6 +372,7 @@ function connect(): void {
   connected.value = false
   const next = wire.subscribe({
     ready: () => {
+      connected.value = true
       previouslyConnected = true
       retry = 0
       for (const [key, press] of pressed.value) if (press.sent) pressed.value.delete(key)
@@ -385,12 +382,10 @@ function connect(): void {
       conversationStore.value?.dispose()
       const freshStore = createSessionStore(sessions as ClientSessionApi)
       conversationStore.value = freshStore
-      restoring =
-        showing === null
-          ? undefined
-          : freshStore.look(showing, held ? 'press' : 'again').then((restored) => {
-              if (socket === next && selected.value === showing) selected.value = restored
-            })
+      if (showing !== null)
+        void freshStore.look(showing, held ? 'press' : 'again').then((restored) => {
+          if (socket === next && selected.value === showing) selected.value = restored
+        })
       void refresh()
       void refreshWork()
       void refreshStars()
