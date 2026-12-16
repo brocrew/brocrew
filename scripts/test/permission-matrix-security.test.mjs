@@ -387,6 +387,11 @@ describe('480 §6 security propagation', () => {
     expect(matrixStep).not.toMatch(/fileChangeNamesPath\(event, matrixCwd/)
   })
 
+  it('⛔ the child’s first turn is held to the brief through the shared comparison', () => {
+    expect(giveController).toContain('!briefReceivedAsGiven(settled.brief, exactReceived)')
+    expect(giveController).not.toContain('!isDeepStrictEqual(settled.brief, exactReceived)')
+  })
+
   it('🔴 D-014: the controller runs on the one default set — nothing is granted before its give', () => {
     // Every agent may give any agent work, so `'default'` gives `project-manager` its piece holding
     // what every identity holds. A grant here would rebuild a rule the product no longer has.
