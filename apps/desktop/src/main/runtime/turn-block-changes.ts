@@ -1,4 +1,5 @@
 import type { PromptUpdateBaseline } from '../../shared/human-answer-contracts'
+import { sha256Hex } from '../resources/resources'
 import {
   WHAT_IS_OPEN_IS_SAID_AGAIN_AFTER_MS,
   currentWorkLine,
@@ -11,9 +12,39 @@ export { TURN_HELPER_OWNERS, TURN_HELPER_PIECES } from '../../shared/turn-helper
 const TURN_LIST_LINES = 5
 const MEMORY_PREFIX = 'memory:'
 const NOTE_PREFIX = 'note:'
+export const PROMPT_SKILL_PREFIX = 'skill:'
 export const SAVED_METHODS = 'Saved methods'
 
-export type PromptCollectionPrefix = 'method:' | 'skill:' | `memory:${string}:`
+export type PromptCollectionPrefix = 'method:' | typeof PROMPT_SKILL_PREFIX | `memory:${string}:`
+
+export function notePromptUpdate(note: { readonly id: string; readonly version: number }) {
+  return { key: `${NOTE_PREFIX}${note.id}` as const, revision: String(note.version) }
+}
+
+export function notePromptUpdateBaseline(
+  notes: readonly { readonly id: string; readonly version: number }[] | undefined,
+  wholePageVersion: number,
+): PromptUpdateBaseline {
+  return notes === undefined
+    ? { notes: String(wholePageVersion) }
+    : {
+        [NOTE_PREFIX]: 'seen',
+        ...Object.fromEntries(
+          notes.map((note) => {
+            const { key, revision } = notePromptUpdate(note)
+            return [key, revision]
+          }),
+        ),
+      }
+}
+
+export function skillPromptUpdate(skill: { readonly id: string; readonly revision: string }) {
+  return { key: `${PROMPT_SKILL_PREFIX}${skill.id}` as const, revision: skill.revision }
+}
+
+export function pluginPromptUpdate(section: string | null) {
+  return { key: 'plugins' as const, revision: sha256Hex(Buffer.from(section ?? '')) }
+}
 
 export interface PromptUpdate {
   readonly key: keyof PromptUpdateBaseline
@@ -111,7 +142,11 @@ export function turnBlockChanges(
       }
     }
     for (const prefix of input.readCollections) {
-      if (prefix === 'method:' || prefix === 'skill:' || promptUpdates[prefix] !== undefined)
+      if (
+        prefix === 'method:' ||
+        prefix === PROMPT_SKILL_PREFIX ||
+        promptUpdates[prefix] !== undefined
+      )
         continue
       newMemoryStores.push(prefix)
       promptUpdates[prefix] = 'seen'

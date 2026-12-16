@@ -2,6 +2,10 @@ import type { HostedSession } from './hosted-session'
 import type { QueuedMessage } from '../queued-message'
 import {
   SAVED_METHODS,
+  PROMPT_SKILL_PREFIX,
+  notePromptUpdate,
+  pluginPromptUpdate,
+  skillPromptUpdate,
   turnBlockChanges,
   type PromptCollectionPrefix,
   type PromptUpdate,
@@ -214,8 +218,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
         empty: peers === '',
       },
       {
-        key: 'plugins',
-        revision: sha256Hex(Buffer.from(plugins ?? '')),
+        ...pluginPromptUpdate(plugins),
         description: 'Plugin information',
         text: plugins ?? 'There are no plugin instructions.',
         empty: plugins === null,
@@ -235,8 +238,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     // A removed note stays here, so a conversation that knew it is told it went away.
     for (const note of notes ?? []) {
       promptUpdates.push({
-        key: `note:${note.id}`,
-        revision: String(note.version),
+        ...notePromptUpdate(note),
         description: `Your own note “${note.title}”`,
         // Quoted as the launch quotes it, so the note's own headings and fences stay inside it.
         text:
@@ -306,11 +308,10 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     }
     const skills = this.deps.readPromptSkills?.()
     if (skills !== undefined) {
-      readCollections.push('skill:')
+      readCollections.push(PROMPT_SKILL_PREFIX)
       for (const skill of skills.entries) {
         promptUpdates.push({
-          key: `skill:${skill.id}`,
-          revision: skill.revision,
+          ...skillPromptUpdate(skill),
           description: 'Shared skill',
           text: skill.name,
           at: now,
