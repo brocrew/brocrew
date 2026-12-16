@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import type { ProcessMemory } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import BackButton from '../components/BackButton.vue'
-import BrandMark from '../components/BrandMark.vue'
+import BrandLockup from '../components/BrandLockup.vue'
 import ConversationRow from '../components/ConversationRow.vue'
 import ToastStack from '../components/ToastStack.vue'
 import WorkingCount from '../components/WorkingCount.vue'
@@ -186,8 +186,7 @@ defineExpose({ showConversation })
 <template>
   <div class="phone-companion" :class="{ conversing: screen === 'conversation' }">
     <header class="phone-head">
-      <BrandMark />
-      <strong class="phone-brand">BroCrew</strong>
+      <BrandLockup />
       <span
         class="phone-dot"
         :data-on="connected || undefined"
@@ -396,7 +395,11 @@ defineExpose({ showConversation })
   min-height: 44px;
   padding: 0 var(--space-3) 0 var(--space-6);
 }
-.phone-brand {
+/* The shared name remains beside the mark in the bar's own type. */
+.phone-head :deep(.brand-copy) {
+  display: contents;
+}
+.phone-head :deep(.brand-name) {
   font-size: var(--type-heading);
   font-weight: var(--fw-semibold);
 }
