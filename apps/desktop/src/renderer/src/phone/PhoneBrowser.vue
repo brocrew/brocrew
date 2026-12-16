@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { followLaunchChanges } from './follow-launch-changes'
 import { createAgentStore } from '../lib/agent-store'
+import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
+import { theWorkIn } from '../lib/conversation-waits'
 import type { ClientAgentApi } from '../../../shared/client-agent-api'
 import { startConversation } from '../lib/start-conversation'
 import { useLaunchProvider } from '../composables/useLaunchProvider'
@@ -66,6 +68,7 @@ const starredEntries = computed(
 const persons = usePersonsQueue()
 const connected = ref(false)
 const listing = shallowRef<Exclude<ListingAnswer, { refused: string }> | null>(null)
+const conversationWaits = shallowRef<WhatEachConversationIsWaitingOn | null>(null)
 const pressed = ref(new Map<string, CardPress>())
 const nameOf = (slug: string) => slug
 // A part a read leaves out keeps its last answer, as on the desktop.
@@ -304,12 +307,14 @@ const refresh = oneReadAtATime(async () => {
   const readingFrom = socket
   if (readingFrom?.readyState !== WebSocket.OPEN) return
   try {
-    const [queue, conversations] = await Promise.all([
+    const [queue, conversations, waits] = await Promise.all([
       sessions.personsQueue(),
       sessions.listConversations(),
+      sessions.whatEachConversationIsWaitingOn().catch(() => null),
       restoring,
     ])
     if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
+    if (waits !== null) conversationWaits.value = waits
     if ('refused' in queue || 'refused' in conversations) {
       connected.value = false
       return
@@ -504,6 +509,7 @@ onUnmounted(() => {
         :identity="selectedIdentity"
         :fallback-title="starredTitle"
         :listed-state="activeListed?.state"
+        :held-work="theWorkIn(conversationWaits, active.sessionId)"
         :identities="identities?.identities"
         touch
         :drawer-open="false"
