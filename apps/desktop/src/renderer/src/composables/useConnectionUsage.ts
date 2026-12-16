@@ -16,7 +16,7 @@ import {
   type UsageProviderNames,
 } from '../lib/usage-limit'
 import { useMinuteClock } from './useMinuteClock'
-import { isWorking } from '../lib/who-is-idle'
+import { isWorking, workingWords } from '../lib/who-is-idle'
 import { useConnectionKinds } from './useConnectionKinds'
 import { useProviderUsage } from './useProviderUsage'
 import { useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
@@ -196,7 +196,7 @@ export function useConnectionUsage(
             agents,
             working,
             words: [
-              `${label}: ${working.length} working`,
+              `${label}: ${workingWords(working.length)}`,
               ...(atItsLimit === null ? [] : [`${label}: ${atItsLimit}`]),
               ...saying,
             ].join('. '),
@@ -228,7 +228,9 @@ export function useConnectionUsage(
   const description = computed(() => {
     const { open, working, memory, unmeasured } = totals.value
     return [
-      open === null ? 'Agents: not read yet' : `${working} working of ${open} agents open`,
+      open === null || working === null
+        ? 'Agents: not read yet'
+        : `${workingWords(working)} of ${open} agents open`,
       `Their memory: ${unmeasured ?? memory ?? 'not read yet'}`,
       ...groups.value.map((group) => group.words),
     ].join('. ')
