@@ -9,8 +9,8 @@ import {
   MANIFEST,
   UPDATE_SETTINGS_PART,
   WORKSPACES_PART,
-} from '../../../../scripts/lib/clean-base.mjs'
-import { isAncestor, trustedAnchor, whereItStands } from '../../../../scripts/lib/safe-remove.mjs'
+} from '../../../../scripts/lib/data-folder.mjs'
+import { isAncestor, trustedAnchor, whereItStands } from '../../../../scripts/lib/path-anchors.mjs'
 import { isPastedImageName } from '../shared/pasted-images'
 import { PASTED_PART, isSentFileFolderName, pastedImagesRoot } from './runtime/pasted-image'
 import { WORKSPACE_DIRNAME } from './runtime/workspace'
