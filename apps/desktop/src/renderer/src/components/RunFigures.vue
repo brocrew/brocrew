@@ -25,6 +25,8 @@ const props = defineProps<{
   cardWords?: boolean
   /** The test hook for a figure, by its key. */
   cy?: (key: 'model' | 'effort' | 'memory') => string | undefined
+  /** The figures to draw, where a place has room for fewer than all three. */
+  only?: readonly ('model' | 'effort' | 'memory')[]
 }>()
 
 const FIGURES = [
@@ -34,7 +36,7 @@ const FIGURES = [
 ] as const
 
 const figures = computed(() =>
-  FIGURES.map(([key, label, icon]) => {
+  FIGURES.filter(([key]) => !props.only || props.only.includes(key)).map(([key, label, icon]) => {
     const canChange = props.pick?.canChange !== false
     const fact = props[key]
     const from = key === 'memory' ? undefined : props.from?.[key]

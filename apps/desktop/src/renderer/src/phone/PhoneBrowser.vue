@@ -453,6 +453,7 @@ onUnmounted(() => {
     :conversation-ready="!!active?.meta"
     :running="running"
     :waiting-count="homeNeedsYou.total"
+    :waiting-partial="homeNeedsYou.unread"
     :agents="identities"
     :read-identities="wire.client.screen.readConversationIdentities"
     :identity-revision="identityRevision"
