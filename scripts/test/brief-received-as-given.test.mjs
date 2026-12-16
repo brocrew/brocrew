@@ -3,8 +3,9 @@ import { briefReceivedAsGiven } from '../lib/permission-matrix-security.mjs'
 
 /**
  * Step 82 holds a child's first turn to the brief its controller gave, word for word. The app records
- * beside the words which parts of the prompt that turn carried (`promptUpdates`); that is the app's
- * own bookkeeping, not part of the brief. Every other field is still the brief's own.
+ * beside the words which parts of the prompt that turn carried (`promptUpdates`) and the copy it
+ * handed the provider (`sent`, and on Codex the `lead` in front of it); that is the app's own
+ * bookkeeping, not part of the brief. Every other field is still the brief's own.
  */
 const expected = {
   type: 'user_turn',
@@ -25,6 +26,20 @@ describe('a child received the brief its controller gave', () => {
     expect(
       briefReceivedAsGiven(
         { ...expected, promptUpdates: { rules: '5', 'memory:claude:': 'seen' } },
+        expected,
+      ),
+    ).toBe(true)
+  })
+
+  it('accepts the app’s own record of the copy it handed the provider', () => {
+    expect(
+      briefReceivedAsGiven(
+        {
+          ...expected,
+          promptUpdates: { rules: '5' },
+          sent: 'Composed by BroCrew for this conversation:\n\nDo exactly one thing.',
+          lead: { is: 'whole', chars: 4161 },
+        },
         expected,
       ),
     ).toBe(true)
