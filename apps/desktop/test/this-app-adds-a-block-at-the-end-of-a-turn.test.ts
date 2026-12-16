@@ -871,9 +871,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const { pm, worker, piece } = await aWorkerHoldingWork()
       const rootWork = store.rootOf(pm)!
       const facts = host as unknown as TurnFactsReader
-      const blockFacts = await facts
-        .prepareTurnBlock({ id: pm }, piece)
-        .then((read) => read.facts)
+      const blockFacts = await facts.prepareTurnBlock({ id: pm }, piece).then((read) => read.facts)
       expect(blockFacts.current).toMatchObject({ label: rootWork.label })
       expect(blockFacts.helpers?.map((row) => row.label)).toContain(
         store.piecesOwnedBy(worker)[0]!.label,
@@ -1104,9 +1102,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       store.turnBlockCandidates = () =>
         Array.from({ length: 257 }, (_, i) => ({ piece: `fiction-${i}`, owner: worker }))
       try {
-        const overflow = await facts
-          .prepareTurnBlock({ id: pm }, null)
-          .then((read) => read.facts)
+        const overflow = await facts.prepareTurnBlock({ id: pm }, null).then((read) => read.facts)
         expect(overflow.helpers).toEqual([])
         expect(overflow.helpersIncomplete).toBe(true)
         expect(overflow.nobodyWaiting).toBe(false)
@@ -1119,8 +1115,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at) VALUES(?,?,0,?,?,?,?)',
       ).run('broken-helper', worker, store.nextOrdinal(worker), 'status', '{', tick())
       expect(
-        (await facts.prepareTurnBlock({ id: pm }, null).then((read) => read.facts))
-          .nobodyWaiting,
+        (await facts.prepareTurnBlock({ id: pm }, null).then((read) => read.facts)).nobodyWaiting,
       ).toBe(false)
     })
 
@@ -1176,8 +1171,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(ledger(worker).some((event) => event.type === 'permission_request')).toBe(false)
       const read = host as unknown as TurnFactsReader
       expect(
-        (await read.prepareTurnBlock({ id: pm }, null).then((read) => read.facts))
-          .nobodyWaiting,
+        (await read.prepareTurnBlock({ id: pm }, null).then((read) => read.facts)).nobodyWaiting,
       ).toBe(true)
       const reachBefore = host.withinMessagingReach
       const nameBefore = host.whatToCallTheConversation

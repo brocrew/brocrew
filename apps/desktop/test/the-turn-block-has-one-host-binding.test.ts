@@ -15,10 +15,16 @@ describe('the turn block has one host binding', () => {
   it('the host keeps `prepareTurnBlock` and no forwarding step behind it', () => {
     expect(host).not.toContain('factsForTheTurnBlock')
     expect(host.match(/private prepareTurnBlock\(/g)).toHaveLength(1)
-    expect(host).toContain('this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads)')
+    expect(host).toContain(
+      'this.workReads.prepareTurnBlock(session.id, currentPiece, this.windowReads)',
+    )
   })
 
   it('both Send paths are handed that one binding', () => {
-    expect(host.match(/prepareTurnBlock: \(session, piece\) => this\.prepareTurnBlock\(session, piece\)/g)).toHaveLength(2)
+    expect(
+      host.match(
+        /prepareTurnBlock: \(session, piece\) => this\.prepareTurnBlock\(session, piece\)/g,
+      ),
+    ).toHaveLength(2)
   })
 })
