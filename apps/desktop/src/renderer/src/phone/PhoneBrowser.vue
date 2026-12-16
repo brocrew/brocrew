@@ -187,6 +187,8 @@ async function start(
 }
 const draftKey = computed(() => draftSlot(selected.value))
 let socket: WebSocket | undefined
+const isCurrentOpen = (readingFrom: WebSocket | undefined): readingFrom is WebSocket =>
+  readingFrom === socket && readingFrom?.readyState === WebSocket.OPEN
 let restoring: Promise<void> | undefined
 let stopped = false
 let previouslyConnected = false
@@ -286,11 +288,11 @@ const { nobodyHolds, settleFromTheQueue, answerFromTheQueue, decideFromOverview 
 
 const refreshListing = oneReadAtATime(async () => {
   const readingFrom = socket
-  if (readingFrom?.readyState !== WebSocket.OPEN) return
+  if (!isCurrentOpen(readingFrom)) return
   const conversations = await sessions
     .listConversations()
     .catch((error: unknown) => ({ refused: readableError(error) }))
-  if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
+  if (!isCurrentOpen(readingFrom)) return
   listError.value = 'refused' in conversations ? conversations.refused : null
   if (!('refused' in conversations)) listing.value = conversations
 })
@@ -322,18 +324,18 @@ const doors: PersonsQueueDoors = {
 const refreshWork = oneReadAtATime(async () => {
   const readingFrom = socket
   const store = conversationStore.value
-  if (readingFrom?.readyState !== WebSocket.OPEN || !store) return
+  if (!isCurrentOpen(readingFrom) || !store) return
   const waits = await store.whatEachConversationIsWaitingOn()
-  if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
+  if (!isCurrentOpen(readingFrom)) return
   if (waits !== null) conversationWaits.value = waits
 })
 
 const refresh = oneReadAtATime(async () => {
   const readingFrom = socket
-  if (readingFrom?.readyState !== WebSocket.OPEN) return
+  if (!isCurrentOpen(readingFrom)) return
   try {
     const [queue] = await Promise.all([sessions.personsQueue(), refreshListing(), restoring])
-    if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
+    if (!isCurrentOpen(readingFrom)) return
     if ('refused' in queue || listError.value !== null) {
       connected.value = false
       return
