@@ -28,7 +28,9 @@ describe('a child received the brief its controller gave', () => {
   })
 
   it('refuses a changed word, a changed sender or piece, and a missing turn', () => {
-    expect(briefReceivedAsGiven({ ...expected, text: 'Do exactly one thing. ' }, expected)).toBe(false)
+    expect(briefReceivedAsGiven({ ...expected, text: 'Do exactly one thing. ' }, expected)).toBe(
+      false,
+    )
     expect(briefReceivedAsGiven({ ...expected, relayedFrom: 'sess_b' }, expected)).toBe(false)
     expect(briefReceivedAsGiven({ ...expected, piece: 'work_2' }, expected)).toBe(false)
     expect(briefReceivedAsGiven(undefined, expected)).toBe(false)
@@ -36,7 +38,6 @@ describe('a child received the brief its controller gave', () => {
 
   it('refuses any other added field, and a field taken away', () => {
     expect(briefReceivedAsGiven({ ...expected, extra: 'x' }, expected)).toBe(false)
-    const { label: _label, ...without } = expected
-    expect(briefReceivedAsGiven(without, expected)).toBe(false)
+    expect(briefReceivedAsGiven({ ...expected, label: undefined }, expected)).toBe(false)
   })
 })

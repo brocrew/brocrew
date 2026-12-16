@@ -74,10 +74,9 @@ export function carrierOf(profileId, block, saved, read) {
  */
 export function briefReceivedAsGiven(received, expected) {
   if (typeof received !== 'object' || received === null) return false
-  const { promptUpdates: _bookkeeping, ...own } = received
-  const fields = Object.keys(own)
+  const fields = Object.keys(received).filter((field) => field !== 'promptUpdates')
   return (
     fields.length === Object.keys(expected).length &&
-    fields.every((field) => Object.hasOwn(expected, field) && own[field] === expected[field])
+    fields.every((field) => Object.hasOwn(expected, field) && received[field] === expected[field])
   )
 }
