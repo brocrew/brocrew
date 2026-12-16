@@ -299,6 +299,7 @@ it.each(['conversation', 'piece'] as const)(
     const world = aServiceWorld()
     worlds.push(world)
     world.anAgent('fictional', 'normal')
+    expect(world.store.setAgentDisplayName('fictional', 'Fictional agent')).toBe(true)
     for (const id of ['giver', 'target'])
       world.store.create({
         id,
@@ -354,7 +355,7 @@ it.each(['conversation', 'piece'] as const)(
         },
         world.clock++,
       )
-    if (kind === 'conversation') await check('fictional')
+    if (kind === 'conversation') await check('Fictional agent')
     give('first', 1)
     await check('first')
     give('second', 2)
@@ -386,6 +387,7 @@ it('retains dependencies on a failed name and ignores that fact when a service b
   const world = aServiceWorld()
   worlds.push(world)
   world.anAgent('fictional', 'normal')
+  expect(world.store.setAgentDisplayName('fictional', 'Fictional agent')).toBe(true)
   for (const id of ['target', 'holder'])
     world.store.create({
       id,
@@ -465,7 +467,7 @@ it('retains dependencies on a failed name and ignores that fact when a service b
     const service = vi.spyOn(host['roster'], 'theServiceOf').mockReturnValue('unknown')
     try {
       release()
-      expect(await pending).toMatchObject({ state: 'available', title: 'fictional' })
+      expect(await pending).toMatchObject({ state: 'available', title: 'Fictional agent' })
       expect(read.mock.calls.length).toBeGreaterThan(previous)
       expect(host['waitsOnTheWorkOf'].get('target')).toContain('holder')
     } finally {
