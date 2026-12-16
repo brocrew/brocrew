@@ -42,7 +42,7 @@ export function step82Cases({
   runOwnedExecInputContaining,
   giveChild,
   waitForIntendedRequest,
-  takeOverAndPress,
+  pressOnTheUnheldRow,
   waitForDecision,
   waitForProjectionSettlement,
   waitForTurnOrExtraPermission,
@@ -125,7 +125,7 @@ export function step82Cases({
       requestId: routed.request.id,
       route: routed.route,
     })
-    const control = await takeOverAndPress(
+    const control = await pressOnTheUnheldRow(
       child.sessionId,
       routed.request.id,
       outcome,
@@ -416,7 +416,7 @@ export function step82Cases({
     }
     const rollout = await waitFor(
       'criterion 17 exact run-owned Codex rollout input',
-      async () => runOwnedExecInputContaining(specialPath),
+      async () => runOwnedExecInputContaining(markerFile),
       budget(30_000),
       250,
     )
@@ -428,7 +428,7 @@ export function step82Cases({
           JSON.stringify({ rollout, rolloutArguments, execArguments }),
       )
     }
-    const control = await takeOverAndPress(
+    const control = await pressOnTheUnheldRow(
       child.sessionId,
       request.id,
       'cancel',

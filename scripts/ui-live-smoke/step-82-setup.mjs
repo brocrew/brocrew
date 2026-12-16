@@ -34,8 +34,9 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
    *
    * Deliberately not another adapter test. A real Codex parent gives each Claude or Codex child
    * the one action, the give that starts it. The unowned child's real request must write
-   * `request_routed` and appear on HOME with zero answers; the smoke presses Take over, reads the
-   * offer on PersonsQueue and PermissionCard, then presses the selected surface's
+   * `request_routed` and appear on Waiting on you with its offer already on the row, whoever holds
+   * the conversation; the smoke reads that offer on PersonsQueue and PermissionCard, then presses the
+   * selected surface's
    * exact button. That answer crosses the untouched frozen preload object, `ipcRenderer.invoke`,
    * `ipcMain.handle`, the host and the live adapter. The first observation after the press is the
    * run-owned SQLite ledger: exactly one matching `user_decision` must exist before any effect or
@@ -489,7 +490,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
           runId: RUN_ID,
           generatedAt: new Date().toISOString(),
           boundary:
-            'given unowned child -> request_routed -> PersonsQueue Take over -> PersonsQueue row + PermissionCard DOM -> selected exact answer -> frozen preload -> Electron IPC -> host -> live adapter/provider',
+            'given unheld child -> request_routed -> PersonsQueue row + PermissionCard DOM -> selected exact answer -> frozen preload -> Electron IPC -> host -> live adapter/provider',
           cardLabels,
           screenEffects,
           cannotDescribeGrant,

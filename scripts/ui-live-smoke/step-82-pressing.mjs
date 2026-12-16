@@ -189,7 +189,7 @@ export function step82Pressing({
     const before = sessionControl(child.sessionId)
     if (before?.status !== 'waiting_permission') {
       throw new Error(
-        `${provider}/${outcome} was not waiting_permission before takeover: ${JSON.stringify(before)}`,
+        `${provider}/${outcome} was not waiting_permission before its row was read: ${JSON.stringify(before)}`,
       )
     }
     return { request, route, before }
@@ -354,7 +354,7 @@ export function step82Pressing({
     }
   }
 
-  const takeOverAndPress = async (
+  const pressOnTheUnheldRow = async (
     sessionId,
     requestId,
     outcome,
@@ -441,9 +441,12 @@ export function step82Pressing({
       !isDeepStrictEqual(before, {
         kind: 'a-decision',
         runtimeFrozen: true,
-        takeOver: 'Take it over to answer here',
-        noAnswer: 'Nobody holds that conversation yet.',
-        answers: 0,
+        // The backend delivers the waiting card to this window whoever holds the conversation, so
+        // the row carries every answer it offers and has no Take over and no reason it cannot be
+        // answered here.
+        takeOver: null,
+        noAnswer: null,
+        answers: offered.length,
         // The whole arm a refused permission routes to, never one field of it.
         went: {
           is: 'the-person-the-channel-left-it-with',
@@ -454,19 +457,9 @@ export function step82Pressing({
       })
     ) {
       throw new Error(
-        `${outcome} was not an unowned routed PersonsQueue row: ${JSON.stringify(before)}`,
+        `${outcome} was not a routed PersonsQueue row carrying its offer: ${JSON.stringify(before)}`,
       )
     }
-    const claimed = await cdp.evaluate(`
-          // A permission is drawn in the Approvals list: open it first.
-          ${OPEN_APPROVALS}
-          const row = [...document.querySelectorAll('[data-cy=waiting-list-approvals] [data-cy=persons-queue][data-place=in-flow] [data-cy^=persons-queue-row-]')]
-            .find((one) => one.dataset.cy === ${JSON.stringify(rowCy)})
-          const button = row?.querySelector('.pq-take-over')
-          if (!button || button.disabled) return false
-          button.click()
-          return true`)
-    if (!claimed) throw new Error(`${outcome} Take over was not pressed`)
     const observed = await observeOwnedAndPress(
       sessionId,
       requestId,
@@ -780,7 +773,7 @@ export function step82Pressing({
 
   return {
     waitForIntendedRequest,
-    takeOverAndPress,
+    pressOnTheUnheldRow,
     waitForDecision,
     waitForProjectionSettlement,
     waitForTurnOrExtraPermission,
