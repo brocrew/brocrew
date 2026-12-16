@@ -6,6 +6,7 @@ import BackButton from '../components/BackButton.vue'
 import NewConversationButton from '../components/NewConversationButton.vue'
 import BrandLockup from '../components/BrandLockup.vue'
 import ConversationRow from '../components/ConversationRow.vue'
+import ConversationListStatus from '../components/ConversationListStatus.vue'
 import ToastStack from '../components/ToastStack.vue'
 import WorkingCount from '../components/WorkingCount.vue'
 import { processMemoryWords } from '../lib/process-memory'
@@ -27,6 +28,7 @@ const props = defineProps<{
   minute: number
   waitingCount: number | null
   conversations: readonly RailRow[] | null
+  conversationError?: string | null
   starredEntries?: ReadonlyMap<string, LibraryEntry>
   running: readonly RailRow[] | null
   conversation: string | null
@@ -228,10 +230,13 @@ defineExpose({ showConversation })
         tabindex="-1"
       >
         <div class="phone-scroll">
-          <p v-if="conversations === null" class="phone-empty" role="status">
-            Conversations unavailable
-          </p>
-          <div v-else-if="sections.length === 0" class="phone-empty">
+          <div class="phone-empty">
+            <ConversationListStatus
+              :loading="conversations === null"
+              :error="conversationError ?? null"
+            />
+          </div>
+          <div v-if="conversations !== null && sections.length === 0" class="phone-empty">
             <LibraryEmptyState
               :filtered="false"
               :searching="false"
