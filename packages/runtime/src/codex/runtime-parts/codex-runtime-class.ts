@@ -85,20 +85,31 @@ export class CodexRuntime implements AgentRuntime {
   }
 
   /**
-   * What a first start and a reopen do the same way before their native call: the home's
-   * configuration, the boot lease, the account the launch signed in, and the transport. A transport
-   * that cannot be made gives the lease back.
+   * What a first start and a reopen do the same way before they take the boot lease: the home's
+   * configuration and the account check. Each caller then awaits the lease itself, so what follows
+   * the wait runs in the same turn of the event loop as it always did.
    */
-  private async prepareBoot(context: ProviderRuntimeContext, cwd: string) {
+  private prepareHome(context: ProviderRuntimeContext) {
     removeStaleCodexPermissionConfig(context.providerHome)
     const memoryConfig = ensureCodexMemoryConfig(context.providerHome)
     this.assertAuthHealthy(context.providerHome)
     const phase = phasesOf(context.startPhases)
     phase('boot-gate-entered')
-    const bootSettled = sayingTheRelease(
-      await beginCodexHomeBoot(context.providerHome, { signal: context.signal }),
-      phase,
-    )
+    return { memoryConfig, phase }
+  }
+
+  /**
+   * What they do the same way once they hold the lease: the account the launch signed in and the
+   * transport. A transport that cannot be made gives the lease back.
+   */
+  private spawnAfterLease(
+    context: ProviderRuntimeContext,
+    cwd: string,
+    home: ReturnType<CodexRuntime['prepareHome']>,
+    lease: Parameters<typeof sayingTheRelease>[0],
+  ) {
+    const { memoryConfig, phase } = home
+    const bootSettled = sayingTheRelease(lease, phase)
     phase('boot-gate-passed')
     const { launchAccount, launchCopy } = signInAtLaunch(
       this.signIn,
@@ -122,7 +133,7 @@ export class CodexRuntime implements AgentRuntime {
 
   /** The handle over a prepared transport, with a cancellation that closes the transport. */
   private openHandle(
-    boot: Awaited<ReturnType<CodexRuntime['prepareBoot']>>,
+    boot: ReturnType<CodexRuntime['spawnAfterLease']>,
     context: ProviderRuntimeContext,
     cwd: string,
     rotation: number,
@@ -145,7 +156,13 @@ export class CodexRuntime implements AgentRuntime {
   // Acquire the home boot lease before spawning; cancellation owns the transport until begin settles.
   async start(opts: StartOptions): Promise<SessionHandle> {
     assertNotCancelled(opts.signal, 'codex start')
-    const boot = await this.prepareBoot(opts, opts.cwd)
+    const home = this.prepareHome(opts)
+    const boot = this.spawnAfterLease(
+      opts,
+      opts.cwd,
+      home,
+      await beginCodexHomeBoot(opts.providerHome, { signal: opts.signal }),
+    )
     const { transport, bootSettled } = boot
     const { handle, cancel } = this.openHandle(boot, opts, opts.cwd, 0)
     try {
@@ -198,10 +215,16 @@ export class CodexRuntime implements AgentRuntime {
     if (ref.provider !== 'codex') {
       throw new ResumeError(ref, `wrong provider: expected codex, got ${ref.provider}`)
     }
-    let boot: Awaited<ReturnType<CodexRuntime['prepareBoot']>>
+    let boot: ReturnType<CodexRuntime['spawnAfterLease']>
     try {
       assertNotCancelled(options.signal, 'codex resume') // nothing spawned, nothing to unwind
-      boot = await this.prepareBoot(options, ref.cwd)
+      const home = this.prepareHome(options)
+      boot = this.spawnAfterLease(
+        options,
+        ref.cwd,
+        home,
+        await beginCodexHomeBoot(options.providerHome, { signal: options.signal }),
+      )
     } catch (error) {
       if (error instanceof ResumeError || error instanceof AuthUnavailableError) throw error
       throw new ResumeError(ref, `resume setup failed: ${errorMessage(error)}`, { cause: error })
