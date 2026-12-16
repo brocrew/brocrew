@@ -300,9 +300,7 @@ describe('480 §6 security propagation', () => {
       "await blockCarriedBy('project-manager', provider, `${provider}/${outcome} child`)",
     )
     expect(matrixStep).toContain("readFileSync(leaf, 'utf8').includes(SECURITY_BLOCK)")
-    expect(matrixStep).toContain(
-      'const { bundleLeaf, giveAsksFirst } = derivedFromSource(REPO_ROOT)',
-    )
+    expect(matrixStep).toContain('const { bundleLeaf } = derivedFromSource(REPO_ROOT)')
     // The helper writes through the person's door and reads the bytes back.
     const helperStart = smoke.indexOf('async function carrySecurityBlock(')
     const helper = smoke.slice(helperStart, smoke.indexOf('\n}\n', helperStart))

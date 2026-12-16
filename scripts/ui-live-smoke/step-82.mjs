@@ -255,12 +255,9 @@ async function runTheMatrix({
       `performed; ${stopped.length} provider-controlled row(s) did not reach the matrix ` +
       `boundary; ${notBuiltRows.length} not built (739); partial evidence ${evidencePath}`
     if (!repairRetakesComplete) {
-      return notPerformed(
-        `495's mandatory C17 retake set was incomplete; ${message}`,
-        {
-          deadlineMs: Math.max(...stopped.map((failure) => failure.deadlineMs ?? 0)),
-        },
-      )
+      return notPerformed(`495's mandatory C17 retake set was incomplete; ${message}`, {
+        deadlineMs: Math.max(...stopped.map((failure) => failure.deadlineMs ?? 0)),
+      })
     }
     return results.some((result) => result.performed)
       ? claims(
