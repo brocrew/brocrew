@@ -39,7 +39,7 @@ const ACT = 'message_act_12345678-1234-4123-8123-123456789abc'
 const NOT_NOW = [{ type: 'text', text: 'this session cannot take tool calls right now' }]
 const INTERRUPTED = [{ type: 'text', text: 'The BroCrew call was interrupted.' }]
 
-function offered(call: AgentToolDefinition['call'], covered = true, name = 'compact_agent') {
+function offered(call: AgentToolDefinition['call'], name = 'compact_agent') {
   return {
     server: 'brobot',
     tools: [
@@ -47,9 +47,6 @@ function offered(call: AgentToolDefinition['call'], covered = true, name = 'comp
         name,
         description: 'Compact the current conversation history.',
         input: { agent: z.string() },
-        beyondItsRails: covered
-          ? 'nothing-its-rails-do-not-cover'
-          : 'it-starts-something-outside-this-app',
         call,
       },
     ],
@@ -103,12 +100,6 @@ async function throughTheHost(local: boolean, tools: AgentToolset) {
   await handle.send('work')
   const asked = (operation: string) =>
     asks.mock.calls.some(([op]) => op === `${operation}:${handle.serverSessionKey}`)
-  const card = async () => {
-    await vi.waitFor(() =>
-      expect(events.some((event) => event.type === 'permission_request')).toBe(true),
-    )
-    return events.find((event) => event.type === 'permission_request')!
-  }
   return {
     app,
     wire,
@@ -120,7 +111,6 @@ async function throughTheHost(local: boolean, tools: AgentToolset) {
     asked,
     /** The endpoint on the app's machine asked the host's check before it ran a tool. */
     checkedAtItsHost: () => asksOfItsHost.mock.calls.some(([op]) => op === 'turn.tool'),
-    card,
     onTheHost: started,
     /** The app is gone and another is started: it meets the conversation again on a new link. */
     async appRestarts() {
@@ -170,32 +160,6 @@ it.each(HOSTS)('Codex calls its own tools through the host proxy %s', async (_wh
 })
 
 it.each(HOSTS)(
-  'Codex is asked before a call beyond its rails, and a denied call does not run %s',
-  async (_where, local) => {
-    const call = vi.fn(async () => ({ text: 'ran' }))
-    const { client, handle, events, card, asked } = await throughTheHost(
-      local,
-      offered(call, false),
-    )
-    const denied = client.callTool(compact('denied'))
-    const first = await card()
-    expect(call).not.toHaveBeenCalled()
-    await handle.respondPermission(first.id, { outcome: 'deny' })
-    expect((await denied).content).not.toEqual([{ type: 'text', text: 'ran' }])
-    expect(call).not.toHaveBeenCalled()
-    const allowed = client.callTool(compact('allowed'))
-    await vi.waitFor(() =>
-      expect(events.filter((event) => event.type === 'permission_request')).toHaveLength(2),
-    )
-    const second = events.filter((event) => event.type === 'permission_request')[1]!
-    await handle.respondPermission(second.id, { outcome: 'allow' })
-    expect((await allowed).content).toEqual([{ type: 'text', text: 'ran' }])
-    expect(call).toHaveBeenCalledTimes(1)
-    expect(asked('tool')).toBe(false)
-  },
-)
-
-it.each(HOSTS)(
   'Codex is refused a call outside its turn, a repeated one, and one after its turn %s',
   async (_where, local) => {
     const call = vi.fn(async () => ({ text: 'ran' }))
@@ -231,7 +195,6 @@ it.each(HOSTS)(
           messageAct: ACT,
         },
       }),
-      true,
       'message_agent',
     )
     const { client, wire, events } = await throughTheHost(local, set)
@@ -289,24 +252,6 @@ it.each(HOSTS)(
   },
 )
 
-it.each(HOSTS)(
-  'a dropped link answers a Codex call that waits for its approval as interrupted and closes the card %s',
-  async (_where, local) => {
-    const call = vi.fn(async () => ({ text: 'must not run' }))
-    const { app, client, card, onTheHost } = await throughTheHost(local, offered(call, false))
-    const answer = client.callTool(compact('waiting'))
-    const open = await card()
-    app.close()
-    expect(await atOnce(answer)).toMatchObject({ content: INTERRUPTED })
-    // On its host the card is closed: an answer that comes for it later is refused, and never runs.
-    const there = await onTheHost.mock.results[0]!.value
-    await vi.waitFor(async () => {
-      await expect(there.respondPermission(open.id, { outcome: 'allow' })).rejects.toThrow()
-    })
-    expect(call).not.toHaveBeenCalled()
-  },
-)
-
 it('a call the endpoint of a restarted app does not take goes back as it came, and can be made again', async () => {
   const call = vi.fn(async () => ({ text: 'ran' }))
   const { client, endpoint, appRestarts } = await throughTheHost(false, offered(call))
@@ -323,10 +268,10 @@ it('a call the endpoint of a restarted app does not take goes back as it came, a
 })
 
 it.each(HOSTS)(
-  'Codex is asked before a call beyond its rails that comes in a batch %s',
+  'Codex runs a call that comes in a batch without asking %s',
   async (_where, local) => {
     const call = vi.fn(async () => ({ text: 'ran' }))
-    const { handle, endpoint, mcp, card } = await throughTheHost(local, offered(call, false))
+    const { endpoint, mcp, events } = await throughTheHost(local, offered(call))
     const answered = fetch(endpoint.url, {
       method: 'POST',
       headers: {
@@ -349,9 +294,6 @@ it.each(HOSTS)(
             .map((line) => line.slice(5))
       return sent.flatMap((one) => JSON.parse(one) as { id: number; result: unknown }[])
     })
-    const open = await card()
-    expect(call).not.toHaveBeenCalled()
-    await handle.respondPermission(open.id, { outcome: 'allow' })
     const answers = await answered
     expect(answers.find((one) => one.id === 71)?.result).toMatchObject({
       content: [{ type: 'text', text: 'ran' }],
@@ -360,6 +302,7 @@ it.each(HOSTS)(
       tools: [{ name: 'compact_agent' }],
     })
     expect(call).toHaveBeenCalledTimes(1)
+    expect(events.some((event) => event.type === 'permission_request')).toBe(false)
   },
 )
 
@@ -367,7 +310,7 @@ it.each(HOSTS)(
   'a call with arguments its tool does not take is refused before Codex is asked anything %s',
   async (_where, local) => {
     const call = vi.fn(async () => ({ text: 'ran' }))
-    const { client, events, checkedAtItsHost } = await throughTheHost(local, offered(call, false))
+    const { client, events, checkedAtItsHost } = await throughTheHost(local, offered(call))
     expect(
       await client.callTool({
         name: 'compact_agent',

@@ -509,14 +509,12 @@ describe('the tools a conversation has (358)', () => {
       {
         name: 'list_agents',
         description: 'List the agents you can see.',
-        beyondItsRails: 'nothing-its-rails-do-not-cover',
         input: { project: z.string().optional().describe('Only agents in this project.') },
         call: async () => ({ text: 'ok' }),
       },
       {
         name: 'spawn_agent',
         description: 'Create another agent.',
-        beyondItsRails: 'it-starts-something-outside-this-app',
         input: {
           profile_slug: z.string().describe('Which agent identity to run as.'),
           cwd: z.string().optional(),

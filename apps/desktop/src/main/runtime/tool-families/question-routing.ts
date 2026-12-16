@@ -45,15 +45,6 @@ export function createAskQuestionTool(
      * **Advertised against a TYPE, so *documented* and *read* cannot drift apart** — see
      * {@link AskQuestionArguments}, including which addressee it does and does not take.
      */
-    /**
-     * **486 · the rails are the whole gate** (HO-031 §2.4).
-     *
-     * **A question about work this caller is holding**, and since `608` it holds nothing
-     * open. `reply_to_parent`'s argument, one direction. **611 · addressing it to a person
-     * adds no rail and needs none**: it puts a row in that person's queue, which is a disclosure
-     * of the caller's own question and names nothing the caller did not write.
-     */
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: Object.fromEntries(
       Object.entries({
         move_to: z
@@ -256,11 +247,6 @@ export function createWithdrawQuestionTool(
     name: 'withdraw_question',
     description:
       "Withdraw a question or action request you made and no longer need. Use the request id returned by ask_question or request_action. It stays in your conversation's history as withdrawn and leaves the open queue; a later answer is refused. Withdrawal does not record an answer.",
-    /**
-     * **D-009 · F012 — ruling 5: the asker can withdraw it.** Its own open question and
-     * nothing else — `RuntimeHost.withdrawQuestion` is the rail.
-     */
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       question: z
         .string()

@@ -67,7 +67,6 @@ it.each(['without closing', 'on link close'])(
             name: 'read',
             description: 'Read a work item.',
             input: {},
-            beyondItsRails: 'nothing-its-rails-do-not-cover',
             call,
           },
         ],
@@ -194,14 +193,13 @@ it('stops a running server turn, resumes its ref, and applies the next settings'
   await resumed.close()
 })
 
-it('calls BroCrew tools and their argument-sensitive classification back on the Mac', async () => {
+it('calls BroCrew tools back on the Mac', async () => {
   const { client, server, outbound } = pair()
   let wire = ''
   outbound.on('data', (chunk) => {
     wire += chunk
   })
   const called = vi.fn(async (args) => ({ text: `read ${args.name}` }))
-  const classified = vi.fn(() => 'nothing-its-rails-do-not-cover' as const)
   const fake = new FakeRuntime('codex')
   let received: StartOptions | undefined
   turnOperations({
@@ -220,8 +218,6 @@ it('calls BroCrew tools and their argument-sensitive classification back on the 
           name: 'read',
           description: 'Read a work item.',
           input: { name: z.string() },
-          beyondItsRails: 'it-starts-something-outside-this-app',
-          beyondItsRailsWhen: classified,
           call: called,
         },
       ],
@@ -233,7 +229,6 @@ it('calls BroCrew tools and their argument-sensitive classification back on the 
   const tool = received!.agentTools!.tools[0]!
   vi.useFakeTimers()
   try {
-    expect(await tool.beyondItsRailsWhen!({ name: 'draft' })).toBe('nothing-its-rails-do-not-cover')
     expect(await tool.call({ name: 'draft' })).toEqual({ text: 'read draft' })
     expect(server['pending'].size).toBe(0)
     expect(vi.getTimerCount()).toBe(0)
@@ -241,7 +236,6 @@ it('calls BroCrew tools and their argument-sensitive classification back on the 
     vi.useRealTimers()
   }
   expect(called).toHaveBeenCalledOnce()
-  expect(classified).toHaveBeenCalledOnce()
   session.setWorkFolders(['/Users/fictional/later-grant'])
   await session.setModel('next-model')
   expect(wire).not.toContain('/Users/')

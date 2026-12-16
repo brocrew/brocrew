@@ -375,7 +375,6 @@ describe('§4 · the Claude claim — what the app SENDS, and what `675` measure
         {
           name: 'list_projects',
           description: 'what is in a project',
-          beyondItsRails: 'nothing-its-rails-do-not-cover',
           input: { project: z.string().optional() },
           call: async () => ({
             text: 'Six projects, and you may send work into all of them.',

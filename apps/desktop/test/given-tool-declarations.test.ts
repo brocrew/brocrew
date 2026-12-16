@@ -19,7 +19,6 @@ const toolset: AgentToolset = {
     name,
     description: name,
     input: {},
-    beyondItsRails: 'nothing-its-rails-do-not-cover' as const,
     call: async () => ({ text: 'done' }),
   })),
 }

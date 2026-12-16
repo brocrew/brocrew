@@ -14,45 +14,15 @@ export interface AgentToolAnswer {
   readonly structured?: Readonly<Record<string, unknown>>
 }
 
-/**
- * What calling a verb does beyond what its rails check. Each adapter's permission floor
- * reads it and decides whether to ask a person. Required, so a new verb cannot skip it.
- */
-export const BEYOND_ITS_RAILS = [
-  /** Reads or writes only this app's own state, behind its rails. */
-  'nothing-its-rails-do-not-cover',
-  /** A process, a provider or a spend outside this app, which the app cannot take back. */
-  'it-starts-something-outside-this-app',
-  'it-destroys-work-in-flight',
-] as const
-
-export type BeyondItsRails = (typeof BEYOND_ITS_RAILS)[number]
-
 export interface AgentToolDefinition {
   /** Unqualified; the model sees it as mcp__<server>__<tool>. */
   readonly name: string
   readonly description: string
-  /** See BEYOND_ITS_RAILS; required so every verb is classified. */
-  readonly beyondItsRails: BeyondItsRails
-  /** For a verb some of whose calls do more than its word says: the word for the call with these arguments. */
-  readonly beyondItsRailsWhen?: (
-    args: Readonly<Record<string, unknown>>,
-  ) => BeyondItsRails | Promise<BeyondItsRails>
   readonly input: ZodRawShape
   /** Missing declared fields reach this tool's own validator, with its typed schema still advertised. */
   readonly handlerOwnsMissingInput?: boolean
   /** Must not throw; see AgentToolAnswer. */
   readonly call: (args: Record<string, unknown>) => Promise<AgentToolAnswer>
-}
-
-/** What this call does that its rails do not cover: the tool's word, unless its arguments say more. */
-export function beyondItsRailsOf(
-  tool: AgentToolDefinition,
-  args: unknown,
-): BeyondItsRails | Promise<BeyondItsRails> {
-  if (tool.beyondItsRailsWhen === undefined) return tool.beyondItsRails
-  if (typeof args !== 'object' || args === null || Array.isArray(args)) return tool.beyondItsRails
-  return tool.beyondItsRailsWhen(args as Readonly<Record<string, unknown>>)
 }
 
 /** A call to one of a toolset's tools, as its endpoint on the app's machine is about to run it. */
@@ -85,6 +55,10 @@ export interface AgentToolset {
    * checks each call itself gives its check: the endpoint asks the host before it runs a tool.
    */
   readonly atHost?: (check?: HostedToolCheck) => Promise<string>
+  /**
+   * No call to one of these asks a person first, on either provider and in either mode: each
+   * tool's own rails are its whole gate. Every other tool keeps its provider's own asking.
+   */
   readonly tools: readonly AgentToolDefinition[]
 }
 

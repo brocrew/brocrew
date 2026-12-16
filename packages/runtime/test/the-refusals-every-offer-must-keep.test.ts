@@ -277,7 +277,10 @@ describe('§2 · no producer in this package states the floor in its own words',
     // url form — and the same value arms the gate ({@link ClaudeSessionHandle.respondPermission}'s
     // `offeredDecisions`). ⚠️ `605`'s Codex card now publishes Allow too, for a server's zero-field
     // form: the same producer, one more positive, so the count does not move for it.
-    expect(built.map((one) => one.at)).toHaveLength(9)
+    //
+    // ⚑ **EIGHT again since `1245`**: no call to BroCrew's own tools asks a person on either
+    // provider, so Codex's agent-tool card and its producer are gone.
+    expect(built.map((one) => one.at)).toHaveLength(8)
     expect(declared).toEqual([
       'fake-runtime.ts · readonly availableDecisions: readonly PermissionOutcome[]',
     ])
@@ -444,9 +447,7 @@ describe('§2 · no producer in this package states the floor in its own words',
     // gate does not; the two are separate values in both adapters, and a gate computed FROM the
     // published offer would be the widening this dispatch must not perform.
     const requests = withoutProse(src('codex/runtime-parts/server-requests.ts'))
-    const session = withoutProse(src('codex/runtime-parts/agent-tool-call.ts'))
     expect(requests).toContain('const allowed = !requested.faithful')
-    expect(session).toContain("claimed.allowed = new Set<PermissionOutcome>(['allow', 'deny'])")
     for (const leaf of CODEX_IMPLEMENTATION) {
       expect(withoutProse(src(leaf)), leaf).not.toContain(
         'allowed = new Set(scope.availableDecisions)',

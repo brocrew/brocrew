@@ -31,10 +31,6 @@ export function answerPermission(
   if (decision.outcome === 'cancel' && state.kind.kind !== 'elicitation') {
     machine.requestInterrupt()
   }
-  if (state.kind.kind === 'agentTool') {
-    permissions.respond(id, decision)
-    return
-  }
   // Keep the standing rule before answering; a failed write leaves the card pending.
   if (state.approvesATool !== undefined && decision.outcome === 'allow_always') {
     const { serverName, tool } = state.approvesATool

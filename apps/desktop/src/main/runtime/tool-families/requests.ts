@@ -54,11 +54,6 @@ export function createRequestMcpServerTool(
     name: 'request_mcp_server',
     description:
       'Ask the person to register an outside MCP server, so every profile can use its tools. Give its name, its exact address, and what it can read and do. This registers nothing and contacts nothing: the request waits under Waiting on you until the person approves or refuses it, and they may not be looking now. When they decide, this conversation is told. If they approve, this conversation is reopened once it is idle, so the server’s tools reach you; not while it runs work in the background or is planning, which a reopen would end. Returns what happened, or a refusal naming the rule that stopped it.',
-    /**
-     * Any agent may ask, with no grant: what guards the registry is the person's press, behind
-     * `requireAPerson` on the window's decide command, which no toolset carries.
-     */
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       name: z
         .string()
@@ -139,8 +134,6 @@ export function createRequestActionTool(
     name: 'request_action',
     description:
       'Ask the person to do something only they can do — a click, a check, a sign-in, a file to look at — as a to-do under Waiting on you, about a piece you hold. Say what to do, and hand them files with resources. Name the piece, or leave it out to use your conversation’s own work. This does not wait: the person answers Done or Can’t do it, with a note if they like, and the answer reaches you as a message. To mark the piece as waiting on it, call update_work with on: {person: "<the question id this returns>"}. A request in your reply is not a to-do, and shows nowhere. Only the person answers questions and actions addressed to them. If you asked and no longer need it, withdraw your request; withdrawal does not answer it. Use withdraw_question with the request id.',
-    /** It writes a request and hands nobody work: only the person's answer reaches the caller. */
-    beyondItsRails: 'nothing-its-rails-do-not-cover',
     input: {
       piece: z
         .string()

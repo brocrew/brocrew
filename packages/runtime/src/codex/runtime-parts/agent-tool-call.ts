@@ -1,34 +1,22 @@
-import { beyondItsRailsOf, type AgentToolAnswer, type AgentToolset } from '../../agent-tools'
-import type { RuntimeEvent } from '../../events'
-import type { RequestBroker } from '../../internal/request-broker'
-import type { SessionMachine } from '../../internal/session-machine'
+import type { AgentToolAnswer, AgentToolset } from '../../agent-tools'
 import type { MessageActCalls } from '../../message-act'
-import type { PermissionDecision, PermissionOutcome } from '../../permission'
-import { isAutoApprove, type ApprovalMode } from '../../runtime'
 import { answerCodexToolCall } from '../agent-tools'
-import { coreApprovalDeadline, CORE_APPROVAL_TIMEOUT } from '../core-tool-deadline'
-import { agentToolCard } from './request-cards'
-import { codexToolCall, declinedToolCall, safeRefusal, type RequestState } from './server-requests'
+import { codexToolCall, safeRefusal, type RequestState } from './server-requests'
 import type { CodexTurn } from './turn-state'
-import { requestKey, readField, readString } from '../../wire-values'
+import { requestKey } from '../../wire-values'
 
 export interface AgentCallContext {
   readonly tools: AgentToolset | undefined
-  readonly cwd: string
   readonly states: Map<string, RequestState>
-  readonly permissions: RequestBroker<PermissionDecision>
-  readonly machine: SessionMachine
   isShuttingDown(): boolean
   turn(): CodexTurn | null
   calls(): MessageActCalls | undefined
-  mode(): ApprovalMode
-  emit(event: RuntimeEvent): void
   respond(id: string | number, value: unknown): void
   track(task: Promise<void>): void
-  stopTurn(id: string): Promise<void>
 }
 
-// Legacy dynamic calls and the owned MCP endpoint share this argument-sensitive approval floor.
+// Legacy dynamic calls and the owned MCP endpoint run a call here. No call asks a person first, in
+// either mode: a tool of the toolset is gated by its own rails, and any other name is refused.
 export async function handleAgentToolCall(
   context: AgentCallContext,
   id: string | number,
@@ -64,71 +52,6 @@ export async function handleAgentToolCall(
   const completed = (answer: AgentToolAnswer): void => {
     if (context.isShuttingDown() || context.turn() !== turn) return
     calls?.remember(callId, messageClaim, answer.structured)
-  }
-  if (isAutoApprove({ approvalMode: context.mode() })) {
-    reply(await execute(context.tools, call, completed))
-    return
-  }
-  const offered = context.tools?.tools.find((one) => one.name === call.tool)
-  // These coordination calls use their app handlers as the gate in Codex.
-  const appCoordination =
-    (call.namespace === null || call.namespace === context.tools?.server) &&
-    (call.tool === 'give_work' ||
-      call.tool === 'interrupt_agent' ||
-      (call.tool === 'message_agent' && readField(call.arguments, 'interrupt') === true))
-  let railsGateIt = appCoordination
-  if (offered !== undefined && !railsGateIt) {
-    try {
-      const classified = beyondItsRailsOf(offered, call.arguments)
-      const classification = typeof classified === 'string' ? classified : await classified
-      railsGateIt = classification === 'nothing-its-rails-do-not-cover'
-    } catch {
-      // An unavailable classifier leaves the provider's approval floor in force.
-      railsGateIt = false
-    }
-    if (context.isShuttingDown() || signal?.aborted || context.turn() !== turn) {
-      reply(safeRefusal({ kind: 'agentTool' }))
-      return
-    }
-  }
-  if (offered !== undefined && railsGateIt) {
-    reply(await execute(context.tools, call, completed))
-    return
-  }
-  const deadline = signal === undefined ? undefined : coreApprovalDeadline(signal)
-  const reservation = context.permissions.reserve(requestKey(id), deadline?.signal)
-  if (!reservation.accepted) {
-    deadline?.clear()
-    reply(safeRefusal({ kind: 'agentTool' }))
-    return
-  }
-  const claimed = context.states.get(requestKey(id))
-  if (claimed?.phase === 'claimed') claimed.allowed = new Set<PermissionOutcome>(['allow', 'deny'])
-  context.emit(agentToolCard(id, call, context.cwd))
-  context.machine.beginWait()
-  const decision = await reservation.response.finally(() => deadline?.clear())
-  if (context.isShuttingDown()) {
-    context.machine.abandonWait()
-    reply(safeRefusal({ kind: 'agentTool' }))
-    return
-  }
-  context.machine.endWait()
-  if (context.turn() !== turn) {
-    reply(safeRefusal({ kind: 'agentTool' }))
-    return
-  }
-  if (deadline?.timedOut()) {
-    reply({ contentItems: [{ type: 'inputText', text: CORE_APPROVAL_TIMEOUT }], success: false })
-    return
-  }
-  if (signal?.aborted) {
-    reply(safeRefusal({ kind: 'agentTool' }))
-    return
-  }
-  if (decision.outcome !== 'allow') {
-    reply(declinedToolCall(call.tool))
-    if (decision.outcome === 'cancel') await context.stopTurn(readString(params, 'turnId'))
-    return
   }
   reply(await execute(context.tools, call, completed))
 }

@@ -93,7 +93,6 @@ export function themeAgentTools(
       name: 'list_themes',
       description: THEME_TOOL_DESCRIPTIONS.list_themes,
       input: listInput.shape,
-      beyondItsRails: 'nothing-its-rails-do-not-cover',
       call: async (args) => {
         const parsed = listInput.safeParse(args)
         if (!parsed.success) return invalid(parsed.error)
@@ -134,7 +133,6 @@ export function themeAgentTools(
       name: 'save_theme',
       description: THEME_TOOL_DESCRIPTIONS.save_theme,
       input: saveInput.shape,
-      beyondItsRails: 'nothing-its-rails-do-not-cover',
       call: async (args) => {
         const parsed = saveInput.safeParse(args)
         if (!parsed.success) return invalid(parsed.error)
@@ -155,7 +153,6 @@ export function themeAgentTools(
       name: 'set_theme',
       description: THEME_TOOL_DESCRIPTIONS.set_theme,
       input: setInput.shape,
-      beyondItsRails: 'nothing-its-rails-do-not-cover',
       call: async (args) => {
         const parsed = setInput.safeParse(args)
         if (!parsed.success) return invalid(parsed.error)
