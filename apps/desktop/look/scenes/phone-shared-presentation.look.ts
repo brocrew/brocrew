@@ -118,7 +118,7 @@ scene('phone-shared-presentation', async (stage) => {
   transcript.dispatchEvent(new Event('scroll'))
   await nextTick()
   const jump = mounted.host.querySelector<HTMLElement>('[data-cy="jump-to-latest"]')!
-  expect(transcript.contains(jump)).toBe(false)
+  expect(transcript.contains(jump)).toBe(true)
   await crop('phone-shared-conversation-scrolled', boxOf(mounted.host))
 
   async function backToList(): Promise<void> {

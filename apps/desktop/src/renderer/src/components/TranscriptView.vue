@@ -144,7 +144,7 @@ const latestSignInNotice = computed(() => {
 const answerAvailable = (callId: string): boolean =>
   props.canReadToolAnswer?.(callId) ?? props.canReadToolAnswers
 
-const emit = defineEmits<TranscriptViewEmits>()
+defineEmits<TranscriptViewEmits>()
 
 // Follows what is shown, plus the last item's text length so a streaming reply keeps the follow.
 // `footprint` is in it because the activity pill is a sibling: when it appears the box shrinks
@@ -254,7 +254,7 @@ function focusItem(itemId: string, behavior: ScrollBehavior = 'smooth'): boolean
 let flashTimer = 0
 onScopeDispose(() => window.clearTimeout(flashTimer))
 
-defineExpose({ focusItem, jumpBack })
+defineExpose({ focusItem })
 </script>
 
 <template>
