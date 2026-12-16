@@ -26,6 +26,7 @@ import type { GivenWork } from './given-work'
 import type { HostedSession } from './hosted-session'
 import type { PieceEndings } from './piece-endings'
 import type { QuestionDelivery } from './question-delivery'
+import type { ReplyDelivery } from './reply-delivery'
 import type { Reconciliation } from './reconciliation'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
@@ -42,7 +43,7 @@ interface WorkReplyHost {
   whatToCallTheConversation(conversation: string): string
   settlePieceBeforeUse: GivenWork['settlePieceBeforeUse']
   keptFor: QuestionDelivery['keptFor']
-  deliverReply: QuestionDelivery['deliverReply']
+  deliverReply: ReplyDelivery['deliverReply']
   requireToCommand: CallerGates['requireToCommand']
   takeLedgerOrdinal: RegistrationAndLedger['takeLedgerOrdinal']
   rememberLedgerOrdinal: RegistrationAndLedger['rememberLedgerOrdinal']

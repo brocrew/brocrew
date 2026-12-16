@@ -963,7 +963,7 @@ export class RuntimeHost implements LiveHost {
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
       emitOurs: (session, message) => this.emitOurs(session, message),
       holdUntilItStarts: (sessionId, text, facts, kind, kept) =>
-        this.questionDelivery.holdUntilItStarts(sessionId, text, facts, kind, kept),
+        this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept),
       keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
       runsNow: (sessionId) => this.runsNow(sessionId),
       ensureRunning: (sessionId, window) => this.deliveryAndWindow.ensureRunning(sessionId, window),
@@ -1629,7 +1629,7 @@ export class RuntimeHost implements LiveHost {
     aStoppedConversation: (...args) => this.resuming.aStoppedConversation(...args),
     continueOnItsLife: (...args) => this.cutTurnContinuations.continueOnItsLife(...args),
     ensureRunning: (...args) => this.deliveryAndWindow.ensureRunning(...args),
-    holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     keptStopped: (...args) => this.finalizeAndArchive.keptStopped(...args),
     letGoOfItsMissedJobs: (...args) => this.wakeUpRuns.letGoOfItsMissedJobs(...args),
     notContinued: (...args) => this.cutTurnContinuations.notContinued(...args),
@@ -1811,7 +1811,7 @@ export class RuntimeHost implements LiveHost {
     flushQueued: (session) => this.flushQueued(session),
     goAtTheReset: (provider, until) => this.limitHold.goAtTheReset(provider, until),
     holdUntilItStarts: (sessionId, text, facts, kind, kept, id, left) =>
-      this.questionDelivery.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
+      this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
     identityOf: (session) => this.identityOf(session),
     keepTheCuts: (next) => this.restartCuts.keepTheCuts(next),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
@@ -2090,7 +2090,7 @@ export class RuntimeHost implements LiveHost {
     workChanged: () => this.theWorldMoved('work'),
     checkSchedule: () => this.workReconciler?.checkScheduledWork(),
     append: (...args) => this.ledgerWrites.appendInTheTransaction(...args),
-    reminder: (...args) => this.questionDelivery.wordsThisAppHolds(...args),
+    reminder: (...args) => this.ledgerWrites.wordsThisAppHolds(...args),
     brief: (...args) => this.givenWork.briefForTheNextStart(...args),
     give: (target, ...args) =>
       this.queuedDeliveries.recordTheGive(
@@ -2208,7 +2208,7 @@ export class RuntimeHost implements LiveHost {
     endTheServicesBriefUnsent: (...args) =>
       this.serviceConversations.endTheServicesBriefUnsent(...args),
     ensureRunning: (...args) => this.deliveryAndWindow.ensureRunning(...args),
-    holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     itStoppedUnder: (...args) => this.sendBlock.itStoppedUnder(...args),
     keepTheProfileEntry: (...args) => this.roster.keepTheProfileEntry(...args),
     keptStopped: (...args) => this.finalizeAndArchive.keptStopped(...args),
@@ -2303,7 +2303,7 @@ export class RuntimeHost implements LiveHost {
     aWindowSeesIt: (...args) => this.aWindowSeesIt(...args),
     emit: (...args) => this.emit(...args),
     forgetItsWakeUp: (...args) => this.forgetItsWakeUp(...args),
-    holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     itsCalendar: (...args) => this.itsCalendar(...args),
     itsEvidence: (...args) => this.serviceStarts.itsEvidence(...args),
     itsTimeCame: (...args) => this.wakeUpRuns.itsTimeCame(...args),
@@ -2394,7 +2394,7 @@ export class RuntimeHost implements LiveHost {
     armItsWakeUp: (...args) => this.wakeUpArming.armItsWakeUp(...args),
     ensureRunning: (...args) => this.deliveryAndWindow.ensureRunning(...args),
     forgetItsWakeUp: (...args) => this.forgetItsWakeUp(...args),
-    holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     itsSavedKeyCannotBeRead: (...args) => this.itsSavedKeyCannotBeRead(...args),
     keepScheduleReservation: (...args) => this.keepScheduleReservation(...args),
     keptStopped: (...args) => this.finalizeAndArchive.keptStopped(...args),
@@ -2773,7 +2773,7 @@ export class RuntimeHost implements LiveHost {
     endThePiece: (...args) => this.actionsAndTakeBacks.endThePiece(...args),
     heldBy: (...args) => this.givenWork.heldBy(...args),
     heldTaskLines: (...args) => this.givenWork.heldTaskLines(...args),
-    holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     itIsAService: (...args) => this.serviceStarts.itIsAService(...args),
     itsGiversWaitMayHaveMoved: (...args) => this.changeTracking.itsGiversWaitMayHaveMoved(...args),
     itsHolderStoppedWith: (...args) => this.itsHolderStoppedWith(...args),
@@ -2797,7 +2797,7 @@ export class RuntimeHost implements LiveHost {
     theServiceOf: (...args) => this.roster.theServiceOf(...args),
     theWorldMoved: (...args) => this.theWorldMoved(...args),
     whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
-    writeIntoItsLedger: (...args) => this.questionDelivery.writeIntoItsLedger(...args),
+    writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
     writeRecord: (...args) => this.registration.writeRecord(...args),
     writeThePiecesEnding: (...args) => this.actionsAndTakeBacks.writeThePiecesEnding(...args),
     acceptedWithoutReceipt: () => this.acceptedWithoutReceipt,
@@ -2813,7 +2813,7 @@ export class RuntimeHost implements LiveHost {
   private readonly pieceUpdateDelivery = new PieceUpdateDelivery(() => this.deps, {
     deliverWhenItRuns: (...args) => this.deliveryAndWindow.deliverWhenItRuns(...args),
     deliveryWaitMs: () => this.deliveryWaitMs,
-    holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     itsGiveStillWaits: (...args) => this.pieceEndings.itsGiveStillWaits(...args),
     queueMessage: (...args) => this.queueMessage(...args),
     slots: () => this.slots,
@@ -2886,7 +2886,7 @@ export class RuntimeHost implements LiveHost {
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
     settlePieceBeforeUse: (spelled) => this.givenWork.settlePieceBeforeUse(spelled),
     keptFor: (...args) => this.questionDelivery.keptFor(...args),
-    deliverReply: (...args) => this.questionDelivery.deliverReply(...args),
+    deliverReply: (...args) => this.replyDelivery.deliverReply(...args),
     requireToCommand: (sessionId, by) => this.callerGates.requireToCommand(sessionId, by),
     takeLedgerOrdinal: (session) => this.registration.takeLedgerOrdinal(session),
     rememberLedgerOrdinal: (session, ordinal) =>
@@ -2969,7 +2969,6 @@ export class RuntimeHost implements LiveHost {
     keptFiles: () => this.keptFiles,
     ledgerWrites: () => this.ledgerWrites,
     now: () => this.now,
-    replyDelivery: () => this.replyDelivery,
     slots: () => this.slots,
   })
 
@@ -2984,8 +2983,7 @@ export class RuntimeHost implements LiveHost {
       this.queueMessage(sessionId, text, by, attachments, kind, facts, says, onRecipient),
     sendFailedAfterRecording: (error) => this.giveWorkDoors.sendFailedAfterRecording(error),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
-    keptForItsNextStart: (giver, text, facts) =>
-      this.questionDelivery.keptForItsNextStart(giver, text, facts),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
   })
 
   private readonly ledgerWrites = new LedgerWrites(() => this.deps, {
@@ -3050,7 +3048,7 @@ export class RuntimeHost implements LiveHost {
     headOf: (text, limit) => headOf(text, limit),
     heldBy: (conversation) => this.givenWork.heldBy(conversation),
     holdUntilItStarts: (sessionId, text, facts, kind, kept, id, left) =>
-      this.questionDelivery.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
+      this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
     itIsAService: (conversation) => this.serviceStarts.itIsAService(conversation),
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
     nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
@@ -3078,7 +3076,7 @@ export class RuntimeHost implements LiveHost {
       this.questionDelivery.whereAnAnswerCameFromSaid(asker, requestId, answerer),
     withWhatItsStopLeft: (asked) => this.stopAsks.withWhatItsStopLeft(asked),
     wordsThisAppHolds: (sessionId, text, facts, kind, id, left) =>
-      this.questionDelivery.wordsThisAppHolds(sessionId, text, facts, kind, id, left),
+      this.ledgerWrites.wordsThisAppHolds(sessionId, text, facts, kind, id, left),
     writeRecord: (sessionId, table, write) =>
       this.registration.writeRecord(sessionId, table, write),
   })
@@ -3122,7 +3120,7 @@ export class RuntimeHost implements LiveHost {
     whatItsLedgerHoldsForItsStart: (sessionId) =>
       this.pieceEndings.whatItsLedgerHoldsForItsStart(sessionId),
     writeIntoItsLedger: (sessionId, row, landed) =>
-      this.questionDelivery.writeIntoItsLedger(sessionId, row, landed),
+      this.ledgerWrites.writeIntoItsLedger(sessionId, row, landed),
     writeRecord: (sessionId, table, write) =>
       this.registration.writeRecord(sessionId, table, write),
     writeTheRecord: (sessionId, table, write) =>
@@ -3334,7 +3332,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly reconciliation: Reconciliation = new Reconciliation(() => this.deps, {
     afterWhatArrivedFirst: (...args) => this.deliveryAndWindow.afterWhatArrivedFirst(...args),
-    holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     itsResultWaitsForItsNextStart: (...args) => this.itsResultWaitsForItsNextStart(...args),
     limitAccountOf: (...args) => this.limitHold.limitAccountOf(...args),
     nothingIsOnItsWayTo: (...args) => this.workCardReads.nothingIsOnItsWayTo(...args),
@@ -3387,10 +3385,10 @@ export class RuntimeHost implements LiveHost {
       theIdsItStandsFor: (id) => this.deliveryAndWindow.theIdsItStandsFor(id),
       keptStopped: (id) => this.finalizeAndArchive.keptStopped(id),
       writeIntoItsLedger: (id, event, landed) =>
-        this.questionDelivery.writeIntoItsLedger(id, event, landed),
+        this.ledgerWrites.writeIntoItsLedger(id, event, landed),
       itIsAService: (id) => this.serviceStarts.itIsAService(id),
       holdUntilItStarts: (id, text, facts, kind, kept, messageId) =>
-        this.questionDelivery.holdUntilItStarts(id, text, facts, kind, kept, messageId),
+        this.ledgerWrites.holdUntilItStarts(id, text, facts, kind, kept, messageId),
       runsNow: (id) => this.runsNow(id),
       ensureRunning: (id, window) => this.deliveryAndWindow.ensureRunning(id, window),
       takeQueuedBack: (session, queued, why) =>
@@ -4593,7 +4591,7 @@ export class RuntimeHost implements LiveHost {
       this.deps.store
         .messagesWaitingIn(to)
         .some((one) => one.messageId === id || one.messageAct === id),
-    holdUntilItStarts: (...args) => this.questionDelivery.holdUntilItStarts(...args),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     start: (to) => this.deliveryAndWindow.ensureRunning(to, null),
   })
 
@@ -4818,7 +4816,7 @@ export class RuntimeHost implements LiveHost {
       whereItsHolderStands: (...args) => this.pieceEndings.whereItsHolderStands(...args),
       theTurnOnThePieceItIsOn: (...args) => this.pieceEndings.theTurnOnThePieceItIsOn(...args),
       headOf,
-      writeIntoItsLedger: (...args) => this.questionDelivery.writeIntoItsLedger(...args),
+      writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
       keptForAPiece: (...args) => this.keptForAPiece(...args),
       endThePiece: (...args) => this.actionsAndTakeBacks.endThePiece(...args),
       takeBackTheHeldMessages: (...args) => this.pieceEndings.takeBackTheHeldMessages(...args),
@@ -5066,7 +5064,7 @@ export class RuntimeHost implements LiveHost {
     restoreArchiveForNewWork: (owner) => this.finalizeAndArchive.restoreArchiveForNewWork(owner),
     theWorldMoved: (what) => this.theWorldMoved(what),
     writeIntoItsLedger: (sessionId, row) =>
-      this.questionDelivery.writeIntoItsLedger(sessionId, row),
+      this.ledgerWrites.writeIntoItsLedger(sessionId, row),
     now: () => this.now(),
   })
 
@@ -5078,7 +5076,7 @@ export class RuntimeHost implements LiveHost {
       get slots() {
         return readHost().slots
       },
-      writeIntoItsLedger: (...args) => this.questionDelivery.writeIntoItsLedger(...args),
+      writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
       headOf,
       get deps() {
         return readHost().deps
@@ -5160,7 +5158,7 @@ export class RuntimeHost implements LiveHost {
     whatItsLimitHolds: (...args) => this.limitHold.whatItsLimitHolds(...args),
     whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
     whyItNoLongerGoes: (...args) => this.heldQueue.whyItNoLongerGoes(...args),
-    wordsThisAppHolds: (...args) => this.questionDelivery.wordsThisAppHolds(...args),
+    wordsThisAppHolds: (...args) => this.ledgerWrites.wordsThisAppHolds(...args),
     acceptedWithoutReceipt: () => this.acceptedWithoutReceipt,
     arrivals: () => this.arrivals,
     caughtSendsAwaitingAStart: () => this.caughtSendsAwaitingAStart,
@@ -5494,7 +5492,7 @@ export class RuntimeHost implements LiveHost {
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
     wordsThisAppHolds: (sessionId, text, facts, kind, id, left) =>
-      this.questionDelivery.wordsThisAppHolds(sessionId, text, facts, kind, id, left),
+      this.ledgerWrites.wordsThisAppHolds(sessionId, text, facts, kind, id, left),
     writeWhileNothingRunsIt: (sessionId, row) =>
       this.ledgerWrites.writeWhileNothingRunsIt(sessionId, row),
     compactConversation: (input) => this.compactConversation(input),
@@ -6600,7 +6598,7 @@ export class RuntimeHost implements LiveHost {
       // Already stopping: the words go with what it holds, and its next start reads the servers.
       delete session.itsToolsMoved
       for (const one of told) {
-        this.questionDelivery.holdUntilItStarts(
+        this.ledgerWrites.holdUntilItStarts(
           session.id,
           one.reopened,
           TOLD_ABOUT_A_SERVER_REQUEST,
@@ -6631,7 +6629,7 @@ export class RuntimeHost implements LiveHost {
     session.reopeningForItsTools = true
     this.reopeningForApprovedTools.add(session.id)
     for (const one of told) {
-      this.questionDelivery.holdUntilItStarts(session.id, one.reopened, TOLD_ABOUT_A_SERVER_REQUEST)
+      this.ledgerWrites.holdUntilItStarts(session.id, one.reopened, TOLD_ABOUT_A_SERVER_REQUEST)
     }
     console.info(
       `runtime host: reopening ${session.id} so an MCP server a person approved reaches it`,
@@ -7558,7 +7556,7 @@ export class RuntimeHost implements LiveHost {
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
     signInReopens: () => this.signInReopens,
     writeIntoItsLedger: (sessionId, row, landed) =>
-      this.questionDelivery.writeIntoItsLedger(sessionId, row, landed),
+      this.ledgerWrites.writeIntoItsLedger(sessionId, row, landed),
     timedReopen: (phase, work) => this.timedReopen(phase, work),
     runsNow: (sessionId) => this.runsNow(sessionId),
     aSignInChanged: (provider, lifeSince, oldTag, reporter) =>
@@ -7575,7 +7573,7 @@ export class RuntimeHost implements LiveHost {
       this.wakeUpRuns.letGoOfItsMissedJobs(conversation, why, notice),
     itsReopenDidNotHelp: (session) => this.itsReopenDidNotHelp(session),
     holdUntilItStarts: (sessionId, text, facts, kind, kept, id, left) =>
-      this.questionDelivery.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
+      this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
     carryOnAfterARepair: (sessionId, decided, continuation) =>
