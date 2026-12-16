@@ -47,7 +47,7 @@ export function step82Pressing({
   permissionRequestsIn,
   permissionCount,
   routesIn,
-  toolCallsIn,
+  workCallsIn,
   fileChangesIn,
   userTurnsIn,
   piecesIn,
@@ -90,7 +90,7 @@ export function step82Pressing({
     )
     if (request === WAIT_TIMED_OUT) {
       const control = sessionControl(child.sessionId)
-      const calls = toolCallsIn(child.sessionId)
+      const calls = workCallsIn(child.sessionId)
       const fileChanges = fileChangesIn(child.sessionId)
       const intendedActionReached =
         provider === 'claude'
@@ -617,7 +617,7 @@ export function step82Pressing({
     const permissionsBefore = permissionCount(sessionId)
     const turnsBefore = turnsIn(sessionId).length
     const userTurnsBefore = userTurnsIn(sessionId).length
-    const toolCallsBefore = toolCallsIn(sessionId).length
+    const toolCallsBefore = workCallsIn(sessionId).length
     const fileChangesBefore = fileChangesIn(sessionId).length
     await send(sessionId, secondPrompt, `${provider}/${outcome} same-operation follow-up`)
     const next = await waitForTurnOrExtraPermission(
@@ -636,7 +636,7 @@ export function step82Pressing({
         !isDeepStrictEqual(next.request.scope?.availableDecisions, fileOffer) ||
         next.request.scope?.underDisclosed !== false ||
         next.request.scope?.approvalMode !== 'ask' ||
-        toolCallsIn(sessionId).length !== toolCallsBefore + 1 ||
+        workCallsIn(sessionId).length !== toolCallsBefore + 1 ||
         fileChangesIn(sessionId).length !== fileChangesBefore ||
         readText(path) !== firstContents
       ) {
@@ -714,7 +714,7 @@ export function step82Pressing({
       }
     }
 
-    const newToolCalls = toolCallsIn(sessionId).slice(toolCallsBefore)
+    const newToolCalls = workCallsIn(sessionId).slice(toolCallsBefore)
     const newFileChanges = fileChangesIn(sessionId).slice(fileChangesBefore)
     const wantedName = provider === 'claude' ? 'Write' : 'apply_patch'
     const actionObserved =

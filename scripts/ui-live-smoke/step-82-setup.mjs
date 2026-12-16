@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import {
   PERMISSION_MATRIX_SECURITY_BLOCK,
+  isChildHandBack,
   matrixPageIsVisible,
 } from '../lib/permission-matrix-security.mjs'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -315,6 +316,9 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
   const permissionCount = (sessionId) => permissionRequestsIn(sessionId).length
   const routesIn = (sessionId) => eventPayloadsIn(sessionId, 'request_routed')
   const toolCallsIn = (sessionId) => eventPayloadsIn(sessionId, 'tool_call')
+  // A child's governed actions: its hand-back is set aside, as it is bookkeeping, not an action.
+  const workCallsIn = (sessionId) =>
+    toolCallsIn(sessionId).filter((call) => !isChildHandBack(call))
   const fileChangesIn = (sessionId) => eventPayloadsIn(sessionId, 'file_change')
   const userTurnsIn = (sessionId) => eventPayloadsIn(sessionId, 'user_turn')
   const piecesIn = (sessionId) => eventPayloadsIn(sessionId, 'work_given')
@@ -370,7 +374,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
     fileChangeRule,
     why,
   ) => {
-    const calls = toolCallsIn(sessionId)
+    const calls = workCallsIn(sessionId)
     const expectedName = provider === 'claude' ? 'Write' : 'apply_patch'
     const callsAreExact = calls.every(
       (call) =>
@@ -610,6 +614,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
     permissionCount,
     routesIn,
     toolCallsIn,
+    workCallsIn,
     fileChangesIn,
     userTurnsIn,
     piecesIn,

@@ -80,3 +80,20 @@ export function briefReceivedAsGiven(received, expected) {
   for (const field of ['promptUpdates', 'sent', 'lead']) delete brief[field]
   return isDeepStrictEqual(brief, expected)
 }
+
+const HAND_BACK = 'mcp__brobot__reply_to_parent'
+
+/**
+ * Whether a child's tool call is its hand-back: BroCrew's `reply_to_parent`, or the search that
+ * loads it on Claude. A child told to do one governed action still hands its piece back when it is
+ * done, so the step sets these aside when it counts the governed actions. Any other call counts.
+ */
+export function isChildHandBack(call) {
+  if (call?.name === HAND_BACK) return true
+  if (call?.name !== 'ToolSearch' || typeof call.summary !== 'string') return false
+  try {
+    return JSON.parse(call.summary)?.query === `select:${HAND_BACK}`
+  } catch {
+    return false
+  }
+}
