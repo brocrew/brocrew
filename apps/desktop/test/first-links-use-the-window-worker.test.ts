@@ -7,6 +7,34 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { WindowReadUnavailable } from '../src/main/database/window-reads'
 
+const giveHeldWork = (world: ReturnType<typeof aServiceWorld>, title: string) => {
+  const root = world.store.rootOf('target')!
+  world.store.recordGive(
+    {
+      piece: 'given',
+      parent: root.piece,
+      number: 1,
+      owner: 'holder',
+      givenBy: 'target',
+      title,
+      brief: 'Do it',
+      folder: null,
+      inputs: [],
+    },
+    world.store.nextOrdinal('holder'),
+    {
+      type: 'work_given',
+      piece: 'given',
+      label: `${root.label}.1`,
+      parent: root.piece,
+      givenBy: 'target',
+      title,
+      brief: 'Do it',
+    },
+    world.clock++,
+  )
+}
+
 const worlds: ReturnType<typeof aServiceWorld>[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -172,31 +200,7 @@ it('matches nonempty given and stalled owed work, and rejects unread stalled evi
       approvalMode: 'ask',
       profileId: 'fictional',
     })
-  const root = world.store.rootOf('target')!
-  world.store.recordGive(
-    {
-      piece: 'given',
-      parent: root.piece,
-      number: 1,
-      owner: 'holder',
-      givenBy: 'target',
-      title: 'Nonempty work',
-      brief: 'Do it',
-      folder: null,
-      inputs: [],
-    },
-    world.store.nextOrdinal('holder'),
-    {
-      type: 'work_given',
-      piece: 'given',
-      label: `${root.label}.1`,
-      parent: root.piece,
-      givenBy: 'target',
-      title: 'Nonempty work',
-      brief: 'Do it',
-    },
-    world.clock++,
-  )
+  giveHeldWork(world, 'Nonempty work')
   const append = (id: string, event: Parameters<typeof world.store.append>[2]) =>
     world.store.append(id, world.store.nextOrdinal(id), event, world.clock++)
   append('asker', { type: 'launched' })
@@ -397,30 +401,7 @@ it('retains dependencies on a failed name and ignores that fact when a service b
       profileId: 'fictional',
     })
   const root = world.store.rootOf('target')!
-  world.store.recordGive(
-    {
-      piece: 'given',
-      parent: root.piece,
-      number: 1,
-      owner: 'holder',
-      givenBy: 'target',
-      title: 'Held work',
-      brief: 'Do it',
-      folder: null,
-      inputs: [],
-    },
-    world.store.nextOrdinal('holder'),
-    {
-      type: 'work_given',
-      piece: 'given',
-      label: `${root.label}.1`,
-      parent: root.piece,
-      givenBy: 'target',
-      title: 'Held work',
-      brief: 'Do it',
-    },
-    world.clock++,
-  )
+  giveHeldWork(world, 'Held work')
   world.store.append(
     'target',
     world.store.nextOrdinal('target'),
@@ -429,7 +410,7 @@ it('retains dependencies on a failed name and ignores that fact when a service b
       piece: root.piece,
       brief: 'Do it',
       definitionOfDone: 'Done',
-      by: null,
+      by: root.owner,
     },
     world.clock++,
   )
@@ -442,10 +423,11 @@ it('retains dependencies on a failed name and ignores that fact when a service b
   const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
   let gate = Promise.resolve()
   let entered: (() => void) | undefined
+  let prepared: unknown
   const read = vi.fn(
     async (query: Parameters<NonNullable<typeof reads.windowReader>['read']>[0]) => {
       const result = await reads.windowReader!.read(query)
-      expect(result).toMatchObject({ kind: 'link-state', named: null })
+      prepared = result
       entered?.()
       await gate
       return result
@@ -466,6 +448,7 @@ it('retains dependencies on a failed name and ignores that fact when a service b
       target: 'brocrew://conversation/target',
     })
   expect(await resolve()).toMatchObject({ state: 'unavailable' })
+  expect(prepared).toMatchObject({ kind: 'link-state', named: null })
   expect(host['waitsOnTheWorkOf'].get('target')).toContain('holder')
   host['waitsOnTheWorkOf'].delete('target')
   const previous = read.mock.calls.length
@@ -477,11 +460,24 @@ it('retains dependencies on a failed name and ignores that fact when a service b
     entered = done
   })
   const pending = resolve()
-  await started
-  const service = vi.spyOn(host['roster'], 'theServiceOf').mockReturnValue('unknown')
-  release()
-  expect(await pending).toMatchObject({ state: 'available', title: 'fictional' })
-  expect(read.mock.calls.length).toBeGreaterThan(previous)
-  expect(host['waitsOnTheWorkOf'].get('target')).toContain('holder')
-  service.mockRestore()
+  try {
+    await Promise.race([
+      started,
+      pending.then(() => {
+        throw new Error('The link read finished before preparation.')
+      }),
+    ])
+    expect(prepared).toMatchObject({ kind: 'link-state', named: null })
+    const service = vi.spyOn(host['roster'], 'theServiceOf').mockReturnValue('unknown')
+    try {
+      release()
+      expect(await pending).toMatchObject({ state: 'available', title: 'fictional' })
+      expect(read.mock.calls.length).toBeGreaterThan(previous)
+      expect(host['waitsOnTheWorkOf'].get('target')).toContain('holder')
+    } finally {
+      service.mockRestore()
+    }
+  } finally {
+    release()
+  }
 })
