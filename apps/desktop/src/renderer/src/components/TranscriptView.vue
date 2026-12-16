@@ -743,6 +743,12 @@ defineExpose({ focusItem })
   font-size: var(--type-caption);
 }
 
+.stream[data-touch] .jump-latest {
+  min-height: 44px;
+  padding-inline: var(--space-7);
+  font-size: var(--type-small);
+}
+
 .jump-latest:hover {
   border-color: var(--accent, var(--line-strong));
 }
