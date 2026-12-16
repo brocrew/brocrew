@@ -8,6 +8,7 @@ import {
 import { providerConditions, readProviderLimit } from '../../src/shared/provider-limit'
 import { providersBridge } from '../../look/fixtures/providers'
 import { mount, unmountAll, type Mounted } from './harness'
+import { words } from './usage-cards'
 
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
 
@@ -75,6 +76,17 @@ async function drawn(m: Mounted, list: RunningConversation[]) {
   const more = area.querySelector<HTMLElement>('[data-cy="connection-more-agents"]')
   return { area, seen, more }
 }
+
+it('draws the shared working count for a turn that needs a person', async () => {
+  const list = agents(false, 2)
+  list[0] = { ...list[0]!, state: { is: 'needs-you', working: true } }
+  railFacts().update({ runningConversations: list })
+  const m = await screen()
+  await vi.waitFor(() => expect(words(m.q('connection-agents'))).toContain('2 agents · 1 working'))
+  expect(m.q('connection-agents').querySelector('[data-working-count]')?.textContent?.trim()).toBe(
+    '1 working',
+  )
+})
 
 it('warns on the tile of a provider that reported a stop, with no usage reading', async () => {
   const stop = {

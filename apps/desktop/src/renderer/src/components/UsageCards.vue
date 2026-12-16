@@ -7,6 +7,7 @@ import { isNotCurrent, usageWindowLine } from '../lib/usage-limit'
 import ProviderLabel from './ProviderLabel.vue'
 import UsageWindows from './UsageWindows.vue'
 import AgentRows from './AgentRows.vue'
+import WorkingCount from './WorkingCount.vue'
 
 /**
  * The usage panel: how many agents work, then one card per connection with agents open. A closed
@@ -79,9 +80,7 @@ function toggled(key: string, event: Event): void {
   </div>
   <div class="head">
     <strong data-cy="usage-working">
-      {{
-        props.totals.working === null ? 'Agents not read yet' : `${props.totals.working} working`
-      }}
+      <WorkingCount :count="props.totals.working" />
     </strong>
     <span v-if="props.totals.open !== null" class="quiet" data-cy="usage-totals">
       of {{ props.totals.open }} agents open ·
@@ -117,9 +116,12 @@ function toggled(key: string, event: Event): void {
           >
             This conversation
           </span>
-          <span v-if="group.working.length > 0 || props.openKey !== group.key" class="count">
-            {{ group.working.length === 0 ? 'None working' : `${group.working.length} working` }}
-          </span>
+          <WorkingCount
+            v-if="group.working.length > 0 || props.openKey !== group.key"
+            class="count"
+            :count="group.working.length"
+            none-when-zero
+          />
         </span>
         <span v-if="props.openKey !== group.key" class="fact">
           <template v-if="group.kind === 'subscription'">

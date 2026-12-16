@@ -4,11 +4,10 @@ import { useWhoCalledWhom, type RunningConversation } from '../composables/useWh
 import { agentStateWords } from '../../../shared/agent-state'
 import { byConversation } from '../../../shared/what-is-being-done'
 import { formatTokens } from '../lib/context-meter'
-import { isWorking } from '../lib/who-is-idle'
 
 /**
- * The conversations running on one connection, each a way to it: those working first, and any that
- * is not working saying its state in the app's own words.
+ * A connection's conversations keep their state word unless plainly active. A turn that needs
+ * a person keeps its attention word even while it runs.
  */
 const props = defineProps<{
   agents: readonly RunningConversation[]
@@ -38,7 +37,7 @@ const rows = computed(() =>
   props.agents
     .map((row) => ({
       ...row,
-      standing: isWorking(row.state) ? null : agentStateWords(row.state),
+      standing: row.state.is === 'active' ? null : agentStateWords(row.state),
       who: listed.value.get(row.sessionId)?.label ?? 'Conversation',
       label: listed.value.get(row.sessionId)?.named?.label ?? null,
       context: contextOf(row.sessionId),

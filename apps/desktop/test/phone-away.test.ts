@@ -18,8 +18,9 @@ import { PHONE_LINK_HEADER, type PhoneCommand } from '../src/shared/phone-comman
 import type { RuntimeCommandResult, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { PERSONS_PARTS, type PersonsQueue } from '../src/shared/persons-published'
 import type { ListingAnswer } from '../src/shared/listing-published'
-import { servePhoneOver } from './helpers/phone-fixtures'
-import { nothingElseWaits, PENDING, REQUEST } from './helpers/queue-fixtures'
+import { listed, oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
+import { handover, nothingElseWaits, PENDING, REQUEST } from './helpers/queue-fixtures'
+import type { AgentState } from '../src/shared/agent-state-contracts'
 import { deferred } from './helpers/test-timing'
 
 const withBrowser = it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')
@@ -674,3 +675,57 @@ it('saves compressed attachment bytes and leaves no partial file after a decodin
   expect(await readdir(root)).toEqual(complete)
   expect(await readFile(handed.path, 'utf8')).toBe('fictional plan')
 })
+
+withBrowser(
+  'the phone keeps a working turn that needs a person',
+  async () => {
+    const opened = handover([])
+    const base = oneConversationHost(opened, 'fictional-running-reading')
+    let seq = 1
+    let asking: AgentState = { is: 'needs-you', working: true }
+    const rows = () => [
+      { ...listed(opened, opened.cwd), sessionId: 'asking-turn', state: asking },
+      { ...listed(opened, opened.cwd), sessionId: 'plain-turn', state: { is: 'active' } as const },
+      {
+        ...listed(opened, opened.cwd),
+        sessionId: 'permission-card',
+        state: { is: 'needs-you' } as const,
+      },
+      {
+        ...listed(opened, opened.cwd),
+        sessionId: 'background-job',
+        state: { is: 'in-the-background', what: 'watch the oven' } as const,
+      },
+    ]
+    const access = await servePhoneOver({
+      ...base,
+      listConversations: () => ({
+        ...base.listConversations(),
+        resumable: rows(),
+        published: { ...base.listConversations().published, seq },
+      }),
+      processMemory: () => ({
+        conversations: rows().map(({ sessionId }) => ({ conversation: sessionId, bytes: 1024 })),
+      }),
+    })
+    ends.push(() => access.stop())
+    const phone = await (await aBrowser()).newPage({ viewport: { width: 390, height: 844 } })
+    phone.setDefaultTimeout(8_000)
+    await phone.goto(access.scanUrl)
+    await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
+    await phone.getByRole('button', { name: '3 running', exact: true }).click()
+    const status = phone.getByRole('region', { name: 'Status', exact: true })
+    expect(await status.locator('.phone-status-row').count()).toBe(3)
+    expect(await status.locator('[data-cy="agent-state"][data-doing="working"]').count()).toBe(2)
+    expect(await status.locator('[data-cy="agent-needing"]').count()).toBe(1)
+
+    asking = { is: 'needs-you' }
+    seq++
+    access.publish({ kind: 'change', message: { what: 'conversations' } })
+    await phone.getByRole('button', { name: '2 running', exact: true }).waitFor()
+    expect(await status.locator('.phone-status-row').count()).toBe(2)
+    expect(await status.locator('[data-cy="agent-state"][data-doing="working"]').count()).toBe(1)
+    expect(await status.locator('[data-cy="agent-needing"]').count()).toBe(0)
+  },
+  30_000,
+)

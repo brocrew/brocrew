@@ -31,6 +31,7 @@ import { useConnectionUsage } from '../composables/useConnectionUsage'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import ConnectionActivity from './ConnectionActivity.vue'
 import ConnectionAgents from './ConnectionAgents.vue'
+import WorkingCount from './WorkingCount.vue'
 
 const props = defineProps<{
   provider: Provider
@@ -404,12 +405,12 @@ const activity = computed(
         .map((group) => [group.connectionId, group]),
     ),
 )
-function agentsSay(id: string): string | null {
+function agentsOpenSay(id: string): string | null {
   const group = activity.value.get(id)
   if (!group) return null
   const open = group.agents.length
   if (open === 0) return 'No agents'
-  return `${open} ${open === 1 ? 'agent' : 'agents'} · ${group.working.length} working`
+  return `${open} ${open === 1 ? 'agent' : 'agents'}`
 }
 
 const savedOn = localFormat({ day: 'numeric', month: 'short' })
@@ -492,9 +493,12 @@ function status(row: ConnectionView): string {
             <span class="row-words">
               <strong>{{ title(row) }}</strong>
               <span class="meta">{{ summary(row) }}</span>
-              <span v-if="agentsSay(row.id)" class="meta" data-cy="connection-agents">{{
-                agentsSay(row.id)
-              }}</span>
+              <span v-if="agentsOpenSay(row.id)" class="meta" data-cy="connection-agents">
+                {{ agentsOpenSay(row.id) }}
+                <template v-if="activity.get(row.id)!.agents.length > 0">
+                  · <WorkingCount :count="activity.get(row.id)!.working.length" />
+                </template>
+              </span>
             </span>
             <span class="standing" :class="{ ready: status(row) === 'Ready' }">{{
               status(row)

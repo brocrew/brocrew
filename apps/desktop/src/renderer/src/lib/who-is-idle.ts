@@ -1,7 +1,13 @@
 import { agentStateWords } from '../../../shared/agent-state'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { HeldWork } from '../../../shared/task-contracts'
-import { facetsForRecord, standingOf, standingWord, type AgentFacets } from './agent-state'
+import {
+  facetsForRecord,
+  facetsOfState,
+  standingOf,
+  standingWord,
+  type AgentFacets,
+} from './agent-state'
 
 /**
  * # Who counts as idle, and who is working
@@ -51,10 +57,10 @@ export function wordOfConversation(
 
 /** Running a turn. A background job is not a turn: its row reads "running in the background". */
 export function isWorking(state: AgentState): boolean {
-  return state.is === 'active'
+  return facetsOfState(state).doing === 'working'
 }
 
 /** A turn or a background job is running: its context is still moving, so it is read. */
 export function hasWorkRunning(state: AgentState): boolean {
-  return state.is === 'active' || state.is === 'in-the-background'
+  return isWorking(state) || state.is === 'in-the-background'
 }

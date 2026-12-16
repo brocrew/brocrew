@@ -15,6 +15,7 @@ import { providerNamesIn } from '../lib/front-door-words'
 import { isNotCurrent, timeGone } from '../lib/usage-limit'
 import ProviderLabel from './ProviderLabel.vue'
 import UsageCards from './UsageCards.vue'
+import WorkingCount from './WorkingCount.vue'
 
 const client = useClientProviders()
 const nameOfProvider = useProviderNames(client)
@@ -86,7 +87,7 @@ function leave(go: () => void): void {
         <span class="pill-name">
           <ProviderLabel :provider="group.provider" /> <strong>{{ group.connectionName }}</strong>
         </span>
-        <span class="pill-count">{{ group.working.length }}</span>
+        <WorkingCount class="pill-count" :count="group.working.length" compact />
         <span
           v-if="!group.onServer || group.tightest || group.atItsLimit"
           class="pill-usage"
