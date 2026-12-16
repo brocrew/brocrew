@@ -686,10 +686,6 @@ export class RuntimeHost implements LiveHost {
 
   private readonly statesToAsk = new Set<string>()
 
-  private flushAsked = false
-  private flushInFlight: Promise<void> | undefined
-  private flushAgain = false
-
   private readonly filesToSay: { readonly piece: string; readonly resources: readonly string[] }[] =
     []
 
@@ -1132,7 +1128,10 @@ export class RuntimeHost implements LiveHost {
         'runtime liveness build and send',
         this.ledgerWrites.publishStateIfChanged.bind(this.ledgerWrites),
       )
-      this.sayWhatMoved = this.timedMethod('runtime state flush', this.sayWhatMoved)
+      this.changeTracking.sayWhatMoved = this.timedMethod(
+        'runtime state flush',
+        this.changeTracking.sayWhatMoved.bind(this.changeTracking),
+      )
       this.statesThatMoved = this.timedMethod('runtime state building', this.statesThatMoved)
       this.whatWasKept = this.timedMethod('runtime kept-file building', this.whatWasKept)
       this.noteASignInChange = this.timedMethod('runtime sign-in change', this.noteASignInChange)
@@ -1994,7 +1993,6 @@ export class RuntimeHost implements LiveHost {
     readForWindow: (...args) => this.readForWindow(...args),
     reconcileWork: (...args) => this.reconciliation.reconcileWork(...args),
     refreshWorkerReadings: (...args) => this.roster.refreshWorkerReadings(...args),
-    sayWhatMoved: (...args) => this.sayWhatMoved(...args),
     stateMayHaveMoved: (...args) => this.stateMayHaveMoved(...args),
     stateOf: (...args) => this.workCardReads.stateOf(...args),
     statesThatMoved: (...args) => this.statesThatMoved(...args),
@@ -2005,18 +2003,6 @@ export class RuntimeHost implements LiveHost {
     contextAsLastRead: () => this.contextAsLastRead,
     conversationIdle: () => this.conversationIdle,
     filesToSay: () => this.filesToSay,
-    flushAgain: () => this.flushAgain,
-    setFlushAgain: (value) => {
-      this.flushAgain = value
-    },
-    flushAsked: () => this.flushAsked,
-    setFlushAsked: (value) => {
-      this.flushAsked = value
-    },
-    flushInFlight: () => this.flushInFlight,
-    setFlushInFlight: (value) => {
-      this.flushInFlight = value
-    },
     heldAsLastRead: () => this.heldAsLastRead,
     launches: () => this.launches,
     linkAnswers: () => this.linkAnswers,
@@ -2132,10 +2118,6 @@ export class RuntimeHost implements LiveHost {
 
   claimScheduledReminderToast(occurrence: ScheduledOccurrence): boolean {
     return this.scheduledWork.claimToast(occurrence)
-  }
-
-  private sayWhatMoved(): Promise<void> {
-    return this.changeTracking.sayWhatMoved()
   }
 
   private statesThatMoved(asked: readonly string[]): readonly AgentStateMoved[] {
@@ -7326,7 +7308,7 @@ export class RuntimeHost implements LiveHost {
       // An admitted deletion may still be stopping a conversation before it forgets its attempts.
       for (const stopWaiting of this.recordDeletions.values()) stopWaiting()
       await Promise.allSettled(this.recordDeletions.keys())
-      for (const result of await Promise.allSettled([this.flushInFlight]))
+      for (const result of await Promise.allSettled([this.changeTracking.pendingFlush]))
         if (result.status === 'rejected') failures.push(result.reason)
       try {
         await this.finishScheduleReservations()

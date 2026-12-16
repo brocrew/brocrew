@@ -79,7 +79,6 @@ interface ChangeTrackingHost {
   ): Promise<T>
   reconcileWork(holders?: ReadonlySet<string>): void
   refreshWorkerReadings(recheck?: boolean): void
-  sayWhatMoved(): Promise<void>
   stateMayHaveMoved(conversation: string): void
   stateOf: WorkCardReads['stateOf']
   statesThatMoved(asked: readonly string[]): readonly AgentStateMoved[]
@@ -95,12 +94,6 @@ interface ChangeTrackingHost {
   >
   conversationIdle(): ConversationIdle
   filesToSay(): { readonly piece: string; readonly resources: readonly string[] }[]
-  flushAgain(): boolean
-  setFlushAgain(value: boolean): void
-  flushAsked(): boolean
-  setFlushAsked(value: boolean): void
-  flushInFlight(): Promise<void> | undefined
-  setFlushInFlight(value: Promise<void> | undefined): void
   heldAsLastRead(): Map<string, ReadonlyMap<string, string>>
   launches(): LaunchRegistry
   linkAnswers(): LinkAnswers
@@ -133,6 +126,10 @@ interface ChangeTrackingHost {
  * names and files may have moved, and the flush that announces them.
  */
 export class ChangeTracking {
+  private flushAsked = false
+  private flushInFlight: Promise<void> | undefined
+  private flushAgain = false
+
   constructor(
     private readonly readDeps: () => ChangeTrackingDeps,
     private readonly host: ChangeTrackingHost,
@@ -176,28 +173,8 @@ export class ChangeTracking {
     return this.host.filesToSay()
   }
 
-  private get flushAgain(): boolean {
-    return this.host.flushAgain()
-  }
-
-  private set flushAgain(value: boolean) {
-    this.host.setFlushAgain(value)
-  }
-
-  private get flushAsked(): boolean {
-    return this.host.flushAsked()
-  }
-
-  private set flushAsked(value: boolean) {
-    this.host.setFlushAsked(value)
-  }
-
-  private get flushInFlight(): Promise<void> | undefined {
-    return this.host.flushInFlight()
-  }
-
-  private set flushInFlight(value: Promise<void> | undefined) {
-    this.host.setFlushInFlight(value)
+  get pendingFlush(): Promise<void> | undefined {
+    return this.flushInFlight
   }
 
   private get heldAsLastRead(): Map<string, ReadonlyMap<string, string>> {
@@ -350,7 +327,7 @@ export class ChangeTracking {
     this.flushAsked = true
     setImmediate(() => {
       this.flushInFlight = Promise.resolve()
-        .then(() => this.host.sayWhatMoved())
+        .then(() => this.sayWhatMoved())
         .catch((error: unknown) => {
           console.warn(`runtime host could not flush changed states: ${errorMessage(error)}`)
         })
