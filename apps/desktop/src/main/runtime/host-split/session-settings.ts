@@ -312,17 +312,12 @@ export class SessionSettings {
       )
       this.setAlongside(named, press)
       const row = this.deps.store.whatItRunsOn(sessionId)
-      const thePick =
-        list === null
-          ? null
-          : await this.aPersonPickedItFor(
-              sessionId,
-              session.provider,
-              row?.model == null ? null : { model: row.model, effort: row.reasoningEffort },
-              list,
-            )
-      this.host.publishStateIfChanged(session)
-      return { settings: settingsDisclosure(session), thePick }
+      return this.theLiveSettingsChanged(
+        sessionId,
+        session,
+        row?.model == null ? null : { model: row.model, effort: row.reasoningEffort },
+        list,
+      )
     }
     switch (named.kind) {
       case 'model':
@@ -377,17 +372,28 @@ export class SessionSettings {
         break
     }
     const { model, reasoningEffort } = session.handle.settings
-    const thePick =
-      list === null
+    return this.theLiveSettingsChanged(
+      sessionId,
+      session,
+      model.requested === undefined
         ? null
-        : await this.aPersonPickedItFor(
-            sessionId,
-            session.provider,
-            model.requested === undefined
-              ? null
-              : { model: model.requested, effort: reasoningEffort.requested ?? null },
-            list,
-          )
+        : { model: model.requested, effort: reasoningEffort.requested ?? null },
+      list,
+    )
+  }
+
+  /**
+   * A live conversation's change, once kept: what the picked pair became against the list the
+   * person picked from (none without a list), then its state published, then its settings.
+   */
+  private async theLiveSettingsChanged(
+    sessionId: string,
+    session: HostedSession,
+    pair: ModelAndEffort | null,
+    list: TheListAsked | null,
+  ): Promise<SessionSettingChanged> {
+    const thePick =
+      list === null ? null : await this.aPersonPickedItFor(sessionId, session.provider, pair, list)
     this.host.publishStateIfChanged(session)
     return { settings: settingsDisclosure(session), thePick }
   }
