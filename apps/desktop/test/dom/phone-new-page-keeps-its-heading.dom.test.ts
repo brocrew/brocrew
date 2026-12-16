@@ -13,11 +13,7 @@ afterEach(() => {
 })
 
 it.each([
-  [
-    'while the launch choices load',
-    aPhoneWhoseLaunchChoicesNeverArrive,
-    'Reading launch choices…',
-  ],
+  ['while the launch choices load', aPhoneWhoseLaunchChoicesNeverArrive, 'Reading launch choices…'],
   [
     'after the launch choices fail',
     () => aPhoneWhoseLaunchChoicesFail('The Mac could not list the models.'),
