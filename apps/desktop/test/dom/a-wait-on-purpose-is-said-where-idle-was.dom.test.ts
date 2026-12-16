@@ -274,6 +274,8 @@ describe('the giver’s header', () => {
 
   it('the control: a give still being worked on reads as before', async () => {
     const m = await giver('working', false)
-    expect(read(m.q('session-status'))).toBe('Waiting on another agent')
+    expect(read(m.q('session-status'))).toBe(
+      'Waiting on Mira (the owner of W90.1 · Coach the person through a week of openings)',
+    )
   })
 })

@@ -28,6 +28,13 @@ export function useHeaderStanding(
   const onPurpose = computed(() =>
     standing.value === 'elsewhere' ? (props.waitsOnPurpose ?? null) : null,
   )
+  /** A wait on another agent the host's state names, in the list's and agent panel's words. */
+  const namedWait = computed(() =>
+    standing.value === 'elsewhere' &&
+    (props.state?.is === 'waiting-on-an-answer' || props.state?.is === 'waiting-on-a-worker')
+      ? capitalise(standingWord(props.facets, props.state))
+      : null,
+  )
   const holderWait = computed(() => (standing.value === 'idle' ? (props.ownWait ?? null) : null))
   const statusLabel = computed(() =>
     props.facets.being === 'starting'
@@ -35,9 +42,7 @@ export function useHeaderStanding(
       : (props.providerLimit?.word ??
         onPurpose.value?.says ??
         (holderWait.value === null
-          ? standing.value === 'elsewhere' || standing.value === 'owes'
-            ? capitalise(standingWord(props.facets, props.state))
-            : STANDING_LABEL[standing.value]
+          ? namedWait.value ?? STANDING_LABEL[standing.value]
           : capitalise(holderWait.value.word))),
   )
   const statusDetail = computed(

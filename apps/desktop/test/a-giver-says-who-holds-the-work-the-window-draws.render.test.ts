@@ -305,7 +305,7 @@ describe('§6 · the pane’s header and plate say who holds the work, and the c
       }),
     )
     expect(told).toContain(WAITING_ON_ADA)
-    expect(told).toContain(STANDING_LABEL.elsewhere)
+    expect(told).toContain(`Waiting on ${ADA}`)
     expect(told).toContain('data-standing="elsewhere"')
 
     // ⛔ THE PAIR — the same wait with no holder handed in: the pane says the family's word, which

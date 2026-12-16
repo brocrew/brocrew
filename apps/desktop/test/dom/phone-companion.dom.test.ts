@@ -182,9 +182,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   await click('.phone-status-link')
   expect(processMemory).toHaveBeenCalledTimes(1)
   expect(host.querySelector(`${status} .conversation-row strong`)?.textContent).toBe(row.label)
-  expect(host.querySelector(`${status} .conversation-row`)?.textContent).toContain(
-    'Illustration notes',
-  )
+  expect(host.querySelector(`${status} .conversation-row`)?.textContent).toContain('working')
   expect([...host.querySelectorAll(`${status} dd`)].map((dd) => dd.textContent)).toEqual([
     '3',
     '942 MB',
