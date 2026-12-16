@@ -35,7 +35,10 @@ scene('phone-status-memory', async (stage) => {
     unmountAll()
   }
   await totals('phone-memory-measured', async () => ({
-    conversations: rows.map(({ sessionId }) => ({ conversation: sessionId, bytes: 314 * 1024 ** 2 })),
+    conversations: rows.map(({ sessionId }) => ({
+      conversation: sessionId,
+      bytes: 314 * 1024 ** 2,
+    })),
   }))
   await totals('phone-memory-not-measured', async () => ({
     conversations: [],

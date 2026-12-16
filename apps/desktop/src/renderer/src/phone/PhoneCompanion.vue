@@ -8,6 +8,7 @@ import ConversationRow from '../components/ConversationRow.vue'
 import ToastStack from '../components/ToastStack.vue'
 import WorkingCount from '../components/WorkingCount.vue'
 import { processMemoryWords } from '../lib/process-memory'
+import { NOT_MEASURED } from '../lib/agent-panel'
 import { readOrNull } from '../lib/read-or-null'
 import ConversationGroup from '../components/ConversationGroup.vue'
 import type { RailRow } from '../composables/useRailRows'
@@ -82,16 +83,19 @@ const bytesByConversation = computed(
   () =>
     new Map(memory.value?.conversations.map(({ conversation, bytes }) => [conversation, bytes])),
 )
+/** The total as the card shows it: the figure, or why there is none, as the Mac's cards say it. */
 const totalMemory = computed(() => {
+  const unread = { words: 'not read yet', measured: false }
   const rows = props.running
-  if (rows === null || memory.value === null || memory.value.unmeasured) return null
+  if (rows === null || memory.value === null) return unread
+  if (memory.value.unmeasured) return { words: NOT_MEASURED, measured: false }
   let total = 0
   for (const row of rows) {
     const bytes = bytesByConversation.value.get(row.sessionId)
-    if (bytes === undefined) return null
+    if (bytes === undefined) return unread
     total += bytes
   }
-  return processMemoryWords(total)
+  return { words: processMemoryWords(total), measured: true }
 })
 
 watch(
@@ -312,7 +316,9 @@ defineExpose({ showConversation })
             </div>
             <div>
               <dt>total agent memory</dt>
-              <dd>{{ totalMemory ?? '—' }}</dd>
+              <dd :class="{ 'phone-unmeasured': !totalMemory.measured }">
+                {{ totalMemory.words }}
+              </dd>
             </div>
           </dl>
           <p v-if="running === null" role="status">Agent status unavailable</p>
@@ -543,6 +549,10 @@ defineExpose({ showConversation })
   margin: 0;
   font-size: var(--type-display);
   font-weight: var(--fw-semibold);
+}
+.phone-totals dd.phone-unmeasured {
+  font-size: var(--type-reading);
+  font-weight: normal;
 }
 .phone-memory {
   font-weight: var(--fw-semibold);
