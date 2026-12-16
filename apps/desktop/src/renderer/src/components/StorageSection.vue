@@ -19,6 +19,7 @@ import {
 } from '../lib/storage-words'
 import { platformHere } from '../lib/this-computer'
 import StorageFolderRow from './StorageFolderRow.vue'
+import StorageRevealLink from './StorageRevealLink.vue'
 import { readableError } from '../lib/session-record'
 import { revealStorageFolder } from '../lib/reveal-storage-folder'
 import { useClientApi } from '../client-provider/injection'
@@ -298,13 +299,12 @@ onMounted(() => {
           <strong>{{ storageSize(overview.totalBytes, overview.partial) }}.</strong>
         </template>
         <span v-if="freeSpaceText">{{ freeSpaceText }}</span
-        ><a
-          href="#"
-          class="storage-open data-folder"
-          :aria-label="`${revealWord}: BroCrew data folder`"
-          @click.prevent="reveal()"
-          >{{ revealWord }}</a
-        >
+        ><StorageRevealLink
+          class="data-folder"
+          :reveal-word="revealWord"
+          :label="`${revealWord}: BroCrew data folder`"
+          @reveal="reveal()"
+        />
       </p>
       <div
         v-if="overview && hasMeasurement"
@@ -371,10 +371,7 @@ onMounted(() => {
             </button>
           </div>
           <strong class="storage-size">{{ storageFigure(part.bytes, part.partial) }}</strong
-          ><a class="storage-open" href="#" @click.prevent="reveal(root(part.id))">{{
-            revealWord
-          }}</a
-          ><button
+          ><StorageRevealLink :reveal-word="revealWord" @reveal="reveal(root(part.id))" /><button
             class="drill-arrow"
             type="button"
             :aria-label="`Open ${STORAGE_PARTS[part.id].name}`"
@@ -425,13 +422,11 @@ onMounted(() => {
           {{ entry.name }}</button
         ><span v-else>{{ entry.name }}</span
         ><strong>{{ storageEntrySize(entry) }}</strong
-        ><a
+        ><StorageRevealLink
           v-if="!entry.isLink && entry.revealable !== false"
-          href="#"
-          class="storage-open"
-          @click.prevent="reveal(child(location, entry.name))"
-          >{{ revealWord }}</a
-        ><button
+          :reveal-word="revealWord"
+          @reveal="reveal(child(location, entry.name))"
+        /><button
           v-if="entry.isDirectory && !entry.isLink"
           class="drill-arrow"
           type="button"

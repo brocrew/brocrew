@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { StorageEntry } from '../../../shared/storage'
 import { storageEntrySize } from '../lib/storage-words'
+import StorageRevealLink from './StorageRevealLink.vue'
 
 /** One folder in a Storage list: its name, its size, Show in Finder and, where it opens, the arrow. */
 defineProps<{ entry: StorageEntry; revealWord: string; opens?: boolean }>()
@@ -10,14 +11,12 @@ defineEmits<{ reveal: []; open: [] }>()
   <div class="folder-row">
     <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg><span>{{ entry.name }}</span
     ><span class="folder-size">{{ storageEntrySize(entry) }}</span
-    ><a
+    ><StorageRevealLink
       v-if="!entry.isLink && entry.revealable !== false"
-      href="#"
-      class="storage-open"
-      :aria-label="`${revealWord}: ${entry.name}`"
-      @click.prevent="$emit('reveal')"
-      >{{ revealWord }}</a
-    ><button
+      :reveal-word="revealWord"
+      :label="`${revealWord}: ${entry.name}`"
+      @reveal="$emit('reveal')"
+    /><button
       v-if="opens && entry.isDirectory && !entry.isLink"
       class="drill-arrow"
       type="button"
