@@ -21,7 +21,12 @@ export type LiveJournal =
       readonly bytes?: number
       readonly migrations?: MigrationsOnDisk
     }
-  | { readonly kind: 'failed'; readonly message: string }
+  | {
+      readonly kind: 'failed'
+      readonly message: string
+      /** A quit stopped the worker before it answered, so the step was not made. */
+      readonly closing?: true
+    }
 
 /**
  * `read` reads its size and journal mode; `delete` folds its WAL into the file; `wal` switches it
@@ -102,10 +107,14 @@ export async function prepareDatabaseSnapshot(
   if (read.bytes === undefined) throw new Error('The live database did not say its size.')
   const bytes = read.bytes
   const wasWal = read.mode === 'wal'
-  /** As it was before the copy. A worker a quit has stopped does not switch it, so this thread does. */
+  /**
+   * As it was before the copy. A worker a quit has stopped does not switch it, so this thread does.
+   * Any other failure is the worker's to report: repeating its disk write here would block the window.
+   */
   const switchBackToWal = async (): Promise<void> => {
     const restored = await liveJournal(file, 'wal')
-    const again = restored.kind === 'failed' ? switchLiveJournal(file, 'wal') : restored
+    const again =
+      restored.kind === 'failed' && restored.closing ? switchLiveJournal(file, 'wal') : restored
     if (again.kind === 'failed') throw new Error(again.message)
   }
   return {

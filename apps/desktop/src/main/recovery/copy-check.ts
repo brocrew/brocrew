@@ -72,14 +72,15 @@ export function checkTheCopy(copy: string, holdMs = 0, readonly = false): CopyCh
   }
 }
 
+/** Whether a worker's message says its work failed, and why. */
+const saysItFailed = (one: { kind?: unknown; message?: unknown }): boolean =>
+  one.kind === 'failed' && typeof one.message === 'string'
+
 /** Whether a worker's message is a journal switch's answer. */
 function aSwitch(value: unknown): value is LiveJournal {
   if (typeof value !== 'object' || value === null) return false
   const one = value as { kind?: unknown; mode?: unknown; message?: unknown }
-  return (
-    (one.kind === 'set' && typeof one.mode === 'string') ||
-    (one.kind === 'failed' && typeof one.message === 'string')
-  )
+  return (one.kind === 'set' && typeof one.mode === 'string') || saysItFailed(one)
 }
 
 /** Whether a worker's message is a check's answer. */
@@ -89,7 +90,7 @@ function anAnswer(value: unknown): value is CopyCheck {
   return (
     one.kind === 'ok' ||
     (one.kind === 'damaged' && typeof one.check === 'string') ||
-    (one.kind === 'failed' && typeof one.message === 'string')
+    saysItFailed(one)
   )
 }
 
@@ -111,23 +112,26 @@ export function verifyInAWorker(
 ): CopyVerifier {
   const live = new Map<Worker, Promise<void>>()
   let stopped = false
-  /** One worker for one request; `failed` turns what stopped `name` into its answer. */
+  /**
+   * One worker for one request; `failed` turns what stopped `name` into its answer, and `closing`
+   * says a quit did.
+   */
   const inAWorker = <T>(
     request: CopyCheckRequest,
     name: string,
     isAnswer: (message: unknown) => message is T,
-    failed: (message: string) => T,
+    failed: (message: string, closing: boolean) => T,
   ): Promise<T> =>
     new Promise((resolve) => {
       if (stopped) {
-        resolve(failed(`${name} was not started, as BroCrew is closing`))
+        resolve(failed(`${name} was not started, as BroCrew is closing`, true))
         return
       }
       let worker: Worker
       try {
         worker = start(request)
       } catch (error) {
-        resolve(failed(`${name} could not start: ${messageOf(error)}`))
+        resolve(failed(`${name} could not start: ${messageOf(error)}`, false))
         return
       }
       let answer: T | undefined
@@ -135,7 +139,7 @@ export function verifyInAWorker(
         if (answer === undefined && !stopped && isAnswer(message)) answer = message
       })
       worker.on('error', (error) => {
-        answer ??= failed(`${name} stopped: ${messageOf(error)}`)
+        answer ??= failed(`${name} stopped: ${messageOf(error)}`, false)
       })
       live.set(
         worker,
@@ -144,8 +148,9 @@ export function verifyInAWorker(
             live.delete(worker)
             resolve(
               stopped
-                ? failed(`${name} was ended, as BroCrew is closing`)
-                : (answer ?? failed(`${name} ended without an answer (exit ${String(code)})`)),
+                ? failed(`${name} was ended, as BroCrew is closing`, true)
+                : (answer ??
+                  failed(`${name} ended without an answer (exit ${String(code)})`, false)),
             )
             exited()
           })
@@ -168,7 +173,7 @@ export function verifyInAWorker(
       { copy: file, liveJournal: step },
       'the journal switch',
       aSwitch,
-      (message) => ({ kind: 'failed', message }),
+      (message, closing) => ({ kind: 'failed', message, ...(closing ? { closing: true } : {}) }),
     )
   return {
     verify,
