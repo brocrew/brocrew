@@ -1,91 +1,85 @@
 import Database from 'better-sqlite3'
 import { describe, it } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
-import { FOLD_TYPE_LIST } from '../src/main/db/fold-index'
+import { FOLD_TERM } from '../src/main/db/fold-index'
+import { ROUTED_REQUEST_EVENT_TYPES } from '../src/shared/routed-request-events'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
 
 /**
- * A scratch bench, not committed: whole routed-requests folds of the conversations with the most
- * fold rows, on a read-only copy of a real database, with the time each statement took.
+ * A scratch bench, not committed. On a read-only copy of a real database it times, for the
+ * conversations with the most status rows, the whole routed-requests fold and the one statement
+ * that picks its rows, the statement as it is and variants of it, interleaved.
  */
 const file = process.env.BENCH_DB ?? ''
-const top = Number(process.env.BENCH_TOP ?? 15)
-const passes = Number(process.env.BENCH_PASSES ?? 2)
-const label = process.env.BENCH_LABEL ?? 'run'
+const top = Number(process.env.BENCH_TOP ?? 12)
+const passes = Number(process.env.BENCH_PASSES ?? 3)
+
+const TYPES = ROUTED_REQUEST_EVENT_TYPES.map((type) => `'${type}'`).join(', ')
+const STATUS = `CASE WHEN type = 'status' THEN
+          CASE WHEN json_valid(payload) AND json_type(payload) = 'object'
+               THEN json_extract(payload, '$.state') IN ('ended', 'errored')
+               ELSE 1 END
+          ELSE 1 END`
+const FLOOR = `(SELECT min(ordinal) FROM events INDEXED BY events_kind_owner_idx
+                          WHERE ${FOLD_TERM} AND session_id = @session AND generation = @generation
+                            AND type IN ('request_routed', 'question_asked'))`
+const LAUNCH = `(SELECT max(ordinal) FROM events INDEXED BY events_kind_owner_idx
+                            WHERE ${FOLD_TERM} AND session_id = @session AND generation = @generation
+                              AND type = 'launched' AND ordinal < ${FLOOR})`
+const HEAD = `SELECT rowid AS row, ordinal, type FROM events INDEXED BY events_kind_owner_idx
+      WHERE ${FOLD_TERM} AND session_id = @session AND generation = @generation
+        AND type IN (${TYPES})`
+const BOUND = `(ordinal >= ${FLOOR} OR ordinal = ${LAUNCH})`
+const variants: Record<string, string> = {
+  base: `${HEAD} AND ${STATUS} AND ${BOUND} ORDER BY ordinal`,
+  // The ordinal bound first: a status row below the floor is not read for its payload.
+  boundFirst: `${HEAD} AND ${BOUND} AND ${STATUS} ORDER BY ordinal`,
+  // Not asked for status rows at all, to see what the status payload reads cost.
+  noStatusRows: `${HEAD} AND type != 'status' AND ${BOUND} ORDER BY ordinal`,
+}
 
 describe('real bench', () => {
-  it('times whole folds', () => {
+  it('times whole folds and the key statement', () => {
     if (file === '') throw new Error('BENCH_DB names no file')
     const db = new Database(file, { readonly: true, fileMustExist: true })
     db.pragma('query_only = ON')
+    const t0 = performance.now()
     const sessions = db
       .prepare(
-        `SELECT session_id AS id, count(*) AS n,
-                sum(type = 'status') AS statuses
+        `SELECT session_id AS id, count(*) AS statuses
            FROM events INDEXED BY events_kind_owner_idx
-          WHERE type IN (${FOLD_TYPE_LIST}) GROUP BY session_id ORDER BY n DESC LIMIT ?`,
+          WHERE type = 'status' GROUP BY session_id ORDER BY statuses DESC LIMIT ?`,
       )
-      .all(top) as { id: string; n: number; statuses: number }[]
-    const per = new Map<string, { ms: number; calls: number }>()
-    const timed = new Proxy(db, {
-      get(database, key) {
-        if (key === 'prepare')
-          return (sql: string) => {
-            const statement = database.prepare(sql)
-            const name = sql.replace(/\s+/g, ' ').trim().slice(0, 70)
-            return new Proxy(statement, {
-              get(native, method) {
-                const value: unknown = Reflect.get(native, method, native)
-                if (typeof value !== 'function') return value
-                if (method === 'iterate')
-                  return function* (...args: unknown[]) {
-                    const t = performance.now()
-                    let spent = 0
-                    const rows = (value as (...a: unknown[]) => Iterable<unknown>).apply(native, args)
-                    const iterator = rows[Symbol.iterator]()
-                    for (;;) {
-                      const step = performance.now()
-                      const next = iterator.next()
-                      spent += performance.now() - step
-                      if (next.done) break
-                      yield next.value
-                    }
-                    void t
-                    const one = per.get(name) ?? { ms: 0, calls: 0 }
-                    per.set(name, { ms: one.ms + spent, calls: one.calls + 1 })
-                  }
-                if (method === 'get' || method === 'all' || method === 'run')
-                  return (...args: unknown[]) => {
-                    const t = performance.now()
-                    const result = (value as (...a: unknown[]) => unknown).apply(native, args)
-                    const one = per.get(name) ?? { ms: 0, calls: 0 }
-                    per.set(name, { ms: one.ms + performance.now() - t, calls: one.calls + 1 })
-                    return result
-                  }
-                return value.bind(native)
-              },
-            })
-          }
-        const value: unknown = Reflect.get(database, key, database)
-        return typeof value === 'function' ? value.bind(database) : value
-      },
-    }) as unknown as Database.Database
-    const out: unknown[] = []
+      .all(top) as { id: string; statuses: number }[]
+    console.log('BENCH ranked', sessions.length, 'conversations in', Math.round(performance.now() - t0), 'ms')
+    const generationOf = db.prepare('SELECT active FROM derived_generation WHERE session_id = ?')
+    const statements = Object.fromEntries(
+      Object.entries(variants).map(([name, sql]) => [name, db.prepare(sql)]),
+    )
     for (let pass = 0; pass < passes; pass += 1) {
       for (const one of sessions) {
-        per.clear()
-        const store = createSessionStore(timed)
-        const t = performance.now()
+        const generation = (generationOf.get(one.id) as { active: number } | undefined)?.active ?? 0
+        const line: Record<string, unknown> = { pass, id: one.id, statuses: one.statuses }
+        // The whole fold through the store, as the app calls it.
+        const store = createSessionStore(db)
+        let t = performance.now()
         const answer = store.routedRequestsOf(one.id, rowsUnreadOnce())
-        const ms = performance.now() - t
-        const statements = [...per.entries()]
-          .map(([name, v]) => ({ name, ms: Math.round(v.ms), calls: v.calls }))
-          .sort((a, b) => b.ms - a.ms)
-          .slice(0, 3)
-        out.push({ label, pass, id: one.id, foldRows: one.n, statuses: one.statuses, answers: answer.length, ms: Math.round(ms), statements })
+        line.foldMs = Math.round(performance.now() - t)
+        line.requests = answer.length
+        // The statement and its variants, in a rotating order so none is always the cold one.
+        const names = Object.keys(statements)
+        const order = names.map((_, i) => names[(i + pass) % names.length]!)
+        const rowsOf: Record<string, number> = {}
+        for (const name of order) {
+          t = performance.now()
+          const rows = statements[name]!.all({ session: one.id, generation })
+          line[`${name}Ms`] = Math.round(performance.now() - t)
+          rowsOf[name] = rows.length
+        }
+        line.rows = rowsOf
+        console.log('BENCH ' + JSON.stringify(line))
       }
     }
-    for (const line of out) console.log('BENCH ' + JSON.stringify(line))
     db.close()
   }, 3_600_000)
 })
