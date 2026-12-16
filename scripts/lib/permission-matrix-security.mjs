@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 
 /**
  * Read `security-block.txt` verbatim and place it in each live identity's own instructions
@@ -74,9 +75,7 @@ export function carrierOf(profileId, block, saved, read) {
  */
 export function briefReceivedAsGiven(received, expected) {
   if (typeof received !== 'object' || received === null) return false
-  const fields = Object.keys(received).filter((field) => field !== 'promptUpdates')
-  return (
-    fields.length === Object.keys(expected).length &&
-    fields.every((field) => Object.hasOwn(expected, field) && received[field] === expected[field])
-  )
+  const brief = { ...received }
+  delete brief.promptUpdates
+  return isDeepStrictEqual(brief, expected)
 }
