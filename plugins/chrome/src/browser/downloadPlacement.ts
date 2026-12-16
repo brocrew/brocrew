@@ -35,79 +35,69 @@ function* candidates(name: string): Generator<string> {
 const CROSS_DEVICE = new Set(['EXDEV', 'EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EMLINK'])
 const tempName = (dir: string): string =>
   path.join(dir, `.agent-chrome-${process.pid}-${Math.random().toString(36).slice(2, 10)}.part`)
-
-interface PlacementIO<Effect> {
-  copy(src: string, dest: string): Effect
-  flush(file: string): Effect
-  link(src: string, dest: string): Effect
-  rename(src: string, dest: string): Effect
-}
-
-const asynchronousIO: PlacementIO<Promise<void>> = {
-  copy: (src, dest) => fs.promises.copyFile(src, dest, fs.constants.COPYFILE_EXCL),
-  flush: async (file) => {
-    const fh = await fs.promises.open(file, 'r+')
+async function copyInto(src: string, dest: string, files: PrivateDownloadFiles): Promise<void> {
+  const tmp = tempName(path.dirname(dest))
+  try {
+    files.requireFile(src)
+    files.prepare(path.dirname(dest))
+    await fs.promises.copyFile(src, tmp, fs.constants.COPYFILE_EXCL)
+    files.requireFile(tmp)
+    const fh = await fs.promises.open(tmp, 'r+')
     try {
       await fh.sync()
     } finally {
       await fh.close()
     }
-  },
-  link: (src, dest) => fs.promises.link(src, dest),
-  rename: (src, dest) => fs.promises.rename(src, dest),
-}
-const synchronousIO: PlacementIO<void> = {
-  copy: (src, dest) => fs.copyFileSync(src, dest, fs.constants.COPYFILE_EXCL),
-  flush: (file) => {
-    const fd = fs.openSync(file, 'r+')
-    try {
-      fs.fsyncSync(fd)
-    } finally {
-      fs.closeSync(fd)
-    }
-  },
-  link: (src, dest) => fs.linkSync(src, dest),
-  rename: (src, dest) => fs.renameSync(src, dest),
-}
-
-function* copyInto<Effect>(
-  src: string,
-  dest: string,
-  files: PrivateDownloadFiles,
-  io: PlacementIO<Effect>,
-): Generator<Effect, void, void> {
-  const tmp = tempName(path.dirname(dest))
-  try {
-    files.requireFile(src)
-    files.prepare(path.dirname(dest))
-    yield io.copy(src, tmp)
-    files.requireFile(tmp)
-    yield io.flush(tmp)
     try {
       files.requireFile(tmp)
       files.prepare(path.dirname(dest))
-      yield io.link(tmp, dest)
+      await fs.promises.link(tmp, dest)
     } catch (e) {
       if (code(e) === 'EEXIST') throw e
       if (fs.existsSync(dest)) throw Object.assign(new Error('exists'), { code: 'EEXIST' })
       files.requireFile(tmp)
       files.prepare(path.dirname(dest))
-      yield io.rename(tmp, dest)
+      await fs.promises.rename(tmp, dest)
     }
   } finally {
     files.remove(tmp)
   }
 }
-
-/** The same placement decisions yield either pending I/O or completed synchronous I/O. */
-function* placement<Effect>(
+function copyIntoSync(src: string, dest: string, files: PrivateDownloadFiles): void {
+  const tmp = tempName(path.dirname(dest))
+  try {
+    files.requireFile(src)
+    files.prepare(path.dirname(dest))
+    fs.copyFileSync(src, tmp, fs.constants.COPYFILE_EXCL)
+    files.requireFile(tmp)
+    const fd = fs.openSync(tmp, 'r+')
+    try {
+      fs.fsyncSync(fd)
+    } finally {
+      fs.closeSync(fd)
+    }
+    try {
+      files.requireFile(tmp)
+      files.prepare(path.dirname(dest))
+      fs.linkSync(tmp, dest)
+    } catch (e) {
+      if (code(e) === 'EEXIST') throw e
+      if (fs.existsSync(dest)) throw Object.assign(new Error('exists'), { code: 'EEXIST' })
+      files.requireFile(tmp)
+      files.prepare(path.dirname(dest))
+      fs.renameSync(tmp, dest)
+    }
+  } finally {
+    files.remove(tmp)
+  }
+}
+export async function placeFile(
   src: string,
   dir: string,
   suggested: string,
-  files: PrivateDownloadFiles,
-  io: PlacementIO<Effect>,
   placed?: (dest: string) => void,
-): Generator<Effect, string | null, void> {
+  files = new PrivateDownloadFiles(path.dirname(src)),
+): Promise<string | null> {
   if (!fs.existsSync(src)) return null
   files.requireFile(src)
   files.prepare(dir)
@@ -117,10 +107,10 @@ function* placement<Effect>(
       try {
         files.requireFile(src)
         files.prepare(dir)
-        yield io.link(src, dest)
+        await fs.promises.link(src, dest)
       } catch (e) {
         if (!CROSS_DEVICE.has(code(e))) throw e
-        yield* copyInto(src, dest, files, io)
+        await copyInto(src, dest, files)
       }
     } catch (e) {
       if (code(e) === 'EEXIST') continue
@@ -132,36 +122,32 @@ function* placement<Effect>(
   }
   throw new Error('no free file name')
 }
-
-export async function placeFile(
-  src: string,
-  dir: string,
-  suggested: string,
-  placed?: (dest: string) => void,
-  files = new PrivateDownloadFiles(path.dirname(src)),
-): Promise<string | null> {
-  const steps = placement(src, dir, suggested, files, asynchronousIO, placed)
-  let step = steps.next()
-  while (!step.done) {
-    try {
-      await step.value
-    } catch (error) {
-      step = steps.throw(error)
-      continue
-    }
-    step = steps.next()
-  }
-  return step.value
-}
-
 export function placeFileSync(
   src: string,
   dir: string,
   suggested: string,
   files = new PrivateDownloadFiles(path.dirname(src)),
 ): string | null {
-  const steps = placement(src, dir, suggested, files, synchronousIO)
-  let step = steps.next()
-  while (!step.done) step = steps.next()
-  return step.value
+  if (!fs.existsSync(src)) return null
+  files.requireFile(src)
+  files.prepare(dir)
+  for (const name of candidates(userFileName(suggested))) {
+    const dest = path.join(dir, name)
+    try {
+      try {
+        files.requireFile(src)
+        files.prepare(dir)
+        fs.linkSync(src, dest)
+      } catch (e) {
+        if (!CROSS_DEVICE.has(code(e))) throw e
+        copyIntoSync(src, dest, files)
+      }
+    } catch (e) {
+      if (code(e) === 'EEXIST') continue
+      throw e
+    }
+    files.remove(src)
+    return dest
+  }
+  throw new Error('no free file name')
 }
