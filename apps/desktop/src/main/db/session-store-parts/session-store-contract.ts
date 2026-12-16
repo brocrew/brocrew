@@ -499,7 +499,15 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
    * row.
    */
   reconciliationOwners(includeProviderFailureNotices?: boolean): readonly string[]
-  reconciliationWork(holders?: ReadonlySet<string>, unread?: RowsUnread): readonly WorkRow[]
+  /**
+   * `openPieces` supplies a holder's open pieces when the caller already folded them; without it
+   * each holder is folded here, noting what it skips in `unread`.
+   */
+  reconciliationWork(
+    holders?: ReadonlySet<string>,
+    unread?: RowsUnread,
+    openPieces?: (owner: string) => readonly PieceRow[],
+  ): readonly WorkRow[]
   reconciliationReceiptsForOwner(owner: string): readonly HolderReconciliationReceipt[]
   reconciliationRecovery(owner: string): WorkRecoveryEvent | null
   reconciliationDrivenByTurn(owner: string, turn: string): readonly string[]
