@@ -76,9 +76,12 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   async () => {
     const host = oneConversationHost(handover([]), 'fictional-list-order')
     const first = deferred<{ refused: string }>()
+    // The session store also lists for live state; hold its epoch while exercising the page list.
+    const stateEpoch = deferred<ReturnType<typeof host.currentEpoch>>()
     let listReads = 0
     const access = await servePhoneOver({
       ...host,
+      currentEpoch: () => stateEpoch.promise,
       listConversations: () => {
         listReads += 1
         return listReads === 1 ? first.promise : host.listConversations()
@@ -113,6 +116,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
       }
     } finally {
       first.resolve({ refused: 'The old read failed.' })
+      stateEpoch.resolve(host.currentEpoch())
       await access.stop()
     }
   },
