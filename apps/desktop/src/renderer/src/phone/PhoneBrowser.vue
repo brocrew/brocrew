@@ -460,7 +460,9 @@ onUnmounted(() => {
     <template #new>
       <LaunchChoicesStatus
         class="phone-empty"
-        :loading="(defaultProvider === null || identities === null) && !choiceError && !settingsError"
+        :loading="
+          (defaultProvider === null || identities === null) && !choiceError && !settingsError
+        "
         :error="null"
       />
       <p v-if="settingsError" class="phone-empty" role="alert">
