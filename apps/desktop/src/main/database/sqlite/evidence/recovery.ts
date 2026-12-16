@@ -24,7 +24,7 @@ export type LiveJournal =
   | {
       readonly kind: 'failed'
       readonly message: string
-      /** A quit stopped the worker before it answered, so the step was not made. */
+      /** A quit ended the worker; any answer it sent is not taken, so the step may not be made. */
       readonly closing?: true
     }
 
