@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { isDeepStrictEqual } from 'node:util'
 
 /**
  * Read `security-block.txt` verbatim and place it in each live identity's own instructions
@@ -64,4 +65,17 @@ export function carrierOf(profileId, block, saved, read) {
     ),
     whoWroteIt: newest?.whoWroteIt ?? null,
   }
+}
+
+/**
+ * Whether a child's first turn is the brief its controller gave. Beside the words the app records
+ * which parts of the prompt that turn carried (`promptUpdates`): the app's own bookkeeping, not part
+ * of the brief, so it is the one field allowed to be there. Every other field must match, and none
+ * may be added or missing.
+ */
+export function briefReceivedAsGiven(received, expected) {
+  if (typeof received !== 'object' || received === null) return false
+  const brief = { ...received }
+  delete brief.promptUpdates
+  return isDeepStrictEqual(brief, expected)
 }

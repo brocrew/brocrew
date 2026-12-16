@@ -15,6 +15,7 @@ import { join, relative } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { REPO_ROOT, THE_CHEAP_ONE_LISTED } from './settings.mjs'
 import { derivedFromSource } from '../lib/step-82-sources.mjs'
+import { briefReceivedAsGiven } from '../lib/permission-matrix-security.mjs'
 import { currentStep } from './step-runner.mjs'
 import { sleep, waitFor } from './waits.mjs'
 import {
@@ -458,7 +459,7 @@ export async function step82Controller({
       label: settled.piece.label,
     }
     if (
-      !isDeepStrictEqual(settled.brief, exactReceived) ||
+      !briefReceivedAsGiven(settled.brief, exactReceived) ||
       settled.piece.givenBy !== state.parentSessionId ||
       settled.piece.title !== title ||
       settled.piece.brief !== childWork
