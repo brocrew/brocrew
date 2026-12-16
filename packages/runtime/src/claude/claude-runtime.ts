@@ -10,8 +10,6 @@ import { query } from '@anthropic-ai/claude-agent-sdk'
 import type { AgentMcpLaunch } from '../agent-mcp-http'
 import { claudeMcpServersFor, openClaudeAgentTools } from './agent-tools'
 import type { ExternalMcpReach } from '../external-mcp'
-import { qualifyWith } from '../tool-inventory'
-import { CLAUDE_TOOL_NAMING } from './tool-naming'
 import type { AgentToolset } from '../agent-tools'
 import type { Options, SDKUserMessage, Settings } from '@anthropic-ai/claude-agent-sdk'
 import {
@@ -73,14 +71,6 @@ import { USER_INPUT_TOOLS, WHY_THIS_GUARD_ASKS } from './claude-requests'
 import { claudeEffort, flagSettingsFor, permissionModeFor } from './claude-session-settings'
 
 export { ClaudeSessionHandle, type ClaudeQuery }
-
-function railsAreTheWholeGate(toolset: AgentToolset | undefined): (toolName: string) => boolean {
-  if (toolset === undefined) return () => false
-  const ours = new Set(
-    toolset.tools.map((one) => qualifyWith(CLAUDE_TOOL_NAMING, toolset.server, one.name)),
-  )
-  return (toolName) => ours.has(toolName)
-}
 
 const SEARCH_TOOLS_VOCABULARY: readonly string[] = ['preset:default', 'Grep', 'Glob']
 
@@ -863,7 +853,7 @@ export class ClaudeRuntime implements AgentRuntime {
     const guardHooks = promptGuardHooks(
       () => handle.approval.effective,
 
-      railsAreTheWholeGate(agentTools),
+      (toolName) => handle.isThisAppsTool(toolName),
     )
     const receiptHooks = schedulingReceiptHooks(
       (input) => handle.noteSchedulingCall(input),

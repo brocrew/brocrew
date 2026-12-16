@@ -260,6 +260,11 @@ export class ClaudeSessionHandle implements SessionHandle {
     this.toolInventory.noteDeclaredToolset(toolset)
   }
 
+  /** Whether a qualified tool name is one of the toolset this app declared to the session. */
+  isThisAppsTool(toolName: string): boolean {
+    return this.toolInventory.isThisAppsTool(toolName)
+  }
+
   private readonly approvals: ApprovalModeSwitch
 
   get approval(): ApprovalModeState {
