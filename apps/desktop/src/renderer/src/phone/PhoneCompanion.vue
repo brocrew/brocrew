@@ -464,11 +464,12 @@ defineExpose({ showConversation })
   margin: 0;
   font-size: var(--type-title);
 }
-/* The shell's own words on the conversation background, in the text made for it where a theme
-   paints one. */
+/* Words on the conversation background, in the text made for it where a theme paints one: the
+   shell's own, and a slot's before its surface, which paints its own background, arrives. */
 .phone-title h1,
 .phone-status h2,
-.phone-status > p {
+.phone-status > p,
+.phone-conversation-body {
   color: var(--conversation-ink, var(--text));
 }
 .phone-scroll {
