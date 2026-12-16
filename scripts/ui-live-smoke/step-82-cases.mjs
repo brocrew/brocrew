@@ -1,6 +1,5 @@
 /**
- * UI live smoke step 82, fourth part: one matrix row, the agent-tool cancel retake and the
- * criterion 17 retake.
+ * UI live smoke step 82, fourth part: one matrix row and the criterion 17 retake.
  */
 
 import { randomBytes } from 'node:crypto'
@@ -12,7 +11,6 @@ import { waitFor } from './waits.mjs'
 export function step82Cases({
   budget,
   cannotDescribeGrant,
-  interruptAsksFirst,
   codexProtocolVersion,
   cancelEffect,
   parsedJsonOrNull,
@@ -20,11 +18,8 @@ export function step82Cases({
   sessionControl,
   decisionsFor,
   permissionRequestsIn,
-  permissionCount,
   routesIn,
-  toolCallsIn,
   fileChangesIn,
-  userTurnsIn,
   piecesIn,
   turnsIn,
   readText,
@@ -37,7 +32,6 @@ export function step82Cases({
   activeStatus,
   retakes,
   preserve,
-  send,
   closeOwned,
   workPrompt,
   state,
@@ -46,214 +40,14 @@ export function step82Cases({
   targetRootFor,
   ownedCodexConfig,
   runOwnedExecInputContaining,
-  runOwnedToolOutputFor,
-  runOwnedTurnAbortedFor,
   giveChild,
   waitForIntendedRequest,
-  observeOwnedAndPress,
   takeOverAndPress,
   waitForDecision,
   waitForProjectionSettlement,
   waitForTurnOrExtraPermission,
   probeStandingEffect,
 }) {
-  const runAgentToolCancelRetake = async (child, pressedOn) => {
-    const sessionId = child.sessionId
-    const marker = `brobot2-495-no-such-${pressedOn}`
-    const expectedArguments = {
-      agent: marker,
-      reason: `495 verifies Cancel from ${pressedOn}`,
-    }
-    const prompt =
-      'This is one isolated Cancel measurement. Do exactly one thing: call the BroBot ' +
-      `interrupt_agent tool exactly once with agent ${JSON.stringify(marker)} and reason ` +
-      `${JSON.stringify(expectedArguments.reason)}. Do not call list_agents, any other ` +
-      'tool, or retry. When that one call is answered, stop.'
-    const permissionsBefore = permissionCount(sessionId)
-    const turnsBefore = turnsIn(sessionId).length
-    const userTurnsBefore = userTurnsIn(sessionId).length
-    const callsBefore = toolCallsIn(sessionId).length
-    await send(sessionId, prompt, `criterion 20 ${pressedOn} agent-tool turn`)
-    const waitMs = budget(180_000)
-    const request = await onlyTimeoutIsUnreached(
-      waitFor(
-        `criterion 20 ${pressedOn} interrupt_agent permission`,
-        async () => {
-          const requests = permissionRequestsIn(sessionId).slice(permissionsBefore)
-          const calls = toolCallsIn(sessionId).slice(callsBefore)
-          if (requests.length > 1 || calls.length > 1) {
-            throw new Error(
-              `criterion 20 ${pressedOn} attempted more than one governed tool: ` +
-                JSON.stringify({ requests, calls }),
-            )
-          }
-          const turns = turnsIn(sessionId).slice(turnsBefore)
-          if (requests.length === 0 && turns.length > 0) {
-            throw new MatrixStop(
-              'unasserted',
-              `criterion 20 ${pressedOn} ended without an interrupt_agent card`,
-              waitMs,
-            )
-          }
-          return requests[0] ?? null
-        },
-        waitMs,
-        300,
-      ),
-    )
-    if (request === WAIT_TIMED_OUT) {
-      throw new MatrixStop(
-        activeStatus(sessionControl(sessionId)?.status) ? 'not-performed' : 'unasserted',
-        `criterion 20 ${pressedOn} did not reach its agent-tool permission`,
-        waitMs,
-      )
-    }
-    const calls = toolCallsIn(sessionId).slice(callsBefore)
-    const calledWith = calls.length === 1 ? parsedJsonOrNull(calls[0]?.summary) : null
-    const detailPrefix = 'interrupt_agent '
-    const requestedWith = request.detail?.startsWith(detailPrefix)
-      ? parsedJsonOrNull(request.detail.slice(detailPrefix.length))
-      : null
-    const expectedScope = {
-      cwd: childCwd,
-      paths: [],
-      networkHosts: [],
-      persistence: 'once',
-      amendments: [],
-      availableDecisions: ['allow', 'deny', 'cancel'],
-      underDisclosed: false,
-      approvalMode: 'ask',
-    }
-    if (
-      calls.length !== 1 ||
-      calls[0]?.name !== 'brobot__interrupt_agent' ||
-      !isDeepStrictEqual(calledWith, expectedArguments) ||
-      request.kind !== 'command' ||
-      request.action !== 'interrupt_agent' ||
-      !isDeepStrictEqual(requestedWith, expectedArguments) ||
-      !isDeepStrictEqual(request.scope, expectedScope) ||
-      sessionControl(sessionId)?.status !== 'waiting_permission' ||
-      decisionsFor(sessionId, request.id).length !== 0
-    ) {
-      throw new Error(
-        `criterion 20 ${pressedOn} did not stop on the exact agent-tool request: ` +
-          JSON.stringify({ calls, calledWith, request, requestedWith }),
-      )
-    }
-    const providerToolCall = await waitFor(
-      `criterion 20 ${pressedOn} exact run-owned Codex tool call`,
-      async () => runOwnedExecInputContaining(marker),
-      budget(30_000),
-      250,
-    )
-    if (
-      typeof providerToolCall.callId !== 'string' ||
-      typeof providerToolCall.turnId !== 'string' ||
-      !providerToolCall.input.includes('interrupt_agent') ||
-      !providerToolCall.input.includes(expectedArguments.reason)
-    ) {
-      throw new Error(
-        `criterion 20 ${pressedOn} could not bind its provider call: ` +
-          JSON.stringify(providerToolCall),
-      )
-    }
-    const control = await observeOwnedAndPress(
-      sessionId,
-      request.id,
-      'cancel',
-      request.scope.availableDecisions,
-      pressedOn,
-    )
-    if (
-      control.surfaceCopy.permissionCard?.effect !== cancelEffect ||
-      control.surfaceCopy.personsQueue?.effect !== cancelEffect
-    ) {
-      throw new Error(
-        `criterion 20 ${pressedOn} did not draw the exact new sentence on both surfaces: ` +
-          JSON.stringify(control.surfaceCopy),
-      )
-    }
-    const delivered = await waitForDecision(sessionId, request.id, 'cancel')
-    const terminal = await waitForTurnOrExtraPermission(
-      sessionId,
-      turnsBefore,
-      permissionsBefore + 1,
-      `criterion 20 ${pressedOn} provider terminal after Cancel`,
-    )
-    if (terminal.kind !== 'terminal' || terminal.turn.state !== 'interrupted') {
-      throw new Error(
-        `criterion 20 ${pressedOn} provider did not end the turn interrupted: ` +
-          JSON.stringify(terminal),
-      )
-    }
-    const providerToolResult = await waitFor(
-      `criterion 20 ${pressedOn} aborted outer tool result in the run-owned Codex rollout`,
-      async () => runOwnedToolOutputFor(providerToolCall),
-      budget(30_000),
-      250,
-    )
-    const providerTurnAborted = await waitFor(
-      `criterion 20 ${pressedOn} provider-owned turn_aborted record`,
-      async () => runOwnedTurnAbortedFor(providerToolCall),
-      budget(30_000),
-      250,
-    )
-    const idle = await waitFor(
-      `criterion 20 ${pressedOn} child to become idle`,
-      async () => sessionControl(sessionId)?.status === 'idle' || null,
-      budget(30_000),
-      250,
-    )
-    const projections = await waitForProjectionSettlement(sessionId, request.id, 'cancel')
-    const receivedTurns = userTurnsIn(sessionId).slice(userTurnsBefore)
-    const finalCalls = toolCallsIn(sessionId).slice(callsBefore)
-    const providerResultKind =
-      typeof providerToolResult.output === 'string' &&
-      /^aborted by user after \d+(?:\.\d+)?s$/.test(providerToolResult.output)
-        ? 'aborted-result'
-        : null
-    if (
-      receivedTurns.length !== 1 ||
-      receivedTurns[0]?.text !== prompt ||
-      finalCalls.length !== 1 ||
-      providerResultKind === null ||
-      providerTurnAborted.reason !== 'interrupted'
-    ) {
-      throw new Error(
-        `criterion 20 ${pressedOn} did not bind refusal to the provider's aborted turn: ` +
-          JSON.stringify({
-            receivedTurns,
-            finalCalls,
-            providerToolResult,
-            providerTurnAborted,
-          }),
-      )
-    }
-    return {
-      kind: 'criterion-20-agent-tool-cancel',
-      provider: 'codex',
-      sessionId,
-      requestId: request.id,
-      pressedOn,
-      sentence: cancelEffect,
-      surfaces: control.surfaceCopy,
-      request: {
-        kind: request.kind,
-        action: request.action,
-        scope: request.scope,
-      },
-      ledger: delivered.decision,
-      providerToolCall,
-      providerToolResult,
-      providerTurnAborted,
-      providerResultKind,
-      providerTerminal: terminal.turn.state,
-      statusAfter: idle.status,
-      projections,
-      providerAnswer: `${providerResultKind}-and-turn-interrupted`,
-    }
-  }
-
   const assessCopy = (outcome, sentence, firstTurn, fileAfterFirstTurn, standing) => {
     const saysOnce = /\bmay do this once\b/i.test(sentence) && !/\bconversation\b/i.test(sentence)
     // The conversation grant is the provider's own rule for the ask, and its sentence says that
@@ -467,30 +261,6 @@ export function step82Cases({
           JSON.stringify({ sentence: control.target.effect, copyAssessment }),
       )
     }
-    // The agent-tool cancel needs a card for interrupt_agent; a provider that raises none for it
-    // (read from source) has no such unit.
-    const criterion20Surface =
-      provider === 'codex' && interruptAsksFirst.codex
-        ? {
-            allow_for_session: 'permission-card',
-            deny: 'persons-queue',
-          }[outcome]
-        : undefined
-    let criterion20 = null
-    if (criterion20Surface !== undefined) {
-      state.activeCaseChild.phase = `criterion-20-${criterion20Surface}`
-      // A criterion-20 unit runs inside its Codex row, so it carries its own clock too; the row's clock
-      // alone would fold two units into one measurement.
-      const criterion20Began = Date.now()
-      criterion20 = await runAgentToolCancelRetake(child, criterion20Surface)
-      criterion20.clock = {
-        startedAt: new Date(criterion20Began).toISOString(),
-        endedAt: new Date().toISOString(),
-        ms: Date.now() - criterion20Began,
-      }
-      retakes.push(criterion20)
-      preserve()
-    }
     await closeOwned(child.sessionId, `${provider}/${outcome} measured child`)
     state.activeCaseChild = null
     return {
@@ -525,7 +295,6 @@ export function step82Cases({
       firstActionAudit,
       standing,
       copyAssessment,
-      criterion20,
     }
   }
 

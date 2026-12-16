@@ -32,7 +32,6 @@ export const MATRIX_RECORD_ROOT = join(homedir(), 'brobot2-scratch', 'permission
 export const MATRIX_RECORD_INCLUDE = Object.freeze([
   /^permission-matrix\.json$/,
   /^criterion-17-undisplayable\.json$/,
-  /^criterion-20-surfaces\.json$/,
   /^smoke\.log$/,
   /^app-\d+-[a-z-]+\.log$/,
   /^[a-z0-9-]+\.png$/,

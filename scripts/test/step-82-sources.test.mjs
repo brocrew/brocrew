@@ -28,11 +28,6 @@ describe('what step 82 reads off the app source', () => {
     })
   })
 
-  it('says no provider asks before an agent’s give_work and interrupt_agent run', () => {
-    expect(sources.giveAsksFirst).toEqual({ claude: false, codex: false })
-    expect(sources.interruptAsksFirst).toEqual({ claude: false, codex: false })
-  })
-
   it('says which fact it could not find, and where it looked', () => {
     expect(() => derivedFromSource(join(REPO_ROOT, 'scripts'))).toThrow(/could not be derived/)
   })

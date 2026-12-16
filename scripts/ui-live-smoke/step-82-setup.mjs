@@ -64,7 +64,7 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
       `${Math.max(0, stepDeadline - Date.now())}ms remain on the active bound`,
   )
 
-  const { providers, cannotDescribeGrant, interruptAsksFirst } = derivedFromSource(REPO_ROOT)
+  const { providers, cannotDescribeGrant } = derivedFromSource(REPO_ROOT)
   if (!isDeepStrictEqual(providers, ['claude', 'codex'])) {
     throw new Error(
       `the provider roster could not be derived as Claude + Codex: ${JSON.stringify(providers)}`,
@@ -131,7 +131,6 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
   }
   const evidencePath = join(EVIDENCE, 'permission-matrix.json')
   const criterion17EvidencePath = join(EVIDENCE, 'criterion-17-undisplayable.json')
-  const criterion20EvidencePath = join(EVIDENCE, 'criterion-20-surfaces.json')
   const effectSource = readFileSync(
     join(REPO_ROOT, 'apps/desktop/src/renderer/src/lib/user-input-offer.ts'),
     'utf8',
@@ -514,22 +513,6 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
         `${JSON.stringify({ runId: RUN_ID, generatedAt: new Date().toISOString(), ...criterion17 }, null, 2)}\n`,
       )
     }
-    const criterion20 = retakes.filter((result) => result.kind === 'criterion-20-agent-tool-cancel')
-    if (criterion20.length > 0) {
-      writeFileSync(
-        criterion20EvidencePath,
-        `${JSON.stringify(
-          {
-            runId: RUN_ID,
-            generatedAt: new Date().toISOString(),
-            sourceDerivedSentence: cancelEffect,
-            surfacesInRequiredOrder: criterion20,
-          },
-          null,
-          2,
-        )}\n`,
-      )
-    }
   }
 
   const send = async (sessionId, prompt, why) => {
@@ -611,7 +594,6 @@ export function step82Setup({ cdp, launched, matrixDeadline, stopPermissionMatri
     ROWS_NOT_BUILT_YET,
     fileOffer,
     cannotDescribeGrant,
-    interruptAsksFirst,
     codexProtocolVersion,
     evidencePath,
     cancelEffect,

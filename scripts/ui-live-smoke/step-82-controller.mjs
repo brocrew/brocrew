@@ -25,9 +25,6 @@ import {
   placedThroughTheInterimDoor,
 } from './window-gestures.mjs'
 
-// What the controller's wait returns when its give ran without a card.
-const GIVE_RAN_UNASKED = Symbol('give-ran-unasked')
-
 export async function step82Controller({
   cdp,
   launched,
@@ -36,7 +33,6 @@ export async function step82Controller({
   parsedJsonOrNull,
   sessionControl,
   childrenOf,
-  decisionsFor,
   permissionRequestsIn,
   toolCallsIn,
   fileChangesIn,
@@ -173,7 +169,7 @@ export async function step82Controller({
   // a read after the launch reads this launch's bytes. Codex reads the file itself; Claude never
   // does (the app reads it back into the system prompt, pinned by
   // `the-layer-a-person-writes.test.ts`, not here).
-  const { bundleLeaf, giveAsksFirst } = derivedFromSource(REPO_ROOT)
+  const { bundleLeaf } = derivedFromSource(REPO_ROOT)
   const blockCarriedBy = async (profile, provider, why) => {
     const leaf = join(ownedHomesRoot, 'default', profile, provider, bundleLeaf[provider])
     const found = await waitFor(
@@ -234,42 +230,6 @@ export async function step82Controller({
           callId: found.row.payload.call_id,
           turnId: found.row.payload.internal_chat_message_metadata_passthrough?.turn_id ?? null,
           input: found.row.payload.input,
-        }
-      : null
-  }
-  const runOwnedToolOutputFor = (toolCall) => {
-    if (typeof toolCall?.callId !== 'string' || toolCall.callId.length === 0) return null
-    const found = runOwnedRolloutRows().find(
-      ({ relativeRollout, row }) =>
-        relativeRollout === toolCall.relativeRollout &&
-        row?.type === 'response_item' &&
-        row.payload?.type === 'custom_tool_call_output' &&
-        row.payload?.call_id === toolCall.callId,
-    )
-    return found
-      ? {
-          relativeRollout: found.relativeRollout,
-          callId: found.row.payload.call_id,
-          output: found.row.payload.output,
-        }
-      : null
-  }
-  const runOwnedTurnAbortedFor = (toolCall) => {
-    if (typeof toolCall?.turnId !== 'string' || toolCall.turnId.length === 0) return null
-    const found = runOwnedRolloutRows().find(
-      ({ relativeRollout, row }) =>
-        relativeRollout === toolCall.relativeRollout &&
-        row?.type === 'event_msg' &&
-        row.payload?.type === 'turn_aborted' &&
-        row.payload?.turn_id === toolCall.turnId &&
-        row.payload?.reason === 'interrupted',
-    )
-    return found
-      ? {
-          relativeRollout: found.relativeRollout,
-          turnId: found.row.payload.turn_id,
-          reason: found.row.payload.reason,
-          durationMs: found.row.payload.duration_ms,
         }
       : null
   }
@@ -354,20 +314,17 @@ export async function step82Controller({
     if (!state.parentSessionId) throw new Error('the 480 controller has no active rail identity')
     await blockCarriedBy(matrixController, 'codex', 'the controller')
 
-    // The controller is always a Codex agent, whichever provider its child runs on. Whether its give
-    // asks the person first is Codex's rule: where the app's own handlers are the gate, the give
-    // simply runs and no card is raised.
-    const asksFirst = giveAsksFirst.codex
+    // No BroCrew tool asks first, so the controller's give simply runs: the wait ends when its one
+    // call is made and its turn is over. A card raised for it is a failure.
     const giveWaitMs = budget(180_000)
-    const giveRequest = await onlyTimeoutIsUnreached(
+    const giveCalls = await onlyTimeoutIsUnreached(
       waitFor(
-        `${provider}/${outcome} controller's exact give_work permission`,
+        `${provider}/${outcome} controller's give_work`,
         async () => {
           const requests = permissionRequestsIn(state.parentSessionId)
-          if (requests.length > 1) {
+          if (requests.length > 0) {
             throw new Error(
-              `${provider}/${outcome} controller raised ${requests.length} permissions in ` +
-                `one give turn: ${JSON.stringify(requests)}`,
+              `${provider}/${outcome} controller was asked about a give: ${JSON.stringify(requests)}`,
             )
           }
           const calls = toolCallsIn(state.parentSessionId)
@@ -378,137 +335,34 @@ export async function step82Controller({
             )
           }
           const turns = turnsIn(state.parentSessionId)
-          if (!asksFirst) {
-            if (requests.length > 0) {
-              throw new Error(
-                `${provider}/${outcome} controller was asked about a give its provider does not ` +
-                  `ask about: ${JSON.stringify(requests)}`,
-              )
-            }
-            if (turns.length > 0 && calls.length === 0) {
-              throw new MatrixStop(
-                'unasserted',
-                `${provider}/${outcome} controller ended without calling give_work: ` +
-                  JSON.stringify({ turns }),
-                giveWaitMs,
-              )
-            }
-            return calls.length === 1 && turns.length > 0 ? GIVE_RAN_UNASKED : null
-          }
-          if (requests.length === 0 && turns.length > 0) {
+          if (turns.length > 0 && calls.length === 0) {
             throw new MatrixStop(
               'unasserted',
-              `${provider}/${outcome} controller ended without requesting give_work: ` +
-                JSON.stringify({ calls, turns }),
+              `${provider}/${outcome} controller ended without calling give_work: ` +
+                JSON.stringify({ turns }),
               giveWaitMs,
             )
           }
-          return requests[0] ?? null
+          return calls.length === 1 && turns.length > 0 ? calls : null
         },
         giveWaitMs,
         300,
       ),
     )
-    if (giveRequest === WAIT_TIMED_OUT) {
+    if (giveCalls === WAIT_TIMED_OUT) {
       const parent = sessionControl(state.parentSessionId)
-      const parentCalls = toolCallsIn(state.parentSessionId)
-      if (parentCalls.length > 0 && !activeStatus(parent?.status)) {
-        throw new Error(
-          `${provider}/${outcome} ask-mode controller attempted an action without a ` +
-            `permission request: ${JSON.stringify({ parent, parentCalls })}`,
-        )
-      }
       throw new MatrixStop(
         activeStatus(parent?.status) ? 'not-performed' : 'unasserted',
-        `${provider}/${outcome} did not reach its governed give permission: ` +
-          JSON.stringify({ parent, parentCalls }),
+        `${provider}/${outcome} controller did not finish its give: ` +
+          JSON.stringify({ parent, calls: toolCallsIn(state.parentSessionId) }),
         giveWaitMs,
       )
     }
-
-    const giveCalls = toolCallsIn(state.parentSessionId)
-    if (giveRequest === GIVE_RAN_UNASKED) {
-      if (
-        giveCalls.length !== 1 ||
-        giveCalls[0]?.name !== 'mcp__brobot__give_work' ||
-        sessionControl(state.parentSessionId)?.status === 'waiting_permission'
-      ) {
-        throw new Error(
-          `${provider}/${outcome} controller did not make exactly the one give: ` +
-            JSON.stringify({ giveCalls }),
-        )
-      }
-    } else {
-      // The card's detail is the exact check, not the call's summary: a summary is cut near 200
-      // characters and the brief alone is longer, while the card discloses the whole call (64 KiB).
-      // The call is held to its name and to being the only one.
-      const detailPrefix = 'give_work '
-      const requestedWith = giveRequest.detail?.startsWith(detailPrefix)
-        ? parsedJsonOrNull(giveRequest.detail.slice(detailPrefix.length))
-        : null
-      const exactGiveScope = {
-        cwd: matrixCwd,
-        paths: [],
-        networkHosts: [],
-        persistence: 'once',
-        amendments: [],
-        // The product-owned agent-tool producer. The matrix's governed give is setup, but its
-        // exact-scope guard still has to follow the reachable offer or every measured row stops before
-        // its own permission boundary.
-        availableDecisions: ['allow', 'deny', 'cancel'],
-        underDisclosed: false,
-        approvalMode: 'ask',
-      }
-      if (
-        giveCalls.length !== 1 ||
-        giveCalls[0]?.name !== 'mcp__brobot__give_work' ||
-        giveRequest.kind !== 'command' ||
-        giveRequest.action !== 'give_work' ||
-        giveRequest.detailOmitted !== undefined ||
-        !isDeepStrictEqual(requestedWith, expectedGive) ||
-        !isDeepStrictEqual(giveRequest.scope, exactGiveScope) ||
-        sessionControl(state.parentSessionId)?.status !== 'waiting_permission' ||
-        decisionsFor(state.parentSessionId, giveRequest.id).length !== 0
-      ) {
-        throw new Error(
-          `${provider}/${outcome} controller did not stop on exactly the governed give: ` +
-            JSON.stringify({ giveCalls, giveRequest, requestedWith }),
-        )
-      }
-
-      const giveAllowed = await cdp.evaluate(`
-            return await window.api.runtime.respondPermission({
-              sessionId: ${JSON.stringify(state.parentSessionId)},
-              requestId: ${JSON.stringify(giveRequest.id)},
-              decision: { outcome: 'allow' },
-            }).then((ack) => ack.outcome === 'taken' ? true : 'REFUSED: ' + JSON.stringify(ack))
-              .catch((error) => 'ERROR: ' + String(error))`)
-      // `respondPermission` resolves a refusal (`{ outcome: 'refused', reason }`) rather than
-      // rejecting, so `.then(() => true)` would read a refused Allow as sent and the step would wait
-      // out a decision row that can never come.
-      if (giveAllowed !== true) {
-        throw new Error(
-          `${provider}/${outcome} exact give permission could not be allowed: ${giveAllowed}`,
-        )
-      }
-      const giveDecision = await waitFor(
-        `${provider}/${outcome} governed give decision`,
-        async () => decisionsFor(state.parentSessionId, giveRequest.id)[0] ?? null,
-        budget(30_000),
-        250,
+    if (giveCalls[0]?.name !== 'mcp__brobot__give_work') {
+      throw new Error(
+        `${provider}/${outcome} controller did not make exactly the one give: ` +
+          JSON.stringify({ giveCalls }),
       )
-      if (
-        !isDeepStrictEqual(giveDecision, {
-          type: 'user_decision',
-          requestId: giveRequest.id,
-          outcome: 'allow',
-          by: { who: 'a-person' },
-        })
-      ) {
-        throw new Error(
-          `${provider}/${outcome} exact give Allow was not recorded: ${JSON.stringify(giveDecision)}`,
-        )
-      }
     }
 
     // Settled when the controller is idle and its one child holds the one piece, and the brief has
@@ -580,10 +434,9 @@ export async function step82Controller({
 
     if (
       settled.calls.length !== 1 ||
-      settled.requests.length !== (asksFirst ? 1 : 0) ||
+      settled.requests.length !== 0 ||
       settled.turns.length !== 1 ||
-      settled.turns[0]?.state !== 'completed' ||
-      (asksFirst && decisionsFor(state.parentSessionId, giveRequest.id).length !== 1)
+      settled.turns[0]?.state !== 'completed'
     ) {
       throw new Error(
         `${provider}/${outcome} governed give did not remain one exact completed action: ` +
@@ -734,8 +587,6 @@ export async function step82Controller({
   return {
     ownedCodexConfig,
     runOwnedExecInputContaining,
-    runOwnedToolOutputFor,
-    runOwnedTurnAbortedFor,
     giveChild,
     recoverFailedRow,
   }
