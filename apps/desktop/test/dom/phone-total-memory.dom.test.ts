@@ -44,3 +44,21 @@ it('says not read yet while a running agent has no figure', async () => {
 it('says not read yet where the reading did not come', async () => {
   expect(await totalMemoryWords(async () => null)).toBe('not read yet')
 })
+
+it('sets the words for a missing total in the quieter colour, and a figure in the usual one', async () => {
+  const colours = async (reading: () => Promise<ProcessMemory | null>) => {
+    const { host } = mount(phoneRunning(rows, reading), {})
+    await openStatus(host)
+    const card = host.querySelectorAll('.phone-totals div')[1]!
+    const colour = (selector: string) => getComputedStyle(card.querySelector(selector)!).color
+    const both = { figure: colour('dd'), label: colour('dt') }
+    unmountAll()
+    return both
+  }
+  const missing = await colours(async () => null)
+  const measured = await colours(async () => ({
+    conversations: rows.map(({ sessionId }) => ({ conversation: sessionId, bytes: 314 * MiB })),
+  }))
+  expect(missing.figure).toBe(missing.label)
+  expect(measured.figure).not.toBe(measured.label)
+})
