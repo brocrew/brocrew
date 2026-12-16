@@ -172,6 +172,8 @@ jobs:
   # invocations in turn; each browser exits with its group. Measured: about 4 GB at most.
   dom:
     name: dom (in groups) ${{ matrix.part }}/4
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
     needs: gated
     if: ${{ !cancelled() && needs.gated.outputs.passed != 'true' }}
     runs-on: ubuntu-latest
