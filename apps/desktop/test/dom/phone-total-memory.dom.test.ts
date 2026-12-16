@@ -1,12 +1,9 @@
 import { afterEach, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick } from 'vue'
 import { phoneConversationRows } from './phone-conversation-rows'
-import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
+import { openStatus, phoneRunning } from './phone-status-surface'
 import { processMemoryWords } from '../../src/renderer/src/lib/process-memory'
 import type { ProcessMemory } from '../../src/shared/runtime-ipc'
-import { settleTicks } from '../helpers/test-timing'
 import { mount, unmountAll } from './harness'
-import { throughTheClient } from './through-the-client'
 
 afterEach(unmountAll)
 
@@ -16,27 +13,8 @@ const MiB = 1024 ** 2
 /** The phone's Status page over a process memory reading, and the words of its total memory card. */
 async function totalMemoryWords(reading: () => Promise<ProcessMemory | null>): Promise<string> {
   const processMemory = vi.fn(reading)
-  const { host } = mount(
-    throughTheClient(
-      defineComponent({
-        setup: () => () =>
-          h(PhoneCompanion, {
-            mac: 'Mac',
-            connected: true,
-            coverageComplete: true,
-            minute: 0,
-            waitingCount: 0,
-            conversations: rows,
-            running: rows,
-            conversation: null,
-          }),
-      }),
-      { processMemory },
-    ),
-    {},
-  )
-  host.querySelector<HTMLElement>('.phone-status-link')!.click()
-  await settleTicks(nextTick, { timerMs: 0 })
+  const { host } = mount(phoneRunning(rows, processMemory), {})
+  await openStatus(host)
   expect(processMemory).toHaveBeenCalled()
   return host.querySelectorAll('.phone-totals dd')[1]!.textContent!.trim()
 }
