@@ -86,6 +86,12 @@ const titleSections = computed(() =>
     : sections.value,
 )
 const views = useRailRowViews(groupProps, titleSections, minute, ref(new Map()), useProviderLabel())
+/** An empty list says whether there are none at all, or only none on the phone's part of the list. */
+const emptyList = computed(() =>
+  props.coverageComplete
+    ? { title: 'No conversations yet', detail: 'Start one with New.' }
+    : { title: 'No conversations to show', detail: "Some aren't listed on the phone." },
+)
 
 /** A Status row says no model or effort; with the card's words, the memory is its one figure. */
 const UNSHOWN = { value: null, why: '' } as const
@@ -244,16 +250,7 @@ defineExpose({ showConversation })
             />
           </div>
           <div v-if="conversations !== null && sections.length === 0" class="phone-empty">
-            <LibraryEmptyState
-              :filtered="false"
-              :searching="false"
-              :first-run="false"
-              :counts="null"
-              query=""
-              :scope-note="null"
-              :constraints="[]"
-              :phone="coverageComplete ? 'complete' : 'partial'"
-            />
+            <LibraryEmptyState v-bind="emptyList" />
           </div>
           <div :inert="!connected || undefined">
             <ConversationGroup
