@@ -157,6 +157,14 @@ export function madeFilesToKeep(
   }))
 }
 
+/** What one write of a piece's files kept: the files' rows, then each overflow's row or null. */
+export interface KeptForAPiece {
+  rows: readonly ResourceRow[]
+  overflowRow: ResourceRow | null
+  doneOverflowRow: ResourceRow | null
+  closeOverflowRow: ResourceRow | null
+}
+
 export class KeptFiles {
   constructor(
     private readonly deps: KeptFilesDeps,
@@ -532,6 +540,41 @@ export class KeptFiles {
       at,
     )
     return row!
+  }
+
+  /**
+   * A piece's files and its spilled long texts, kept in one write: the files first, under `role`,
+   * then each overflow that is there, in order. Each overflow slot gets its own row back, or null
+   * where none was given.
+   */
+  async keepForAPiece(
+    piece: string,
+    role: ResourceRole,
+    files: readonly (OfferedFile & { readonly title: string })[],
+    addedBy: string,
+    at: number,
+    overflows: readonly ({ overflow: SendOverflow; role: ResourceRole } | null)[],
+  ): Promise<KeptForAPiece> {
+    const named = overflows.map((one) =>
+      one === null ? null : anOverflowToKeep(piece, one.overflow, addedBy, one.role),
+    )
+    const written = await this.resources.keepResources(
+      [
+        ...madeFilesToKeep(piece, files, addedBy).map((one) => ({ ...one, role })),
+        ...named.filter((one) => one !== null),
+      ],
+      at,
+    )
+    let next = files.length
+    const [overflowRow, doneOverflowRow, closeOverflowRow] = named.map((one) =>
+      one === null ? null : (written[next++] ?? null),
+    )
+    return {
+      rows: written.slice(0, files.length),
+      overflowRow: overflowRow ?? null,
+      doneOverflowRow: doneOverflowRow ?? null,
+      closeOverflowRow: closeOverflowRow ?? null,
+    }
   }
 
   recordMadeFiles(

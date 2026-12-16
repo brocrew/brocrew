@@ -169,7 +169,6 @@ import type { WorkRecords } from '../database/work-records'
 import type { KeptResources } from '../database/kept-resources'
 import type { MovedRequests } from '../database/moved-requests'
 import type { LedgerAppends } from '../database/ledger-appends'
-import { anOverflowToKeep, madeFilesToKeep } from './kept-files'
 import { sendReceipt, type SendFacts } from './send-receipt'
 import { type PreparedSendFiles, type PreparedSendText, type SendOverflow } from './send-overflow'
 import type { SendRecipientState } from '../../shared/tool-outcome'
@@ -319,13 +318,8 @@ import {
   type WorkTakenBackByAPerson,
   type WorkThatNamesIt,
 } from '../../shared/piece-called'
-import {
-  MADE_FILES_LISTED,
-  type DocumentContent,
-  type DocumentForm,
-  type ResourceRole,
-} from '../../shared/documents'
-import { type OfferedFile, type ResourceRefusal } from '../resources/resources'
+import { MADE_FILES_LISTED, type DocumentContent, type DocumentForm } from '../../shared/documents'
+import { type ResourceRefusal } from '../resources/resources'
 import {
   libraryChild,
   type LibraryEntry,
@@ -2890,41 +2884,6 @@ export class RuntimeHost implements LiveHost {
     reconcileWork: (holders) => this.reconciliation.reconcileWork(holders),
   })
 
-  private async keptForAPiece(
-    piece: string,
-    role: ResourceRole,
-    files: readonly (OfferedFile & { readonly title: string })[],
-    addedBy: string,
-    at: number,
-    overflows: readonly ({ overflow: SendOverflow; role: ResourceRole } | null)[],
-  ): Promise<{
-    rows: readonly ResourceRow[]
-    overflowRow: ResourceRow | null
-    doneOverflowRow: ResourceRow | null
-    closeOverflowRow: ResourceRow | null
-  }> {
-    const named = overflows.map((one) =>
-      one === null ? null : anOverflowToKeep(piece, one.overflow, addedBy, one.role),
-    )
-    const written = await this.keptResources.keepResources(
-      [
-        ...madeFilesToKeep(piece, files, addedBy).map((one) => ({ ...one, role })),
-        ...named.filter((one) => one !== null),
-      ],
-      at,
-    )
-    let next = files.length
-    const [overflowRow, doneOverflowRow, closeOverflowRow] = named.map((one) =>
-      one === null ? null : (written[next++] ?? null),
-    )
-    return {
-      rows: written.slice(0, files.length),
-      overflowRow: overflowRow ?? null,
-      doneOverflowRow: doneOverflowRow ?? null,
-      closeOverflowRow: closeOverflowRow ?? null,
-    }
-  }
-
   private readonly questionDelivery: QuestionDelivery = new QuestionDelivery(() => this.deps, {
     afterWhatArrivedFirst: (...args) => this.deliveryAndWindow.afterWhatArrivedFirst(...args),
     ensureRunning: (...args) => this.deliveryAndWindow.ensureRunning(...args),
@@ -4798,7 +4757,7 @@ export class RuntimeHost implements LiveHost {
       theTurnOnThePieceItIsOn: (...args) => this.pieceEndings.theTurnOnThePieceItIsOn(...args),
       headOf,
       writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
-      keptForAPiece: (...args) => this.keptForAPiece(...args),
+      keptForAPiece: (...args) => this.keptFiles.keepForAPiece(...args),
       endThePiece: (...args) => this.actionsAndTakeBacks.endThePiece(...args),
       takeBackTheHeldMessages: (...args) => this.pieceEndings.takeBackTheHeldMessages(...args),
       takeBackWhatALaterFactMadeFalse: (...args) =>
