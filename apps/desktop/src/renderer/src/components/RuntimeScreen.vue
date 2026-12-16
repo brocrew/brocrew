@@ -914,7 +914,6 @@ onUnmounted(() => {
               v-else-if="frontDoorProvider === null"
               loading
               :error="null"
-              loading-paragraph
               data-cy="launch-choices-loading"
             />
             <NewConversation
