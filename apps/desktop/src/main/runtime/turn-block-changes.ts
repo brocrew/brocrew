@@ -142,7 +142,11 @@ export function turnBlockChanges(
       }
     }
     for (const prefix of input.readCollections) {
-      if (prefix === 'method:' || prefix === PROMPT_SKILL_PREFIX || promptUpdates[prefix] !== undefined)
+      if (
+        prefix === 'method:' ||
+        prefix === PROMPT_SKILL_PREFIX ||
+        promptUpdates[prefix] !== undefined
+      )
         continue
       newMemoryStores.push(prefix)
       promptUpdates[prefix] = 'seen'

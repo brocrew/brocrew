@@ -4,7 +4,11 @@ import { readPluginInstructions, pluginInstructionSection } from '../../plugins/
 import { savedMethodsHelp } from '../../saved-methods'
 import type { InstructionContext, TheBuildRunning } from '../factory-text'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import { notePromptUpdateBaseline, pluginPromptUpdate, skillPromptUpdate } from '../turn-block-changes'
+import {
+  notePromptUpdateBaseline,
+  pluginPromptUpdate,
+  skillPromptUpdate,
+} from '../turn-block-changes'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { peerActivityText } from '../what-this-app-adds-to-a-turn'
 import type { TurnWords } from './turn-words'
