@@ -4,27 +4,14 @@ import type {
   ResumableSessionInfo,
   RunningState,
   UnresumableSessionInfo,
-  AdoptionReport,
-  ImportedRecording,
-  ImportedFromHome,
-  RebuiltLedger,
   LedgerStatus,
   WorkflowOutputResult,
   InstructionSourceResult,
-  SessionPathTarget,
-  RevealResult,
-  MessagePathAsk,
-  MessagePath,
-  MessagePathTarget,
-  OpenMessagePathResult,
-  ConfigFileResult,
   CommandTail,
   ToolAnswer,
 } from '../../../shared/runtime-ipc'
 import { onItsWayOut } from './session-slot'
 import type { Catalogue } from '../../db/session-store'
-import type { LibraryQuery, LibraryPage } from '../../library/session-library'
-import type { Provider } from '@brobot2/shared'
 import { readWorkflowOutput } from '../../workflow-output'
 import { readInstructionSource } from '../../instruction-source'
 import type { TurnAsSent } from '../../../shared/turn-as-sent'
@@ -113,34 +100,6 @@ export class ListingReads {
     }))
   }
 
-  adoptSessions(): Promise<AdoptionReport> {
-    return this.host.libraryImport().adoptSessions()
-  }
-
-  importRecordedSession(sessionId: string): Promise<ImportedRecording> {
-    return this.host.libraryImport().importRecordedSession(sessionId)
-  }
-
-  stopSweeping(): void {
-    return this.host.libraryImport().stopSweeping()
-  }
-
-  drainArchiveWork(): Promise<void> {
-    return this.host.libraryImport().drainArchiveWork()
-  }
-
-  listLibrary(query: LibraryQuery = {}): Promise<LibraryPage> {
-    return this.host.libraryImport().listLibrary(query)
-  }
-
-  importUserHomeSession(provider: Provider, providerSessionId: string): Promise<ImportedFromHome> {
-    return this.host.libraryImport().importUserHomeSession(provider, providerSessionId)
-  }
-
-  rebuildLedger(sessionId: string): Promise<RebuiltLedger> {
-    return this.host.libraryImport().rebuildLedger(sessionId)
-  }
-
   /** One session's completeness contract, for the surfaces that have to be able to say "behind". */
   status(sessionId: string): LedgerStatus {
     return this.host.deps().store.ledgerStatus(sessionId)
@@ -159,26 +118,6 @@ export class ListingReads {
     const session = this.host.slots().get(sessionId)?.session
     if (!session) return { ok: false, reason: 'no-source' }
     return readInstructionSource(session.handle.instructionSources ?? [], index)
-  }
-
-  revealPath(sessionId: string, target: SessionPathTarget): RevealResult {
-    return this.host.locationAccess().revealPath(sessionId, target)
-  }
-
-  resolveMessagePaths(ask: MessagePathAsk): Promise<MessagePath[]> {
-    return this.host.locationAccess().resolveMessagePaths(ask)
-  }
-
-  openMessagePath(target: MessagePathTarget): Promise<OpenMessagePathResult> {
-    return this.host.locationAccess().openMessagePath(target)
-  }
-
-  revealMessagePath(target: MessagePathTarget): Promise<RevealResult> {
-    return this.host.locationAccess().revealMessagePath(target)
-  }
-
-  readConfigFile(sessionId: string, name: string): ConfigFileResult {
-    return this.host.locationAccess().readConfigFile(sessionId, name)
   }
 
   readCommandOutput(

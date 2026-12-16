@@ -6077,8 +6077,6 @@ export class RuntimeHost implements LiveHost {
       workerFields: (...args) => this.roster.workerFields(...args),
       providerBlockDisclosure: (...args) =>
         this.providerLimitReads.providerBlockDisclosure(...args),
-      libraryImport: () => this.libraryImport,
-      locationAccess: () => this.locationAccess,
       conversationInspection: () => this.conversationInspection,
     })
   }
@@ -6088,31 +6086,31 @@ export class RuntimeHost implements LiveHost {
   }
 
   adoptSessions(): Promise<AdoptionReport> {
-    return this.listingReads.adoptSessions()
+    return this.libraryImport.adoptSessions()
   }
 
   importRecordedSession(sessionId: string): Promise<ImportedRecording> {
-    return this.listingReads.importRecordedSession(sessionId)
+    return this.libraryImport.importRecordedSession(sessionId)
   }
 
   stopSweeping(): void {
-    return this.listingReads.stopSweeping()
+    return this.libraryImport.stopSweeping()
   }
 
   drainArchiveWork(): Promise<void> {
-    return this.listingReads.drainArchiveWork()
+    return this.libraryImport.drainArchiveWork()
   }
 
   listLibrary(query: LibraryQuery = {}): Promise<LibraryPage> {
-    return this.listingReads.listLibrary(query)
+    return this.libraryImport.listLibrary(query)
   }
 
   importUserHomeSession(provider: Provider, providerSessionId: string): Promise<ImportedFromHome> {
-    return this.listingReads.importUserHomeSession(provider, providerSessionId)
+    return this.libraryImport.importUserHomeSession(provider, providerSessionId)
   }
 
   rebuildLedger(sessionId: string): Promise<RebuiltLedger> {
-    return this.listingReads.rebuildLedger(sessionId)
+    return this.libraryImport.rebuildLedger(sessionId)
   }
 
   status(sessionId: string): LedgerStatus {
@@ -6128,23 +6126,23 @@ export class RuntimeHost implements LiveHost {
   }
 
   revealPath(sessionId: string, target: SessionPathTarget): RevealResult {
-    return this.listingReads.revealPath(sessionId, target)
+    return this.locationAccess.revealPath(sessionId, target)
   }
 
   resolveMessagePaths(ask: MessagePathAsk): Promise<MessagePath[]> {
-    return this.listingReads.resolveMessagePaths(ask)
+    return this.locationAccess.resolveMessagePaths(ask)
   }
 
   openMessagePath(target: MessagePathTarget): Promise<OpenMessagePathResult> {
-    return this.listingReads.openMessagePath(target)
+    return this.locationAccess.openMessagePath(target)
   }
 
   revealMessagePath(target: MessagePathTarget): Promise<RevealResult> {
-    return this.listingReads.revealMessagePath(target)
+    return this.locationAccess.revealMessagePath(target)
   }
 
   readConfigFile(sessionId: string, name: string): ConfigFileResult {
-    return this.listingReads.readConfigFile(sessionId, name)
+    return this.locationAccess.readConfigFile(sessionId, name)
   }
 
   readCommandOutput(
