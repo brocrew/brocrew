@@ -5,8 +5,8 @@ import { ownsRecord, newestStateDatabase } from './native-record'
 import { readCodexRolloutPaths } from './native-database'
 import type { ProviderSessionOf } from '../../db/conversation-tree'
 import {
-  entryAt,
   isOneSegment,
+  providerFilesOf,
   type ProviderFile,
   type MemoryNote,
 } from '../../conversation-file-io'
@@ -17,23 +17,15 @@ function codexRolloutsOf(home: string, ids: readonly string[]): Map<string, stri
   return readCodexRolloutPaths(state, ids) ?? new Map()
 }
 export function filesOf(home: string, sessions: readonly ProviderSessionOf[]): ProviderFile[] {
-  const files = new Map<string, ProviderFile>()
-  const add = (path: string | null): void => {
-    if (path === null || files.has(path)) return
-    const found = entryAt(home, path)
-    if (found !== null) files.set(path, found)
-  }
   const ids = sessions.map(({ sessionId }) => sessionId).filter(isOneSegment)
   const rollouts = codexRolloutsOf(home, ids)
-  for (const { sessionId } of sessions) {
-    if (!isOneSegment(sessionId)) continue
+  return providerFilesOf(home, sessions, ({ sessionId }) => {
+    const paths: string[] = []
     const rollout = rollouts.get(sessionId) ?? null
-    if (rollout !== null && existsSync(rollout) && ownsRecord(home, rollout)) {
-      add(rollout)
-    }
-    add(join(home, 'generated_images', sessionId))
-  }
-  return [...files.values()]
+    if (rollout !== null && existsSync(rollout) && ownsRecord(home, rollout)) paths.push(rollout)
+    paths.push(join(home, 'generated_images', sessionId))
+    return paths
+  })
 }
 
 export function memoryNotesOf(): MemoryNote[] {
