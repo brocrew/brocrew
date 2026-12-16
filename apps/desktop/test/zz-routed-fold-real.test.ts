@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3'
+import { execFileSync } from 'node:child_process'
 import { describe, it } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
 import { FOLD_TERM } from '../src/main/db/fold-index'
@@ -13,6 +14,13 @@ import { rowsUnreadOnce } from '../src/shared/rows-unread'
 const file = process.env.BENCH_DB ?? ''
 const top = Number(process.env.BENCH_TOP ?? 12)
 const passes = Number(process.env.BENCH_PASSES ?? 3)
+// With BENCH_EVICT the file's pages are dropped from the OS cache (its own pages only) before each
+// timing, so each one is as cold as the app's first read after the cache moved on.
+const evict = process.env.BENCH_EVICT === '1'
+const cold = (): void => {
+  if (evict)
+    execFileSync('dd', [`if=${file}`, 'iflag=nocache', 'count=0', 'status=none'], { stdio: 'ignore' })
+}
 
 const TYPES = ROUTED_REQUEST_EVENT_TYPES.map((type) => `'${type}'`).join(', ')
 const STATUS = `CASE WHEN type = 'status' THEN
@@ -59,23 +67,36 @@ describe('real bench', () => {
     for (let pass = 0; pass < passes; pass += 1) {
       for (const one of sessions) {
         const generation = (generationOf.get(one.id) as { active: number } | undefined)?.active ?? 0
-        const line: Record<string, unknown> = { pass, id: one.id, statuses: one.statuses }
+        const line: Record<string, unknown> = { pass, id: one.id, statuses: one.statuses, evict }
         // The whole fold through the store, as the app calls it.
         const store = createSessionStore(db)
+        cold()
         let t = performance.now()
         const answer = store.routedRequestsOf(one.id, rowsUnreadOnce())
         line.foldMs = Math.round(performance.now() - t)
         line.requests = answer.length
-        // The statement and its variants, in a rotating order so none is always the cold one.
+        // The statement and its variants, in a rotating order so none is always the first.
         const names = Object.keys(statements)
         const order = names.map((_, i) => names[(i + pass) % names.length]!)
         const rowsOf: Record<string, number> = {}
+        let baseRows: { row: number; type: string }[] = []
         for (const name of order) {
+          cold()
           t = performance.now()
-          const rows = statements[name]!.all({ session: one.id, generation })
+          const rows = statements[name]!.all({ session: one.id, generation }) as {
+            row: number
+            type: string
+          }[]
           line[`${name}Ms`] = Math.round(performance.now() - t)
           rowsOf[name] = rows.length
+          if (name === 'base') baseRows = rows
         }
+        // What the fold then reads for each row the statement picked.
+        const payload = db.prepare('SELECT payload, created_at FROM events WHERE rowid = ?')
+        cold()
+        t = performance.now()
+        for (const row of baseRows) if (row.type !== 'launched') payload.get(row.row)
+        line.payloadsMs = Math.round(performance.now() - t)
         line.rows = rowsOf
         console.log('BENCH ' + JSON.stringify(line))
       }
