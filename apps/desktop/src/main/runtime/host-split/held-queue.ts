@@ -299,11 +299,7 @@ export class HeldQueue {
     )
   }
 
-  endAHeldCommandThatCarriesFiles(
-    session: HostedSession,
-    queued: QueuedMessage,
-    said: string,
-  ): void {
+  abandonHeldMessage(session: HostedSession, queued: QueuedMessage, said: string): void {
     this.takeQueued(session, queued)
     this.host.publishOurs(session, {
       type: 'message_unqueued',
@@ -456,17 +452,7 @@ export class HeldQueue {
     }))
     if (!this.holdsQueued(session, queued)) return null
     if ('refusal' in handed) {
-      this.takeQueued(session, queued)
-      this.host.publishOurs(session, {
-        type: 'message_unqueued',
-        messageId: queued.id,
-        reason: 'abandoned',
-        text: queued.text,
-        detail: handed.refusal,
-        ...(queued.attachments.length > 0 ? { attachments: [...queued.attachments] } : {}),
-        ...queued.authorship,
-      })
-      this.host.publishStateIfChanged(session)
+      this.abandonHeldMessage(session, queued, handed.refusal)
       return null
     }
     return handed

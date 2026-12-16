@@ -166,7 +166,7 @@ interface QueuedDeliveriesHost {
     | 'holdsQueued'
     | 'aCallersWordsGoNow'
     | 'takeQueued'
-    | 'endAHeldCommandThatCarriesFiles'
+    | 'abandonHeldMessage'
   >
   sendBlock(): Pick<SendBlock, 'theInputsOf' | 'setQueuedSendProgress' | 'settleQueuedSendFailure'>
   turnHandover(): Pick<
@@ -480,7 +480,7 @@ export class QueuedDeliveries {
           still.map(({ queued }) => queued),
           false,
         )
-        heldQueue.endAHeldCommandThatCarriesFiles(session, command.queued, error.message)
+        heldQueue.abandonHeldMessage(session, command.queued, error.message)
         return true
       }
       sendBlock.settleQueuedSendFailure(
