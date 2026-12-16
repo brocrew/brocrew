@@ -35,6 +35,16 @@ const giveHeldWork = (world: ReturnType<typeof aServiceWorld>, title: string) =>
   )
 }
 
+const aHostWithSnapshotReads = (world: ReturnType<typeof aServiceWorld>) =>
+  world.aHost({
+    ...snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db),
+    deferStartupUntilFirstList: true,
+    limitsWriterStamp: limitsWriterSampler(
+      world.db,
+      () => world.store.canReadFreshSnapshot?.() === true,
+    ),
+  })
+
 const worlds: ReturnType<typeof aServiceWorld>[] = []
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -225,15 +235,7 @@ it('matches nonempty given and stalled owed work, and rejects unread stalled evi
   })
   vi.spyOn(world.store, 'queuedPromptProgress').mockReturnValue('turn-ended')
   const baseline = world.aHost({ deferStartupUntilFirstList: true })
-  const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
-  const host = world.aHost({
-    ...reads,
-    deferStartupUntilFirstList: true,
-    limitsWriterStamp: limitsWriterSampler(
-      world.db,
-      () => world.store.canReadFreshSnapshot?.() === true,
-    ),
-  })
+  const host = aHostWithSnapshotReads(world)
   const expected = await baseline.resolveLink('brocrew://conversation/target')
   expect(expected.state).toBe('available')
   const stalled = vi.spyOn(host['questionDelivery'], 'questionHasStalled')
@@ -308,15 +310,7 @@ it.each(['conversation', 'piece'] as const)(
       })
     expect(world.store.rootOf('target')).toBeNull()
     const root = world.store.rootOf('giver')!
-    const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
-    const host = world.aHost({
-      ...reads,
-      deferStartupUntilFirstList: true,
-      limitsWriterStamp: limitsWriterSampler(
-        world.db,
-        () => world.store.canReadFreshSnapshot?.() === true,
-      ),
-    })
+    const host = aHostWithSnapshotReads(world)
     const target =
       kind === 'conversation' ? 'brocrew://conversation/target' : 'brocrew://piece/first'
     const original = world.store.workThatNames.bind(world.store)
