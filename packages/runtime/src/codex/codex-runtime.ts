@@ -536,20 +536,17 @@ export class CodexSessionHandle implements SessionHandle {
     this.reportStall(idleMs, afterReasoning),
   )
 
-  private readonly reportStall = StallWatchdog.reporterFor(
-    this.machine,
-    () => this.terminated,
-    () => this.delivery.status,
-    (event) => this.emit(event),
-  )
-
   private readonly delivery = new SessionEventDelivery({
     machine: this.machine,
     watchdog: this.stallWatchdog,
+    terminated: () => this.terminated,
+    emitStall: (event) => this.emit(event),
     push: (event) => this.eventQueue.push(event),
     retireSettledRequests: () => this.requests.retireSettled(),
     sealSubAgent: (ending) => this.subAgents.seal(ending),
   })
+
+  private readonly reportStall = this.delivery.reportStall
 
   private async runLoop(): Promise<void> {
     try {

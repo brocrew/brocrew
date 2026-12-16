@@ -499,21 +499,18 @@ export class ClaudeSessionHandle implements SessionHandle {
 
   private readonly schedulingCalls = new SchedulingCalls()
 
-  private readonly reportStall = StallWatchdog.reporterFor(
-    this.machine,
-    () => this.terminated,
-    () => this.delivery.status,
-    (event) => this.emit(event),
-  )
-
   private readonly delivery = new SessionEventDelivery({
     machine: this.machine,
     watchdog: this.stallWatchdog,
+    terminated: () => this.terminated,
+    emitStall: (event) => this.emit(event),
     push: (event) => this.eventQueue.push(event),
     retireSettledRequests: () => this.requests.retireSettled(),
     refFrom: (event) => (event.type === 'conversation_reset' ? event.ref : undefined),
     keepBackgroundSubAgentsOnTurnEnd: true,
   })
+
+  private readonly reportStall = this.delivery.reportStall
 
   private async runLoop(): Promise<void> {
     if (!this.query) return

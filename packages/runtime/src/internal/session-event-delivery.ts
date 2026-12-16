@@ -4,11 +4,13 @@ import type { SessionRef } from '../session-ref'
 import { endsOpenSubAgents, OpenSubAgents } from './open-sub-agents'
 import { isProviderWork } from './provider-work'
 import type { SessionMachine } from './session-machine'
-import type { StallWatchdog } from './stall-watchdog'
+import { StallWatchdog } from './stall-watchdog'
 
 interface SessionEventDeliveryOptions {
   machine: SessionMachine
   watchdog: StallWatchdog
+  terminated: () => boolean
+  emitStall: (event: RuntimeEvent) => void
   push: (event: RuntimeEvent) => void
   retireSettledRequests: () => void
   refFrom?: (event: RuntimeEvent) => SessionRef | undefined
@@ -20,8 +22,16 @@ export class SessionEventDelivery {
   private readonly openSubAgents = new OpenSubAgents()
   ref: SessionRef | null = null
   status: SessionStatus = 'idle'
+  readonly reportStall: ReturnType<typeof StallWatchdog.reporterFor>
 
-  constructor(private readonly options: SessionEventDeliveryOptions) {}
+  constructor(private readonly options: SessionEventDeliveryOptions) {
+    this.reportStall = StallWatchdog.reporterFor(
+      options.machine,
+      options.terminated,
+      () => this.status,
+      options.emitStall,
+    )
+  }
 
   deliver(event: RuntimeEvent): void {
     const { machine, watchdog } = this.options
