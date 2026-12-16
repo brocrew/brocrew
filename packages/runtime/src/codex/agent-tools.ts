@@ -11,6 +11,8 @@ export interface CodexToolCall {
   readonly callId?: string
 }
 
+export type CodexToolResult = { readonly answer: AgentToolAnswer } | { readonly failure: string }
+
 /**
  * Answer one tool call. `success` is `isError` in Codex's spelling, and a refusal is not one: a
  * refusal is a successful call whose payload says refused.
@@ -32,6 +34,15 @@ export async function answerCodexToolCall(
   call: CodexToolCall,
   completed?: (answer: AgentToolAnswer) => void,
 ): Promise<DynamicToolCallResponse> {
+  return codexToolResponse(await runCodexToolCall(toolset, call, completed))
+}
+
+export async function runCodexToolCall(
+  toolset: AgentToolset | undefined,
+  call: CodexToolCall,
+  completed?: (answer: AgentToolAnswer) => void,
+  perform?: () => Promise<AgentToolAnswer>,
+): Promise<CodexToolResult> {
   if (toolset === undefined) return failed(`${call.tool} is not a tool this session offers`)
   // `null` is accepted as well as our own name: a flat declaration produces a null namespace. The
   // namespace is an address, not a credential; `serverRequestScopeProblem` has already bound this
@@ -45,27 +56,31 @@ export async function answerCodexToolCall(
     return failed(`${call.tool} was called with arguments that are not an object`)
   }
   try {
-    const answer = await tool.call(call.arguments)
+    const answer = await (perform ? perform() : tool.call(call.arguments))
     try {
       completed?.(answer)
     } catch {
       // Receipt bookkeeping cannot change an action that already completed.
     }
-    return succeeded(answer)
+    return { answer }
   } catch (error) {
-    // `success: false` only here: a throwing handler is a broken tool, and keeping it distinct
-    // keeps a refusal meaningful.
+    // A throwing handler is a broken tool, distinct from a completed refusal.
     return failed(`${tool.name} failed: ${error instanceof Error ? error.message : String(error)}`)
   }
 }
 
-/** A completed answer has one prose item, including an intentionally empty document. */
-function succeeded(answer: AgentToolAnswer): DynamicToolCallResponse {
-  return { contentItems: [{ type: 'inputText', text: answer.text }], success: true }
+/** Only the legacy dynamic-tool boundary encodes the owned call's result. */
+export function codexToolResponse(result: CodexToolResult): DynamicToolCallResponse {
+  return {
+    contentItems: [
+      { type: 'inputText', text: 'answer' in result ? result.answer.text : result.failure },
+    ],
+    success: 'answer' in result,
+  }
 }
 
-function failed(text: string): DynamicToolCallResponse {
-  return { contentItems: [{ type: 'inputText', text }], success: false }
+function failed(text: string): CodexToolResult {
+  return { failure: text }
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
