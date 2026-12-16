@@ -120,6 +120,20 @@ describe('the wait count — one count across every broker (122, from 063/061 fi
     m.beginWait()
     expect(statuses(events)).toEqual(['idle', 'working', 'waiting_permission'])
   })
+
+  it('a held wait is one count, and calling its release again takes nothing more off', () => {
+    const { m, events } = active()
+    m.beginTurn()
+    const first = m.holdWait()
+    const second = m.holdWait()
+    expect(m.waiting).toBe(2)
+    first()
+    first()
+    expect(m.waiting, 'the same hold cannot release a second one').toBe(1)
+    second()
+    expect(m.waiting).toBe(0)
+    expect(statuses(events)).toEqual(['idle', 'working', 'waiting_permission', 'working'])
+  })
 })
 
 describe('the status derivation — one writer, three facts (122)', () => {

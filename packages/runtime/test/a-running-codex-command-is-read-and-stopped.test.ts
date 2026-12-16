@@ -277,6 +277,18 @@ describe('CodexSessionHandle — the whole of what a tool answered (462)', () =>
     await consumer
   })
 
+  it('a wait the host holds keeps the session waiting until it is released once', async () => {
+    const { handle, events, consumer } = await startCodexInTurn()
+    const states = () => events.flatMap((e) => (e.type === 'status' ? [e.state] : []))
+    const release = handle.waitForAPerson()
+    await vi.waitFor(() => expect(states().at(-1)).toBe('waiting_permission'))
+    release()
+    release()
+    await vi.waitFor(() => expect(states().at(-1)).not.toBe('waiting_permission'))
+    await handle.close()
+    await consumer
+  })
+
   it('⛔ a foreign thread’s completion writes nothing — the gate above it is still the gate', async () => {
     const { transport, handle, consumer } = await startCodexInTurn()
     const turnId = transport.lastTurnId

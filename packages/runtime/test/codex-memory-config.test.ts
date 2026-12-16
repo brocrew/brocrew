@@ -85,6 +85,17 @@ describe('the two gates, merged in place (314 §1)', () => {
       expect(merge.text).toContain('features.apps = true')
     })
 
+    it('keeps a list the home already has, entry by entry', () => {
+      const config = 'notify = ["first", "second"]\n[features]\napps = true\n'
+      const merge = mergeCodexMemoryConfig(config)
+      expect(merge.kind, merge.kind === 'refused' ? merge.why : undefined).toBe('merged')
+      if (merge.kind !== 'merged') return
+      expect(parseToml(merge.text)).toMatchObject({
+        notify: ['first', 'second'],
+        features: { apps: true, memories: true },
+      })
+    })
+
     it('⛔ a home with no config at all gets one, and it is 312’s exact positive', () => {
       const merge = mergeCodexMemoryConfig(null)
       expect(merge.kind).toBe('merged')
