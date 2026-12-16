@@ -303,18 +303,25 @@ const doors: PersonsQueueDoors = {
   decideMcpServerRequest: wire.decideMcpServerRequest,
 }
 
+const refreshWork = oneReadAtATime(async () => {
+  const readingFrom = socket
+  const store = conversationStore.value
+  if (readingFrom?.readyState !== WebSocket.OPEN || !store) return
+  const waits = await store.whatEachConversationIsWaitingOn()
+  if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
+  if (waits !== null) conversationWaits.value = waits
+})
+
 const refresh = oneReadAtATime(async () => {
   const readingFrom = socket
   if (readingFrom?.readyState !== WebSocket.OPEN) return
   try {
-    const [queue, conversations, waits] = await Promise.all([
+    const [queue, conversations] = await Promise.all([
       sessions.personsQueue(),
       sessions.listConversations(),
-      sessions.whatEachConversationIsWaitingOn().catch(() => null),
       restoring,
     ])
     if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
-    if (waits !== null) conversationWaits.value = waits
     if ('refused' in queue || 'refused' in conversations) {
       connected.value = false
       return
@@ -374,6 +381,7 @@ function connect(): void {
               if (socket === next && selected.value === showing) selected.value = restored
             })
       void refresh()
+      void refreshWork()
       void refreshStars()
       void refreshIdentities()
       savedTitles.connectedAgain()
@@ -384,6 +392,7 @@ function connect(): void {
     isCurrent: () => socket === next,
     moved: (message) => {
       savedTitles.heardChange(message.what)
+      if (message.what === 'work') void refreshWork()
       if (message.what === 'persons' || message.what === 'conversations') void refresh()
       if (message.what === 'conversations' || message.what === 'starred-conversations')
         void refreshStars()
