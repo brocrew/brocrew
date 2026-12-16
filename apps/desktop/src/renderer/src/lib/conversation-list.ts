@@ -122,6 +122,7 @@ export function conversationList(input: ConversationListInput): ListedConversati
       named: row.named,
       ...(row.startedHereCount === undefined ? {} : { startedHereCount: row.startedHereCount }),
       ...(row.namingTaskStatus === undefined ? {} : { namingTaskStatus: row.namingTaskStatus }),
+      ...(row.called ? { called: row.called } : {}),
       inAnotherWindow: row.running === 'in-a-window',
       updatedAt: row.updatedAt,
     })

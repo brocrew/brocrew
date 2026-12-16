@@ -39,7 +39,7 @@ export interface ListingReadsHost {
   whatTheListSaysOfItsWork(
     conversation: string,
     waiting: (id: string) => WhatAConversationIsWaitingOn,
-  ): Pick<ResumableSessionInfo, 'named' | 'waitingOnPurpose' | 'namingTaskStatus'>
+  ): Pick<ResumableSessionInfo, 'named' | 'waitingOnPurpose' | 'namingTaskStatus' | 'called'>
   slots(): ReadonlyMap<string, SessionSlot>
   theListing(): {
     readonly at: number

@@ -8,6 +8,7 @@ import { CONVERSATION_TITLE_CHARS } from '../src/shared/conversation-title'
 import type { UserTurnEvent } from '../src/shared/human-answer-contracts'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+import type { ListingAnswer } from '../src/shared/listing-published'
 
 describe('renaming a conversation', () => {
   const profileName = 'Selected Worker'
@@ -143,6 +144,46 @@ describe('renaming a conversation', () => {
     await expect(read(Array(16).fill(target))).rejects.toThrow('invalid runtime command')
     expect(world.handles).toHaveLength(starts)
     expect(ids.map((id) => world.store.events(id))).toEqual(before)
+  })
+
+  it('lists each conversation with the identity its own read answers, and follows a rename and a profile name', async () => {
+    const quiet = 'sess_listed_quiet'
+    world.store.create({
+      id: quiet,
+      provider: 'claude',
+      cwd: '/work',
+      approvalMode: 'ask',
+      profileId: 'worker',
+      parentSessionId: caller,
+    })
+    const called = async (id: string) => {
+      const answer = (await executeRuntimeCommand(host, world.window, {
+        kind: 'listConversations',
+      })) as ListingAnswer
+      if ('refused' in answer) throw new Error(answer.refused)
+      return [...answer.resumable, ...answer.unresumable].find((row) => row.sessionId === id)
+        ?.called
+    }
+    expect(await called(target)).toEqual(await readIdentity(target))
+    expect(await called(quiet)).toMatchObject({ title: profileName, profileFallback: true })
+    // A service is named by its agent in the listing as in its header.
+    const service = 'sess_listed_service'
+    world.store.create({
+      id: service,
+      provider: 'claude',
+      cwd: '/work',
+      approvalMode: 'ask',
+      profileId: 'rail-service',
+      service: true,
+    })
+    expect(await called(service)).toEqual(await readIdentity(service))
+
+    await agentRenames(target, 'Kitchen plan')
+    expect(await called(target)).toMatchObject({ title: 'Kitchen plan' })
+    expect(await called(target)).toEqual(await readIdentity(target))
+
+    expect(world.store.setAgentDisplayName('worker', 'Renamed worker')).toBe(true)
+    expect(await called(quiet)).toMatchObject({ title: 'Renamed worker', profileFallback: true })
   })
 
   it('uses the first person message in stored order when the conversation has no work title', async () => {

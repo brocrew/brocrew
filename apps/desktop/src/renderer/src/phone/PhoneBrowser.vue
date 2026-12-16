@@ -8,7 +8,7 @@ import { useFirstConversationChoice } from '../composables/useFirstConversationC
 import { useModelLists } from '../composables/useModelLists'
 import ErrorDetails from '../components/ErrorDetails.vue'
 
-import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watchEffect } from 'vue'
+import { computed, onMounted, onUnmounted, provide, ref, shallowRef, watch, watchEffect } from 'vue'
 import { PHONE_CLIENT, phoneClient } from '../client-provider/phone'
 import NewConversation from '../components/NewConversation.vue'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../lib/launch-choices'
@@ -119,6 +119,8 @@ const selectedIdentity = computed(() =>
   selected.value ? conversationIdentities.value.get(selected.value) : null,
 )
 const stopHearingIdentityEvents = sessions.onEvent(savedTitles.heardEvent)
+// The listing carries every listed conversation's saved title, so it is read again too.
+watch(identityRevision, () => void refresh())
 const drafts = createDraftBook()
 const choices = ref<LaunchChoices>({ ...NO_LAUNCH_CHOICES })
 const agentStore = createAgentStore(wire.client.agents as ClientAgentApi)

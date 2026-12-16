@@ -29,8 +29,6 @@ import { useOverlays } from '../lib/overlay-store'
 import { basenameOf } from '../lib/paths'
 import { readableError } from '../lib/session-record'
 import { savedTitleOr } from '../lib/conversation-row-view'
-import { useConversationIdentities } from '../composables/useConversationIdentities'
-import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { TAB_STOPS, isLaidOut, tabStopsIn } from '../lib/tab-stops'
 import { useModalDepth } from './OverlayHost.vue'
 
@@ -75,16 +73,8 @@ const overlays = useOverlays()
 const modals = useModalDepth()
 
 const showing = ref(false)
-// Each conversation's saved title, as the rail draws it, from the screen's one title read: asked
-// for the listed rows while the palette is open.
-const cast = useWhoCalledWhom()
-const savedTitles = useConversationIdentities(
-  computed(() => (showing.value ? props.conversations.map((row) => row.sessionId) : [])),
-  () => cast.readIdentities.value,
-  () => cast.identityRevision.value,
-)
-const titleOf = (row: PaletteOpenRow): string =>
-  savedTitleOr(row, savedTitles.value.get(row.sessionId))
+// Each conversation's saved title, as the rail draws it, from the listing that carries it.
+const titleOf = (row: PaletteOpenRow): string => savedTitleOr(row, row.initialIdentity)
 const query = ref('')
 /**
  * Why the last swallowed send chord did nothing, or null. It is a ref because it answers a

@@ -20,7 +20,6 @@ import { createPlaceHistory, type HistoryEntry, type Place } from '../lib/place-
 import { usePersistentChoice } from './usePersistentToggle'
 import { aDialogIsOpen } from '../lib/a-dialog-is-open'
 import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
-import { useConversationIdentities } from './useConversationIdentities'
 import { platformHere } from '../lib/this-computer'
 import { provideMainTab, type MainTab } from './useMainTab'
 import { providePlaceNavigator } from './usePlaceNavigator'
@@ -275,18 +274,14 @@ export function useRuntimeNavigation({
     settings: 'Settings',
   }
 
-  // The open conversation's saved title, from the screen's one title read, for the name Back says.
-  const cast = useWhoCalledWhom()
-  const openTitle = useConversationIdentities(
-    computed(() => (activeId.value === null ? [] : [activeId.value])),
-    () => cast.readIdentities.value,
-    () => cast.identityRevision.value,
-  )
-
+  // The name Back says: the conversation's saved title, as the listing carries it.
   function conversationName(sessionId: string): string {
-    const row = cast.listedConversations.value?.find((one) => one.sessionId === sessionId)
+    const row = useWhoCalledWhom().listedConversations.value?.find(
+      (one) => one.sessionId === sessionId,
+    )
     if (row === undefined) return 'a conversation'
-    return savedTitleOr(listedConversationRow(row, null, null), openTitle.value.get(sessionId))
+    const listed = listedConversationRow(row, null, null)
+    return savedTitleOr(listed, listed.initialIdentity)
   }
 
   /** The place on screen now, or `null` while it shows nothing a person chose. */

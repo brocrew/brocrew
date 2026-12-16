@@ -43,7 +43,7 @@ export class ListingReads {
       sessionId: string,
     ) => Pick<
       ResumableSessionInfo,
-      'named' | 'waitingOnPurpose' | 'namingTaskStatus' | 'startedHereCount'
+      'named' | 'waitingOnPurpose' | 'namingTaskStatus' | 'startedHereCount' | 'called'
     >
   } {
     const reads = this.host.cardReads()

@@ -3,6 +3,7 @@ import type { ConversationSearchHit } from '../../../shared/work-search'
 import type { Provider, ProviderCommandSet } from '../../../shared/runtime-ipc'
 import { allProviderNames, type ProviderNameLookup } from './provider-name-list'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
+import type { ConversationIdentity } from '../../../shared/conversation-title'
 import { conversationTitle } from './conversation-list'
 import type { AgentFacets } from './agent-state'
 import type { ConversationRowView } from './conversation-row'
@@ -98,6 +99,8 @@ export interface PaletteOpenRow {
   readonly facets?: AgentFacets
   /** A BroBot conversation, whose saved title the rail draws after its address. */
   readonly brobot?: boolean
+  /** Its address and saved title, as the listing carried them. */
+  readonly initialIdentity?: ConversationIdentity | null
 }
 
 export interface PaletteInput {

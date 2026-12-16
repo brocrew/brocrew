@@ -21,7 +21,7 @@ export function blockingGroupShows(input: {
 
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
-import { computed, nextTick, onMounted, ref, useId, watch, watchEffect } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import { onAServer as runsOnServer } from '@brobot2/shared'
 import type {
   CapabilityStatus,
@@ -53,8 +53,6 @@ import LoadingCards from './LoadingCards.vue'
 import ConversationRow from './ConversationRow.vue'
 import type { ListedConversation } from '../lib/conversation-list'
 import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
-import { useConversationIdentities } from '../composables/useConversationIdentities'
-import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import type { NewConversationEmits, NewConversationProps } from '../lib/new-conversation-props'
 import { wordOfConversation } from '../lib/who-is-idle'
@@ -98,17 +96,12 @@ function useAgentHome(): void {
 
 const foldTitle = (text: string): string =>
   text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-// Each card's title is its saved one, from the screen's one title read, as the rail draws it; until
-// that is read, the work that names it.
-const cast = useWhoCalledWhom()
-const shownIds = ref<readonly string[]>([])
-const recentIdentities = useConversationIdentities(
-  shownIds,
-  () => cast.readIdentities.value,
-  () => cast.identityRevision.value,
-)
-const recentTitle = (row: ListedConversation): string =>
-  savedTitleOr(listedConversationRow(row, null, null), recentIdentities.value.get(row.sessionId))
+// Each card's title is its saved one, as the rail draws it, from the listing that carries it for
+// every candidate, so the draft is scored against the same title the card shows.
+const recentTitle = (row: ListedConversation): string => {
+  const listed = listedConversationRow(row, null, null)
+  return savedTitleOr(listed, listed.initialIdentity)
+}
 const recentConversations = computed(() => {
   const words = [...new Set(foldTitle(props.draft).match(/[\p{L}\p{N}]+/gu) ?? [])]
   return (props.recent ?? [])
@@ -124,13 +117,6 @@ const recentConversations = computed(() => {
         a.row.sessionId.localeCompare(b.row.sessionId),
     )
     .slice(0, 6)
-})
-// A card that has been shown keeps its read title: dropping it when typed words reorder the cards
-// would rank it on its work title again, and the cards would trade places with every read.
-watchEffect(() => {
-  const held = new Set(shownIds.value)
-  const added = recentConversations.value.filter(({ row }) => !held.has(row.sessionId))
-  if (added.length > 0) shownIds.value = [...held, ...added.map(({ row }) => row.sessionId)].sort()
 })
 
 const minute = useMinuteClock()

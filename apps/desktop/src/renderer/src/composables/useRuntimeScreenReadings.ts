@@ -706,6 +706,8 @@ export function useRuntimeScreenReadings({
       },
       // Model lists too: a last pick, a default or a hand-added model may have moved.
       agents: () => {
+        // The listing carries each conversation's title, which may be its agent's name.
+        void rail.value?.refreshResumable()
         refreshAgents()
         void modelLists.reread()
         // File rows name the agent that added each one, so a rename re-reads them.

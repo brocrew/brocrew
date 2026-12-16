@@ -110,13 +110,16 @@ describe('D-019 · the rail learns what an agent is doing from the push, not by 
     expect(rename).toContain('void readSelectedIdentity()')
     expect(rename).not.toMatch(ASKS_THE_RAILS_LIST)
 
-    // Only conversation and work notices ask the rail's list. The library read is separate.
+    // Only conversation, work and agents notices ask the rail's list: the list carries each
+    // conversation's saved title, which an agent's new name can change (1259). The library read
+    // is separate.
     const conversations = SCREEN.code.slice(conversationsAt, workAt)
+    const agents = SCREEN.code.slice(agentsAt, once('    persons: () => {'))
     expect(conversations).toContain('void library.value?.reread()')
     expect(arm).not.toContain('library.value?.reread()')
-    const places = [conversations, arm]
-    expect(places.map((place) => place.match(ASKS_THE_RAILS_LIST)?.length ?? 0)).toEqual([1, 1])
-    expect(SCREEN.code.match(ASKS_THE_RAILS_LIST)).toHaveLength(2)
+    const places = [conversations, arm, agents]
+    expect(places.map((place) => place.match(ASKS_THE_RAILS_LIST)?.length ?? 0)).toEqual([1, 1, 1])
+    expect(SCREEN.code.match(ASKS_THE_RAILS_LIST)).toHaveLength(3)
   })
 
   it('W4.74 · the one glance left on a clock asks nothing of the rail and reads no cast', () => {
