@@ -180,7 +180,7 @@ function taskLine(
  * Without one, the work it holds. The hover says both.
  */
 function underLine(card: CastCard): { text: string; hint: string; titled: boolean } | null {
-  const identity = ownTitles.value.get(card.conversation)
+  const identity = listedCard(card)?.called ?? ownTitles.value.get(card.conversation)
   const own = identity && !identity.profileFallback ? identity.title.trim() : ''
   const work = taskLine(card)?.title ?? ''
   if (!own) return work ? { text: work, hint: work, titled: false } : null
@@ -237,11 +237,12 @@ function openPicker(event: MouseEvent, conversation: string, at: 'model' | 'effo
     pickers.get(conversation)?.openedFrom(event.currentTarget, at)
 }
 
-/** The titles of the drawn cards' own conversations. */
+/** The titles of the drawn cards' own conversations that the listing does not carry. */
 const ownTitles = useConversationIdentities(
   computed(() =>
     agents.value
       .filter((card, index) => nearView.drawn(card.conversation, index))
+      .filter((card) => listedCard(card)?.called === undefined)
       .map((card) => card.conversation),
   ),
   () => cast.readIdentities.value,

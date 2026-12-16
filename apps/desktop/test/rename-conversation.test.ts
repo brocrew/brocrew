@@ -8,6 +8,7 @@ import { CONVERSATION_TITLE_CHARS } from '../src/shared/conversation-title'
 import type { UserTurnEvent } from '../src/shared/human-answer-contracts'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+import type { ListingAnswer } from '../src/shared/listing-published'
 
 describe('renaming a conversation', () => {
   const profileName = 'Selected Worker'
@@ -156,7 +157,9 @@ describe('renaming a conversation', () => {
       parentSessionId: caller,
     })
     const called = async (id: string) => {
-      const answer = await executeRuntimeCommand(host, world.window, { kind: 'listConversations' })
+      const answer = (await executeRuntimeCommand(host, world.window, {
+        kind: 'listConversations',
+      })) as ListingAnswer
       if ('refused' in answer) throw new Error(answer.refused)
       return [...answer.resumable, ...answer.unresumable].find((row) => row.sessionId === id)
         ?.called
