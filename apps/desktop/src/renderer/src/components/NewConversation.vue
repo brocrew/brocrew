@@ -51,7 +51,7 @@ import LaunchRefusalBox from './LaunchRefusalBox.vue'
 import ModelPicker from './ModelPicker.vue'
 import LoadingCards from './LoadingCards.vue'
 import ConversationRow from './ConversationRow.vue'
-import type { ListedConversation } from '../lib/conversation-list'
+import { conversationTitle, type ListedConversation } from '../lib/conversation-list'
 import { conversationRowTitle, listedConversationRow } from '../lib/conversation-row-view'
 import { useConversationIdentities } from '../composables/useConversationIdentities'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
@@ -98,7 +98,8 @@ function useAgentHome(): void {
 
 const foldTitle = (text: string): string =>
   text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
-// Each card's title is its saved one, from the screen's one title read, as the rail draws it.
+// Each card's title is its saved one, from the screen's one title read, as the rail draws it; until
+// that is read, the work that names it.
 const cast = useWhoCalledWhom()
 const shownIds = ref<readonly string[]>([])
 const recentIdentities = useConversationIdentities(
@@ -106,11 +107,12 @@ const recentIdentities = useConversationIdentities(
   () => cast.readIdentities.value,
   () => cast.identityRevision.value,
 )
-const recentTitle = (row: ListedConversation): string =>
-  conversationRowTitle(
-    listedConversationRow(row, null, null),
-    recentIdentities.value.get(row.sessionId),
-  )
+function recentTitle(row: ListedConversation): string {
+  const identity = recentIdentities.value.get(row.sessionId)
+  return identity
+    ? conversationRowTitle(listedConversationRow(row, null, null), identity)
+    : conversationTitle(row.label, row.named)
+}
 const recentConversations = computed(() => {
   const words = [...new Set(foldTitle(props.draft).match(/[\p{L}\p{N}]+/gu) ?? [])]
   return (props.recent ?? [])
