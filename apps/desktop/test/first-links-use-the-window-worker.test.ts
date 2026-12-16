@@ -267,17 +267,7 @@ it('matches nonempty given and stalled owed work, and rejects unread stalled evi
     }),
   ).toEqual(expected)
   expect(stalled.mock.calls.map(([asker]) => asker)).not.toContain('unconsulted')
-  append('asker', {
-    type: 'question_asked',
-    requestId: 'unread',
-    prompt: 'Unread',
-    questions: [{ id: 'choice', prompt: 'Choose', options: [{ label: 'Yes' }] }],
-  })
-  world.db
-    .prepare(
-      "UPDATE events SET payload = '{' WHERE session_id = ? AND type = 'question_asked' AND ordinal = ?",
-    )
-    .run('asker', world.store.nextOrdinal('asker') - 1)
+  damageQuestion('asker')
   expect(
     await executeRuntimeCommand(host, world.window, {
       kind: 'resolveLink',
