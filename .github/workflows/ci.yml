@@ -203,6 +203,14 @@ jobs:
           done
           exit "$failed"
 
+      - name: Build and test the phone browser
+        if: ${{ !cancelled() && matrix.part == 1 }}
+        run: |
+          pnpm --filter @brobot2/desktop build:phone
+          BROCREW_TEST_PHONE=1 pnpm exec vitest run --project desktop apps/desktop/test/phone-*.test.ts \
+            --reporter=default --reporter=json \
+            --outputFile.json="dom-results/phone.json"
+
       - name: Keep native DOM results
         if: always()
         uses: actions/upload-artifact@v4
