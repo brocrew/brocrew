@@ -426,6 +426,17 @@ export class SessionMachine {
     this.sync()
   }
 
+  /** Take one counted wait and give its caller an idempotent release. */
+  holdWait(): () => void {
+    this.beginWait()
+    let held = true
+    return () => {
+      if (!held) return
+      held = false
+      this.endWait()
+    }
+  }
+
   /**
    * Releasing below zero is ignored: a negative count would stop the next card
    * publishing `waiting_permission`.
