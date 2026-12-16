@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
-import { nextTick } from 'vue'
+import { nextTick, type ComponentInternalInstance } from 'vue'
+import ProgramStandingBadge from '../../src/renderer/src/components/ProgramStandingBadge.vue'
 import SettingsScreen from '../../src/renderer/src/components/SettingsScreen.vue'
 import {
   OPEN_AT_FIRST,
@@ -82,6 +83,15 @@ async function partOf(m: Mounted, provider: string, part: ProviderPart) {
   const press = section.querySelector<HTMLButtonElement>('h3 button.fold')!
   const body = document.getElementById(press.getAttribute('aria-controls') ?? '')
   return { section, press, body }
+}
+/** The fixture's provider versions, with Claude's program older than the tested one. */
+async function claudeOlderThanTested() {
+  providersBridge()
+  const read = await window.api.runtime.providerVersions()
+  return {
+    ...read,
+    claude: { ...read.claude, program: { ...read.claude.program!, standing: 'older-than-tested' } },
+  }
 }
 const shown = (el: HTMLElement | null): boolean => {
   if (el === null || getComputedStyle(el).display === 'none') return false
@@ -192,15 +202,7 @@ describe('the same part-fold preferences apply to each provider', () => {
     expect(document.activeElement).toBe(press)
   })
   it('a folded part with a new warning still opens itself', async () => {
-    providersBridge()
-    const read = await window.api.runtime.providerVersions()
-    const older = {
-      ...read,
-      claude: {
-        ...read.claude,
-        program: { ...read.claude.program!, standing: 'older-than-tested' },
-      },
-    }
+    const older = await claudeOlderThanTested()
     const m = await screen(WIDTHS[0], older)
     const warned = await partOf(m, 'claude', 'version')
     expect(warned.press.getAttribute('aria-expanded')).toBe('true')
@@ -230,5 +232,34 @@ describe('the same part-fold preferences apply to each provider', () => {
     const again = await screen(WIDTHS[0])
     await details(again, 'codex')
     expect(again.q('kept-rules-fold').getAttribute('aria-expanded')).toBe('false')
+  })
+})
+
+describe('one badge draws a program standing', () => {
+  it('the card band and the Version fold draw a tested and a warning program alike', async () => {
+    const older = await claudeOlderThanTested()
+    for (const [versions, warns] of [
+      [undefined, false],
+      [older, true],
+    ] as const) {
+      const m = await screen(WIDTHS[0], versions)
+      const fold = (await details(m, 'claude')).querySelector<HTMLElement>(
+        '[data-cy="provider-version"] .bb-chip',
+      )
+      const band = cardOf(m, 'claude').querySelector<HTMLElement>(
+        '[data-cy="provider-band-facts"] .bb-chip',
+      )
+      for (const badge of [band, fold]) {
+        expect(
+          (badge as { __vueParentComponent?: ComponentInternalInstance } | null)
+            ?.__vueParentComponent?.type,
+        ).toBe(ProgramStandingBadge)
+        expect(shown(badge)).toBe(true)
+      }
+      expect(fold!.textContent).toBe(band!.textContent)
+      expect(fold!.className).toBe(band!.className)
+      expect(band!.classList.contains('bb-chip--waiting')).toBe(warns)
+      unmountAll()
+    }
   })
 })

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import type { ProviderVersion } from '../../../shared/runtime-ipc'
-import { A_STANDING_IN_A_WORD, A_STANDING_WARNS } from '../../../shared/runtime-ipc'
+import { A_STANDING_WARNS } from '../../../shared/runtime-ipc'
 import CardSection from './CardSection.vue'
+import ProgramStandingBadge from './ProgramStandingBadge.vue'
 import { programFrom } from '../lib/program-from'
 
 /** A provider card's Version part: which program runs, from where, and how it stands. */
@@ -34,14 +35,7 @@ const emit = defineEmits<{ toggle: [] }>()
       v-if="props.version?.program && (props.version.program.standing !== 'tested' || configured)"
       #action
     >
-      <span
-        class="bb-chip bb-chip--pill"
-        :class="
-          A_STANDING_WARNS[props.version.program.standing] ? 'bb-chip--waiting' : 'bb-chip--success'
-        "
-      >
-        {{ A_STANDING_IN_A_WORD[props.version.program.standing] }}
-      </span>
+      <ProgramStandingBadge :standing="props.version.program.standing" />
     </template>
     <p v-if="props.version === null" class="line quiet">Reading…</p>
     <template v-else-if="props.version.program">
