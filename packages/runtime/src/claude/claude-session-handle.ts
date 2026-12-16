@@ -510,8 +510,6 @@ export class ClaudeSessionHandle implements SessionHandle {
   private deliver(event: RuntimeEvent): void {
     this.machine.noteDelivered(event, this.stallWatchdog)
 
-    if (event.type === 'conversation_reset') this.machine.deliveredRef = event.ref
-
     if (endsOpenSubAgents(event)) {
       for (const closing of this.openSubAgents.closeAll(event)) this.eventQueue.push(closing)
     }

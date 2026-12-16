@@ -436,6 +436,7 @@ export class SessionMachine {
     if (isProviderWork(event)) this.noteProviderWork(event.type)
     if (event.type === 'status') this.deliveredStatus = event.state
     if (event.type === 'session' && event.state !== 'ended') this.deliveredRef = event.ref
+    if (event.type === 'conversation_reset') this.deliveredRef = event.ref
   }
 
   /** Take one counted wait and give its caller an idempotent release. */
