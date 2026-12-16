@@ -44,7 +44,7 @@ import type { ClaudeAuthTokenProviderAsync } from './auth'
 import { providerSignInWords, rejectedCredentialCause } from './credential-rejection'
 import { didNotAnswerInTime, withDeadline, withTimeout } from '../internal/bounded'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
-import { SessionEventDelivery } from '../internal/session-event-delivery'
+import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
 import type { KeptRuleLists } from './persisted-rules'
@@ -128,7 +128,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   private readonly provider = 'claude' as const
   private readonly eventQueue = new AsyncQueue<RuntimeEvent>()
 
-  private readonly coalescer = new DeltaCoalescer((event) => this.delivery.deliver(event))
+  private readonly coalescer = new DeltaCoalescer((event) => this.deliver(event))
   private readonly machine = new SessionMachine((event) => this.emit(event))
 
   private readonly commandsWaitedOn = new Set<string>()
@@ -160,6 +160,8 @@ export class ClaudeSessionHandle implements SessionHandle {
   private accountSaid: SessionAccount | null | undefined = undefined
 
   private child!: ClaudeChildWitness
+  private _ref: SessionRef | null
+  private currentStatus: SessionStatus = 'idle'
   private opening: 'started' | 'resumed' = 'started'
 
   private terminated = false
@@ -209,6 +211,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     private readonly ownSignIn = false,
   ) {
     this._targetRef = targetRef ?? null
+    this._ref = null
     this.approvals = new ApprovalModeSwitch(approvalMode)
     this.turnSettings = new ClaudeSessionSettings(
       this.cwd,
@@ -315,7 +318,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   launchSettings: readonly LaunchSetting[] | undefined
 
   get ref(): SessionRef | null {
-    return this.delivery.ref
+    return this._ref
   }
 
   holdLaunchRef(sessionId: string, recorded: () => Promise<string | null>): void {
@@ -467,6 +470,10 @@ export class ClaudeSessionHandle implements SessionHandle {
     this.turnSettings.noteReportedEffort(level)
   }
 
+  private readonly stallWatchdog = new StallWatchdog((idleMs, afterReasoning) =>
+    this.reportStall(idleMs, afterReasoning),
+  )
+
   private readonly todoPlan = new TodoPlan()
 
   private sentForTheTurn: { readonly turnId: number; readonly uuid: string } | null = null
@@ -487,10 +494,6 @@ export class ClaudeSessionHandle implements SessionHandle {
   private readonly toolAnswers = new ToolAnswers()
   private messageReceipts: ClaudeMessageReceipts | undefined
 
-  private readonly stallWatchdog = new StallWatchdog((idleMs, afterReasoning) =>
-    this.reportStall(idleMs, afterReasoning),
-  )
-
   private readonly announced = new AnnouncedCli()
   private readonly finalAnswers = new ClaudeFinalAnswers()
   private readonly contextWindow = new ClaudeContextWindow()
@@ -499,18 +502,29 @@ export class ClaudeSessionHandle implements SessionHandle {
 
   private readonly schedulingCalls = new SchedulingCalls()
 
-  private readonly delivery = new SessionEventDelivery({
-    machine: this.machine,
-    watchdog: this.stallWatchdog,
-    terminated: () => this.terminated,
-    emitStall: (event) => this.emit(event),
-    push: (event) => this.eventQueue.push(event),
-    retireSettledRequests: () => this.requests.retireSettled(),
-    refFrom: (event) => (event.type === 'conversation_reset' ? event.ref : undefined),
-    keepBackgroundSubAgentsOnTurnEnd: true,
-  })
+  private readonly openSubAgents = new OpenSubAgents()
+  private readonly reportStall = StallWatchdog.reporterFor(
+    this.machine,
+    () => this.terminated,
+    () => this.currentStatus,
+    (event) => this.emit(event),
+  )
 
-  private readonly reportStall = this.delivery.reportStall
+  private deliver(event: RuntimeEvent): void {
+    this.machine.noteDelivered(event, this.stallWatchdog)
+    if (event.type === 'status') this.currentStatus = event.state
+    if (event.type === 'session' && event.state !== 'ended') this._ref = event.ref
+
+    if (event.type === 'conversation_reset') this._ref = event.ref
+
+    if (endsOpenSubAgents(event)) {
+      for (const closing of this.openSubAgents.closeAll(event)) this.eventQueue.push(closing)
+    }
+    this.openSubAgents.note(event)
+
+    if (event.type === 'turn') this.requests.retireSettled()
+    this.eventQueue.push(event)
+  }
 
   private async runLoop(): Promise<void> {
     if (!this.query) return
@@ -604,7 +618,7 @@ export class ClaudeSessionHandle implements SessionHandle {
           }
         } else if (candidate && this.resetPending !== null) {
           this.resetPending = null
-          const moved = refAfterReset(this.delivery.ref, candidate.sessionId)
+          const moved = refAfterReset(this._ref, candidate.sessionId)
           if (moved) this.emit({ type: 'conversation_reset', ref: moved, source: RESET_SOURCE })
         }
 
@@ -737,7 +751,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   status(): SessionStatus {
-    return this.delivery.status
+    return this.currentStatus
   }
 
   isRetiring(): boolean {
@@ -901,8 +915,8 @@ export class ClaudeSessionHandle implements SessionHandle {
     await this.detachQueryAwaitingExit()
     this.input.close()
 
-    this.delivery.ref ??= await this.launchRefIfRecorded()
-    this.machine.closeSession(this.delivery.ref)
+    this._ref ??= await this.launchRefIfRecorded()
+    this.machine.closeSession(this._ref)
     this.terminated = true
     this.eventQueue.close()
   }
