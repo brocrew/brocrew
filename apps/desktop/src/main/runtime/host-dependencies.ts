@@ -101,6 +101,11 @@ export interface RuntimeHostDeps {
   providerVersions?(
     connection?: ProviderConnection,
   ): Promise<Readonly<Record<Provider, ProviderVersion>>>
+  /**
+   * One connection's own provider version, through the same reader as {@link providerVersions} and
+   * without reading any other provider's. Absent: it cannot be told.
+   */
+  providerVersion?(connection: ProviderConnection): Promise<ProviderVersion>
   /** Rules an Always allow kept beyond its conversation. Absent: the list is empty. */
   keptRules?(): Promise<KeptRules>
   removeKeptRule?(input: { provider: Provider; file: string; kept: string }): KeptRuleRemoved
