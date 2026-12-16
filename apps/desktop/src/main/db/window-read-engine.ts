@@ -379,7 +379,7 @@ export class WindowReadEngine {
         projected?: ReadonlyMap<string, WindowPieces>,
       ): WindowRoutes | WindowListingStates {
         const candidates = keptRouted(cancellable, store, wholeTables).askers
-        const base = listingOnly ? undefined : previousRouting
+        const base = previousRouting
         const touched = new Set(base === undefined ? [] : requestedRouting?.touched)
         const routes: RoutingReading[] = []
         const skipped = new Map<string, Set<SkippedRow>>()
@@ -412,11 +412,18 @@ export class WindowReadEngine {
             })
           }
         }
+        const sent =
+          base === undefined
+            ? routes
+            : routes.filter((row) => base.routes.get(row.sessionId) !== row)
+        const delta =
+          base === undefined ? {} : { routingDelta: { base: base.snapshot, order: candidates } }
         if (listingOnly)
           return {
             kind: 'listing',
             startedHereCounts: store.startedHereCounts(),
-            routes,
+            routes: sent,
+            ...delta,
             work: readWindowWork(cancellable, store, true, undefined, wholeTables),
           }
         const questions = store.questionsAPersonMustAnswer(unread)
@@ -442,16 +449,12 @@ export class WindowReadEngine {
         return {
           kind: 'routes',
           snapshot,
-          ...(base === undefined
-            ? { routes, work }
-            : {
-                routes: routes.filter((row) => base.routes.get(row.sessionId) !== row),
-                work: {
-                  ...work,
-                  raised: work.raised.filter((row) => base.raised.get(row[0]) !== row),
-                },
-                routingDelta: { base: base.snapshot, order: candidates },
-              }),
+          routes: sent,
+          work:
+            base === undefined
+              ? work
+              : { ...work, raised: work.raised.filter((row) => base.raised.get(row[0]) !== row) },
+          ...delta,
           questions,
           decisions,
         }
