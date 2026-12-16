@@ -265,10 +265,9 @@ describe('§1 · the vocabulary, and what each member says', () => {
   })
 
   it('⛔ what ALLOWS and what REFUSES agrees with the runtime’s own floor', () => {
-    // 🔴 **The two-table risk, measured** — `permission-offer.ts` keeps its own `SENSE` record
-    // because a value import of `ALWAYS_HONOURED` drags zod into the renderer bundle. ⚠️ So the
-    // agreement is asserted over the SCHEMA's own outcome list: every refusal is a member of the
-    // floor and every member of the floor is a refusal, with no list typed here.
+    // The card and the runtime read one table (`@brobot2/runtime/permission-outcomes`): the card
+    // through `outcomeAllows`, the runtime through `ALWAYS_HONOURED`. Over the schema's own outcome
+    // list, every refusal the card draws is in the floor and every member of the floor is a refusal.
     for (const outcome of permissionOutcomeSchema.options) {
       expect(outcomeAllows(outcome), outcome).toBe(!isAlwaysHonoured(outcome))
     }
