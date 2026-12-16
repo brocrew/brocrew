@@ -6,6 +6,7 @@ import { useClientProviders } from '../client-provider/injection'
 import type { ProviderAccess } from '../lib/provider-access'
 import { readableError } from '../lib/session-record'
 import ErrorDetails from './ErrorDetails.vue'
+import ServerCheckButton from './ServerCheckButton.vue'
 
 /**
  * A server connection's actions: the line and command its server reported, and what the host
@@ -98,15 +99,11 @@ async function remove(): Promise<void> {
         <button v-if="command" type="button" data-cy="server-copy" @click="copy">
           Copy command
         </button>
-        <button
+        <ServerCheckButton
           v-if="!settingUp && offers('check')"
-          type="button"
-          data-cy="server-check"
-          :disabled="checking"
-          @click="props.access.check(true)"
-        >
-          {{ checking ? 'Checking…' : 'Check again' }}
-        </button>
+          :checking="checking"
+          @check="props.access.check(true)"
+        />
       </div>
       <p v-if="copySays" class="line quiet" role="status">{{ copySays }}</p>
     </div>
@@ -134,15 +131,11 @@ async function remove(): Promise<void> {
         </button>
       </div>
       <div v-else-if="!settingUp" class="actions">
-        <button
+        <ServerCheckButton
           v-if="offers('check') && !saysSomething"
-          type="button"
-          data-cy="server-check"
-          :disabled="checking"
-          @click="props.access.check(true)"
-        >
-          {{ checking ? 'Checking…' : 'Check again' }}
-        </button>
+          :checking="checking"
+          @check="props.access.check(true)"
+        />
         <slot />
         <button
           v-if="offers('remove')"
