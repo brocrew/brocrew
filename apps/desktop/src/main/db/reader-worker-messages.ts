@@ -3,7 +3,9 @@ import type { ZodType } from 'zod'
 import { readerWorkCallbacks } from './reader-work-callbacks'
 
 /** Dispatch reader work while each engine keeps its own result and lifetime rules. */
-export function listenForReaderWork<Message extends { id: number; cancellation: SharedArrayBuffer }>(
+export function listenForReaderWork<
+  Message extends { id: number; cancellation: SharedArrayBuffer },
+>(
   port: MessagePort,
   incoming: ZodType<Message>,
   close: () => void,

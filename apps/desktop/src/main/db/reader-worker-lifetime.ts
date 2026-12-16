@@ -81,7 +81,8 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
   ): Promise<Result> {
     const request = requestSchema.safeParse(input)
     const source = contextSchema.safeParse(context)
-    if (!request.success || !source.success) return Promise.resolve(this.rules.unavailable('worker'))
+    if (!request.success || !source.success)
+      return Promise.resolve(this.rules.unavailable('worker'))
     return this.read(request.data, source.data)
   }
 
