@@ -23,6 +23,7 @@ import { BUILT_IN_SKILLS_FAILURE } from '../../../shared/built-in-skills'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { externalMcpContext } from './server-requests'
 import { workFoldersIn } from './whose-words'
+import { registrationRefusal } from './session-registration'
 import { noPageBefore, readHistoryPage } from './conversation-inspection'
 import {
   instructionsFor,
@@ -197,15 +198,10 @@ export class ReopenAndAttach {
 
     // The same synchronous handover `createSession` makes, and for the same reason. See
     // {@link SessionSlot}: nothing may await between this check and `register`.
-    const refused = this.host.whyNotOurs(slot)
+    const refused = registrationRefusal(this.host, slot, builtInSkills)
     if (refused !== null) {
       await this.host.handBack(slot, handle)
-      throw new SessionUnavailable('lost-its-place', `session ${sessionId} ${refused}`)
-    }
-
-    if (builtInSkills && !builtInSkills.isCurrent()) {
-      await this.host.handBack(slot, handle)
-      throw new Error(BUILT_IN_SKILLS_FAILURE)
+      throw refused
     }
     const readGave = this.host.whatALaunchGave(
       row.provider,
