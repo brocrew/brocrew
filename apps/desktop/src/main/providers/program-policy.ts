@@ -37,3 +37,20 @@ export function orderedProgramVersions(
     return answer
   }
 }
+
+/** One provider's version for one connection, read by that provider's own bound reader only. */
+export function programVersionOf(
+  readers: Readonly<
+    Partial<Record<Provider, (connection?: ProviderConnection) => Promise<ProviderVersion>>>
+  >,
+): (connection: ProviderConnection) => Promise<ProviderVersion> {
+  return (connection) => {
+    const read = readers[connection.provider]
+    return read === undefined
+      ? Promise.resolve<ProviderVersion>({
+          version: null,
+          reason: 'This provider does not publish a program version.',
+        })
+      : read(connection)
+  }
+}

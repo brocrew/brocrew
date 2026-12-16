@@ -1240,7 +1240,7 @@ export class RuntimeHost implements LiveHost {
       errorMessage,
       async (provider, connectionId) => {
         const connection = this.deps.door.chosen(provider, connectionId)
-        return (await this.providerVersions(connection))[provider].version
+        return (await this.providerCredentials.providerVersionOf(connection)).version
       },
       catalogueConnections(() => this.deps),
     )

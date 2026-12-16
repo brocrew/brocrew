@@ -7,13 +7,13 @@ import {
   type Provider,
   type ProviderConnection,
 } from '@brobot2/shared'
-import { RuntimeHost } from './helpers/test-host'
+import { RuntimeHost, type TestHostDeps as RuntimeHostDeps } from './helpers/test-host'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { ModelList, ModelCatalogue } from '../src/shared/model-choice-contracts'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
-import { providerVersionsFromModules } from '../src/main/providers'
+import { providerVersionFromModules, providerVersionsFromModules } from '../src/main/providers'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { unstartedProviderModules } from './helpers/unstarted-provider-modules'
 import { withADoor } from './helpers/a-door'
@@ -53,7 +53,29 @@ function version(value: string): ProviderVersion {
   }
 }
 
-function fixture(provider: Provider, useModule = true, auth?: ProviderAuthOps) {
+/** Version services that record each call, bound into real provider modules for one provider's connection. */
+function boundVersionServices(provider: Provider) {
+  const unread = vi.fn((): never => {
+    throw new Error('No native lookup')
+  })
+  const modules = unstartedProviderModules(unread, '/fictional').modules
+  const row = connection(provider, 'fictional-endpoint-a')
+  const services = providerRecord((p) => ({
+    ownProvider: p,
+    version: vi.fn(function (this: { ownProvider: Provider }, selected?: ProviderConnection) {
+      return Promise.resolve(version(`${this.ownProvider}:${selected?.id ?? 'local'}`))
+    }),
+  }))
+  const bound = providerRecord((p) => ({ ...modules[p], program: services[p] }))
+  return { unread, row, services, bound }
+}
+
+function fixture(
+  provider: Provider,
+  useModule = true,
+  auth?: ProviderAuthOps,
+  bound?: Pick<RuntimeHostDeps, 'providerVersion' | 'providerVersions'>,
+) {
   const a = connection(provider, 'fictional-endpoint-a')
   const b = connection(provider, 'fictional-endpoint-b')
   const legacy = connection(provider, `${provider}:sign-in`)
@@ -99,6 +121,8 @@ function fixture(provider: Provider, useModule = true, auth?: ProviderAuthOps) {
       connectionFor: resolve,
       listConnections: () => [legacy, a, b],
       providerVersions: readVersions,
+      providerVersion: async (row: ProviderConnection) => (await readVersions(row))[row.provider],
+      ...bound,
       ...(auth === undefined ? {} : { providerAuth: auth }),
     }),
   )
@@ -151,6 +175,30 @@ for (const provider of ['claude', 'codex'] as const) {
     const before = f.prepare.mock.calls.length
     expect((await f.read(provider, DEFAULT_PROFILE_ID)).models).toEqual(legacy.models)
     expect(f.prepare).toHaveBeenCalledTimes(before)
+  })
+
+  it(`${provider}: a named catalogue read asks only its own provider's version service`, async () => {
+    const unread = vi.fn((): never => {
+      throw new Error('No native lookup')
+    })
+    const modules = unstartedProviderModules(unread, '/fictional').modules
+    const services = providerRecord((p) => ({
+      version: vi.fn(async (selected?: ProviderConnection) =>
+        version(`${p}:${selected?.id ?? 'local'}`),
+      ),
+    }))
+    const bound = providerRecord((p) => ({ ...modules[p], program: services[p] }))
+    const f = fixture(provider, true, undefined, {
+      providerVersions: providerVersionsFromModules(bound),
+      providerVersion: (selected) => services[selected.provider].version(selected),
+    })
+    const other = provider === 'claude' ? 'codex' : 'claude'
+    expect(
+      (await f.read(provider, DEFAULT_PROFILE_ID, 'Endpoint A')).models.map((row) => row.id),
+    ).toEqual(['a-1'])
+    expect(services[provider].version.mock.calls).toEqual([[f.a]])
+    expect(services[other].version).not.toHaveBeenCalled()
+    expect(f.prepare.mock.calls.map((call) => call[2]?.id)).toEqual([f.a.id])
   })
 
   it(`${provider}: raw providerModels uses the same canonical endpoint alias`, async () => {
@@ -340,26 +388,24 @@ for (const provider of ['claude', 'codex'] as const) {
   }
 
   it(`${provider}: only its bound version service receives selected endpoint metadata`, async () => {
-    const unread = vi.fn((): never => {
-      throw new Error('No native lookup')
-    })
-    const modules = unstartedProviderModules(unread, '/fictional').modules
-    const row = connection(provider, 'fictional-endpoint-a')
-    const services = providerRecord((p) => ({
-      ownProvider: p,
-      version: vi.fn(function (this: { ownProvider: Provider }, selected?: ProviderConnection) {
-        return Promise.resolve(version(`${this.ownProvider}:${selected?.id ?? 'local'}`))
-      }),
-    }))
+    const { unread, row, services, bound } = boundVersionServices(provider)
     const read: (
       selected?: ProviderConnection,
-    ) => Promise<Readonly<Record<Provider, ProviderVersion>>> = providerVersionsFromModules(
-      providerRecord((p) => ({ ...modules[p], program: services[p] })),
-    )
+    ) => Promise<Readonly<Record<Provider, ProviderVersion>>> = providerVersionsFromModules(bound)
     const answer = await read(row)
     expect(answer[provider].version).toBe(`${provider}:${row.id}`)
     for (const p of ['claude', 'codex'] as const) {
       expect(services[p].version.mock.calls).toEqual(p === provider ? [[row]] : [[]])
+    }
+    expect(unread).not.toHaveBeenCalled()
+  })
+
+  it(`${provider}: one connection's version is read by its own provider's service alone`, async () => {
+    const { unread, row, services, bound } = boundVersionServices(provider)
+    const read = providerVersionFromModules(bound)
+    expect((await read(row)).version).toBe(`${provider}:${row.id}`)
+    for (const p of ['claude', 'codex'] as const) {
+      expect(services[p].version.mock.calls).toEqual(p === provider ? [[row]] : [])
     }
     expect(unread).not.toHaveBeenCalled()
   })

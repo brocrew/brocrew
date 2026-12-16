@@ -68,7 +68,13 @@ interface ProviderCredentialsHost {
 
 type ProviderCredentialsDeps = Pick<
   RuntimeHostDeps,
-  'door' | 'keptRules' | 'limitsReader' | 'programFound' | 'providerVersions' | 'removeKeptRule'
+  | 'door'
+  | 'keptRules'
+  | 'limitsReader'
+  | 'programFound'
+  | 'providerVersion'
+  | 'providerVersions'
+  | 'removeKeptRule'
 > & {
   readonly store: Pick<RuntimeHostDeps['store'], 'connectionOf' | 'linkUnrecordedConversations'>
 }
@@ -286,18 +292,40 @@ export class ProviderCredentials {
       providerRecord(() => ({ version: null, reason }))
     if (ask === undefined)
       return unsaid('This build of BroCrew cannot say which versions its providers run.')
+    const versions = await this.readVersions(
+      () => (connection === undefined ? ask() : ask(connection)),
+      unsaid,
+    )
+    if (connection === undefined) {
+      for (const provider of Object.keys(versions) as Provider[]) {
+        this.host.modelCatalogues().setProviderVersion(provider, versions[provider].version)
+      }
+    }
+    return versions
+  }
+
+  /** One connection's own provider version: only that provider's reader is asked. */
+  async providerVersionOf(connection: ProviderConnection): Promise<ProviderVersion> {
+    const ask = this.deps.providerVersion
+    if (ask === undefined)
+      return {
+        version: null,
+        reason: 'This build of BroCrew cannot say which versions its providers run.',
+      }
+    return this.readVersions(
+      () => ask(connection),
+      (reason) => ({ version: null, reason }),
+    )
+  }
+
+  /** A version read as one tracked launch; a failure answers `unsaid` with the reason a person sees. */
+  private async readVersions<T>(read: () => Promise<T>, unsaid: (reason: string) => T): Promise<T> {
     let launch: Launch | null = null
     try {
       launch = this.host.launches().open('provider version probe')
-      const work = connection === undefined ? ask() : ask(connection)
+      const work = read()
       this.host.launches().finish(launch, work)
-      const versions = await work
-      if (connection === undefined) {
-        for (const provider of Object.keys(versions) as Provider[]) {
-          this.host.modelCatalogues().setProviderVersion(provider, versions[provider].version)
-        }
-      }
-      return versions
+      return await work
     } catch (error) {
       if (launch !== null) this.host.launches().finish(launch)
       console.warn(`runtime host could not read the providers' versions: ${errorMessage(error)}`)

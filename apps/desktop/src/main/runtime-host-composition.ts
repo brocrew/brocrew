@@ -69,6 +69,7 @@ import {
   createProviderModules,
   doorOverModules,
   desktopProviderInputs,
+  providerVersionFromModules,
   providerVersionsFromModules,
   providerProgramPathsFromModules,
 } from './providers'
@@ -414,6 +415,7 @@ export async function composeRuntimeHost(
     listProfiles: (provider) => listProfileIds(userData, provider),
     programFound: providerProgramPathsFromModules(providerModules),
     providerVersions: providerVersionsFromModules(providerModules),
+    providerVersion: providerVersionFromModules(providerModules),
     keptRules: async () => {
       const folders = ruleFolders()
       await locations.refresh(folders)

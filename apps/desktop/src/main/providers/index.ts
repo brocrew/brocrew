@@ -67,7 +67,7 @@ import { createCodexModule, writeCodexSettings, type CodexRuntimeSeams } from '.
 import { claudeDesktopInputs, type ClaudeProgramDesktopSeams } from './claude/desktop'
 import { codexDesktopInputs, type CodexDesktopSeams } from './codex/desktop'
 import type { DesktopProviderContext } from './desktop-context'
-import { orderedProgramVersions } from './program-policy'
+import { orderedProgramVersions, programVersionOf } from './program-policy'
 import type { ProviderHomePaths, ProviderModule, ProviderModules, ProvisionHome } from './module'
 
 export type { ProviderModules } from './module'
@@ -421,15 +421,24 @@ export function providerProgramPathsFromModules(
   })
 }
 
+function boundVersionReaders(modules: ProviderModules) {
+  return providerRecord((provider) => {
+    const service = modules[provider].program
+    return service?.version?.bind(service)
+  })
+}
+
 export function providerVersionsFromModules(
   modules: ProviderModules,
 ): ReturnType<typeof orderedProgramVersions> {
-  return orderedProgramVersions(
-    providerRecord((provider) => {
-      const service = modules[provider].program
-      return service?.version?.bind(service)
-    }),
-  )
+  return orderedProgramVersions(boundVersionReaders(modules))
+}
+
+/** One connection's own provider version, through the same bound reader and no other provider's. */
+export function providerVersionFromModules(
+  modules: ProviderModules,
+): ReturnType<typeof programVersionOf> {
+  return programVersionOf(boundVersionReaders(modules))
 }
 
 import { claudeFacts } from './claude/registration'
