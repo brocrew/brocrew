@@ -400,30 +400,18 @@ export class WorkCardReads {
     reads: CardReads,
     seeHeldPiece?: (piece: PieceRow) => void,
   ): AgentCard {
-    const unread = rowsUnreadOnce()
-    const ledger = this.host.oneLedgerReadPerAnswer(unread)
-    const workOut = this.host.oneWorkOutReadPerAnswer(rowsUnreadOnce())
-    return {
-      agent: stopped.id,
-      ...this.host.workerFields(stopped.id),
-      lastActiveAt: this.deps.store.recordedOne(stopped.id)?.updatedAt ?? null,
-      context: this.host.contextSizeOf(stopped.id),
-      whose: whoseConversationIs(stopped.profileId, reads.roster),
-      provider: stopped.provider,
-      state: this.stateOf(stopped.id, reads, unread, ledger(stopped.id), workOut),
-      stoppedOnAPerson: null,
-      spawnedBy: stopped.parent,
-      parent: stopped.parent,
-      named: this.host.workThatNames(stopped.id, unread),
-      parentCalled: this.host.theStarterOnACard(stopped.parent, stopped.id, reads),
-      lastEndedTurn: this.deps.store.lastEndedTurn(stopped.id, unread),
-      lastAskToStop: this.deps.store.lastAskToStop(stopped.id, unread),
-      pieces: this.piecesOnTheCard(stopped.id, unread, ledger, workOut, seeHeldPiece),
-      ...this.host.itsQueue(stopped.id),
-      runsOn: this.whatACardSaysItRunsOn(stopped.id),
-      rowsUnread: unread.count,
-      ledgersSkipped: unread.ledgersSkipped,
-    }
+    return this.cardOf(
+      stopped.id,
+      {
+        profileId: stopped.profileId,
+        provider: stopped.provider,
+        spawnedBy: stopped.parent,
+        parent: stopped.parent,
+        stoppedOnAPerson: () => null,
+      },
+      reads,
+      seeHeldPiece,
+    )
   }
 
   cardFor(
@@ -433,30 +421,64 @@ export class WorkCardReads {
   ): AgentCard {
     const session = slot.session
     const parent = this.deps.store.parentOf(slot.id)
+    return this.cardOf(
+      slot.id,
+      {
+        profileId: slot.profileId ?? session?.profileId ?? null,
+        provider: slot.provider ?? session?.provider ?? null,
+        spawnedBy: slot.spawnedBy,
+        parent,
+        stoppedOnAPerson: (ledger) => this.host.whatItIsStoppedOn(slot.id, ledger(slot.id)),
+      },
+      reads,
+      seeHeldPiece,
+    )
+  }
+
+  /**
+   * The card of a stopped conversation and of a live one, read the same way from the ledger and the
+   * work records: each entry supplies who the conversation is, where it came from, and what it is
+   * stopped on a person for. The reads run in the order the fields are listed, and the unread tally
+   * is taken after them.
+   */
+  private cardOf(
+    id: string,
+    who: {
+      readonly profileId: string | null
+      readonly provider: AgentCard['provider']
+      readonly spawnedBy: AgentCard['spawnedBy']
+      readonly parent: AgentCard['parent']
+      readonly stoppedOnAPerson: (
+        ledger: ReturnType<WorkCardReadsHost['oneLedgerReadPerAnswer']>,
+      ) => AgentCard['stoppedOnAPerson']
+    },
+    reads: CardReads,
+    seeHeldPiece?: (piece: PieceRow) => void,
+  ): AgentCard {
     const unread = rowsUnreadOnce()
     const ledger = this.host.oneLedgerReadPerAnswer(unread)
     const workOut = this.host.oneWorkOutReadPerAnswer(rowsUnreadOnce())
     return {
-      agent: slot.id,
-      ...this.host.workerFields(slot.id),
-      lastActiveAt: this.deps.store.recordedOne(slot.id)?.updatedAt ?? null,
-      context: this.host.contextSizeOf(slot.id),
-      whose: whoseConversationIs(slot.profileId ?? session?.profileId ?? null, reads.roster),
-      provider: slot.provider ?? session?.provider ?? null,
-      state: this.stateOf(slot.id, reads, unread, ledger(slot.id), workOut),
-      stoppedOnAPerson: this.host.whatItIsStoppedOn(slot.id, ledger(slot.id)),
-      spawnedBy: slot.spawnedBy,
-      parent,
-      named: this.host.workThatNames(slot.id, unread),
-      parentCalled: this.host.theStarterOnACard(parent, slot.id, reads),
-      lastEndedTurn: this.deps.store.lastEndedTurn(slot.id, unread),
+      agent: id,
+      ...this.host.workerFields(id),
+      lastActiveAt: this.deps.store.recordedOne(id)?.updatedAt ?? null,
+      context: this.host.contextSizeOf(id),
+      whose: whoseConversationIs(who.profileId, reads.roster),
+      provider: who.provider,
+      state: this.stateOf(id, reads, unread, ledger(id), workOut),
+      stoppedOnAPerson: who.stoppedOnAPerson(ledger),
+      spawnedBy: who.spawnedBy,
+      parent: who.parent,
+      named: this.host.workThatNames(id, unread),
+      parentCalled: this.host.theStarterOnACard(who.parent, id, reads),
+      lastEndedTurn: this.deps.store.lastEndedTurn(id, unread),
       // 🔴 **484 · the CONVERSATION's ask, not the turn's** — see {@link AgentCard.lastAskToStop}.
       // ⛔ A second store read rather than a field derived from the one above, because the row it
       // finds is precisely the row that one cannot reach.
-      lastAskToStop: this.deps.store.lastAskToStop(slot.id, unread),
-      pieces: this.piecesOnTheCard(slot.id, unread, ledger, workOut, seeHeldPiece),
-      ...this.host.itsQueue(slot.id),
-      runsOn: this.whatACardSaysItRunsOn(slot.id),
+      lastAskToStop: this.deps.store.lastAskToStop(id, unread),
+      pieces: this.piecesOnTheCard(id, unread, ledger, workOut, seeHeldPiece),
+      ...this.host.itsQueue(id),
+      runsOn: this.whatACardSaysItRunsOn(id),
       rowsUnread: unread.count,
       ledgersSkipped: unread.ledgersSkipped,
     }
