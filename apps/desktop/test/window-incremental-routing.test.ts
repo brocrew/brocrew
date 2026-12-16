@@ -238,6 +238,10 @@ it('advances complete routing answers through successive incident and publicatio
       expect(queuedIncidents.routingDelta?.base).toBe(snapshot)
       expect(queuedIncidents.routes.map(({ sessionId }) => sessionId)).toEqual(['another-asker'])
       await check({ kind: 'routes' }, ['another-asker'])
+      compareFacts(
+        routesIn(worker.read({ kind: 'routes', reuse })),
+        routesIn(cold.read({ kind: 'routes' })),
+      )
     } finally {
       foreign.close()
     }
