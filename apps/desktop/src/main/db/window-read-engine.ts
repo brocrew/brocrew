@@ -358,6 +358,14 @@ export class WindowReadEngine {
       // Seeded only from checkpoint rows matching this snapshot's fold heads.
       if (cold && query.kind !== 'checkpoint' && this.madeBy !== undefined)
         seedFromCheckpoint(this.db, this.madeBy, foldHeads(this.db), this.answers)
+      const read = <T>(answer: () => T): IncidentFact<T> => {
+        try {
+          return { value: answer() }
+        } catch {
+          checkCancelled()
+          return null
+        }
+      }
       const store = createSessionStore(
         cancellable,
         Date.now,
@@ -507,14 +515,6 @@ export class WindowReadEngine {
         const readings: IncidentReading[] = []
         const projected = new Map<string, WindowPieces>()
         const reported = new Map<string, IncidentFact<readonly string[]>>()
-        const read = <T>(answer: () => T): IncidentFact<T> => {
-          try {
-            return { value: answer() }
-          } catch {
-            checkCancelled()
-            return null
-          }
-        }
         for (const sessionId of owners) {
           checkCancelled()
           const kept = this.readings.get(sessionId)
@@ -645,7 +645,11 @@ export class WindowReadEngine {
         const given = counted((unread) =>
           openGivenWork(query.represented, (id) => store.piecesGivenBy(id, unread)).map(stateWork),
         )
-        result = { kind: 'link-state', ledgers, given, routedTo }
+        const named = query.nameNeeded
+          ? (read(() => counted((unread) => store.workThatNames(query.sessionId, unread)))?.value ??
+            null)
+          : null
+        result = { kind: 'link-state', ledgers, given, routedTo, named }
       } else if (query.kind === 'work-given') {
         result = { kind: 'work-given', work: store.workGivenOutBy(query.sessionId) }
       } else if (query.kind === 'work-given-edges') {

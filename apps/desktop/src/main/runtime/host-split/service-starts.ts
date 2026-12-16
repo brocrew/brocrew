@@ -212,9 +212,13 @@ export class ServiceStarts {
     return piece === undefined || this.host.thePieceItIsOn(conversation)?.piece === piece
   }
 
-  workThatNames(conversation: string, unread?: RowsUnread): WorkThatNamesIt | null {
-    if (this.host.theServiceOf(conversation) !== null) return null
-    return this.deps.store.workThatNames(conversation, unread)
+  workThatNames(
+    conversation: string,
+    unread?: RowsUnread,
+    prepared?: () => WorkThatNamesIt | null,
+  ): WorkThatNamesIt | null {
+    if (this.itIsAService(conversation)) return null
+    return prepared === undefined ? this.deps.store.workThatNames(conversation, unread) : prepared()
   }
 
   /**

@@ -105,6 +105,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('link-state'),
+      nameNeeded: z.boolean(),
       sessionId: conversationId,
       represented: conversationIds,
     })
@@ -182,6 +183,8 @@ interface WindowTurnBlockCandidates {
 }
 export interface WindowLinkState {
   readonly kind: 'link-state'
+  readonly named:
+    import('./window-work-reading').WindowFact<ReturnType<SessionStore['workThatNames']>> | null
   readonly ledgers: readonly (readonly [
     string,
     import('./window-work-reading').WindowFact<{
@@ -511,6 +514,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('link-state'),
+      named: z.unknown(),
       ledgers: z.array(z.tuple([z.string(), z.unknown()])),
       given: z.unknown(),
       routedTo: z.array(z.object({ asker: z.string(), parent: z.string() }).strict()),
