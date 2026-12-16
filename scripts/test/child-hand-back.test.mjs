@@ -23,6 +23,12 @@ describe('a child’s hand-back is not one of its governed actions', () => {
     expect(isChildHandBack(loadIt)).toBe(true)
   })
 
+  it('sets aside the search that loads it by its short name too', () => {
+    expect(
+      isChildHandBack({ ...loadIt, summary: '{"query":"select:reply_to_parent","max_results":1}' }),
+    ).toBe(true)
+  })
+
   it('counts the governed action and every other tool call', () => {
     expect(isChildHandBack({ type: 'tool_call', name: 'Write', summary: '/tmp/effect.txt' })).toBe(
       false,
