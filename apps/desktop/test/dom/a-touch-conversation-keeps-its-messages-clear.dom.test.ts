@@ -58,16 +58,14 @@ it.each([true, false])('jumps to latest with touch density %s', async (touch) =>
   await nextTick()
   expect(pane.all('jump-to-latest')).toHaveLength(1)
   const jump = pane.q('jump-to-latest')
-  expect(transcript.contains(jump)).toBe(!touch)
-  if (touch) {
-    const composer = pane.q('composer-band')
-    expect(jump.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-      transcript.getBoundingClientRect().bottom,
-    )
-    expect(jump.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-      composer.getBoundingClientRect().top,
-    )
-  }
+  expect(transcript.contains(jump)).toBe(true)
+  const composer = pane.q('composer-band')
+  expect(jump.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    transcript.getBoundingClientRect().bottom,
+  )
+  expect(jump.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+    composer.getBoundingClientRect().top,
+  )
   jump.click()
   expect(onJumpToLatest).toHaveBeenCalledTimes(1)
   await onJumpToLatest.mock.results[0]?.value

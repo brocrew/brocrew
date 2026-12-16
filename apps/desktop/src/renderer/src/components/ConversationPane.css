@@ -251,12 +251,3 @@
   font-size: var(--type-caption);
   line-height: var(--leading-normal);
 }
-
-.jump-latest-bar {
-  min-height: 44px;
-  border: 0;
-  border-top: var(--border-width) solid var(--line);
-  background: var(--panel);
-  color: var(--text-soft);
-  font-size: var(--type-small);
-}

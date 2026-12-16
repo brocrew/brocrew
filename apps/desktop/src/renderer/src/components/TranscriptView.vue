@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref, watch } from 'vue'
+import { computed, nextTick, onScopeDispose, ref } from 'vue'
 import { cardLoadingWords, useCardJump } from '../composables/useCardJump'
 import { useOlderHistory } from '../composables/useOlderHistory'
 import { useLogging } from '../composables/useLogging'
@@ -144,7 +144,7 @@ const latestSignInNotice = computed(() => {
 const answerAvailable = (callId: string): boolean =>
   props.canReadToolAnswer?.(callId) ?? props.canReadToolAnswers
 
-const emit = defineEmits<TranscriptViewEmits>()
+defineEmits<TranscriptViewEmits>()
 
 // Follows what is shown, plus the last item's text length so a streaming reply keeps the follow.
 // `footprint` is in it because the activity pill is a sibling: when it appears the box shrinks
@@ -190,13 +190,6 @@ function onScroll(): void {
 const jumping = ref(false)
 const jumpOffered = computed(
   () => props.jumpToLatest !== undefined && (!props.atTail || !endInView.value),
-)
-watch(
-  jumpOffered,
-  (offered) => {
-    if (props.touch) emit('behind', offered)
-  },
-  { immediate: true },
 )
 
 function loadEarlier(): void {
@@ -261,7 +254,7 @@ function focusItem(itemId: string, behavior: ScrollBehavior = 'smooth'): boolean
 let flashTimer = 0
 onScopeDispose(() => window.clearTimeout(flashTimer))
 
-defineExpose({ focusItem, jumpBack })
+defineExpose({ focusItem })
 </script>
 
 <template>
@@ -592,7 +585,7 @@ defineExpose({ focusItem, jumpBack })
          counts events — every thinking delta among them — and has nothing to say about the screen.
          See the `atTail` prop. -->
     <div
-      v-if="loadingCard || (jumpOffered && !props.touch)"
+      v-if="loadingCard || jumpOffered"
       class="behind"
       :class="{ 'scrolled-up': props.atTail && !loadingCard }"
       data-cy="transcript-behind"
@@ -601,7 +594,7 @@ defineExpose({ focusItem, jumpBack })
         {{ cardLoadingWords[loadingCard] }}
       </p>
       <button
-        v-if="jumpOffered && !props.touch"
+        v-if="jumpOffered"
         type="button"
         class="jump-latest"
         data-cy="jump-to-latest"
@@ -748,6 +741,12 @@ defineExpose({ focusItem, jumpBack })
   box-shadow: var(--shadow-float);
   cursor: pointer;
   font-size: var(--type-caption);
+}
+
+.stream[data-touch] .jump-latest {
+  min-height: 44px;
+  padding-inline: var(--space-7);
+  font-size: var(--type-small);
 }
 
 .jump-latest:hover {
