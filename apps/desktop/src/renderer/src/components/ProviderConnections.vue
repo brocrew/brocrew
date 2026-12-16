@@ -31,6 +31,7 @@ import { useConnectionUsage } from '../composables/useConnectionUsage'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import ConnectionActivity from './ConnectionActivity.vue'
 import ConnectionAgents from './ConnectionAgents.vue'
+import ConnectionStatusBadge from './ConnectionStatusBadge.vue'
 import WorkingCount from './WorkingCount.vue'
 
 const props = defineProps<{
@@ -500,9 +501,7 @@ function status(row: ConnectionView): string {
                 </template>
               </span>
             </span>
-            <span class="standing" :class="{ ready: status(row) === 'Ready' }">{{
-              status(row)
-            }}</span>
+            <ConnectionStatusBadge :status="status(row)" />
           </button>
         </li>
         <li ref="menuRoot" class="add-anchor" @keydown="menuKey" @focusout="menuLeft">
@@ -547,12 +546,7 @@ function status(row: ConnectionView): string {
           <div class="about">
             <div class="pane-title">
               <strong>{{ title(row) }}</strong>
-              <span
-                class="standing"
-                :class="{ ready: status(row) === 'Ready' }"
-                data-cy="connection-status"
-                >{{ status(row) }}</span
-              >
+              <ConnectionStatusBadge :status="status(row)" data-cy="connection-status" />
             </div>
             <!-- Right under the status, so why and what to run show without scrolling. -->
             <ServerConnectionPart
@@ -889,20 +883,6 @@ dd {
 .pane-actions > :deep(.connection-details:not(.key-controls)) {
   flex: 0 1 auto;
   min-width: 0;
-}
-.standing {
-  flex: none;
-  padding: var(--space-1) var(--space-3);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-pill);
-  color: var(--muted);
-  font-size: var(--type-caption);
-  white-space: nowrap;
-}
-.standing.ready {
-  color: var(--success-text);
-  border-color: var(--success-border);
-  background: var(--success-bg);
 }
 strong {
   min-width: 0;
