@@ -19,7 +19,8 @@ import type { createMessageLinkResolver } from '../lib/runtime-message-links'
 import { createPlaceHistory, type HistoryEntry, type Place } from '../lib/place-history'
 import { usePersistentChoice } from './usePersistentToggle'
 import { aDialogIsOpen } from '../lib/a-dialog-is-open'
-import { conversationTitle } from '../lib/conversation-list'
+import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
+import type { ConversationIdentity } from '../../../shared/conversation-title'
 import { platformHere } from '../lib/this-computer'
 import { provideMainTab, type MainTab } from './useMainTab'
 import { providePlaceNavigator } from './usePlaceNavigator'
@@ -41,6 +42,7 @@ export function useRuntimeNavigation({
   runtime,
   resolveMessageLink,
   say,
+  railIdentity = () => undefined,
 }: {
   store: SessionStore
   agentStore: AgentStore
@@ -54,6 +56,8 @@ export function useRuntimeNavigation({
   runtime: () => ClientScreenApi
   resolveMessageLink: ReturnType<typeof createMessageLinkResolver>
   say: (message: string) => void
+  /** A listed conversation's saved identity, as the rail read it. */
+  railIdentity?: (sessionId: string) => ConversationIdentity | null | undefined
 }) {
   /**
    * A Library entry with no record (never imported), shown in the Library reader.
@@ -278,7 +282,8 @@ export function useRuntimeNavigation({
     const row = useWhoCalledWhom().listedConversations.value?.find(
       (one) => one.sessionId === sessionId,
     )
-    return row === undefined ? 'a conversation' : conversationTitle(row.label, row.named)
+    if (row === undefined) return 'a conversation'
+    return savedTitleOr(listedConversationRow(row, null, null), railIdentity(sessionId))
   }
 
   /** The place on screen now, or `null` while it shows nothing a person chose. */

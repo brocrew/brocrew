@@ -692,3 +692,34 @@ it.each([
     ).toEqual(brobot ? ['STRONG', 'SMALL'] : ['STRONG', 'SMALL', 'SMALL'])
   },
 )
+
+it('the palette row, its Export detail and the Back name say the saved title', async () => {
+  const saved: ConversationIdentity = {
+    conversation: sessionId,
+    address,
+    title: 'Garden plan for spring',
+    author: { kind: 'person' },
+  }
+  window.api.runtime.readConversationIdentity = async () => saved
+  window.api.runtime.readConversationIdentities = async ({ sessionIds }) =>
+    sessionIds.map((id) => ({ ...saved, conversation: id }))
+  await page.viewport(1200, 800)
+  const m = await mountWith([row(sessionId, task)])
+  await expect
+    .poll(() => m.q(`open-session-${sessionId}`).getAttribute('aria-label'))
+    .toBe(saved.title)
+
+  window.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'k', metaKey: true, bubbles: true, cancelable: true }),
+  )
+  const said = (cy: string) => () => m.all(cy)[0]?.textContent ?? ''
+  await expect.poll(said(`palette-row-open-${sessionId}`)).toContain(saved.title)
+  expect(said(`palette-row-open-${sessionId}`)()).not.toContain(task.title)
+  expect(said('palette-row-this-export-native')()).toContain(saved.title)
+  expect(said('palette-row-this-export-native')()).not.toContain(task.title)
+  window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+  await expect.poll(() => m.all('palette-panel').length).toBe(0)
+
+  m.q('rail-waiting').click()
+  await expect.poll(() => m.q('nav-back').title).toContain(`Back to ${saved.title} (`)
+})

@@ -96,6 +96,8 @@ export interface PaletteOpenRow {
   readonly opening: string | null
   /** The rail row's plate, when the rail has one. */
   readonly facets?: AgentFacets
+  /** A BroBot conversation, whose saved title the rail draws after its address. */
+  readonly brobot?: boolean
 }
 
 export interface PaletteInput {
@@ -106,17 +108,20 @@ export interface PaletteInput {
   /** `null`: no agent to describe. `agent.set === null`: commands not known yet. */
   readonly agent: PaletteAgent | null
   readonly providerName?: ProviderNameLookup
+  /** Each conversation's title as the rail draws it: its saved title once read. */
+  readonly titleOf?: (row: PaletteOpenRow) => string
 }
 
 /** Every row the palette can offer, in band order, using the rail's own rows. */
 export function buildCommands(input: PaletteInput): PaletteCommand[] {
   const commands: PaletteCommand[] = []
+  const titleOf = input.titleOf ?? ((row) => conversationTitle(row.label, row.named))
 
   const active = input.activeId
   if (active !== null) {
     const row = input.conversations.find((candidate) => candidate.sessionId === active)
     if (row) {
-      const called = conversationTitle(row.label, row.named)
+      const called = titleOf(row)
       commands.push({
         id: 'this-export-native',
         title: 'Export this conversation — provider file',
@@ -149,7 +154,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
         .join(' · ')
     commands.push({
       id: `open-${id}`,
-      title: conversationTitle(row.label, row.named),
+      title: titleOf(row),
       detail: row.named === null ? facts : `${row.label} · ${facts}`,
       group: 'conversations',
       keywords: [
@@ -169,7 +174,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
         facets: row.facets ?? null,
         plateLabel: row.label,
         head: 'plain',
-        title: conversationTitle(row.label, row.named),
+        title: titleOf(row),
         status: {
           profile: row.named === null ? null : row.label,
           provider: row.provider as Provider | null,

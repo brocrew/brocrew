@@ -82,5 +82,8 @@ export function useRailRowViews(
     }
   }
 
-  return { identityOf, rowTitle, railView, railCy }
+  /** A listed conversation's saved identity, once the rail has read it. */
+  const savedIdentityOf = (sessionId: string) => identities.value.get(sessionId)
+
+  return { identityOf, savedIdentityOf, rowTitle, railView, railCy }
 }
