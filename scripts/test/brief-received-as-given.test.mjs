@@ -23,7 +23,10 @@ describe('a child received the brief its controller gave', () => {
 
   it('accepts the app’s own record of the prompt parts that turn carried', () => {
     expect(
-      briefReceivedAsGiven({ ...expected, promptUpdates: { rules: '5', 'memory:claude:': 'seen' } }, expected),
+      briefReceivedAsGiven(
+        { ...expected, promptUpdates: { rules: '5', 'memory:claude:': 'seen' } },
+        expected,
+      ),
     ).toBe(true)
   })
 
@@ -38,7 +41,9 @@ describe('a child received the brief its controller gave', () => {
 
   it('refuses any other added field, and a field taken away', () => {
     expect(briefReceivedAsGiven({ ...expected, extra: 'x' }, expected)).toBe(false)
-    const without = Object.fromEntries(Object.entries(expected).filter(([field]) => field !== 'label'))
+    const without = Object.fromEntries(
+      Object.entries(expected).filter(([field]) => field !== 'label'),
+    )
     expect(briefReceivedAsGiven(without, expected)).toBe(false)
   })
 })
