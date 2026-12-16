@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { followLaunchChanges } from './follow-launch-changes'
 import { createAgentStore } from '../lib/agent-store'
-import { readableError } from '../lib/session-record'
 import type { ClientAgentApi } from '../../../shared/client-agent-api'
 import { startConversation } from '../lib/start-conversation'
 import { useLaunchProvider } from '../composables/useLaunchProvider'
@@ -47,6 +46,7 @@ import type { ListingAnswer } from '../../../shared/listing-published'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
+import { readableError } from '../lib/session-record'
 import { createDraftBook, draftSlot, joiningTheBox } from '../lib/drafts'
 import { createSendAfterAttaching } from '../lib/send-after-attaching'
 import { sendFromConversation } from '../lib/send-from-conversation'
@@ -65,9 +65,9 @@ const starredEntries = computed(
     ),
 )
 const persons = usePersonsQueue()
+const listError = ref<string | null>(null)
 const connected = ref(false)
 const listing = shallowRef<Exclude<ListingAnswer, { refused: string }> | null>(null)
-const listError = ref<string | null>(null)
 const pressed = ref(new Map<string, CardPress>())
 const nameOf = (slug: string) => slug
 // A part a read leaves out keeps its last answer, as on the desktop.
@@ -278,6 +278,17 @@ const { nobodyHolds, settleFromTheQueue, answerFromTheQueue, decideFromOverview 
   },
 )
 
+const refreshListing = oneReadAtATime(async () => {
+  const readingFrom = socket
+  if (readingFrom?.readyState !== WebSocket.OPEN) return
+  const conversations = await sessions
+    .listConversations()
+    .catch((error: unknown) => ({ refused: readableError(error) }))
+  if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
+  listError.value = 'refused' in conversations ? conversations.refused : null
+  if (!('refused' in conversations)) listing.value = conversations
+})
+
 const doors: PersonsQueueDoors = {
   travel: (row) => open(row.sessionId),
   takeOver: (row) => open(row.sessionId),
@@ -301,17 +312,6 @@ const doors: PersonsQueueDoors = {
   },
   decideMcpServerRequest: wire.decideMcpServerRequest,
 }
-
-const refreshListing = oneReadAtATime(async () => {
-  const readingFrom = socket
-  if (readingFrom?.readyState !== WebSocket.OPEN) return
-  const conversations = await sessions
-    .listConversations()
-    .catch((error: unknown) => ({ refused: readableError(error) }))
-  if (readingFrom !== socket || readingFrom.readyState !== WebSocket.OPEN) return
-  listError.value = 'refused' in conversations ? conversations.refused : null
-  if (!('refused' in conversations)) listing.value = conversations
-})
 
 const refresh = oneReadAtATime(async () => {
   const readingFrom = socket
