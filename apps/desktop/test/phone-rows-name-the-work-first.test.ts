@@ -215,7 +215,7 @@ describe('a phone row names the work first', () => {
     expect(mac.topWord).toBe(`waiting on ${ADA}`)
     const agent = conversationRowView(named, { ...context, form: 'agent' })
     expect(agent.title).toBe('Worker')
-    expect(agent.status).toEqual({ word: 'waiting on Ada' })
+    expect(agent.status).toEqual({ word: 'waiting on Ada', whole: `waiting on ${ADA}` })
   })
 
   it('adds nothing to a row whose words are already short', () => {

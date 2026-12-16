@@ -33,7 +33,7 @@ export function useHeaderStanding(
     standing.value === 'elsewhere' &&
     (props.state?.is === 'waiting-on-an-answer' || props.state?.is === 'waiting-on-a-worker')
       ? capitalise(standingWord(props.facets, props.state))
-      : null,
+      : undefined,
   )
   const holderWait = computed(() => (standing.value === 'idle' ? (props.ownWait ?? null) : null))
   const statusLabel = computed(() =>
@@ -46,7 +46,11 @@ export function useHeaderStanding(
           : capitalise(holderWait.value.word))),
   )
   const statusDetail = computed(
-    () => props.providerLimit?.detail ?? onPurpose.value?.whole ?? holderWait.value?.detail,
+    () =>
+      props.providerLimit?.detail ??
+      onPurpose.value?.whole ??
+      holderWait.value?.detail ??
+      namedWait.value,
   )
   const statusTone = computed(() => STANDING_TONE[standing.value])
 
