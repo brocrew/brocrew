@@ -131,6 +131,12 @@ export class CodexSessionHandle implements SessionHandle {
   private readonly eventQueue = new AsyncQueue<RuntimeEvent>()
   private readonly coalescer = new DeltaCoalescer((event) => this.deliver(event))
   private readonly machine = new SessionMachine((event) => this.emit(event))
+  private readonly reportStall = StallWatchdog.reporterFor(
+    this.machine,
+    () => this.terminated,
+    () => this.currentStatus,
+    (event) => this.emit(event),
+  )
   private readonly outputs = new CodexToolOutputs()
   private readonly requests: CodexRequestLifecycle
   private readonly ending: CodexTurnEnding
@@ -540,13 +546,6 @@ export class CodexSessionHandle implements SessionHandle {
 
   private readonly stallWatchdog = new StallWatchdog((idleMs, afterReasoning) =>
     this.reportStall(idleMs, afterReasoning),
-  )
-
-  private readonly reportStall = StallWatchdog.reporterFor(
-    this.machine,
-    () => this.terminated,
-    () => this.currentStatus,
-    (event) => this.emit(event),
   )
 
   // The watchdog reads hasProviderWork from before noteProviderWork sees this event.
