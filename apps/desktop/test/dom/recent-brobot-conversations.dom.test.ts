@@ -307,3 +307,28 @@ it('a typed word that only the work title matches does not keep the cards tradin
     facts.release()
   }
 })
+
+it('an older conversation that only its saved title matches ranks first', async () => {
+  const rows = [
+    ...Array.from({ length: 6 }, (_, i) => row(String(i), `Other ${i}`, i + 10)),
+    row('quiet', 'Old notes', 1),
+  ]
+  const facts = screenFacts()
+  facts.update({
+    readIdentities: async ({ sessionIds }) =>
+      sessionIds.map((conversation) => ({
+        conversation,
+        address: 'W7',
+        title: conversation === 'quiet' ? 'Kitchen plan' : `Saved ${conversation}`,
+        author: null,
+      })),
+    identityRevision: 0,
+  })
+  try {
+    const { m } = open(rows, 'kitchen')
+    await expect.poll(() => order(m.host)[0]).toBe('recent-conversation-quiet')
+    expect(m.q('recent-conversation-quiet').textContent).toContain('Kitchen plan')
+  } finally {
+    facts.release()
+  }
+})
