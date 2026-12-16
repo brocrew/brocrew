@@ -478,7 +478,6 @@ export class ReopenAndAttach {
   attachOpenSessions(sink: RuntimeEventSink): ResumedSession[] {
     const attached: ResumedSession[] = []
     for (const slot of this.host.slots.values()) {
-      if (!mayControl(slot, sink)) continue
       const session = this.host.attachHeldSession(slot.id, sink, 'attach')
       if (session !== null) attached.push(session)
     }
