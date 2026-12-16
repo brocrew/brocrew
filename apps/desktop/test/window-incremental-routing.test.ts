@@ -222,6 +222,22 @@ it('advances complete routing answers through successive incident and publicatio
       expect(foreignRemoval.routes.some(({ sessionId }) => sessionId === 'another-asker')).toBe(
         false,
       )
+
+      raise('another-asker', 'after-the-overlap', null)
+      const { cacheToken, snapshot } = foreignRemoval
+      if (cacheToken === undefined || snapshot === undefined)
+        throw new Error('Expected tokens for the routing base')
+      const reuse = {
+        token: cacheToken,
+        changed: [],
+        routing: { snapshot, touched: ['another-asker'] },
+      }
+      // These reads advance the worker before main can accept either new snapshot.
+      worker.read({ kind: 'routes', reuse })
+      const queuedIncidents = routesIn(worker.read({ kind: 'incidents', reuse }))
+      expect(queuedIncidents.routingDelta?.base).toBe(snapshot)
+      expect(queuedIncidents.routes.map(({ sessionId }) => sessionId)).toEqual(['another-asker'])
+      await check({ kind: 'routes' }, ['another-asker'])
     } finally {
       foreign.close()
     }
