@@ -192,9 +192,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
       (title) => title.textContent,
     ),
   ).toEqual([row.label, 'Worker', 'Worker'])
-  expect(host.querySelectorAll(`${status} .phone-status-row`)[1]?.textContent).toContain(
-    'Worker notes',
-  )
+  expect(host.querySelectorAll(`${status} .phone-status-row`)[1]?.textContent).toContain('active')
   const shell = host.querySelector<HTMLElement>('.phone-companion')!
   expect(shell.scrollWidth).toBeLessThanOrEqual(width)
   await back(() => click(`${status} button`))

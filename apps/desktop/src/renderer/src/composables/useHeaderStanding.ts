@@ -42,7 +42,7 @@ export function useHeaderStanding(
       : (props.providerLimit?.word ??
         onPurpose.value?.says ??
         (holderWait.value === null
-          ? namedWait.value ?? STANDING_LABEL[standing.value]
+          ? (namedWait.value ?? STANDING_LABEL[standing.value])
           : capitalise(holderWait.value.word))),
   )
   const statusDetail = computed(
