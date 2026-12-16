@@ -23,7 +23,8 @@ import {
   type PaletteNavigation,
 } from '../lib/command-palette'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
-import { PARTIAL_WAITING_COUNT, providerStopNotice } from '../lib/live-signal'
+import { providerStopNotice } from '../lib/live-signal'
+import WaitingBadge from './WaitingBadge.vue'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
 import type { ProviderLimitsView } from '../lib/persons-queue'
@@ -124,11 +125,6 @@ const emit = defineEmits<{
   /** A person pressed the toggle that collapses or expands the menu. */
   fold: []
 }>()
-
-const waitingBadge = computed(() => {
-  if (props.needsYouPartial) return props.needsYou > 0 ? `${String(props.needsYou)}*` : '*'
-  return props.needsYou > 0 ? String(props.needsYou) : ''
-})
 
 const scheduled = useScheduledWork()
 const scheduledCount = computed(() => upcomingCount(scheduled.rows.value))
@@ -387,14 +383,7 @@ const platform = platformHere()
           <span class="rail-copy">
             <strong>Waiting on you</strong>
           </span>
-          <span
-            v-if="waitingBadge"
-            class="count badge"
-            data-cy="waiting-badge"
-            :title="props.needsYouPartial ? PARTIAL_WAITING_COUNT : undefined"
-          >
-            {{ waitingBadge }}
-          </span>
+          <WaitingBadge :count="props.needsYou" :partial="props.needsYouPartial" />
         </button>
 
         <button

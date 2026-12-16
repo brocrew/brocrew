@@ -7,7 +7,9 @@ import NewConversationButton from '../components/NewConversationButton.vue'
 import BrandLockup from '../components/BrandLockup.vue'
 import ConversationRow from '../components/ConversationRow.vue'
 import ConversationListStatus from '../components/ConversationListStatus.vue'
+import RunFigures from '../components/RunFigures.vue'
 import ToastStack from '../components/ToastStack.vue'
+import WaitingBadge from '../components/WaitingBadge.vue'
 import WorkingCount from '../components/WorkingCount.vue'
 import { processMemoryWords } from '../lib/process-memory'
 import { NOT_MEASURED, totalMemoryWords } from '../lib/agent-panel'
@@ -27,6 +29,8 @@ const props = defineProps<{
   coverageComplete: boolean
   minute: number
   waitingCount: number | null
+  /** The count was read in part, as the Mac rail's badge says. */
+  waitingPartial?: boolean
   conversations: readonly RailRow[] | null
   conversationError?: string | null
   starredEntries?: ReadonlyMap<string, LibraryEntry>
@@ -82,6 +86,8 @@ const titleSections = computed(() =>
 )
 const views = useRailRowViews(groupProps, titleSections, minute, ref(new Map()), useProviderLabel())
 
+/** Model and effort are not drawn on a Status row: its memory is the one figure there. */
+const UNSHOWN = { value: null, why: '' } as const
 const memory = ref<ProcessMemory | null>(null)
 const bytesByConversation = computed(
   () =>
@@ -341,9 +347,14 @@ defineExpose({ showConversation })
               id-prefix="phone-status"
             >
               <template #aside>
-                <span v-if="bytesByConversation.has(row.sessionId)" class="phone-memory">
-                  {{ processMemoryWords(bytesByConversation.get(row.sessionId)!) }}
-                </span>
+                <RunFigures
+                  v-if="bytesByConversation.has(row.sessionId)"
+                  :model="UNSHOWN"
+                  :effort="UNSHOWN"
+                  :memory="{ value: processMemoryWords(bytesByConversation.get(row.sessionId)!) }"
+                  :only="['memory']"
+                  card-words
+                />
               </template>
             </ConversationRow>
           </div>
@@ -357,7 +368,9 @@ defineExpose({ showConversation })
         :aria-current="screen === 'waiting' ? 'page' : undefined"
         @click="go('waiting')"
       >
-        Waiting on you <span v-if="waitingCount">{{ waitingCount }}</span>
+        <svg class="icon" aria-hidden="true"><use href="#i-bang" /></svg>
+        Waiting on you
+        <WaitingBadge :count="waitingCount ?? 0" :partial="waitingPartial ?? false" />
       </button>
       <button
         type="button"
@@ -557,9 +570,6 @@ defineExpose({ showConversation })
   font-size: var(--type-reading);
   font-weight: normal;
 }
-.phone-memory {
-  font-weight: var(--fw-semibold);
-}
 .phone-notice {
   position: absolute;
   inset-inline: var(--space-6);
@@ -594,6 +604,12 @@ button {
   background: none;
   color: var(--muted);
   white-space: nowrap;
+}
+.phone-tabs .icon {
+  width: 14px;
+  height: 14px;
+  margin-right: var(--space-2);
+  vertical-align: -2px;
 }
 .phone-tabs button[aria-current] {
   border-color: var(--accent-border-weak);
