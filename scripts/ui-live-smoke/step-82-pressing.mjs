@@ -246,7 +246,8 @@ export function step82Pressing({
                 runtimeFrozen: Object.isFrozen(window.api.runtime),
                 buttons,
                 noPositive: flat(cards[0].querySelector('[data-cy=permission-cannot-allow]')),
-                door: persons.querySelector(${JSON.stringify(`[data-cy="persons-queue-go-${sessionId}:${requestId}"]`)}) !== null,
+                door: [...persons.querySelectorAll('[data-cy^=persons-queue-go-]')]
+                  .some((one) => one.dataset.cy === ${JSON.stringify(`persons-queue-go-${sessionId}:${requestId}`)}),
               }`),
       budget(60_000),
       250,
