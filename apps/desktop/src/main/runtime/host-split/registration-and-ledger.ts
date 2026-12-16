@@ -309,6 +309,20 @@ export class RegistrationAndLedger {
     this.host.writeRecord(session.id, table, write)
   }
 
+  /** {@link record} for an awaited command, which keeps its own transaction. */
+  async recordCommand(
+    session: HostedSession,
+    command: () => Promise<void>,
+    table = 'events',
+    saying?: string,
+  ): Promise<void> {
+    try {
+      await command()
+    } catch (error) {
+      throw this.failedWrite(session.id, table, error, saying)
+    }
+  }
+
   writeRecord<T>(sessionId: string, table: string, write: () => T): T {
     try {
       return this.deps.store.atomically(write)

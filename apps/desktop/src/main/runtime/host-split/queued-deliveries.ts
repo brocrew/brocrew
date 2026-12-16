@@ -68,7 +68,7 @@ import type { ServiceStarts } from './service-starts'
 import type { LedgerAppends } from '../../database/index'
 import type { RecordedAskAttempt } from './ask-handoffs'
 import type { AskRecording } from './ask-recording'
-import type { Resuming } from './resuming'
+import type { RegistrationAndLedger } from './registration-and-ledger'
 import { theProviderLostIt } from './reopens'
 import type { SendBlock } from './send-block'
 import type { TurnHandover } from './turn-handover'
@@ -178,7 +178,7 @@ interface QueuedDeliveriesHost {
     | 'currentPieceFor'
   >
   appendTheseRows: LedgerAppends['appendTheseRows']
-  recordCommand: Resuming['recordCommand']
+  recordCommand: RegistrationAndLedger['recordCommand']
   tellGiverOfItsUnstartedBrief: WakeUpRuns['tellGiverOfItsUnstartedBrief']
   takeLedgerOrdinal(session: HostedSession): number
   writeRecord<T>(sessionId: string, table: string, write: () => T): T
