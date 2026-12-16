@@ -5063,8 +5063,7 @@ export class RuntimeHost implements LiveHost {
       this.registration.rememberLedgerOrdinal(session, ordinal),
     restoreArchiveForNewWork: (owner) => this.finalizeAndArchive.restoreArchiveForNewWork(owner),
     theWorldMoved: (what) => this.theWorldMoved(what),
-    writeIntoItsLedger: (sessionId, row) =>
-      this.ledgerWrites.writeIntoItsLedger(sessionId, row),
+    writeIntoItsLedger: (sessionId, row) => this.ledgerWrites.writeIntoItsLedger(sessionId, row),
     now: () => this.now(),
   })
 
@@ -6598,11 +6597,7 @@ export class RuntimeHost implements LiveHost {
       // Already stopping: the words go with what it holds, and its next start reads the servers.
       delete session.itsToolsMoved
       for (const one of told) {
-        this.ledgerWrites.holdUntilItStarts(
-          session.id,
-          one.reopened,
-          TOLD_ABOUT_A_SERVER_REQUEST,
-        )
+        this.ledgerWrites.holdUntilItStarts(session.id, one.reopened, TOLD_ABOUT_A_SERVER_REQUEST)
       }
       return false
     }
