@@ -365,22 +365,27 @@ export class ChangeTracking {
     })
   }
 
-  itsNameMayHaveMoved(conversation: string): void {
+  private refreshRelatedNames(
+    renamed: (conversation: string) => boolean,
+    askerRenamed: (conversation: string) => boolean,
+  ): void {
     for (const [asker, owes] of this.waitsOnTheAnswerOf) {
-      if (owes === conversation) this.host.stateMayHaveMoved(asker)
+      if (renamed(owes)) this.host.stateMayHaveMoved(asker)
     }
     for (const [giver, holders] of this.waitsOnTheWorkOf) {
-      if (holders.includes(conversation)) this.host.stateMayHaveMoved(giver)
+      if (holders.some(renamed)) this.host.stateMayHaveMoved(giver)
     }
     for (const [answerer, askers] of this.owesTheAnswersOf) {
-      if (
-        askers.some(
-          (asker) => asker === conversation || this.host.theOneInItsPlace(asker) === conversation,
-        )
-      ) {
-        this.host.stateMayHaveMoved(answerer)
-      }
+      if (askers.some(askerRenamed)) this.host.stateMayHaveMoved(answerer)
     }
+  }
+
+  itsNameMayHaveMoved(conversation: string): void {
+    const renamed = (id: string): boolean => id === conversation
+    this.refreshRelatedNames(
+      renamed,
+      (asker) => renamed(asker) || renamed(this.host.theOneInItsPlace(asker)),
+    )
   }
 
   namesMayHaveMoved(): void {
@@ -395,17 +400,7 @@ export class ChangeTracking {
           nameTheConversation(whoseConversationIs(profile, names))
         return called(before) !== called(roster)
       }
-      for (const [asker, owes] of this.waitsOnTheAnswerOf) {
-        if (renamed(owes)) this.host.stateMayHaveMoved(asker)
-      }
-      for (const [giver, holders] of this.waitsOnTheWorkOf) {
-        if (holders.some(renamed)) this.host.stateMayHaveMoved(giver)
-      }
-      for (const [answerer, askers] of this.owesTheAnswersOf) {
-        if (askers.some((asker) => renamed(this.host.theOneInItsPlace(asker)))) {
-          this.host.stateMayHaveMoved(answerer)
-        }
-      }
+      this.refreshRelatedNames(renamed, (asker) => renamed(this.host.theOneInItsPlace(asker)))
       this.rosterAsLastAnnounced = roster
     } catch (error) {
       console.warn(`runtime host could not tell whose name moved: ${errorMessage(error)}`)
