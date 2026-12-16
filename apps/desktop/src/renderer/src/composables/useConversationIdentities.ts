@@ -29,10 +29,10 @@ export function useConversationIdentities(
   const identities = ref(new Map<string, ConversationIdentity | null>())
   let acceptedIdentityRevision: number | undefined
   watch(
-    [() => ids.value, workspacePath, revisionOf],
-    async ([ids_, workspace, revision], [, previousWorkspace], invalidate) => {
+    // The reader too: a surface made before the screen publishes its reader reads once it arrives.
+    [() => ids.value, workspacePath, revisionOf, reader],
+    async ([ids_, workspace, revision, read], [, previousWorkspace], invalidate) => {
       if (workspace !== previousWorkspace) identities.value = new Map()
-      const read = reader()
       if (!read) return
       let current = true
       invalidate(() => (current = false))
