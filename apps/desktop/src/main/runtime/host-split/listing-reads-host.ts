@@ -11,8 +11,6 @@ import type { SessionSlot } from './session-slot'
 import type { ArchivedConversations } from '../../archived-file'
 import type { WorkerBindingReading } from '../../../shared/worker-reading'
 import type { ProviderLimitReads } from './provider-limits-and-person-reads'
-import type { LibraryImport } from './library-import'
-import type { LocationAccess } from './location-access'
 import type { ConversationInspection } from './conversation-inspection'
 import type { WorkCardReads } from './work-card-reads'
 
@@ -52,7 +50,5 @@ export interface ListingReadsHost {
   providerBlockDisclosure(
     ...args: Parameters<ProviderLimitReads['providerBlockDisclosure']>
   ): ReturnType<ProviderLimitReads['providerBlockDisclosure']>
-  libraryImport(): LibraryImport
-  locationAccess(): LocationAccess
   conversationInspection(): ConversationInspection
 }
