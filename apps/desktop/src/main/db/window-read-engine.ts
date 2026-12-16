@@ -26,6 +26,7 @@ import type { StatusLine } from '../../shared/task-contracts'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import {
   windowReadQuery,
+  keepsFolds as readKeepsFolds,
   recordedReadKey,
   type RecordedRead,
   type RoutingReading,
@@ -246,38 +247,27 @@ export class WindowReadEngine {
     // A read that threw part way can leave `asking` set; clear it.
     this.asking = undefined
     const query = windowReadQuery.parse(input)
-    const keepsFolds =
-      query.kind === 'routes' ||
-      query.kind === 'listing' ||
-      query.kind === 'publication' ||
-      query.kind === 'incidents' ||
-      query.kind === 'checkpoint' ||
-      // Work, Files and the reconciliation sweep read the same piece folds; they use them only
-      // when asked to reuse.
-      ((query.kind === 'work-given' ||
-        query.kind === 'work-given-edges' ||
-        query.kind === 'files' ||
-        query.kind === 'reconciliation-folds') &&
-        query.reuse !== undefined)
+    const keepsFolds = readKeepsFolds(query)
+    const reuse = 'reuse' in query ? query.reuse : undefined
     let cold = false
     if (keepsFolds) {
-      if (query.reuse === undefined || !this.tokensGiven.has(query.reuse.token)) {
+      if (reuse === undefined || !this.tokensGiven.has(reuse.token)) {
         this.answers.clear()
         this.cacheToken = undefined
         this.readings.clear()
         this.forgetWholeTables()
         cold = true
       } else {
-        if (query.reuse.changed.length > 0) delete this.wholeTables.routed
+        if (reuse.changed.length > 0) delete this.wholeTables.routed
         for (const answers of this.answers.values())
-          for (const owner of query.reuse.changed) answers.delete(owner)
+          for (const owner of reuse.changed) answers.delete(owner)
         // Only an incidents read applies `touched` to the kept readings.
-        const touched = query.reuse.touched
+        const touched = reuse.touched
         if (query.kind !== 'incidents') {
           // Kept as they are, for the next incidents read to judge.
         } else if (touched === undefined) this.readings.clear()
         else {
-          const moved = new Set([...touched, ...query.reuse.changed])
+          const moved = new Set([...touched, ...reuse.changed])
           for (const [owner, kept] of this.readings)
             if ([...kept.deps].some((id) => moved.has(id))) this.readings.delete(owner)
         }

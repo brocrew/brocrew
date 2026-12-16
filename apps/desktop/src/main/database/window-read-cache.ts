@@ -16,6 +16,8 @@ import {
 } from './window-reads'
 import {
   windowReadQuery,
+  keepsFoldsWithoutAToken,
+  takesAFoldToken,
   type WindowListingStates,
   type WindowReadQuery,
   type WindowReadResult,
@@ -316,16 +318,13 @@ class WindowReadCache {
       const requested = (): WindowReadQuery => {
         const previous = this.windowFoldKept
         if (
-          (query.kind === 'routes' ||
-            query.kind === 'listing' ||
-            query.kind === 'publication' ||
-            query.kind === 'incidents' ||
-            // Work and Files read cold after a rewrite overtook a reused read, so the second
-            // snapshot can still be composed while a writer keeps rewriting.
-            ((query.kind === 'work-given' ||
-              query.kind === 'work-given-edges' ||
-              query.kind === 'files') &&
-              !rewriteSeen)) &&
+          // Checkpoint and the reconciliation sweep carry their token in their own calls.
+          takesAFoldToken(query) &&
+          query.kind !== 'checkpoint' &&
+          query.kind !== 'reconciliation-folds' &&
+          // Work and Files read cold after a rewrite overtook a reused read, so the second
+          // snapshot can still be composed while a writer keeps rewriting.
+          (keepsFoldsWithoutAToken(query.kind) || !rewriteSeen) &&
           previous !== undefined
         ) {
           const stamp = this.host.windowWriterStamp()
