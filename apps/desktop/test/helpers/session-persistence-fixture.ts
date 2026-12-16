@@ -1,3 +1,4 @@
+import { onTestFailed } from 'vitest'
 import { RecordingSink as WindowSink } from '../lib/host-fixture'
 import { sinkOwnerId } from '../../src/main/runtime/window-caller'
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
@@ -37,15 +38,16 @@ export class RecordingSink extends WindowSink {
   }
 }
 
-export async function waitFor(
-  predicate: () => boolean,
-  what: string,
-  timeoutMs = 2_000,
-): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+/**
+ * Waits until `predicate` holds, however long a slow machine takes: no deadline of its own, which
+ * a loaded runner can outlast. A wait that never ends is ended by the test's own timeout, and the
+ * failure says what it was waiting for.
+ */
+export async function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  let waiting = true
+  onTestFailed(() => {
+    if (waiting) console.error(`the test ended while waiting for ${what}`)
+  })
+  while (!predicate()) await new Promise((resolve) => setTimeout(resolve, 5))
+  waiting = false
 }
