@@ -355,8 +355,16 @@ export class FinalizeAndArchive {
     })
   }
 
+  /** Prepares restoration rows; the caller's transaction decides whether to append them. */
+  prepareArchiveRestoration(conversation: string, restoredAt: number) {
+    const archivedAt = this.host.archived().archivedAt(conversation)
+    return archivedAt === null
+      ? []
+      : this.archivedWaitStatuses(conversation, archivedAt, restoredAt)
+  }
+
   /** The status rows a conversation's return from the archive writes. */
-  archivedWaitStatuses(conversation: string, archivedAt: number, restoredAt: number) {
+  private archivedWaitStatuses(conversation: string, archivedAt: number, restoredAt: number) {
     const store = this.deps.store
     const root = store.rootOf(conversation)
     const lines = store
