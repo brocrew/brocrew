@@ -821,7 +821,7 @@ describe('ending notices ride the next input', () => {
     const footerFacts = (pm: string) =>
       (
         host as unknown as {
-          factsForTheTurnBlock(
+          prepareTurnBlock(
             session: { id: string },
             piece: null,
           ): Promise<{
@@ -829,7 +829,7 @@ describe('ending notices ride the next input', () => {
           }>
         }
       )
-        .factsForTheTurnBlock({ id: pm }, null)
+        .prepareTurnBlock({ id: pm }, null)
         .then((read) => read.facts)
 
     it('ended work given to 34 conversations leaves the one open piece counted exactly', async () => {

@@ -315,7 +315,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
     return whatThisAppAdded(handed)
   }
   type TurnFactsReader = {
-    factsForTheTurnBlock(session: { id: string }, piece: string | null): Promise<PreparedTurnBlock>
+    prepareTurnBlock(session: { id: string }, piece: string | null): Promise<PreparedTurnBlock>
   }
   const renderPreparedEnd = (id: string, facts: TurnBlockFacts): string => {
     type CurrentLife = { id: string }
@@ -331,8 +331,8 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
   }
   const prepareEnd = async (id: string) =>
     (
-      await host['factsForTheTurnBlock'](
-        { id } as Parameters<(typeof host)['factsForTheTurnBlock']>[0],
+      await host['prepareTurnBlock'](
+        { id } as Parameters<(typeof host)['prepareTurnBlock']>[0],
         null,
       )
     ).facts
@@ -709,9 +709,9 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           ownersRead.set(owner, (ownersRead.get(owner) ?? 0) + 1)
           return piecesBefore(owner, unread)
         }
-        let facts: Awaited<ReturnType<typeof reader.factsForTheTurnBlock>>['facts']
+        let facts: Awaited<ReturnType<typeof reader.prepareTurnBlock>>['facts']
         try {
-          facts = await reader.factsForTheTurnBlock(session, null).then((read) => read.facts)
+          facts = await reader.prepareTurnBlock(session, null).then((read) => read.facts)
         } finally {
           store.turnBlockCandidates = candidatesBefore
           store.turnBlockPiecesOwnedBy = piecesBefore
@@ -820,7 +820,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at) VALUES(?,?,0,?,?,?,?)',
       ).run('fictional-unread-row', worker, store.nextOrdinal(worker), 'status', '{', tick())
       const facts = await (host as unknown as TurnFactsReader)
-        .factsForTheTurnBlock({ id: pm }, null)
+        .prepareTurnBlock({ id: pm }, null)
         .then((read) => read.facts)
       expect(facts.helpers).toEqual([])
       expect(facts.nobodyWaiting).toBe(false)
@@ -872,7 +872,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const rootWork = store.rootOf(pm)!
       const facts = host as unknown as TurnFactsReader
       const blockFacts = await facts
-        .factsForTheTurnBlock({ id: pm }, piece)
+        .prepareTurnBlock({ id: pm }, piece)
         .then((read) => read.facts)
       expect(blockFacts.current).toMatchObject({ label: rootWork.label })
       expect(blockFacts.helpers?.map((row) => row.label)).toContain(
@@ -893,7 +893,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
           waiting: null,
           extra: {
             currentWork: (
-              await reader.factsForTheTurnBlock({ id: pm }, null).then((read) => read.facts)
+              await reader.prepareTurnBlock({ id: pm }, null).then((read) => read.facts)
             ).current,
           },
         })
@@ -975,7 +975,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       }
       const reader = host as unknown as {
         slots: Map<string, { session: ControlledSession | null }>
-        factsForTheTurnBlock(session: ControlledSession, piece: null): Promise<PreparedTurnBlock>
+        prepareTurnBlock(session: ControlledSession, piece: null): Promise<PreparedTurnBlock>
         publishOurs(
           session: ControlledSession,
           event: { type: 'user_turn'; text: string; attribution: 'app_authored' },
@@ -1105,7 +1105,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         Array.from({ length: 257 }, (_, i) => ({ piece: `fiction-${i}`, owner: worker }))
       try {
         const overflow = await facts
-          .factsForTheTurnBlock({ id: pm }, null)
+          .prepareTurnBlock({ id: pm }, null)
           .then((read) => read.facts)
         expect(overflow.helpers).toEqual([])
         expect(overflow.helpersIncomplete).toBe(true)
@@ -1119,7 +1119,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
         'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at) VALUES(?,?,0,?,?,?,?)',
       ).run('broken-helper', worker, store.nextOrdinal(worker), 'status', '{', tick())
       expect(
-        (await facts.factsForTheTurnBlock({ id: pm }, null).then((read) => read.facts))
+        (await facts.prepareTurnBlock({ id: pm }, null).then((read) => read.facts))
           .nobodyWaiting,
       ).toBe(false)
     })
@@ -1143,7 +1143,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       }
       try {
         const facts = await (host as unknown as TurnFactsReader)
-          .factsForTheTurnBlock({ id: pm }, null)
+          .prepareTurnBlock({ id: pm }, null)
           .then((read) => read.facts)
         expect(touched).toEqual(candidates.slice(0, 32).map((row) => row.owner))
         expect(facts.helpers).toHaveLength(32)
@@ -1176,7 +1176,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(ledger(worker).some((event) => event.type === 'permission_request')).toBe(false)
       const read = host as unknown as TurnFactsReader
       expect(
-        (await read.factsForTheTurnBlock({ id: pm }, null).then((read) => read.facts))
+        (await read.prepareTurnBlock({ id: pm }, null).then((read) => read.facts))
           .nobodyWaiting,
       ).toBe(true)
       const reachBefore = host.withinMessagingReach
@@ -1194,7 +1194,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       }
       try {
         const facts = await (host as unknown as TurnFactsReader)
-          .factsForTheTurnBlock({ id: pm }, null)
+          .prepareTurnBlock({ id: pm }, null)
           .then((read) => read.facts)
         expect(facts.helpers).toHaveLength(1)
         expect(facts.nobodyWaiting).toBe(true)
