@@ -3,7 +3,9 @@ import type { SessionStatus } from '@brobot2/shared'
 import type { ProviderTurnFailure, RuntimeEvent, TurnLimit } from '../events'
 import type { SessionRef } from '../session-ref'
 import { TURN_REFUSED, TurnInProgress } from '../turn-in-progress'
+import { isProviderWork } from './provider-work'
 import { providerTurnEnding } from './provider-turn-ending'
+import type { StallWatchdog } from './stall-watchdog'
 import { endingMarksOf, type RefusedLoginSaid, type TrackedTurn } from './turn-record'
 
 export type { RefusedLoginSaid }
@@ -424,6 +426,12 @@ export class SessionMachine {
   beginWait(): void {
     this.waits += 1
     this.sync()
+  }
+
+  /** The watchdog reads hasProviderWork from before this event counts as provider work. */
+  noteDelivered(event: RuntimeEvent, watchdog: StallWatchdog): void {
+    watchdog.progress(event, this.hasProviderWork)
+    if (isProviderWork(event)) this.noteProviderWork(event.type)
   }
 
   /** Take one counted wait and give its caller an idempotent release. */

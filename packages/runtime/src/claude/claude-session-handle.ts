@@ -45,7 +45,6 @@ import { providerSignInWords, rejectedCredentialCause } from './credential-rejec
 import { didNotAnswerInTime, withDeadline, withTimeout } from '../internal/bounded'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
-import { isProviderWork } from '../internal/provider-work'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
 import type { KeptRuleLists } from './persisted-rules'
@@ -512,9 +511,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   )
 
   private deliver(event: RuntimeEvent): void {
-    this.stallWatchdog.progress(event, this.machine.hasProviderWork)
-
-    if (isProviderWork(event)) this.machine.noteProviderWork(event.type)
+    this.machine.noteDelivered(event, this.stallWatchdog)
     if (event.type === 'status') this.currentStatus = event.state
     if (event.type === 'session' && event.state !== 'ended') this._ref = event.ref
 

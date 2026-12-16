@@ -95,7 +95,6 @@ import { ManagedPluginSessionReadiness } from './managed-plugin-readiness'
 import { AsyncQueue } from '../internal/async-queue'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
-import { isProviderWork } from '../internal/provider-work'
 import { SessionMachine } from '../internal/session-machine'
 import { StallWatchdog } from '../internal/stall-watchdog'
 import { RateLimitWatch, normalizeNotification } from './normalize'
@@ -548,10 +547,8 @@ export class CodexSessionHandle implements SessionHandle {
     this.reportStall(idleMs, afterReasoning),
   )
 
-  // The watchdog reads hasProviderWork from before noteProviderWork sees this event.
   private deliver(event: RuntimeEvent): void {
-    this.stallWatchdog.progress(event, this.machine.hasProviderWork)
-    if (isProviderWork(event)) this.machine.noteProviderWork(event.type)
+    this.machine.noteDelivered(event, this.stallWatchdog)
     if (event.type === 'status') this.currentStatus = event.state
     if (event.type === 'session' && event.state !== 'ended') this._ref = event.ref
     if (endsOpenSubAgents(event)) {
