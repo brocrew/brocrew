@@ -188,7 +188,9 @@ it.each([
     expect(row.textContent).toContain(
       entry === 'front' ? 'BroBot · Recent work' : 'W9 · Recent work',
     )
-    expect(row.closest('button')?.getAttribute('aria-label')).toContain('W9 · Recent work')
+    expect(row.closest('button')?.getAttribute('aria-label')).toContain(
+      entry === 'front' ? 'BroBot · Recent work' : 'W9 · Recent work',
+    )
     const otherProfile = entry === 'front' ? 'editor' : DEFAULT_PROFILE_ID
     expect(form.querySelector(`[data-cy="recent-conversation-recent-${otherProfile}"]`)).toBeNull()
     if (folder !== undefined) {

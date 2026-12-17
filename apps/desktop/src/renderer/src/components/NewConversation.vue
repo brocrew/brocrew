@@ -64,7 +64,6 @@ import {
   type NewConversationEmits,
   type NewConversationProps,
 } from '../lib/new-conversation-props'
-import { wordOfConversation } from '../lib/who-is-idle'
 
 const props = withDefaults(defineProps<NewConversationProps>(), {
   approvalDefaultChosen: undefined,
@@ -118,6 +117,7 @@ const recentConversations = computed(() => {
         a.row.sessionId.localeCompare(b.row.sessionId),
     )
     .slice(0, 6)
+    .map((card) => ({ ...card, view: recentRow(card.row) }))
 })
 
 const minute = useMinuteClock()
@@ -728,15 +728,15 @@ watch(
           </p>
           <div v-else class="recent-grid">
             <button
-              v-for="{ row, matches } in recentConversations"
+              v-for="{ row, matches, view } in recentConversations"
               :key="row.sessionId"
               class="recent-card bb-card"
               type="button"
               :data-cy="`recent-conversation-${row.sessionId}`"
-              :aria-label="`Open ${recentTitle(row)}. ${row.label}. ${wordOfConversation(row)}${row.inAnotherWindow ? ' · open in another window' : ''}`"
+              :aria-label="`Open ${view.title}. ${view.status.hint ?? view.status.word ?? ''}`"
               @click="emit('open', row.sessionId)"
             >
-              <ConversationRow :row="recentRow(row)" :minute="minute" />
+              <ConversationRow :row="view" :minute="minute" />
               <span v-if="matches > 0" class="bb-chip bb-chip--accent">Title match</span>
             </button>
           </div>
