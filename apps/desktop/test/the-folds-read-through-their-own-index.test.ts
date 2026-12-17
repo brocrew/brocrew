@@ -140,9 +140,7 @@ describe('F071 · the ledger folds read through their own index', () => {
         const named = [...new Set([...sql.matchAll(/@([A-Za-z_]\w*)/g)].map((one) => one[1]))]
         const args: unknown[] = []
         if (named.length > 0) args.push(Object.fromEntries(named.map((name) => [name, null])))
-        // A numbered parameter takes one value however often it appears.
-        const numbered = new Set(sql.match(/\?\d+/g) ?? []).size
-        args.push(...Array<null>(numbered + (sql.match(/\?(?!\d)/g) ?? []).length).fill(null))
+        args.push(...(sql.match(/\?/g) ?? []).map(() => null))
         const details = (
           db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all(...args) as { detail: string }[]
         ).map((one) => one.detail)

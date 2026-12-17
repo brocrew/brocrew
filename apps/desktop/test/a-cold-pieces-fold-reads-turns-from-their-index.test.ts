@@ -74,7 +74,12 @@ it('folds the same pieces from the turn index as from the table, and reads no tu
   // not from the type index that walks each turn's row.
   db.exec('ANALYZE')
   const plan = (
-    prepare(`EXPLAIN QUERY PLAN ${read}`).all(...Array(4).fill(null)) as { detail: string }[]
+    prepare(`EXPLAIN QUERY PLAN ${read}`).all({
+      owner: null,
+      generation: null,
+      from: null,
+      before: null,
+    }) as { detail: string }[]
   ).map((one) => one.detail)
   expect(plan).toContainEqual(
     expect.stringMatching(/^SEARCH events USING INDEX events_turn_fold_idx /),

@@ -585,12 +585,12 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       // Null, so the whole fold runs again: an unreadable appended row, a first `work_given` when
       // nothing was folded, a fold that did not report where it stopped, or an error.
       try {
-        const rows = selectPieceEvents.all(
+        const rows = selectPieceEvents.all({
           owner,
           generation,
-          after + 1,
-          Number.POSITIVE_INFINITY,
-        ) as EventRow[]
+          from: after + 1,
+          before: Number.POSITIVE_INFINITY,
+        }) as EventRow[]
         if (rows.length === 0) return held
         let readable = true
         const added = [
@@ -662,12 +662,12 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         cut?.read([])
         return []
       }
-      const rows = selectPieceEvents.iterate(
+      const rows = selectPieceEvents.iterate({
         owner,
         generation,
-        floor,
-        before ?? Number.POSITIVE_INFINITY,
-      ) as Iterable<EventRow>
+        from: floor,
+        before: before ?? Number.POSITIVE_INFINITY,
+      }) as Iterable<EventRow>
       const folding = {
         ...options,
         // Told after the last row: a fold that skipped one is never carried forward.
