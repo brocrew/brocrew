@@ -83,37 +83,46 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
   const aPersonCloses = (id: string): Promise<void> => now.host.close(id, window)
 
   describe('a program that stopped while its turn ran', () => {
-    it('leaves a Codex program cut on a saved key for the person to resume', async () => {
+    it('continues a Codex program cut on a saved key, which names no account, as it does any other', async () => {
       const a = await aTurnRunsIn({ provider: 'codex', savedKeyRevision: 17 })
-      itsProgramStops(a)
-      await waitFor(() => !running(now, a), 'the saved-key program to end')
-      await waitFor(() => typeof stateOf(a) === 'object', 'the unknown account decision')
-      expect(continuations(a)).toEqual([])
-      expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
-      const sent = await now.host.startAndSend(a, 'continue the work', window)
-      expect('notSent' in sent, JSON.stringify(sent)).toBe(false)
-      expect(askedFor(now, a)).toBe(2)
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+      try {
+        itsProgramStops(a)
+        await vi.advanceTimersByTimeAsync(PROGRAM_WAIT)
+        await vi.waitFor(() => expect(stateOf(a)).toBe('sent'), { timeout: 10_000 })
+        expect(continuations(a)).toEqual([aTurnTheAppCutText('program', CUT, clock, 'codex')])
+        expect(askedFor(now, a)).toBe(2)
+      } finally {
+        vi.useRealTimers()
+      }
     })
 
     it.each(['quit', 'crash'] as const)(
-      'does not automatically continue a Codex saved-key turn after a %s',
+      'continues a Codex saved-key turn after a %s: no account is named on either side',
       async (kind) => {
         const a = await aTurnRunsIn({ provider: 'codex', savedKeyRevision: 17 })
         if (kind === 'quit') await now.host.closeAll()
         starts(SOON, { provider: 'codex', savedKeyRevision: 17 })
-        await waitFor(() => typeof stateOf(a) === 'object', 'the unknown account decision')
-        expect(continuations(a)).toEqual([])
-        expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
+        await waitFor(() => continuations(a).length === 1, 'the continuation')
+        await settle()
+        expect(stateOf(a)).toBe('sent')
       },
     )
 
-    it('does not continue a Codex saved-key cut on a replacement key revision', async () => {
+    it('⛔ a replaced key names no account either, so its cut is continued too, and a named account on one side only is not', async () => {
       const a = await aTurnRunsIn({ provider: 'codex', savedKeyRevision: 17 })
       await now.host.closeAll()
       starts(SOON, { provider: 'codex', savedKeyRevision: 18 })
+      await waitFor(() => continuations(a).length === 1, 'the continuation')
       await settle()
-      expect(continuations(a)).toEqual([])
-      expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
+      expect(stateOf(a)).toBe('sent')
+
+      const named = await aTurnRunsIn({ provider: 'codex', tag: 'native-account:fictional-a' })
+      await now.host.closeAll()
+      starts(SOON + 120_000, { provider: 'codex', savedKeyRevision: 17 })
+      await waitFor(() => typeof stateOf(named) === 'object', 'the unknown account decision')
+      expect(stateOf(named)).toEqual({ ended: 'account-not-known' })
+      expect(continuations(named)).toEqual([])
     })
 
     it('is started once after the wait, and its words go as that life’s first turn', async () => {

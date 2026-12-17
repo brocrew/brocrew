@@ -29,7 +29,11 @@ import type { QueuedMessage } from '../queued-message'
 import type { OpenTurn, SessionStore } from '../../db/session-store'
 import type { TurnLimit } from '@brobot2/runtime'
 import type { FactsAQueueCarries } from '../message-records'
-import { type ServiceFacts, theServicesPieceToGoOnWith } from '../../restart-disposition'
+import {
+  type ServiceFacts,
+  theAccountOfACut,
+  theServicesPieceToGoOnWith,
+} from '../../restart-disposition'
 import type { MailboxKind, UnqueuedMessageEvent } from '../../../shared/conversation-events'
 import type { PieceRow } from '../../../shared/task-contracts'
 import type { LaunchRegistry } from '../launch-registry'
@@ -129,13 +133,8 @@ export class CutTurnContinuations {
       if (record === undefined || record.noticeId !== noticeId || isFinal(record.state)) return
       // Compare confirmed account identities only within their own namespace. Historical
       // credential digests are not evidence of the account now launching.
-      const idKind = (id: string): string => id.slice(0, id.lastIndexOf(':'))
-      const comparable =
-        record.expected !== null &&
-        identity !== null &&
-        idKind(record.expected) === idKind(identity)
-      const another = comparable && identity !== record.expected
-      if (another) this.endTheCutsOf(record.provider, record.profile, conversation)
+      const account = theAccountOfACut(record.expected, identity)
+      if (account === 'another') this.endTheCutsOf(record.provider, record.profile, conversation)
       if (
         this.host.slots().get(conversation)?.session !== session ||
         this.host.keptStopped(conversation)
@@ -147,8 +146,8 @@ export class CutTurnContinuations {
         !this.host.stillOnThePieceItWasCutOn(conversation)
       ) {
         why = 'overtaken'
-      } else if (!comparable) why = 'account-not-known'
-      else if (another) why = 'not-same-account'
+      } else if (account === 'unknown') why = 'account-not-known'
+      else if (account === 'another') why = 'not-same-account'
       else if (this.theCutHasAged(record)) why = 'reset-too-far'
       else if (this.itsLimitHolds(record, session.provider)) why = 'limited'
       else if (!this.host.moveTheCut(conversation, 'queued')) why = 'never-queued'
@@ -481,9 +480,7 @@ export class CutTurnContinuations {
                 ? 'continued-twice'
                 : service === false
                   ? 'a-service'
-                  : expected === null
-                    ? 'account-not-known'
-                    : null
+                  : null
       const record: CutRecord = {
         turn: turn.id,
         generation: turn.generation,

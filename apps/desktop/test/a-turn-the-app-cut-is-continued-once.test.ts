@@ -209,20 +209,62 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
   describe('the account, frozen to the life', () => {
     registerFrozenCutAccountCases(accountCases)
 
-    it('a key without a confirmed account cannot authorize automatic continuation', async () => {
+    it('a cut made where no account was named is continued where none is named either', async () => {
       const a = await aTurnRunsIn({ account: 'none', tag: 'key-a' })
       await now.host.closeAll()
       starts(SOON, { account: 'none', tag: 'key-b' })
-      await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
-      expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
-      expect(continuations(a)).toEqual([])
+      await waitFor(() => continuations(a).length === 1, 'the continuation')
+      await settle()
+      expect(askedFor(now, a)).toBe(1)
+      expect(stateOf(a)).toBe('sent')
+    })
 
-      const b = await aTurnRunsIn({ account: 'none', tag: 'key-a' })
+    it('every lane running at the quit is continued once at the next launch: Claude naming no account, and Codex ended without the app’s word', async () => {
+      const where = { account: 'none', tag: 'native-account:fictional-a' } as const
+      const lane = async (provider: 'claude' | 'codex'): Promise<string> => {
+        const { sessionId } = await now.host.createSession(
+          { provider, profileId: 'agent-a', approvalMode: 'auto', cwd: root },
+          window,
+        )
+        await settle()
+        await now.host.send(sessionId, 'build the thing', window)
+        await settle()
+        return sessionId
+      }
+      const claudeA = await aTurnRunsIn(where)
+      const claudeB = await lane('claude')
+      const codexWithoutTheWord = await lane('codex')
+      const codexWithTheWord = await lane('codex')
+      const lanes = [claudeA, claudeB, codexWithoutTheWord, codexWithTheWord]
       await now.host.closeAll()
-      starts(SOON + 120_000, { account: 'none', tag: 'key-a' })
-      await waitFor(() => typeof stateOf(b) === 'object', 'the unknown account decision')
-      expect(stateOf(b)).toEqual({ ended: 'account-not-known' })
-      expect(continuations(b)).toEqual([])
+      expect(lanes.map((id) => stateOf(id))).toEqual(lanes.map(() => 'pending'))
+      // The Codex provider ended this turn itself as interrupted, as the app's close leaves it.
+      now.db
+        .prepare(
+          `UPDATE events SET payload = json_remove(payload, '$.wordOf')
+           WHERE session_id = ? AND type = 'turn' AND json_extract(payload, '$.state') = 'interrupted'`,
+        )
+        .run(codexWithoutTheWord)
+      starts(SOON, where)
+      await waitFor(() => lanes.every((id) => continuations(id).length === 1), 'every continuation')
+      await settle()
+      expect(lanes.map((id) => askedFor(now, id))).toEqual(lanes.map(() => 1))
+      expect(lanes.map((id) => stateOf(id))).toEqual(lanes.map(() => 'sent'))
+    })
+
+    it('a quit turn whose provider ended it as interrupted without the app’s word is continued', async () => {
+      const a = await aTurnRunsIn()
+      await now.host.closeAll()
+      now.db
+        .prepare(
+          `UPDATE events SET payload = json_remove(payload, '$.wordOf')
+           WHERE session_id = ? AND type = 'turn' AND json_extract(payload, '$.state') = 'interrupted'`,
+        )
+        .run(a)
+      starts(SOON)
+      await waitFor(() => continuations(a).length === 1, 'the continuation')
+      await settle()
+      expect(stateOf(a)).toBe('sent')
     })
 
     it('⛔ a crash in a life whose account was never known does not take an earlier life’s', async () => {
@@ -243,7 +285,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
-      expect(askedFor(now, a)).toBe(0)
+      expect(continuations(a)).toEqual([])
       expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
     })
 
@@ -272,7 +314,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
-      expect(askedFor(now, a)).toBe(0)
+      expect(continuations(a)).toEqual([])
       expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
     })
 
@@ -296,7 +338,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
-      expect(askedFor(now, a)).toBe(0)
+      expect(continuations(a)).toEqual([])
       expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
     })
 
