@@ -209,20 +209,29 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
   describe('the account, frozen to the life', () => {
     registerFrozenCutAccountCases(accountCases)
 
-    it('a key without a confirmed account cannot authorize automatic continuation', async () => {
+    it('a cut made where no account was named is continued where none is named either', async () => {
       const a = await aTurnRunsIn({ account: 'none', tag: 'key-a' })
       await now.host.closeAll()
       starts(SOON, { account: 'none', tag: 'key-b' })
-      await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
-      expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
-      expect(continuations(a)).toEqual([])
+      await waitFor(() => continuations(a).length === 1, 'the continuation')
+      await settle()
+      expect(askedFor(now, a)).toBe(1)
+      expect(stateOf(a)).toBe('sent')
+    })
 
-      const b = await aTurnRunsIn({ account: 'none', tag: 'key-a' })
+    it('a quit turn whose provider ended it as interrupted without the app’s word is continued', async () => {
+      const a = await aTurnRunsIn()
       await now.host.closeAll()
-      starts(SOON + 120_000, { account: 'none', tag: 'key-a' })
-      await waitFor(() => typeof stateOf(b) === 'object', 'the unknown account decision')
-      expect(stateOf(b)).toEqual({ ended: 'account-not-known' })
-      expect(continuations(b)).toEqual([])
+      now.db
+        .prepare(
+          `UPDATE events SET payload = json_remove(payload, '$.wordOf')
+           WHERE session_id = ? AND type = 'turn' AND json_extract(payload, '$.state') = 'interrupted'`,
+        )
+        .run(a)
+      starts(SOON)
+      await waitFor(() => continuations(a).length === 1, 'the continuation')
+      await settle()
+      expect(stateOf(a)).toBe('sent')
     })
 
     it('⛔ a crash in a life whose account was never known does not take an earlier life’s', async () => {

@@ -533,9 +533,7 @@ export class RestartCuts {
           ? 'continued-twice'
           : service === false
             ? 'a-service'
-            : expected === null
-              ? 'account-not-known'
-              : null
+            : null
       const now = this.now()
       const record: CutRecord = {
         turn: turn.id,
