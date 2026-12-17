@@ -6,21 +6,8 @@
 //   node scripts/publish-release.mjs   (env: REPO, TAG, GITHUB_SHA, DRAFT_ID, DRAFT_ASSETS)
 //
 // Node built-ins only; it calls the `gh` on PATH.
-import { spawnSync } from 'node:child_process'
 import { pathToFileURL } from 'node:url'
-
-/** GETs `path`, or PATCHes it with `body`; GitHub's answer as JSON. */
-function api(path, body) {
-  const args = body === undefined ? [path] : ['--method', 'PATCH', path, '--input', '-']
-  const result = spawnSync('gh', ['api', ...args], {
-    input: body === undefined ? undefined : JSON.stringify(body),
-    encoding: 'utf8',
-  })
-  if (result.status !== 0) {
-    throw new Error(`gh api ${path} failed: ${(result.error?.message ?? result.stderr).trim()}`)
-  }
-  return JSON.parse(result.stdout)
-}
+import { api, commitOfTag } from './tag-commit.mjs'
 
 /** A release's files, comparable: id, name and size, by name. */
 function filesOf(assets) {
@@ -30,7 +17,7 @@ function filesOf(assets) {
 
 /** Stops before publishing unless `tag` is at `sha` and the draft's files are the recorded ones. */
 function check({ repo, tag, sha, id, assets, predecessor }) {
-  const tagged = api(`repos/${repo}/commits/${tag}`).sha
+  const tagged = commitOfTag(repo, tag)
   if (tagged !== sha) throw new Error(`${tag} points at ${tagged}, not ${sha}`)
   const draft = api(`repos/${repo}/releases/${id}`)
   if (filesOf(draft.assets) !== filesOf(assets)) {
