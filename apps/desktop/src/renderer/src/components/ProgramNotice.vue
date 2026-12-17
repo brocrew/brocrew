@@ -30,8 +30,7 @@ const props = defineProps<{ program: ProviderProgram }>()
       data-cy="provider-version-updated"
       role="status"
     >
-      Updated to {{ props.program.version }}, from
-      {{ props.program.updatedFrom }}.
+      Updated to {{ props.program.version }}, from {{ props.program.updatedFrom }}.
     </p>
     <a
       v-if="props.program.help"

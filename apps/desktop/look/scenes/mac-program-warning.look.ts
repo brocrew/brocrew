@@ -39,5 +39,8 @@ scene('mac-program-warning', async (stage) => {
     },
   })
   await new Promise((done) => setTimeout(done, 80))
-  await crop('mac-program-warning', boxOf(mounted.host.querySelector('[data-cy="launch-program"]')!))
+  await crop(
+    'mac-program-warning',
+    boxOf(mounted.host.querySelector('[data-cy="launch-program"]')!),
+  )
 })
