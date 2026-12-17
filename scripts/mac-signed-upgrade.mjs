@@ -354,6 +354,7 @@ async function seedWorkspace(workspace) {
     const prompt = `${workspace.name} fictional conversation ${index}: café ☕`
     const sessionId = await startLocalModelTurn(cdp, prompt, {
       answerARefusal: true,
+      connectionId: 'codex:api-key',
       record: (phase, facts) => {
         turn.phase = phase
         turn.steps.push({ phase, ...facts })
