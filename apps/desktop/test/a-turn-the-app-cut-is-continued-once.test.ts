@@ -219,21 +219,33 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(stateOf(a)).toBe('sent')
     })
 
-    it('every lane running at the quit is continued at the next launch, once, where no account is named', async () => {
-      const lanes = [await aTurnRunsIn({ account: 'none' })]
-      for (let more = 0; more < 3; more++) {
+    it('every lane running at the quit is continued once at the next launch: Claude naming no account, and Codex ended without the app’s word', async () => {
+      const where = { account: 'none', tag: 'native-account:fictional-a' } as const
+      const lane = async (provider: 'claude' | 'codex'): Promise<string> => {
         const { sessionId } = await now.host.createSession(
-          { provider: 'claude', profileId: 'agent-a', approvalMode: 'auto', cwd: root },
+          { provider, profileId: 'agent-a', approvalMode: 'auto', cwd: root },
           window,
         )
         await settle()
         await now.host.send(sessionId, 'build the thing', window)
         await settle()
-        lanes.push(sessionId)
+        return sessionId
       }
+      const claudeA = await aTurnRunsIn(where)
+      const claudeB = await lane('claude')
+      const codexWithoutTheWord = await lane('codex')
+      const codexWithTheWord = await lane('codex')
+      const lanes = [claudeA, claudeB, codexWithoutTheWord, codexWithTheWord]
       await now.host.closeAll()
       expect(lanes.map((id) => stateOf(id))).toEqual(lanes.map(() => 'pending'))
-      starts(SOON, { account: 'none' })
+      // The Codex provider ended this turn itself as interrupted, as the app's close leaves it.
+      now.db
+        .prepare(
+          `UPDATE events SET payload = json_remove(payload, '$.wordOf')
+           WHERE session_id = ? AND type = 'turn' AND json_extract(payload, '$.state') = 'interrupted'`,
+        )
+        .run(codexWithoutTheWord)
+      starts(SOON, where)
       await waitFor(() => lanes.every((id) => continuations(id).length === 1), 'every continuation')
       await settle()
       expect(lanes.map((id) => askedFor(now, id))).toEqual(lanes.map(() => 1))
