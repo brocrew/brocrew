@@ -12,7 +12,7 @@ For 0.2.30, existing draft release `450695914` already holds the actual signed R
 
 ## Required full-size made-up workspace qualification before every cut
 
-Before creating a version tag, run the full fictional workspace qualification on the exact selected release commit, on a full-size made-up workspace on our own lane (the old Mac, using its large fictional fixture, or another machine of ours that can hold it). Use AWS only if no own lane can do it, and then only with Majid's approval, because AWS costs money. The checkout must contain the release commit. The command is:
+Before creating a version tag, run the full fictional workspace qualification on the exact selected release commit, on a full-size made-up workspace on our own lane (the old Mac, or another machine of ours with room for it; the test builds its own full-size made-up workspace in a temporary folder). Use AWS only if no own lane can do it, and then only with Majid's approval, because AWS costs money. The checkout must contain the release commit. The command is:
 
 ```sh
 release_sha="$(git -C "$release_checkout" rev-parse HEAD)"
