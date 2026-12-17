@@ -580,8 +580,8 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   /** A ledger's rows the pieces fold reads, its turns among them, in ordinal order. */
   const pieceRows = (owner: string, generation: number, from: number, before: number) =>
     inOrdinalOrder(
-      selectPieceEvents.iterate(owner, generation, from, before) as Iterable<EventRow>,
-      selectPieceTurns.iterate(owner, generation, from, before) as Iterable<EventRow>,
+      () => selectPieceEvents.iterate(owner, generation, from, before) as Iterable<EventRow>,
+      () => selectPieceTurns.iterate(owner, generation, from, before) as Iterable<EventRow>,
     )
 
   function foldPiecesKept(owner: string, noteSkip?: SkipNote, trackChanges = false): PiecesKept {

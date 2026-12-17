@@ -26,16 +26,18 @@ export const TURN_FOLD_INDEX = {
 
 /**
  * Two reads of one ledger, each in ordinal order, as one: the pieces fold's other rows and its
- * turns. Ordinals are unique in a ledger. Stopping early stops both reads.
+ * turns. Ordinals are unique in a ledger. Each read opens only once the one before it has begun,
+ * so a read that fails at its first row leaves no other read open; stopping early stops both.
  */
 export function* inOrdinalOrder<Row extends { readonly ordinal: number }>(
-  rows: Iterable<Row>,
-  turns: Iterable<Row>,
+  rows: () => Iterable<Row>,
+  turns: () => Iterable<Row>,
 ): Generator<Row> {
-  const left = rows[Symbol.iterator]()
-  const right = turns[Symbol.iterator]()
+  const left = rows()[Symbol.iterator]()
+  let right: Iterator<Row> | undefined
   try {
     let l = left.next()
+    right = turns()[Symbol.iterator]()
     let r = right.next()
     while (!l.done || !r.done) {
       if (r.done || (!l.done && l.value.ordinal < r.value.ordinal)) {
@@ -48,6 +50,6 @@ export function* inOrdinalOrder<Row extends { readonly ordinal: number }>(
     }
   } finally {
     left.return?.()
-    right.return?.()
+    right?.return?.()
   }
 }
