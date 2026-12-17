@@ -524,9 +524,8 @@ describe('§10 · the answers are reachable in the corner, and they change nothi
     expect(m.all('persons-queue')).toHaveLength(1)
     expect(m.q('persons-queue-no-ledger').innerText).toContain('Can’t read what’s waiting')
     expect(m.q('persons-queue-heading').innerText.trim()).toBe('No list could be read at all')
-    // ⛔ **And no count**, for the same reason `403`'s disclosure-only card draws none: a `0` badge
-    // spends a reader's attention to tell them there was nothing to spend it on.
-    expect(m.all('persons-queue-count')).toEqual([])
+    // The count is incomplete: the rail's badge shows an asterisk, never a zero.
+    expect(m.q('persons-queue-count').innerText.trim()).toBe('*')
     // ⚑ **The paired positive**: the same empty rows with a ledger behind them draw no card at
     // all, which is what makes this a measurement rather than a card that is always there.
     supply([])
