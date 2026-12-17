@@ -276,7 +276,7 @@ describe('§4 · three ways to be handed nothing, three different screens', () =
     // strong line *"Nothing is waiting on you"* and a `0` badge directly above the disclosure —
     // one card claiming to know and saying it does not, with a count of nothing between them.
     expect(m.q('persons-queue-heading').innerText.trim()).toBe('One list could not be read')
-    expect(m.all('persons-queue-count')).toEqual([])
+    expect(m.q('persons-queue-count').innerText.trim()).toBe('*')
     expect(m.all('persons-queue-line')).toEqual([])
     // ⚑ **The paired positive**: with a row to draw, the heading and the count come back —
     // ⚑ **UI-009** and the line does not: it explained the machinery, and it is gone.

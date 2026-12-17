@@ -40,6 +40,7 @@ import CloseWorkButton from './CloseWorkButton.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import QuestionCard from './QuestionCard.vue'
 import PermissionCard from './PermissionCard.vue'
+import WaitingBadge from './WaitingBadge.vue'
 
 /**
  * 🔴 **The queue that ends at a person** (401, HO-007 criterion 11) — what has been escalated to
@@ -402,12 +403,12 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
         <strong data-cy="persons-queue-heading">{{
           expanded ? corner.heading : 'Waiting on you'
         }}</strong>
-        <span
-          v-if="!expanded || corner.count > 0"
-          class="pq-count count badge"
+        <WaitingBadge
+          class="pq-count"
           data-cy="persons-queue-count"
-          >{{ corner.count }}</span
-        >
+          :count="corner.count"
+          :partial="queue.mayBeShort.value"
+        />
       </button>
     </header>
 

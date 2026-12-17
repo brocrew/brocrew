@@ -83,7 +83,7 @@ it('shows a locally visible provider choice in the runtime corner while the shar
 
     useOverlays().open({ kind: 'newAgent' })
     await nextTick()
-    expect(screen.q('persons-queue-count').textContent?.trim()).toBe('0')
+    expect(screen.all('persons-queue-count')).toHaveLength(0)
     screen.q('persons-queue-toggle').click()
     await nextTick()
     const choice = screen
