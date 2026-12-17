@@ -51,7 +51,13 @@ import ModelPicker from './ModelPicker.vue'
 import ConversationListStatus from './ConversationListStatus.vue'
 import ConversationRow from './ConversationRow.vue'
 import type { ListedConversation } from '../lib/conversation-list'
-import { listedConversationRow, savedTitleOr } from '../lib/conversation-row-view'
+import {
+  conversationRowView,
+  listedConversationRow,
+  savedTitleOr,
+} from '../lib/conversation-row-view'
+import { providerLimitDisplay } from '../lib/provider-limit-status'
+import { useProviderLabel } from '../composables/useProviderLabel'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import {
   LAUNCHER_FACETS,
@@ -116,21 +122,21 @@ const recentConversations = computed(() => {
 
 const minute = useMinuteClock()
 
+const providerLabel = useProviderLabel()
+// The rail's own row for the same conversation: its avatar, its words and its limit.
 function recentRow(row: ListedConversation): ConversationRowView {
-  return {
-    id: row.sessionId,
-    facets: null,
-    plateLabel: row.label,
-    head: 'plain',
-    title: recentTitle(row),
-    status: {
-      profile: row.label,
-      provider: providers.value.find((provider) => provider === row.provider) ?? null,
-      word: wordOfConversation(row),
-      activityAt: row.updatedAt,
-      elsewhere: row.inAnotherWindow ? 'Open in another window' : null,
-    },
-  }
+  const listed = listedConversationRow(
+    row,
+    null,
+    providerLimitDisplay(row, row.state, minute.value),
+  )
+  return conversationRowView(listed, {
+    identity: row.called ?? null,
+    agents: null,
+    minute: minute.value,
+    workByHolder: new Map(),
+    providerLabel,
+  })
 }
 
 // Answers are about this Mac's sign-in, so none is drawn while a server connection is chosen.
