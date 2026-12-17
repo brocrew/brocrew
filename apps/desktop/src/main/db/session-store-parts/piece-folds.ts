@@ -572,6 +572,10 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     readonly stalled: ReadonlyMap<string, number>
   }
 
+  /** The pieces read's arguments: its table half and its turn half each take the same range. */
+  const pieceRange = (owner: string, generation: number, from: number, before: number) =>
+    [owner, generation, from, before, owner, generation, from, before] as const
+
   function foldPiecesKept(owner: string, noteSkip?: SkipNote, trackChanges = false): PiecesKept {
     const kept: { fold?: PieceFold } = {}
     const answer = foldPiecesOfSession(owner, noteSkip, trackChanges, undefined, (at) => {
@@ -586,10 +590,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       // nothing was folded, a fold that did not report where it stopped, or an error.
       try {
         const rows = selectPieceEvents.all(
-          owner,
-          generation,
-          after + 1,
-          Number.POSITIVE_INFINITY,
+          ...pieceRange(owner, generation, after + 1, Number.POSITIVE_INFINITY),
         ) as EventRow[]
         if (rows.length === 0) return held
         let readable = true
@@ -663,10 +664,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         return []
       }
       const rows = selectPieceEvents.iterate(
-        owner,
-        generation,
-        floor,
-        before ?? Number.POSITIVE_INFINITY,
+        ...pieceRange(owner, generation, floor, before ?? Number.POSITIVE_INFINITY),
       ) as Iterable<EventRow>
       const folding = {
         ...options,

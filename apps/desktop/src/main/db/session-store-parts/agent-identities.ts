@@ -40,6 +40,7 @@ import { createMemoryRecoveryStore } from '../memory-recovery'
 import { createMethodChangeStore } from '../../database/sqlite/agents/method-changes'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { noteUnreadRow } from '../stored-event-codec'
+import { TURN_FOLD_PAYLOAD } from '../turn-fold-index'
 import { createWorkerRecordsRead } from '../worker-records-read'
 import { parseProvider } from '../../database/sqlite/agents/model-choice-storage'
 import type { SessionStore } from './session-store-contract'
@@ -341,10 +342,12 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
       ORDER BY ordinal DESC LIMIT ?`,
   )
   theFoldIndexHolds(selectNewestTurnsOpened)
+  // A turn's own row can be megabytes; its half reads what the fold keeps from TURN_FOLD_INDEX.
+  // Each half takes the same four arguments: the ledger, its generation and the ordinal range.
   const selectPieceEvents = db.prepare(
     `SELECT ordinal,
             CASE WHEN json_valid(payload) THEN
-                   CASE WHEN type IN ('user_turn', 'message_queued', 'message_unqueued')
+                   CASE WHEN type IN ('message_queued', 'message_unqueued')
                              AND json_extract(payload, '$.type') = type
                         THEN json_remove(payload, '$.sent', '$.given', '$.text')
                         ELSE json_remove(payload, '$.sent', '$.given') END
@@ -356,8 +359,11 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
                      'work_status_set', 'work_rebriefed', 'work_closed', 'message_unqueued',
                      'user_decision', 'reopened', 'reply_undelivered', 'message_queued',
                      'replaced_by', 'work_restarted', 'request_routed', 'request_stranded',
-                     'user_turn', 'turn', 'status', 'work_interrupted', 'background_work',
-                     'scheduled_work')
+                     'turn', 'status', 'work_interrupted', 'background_work', 'scheduled_work')
+        AND ordinal >= ? AND ordinal < ?
+     UNION ALL
+     SELECT ordinal, ${TURN_FOLD_PAYLOAD} AS payload, created_at FROM events
+      WHERE type = 'user_turn' AND session_id = ? AND generation = ?
         AND ordinal >= ? AND ordinal < ?
       ORDER BY ordinal`,
   )

@@ -2,6 +2,7 @@ import { fixtureStoreStatements } from './lib/host-fixture'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppDatabase } from '../src/main/db/connection'
 import { FOLD_EVENT_TYPES, FOLD_TERM, FOLD_TYPE_LIST } from '../src/main/db/fold-index'
+import { TURN_FOLD_INDEX, TURN_FOLD_PAYLOAD } from '../src/main/db/turn-fold-index'
 
 /**
  * 🔴 **F071 · the ledger folds read through their own index** — `events_fold_idx`.
@@ -24,6 +25,8 @@ describe('F071 · the ledger folds read through their own index', () => {
 
   beforeEach(() => {
     ;({ db, prepared, close } = fixtureStoreStatements('brobot2-fold-index-'))
+    // As opening builds it: the pieces read takes its turns from it (card 1343).
+    db.exec(`CREATE INDEX ${TURN_FOLD_INDEX.name} ON ${TURN_FOLD_INDEX.on}`)
   })
 
   afterEach(() => {
@@ -158,6 +161,11 @@ describe('F071 · the ledger folds read through their own index', () => {
           } else if (sql.includes('events_kind_owner_idx')) {
             expect(detail, sql.slice(0, 120)).toMatch(
               /^SEARCH (events|e) USING (?:COVERING )?INDEX events_kind_owner_idx /,
+            )
+          } else if (sql.includes(TURN_FOLD_PAYLOAD) && !detail.includes('events_fold_idx')) {
+            // The pieces read's turn half reads what the fold keeps of each turn from its index.
+            expect(detail, sql.slice(0, 120)).toMatch(
+              /^SEARCH events USING INDEX events_turn_fold_idx \(session_id=\? AND generation=\? AND ordinal>\? AND ordinal<\?\)$/,
             )
           } else {
             expect(detail, sql.slice(0, 120)).toMatch(
