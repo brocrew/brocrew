@@ -14,6 +14,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { FOLD_EVENT_TYPES, FOLD_TERM, FOLD_TYPE_LIST } from '../src/main/db/fold-index'
+import { ROUTED_STATUS_INDEX } from '../src/main/db/routed-status-index'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { ROUTED_REQUEST_EVENT_TYPES } from '../src/shared/routed-request-events'
 import { listCheckpoints } from '../src/main/recovery/checkpoint'
@@ -202,6 +203,8 @@ describe('0009 · the fold index holds a passed-up question’s ending', () => {
   it('🔴 after the upgrade the routed-request fold reads the ending through its index, and it ends a copy', () => {
     atWithEveryKind()
     applyMigrations(db, real)
+    // As opening builds it: the routed scan finds its status rows from it (card 1343).
+    db.exec(`CREATE INDEX ${ROUTED_STATUS_INDEX.name} ON ${ROUTED_STATUS_INDEX.on}`)
     const { prepared, store } = theStoresStatements()
     const routed = prepared.filter((sql) =>
       sql.includes(ROUTED_REQUEST_EVENT_TYPES.map((type) => `'${type}'`).join(', ')),
@@ -227,7 +230,11 @@ describe('0009 · the fold index holds a passed-up question’s ending', () => {
         .filter((detail) => /^(SEARCH|SCAN) events(?: |$)/.test(detail))
       expect(plan.length).toBeGreaterThan(0)
       for (const detail of plan)
-        expect(detail).toMatch(new RegExp(`^SEARCH events USING (?:COVERING )?INDEX ${named!} `))
+        expect(detail).toMatch(
+          new RegExp(
+            `^SEARCH events USING (?:COVERING )?INDEX (?:${named!}|${ROUTED_STATUS_INDEX.name}) `,
+          ),
+        )
     }
 
     store.create({

@@ -2,6 +2,7 @@ import { fixtureStoreStatements } from './lib/host-fixture'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { AppDatabase } from '../src/main/db/connection'
 import { FOLD_EVENT_TYPES, FOLD_TERM, FOLD_TYPE_LIST } from '../src/main/db/fold-index'
+import { ROUTED_STATUS_INDEX } from '../src/main/db/routed-status-index'
 
 /**
  * 🔴 **F071 · the ledger folds read through their own index** — `events_fold_idx`.
@@ -24,6 +25,8 @@ describe('F071 · the ledger folds read through their own index', () => {
 
   beforeEach(() => {
     ;({ db, prepared, close } = fixtureStoreStatements('brobot2-fold-index-'))
+    // As opening builds it: the routed scan finds its status rows from it (card 1343).
+    db.exec(`CREATE INDEX ${ROUTED_STATUS_INDEX.name} ON ${ROUTED_STATUS_INDEX.on}`)
   })
 
   afterEach(() => {
@@ -155,6 +158,12 @@ describe('F071 · the ledger folds read through their own index', () => {
           } else if (sql.includes('AS first_listed') && detail.startsWith('SEARCH e ')) {
             // The schedule levels' compaction time reads its conversation's own index.
             expect(detail, sql.slice(0, 120)).toMatch(/^SEARCH e USING INDEX events_session_idx /)
+          } else if (detail.includes(ROUTED_STATUS_INDEX.name)) {
+            // The routed scan finds the status rows its fold acts on by rowid from their index.
+            expect(sql, sql.slice(0, 120)).toContain('SELECT rowid AS row, ordinal')
+            expect(detail, sql.slice(0, 120)).toBe(
+              `SEARCH events USING INDEX ${ROUTED_STATUS_INDEX.name} (session_id=? AND generation=?)`,
+            )
           } else if (sql.includes('events_kind_owner_idx')) {
             expect(detail, sql.slice(0, 120)).toMatch(
               /^SEARCH (events|e) USING (?:COVERING )?INDEX events_kind_owner_idx /,
