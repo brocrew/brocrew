@@ -273,7 +273,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
-      expect(askedFor(now, a)).toBe(0)
+      expect(continuations(a)).toEqual([])
       expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
     })
 
@@ -302,7 +302,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
-      expect(askedFor(now, a)).toBe(0)
+      expect(continuations(a)).toEqual([])
       expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
     })
 
@@ -326,7 +326,7 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       starts(SOON)
       await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
       await settle()
-      expect(askedFor(now, a)).toBe(0)
+      expect(continuations(a)).toEqual([])
       expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
     })
 
