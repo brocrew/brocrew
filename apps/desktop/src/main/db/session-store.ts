@@ -195,6 +195,7 @@ export function createSessionStore(
     ...workStatements,
     ...agentIdentities,
     ...pieceFolds,
+    turnBlockCandidates: workReads.methods.turnBlockCandidates,
     db,
     oneSnapshot,
     committed,

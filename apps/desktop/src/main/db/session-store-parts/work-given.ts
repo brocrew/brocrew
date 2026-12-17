@@ -23,6 +23,7 @@ import { newResourceId } from '../../ids'
 import { ledgerWritesFor } from '../ledger-write-stamp'
 import { rowsUnreadOnce, type SkipNote } from '../../../shared/rows-unread'
 import { storedToolsThatMakeOrCancel } from '../../providers/worker-safe'
+import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import type { SessionStore } from './session-store-contract'
 import {
   type BindingRow,
@@ -72,6 +73,8 @@ type FromAgentIdentities = Pick<
   'workerReplacementChain'
 >
 
+type FromWorkReads = Pick<SessionStore, 'turnBlockCandidates'>
+
 type FromPieceFolds = Pick<
   ReturnType<typeof createPieceFoldsPart>,
   | 'foldPiecesKept'
@@ -84,7 +87,7 @@ type FromPieceFolds = Pick<
 >
 
 interface WorkGivenPartDeps
-  extends FromTurnReads, FromWorkStatements, FromAgentIdentities, FromPieceFolds {
+  extends FromTurnReads, FromWorkStatements, FromAgentIdentities, FromPieceFolds, FromWorkReads {
   readonly db: AppDatabase
   readonly oneSnapshot: boolean
   readonly committed: ReturnType<typeof committedChangesOf>
@@ -154,6 +157,7 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     stallsToldToSession,
     theKeptOnly,
     titleNow,
+    turnBlockCandidates,
     workerReplacementChain,
     workSql,
   } = deps
@@ -763,8 +767,15 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       }
     },
 
-    piecesGivenBy(sessionId, unread) {
-      return piecesGivenBySession(sessionId, unread)
+    piecesGivenBy(sessionId, unread, only) {
+      if (only !== 'open') return piecesGivenBySession(sessionId, unread)
+      // A piece still open has no ending after its give, so its holder is among these owners.
+      const owners = new Set(
+        turnBlockCandidates(sessionId, Number.MAX_SAFE_INTEGER).map((one) => one.owner),
+      )
+      return piecesGivenBySession(sessionId, unread, [...owners]).filter(
+        (piece) => TASK_IS_OPEN[piece.state],
+      )
     },
 
     newestScheduleLevels(owners) {

@@ -674,7 +674,11 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   /** Like digestWindow, but read fresh for exactly this window, keeping nothing. */
   activityWindow(from: number, to: number): LedgerWalk<DigestRow>
   conversationsHeldByNoAgent(): number
-  piecesGivenBy(sessionId: string, unread?: RowsUnread): readonly PieceRow[]
+  /**
+   * The pieces this conversation gave, oldest first. With `'open'`, only those still open, folded
+   * from just the conversations where one of its pieces has not yet ended.
+   */
+  piecesGivenBy(sessionId: string, unread?: RowsUnread, only?: 'open'): readonly PieceRow[]
   workGivenOutBy(sessionId: string): LedgerWalk<WorkGivenOut>
   spawnedBy(sessionId: string): LedgerWalk<SpawnedConversation>
   startedHereCounts(): readonly (readonly [conversation: string, count: number])[]

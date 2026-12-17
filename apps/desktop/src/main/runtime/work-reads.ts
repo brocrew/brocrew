@@ -766,7 +766,7 @@ export class WorkReads {
       const mine = held.get(id)
       if (mine !== undefined) return mine
       const read = openGivenWork(this.sources.idsForTurnRead(id), (one) =>
-        this.sources.currentStore().piecesGivenBy(one, unread),
+        this.sources.currentStore().piecesGivenBy(one, unread, 'open'),
       )
       held.set(id, read)
       return read
