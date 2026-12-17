@@ -394,8 +394,10 @@ jobs:
           script: |
             const tag = /^refs\/tags\/(v\d+\.\d+\.\d+)-mac-signing-check\.recovery$/.exec(context.ref)?.[1]
             if (!tag) throw new Error(`${context.ref} is not a vX.Y.Z-mac-signing-check.recovery tag.`)
-            const { actions, repos } = github.rest
-            const { data: tagged } = await repos.getCommit({ ...context.repo, ref: `tags/${tag}` })
+            const { actions, repos, git } = github.rest
+            // An annotated tag points at a tag object, which points at the commit.
+            let { data: { object: tagged } } = await git.getRef({ ...context.repo, ref: `tags/${tag}` })
+            while (tagged.type === 'tag') ({ data: { object: tagged } } = await git.getTag({ ...context.repo, tag_sha: tagged.sha }))
             const { data: run } = await actions.getWorkflowRun({ ...context.repo, run_id: Number(process.env.ORIGINAL_RUN) })
             if (run.head_sha !== tagged.sha) throw new Error(`Run ${run.id} is for ${run.head_sha}, not ${tag} (${tagged.sha}).`)
             const { data: upgrade } = await actions.getWorkflowRun({ ...context.repo, run_id: Number(process.env.UPGRADE_RUN) })
