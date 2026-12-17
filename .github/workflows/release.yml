@@ -318,7 +318,7 @@ jobs:
           set -euo pipefail
           tag="v$VERSION"
           if [[ -n "${RECOVERY_PREDECESSOR:-}" ]]; then
-            [[ "$(gh api "repos/$REPO/commits/tags/$tag" --jq .sha)" == "$RELEASE_SOURCE" ]]
+            [[ "$(node scripts/tag-commit.mjs "$REPO" "$tag")" == "$RELEASE_SOURCE" ]]
             [[ "$(gh release view --repo "$REPO" --json tagName --jq .tagName)" == "$RECOVERY_PREDECESSOR" ]]
           fi
           gh api --paginate "repos/$REPO/releases" --jq ".[] | select(.tag_name == \"$tag\") | .draft" > existing
@@ -402,10 +402,14 @@ jobs:
             if (run.head_sha !== tagged.sha) throw new Error(`Run ${run.id} is for ${run.head_sha}, not ${tag} (${tagged.sha}).`)
             const { data: upgrade } = await actions.getWorkflowRun({ ...context.repo, run_id: Number(process.env.UPGRADE_RUN) })
             if (upgrade.path !== '.github/workflows/upgrade-path.yml' || upgrade.conclusion !== 'success' || upgrade.head_sha !== context.sha) throw new Error(`Run ${upgrade.id} must be an upgrade-path run that passed on ${context.sha}.`)
-            // The release builds upload their signed files as release-<platform>-<attempt>.
+            // The release builds upload their signed files as release-<platform>-<attempt>. A rerun makes a
+            // later attempt, so each platform's files are the newest attempt's that still exist.
             const { data } = await actions.listWorkflowRunArtifacts({ ...context.repo, run_id: run.id, per_page: 100 })
-            const kept = data.artifacts.filter((one) => !one.expired && one.name.startsWith('release-') && one.name.endsWith(`-${run.run_attempt}`))
-            if (!kept.length) throw new Error(`Run ${run.id} no longer has its release files.`)
+            const attempt = (one) => Number(one.name.split('-').pop())
+            const kept = ['windows', 'macos'].map((os) => data.artifacts
+              .filter((one) => !one.expired && new RegExp(`^release-${os}-\\d+$`).test(one.name))
+              .sort((a, b) => attempt(b) - attempt(a))[0])
+            if (kept.includes(undefined)) throw new Error(`Run ${run.id} no longer has its release files.`)
             const { data: latest } = await repos.getLatestRelease(context.repo)
             core.setOutput('verified', JSON.stringify({
               tag, version: tag.slice(1), source: tagged.sha, predecessor: latest.tag_name,

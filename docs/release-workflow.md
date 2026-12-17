@@ -57,7 +57,7 @@ If a job fails, nothing is public. Use "Re-run failed jobs" for a flaky step: re
 3. Push `vX.Y.Z-mac-signing-check.recovery` on the main commit that upgrade run passed on. That tag starts nothing by itself.
 4. Dispatch `release.yml` on that tag with `original_run` and `upgrade_run`.
 
-The run checks that the original run is for the release tag's commit and still has its release files, and that the upgrade run passed on the commit the recovery tag points at. It then drafts and publishes those original files behind the same `release` approval. Nothing is rebuilt, re-signed or retagged.
+The run checks that the original run is for the release tag's commit and still has its release files (from whichever attempt uploaded them), and that the upgrade run passed on the commit the recovery tag points at. It then drafts and publishes those original files behind the same `release` approval. Nothing is rebuilt, re-signed or retagged.
 
 Operate one release at a time: approve only the newest run, so an older run cannot move "latest" backward.
 
