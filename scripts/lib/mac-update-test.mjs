@@ -523,12 +523,12 @@ export async function withMacKeychainRecovery({
 export async function startLocalModelTurn(
   cdp,
   text,
-  { record = () => {}, sessionId: existing, answerARefusal = false } = {},
+  { record = () => {}, sessionId: existing, answerARefusal = false, connectionId } = {},
 ) {
   let sessionId = existing
   if (sessionId === undefined) {
     record('conversation-create-requested', { provider: 'codex', model: SCRIPTED_MODEL })
-    sessionId = await aConversation(cdp, { answerARefusal })
+    sessionId = await aConversation(cdp, { answerARefusal, connectionId })
     record('conversation-created', { sessionId, provider: 'codex', model: SCRIPTED_MODEL })
   } else {
     record('conversation-resume-requested', { sessionId })

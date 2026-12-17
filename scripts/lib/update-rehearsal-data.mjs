@@ -63,11 +63,17 @@ async function send(cdp, id, text) {
   if (sent !== 'sent') throw new Error(`the message was refused: ${String(sent)}`)
 }
 
-/** A Codex conversation, started through the window's bridge. */
-export async function aConversation(cdp, { answerARefusal = false } = {}) {
+/**
+ * A Codex conversation, started through the window's bridge. It names the sign-in connection unless
+ * `connectionId` is null: a published older build refuses that connection when only a key is saved.
+ */
+export async function aConversation(
+  cdp,
+  { answerARefusal = false, connectionId = 'codex:sign-in' } = {},
+) {
   const options = {
     provider: 'codex',
-    connectionId: 'codex:sign-in',
+    ...(connectionId === null ? {} : { connectionId }),
     model: SCRIPTED_MODEL,
     approvalMode: 'auto',
     ...(answerARefusal ? { answerARefusal: true } : {}),

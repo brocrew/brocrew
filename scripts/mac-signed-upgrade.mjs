@@ -352,8 +352,10 @@ async function seedWorkspace(workspace) {
     const turn = { index, phase: 'creating', steps: [] }
     workspace.fixture.turns.push(turn)
     const prompt = `${workspace.name} fictional conversation ${index}: café ☕`
+    // The predecessor is a published build: it is started without naming a connection.
     const sessionId = await startLocalModelTurn(cdp, prompt, {
       answerARefusal: true,
+      connectionId: null,
       record: (phase, facts) => {
         turn.phase = phase
         turn.steps.push({ phase, ...facts })
