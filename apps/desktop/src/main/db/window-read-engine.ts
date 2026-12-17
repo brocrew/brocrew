@@ -138,6 +138,10 @@ function recordReconciliationReads(store: SessionStore, checkCancelled: () => vo
           if (newestTurn !== cutTurn || driven === null) throw new WindowReadUnavailable()
           return driven
         })
+      // What the holder gave that is still open, for its wait: folded here, not on the main thread.
+      record(['piecesGivenBy', sessionId, 'open'], (unread) =>
+        store.piecesGivenBy(sessionId, unread, 'open').map(withoutBrief),
+      )
       const episode = record(['providerFailureEpisode', sessionId], () =>
         store.providerFailureEpisode(sessionId),
       )
