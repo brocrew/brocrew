@@ -219,6 +219,27 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(stateOf(a)).toBe('sent')
     })
 
+    it('every lane running at the quit is continued at the next launch, once, where no account is named', async () => {
+      const lanes = [await aTurnRunsIn({ account: 'none' })]
+      for (let more = 0; more < 3; more++) {
+        const { sessionId } = await now.host.createSession(
+          { provider: 'claude', profileId: 'agent-a', approvalMode: 'auto', cwd: root },
+          window,
+        )
+        await settle()
+        await now.host.send(sessionId, 'build the thing', window)
+        await settle()
+        lanes.push(sessionId)
+      }
+      await now.host.closeAll()
+      expect(lanes.map((id) => stateOf(id))).toEqual(lanes.map(() => 'pending'))
+      starts(SOON, { account: 'none' })
+      await waitFor(() => lanes.every((id) => continuations(id).length === 1), 'every continuation')
+      await settle()
+      expect(lanes.map((id) => askedFor(now, id))).toEqual(lanes.map(() => 1))
+      expect(lanes.map((id) => stateOf(id))).toEqual(lanes.map(() => 'sent'))
+    })
+
     it('a quit turn whose provider ended it as interrupted without the app’s word is continued', async () => {
       const a = await aTurnRunsIn()
       await now.host.closeAll()
