@@ -185,7 +185,9 @@ it.each([
       .not.toBeNull()
     const row = form.querySelector('.recent-grid .conversation-row')!
     expect(row.hasAttribute(scopeOf(ConversationRow))).toBe(true)
-    expect(row.textContent).toContain('W9 · Recent work')
+    expect(row.textContent).toContain(
+      entry === 'front' ? 'BroBot · Recent work' : 'W9 · Recent work',
+    )
     expect(row.closest('button')?.getAttribute('aria-label')).toContain('W9 · Recent work')
     const otherProfile = entry === 'front' ? 'editor' : DEFAULT_PROFILE_ID
     expect(form.querySelector(`[data-cy="recent-conversation-recent-${otherProfile}"]`)).toBeNull()

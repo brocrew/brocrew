@@ -224,7 +224,9 @@ it('a recent row keeps counting its age while the front door stays open', async 
   try {
     const drawn = Date.UTC(2026, 11, 14, 7, 43, 55)
     vi.setSystemTime(drawn)
-    const { m } = open([row('asked', 'Which fruit', drawn - 23_000)])
+    const { m } = open([row('asked', 'Which fruit', drawn - 23_000, 'designer')], '', {
+      team: { profileId: 'designer', name: 'Designer' },
+    })
     await nextTick()
     const age = () => m.q('recent-conversation-asked').querySelector('time')?.textContent
     expect(age()).toBe('23s ago')
