@@ -28,6 +28,7 @@ import { useConnectionKinds } from '../composables/useConnectionKinds'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import { useModelLists } from '../composables/useModelLists'
+import ConnectionStatusBadge from './ConnectionStatusBadge.vue'
 import ErrorDetails from './ErrorDetails.vue'
 
 const props = withDefaults(defineProps<ModelPickerProps>(), modelPickerDefaults)
@@ -728,9 +729,12 @@ async function focusAddOpen(provider: Provider): Promise<void> {
                 (connection.id === props.connectionId ? props.connectionName : undefined) ??
                 connection.name
               }}</span>
-              <span class="tag" data-cy="model-picker-connection-status">{{
-                statusSaid(kinds.attention(section.provider, connection.kind), connection.auth)
-              }}</span>
+              <ConnectionStatusBadge
+                :status="
+                  statusSaid(kinds.attention(section.provider, connection.kind), connection.auth)
+                "
+                data-cy="model-picker-connection-status"
+              />
             </label>
           </template>
         </fieldset>

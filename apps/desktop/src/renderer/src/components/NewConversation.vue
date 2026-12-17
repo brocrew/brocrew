@@ -49,6 +49,7 @@ import SignInPanel from './SignInPanel.vue'
 import LaunchRefusalBox from './LaunchRefusalBox.vue'
 import ModelPicker from './ModelPicker.vue'
 import ConversationListStatus from './ConversationListStatus.vue'
+import ProgramNotice from './ProgramNotice.vue'
 import ConversationRow from './ConversationRow.vue'
 import type { ListedConversation } from '../lib/conversation-list'
 import {
@@ -561,24 +562,14 @@ watch(
             {{ folderRefusal }}
           </p>
 
-          <div
+          <ProgramNotice
             v-if="canChooseProvider && programNotice"
             class="program-notice"
             data-cy="launch-program"
             :data-standing="programNotice.standing"
             :role="programNotice.standing === 'missing' ? 'alert' : 'status'"
-          >
-            <p class="p-body">{{ programNotice.said }}</p>
-            <a
-              v-if="programNotice.help"
-              class="p-help"
-              :href="programNotice.help.url"
-              target="_blank"
-              rel="noopener"
-            >
-              {{ programNotice.help.label }}
-            </a>
-          </div>
+            :program="programNotice"
+          />
 
           <div
             v-if="canChooseProvider && blockingShowing"

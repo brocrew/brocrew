@@ -111,6 +111,38 @@ describe('the program a conversation would start on', () => {
     expect(m.all('launch-program')).toEqual([])
   })
 
+  it('is the Providers card’s tinted notice: the said line, the Updated line and a Help button', async () => {
+    const m = await theForm('claude', {
+      claude: { ...CLAUDE_OLDER, version: '2.1.240', updatedFrom: '2.1.200' },
+    })
+    const notice = m.q('launch-program')
+    expect(notice.classList.contains('bb-notice')).toBe(true)
+    expect(notice.classList.contains('bb-notice--waiting')).toBe(true)
+    expect(notice.querySelector('[data-cy="provider-version-said"]')?.textContent?.trim()).toBe(
+      CLAUDE_OLDER.said,
+    )
+    expect(
+      notice
+        .querySelector('[data-cy="provider-version-updated"]')
+        ?.textContent?.replace(/\s+/g, ' ')
+        .trim(),
+    ).toBe('Updated to 2.1.240, from 2.1.200.')
+    const help = notice.querySelector('a')!
+    expect(help.classList.contains('bb-button')).toBe(true)
+    expect(help.classList.contains('bb-button--primary')).toBe(false)
+  })
+
+  it('makes the Help button a solid one where the program is missing', async () => {
+    const m = await theForm('codex', {
+      codex: {
+        ...CARRIED_MISSING,
+        help: { label: 'How to install Codex', url: 'https://example.invalid/codex' },
+      },
+    })
+    const help = m.q('launch-program').querySelector('a')!
+    expect(help.classList.contains('bb-button--primary')).toBe(true)
+  })
+
   it('the control: a program a person installed, outside the tested versions, keeps its link', async () => {
     const m = await theForm('claude', { claude: CLAUDE_OLDER, codex: CARRIED })
     const notice = m.q('launch-program')
