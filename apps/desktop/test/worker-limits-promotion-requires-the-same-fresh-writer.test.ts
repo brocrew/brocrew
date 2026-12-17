@@ -192,7 +192,7 @@ describe('only a fresh unchanged writer authorizes canonical preparation', () =>
     const owners = statements.filter(
       (statement) =>
         (statement.source.includes('INDEXED BY events_fold_idx') &&
-          statement.source.includes('AND ordinal >= @from')) ||
+          statement.source.includes('AND ordinal >= ?')) ||
         statement.source.includes('AND (ordinal >= (SELECT min(ordinal)') ||
         statement.source.includes('run.readable AS readable') ||
         statement.source.includes('reported.readable AS readable') ||
@@ -208,7 +208,7 @@ describe('only a fresh unchanged writer authorizes canonical preparation', () =>
       () => ++clock,
     )
     for (const statement of owners) {
-      const argument = statement.source.includes('AND ordinal >= @from')
+      const argument = statement.source.includes('AND ordinal >= ?')
         ? 0
         : statement.source.includes('ORDER BY ordinal DESC LIMIT ?')
           ? 200
@@ -217,15 +217,8 @@ describe('only a fresh unchanged writer authorizes canonical preparation', () =>
             : 'agent'
       const args = statement.source.includes('AND (ordinal >= (SELECT min(ordinal)')
         ? [{ session: 'fictional', generation: 0 }]
-        : statement.source.includes('AND ordinal >= @from')
-          ? [
-              {
-                owner: 'fictional',
-                generation: 0,
-                from: argument,
-                before: Number.POSITIVE_INFINITY,
-              },
-            ]
+        : statement.source.includes('AND ordinal >= ?')
+          ? ['fictional', 0, argument, Number.POSITIVE_INFINITY]
           : ['fictional', 0, argument]
       const cursor = statement.iterate(...args)
       expect(cursor.next().done).toBe(false)
@@ -236,7 +229,7 @@ describe('only a fresh unchanged writer authorizes canonical preparation', () =>
       expect(statement.busy).toBe(false)
       expect(stamp()).not.toBeNull()
       const exhausted = statement.iterate(...args)
-      expect([...exhausted]).toHaveLength(statement.source.includes('AND ordinal >= @from') ? 3 : 1)
+      expect([...exhausted]).toHaveLength(statement.source.includes('AND ordinal >= ?') ? 3 : 1)
       expect(stamp()).not.toBeNull()
       for (const row of statement.iterate(...args)) {
         expect(row).toBeDefined()

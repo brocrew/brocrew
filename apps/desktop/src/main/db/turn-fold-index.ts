@@ -23,3 +23,31 @@ export const TURN_FOLD_INDEX = {
   on: `events(session_id, generation, ordinal, created_at, ${TURN_FOLD_PAYLOAD})
          WHERE ${A_TURN}`,
 } as const
+
+/**
+ * Two reads of one ledger, each in ordinal order, as one: the pieces fold's other rows and its
+ * turns. Ordinals are unique in a ledger. Stopping early stops both reads.
+ */
+export function* inOrdinalOrder<Row extends { readonly ordinal: number }>(
+  rows: Iterable<Row>,
+  turns: Iterable<Row>,
+): Generator<Row> {
+  const left = rows[Symbol.iterator]()
+  const right = turns[Symbol.iterator]()
+  try {
+    let l = left.next()
+    let r = right.next()
+    while (!l.done || !r.done) {
+      if (r.done || (!l.done && l.value.ordinal < r.value.ordinal)) {
+        yield l.value
+        l = left.next()
+      } else {
+        yield r.value
+        r = right.next()
+      }
+    }
+  } finally {
+    left.return?.()
+    right.return?.()
+  }
+}

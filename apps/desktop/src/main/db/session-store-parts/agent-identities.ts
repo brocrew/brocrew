@@ -342,8 +342,6 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
       ORDER BY ordinal DESC LIMIT ?`,
   )
   theFoldIndexHolds(selectNewestTurnsOpened)
-  // A turn's own row can be megabytes; its half reads what the fold keeps from TURN_FOLD_INDEX.
-  // Both halves read the same named range: the ledger, its generation and the ordinals.
   const selectPieceEvents = db.prepare(
     `SELECT ordinal,
             CASE WHEN json_valid(payload) THEN
@@ -354,17 +352,20 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
                  ELSE payload END AS payload,
             created_at FROM events
         INDEXED BY events_fold_idx
-      WHERE ${FOLD_TERM} AND session_id = @owner AND generation = @generation
+      WHERE ${FOLD_TERM} AND session_id = ? AND generation = ?
         AND type IN ('work_given', 'work_replied', 'work_taken_back', 'work_retitled',
                      'work_status_set', 'work_rebriefed', 'work_closed', 'message_unqueued',
                      'user_decision', 'reopened', 'reply_undelivered', 'message_queued',
                      'replaced_by', 'work_restarted', 'request_routed', 'request_stranded',
                      'turn', 'status', 'work_interrupted', 'background_work', 'scheduled_work')
-        AND ordinal >= @from AND ordinal < @before
-     UNION ALL
-     SELECT ordinal, ${TURN_FOLD_PAYLOAD} AS payload, created_at FROM events
-      WHERE ${A_TURN} AND session_id = @owner AND generation = @generation
-        AND ordinal >= @from AND ordinal < @before
+        AND ordinal >= ? AND ordinal < ?
+      ORDER BY ordinal`,
+  )
+  // The same ledger's turns, as the pieces fold reads them beside selectPieceEvents: a turn's own
+  // row can be megabytes, so this reads only what the fold keeps, from TURN_FOLD_INDEX.
+  const selectPieceTurns = db.prepare(
+    `SELECT ordinal, ${TURN_FOLD_PAYLOAD} AS payload, created_at FROM events
+      WHERE ${A_TURN} AND session_id = ? AND generation = ? AND ordinal >= ? AND ordinal < ?
       ORDER BY ordinal`,
   )
   const selectInstructionAsks = db.prepare(
@@ -619,6 +620,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     canReadFreshSnapshot() {
       return (
         selectPieceEvents.busy === false &&
+        selectPieceTurns.busy === false &&
         selectRoutedRequestEvents.busy === false &&
         selectWorkflowOutput.busy === false &&
         selectWorkflowAgentTask.busy === false &&
@@ -901,6 +903,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     methods,
     selectNewestTurnsOpened,
     selectPieceEvents,
+    selectPieceTurns,
     workersBorn,
     workerGiverContains,
     workerInItsPlace,
