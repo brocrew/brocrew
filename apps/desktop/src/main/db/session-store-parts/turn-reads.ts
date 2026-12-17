@@ -18,6 +18,7 @@ import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
 import { committedChangesOf, committedRowOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
 import { FOLD_TERM } from '../fold-index'
+import { A_ROUTED_ROW_THE_FOLD_ACTS_ON } from '../routed-status-index'
 import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
 import { prepareFirstPersonOpening } from '../human-answer-reader'
 import { newEventId, newTurnId } from '../../ids'
@@ -221,18 +222,13 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       ORDER BY provider_session.updated_at DESC, provider_session.id DESC LIMIT @limit`,
   )
   const sessionCatalogueRead = createSessionCatalogueRead(selectAll, selectOne, selectCataloguePage)
-  const A_STATUS_THE_FOLD_ACTS_ON = `CASE WHEN type = 'status' THEN
-          CASE WHEN json_valid(payload) AND json_type(payload) = 'object'
-               THEN json_extract(payload, '$.state') IN ('ended', 'errored')
-               ELSE 1 END
-          ELSE 1 END`
   // Sorts rowids, not payloads, so a long ledger's sort does not spill to a temp file.
   const selectRoutedRequestEvents = db.prepare(
     `${WORKER_KEEPS_ITS_HINT}SELECT rowid AS row, ordinal, type FROM events
         INDEXED BY events_kind_owner_idx
       WHERE ${FOLD_TERM} AND session_id = @session AND generation = @generation
         AND type IN (${ROUTED_REQUEST_EVENT_TYPES.map((type) => `'${type}'`).join(', ')})
-        AND ${A_STATUS_THE_FOLD_ACTS_ON}
+        AND ${A_ROUTED_ROW_THE_FOLD_ACTS_ON}
         AND (ordinal >= (SELECT min(ordinal) FROM events
                             INDEXED BY events_kind_owner_idx
                           WHERE ${FOLD_TERM} AND session_id = @session

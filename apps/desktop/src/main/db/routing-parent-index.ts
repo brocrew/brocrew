@@ -2,6 +2,7 @@ import type { AppDatabase } from './connection'
 import { TURN_ENDING_EVIDENCE_INDEX, TURN_ENDING_EVIDENCE_TERM } from './turn-ending-evidence'
 import { CARD_TARGET } from './card-target-index'
 import { QUEUED_MESSAGE_INDEX } from './queued-message-rows'
+import { ROUTED_STATUS_INDEX } from './routed-status-index'
 import { TURN_FOLD_INDEX } from './turn-fold-index'
 
 /** The conversation a routed question was passed up to, when its row reads as JSON. */
@@ -32,6 +33,7 @@ const INDEXES = [
   },
   QUEUED_MESSAGE_INDEX,
   TURN_FOLD_INDEX,
+  ROUTED_STATUS_INDEX,
 ]
 
 /**
