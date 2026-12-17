@@ -310,6 +310,13 @@ export class WindowIncidentReads {
               ? store.workById(piece)
               : (read.value as ReturnType<SessionStore['workById']>)
           }
+        if (key === 'piecesGivenBy')
+          return (giver: string, unread?: RowsUnread, only?: 'open') => {
+            const read = only === 'open' ? recorded([key, giver, only], unread) : undefined
+            return read === undefined
+              ? store.piecesGivenBy(giver, unread, only)
+              : (read.value as ReturnType<SessionStore['piecesGivenBy']>)
+          }
         if (key === 'piecesOwnedBy')
           return (owner: string, unread?: RowsUnread) => {
             const read = recorded([key, owner], unread)
