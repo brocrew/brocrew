@@ -906,10 +906,13 @@ onUnmounted(() => {
                provider child. ⛔ **`choices` is held HERE and not in the component**: see
                {@link launchChoices}, and `210` for the defect that makes it a rule. -->
           <template v-else>
-            <p v-if="frontDoorChoiceError" role="status" data-cy="launch-choices-unread">
-              Could not read launch choices. {{ frontDoorChoiceError }}
-              <button type="button" @click="resolveFrontDoor">Try again</button>
-            </p>
+            <LaunchChoicesStatus
+              v-if="frontDoorChoiceError"
+              :loading="false"
+              :error="`Could not read launch choices. ${frontDoorChoiceError}`"
+              data-cy="launch-choices-unread"
+              @retry="resolveFrontDoor"
+            />
             <LaunchChoicesStatus
               v-else-if="frontDoorProvider === null"
               loading
