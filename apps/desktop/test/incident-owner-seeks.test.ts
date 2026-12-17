@@ -195,7 +195,9 @@ it.each(['none', 'before', 'after'] as const)(
     let reads = 0
     vi.spyOn(w.db, 'prepare').mockImplementation((sql) => {
       const statement = prepare(sql)
-      if (!sql.includes("type IN ('work_given'") || !sql.includes('json_remove')) return statement
+      // The pieces read and, beside it, the same ledger's turns read (card 1343).
+      const piecesRead = sql.includes("type IN ('work_given'") && sql.includes('json_remove')
+      if (!piecesRead && !sql.includes("+type = 'user_turn'")) return statement
       const iterate = statement.iterate.bind(statement)
       vi.spyOn(statement, 'iterate').mockImplementation(function* (...args) {
         reads++
@@ -214,7 +216,8 @@ it.each(['none', 'before', 'after'] as const)(
     expect(actual.driven).toEqual(torn === 'before' ? null : ['child'])
     expect(unread.count).toBe(expectedUnread.count)
     expect(unread.ledgersSkipped).toBe(expectedUnread.ledgersSkipped)
-    expect(reads).toBe(1)
+    // One fold: its pieces read and its turns read, once each.
+    expect(reads).toBe(2)
     expect(new Set(returned).size).toBe(returned.length)
     returned.length = 0
     // The child is still working at the cut, and the read there counts a row torn before it.
