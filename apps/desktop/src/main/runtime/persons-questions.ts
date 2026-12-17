@@ -24,7 +24,6 @@ import type {
   RoutedRequest,
   WorkInHand,
 } from '../../shared/question-contracts'
-import { workNamed } from '../../shared/piece-called'
 import type { PieceRow } from '../../shared/task-contracts'
 
 type PersonsQuestionReads = {
@@ -35,10 +34,10 @@ type PersonsQuestionReads = {
     | 'routedRequestsOf'
     | 'rootOf'
     | 'theRequestRouted'
+    | 'workAnAskerShows'
   >
   shown<Row>(walk: LedgerWalk<Row>, conversationOf: (row: Row) => string): LedgerWalk<Row>
   oneNamingPerAnswer(): (id: string) => string
-  onePieceReadPerAnswer(): (id: string) => readonly PieceRow[]
   oneWorkReadPerAnswer(
     pieces?: (id: string) => readonly PieceRow[],
   ): (id: string) => readonly WorkInHand[]
@@ -78,8 +77,6 @@ export class PersonsQuestions {
     }
     const name = this.reads.oneNamingPerAnswer()
     // One piece read per asker, shared by `work` and the piece lookup below.
-    const pieces = this.reads.onePieceReadPerAnswer()
-    const work = this.reads.oneWorkReadPerAnswer(pieces)
     const raisedIn = this.reads.oneQuestionReadPerAnswer()
     // The walk counts what was read, so it is carried through, not derived from the rows.
     return {
@@ -94,10 +91,11 @@ export class PersonsQuestions {
         // One memoised lookup answers both which work this is about and what raised it.
         const raised = raisedIn(request.askedBy).get(request.requestId)
         // The asker's root is its work too: a question about it names the root.
-        const about = aboutTheWork(raised?.piece ?? null, (id) => {
-          const root = this.reads.store.rootOf(request.askedBy)
-          return root?.piece === id ? { label: root.label } : workNamed(pieces(request.askedBy), id)
-        })
+        const root = this.reads.store.rootOf(request.askedBy)
+        const shown = this.reads.store.workAnAskerShows(request.askedBy, raised?.piece ?? null)
+        const about = aboutTheWork(raised?.piece ?? null, (id) =>
+          root?.piece === id ? { label: root.label } : shown.named,
+        )
         // reading and sentence share one naming, so a renderer never has to name a sess_ id.
         return {
           request,
@@ -108,7 +106,7 @@ export class PersonsQuestions {
           reading: chainReading(chain, name),
           sentence: chainSentence(chain, name),
           // The asker's work: the conversation that stopped, at the bottom of the chain.
-          work: work(request.askedBy),
+          work: [...(root === null ? [] : [{ label: root.label }]), ...shown.open],
           // Resolved only against the asker's own root and pieces, so a piece from another
           // conversation is unresolved rather than wrongly resolved.
           about,

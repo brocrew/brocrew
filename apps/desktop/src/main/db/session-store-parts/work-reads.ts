@@ -9,8 +9,10 @@ import { type ReceivedInATurn, whatATurnDelivered, WORDS_CAP } from '../../../sh
 import { waitingOnAPerson } from '../../../shared/own-instructions'
 import {
   pieceCalled,
+  openWorkOf,
   pieceNumbersOf,
   theWorkThatNamesItAmong,
+  workNamed,
   type WorkThatNamesIt,
 } from '../../../shared/piece-called'
 import { theMessagesOf } from '../../../shared/runtime-ipc'
@@ -123,6 +125,7 @@ type WorkReadsMethods = Pick<
   | 'knowsProfile'
   | 'closePastWorkSearch'
   | 'piecesOwnedBy'
+  | 'workAnAskerShows'
   | 'piecesWithTheirWaits'
   | 'turnBlockPiecesOwnedBy'
   | 'openPiecesOf'
@@ -727,6 +730,11 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
 
     piecesOwnedBy(owner, unread) {
       return piecesOfSession(owner, unread?.in(owner))
+    },
+
+    workAnAskerShows(asker, piece, unread) {
+      const pieces = piecesOfSession(asker, unread?.in(asker))
+      return { open: openWorkOf(pieces), named: piece === null ? null : workNamed(pieces, piece) }
     },
 
     piecesWithTheirWaits(owner, unread, pieces = piecesOfSession(owner, unread.in(owner))) {

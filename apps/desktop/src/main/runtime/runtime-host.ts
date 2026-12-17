@@ -1181,7 +1181,6 @@ export class RuntimeHost implements LiveHost {
       store: this.deps.store,
       shown: (walk, conversationOf) => this.workspaceReads.shown(walk, conversationOf),
       oneNamingPerAnswer: () => this.perAnswerReads.oneNamingPerAnswer(),
-      onePieceReadPerAnswer: () => this.perAnswerReads.onePieceReadPerAnswer(),
       oneWorkReadPerAnswer: (pieces) => this.perAnswerReads.oneWorkReadPerAnswer(pieces),
       oneQuestionReadPerAnswer: () => this.perAnswerReads.oneQuestionReadPerAnswer(),
       cardIdentity: (askedBy) => {

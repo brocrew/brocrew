@@ -23,6 +23,7 @@ import { newResourceId } from '../../ids'
 import { ledgerWritesFor } from '../ledger-write-stamp'
 import { rowsUnreadOnce, type SkipNote } from '../../../shared/rows-unread'
 import { storedToolsThatMakeOrCancel } from '../../providers/worker-safe'
+import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import type { SessionStore } from './session-store-contract'
 import {
   type BindingRow,
@@ -763,8 +764,9 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       }
     },
 
-    piecesGivenBy(sessionId, unread) {
-      return piecesGivenBySession(sessionId, unread)
+    piecesGivenBy(sessionId, unread, only) {
+      const pieces = piecesGivenBySession(sessionId, unread)
+      return only === 'open' ? pieces.filter((piece) => TASK_IS_OPEN[piece.state]) : pieces
     },
 
     newestScheduleLevels(owners) {

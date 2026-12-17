@@ -122,6 +122,12 @@ function recordReconciliationReads(store: SessionStore, checkCancelled: () => vo
   }
   return {
     all,
+    /** What a question to a person shows of its asker's work. */
+    forAsker(sessionId: string, piece: string | null): void {
+      record(['workAnAskerShows', sessionId, piece], (unread) =>
+        store.workAnAskerShows(sessionId, piece, unread),
+      )
+    },
     forHolder(
       sessionId: string,
       pieces: ReturnType<SessionStore['openPiecesOf']>,
@@ -138,6 +144,10 @@ function recordReconciliationReads(store: SessionStore, checkCancelled: () => vo
           if (newestTurn !== cutTurn || driven === null) throw new WindowReadUnavailable()
           return driven
         })
+      // What the holder gave that is still open, for its wait: folded here, not on the main thread.
+      record(['piecesGivenBy', sessionId, 'open'], (unread) =>
+        store.piecesGivenBy(sessionId, unread, 'open').map(withoutBrief),
+      )
       const episode = record(['providerFailureEpisode', sessionId], () =>
         store.providerFailureEpisode(sessionId),
       )
@@ -597,11 +607,18 @@ export class WindowReadEngine {
         const listed = new Set(owners)
         for (const owner of this.readings.keys())
           if (!listed.has(owner)) this.readings.delete(owner)
+        const askerReads = recordReconciliationReads(store, checkCancelled)
+        for (const question of store.questionsAPersonMustAnswer().rows)
+          askerReads.forAsker(
+            question.askedBy,
+            store.questionsRaisedIn(question.askedBy).get(question.requestId)?.piece ?? null,
+          )
         result = {
           kind: 'incidents',
           owners: readings,
           reported: [...reported],
           routing: readRoutes(false, projected),
+          reads: askerReads.all,
         }
       } else if (query.kind === 'link-state') {
         const routedTo = store.whoRoutedToWhom(query.represented)
