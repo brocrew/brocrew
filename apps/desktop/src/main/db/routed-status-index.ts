@@ -6,7 +6,7 @@ import { ROUTED_REQUEST_EVENT_TYPES } from '../../shared/routed-request-events'
  * read for each; on a large workspace those are hundreds of thousands of rows, of which about one
  * in eight passes (card 1343). The `+` keeps SQLite from reading them through the type index.
  */
-export const A_STATUS_THE_ROUTED_FOLD_ACTS_ON = `+type = 'status' AND CASE
+const A_STATUS_THE_ROUTED_FOLD_ACTS_ON = `+type = 'status' AND CASE
     WHEN json_valid(payload) AND json_type(payload) = 'object'
     THEN json_extract(payload, '$.state') IN ('ended', 'errored')
     ELSE 1 END`
