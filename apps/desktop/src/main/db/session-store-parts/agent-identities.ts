@@ -40,7 +40,7 @@ import { createMemoryRecoveryStore } from '../memory-recovery'
 import { createMethodChangeStore } from '../../database/sqlite/agents/method-changes'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { noteUnreadRow } from '../stored-event-codec'
-import { TURN_FOLD_PAYLOAD } from '../turn-fold-index'
+import { A_TURN, TURN_FOLD_PAYLOAD } from '../turn-fold-index'
 import { createWorkerRecordsRead } from '../worker-records-read'
 import { parseProvider } from '../../database/sqlite/agents/model-choice-storage'
 import type { SessionStore } from './session-store-contract'
@@ -363,7 +363,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
         AND ordinal >= ? AND ordinal < ?
      UNION ALL
      SELECT ordinal, ${TURN_FOLD_PAYLOAD} AS payload, created_at FROM events
-      WHERE type = 'user_turn' AND session_id = ? AND generation = ?
+      WHERE ${A_TURN} AND session_id = ? AND generation = ?
         AND ordinal >= ? AND ordinal < ?
       ORDER BY ordinal`,
   )

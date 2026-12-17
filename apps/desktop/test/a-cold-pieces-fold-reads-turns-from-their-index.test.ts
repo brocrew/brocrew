@@ -19,10 +19,12 @@ it('folds the same pieces from the turn index as from the table, and reads no tu
     rmSync(folder, { recursive: true, force: true })
   })
   const seen: number[] = []
+  let read = ''
   const prepare = db.prepare.bind(db)
   ;(db as unknown as { prepare: typeof db.prepare }).prepare = ((sql: string) => {
     const statement = prepare(sql)
     if (!sql.includes(TURN_FOLD_PAYLOAD)) return statement
+    read = sql
     const iterate = statement.iterate.bind(statement)
     return Object.assign(statement, {
       iterate: function* (...args: unknown[]) {
@@ -68,4 +70,14 @@ it('folds the same pieces from the turn index as from the table, and reads no tu
   // The turn arrived without its words or its prompt updates.
   expect(seen.length).toBeGreaterThan(0)
   expect(Math.max(...seen)).toBeLessThan(10_000)
+  // With statistics, as a real workspace has them, the turns still come from their own index and
+  // not from the type index that walks each turn's row.
+  db.exec('ANALYZE')
+  const plan = (
+    prepare(`EXPLAIN QUERY PLAN ${read}`).all(...Array(8).fill(null)) as { detail: string }[]
+  ).map((one) => one.detail)
+  expect(plan).toContainEqual(
+    expect.stringMatching(/^SEARCH events USING INDEX events_turn_fold_idx /),
+  )
+  expect(plan.join('\n')).not.toContain('events_kind_owner_idx')
 })
