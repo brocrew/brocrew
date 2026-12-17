@@ -51,7 +51,14 @@ scene('mac-model-picker-connections', async (stage) => {
       ready: true,
       connections: offered(connections).map((row) =>
         row.id === 'codex:api-key'
-          ? { ...row, auth: { state: 'absent' as const, login: 'api-key' as const } }
+          ? {
+              ...row,
+              auth: {
+                state: 'absent' as const,
+                reason: 'No fictional API key is saved.',
+                why: 'no-login' as const,
+              },
+            }
           : row,
       ),
       defaultConnectionId: 'codex:sign-in',
