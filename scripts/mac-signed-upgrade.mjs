@@ -352,10 +352,11 @@ async function seedWorkspace(workspace) {
     const turn = { index, phase: 'creating', steps: [] }
     workspace.fixture.turns.push(turn)
     const prompt = `${workspace.name} fictional conversation ${index}: café ☕`
-    // The predecessor is a published build: it is started without naming a connection.
+    // Only a fictional key is saved here, so the conversation names the key's connection: an older
+    // build refuses the sign-in one, and the current build refuses a start that names none.
     const sessionId = await startLocalModelTurn(cdp, prompt, {
       answerARefusal: true,
-      connectionId: null,
+      connectionId: 'codex:api-key',
       record: (phase, facts) => {
         turn.phase = phase
         turn.steps.push({ phase, ...facts })

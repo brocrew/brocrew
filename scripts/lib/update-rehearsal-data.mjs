@@ -65,7 +65,7 @@ async function send(cdp, id, text) {
 
 /**
  * A Codex conversation, started through the window's bridge. It names the sign-in connection unless
- * `connectionId` is null: a published older build refuses that connection when only a key is saved.
+ * `connectionId` says another: the Mac upgrade test saves only a key, so it names the key's.
  */
 export async function aConversation(
   cdp,
@@ -73,7 +73,7 @@ export async function aConversation(
 ) {
   const options = {
     provider: 'codex',
-    ...(connectionId === null ? {} : { connectionId }),
+    connectionId,
     model: SCRIPTED_MODEL,
     approvalMode: 'auto',
     ...(answerARefusal ? { answerARefusal: true } : {}),

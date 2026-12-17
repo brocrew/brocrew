@@ -651,7 +651,7 @@ test('the first fixture turn uses the provider and model configured for the loca
   assert.match(codexConfigFor(47124), /base_url = "http:\/\/127\.0\.0\.1:47124\/v1"/)
 })
 
-test('a published older build is started without naming a connection, a current one names its sign-in', async () => {
+test('a conversation names the sign-in connection unless the caller names another', async () => {
   const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor
   const started = []
   const runtime = {
@@ -666,11 +666,13 @@ test('a published older build is started without naming a connection, a current 
     send: async () => {},
   }
   const cdp = { evaluate: (body) => new AsyncFunction('window', body)({ api: { runtime } }) }
-  await startLocalModelTurn(cdp, 'A fictional first turn', { connectionId: null })
   await startLocalModelTurn(cdp, 'A fictional first turn')
-  const connectionId = 'codex:sign-in'
+  await startLocalModelTurn(cdp, 'A fictional first turn', { connectionId: 'codex:api-key' })
   const rest = { provider: 'codex', model: SCRIPTED_MODEL, approvalMode: 'auto' }
-  assert.deepEqual(started, [rest, { ...rest, connectionId }])
+  assert.deepEqual(started, [
+    { ...rest, connectionId: 'codex:sign-in' },
+    { ...rest, connectionId: 'codex:api-key' },
+  ])
 })
 
 test('a wrong provider, model or missing conversation id cannot receive the fixture message', async () => {
