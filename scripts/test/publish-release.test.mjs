@@ -14,6 +14,7 @@ const jobs = builderTools.loadYaml(
   readFileSync(join(repo, '.github/workflows/release.yml'), 'utf8'),
 ).jobs
 const SHA = '271d62dd8a24c87301f25800995db02264d94e26'
+const TAG_OBJECT = 'e'.repeat(40)
 const ID = '445780131'
 const RELEASE = `repos/brocrew/brocrew/releases/${ID}`
 const ASSETS = [
@@ -73,6 +74,7 @@ const published = (changes = {}) => ({
 /** Runs the publish step with these answers; its exit status, output and the calls it made. */
 function publish({
   tagged = SHA,
+  annotated = false,
   source,
   predecessor,
   latest = predecessor,
@@ -85,7 +87,16 @@ function publish({
   writeFileSync(
     join(root, 'answers.json'),
     JSON.stringify({
-      'GET repos/brocrew/brocrew/commits/v0.2.27': { status: 200, body: { sha: tagged } },
+      'GET repos/brocrew/brocrew/git/ref/tags/v0.2.27': {
+        status: 200,
+        body: {
+          object: annotated ? { type: 'tag', sha: TAG_OBJECT } : { type: 'commit', sha: tagged },
+        },
+      },
+      [`GET repos/brocrew/brocrew/git/tags/${TAG_OBJECT}`]: {
+        status: 200,
+        body: { object: { type: 'commit', sha: tagged } },
+      },
       [`GET ${RELEASE}`]: release,
       'GET repos/brocrew/brocrew/releases/latest': { status: 200, body: { tag_name: latest } },
       [`PATCH ${RELEASE}`]: patch,
@@ -118,7 +129,7 @@ function publish({
 }
 
 const READS = [
-  { args: ['api', 'repos/brocrew/brocrew/commits/v0.2.27'], input: null },
+  { args: ['api', 'repos/brocrew/brocrew/git/ref/tags/v0.2.27'], input: null },
   { args: ['api', RELEASE], input: null },
 ]
 const PUBLISH = {
@@ -150,6 +161,18 @@ describe('release.yml publishes the approved draft by its id', () => {
       expect(run.calls).toEqual([...READS, PUBLISH])
     },
   )
+
+  itOnPosix('an annotated tag is followed to its commit before the draft is checked', () => {
+    const run = publish({ annotated: true })
+    expect(run.stderr).toBe('')
+    expect(run.status).toBe(0)
+    const tagObject = { args: ['api', `repos/brocrew/brocrew/git/tags/${TAG_OBJECT}`], input: null }
+    expect(run.calls).toEqual([READS[0], tagObject, READS[1], PUBLISH])
+
+    const moved = publish({ annotated: true, tagged: 'f'.repeat(40) })
+    expect(moved.status).toBe(1)
+    expect(moved.stderr).toContain(`v0.2.27 points at ${'f'.repeat(40)}, not ${SHA}`)
+  })
 
   itOnPosix(
     'recovery checks latest after checking the signed source and the finished draft',
