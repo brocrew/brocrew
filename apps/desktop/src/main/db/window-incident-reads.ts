@@ -65,6 +65,7 @@ export class WindowIncidentReads {
                 ),
               ),
               reported: new Map(snapshot.reported),
+              reads: new Map((snapshot.reads ?? []).map((read) => [read.key, read])),
             }),
     }
     try {
@@ -316,6 +317,13 @@ export class WindowIncidentReads {
             return read === undefined
               ? store.piecesGivenBy(giver, unread, only)
               : withoutBrief(read.value as ReturnType<SessionStore['piecesGivenBy']>)
+          }
+        if (key === 'workAnAskerShows')
+          return (asker: string, piece: string | null, unread?: RowsUnread) => {
+            const read = recorded([key, asker, piece], unread)
+            return read === undefined
+              ? store.workAnAskerShows(asker, piece, unread)
+              : (read.value as ReturnType<SessionStore['workAnAskerShows']>)
           }
         if (key === 'piecesOwnedBy')
           return (owner: string, unread?: RowsUnread) => {

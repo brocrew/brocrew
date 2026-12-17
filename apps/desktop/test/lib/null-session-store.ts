@@ -210,6 +210,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   countChildrenAfter: () => 0,
   pieceOfItsChainHeldBy: () => null,
   piecesOwnedBy: () => [],
+  workAnAskerShows: () => ({ open: [], named: null }),
   piecesWithTheirWaits: () => [],
   turnBlockPiecesOwnedBy: () => [],
   openPiecesOf: () => [],

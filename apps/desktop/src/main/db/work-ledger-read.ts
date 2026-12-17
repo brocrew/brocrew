@@ -1,4 +1,5 @@
 import type { PieceRow, StatusLine } from '../../shared/task-contracts'
+import type { WorkInHand } from '../../shared/question-contracts'
 import type { RowsUnread } from '../../shared/rows-unread'
 
 export interface WorkRow {
@@ -35,4 +36,10 @@ export interface WorkLedgerRead {
     root: string,
   ): { readonly title: string | null; readonly statusLine: StatusLine | null } | null
   piecesOwnedBy(owner: string, unread?: RowsUnread): readonly PieceRow[]
+  /** What a question to a person shows of its asker's work: its open work, and the piece it names. */
+  workAnAskerShows(
+    asker: string,
+    piece: string | null,
+    unread?: RowsUnread,
+  ): { readonly open: readonly WorkInHand[]; readonly named: WorkInHand | null }
 }

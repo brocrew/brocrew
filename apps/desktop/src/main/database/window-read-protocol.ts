@@ -312,6 +312,8 @@ export interface WindowIncidents {
   readonly routing: WindowRoutes
   readonly reported: readonly (readonly [string, IncidentFact<readonly string[]>])[]
   readonly owners: readonly IncidentReading[]
+  /** Each asker's pieces, for the questions a person must answer. */
+  readonly reads?: readonly RecordedRead[]
 }
 interface WindowForest extends ForestFirstRead {
   readonly kind: 'forest'
@@ -348,6 +350,17 @@ export type WindowReadResult =
   | WindowLinkState
 
 const skipped = z.union([z.number().int().nonnegative().safe(), z.literal('the-whole-ledger')])
+const recordedReads = z
+  .array(
+    z
+      .object({
+        key: z.string(),
+        value: z.unknown(),
+        skipped: z.array(z.tuple([z.string(), skipped])),
+      })
+      .strict(),
+  )
+  .optional()
 const walk = z
   .object({
     walk: z.string(),
@@ -401,17 +414,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('reconciliation-folds'),
       owners: z.array(reconciliationFoldReading.strict()),
-      reads: z
-        .array(
-          z
-            .object({
-              key: z.string(),
-              value: z.unknown(),
-              skipped: z.array(z.tuple([z.string(), skipped])),
-            })
-            .strict(),
-        )
-        .optional(),
+      reads: recordedReads,
     })
     .strict(),
   z
@@ -459,6 +462,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       kind: z.literal('incidents'),
       routing: z.unknown(),
       reported: z.array(z.tuple([z.string(), z.unknown()])),
+      reads: recordedReads,
       owners: z.array(
         reconciliationFoldReading
           .extend({

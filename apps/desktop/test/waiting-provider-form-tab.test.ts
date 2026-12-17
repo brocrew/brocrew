@@ -38,6 +38,7 @@ it('a server form stays under Questions in both windows, with answers only in th
   const nameOf = () => 'worker'
   const decisions = new PersonsQuestions({
     store: {
+      workAnAskerShows: () => ({ open: [], named: null }),
       questionsAPersonMustAnswer: () => ({
         rows: [],
         walk: 'no-ledger',
@@ -56,7 +57,6 @@ it('a server form stays under Questions in both windows, with answers only in th
     },
     shown: (walk) => walk,
     oneNamingPerAnswer: () => nameOf,
-    onePieceReadPerAnswer: () => () => [],
     oneWorkReadPerAnswer: () => () => [],
     oneQuestionReadPerAnswer: () => () => new Map(),
     cardIdentity: () => null,
