@@ -365,6 +365,24 @@ for (const provider of ['claude', 'codex'] as const) {
   )
 }
 
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: each connection's status is the Providers page's pill, green when Ready and outlined otherwise`, async () => {
+    const auth: AuthState = { state: 'unknown', reason: "Couldn't check the sign-in." }
+    const f = await fixture(provider, idOf(provider, 'a'), false, undefined, undefined, auth)
+    const pills = f.m.all('model-picker-connection-status').map((pill) => ({
+      said: pill.textContent,
+      pill: pill.classList.contains('standing'),
+      green: pill.classList.contains('ready'),
+    }))
+    expect(pills).toHaveLength(2)
+    expect(pills.every((one) => one.pill)).toBe(true)
+    expect(pills.map((one) => [one.said, one.green]).sort()).toEqual([
+      ["Couldn't check", false],
+      ['Ready', true],
+    ])
+  })
+}
+
 // A refused key causes no read: the read checks every connection of the provider, so it would reach
 // the others, whether the picker is on the ready sign-in beside the key or on the key itself.
 for (const provider of ['claude', 'codex'] as const) {
