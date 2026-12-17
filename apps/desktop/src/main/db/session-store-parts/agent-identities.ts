@@ -40,6 +40,7 @@ import { createMemoryRecoveryStore } from '../memory-recovery'
 import { createMethodChangeStore } from '../../database/sqlite/agents/method-changes'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { noteUnreadRow } from '../stored-event-codec'
+import { A_TURN, TURN_FOLD_PAYLOAD } from '../turn-fold-index'
 import { createWorkerRecordsRead } from '../worker-records-read'
 import { parseProvider } from '../../database/sqlite/agents/model-choice-storage'
 import type { SessionStore } from './session-store-contract'
@@ -344,7 +345,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
   const selectPieceEvents = db.prepare(
     `SELECT ordinal,
             CASE WHEN json_valid(payload) THEN
-                   CASE WHEN type IN ('user_turn', 'message_queued', 'message_unqueued')
+                   CASE WHEN type IN ('message_queued', 'message_unqueued')
                              AND json_extract(payload, '$.type') = type
                         THEN json_remove(payload, '$.sent', '$.given', '$.text')
                         ELSE json_remove(payload, '$.sent', '$.given') END
@@ -356,9 +357,15 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
                      'work_status_set', 'work_rebriefed', 'work_closed', 'message_unqueued',
                      'user_decision', 'reopened', 'reply_undelivered', 'message_queued',
                      'replaced_by', 'work_restarted', 'request_routed', 'request_stranded',
-                     'user_turn', 'turn', 'status', 'work_interrupted', 'background_work',
-                     'scheduled_work')
+                     'turn', 'status', 'work_interrupted', 'background_work', 'scheduled_work')
         AND ordinal >= ? AND ordinal < ?
+      ORDER BY ordinal`,
+  )
+  // The same ledger's turns, as the pieces fold reads them beside selectPieceEvents: a turn's own
+  // row can be megabytes, so this reads only what the fold keeps, from TURN_FOLD_INDEX.
+  const selectPieceTurns = db.prepare(
+    `SELECT ordinal, ${TURN_FOLD_PAYLOAD} AS payload, created_at FROM events
+      WHERE ${A_TURN} AND session_id = ? AND generation = ? AND ordinal >= ? AND ordinal < ?
       ORDER BY ordinal`,
   )
   const selectInstructionAsks = db.prepare(
@@ -613,6 +620,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     canReadFreshSnapshot() {
       return (
         selectPieceEvents.busy === false &&
+        selectPieceTurns.busy === false &&
         selectRoutedRequestEvents.busy === false &&
         selectWorkflowOutput.busy === false &&
         selectWorkflowAgentTask.busy === false &&
@@ -895,6 +903,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     methods,
     selectNewestTurnsOpened,
     selectPieceEvents,
+    selectPieceTurns,
     workersBorn,
     workerGiverContains,
     workerInItsPlace,

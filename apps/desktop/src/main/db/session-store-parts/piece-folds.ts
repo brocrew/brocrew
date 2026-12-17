@@ -16,6 +16,7 @@ import type { AppDatabase } from '../connection'
 import { FOLD_TERM } from '../fold-index'
 import type { EventRow, PersistedEvent } from '../ledger-row-types'
 import { piecesAtTheCutAndNow } from '../piece-fold-cut'
+import { inOrdinalOrder } from '../turn-fold-index'
 import { type RowsUnread, type SkipNote, THE_WHOLE_LEDGER } from '../../../shared/rows-unread'
 import {
   aStoredObject,
@@ -59,7 +60,10 @@ type FromWorkStatements = Pick<ReturnType<typeof createWorkStatementsPart>, 'wor
 
 type FromLedgerEvents = Pick<ReturnType<typeof createLedgerEventsPart>, 'theNewestTurn'>
 
-type FromAgentIdentities = Pick<ReturnType<typeof createAgentIdentitiesPart>, 'selectPieceEvents'>
+type FromAgentIdentities = Pick<
+  ReturnType<typeof createAgentIdentitiesPart>,
+  'selectPieceEvents' | 'selectPieceTurns'
+>
 
 interface PieceFoldsPartDeps
   extends FromTurnReads, FromWorkStatements, FromLedgerEvents, FromAgentIdentities {
@@ -86,6 +90,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     recordedTurnOpeningOf,
     routedRequestsOfSession,
     selectPieceEvents,
+    selectPieceTurns,
     selectQuestionsRaised,
     theFoldsMayBeKept,
     theNewestTurn,
@@ -572,6 +577,13 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     readonly stalled: ReadonlyMap<string, number>
   }
 
+  /** A ledger's rows the pieces fold reads, its turns among them, in ordinal order. */
+  const pieceRows = (owner: string, generation: number, from: number, before: number) =>
+    inOrdinalOrder(
+      () => selectPieceEvents.iterate(owner, generation, from, before) as Iterable<EventRow>,
+      () => selectPieceTurns.iterate(owner, generation, from, before) as Iterable<EventRow>,
+    )
+
   function foldPiecesKept(owner: string, noteSkip?: SkipNote, trackChanges = false): PiecesKept {
     const kept: { fold?: PieceFold } = {}
     const answer = foldPiecesOfSession(owner, noteSkip, trackChanges, undefined, (at) => {
@@ -585,12 +597,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       // Null, so the whole fold runs again: an unreadable appended row, a first `work_given` when
       // nothing was folded, a fold that did not report where it stopped, or an error.
       try {
-        const rows = selectPieceEvents.all(
-          owner,
-          generation,
-          after + 1,
-          Number.POSITIVE_INFINITY,
-        ) as EventRow[]
+        const rows = [...pieceRows(owner, generation, after + 1, Number.POSITIVE_INFINITY)]
         if (rows.length === 0) return held
         let readable = true
         const added = [
@@ -662,12 +669,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         cut?.read([])
         return []
       }
-      const rows = selectPieceEvents.iterate(
-        owner,
-        generation,
-        floor,
-        before ?? Number.POSITIVE_INFINITY,
-      ) as Iterable<EventRow>
+      const rows = pieceRows(owner, generation, floor, before ?? Number.POSITIVE_INFINITY)
       const folding = {
         ...options,
         // Told after the last row: a fold that skipped one is never carried forward.
