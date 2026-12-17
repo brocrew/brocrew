@@ -10,21 +10,22 @@ Majid tests the release once on the RC. That human acceptance carries to the fin
 
 For 0.2.30, existing draft release `450695914` already holds the actual signed RC2 files. Publish those existing bytes only on Majid's YES; do not rebuild them.
 
-## Required full-workspace AWS qualification before every cut
+## Required full-size made-up workspace qualification before every cut
 
-Before creating a version tag, run the full fictional workspace qualification on the exact selected release commit. The checkout must contain that commit, and `AWS_RUN` must name the installed AWS lane wrapper (`aws-run.sh`):
+Before creating a version tag, run the full fictional workspace qualification on the exact selected release commit, on a full-size made-up workspace on our own lane (the old Mac, or another machine of ours with room for it; the test builds its own full-size made-up workspace in a temporary folder). Use AWS only if no own lane can do it, and then only with Majid's approval, because AWS costs money. The checkout must contain the release commit. The command is:
 
 ```sh
 release_sha="$(git -C "$release_checkout" rev-parse HEAD)"
-"$AWS_RUN" "$release_sha" --from "$release_checkout" --host big \
-  pnpm exec vitest run --config vitest.gate-only.config.ts \
+pnpm exec vitest run --config vitest.gate-only.config.ts \
   --project gate-only-desktop \
   apps/desktop/gate-only/window-workspace-memory.test.ts --maxWorkers=1
 ```
 
-Retain the full source SHA/tree, command, fixture counts, query timings and terminal output. This qualification uses 1,960 fictional conversations, 115,640 turns and 10,291,960 events, with the production worker limits of 128 MB old generation and 16 MB young generation. Require all 1,960 expected conversation IDs, complete legacy list reads, zero worker OOMs, zero main-thread history reads and the asserted query deadline. A missing receipt, failure or different release source stops the cut; qualify the actual selected source before proceeding.
+Run it in the checkout at `release_sha`. If AWS is the only way, the installed AWS lane wrapper (`aws-run.sh`, named by `AWS_RUN`) runs the same command on its big host: `"$AWS_RUN" "$release_sha" --from "$release_checkout" --host big <command>`.
 
-The compact historical-memory regression is also required in hosted CI, release and upgrade checks. Its receipt does not replace this full AWS qualification, and the full fixture does not run implicitly in ordinary hosted shards.
+Retain the full source SHA/tree, command, machine, fixture counts, query timings and terminal output. This qualification uses 1,960 fictional conversations, 115,640 turns and 10,291,960 events, with the production worker limits of 128 MB old generation and 16 MB young generation. Require all 1,960 expected conversation IDs, complete legacy list reads, zero worker OOMs, zero main-thread history reads and the asserted query deadline. A missing receipt, failure or different release source stops the cut; qualify the actual selected source before proceeding.
+
+The compact historical-memory regression is also required in hosted CI, release and upgrade checks. Its receipt does not replace this full-size qualification, and the full fixture does not run implicitly in ordinary hosted shards.
 
 A release is one run of `.github/workflows/release.yml`, started by a version tag:
 
