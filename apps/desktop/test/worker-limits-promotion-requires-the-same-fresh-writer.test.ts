@@ -193,6 +193,8 @@ describe('only a fresh unchanged writer authorizes canonical preparation', () =>
       (statement) =>
         (statement.source.includes('INDEXED BY events_fold_idx') &&
           statement.source.includes('AND ordinal >= ?')) ||
+        // The pieces fold's turns, read beside it from their own index (card 1343).
+        statement.source.includes("+type = 'user_turn'") ||
         statement.source.includes('AND (ordinal >= (SELECT min(ordinal)') ||
         statement.source.includes('run.readable AS readable') ||
         statement.source.includes('reported.readable AS readable') ||
@@ -201,7 +203,7 @@ describe('only a fresh unchanged writer authorizes canonical preparation', () =>
           statement.source.includes('created_at AS at') &&
           statement.source.includes('ORDER BY ordinal DESC LIMIT ?')),
     )
-    expect(owners).toHaveLength(6)
+    expect(owners).toHaveLength(7)
     const stamp = limitsWriterSampler(
       db,
       () => store.canReadFreshSnapshot?.() === true,
@@ -229,7 +231,13 @@ describe('only a fresh unchanged writer authorizes canonical preparation', () =>
       expect(statement.busy).toBe(false)
       expect(stamp()).not.toBeNull()
       const exhausted = statement.iterate(...args)
-      expect([...exhausted]).toHaveLength(statement.source.includes('AND ordinal >= ?') ? 3 : 1)
+      // The pieces read holds the work_given and request_routed rows; its turns read holds the turn.
+      expect([...exhausted]).toHaveLength(
+        statement.source.includes('INDEXED BY events_fold_idx') &&
+          statement.source.includes('AND ordinal >= ?')
+          ? 2
+          : 1,
+      )
       expect(stamp()).not.toBeNull()
       for (const row of statement.iterate(...args)) {
         expect(row).toBeDefined()
