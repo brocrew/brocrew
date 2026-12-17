@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { ProviderVersion } from '../../../shared/runtime-ipc'
-import { A_STANDING_WARNS } from '../../../shared/runtime-ipc'
 import CardSection from './CardSection.vue'
+import ProgramNotice from './ProgramNotice.vue'
 import ProgramStandingBadge from './ProgramStandingBadge.vue'
 import { programFrom } from '../lib/program-from'
 
@@ -63,40 +63,7 @@ const emit = defineEmits<{ toggle: [] }>()
           props.version.program.tested.newest
         }}
       </p>
-      <div
-        class="bb-notice program-next"
-        :class="{ 'bb-notice--waiting': A_STANDING_WARNS[props.version.program.standing] }"
-      >
-        <p
-          class="line"
-          :class="{ warn: A_STANDING_WARNS[props.version.program.standing] }"
-          data-cy="provider-version-said"
-          :data-standing="props.version.program.standing"
-        >
-          {{ props.version.program.said }}
-        </p>
-        <!-- An update a person made, seen to land: said until the next one. -->
-        <p
-          v-if="props.version.program.updatedFrom !== null && props.version.program.version"
-          class="line"
-          data-cy="provider-version-updated"
-          role="status"
-        >
-          Updated to {{ props.version.program.version }}, from
-          {{ props.version.program.updatedFrom }}.
-        </p>
-        <a
-          v-if="props.version.program.help"
-          class="bb-button"
-          :class="{ 'bb-button--primary': props.version.program.standing === 'missing' }"
-          :href="props.version.program.help.url"
-          target="_blank"
-          rel="noopener"
-          data-cy="provider-version-help"
-        >
-          {{ props.version.program.help.label }}
-        </a>
-      </div>
+      <ProgramNotice :program="props.version.program" />
       <!-- The other copies on this computer, which a launch does not run: why updating one of
          them can change nothing here. -->
       <details v-if="props.version.program.others.length > 0" data-cy="provider-version-others">

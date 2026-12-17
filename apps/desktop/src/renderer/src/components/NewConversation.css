@@ -226,26 +226,7 @@ h2 {
 
 .program-notice {
   margin-top: var(--space-7);
-  padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-sm);
   text-align: left;
-}
-
-.program-notice .p-body {
-  margin: 0;
-  color: var(--waiting);
-  font-size: var(--type-caption);
-  line-height: var(--leading-normal);
-  overflow-wrap: anywhere;
-}
-
-.program-notice .p-help {
-  display: inline-block;
-  margin-top: var(--space-2);
-  color: var(--accent-text);
-  font-size: var(--type-caption);
-  text-decoration: none;
 }
 
 .blockers {

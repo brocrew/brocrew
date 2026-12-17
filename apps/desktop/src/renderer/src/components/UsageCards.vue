@@ -5,6 +5,7 @@ import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { agoWords } from '../lib/clock'
 import { isNotCurrent, usageWindowLine } from '../lib/usage-limit'
 import ProviderLabel from './ProviderLabel.vue'
+import ProviderLimitLines from './ProviderLimitLines.vue'
 import UsageWindows from './UsageWindows.vue'
 import AgentRows from './AgentRows.vue'
 import WorkingCount from './WorkingCount.vue'
@@ -142,7 +143,8 @@ function toggled(key: string, event: Event): void {
         </span>
       </summary>
 
-      <p v-if="group.windows.length === 0 || group.atItsLimit" class="quiet">{{ fact(group) }}</p>
+      <ProviderLimitLines v-if="group.atItsLimit" :usage="null" :at-its-limit="group.atItsLimit" />
+      <p v-else-if="group.windows.length === 0" class="quiet">{{ fact(group) }}</p>
       <UsageWindows
         v-if="group.windows.length > 0"
         :readings="group.windows.map((window) => window.reading)"
