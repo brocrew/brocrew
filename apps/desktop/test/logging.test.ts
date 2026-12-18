@@ -255,11 +255,8 @@ it.each([false, true])(
       resolvePathFn: transport.resolvePathFn,
       sync: transport.sync,
     }
-    // Every read here is slow, so its timing lines are written (card 1353).
     let clockNs = 0n
-    const hrtime = vi
-      .spyOn(process.hrtime, 'bigint')
-      .mockImplementation(() => (clockNs += BigInt(A_SLOW_WINDOW_READ_US) * 1_000n))
+    let hrtime: { mockRestore(): void } | undefined
     const reader = startWindowReader('fictional-reader-log-test')
     const factory = vi.mocked(startWorker)
     factory.mockClear()
@@ -270,6 +267,10 @@ it.each([false, true])(
       return answer
     }
     try {
+      // Every read here is slow, so its timing lines are written (card 1353).
+      hrtime = vi
+        .spyOn(process.hrtime, 'bigint')
+        .mockImplementation(() => (clockNs += BigInt(A_SLOW_WINDOW_READ_US) * 1_000n))
       transport.resolvePathFn = () => file
       transport.sync = true
       transport.level = 'info'
@@ -323,7 +324,7 @@ it.each([false, true])(
         await reader.close()
       } finally {
         Object.assign(transport, before)
-        hrtime.mockRestore()
+        hrtime?.mockRestore()
       }
     }
   },
