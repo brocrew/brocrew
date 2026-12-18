@@ -304,8 +304,9 @@ describe('canonical window worker folds and independent live-store reads', () =>
     )
     anotherQuestion()
     const answer = await host.readForWindow(() => host.questionsForAPerson())
-    expect(calls).toBe(2)
-    expect(answer.rows).toHaveLength(0)
+    expect(calls).toBe(1)
+    expect(answer.rows).toHaveLength(1)
+    expect((await host.readForWindow(() => host.questionsForAPerson())).rows).toHaveLength(0)
   })
 
   it('never composes an overtaken snapshot whose kept fold an in-place rewrite left stale', async () => {
@@ -428,7 +429,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
     anotherQuestion()
     const answer = vi.fn(() => host.questionsForAPerson())
     expect((await host.readForWindow(answer)).rows).toHaveLength(1)
-    expect(read).toHaveBeenCalledTimes(2)
+    expect(read).toHaveBeenCalledTimes(1)
     expect(answer).toHaveBeenCalledOnce()
     expect((await host.readForWindow(answer)).rows).toHaveLength(0)
     expect(console.warn).not.toHaveBeenCalled()
@@ -476,9 +477,9 @@ describe('canonical window worker folds and independent live-store reads', () =>
   it('questions read from an overtaken snapshot are complete, and the next look reads the write', async () => {
     const { queue, read, look } = await queueWithWritesAfterSnapshot((reads) => {
       row('beta', 'status', { type: 'status', state: 'working' })
-      if (reads === 2) recordEscalatedQuestion('third', 'A third fictional option?')
+      if (reads === 1) recordEscalatedQuestion('third', 'A third fictional option?')
     })
-    expect(read).toHaveBeenCalledTimes(2)
+    expect(read).toHaveBeenCalledTimes(1)
     expect(queue.questions?.rows.map((one) => one.request.requestId)).toEqual(['second'])
     const { questions, decisions } = queue.published.covers
     expect([questions.complete, decisions.complete, !queue.incidents]).toEqual([true, true, false])
