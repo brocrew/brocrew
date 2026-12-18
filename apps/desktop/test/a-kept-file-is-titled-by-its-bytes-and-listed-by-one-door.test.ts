@@ -25,12 +25,7 @@ import {
   closeHostFixture,
   fixtureLaunches,
 } from './lib/host-fixture'
-import {
-  shaOf,
-  settle,
-  type Kept,
-  type Forest,
-} from './helpers/kept-file-listing-fixture'
+import { shaOf, settle, type Kept, type Forest } from './helpers/kept-file-listing-fixture'
 
 /**
  * # D-026 · a kept file is titled by its bytes, and one door lists the files a window draws

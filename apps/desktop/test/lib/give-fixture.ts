@@ -5,7 +5,11 @@ import type { AgentToolset } from '@brobot2/runtime'
 import { agentCallerId } from '../../src/main/runtime/conversation-caller'
 import { expect } from 'vitest'
 import type { SessionStore } from '../../src/main/db/session-store'
-import { agentToolsFor, type AgentToolHost, type ToolName } from '../../src/main/runtime/agent-tools'
+import {
+  agentToolsFor,
+  type AgentToolHost,
+  type ToolName,
+} from '../../src/main/runtime/agent-tools'
 import type { RuntimeEventSink, RuntimeHost } from '../helpers/test-host'
 import { callOn, wholeAnswerOn } from '../helpers/call-tool'
 import { waitFor } from './f093-host'
