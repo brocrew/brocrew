@@ -90,7 +90,7 @@ it('advances complete routing answers through successive incident and publicatio
     }
     return actual
   }
-  async function checkListing(sent: readonly string[] | null) {
+  async function checkListing() {
     const listing = { kind: 'listing' } as const
     const actual = await cache.query(listing, (answer) => answer)
     const expected = cold.read(listing)
@@ -102,11 +102,7 @@ it('advances complete routing answers through successive incident and publicatio
     expect(actual).not.toHaveProperty('routingDelta')
     const raw: WindowReadResult = await read.mock.results.at(-1)!.value
     if (raw.kind !== 'listing') throw new Error('Expected a listing reply')
-    if (sent === null) expect(raw).not.toHaveProperty('routingDelta')
-    else {
-      expect(raw).toHaveProperty('routingDelta.base', expect.any(String))
-      expect(raw.routes.map(({ sessionId }) => sessionId)).toEqual(sent)
-    }
+    expect(raw).not.toHaveProperty('routingDelta')
   }
   try {
     for (const id of ids)
@@ -148,9 +144,9 @@ it('advances complete routing answers through successive incident and publicatio
       await listingMayReply.promise
       return patch
     })
-    const firstListing = checkListing(['an-asker'])
+    const firstListing = checkListing()
     wallTime += 10
-    const secondListing = checkListing(['an-asker'])
+    const secondListing = checkListing()
     // Both calls share the reply, which lands between their two wall-clock samples.
     wallTime -= 5
     listingMayReply.release()
@@ -159,11 +155,14 @@ it('advances complete routing answers through successive incident and publicatio
     append('an-asker', { type: 'request_resolved', id: 'for-listing' })
     read.mockImplementationOnce(async (query) => {
       const patch = worker.read(query)
-      expect(patch).toHaveProperty('routingDelta')
+      expect(patch).not.toHaveProperty('routingDelta')
       raise('another-asker', 'while-listing', null)
       return patch
     })
-    await checkListing(null)
+    const readsBefore = read.mock.calls.length
+    await checkListing()
+    // A write landing during a listing read is answered from that one read, not asked for twice.
+    expect(read.mock.calls.length - readsBefore).toBe(1)
 
     const torn = world.store.nextOrdinal('another-asker')
     append('another-asker', { type: 'request_resolved', id: 'torn' })
