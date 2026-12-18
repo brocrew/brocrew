@@ -53,12 +53,10 @@ export function useToolRowControls(props: ToolRowProps) {
 
   /**
    * One pane timer for all followed calls, not one per card; a card
-   * withdraws in its onBeforeUnmount. Tails are replaced, not mutated, so
-   * shallowReactive is enough.
+   * withdraws in its onBeforeUnmount. A call is followed while it has an entry, its tail `null`
+   * until its first read answers. Tails are replaced, not mutated, so shallowReactive is enough.
    */
   const followed = shallowReactive(new Map<string, CommandTail | null>())
-  /** ⚠️ Not a `computed` over `followed`: a call can be followed before its first read answers. */
-  const following = new Set<string>()
   let followTimer: ReturnType<typeof setInterval> | null = null
 
   const FOLLOW_MS = 1_000
@@ -79,13 +77,13 @@ export function useToolRowControls(props: ToolRowProps) {
     }
     draining = (async () => {
       // ⚠️ **The id list is snapshotted before the awaits**, so a card that withdraws mid-drain does
-      // not mutate the set being iterated — and the write below re-checks membership, because a
+      // not mutate the map being iterated — and the write below re-checks membership, because a
       // withdrawal that lands while its own read is in flight must not put the answer back.
-      for (const callId of [...following]) {
+      for (const callId of [...followed.keys()]) {
         // A card that withdrew while an earlier read was in flight is not asked for its tail.
-        if (!following.has(callId)) continue
+        if (!followed.has(callId)) continue
         const tail = await read(callId)
-        if (following.has(callId)) followed.set(callId, tail)
+        if (followed.has(callId)) followed.set(callId, tail)
       }
     })()
     try {
@@ -100,7 +98,7 @@ export function useToolRowControls(props: ToolRowProps) {
   }
 
   function tick(): void {
-    if (following.size === 0) {
+    if (followed.size === 0) {
       stopFollowing()
       return
     }
@@ -116,13 +114,12 @@ export function useToolRowControls(props: ToolRowProps) {
   /** The first read does not wait for the timer, so a just-opened card does not sit empty. */
   function onWatchCommand(callId: string, on: boolean): void {
     if (!on) {
-      following.delete(callId)
       followed.delete(callId)
-      if (following.size === 0) stopFollowing()
+      if (followed.size === 0) stopFollowing()
       return
     }
     if (!canWatchCommands.value) return
-    following.add(callId)
+    if (!followed.has(callId)) followed.set(callId, null)
     void readFollowed()
     if (followTimer === null) followTimer = setInterval(tick, FOLLOW_MS)
   }
@@ -154,7 +151,6 @@ export function useToolRowControls(props: ToolRowProps) {
     () => {
       // The pane switches conversations without remounting, so drop the previous
       // conversation's tails and stop latches.
-      following.clear()
       followed.clear()
       drainAgain = false
       stopFollowing()
