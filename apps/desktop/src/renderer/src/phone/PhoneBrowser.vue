@@ -2,7 +2,7 @@
 import { followLaunchChanges } from './follow-launch-changes'
 import { createAgentStore } from '../lib/agent-store'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
-import { theWaitIn, theWorkIn, whoItOwesIn } from '../lib/conversation-waits'
+import { heldStandingWord, theWorkIn } from '../lib/conversation-waits'
 import type { ClientAgentApi } from '../../../shared/client-agent-api'
 import { startConversation } from '../lib/start-conversation'
 import { useLaunchProvider } from '../composables/useLaunchProvider'
@@ -34,7 +34,6 @@ import {
 } from '../lib/attention'
 import { conversationList } from '../lib/conversation-list'
 import { owedSummary } from '../lib/owed-here'
-import { recordFacets, standingWord, stateForRecord } from '../lib/agent-state'
 import { hasWorkRunning } from '../lib/who-is-idle'
 import { useQueueAnswers } from '../composables/useQueueAnswers'
 import { useQueueReading } from '../composables/useQueueReading'
@@ -91,14 +90,7 @@ const needsYou = computed(() =>
     live.value,
     (record) => {
       const listed = rows.value?.find((row) => row.sessionId === record.sessionId)?.state
-      const facets = recordFacets(
-        record,
-        theWaitIn(conversationWaits.value, record.sessionId),
-        theWorkIn(conversationWaits.value, record.sessionId),
-        whoItOwesIn(listed),
-        listed,
-      )
-      return standingWord(facets, stateForRecord(record, listed))
+      return heldStandingWord(record, listed, conversationWaits.value)
     },
     pendingCards.value,
     (sessionId) => conversationStore.value?.get(sessionId),
