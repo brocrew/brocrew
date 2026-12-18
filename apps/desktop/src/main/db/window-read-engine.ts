@@ -200,6 +200,24 @@ function recordReconciliationReads(
 /** Marks a reading one of whose statements was bound to no id: it may read anyone's rows. */
 const UNBOUND = '\u0000unbound'
 
+interface Kept<T> {
+  readonly value: T
+  readonly deps: ReadonlySet<string>
+}
+/**
+ * One conversation's kept readings: its incident reading with the projection made from its
+ * reconciliation pieces, and its projections for the routes and listing reads (card 1360).
+ */
+interface OwnerReadings {
+  incident?: Kept<{ readonly reading: IncidentReading; readonly projected: WindowPieces }>
+  pieces?: Kept<WindowPieces>
+  listed?: Kept<WindowPieces>
+}
+const FACETS = ['incident', 'pieces', 'listed'] as const
+/** The reads that judge the kept readings by `touched`, and only then use them. */
+const judgesReadings = (kind: WindowReadQuery['kind']): boolean =>
+  kind === 'listing' || kind === 'routes' || kind === 'incidents'
+
 /** A row whose columns are all text, numbers or null: a copy of it shares nothing mutable. */
 const scalarRow = (row: unknown): row is Record<string, string | number | null> =>
   row !== null &&
@@ -226,17 +244,11 @@ export class WindowReadEngine {
   /** While one conversation's incident reading is made, the ids its statements are bound to. */
   private asking: Set<string> | undefined
   /**
-   * An incidents read drops one when `touched` or `changed` names a bound string; a cold read drops
-   * all.
+   * Each conversation's readings, each kept with the strings its statements were bound to. A
+   * listing, routes or incidents read drops one when `touched` or `changed` names a bound string;
+   * a cold read drops all.
    */
-  private readonly readings = new Map<
-    string,
-    {
-      readonly reading: IncidentReading
-      readonly projected: WindowPieces
-      readonly deps: ReadonlySet<string>
-    }
-  >()
+  private readonly readings = new Map<string, OwnerReadings>()
 
   /**
    * Without `madeBy` a cold read seeds nothing from the checkpoint, and a checkpoint read returns
@@ -279,15 +291,18 @@ export class WindowReadEngine {
         if (reuse.changed.length > 0) delete this.wholeTables.routed
         for (const answers of this.answers.values())
           for (const owner of reuse.changed) answers.delete(owner)
-        // Only an incidents read applies `touched` to the kept readings.
+        // Other reads keep the readings as they are, for the next read that judges them.
         const touched = reuse.touched
-        if (query.kind !== 'incidents') {
-          // Kept as they are, for the next incidents read to judge.
+        if (!judgesReadings(query.kind)) {
+          // Neither used nor dropped.
         } else if (touched === undefined) this.readings.clear()
         else {
           const moved = new Set([...touched, ...reuse.changed])
-          for (const [owner, kept] of this.readings)
-            if ([...kept.deps].some((id) => moved.has(id))) this.readings.delete(owner)
+          for (const [owner, kept] of this.readings) {
+            for (const facet of FACETS)
+              if ([...(kept[facet]?.deps ?? [])].some((id) => moved.has(id))) delete kept[facet]
+            if (FACETS.every((facet) => kept[facet] === undefined)) this.readings.delete(owner)
+          }
         }
       }
     }
@@ -383,6 +398,35 @@ export class WindowReadEngine {
         ({ snapshot }) => snapshot === requestedRouting?.snapshot,
       )
       let nextRouting: RoutingSnapshot | undefined
+      const judged = keepsFolds && judgesReadings(query.kind)
+      /** A judged read takes each projection made earlier in it or kept, or makes and keeps it. */
+      const projections = (
+        facet: 'pieces' | 'listed',
+        made: ReadonlyMap<string, WindowPieces> = new Map(),
+      ) =>
+        judged
+          ? {
+              get: (id: string): WindowPieces => {
+                const done = made.get(id) ?? this.readings.get(id)?.[facet]?.value
+                if (done !== undefined) return done
+                const { value, deps } = this.bound(() =>
+                  projectWindowPieces(
+                    store,
+                    id,
+                    counted((unread) => store.piecesOwnedBy(id, unread)),
+                    facet === 'listed',
+                  ),
+                )
+                if (deps === undefined) return value
+                const kept = { value, deps: new Set([id, ...deps]) }
+                const owned = this.readings.get(id) ?? {}
+                if (facet === 'pieces') owned.pieces = kept
+                else owned.listed = kept
+                this.readings.set(id, owned)
+                return value
+              },
+            }
+          : made
       function readRoutes(listingOnly: true): WindowListingStates
       function readRoutes(
         listingOnly?: false,
@@ -423,7 +467,7 @@ export class WindowReadEngine {
             startedHereCounts: store.startedHereCounts(),
             routes: sent,
             ...delta,
-            work: readWindowWork(cancellable, store, true, undefined, wholeTables),
+            work: readWindowWork(cancellable, store, true, projections('listed'), wholeTables),
           }
         const questions = store.questionsAPersonMustAnswer(unread)
         const decisions = store.decisionsAwaitingAPerson(unread)
@@ -435,7 +479,7 @@ export class WindowReadEngine {
           cancellable,
           store,
           false,
-          projected,
+          projections('pieces', projected),
           wholeTables,
           previousRaised,
         )
@@ -521,7 +565,7 @@ export class WindowReadEngine {
         const reported = new Map<string, IncidentFact<readonly string[]>>()
         for (const sessionId of owners) {
           checkCancelled()
-          const kept = this.readings.get(sessionId)
+          const kept = this.readings.get(sessionId)?.incident?.value
           if (kept !== undefined) {
             readings.push(kept.reading)
             projected.set(sessionId, kept.projected)
@@ -618,11 +662,17 @@ export class WindowReadEngine {
           readings.push(reading)
           // A fact that could not be read this time, or a read bound to no id, is read again next time.
           if (unread || asked.has(UNBOUND)) continue
-          this.readings.set(sessionId, { reading, projected: pieceProjection, deps: asked })
+          this.readings.set(sessionId, {
+            ...this.readings.get(sessionId),
+            incident: { value: { reading, projected: pieceProjection }, deps: asked },
+          })
         }
         const listed = new Set(owners)
-        for (const owner of this.readings.keys())
-          if (!listed.has(owner)) this.readings.delete(owner)
+        for (const [owner, kept] of this.readings)
+          if (!listed.has(owner) && kept.incident !== undefined) {
+            delete kept.incident
+            if (FACETS.every((facet) => kept[facet] === undefined)) this.readings.delete(owner)
+          }
         const askerReads = recordReconciliationReads(store, checkCancelled)
         for (const question of store.questionsAPersonMustAnswer().rows)
           askerReads.forAsker(

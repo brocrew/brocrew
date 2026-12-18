@@ -2,7 +2,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import type { WindowReadQuery, WindowReadResult } from '../src/main/database/window-read-protocol'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
-import { aFilesWorkspace, aGivenTaskTold } from './helpers/a-given-task-told'
+import {
+  aFilesWorkspace,
+  aGivenTaskTold,
+  aNewHolder,
+  giveAnother,
+} from './helpers/a-given-task-told'
 import { aFoldCountingEngine } from './helpers/fold-counting-engine'
 
 /**
@@ -44,29 +49,8 @@ function aReuse(ask: (f: Workspace, given: ReturnType<typeof aGivenTaskTold>) =>
       fresh.close()
     }
   }
-  /** The giver gives `piece` to `holder` under `parent`, told in the holder's ledger. */
-  const give = (holder: string, parent: string, piece: string) => {
-    f.db
-      .prepare(
-        `INSERT INTO work (id, parent_id, number, owner_session_id, given_by_session_id, title, brief, created_at)
-         VALUES (?, ?, 99, ?, ?, 'Fictional child', 'Fictional brief', 4)`,
-      )
-      .run(piece, parent, holder, given.giver)
-    f.store.append(
-      holder,
-      f.store.nextOrdinal(holder),
-      {
-        type: 'work_given',
-        piece,
-        label: 'W1.99',
-        parent,
-        givenBy: given.giver,
-        title: 'Fictional child',
-        brief: 'Fictional brief',
-      } as never,
-      4,
-    )
-  }
+  const give = (holder: string, parent: string, piece: string) =>
+    giveAnother(f, given.giver, holder, parent, piece)
   return { f, given, listing, warm, cold, counted, give }
 }
 
@@ -148,17 +132,7 @@ it.each([
   l.warm(kept)
   let holder = l.given.holder
   let parent = l.given.parent
-  if (fresh) {
-    holder = 'fictional-new-holder'
-    l.f.store.create({
-      id: holder,
-      provider: 'codex',
-      profileId: 'fictional-holder',
-      cwd: '/fictional',
-      approvalMode: 'ask',
-    })
-    parent = l.f.store.rootOf(holder)!.piece
-  }
+  if (fresh) ({ holder, parent } = aNewHolder(l.f, 'fictional-new-holder'))
   l.give(holder, parent, 'fictional-given-piece')
   const answer = l.warm(kept)
   expect(answer).toEqual(l.cold())

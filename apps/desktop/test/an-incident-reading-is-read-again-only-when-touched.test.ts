@@ -57,9 +57,13 @@ function aReader(f: ReturnType<typeof fixture>) {
     /** The conversations whose kept reading names `id` among what it read. */
     readersOf(id: string) {
       const readings = (
-        engine as unknown as { readings: Map<string, { deps: ReadonlySet<string> }> }
+        engine as unknown as {
+          readings: Map<string, { incident?: { deps: ReadonlySet<string> } }>
+        }
       ).readings
-      return [...readings].filter(([, kept]) => kept.deps.has(id)).map(([owner]) => owner)
+      return [...readings]
+        .filter(([, kept]) => kept.incident?.deps.has(id) === true)
+        .map(([owner]) => owner)
     },
     read() {
       const before = sample({ kind: 'incidents' })!
@@ -222,7 +226,7 @@ it.each([
   },
 )
 
-it.each(['an incidents read', 'a reconciliation sweep'])(
+it.each(['an incidents read', 'a listing read', 'a routes read', 'a reconciliation sweep'])(
   'every table %s reads is one whose writes are placed or read again in full',
   (what) => {
     const f = fixture()
@@ -243,6 +247,8 @@ it.each(['an incidents read', 'a reconciliation sweep'])(
       return prepare(sql)
     })
     if (what === 'an incidents read') engine.read({ kind: 'incidents' })
+    else if (what === 'a listing read') engine.read({ kind: 'listing' })
+    else if (what === 'a routes read') engine.read({ kind: 'routes' })
     else {
       const owners = engine.read({ kind: 'reconciliation-owners' })
       if (owners.kind !== 'reconciliation-owners') throw new Error('no reconciliation owners')
