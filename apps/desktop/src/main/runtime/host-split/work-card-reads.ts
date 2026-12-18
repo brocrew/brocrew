@@ -152,10 +152,6 @@ export class WorkCardReads {
     owedBy?: OwedBy,
     questionLedger?: (id: string) => QuestionLedger,
   ): AgentState {
-    const slot = this.host.slots().get(sessionId)
-    const going = slot !== undefined && onItsWayOut(slot)
-    const session = going ? null : (slot?.session ?? null)
-    const status = session?.handle.status() ?? null
     const owed = this.whoOwesIt(sessionId, reads, unread, ledger, workOut, owedBy)
     if (owed.askedOf === null) this.host.waitsOnTheAnswerOf().delete(sessionId)
     else this.host.waitsOnTheAnswerOf().set(sessionId, owed.askedOf)
@@ -163,6 +159,33 @@ export class WorkCardReads {
     else this.host.waitsOnTheWorkOf().set(sessionId, owed.workIsWith)
     if (owed.owedTo.length === 0) this.host.owesTheAnswersOf().delete(sessionId)
     else this.host.owesTheAnswersOf().set(sessionId, owed.owedTo)
+    return this.stateWith(sessionId, owed, unread, questionLedger)
+  }
+
+  /** The state as read, keeping none of whom it waits on or owes as the host's. */
+  stateAsRead(
+    sessionId: string,
+    reads: CardReads,
+    unread: RowsUnread,
+    ledger?: StateLedger,
+    workOut?: WorkOutOf<StateWork>,
+    owedBy?: OwedBy,
+    questionLedger?: (id: string) => QuestionLedger,
+  ): AgentState {
+    const owed = this.whoOwesIt(sessionId, reads, unread, ledger, workOut, owedBy)
+    return this.stateWith(sessionId, owed, unread, questionLedger)
+  }
+
+  private stateWith(
+    sessionId: string,
+    owed: WhoOwesIt,
+    unread: RowsUnread,
+    questionLedger?: (id: string) => QuestionLedger,
+  ): AgentState {
+    const slot = this.host.slots().get(sessionId)
+    const going = slot !== undefined && onItsWayOut(slot)
+    const session = going ? null : (slot?.session ?? null)
+    const status = session?.handle.status() ?? null
     const replying = session?.beingDone.current.streaming === true
     const starting = aStartAPersonMayStop(slot, this.host.startsInFlight().has(sessionId))
     const detachedTurn =

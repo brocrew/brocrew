@@ -6,6 +6,7 @@ import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { WindowReadUnavailable } from '../src/main/database/window-reads'
+import { rowsUnreadOnce } from '../src/shared/rows-unread'
 
 const giveHeldWork = (world: ReturnType<typeof aServiceWorld>, title: string) => {
   const root = world.store.rootOf('target')!
@@ -494,4 +495,68 @@ it('retains dependencies on a failed name and ignores that fact when a service b
   } finally {
     release()
   }
+})
+
+it('keeps none of what an overtaken link read found about who waits on whom', async () => {
+  const world = aServiceWorld()
+  worlds.push(world)
+  world.anAgent('fictional', 'normal')
+  for (const id of ['target', 'holder'])
+    world.store.create({
+      id,
+      provider: 'claude',
+      cwd: world.folder,
+      approvalMode: 'ask',
+      profileId: 'fictional',
+    })
+  giveHeldWork(world, 'Held work')
+  const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
+  let duringTheRead: (() => void) | undefined
+  const host = world.aHost({
+    ...reads,
+    limitsWriterStamp: limitsWriterSampler(
+      world.db,
+      () => world.store.canReadFreshSnapshot?.() === true,
+    ),
+    windowReader: {
+      read: async (query) => {
+        const result = await reads.windowReader!.read(query)
+        if (query.kind === 'link-state') duringTheRead?.()
+        return result
+      },
+      close: () => reads.windowReader!.close(),
+    },
+  })
+  const resolve = () => {
+    // A write since the last draw makes this draw read again rather than answer from the cache.
+    world.db.prepare('INSERT OR REPLACE INTO draft (slot, entry) VALUES (?, ?)').run('a', '{}')
+    return executeRuntimeCommand(host, world.window, {
+      kind: 'resolveLink',
+      target: 'brocrew://conversation/target',
+    })
+  }
+  expect(await resolve()).toMatchObject({ state: 'available' })
+  expect(host['waitsOnTheWorkOf'].get('target')).toContain('holder')
+  const whoWaitsOnWhom = () =>
+    [host['waitsOnTheWorkOf'], host['waitsOnTheAnswerOf'], host['owesTheAnswersOf']].map(
+      (relation) => structuredClone(relation.get('target')),
+    )
+  let asTheHostReadIt: ReturnType<typeof whoWaitsOnWhom> | undefined
+  duringTheRead = () => {
+    duringTheRead = undefined
+    // Card 1355: the held work ends while the read is out, and the host reads the target as it is
+    // now. The overtaken answer still draws, but its older relations must not replace these.
+    world.store.append(
+      'holder',
+      world.store.nextOrdinal('holder'),
+      { type: 'work_closed', piece: 'given', by: 'target' },
+      world.clock++,
+    )
+    const cards = host['workCardReads']
+    cards.stateOf('target', cards.cardReads(), rowsUnreadOnce())
+    asTheHostReadIt = whoWaitsOnWhom()
+  }
+  expect(await resolve()).toMatchObject({ state: 'available', opens: { sessionId: 'target' } })
+  expect(asTheHostReadIt?.[0]).toBeUndefined()
+  expect(whoWaitsOnWhom()).toEqual(asTheHostReadIt)
 })
