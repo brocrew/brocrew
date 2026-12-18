@@ -242,12 +242,17 @@ async function open(id: string, onceHandedOver = false): Promise<boolean> {
     selected.value = id
     companion.value?.showConversation(id)
   }
+  // Where the link was pressed: a slow answer opens nothing once the person has moved on.
+  const from = `${companion.value?.screen}|${selected.value}`
   const opened = await store.look(id)
-  if (onceHandedOver && opened !== null) {
-    selected.value = opened
-    companion.value?.showConversation(opened)
-  } else if (selected.value === id) selected.value = opened
-  return opened !== null
+  if (!onceHandedOver) {
+    if (selected.value === id) selected.value = opened
+    return opened !== null
+  }
+  if (opened === null || `${companion.value?.screen}|${selected.value}` !== from) return false
+  selected.value = opened
+  companion.value?.showConversation(opened)
+  return true
 }
 
 async function loadOlderForActive(): Promise<void> {

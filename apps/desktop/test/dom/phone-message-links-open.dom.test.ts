@@ -4,6 +4,14 @@ import { renderChatMarkdown } from '../../src/renderer/src/lib/markdown'
 import { aPhoneWhoseMacAlsoAnswers, linked } from './phone-fake-mac'
 import { META, mount, unmountAll } from './harness'
 
+/** The Mac's hand-over of a conversation with nothing in it yet. */
+const handedOver = (sessionId: string) => ({
+  ...META,
+  sessionId,
+  handover: 'recorded',
+  history: { entries: [], from: 0, hasOlder: false, turnAligned: true },
+})
+
 afterEach(() => {
   unmountAll()
   vi.unstubAllGlobals()
@@ -27,7 +35,7 @@ it("a phone message's conversation link shows as available and opens it", async 
     }
     if (body.kind === 'look') {
       looked.push(String(body.sessionId))
-      return new Promise<Response>(() => {})
+      return Promise.resolve(Response.json({ value: handedOver(String(body.sessionId)) }))
     }
     return undefined
   })
@@ -164,4 +172,38 @@ it('a link that fails from an open transcript keeps the transcript and says so',
     .toContain("Couldn't open this link.")
   expect(button.isConnected).toBe(true)
   expect(pane()?.textContent).toContain('Ask W10 about it.')
+})
+
+it('a slow link opens nothing once the person has moved elsewhere', async () => {
+  let handOver: (response: Response) => void = () => {}
+  const { host, link } = await phoneWithMessage((body) => {
+    if (body.kind === 'resolveLink') {
+      const value = {
+        state: 'available',
+        kind: 'conversation',
+        title: null,
+        status: 'idle',
+        opens: { sessionId: 'sess-w10' },
+      }
+      return Promise.resolve(Response.json({ value }))
+    }
+    if (body.kind === 'look')
+      return new Promise<Response>((done) => {
+        handOver = done
+      })
+    return undefined
+  })
+  await expect.poll(() => link()?.dataset.linkState).toBe('available')
+  link()!.click()
+  // The person moves to the Conversations tab before the Mac answers.
+  ;[...host.querySelectorAll<HTMLElement>('nav button')]
+    .find((tab) => tab.textContent?.includes('Conversations'))!
+    .click()
+  const shown = (screen: string) =>
+    getComputedStyle(host.querySelector(`[data-screen="${screen}"]`)!).display !== 'none'
+  await expect.poll(() => shown('conversations')).toBe(true)
+  handOver(Response.json({ value: handedOver('sess-w10') }))
+  await new Promise((done) => setTimeout(done, 50))
+  expect(shown('conversations')).toBe(true)
+  expect(shown('conversation')).toBe(false)
 })
