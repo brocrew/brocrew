@@ -108,6 +108,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       nameNeeded: z.boolean(),
       sessionId: conversationId,
       represented: conversationIds,
+      reuse: foldReuse.optional(),
     })
     .strict(),
   givenWork.extend({ kind: z.literal('work-given') }),
