@@ -175,7 +175,7 @@ it('a link that fails from an open transcript keeps the transcript and says so',
 })
 
 it('a slow link opens nothing once the person has moved elsewhere', async () => {
-  let handOver: (response: Response) => void = () => {}
+  const mac: { handOver?: (response: Response) => void } = {}
   const { host, link } = await phoneWithMessage((body) => {
     if (body.kind === 'resolveLink') {
       const value = {
@@ -189,20 +189,21 @@ it('a slow link opens nothing once the person has moved elsewhere', async () => 
     }
     if (body.kind === 'look')
       return new Promise<Response>((done) => {
-        handOver = done
+        mac.handOver = done
       })
     return undefined
   })
   await expect.poll(() => link()?.dataset.linkState).toBe('available')
   link()!.click()
-  // The person moves to the Conversations tab before the Mac answers.
+  // The Mac has been asked to hand the conversation over; the person moves on before it answers.
+  await expect.poll(() => mac.handOver).toBeDefined()
   ;[...host.querySelectorAll<HTMLElement>('nav button')]
     .find((tab) => tab.textContent?.includes('Conversations'))!
     .click()
   const shown = (screen: string) =>
     getComputedStyle(host.querySelector(`[data-screen="${screen}"]`)!).display !== 'none'
   await expect.poll(() => shown('conversations')).toBe(true)
-  handOver(Response.json({ value: handedOver('sess-w10') }))
+  mac.handOver!(Response.json({ value: handedOver('sess-w10') }))
   await new Promise((done) => setTimeout(done, 50))
   expect(shown('conversations')).toBe(true)
   expect(shown('conversation')).toBe(false)
