@@ -217,22 +217,42 @@ const starredTitle = computed(() => {
   return entry && !activeListed.value ? libraryConversationTitle(entry) : undefined
 })
 
-const resolveMessageLink = createMessageLinkResolver(wire.client.sessions)
+const resolveFromTheMac = createMessageLinkResolver(wire.client.sessions)
+/** A destination the phone has no place for, such as an agent's page, reads as unavailable here. */
+async function resolveMessageLink(target: string): Promise<ResolvedMessageLink> {
+  const answer = await resolveFromTheMac(target)
+  return answer.opens === null || 'sessionId' in answer.opens
+    ? answer
+    : { ...answer, state: 'unavailable', opens: null }
+}
 /** A link opens the conversation it names, as a row does; the phone has no other place to open. */
 async function openMessageLink(answer: ResolvedMessageLink): Promise<boolean> {
   if (answer.opens === null || !('sessionId' in answer.opens)) return false
-  open(answer.opens.sessionId)
-  return true
+  return open(answer.opens.sessionId, true)
 }
 
-function open(id: string): void {
+/**
+ * Opens a conversation; whether the Mac handed it over. A row shows it at once; a link keeps what
+ * is on screen, its own button included, until the conversation is handed over.
+ */
+async function open(id: string, onceHandedOver = false): Promise<boolean> {
   const store = conversationStore.value
-  if (!store) return
-  selected.value = id
-  companion.value?.showConversation(id)
-  void store.look(id).then((opened) => {
+  if (!store) return false
+  if (!onceHandedOver) {
+    selected.value = id
+    companion.value?.showConversation(id)
+  }
+  // Where the link was pressed: a slow answer opens nothing once the person has moved on.
+  const from = `${companion.value?.screen}|${selected.value}`
+  const opened = await store.look(id)
+  if (!onceHandedOver) {
     if (selected.value === id) selected.value = opened
-  })
+    return opened !== null
+  }
+  if (opened === null || `${companion.value?.screen}|${selected.value}` !== from) return false
+  selected.value = opened
+  companion.value?.showConversation(opened)
+  return true
 }
 
 async function loadOlderForActive(): Promise<void> {
@@ -478,7 +498,7 @@ onUnmounted(() => {
       :read-identities="wire.client.screen.readConversationIdentities"
       :identity-revision="identityRevision"
       :notice="notice"
-      @open="open"
+      @open="(id) => open(id)"
       @new="newConversation"
     >
       <template #waiting>
@@ -576,7 +596,7 @@ onUnmounted(() => {
               ? conversationStore.cancelLaunch(active.sessionId)
               : conversationStore.interrupt(active.sessionId)
           "
-          @open-conversation="open"
+          @open-conversation="(id) => open(id)"
           @decide="
             (id, permission, ordinal) =>
               conversationStore!.respondPermission(active!.sessionId, id, permission, ordinal)

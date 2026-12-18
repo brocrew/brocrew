@@ -196,7 +196,7 @@ function newConversation(): void {
 function showConversation(id: string): void {
   go('conversation', id)
 }
-defineExpose({ showConversation })
+defineExpose({ showConversation, screen })
 </script>
 
 <template>
