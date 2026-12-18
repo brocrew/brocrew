@@ -1,6 +1,5 @@
 import { personOpener } from './helpers/person-opens-session'
 import { waitFor } from './lib/f093-host'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { seedHistoricalSuccessor } from './lib/historical-replacement'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,7 +11,7 @@ import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
-import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { giverToolAndLedgerReaders } from './lib/give-fixture'
 import { executeRuntimeCommand, runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { AN_AGENT_THIS_APP_CANNOT_NAME } from '../src/main/runtime/reply-rails'
 import { resourcesRoot } from '../src/main/resources/resources'
@@ -26,13 +25,7 @@ import {
   closeHostFixture,
   fixtureLaunches,
 } from './lib/host-fixture'
-import {
-  shaOf,
-  settle,
-  type Answered,
-  type Kept,
-  type Forest,
-} from './helpers/kept-file-listing-fixture'
+import { shaOf, settle, type Kept, type Forest } from './helpers/kept-file-listing-fixture'
 
 /**
  * # D-026 · a kept file is titled by its bytes, and one door lists the files a window draws
@@ -131,46 +124,16 @@ describe('D-026 · one door lists the kept files, and every door that keeps one 
   // The helpers
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  const events = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
   const personOpens = personOpener(() => ({ host, root, window }), 'auto')
 
   const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
     await host.close(await personOpens(profileId), window)
   }
 
-  const callFull = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Answered> => {
-    const tool = agentToolsFor(host, caller).tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const result = await tool.call(args)
-    return { structured: result.structured as Record<string, unknown>, text: result.text }
-  }
-
-  const callOn = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Record<string, unknown>> => (await callFull(caller, name, args)).structured
-
-  const isIdle = (id: string): boolean => {
-    const last = events(id)
-      .filter((event) => event.type === 'status')
-      .at(-1) as { state?: string } | undefined
-    return last?.state === 'idle'
-  }
-
-  /** What the PROVIDER was handed: the Fake echoes each send as an assistant message. */
-  const saidToProvider = (id: string): string[] =>
-    events(id)
-      .filter((event) => event.type === 'assistant_message')
-      .map((event) => (event as { text: string }).text)
-      .filter((text) => text.startsWith('echo: '))
-      .map((text) => text.slice('echo: '.length))
+  const { callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
+    host,
+    store,
+  }))
 
   /**
    * A give, answered `ok`, and the conversation it reached — idle on its piece, unless `parks`: a

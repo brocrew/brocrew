@@ -3,6 +3,7 @@ import {
   readGivenTask,
   giveWorkerAndClaimItsBrief,
   ownedFixturePiece,
+  giverToolAndLedgerReaders,
 } from './give-fixture'
 import { waitFor } from './f093-host'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
@@ -18,7 +19,6 @@ import { type AppDatabase, openDatabase } from '../../src/main/db/connection'
 import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
 import { RuntimeHost } from '../helpers/giver-notice-host'
-import { agentToolsFor, type ToolName } from '../../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../../src/main/resources/resources'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import { theMessagesOf } from '../../src/shared/runtime-ipc'
@@ -111,8 +111,10 @@ export function useGiverRig(
     await closeAndRemove([host], db, userData, root)
   })
 
-  const events = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+  const { events, callFull, callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
+    host,
+    store,
+  }))
 
   /** A real macrotask pause, so a negative is measured after whatever was queued has run. */
   const letItSettle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 50))
@@ -120,32 +122,8 @@ export function useGiverRig(
   /** An identity a give can name: opened by a person, then closed. */
   const { personOpens, bringIdentityIntoBeing } = peopleOpener(() => ({ host, root, window }))
 
-  const callFull = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<{ structured: Record<string, unknown>; text: string }> => {
-    const tool = agentToolsFor(host, caller).tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const result = await tool.call(args)
-    return { structured: result.structured as Record<string, unknown>, text: result.text }
-  }
-
-  const callOn = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Record<string, unknown>> => (await callFull(caller, name, args)).structured
-
   const cardsOn = (id: string): number =>
     events(id).filter((event) => event.type === 'permission_request').length
-
-  const isIdle = (id: string): boolean => {
-    const last = events(id)
-      .filter((event) => event.type === 'status')
-      .at(-1) as { state?: string } | undefined
-    return last?.state === 'idle'
-  }
 
   /** The person answers the last card of a parked turn, and the turn ends. */
   const letTheTurnEnd = async (id: string): Promise<void> => {
@@ -156,14 +134,6 @@ export function useGiverRig(
     await host.respondPermission(id, card.id, { outcome: 'allow' }, window)
     await letItSettle()
   }
-
-  /** What the PROVIDER was handed: the Fake echoes each send as an assistant message. */
-  const saidToProvider = (id: string): string[] =>
-    events(id)
-      .filter((event) => event.type === 'assistant_message')
-      .map((event) => (event as { text: string }).text)
-      .filter((text) => text.startsWith('echo: '))
-      .map((text) => text.slice('echo: '.length))
 
   /**
    * What a conversation READ: every message it was handed, oldest first.

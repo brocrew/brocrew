@@ -18,8 +18,6 @@ export const shaOf = (bytes: Buffer | string): string =>
  */
 export const settle = (): Promise<void> => settleFixtureTurns(2, 30)
 
-export type Answered = { structured: Record<string, unknown>; text: string }
-
 /** One kept file as the tests know it: what was written, and the row the store gave it. */
 export interface Kept {
   readonly id: string

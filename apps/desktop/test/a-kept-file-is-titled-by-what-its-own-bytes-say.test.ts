@@ -1,5 +1,4 @@
 import { waitFor } from './lib/f093-host'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -8,7 +7,7 @@ import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { giverToolAndLedgerReaders } from './lib/give-fixture'
 import { RESOURCE_TITLE_CHARS, resourceTitle } from '../src/main/resources/resource-title'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { formOfName, type DocumentForm } from '../src/shared/documents'
@@ -390,8 +389,6 @@ describe('D-026 · the rule: a kept file is titled by what its own bytes say', (
 // §2 · the doors
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-type Answered = { structured: Record<string, unknown>; text: string }
-
 describe('D-026 · the doors: every way a file is kept writes the title its bytes give', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-d026-titles-', {
     now: () => tick(),
@@ -428,9 +425,6 @@ describe('D-026 · the doors: every way a file is kept writes the title its byte
   // The rig
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  const events = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
   /**
    * A conversation a person opened. ⚑ Every one is opened `auto`, so a given child's brief turn ends
    * instead of parking on a card, and a conversation is idle when the test reads it.
@@ -448,37 +442,10 @@ describe('D-026 · the doors: every way a file is kept writes the title its byte
     await host.close(await personOpens(profileId), window)
   }
 
-  const callFull = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Answered> => {
-    const tool = agentToolsFor(host, caller).tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const result = await tool.call(args)
-    return { structured: result.structured as Record<string, unknown>, text: result.text }
-  }
-
-  const callOn = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Record<string, unknown>> => (await callFull(caller, name, args)).structured
-
-  const isIdle = (id: string): boolean => {
-    const last = events(id)
-      .filter((event) => event.type === 'status')
-      .at(-1) as { state?: string } | undefined
-    return last?.state === 'idle'
-  }
-
-  /** What the PROVIDER was handed: the Fake echoes each send as an assistant message. */
-  const saidToProvider = (id: string): string[] =>
-    events(id)
-      .filter((event) => event.type === 'assistant_message')
-      .map((event) => (event as { text: string }).text)
-      .filter((text) => text.startsWith('echo: '))
-      .map((text) => text.slice('echo: '.length))
+  const { callFull, callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
+    host,
+    store,
+  }))
 
   const wrote = (name: string, content: Buffer | string): string => {
     const path = join(root, name)
