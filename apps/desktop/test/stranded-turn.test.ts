@@ -4,12 +4,9 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ClaudeRuntime } from '@brobot2/runtime/claude'
-import { type AgentRuntime } from '@brobot2/runtime'
 import type { Options, PermissionResult, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
-import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost } from './helpers/test-host'
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import type { RuntimeHost } from './helpers/test-host'
+import { hostOverScriptedClaudeQuery, RecordingSink } from './lib/host-fixture'
 
 /**
  * A stranded turn must have a way to end.
@@ -80,40 +77,13 @@ describe('a provider that goes on working after its turn ended (122)', () => {
    */
   let canUseTool: NonNullable<Options['canUseTool']> | null
 
-  function buildHost(): RuntimeHost {
-    let counter = 0
-    const createRuntime = (): AgentRuntime =>
-      new ClaudeRuntime(
-        (params) => {
-          canUseTool = params.options.canUseTool ?? null
-          fq.cli.listen(params.prompt)
-          return fq as never
-        },
-        async () => true,
-      )
-    return new RuntimeHost({
-      store: NULL_SESSION_STORE,
-      ...neutralHostDeps(() => userData),
-      createRuntime,
-      prepareProviderHome: (provider) => join(userData, 'provider-homes', provider),
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
-      newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
-    })
-  }
-
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-stranded-'))
     fq = new FakeQuery()
     canUseTool = null
-    host = buildHost()
+    host = hostOverScriptedClaudeQuery(userData, fq, (callback) => {
+      canUseTool = callback
+    })
     sink = new RecordingSink()
   })
 

@@ -1,4 +1,8 @@
 import '../../../../packages/runtime/test/helpers/runtimes-with-no-host'
+import { ClaudeRuntime } from '@brobot2/runtime/claude'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
+import type { ClaudeQueryDouble } from './scripted-claude-query'
+import { NULL_SESSION_STORE } from './null-session-store'
 import { tmpdir } from 'node:os'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,10 +30,10 @@ import { mkdirSync, rmSync, mkdtempSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Provider } from '@brobot2/shared'
 import { NO_DISCOVERY } from '../../src/main/adopt/discover-sessions'
-import type {
-  RuntimeEventSink,
+import {
+  type RuntimeEventSink,
   RuntimeHost,
-  TestHostDeps as RuntimeHostDeps,
+  type TestHostDeps as RuntimeHostDeps,
 } from '../helpers/test-host'
 import type {
   ProviderConfigInfo,
@@ -110,6 +114,34 @@ export function neutralHostDeps(
     nativeTranscriptPath: () => null,
     exportDirectory: () => join(rootGetter(), 'exports'),
   }
+}
+
+/** A null-store host whose Claude query belongs to the calling test. */
+export function hostOverScriptedClaudeQuery(
+  userData: string,
+  query: ClaudeQueryDouble,
+  captureCanUseTool: (callback: NonNullable<Options['canUseTool']> | null) => void,
+): RuntimeHost {
+  let counter = 0
+  const providerHome = (provider: Provider) => join(userData, 'provider-homes', provider)
+  return new RuntimeHost({
+    store: NULL_SESSION_STORE,
+    ...neutralHostDeps(() => userData),
+    createRuntime: () =>
+      new ClaudeRuntime(
+        (params) => {
+          captureCanUseTool(params.options.canUseTool ?? null)
+          query.cli.listen(params.prompt)
+          return query as never
+        },
+        async () => true,
+      ),
+    prepareProviderHome: providerHome,
+    providerHomePath: providerHome,
+    resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
+    newSessionId: () => `sess_${++counter}`,
+    readProviderConfig: fixtureProviderConfig,
+  })
 }
 
 export function fixtureHostPaths(
