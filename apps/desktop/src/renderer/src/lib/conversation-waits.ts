@@ -86,15 +86,12 @@ export function whatTheWaitsCouldNotRead(
   return null
 }
 
-/**
- * A held conversation's state word, off the same facts its rail row reads: its live record, the
- * host's listed state, and what it waits on. The Mac and the phone build their cards with it.
- */
-export function heldStandingWord(
+/** The rail and attention cards read the same facets and state for a held conversation. */
+export function heldFacetsAndState(
   record: SessionRecord,
   listed: AgentState | undefined,
   waits: WhatEachConversationIsWaitingOn | null,
-): string {
+) {
   const facets = recordFacets(
     record,
     theWaitIn(waits, record.sessionId),
@@ -102,5 +99,14 @@ export function heldStandingWord(
     whoItOwesIn(listed),
     listed,
   )
-  return standingWord(facets, stateForRecord(record, listed))
+  return { facets, state: stateForRecord(record, listed) }
+}
+
+export function heldStandingWord(
+  record: SessionRecord,
+  listed: AgentState | undefined,
+  waits: WhatEachConversationIsWaitingOn | null,
+): string {
+  const { facets, state } = heldFacetsAndState(record, listed, waits)
+  return standingWord(facets, state)
 }
