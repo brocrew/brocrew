@@ -11,7 +11,7 @@ import { restoreSavedDrafts } from '../src/main/saved-drafts'
 import { createDraftBook, draftKey } from '../src/renderer/src/lib/drafts'
 import {
   handOver,
-  savedDraftsBeforeDrawing,
+  draftHandoffBeforeDrawing,
   keepTheDraftBook,
   draftsToSave,
   keepDraftsOnDisk,
@@ -192,7 +192,7 @@ it('a slow launch read starts saving after its late answer without overwriting t
   const pending = new Promise<SavedDrafts>((resolve) => {
     answer = resolve
   })
-  const handoff = handOver(await savedDraftsBeforeDrawing(() => pending, 1), pending)
+  const handoff = await draftHandoffBeforeDrawing(() => pending, 1)
   const path = folder()
   const writer = createDraftWriter(createSqliteDraftStorage(dbAt(path)))
   const book = createDraftBook()
@@ -236,7 +236,7 @@ it('sending a locally typed draft before the initial read answers does not resur
   const writer = createDraftWriter(createSqliteDraftStorage(dbAt(path)))
   const old = packet(fern, 'older draft')
   await writer.write(old)
-  const handoff = handOver(await savedDraftsBeforeDrawing(() => pending, 1), pending)
+  const handoff = await draftHandoffBeforeDrawing(() => pending, 1)
   const book = createDraftBook()
   const { keeper, saves } = keepDuringLaunch(book, handoff, writer)
   book.write(fern, 'a new local message')
@@ -292,7 +292,7 @@ it.each(['rejected', 'held'])(
       kind === 'held'
         ? new Promise(() => undefined)
         : Promise.reject(new Error('fictional IPC failure')).catch(() => null)
-    const handoff = handOver(await savedDraftsBeforeDrawing(() => ready, 1), ready)
+    const handoff = await draftHandoffBeforeDrawing(() => ready, 1)
     const book = createDraftBook()
     let last: (() => void) | undefined
     const keeper = keepTheDraftBook({
@@ -420,7 +420,7 @@ it('a late-restored draft sent before the debounce is absent after restart', asy
   const ready = new Promise<SavedDrafts>((resolve) => {
     answer = resolve
   })
-  const handoff = handOver(await savedDraftsBeforeDrawing(() => ready, 1), ready)
+  const handoff = await draftHandoffBeforeDrawing(() => ready, 1)
   const book = createDraftBook()
   const saves: Promise<void>[] = []
   // Keep the debounce from running while real file writes finish, even on a busy machine.
@@ -471,7 +471,7 @@ it.each([false, true])(
     const writer = createDraftWriter(createSqliteDraftStorage(dbAt(path)))
     await writer.write(packet(fern, 'an older fictional draft'))
     const ready = new Promise<SavedDrafts>(() => undefined)
-    const handoff = handOver(await savedDraftsBeforeDrawing(() => ready, 1), ready)
+    const handoff = await draftHandoffBeforeDrawing(() => ready, 1)
     const book = createDraftBook()
     const saves: Promise<void>[] = []
     let last: (() => void) | undefined
