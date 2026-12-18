@@ -5346,7 +5346,6 @@ export class RuntimeHost implements LiveHost {
 
   private prepareLink(
     sessionId: string,
-    current: () => boolean,
     finish: (prepared?: LinkStateReads) => import('./link-answers').ReadLinkAnswer,
     unavailable: () => import('./link-answers').ReadLinkAnswer,
   ): import('./link-answers').ReadLinkAnswer | Promise<import('./link-answers').ReadLinkAnswer> {
@@ -5365,8 +5364,6 @@ export class RuntimeHost implements LiveHost {
       .then((answer) => {
         if (
           answer?.result.kind !== 'link-state' ||
-          !answer.unmoved() ||
-          !current() ||
           this.launches.closed ||
           this.settingAside.has(sessionId) ||
           this.deliveryAndWindow.theOneInItsPlace(sessionId) !== representative ||
@@ -5383,9 +5380,7 @@ export class RuntimeHost implements LiveHost {
   resolveLink(target: string): LinkResolution | Promise<LinkResolution> {
     const parsed = parseLinkTarget(target)
     if (parsed === null) return unavailableLink(linkKindOf(target))
-    return this.linkAnswers.read(target, (current) =>
-      this.movesAndAnswers.readLink(parsed, current),
-    )
+    return this.linkAnswers.read(target, () => this.movesAndAnswers.readLink(parsed))
   }
 
   decideMoveRequest(input: DecideMoveRequestInput, by: Caller): Promise<MoveRequestAck> {

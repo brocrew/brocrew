@@ -156,7 +156,7 @@ describe('cached link answers', () => {
     expect(read).toHaveBeenCalledTimes(514)
     expect(LINK_ANSWER_LIMIT).toBe(512)
   })
-  it('rejects asynchronous publication after invalidation without evicting a newer hit', async () => {
+  it('answers but does not keep an asynchronous read overtaken by invalidation, nor evict a newer hit', async () => {
     const f = fixture()
     let release!: (value: ReadLinkAnswer) => void
     const old = f.cache.read(
@@ -169,13 +169,13 @@ describe('cached link answers', () => {
     f.cache.invalidate()
     const current = f.cache.read('one', () => available('Current'))
     release(available('Old'))
-    expect(await old).toMatchObject({ state: 'unavailable' })
+    expect(await old).toMatchObject({ state: 'available', title: 'Old' })
     const read = vi.fn(() => available('Unexpected'))
     expect(f.cache.read('one', read)).toEqual(current)
     expect(read).not.toHaveBeenCalled()
   })
 
-  it('rejects a write queued between async finish and publication', async () => {
+  it('answers but does not keep a read overtaken by a write between async finish and publication', async () => {
     const f = fixture()
     const result = f.cache.read('one', async () => {
       queueMicrotask(() =>
@@ -183,7 +183,7 @@ describe('cached link answers', () => {
       )
       return available('Before write')
     })
-    expect(await result).toMatchObject({ state: 'unavailable' })
+    expect(await result).toMatchObject({ state: 'available', title: 'Before write' })
     expect(f.cache.read('one', () => available('After write')).title).toBe('After write')
   })
   it.each([false, true])(
@@ -204,8 +204,11 @@ describe('cached link answers', () => {
         () => 100,
       )
       const answer = await cache.read('one', async () => available())
-      expect(answer.state).toBe(missing ? 'unavailable' : 'available')
+      expect(answer.state).toBe('available')
       expect(window).toHaveBeenCalledTimes(2)
+      const again = vi.fn(async () => available())
+      await cache.read('one', again)
+      expect(again).toHaveBeenCalledTimes(missing ? 1 : 0)
     },
   )
 })

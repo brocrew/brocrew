@@ -92,7 +92,6 @@ interface MovesAndAnswersHost {
   showWhatIsDown(entry: RuntimeEventMessage, show: () => void): void
   prepareLink(
     sessionId: string,
-    current: () => boolean,
     finish: (prepared?: LinkStateReads) => ReadLinkAnswer,
     unavailable: () => ReadLinkAnswer,
   ): ReadLinkAnswer | Promise<ReadLinkAnswer>
@@ -241,7 +240,6 @@ export class MovesAndAnswers {
 
   readLink(
     parsed: NonNullable<ReturnType<typeof parseLinkTarget>>,
-    current: () => boolean,
   ): ReadLinkAnswer | Promise<ReadLinkAnswer> {
     try {
       if (parsed.kind === 'agent') {
@@ -283,7 +281,6 @@ export class MovesAndAnswers {
       })
       return this.host.prepareLink(
         sessionId,
-        current,
         (prepared) => {
           try {
             const names = new Map<string, string>()

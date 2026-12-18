@@ -1,6 +1,6 @@
 import type { AgentState } from '../../shared/agent-state-contracts'
 import { agentStateWords } from '../../shared/agent-state'
-import { unavailableLink, type LinkResolution } from '../../shared/link-resolution'
+import type { LinkResolution } from '../../shared/link-resolution'
 import {
   type LimitsWriterStamp,
   type WindowWriterStamp,
@@ -22,7 +22,10 @@ function copy(answer: LinkResolution): LinkResolution {
   return { ...answer, opens: answer.opens === null ? null : { ...answer.opens } }
 }
 
-/** Retains target answers only while both routing and content writers are unchanged. */
+/**
+ * Retains target answers only while both routing and content writers are unchanged. An answer read
+ * while either moved is still given, as every window read gives one, but not retained.
+ */
 export class LinkAnswers {
   private readonly answers = new Map<string, Kept>()
   private stamp: WindowContentStamp | null = null
@@ -50,14 +53,14 @@ export class LinkAnswers {
     }
   }
 
-  read(target: string, read: (current: () => boolean) => ReadLinkAnswer): LinkResolution
+  read(target: string, read: () => ReadLinkAnswer): LinkResolution
   read(
     target: string,
-    read: (current: () => boolean) => ReadLinkAnswer | Promise<ReadLinkAnswer>,
+    read: () => ReadLinkAnswer | Promise<ReadLinkAnswer>,
   ): LinkResolution | Promise<LinkResolution>
   read(
     target: string,
-    read: (current: () => boolean) => ReadLinkAnswer | Promise<ReadLinkAnswer>,
+    read: () => ReadLinkAnswer | Promise<ReadLinkAnswer>,
   ): LinkResolution | Promise<LinkResolution> {
     const before = this.sample()
     if (!sameWindowContent(this.stamp, before)) this.invalidate()
@@ -79,11 +82,9 @@ export class LinkAnswers {
     }
     this.answers.delete(target)
     const epoch = this.epoch
-    const isCurrent = () => epoch === this.epoch && sameWindowContent(before, this.sample())
-    const publish = (current: ReadLinkAnswer, asynchronous = false): LinkResolution => {
+    const publish = (current: ReadLinkAnswer): LinkResolution => {
       const after = this.sample()
       const valid = epoch === this.epoch && sameWindowContent(before, after)
-      if (asynchronous && !valid) return unavailableLink(current.answer.kind)
       if (valid && current.cacheable !== false && Number.isFinite(now)) {
         this.stamp = after
         this.answers.set(target, { ...current, capturedAt: now, answer: copy(current.answer) })
@@ -92,9 +93,7 @@ export class LinkAnswers {
       }
       return copy(current.answer)
     }
-    const current = read(isCurrent)
-    return current instanceof Promise
-      ? current.then((answer) => publish(answer, true))
-      : publish(current)
+    const current = read()
+    return current instanceof Promise ? current.then(publish) : publish(current)
   }
 }
