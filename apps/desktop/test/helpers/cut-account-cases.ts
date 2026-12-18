@@ -9,6 +9,7 @@ import {
 } from '../../src/main/providers/claude/account-record'
 import type { AppDatabase } from '../../src/main/db/connection'
 import { usageKeptIn } from '../../src/main/provider-usage-file'
+import { THE_ACCOUNT_READING_FAILED } from '../../src/main/restart-disposition'
 import { turnsTheAppCutIn, type CutState } from '../../src/main/turns-the-app-cut-file'
 
 export interface Held {
@@ -186,7 +187,7 @@ export function registerFrozenCutAccountCases({
     expect(usageKeptIn(life().db).read().readings.claude).toEqual([
       expect.objectContaining({ window: 'five_hour', account: a.id, usedPercent: 12 }),
     ])
-    expect(turnsTheAppCutIn(life().db).read().cuts[id]!.expected).toBeNull()
+    expect(turnsTheAppCutIn(life().db).read().cuts[id]!.expected).toBe(THE_ACCOUNT_READING_FAILED)
     starts(SOON, { account: 'ada' })
     await waitFor(() => typeof stateOf(id) === 'object', 'unknown cut decision')
     expect(stateOf(id)).toEqual({ ended: 'account-not-known' })
@@ -213,7 +214,7 @@ export function registerFrozenCutAccountCases({
       .simulateProviderUsage([{ window: 'five_hour', usedPercent: 12, resetsAt: null }])
     await settle()
     await life().host.closeAll()
-    expect(turnsTheAppCutIn(life().db).read().cuts[id]!.expected).toBeNull()
+    expect(turnsTheAppCutIn(life().db).read().cuts[id]!.expected).toBe(THE_ACCOUNT_READING_FAILED)
     expect(readKeptAccounts(providerAccountsFile(folder())).claudeAccounts).toEqual([
       a,
       conflicting,
@@ -229,7 +230,7 @@ export function registerFrozenCutAccountCases({
     const id = await aTurnRunsIn({ accountsCannotBeKept: true })
     await life().host.closeAll()
     expect(readKeptAccounts(providerAccountsFile(folder()))).toEqual({})
-    expect(turnsTheAppCutIn(life().db).read().cuts[id]!.expected).toBeNull()
+    expect(turnsTheAppCutIn(life().db).read().cuts[id]!.expected).toBe(THE_ACCOUNT_READING_FAILED)
     starts(SOON)
     await waitFor(() => typeof stateOf(id) === 'object', 'unknown account cut')
     expect(continuations(id)).toEqual([])
