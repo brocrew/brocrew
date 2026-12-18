@@ -277,7 +277,11 @@ async function click(event: MouseEvent): Promise<void> {
   clearFailure()
   button.setAttribute('aria-busy', 'true')
   try {
-    const answer = await read(button.getAttribute(MESSAGE_LINK_ATTRIBUTE)!, true)
+    const target = button.getAttribute(MESSAGE_LINK_ATTRIBUTE)!
+    // A press reads after any read already out: one that began before it may not have seen what
+    // changed since, such as the conversation being deleted.
+    await inFlight.get(target)?.reading.catch(() => null)
+    const answer = await read(target, true)
     if (!alive || !button.isConnected) return
     if (answer.state === 'unavailable' || answer.opens === null) {
       fail(linkFailureReason(answer))
