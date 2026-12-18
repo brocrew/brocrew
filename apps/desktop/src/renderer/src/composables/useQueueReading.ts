@@ -25,11 +25,6 @@ export function useQueueReading() {
   /** Not gated on this screen's conversations: the asker is usually a child no screen holds. */
   const escalated = ref<LedgerWalk<PersonsQuestion> | null>(null)
   const decided = ref<LedgerWalk<PersonsDecision> | null>(null)
-  /** True before any look: `stale` means a read that used to answer has stopped. */
-  const lastLookAnswered = ref<PersonsQueueWorld['lastLookAnswered']>({
-    questions: true,
-    decisions: true,
-  })
   const queueLooked = ref(false)
   /** The last read: `undefined` before any look, `null` for one that refused. */
   const lastRead = shallowRef<PersonsQueue | null>()
@@ -37,6 +32,12 @@ export function useQueueReading() {
   const answered = (part: PersonsPart): boolean =>
     lastRead.value === undefined ||
     (lastRead.value?.[part] != null && lastRead.value.published.covers[part].complete)
+  const readCompleteness = (): PersonsQueueWorld['lastLookAnswered'] => ({
+    questions: answered('questions'),
+    decisions: answered('decisions'),
+    ...(lastRead.value === undefined ? {} : { covers: lastRead.value?.published.covers }),
+  })
+  const lastLookAnswered = ref(readCompleteness())
   const stalledWork = ref<LedgerWalk<StalledWork> | null>(null)
   const stoppedWork = ref<LedgerWalk<StoppedWorkForAPerson> | null>(null)
   const workIncidents = ref<LedgerWalk<WorkIncident> | null>(null)
@@ -62,12 +63,7 @@ export function useQueueReading() {
     if (stops !== null) stoppedWork.value = stops
     if (incidents !== null) workIncidents.value = incidents
     lastRead.value = queue
-    // Kept answers can't show that a read refused or came back incomplete; this records it.
-    lastLookAnswered.value = {
-      questions: questions !== null && queue!.published.covers.questions.complete,
-      decisions: decisions !== null && queue!.published.covers.decisions.complete,
-      covers: queue?.published.covers,
-    }
+    lastLookAnswered.value = readCompleteness()
   }
 
   /** The lists after the limits in `persons.supply`, each with whether its last read answered. */
