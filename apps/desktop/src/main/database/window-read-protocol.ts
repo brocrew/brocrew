@@ -108,6 +108,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       nameNeeded: z.boolean(),
       sessionId: conversationId,
       represented: conversationIds,
+      reuse: foldReuse.optional(),
     })
     .strict(),
   givenWork.extend({ kind: z.literal('work-given') }),
@@ -166,8 +167,8 @@ export function keepsFoldsWithoutAToken(kind: WindowReadQuery['kind']): boolean 
 
 /**
  * Whether the worker keeps the folds this read makes: always for the kinds above; for the other
- * kinds that take a token (work, files, the reconciliation sweep, which read the same piece folds)
- * only when the read carries one.
+ * kinds that take a token (work, files, the reconciliation sweep and the link read, which read the
+ * same piece folds) only when the read carries one.
  */
 export function keepsFolds(query: WindowReadQuery): boolean {
   return keepsFoldsWithoutAToken(query.kind) || ('reuse' in query && query.reuse !== undefined)

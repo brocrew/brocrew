@@ -657,7 +657,11 @@ class WindowReadCache {
     if (before === null || reader === undefined || this.host.closed()) return undefined
     let asked = query
     const kept = this.windowFoldKept
-    if (query.kind === 'reconciliation-folds' && kept !== undefined) {
+    // The sweep and the link read fold the same pieces the window reads keep (card 1356).
+    if (
+      (query.kind === 'reconciliation-folds' || query.kind === 'link-state') &&
+      kept !== undefined
+    ) {
       const changed = this.host.windowWriterStamp()?.changedOwners?.(kept.stamp, before)
       if (changed != null) asked = { ...query, reuse: { token: kept.token, changed: [...changed] } }
     }

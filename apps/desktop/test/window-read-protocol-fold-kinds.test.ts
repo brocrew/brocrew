@@ -20,10 +20,10 @@ const askedOnly = [
   ['work-given', { sessionId: 'fictional' }],
   ['work-given-edges', { sessionId: 'fictional' }],
   ['files', { sessionId: 'fictional', givers: [] }],
+  ['link-state', { nameNeeded: false, sessionId: 'fictional', represented: [] }],
 ] as const
 const noToken = [
   ['reconciliation-owners', {}],
-  ['link-state', { nameNeeded: false, sessionId: 'fictional', represented: [] }],
   ['turn-block-candidates', { sessionId: 'fictional', after: null }],
   ['activity', { from: 0, to: 1 }],
   ['forest-nodes', { conversations: ['fictional'], drawn: [], hidden: [] }],
@@ -56,7 +56,7 @@ it('a query takes a fold token exactly when its wire shape has a reuse field', (
   }
 })
 
-it('the worker keeps the folds of five kinds always and of four only when it is handed a token', () => {
+it('the worker keeps the folds of five kinds always and of five only when it is handed a token', () => {
   for (const [kind, fields] of kept) {
     expect(keepsFoldsWithoutAToken(kind), kind).toBe(true)
     expect(keepsFolds(query(kind, fields)), kind).toBe(true)
