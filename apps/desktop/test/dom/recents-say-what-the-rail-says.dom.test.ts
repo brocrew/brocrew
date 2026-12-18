@@ -10,6 +10,7 @@ import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import { createProviderBlockStore } from '../../src/renderer/src/lib/provider-limit-facts'
 import { acceptLiveness, type SessionRecord } from '../../src/renderer/src/lib/session-record'
 import type { ResumableSessionInfo } from '../../src/shared/runtime-ipc'
+import { applyEvent } from '../../src/renderer/src/lib/transcript'
 import { listingOf } from '../lib/listing-of'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { META, mount, permission, record, unmountAll } from './harness'
@@ -54,7 +55,11 @@ const listed: ResumableSessionInfo = {
 it.each([
   {
     fact: 'a question waiting on a person',
-    held: () => reactive(record([permission('menu-ask')], 'held-menu')),
+    held: () => {
+      const one = reactive(record([], 'held-menu'))
+      applyEvent(one.control, permission('menu-ask'))
+      return one
+    },
     live: () => undefined,
   },
   {
