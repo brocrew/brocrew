@@ -1,4 +1,7 @@
-import { ROUTED_REQUEST_EVENT_TYPES } from '../../shared/routed-request-events'
+import {
+  ROUTED_REQUEST_EVENT_TYPES,
+  STATES_THAT_END_THE_PROVIDER,
+} from '../../shared/routed-request-events'
 
 /**
  * The status rows the routed-requests fold acts on: a conversation's ending or error, and a row it
@@ -6,9 +9,10 @@ import { ROUTED_REQUEST_EVENT_TYPES } from '../../shared/routed-request-events'
  * read for each; on a large workspace those are hundreds of thousands of rows, of which about one
  * in eight passes (card 1343). The `+` keeps SQLite from reading them through the type index.
  */
+const ENDING_STATES = [...STATES_THAT_END_THE_PROVIDER].map((state) => `'${state}'`).join(', ')
 const A_STATUS_THE_ROUTED_FOLD_ACTS_ON = `+type = 'status' AND CASE
     WHEN json_valid(payload) AND json_type(payload) = 'object'
-    THEN json_extract(payload, '$.state') IN ('ended', 'errored')
+    THEN json_extract(payload, '$.state') IN (${ENDING_STATES})
     ELSE 1 END`
 
 /** Built at open with the other indexes that change no data; without it the scan reads the table. */

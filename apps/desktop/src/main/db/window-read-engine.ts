@@ -90,13 +90,13 @@ function reconciliationWorkFromOpenPieces(
 type BoundRead = <T>(read: () => T) => { readonly value: T; readonly deps?: readonly string[] }
 
 /**
- * A read that throws is left out of `all`, and the host makes it itself. With `bound`, each read
- * carries what it read, for the host to judge it again after a write.
+ * A read that throws is left out of `all`, and the host makes it itself. With `bound` noting what
+ * each read read, it carries those ids, for the host to judge it again after a write.
  */
 function recordReconciliationReads(
   store: SessionStore,
   checkCancelled: () => void,
-  bound?: BoundRead,
+  bound: BoundRead = (read) => ({ value: read() }),
 ) {
   const all: RecordedRead[] = []
   const values = new Map<string, unknown>()
@@ -119,12 +119,6 @@ function recordReconciliationReads(
       },
     }
     try {
-      if (bound === undefined) {
-        const value = read(unread)
-        values.set(key, value)
-        all.push({ key, value, skipped })
-        return value
-      }
       const { value, deps } = bound(() => read(unread))
       values.set(key, value)
       all.push({ key, value, skipped, ...(deps === undefined ? {} : { deps }) })

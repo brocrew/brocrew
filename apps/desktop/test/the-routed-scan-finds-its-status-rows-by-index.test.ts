@@ -2,6 +2,8 @@ import { rmSync } from 'node:fs'
 import { expect, it, onTestFinished } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
 import { ROUTED_STATUS_INDEX } from '../src/main/db/routed-status-index'
+import { STATES_THAT_END_THE_PROVIDER } from '../src/shared/routed-request-events'
+import { aWaitReads } from '../src/shared/questions'
 import { fixtureDatabase, fixtureFolder } from './lib/host-fixture'
 
 /**
@@ -71,4 +73,13 @@ it('keeps the same rows with the status index as without, reading no status payl
   expect(plan.some((detail) => /USING COVERING INDEX events_kind_owner_idx/.test(detail))).toBe(
     true,
   )
+})
+
+it('holds the status states the fold and its invalidation act on, from their one shared list', () => {
+  const terms = /json_extract\(payload, '\$\.state'\) IN \(([^)]*)\)/.exec(ROUTED_STATUS_INDEX.on)
+  expect(terms?.[1]?.split(', ')).toEqual(
+    [...STATES_THAT_END_THE_PROVIDER].map((state) => `'${state}'`),
+  )
+  for (const state of ['ended', 'errored', 'working', 'idle'])
+    expect(aWaitReads('status', state)).toBe(STATES_THAT_END_THE_PROVIDER.has(state))
 })
