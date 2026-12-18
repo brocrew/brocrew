@@ -5,11 +5,11 @@ import type { AgentToolset } from '@brobot2/runtime'
 import { agentCallerId } from '../../src/main/runtime/conversation-caller'
 import { expect } from 'vitest'
 import type { SessionStore } from '../../src/main/db/session-store'
-import { agentToolsFor, type ToolName } from '../../src/main/runtime/agent-tools'
+import { agentToolsFor, type AgentToolHost, type ToolName } from '../../src/main/runtime/agent-tools'
 import type { RuntimeEventSink, RuntimeHost } from '../helpers/test-host'
-import { callOn } from '../helpers/call-tool'
+import { callOn, wholeAnswerOn } from '../helpers/call-tool'
 import { waitFor } from './f093-host'
-import { RecordingSink } from './host-fixture'
+import { fixtureLedger, RecordingSink } from './host-fixture'
 
 const definitionOfDone = 'The requested result and its checks are recorded.'
 
@@ -495,4 +495,37 @@ export async function givePagesAndWaitForStall(
   await waitFor(() => turnsIn(brobot) >= 1, 'the turn the notice opened')
   await settle()
   return { brobot, brobotTools, ada, piece: given.piece as string }
+}
+
+/** Tool calls and ledger reads from the host and store set up for the current test. */
+export function giverToolAndLedgerReaders(
+  current: () => { host: AgentToolHost; store: Pick<SessionStore, 'events'> },
+) {
+  const { ledger: events } = fixtureLedger(() => current().store)
+
+  const callFull = (caller: string, name: ToolName, args: Record<string, unknown> = {}) =>
+    wholeAnswerOn(agentToolsFor(current().host, caller), name, args)
+
+  const callOn = async (
+    caller: string,
+    name: ToolName,
+    args: Record<string, unknown> = {},
+  ): Promise<Record<string, unknown>> => (await callFull(caller, name, args)).structured
+
+  const isIdle = (id: string): boolean => {
+    const last = events(id)
+      .filter((event) => event.type === 'status')
+      .at(-1) as { state?: string } | undefined
+    return last?.state === 'idle'
+  }
+
+  /** What the PROVIDER was handed: the Fake echoes each send as an assistant message. */
+  const saidToProvider = (id: string): string[] =>
+    events(id)
+      .filter((event) => event.type === 'assistant_message')
+      .map((event) => (event as { text: string }).text)
+      .filter((text) => text.startsWith('echo: '))
+      .map((text) => text.slice('echo: '.length))
+
+  return { events, callFull, callOn, isIdle, saidToProvider }
 }

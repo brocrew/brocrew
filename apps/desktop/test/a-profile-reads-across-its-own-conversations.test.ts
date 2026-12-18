@@ -1,4 +1,3 @@
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { wholeReply } from './lib/full-reply'
 import { chainAbove } from './helpers/conversation-ancestry'
 import { createHash } from 'node:crypto'
@@ -15,7 +14,7 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
-import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { giverToolAndLedgerReaders } from './lib/give-fixture'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { clockTime } from '../src/shared/clock'
@@ -84,9 +83,6 @@ describe('D-024 · a profile reads across its own conversations', () => {
   // The rig
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  const events = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
   /**
    * A conversation a person opened. ⚑ Every one is opened `auto`, so a given child's brief turn ends
    * instead of parking on a card, and a conversation is idle when the test reads it.
@@ -107,37 +103,10 @@ describe('D-024 · a profile reads across its own conversations', () => {
     await host.close(await personOpens(profileId), window)
   }
 
-  const callFull = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Answered> => {
-    const tool = agentToolsFor(host, caller).tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const result = await tool.call(args)
-    return { structured: result.structured as Record<string, unknown>, text: result.text }
-  }
-
-  const callOn = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Record<string, unknown>> => (await callFull(caller, name, args)).structured
-
-  const isIdle = (id: string): boolean => {
-    const last = events(id)
-      .filter((event) => event.type === 'status')
-      .at(-1) as { state?: string } | undefined
-    return last?.state === 'idle'
-  }
-
-  /** What the PROVIDER was handed: the Fake echoes each send as an assistant message. */
-  const saidToProvider = (id: string): string[] =>
-    events(id)
-      .filter((event) => event.type === 'assistant_message')
-      .map((event) => (event as { text: string }).text)
-      .filter((text) => text.startsWith('echo: '))
-      .map((text) => text.slice('echo: '.length))
+  const { callFull, callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
+    host,
+    store,
+  }))
 
   /** A person says something to a conversation, and the provider has been handed it. */
   const aPersonSays = async (id: string, words: string): Promise<void> => {
