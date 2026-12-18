@@ -31,6 +31,9 @@ export function useProviderSetup(
     state.value = next
     if (event) events++
     if (next.phase === 'failed' || next.phase === 'cancelled') intent = null
+    // A sign-in or install started before this page opened, here or in a closed window.
+    if (intent === null && next.phase === 'installing') intent = { operation: 'install' }
+    if (intent === null && next.phase === 'signing-in') intent = { operation: 'signIn' }
     const finished =
       next.phase === 'installed' ? 'install' : next.phase === 'signed-in' ? 'signIn' : null
     if (finished === null || intent?.operation !== finished) return
@@ -93,9 +96,8 @@ export function useProviderSetup(
       if (alive) failure.value = readableError(error)
     }
   }
-  watch(provider, (_next, before) => {
+  watch(provider, () => {
     if (!enabled()) return
-    if (intent !== null) void api.setup.cancel(before).catch(() => {})
     intent = null
     void refresh()
   })
@@ -108,7 +110,6 @@ export function useProviderSetup(
     alive = false
     read++
     unsubscribe?.()
-    if (intent !== null) void api.setup.cancel(provider()).catch(() => {})
     intent = null
   })
   return {
