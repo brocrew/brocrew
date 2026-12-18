@@ -214,16 +214,19 @@ export function registerPersistedWaitCases({
     expect(notices(owner)).toHaveLength(1)
   })
 
-  it('reads the current wait once when a commit overtakes the worker reply', async () => {
+  it.each([
+    ['the first worker reply', 1],
+    ['both worker replies', 2],
+  ])('reads the current wait once when a commit overtakes %s', async (_, overtaken) => {
     await host().closeAll()
     holdStartup()
     const engine = openReconciliationReader()
-    const reply = deferred()
-    const captured = deferred()
+    let replies = deferred()
+    let captured = deferred()
     const read = vi.fn<WindowStoreReader['read']>(async (query) => {
       const result = engine.read(query)
       captured.resolve()
-      await reply.promise
+      await replies.promise
       return result
     })
     replaceHost(build({ read, close: async () => engine.close() }))
@@ -239,17 +242,28 @@ export function registerPersistedWaitCases({
     const pieces = vi.spyOn(reconciliation, 'reconciliationPiecesForHolders')
     const pass = host()['workReconciler']!.run(holders)
     try {
-      await Promise.race([captured.promise, pass])
-      expect(read).toHaveBeenCalledExactlyOnceWith({
-        kind: 'reconciliation-folds',
-        holders: [owner],
-      })
-      waiting(owner, work.piece, { kind: 'time', at: now() + 3_600_000 })
+      for (let at = 1; at <= overtaken; at++) {
+        await Promise.race([captured.promise, pass])
+        expect(read).toHaveBeenCalledTimes(at)
+        expect(read.mock.calls[at - 1]![0]).toMatchObject({
+          kind: 'reconciliation-folds',
+          holders: [owner],
+        })
+        waiting(owner, work.piece, { kind: 'time', at: now() + at * 3_600_000 })
+        const reply = replies
+        replies = deferred()
+        captured = deferred()
+        reply.resolve()
+      }
     } finally {
-      reply.resolve()
+      replies.resolve()
       await pass
     }
-    expect(pieces).toHaveBeenCalledExactlyOnceWith(holders)
+    expect(read).toHaveBeenCalledTimes(2)
+    // The holder its own write touched is read on the main thread, never from the overtaken reply.
+    expect(pieces).toHaveBeenCalledOnce()
+    const snapshot = pieces.mock.calls[0]![1]
+    expect(snapshot?.owners.map((one) => one.sessionId)).toEqual(overtaken === 1 ? [owner] : [])
     expect(receipts(owner, work.piece)).toEqual([])
     expect(notices(owner)).toEqual([])
   })

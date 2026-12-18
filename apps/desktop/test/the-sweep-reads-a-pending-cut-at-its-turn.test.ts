@@ -62,6 +62,7 @@ it('offers what the cut turn drove, as the direct read answers it, and leaves th
     key: c.key,
     value: c.f.store.reconciliationDrivenByTurn(c.holder, c.turn),
     skipped: [],
+    deps: expect.arrayContaining([c.holder]),
   })
   expect(offered?.value).toEqual([c.given.id])
   expect(rest).toEqual(plain)

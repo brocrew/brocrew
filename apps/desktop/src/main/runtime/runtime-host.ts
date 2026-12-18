@@ -1565,8 +1565,8 @@ export class RuntimeHost implements LiveHost {
         ? {}
         : {
             prepareHolders: () => this.reconciliation.prepareHolders(),
-            preparePieces: (holders: ReadonlySet<string>) =>
-              this.reconciliation.preparePieces(holders),
+            preparePieces: (holders: ReadonlySet<string>, partly?: true) =>
+              this.reconciliation.preparePieces(holders, partly),
           }),
       pieces: (holders) => this.reconciliation.reconciliationPiecesForHolders(holders),
       receiptsFor: (pieces) => this.reconciliation.reconciliationReceiptsFor(pieces),

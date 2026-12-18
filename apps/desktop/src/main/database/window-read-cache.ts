@@ -18,9 +18,11 @@ import {
   windowReadQuery,
   keepsFoldsWithoutAToken,
   takesAFoldToken,
+  untouchedPart,
   type WindowListingStates,
   type WindowReadQuery,
   type WindowReadResult,
+  type WindowReconciliationFolds,
   type WindowRoutes,
   type WindowStoreReader,
 } from './window-read-protocol'
@@ -637,12 +639,19 @@ class WindowReadCache {
 
   /**
    * `unmoved`: after checking for other connections' commits, whether the writer stamp still
-   * matches the one sampled before the read. Undefined when the writer cannot be sampled, there is
-   * no reader, the host has closed, or the read throws WindowReadUnavailable.
+   * matches the one sampled before the read. `untouched`: for a reconciliation reply, what of it
+   * read nothing written since that sample, or undefined when that cannot be told. Undefined when
+   * the writer cannot be sampled, there is no reader, the host has closed, or the read throws
+   * WindowReadUnavailable.
    */
-  async readAtStamp(
-    query: WindowReadQuery,
-  ): Promise<{ readonly result: WindowReadResult; unmoved(): boolean } | undefined> {
+  async readAtStamp(query: WindowReadQuery): Promise<
+    | {
+        readonly result: WindowReadResult
+        unmoved(): boolean
+        untouched(): WindowReconciliationFolds | undefined
+      }
+    | undefined
+  > {
     const before = this.sample(query)
     const reader = this.host.windowReader()
     if (before === null || reader === undefined || this.host.closed()) return undefined
@@ -664,6 +673,15 @@ class WindowReadCache {
       unmoved: () => {
         this.host.checkCommitted()
         return sameWindowWriter(before, this.sample(query))
+      },
+      untouched: () => {
+        this.host.checkCommitted()
+        const now = this.sample(query)
+        const touched =
+          now === null ? null : this.host.windowWriterStamp()?.touchedOwners?.(before, now)
+        return result.kind !== 'reconciliation-folds' || touched == null
+          ? undefined
+          : untouchedPart(result, new Set(touched))
       },
     }
   }

@@ -150,10 +150,12 @@ export interface ReconciliationReads {
   providerFailures?(holders: ReadonlySet<string>): void
   /**
    * The returned step runs right after the await. When it answers `undefined`, it has settled
-   * no provider failures, so they are settled here.
+   * no provider failures, so they are settled here. With `partly`, a reply that writes overtook
+   * still answers what they left alone.
    */
   preparePieces?(
     holders: ReadonlySet<string>,
+    partly?: true,
   ): Promise<(() => readonly ReconciliationPiece[] | undefined) | undefined>
   pieces(holders: ReadonlySet<string>): readonly ReconciliationPiece[]
   receiptsFor?(
@@ -348,6 +350,12 @@ export class WorkReconciler {
       this.reads.preparePieces === undefined ? undefined : await this.reads.preparePieces(holders)
     if (this.closed) return []
     let read = prepared?.()
+    // Overtaken by writes: asked once more, and what those writes touched is read here.
+    if (read === undefined && prepared !== undefined) {
+      const again = await this.reads.preparePieces?.(holders, true)
+      if (this.closed) return []
+      read = again?.()
+    }
     if (read === undefined) {
       this.reads.providerFailures?.(holders)
       read = this.reads.pieces(holders)

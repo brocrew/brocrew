@@ -116,6 +116,7 @@ it.each([false, true])(
             pieces: expectedOpen.map(withoutBrief),
             work: expectedWork.map(withoutBrief),
             piecesSkipped: torn ? [skipped] : [],
+            deps: expect.arrayContaining(['alpha']),
           },
         ],
         reads: expect.arrayContaining([

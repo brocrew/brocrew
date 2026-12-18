@@ -76,38 +76,114 @@ async function flush(machine: WorkReconciler) {
 }
 
 describe('ordinary reconciliation with worker preparation', () => {
-  it.each(['busy', 'moved'] as const)(
-    'falls back once after a %s reply and rebuilds its watches',
-    async (why) => {
-      const f = fixture()
-      const calls: string[] = []
-      f.piece({ disposition: 'waiting', issue: null, waitsFor: ['dependency'] })
-      const machine = new WorkReconciler({
-        ...f.reads,
-        providerFailures: () => calls.push('provider'),
-        preparePieces: async () => {
-          calls.push('worker')
-          return why === 'moved' ? () => undefined : undefined
-        },
-        pieces: (holders) => {
-          calls.push([...holders].join(','))
-          return f.reads.pieces(holders)
-        },
-      })
+  it.each([
+    ['a busy reply', 'busy', ['worker']],
+    ['two moved replies', 'moved', ['worker', 'worker partly']],
+  ] as const)('falls back once after %s and rebuilds its watches', async (_, why, asked) => {
+    const f = fixture()
+    const calls: string[] = []
+    f.piece({ disposition: 'waiting', issue: null, waitsFor: ['dependency'] })
+    const machine = new WorkReconciler({
+      ...f.reads,
+      providerFailures: () => calls.push('provider'),
+      preparePieces: async (_holders, partly) => {
+        calls.push(partly === true ? 'worker partly' : 'worker')
+        return why === 'moved' ? () => undefined : undefined
+      },
+      pieces: (holders) => {
+        calls.push([...holders].join(','))
+        return f.reads.pieces(holders)
+      },
+    })
 
-      await machine.run(new Set(['holder']))
-      await machine.run(new Set(['dependency']))
-      // The group's provider failures are settled after the worker's reply, before its pieces.
-      expect(calls).toEqual([
-        'worker',
-        'provider',
-        'holder',
-        'worker',
-        'provider',
-        'dependency,holder',
-      ])
-    },
-  )
+    await machine.run(new Set(['holder']))
+    await machine.run(new Set(['dependency']))
+    // The group's provider failures are settled after the worker's reply, before its pieces.
+    expect(calls).toEqual([
+      ...asked,
+      'provider',
+      'holder',
+      ...asked,
+      'provider',
+      'dependency,holder',
+    ])
+  })
+
+  it('asks once more after a moved reply, and takes what the second reply answers', async () => {
+    const f = fixture()
+    const calls: string[] = []
+    f.piece({ disposition: 'waiting', issue: null, waitsFor: ['dependency'] })
+    const machine = new WorkReconciler({
+      ...f.reads,
+      providerFailures: () => calls.push('host provider'),
+      preparePieces: async (holders, partly) => {
+        calls.push(partly === true ? 'worker partly' : 'worker')
+        return () => {
+          if (partly !== true) return undefined
+          calls.push(`step ${[...holders].join(',')}`)
+          return f.reads.pieces(holders)
+        }
+      },
+      pieces: () => {
+        calls.push('host pieces')
+        return []
+      },
+    })
+
+    await machine.run(new Set(['holder']))
+    await machine.run(new Set(['dependency']))
+    expect(calls).toEqual([
+      'worker',
+      'worker partly',
+      'step holder',
+      'worker',
+      'worker partly',
+      'step dependency,holder',
+    ])
+  })
+
+  it('in a full sweep, a group whose two replies both moved holds up no later group', async () => {
+    const f = fixture()
+    const holders = Array.from({ length: 250 }, (_, at) => `holder-${at}`)
+    f.pieces(
+      holders.map((holder, at) => ({
+        piece: `piece-${at}`,
+        label: `W1.${at}`,
+        holder,
+        giver: 'giver',
+        disposition: 'waiting',
+        issue: null,
+        waitsFor: ['dependency'],
+      })),
+    )
+    const asked: string[] = []
+    const answered: string[] = []
+    const machine = new WorkReconciler({
+      ...f.reads,
+      preparePieces: async (group, partly) => {
+        const first = [...group][0]!
+        asked.push(`${first}${partly === true ? ' partly' : ''}`)
+        // The first group's replies are both overtaken; the main thread reads it.
+        if (first === 'holder-0') return () => undefined
+        return () => {
+          answered.push(...group)
+          return f.reads.pieces(group)
+        }
+      },
+      pieces: (group) => {
+        answered.push(...group)
+        return f.reads.pieces(group)
+      },
+    })
+
+    await machine.run()
+    expect(asked).toEqual(['holder-0', 'holder-0 partly', 'holder-100', 'holder-200'])
+    expect(answered).toEqual(holders)
+    // Every group's watches were rebuilt: a change in what they wait for walks them all again.
+    answered.length = 0
+    await machine.run(new Set(['dependency']))
+    expect(new Set(answered)).toEqual(new Set(['dependency', ...holders]))
+  })
 
   it('a usable prepared step settles the failures and answers the pieces itself', async () => {
     const f = fixture()
