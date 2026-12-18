@@ -15,3 +15,6 @@ export const ROUTED_REQUEST_EVENT_TYPES = [
   'launched',
   'status',
 ] as const
+
+/** The `status` states that end a conversation's provider: the only status rows the fold acts on. */
+export const STATES_THAT_END_THE_PROVIDER: ReadonlySet<string> = new Set(['ended', 'errored'])

@@ -22,6 +22,7 @@ import type {
 } from './question-contracts'
 
 import type { ChannelRefusal } from '@brobot2/runtime'
+import { STATES_THAT_END_THE_PROVIDER } from './routed-request-events'
 
 /** ⛔ **Whether this request is still somebody's to answer** — one table rather than a `!==` list. */
 export const REQUEST_IS_OPEN: Readonly<Record<RequestState, boolean>> = {
@@ -445,7 +446,7 @@ export function deriveRoutedRequests(
       rows[index] = { ...rows[index]!, escalatedAt: entry.at }
       continue
     }
-    if (event.type === 'status' && (event.state === 'ended' || event.state === 'errored')) {
+    if (event.type === 'status' && STATES_THAT_END_THE_PROVIDER.has(event.state)) {
       // ⚠️ **A snapshot, because {@link settle} writes to the map it is walking.**
       for (const requestId of [...open.keys()]) {
         if (questionsOutliveAStop && oursToOutlive.has(requestId)) continue
@@ -502,7 +503,7 @@ export function aWaitIsReadFrom(event: TranscriptEvent): boolean {
 
 /** {@link aWaitIsReadFrom}, from a row's type and, for a status, its state. */
 export function aWaitReads(type: TranscriptEvent['type'], state?: string): boolean {
-  if (type === 'status') return state === 'ended' || state === 'errored'
+  if (type === 'status') return state !== undefined && STATES_THAT_END_THE_PROVIDER.has(state)
   return WHAT_THE_WAIT_READS_SELECT.has(type)
 }
 
