@@ -5,7 +5,6 @@ import { owedSummary } from '../lib/owed-here'
 import type { ClientDesktopApi } from '../../../shared/client-api'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { limitsDisplayLane, type LimitsDisplayState } from '../lib/limits-display'
-import { recordFacets, standingWord, stateForRecord } from '../lib/agent-state'
 import {
   answeredFromHere,
   listedNowhereElse,
@@ -16,7 +15,7 @@ import {
 import { useWaitingCount } from './useWaitingCount'
 import { useQueueReading } from './useQueueReading'
 import { limitsReadCadence, type PersonsQueue } from '../lib/persons-queue'
-import { theWaitIn, theWorkIn, whoItOwesIn } from '../lib/conversation-waits'
+import { heldStandingWord } from '../lib/conversation-waits'
 import type { SessionStore } from '../lib/session-store'
 import type SideRail from '../components/SideRail.vue'
 
@@ -50,17 +49,12 @@ export function useRuntimeAttention({
   const needsYou = computed<AttentionRequest[]>(() =>
     waitingOnYouCards(
       store.live.value,
-      (record) => {
-        const listed = rail.value?.listedOf(record.sessionId)?.state
-        const facets = recordFacets(
+      (record) =>
+        heldStandingWord(
           record,
-          theWaitIn(conversationWaits.value, record.sessionId),
-          theWorkIn(conversationWaits.value, record.sessionId),
-          whoItOwesIn(listed),
-          listed,
-        )
-        return standingWord(facets, stateForRecord(record, listed))
-      },
+          rail.value?.listedOf(record.sessionId)?.state,
+          conversationWaits.value,
+        ),
       pendingCards.value,
       (sessionId) => store.get(sessionId),
       pressedWhereNobodyHolds.value,

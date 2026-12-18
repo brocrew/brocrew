@@ -7,6 +7,8 @@ import type {
 import type { AgentState } from '../../../shared/agent-state-contracts'
 
 import { waitsNotReadSays } from './rows-unread'
+import { recordFacets, standingWord, stateForRecord } from './agent-state'
+import type { SessionRecord } from './session-record'
 
 /**
  * Three distinct states: no reading (null), a reading that omits this conversation, and a read
@@ -82,4 +84,23 @@ export function whatTheWaitsCouldNotRead(
     }
   }
   return null
+}
+
+/**
+ * A held conversation's state word, off the same facts its rail row reads: its live record, the
+ * host's listed state, and what it waits on. The Mac and the phone build their cards with it.
+ */
+export function heldStandingWord(
+  record: SessionRecord,
+  listed: AgentState | undefined,
+  waits: WhatEachConversationIsWaitingOn | null,
+): string {
+  const facets = recordFacets(
+    record,
+    theWaitIn(waits, record.sessionId),
+    theWorkIn(waits, record.sessionId),
+    whoItOwesIn(listed),
+    listed,
+  )
+  return standingWord(facets, stateForRecord(record, listed))
 }
