@@ -97,17 +97,22 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       }
     })
 
-    it.each(['quit', 'crash'] as const)(
-      'continues a Codex saved-key turn after a %s: no account is named on either side',
-      async (kind) => {
-        const a = await aTurnRunsIn({ provider: 'codex', savedKeyRevision: 17 })
-        if (kind === 'quit') await now.host.closeAll()
-        starts(SOON, { provider: 'codex', savedKeyRevision: 17 })
-        await waitFor(() => continuations(a).length === 1, 'the continuation')
-        await settle()
-        expect(stateOf(a)).toBe('sent')
-      },
-    )
+    it('continues a Codex saved-key turn after a quit: no account is named on either side', async () => {
+      const a = await aTurnRunsIn({ provider: 'codex', savedKeyRevision: 17 })
+      await now.host.closeAll()
+      starts(SOON, { provider: 'codex', savedKeyRevision: 17 })
+      await waitFor(() => continuations(a).length === 1, 'the continuation')
+      await settle()
+      expect(stateOf(a)).toBe('sent')
+    })
+
+    it('⛔ does not continue a Codex saved-key turn after a crash: a crash cannot tell no account from a failed reading', async () => {
+      const a = await aTurnRunsIn({ provider: 'codex', savedKeyRevision: 17 })
+      starts(SOON, { provider: 'codex', savedKeyRevision: 17 })
+      await waitFor(() => typeof stateOf(a) === 'object', 'the unknown account decision')
+      expect(continuations(a)).toEqual([])
+      expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
+    })
 
     it('⛔ a replaced key names no account either, so its cut is continued too, and a named account on one side only is not', async () => {
       const a = await aTurnRunsIn({ provider: 'codex', savedKeyRevision: 17 })
