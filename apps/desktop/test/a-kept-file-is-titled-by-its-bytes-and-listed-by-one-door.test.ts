@@ -130,7 +130,7 @@ describe('D-026 · one door lists the kept files, and every door that keeps one 
     await host.close(await personOpens(profileId), window)
   }
 
-  const { callFull, callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
+  const { callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
     host,
     store,
   }))
