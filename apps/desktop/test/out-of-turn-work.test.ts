@@ -4,13 +4,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { ClaudeRuntime } from '@brobot2/runtime/claude'
-import { type AgentRuntime } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { type SessionStore } from '../src/main/db/session-store'
-import { NULL_SESSION_STORE } from './lib/null-session-store'
-import { RuntimeHost } from './helpers/test-host'
+import type { RuntimeHost } from './helpers/test-host'
 import {
   NEEDING_TOKEN,
   STANDING_TONE,
@@ -21,7 +18,7 @@ import {
 } from '../src/renderer/src/lib/agent-state'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import type { SessionLiveness } from '../src/shared/runtime-ipc'
-import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
+import { hostOverScriptedClaudeQuery, RecordingSink } from './lib/host-fixture'
 import {
   hostsOverAScratchDatabase,
   oneRuntimePerProvider,
@@ -146,35 +143,6 @@ describe('the provider working outside a turn (123)', () => {
   let fq: FakeQuery
   let canUseTool: NonNullable<Options['canUseTool']> | null
 
-  function buildHost(): RuntimeHost {
-    let counter = 0
-    const createRuntime = (): AgentRuntime =>
-      new ClaudeRuntime(
-        (params) => {
-          canUseTool = params.options.canUseTool ?? null
-          fq.cli.listen(params.prompt)
-          return fq as never
-        },
-        async () => true,
-      )
-    return new RuntimeHost({
-      store: NULL_SESSION_STORE,
-      ...neutralHostDeps(() => userData),
-      createRuntime,
-      prepareProviderHome: (provider) => join(userData, 'provider-homes', provider),
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
-      newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
-    })
-  }
-
   const eventsOfType = <T extends TranscriptEvent['type']>(type: T) =>
     recordedEventsOfType(sink, type)
 
@@ -184,7 +152,9 @@ describe('the provider working outside a turn (123)', () => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-out-of-turn-'))
     fq = new FakeQuery()
     canUseTool = null
-    host = buildHost()
+    host = hostOverScriptedClaudeQuery(userData, fq, (callback) => {
+      canUseTool = callback
+    })
     sink = new RecordingSink('webContents:1')
   })
 
