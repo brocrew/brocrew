@@ -51,7 +51,7 @@ afterEach(async () => {
   for (const world of worlds.splice(0)) await world.cleanUp()
 })
 
-it('prepares the first link off main, caches the answer and rejects a retitle during the read', async () => {
+it('prepares the first link off main, caches the answer and answers a read overtaken by a write', async () => {
   const world = aServiceWorld()
   worlds.push(world)
   world.anAgent('fictional', 'normal')
@@ -107,17 +107,32 @@ it('prepares the first link off main, caches the answer and rejects a retitle du
   expect(routes).not.toHaveBeenCalled()
   expect(named).not.toHaveBeenCalled()
   host.retitleForAPerson(root.piece, 'Before wait')
-  gate = new Promise<void>((done) => {
-    release = done
-  })
-  const started = new Promise<void>((done) => {
-    entered = done
-  })
-  const pending = resolve()
-  await started
-  host.retitleForAPerson(root.piece, 'After wait')
-  release!()
-  expect(await pending).toMatchObject({ state: 'unavailable' })
+  const duringTheRead = async (write: () => void) => {
+    gate = new Promise<void>((done) => {
+      release = done
+    })
+    const started = new Promise<void>((done) => {
+      entered = done
+    })
+    const pending = resolve()
+    await started
+    write()
+    release!()
+    return pending
+  }
+  // Card 1355: any write during the read, even an unrelated draft save, leaves the link answered
+  // on its first draw; the answer is not kept, so the next draw reads again.
+  expect(
+    await duringTheRead(() =>
+      world.db.prepare('INSERT INTO draft (slot, entry) VALUES (?, ?)').run('elsewhere', '{}'),
+    ),
+  ).toMatchObject({ state: 'available', opens: { sessionId: 'target' } })
+  const afterTheDraft = read.mock.calls.length
+  expect(await resolve()).toMatchObject({ state: 'available', opens: { sessionId: 'target' } })
+  expect(read.mock.calls.length).toBeGreaterThan(afterTheDraft)
+  expect(await duringTheRead(() => host.retitleForAPerson(root.piece, 'After wait'))).toMatchObject(
+    { state: 'available', opens: { sessionId: 'target' } },
+  )
   expect(await resolve()).toMatchObject({ state: 'available', title: 'After wait' })
 })
 
