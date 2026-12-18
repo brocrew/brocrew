@@ -430,11 +430,10 @@ export function waitingOnYouCards<Conversation extends ConversationWithCards>(
 ): AttentionRequest[] {
   const here = attentionQueue(live, standingFor, nameOf)
   const there = cards.flatMap((card) => {
-    if (card.routed === true || held(card.sessionId)?.control.requestItems.has(card.asked.id)) {
-      return []
-    }
-    const press = pressed.get(`${card.sessionId}:${card.asked.id}`) ?? { sent: false, refused: null }
-    return attentionToACardNobodyHolds(card.sessionId, card, press, nameOf) ?? []
+    const { sessionId, asked } = card
+    if (card.routed === true || held(sessionId)?.control.requestItems.has(asked.id)) return []
+    const press = pressed.get(`${sessionId}:${asked.id}`) ?? { sent: false, refused: null }
+    return attentionToACardNobodyHolds(sessionId, card, press, nameOf) ?? []
   })
   return there.length === 0 ? here : [...here, ...there].sort(byUrgency)
 }
