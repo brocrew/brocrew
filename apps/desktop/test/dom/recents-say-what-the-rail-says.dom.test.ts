@@ -28,13 +28,11 @@ afterEach(() => {
 })
 
 it('a held conversation shows the same state and limit in the rail and the New conversation recents', async () => {
-  // This window holds the conversation and knows it is stopped at its limit; the host's listing
-  // still says it is idle with no limit.
+  // This window holds the conversation; the host's listing says it is idle with no limit.
   const one = reactive(record([], 'held-menu'))
-  one.meta = { ...META, sessionId: 'held-menu' }
-  acceptProviderBlock(one, LIMIT)
+  one.meta = { ...META, sessionId: 'held-menu', ...LIMIT }
+  one.agentState = { is: 'idle' }
   const blocks = createProviderBlockStore()
-  blocks.accept(one.sessionId, LIMIT)
   const listed: ResumableSessionInfo = {
     provider: 'claude',
     sessionId: 'held-menu',
@@ -70,6 +68,15 @@ it('a held conversation shows the same state and limit in the rail and the New c
     { width: 251.68, height: 900 },
   )
   await new Promise((resolve) => setTimeout(resolve, 0))
+  await nextTick()
+  // The runtime screen gives a later state push to the rail and the held record; the listing
+  // read the recents were given does not carry it.
+  ;(rail.vm.hearStates as (message: unknown) => void)({
+    moved: [{ conversation: one.sessionId, state: { is: 'idle' }, ...LIMIT }],
+    kept: [],
+  })
+  acceptProviderBlock(one, LIMIT)
+  blocks.accept(one.sessionId, LIMIT)
   await nextTick()
   const railState = () => rail.host.querySelector<HTMLElement>(`#rail-state-${one.sessionId}`)!
   await expect.poll(() => railState() && read(railState())).toContain('Claude limit')
