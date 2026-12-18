@@ -8,7 +8,7 @@ import type { ListedConversation } from '../../src/renderer/src/lib/conversation
 import { createAttachmentBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import { createProviderBlockStore } from '../../src/renderer/src/lib/provider-limit-facts'
-import { acceptProviderBlock } from '../../src/renderer/src/lib/session-record'
+import { acceptLiveness } from '../../src/renderer/src/lib/session-record'
 import type { ResumableSessionInfo } from '../../src/shared/runtime-ipc'
 import { listingOf } from '../lib/listing-of'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
@@ -27,10 +27,10 @@ afterEach(() => {
   delete (window as { api?: unknown }).api
 })
 
-it('a held conversation shows the same state and limit in the rail and the New conversation recents', async () => {
+it('a held conversation says the same state and limit in the rail and the recents', async () => {
   // This window holds the conversation; the host's listing says it is idle with no limit.
   const one = reactive(record([], 'held-menu'))
-  one.meta = { ...META, sessionId: 'held-menu', ...LIMIT }
+  one.meta = { ...META, sessionId: 'held-menu' }
   one.agentState = { is: 'idle' }
   const blocks = createProviderBlockStore()
   const listed: ResumableSessionInfo = {
@@ -69,13 +69,8 @@ it('a held conversation shows the same state and limit in the rail and the New c
   )
   await new Promise((resolve) => setTimeout(resolve, 0))
   await nextTick()
-  // The runtime screen gives a later state push to the rail and the held record; the listing
-  // read the recents were given does not carry it.
-  ;(rail.vm.hearStates as (message: unknown) => void)({
-    moved: [{ conversation: one.sessionId, state: { is: 'idle' }, ...LIMIT }],
-    kept: [],
-  })
-  acceptProviderBlock(one, LIMIT)
+  // The held conversation's own channel then says it stopped at its limit; no listing carries it.
+  acceptLiveness(one, { state: 'ended', since: NOW, ...LIMIT })
   blocks.accept(one.sessionId, LIMIT)
   await nextTick()
   const railState = () => rail.host.querySelector<HTMLElement>(`#rail-state-${one.sessionId}`)!
