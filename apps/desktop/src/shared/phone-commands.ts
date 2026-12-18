@@ -47,6 +47,7 @@ type PhoneCommandKind = Extract<
   | 'respondUserInput'
   | 'decideMoveRequest'
   | 'decideMcpServerRequest'
+  | 'resolveLink'
 >
 
 export type PhoneCommand = Extract<RuntimeCommand, { kind: PhoneCommandKind }>
