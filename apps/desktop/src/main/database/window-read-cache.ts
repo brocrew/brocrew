@@ -73,7 +73,7 @@ function completeRouting(
       ? result.routing
       : result.kind === 'publication'
         ? result.states
-        : result.kind === 'routes' || result.kind === 'listing'
+        : result.kind === 'routes'
           ? result
           : null
   const delta = update?.routingDelta
@@ -86,11 +86,6 @@ function completeRouting(
     const row = rows.get(id)
     if (row === undefined) return undefined
     routes.push(row)
-  }
-  if (update.kind === 'listing') {
-    const { routingDelta, ...listing } = update
-    void routingDelta
-    return { ...listing, routes }
   }
   if (kept.work === undefined || update.work === undefined) return undefined
   const questions = new Map(kept.work.raised)
@@ -342,7 +337,6 @@ class WindowReadCache {
           const routingTouched =
             attempt === 0 &&
             (query.kind === 'routes' ||
-              query.kind === 'listing' ||
               query.kind === 'incidents' ||
               query.kind === 'publication') &&
             routingBase !== undefined &&
@@ -473,10 +467,7 @@ class WindowReadCache {
       // Keep the original stamp for readers that still compare the broader revision.
       const answers =
         current || (readsQueue && oneWriter && !rewritten && sameForTheQueue(origin, after))
-      if (
-        (folded?.kind === 'routes' || folded?.kind === 'listing') &&
-        folded.routingDelta !== undefined
-      ) {
+      if (folded?.kind === 'routes' && folded.routingDelta !== undefined) {
         // The patch covers the stamped change set. A changed answer must be retried in full.
         const completed = answers ? completeRouting(result, dispatchedRoutingBase) : undefined
         if (completed === undefined) continue

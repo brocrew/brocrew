@@ -203,7 +203,6 @@ export interface WindowListingStates {
   readonly cacheToken?: string
   readonly routes: readonly RoutingReading[]
   readonly work: WindowWorkReading
-  readonly routingDelta?: WindowRoutes['routingDelta']
 }
 interface WindowPublication {
   readonly kind: 'publication'
@@ -553,7 +552,6 @@ export const windowReadResult = z.discriminatedUnion('kind', [
         z.tuple([z.string().min(1), z.number().int().nonnegative().safe()]),
       ),
       cacheToken: z.string().optional(),
-      routingDelta,
     })
     .strict(),
   listingFacts
