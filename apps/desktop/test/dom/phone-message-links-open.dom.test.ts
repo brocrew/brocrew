@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import PhoneBrowser from '../../src/renderer/src/phone/PhoneBrowser.vue'
 import { renderChatMarkdown } from '../../src/renderer/src/lib/markdown'
 import { aPhoneWhoseMacAlsoAnswers, linked } from './phone-fake-mac'
-import { mount, unmountAll } from './harness'
+import { META, mount, unmountAll } from './harness'
 
 afterEach(() => {
   unmountAll()
@@ -108,4 +108,60 @@ it('a link whose conversation the Mac will not hand over is not reported as open
   await expect
     .poll(() => host.querySelector('[data-cy="message-link-failure"]')?.textContent)
     .toContain("Couldn't open this link.")
+})
+
+it('a link that fails from an open transcript keeps the transcript and says so', async () => {
+  const conversation = (sessionId: string) => ({
+    value: {
+      state: 'available',
+      kind: 'conversation',
+      title: null,
+      status: 'idle',
+      opens: { sessionId },
+    },
+  })
+  const { host, link } = await phoneWithMessage((body) => {
+    if (body.kind === 'resolveLink')
+      return Promise.resolve(
+        Response.json(conversation(body.target === 'W5' ? 'sess-open' : 'sess-w10')),
+      )
+    if (body.kind === 'look' && body.sessionId === 'sess-open') {
+      const handed = {
+        ...META,
+        sessionId: 'sess-open',
+        handover: 'recorded',
+        history: {
+          entries: [
+            {
+              ordinal: 1,
+              at: Date.now(),
+              event: { type: 'assistant_message', text: 'Ask W10 about it.' },
+            },
+          ],
+          from: 1,
+          hasOlder: false,
+          turnAligned: true,
+        },
+      }
+      return Promise.resolve(Response.json({ value: handed }))
+    }
+    if (body.kind === 'look')
+      return Promise.resolve(Response.json({ error: 'Not handed over.' }, { status: 409 }))
+    return undefined
+  })
+  // Open a conversation from a link first, so the failing link sits in its transcript.
+  link()!.setAttribute('data-brocrew-target', 'W5')
+  const pane = () => host.querySelector<HTMLElement>('[data-screen="conversation"]')
+  const inTranscript = () =>
+    pane()?.querySelector<HTMLButtonElement>('button[data-brocrew-target="W10"]') ?? null
+  await expect.poll(() => link()?.dataset.linkState).toBe('available')
+  link()!.click()
+  await expect.poll(() => inTranscript()?.dataset.linkState).toBe('available')
+  const button = inTranscript()!
+  button.click()
+  await expect
+    .poll(() => host.querySelector('[data-cy="message-link-failure"]')?.textContent)
+    .toContain("Couldn't open this link.")
+  expect(button.isConnected).toBe(true)
+  expect(pane()?.textContent).toContain('Ask W10 about it.')
 })

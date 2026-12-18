@@ -228,17 +228,25 @@ async function resolveMessageLink(target: string): Promise<ResolvedMessageLink> 
 /** A link opens the conversation it names, as a row does; the phone has no other place to open. */
 async function openMessageLink(answer: ResolvedMessageLink): Promise<boolean> {
   if (answer.opens === null || !('sessionId' in answer.opens)) return false
-  return open(answer.opens.sessionId)
+  return open(answer.opens.sessionId, true)
 }
 
-/** Opens a conversation; whether the Mac handed it over. */
-async function open(id: string): Promise<boolean> {
+/**
+ * Opens a conversation; whether the Mac handed it over. A row shows it at once; a link keeps what
+ * is on screen, its own button included, until the conversation is handed over.
+ */
+async function open(id: string, onceHandedOver = false): Promise<boolean> {
   const store = conversationStore.value
   if (!store) return false
-  selected.value = id
-  companion.value?.showConversation(id)
+  if (!onceHandedOver) {
+    selected.value = id
+    companion.value?.showConversation(id)
+  }
   const opened = await store.look(id)
-  if (selected.value === id) selected.value = opened
+  if (onceHandedOver && opened !== null) {
+    selected.value = opened
+    companion.value?.showConversation(opened)
+  } else if (selected.value === id) selected.value = opened
   return opened !== null
 }
 
