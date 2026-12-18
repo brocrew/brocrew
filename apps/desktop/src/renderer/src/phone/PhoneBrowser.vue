@@ -498,7 +498,7 @@ onUnmounted(() => {
       :read-identities="wire.client.screen.readConversationIdentities"
       :identity-revision="identityRevision"
       :notice="notice"
-      @open="open"
+      @open="(id) => open(id)"
       @new="newConversation"
     >
       <template #waiting>
@@ -594,7 +594,7 @@ onUnmounted(() => {
               ? conversationStore.cancelLaunch(active.sessionId)
               : conversationStore.interrupt(active.sessionId)
           "
-          @open-conversation="open"
+          @open-conversation="(id) => open(id)"
           @decide="
             (id, permission, ordinal) =>
               conversationStore!.respondPermission(active!.sessionId, id, permission, ordinal)
