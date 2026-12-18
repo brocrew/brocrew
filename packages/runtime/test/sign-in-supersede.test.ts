@@ -315,3 +315,43 @@ describe('147 — a session notices its sign-in has been replaced', () => {
     expect(late.signInSuperseded).toBe(false)
   })
 })
+
+describe('a session whose login has ended', () => {
+  /**
+   * Started on `A`. The Keychain then yields nothing, because its access token has ended or
+   * because there is no login; `ended` says which. A running child never refreshes its token.
+   */
+  async function sessionOnAnEndedLogin(ended: boolean): Promise<{ handle: SessionHandle }> {
+    let current: string | null = 'sk-ant-oat01-A'
+    const runtime = new ClaudeRuntime(
+      () => new FakeQuery(),
+      async () => true,
+      () => current,
+      async () => current,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+      'profile',
+      async () => ended,
+    )
+    const handle = await runtime.start(START)
+    current = null
+    return { handle }
+  }
+
+  it('is a supersession: the next turn must not start on a token that has ended', async () => {
+    const { handle } = await sessionOnAnEndedLogin(true)
+    expect(await handle.checkSignIn?.()).toBe(true)
+    expect(handle.signInSuperseded).toBe(true)
+  })
+
+  it('is not one when the Keychain holds no ended login, only nothing we could read', async () => {
+    const { handle } = await sessionOnAnEndedLogin(false)
+    expect(await handle.checkSignIn?.()).toBe(false)
+    expect(handle.signInSuperseded).toBe(false)
+  })
+})

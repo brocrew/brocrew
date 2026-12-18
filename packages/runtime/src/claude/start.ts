@@ -12,6 +12,8 @@ export interface ClaudeStart {
   readonly launchTokenProvider: ClaudeAuthTokenProvider | ClaudeAuthTokenProviderAsync
   /** The login now, read without blocking before each turn. */
   readonly authTokenProviderAsync: ClaudeAuthTokenProviderAsync
+  /** Whether that login's access token has ended, so a running child can no longer use it. */
+  readonly loginEnded: () => Promise<boolean>
   /** What a person reads when there is nothing to run on. */
   readonly whyNoLogin: () => string
 }
@@ -20,4 +22,4 @@ export interface ClaudeStart {
  * What a connection on the app's machine prepares for one launch. The agent host adds the login
  * read before each turn, from this machine's own reader.
  */
-export type ClaudeLaunch = Omit<ClaudeStart, 'authTokenProviderAsync'>
+export type ClaudeLaunch = Omit<ClaudeStart, 'authTokenProviderAsync' | 'loginEnded'>
