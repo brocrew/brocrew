@@ -86,7 +86,7 @@ function reconciliationWorkFromOpenPieces(
   })
 }
 
-/** A read's value and the ids its statements were bound to; no `deps` when one was bound to none. */
+/** A read's value and the ids its statements were bound to; no `deps` when they cannot say. */
 type BoundRead = <T>(read: () => T) => { readonly value: T; readonly deps?: readonly string[] }
 
 /**
@@ -770,7 +770,8 @@ export class WindowReadEngine {
     this.asking = asked
     try {
       const value = read()
-      return asked.has(UNBOUND) ? { value } : { value, deps: [...asked] }
+      // A read that ran no statement cannot say what it read: it is read again, as an unbound one.
+      return asked.size === 0 || asked.has(UNBOUND) ? { value } : { value, deps: [...asked] }
     } finally {
       this.asking = outer
       if (outer !== undefined) for (const id of asked) outer.add(id)
