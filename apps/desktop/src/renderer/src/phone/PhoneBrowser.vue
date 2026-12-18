@@ -486,8 +486,10 @@ onUnmounted(() => {
           stack
           :needs-you="waitingHere"
           :attention="homeNeedsYou"
+          :agents="agentStore.identities.value"
           @decide="decideFromOverview"
           @open-request="(request) => open(request.sessionId)"
+          @open-agent="say('Set up a provider on the Mac.')"
         />
       </template>
       <template #heading="{ back }">

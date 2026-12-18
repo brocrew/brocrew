@@ -8,7 +8,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it('the phone counts an agent whose provider must be chosen, as the Mac does', async () => {
+it('the phone counts and lists an agent whose provider must be chosen', async () => {
   localStorage.clear()
   const mac = aPhoneWhoseMacAlsoAnswers((body) => {
     if (body.kind !== 'agentIdentities') return undefined
@@ -40,4 +40,12 @@ it('the phone counts an agent whose provider must be chosen, as the Mac does', a
       .find((tab) => tab.textContent?.includes('Waiting on you'))
       ?.querySelector('[data-cy="waiting-badge"]')
   await expect.poll(() => badge()?.textContent?.trim()).toBe('1')
+  // The card the badge counts is on the list too, and pressing it says where to choose.
+  const choose = () =>
+    host.querySelector<HTMLElement>('[data-cy="waiting-provider-choose-designer"]')
+  await expect.poll(() => choose()).not.toBeNull()
+  choose()!.click()
+  await expect
+    .poll(() => host.querySelector('.phone-notice')?.textContent)
+    .toContain('Set up a provider on the Mac.')
 })
