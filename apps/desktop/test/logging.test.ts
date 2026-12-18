@@ -347,6 +347,10 @@ it('writes a read’s timing lines only when it is slow or cancelled, and busy l
   expect(written.slice(3)).toEqual(['enqueue 3', 'post 3', 'cancel 3', 'release 3'])
   report('busy', { atUs: 5, owners: [] })
   expect(written.at(-1)).toBe('busy undefined')
+  // A cancel is written at once: a hung worker may never release the read.
+  report('enqueue', { id: 4, kind: 'routes', atUs: 1_000 })
+  report('cancel', { id: 4, kind: 'routes', atUs: 1_001 })
+  expect(written.slice(-2)).toEqual(['enqueue 4', 'cancel 4'])
 })
 
 it('keeps minute writer totals at info with Debug off', async () => {
