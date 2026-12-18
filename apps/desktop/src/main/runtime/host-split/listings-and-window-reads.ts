@@ -428,21 +428,22 @@ export class ListingsAndWindowReads {
 
   /**
    * Every agent's request to register an MCP server that waits on a person, oldest first, each
-   * with what its asking conversation is called. A read, on no toolset.
+   * with what its asking conversation is called, and the rows the read could not take (a short read
+   * is read again). A read, on no toolset.
    */
-  mcpServerRequestsForAPerson(): readonly McpServerRequestForAPerson[] {
-    return this.host.forAPerson('mcpServerRequestsForAPerson', () =>
-      this.mcpServerRequestsForAPersonComposed(),
-    )
-  }
-
-  private mcpServerRequestsForAPersonComposed(): readonly McpServerRequestForAPerson[] {
-    return this.mcpServerRequestsCounted().rows.map((one) => ({
-      ...one,
-      askerCalled: this.host.whatToCallTheConversation(
-        this.host.theOneInItsPlace(one.conversation),
-      ),
-    }))
+  mcpServerRequestsForAPerson(): CountedRows<McpServerRequestForAPerson> {
+    return this.host.forAPerson('mcpServerRequestsForAPerson', () => {
+      const { rows, rowsUnread } = this.mcpServerRequestsCounted()
+      return {
+        rows: rows.map((one) => ({
+          ...one,
+          askerCalled: this.host.whatToCallTheConversation(
+            this.host.theOneInItsPlace(one.conversation),
+          ),
+        })),
+        rowsUnread,
+      }
+    })
   }
 
   waitingOnAPersonForTheDock(initial: Promise<void> | undefined): number | Promise<number> {
@@ -536,10 +537,7 @@ export class ListingsAndWindowReads {
         questions: part(() => this.host.questionsForAPerson()),
         decisions: part(() => this.host.decisionsForAPerson()),
         instructionAsks: part(() => this.instructionAsksCounted()),
-        mcpServerRequests: part(() => ({
-          rows: this.mcpServerRequestsForAPerson(),
-          rowsUnread: this.mcpServerRequestsCounted().rowsUnread,
-        })),
+        mcpServerRequests: part(() => this.mcpServerRequestsForAPerson()),
         stalled: part(() => this.stalledWorkForAPerson()),
         stopped: part(() => this.stoppedWorkForAPerson()),
         incidents:

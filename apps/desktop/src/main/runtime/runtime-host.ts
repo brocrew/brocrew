@@ -3275,7 +3275,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   mcpServerRequestsForAPerson() {
-    return this.listingsAndWindowReads.mcpServerRequestsForAPerson()
+    return this.listingsAndWindowReads.mcpServerRequestsForAPerson().rows
   }
 
   stalledWorkForAPerson() {
