@@ -6,7 +6,7 @@ import type { AnswerAck } from '../../../shared/runtime-ipc'
 import { type AgentStore } from '../lib/agent-store'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
 import { readableError } from '../lib/session-record'
-import { OPEN_REQUEST_MISSED, type AttentionRequest } from '../lib/attention'
+import { answerableByKey, OPEN_REQUEST_MISSED, type AttentionRequest } from '../lib/attention'
 import { type PersonsQueue, type PersonsQueueRow } from '../lib/persons-queue'
 import { OPEN_BRIEF_MISSED } from '../lib/outgoing-card'
 import type { SessionStore } from '../lib/session-store'
@@ -173,7 +173,7 @@ export function useRuntimeQueueActions({
       {
         held: new Set(heldHere.value),
         // The live row itself, so a queue row can offer the card's own answers.
-        answerable: new Map(needsYou.value.map((request) => [request.key, request])),
+        answerable: answerableByKey(needsYou.value),
         nobodyHolds: nobodyHolds.value,
         // So a row just answered here says so instead of sending the person to a card that is over.
         answeredFromHere: answered.value,

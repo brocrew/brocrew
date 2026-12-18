@@ -417,23 +417,30 @@ export function cardsNotHeldHere(
 }
 
 /**
- * This window's own rows, and the host's cards that neither its transcripts nor the person's queue
- * already draw: all of them in a window that holds no transcript yet.
+ * This window's own rows, and the host's cards that neither its transcripts (`held`) nor the
+ * person's queue already draw: all of them in a window that holds no transcript yet.
  */
-export function withThePendingCards(
-  here: AttentionRequest[],
+export function waitingOnYouCards<Conversation extends ConversationWithCards>(
+  live: readonly Conversation[],
+  standingFor: (record: Conversation) => string,
   cards: readonly PendingCard[],
-  drawn: (sessionId: string, requestId: string) => boolean,
-  pressOn: (key: string) => CardPress | undefined,
+  held: (sessionId: string) => Pick<ConversationWithCards, 'control'> | null | undefined,
+  pressed: ReadonlyMap<string, CardPress>,
   nameOf: (slug: string) => string,
 ): AttentionRequest[] {
+  const here = attentionQueue(live, standingFor, nameOf)
   const there = cards.flatMap((card) => {
-    if (card.routed === true || drawn(card.sessionId, card.asked.id)) return []
-    const press = pressOn(`${card.sessionId}:${card.asked.id}`) ?? { sent: false, refused: null }
-    return attentionToACardNobodyHolds(card.sessionId, card, press, nameOf) ?? []
+    const { sessionId, asked } = card
+    if (card.routed === true || held(sessionId)?.control.requestItems.has(asked.id)) return []
+    const press = pressed.get(`${sessionId}:${asked.id}`) ?? { sent: false, refused: null }
+    return attentionToACardNobodyHolds(sessionId, card, press, nameOf) ?? []
   })
   return there.length === 0 ? here : [...here, ...there].sort(byUrgency)
 }
+
+/** The rows a window draws, by key: what the queue's rows offer a card's own answers from. */
+export const answerableByKey = (requests: readonly AttentionRequest[]) =>
+  new Map(requests.map((request) => [request.key, request]))
 
 /**
  * Rows this app did not route. A routed card is its parent's to answer or is already listed from
