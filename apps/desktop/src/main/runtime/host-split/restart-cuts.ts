@@ -30,6 +30,7 @@ import {
   cutInFlightVerdict,
   pendingCutVerdict,
   THE_ACCOUNT_READING_FAILED,
+  theAccountItReadAs,
 } from '../../restart-disposition'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 
@@ -282,7 +283,7 @@ export class RestartCuts {
           inARow: continuationsInARow(cuts[session.id], asItStands?.aContinuation === true),
           provider: session.provider,
           profile: session.profileId,
-          expected: this.identityKnown.get(session) ?? THE_ACCOUNT_READING_FAILED,
+          expected: theAccountItReadAs(this.identityKnown.get(session)),
           noticeId: newNoticeId(),
           aPersonStartedIt: session.aPersonsWordsOpenedIt,
           state: 'pending',
@@ -526,7 +527,7 @@ export class RestartCuts {
       const asItStands = this.deps.store.howATurnEnded(conversation, turn.id)
       if (asItStands === null || asItStands.stopAsked) return
       const service = this.theServicesPieceToGoOnWith(conversation, asItStands.piecesItNamed)
-      const expected = this.identityKnown.get(session) ?? THE_ACCOUNT_READING_FAILED
+      const expected = theAccountItReadAs(this.identityKnown.get(session))
       const inARow = continuationsInARow(this.cutsKept.cuts[conversation], asItStands.aContinuation)
       const why: NotContinuedBecause | null = turn.blocked
         ? 'blocked'

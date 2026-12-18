@@ -32,6 +32,7 @@ import type { FactsAQueueCarries } from '../message-records'
 import {
   type ServiceFacts,
   THE_ACCOUNT_READING_FAILED,
+  theAccountItReadAs,
   theAccountOfACut,
   theServicesPieceToGoOnWith,
 } from '../../restart-disposition'
@@ -468,7 +469,7 @@ export class CutTurnContinuations {
         asItEnded.aContinuation,
       )
       const service = this.theServicesPieceToGoOnWith(conversation, asItEnded.piecesItNamed)
-      const expected = this.host.identityKnown().get(session) ?? THE_ACCOUNT_READING_FAILED
+      const expected = theAccountItReadAs(this.host.identityKnown().get(session))
       const why: NotContinuedBecause | null = turn.blocked
         ? 'blocked'
         : limit.resetsAt === undefined

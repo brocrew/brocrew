@@ -89,6 +89,14 @@ export function theTurnWasCut(kind: CutKind, turn: TurnAsItEnded, generation: nu
 export const THE_ACCOUNT_READING_FAILED = 'the-account-reading-failed'
 
 /**
+ * The account a life's reading came to: a name, `null` when the provider answered and named none,
+ * and the failed value when no reading was kept, because it was not finished.
+ */
+export function theAccountItReadAs(reading: string | null | undefined): string | null {
+  return reading === undefined ? THE_ACCOUNT_READING_FAILED : reading
+}
+
+/**
  * Whether a life launching now is on the account a turn was cut on, from the two names kept for
  * them. Two lives whose provider answered and named no account count as the same: it has nothing
  * to tell them apart, and a turn that is never continued is worse than one continued on another
