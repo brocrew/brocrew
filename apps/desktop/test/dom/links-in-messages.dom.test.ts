@@ -38,7 +38,7 @@ function fixture(text: string, answer = available()) {
     setup: () => () =>
       h(
         MessageLinks,
-        { resolve, open },
+        { resolve, press: () => open },
         {
           default: () =>
             h(
@@ -64,7 +64,7 @@ it('allows ordinary controls to receive a click in the same clock tick', () => {
       setup: () => () =>
         h(
           MessageLinks,
-          { resolve, open: async () => true },
+          { resolve, press: () => async () => true },
           {
             default: () =>
               h('button', { 'data-cy': 'ordinary-action', onClick: acted }, 'Continue'),
@@ -160,7 +160,7 @@ it('an Escape that closes a link’s preview is the preview’s, and the running
     setup: () => () =>
       h(
         MessageLinks,
-        { resolve: async () => available(), open: async () => true },
+        { resolve: async () => available(), press: () => async () => true },
         {
           default: () =>
             h(
@@ -271,7 +271,7 @@ function failingFixture(target: string, answer: ResolvedMessageLink) {
     setup: () => () =>
       h(
         MessageLinks,
-        { resolve, open, scope: scope.value },
+        { resolve, press: () => open, scope: scope.value },
         { default: () => [h(IconSprite), h(MarkdownWords, { text: target })] },
       ),
   })
@@ -445,7 +445,7 @@ it('wraps only typed work labels and keeps person textContent byte-equal, includ
     setup: () => () =>
       h(
         MessageLinks,
-        { resolve, open: async () => true },
+        { resolve, press: () => async () => true },
         {
           default: () => h(UserMessage, { item }),
         },
@@ -706,13 +706,13 @@ it('resolves and opens archived links once in nested scopes before and after tel
     setup: () => () =>
       h(
         MessageLinks,
-        { resolve, open },
+        { resolve, press: () => open },
         {
           default: () =>
             h(Teleport, { to: target, disabled: !teleported.value }, [
               h(
                 MessageLinks,
-                { resolve, open },
+                { resolve, press: () => open },
                 {
                   default: () =>
                     h(LinkedHistory, {

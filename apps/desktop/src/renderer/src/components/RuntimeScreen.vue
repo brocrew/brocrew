@@ -276,8 +276,8 @@ const {
   onSideButton,
   openConversation,
   openFoundConversation,
-  openMessageDestination,
   places,
+  pressMessageLink,
   pressed,
   readFromTheLibrary,
   reading,
@@ -607,7 +607,7 @@ onUnmounted(() => {
 <template>
   <MessageLinks
     :resolve="resolveMessageLink"
-    :open="openMessageDestination"
+    :press="pressMessageLink"
     :scope="`${place ?? ''}|${activeId ?? ''}|${linkedHistory?.sessionId ?? ''}`"
   >
     <div ref="appElement" class="app">

@@ -80,7 +80,7 @@ it('keeps actual path, attachment and link gestures on the setup-injected client
           MessageLinks,
           {
             resolve,
-            open: async () => {
+            press: () => async () => {
               openedLinks.push('linked')
               return true
             },

@@ -31,6 +31,7 @@ import { drawnReady } from './drawn'
 import { conv, forestOf, forestDrawn, readingOf } from './forest-fixture'
 import { mount, META } from './harness'
 import { deferred } from '../helpers/test-timing'
+import { renderChatMarkdown } from '../../src/renderer/src/lib/markdown'
 
 // Register the fixture's mocks before loading the root's composable imports.
 const { default: RuntimeScreen } =
@@ -393,6 +394,34 @@ it('leaves a closed history page closed when a link look finishes late', async (
   expect(transcriptLink(screen).textContent).toBe('W8.1')
   expect(backOf(screen).disabled).toBe(true)
   expect(screen.all('message-link-failure')).toHaveLength(0)
+})
+
+it('a link that answers only after the person moved elsewhere opens nothing', async () => {
+  const target: ResolvedMessageLink = {
+    state: 'available',
+    kind: 'piece',
+    title: 'Draft',
+    status: 'Idle',
+    opens: { sessionId: 'fictional-target' },
+  }
+  runtime.resolveLink.mockResolvedValueOnce(target)
+  const screen = await screenWithLink()
+  // A link that stays on screen while the person moves.
+  const message = document.createElement('div')
+  message.innerHTML = renderChatMarkdown('Ask W2.1 about it.')
+  screen.host.querySelector('.app')!.append(message)
+  const link = message.querySelector<HTMLButtonElement>('button[data-brocrew-target]')!
+  await expect.poll(() => link.dataset.linkState).toBe('available')
+  const answer = deferred<ResolvedMessageLink>()
+  runtime.resolveLink.mockReturnValueOnce(answer.promise)
+  const asked = runtime.resolveLink.mock.calls.length
+  link.click()
+  await expect.poll(() => runtime.resolveLink.mock.calls.length).toBe(asked + 1)
+  screen.q('new-conversation').click()
+  await nextTick()
+  answer.resolve(target)
+  await expect.poll(() => link.hasAttribute('aria-busy')).toBe(false)
+  expect(runtime.look).not.toHaveBeenCalled()
 })
 
 it('Back from archived history returns to the working conversation without interrupting it', async () => {

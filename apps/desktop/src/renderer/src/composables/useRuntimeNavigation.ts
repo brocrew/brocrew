@@ -202,10 +202,20 @@ export function useRuntimeNavigation({
     appElement.value?.querySelector<HTMLButtonElement>('[data-cy="nav-back"]')?.focus()
   }
 
-  /** Opening a link reads or selects; it never starts a conversation or answers its cards. */
-  async function openMessageDestination(answer: ResolvedMessageLink): Promise<boolean> {
-    conversationRequests += 1
+  function pressMessageLink(): (answer: ResolvedMessageLink) => Promise<boolean> {
     const from = messageLinkPlace()
+    return (answer) => openMessageDestination(answer, from)
+  }
+
+  /**
+   * Opening a link reads or selects; it never starts a conversation or answers its cards. It opens
+   * only while the person is still where they pressed it.
+   */
+  async function openMessageDestination(
+    answer: ResolvedMessageLink,
+    from: MessageLinkPlace,
+  ): Promise<boolean> {
+    conversationRequests += 1
     const destination = answer.opens
     if (destination === null || answer.state === 'unavailable') return false
     if ('identityId' in destination) {
@@ -241,7 +251,7 @@ export function useRuntimeNavigation({
     try {
       const result = await resolveMessageLink(`brocrew://conversation/${encodeURIComponent(id)}`)
       if (!stillAtLinkPlace(from)) return
-      if (!(await openMessageDestination(result)) && stillAtLinkPlace(from))
+      if (!(await openMessageDestination(result, from)) && stillAtLinkPlace(from))
         say(linkFailureReason(result))
     } catch (cause) {
       if (stillAtLinkPlace(from)) say(readableError(cause))
@@ -649,8 +659,8 @@ export function useRuntimeNavigation({
     onSideButton,
     openConversation,
     openFoundConversation,
-    openMessageDestination,
     places,
+    pressMessageLink,
     pressed,
     readFromTheLibrary,
     reading,
