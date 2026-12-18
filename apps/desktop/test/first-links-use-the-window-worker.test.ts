@@ -107,7 +107,11 @@ it('prepares the first link off main, caches the answer and answers a read overt
   expect(routes).not.toHaveBeenCalled()
   expect(named).not.toHaveBeenCalled()
   host.retitleForAPerson(root.piece, 'Before wait')
+  const saveADraft = (slot: string) =>
+    world.db.prepare('INSERT OR REPLACE INTO draft (slot, entry) VALUES (?, ?)').run(slot, '{}')
   const duringTheRead = async (write: () => void) => {
+    // A write since the last draw makes this draw read again rather than answer from the cache.
+    saveADraft('before the read')
     gate = new Promise<void>((done) => {
       release = done
     })
@@ -122,11 +126,10 @@ it('prepares the first link off main, caches the answer and answers a read overt
   }
   // Card 1355: any write during the read, even an unrelated draft save, leaves the link answered
   // on its first draw; the answer is not kept, so the next draw reads again.
-  expect(
-    await duringTheRead(() =>
-      world.db.prepare('INSERT INTO draft (slot, entry) VALUES (?, ?)').run('elsewhere', '{}'),
-    ),
-  ).toMatchObject({ state: 'available', opens: { sessionId: 'target' } })
+  expect(await duringTheRead(() => saveADraft('elsewhere'))).toMatchObject({
+    state: 'available',
+    opens: { sessionId: 'target' },
+  })
   const afterTheDraft = read.mock.calls.length
   expect(await resolve()).toMatchObject({ state: 'available', opens: { sessionId: 'target' } })
   expect(read.mock.calls.length).toBeGreaterThan(afterTheDraft)
