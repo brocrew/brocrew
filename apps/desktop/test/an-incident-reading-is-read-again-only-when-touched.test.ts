@@ -9,6 +9,7 @@ import {
   windowWriterSampler,
   type WindowWriterStamp,
 } from '../src/main/database/window-writer-stamp'
+import { untouchedPart } from '../src/main/db/window-incident-reads'
 import { aFilesWorkspace, aGivenTaskTold } from './helpers/a-given-task-told'
 import { canonicalWindowFacts } from './helpers/canonical-window-facts'
 
@@ -177,7 +178,48 @@ it('another connection’s commit reads every conversation again', () => {
   expect(reader.counted.readings).toBe(all)
 })
 
-it('every table an incidents read reads is one whose writes are placed or read again in full', () => {
+it.each([
+  ['the held piece’s holder', (f: ReturnType<typeof fixture>) => f.status(f.given.holder, 'ended')],
+  [
+    'a work row',
+    (f: ReturnType<typeof fixture>) =>
+      f.db.prepare(`UPDATE work SET title = 'Renamed' WHERE id = ?`).run(f.given.id),
+  ],
+])(
+  'after a write to %s, what a sweep reply keeps of its folds and reads is what a fresh reply answers',
+  (_, write) => {
+    const f = fixture()
+    const sample = windowWriterSampler(f.db, () => true)
+    const engine = new WindowReadEngine(f.file)
+    onTestFinished(() => engine.close())
+    const owners = engine.read({ kind: 'reconciliation-owners' })
+    if (owners.kind !== 'reconciliation-owners') throw new Error('no reconciliation owners')
+    const sweep = () => {
+      const reply = engine.read({ kind: 'reconciliation-folds', holders: [...owners.owners] })
+      if (reply.kind !== 'reconciliation-folds') throw new Error('no reconciliation folds')
+      return reply
+    }
+    const before = sample({ kind: 'reconciliation-folds', holders: [] })!
+    const old = sweep()
+    write(f)
+    const touched = sample.touchedOwners!(before, sample({ kind: 'reconciliation-folds', holders: [] })!)
+    expect(touched).not.toBeNull()
+    const kept = untouchedPart(old, new Set(touched))
+    const fresh = sweep()
+    const bare = <T extends { deps?: unknown }>({ deps: _, ...rest }: T) => rest
+    const freshOwners = new Map(fresh.owners.map((one) => [one.sessionId, bare(one)]))
+    const freshReads = new Map((fresh.reads ?? []).map((one) => [one.key, bare(one)]))
+    for (const owner of kept.owners) expect(bare(owner)).toEqual(freshOwners.get(owner.sessionId))
+    for (const one of kept.reads ?? []) expect(bare(one)).toEqual(freshReads.get(one.key))
+    // The write's own holder is never kept.
+    expect(kept.owners.map((one) => one.sessionId)).not.toContain(f.given.holder)
+    expect(kept.owners.length + (kept.reads ?? []).length).toBeGreaterThan(0)
+  },
+)
+
+it.each(['an incidents read', 'a reconciliation sweep'])(
+  'every table %s reads is one whose writes are placed or read again in full',
+  (what) => {
   const f = fixture()
   const tables = (
     f.db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as { name: string }[]
@@ -193,7 +235,14 @@ it('every table an incidents read reads is one whose writes are placed or read a
       if (new RegExp(`(?<![\\w.])(main\\.)?${table}(?!\\w)`).test(text)) read.add(table)
     return prepare(sql)
   })
-  engine.read({ kind: 'incidents' })
+  if (what === 'an incidents read') engine.read({ kind: 'incidents' })
+  else {
+    const owners = engine.read({ kind: 'reconciliation-owners' })
+    if (owners.kind !== 'reconciliation-owners') throw new Error('no reconciliation owners')
+    expect(owners.owners).toContain(f.given.holder)
+    read.clear()
+    engine.read({ kind: 'reconciliation-folds', holders: [...owners.owners] })
+  }
   const placed = new Set([
     'events',
     'derived_generation',
@@ -201,4 +250,5 @@ it('every table an incidents read reads is one whose writes are placed or read a
     ...READ_WITHOUT_OWNER,
   ])
   expect([...read].filter((table) => !placed.has(table))).toEqual([])
-})
+  },
+)

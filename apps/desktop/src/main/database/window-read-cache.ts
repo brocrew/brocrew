@@ -637,12 +637,18 @@ class WindowReadCache {
 
   /**
    * `unmoved`: after checking for other connections' commits, whether the writer stamp still
-   * matches the one sampled before the read. Undefined when the writer cannot be sampled, there is
-   * no reader, the host has closed, or the read throws WindowReadUnavailable.
+   * matches the one sampled before the read. `touched`: the conversations and pieces written since
+   * that sample, or null when that cannot be told. Undefined when the writer cannot be sampled,
+   * there is no reader, the host has closed, or the read throws WindowReadUnavailable.
    */
-  async readAtStamp(
-    query: WindowReadQuery,
-  ): Promise<{ readonly result: WindowReadResult; unmoved(): boolean } | undefined> {
+  async readAtStamp(query: WindowReadQuery): Promise<
+    | {
+        readonly result: WindowReadResult
+        unmoved(): boolean
+        touched(): readonly string[] | null
+      }
+    | undefined
+  > {
     const before = this.sample(query)
     const reader = this.host.windowReader()
     if (before === null || reader === undefined || this.host.closed()) return undefined
@@ -664,6 +670,12 @@ class WindowReadCache {
       unmoved: () => {
         this.host.checkCommitted()
         return sameWindowWriter(before, this.sample(query))
+      },
+      touched: () => {
+        this.host.checkCommitted()
+        const now = this.sample(query)
+        if (now === null) return null
+        return this.host.windowWriterStamp()?.touchedOwners?.(before, now) ?? null
       },
     }
   }

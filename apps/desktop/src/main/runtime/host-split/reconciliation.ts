@@ -27,6 +27,7 @@ import { workRunningElsewhere } from '../live-hosts'
 import type { QueuedMessageEvent, MailboxKind } from '../../../shared/conversation-events'
 import type { StateWork } from '../../../shared/task-contracts'
 import { ledgersSkippedOf, skipTheLedger } from '../../db/session-store'
+import { untouchedPart } from '../../db/window-incident-reads'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { SessionStore, WaitingMessage, WorkRow } from '../../db/session-store'
 import type { RowsUnread } from '../../../shared/rows-unread'
@@ -179,7 +180,8 @@ export class Reconciliation {
     }
   }
 
-  async preparePieces(holders: ReadonlySet<string>) {
+  /** With `partly`, a reply overtaken by writes still answers what those writes left alone. */
+  async preparePieces(holders: ReadonlySet<string>, partly = false) {
     const cuts = [...holders].flatMap((holder): [string, string][] => {
       const cut = this.host.unsentCutOf(holder)
       return cut === undefined ? [] : [[holder, cut.turn]]
@@ -198,17 +200,26 @@ export class Reconciliation {
       result.owners.some((owner, index) => owner.sessionId !== query.holders[index])
     )
       return undefined
+    // What of the reply is still current: all of it, or with `partly` the reads no write touched
+    // since; the rest is read here.
+    const current = () => {
+      if (read.unmoved()) return result
+      const touched = partly ? read.touched() : null
+      return touched === null ? undefined : untouchedPart(result, new Set(touched))
+    }
     // WorkReconciler invokes this after its await, immediately before applying the result.
     return () => {
       if (this.launches.closed) return []
-      if (!read.unmoved()) return undefined
+      const before = current()
+      if (before === undefined) return undefined
       this.host
         .windowReading()
-        .incidents.run(() => this.reconcileProviderFailureNotices(holders), result)
-      // A failure notice recorded just now moves the writer, so the pieces are read here instead.
-      return read.unmoved()
-        ? this.reconciliationPiecesForHolders(holders, result)
-        : this.reconciliationPiecesForHolders(holders)
+        .incidents.run(() => this.reconcileProviderFailureNotices(holders), before)
+      // A failure notice recorded just now moves the writer, so what it touched is read here.
+      const after = current()
+      return after === undefined
+        ? this.reconciliationPiecesForHolders(holders)
+        : this.reconciliationPiecesForHolders(holders, after)
     }
   }
 

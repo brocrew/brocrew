@@ -86,10 +86,18 @@ function reconciliationWorkFromOpenPieces(
   })
 }
 
+/** A read's value and the ids its statements were bound to; no `deps` when one was bound to none. */
+type BoundRead = <T>(read: () => T) => { readonly value: T; readonly deps?: readonly string[] }
+
 /**
- * A read that throws is left out of `all`, and the host makes it itself.
+ * A read that throws is left out of `all`, and the host makes it itself. With `bound`, each read
+ * carries what it read, for the host to judge it again after a write.
  */
-function recordReconciliationReads(store: SessionStore, checkCancelled: () => void) {
+function recordReconciliationReads(
+  store: SessionStore,
+  checkCancelled: () => void,
+  bound?: BoundRead,
+) {
   const all: RecordedRead[] = []
   const values = new Map<string, unknown>()
   const record = <T>(parts: readonly unknown[], read: (unread: RowsUnread) => T): T | undefined => {
@@ -111,9 +119,15 @@ function recordReconciliationReads(store: SessionStore, checkCancelled: () => vo
       },
     }
     try {
-      const value = read(unread)
+      if (bound === undefined) {
+        const value = read(unread)
+        values.set(key, value)
+        all.push({ key, value, skipped })
+        return value
+      }
+      const { value, deps } = bound(() => read(unread))
       values.set(key, value)
-      all.push({ key, value, skipped })
+      all.push({ key, value, skipped, ...(deps === undefined ? {} : { deps }) })
       return value
     } catch {
       checkCancelled()
@@ -478,7 +492,8 @@ export class WindowReadEngine {
       } else if (query.kind === 'reconciliation-owners') {
         result = { kind: 'reconciliation-owners', owners: store.reconciliationOwners(true) }
       } else if (query.kind === 'reconciliation-folds') {
-        const reads = recordReconciliationReads(store, checkCancelled)
+        const bound: BoundRead = (read) => this.bound(read)
+        const reads = recordReconciliationReads(store, checkCancelled, bound)
         const cuts = new Map(query.cuts)
         result = {
           kind: 'reconciliation-folds',
@@ -486,14 +501,18 @@ export class WindowReadEngine {
             checkCancelled()
             const piecesSkipped = new Set<SkippedRow>()
             const noted = noteOwnerSkips(sessionId, piecesSkipped)
-            const pieces = store.openPiecesOf(sessionId, noted)
-            const work = reconciliationWorkFromOpenPieces(store, sessionId, pieces, noted)
+            const { value: folded, deps } = bound(() => {
+              const pieces = store.openPiecesOf(sessionId, noted)
+              return { pieces, work: reconciliationWorkFromOpenPieces(store, sessionId, pieces, noted) }
+            })
+            const { pieces, work } = folded
             reads.forHolder(sessionId, pieces, work, cuts.get(sessionId))
             return {
               sessionId,
               pieces: pieces.map(withoutBrief),
               work: work.map(withoutBrief),
               piecesSkipped: [...piecesSkipped],
+              ...(deps === undefined ? {} : { deps }),
             }
           }),
           reads: reads.all,
@@ -739,6 +758,20 @@ export class WindowReadEngine {
     this.cacheToken = undefined
     this.tokensGiven.clear()
     this.db.close()
+  }
+
+  /** Runs `read` noting the ids its statements are bound to; an enclosing reading notes them too. */
+  private bound<T>(read: () => T): { readonly value: T; readonly deps?: readonly string[] } {
+    const outer = this.asking
+    const asked = new Set<string>()
+    this.asking = asked
+    try {
+      const value = read()
+      return asked.has(UNBOUND) ? { value } : { value, deps: [...asked] }
+    } finally {
+      this.asking = outer
+      if (outer !== undefined) for (const id of asked) outer.add(id)
+    }
   }
 
   /** Notes the ids a statement is bound to, while a reading is being made. */

@@ -293,6 +293,8 @@ export interface RecordedRead {
   readonly key: string
   readonly value: unknown
   readonly skipped: readonly (readonly [string, SkippedRow])[]
+  /** In a reconciliation's reads, the ids it read; absent when it may have read anyone's rows. */
+  readonly deps?: readonly string[]
 }
 /** The key a recorded read is stored and looked up under: the method and its arguments. */
 export function recordedReadKey(parts: readonly unknown[]): string {
@@ -300,7 +302,8 @@ export function recordedReadKey(parts: readonly unknown[]): string {
 }
 export interface WindowReconciliationFolds {
   readonly kind: 'reconciliation-folds'
-  readonly owners: readonly ReconciliationFoldReading[]
+  /** `deps`: the ids the holder's folds read; absent when they may have read anyone's rows. */
+  readonly owners: readonly (ReconciliationFoldReading & { readonly deps?: readonly string[] })[]
   readonly reads?: readonly RecordedRead[]
 }
 interface WindowReconciliationOwners {
@@ -357,6 +360,7 @@ const recordedReads = z
         key: z.string(),
         value: z.unknown(),
         skipped: z.array(z.tuple([z.string(), skipped])),
+        deps: z.array(z.string()).optional(),
       })
       .strict(),
   )
@@ -413,7 +417,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('reconciliation-folds'),
-      owners: z.array(reconciliationFoldReading.strict()),
+      owners: z.array(reconciliationFoldReading.extend({ deps: z.array(z.string()).optional() }).strict()),
       reads: recordedReads,
     })
     .strict(),

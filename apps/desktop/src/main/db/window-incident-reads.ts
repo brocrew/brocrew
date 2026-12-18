@@ -18,6 +18,23 @@ import {
 import { WindowReadUnavailable } from '../database/window-reads'
 
 export const INCIDENT_READ_LIMIT = { entries: 512, bytes: 4 * 1024 * 1024 } as const
+
+/**
+ * A reconciliation reply without the folds and reads that read anything in `touched`, or whose
+ * reads were bound to no id: a store read inside `run` makes those itself.
+ */
+export function untouchedPart(
+  reply: WindowReconciliationFolds,
+  touched: ReadonlySet<string>,
+): WindowReconciliationFolds {
+  const untouched = (deps: readonly string[] | undefined) =>
+    deps !== undefined && !deps.some((id) => touched.has(id))
+  return {
+    kind: 'reconciliation-folds',
+    owners: reply.owners.filter((owner) => untouched(owner.deps)),
+    reads: (reply.reads ?? []).filter((read) => untouched(read.deps)),
+  }
+}
 type Kept = { value: unknown; bytes: number }
 
 /** Supplies worker facts to one window answer, or reuses complete synchronous reads. */
