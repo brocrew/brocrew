@@ -367,3 +367,54 @@ export function claudeLoginRenewer(
     return running
   }
 }
+
+export interface ClaudeLoginKeeping {
+  /** When the login stored now ends, or null when none is stored. */
+  readonly ends: () => Promise<number | null>
+  /** Renews the login ahead of its end; says in a line what became of its end and the old token. */
+  readonly renewEarly: () => Promise<string>
+}
+
+/**
+ * A running Claude process never refreshes the access token it was started with, so the login is
+ * renewed a little before it ends. Whether the old token still works afterwards is found with one
+ * small call on it, so no conversation has to be refused to learn it. A token is never said.
+ */
+export function claudeLoginKeeping(
+  seams: ClaudeRenewalSeams & {
+    readonly readLogin: () => Promise<string | null>
+    /** The renewal that runs even before the end: `claudeLoginRenewer`'s call with 'rejected'. */
+    readonly renew: (reason: 'rejected') => Promise<ClaudeLoginRenewal>
+  },
+): ClaudeLoginKeeping {
+  const at = (ends: number | null | undefined): string =>
+    ends == null ? 'unknown' : new Date(ends).toISOString()
+  const oldTokenAccepted = async (token: string): Promise<boolean | null> => {
+    const program = seams.findProgram()
+    if (program === null) return null
+    const platform = seams.platform ?? process.platform
+    const ended = await (seams.run ?? runAProgram)(program, CLAUDE_RENEWAL_ARGS, {
+      cwd: renewalFolder(),
+      env: { ...claudeRenewalEnv(seams.env, platform, program), CLAUDE_CODE_OAUTH_TOKEN: token },
+      timeoutMs: seams.timeLimitMs ?? CLAUDE_CHECK_TIME_LIMIT_MS,
+      ...(seams.signal === undefined ? {} : { signal: seams.signal }),
+    })
+    return ended.timedOut ? null : ended.code === 0
+  }
+  return {
+    ends: async () => tokenOf(await seams.readLogin())?.expiresAt ?? null,
+    renewEarly: async () => {
+      const before = tokenOf(await seams.readLogin())
+      const outcome = await seams.renew('rejected')
+      const after = tokenOf(await seams.readLogin())
+      const old =
+        outcome === 'renewed' && before !== null ? await oldTokenAccepted(before.token) : null
+      const result = outcome === 'renewed' ? 'renewed' : 'not renewed'
+      const earlier = old === null ? 'not tested' : old ? 'still accepted' : 'refused'
+      return (
+        `Claude login renewal ahead of its end: ends ${at(before?.expiresAt)} -> ` +
+        `${at(after?.expiresAt)}, ${result}, the earlier token is ${earlier}`
+      )
+    },
+  }
+}

@@ -584,6 +584,7 @@ import {
 import { type SessionSlot, onItsWayOut } from './host-split/session-slot'
 import { FinalizeAndArchive } from './host-split/finalize-and-archive'
 import { McpServerRequests } from './host-split/mcp-server-decisions'
+import { LoginKeeper } from './host-split/login-keeper'
 import type { SessionSettingRows } from '../database/session-settings'
 import type { SessionLives } from '../database/session-lives'
 import type { BundleImports } from '../database/bundle-imports'
@@ -4063,8 +4064,22 @@ export class RuntimeHost implements LiveHost {
       inUseUntil: slot.launch.settled,
       owned: (what, run) => this.withProviderLaunch(what, run),
     })
+    if (launched.renewal?.keep !== undefined) this.loginKeeper.watch(launched.renewal.keep)
     return { ...launched, loginRenewed: renewedForIt || launched.loginRenewed }
   }
+
+  /** Renews a Claude login shortly before it ends, since a running Claude process cannot. */
+  private readonly loginKeeper = new LoginKeeper({
+    busy: () =>
+      [...this.slots.values()].some(
+        ({ session }) =>
+          session?.provider === 'claude' &&
+          this.signInReopening.whatAReopenWaitsFor(session) !== null,
+      ),
+    withProviderLaunch: (what, run) => this.withProviderLaunch(what, run),
+    now: () => this.now(),
+    log: (line) => console.info(line),
+  })
 
   private readonly runtimeWithPlugins = runtimePluginAttachments(
     () => this.deps,
@@ -7210,6 +7225,7 @@ export class RuntimeHost implements LiveHost {
     this.serverConversations.stop()
     this.scheduleStartsClosed = true
     this.listingsAndWindowReads.closeWaitingCount()
+    this.loginKeeper.stop()
     const readersClosed = Promise.allSettled(
       [
         () => this.deps.memoryKnowledge?.close(),

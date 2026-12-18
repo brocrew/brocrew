@@ -1,4 +1,5 @@
 import {
+  claudeLoginKeeping,
   claudeLoginRenewer,
   defaultKeychainReaderAsync,
   probeClaudeCodeLogin,
@@ -26,8 +27,9 @@ export function claudeConnectionInputs(
 ): ClaudeConnectionSeams {
   const key = (connectionId?: string): Promise<string | null> =>
     context.keys.read('claude', connectionId)
+  const readLogin = seams.readLogin ?? defaultKeychainReaderAsync
   const renew = (seams.renewal ?? claudeLoginRenewer)({
-    readLogin: seams.readLogin ?? defaultKeychainReaderAsync,
+    readLogin,
     signal: context.signal,
     findProgram: installed,
   })
@@ -39,6 +41,12 @@ export function claudeConnectionInputs(
       key,
       programFound: installed,
       renewLogin: renew,
+      keep: claudeLoginKeeping({
+        readLogin,
+        renew,
+        signal: context.signal,
+        findProgram: installed,
+      }),
       probeLogin: (signal) =>
         (seams.probe ?? probeClaudeCodeLogin)({
           findProgram: installed,

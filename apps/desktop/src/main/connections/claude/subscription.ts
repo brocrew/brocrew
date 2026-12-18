@@ -61,6 +61,7 @@ export interface ClaudeLoginSeams {
   /** The login a launch runs on. */
   readonly login?: () => Promise<string | null>
   readonly renewLogin?: (reason?: 'rejected') => Promise<LoginRenewalOutcome>
+  readonly keep?: LoginRenewalOperations['keep']
 }
 
 export interface ClaudeSignInSeams extends ClaudeLoginSeams {
@@ -119,6 +120,7 @@ export function loginRenewal(seams: ClaudeLoginSeams): LoginRenewalOperations | 
     renew: renewLogin,
     renewRejected: () => renewLogin('rejected'),
     rejectedTurnContinuation: 'Continue answering the last message.',
+    keep: seams.keep,
     prepare: (prepare, renew) => prepareOnTheLogin(prepare, renew, claudeCommandFor(seams)),
   }
 }
