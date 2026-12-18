@@ -392,8 +392,9 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     const parts = theMessagesOf(turn)
     if (parts.length === 0 || (turn.parts !== undefined && turn.parts.length !== parts.length))
       throw new Error('the failed turn parts could not be read')
-    // A flush records sent rows and then the opening parts in the same order. The turn before can
-    // record its own sent row just after its opening, so only the last ones are this turn's.
+    // A flush records sent rows and then the opening parts in the same order, so this turn's rows
+    // are the last ones. A message the turn before received while it ran is recorded as sent too,
+    // after that turn's opening; it is no part of this turn, and its words differ from the part's.
     const sent = (
       selectSentBeforeFailureOpening.all(
         sessionId,
@@ -406,14 +407,21 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     if (sent.length === 0) return []
     if (sent.length !== parts.length)
       throw new Error('the failed turn could not be matched to its queued input')
-
-    const asks: TheQuestionItAsks[] = []
-    for (const [index, row] of sent.entries()) {
-      const ending = aStoredObject(row.payload)
+    const endings = sent.map(({ ordinal, payload }) => {
+      const ending = aStoredObject(payload)
       const messageId = ending?.['messageId']
       if (ending?.['type'] !== 'message_unqueued' || !isAStoredId(messageId))
         throw new Error('a sent message from the failed turn could not be read')
-      const found = selectQueueRowForFailure.get(sessionId, generation, row.ordinal, messageId) as
+      return { ordinal, messageId, text: ending['text'] }
+    })
+    const itsOwn = endings.map(({ text }, index) => text === parts[index]?.text)
+    if (!itsOwn.includes(true)) return []
+    if (itsOwn.includes(false))
+      throw new Error('the failed turn could not be matched to its queued input')
+
+    const asks: TheQuestionItAsks[] = []
+    for (const [index, { ordinal, messageId }] of endings.entries()) {
+      const found = selectQueueRowForFailure.get(sessionId, generation, ordinal, messageId) as
         { payload: string } | undefined
       const queued = aStoredObject(found?.payload ?? null)
       if (queued?.['type'] !== 'message_queued')
