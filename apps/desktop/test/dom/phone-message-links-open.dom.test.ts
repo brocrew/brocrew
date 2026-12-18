@@ -49,3 +49,63 @@ it("a phone message's conversation link shows as available and opens it", async 
     .poll(() => getComputedStyle(host.querySelector('[data-screen="conversation"]')!).display)
     .not.toBe('none')
 })
+
+async function phoneWithMessage(
+  answer: (body: { kind: string } & Record<string, unknown>) => Promise<Response> | undefined,
+): Promise<{ host: HTMLElement; link: () => HTMLButtonElement | null }> {
+  localStorage.clear()
+  const mac = aPhoneWhoseMacAlsoAnswers(answer)
+  const { host } = mount(PhoneBrowser, {}, { width: 390, height: 844 })
+  await expect.poll(() => host.querySelector('nav button:last-child')).not.toBeNull()
+  await linked(mac)
+  const message = document.createElement('div')
+  message.innerHTML = renderChatMarkdown('Ask W10 about it.')
+  host.querySelector('[data-screen="waiting"]')!.append(message)
+  return {
+    host,
+    link: () => message.querySelector<HTMLButtonElement>('button[data-brocrew-target]'),
+  }
+}
+
+it('a link to a place the phone cannot open, such as an agent, shows as unavailable', async () => {
+  const { link } = await phoneWithMessage((body) =>
+    body.kind === 'resolveLink'
+      ? Promise.resolve(
+          Response.json({
+            value: {
+              state: 'available',
+              kind: 'agent',
+              title: 'Designer',
+              status: null,
+              opens: { identityId: 'designer' },
+            },
+          }),
+        )
+      : undefined,
+  )
+  await expect.poll(() => link()?.dataset.linkState).toBe('unavailable')
+  expect(link()?.textContent).toContain('Unavailable')
+})
+
+it('a link whose conversation the Mac will not hand over is not reported as opened', async () => {
+  const { host, link } = await phoneWithMessage((body) => {
+    if (body.kind === 'resolveLink') {
+      const value = {
+        state: 'available',
+        kind: 'conversation',
+        title: 'Plan the March trip',
+        status: 'idle',
+        opens: { sessionId: 'sess-w10' },
+      }
+      return Promise.resolve(Response.json({ value }))
+    }
+    if (body.kind === 'look')
+      return Promise.resolve(Response.json({ error: 'Not handed over.' }, { status: 409 }))
+    return undefined
+  })
+  await expect.poll(() => link()?.dataset.linkState).toBe('available')
+  link()!.click()
+  await expect
+    .poll(() => host.querySelector('[data-cy="message-link-failure"]')?.textContent)
+    .toContain("Couldn't open this link.")
+})

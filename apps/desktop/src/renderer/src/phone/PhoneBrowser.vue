@@ -217,22 +217,29 @@ const starredTitle = computed(() => {
   return entry && !activeListed.value ? libraryConversationTitle(entry) : undefined
 })
 
-const resolveMessageLink = createMessageLinkResolver(wire.client.sessions)
+const resolveFromTheMac = createMessageLinkResolver(wire.client.sessions)
+/** A destination the phone has no place for, such as an agent's page, reads as unavailable here. */
+async function resolveMessageLink(target: string): Promise<ResolvedMessageLink> {
+  const answer = await resolveFromTheMac(target)
+  return answer.opens === null || 'sessionId' in answer.opens
+    ? answer
+    : { ...answer, state: 'unavailable', opens: null }
+}
 /** A link opens the conversation it names, as a row does; the phone has no other place to open. */
 async function openMessageLink(answer: ResolvedMessageLink): Promise<boolean> {
   if (answer.opens === null || !('sessionId' in answer.opens)) return false
-  open(answer.opens.sessionId)
-  return true
+  return open(answer.opens.sessionId)
 }
 
-function open(id: string): void {
+/** Opens a conversation; whether the Mac handed it over. */
+async function open(id: string): Promise<boolean> {
   const store = conversationStore.value
-  if (!store) return
+  if (!store) return false
   selected.value = id
   companion.value?.showConversation(id)
-  void store.look(id).then((opened) => {
-    if (selected.value === id) selected.value = opened
-  })
+  const opened = await store.look(id)
+  if (selected.value === id) selected.value = opened
+  return opened !== null
 }
 
 async function loadOlderForActive(): Promise<void> {
