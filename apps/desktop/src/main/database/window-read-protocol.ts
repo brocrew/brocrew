@@ -173,6 +173,13 @@ export function keepsFoldsWithoutAToken(kind: WindowReadQuery['kind']): boolean 
 export function keepsFolds(query: WindowReadQuery): boolean {
   return keepsFoldsWithoutAToken(query.kind) || ('reuse' in query && query.reuse !== undefined)
 }
+/**
+ * The reads that judge the worker's kept per-conversation readings by what was touched, and only
+ * then use them (card 1360).
+ */
+export function judgesReadings(kind: WindowReadQuery['kind']): boolean {
+  return kind === 'listing' || kind === 'routes' || kind === 'incidents'
+}
 export type SkippedRow = Parameters<SkipNote>[0]
 export interface RoutingReading {
   readonly sessionId: string

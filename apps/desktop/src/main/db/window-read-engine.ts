@@ -26,6 +26,7 @@ import type { StatusLine } from '../../shared/task-contracts'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
 import {
   windowReadQuery,
+  judgesReadings,
   keepsFolds as readKeepsFolds,
   recordedReadKey,
   type RecordedRead,
@@ -214,9 +215,6 @@ interface OwnerReadings {
   listed?: Kept<WindowPieces>
 }
 const FACETS = ['incident', 'pieces', 'listed'] as const
-/** The reads that judge the kept readings by `touched`, and only then use them. */
-const judgesReadings = (kind: WindowReadQuery['kind']): boolean =>
-  kind === 'listing' || kind === 'routes' || kind === 'incidents'
 
 /** A row whose columns are all text, numbers or null: a copy of it shares nothing mutable. */
 const scalarRow = (row: unknown): row is Record<string, string | number | null> =>
@@ -420,7 +418,9 @@ export class WindowReadEngine {
                     facet === 'listed',
                   ),
                 )
-                if (deps === undefined) return value
+                // As the ledger fold keeps only answers it read whole, a projection with a row or
+                // ledger it could not read is answered but not kept, so the next read tries again.
+                if (deps === undefined || value.skipped.length !== 0) return value
                 const kept = { value, deps: new Set([id, ...deps]) }
                 const owned = this.readings.get(id) ?? {}
                 if (facet === 'pieces') owned.pieces = kept

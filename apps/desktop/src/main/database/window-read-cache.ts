@@ -16,6 +16,7 @@ import {
 } from './window-reads'
 import {
   windowReadQuery,
+  judgesReadings,
   keepsFoldsWithoutAToken,
   takesAFoldToken,
   untouchedPart,
@@ -334,7 +335,7 @@ class WindowReadCache {
           // The worker's per-conversation readings are judged by each listing, routes and incidents
           // read, so what touched them counts from the last of those reads it answered.
           let touched: readonly string[] | null | undefined
-          if (query.kind === 'incidents' || query.kind === 'listing' || query.kind === 'routes') {
+          if (judgesReadings(query.kind)) {
             const since = this.windowReadingsJudgedAt
             touched = since === undefined ? null : stamp?.touchedOwners?.(since, before)
           }

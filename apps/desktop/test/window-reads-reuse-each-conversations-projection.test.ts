@@ -204,3 +204,27 @@ it('reads of each kind in turn, with writes between, each answer as a cold read'
     expect(w.read(next)).toEqual(w.cold(next))
   })
 })
+
+it.each(['listing', 'routes'] as const)(
+  'a %s read answers a projection with a row it could not read, but does not keep it',
+  (kind) => {
+    const w = aWindow()
+    const ordinal = w.f.store.nextOrdinal(w.given.holder)
+    w.append(w.given.holder, {
+      type: 'work_status_set',
+      piece: w.given.id,
+      line: 'Fictional line',
+      by: w.given.holder,
+    })
+    w.f.db
+      .prepare(`UPDATE events SET payload = '{' WHERE session_id = ? AND ordinal = ?`)
+      .run(w.given.holder, ordinal)
+    expect(w.read(kind)).toEqual(w.cold(kind))
+    expect(w.kept(kind).size).toBeGreaterThan(0)
+    expect(w.kept(kind).has(w.given.holder)).toBe(false)
+    // Nothing is written, yet the next read reads that conversation again rather than keeping
+    // the short answer.
+    expect(w.read(kind)).toEqual(w.cold(kind))
+    expect(w.kept(kind).has(w.given.holder)).toBe(false)
+  },
+)
