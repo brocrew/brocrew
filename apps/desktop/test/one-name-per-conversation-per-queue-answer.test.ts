@@ -9,7 +9,7 @@ describe('each queue answer names a conversation once', () => {
   let world: AServiceWorld
   let host: RuntimeHost
   const composed = () => {
-    const fresh = host['providerLimitReads']
+    const fresh = host['listingsAndWindowReads']
     return [
       fresh.stalledWorkForAPersonComposed().rows,
       fresh.stoppedWorkForAPersonComposed().rows,

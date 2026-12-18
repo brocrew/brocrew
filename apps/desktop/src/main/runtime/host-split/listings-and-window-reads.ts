@@ -57,7 +57,9 @@ import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { McpServerRequestForAPerson } from '../../../shared/conversation-events'
 import type { McpServerRequestWaiting } from '../../../shared/mcp-server-requests'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
-import { rowsUnreadOnce } from '../../../shared/rows-unread'
+import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
+import { aStallItsGiverCanBeToldOf, type StalledWork } from '../../../shared/stalled-work'
+import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
 import { distilSkipping } from '../digest'
 import { MAX_DIGEST_SPAN_MS, WINDOW_WAS_CHOSEN, type DigestReading } from '../../../shared/digest'
 import type { QueuedMessage } from '../queued-message'
@@ -70,7 +72,7 @@ import type { LaunchRegistry } from '../launch-registry'
 import type { WindowReadCache, WindowRoutingReads, WindowWriterStamp } from '../../database/index'
 import type { WorkspaceAnswers } from './workspace-answers'
 import type { AgentKnowledge } from './agent-knowledge'
-import type { ProviderLimitReads } from './provider-limits-and-person-reads'
+import { aPersonsStopStands } from './reconciliation-notices'
 import type { PersonsQuestions } from '../persons-questions'
 import { pendingCardsIn } from './pending-cards'
 import { personsCoverage } from '../persons-coverage'
@@ -107,8 +109,11 @@ interface ListingsAndWindowReadsHost {
   identityUseNow: AgentKnowledge['identityUseNow']
   incidentsForWindow<T>(compose: () => T): Promise<T>
   initialReconciliation(): Promise<void> | undefined
+  itsHolderIsStopped(holder: string, answer?: RowsUnread): boolean
   moveThePersons(): void
+  nameByItsWorkUnder(conversation: string, piece: string | null): string
   now(): number
+  oneCallingPerAnswer(): (conversation: string) => string
   oneNamingPerAnswer(identities?: () => readonly AgentIdentity[]): (id: string) => string
   questionsForAPerson: PersonsQuestions['questionsForAPerson']
   readConversationIdentity(conversation: string): ConversationIdentity | null
@@ -126,8 +131,6 @@ interface ListingsAndWindowReadsHost {
   ): ReadonlyMap<string, readonly ReconciliationReceipt[]>
   runningStateOf(sessionId: string): RunningState
   shown<Row>(walk: LedgerWalk<Row>, conversationOf: (row: Row) => string): LedgerWalk<Row>
-  stalledWorkForAPerson: ProviderLimitReads['stalledWorkForAPerson']
-  stoppedWorkForAPerson: ProviderLimitReads['stoppedWorkForAPerson']
   theIdsItStandsFor(sessionId: string): readonly string[]
   theOneInItsPlace(sessionId: string): string
   theListing(): {
@@ -271,7 +274,7 @@ export class ListingsAndWindowReads {
         // The window's own reading of the same moment: one composition serves both.
         const queue = this.workspaceReads.readWorkspace().needsYou
         const incidents = this.readWorkIncidentsForAPerson()
-        const others = [this.host.stalledWorkForAPerson(), this.host.stoppedWorkForAPerson()]
+        const others = [this.stalledWorkForAPerson(), this.stoppedWorkForAPerson()]
         const work = theWorkListsPieces(incidents, ...others)
         const count = waitingTotal({
           queue: queue.counted === 'not-at-all' ? 0 : queue.count,
@@ -331,6 +334,96 @@ export class ListingsAndWindowReads {
         this.deps.store.mcpServerRequestsWaiting(unread)
       return { rows, rowsUnread: unread.count }
     })
+  }
+
+  stalledWorkForAPerson(): LedgerWalk<StalledWork> {
+    return this.host.forAPerson('stalledWorkForAPerson', () => this.stalledWorkForAPersonComposed())
+  }
+
+  stalledWorkForAPersonComposed(): LedgerWalk<StalledWork> {
+    const whatToCall = this.host.oneCallingPerAnswer()
+    const byItsWork = new Map<string, string>()
+    const nameByItsWork = (conversation: string, piece: string): string => {
+      const key = `${conversation}\u0000${piece}`
+      const held = byItsWork.get(key)
+      if (held !== undefined) return held
+      const word = this.host.nameByItsWorkUnder(conversation, piece)
+      byItsWork.set(key, word)
+      return word
+    }
+    const unread = rowsUnreadOnce()
+    const walked = this.host.shown(
+      this.host.windowRoutingReads().queue('stalls', unread) ??
+        this.deps.store.stalledWorkNobodyWasToldAbout(unread),
+      (row) => row.owner,
+    )
+    return {
+      walk: walked.walk,
+      ledgers: walked.ledgers,
+      rowsUnread: walked.rowsUnread,
+      rows: walked.rows.flatMap((piece) => {
+        if (!aStallItsGiverCanBeToldOf(piece)) return []
+        // Quiet turns become visible only when their reminder ladder reaches the person.
+        if (piece.stalledBecause === 'turn_ended') return []
+        // What a restart left is the agents' to settle: the giver is told when it next runs.
+        if (piece.stalledBecause === 'app_restarted') return []
+        return [
+          {
+            piece: piece.piece,
+            label: piece.label,
+            title: piece.title,
+            owner: piece.owner,
+            ownerName: whatToCall(piece.owner),
+            giver: piece.giver,
+            giverName: whatToCall(piece.giver),
+            because: piece.stalledBecause,
+            askedToStop:
+              piece.stalledBy === null
+                ? null
+                : {
+                    by: piece.stalledBy.by,
+                    asker: piece.stalledBy.asker,
+                    askerName:
+                      piece.stalledBy.asker === null
+                        ? null
+                        : nameByItsWork(piece.stalledBy.asker, piece.piece),
+                  },
+            stalledAt: piece.stalledAt,
+          },
+        ]
+      }),
+      ...ledgersSkippedOf(unread.ledgersSkipped),
+    }
+  }
+
+  stoppedWorkForAPerson(): LedgerWalk<StoppedWorkForAPerson> {
+    return this.host.forAPerson('stoppedWorkForAPerson', () => this.stoppedWorkForAPersonComposed())
+  }
+
+  stoppedWorkForAPersonComposed(): LedgerWalk<StoppedWorkForAPerson> {
+    const nameOf = this.host.oneCallingPerAnswer()
+    const unread = rowsUnreadOnce()
+    const found = this.host.shown(
+      this.host.windowRoutingReads().queue('stops', unread) ??
+        this.deps.store.stalledWorkItsGiverWasToldAbout(unread),
+      (row) => row.owner,
+    )
+    const rows = found.rows.flatMap((row) => {
+      if (!aStallItsGiverCanBeToldOf(row) || row.stalledAt === null) return []
+      if (!aPersonsStopStands(this.deps.store, row.owner, unread)) return []
+      if (!this.host.itsHolderIsStopped(row.owner, unread)) return []
+      const { piece, label, title, owner, giver, stalledAt } = row
+      const holderName = nameOf(owner)
+      const giverName = nameOf(giver)
+      return [{ piece, label, title, holder: owner, holderName, giver, giverName, at: stalledAt }]
+    })
+    return {
+      walk: found.walk,
+      ledgers: found.ledgers,
+      rowsUnread: unread.count,
+      rows,
+      ...ledgersSkippedOf(unread.ledgersSkipped),
+    }
   }
 
   /**
@@ -447,8 +540,8 @@ export class ListingsAndWindowReads {
           rows: this.mcpServerRequestsForAPerson(),
           rowsUnread: this.mcpServerRequestsCounted().rowsUnread,
         })),
-        stalled: part(() => this.host.stalledWorkForAPerson()),
-        stopped: part(() => this.host.stoppedWorkForAPerson()),
+        stalled: part(() => this.stalledWorkForAPerson()),
+        stopped: part(() => this.stoppedWorkForAPerson()),
         incidents:
           incidents !== null &&
           incidents.seq === seq &&

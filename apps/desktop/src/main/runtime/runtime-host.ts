@@ -3230,22 +3230,17 @@ export class RuntimeHost implements LiveHost {
       signInChangedAt: () => this.signInChangedAt,
       slots: () => this.slots,
       startsInFlight: () => this.startsInFlight,
-      windowRoutingReads: () => this.windowRoutingReads,
       now: () => this.now(),
       forAPerson: (name, compose, complete) =>
         this.workspaceAnswers.forAPerson(name, compose, complete),
       instructionAsksNow: () => this.instructionAsksNow(),
       isCurrentLife: (session) => this.waitsStaleAndLevels.isCurrentLife(session),
-      itsHolderIsStopped: (holder, answer) => this.workCardReads.itsHolderIsStopped(holder, answer),
       limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
       limitAccountSnapshot: () => this.limitHold.limitAccountSnapshot(),
       moveTheListing: () => this.moveTheListing(),
-      nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
-      oneCallingPerAnswer: () => this.perAnswerReads.oneCallingPerAnswer(),
       prepareProviderLimitFacts: (walk, at, epoch, confirmedThrough) =>
         this.providerLimitReads.prepareProviderLimitFacts(walk, at, epoch, confirmedThrough),
       publishStateIfChanged: (session) => this.publishStateIfChanged(session),
-      shown: (walk, conversationOf) => this.workspaceReads.shown(walk, conversationOf),
       stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
       usageInUse: () => this.usageReadings.usageInUse(),
       get providerLimitEpoch() {
@@ -3284,11 +3279,11 @@ export class RuntimeHost implements LiveHost {
   }
 
   stalledWorkForAPerson() {
-    return this.providerLimitReads.stalledWorkForAPerson()
+    return this.listingsAndWindowReads.stalledWorkForAPerson()
   }
 
   stoppedWorkForAPerson() {
-    return this.providerLimitReads.stoppedWorkForAPerson()
+    return this.listingsAndWindowReads.stoppedWorkForAPerson()
   }
 
   private readonly reconciliation: Reconciliation = new Reconciliation(() => this.deps, {
@@ -3406,8 +3401,11 @@ export class RuntimeHost implements LiveHost {
       identityUseNow: (identities) => this.agentKnowledge.identityUseNow(identities),
       incidentsForWindow: this.windowReading.incidentsForWindow,
       initialReconciliation: () => this.initialReconciliation,
+      itsHolderIsStopped: (holder, answer) => this.workCardReads.itsHolderIsStopped(holder, answer),
       moveThePersons: () => this.moveThePersons(),
+      nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
       now: () => this.now(),
+      oneCallingPerAnswer: () => this.perAnswerReads.oneCallingPerAnswer(),
       oneNamingPerAnswer: (...args) => this.perAnswerReads.oneNamingPerAnswer(...args),
       questionsForAPerson: () => this.questionsForAPerson(),
       readConversationIdentity: (...args) => this.readConversationIdentity(...args),
@@ -3417,8 +3415,6 @@ export class RuntimeHost implements LiveHost {
         this.reconciliation.reconciliationReceiptsFor(...args),
       runningStateOf: (...args) => this.listingReads.runningStateOf(...args),
       shown: (...args) => this.workspaceReads.shown(...args),
-      stalledWorkForAPerson: () => this.stalledWorkForAPerson(),
-      stoppedWorkForAPerson: () => this.stoppedWorkForAPerson(),
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
       theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
       theListing: (...args) => this.theListing(...args),
