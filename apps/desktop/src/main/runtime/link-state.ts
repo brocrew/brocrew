@@ -2,14 +2,20 @@ import { readWindowFact, routedAskersByParent, type WindowLinkState } from '../d
 import type { RowsUnread } from '../../shared/rows-unread'
 import type { QuestionLedger } from './work-records'
 
-/** Canonical target folds from one validated worker snapshot. */
+/**
+ * Canonical target folds from one validated worker snapshot. `current` is false when a write
+ * overtook the read: the answer is still given, but nothing kept from it.
+ */
 export class LinkStateReads {
   private readonly ledgers: Map<
     string,
     { fact: WindowLinkState['ledgers'][number][1]; value: QuestionLedger }
   >
   private readonly askers: Map<string, Set<string>>
-  constructor(readonly snapshot: WindowLinkState) {
+  constructor(
+    readonly snapshot: WindowLinkState,
+    readonly current = true,
+  ) {
     this.askers = routedAskersByParent(snapshot.routedTo)
     this.ledgers = new Map(
       snapshot.ledgers.map(([id, fact]) => [

@@ -5279,15 +5279,16 @@ export class RuntimeHost implements LiveHost {
     showTheWindowsLookingAt: (...args) => this.ledgerWrites.showTheWindowsLookingAt(...args),
     showWhatIsDown: (...args) => this.pieceEndings.showWhatIsDown(...args),
     prepareLink: (...args) => this.prepareLink(...args),
-    oneLinkOwedRead: (prepared) =>
-      this.changeTracking.owedAsKept(
-        this.perAnswerReads.oneOwedReadPerAnswer(
-          this.perAnswerReads.ledgerAsKept((id) => prepared.ledger(id)),
-          (id) => this.deliveryAndWindow.theIdsItStandsFor(id),
-          (parent) => prepared.askersOf(parent, this.routedTo?.get(parent)),
-        ),
-      ),
+    oneLinkOwedRead: (prepared) => {
+      const owed = this.perAnswerReads.oneOwedReadPerAnswer(
+        this.perAnswerReads.ledgerAsKept((id) => prepared.ledger(id)),
+        (id) => this.deliveryAndWindow.theIdsItStandsFor(id),
+        (parent) => prepared.askersOf(parent, this.routedTo?.get(parent)),
+      )
+      return prepared.current ? this.changeTracking.owedAsKept(owed) : owed
+    },
     stateOf: (...args) => this.workCardReads.stateOf(...args),
+    stateAsRead: (...args) => this.workCardReads.stateAsRead(...args),
     theOneInItsPlace: (...args) => this.deliveryAndWindow.theOneInItsPlace(...args),
     theWordsOf: (...args) => this.questionsItRaises.theWordsOf(...args),
     theWorldMoved: (...args) => this.theWorldMoved(...args),
@@ -5372,7 +5373,7 @@ export class RuntimeHost implements LiveHost {
               JSON.stringify(represented))
         )
           return unavailable()
-        return finish(new LinkStateReads(answer.result))
+        return finish(new LinkStateReads(answer.result, answer.unmoved()))
       })
       .catch(() => unavailable())
   }

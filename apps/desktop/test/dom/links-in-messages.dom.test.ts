@@ -541,16 +541,16 @@ it('debounces a quick pass over 20 links and cancels pointer reads when they scr
   }
 })
 
-it('shares one fresh request across focus, repeated hover and a click while it is pending', async () => {
+it('shares one fresh request across focus and repeated hover, and a click reads after it', async () => {
   const { view, resolve, open } = fixture('W21.1 W21.1')
   await expect
     .poll(() => view.all('message-link').every((one) => one.dataset.linkState === 'available'))
     .toBe(true)
-  let finish!: (answer: ResolvedMessageLink) => void
+  const answers: ((answer: ResolvedMessageLink) => void)[] = []
   resolve.mockImplementation(
     () =>
       new Promise((done) => {
-        finish = done
+        answers.push(done)
       }),
   )
   const [first, second] = view.all('message-link')
@@ -562,10 +562,16 @@ it('shares one fresh request across focus, repeated hover and a click while it i
   await new Promise((done) => setTimeout(done, 200))
   expect(resolve).toHaveBeenCalledTimes(2)
   expect(open).not.toHaveBeenCalled()
-  finish(available())
-  await expect.poll(() => open.mock.calls.length).toBe(1)
-  expect(open).toHaveBeenCalledWith(available())
-  expect(resolve).toHaveBeenCalledTimes(2)
+  // Card 1355: the conversation is deleted while the focus read is out. The press reads once more
+  // after it (an approved change: one request more than the press used to make) and so says it was
+  // deleted instead of opening it from the older answer.
+  answers[0]!(available())
+  await expect.poll(() => resolve.mock.calls.length).toBe(3)
+  answers[1]!(deletedAnswer('piece'))
+  await expect
+    .poll(() => view.all('message-link-failure')[0]?.textContent)
+    .toContain('This work no longer exists.')
+  expect(open).not.toHaveBeenCalled()
 })
 
 it('keeps middle click and drag internal, and copies link text from its context menu', async () => {

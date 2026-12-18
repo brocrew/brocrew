@@ -97,6 +97,7 @@ interface MovesAndAnswersHost {
   ): ReadLinkAnswer | Promise<ReadLinkAnswer>
   oneLinkOwedRead(prepared: LinkStateReads): NonNullable<Parameters<WorkCardReads['stateOf']>[5]>
   stateOf: WorkCardReads['stateOf']
+  stateAsRead: WorkCardReads['stateAsRead']
   theOneInItsPlace(sessionId: string): string
   theWordsOf(
     ...asked: Parameters<QuestionsItRaises['theWordsOf']>
@@ -302,7 +303,7 @@ export class MovesAndAnswers {
             // A store that can't read the asks answers unavailable, as any other failed read here does.
             const asks = this.deps.store.instructionAsksWaitingIn(sessionId, rowsUnreadOnce())
             if (asks === null) throw new Error('instruction asks unavailable')
-            const state = this.host.stateOf(
+            const read: Parameters<WorkCardReads['stateOf']> = [
               sessionId,
               {
                 roster: [],
@@ -316,7 +317,12 @@ export class MovesAndAnswers {
               prepared === undefined ? undefined : () => prepared.given(unread),
               prepared === undefined ? undefined : this.host.oneLinkOwedRead(prepared),
               prepared === undefined ? undefined : (id) => prepared.ledger(id, unread),
-            )
+            ]
+            // An answer a write overtook is given, but what it read is not kept as the host's.
+            const state =
+              prepared === undefined || prepared.current
+                ? this.host.stateOf(...read)
+                : this.host.stateAsRead(...read)
             const named = this.host.workThatNames(
               sessionId,
               unread,
