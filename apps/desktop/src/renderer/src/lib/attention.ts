@@ -424,7 +424,7 @@ export function waitingOnYouCards<Conversation extends ConversationWithCards>(
   live: readonly Conversation[],
   standingFor: (record: Conversation) => string,
   cards: readonly PendingCard[],
-  held: (sessionId: string) => Pick<ConversationWithCards, 'control'> | undefined,
+  held: (sessionId: string) => Pick<ConversationWithCards, 'control'> | null | undefined,
   pressed: ReadonlyMap<string, CardPress>,
   nameOf: (slug: string) => string,
 ): AttentionRequest[] {
