@@ -64,7 +64,10 @@ function aWindow() {
               },
             }
       const result = engine.read(query)
-      const token = result.kind === 'incidents' ? result.routing.cacheToken : result.cacheToken
+      const token =
+        result.kind === 'incidents'
+          ? result.routing.cacheToken
+          : (result as { cacheToken?: string }).cacheToken
       kept = { stamp: before, token: token! }
       return facts(result)
     },
@@ -174,16 +177,18 @@ it.each(KINDS)(
 
 it.each(KINDS.flatMap((kind) => WRITES.map(([what, write]) => [kind, what, write] as const)))(
   'a %s read after %s answers as a cold read',
-  (kind, _, write) => {
+  (kind, what, write) => {
     const w = aWindow()
     w.read(kind)
     const made = w.kept(kind)
     write(w)
     expect(w.read(kind)).toEqual(w.cold(kind))
-    // What the write touched is made again; what it did not is kept.
+    // What the write touched is made again; what it did not is kept. A new conversation's row is
+    // one the writer cannot place, so every projection is made again.
     const again = w.kept(kind)
     expect([...made].some(([owner, one]) => again.get(owner) !== one)).toBe(true)
-    expect([...made].some(([owner, one]) => again.get(owner) === one)).toBe(true)
+    const placed = !what.includes('a new conversation')
+    expect([...made].some(([owner, one]) => again.get(owner) === one)).toBe(placed)
   },
 )
 

@@ -297,12 +297,15 @@ export class WindowReadEngine {
           // Neither used nor dropped.
         } else if (touched === undefined) this.readings.clear()
         else {
-          const moved = new Set([...touched, ...reuse.changed])
-          for (const [owner, kept] of this.readings) {
-            for (const facet of FACETS)
-              if ([...(kept[facet]?.deps ?? [])].some((id) => moved.has(id))) delete kept[facet]
-            if (FACETS.every((facet) => kept[facet] === undefined)) this.readings.delete(owner)
-          }
+          const moved = [...new Set([...touched, ...reuse.changed])]
+          if (moved.length > 0)
+            for (const [owner, kept] of this.readings) {
+              for (const facet of FACETS) {
+                const deps = kept[facet]?.deps
+                if (deps !== undefined && moved.some((id) => deps.has(id))) delete kept[facet]
+              }
+              if (FACETS.every((facet) => kept[facet] === undefined)) this.readings.delete(owner)
+            }
         }
       }
     }
