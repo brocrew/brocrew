@@ -215,30 +215,28 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     // the ones that died. This is why `settleTeardown` asks whether a TEARDOWN is running.
     const first = new RecordingSink('owner:1', false)
     const sessionId = await openOne(first)
-    const slots = (
-      host as unknown as {
-        slots: Map<
-          string,
-          { phase: string; session: { closing: unknown; finalizing: unknown } | null }
-        >
-      }
-    ).slots
+    const slots = (host as unknown as { slots: Map<string, { phase: string }> }).slots
     expect(slots.get(sessionId)?.phase).toBe('live')
+    // The window gets the ended status over IPC, after the host has gone on to put the session
+    // away; a stream that ended by itself is put away from the pump's `finally`, a turn or more
+    // after its last event. So the Reopen is pressed once that has begun (cards 1350, 1358).
+    // Pressed in the same turn, it is refused: card 1351.
+    const teardown = (host as unknown as { teardown: { finalize: (...args: never[]) => unknown } })
+      .teardown
+    const putAway = deferred()
+    const finalize = teardown.finalize.bind(teardown)
+    teardown.finalize = (...args) => {
+      const finalizing = finalize(...args)
+      putAway.resolve()
+      return finalizing
+    }
 
     // End the stream from the PROVIDER's side rather than calling `host.close()`.
     const handle = handles.at(-1)
     if (!handle) throw new Error('no handle to end the stream on')
     const ending = handle.close().catch(() => {})
     await saidClosed(first)
-    // The window gets that message over IPC, after the host has gone on to put the session away; a
-    // stream that ended by itself is put away from the pump's `finally`, a turn or more after its
-    // last event. So the Reopen is pressed once that has begun, looked for each turn, on no clock
-    // (card 1350). Pressed in the same turn, it is refused: card 1351.
-    for (;;) {
-      const session = slots.get(sessionId)?.session
-      if (session == null || session.closing !== null || session.finalizing !== null) break
-      await new Promise((resolve) => setImmediate(resolve))
-    }
+    await putAway.promise
 
     // The phase is untouched — which is precisely why the old guard would have missed it.
     expect(slots.get(sessionId)?.phase).toBe('live')
