@@ -57,19 +57,22 @@ import { RecordingSink } from './lib/host-fixture'
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
 /** The renderer's rule, in one line: `ended` on the stream is what drops it from the open list. */
-function saidClosed(sink: RecordingSink): boolean {
-  return sink.messages.some(
-    (message) => message.event.type === 'status' && message.event.state === 'ended',
-  )
-}
+const endsIt = (message: RecordingSink['messages'][number]) =>
+  message.event.type === 'status' && message.event.state === 'ended'
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 2))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+/**
+ * Settles when the app tells `sink` the conversation ended: on that message itself, never on a
+ * clock, so a slow runner cannot outrun it (card 1350).
+ */
+function saidClosed(sink: RecordingSink): Promise<void> {
+  if (sink.messages.some(endsIt)) return Promise.resolve()
+  return new Promise((resolve) => {
+    const send = sink.send.bind(sink)
+    sink.send = (message) => {
+      send(message)
+      if (endsIt(message)) resolve()
+    }
+  })
 }
 
 describe('a conversation the app has said is closed can be reopened (075, from 072 §5.3)', () => {
@@ -186,7 +189,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     // terminal event, which is what this waits for: the instant the app has said this conversation
     // is over, and the instant the Reopen button appears for it.
     const closing = host.close(sessionId, first)
-    await waitFor(() => saidClosed(first), 'the app to say the conversation ended')
+    await saidClosed(first)
 
     // ⚠️ **Non-vacuity, and it is the whole reason the assertion below means anything.** The window
     // is genuinely open right here: the app has told the user it is closed, and the slot that will
@@ -212,14 +215,30 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     // the ones that died. This is why `settleTeardown` asks whether a TEARDOWN is running.
     const first = new RecordingSink('owner:1', false)
     const sessionId = await openOne(first)
-    const slots = (host as unknown as { slots: Map<string, { phase: string }> }).slots
+    const slots = (
+      host as unknown as {
+        slots: Map<
+          string,
+          { phase: string; session: { closing: unknown; finalizing: unknown } | null }
+        >
+      }
+    ).slots
     expect(slots.get(sessionId)?.phase).toBe('live')
 
     // End the stream from the PROVIDER's side rather than calling `host.close()`.
     const handle = handles.at(-1)
     if (!handle) throw new Error('no handle to end the stream on')
     const ending = handle.close().catch(() => {})
-    await waitFor(() => saidClosed(first), 'the app to say the conversation ended')
+    await saidClosed(first)
+    // The window gets that message over IPC, after the host has gone on to put the session away; a
+    // stream that ended by itself is put away from the pump's `finally`, a turn or more after its
+    // last event. So the Reopen is pressed once that has begun, looked for each turn, on no clock
+    // (card 1350). Pressed in the same turn, it is refused: card 1351.
+    for (;;) {
+      const session = slots.get(sessionId)?.session
+      if (session == null || session.closing !== null || session.finalizing !== null) break
+      await new Promise((resolve) => setImmediate(resolve))
+    }
 
     // The phase is untouched — which is precisely why the old guard would have missed it.
     expect(slots.get(sessionId)?.phase).toBe('live')
@@ -254,7 +273,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
 
     // 1 · the terminal event is out, so the old document offers Reopen — while the teardown runs on.
     const closing = host.close(sessionId, first)
-    await waitFor(() => saidClosed(first), 'the app to say the conversation ended')
+    await saidClosed(first)
     expect(host.sessionIds).toContain(sessionId) // non-vacuity: the window really is open
 
     // 2 · the old document presses Reopen. Main suspends inside `settleTeardown`, holding no slot
@@ -293,7 +312,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     const sessionId = await openOne(first)
     const resumesBefore = resumed.length
     const closing = host.close(sessionId, first)
-    await waitFor(() => saidClosed(first), 'the app to say the conversation ended')
+    await saidClosed(first)
 
     const reopening = host.resumeSession(sessionId, null)
     reopening.catch(() => {})
@@ -319,7 +338,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     const first = new RecordingSink('webContents:7', false)
     const sessionId = await openOne(first)
     const closing = host.close(sessionId, first)
-    await waitFor(() => saidClosed(first), 'the app to say the conversation ended')
+    await saidClosed(first)
 
     const reopening = host.resumeSession(sessionId, new RecordingSink('webContents:7', false))
     reopening.catch(() => {})
@@ -346,7 +365,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     expect(host.attachOpenSessions(owner)).toHaveLength(1) // non-vacuity
 
     const closing = host.close(sessionId, owner)
-    await waitFor(() => saidClosed(owner), 'the app to say the conversation ended')
+    await saidClosed(owner)
 
     // The slot is still held right here — that is the whole window 075 is about — and it is still
     // not something to hand over. A refused attach also leaves the sink alone: the guards all run
@@ -408,7 +427,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     // the provider was still starting, against a handshake that never answers. The slot stays
     // `closing` with no session — `whyNotOurs` is what keeps it that way, deliberately. This covers
     // `settleTeardown`'s other branch, the one that waits on the start's arrival.
-    let asked = false
+    const asked = deferred()
     const never = new Promise<never>(() => {})
     const stuck = new RuntimeHost({
       store,
@@ -419,7 +438,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
         provider,
         listModels: () => Promise.resolve([]),
         start: () => {
-          asked = true
+          asked.resolve()
           return never
         },
         resume: () => never,
@@ -441,7 +460,7 @@ describe('a conversation the app has said is closed can be reopened (075, from 0
     })
     const sink = new RecordingSink('owner:1', false)
     void stuck.createSession({ provider: 'claude', cwd: join(dir, 'work') }, sink).catch(() => {})
-    await waitFor(() => asked, 'the provider to be asked for')
+    await asked.promise
     const reserved = 'sess_stuck'
     await stuck.close(reserved, sink)
 
