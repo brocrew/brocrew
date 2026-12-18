@@ -652,9 +652,10 @@ class WindowReadCache {
       }
     | undefined
   > {
-    const before = this.sample(query)
+    const sampled = this.sample(query)
     const reader = this.host.windowReader()
-    if (before === null || reader === undefined || this.host.closed()) return undefined
+    if (sampled === null || reader === undefined || this.host.closed()) return undefined
+    let before: WindowWriterStamp = sampled
     let asked = query
     const kept = this.windowFoldKept
     // The sweep and the link read fold the same pieces the window reads keep (card 1356).
@@ -668,6 +669,28 @@ class WindowReadCache {
     let result: WindowReadResult
     try {
       result = await reader.read(asked)
+      // As on the window path, a reused link read that a fold rewrite overtook may answer a moved
+      // owner from its old fold, so it is read again: once with the token and what moved since,
+      // then without the token. The sweep keeps only owners nothing touched since `before`.
+      for (let again = 0; query.kind === 'link-state' && 'reuse' in asked; again++) {
+        this.host.checkCommitted()
+        const after = this.sample(query)
+        const moved =
+          after === null
+            ? null
+            : sameWindowWriter(before, after)
+              ? []
+              : this.host.windowWriterStamp()?.changedOwners?.(before, after)
+        if (moved != null && moved.length === 0) break
+        const since =
+          again === 0 && after !== null && kept !== undefined
+            ? this.host.windowWriterStamp()?.changedOwners?.(kept.stamp, after)
+            : null
+        asked =
+          since == null ? query : { ...query, reuse: { token: kept!.token, changed: [...since] } }
+        if (after !== null) before = after
+        result = await reader.read(asked)
+      }
     } catch (error) {
       if (error instanceof WindowReadUnavailable) return undefined
       throw error

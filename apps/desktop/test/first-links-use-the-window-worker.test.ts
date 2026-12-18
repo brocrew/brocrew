@@ -7,6 +7,9 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
+import { WindowReadEngine } from '../src/main/db/window-read-engine'
+import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
+import type { WindowReadQuery } from '../src/main/database/window-read-protocol'
 
 const giveHeldWork = (world: ReturnType<typeof aServiceWorld>, title: string) => {
   const root = world.store.rootOf('target')!
@@ -559,4 +562,72 @@ it('keeps none of what an overtaken link read found about who waits on whom', as
   expect(await resolve()).toMatchObject({ state: 'available', opens: { sessionId: 'target' } })
   expect(asTheHostReadIt?.[0]).toBeUndefined()
   expect(whoWaitsOnWhom()).toEqual(asTheHostReadIt)
+})
+
+it('reads a link again when a fold rewrite overtakes its reused read (card 1356)', async () => {
+  const world = aServiceWorld()
+  worlds.push(world)
+  world.anAgent('fictional', 'normal')
+  for (const id of ['target', 'holder'])
+    world.store.create({
+      id,
+      provider: 'claude',
+      cwd: world.folder,
+      approvalMode: 'ask',
+      profileId: 'fictional',
+    })
+  giveHeldWork(world, 'Held work')
+  // A fold row that the race rewrites in place: same ledger, same ordinal, so the newest ordinal
+  // a reused fold is checked against does not move.
+  const ordinal = world.store.nextOrdinal('holder')
+  world.store.append(
+    'holder',
+    ordinal,
+    { type: 'work_status_set', piece: 'given', line: 'Fictional line', by: 'holder' },
+    world.clock++,
+  )
+  const file = join(world.folder, 'brobot2.sqlite')
+  const engine = new WindowReadEngine(file)
+  const link: WindowReadQuery = {
+    kind: 'link-state',
+    sessionId: 'target',
+    represented: ['target'],
+    nameNeeded: true,
+  }
+  let race = false
+  const links: WindowReadQuery[] = []
+  const read = vi.fn(async (query: WindowReadQuery) => {
+    if (query.kind === 'link-state') {
+      links.push(query)
+      if (race && 'reuse' in query) {
+        race = false
+        // Commits after the link's dispatch sample, before the worker opens its snapshot.
+        world.db
+          .prepare(
+            `UPDATE events SET type = 'work_closed', payload = ?
+              WHERE session_id = 'holder' AND ordinal = ?`,
+          )
+          .run(JSON.stringify({ type: 'work_closed', piece: 'given', by: 'target' }), ordinal)
+      }
+    }
+    return engine.read(query)
+  })
+  const host = world.aHost({
+    windowWriterStamp: windowWriterSampler(world.db, () => true),
+    windowReader: { read, close: async () => engine.close() },
+  })
+  expect('refused' in (await host.listConversations())).toBe(false)
+  race = true
+  links.length = 0
+  const answer = await host['windowReads'].readAtStamp(link)
+  const cold = new WindowReadEngine(file)
+  try {
+    expect(answer?.result).toEqual(cold.read(link))
+  } finally {
+    cold.close()
+  }
+  expect(answer?.result).toMatchObject({ kind: 'link-state', given: { value: [] } })
+  // The overtaken read, then one again with the token and the rewritten owner.
+  expect(links).toHaveLength(2)
+  expect(links[1]).toMatchObject({ reuse: { changed: expect.arrayContaining(['holder']) } })
 })
