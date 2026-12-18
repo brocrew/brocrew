@@ -207,6 +207,8 @@ export class ClaudeSessionHandle implements SessionHandle {
     managedPluginMcp: readonly ManagedPluginMcpServer[] = [],
     managedPluginObserver?: ManagedPluginObserver,
     private readonly ownSignIn = false,
+    /** Whether the Keychain's login has an access token that has ended: a reading, not nothing. */
+    private readonly loginEnded?: () => Promise<boolean>,
   ) {
     this._targetRef = targetRef ?? null
     this.approvals = new ApprovalModeSwitch(approvalMode)
@@ -776,8 +778,10 @@ export class ClaudeSessionHandle implements SessionHandle {
     if (this.launchCredential === null || !this.authTokenProviderAsync) return false
 
     const current = await this.authTokenProviderAsync()
-    if (current === null) return false
-    if (current === this.launchCredential) return false
+    // A login that cannot be read is not judged. One whose access token has ended is: the child
+    // never refreshes the token it started with, so its next request would be refused.
+    if (current === null ? !(await this.loginEnded?.()) : current === this.launchCredential)
+      return false
     this._signInSuperseded = true
     return true
   }
