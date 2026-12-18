@@ -577,7 +577,10 @@ async function exercise(measureAtScale: boolean, signal: AbortSignal) {
     for (const reading of observedListings) {
       expect(reading.startCountQueries).toBe(1)
       expect(reading.startCountRows).toBe(population.total)
-      expect(reading.rootStatusQueries).toBe(population.total)
+      // A cold listing reads each conversation's root status; one with the token reads only the
+      // conversations a write touched since (card 1360).
+      if (reading.capability === 'cold') expect(reading.rootStatusQueries).toBe(population.total)
+      else expect(reading.rootStatusQueries).toBeLessThanOrEqual(population.total)
       expect(reading.rootStatusRows).toBeLessThanOrEqual(1)
     }
     expect(observedListings.some((one) => one.rootStatusRows === 1)).toBe(true)

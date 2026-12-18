@@ -37,3 +37,45 @@ export function aGivenTaskTold(f: ReturnType<typeof filesLibraryFixture>) {
   )
   return given
 }
+
+/** The giver gives `piece` to `holder` under `parent`, told in the holder's ledger. */
+export function giveAnother(
+  f: ReturnType<typeof filesLibraryFixture>,
+  giver: string,
+  holder: string,
+  parent: string,
+  piece: string,
+) {
+  f.db
+    .prepare(
+      `INSERT INTO work (id, parent_id, number, owner_session_id, given_by_session_id, title, brief, created_at)
+       VALUES (?, ?, 99, ?, ?, 'Fictional child', 'Fictional brief', 4)`,
+    )
+    .run(piece, parent, holder, giver)
+  f.store.append(
+    holder,
+    f.store.nextOrdinal(holder),
+    {
+      type: 'work_given',
+      piece,
+      label: 'W1.99',
+      parent,
+      givenBy: giver,
+      title: 'Fictional child',
+      brief: 'Fictional brief',
+    } as never,
+    4,
+  )
+}
+
+/** A new conversation with its own root, to be given to. */
+export function aNewHolder(f: ReturnType<typeof filesLibraryFixture>, id: string) {
+  f.store.create({
+    id,
+    provider: 'codex',
+    profileId: 'fictional-holder',
+    cwd: '/fictional',
+    approvalMode: 'ask',
+  })
+  return { holder: id, parent: f.store.rootOf(id)!.piece }
+}

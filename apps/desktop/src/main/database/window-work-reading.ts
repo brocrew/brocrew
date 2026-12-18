@@ -260,7 +260,7 @@ export function readWindowWork(
   db: AppDatabase,
   store: SessionStore,
   listingOnly = false,
-  projected: ReadonlyMap<string, WindowPieces> = new Map(),
+  projected: { get(id: string): WindowPieces | undefined } = new Map(),
   kept: WholeTableReadings = {},
   previousRaised?: ReadonlyMap<string, WindowWorkReading['raised'][number]>,
 ): WindowWorkReading {

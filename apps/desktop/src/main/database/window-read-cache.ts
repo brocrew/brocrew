@@ -131,7 +131,7 @@ class WindowReadCache {
     return this.overtakenFrom !== undefined
   }
   private windowFoldKept: { readonly stamp: WindowWriterStamp; readonly token: string } | undefined
-  private windowIncidentsAskedAt: WindowWriterStamp | undefined
+  private windowReadingsJudgedAt: WindowWriterStamp | undefined
   private windowListingRead = 0
   private windowRoutesPending:
     | {
@@ -331,11 +331,11 @@ class WindowReadCache {
         ) {
           const stamp = this.host.windowWriterStamp()
           const changed = stamp?.changedOwners?.(previous.stamp, before)
-          // Incident readings are kept from one incidents read to the next, so what touched them
-          // counts from the last incidents read asked.
+          // The worker's per-conversation readings are judged by each listing, routes and incidents
+          // read, so what touched them counts from the last of those reads it answered.
           let touched: readonly string[] | null | undefined
-          if (query.kind === 'incidents') {
-            const since = this.windowIncidentsAskedAt
+          if (query.kind === 'incidents' || query.kind === 'listing' || query.kind === 'routes') {
+            const since = this.windowReadingsJudgedAt
             touched = since === undefined ? null : stamp?.touchedOwners?.(since, before)
           }
           const routingTouched =
@@ -404,8 +404,8 @@ class WindowReadCache {
           void owned.read.then(
             () => {
               this.windowReadsFailed.delete(kind)
-              // Only a read the worker answered moves the mark the next incidents read counts from.
-              if (kind === 'incidents') this.windowIncidentsAskedAt = owned.stamp
+              // Only a read the worker answered moves the mark the next judging read counts from.
+              this.windowReadingsJudgedAt = owned.stamp
             },
             (error: unknown) => this.rememberAFailedWindowRead(kind, owned.stamp, error),
           )

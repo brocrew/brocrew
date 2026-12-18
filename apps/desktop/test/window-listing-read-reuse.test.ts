@@ -449,6 +449,7 @@ it('carries the last worker fold token across listing and routing reads', async 
       reuse: {
         token: routingToken,
         changed: [],
+        touched: ['alpha'],
         routing: { snapshot: expect.any(String), touched: ['alpha'] },
       },
     })
@@ -459,6 +460,7 @@ it('carries the last worker fold token across listing and routing reads', async 
       reuse: {
         token: listingToken,
         changed: [],
+        touched: [],
         routing: { snapshot: expect.any(String), touched: ['alpha'] },
       },
     })
@@ -494,7 +496,7 @@ it('passes the fold token of a read a writer overtook on to the next read', asyn
     expect(read).toHaveBeenCalledTimes(2)
     expect(read.mock.calls[1]![0]).toEqual({
       kind: 'routes',
-      reuse: { token: expect.any(String), changed: [] },
+      reuse: { token: expect.any(String), changed: [], touched: ['alpha'] },
     })
   } finally {
     await host.closeAll()

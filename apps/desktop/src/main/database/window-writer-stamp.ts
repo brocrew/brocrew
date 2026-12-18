@@ -74,7 +74,13 @@ export const READ_ROW_OWNERS: Readonly<Record<string, (row: string) => readonly 
   provider_session: (row) => [`${row}.id`, `${row}.parent_session_id`],
   work_legacy_stall_cut: (row) => [`${row}.session_id`],
 }
-export const READ_WITHOUT_OWNER = ['agent_identity', 'provider_connection', 'work_sequence']
+export const READ_WITHOUT_OWNER = [
+  'agent_identity',
+  'provider_connection',
+  'work_sequence',
+  // Prepared with the listing's statements (card 1360).
+  'app_policy',
+]
 
 /** Marks `sessions` touched at the next touched revision, when `when` holds. */
 const touch = (sessions: readonly string[], when = 'true') => `
