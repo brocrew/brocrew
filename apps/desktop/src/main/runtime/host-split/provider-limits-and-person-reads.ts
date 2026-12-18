@@ -11,22 +11,16 @@ import {
   freshLimitsSnapshot,
   type LimitsReadInput,
   type LimitsReadResult,
-  type WindowRoutingReads,
   WindowReadUnavailable,
 } from '../../database/index'
-import { ledgersSkippedOf } from '../../db/session-store'
 import type { Provider } from '@brobot2/shared'
 import type { ProviderLimitAccountLife, ProviderLimitSeen } from '../../../shared/provider-limit'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { ProviderLimitDisclosure } from '../session-disclosures'
 import { type ReadingInUse, limitsOfTheAccountInUse } from '../../usage-readings/limits-in-use'
-import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type SessionSlot, onItsWayOut } from './session-slot'
-import { aStallItsGiverCanBeToldOf, type StalledWork } from '../../../shared/stalled-work'
-import type { StoppedWorkForAPerson } from '../../../shared/stopped-work'
 import { aPersonsOwn } from './whose-words'
-import { aPersonsStopStands } from './reconciliation-notices'
 import { limitsForDisplay } from '../../usage-readings/limit-meaning'
 import { queuedDisclosure } from '../queued-message'
 
@@ -40,19 +34,15 @@ interface ProviderLimitReadsHost {
   slots(): Map<string, SessionSlot>
   startsInFlight(): Map<string, Promise<string>>
   arrivals(): Map<string, Promise<void>>
-  windowRoutingReads(): WindowRoutingReads
   now(): number
   providerLimitEpoch: number
   providerLimitExpiry: ReturnType<typeof setTimeout> | null
   forAPerson<T>(name: string, compose: () => T, complete?: (value: T) => boolean): T
   instructionAsksNow(): readonly InstructionAskWaiting[]
   isCurrentLife(session: HostedSession): boolean
-  itsHolderIsStopped(holder: string, answer?: RowsUnread): boolean
   limitAccountOf(conversation: string, at: number): string | null
   limitAccountSnapshot(): ProviderLimitAccountLife[] | undefined
   moveTheListing(): void
-  nameByItsWorkUnder(conversation: string, piece: string | null): string
-  oneCallingPerAnswer(): (conversation: string) => string
   prepareProviderLimitFacts(
     walk: LedgerWalk<ProviderLimitSeen>,
     at: number,
@@ -60,7 +50,6 @@ interface ProviderLimitReadsHost {
     confirmedThrough?: number,
   ): void
   publishStateIfChanged(session: HostedSession): void
-  shown<Row>(walk: LedgerWalk<Row>, conversationOf: (row: Row) => string): LedgerWalk<Row>
   stateMayHaveMoved(conversation: string): void
   usageInUse(): Record<Provider, ReadingInUse[]>
 }
@@ -396,95 +385,5 @@ export class ProviderLimitReads {
 
   private instructionAsksForAPersonComposed(): readonly InstructionAskWaiting[] {
     return this.host.instructionAsksNow()
-  }
-
-  stalledWorkForAPerson(): LedgerWalk<StalledWork> {
-    return this.host.forAPerson('stalledWorkForAPerson', () => this.stalledWorkForAPersonComposed())
-  }
-
-  stalledWorkForAPersonComposed(): LedgerWalk<StalledWork> {
-    const whatToCall = this.host.oneCallingPerAnswer()
-    const byItsWork = new Map<string, string>()
-    const nameByItsWork = (conversation: string, piece: string): string => {
-      const key = `${conversation}\u0000${piece}`
-      const held = byItsWork.get(key)
-      if (held !== undefined) return held
-      const word = this.host.nameByItsWorkUnder(conversation, piece)
-      byItsWork.set(key, word)
-      return word
-    }
-    const unread = rowsUnreadOnce()
-    const walked = this.host.shown(
-      this.host.windowRoutingReads().queue('stalls', unread) ??
-        this.deps.store.stalledWorkNobodyWasToldAbout(unread),
-      (row) => row.owner,
-    )
-    return {
-      walk: walked.walk,
-      ledgers: walked.ledgers,
-      rowsUnread: walked.rowsUnread,
-      rows: walked.rows.flatMap((piece) => {
-        if (!aStallItsGiverCanBeToldOf(piece)) return []
-        // Quiet turns become visible only when their reminder ladder reaches the person.
-        if (piece.stalledBecause === 'turn_ended') return []
-        // What a restart left is the agents' to settle: the giver is told when it next runs.
-        if (piece.stalledBecause === 'app_restarted') return []
-        return [
-          {
-            piece: piece.piece,
-            label: piece.label,
-            title: piece.title,
-            owner: piece.owner,
-            ownerName: whatToCall(piece.owner),
-            giver: piece.giver,
-            giverName: whatToCall(piece.giver),
-            because: piece.stalledBecause,
-            askedToStop:
-              piece.stalledBy === null
-                ? null
-                : {
-                    by: piece.stalledBy.by,
-                    asker: piece.stalledBy.asker,
-                    askerName:
-                      piece.stalledBy.asker === null
-                        ? null
-                        : nameByItsWork(piece.stalledBy.asker, piece.piece),
-                  },
-            stalledAt: piece.stalledAt,
-          },
-        ]
-      }),
-      ...ledgersSkippedOf(unread.ledgersSkipped),
-    }
-  }
-
-  stoppedWorkForAPerson(): LedgerWalk<StoppedWorkForAPerson> {
-    return this.host.forAPerson('stoppedWorkForAPerson', () => this.stoppedWorkForAPersonComposed())
-  }
-
-  stoppedWorkForAPersonComposed(): LedgerWalk<StoppedWorkForAPerson> {
-    const nameOf = this.host.oneCallingPerAnswer()
-    const unread = rowsUnreadOnce()
-    const found = this.host.shown(
-      this.host.windowRoutingReads().queue('stops', unread) ??
-        this.deps.store.stalledWorkItsGiverWasToldAbout(unread),
-      (row) => row.owner,
-    )
-    const rows = found.rows.flatMap((row) => {
-      if (!aStallItsGiverCanBeToldOf(row) || row.stalledAt === null) return []
-      if (!aPersonsStopStands(this.deps.store, row.owner, unread)) return []
-      if (!this.host.itsHolderIsStopped(row.owner, unread)) return []
-      const { piece, label, title, owner, giver, stalledAt } = row
-      const holderName = nameOf(owner)
-      const giverName = nameOf(giver)
-      return [{ piece, label, title, holder: owner, holderName, giver, giverName, at: stalledAt }]
-    })
-    return {
-      walk: found.walk,
-      ledgers: found.ledgers,
-      rowsUnread: unread.count,
-      rows,
-      ...ledgersSkippedOf(unread.ledgersSkipped),
-    }
   }
 }
