@@ -27,16 +27,11 @@ const REFS = [
   'escalated',
   'decided',
   'stalledWork',
-  'lastStallLookAnswered',
   'instructionAsks',
-  'lastAskLookAnswered',
   'mcpServerRequests',
-  'lastServerRequestLookAnswered',
   'stoppedWork',
   'queueLooked',
-  'lastStopLookAnswered',
   'workIncidents',
-  'lastIncidentLookAnswered',
   'lastLookAnswered',
 ] as const
 
@@ -107,10 +102,11 @@ function aScreen(readMs = 0) {
   ) as Record<Reader, ReturnType<typeof vi.fn>> & { readLimitsDisplay: ReturnType<typeof vi.fn> }
   store.readLimitsDisplay = vi.fn(async () => null)
   const refs = Object.fromEntries(REFS.map((name) => [name, { value: null as unknown }]))
+  const queueReading = queueReadingFor(refs)
   const readTheWorkspace = vi.fn(async () => {})
   const context: Record<string, unknown> = {
     ...refs,
-    queueReading: queueReadingFor(refs),
+    queueReading,
     store,
     oneReadAtATime,
     lookAtLimits: limitsReadCadence(),
@@ -150,6 +146,7 @@ function aScreen(readMs = 0) {
   return {
     store,
     refs,
+    queueReading,
     look,
     arms,
     readTheWorkspace,
@@ -238,7 +235,7 @@ describe('a persons notice and the tick share one look at the queue', () => {
     expect(screen.refs.escalated?.value).toEqual(good)
     expect(screen.refs.decided?.value).toEqual({ rows: [], rowsUnread: 0 })
     expect(screen.refs.lastLookAnswered?.value).toMatchObject({ questions: false, decisions: true })
-    expect(screen.refs.lastAskLookAnswered?.value).toBe(false)
+    expect(screen.queueReading.lists(String)[1].lastLookAnswered).toBe(false)
   })
 
   it('an ask made while a look is out settles only once a look that saw it has landed', async () => {

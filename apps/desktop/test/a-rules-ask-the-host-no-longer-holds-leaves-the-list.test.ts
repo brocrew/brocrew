@@ -70,11 +70,12 @@ function aScreen(asks: readonly ReturnType<typeof anAsk>[], ack: AnswerAck) {
     readLimitsDisplay: vi.fn(async () => null),
   }
   const refs = Object.fromEntries(REFS.map((name) => [name, { value: null as unknown }]))
+  const queueReading = queueReadingFor(refs)
   const said: string[] = []
   const agentStore = { decideInstruction: vi.fn(async () => ack) }
   const context: Record<string, unknown> = {
     ...refs,
-    queueReading: queueReadingFor(refs),
+    queueReading,
     store,
     agentStore,
     say: (words: string) => said.push(words),
@@ -102,7 +103,7 @@ function aScreen(asks: readonly ReturnType<typeof anAsk>[], ack: AnswerAck) {
     said,
     agentStore,
     store,
-    lastAskLookAnswered: () => refs.lastAskLookAnswered!.value,
+    lastAskLookAnswered: () => queueReading.lists(String)[1].lastLookAnswered,
   }
 }
 

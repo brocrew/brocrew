@@ -52,6 +52,7 @@ export function queueReadingFor(refs: Record<string, { value: unknown }>) {
     if (isRef(part) && name in refs) shared.push([name, part as { value: unknown }])
   }
   return {
+    lists: reading.lists,
     take(queue: PersonsQueue | null): void {
       for (const [name, ref] of shared) ref.value = refs[name]!.value
       reading.take(queue)

@@ -59,16 +59,11 @@ function fixture() {
       value: { status: 'unavailable', reading: null } as LimitsDisplayState,
     },
     stalledWork: { value: null },
-    lastStallLookAnswered: { value: true },
     instructionAsks: { value: null },
-    lastAskLookAnswered: { value: true },
     mcpServerRequests: { value: null },
-    lastServerRequestLookAnswered: { value: true },
     stoppedWork: { value: null },
     queueLooked: { value: false },
-    lastStopLookAnswered: { value: true },
     workIncidents: { value: null },
-    lastIncidentLookAnswered: { value: true },
     lastLookAnswered: { value: { questions: true, decisions: true } },
   }
   const store = {

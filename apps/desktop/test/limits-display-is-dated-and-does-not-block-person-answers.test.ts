@@ -182,15 +182,10 @@ describe('the actual screen publishes actionables without awaiting the limits la
       decided: { value: null },
       stalledWork: { value: null },
       instructionAsks: { value: null },
-      lastStallLookAnswered: { value: true },
-      lastAskLookAnswered: { value: true },
       mcpServerRequests: { value: null },
-      lastServerRequestLookAnswered: { value: true },
       stoppedWork: { value: null },
       queueLooked: { value: false },
-      lastStopLookAnswered: { value: true },
       workIncidents: { value: null },
-      lastIncidentLookAnswered: { value: true },
       lastLookAnswered: { value: {} },
     }
     const store = {
