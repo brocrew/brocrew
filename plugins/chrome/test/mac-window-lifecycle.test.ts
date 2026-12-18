@@ -50,8 +50,13 @@ it.each([
   await browser.ensure('fern')
   const { args } = launch.mock.calls[0][0]
   expect(args?.at(-1)).toBe(expected)
-  expect(args?.includes('--disable-features=DestroyProfileOnBrowserClose')).toBe(
-    system === 'darwin',
+  // One --disable-features switch, as Chrome reads only one. On macOS it also stops Chrome
+  // cloning its app into the temp folder at each launch, a 2 GB copy a forced stop leaves behind.
+  const disabled = args?.filter((arg) => arg.startsWith('--disable-features='))
+  expect(disabled).toEqual(
+    system === 'darwin'
+      ? ['--disable-features=DestroyProfileOnBrowserClose,MacAppCodeSignClone']
+      : [],
   )
 })
 

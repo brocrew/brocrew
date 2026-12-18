@@ -308,8 +308,12 @@ export class ChromeBrowser implements ProfileBrowser {
         noSandbox: this.opts.noSandbox === true,
         noTestType: this.opts.noTestType === true,
         extraArgs: [
-          // A windowless Mac browser still needs its loaded profile for agent calls.
-          ...(!background ? ['--disable-features=DestroyProfileOnBrowserClose'] : []),
+          // A windowless Mac browser still needs its loaded profile for agent calls. And no copy of
+          // the Chrome app in the temp folder at each launch: a forced stop leaves it behind. An
+          // agent Chrome is relaunched, so it need not outlive an in-place Chrome update.
+          ...(!background
+            ? ['--disable-features=DestroyProfileOnBrowserClose,MacAppCodeSignClone']
+            : []),
           ...(this.opts.extraArgs ?? []),
         ],
       }),
