@@ -160,9 +160,11 @@ it('advances complete routing answers through successive incident and publicatio
       return patch
     })
     const readsBefore = read.mock.calls.length
-    await checkListing()
-    // A write landing during a listing read is answered from that one read, not asked for twice.
+    await cache.query({ kind: 'listing' }, (answer) => answer)
+    // A write landing during a listing read is answered from that one read, not asked for twice,
+    // and the next look reads the write.
     expect(read.mock.calls.length - readsBefore).toBe(1)
+    await checkListing()
 
     const torn = world.store.nextOrdinal('another-asker')
     append('another-asker', { type: 'request_resolved', id: 'torn' })
