@@ -11,6 +11,25 @@ afterEach(async () => {
   await world?.cleanUp()
 })
 
+/** The taskless conversation an asker's questions go to, and a writer for both ledgers. */
+function aTasklessAnswererFor(w: AServiceWorld, asker: string) {
+  const holder = 'sess_taskless_answerer'
+  w.store.create({
+    id: holder,
+    provider: 'claude',
+    cwd: w.folder,
+    approvalMode: 'ask',
+    profileId: 'answerer',
+    parentSessionId: asker,
+  })
+  const append = (conversation: string, event: TranscriptEvent) => {
+    const ordinal = w.store.nextOrdinal(conversation)
+    w.store.append(conversation, ordinal, event, w.clock++)
+    return ordinal
+  }
+  return { holder, append }
+}
+
 it('reads each giver’s recorded error and the current provider and model, live and stopped', async () => {
   const w = (world = aServiceWorld())
   w.anAgent('giver', 'normal')
@@ -110,20 +129,7 @@ it('reads a taskless failure for the question’s successor and stops saying it 
   const asker = await w.aPersonOpens(host, 'asker')
   const observer = await w.aPersonOpens(host, 'observer')
   await host.closeAll()
-  const holder = 'sess_taskless_answerer'
-  w.store.create({
-    id: holder,
-    provider: 'claude',
-    cwd: w.folder,
-    approvalMode: 'ask',
-    profileId: 'answerer',
-    parentSessionId: asker,
-  })
-  const append = (conversation: string, event: TranscriptEvent) => {
-    const ordinal = w.store.nextOrdinal(conversation)
-    w.store.append(conversation, ordinal, event, w.clock++)
-    return ordinal
-  }
+  const { holder, append } = aTasklessAnswererFor(w, asker)
   const message = 'The recorded provider rejected the request.'
   const { terminal, turnOrdinal } = recordFailedQuestionTurn(append, {
     asker,
@@ -182,6 +188,93 @@ it('reads a taskless failure for the question’s successor and stops saying it 
   append(holder, { type: 'turn', state: 'completed' })
   expect(w.store.providerFailureEpisode(holder)).toBe('none')
   expect(await readWithoutRecordedCause(successor)).not.toContain('Cause unknown.')
+})
+
+/**
+ * Card 1352: a message a turn receives while it runs is recorded as sent under that turn, after its
+ * opening. When the next turn failed at its provider, its reading took that row as its own too,
+ * matched neither, and the conversation said "Cause unknown" and told no asker.
+ */
+it('reads a failed question turn after a turn that received a message while it ran', async () => {
+  const w = (world = aServiceWorld())
+  for (const profile of ['asker', 'answerer']) w.anAgent(profile, 'normal')
+  let host = w.aHost()
+  const asker = await w.aPersonOpens(host, 'asker')
+  await host.closeAll()
+  const { holder, append } = aTasklessAnswererFor(w, asker)
+  append(holder, { type: 'user_turn', text: 'Read the first chapter.' })
+  const meanwhile = 'Which chapter came first?'
+  const question = (requestId: string, text: string): TranscriptEvent => ({
+    type: 'message_queued',
+    messageId: requestId,
+    kind: 'question',
+    text,
+    relayedFrom: asker,
+    asks: { asker, requestId },
+  })
+  append(holder, question('req_meanwhile', meanwhile))
+  append(holder, {
+    type: 'message_unqueued',
+    messageId: 'req_meanwhile',
+    reason: 'sent',
+    text: meanwhile,
+  })
+  append(holder, { type: 'turn', state: 'completed' })
+  const message = 'The recorded provider rejected the request.'
+  const { turnOrdinal } = recordFailedQuestionTurn(append, {
+    asker,
+    holder,
+    requestId: 'req_failed',
+    prompt: 'Which chapter should we keep?',
+    message,
+  })
+
+  expect(w.store.providerFailureEpisode(holder)).toMatchObject({
+    terminalOrdinal: turnOrdinal,
+    cause: { message },
+    asks: [{ asker, requestId: 'req_failed' }],
+  })
+  host = w.aHost()
+  const answer = await answerOn(agentToolsFor(host, asker), 'get_agent_status', {
+    agent: holder,
+  })
+  expect(answer.structured).toHaveProperty('provider_question_failure', { message, turnOrdinal })
+  expect(answer.text).toContain(message)
+  expect(answer.text).not.toContain('Cause unknown')
+
+  // Two questions a later turn received while it ran, one worded like the question after them:
+  // still open, they are no part of the turn that then failed with its own row after its opening.
+  const both = [
+    ['req_a', 'Keep chapter one?'],
+    ['req_b', 'Keep chapter three?'],
+  ] as const
+  for (const [requestId, text] of both) {
+    append(asker, { type: 'request_routed', requestId, to: 'an-agent', parent: holder })
+    append(holder, question(requestId, text))
+  }
+  append(holder, { type: 'user_turn', text: 'Read the second chapter.' })
+  for (const [requestId, text] of both)
+    append(holder, { type: 'message_unqueued', messageId: requestId, reason: 'sent', text })
+  append(holder, { type: 'turn', state: 'completed' })
+  append(holder, question('req_c', 'Keep chapter three?'))
+  append(holder, { type: 'user_turn', text: 'Keep chapter three?', relayedFrom: asker })
+  append(holder, {
+    type: 'message_unqueued',
+    messageId: 'req_c',
+    reason: 'sent',
+    text: 'Keep chapter three?',
+  })
+  const failed = append(holder, {
+    type: 'turn',
+    state: 'failed',
+    wordOf: 'this-app',
+    providerFailure: { message },
+  })
+  expect(w.store.providerFailureEpisode(holder)).toMatchObject({
+    terminalOrdinal: failed,
+    cause: { message },
+    asks: [],
+  })
 })
 
 it('describes only the evidence examined within the closed-turn and part limits', async () => {

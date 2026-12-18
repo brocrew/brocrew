@@ -193,6 +193,8 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     `SELECT ordinal, payload FROM events INDEXED BY events_fold_idx
        WHERE ${FOLD_TERM} AND session_id = ? AND generation = ? AND type = 'message_unqueued'
          AND ordinal > ? AND ordinal < ?
+         -- A message an earlier turn received while it ran is recorded as sent under that turn.
+         AND (turn_id IS NULL OR turn_id = ?)
          AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.reason') = 'sent'
                   ELSE 1 END
        ORDER BY ordinal LIMIT ?`,
@@ -394,6 +396,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       generation,
       before?.ordinal ?? -1,
       opening.ordinal,
+      turnId,
       MAX_TURN_PARTS + 1,
     ) as { ordinal: number; payload: string }[]
     const parts = theMessagesOf(turn)
