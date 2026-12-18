@@ -193,9 +193,11 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     `SELECT ordinal, payload FROM events INDEXED BY events_fold_idx
        WHERE ${FOLD_TERM} AND session_id = ? AND generation = ? AND type = 'message_unqueued'
          AND ordinal > ? AND ordinal < ?
+         -- A message an earlier turn received while it ran is recorded as sent under that turn.
+         AND (turn_id IS NULL OR turn_id = ?)
          AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.reason') = 'sent'
                   ELSE 1 END
-       ORDER BY ordinal DESC LIMIT ?`,
+       ORDER BY ordinal LIMIT ?`,
   )
   theFoldIndexHolds(selectSentBeforeFailureOpening)
   const selectQueueRowForFailure = db.prepare(
@@ -389,39 +391,30 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       opening.ordinal,
       turnId,
     ) as { ordinal: number } | undefined
+    const sent = selectSentBeforeFailureOpening.all(
+      sessionId,
+      generation,
+      before?.ordinal ?? -1,
+      opening.ordinal,
+      turnId,
+      MAX_TURN_PARTS + 1,
+    ) as { ordinal: number; payload: string }[]
     const parts = theMessagesOf(turn)
     if (parts.length === 0 || (turn.parts !== undefined && turn.parts.length !== parts.length))
       throw new Error('the failed turn parts could not be read')
-    // A flush records sent rows and then the opening parts in the same order, so this turn's rows
-    // are the last ones. A message the turn before received while it ran is recorded as sent too,
-    // after that turn's opening; it is no part of this turn, and its words differ from the part's.
-    const sent = (
-      selectSentBeforeFailureOpening.all(
-        sessionId,
-        generation,
-        before?.ordinal ?? -1,
-        opening.ordinal,
-        parts.length,
-      ) as { ordinal: number; payload: string }[]
-    ).reverse()
     if (sent.length === 0) return []
+
+    // A flush records sent rows and then the opening parts in the same order.
     if (sent.length !== parts.length)
-      throw new Error('the failed turn could not be matched to its queued input')
-    const endings = sent.map(({ ordinal, payload }) => {
-      const ending = aStoredObject(payload)
-      const messageId = ending?.['messageId']
-      if (ending?.['type'] !== 'message_unqueued' || !isAStoredId(messageId))
-        throw new Error('a sent message from the failed turn could not be read')
-      return { ordinal, messageId, text: ending['text'] }
-    })
-    const itsOwn = endings.map(({ text }, index) => text === parts[index]?.text)
-    if (!itsOwn.includes(true)) return []
-    if (itsOwn.includes(false))
       throw new Error('the failed turn could not be matched to its queued input')
 
     const asks: TheQuestionItAsks[] = []
-    for (const [index, { ordinal, messageId }] of endings.entries()) {
-      const found = selectQueueRowForFailure.get(sessionId, generation, ordinal, messageId) as
+    for (const [index, row] of sent.entries()) {
+      const ending = aStoredObject(row.payload)
+      const messageId = ending?.['messageId']
+      if (ending?.['type'] !== 'message_unqueued' || !isAStoredId(messageId))
+        throw new Error('a sent message from the failed turn could not be read')
+      const found = selectQueueRowForFailure.get(sessionId, generation, row.ordinal, messageId) as
         { payload: string } | undefined
       const queued = aStoredObject(found?.payload ?? null)
       if (queued?.['type'] !== 'message_queued')

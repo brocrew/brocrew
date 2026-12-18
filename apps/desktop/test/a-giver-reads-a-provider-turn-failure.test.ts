@@ -191,9 +191,9 @@ it('reads a taskless failure for the question’s successor and stops saying it 
 })
 
 /**
- * Card 1352: a message a turn receives while it runs is recorded as sent after that turn's opening.
- * When the next turn failed at its provider, its reading took that row as its own too, matched
- * neither, and the conversation said "Cause unknown" and told no asker.
+ * Card 1352: a message a turn receives while it runs is recorded as sent under that turn, after its
+ * opening. When the next turn failed at its provider, its reading took that row as its own too,
+ * matched neither, and the conversation said "Cause unknown" and told no asker.
  */
 it('reads a failed question turn after a turn that received a message while it ran', async () => {
   const w = (world = aServiceWorld())
@@ -242,21 +242,17 @@ it('reads a failed question turn after a turn that received a message while it r
   expect(answer.text).toContain(message)
   expect(answer.text).not.toContain('Cause unknown')
 
-  // A failed turn whose words no sent row before it carries names no earlier question as its own,
-  // even one from the same asker that is still open.
+  // Two questions a later turn received while it ran, one worded like the question after them:
+  // still open, they are no part of the turn that then failed with its own row after its opening.
   const both = [
     ['req_a', 'Keep chapter one?'],
-    ['req_b', 'Keep chapter two?'],
+    ['req_b', 'Keep chapter three?'],
   ] as const
-  for (const [requestId, text] of both) append(holder, question(requestId, text))
-  append(holder, {
-    type: 'user_turn',
-    text: 'Keep chapter one?\n\nKeep chapter two?',
-    parts: [
-      { text: 'Keep chapter one?', relayedFrom: asker },
-      { text: 'Keep chapter two?', relayedFrom: asker },
-    ],
-  })
+  for (const [requestId, text] of both) {
+    append(asker, { type: 'request_routed', requestId, to: 'an-agent', parent: holder })
+    append(holder, question(requestId, text))
+  }
+  append(holder, { type: 'user_turn', text: 'Read the second chapter.' })
   for (const [requestId, text] of both)
     append(holder, { type: 'message_unqueued', messageId: requestId, reason: 'sent', text })
   append(holder, { type: 'turn', state: 'completed' })
