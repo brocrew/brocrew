@@ -25,8 +25,8 @@ export interface Stops {
   savedKeyRevision?: number
   /** Its sign-in check waits for this gate: the last wait before held words are handed over. */
   signInGate?: Gate
-  /** The account its provider names: a fictional one, none, or no answer at all. */
-  account?: 'ada' | 'bea' | 'none' | 'never'
+  /** The account its provider names: a fictional one, none, no answer at all, or a read that fails. */
+  account?: 'ada' | 'bea' | 'none' | 'never' | 'broken'
   organization?: string
   /** A historical credential tag or a confirmed native account tag supplied by the test. */
   tag?: string

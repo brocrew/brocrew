@@ -252,6 +252,46 @@ describe('a turn the app cut is continued once, on the account it ran on', () =>
       expect(lanes.map((id) => stateOf(id))).toEqual(lanes.map(() => 'sent'))
     })
 
+    describe('⛔ a reading that failed is not a provider that names no account', () => {
+      const failures = ['never', 'broken'] as const
+      const named = ['none', 'ada'] as const
+
+      it.each(failures.flatMap((failing) => named.map((launch) => [failing, launch] as const)))(
+        'the quit’s own reading %s, the launch naming %s: not continued',
+        async (failing, launch) => {
+          const a = await aTurnRunsIn({ account: failing })
+          await now.host.closeAll()
+          starts(SOON, { account: launch })
+          await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
+          await settle()
+          expect(continuations(a)).toEqual([])
+          expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
+        },
+      )
+
+      it.each(failures)(
+        'a cut made where none was named, the launch’s reading %s: not continued',
+        async (failing) => {
+          const a = await aTurnRunsIn({ account: 'none' })
+          await now.host.closeAll()
+          starts(SOON, { account: failing })
+          await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
+          await settle()
+          expect(continuations(a)).toEqual([])
+          expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
+        },
+      )
+
+      it('a crash cannot tell a life that named none from one whose reading failed: not continued', async () => {
+        const a = await aTurnRunsIn({ account: 'none' })
+        starts(SOON, { account: 'none' })
+        await waitFor(() => typeof stateOf(a) === 'object', 'the cut to end')
+        await settle()
+        expect(continuations(a)).toEqual([])
+        expect(stateOf(a)).toEqual({ ended: 'account-not-known' })
+      })
+    })
+
     it('a quit turn whose provider ended it as interrupted without the app’s word is continued', async () => {
       const a = await aTurnRunsIn()
       await now.host.closeAll()
