@@ -68,39 +68,26 @@ export function handOver(
  * composer draws"*).
  *
  * ⛔ **`null` means NOT READ — no bridge, an error, no answer in time, or main's own answer that the
- * file is there and cannot be read. No snapshot is saved until the original read succeeds;
- * drawing past the deadline does not discard its eventual answer.
+ * file is there and cannot be read. No snapshot is saved until the original read succeeds:** the one
+ * normalized read (`ready`, which never rejects) is raced against the drawing deadline and handed
+ * on, so drawing past the deadline does not discard its eventual answer.
  */
-export async function savedDraftsBeforeDrawing(
+export async function draftHandoffBeforeDrawing(
   ask: (() => Promise<SavedDrafts | null>) | undefined,
   withinMs: number = SAVED_DRAFTS_WITHIN_MS,
-): Promise<SavedDrafts | null> {
-  if (ask === undefined) return null
+): Promise<SavedDraftsHandoff> {
+  const ready = Promise.resolve()
+    .then(() => ask?.() ?? null)
+    .catch(() => null)
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<null>((resolve) => {
     timer = setTimeout(() => resolve(null), withinMs)
   })
   try {
-    return await Promise.race([ask(), late])
-  } catch {
-    return null
+    return handOver(await Promise.race([ready, late]), ready)
   } finally {
     clearTimeout(timer)
   }
-}
-
-/** Drawing may time out; a successful late read still starts draft saving. */
-export async function draftHandoffBeforeDrawing(
-  ask: (() => Promise<SavedDrafts | null>) | undefined,
-  withinMs: number = SAVED_DRAFTS_WITHIN_MS,
-): Promise<SavedDraftsHandoff> {
-  const ready =
-    ask === undefined
-      ? Promise.resolve(null)
-      : Promise.resolve()
-          .then(ask)
-          .catch(() => null)
-  return handOver(await savedDraftsBeforeDrawing(() => ready, withinMs), ready)
 }
 
 /**

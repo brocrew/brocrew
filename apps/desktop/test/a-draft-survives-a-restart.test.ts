@@ -26,7 +26,7 @@ import {
   keepDraftsOnDisk,
   keepTheDraftBook,
   restoreDrafts,
-  savedDraftsBeforeDrawing,
+  draftHandoffBeforeDrawing,
   SAVED_DRAFTS_WITHIN_MS,
 } from '../src/renderer/src/lib/kept-drafts'
 
@@ -409,20 +409,22 @@ describe('§3 · the last run’s drafts are read BEFORE the window draws, bound
   const SAVED: SavedDrafts = { drafts: [{ slot: NEW_CONVERSATION, text: 'kept', attached: [] }] }
 
   it('🔴 the answer, when main gives one', async () => {
-    expect(await savedDraftsBeforeDrawing(() => Promise.resolve(SAVED))).toEqual(SAVED)
+    expect((await draftHandoffBeforeDrawing(() => Promise.resolve(SAVED))).take()).toEqual(SAVED)
   })
 
   it('⛔ `null` — read nothing, SAVE nothing — with no bridge, main’s own *not read*, an error, or past the bound', async () => {
-    expect(await savedDraftsBeforeDrawing(undefined)).toBeNull()
-    expect(await savedDraftsBeforeDrawing(() => Promise.resolve(null))).toBeNull()
-    expect(await savedDraftsBeforeDrawing(() => Promise.reject(new Error('no handler')))).toBeNull()
+    expect((await draftHandoffBeforeDrawing(undefined)).take()).toBeNull()
+    expect((await draftHandoffBeforeDrawing(() => Promise.resolve(null))).take()).toBeNull()
+    expect(
+      (await draftHandoffBeforeDrawing(() => Promise.reject(new Error('no handler')))).take(),
+    ).toBeNull()
     vi.useFakeTimers()
     try {
       // ⚠️ Read by a flag rather than awaited: an unbounded read would park the await for ever,
       // and a test red by its own timeout says nothing about why.
       let answer: SavedDrafts | null | 'still waiting' = 'still waiting'
-      void savedDraftsBeforeDrawing(() => new Promise<SavedDrafts>(() => undefined)).then(
-        (value) => (answer = value),
+      void draftHandoffBeforeDrawing(() => new Promise<SavedDrafts>(() => undefined)).then(
+        (handoff) => (answer = handoff.take() ?? null),
       )
       vi.advanceTimersByTime(SAVED_DRAFTS_WITHIN_MS)
       for (let tick = 0; tick < 10; tick += 1) await Promise.resolve()
