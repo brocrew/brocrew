@@ -22,7 +22,7 @@ type ReadTiming = {
 }
 
 type TimingPhase = 'enqueue' | 'post' | 'start' | 'end' | 'cancel' | 'release' | 'busy'
-type TimingReport = (phase: TimingPhase, facts: Record<string, unknown>) => void
+export type TimingReport = (phase: TimingPhase, facts: Record<string, unknown>) => void
 
 type Pending = {
   readonly kind: WindowReadQuery['kind']
