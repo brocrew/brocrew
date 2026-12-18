@@ -11,6 +11,25 @@ afterEach(async () => {
   await world?.cleanUp()
 })
 
+/** The taskless conversation an asker's questions go to, and a writer for both ledgers. */
+function aTasklessAnswererFor(w: AServiceWorld, asker: string) {
+  const holder = 'sess_taskless_answerer'
+  w.store.create({
+    id: holder,
+    provider: 'claude',
+    cwd: w.folder,
+    approvalMode: 'ask',
+    profileId: 'answerer',
+    parentSessionId: asker,
+  })
+  const append = (conversation: string, event: TranscriptEvent) => {
+    const ordinal = w.store.nextOrdinal(conversation)
+    w.store.append(conversation, ordinal, event, w.clock++)
+    return ordinal
+  }
+  return { holder, append }
+}
+
 it('reads each giver’s recorded error and the current provider and model, live and stopped', async () => {
   const w = (world = aServiceWorld())
   w.anAgent('giver', 'normal')
@@ -110,20 +129,7 @@ it('reads a taskless failure for the question’s successor and stops saying it 
   const asker = await w.aPersonOpens(host, 'asker')
   const observer = await w.aPersonOpens(host, 'observer')
   await host.closeAll()
-  const holder = 'sess_taskless_answerer'
-  w.store.create({
-    id: holder,
-    provider: 'claude',
-    cwd: w.folder,
-    approvalMode: 'ask',
-    profileId: 'answerer',
-    parentSessionId: asker,
-  })
-  const append = (conversation: string, event: TranscriptEvent) => {
-    const ordinal = w.store.nextOrdinal(conversation)
-    w.store.append(conversation, ordinal, event, w.clock++)
-    return ordinal
-  }
+  const { holder, append } = aTasklessAnswererFor(w, asker)
   const message = 'The recorded provider rejected the request.'
   const { terminal, turnOrdinal } = recordFailedQuestionTurn(append, {
     asker,
@@ -182,6 +188,58 @@ it('reads a taskless failure for the question’s successor and stops saying it 
   append(holder, { type: 'turn', state: 'completed' })
   expect(w.store.providerFailureEpisode(holder)).toBe('none')
   expect(await readWithoutRecordedCause(successor)).not.toContain('Cause unknown.')
+})
+
+/**
+ * Card 1352: a live ledger can record a turn's sent row just after that turn's opening. When the
+ * next turn failed at its provider, its reading took both sent rows as its own and matched neither,
+ * so the conversation said "Cause unknown" and told no asker.
+ */
+it('reads a failed question turn after a turn whose sent row came just after its opening', async () => {
+  const w = (world = aServiceWorld())
+  for (const profile of ['asker', 'answerer']) w.anAgent(profile, 'normal')
+  let host = w.aHost()
+  const asker = await w.aPersonOpens(host, 'asker')
+  await host.closeAll()
+  const { holder, append } = aTasklessAnswererFor(w, asker)
+  const earlier = 'Which chapter came first?'
+  append(holder, {
+    type: 'message_queued',
+    messageId: 'req_earlier',
+    kind: 'question',
+    text: earlier,
+    relayedFrom: asker,
+    asks: { asker, requestId: 'req_earlier' },
+  })
+  append(holder, { type: 'user_turn', text: earlier, relayedFrom: asker })
+  append(holder, {
+    type: 'message_unqueued',
+    messageId: 'req_earlier',
+    reason: 'sent',
+    text: earlier,
+  })
+  append(holder, { type: 'turn', state: 'completed' })
+  const message = 'The recorded provider rejected the request.'
+  const { turnOrdinal } = recordFailedQuestionTurn(append, {
+    asker,
+    holder,
+    requestId: 'req_failed',
+    prompt: 'Which chapter should we keep?',
+    message,
+  })
+
+  expect(w.store.providerFailureEpisode(holder)).toMatchObject({
+    terminalOrdinal: turnOrdinal,
+    cause: { message },
+    asks: [{ asker, requestId: 'req_failed' }],
+  })
+  host = w.aHost()
+  const answer = await answerOn(agentToolsFor(host, asker), 'get_agent_status', {
+    agent: holder,
+  })
+  expect(answer.structured).toHaveProperty('provider_question_failure', { message, turnOrdinal })
+  expect(answer.text).toContain(message)
+  expect(answer.text).not.toContain('Cause unknown')
 })
 
 it('describes only the evidence examined within the closed-turn and part limits', async () => {

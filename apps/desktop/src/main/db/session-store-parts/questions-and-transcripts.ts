@@ -195,7 +195,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
          AND ordinal > ? AND ordinal < ?
          AND CASE WHEN json_valid(payload) THEN json_extract(payload, '$.reason') = 'sent'
                   ELSE 1 END
-       ORDER BY ordinal LIMIT ?`,
+       ORDER BY ordinal DESC LIMIT ?`,
   )
   theFoldIndexHolds(selectSentBeforeFailureOpening)
   const selectQueueRowForFailure = db.prepare(
@@ -389,19 +389,21 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
       opening.ordinal,
       turnId,
     ) as { ordinal: number } | undefined
-    const sent = selectSentBeforeFailureOpening.all(
-      sessionId,
-      generation,
-      before?.ordinal ?? -1,
-      opening.ordinal,
-      MAX_TURN_PARTS + 1,
-    ) as { ordinal: number; payload: string }[]
     const parts = theMessagesOf(turn)
     if (parts.length === 0 || (turn.parts !== undefined && turn.parts.length !== parts.length))
       throw new Error('the failed turn parts could not be read')
+    // A flush records sent rows and then the opening parts in the same order. The turn before can
+    // record its own sent row just after its opening, so only the last ones are this turn's.
+    const sent = (
+      selectSentBeforeFailureOpening.all(
+        sessionId,
+        generation,
+        before?.ordinal ?? -1,
+        opening.ordinal,
+        parts.length,
+      ) as { ordinal: number; payload: string }[]
+    ).reverse()
     if (sent.length === 0) return []
-
-    // A flush records sent rows and then the opening parts in the same order.
     if (sent.length !== parts.length)
       throw new Error('the failed turn could not be matched to its queued input')
 
