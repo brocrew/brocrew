@@ -540,7 +540,21 @@ describe('canonical window worker folds and independent live-store reads', () =>
       for (const read of reads) read.finish(read.answer)
     }
     const answers = await Promise.all([first, second])
-    expect(answers.map((answer) => answer.rows)).toEqual([[], []])
+    // The first caller's own read was overtaken by the write and is used; the joiner's is fresh.
+    expect(answers.map((answer) => answer.rows.length)).toEqual([1, 0])
+  })
+
+  it('a panel read a write overtakes is answered from that one read, and answers what a fresh read does', async () => {
+    const read = vi.fn(async (query: WindowReadQuery) => {
+      const answer = engine.read(query)
+      if (read.mock.calls.length === 1) row('beta', 'status', { type: 'status', state: 'working' })
+      return answer
+    })
+    const { host } = hostWith({ read, close: async () => {} }, true)
+    const overtaken = await host.workGivenBy('alpha')
+    expect(read).toHaveBeenCalledTimes(1)
+    expect(await host.workGivenBy('alpha')).toEqual(overtaken)
+    expect(read).toHaveBeenCalledTimes(2)
   })
 
   it('fifty sequential window looks reuse one stamped routing snapshot and refresh after a write', async () => {
