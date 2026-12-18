@@ -443,15 +443,10 @@ it('carries the last worker fold token across listing and routing reads', async 
         expect.objectContaining({ sessionId: 'beta' }),
       ]),
     )
-    // The fold carries the retitle forward, and routing refreshes only the touched owner.
+    // The fold carries the retitle forward; a listing asks for no routing delta.
     expect(read.mock.calls.at(-1)![0]).toEqual({
       kind: 'listing',
-      reuse: {
-        token: routingToken,
-        changed: [],
-        touched: ['alpha'],
-        routing: { snapshot: expect.any(String), touched: ['alpha'] },
-      },
+      reuse: { token: routingToken, changed: [], touched: ['alpha'] },
     })
     const listingToken = tokens.at(-1)!
     expect((await host.readForWindow(() => host.questionsForAPerson())).rows).toEqual([])
