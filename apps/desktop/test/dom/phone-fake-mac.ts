@@ -48,14 +48,28 @@ interface FakeMac {
   drop: () => void
 }
 
-function aPhoneWhoseLaunchChoicesSay(choices: () => Promise<Response>): FakeMac {
+/** A phone linked to a Mac that also answers the commands `more` knows, by their body. */
+export function aPhoneWhoseMacAlsoAnswers(
+  more: (body: { kind: string } & Record<string, unknown>) => Promise<Response> | undefined,
+): FakeMac {
+  return aPhoneWhoseLaunchChoicesSay(() => new Promise<Response>(() => {}), more)
+}
+
+function aPhoneWhoseLaunchChoicesSay(
+  choices: () => Promise<Response>,
+  more: (body: { kind: string } & Record<string, unknown>) => Promise<Response> | undefined = () =>
+    undefined,
+): FakeMac {
   let asked = 0
   let dropped = false
   let listed = false
   vi.stubGlobal(
     'fetch',
     vi.fn(async (_url: string, init: { body: string }) => {
-      const { kind } = JSON.parse(init.body) as { kind: string }
+      const body = JSON.parse(init.body) as { kind: string } & Record<string, unknown>
+      const { kind } = body
+      const answered = more(body)
+      if (answered !== undefined) return answered
       if (kind === 'personsQueue') return Response.json({ value: queue })
       if (kind === 'listConversations') {
         listed = true

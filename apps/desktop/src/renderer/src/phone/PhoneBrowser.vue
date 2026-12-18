@@ -21,6 +21,9 @@ import type { ConversationStartChoice, CreateSessionInput } from '../../../share
 import { agentName } from '../../../shared/runtime-ipc'
 import ConversationPane from '../components/ConversationPane.vue'
 import IconSprite from '../components/IconSprite.vue'
+import MessageLinks from '../components/MessageLinks.vue'
+import { createMessageLinkResolver } from '../lib/runtime-message-links'
+import type { ResolvedMessageLink } from '../lib/message-links'
 import WaitingOnYou from '../components/WaitingOnYou.vue'
 import {
   answerableByKey,
@@ -215,6 +218,14 @@ const starredTitle = computed(() => {
   const entry = selected.value === null ? undefined : starredEntries.value.get(selected.value)
   return entry && !activeListed.value ? libraryConversationTitle(entry) : undefined
 })
+
+const resolveMessageLink = createMessageLinkResolver(wire.client.sessions)
+/** A link opens the conversation it names, as a row does; the phone has no other place to open. */
+async function openMessageLink(answer: ResolvedMessageLink): Promise<boolean> {
+  if (answer.opens === null || !('sessionId' in answer.opens)) return false
+  open(answer.opens.sessionId)
+  return true
+}
 
 function open(id: string): void {
   const store = conversationStore.value
@@ -449,134 +460,136 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <IconSprite />
-  <PhoneCompanion
-    ref="companion"
-    mac="Mac"
-    :connected="connected"
-    :coverage-complete="listing?.published.covers.complete ?? false"
-    :minute="minute"
-    :conversations="views"
-    :conversation-error="listError"
-    :starred-entries="starredEntries"
-    :conversation="selected"
-    :conversation-ready="!!active?.meta"
-    :running="running"
-    :waiting-count="homeNeedsYou.total"
-    :waiting-partial="homeNeedsYou.unread"
-    :agents="identities"
-    :read-identities="wire.client.screen.readConversationIdentities"
-    :identity-revision="identityRevision"
-    :notice="notice"
-    @open="open"
-    @new="newConversation"
-  >
-    <template #waiting>
-      <WaitingOnYou
-        stack
-        :needs-you="waitingHere"
-        :attention="homeNeedsYou"
-        @decide="decideFromOverview"
-        @open-request="(request) => open(request.sessionId)"
-      />
-    </template>
-    <template #heading="{ back }">
-      <!-- The conversation's light zone, which the form and every conversation header sit in. -->
-      <div data-chat-theme="light">
-        <SessionHeader
-          compact
-          :go-back="back"
-          :session="null"
-          :status="null"
-          :facets="LAUNCHER_FACETS"
-          :starting="starting || resolving"
+  <MessageLinks :resolve="resolveMessageLink" :open="openMessageLink" :scope="selected ?? ''">
+    <IconSprite />
+    <PhoneCompanion
+      ref="companion"
+      mac="Mac"
+      :connected="connected"
+      :coverage-complete="listing?.published.covers.complete ?? false"
+      :minute="minute"
+      :conversations="views"
+      :conversation-error="listError"
+      :starred-entries="starredEntries"
+      :conversation="selected"
+      :conversation-ready="!!active?.meta"
+      :running="running"
+      :waiting-count="homeNeedsYou.total"
+      :waiting-partial="homeNeedsYou.unread"
+      :agents="identities"
+      :read-identities="wire.client.screen.readConversationIdentities"
+      :identity-revision="identityRevision"
+      :notice="notice"
+      @open="open"
+      @new="newConversation"
+    >
+      <template #waiting>
+        <WaitingOnYou
+          stack
+          :needs-you="waitingHere"
+          :attention="homeNeedsYou"
+          @decide="decideFromOverview"
+          @open-request="(request) => open(request.sessionId)"
         />
-      </div>
-    </template>
-    <template #new>
-      <LaunchChoicesStatus
-        class="phone-empty"
-        :loading="
-          (defaultProvider === null || identities === null) && !choiceError && !settingsError
-        "
-        :error="choiceError ? 'Could not read launch choices.' : null"
-        @retry="readChoices"
-      >
-        <ErrorDetails v-if="choiceError" :detail="choiceError" />
-      </LaunchChoicesStatus>
-      <p v-if="settingsError" class="phone-empty" role="alert">
-        Could not read launch settings.
-        <button type="button" @click="refreshIdentities">Try again</button>
-        <ErrorDetails :detail="settingsError" />
-      </p>
-      <NewConversation
-        v-if="defaultProvider !== null && identities !== null"
-        touch
-        :busy="starting || resolving || choiceError !== null"
-        :error="conversationStore?.launchError.value ?? null"
-        :refused-as="conversationStore?.launchRefusal.value ?? null"
-        :draft="drafts.read(newDraft)"
-        :handing="drafts.paths.handing(newDraft)"
-        :default-provider="defaultProvider"
-        :provider-readiness="readiness"
-        :lists="modelLists"
-        :default-approval-mode="identities?.defaultApprovalMode ?? null"
-        :approval-default-chosen="identities?.defaultApprovalModeChosen"
-        :capabilities="null"
-        :choices="choices"
-        :submit="start"
-        @update:choices="choices = $event"
-        @update:draft="drafts.write(newDraft, $event)"
-        @cancel="conversationStore?.cancelLaunch()"
-        @open-providers="say('Set up a provider on the Mac.')"
-      />
-    </template>
-    <template #conversation="{ back }">
-      <ConversationPane
-        v-if="active?.meta && conversationStore"
-        :record="active"
-        :desktop-actions="false"
-        :go-back="back"
-        :inactive="!connected"
-        :named="activeListed?.named"
-        :identity="selectedIdentity"
-        :fallback-title="starredTitle"
-        :listed-state="activeListed?.state"
-        :held-work="theWorkIn(conversationWaits, active.sessionId)"
-        :identities="identities?.identities"
-        touch
-        :drawer-open="false"
-        drawer-tab="info"
-        :capabilities="null"
-        :draft="drafts.read(draftKey)"
-        :handing="drafts.paths.handing(draftKey)"
-        :awaiting-send="drafts.awaitingSend(draftKey)"
-        :cwd="active.meta.cwd"
-        :launching="conversationStore.isLaunching(active.sessionId)"
-        :first-model-picker="firstChoice.picker.value"
-        :on-load-older="loadOlderForActive"
-        :on-jump-to-latest="jumpToLatestForActive"
-        :submit="send"
-        :send-away="sendAfterAttaching"
-        @update:draft="(text) => drafts.write(draftKey, text)"
-        @interrupt="
-          conversationStore.isLaunching(active.sessionId)
-            ? conversationStore.cancelLaunch(active.sessionId)
-            : conversationStore.interrupt(active.sessionId)
-        "
-        @open-conversation="open"
-        @decide="
-          (id, permission, ordinal) =>
-            conversationStore!.respondPermission(active!.sessionId, id, permission, ordinal)
-        "
-        @respond="
-          (id, userInput, ordinal) =>
-            conversationStore!.respondUserInput(active!.sessionId, id, userInput, ordinal)
-        "
-        @move="
-          (id, decision) => conversationStore!.decideMoveRequest(active!.sessionId, id, decision)
-        "
-      />
-    </template>
-  </PhoneCompanion>
+      </template>
+      <template #heading="{ back }">
+        <!-- The conversation's light zone, which the form and every conversation header sit in. -->
+        <div data-chat-theme="light">
+          <SessionHeader
+            compact
+            :go-back="back"
+            :session="null"
+            :status="null"
+            :facets="LAUNCHER_FACETS"
+            :starting="starting || resolving"
+          />
+        </div>
+      </template>
+      <template #new>
+        <LaunchChoicesStatus
+          class="phone-empty"
+          :loading="
+            (defaultProvider === null || identities === null) && !choiceError && !settingsError
+          "
+          :error="choiceError ? 'Could not read launch choices.' : null"
+          @retry="readChoices"
+        >
+          <ErrorDetails v-if="choiceError" :detail="choiceError" />
+        </LaunchChoicesStatus>
+        <p v-if="settingsError" class="phone-empty" role="alert">
+          Could not read launch settings.
+          <button type="button" @click="refreshIdentities">Try again</button>
+          <ErrorDetails :detail="settingsError" />
+        </p>
+        <NewConversation
+          v-if="defaultProvider !== null && identities !== null"
+          touch
+          :busy="starting || resolving || choiceError !== null"
+          :error="conversationStore?.launchError.value ?? null"
+          :refused-as="conversationStore?.launchRefusal.value ?? null"
+          :draft="drafts.read(newDraft)"
+          :handing="drafts.paths.handing(newDraft)"
+          :default-provider="defaultProvider"
+          :provider-readiness="readiness"
+          :lists="modelLists"
+          :default-approval-mode="identities?.defaultApprovalMode ?? null"
+          :approval-default-chosen="identities?.defaultApprovalModeChosen"
+          :capabilities="null"
+          :choices="choices"
+          :submit="start"
+          @update:choices="choices = $event"
+          @update:draft="drafts.write(newDraft, $event)"
+          @cancel="conversationStore?.cancelLaunch()"
+          @open-providers="say('Set up a provider on the Mac.')"
+        />
+      </template>
+      <template #conversation="{ back }">
+        <ConversationPane
+          v-if="active?.meta && conversationStore"
+          :record="active"
+          :desktop-actions="false"
+          :go-back="back"
+          :inactive="!connected"
+          :named="activeListed?.named"
+          :identity="selectedIdentity"
+          :fallback-title="starredTitle"
+          :listed-state="activeListed?.state"
+          :held-work="theWorkIn(conversationWaits, active.sessionId)"
+          :identities="identities?.identities"
+          touch
+          :drawer-open="false"
+          drawer-tab="info"
+          :capabilities="null"
+          :draft="drafts.read(draftKey)"
+          :handing="drafts.paths.handing(draftKey)"
+          :awaiting-send="drafts.awaitingSend(draftKey)"
+          :cwd="active.meta.cwd"
+          :launching="conversationStore.isLaunching(active.sessionId)"
+          :first-model-picker="firstChoice.picker.value"
+          :on-load-older="loadOlderForActive"
+          :on-jump-to-latest="jumpToLatestForActive"
+          :submit="send"
+          :send-away="sendAfterAttaching"
+          @update:draft="(text) => drafts.write(draftKey, text)"
+          @interrupt="
+            conversationStore.isLaunching(active.sessionId)
+              ? conversationStore.cancelLaunch(active.sessionId)
+              : conversationStore.interrupt(active.sessionId)
+          "
+          @open-conversation="open"
+          @decide="
+            (id, permission, ordinal) =>
+              conversationStore!.respondPermission(active!.sessionId, id, permission, ordinal)
+          "
+          @respond="
+            (id, userInput, ordinal) =>
+              conversationStore!.respondUserInput(active!.sessionId, id, userInput, ordinal)
+          "
+          @move="
+            (id, decision) => conversationStore!.decideMoveRequest(active!.sessionId, id, decision)
+          "
+        />
+      </template>
+    </PhoneCompanion>
+  </MessageLinks>
 </template>

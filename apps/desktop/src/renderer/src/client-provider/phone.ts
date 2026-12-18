@@ -189,6 +189,7 @@ export function phoneClient() {
       decideMoveRequest: (input) =>
         command<'decideMoveRequest'>({ kind: 'decideMoveRequest', ...input }),
       answerAction: (input) => command<'answerAction'>({ kind: 'answerAction', ...input }),
+      resolveLink: (target) => command<'resolveLink'>({ kind: 'resolveLink', target }),
     } satisfies Pick<
       ClientApi['sessions'],
       | 'personsQueue'
@@ -215,6 +216,7 @@ export function phoneClient() {
       | 'respondPermission'
       | 'decideMoveRequest'
       | 'answerAction'
+      | 'resolveLink'
     >,
   }
   return {
