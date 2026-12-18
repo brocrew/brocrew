@@ -8,9 +8,8 @@ import { limitsDisplayLane, type LimitsDisplayState } from '../lib/limits-displa
 import { recordFacets, standingWord, stateForRecord } from '../lib/agent-state'
 import {
   answeredFromHere,
-  attentionQueue,
   listedNowhereElse,
-  withThePendingCards,
+  waitingOnYouCards,
   type AttentionRequest,
   type CardPress,
 } from '../lib/attention'
@@ -48,8 +47,8 @@ export function useRuntimeAttention({
   const pressedWhereNobodyHolds = ref(new Map<string, CardPress>())
 
   /** Built from the same inputs as the rail's rows (useRailRows), so a card's standing matches. */
-  const needsYou = computed<AttentionRequest[]>(() => {
-    const here = attentionQueue(
+  const needsYou = computed<AttentionRequest[]>(() =>
+    waitingOnYouCards(
       store.live.value,
       (record) => {
         const listed = rail.value?.listedOf(record.sessionId)?.state
@@ -62,16 +61,12 @@ export function useRuntimeAttention({
         )
         return standingWord(facets, stateForRecord(record, listed))
       },
-      agentHeadingFor,
-    )
-    return withThePendingCards(
-      here,
       pendingCards.value,
-      (sessionId, requestId) => store.get(sessionId)?.control.requestItems.has(requestId) === true,
-      (key) => pressedWhereNobodyHolds.value.get(key),
+      (sessionId) => store.get(sessionId),
+      pressedWhereNobodyHolds.value,
       agentHeadingFor,
-    )
-  })
+    ),
+  )
 
   /**
    * Only unrouted cards: a routed one is its parent's to answer or is in the person's queue.

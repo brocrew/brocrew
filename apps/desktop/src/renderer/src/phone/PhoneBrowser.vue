@@ -23,10 +23,10 @@ import ConversationPane from '../components/ConversationPane.vue'
 import IconSprite from '../components/IconSprite.vue'
 import WaitingOnYou from '../components/WaitingOnYou.vue'
 import {
+  answerableByKey,
   answeredFromHere,
-  attentionQueue,
   listedNowhereElse,
-  withThePendingCards,
+  waitingOnYouCards,
   type CardPress,
 } from '../lib/attention'
 import { conversationList } from '../lib/conversation-list'
@@ -84,22 +84,18 @@ const companion = ref<InstanceType<typeof PhoneCompanion> | null>(null)
 const conversationStore = shallowRef<SessionStore | null>(null)
 const live = computed(() => conversationStore.value?.live.value ?? [])
 const needsYou = computed(() =>
-  withThePendingCards(
-    attentionQueue(
-      live.value,
-      (record) => {
-        const listed = rows.value?.find((row) => row.sessionId === record.sessionId)?.state
-        return standingWord(
-          recordFacets(record, undefined, undefined, undefined, listed),
-          stateForRecord(record, listed),
-        )
-      },
-      nameOf,
-    ),
+  waitingOnYouCards(
+    live.value,
+    (record) => {
+      const listed = rows.value?.find((row) => row.sessionId === record.sessionId)?.state
+      return standingWord(
+        recordFacets(record, undefined, undefined, undefined, listed),
+        stateForRecord(record, listed),
+      )
+    },
     pendingCards.value,
-    (sessionId, requestId) =>
-      conversationStore.value?.get(sessionId)?.control.requestItems.has(requestId) === true,
-    (key) => pressed.value.get(key),
+    (sessionId) => conversationStore.value?.get(sessionId),
+    pressed.value,
     nameOf,
   ),
 )
@@ -350,7 +346,7 @@ watchEffect(() => {
     decided.value,
     {
       held: new Set(live.value.map((record) => record.sessionId)),
-      answerable: new Map(needsYou.value.map((request) => [request.key, request])),
+      answerable: answerableByKey(needsYou.value),
       nobodyHolds: nobodyHolds.value,
       answeredFromHere: answeredFromHere(live.value),
       now: Date.now(),
