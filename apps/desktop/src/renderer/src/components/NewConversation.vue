@@ -60,6 +60,8 @@ import {
 import { providerLimitDisplay } from '../lib/provider-limit-status'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import { useMinuteClock } from '../composables/useMinuteClock'
+import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
+import { standingOf } from '../lib/agent-state'
 import {
   LAUNCHER_FACETS,
   type NewConversationEmits,
@@ -124,14 +126,27 @@ const recentConversations = computed(() => {
 const minute = useMinuteClock()
 
 const providerLabel = useProviderLabel()
-// The rail's own row for the same conversation: its avatar, its words and its limit.
+const cast = useWhoCalledWhom()
+// The rail's own row for the same conversation: its avatar, its words and its limit. A
+// conversation this window holds says what its rail row says, off the live facts the listing lacks.
 function recentRow(row: ListedConversation): ConversationRowView {
   const listed = listedConversationRow(
     row,
     null,
     providerLimitDisplay(row, row.state, minute.value),
   )
-  return conversationRowView(listed, {
+  const said = cast.railSays.value?.get(row.sessionId)
+  const shown = said
+    ? {
+        ...listed,
+        facets: said.facets,
+        standing: standingOf(said.facets),
+        word: said.word,
+        shortWord: undefined,
+        detail: said.detail,
+      }
+    : listed
+  return conversationRowView(shown, {
     identity: row.called ?? null,
     agents: null,
     minute: minute.value,
