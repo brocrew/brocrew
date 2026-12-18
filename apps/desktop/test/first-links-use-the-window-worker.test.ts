@@ -500,7 +500,8 @@ it('retains dependencies on a failed name and ignores that fact when a service b
   }
 })
 
-it('keeps none of what an overtaken link read found about who waits on whom', async () => {
+/** A target that gave held work to a holder, both fictional conversations. */
+const aTargetWithHeldWork = () => {
   const world = aServiceWorld()
   worlds.push(world)
   world.anAgent('fictional', 'normal')
@@ -513,6 +514,11 @@ it('keeps none of what an overtaken link read found about who waits on whom', as
       profileId: 'fictional',
     })
   giveHeldWork(world, 'Held work')
+  return world
+}
+
+it('keeps none of what an overtaken link read found about who waits on whom', async () => {
+  const world = aTargetWithHeldWork()
   const reads = snapshotWindowReads(join(world.folder, 'brobot2.sqlite'), world.db)
   let duringTheRead: (() => void) | undefined
   const host = world.aHost({
@@ -565,18 +571,7 @@ it('keeps none of what an overtaken link read found about who waits on whom', as
 })
 
 it('reads a link again when a fold rewrite overtakes its reused read (card 1356)', async () => {
-  const world = aServiceWorld()
-  worlds.push(world)
-  world.anAgent('fictional', 'normal')
-  for (const id of ['target', 'holder'])
-    world.store.create({
-      id,
-      provider: 'claude',
-      cwd: world.folder,
-      approvalMode: 'ask',
-      profileId: 'fictional',
-    })
-  giveHeldWork(world, 'Held work')
+  const world = aTargetWithHeldWork()
   // A fold row that the race rewrites in place: same ledger, same ordinal, so the newest ordinal
   // a reused fold is checked against does not move.
   const ordinal = world.store.nextOrdinal('holder')
