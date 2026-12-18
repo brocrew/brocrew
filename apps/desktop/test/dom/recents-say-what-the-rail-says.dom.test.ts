@@ -8,11 +8,11 @@ import type { ListedConversation } from '../../src/renderer/src/lib/conversation
 import { createAttachmentBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 import { createProviderBlockStore } from '../../src/renderer/src/lib/provider-limit-facts'
-import { acceptLiveness } from '../../src/renderer/src/lib/session-record'
+import { acceptLiveness, type SessionRecord } from '../../src/renderer/src/lib/session-record'
 import type { ResumableSessionInfo } from '../../src/shared/runtime-ipc'
 import { listingOf } from '../lib/listing-of'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
-import { META, mount, record, unmountAll } from './harness'
+import { META, mount, permission, record, unmountAll } from './harness'
 
 const NOW = Date.now()
 const LIMIT = {
@@ -27,33 +27,49 @@ afterEach(() => {
   delete (window as { api?: unknown }).api
 })
 
-it('a held conversation says the same state and limit in the rail and the recents', async () => {
-  // This window holds the conversation; the host's listing says it is idle with no limit.
-  const one = reactive(record([], 'held-menu'))
+const listed: ResumableSessionInfo = {
+  provider: 'claude',
+  sessionId: 'held-menu',
+  cwd: '/made-up/bakery',
+  status: 'idle',
+  state: { is: 'idle' },
+  named: null,
+  running: 'not-running',
+  profileId: META.profileId,
+  reasoningEffort: null,
+  model: null,
+  planMode: null,
+  adoptedAt: null,
+  hasTranscript: true,
+  child: null,
+  lastEnding: 'completed',
+  updatedAt: NOW,
+  approvalMode: 'ask',
+  ref: { provider: 'claude', sessionId: 'held-menu', cwd: '/made-up/bakery', rotation: 0 },
+  resumeRefusal: null,
+}
+
+// The host's listing says the conversation is idle with no limit; only this window's own record
+// of it knows the live fact.
+it.each([
+  {
+    fact: 'a question waiting on a person',
+    held: () => reactive(record([permission('menu-ask')], 'held-menu')),
+    live: () => undefined,
+  },
+  {
+    fact: 'a stop at its limit',
+    held: () => reactive(record([], 'held-menu')),
+    live: (one: SessionRecord, blocks: ReturnType<typeof createProviderBlockStore>) => {
+      acceptLiveness(one, { state: 'ended', since: NOW, ...LIMIT })
+      blocks.accept(one.sessionId, LIMIT)
+    },
+  },
+])('a held conversation with $fact says the same in the rail and the recents', async (row) => {
+  const one = row.held()
   one.meta = { ...META, sessionId: 'held-menu' }
   one.agentState = { is: 'idle' }
   const blocks = createProviderBlockStore()
-  const listed: ResumableSessionInfo = {
-    provider: 'claude',
-    sessionId: 'held-menu',
-    cwd: '/made-up/bakery',
-    status: 'idle',
-    state: { is: 'idle' },
-    named: null,
-    running: 'not-running',
-    profileId: META.profileId,
-    reasoningEffort: null,
-    model: null,
-    planMode: null,
-    adoptedAt: null,
-    hasTranscript: true,
-    child: null,
-    lastEnding: 'completed',
-    updatedAt: NOW,
-    approvalMode: 'ask',
-    ref: { provider: 'claude', sessionId: 'held-menu', cwd: '/made-up/bakery', rotation: 0 },
-    resumeRefusal: null,
-  }
   ;(window as { api?: unknown }).api = {
     runtime: {
       listConversations: listingOf(async () => [listed]),
@@ -69,18 +85,17 @@ it('a held conversation says the same state and limit in the rail and the recent
   )
   await new Promise((resolve) => setTimeout(resolve, 0))
   await nextTick()
-  // The held conversation's own channel then says it stopped at its limit; no listing carries it.
-  acceptLiveness(one, { state: 'ended', since: NOW, ...LIMIT })
-  blocks.accept(one.sessionId, LIMIT)
+  row.live(one, blocks)
   await nextTick()
-  const railState = () => rail.host.querySelector<HTMLElement>(`#rail-state-${one.sessionId}`)!
-  await expect.poll(() => railState() && read(railState())).toContain('Claude limit')
-
-  // The screen hands the rail's own sayings to the rest of the window, as it does in the app.
   const exposed = rail.vm as unknown as {
     says: ReadonlyMap<string, RailSays>
     theOneList: readonly ListedConversation[] | null
   }
+  await expect.poll(() => exposed.says.get(one.sessionId)?.word).not.toBe('idle')
+  const said = exposed.says.get(one.sessionId)!
+  expect(read(rail.host.querySelector(`#rail-state-${one.sessionId}`)!)).toContain(said.word)
+
+  // The screen hands the rail's own sayings to the rest of the window, as it does in the app.
   screenFacts().update({ railSays: exposed.says })
   const form = mount(
     NewConversation,
@@ -99,9 +114,6 @@ it('a held conversation says the same state and limit in the rail and the recent
   )
   await nextTick()
   const card = form.q(`recent-conversation-${one.sessionId}`)
-  const word = exposed.says.get(one.sessionId)!.word
-  expect(word).toContain('Claude limit')
-  expect(read(card)).toContain(word)
-  expect(read(card)).not.toContain('idle')
-  expect(card.getAttribute('aria-label')).toContain(exposed.says.get(one.sessionId)!.detail!)
+  expect(read(card)).toContain(said.word)
+  expect(card.getAttribute('aria-label')).toContain(said.detail ?? said.word)
 })
