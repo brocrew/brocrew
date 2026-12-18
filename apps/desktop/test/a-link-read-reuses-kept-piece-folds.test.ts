@@ -113,3 +113,34 @@ it('after the giver gives to a new conversation, answers as a cold read', () => 
   if (answer.kind !== 'link-state') throw new Error('no link state')
   expect(JSON.stringify(answer.given)).toContain(piece)
 })
+
+it('after the giver gives again to a holder it already gave to, answers as a cold read', () => {
+  const l = aLink()
+  const kept = l.listing()
+  l.warm(kept)
+  const piece = 'fictional-second-piece'
+  l.f.db
+    .prepare(
+      `INSERT INTO work (id, parent_id, number, owner_session_id, given_by_session_id, title, brief, created_at)
+       VALUES (?, ?, 99, ?, ?, 'Fictional second', 'Fictional brief', 4)`,
+    )
+    .run(piece, l.given.parent, l.given.holder, l.given.giver)
+  l.f.store.append(
+    l.given.holder,
+    l.f.store.nextOrdinal(l.given.holder),
+    {
+      type: 'work_given',
+      piece,
+      label: 'W1.99',
+      parent: l.given.parent,
+      givenBy: l.given.giver,
+      title: 'Fictional second',
+      brief: 'Fictional brief',
+    } as never,
+    4,
+  )
+  const answer = l.warm(kept)
+  expect(answer).toEqual(l.cold())
+  if (answer.kind !== 'link-state') throw new Error('no link state')
+  expect(JSON.stringify(answer.given)).toContain(piece)
+})
