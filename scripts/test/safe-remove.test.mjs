@@ -14,14 +14,8 @@ import {
 import { homedir, tmpdir } from 'node:os'
 import { join, parse } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import {
-  descend,
-  forbiddenRoots,
-  isAncestor,
-  mayRemove,
-  removeChecked,
-  trustedAnchor,
-} from '../lib/safe-remove.mjs'
+import { descend, mayRemove, removeChecked } from '../lib/safe-remove.mjs'
+import { forbiddenRoots, isAncestor, trustedAnchor } from '../lib/path-anchors.mjs'
 
 /**
  * A test for a deleting predicate must not be able to delete the wrong thing when it fails. Every

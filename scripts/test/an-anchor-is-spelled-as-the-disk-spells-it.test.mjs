@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, sep } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { trustedAnchor } from '../lib/safe-remove.mjs'
+import { trustedAnchor } from '../lib/path-anchors.mjs'
 
 /**
  * The anchor's `real` is the folder as the disk spells it, whatever case was typed.

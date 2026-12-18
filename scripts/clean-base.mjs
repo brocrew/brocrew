@@ -33,7 +33,6 @@ import {
   CODEX_AUTH,
   DEFAULT_PROFILE_LABEL,
   HOME_FOLDER,
-  HOMES,
   HOMES_DIRNAME,
   homesOnDisk,
   planCleanBase,
@@ -41,7 +40,8 @@ import {
   removeEmptyRoot,
   REPORT_ORDER,
 } from './lib/clean-base.mjs'
-import { trustedAnchor } from './lib/safe-remove.mjs'
+import { HOMES } from './lib/data-folder.mjs'
+import { trustedAnchor } from './lib/path-anchors.mjs'
 import { defaultUserData, pastedImagesRoot } from './lib/user-data.mjs'
 
 const REPO_ROOT = dirname(dirname(fileURLToPath(import.meta.url)))

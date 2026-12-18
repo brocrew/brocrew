@@ -6,13 +6,8 @@ import {
   aLinkThatLeadsNowhere,
   BUNDLE_NAME,
   DEFAULT_PROFILE_LABEL,
-  DRAFTS,
-  DRAFTS_PART,
-  EXPORTS_DIRNAME,
   HOME_FOLDER,
   HOMES_DIRNAME,
-  LEDGER,
-  MANIFEST,
   NESTED_USERDATA_SIGNS,
   PASTED_IMAGE_NAME,
   PASTED_PART,
@@ -21,13 +16,20 @@ import {
   planCleanBase,
   planProviderHomes,
   REPORT_ORDER,
+} from '../lib/clean-base.mjs'
+import {
+  DRAFTS,
+  DRAFTS_PART,
+  EXPORTS_DIRNAME,
+  LEDGER,
+  MANIFEST,
   UPDATE_SETTINGS_PART,
   UPDATES,
   WORKSPACE,
   WORKSPACES,
   WORKSPACES_PART,
-} from '../lib/clean-base.mjs'
-import { trustedAnchor } from '../lib/safe-remove.mjs'
+} from '../lib/data-folder.mjs'
+import { trustedAnchor } from '../lib/path-anchors.mjs'
 import { defaultUserData, pastedImagesRoot } from '../lib/user-data.mjs'
 import { stateFileNames } from '../lib/upgrade-path.mjs'
 import {

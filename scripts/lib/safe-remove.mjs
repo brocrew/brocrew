@@ -3,14 +3,6 @@ import { join } from 'node:path'
 
 import { realOrNull } from './path-anchors.mjs'
 
-export {
-  forbiddenRoots,
-  identityOf,
-  isAncestor,
-  trustedAnchor,
-  whereItStands,
-} from './path-anchors.mjs'
-
 /**
  * Validate each path component from a real anchor before removal: `lstat`, refuse symlinks
  * and non-directories, pin dev+ino and recheck beside the operation. Validate children during

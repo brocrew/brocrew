@@ -5,8 +5,9 @@ import { APP_STATE_FILES } from '../../src/main/recovery/state-files'
 import { NOT_STATE } from '../recovery/lib/not-state'
 import { ACTIVE_THEME_FILE, writeActiveTheme } from '../../src/main/themes/state'
 import { appMenuTemplate } from '../../src/main/app-menu'
-import { ACTIVE_THEME_PART, MANIFEST, planCleanBase } from '../../../../scripts/lib/clean-base.mjs'
-import { trustedAnchor } from '../../../../scripts/lib/safe-remove.mjs'
+import { ACTIVE_THEME_PART, planCleanBase } from '../../../../scripts/lib/clean-base.mjs'
+import { MANIFEST } from '../../../../scripts/lib/data-folder.mjs'
+import { trustedAnchor } from '../../../../scripts/lib/path-anchors.mjs'
 import { createHostFixture, type HostFixture } from './host-fixtures'
 
 let fixture: HostFixture

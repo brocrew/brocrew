@@ -3,7 +3,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import { HOME_FOLDER, HOMES_DIRNAME, planProviderHomes } from '../lib/clean-base.mjs'
-import { trustedAnchor } from '../lib/safe-remove.mjs'
+import { trustedAnchor } from '../lib/path-anchors.mjs'
 import {
   fixture,
   HIS_PROFILES,
