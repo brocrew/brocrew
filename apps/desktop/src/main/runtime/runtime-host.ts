@@ -490,6 +490,7 @@ import {
 } from '../../shared/listing-published'
 import { type PersonsQueueAnswer, type PersonsQueueRefused } from '../../shared/persons-published'
 import { limitIdentity } from '../usage-readings/limits-in-use'
+import { THE_ACCOUNT_READING_FAILED } from '../restart-disposition'
 import type { AgentRemoved } from '../../shared/agent-roster'
 import { type WithdrawQuestionOutcome, type AskOutcome } from './question-rails'
 import { type ExplicitStopNotice } from './stop-turn'
@@ -1849,7 +1850,9 @@ export class RuntimeHost implements LiveHost {
 
   /**
    * The confirmed account a life runs on: an existing account record or a native account ID.
-   * Kept for the next launch if a crash cuts this life; null when not known within accountWaitMs.
+   * Kept for the next launch if a crash cuts this life. `null` is a provider that answered and named
+   * no account; {@link THE_ACCOUNT_READING_FAILED} is a reading that threw, ran out of
+   * accountWaitMs, or named an account the app could not record.
    */
   private async learnItsIdentity(session: HostedSession): Promise<string | null> {
     let identity: string | null
@@ -1865,13 +1868,18 @@ export class RuntimeHost implements LiveHost {
         fact = policy.launch(session.handle)
       }
       identity = this.identityFromFacts(session.provider, fact)
+      if (fact === undefined || (fact !== null && identity === null)) {
+        identity = THE_ACCOUNT_READING_FAILED
+      }
     } catch (error) {
       console.warn(`runtime host could not tell ${session.id}'s account: ${errorMessage(error)}`)
-      identity = null
+      identity = THE_ACCOUNT_READING_FAILED
     }
     this.identityKnown.set(session, identity)
     this.limitHold.recordLimitAccount(session)
-    if (identity !== null) this.keepItsLife(session, identity)
+    if (identity !== null && identity !== THE_ACCOUNT_READING_FAILED) {
+      this.keepItsLife(session, identity)
+    }
     return identity
   }
 
@@ -1895,7 +1903,9 @@ export class RuntimeHost implements LiveHost {
       return
     }
     const identity = this.identityKnown.get(session)
-    if (identity !== undefined && identity !== null) this.keepItsLife(session, identity)
+    if (identity !== undefined && identity !== null && identity !== THE_ACCOUNT_READING_FAILED) {
+      this.keepItsLife(session, identity)
+    }
   }
 
   private keepItsLife(session: HostedSession, identity: string): void {
@@ -5132,7 +5142,7 @@ export class RuntimeHost implements LiveHost {
   private accountOfItsLife(session: HostedSession): string | null {
     try {
       const known = this.identityKnown.get(session)
-      if (known != null) return known
+      if (known != null && known !== THE_ACCOUNT_READING_FAILED) return known
       return this.identityFromFacts(
         session.provider,
         providerAuthPolicies[session.provider].identity.limit(session.handle),

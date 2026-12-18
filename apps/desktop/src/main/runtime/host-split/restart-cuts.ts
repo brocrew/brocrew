@@ -29,6 +29,8 @@ import {
   aTurnLeftRunningVerdict,
   cutInFlightVerdict,
   pendingCutVerdict,
+  THE_ACCOUNT_READING_FAILED,
+  theAccountItReadAs,
 } from '../../restart-disposition'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 
@@ -281,7 +283,7 @@ export class RestartCuts {
           inARow: continuationsInARow(cuts[session.id], asItStands?.aContinuation === true),
           provider: session.provider,
           profile: session.profileId,
-          expected: this.identityKnown.get(session) ?? null,
+          expected: theAccountItReadAs(this.identityKnown.get(session)),
           noticeId: newNoticeId(),
           aPersonStartedIt: session.aPersonsWordsOpenedIt,
           state: 'pending',
@@ -351,7 +353,7 @@ export class RestartCuts {
             life !== undefined &&
             this.deps.store.aLifeOpenedTheTurn(left.sessionId, left.turn.id, life)
               ? life.identity
-              : null,
+              : THE_ACCOUNT_READING_FAILED,
           noticeId: newNoticeId(),
           aPersonStartedIt: false,
           state: verdict.record,
@@ -525,7 +527,7 @@ export class RestartCuts {
       const asItStands = this.deps.store.howATurnEnded(conversation, turn.id)
       if (asItStands === null || asItStands.stopAsked) return
       const service = this.theServicesPieceToGoOnWith(conversation, asItStands.piecesItNamed)
-      const expected = this.identityKnown.get(session) ?? null
+      const expected = theAccountItReadAs(this.identityKnown.get(session))
       const inARow = continuationsInARow(this.cutsKept.cuts[conversation], asItStands.aContinuation)
       const why: NotContinuedBecause | null = turn.blocked
         ? 'blocked'
@@ -533,7 +535,9 @@ export class RestartCuts {
           ? 'continued-twice'
           : service === false
             ? 'a-service'
-            : null
+            : expected === THE_ACCOUNT_READING_FAILED
+              ? 'account-not-known'
+              : null
       const now = this.now()
       const record: CutRecord = {
         turn: turn.id,

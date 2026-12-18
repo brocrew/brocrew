@@ -107,8 +107,9 @@ const fitted = (handle: FakeSessionHandle, stops: Stops, home: string): FakeSess
     machine: { beginTurn(): number | null; refusedTurn(): Error }
   }
   const answersFrom = performance.now() + (stops.accountAfterMs ?? 0)
-  fake.account = () =>
-    account === 'never' || performance.now() < answersFrom
+  fake.account = () => {
+    if (account === 'broken') throw new Error('the account could not be read')
+    return account === 'never' || performance.now() < answersFrom
       ? undefined
       : account === 'none'
         ? null
@@ -116,6 +117,7 @@ const fitted = (handle: FakeSessionHandle, stops: Stops, home: string): FakeSess
             email: EMAIL[account],
             ...(stops.organization === undefined ? {} : { organization: stops.organization }),
           }
+  }
   const gate = stops.signInGate
   if (gate !== undefined) {
     ;(handle as unknown as { checkSignIn: () => Promise<boolean> }).checkSignIn = async () => {
