@@ -306,6 +306,22 @@ export interface WindowReconciliationFolds {
   readonly owners: readonly (ReconciliationFoldReading & { readonly deps?: readonly string[] })[]
   readonly reads?: readonly RecordedRead[]
 }
+/**
+ * A reconciliation reply without the folds and reads that read anything in `touched`, or whose
+ * reads were bound to no id: a store read inside `run` makes those itself.
+ */
+export function untouchedPart(
+  reply: WindowReconciliationFolds,
+  touched: ReadonlySet<string>,
+): WindowReconciliationFolds {
+  const untouched = (deps: readonly string[] | undefined) =>
+    deps !== undefined && !deps.some((id) => touched.has(id))
+  return {
+    kind: 'reconciliation-folds',
+    owners: reply.owners.filter((owner) => untouched(owner.deps)),
+    reads: (reply.reads ?? []).filter((read) => untouched(read.deps)),
+  }
+}
 interface WindowReconciliationOwners {
   readonly kind: 'reconciliation-owners'
   readonly owners: readonly string[]
@@ -417,7 +433,9 @@ export const windowReadResult = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('reconciliation-folds'),
-      owners: z.array(reconciliationFoldReading.extend({ deps: z.array(z.string()).optional() }).strict()),
+      owners: z.array(
+        reconciliationFoldReading.extend({ deps: z.array(z.string()).optional() }).strict(),
+      ),
       reads: recordedReads,
     })
     .strict(),

@@ -16,7 +16,10 @@ import { createSessionStore, type SessionStore } from '../../src/main/db/session
 import { limitsWriterSampler } from '../../src/main/db/fresh-limits-snapshot'
 import { windowWriterSampler } from '../../src/main/database/window-writer-stamp'
 import { WindowReadEngine } from '../../src/main/db/window-read-engine'
-import type { WindowStoreReader } from '../../src/main/database/window-read-protocol'
+import type {
+  WindowReadQuery,
+  WindowStoreReader,
+} from '../../src/main/database/window-read-protocol'
 import { RuntimeHost } from './test-host'
 import { agentToolsFor } from '../../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../../src/main/resources/resources'
@@ -261,7 +264,11 @@ export function installWorkWaitFixture(): void {
         turnsTheAppCut: turnsTheAppCutIn(db),
         store,
         limitsWriterStamp: () => (stampsAvailable ? contentStamp() : null),
-        windowWriterStamp: (query) => (stampsAvailable ? windowStamp(query) : null),
+        // What a write touched, for a reconciliation reply that writes overtook twice.
+        windowWriterStamp: Object.assign(
+          (query: WindowReadQuery) => (stampsAvailable ? windowStamp(query) : null),
+          { touchedOwners: windowStamp.touchedOwners },
+        ),
         ...neutralHostDeps(() => userData),
         announce: ({ what }) => shownChanges.push(what),
         resourcesRoot: () => resourcesRoot(userData),

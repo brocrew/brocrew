@@ -9,7 +9,7 @@ import {
   windowWriterSampler,
   type WindowWriterStamp,
 } from '../src/main/database/window-writer-stamp'
-import { untouchedPart } from '../src/main/db/window-incident-reads'
+import { untouchedPart } from '../src/main/database/window-read-protocol'
 import { aFilesWorkspace, aGivenTaskTold } from './helpers/a-given-task-told'
 import { canonicalWindowFacts } from './helpers/canonical-window-facts'
 
@@ -202,11 +202,16 @@ it.each([
     const before = sample({ kind: 'reconciliation-folds', holders: [] })!
     const old = sweep()
     write(f)
-    const touched = sample.touchedOwners!(before, sample({ kind: 'reconciliation-folds', holders: [] })!)
+    const touched = sample.touchedOwners!(
+      before,
+      sample({ kind: 'reconciliation-folds', holders: [] })!,
+    )
     expect(touched).not.toBeNull()
     const kept = untouchedPart(old, new Set(touched))
     const fresh = sweep()
-    const bare = <T extends { deps?: unknown }>({ deps: _, ...rest }: T) => rest
+    // What was read, without what it was read from.
+    const bare = (one: object) =>
+      Object.fromEntries(Object.entries(one).filter(([k]) => k !== 'deps'))
     const freshOwners = new Map(fresh.owners.map((one) => [one.sessionId, bare(one)]))
     const freshReads = new Map((fresh.reads ?? []).map((one) => [one.key, bare(one)]))
     for (const owner of kept.owners) expect(bare(owner)).toEqual(freshOwners.get(owner.sessionId))
@@ -220,35 +225,37 @@ it.each([
 it.each(['an incidents read', 'a reconciliation sweep'])(
   'every table %s reads is one whose writes are placed or read again in full',
   (what) => {
-  const f = fixture()
-  const tables = (
-    f.db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as { name: string }[]
-  ).map((row) => row.name)
-  const read = new Set<string>()
-  const engine = new WindowReadEngine(f.file)
-  onTestFinished(() => engine.close())
-  const db = (engine as unknown as { db: AppDatabase }).db
-  const prepare = db.prepare.bind(db)
-  vi.spyOn(db, 'prepare').mockImplementation((sql) => {
-    const text = sql.replace(/'[^']*'/g, "''")
-    for (const table of tables)
-      if (new RegExp(`(?<![\\w.])(main\\.)?${table}(?!\\w)`).test(text)) read.add(table)
-    return prepare(sql)
-  })
-  if (what === 'an incidents read') engine.read({ kind: 'incidents' })
-  else {
-    const owners = engine.read({ kind: 'reconciliation-owners' })
-    if (owners.kind !== 'reconciliation-owners') throw new Error('no reconciliation owners')
-    expect(owners.owners).toContain(f.given.holder)
-    read.clear()
-    engine.read({ kind: 'reconciliation-folds', holders: [...owners.owners] })
-  }
-  const placed = new Set([
-    'events',
-    'derived_generation',
-    ...Object.keys(READ_ROW_OWNERS),
-    ...READ_WITHOUT_OWNER,
-  ])
-  expect([...read].filter((table) => !placed.has(table))).toEqual([])
+    const f = fixture()
+    const tables = (
+      f.db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as {
+        name: string
+      }[]
+    ).map((row) => row.name)
+    const read = new Set<string>()
+    const engine = new WindowReadEngine(f.file)
+    onTestFinished(() => engine.close())
+    const db = (engine as unknown as { db: AppDatabase }).db
+    const prepare = db.prepare.bind(db)
+    vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+      const text = sql.replace(/'[^']*'/g, "''")
+      for (const table of tables)
+        if (new RegExp(`(?<![\\w.])(main\\.)?${table}(?!\\w)`).test(text)) read.add(table)
+      return prepare(sql)
+    })
+    if (what === 'an incidents read') engine.read({ kind: 'incidents' })
+    else {
+      const owners = engine.read({ kind: 'reconciliation-owners' })
+      if (owners.kind !== 'reconciliation-owners') throw new Error('no reconciliation owners')
+      expect(owners.owners).toContain(f.given.holder)
+      read.clear()
+      engine.read({ kind: 'reconciliation-folds', holders: [...owners.owners] })
+    }
+    const placed = new Set([
+      'events',
+      'derived_generation',
+      ...Object.keys(READ_ROW_OWNERS),
+      ...READ_WITHOUT_OWNER,
+    ])
+    expect([...read].filter((table) => !placed.has(table))).toEqual([])
   },
 )

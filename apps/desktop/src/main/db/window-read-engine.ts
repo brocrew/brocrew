@@ -503,7 +503,10 @@ export class WindowReadEngine {
             const noted = noteOwnerSkips(sessionId, piecesSkipped)
             const { value: folded, deps } = bound(() => {
               const pieces = store.openPiecesOf(sessionId, noted)
-              return { pieces, work: reconciliationWorkFromOpenPieces(store, sessionId, pieces, noted) }
+              return {
+                pieces,
+                work: reconciliationWorkFromOpenPieces(store, sessionId, pieces, noted),
+              }
             })
             const { pieces, work } = folded
             reads.forHolder(sessionId, pieces, work, cuts.get(sessionId))

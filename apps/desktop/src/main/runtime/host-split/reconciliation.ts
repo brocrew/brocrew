@@ -27,7 +27,6 @@ import { workRunningElsewhere } from '../live-hosts'
 import type { QueuedMessageEvent, MailboxKind } from '../../../shared/conversation-events'
 import type { StateWork } from '../../../shared/task-contracts'
 import { ledgersSkippedOf, skipTheLedger } from '../../db/session-store'
-import { untouchedPart } from '../../db/window-incident-reads'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { SessionStore, WaitingMessage, WorkRow } from '../../db/session-store'
 import type { RowsUnread } from '../../../shared/rows-unread'
@@ -204,8 +203,7 @@ export class Reconciliation {
     // since; the rest is read here.
     const current = () => {
       if (read.unmoved()) return result
-      const touched = partly ? read.touched() : null
-      return touched === null ? undefined : untouchedPart(result, new Set(touched))
+      return partly ? read.untouched() : undefined
     }
     // WorkReconciler invokes this after its await, immediately before applying the result.
     return () => {
