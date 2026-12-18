@@ -2,7 +2,7 @@
 import { followLaunchChanges } from './follow-launch-changes'
 import { createAgentStore } from '../lib/agent-store'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
-import { theWorkIn } from '../lib/conversation-waits'
+import { theWaitIn, theWorkIn, whoItOwesIn } from '../lib/conversation-waits'
 import type { ClientAgentApi } from '../../../shared/client-agent-api'
 import { startConversation } from '../lib/start-conversation'
 import { useLaunchProvider } from '../composables/useLaunchProvider'
@@ -91,10 +91,14 @@ const needsYou = computed(() =>
     live.value,
     (record) => {
       const listed = rows.value?.find((row) => row.sessionId === record.sessionId)?.state
-      return standingWord(
-        recordFacets(record, undefined, undefined, undefined, listed),
-        stateForRecord(record, listed),
+      const facets = recordFacets(
+        record,
+        theWaitIn(conversationWaits.value, record.sessionId),
+        theWorkIn(conversationWaits.value, record.sessionId),
+        whoItOwesIn(listed),
+        listed,
       )
+      return standingWord(facets, stateForRecord(record, listed))
     },
     pendingCards.value,
     (sessionId) => conversationStore.value?.get(sessionId),
@@ -104,7 +108,9 @@ const needsYou = computed(() =>
 )
 const waitingHere = computed(() => listedNowhereElse(needsYou.value))
 // The same summary the desktop hands Waiting on you, so the bottom tab counts what the page shows.
-const homeNeedsYou = computed(() => owedSummary(persons, null, waitingHere.value, null))
+const homeNeedsYou = computed(() =>
+  owedSummary(persons, agentStore.identities.value, waitingHere.value, null),
+)
 const notice = ref<string | null>(null)
 let noticeTimer: ReturnType<typeof setTimeout> | undefined
 function say(message: string): void {
