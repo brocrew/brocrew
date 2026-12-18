@@ -5,7 +5,11 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import electronLog from 'electron-log'
 import { afterEach, expect, it, vi } from 'vitest'
-import { startWindowReader } from '../src/main/db/start-window-reader'
+import {
+  A_SLOW_WINDOW_READ_US,
+  slowReadsOnly,
+  startWindowReader,
+} from '../src/main/db/start-window-reader'
 import {
   appLogFile,
   createDatabaseWriteLog,
@@ -251,6 +255,11 @@ it.each([false, true])(
       resolvePathFn: transport.resolvePathFn,
       sync: transport.sync,
     }
+    // Every read here is slow, so its timing lines are written (card 1353).
+    let clockNs = 0n
+    const hrtime = vi
+      .spyOn(process.hrtime, 'bigint')
+      .mockImplementation(() => (clockNs += BigInt(A_SLOW_WINDOW_READ_US) * 1_000n))
     const reader = startWindowReader('fictional-reader-log-test')
     const factory = vi.mocked(startWorker)
     factory.mockClear()
@@ -314,10 +323,30 @@ it.each([false, true])(
         await reader.close()
       } finally {
         Object.assign(transport, before)
+        hrtime.mockRestore()
       }
     }
   },
 )
+
+it('writes a read’s timing lines only when it is slow or cancelled, and busy lines at once', () => {
+  const written: string[] = []
+  const report = slowReadsOnly((phase, facts) => written.push(`${phase} ${String(facts['id'])}`))
+  const read = (id: number, tookUs: number, cancelled = false) => {
+    report('enqueue', { id, kind: 'routes', atUs: 1_000 })
+    report('post', { id, kind: 'routes', atUs: 1_001 })
+    if (cancelled) report('cancel', { id, kind: 'routes', atUs: 1_002 })
+    report('release', { id, kind: 'routes', atUs: 1_000 + tookUs, outcome: 'read' })
+  }
+  read(1, A_SLOW_WINDOW_READ_US - 1)
+  expect(written).toEqual([])
+  read(2, A_SLOW_WINDOW_READ_US)
+  expect(written).toEqual(['enqueue 2', 'post 2', 'release 2'])
+  read(3, 10, true)
+  expect(written.slice(3)).toEqual(['enqueue 3', 'post 3', 'cancel 3', 'release 3'])
+  report('busy', { atUs: 5, owners: [] })
+  expect(written.at(-1)).toBe('busy undefined')
+})
 
 it('keeps minute writer totals at info with Debug off', async () => {
   const file = appLogFile(await folder())
