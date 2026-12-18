@@ -66,6 +66,7 @@ it.each([
     fact: 'a stop at its limit',
     held: () => reactive(record([], 'held-menu')),
     live: (one: SessionRecord, blocks: ReturnType<typeof createProviderBlockStore>) => {
+      one.agentState = { is: 'idle' }
       acceptLiveness(one, { state: 'ended', since: NOW, ...LIMIT })
       blocks.accept(one.sessionId, LIMIT)
     },
@@ -73,7 +74,6 @@ it.each([
 ])('a held conversation with $fact says the same in the rail and the recents', async (row) => {
   const one = row.held()
   one.meta = { ...META, sessionId: 'held-menu' }
-  one.agentState = { is: 'idle' }
   const blocks = createProviderBlockStore()
   ;(window as { api?: unknown }).api = {
     runtime: {
