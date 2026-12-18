@@ -31,6 +31,7 @@ import type { TurnLimit } from '@brobot2/runtime'
 import type { FactsAQueueCarries } from '../message-records'
 import {
   type ServiceFacts,
+  THE_ACCOUNT_READING_FAILED,
   theAccountOfACut,
   theServicesPieceToGoOnWith,
 } from '../../restart-disposition'
@@ -467,7 +468,7 @@ export class CutTurnContinuations {
         asItEnded.aContinuation,
       )
       const service = this.theServicesPieceToGoOnWith(conversation, asItEnded.piecesItNamed)
-      const expected = this.host.identityKnown().get(session) ?? null
+      const expected = this.host.identityKnown().get(session) ?? THE_ACCOUNT_READING_FAILED
       const why: NotContinuedBecause | null = turn.blocked
         ? 'blocked'
         : limit.resetsAt === undefined
@@ -480,7 +481,9 @@ export class CutTurnContinuations {
                 ? 'continued-twice'
                 : service === false
                   ? 'a-service'
-                  : null
+                  : expected === THE_ACCOUNT_READING_FAILED
+                    ? 'account-not-known'
+                    : null
       const record: CutRecord = {
         turn: turn.id,
         generation: turn.generation,

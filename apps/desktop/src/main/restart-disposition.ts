@@ -83,16 +83,25 @@ export function theTurnWasCut(kind: CutKind, turn: TurnAsItEnded, generation: nu
 }
 
 /**
+ * What stands for an account whose reading failed, ran out of time or was not finished: not a
+ * provider that answered and named none (`null`). It names no account and equals no name.
+ */
+export const THE_ACCOUNT_READING_FAILED = 'the-account-reading-failed'
+
+/**
  * Whether a life launching now is on the account a turn was cut on, from the two names kept for
- * them. Two lives that name no account count as the same: a provider that cannot name its account
- * has nothing to tell them apart, and a turn that is never continued is worse than one continued
- * on another sign-in. A name on one side only, or names that cannot be compared, are `unknown`;
- * two different names of one kind are `another`.
+ * them. Two lives whose provider answered and named no account count as the same: it has nothing
+ * to tell them apart, and a turn that is never continued is worse than one continued on another
+ * sign-in. A reading that failed on either side, a name on one side only, or names that cannot be
+ * compared, are `unknown`; two different names of one kind are `another`.
  */
 export function theAccountOfACut(
   expected: string | null,
   now: string | null,
 ): 'same' | 'another' | 'unknown' {
+  if (expected === THE_ACCOUNT_READING_FAILED || now === THE_ACCOUNT_READING_FAILED) {
+    return 'unknown'
+  }
   if (expected === null || now === null) return expected === now ? 'same' : 'unknown'
   const kind = (id: string): string => id.slice(0, id.lastIndexOf(':'))
   if (kind(expected) !== kind(now)) return 'unknown'
@@ -274,6 +283,9 @@ export function pendingCutVerdict(facts: PendingCutFacts): PendingCutVerdict {
   if (facts.newestTurn() !== record.turn) return { continues: false, ended: 'overtaken' }
   if ((record.inARow ?? 0) >= AUTOMATIC_CONTINUATIONS_IN_A_ROW) {
     return { continues: false, ended: 'continued-twice' }
+  }
+  if (record.expected === THE_ACCOUNT_READING_FAILED) {
+    return { continues: false, ended: 'account-not-known' }
   }
   const service = theServicesPieceToGoOnWith(facts.service, turn.piecesItNamed)
   if (service === false) return { continues: false, ended: 'a-service' }
