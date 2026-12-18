@@ -487,7 +487,7 @@ class WindowReadCache {
         this.windowListingKept = { stamp: origin, result, floor }
         return compose(result, floor, !sameWindowWriter(origin, after))
       }
-      if (answers || (oneWriter && !rewritten && attempt === 1)) {
+      if (answers || (oneWriter && !rewritten)) {
         const stamp = current ? after! : origin
         if (query.kind === 'routes') this.windowRoutesKept = { stamp, result }
         if (query.kind === 'incidents') {
