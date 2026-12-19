@@ -778,7 +778,7 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   /**
-   * True once the login was replaced; 'ended' while the token this child started with has ended,
+   * True once the login was replaced by one that works; 'ended' while the stored login has ended,
    * which a renewal cures and which is not a replacement. A login that cannot be read is not judged.
    */
   async checkSignIn(): Promise<boolean | 'ended'> {
@@ -790,7 +790,9 @@ export class ClaudeSessionHandle implements SessionHandle {
       ? await this.loginNow()
       : asALogin(await this.authTokenProviderAsync())
     if (login === null) return false
-    if (login.accessToken === this.launchCredential) return login.ended ? 'ended' : false
+    // A stored login that has ended is no use, whether or not it is the one this child started on.
+    if (login.ended) return 'ended'
+    if (login.accessToken === this.launchCredential) return false
     this._signInSuperseded = true
     return true
   }
