@@ -15,7 +15,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { personsQueueView } from '../src/renderer/src/lib/persons-queue'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { countedTogether, type WorkspaceReading } from '../src/shared/workspace-reading'
-import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { fixtureProviderConfig, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsDir = join(here, '../src/main/db/migrations')
@@ -54,13 +54,7 @@ describe('the workspace reading', () => {
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_567_${String(tick())}`,
       now: tick,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
+      readProviderConfig: fixtureProviderConfig,
       announce: (message) => {
         announced.push(message)
       },
@@ -250,13 +244,7 @@ describe('the workspace reading', () => {
       resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => 'sess_blind',
       now: tick,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
+      readProviderConfig: fixtureProviderConfig,
     })
     const read = blind.readWorkspace()
     expect(read.needsYou).toEqual({ counted: 'not-at-all', because: 'no-ledger' })
