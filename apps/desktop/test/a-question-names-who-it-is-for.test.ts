@@ -193,23 +193,15 @@ describe('611 · a question names who it is for', () => {
    * ⚑ **D-016 · the give starts the worker, and its brief is the worker's first turn** — in the
    * PM's `ask` that turn parks on a permission card.
    */
-  const aWorkerHoldingWork = async (): Promise<{
-    pm: string
-    worker: string
-    pmTools: AgentToolset
-    workerTools: AgentToolset
-    piece: string
-  }> => {
-    const seeded = await personOpens('worker')
-    await host.close(seeded, window)
-    return giveOpenWorkerTask(
+  const aWorkerHoldingWork = () =>
+    giveOpenWorkerTask(
       store,
       personOpens,
       theToolsetJustHandedOut,
+      (seeded) => host.close(seeded, window),
       'the work this dispatch is about',
       'gather the requirements',
     )
-  }
 
   /** ⚑ One routing row of this conversation, by the arm it is on. */
   const routedIn = (sessionId: string, is: WhereARequestWent['is']): RoutedRequest => {

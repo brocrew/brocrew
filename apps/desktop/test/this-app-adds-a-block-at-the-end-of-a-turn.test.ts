@@ -227,26 +227,19 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
    * ⚑ **D-016 · the give starts the worker, and its brief is the worker's first turn** — in the
    * PM's `ask` that turn parks on a permission card.
    */
-  const aWorkerHoldingWork = async (
+  const aWorkerHoldingWork = (
     provider: Provider = 'claude',
     approvalMode: 'ask' | 'auto' = 'ask',
-  ): Promise<{
-    pm: string
-    worker: string
-    pmTools: AgentToolset
-    workerTools: AgentToolset
-    piece: string
-  }> => {
-    const seeded = await personOpens('worker', provider)
-    await host.close(seeded, window)
-    return giveOpenWorkerTask(
+  ) =>
+    giveOpenWorkerTask(
       store,
       (profile) => personOpens(profile, provider, approvalMode),
       theToolsetJustHandedOut,
+      (seeded) => host.close(seeded, window),
       'the work this dispatch is about',
       'gather the requirements',
+      (profile) => personOpens(profile, provider),
     )
-  }
 
   const QUESTION_ONE = 'did the rest of the Mac freeze at about 17:05?'
   const QUESTION_TWO = 'which port does the other one use?'

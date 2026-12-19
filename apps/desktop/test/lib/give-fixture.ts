@@ -393,13 +393,20 @@ export async function giveWorkWithTitleAsBrief(
   return { agent, piece, label }
 }
 
+/**
+ * Seeds the worker's profile (opens it, then closes that conversation), then opens the PM and gives
+ * the worker the task. seedOpens opens the seed when it must differ from personOpens.
+ */
 export async function giveOpenWorkerTask(
   store: SessionStore,
   personOpens: (profile: string) => Promise<string>,
   lastToolset: () => AgentToolset,
+  closeSeed: (seeded: string) => Promise<unknown>,
   title: string,
   brief: string,
+  seedOpens: (profile: string) => Promise<string> = personOpens,
 ) {
+  await closeSeed(await seedOpens('worker'))
   const pm = await personOpens('pm')
   const pmTools = lastToolset()
   const given = await readGivenTask(() => callNewConversationGive(pmTools, 'worker', title, brief))
