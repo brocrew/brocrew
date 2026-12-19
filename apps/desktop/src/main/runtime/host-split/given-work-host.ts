@@ -26,7 +26,6 @@ import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import type { QueuedMessage } from '../queued-message'
 import type { WakeUp } from './wakes-and-restarts'
 import type { TheHeldMessagesCarrying, IntoItsLedger } from './deliveries'
-import type { ToolRefusal } from '../agent-tools'
 import type { ResourceRole } from '../../../shared/documents'
 import type { SendOverflow } from '../send-overflow'
 import type { KeptForAPiece } from '../kept-files'
@@ -91,26 +90,11 @@ export interface GivenWorkHost {
   theIdsItStandsFor(sessionId: string): readonly string[]
   wakeUps(): ReadonlyMap<string, Pick<WakeUp, 'level'>>
   howThePieceEnded: PieceEndings['howThePieceEnded']
-  whereTheQueuedPieceStands(piece: PieceRow):
-    | { readonly ok: true; readonly held: TheHeldMessagesCarrying }
-    | {
-        readonly ok: false
-        readonly because: Extract<
-          ToolRefusal,
-          'that-conversation-has-not-started' | 'that-work-is-being-sent'
-        >
-      }
+  whereTheQueuedPieceStands: PieceEndings['whereTheQueuedPieceStands']
   whereItsHolderStands(
     piece: PieceRow,
     by: Caller,
-  ):
-    | { readonly ok: true; readonly held: TheHeldMessagesCarrying }
-    | {
-        readonly ok: false
-        readonly because:
-          | 'out-of-its-reach'
-          | Extract<ToolRefusal, 'that-conversation-has-not-started' | 'that-work-is-being-sent'>
-      }
+  ): ReturnType<PieceEndings['whereItsHolderStands']>
   theTurnOnThePieceItIsOn(piece: PieceRow, session: HostedSession | null): TheTurnOnAPiece | null
   headOf(text: string, limit: number): number
   writeIntoItsLedger(sessionId: string, row: IntoItsLedger, landed?: () => void): void
