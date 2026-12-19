@@ -387,3 +387,27 @@ export class ToolWatchingResumeRuntime extends ToolWatchingRuntime {
     return handle
   }
 }
+
+/**
+ * ⚑ **D-017 · R10 — a toolset-watching double whose next reopen fails for a reason of THIS attempt**
+ * (a `ResumeError` its adapter did not mark `noSuchSession`), once: set `nextResumeThrows`.
+ * ⛔ Not `issued.forgetAll()`: a provider that no longer has the conversation gets it REPLACED, and
+ * the words land in the replacement. Each call makes its own class, so each suite has its own fault.
+ */
+export function oneShotResumeFailure() {
+  class FailsOnce extends ToolWatchingResumeRuntime {
+    static nextResumeThrows: Error | null = null
+    override async resume(
+      ref: SessionRef,
+      options: ResumeOptions,
+    ): ReturnType<FakeRuntime['resume']> {
+      const failure = FailsOnce.nextResumeThrows
+      if (failure !== null) {
+        FailsOnce.nextResumeThrows = null
+        throw failure
+      }
+      return super.resume(ref, options)
+    }
+  }
+  return FailsOnce
+}

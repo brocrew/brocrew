@@ -12,9 +12,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ResumeError } from '@brobot2/runtime'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, ResumeOptions, SessionRef } from '@brobot2/runtime'
-import { ToolWatchingResumeRuntime } from './lib/provider-double'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import type { AgentToolset } from '@brobot2/runtime'
+import { oneShotResumeFailure } from './lib/provider-double'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -73,25 +73,7 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 const mainRoot = join(here, '../src/main')
 
 /** `373`'s double; its registry is shared so a restart can find refs the first launch issued. */
-class ToolWatchingRuntime extends ToolWatchingResumeRuntime {
-  /**
-   * ⚑ **D-017 · R10 — the next reopen fails for a reason of THIS attempt** (a `ResumeError` its
-   * adapter did not mark `noSuchSession`), once. ⛔ Not `issued.forgetAll()`: a provider that no
-   * longer has the conversation gets it REPLACED, and the words land in the replacement.
-   */
-  static nextResumeThrows: Error | null = null
-  override async resume(
-    ref: SessionRef,
-    options: ResumeOptions,
-  ): ReturnType<FakeRuntime['resume']> {
-    const failure = ToolWatchingRuntime.nextResumeThrows
-    if (failure !== null) {
-      ToolWatchingRuntime.nextResumeThrows = null
-      throw failure
-    }
-    return super.resume(ref, options)
-  }
-}
+const ToolWatchingRuntime = oneShotResumeFailure()
 
 describe('393 · a reply, and its absence', () => {
   let userData: string
