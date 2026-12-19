@@ -140,20 +140,14 @@ class WindowReadCache {
       readonly reused: boolean
     }
   } = {}
-  private windowRoutesKept:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly result: WindowReadResult
-        readonly floor?: ListingReadFloor
-      }
-    | undefined
-  private windowListingKept:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly result: WindowReadResult
-        readonly floor?: ListingReadFloor
-      }
-    | undefined
+  /** The settled answer kept for each of routes, listing and incidents, and the stamp it holds at. */
+  private windowKept: {
+    [kind in 'routes' | 'listing' | 'incidents']?: {
+      readonly stamp: WindowWriterStamp
+      readonly result: WindowReadResult
+      readonly floor?: ListingReadFloor
+    }
+  } = {}
   /** A shared window read the worker failed, by kind: at which stamp, why, and until when. */
   private readonly windowReadsFailed = new Map<
     'routes' | 'listing' | 'incidents',
@@ -164,13 +158,6 @@ class WindowReadCache {
       readonly until: number
     }
   >()
-  private windowIncidentsKept:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly result: WindowReadResult
-        readonly floor?: ListingReadFloor
-      }
-    | undefined
 
   sample(query: WindowReadQuery): WindowWriterStamp | null {
     const windowWriterStamp = this.host.windowWriterStamp()
@@ -187,7 +174,7 @@ class WindowReadCache {
   }
 
   currentListing(): WindowListingStates | undefined {
-    const kept = this.windowListingKept
+    const kept = this.windowKept.listing
     if (
       kept?.result.kind === 'listing' &&
       sameWindowWriter(kept.stamp, this.sample({ kind: 'listing' }))
@@ -237,20 +224,14 @@ class WindowReadCache {
       if (signal?.aborted === true) throw new WindowReadUnavailable()
       const before = this.sample(query)
       if (before === null) {
-        this.windowRoutesKept = undefined
-        this.windowListingKept = undefined
-        this.windowIncidentsKept = undefined
-        this.windowFoldKept = undefined
+        this.forgetKept()
         throw new WindowReadMissed('writer-unsampled')
       }
       const reusable =
         query.kind === 'routes' || query.kind === 'listing' || query.kind === 'incidents'
-      const kept =
-        query.kind === 'incidents'
-          ? this.windowIncidentsKept
-          : query.kind === 'listing'
-            ? this.windowListingKept
-            : this.windowRoutesKept
+      const kind =
+        query.kind === 'incidents' ? 'incidents' : query.kind === 'listing' ? 'listing' : 'routes'
+      const kept = this.windowKept[kind]
       // The standalone routes read is the same routing snapshot the incidents answer embeds.
       const readsQueue = query.kind === 'incidents' || query.kind === 'routes'
       const sameAnswer =
@@ -283,8 +264,6 @@ class WindowReadCache {
           continue
         }
       }
-      const kind =
-        query.kind === 'incidents' ? 'incidents' : query.kind === 'listing' ? 'listing' : 'routes'
       const failed = reusable ? this.windowReadsFailed.get(kind) : undefined
       if (
         failed !== undefined &&
@@ -292,7 +271,7 @@ class WindowReadCache {
         this.host.now() < failed.until
       )
         throw failed.missed
-      const routingBase = this.windowRoutesKept
+      const routingBase = this.windowKept.routes
       const previousRouting = routingBase?.result.kind === 'routes' ? routingBase.result : undefined
       const requested = (): WindowReadQuery => {
         const previous = this.windowFoldKept
@@ -462,18 +441,19 @@ class WindowReadCache {
       }
       if (query.kind === 'listing' && oneWriter) {
         if (rewritten) continue
-        this.windowListingKept = { stamp: origin, result, floor }
+        this.windowKept.listing = { stamp: origin, result, floor }
         return compose(result, floor, !sameWindowWriter(origin, after))
       }
       if (answers || (oneWriter && !rewritten && attempt === 1)) {
         const stamp = current ? after! : origin
-        if (query.kind === 'routes') this.windowRoutesKept = { stamp, result }
+        if (query.kind === 'routes') this.windowKept.routes = { stamp, result }
         if (query.kind === 'incidents') {
-          this.windowIncidentsKept = { stamp, result }
-          if (result.kind === 'incidents') this.windowRoutesKept = { stamp, result: result.routing }
+          this.windowKept.incidents = { stamp, result }
+          if (result.kind === 'incidents')
+            this.windowKept.routes = { stamp, result: result.routing }
         }
         if (result.kind === 'publication' && result.states !== null)
-          this.windowRoutesKept = { stamp, result: result.states }
+          this.windowKept.routes = { stamp, result: result.states }
         if (answers) return compose(result)
         this.overtakenFrom = origin
         try {
@@ -696,9 +676,7 @@ class WindowReadCache {
 
   /** Forgets every kept answer and the fold token; reads in flight are left to settle. */
   forgetKept(): void {
-    this.windowRoutesKept = undefined
-    this.windowListingKept = undefined
-    this.windowIncidentsKept = undefined
+    this.windowKept = {}
     this.windowFoldKept = undefined
   }
 
@@ -713,8 +691,8 @@ class WindowReadCache {
     readonly pending: number
   } {
     return {
-      incidents: this.windowIncidentsKept?.result,
-      routes: this.windowRoutesKept?.result,
+      incidents: this.windowKept.incidents?.result,
+      routes: this.windowKept.routes?.result,
       pending: Object.values(this.windowPending).filter((read) => read !== undefined).length,
     }
   }
