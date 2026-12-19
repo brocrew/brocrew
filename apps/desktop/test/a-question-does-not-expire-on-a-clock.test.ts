@@ -133,23 +133,15 @@ describe('591 · a question does not expire on a clock', () => {
    * for the give (D-014: any agent may give work to any agent). ⚑ **D-016 · the give starts the
    * worker, and its brief is the worker's first turn** — in the PM's `ask` it parks on a card.
    */
-  const aWorkerHoldingWork = async (): Promise<{
-    pm: string
-    worker: string
-    pmTools: AgentToolset
-    workerTools: AgentToolset
-    piece: string
-  }> => {
-    const seeded = await personOpens('worker')
-    await host.close(seeded, window)
-    return giveOpenWorkerTask(
+  const aWorkerHoldingWork = () =>
+    giveOpenWorkerTask(
       store,
       personOpens,
       theToolsetJustHandedOut,
+      (seeded) => host.close(seeded, window),
       'the work this dispatch is about',
       'migrate the schema',
     )
-  }
 
   /**
    * ⛔ **Let the worker's parked turn finish**, so the mailbox flushes.
