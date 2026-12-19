@@ -1254,13 +1254,9 @@ it('draws the Team page’s time filter over a conversation’s graph, on Past 2
     'Past week',
     'All',
   ])
-  expect(choices.map((id) => m.q(`forest-window-${id}`).querySelector('span')?.textContent)).toEqual([
-    '1',
-    '2',
-    '3',
-    '4',
-    '5',
-  ])
+  expect(
+    choices.map((id) => m.q(`forest-window-${id}`).querySelector('span')?.textContent),
+  ).toEqual(['1', '2', '3', '4', '5'])
   expect(choices.map((id) => m.q(`forest-window-${id}`).getAttribute('aria-pressed'))).toEqual([
     'false',
     'false',

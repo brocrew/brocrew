@@ -767,7 +767,10 @@ describe('637 · the whole forest, from the person down', () => {
       const today = ago(conversation('sess_today', 'worker', { parent: root }), 3 * HOUR)
       const thisWeek = ago(conversation('sess_week', 'worker', { parent: root }), 2 * DAY)
       const old = ago(conversation('sess_old', 'worker', { parent: root }), 10 * DAY)
-      const grandchild = ago(conversation('sess_grandchild', 'worker', { parent: old }), 40 * MINUTE)
+      const grandchild = ago(
+        conversation('sess_grandchild', 'worker', { parent: old }),
+        40 * MINUTE,
+      )
       const elsewhere = ago(conversation('sess_elsewhere', 'worker'), MINUTE)
 
       const counts = { active: 0, hour: 2, day: 3, week: 4, all: 6 }
