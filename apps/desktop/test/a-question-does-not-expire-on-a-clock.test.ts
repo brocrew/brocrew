@@ -6,7 +6,7 @@ import { waitFor } from './lib/f093-host'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import { REQUEST_STATES } from '../src/shared/question-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,6 +26,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureLaunches,
+  closeHostFixtureFailFast,
 } from './lib/host-fixture'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -84,11 +85,7 @@ describe('591 · a question does not expire on a clock', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 

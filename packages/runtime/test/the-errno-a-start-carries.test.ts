@@ -9,15 +9,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
  */
 const armed = vi.hoisted(() => ({ next: null as null | (() => unknown) }))
 vi.mock('node:child_process', async (importOriginal) => {
-  const real = await importOriginal<typeof import('node:child_process')>()
-  return {
-    ...real,
-    spawn: (...args: unknown[]): unknown => {
-      const next = armed.next
-      armed.next = null
-      return next === null ? (real.spawn as (...given: unknown[]) => unknown)(...args) : next()
-    },
-  }
+  const { withOneShotSpawn } = await import('./fixtures/a-one-shot-spawn')
+  return withOneShotSpawn(await importOriginal<typeof import('node:child_process')>(), armed)
 })
 
 import { ClaudeRuntime } from '../src/claude/claude-runtime'

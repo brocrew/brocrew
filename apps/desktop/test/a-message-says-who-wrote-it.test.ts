@@ -1,6 +1,5 @@
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -41,6 +40,7 @@ import {
   fixtureProviderConfig,
   neutralHostDeps,
   RecordingSink,
+  closeHostFixtureFailFast,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
@@ -125,11 +125,7 @@ describe('624 · a message says who wrote it', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const personOpens = async (profileId: string): Promise<string> => {
     const { sessionId } = await host.createSession(

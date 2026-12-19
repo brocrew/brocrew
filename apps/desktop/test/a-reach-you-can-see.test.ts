@@ -7,8 +7,9 @@ import {
   latestToolset,
   syntheticProviderHome,
   fixtureProviderConfig,
+  closeHostFixtureFailFast,
 } from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -79,11 +80,7 @@ describe('433 §B · the agents a reach can see', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root, elsewhere]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root, elsewhere))
 
   const personOpens = personOpenerOverIpc(() => ({ host, root, window }))
   const theToolsetJustHandedOut = (): AgentToolset => latestToolset(handed)

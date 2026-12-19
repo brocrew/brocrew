@@ -46,7 +46,11 @@ import { workspaceInstructionFiles } from '../src/main/runtime/workspace'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { agentPreamble } from '../src/main/agent-preamble'
 import { APPROVALS_ARE_THE_PERSONS, howYouWork } from './lib/the-core'
-import { RecordingSink as Sink, numberedFixtureHostPaths } from './lib/host-fixture'
+import {
+  RecordingSink as Sink,
+  numberedFixtureHostPaths,
+  closeHostFixtureFailFast,
+} from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { walk } from './lib/source-without-prose'
 import { PREVIEW_CHARS } from '../src/shared/text-budgets'
@@ -772,11 +776,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
     window = new Sink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const personOpens = async (profileId: string): Promise<string> => {
     const { sessionId } = await host.createSession(
