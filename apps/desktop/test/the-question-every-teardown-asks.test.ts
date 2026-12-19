@@ -1,8 +1,9 @@
 import { pmAndItsWorkerOn } from './lib/give-fixture'
 import { RecordingSink } from './lib/host-fixture'
+import { aStreamThatCanFailAndAClose } from './lib/provider-double'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeLaunchGate, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, RuntimeEvent, SessionHandle } from '@brobot2/runtime'
+import type { AgentToolset, SessionHandle } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
@@ -49,47 +50,19 @@ interface Launch {
  * and `close()` is held — `runFinalize`'s first `await` — so the finalize window stays open.
  */
 function withLevers(handle: SessionHandle, toolset: AgentToolset | undefined): Launch {
-  let failTheStream!: () => void
   let letCloseFinish!: () => void
   let closeEntries = 0
-  const failed = new Promise<IteratorResult<RuntimeEvent>>((_resolve, reject) => {
-    failTheStream = () => reject(new Error('the stream failed under the host'))
-  })
-  failed.catch(() => undefined)
   const closeMayFinish = new Promise<void>((resolve) => {
     letCloseFinish = resolve
   })
-  const proxied = new Proxy(handle, {
-    get(target, property) {
-      if (property === 'events') {
-        return (): AsyncIterable<RuntimeEvent> => ({
-          [Symbol.asyncIterator]() {
-            const inner = target.events()[Symbol.asyncIterator]()
-            return {
-              next: () => Promise.race([inner.next(), failed]),
-              return: async (): Promise<IteratorResult<RuntimeEvent>> => {
-                await inner.return?.()
-                return { done: true, value: undefined }
-              },
-            }
-          },
-        })
-      }
-      if (property === 'close') {
-        return async (): Promise<void> => {
-          closeEntries++
-          await closeMayFinish
-          await target.close()
-        }
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
+  const failing = aStreamThatCanFailAndAClose(handle, async (close) => {
+    closeEntries++
+    await closeMayFinish
+    await close()
   })
   return {
     toolset,
-    handle: proxied,
-    failTheStream,
+    ...failing,
     letCloseFinish,
     closeEntries: () => closeEntries,
   }
