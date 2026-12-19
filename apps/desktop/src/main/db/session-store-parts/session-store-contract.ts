@@ -28,11 +28,7 @@ import type {
 import type { TranscriptEvent } from '../../../shared/conversation-events'
 import type { MoveReceipt } from '../../../shared/move-contracts'
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
-import type {
-  LaunchEffortReader,
-  ModelsLinked,
-  UnrecordedLaunch,
-} from '../../database/session-models'
+import type { SessionModelsStore } from '../../database/sqlite/agents/store-operations'
 import type { AgentKnowledgeShared, OwnInstructionsCommit } from '../agent-knowledge-history'
 import type { ThreadLeadRow } from '../../database/sqlite/ledger/thread-lead-reader'
 import type {
@@ -132,7 +128,7 @@ import type {
 import type { ScheduledWorkStore } from '../../database/sqlite/workspace/scheduled-work'
 
 export interface SessionStore
-  extends OwnNotesStore, WorkLedgerRead, ForestStore, AgentKnowledgeShared {
+  extends OwnNotesStore, WorkLedgerRead, ForestStore, AgentKnowledgeShared, SessionModelsStore {
   scheduledWork(): ScheduledWorkStore
   starredLibraryIds(): ReadonlySet<string>
   setStarredLibraryId(libraryId: string, starred: boolean, previousId?: string): boolean
@@ -265,24 +261,6 @@ export interface SessionStore
   ): { timestampChanged: boolean; descentChanged: boolean }
   learnDescent(sessionId: string, child?: ChildDescent): boolean
   setApprovalMode(sessionId: string, mode: 'ask' | 'auto'): void
-  modelsWereLinked(): boolean
-  unrecordedLaunches(): UnrecordedLaunch[]
-  linkUnrecordedModels(
-    launches: readonly UnrecordedLaunch[],
-    readLaunchEffort: LaunchEffortReader,
-  ): ModelsLinked | undefined
-  setModel(sessionId: string, model: string | null, connectionId?: string): void
-  setReasoningEffort(sessionId: string, effort: string | null): void
-  aPersonSetItsModelOrEffort(sessionId: string, at: number): void
-  setReportedModel(sessionId: string, model: string | null, effort: string | null): void
-  whatItRunsOn(sessionId: string): {
-    readonly model: string | null
-    readonly reasoningEffort: string | null
-    /** When a person last changed its model or effort, or null. */
-    readonly aPersonChoseItAt: number | null
-    readonly reportedModel: string | null
-    readonly reportedEffort: string | null
-  } | null
   endPlanMode(sessionId: string, at: number): void
   startPlanMode(sessionId: string, at: number): void
   findByProviderRef(provider: Provider, sessionId: string): string | null
