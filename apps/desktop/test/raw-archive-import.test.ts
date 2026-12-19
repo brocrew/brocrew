@@ -1,3 +1,4 @@
+import { DiscardingSink } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -21,7 +22,7 @@ import {
   hostsOverAScratchDatabase,
   providerConfigOf,
 } from './lib/hosts-over-a-scratch-database'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { AssistantItem, ToolItem, UserItem } from '../src/renderer/src/lib/transcript'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 
@@ -35,14 +36,6 @@ import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript
 
 const here = dirname(fileURLToPath(import.meta.url))
 const FIXTURE = join(here, 'fixtures/claude-transcript.jsonl')
-
-class NullSink implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = false
-  readonly ownerId = 'owner:1'
-  readonly alive = true
-  send(): void {}
-  sendLiveness(): void {}
-}
 
 describe('transcript import from the provider’s own file', () => {
   it('imports only explicit top-level final phases without inferring human authorship', () => {
@@ -248,7 +241,7 @@ describe('transcript import from the provider’s own file', () => {
     // …and a session this app ran itself is never imported over, even though its file is right
     // there beside the adopted one: its ledger is the live record.
     const live = buildHost()
-    const sink = new NullSink()
+    const sink = new DiscardingSink()
     const created = await live.createSession({ provider: 'claude', cwd: fixture.cwd }, sink)
     await live.close(created.sessionId, sink)
     const liveLedger = store.events(created.sessionId).length
@@ -261,7 +254,7 @@ describe('transcript import from the provider’s own file', () => {
   it('does not import a session while it is still being written to', async () => {
     // Its ledger is the recording, and its provider is still appending to its file.
     const host = buildHost({ discoverSessions: NO_DISCOVERY })
-    const created = await host.createSession({ provider: 'claude' }, new NullSink())
+    const created = await host.createSession({ provider: 'claude' }, new DiscardingSink())
     expect((await host.adoptSessions()).imported).toBe(0)
     expect(store.ledgerStatus(created.sessionId).derived).toBeNull()
     await host.closeAll()

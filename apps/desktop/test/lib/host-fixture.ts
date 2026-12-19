@@ -463,3 +463,14 @@ export class MessagesOnlySink implements RuntimeEventSink {
   }
   sendLiveness(): void {}
 }
+
+/** A window that discards what it is sent and ignores liveness. */
+export class DiscardingSink implements RuntimeEventSink {
+  alive = true
+  constructor(
+    readonly ownerId = 'owner:1',
+    readonly aPersonIsBehindIt = false,
+  ) {}
+  send(): void {}
+  sendLiveness(): void {}
+}

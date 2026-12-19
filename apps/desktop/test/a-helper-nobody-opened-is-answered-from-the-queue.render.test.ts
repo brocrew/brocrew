@@ -14,7 +14,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
+import { RuntimeHost } from './helpers/test-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
@@ -31,8 +31,7 @@ import {
   type PersonsQueueRow,
 } from '../src/renderer/src/lib/persons-queue'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
-import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
+import { syntheticProviderHome, neutralHostDeps, DiscardingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { waitFor } from './helpers/test-timing'
 
@@ -46,16 +45,6 @@ import { waitFor } from './helpers/test-timing'
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 const NOW = 9_000_000
-
-class Window implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = true
-  alive = true
-  constructor(readonly ownerId: string) {}
-  send(message: RuntimeEventMessage): void {
-    void message
-  }
-  sendLiveness(): void {}
-}
 
 class ProviderDouble extends FakeRuntime {
   constructor(
@@ -85,7 +74,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let window: Window
+  let window: DiscardingSink
   let counter: number
   let clock: number
 
@@ -118,7 +107,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
         files: [],
       }),
     })
-    window = new Window('webContents:1')
+    window = new DiscardingSink('webContents:1', true)
   })
 
   afterEach(async () => {
@@ -273,7 +262,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
 
   it('a person’s press answers it without taking it over, and the row leaves', async () => {
     const { helper, card } = await aHelperParks()
-    const person = new Window('webContents:9')
+    const person = new DiscardingSink('webContents:9', true)
     await expect(
       host.respondPermission(helper, card, { outcome: 'allow' }, person),
     ).resolves.toMatchObject({ outcome: 'taken' })
@@ -291,7 +280,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
       host.respondPermission(helper, card, { outcome: 'allow' }, { ownerId: `agent:${pm}` }),
     ).rejects.toThrow(/a person’s decision/)
 
-    const holder = new Window('webContents:3')
+    const holder = new DiscardingSink('webContents:3', true)
     host.claimSession(helper, holder)
     expect(host.decisionsForAPerson().rows[0]?.card).toBeUndefined()
     await expect(
@@ -301,7 +290,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
 
   it('a press after the request closed is told nobody is waiting on it', async () => {
     const { helper, card } = await aHelperParks()
-    const person = new Window('webContents:9')
+    const person = new DiscardingSink('webContents:9', true)
     await host.respondPermission(helper, card, { outcome: 'allow' }, person)
     await expect(
       host.respondPermission(helper, card, { outcome: 'deny' }, person),

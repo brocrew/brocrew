@@ -7,10 +7,10 @@ import type { DiscoveredSession, Discovery } from '../src/main/adopt/discovery-t
 import { nativeTranscriptPath } from '../src/main/archive/native-file'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
+import { RuntimeHost } from './helpers/test-host'
 import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { discoverEveryHomeIn } from './helpers/discover-every-home'
-import { fixtureDatabase, fixtureFolder } from './lib/host-fixture'
+import { fixtureDatabase, fixtureFolder, DiscardingSink } from './lib/host-fixture'
 
 /**
  * **Each discovered conversation is recorded as one row, and the scan says so once its rows are
@@ -42,14 +42,6 @@ afterEach(() => {
   db.close()
   rmSync(dir, { recursive: true, force: true })
 })
-
-class NullSink implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = false
-  readonly ownerId = 'owner:row-by-row'
-  readonly alive = true
-  send(): void {}
-  sendLiveness(): void {}
-}
 
 /**
  * A host whose scan finds what `discovery` says. Its announcements reach `announced` through the
@@ -281,7 +273,7 @@ describe('a scan’s writes stand or fail one at a time', () => {
     const host = aHost(() => ({ found, skipped: [] }))
     const live = await host.createSession(
       { provider: 'claude', profileId: 'default', cwd: join(dir, 'live-work') },
-      new NullSink(),
+      new DiscardingSink('owner:row-by-row'),
     )
     const ref = store.find(live.sessionId)?.ref
     if (ref === undefined || ref === null) throw new Error('the live session has a ref')
