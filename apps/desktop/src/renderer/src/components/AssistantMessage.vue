@@ -219,7 +219,7 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
   width: 5px;
   height: 5px;
   border-radius: var(--radius-pill);
-  animation: pulse 1.4s ease-in-out infinite;
+  animation: bb-activity-pulse 1.4s ease-in-out infinite;
   background: var(--accent);
   box-shadow: var(--accent-glow);
 }
@@ -261,17 +261,6 @@ const noteId = computed(() => `asked-note-${props.item.id}`)
 @keyframes blink {
   50% {
     opacity: 0;
-  }
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.35;
   }
 }
 </style>
