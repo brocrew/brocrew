@@ -261,73 +261,39 @@ export function catalogue(reading: InventoryReading): readonly CatalogEntry[] {
   const rows: CatalogEntry[] = []
   // Nothing upstream dedupes the published name list, and a repeated key breaks Vue's :key.
   const seen = new Set<string>()
-  const push = (row: CatalogEntry): void => {
-    if (seen.has(row.key)) return
-    seen.add(row.key)
-    rows.push(row)
-  }
-  const own = reading.own
-  // An empty status word (wire or readInventory's fallback) becomes null on every row.
-  const ownStatus = own === null || own.status === '' ? null : own.status
-  if (own !== null) {
-    for (const tool of own.tools) {
-      push({
-        key: tool.qualified,
-        name: tool.qualified,
-        bare: tool.name,
-        source: 'brobot',
-        server: own.name,
-        serverStatus: ownStatus,
-        ...(own.connectionKind === undefined ? {} : { connectionKind: own.connectionKind }),
-        description: tool.description,
-        parameters: tool.parameters,
-        standing: tool.standing,
-      })
-    }
-    for (const name of reading.unclaimed) {
-      push({
-        key: name,
-        name,
-        bare: name,
-        source: 'unclaimed',
-        server: own.name,
-        serverStatus: ownStatus,
-        ...(own.connectionKind === undefined ? {} : { connectionKind: own.connectionKind }),
-        description: null,
-        parameters: null,
-        standing: null,
-      })
-    }
-  }
-  for (const server of reading.foreign) {
-    for (const name of server.tools) {
-      push({
-        key: name,
-        name,
-        bare: name,
-        source: 'server',
-        server: server.name,
-        serverStatus: server.status === '' ? null : server.status,
-        ...(server.connectionKind === undefined ? {} : { connectionKind: server.connectionKind }),
-        description: null,
-        parameters: null,
-        standing: null,
-      })
-    }
-  }
-  for (const name of reading.builtins) {
-    push({
-      key: name,
-      name,
-      bare: name,
-      source: 'builtin',
-      server: null,
-      serverStatus: null,
-      description: null,
-      parameters: null,
-      standing: null,
+  /** One display row: BroBot's own declared `tool` gives it its names, words and standing. */
+  const push = (
+    name: string,
+    source: EntrySource,
+    from: Pick<OwnServer, 'name' | 'status' | 'connectionKind'> | null,
+    tool?: ToolRow,
+  ): void => {
+    const key = tool?.qualified ?? name
+    if (seen.has(key)) return
+    seen.add(key)
+    rows.push({
+      key,
+      name: key,
+      bare: tool?.name ?? name,
+      source,
+      server: from?.name ?? null,
+      // An empty status word (wire or readInventory's fallback) becomes null on every row.
+      serverStatus: from === null || from.status === '' ? null : from.status,
+      ...(from?.connectionKind === undefined ? {} : { connectionKind: from.connectionKind }),
+      description: tool?.description ?? null,
+      parameters: tool?.parameters ?? null,
+      standing: tool?.standing ?? null,
     })
   }
+  const own = reading.own
+  if (own !== null) {
+    for (const tool of own.tools) push(tool.qualified, 'brobot', own, tool)
+    for (const name of reading.unclaimed) push(name, 'unclaimed', own)
+  }
+  for (const server of reading.foreign) {
+    for (const name of server.tools) push(name, 'server', server)
+  }
+  for (const name of reading.builtins) push(name, 'builtin', null)
   return rows
 }
 
