@@ -8,6 +8,7 @@ import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { callOn } from './helpers/call-tool'
+import { copyTheLedger } from './helpers/copy-the-ledger'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -74,39 +75,7 @@ describe('one number a person can quote', () => {
       const fresh = openDatabase(join(world.userData, 'ledger-only.sqlite'))
       try {
         applyMigrations(fresh, migrationsFolder)
-        fresh
-          .prepare(
-            `INSERT INTO provider_session (id, provider, cwd, status, created_at, updated_at)
-             VALUES (?, 'claude', '/tmp/anywhere', 'idle', 1, 1)`,
-          )
-          .run(worker)
-        const insert = fresh.prepare(
-          `INSERT INTO events (id, session_id, ordinal, type, payload, created_at, generation)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        const rows = world.db
-          .prepare(
-            'SELECT id, ordinal, type, payload, created_at, generation FROM events WHERE session_id = ? ORDER BY ordinal',
-          )
-          .all(worker) as {
-          id: string
-          ordinal: number
-          type: string
-          payload: string
-          created_at: number
-          generation: number
-        }[]
-        for (const row of rows) {
-          insert.run(
-            row.id,
-            worker,
-            row.ordinal,
-            row.type,
-            row.payload,
-            row.created_at,
-            row.generation,
-          )
-        }
+        copyTheLedger(world.db, fresh, worker)
 
         // ⚑ **The control that the copy is not vacuous**: the piece tables hold nothing, so a
         // reader that consulted one would have nothing to consult — while the original holds the
