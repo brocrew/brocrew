@@ -15,20 +15,12 @@ import { createSessionRecord } from '../src/renderer/src/lib/session-record'
 import { applyEvent } from '../src/renderer/src/lib/transcript'
 import type { CreatedSession } from '../src/shared/runtime-ipc'
 import { RecordingSink, fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
+import { waitWithin as waitFor } from './helpers/test-timing'
 
 /**
  * A Claude card the SDK aborts while it waits, end to end: the real Claude adapter under the real
  * host and a real database, then the record folded as the window folds it for Waiting on you.
  */
-
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 3_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 

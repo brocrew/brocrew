@@ -1,4 +1,8 @@
-import { ClaudeQueryDouble as FakeQuery } from './lib/scripted-claude-query'
+import {
+  ClaudeQueryDouble as FakeQuery,
+  sdkInit as init,
+  sdkResult as result,
+} from './lib/scripted-claude-query'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,6 +16,7 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
+import { waitWithin as waitFor } from './helpers/test-timing'
 
 /**
  * 🔴 **150 §0 · the DURABLE half of a plan mode the provider moved.**
@@ -31,21 +36,6 @@ import { RuntimeHost } from './helpers/test-host'
  * `find` returns null, so a persistence assertion written against it passes over a write that never
  * happened.
  */
-
-const init = (id: string, cwd: string): SDKMessage =>
-  ({ type: 'system', subtype: 'init', session_id: id, cwd }) as unknown as SDKMessage
-
-const result = (): SDKMessage =>
-  ({ type: 'result', subtype: 'success', is_error: false }) as unknown as SDKMessage
-
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 3_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 

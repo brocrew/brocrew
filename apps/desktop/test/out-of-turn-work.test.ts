@@ -1,11 +1,16 @@
-import { ClaudeQueryDouble as FakeQuery } from './lib/scripted-claude-query'
+import {
+  ClaudeQueryDouble as FakeQuery,
+  sdkInit as init,
+  sdkResult as result,
+  sdkSays as says,
+} from './lib/scripted-claude-query'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { type SessionStore } from '../src/main/db/session-store'
 import type { RuntimeHost } from './helpers/test-host'
 import {
@@ -23,6 +28,7 @@ import {
   hostsOverAScratchDatabase,
   oneRuntimePerProvider,
 } from './lib/hosts-over-a-scratch-database'
+import { waitWithin as waitFor } from './helpers/test-timing'
 
 /**
  * **123 · Working outside a turn — four minutes of real work the app called `idle`.**
@@ -72,27 +78,6 @@ import {
  * ⚑ **Driven against the REAL Claude adapter with a scripted `Query`**, like 122's, because both
  * consequences live in the seam between the SDK's frames and the machine's bookkeeping.
  */
-
-const init = (id: string, cwd: string): SDKMessage =>
-  ({ type: 'system', subtype: 'init', session_id: id, cwd }) as unknown as SDKMessage
-
-const result = (): SDKMessage =>
-  ({ type: 'result', subtype: 'success', is_error: false }) as unknown as SDKMessage
-
-const says = (text: string): SDKMessage =>
-  ({
-    type: 'assistant',
-    message: { role: 'assistant', content: [{ type: 'text', text }] },
-  }) as unknown as SDKMessage
-
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 3_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 /**
  * What the renderer would actually draw for this session, **folded from the events it was sent**.

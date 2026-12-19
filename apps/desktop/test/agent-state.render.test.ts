@@ -13,12 +13,11 @@ import {
   NEEDINGS,
   priorityDotToken,
   SIZES,
-  type AgentFacets,
   type Being,
   type Doing,
   type Needing,
 } from '../src/renderer/src/lib/agent-state'
-import { CONVERSATION_WAITS } from './helpers/conversation-waits'
+import { ALL, FACET_AXES } from './helpers/agent-state-fixture'
 
 /**
  * The agent plate, rendered (081/082).
@@ -87,48 +86,6 @@ function tag(html: string, cy: string): string {
 /** The class list of that element, as a set. */
 function classes(html: string, cy: string): Set<string> {
   return new Set((/class="([^"]*)"/.exec(tag(html, cy))?.[1] ?? '').split(/\s+/).filter(Boolean))
-}
-
-/**
- * Each facet of `AgentFacets` with its absent case. The `satisfies` makes a facet added to
- * `AgentFacets` a compile error until it is listed here, so every sweep below covers it.
- */
-const FACET_AXES = {
-  doing: [...DOINGS, undefined],
-  being: [...BEINGS, undefined],
-  needing: [...NEEDINGS, undefined],
-  detached: [true, undefined],
-  scheduled: [true, undefined],
-  waiting: [...CONVERSATION_WAITS, undefined],
-  // ⚑ **D-006 · the seventh**, one value per standing it can raise and its absence.
-  work: [{ state: 'stalled' }, { state: 'answered', outcome: 'done' }, undefined],
-  // ⚑ **F036 · the eighth** — an asker, and its absence (*+N* is a words test, not a facet's).
-  owes: [['Ada (the owner of W1.2 · The pages)'], undefined],
-} as const satisfies { [K in keyof AgentFacets]-?: readonly (AgentFacets[K] | undefined)[] }
-
-/** Every state the axes above can hold, absent facets genuinely absent. */
-const ALL: AgentFacets[] = []
-for (const doing of FACET_AXES.doing) {
-  for (const being of FACET_AXES.being) {
-    for (const needing of FACET_AXES.needing) {
-      for (const detached of FACET_AXES.detached)
-        for (const scheduled of FACET_AXES.scheduled)
-          for (const waiting of FACET_AXES.waiting)
-            for (const work of FACET_AXES.work)
-              for (const owes of FACET_AXES.owes) {
-                ALL.push({
-                  ...(doing ? { doing } : {}),
-                  ...(being ? { being } : {}),
-                  ...(needing ? { needing } : {}),
-                  ...(detached ? { detached } : {}),
-                  ...(scheduled ? { scheduled } : {}),
-                  ...(waiting ? { waiting } : {}),
-                  ...(work ? { work } : {}),
-                  ...(owes ? { owes } : {}),
-                })
-              }
-    }
-  }
 }
 
 describe('every DOING draws its own face, and the seventh draws none (acceptance 2)', () => {
