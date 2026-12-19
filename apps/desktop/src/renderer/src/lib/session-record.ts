@@ -386,63 +386,37 @@ export function acceptEvent(record: SessionRecord, message: RuntimeEventMessage)
   // ⚠️ **The control projection folds it anyway (064).** "Not on screen" and "not happening" are
   // different sentences, and reading the second off the first is 061 finding 5. Where the reader
   // has scrolled decides what is rendered and NOTHING else.
-  if (liveDisposition(record.window) === 'behind') {
+  const behind = liveDisposition(record.window) === 'behind'
+  let liveWindow = record.window
+  let state = record.transcript
+  if (behind) {
     record.window.behind += 1
-    foldIntoTail(record, message)
-    if (record.control.ended) record.phase = 'recorded'
-    return
-  }
-
-  const { released } = appendLive(record.window, message)
-  if (released > 0) {
-    // The incremental fold is no longer valid — items at the front describe events that are gone —
-    // so the transcript is rebuilt over what remains. Rare by construction (`WINDOW_RELEASE_CHUNK`),
-    // because this is the one place a live event can pay for a whole re-fold.
-    //
-    // ⚠️ **Rebuilt over what remains PLUS what the released events established (068 finding 4).**
-    // This state is the control projection too — the window holds the tail, so there is one object
-    // here — and rebuilding it from the suffix alone is what unfroze the composer and idled a
-    // running session after a busy turn overflowed the window.
-    record.transcript = refold(record, record.window.entries, record.transcript)
-  } else {
-    applyEvent(
-      record.transcript,
-      message.event,
-      message.at,
-      message.ordinal,
-      message.humanFinal,
-      message.workAncestry,
-      message.ancestryContext,
-      message.errorFacts,
-    )
-  }
-  // Still the same object — the window kept the tail, so there is one projection here, and the
-  // re-fold above replaced it. Assigned rather than left alone because `refold` returns a NEW state.
-  record.control = record.transcript
-  if (record.control.ended) record.phase = 'recorded'
-}
-
-function foldIntoTail(record: SessionRecord, message: RuntimeEventMessage): void {
-  // The ordinary way off the tail is {@link prependOlder}, which leaves the control projection
-  // holding the fold that still included the tail and hands this the events it released — a fork
-  // that costs nothing because the object already existed. Anything ELSE that takes the window off
-  // the tail arrives here with the two projections still one object, and folding a live event into
-  // that would write straight into what the reader is looking at. So the fork is made explicitly.
-  if (record.tail === null) {
-    record.tail = tailWindow([])
-    if (record.control === record.transcript) {
-      record.control = refold(record, record.window.entries, record.transcript)
+    // {@link prependOlder} forks the two projections as it leaves the tail. Anything ELSE that
+    // takes the window off the tail arrives here with them still one object, and folding a live
+    // event into that would write into what the reader is looking at, so the fork is made here.
+    if (record.tail === null) {
+      record.tail = tailWindow([])
+      if (record.control === record.transcript)
+        record.control = refold(record, record.window.entries, record.transcript)
     }
+    liveWindow = record.tail
+    state = record.control
   }
-  const { released } = appendLive(record.tail, message)
-  // The tail is bounded by the same cap the reading window is, so a long unattended run releases
-  // from it exactly as the live path does — and the state being rebuilt here is the ONLY control
-  // truth this session has while the reader is away. 068's *"an open permission/user-input card can
-  // leave effective state"* is this line without the carry (068 finding 4).
-  if (released > 0) record.control = refold(record, record.tail.entries, record.control)
+
+  const { released } = appendLive(liveWindow, message)
+  // The incremental fold is no longer valid — items at the front describe events that are gone —
+  // so the projection is rebuilt over what remains. Rare by construction (`WINDOW_RELEASE_CHUNK`),
+  // because this is the one place a live event can pay for a whole re-fold. The tail is bounded by
+  // the same cap, so a long unattended run releases from it the same way.
+  //
+  // ⚠️ **Rebuilt over what remains PLUS what the released events established (068 finding 4).**
+  // Rebuilding the control truth from the suffix alone is what unfroze the composer and idled a
+  // running session after a busy turn overflowed the window, and left an open permission or
+  // user-input card without effective state while the reader was away.
+  if (released > 0) state = refold(record, liveWindow.entries, state)
   else
     applyEvent(
-      record.control,
+      state,
       message.event,
       message.at,
       message.ordinal,
@@ -451,6 +425,11 @@ function foldIntoTail(record: SessionRecord, message: RuntimeEventMessage): void
       message.ancestryContext,
       message.errorFacts,
     )
+  // At the tail the reading view and the control truth stay one object; assigned, not left alone,
+  // because `refold` returns a NEW state.
+  record.control = state
+  if (!behind) record.transcript = state
+  if (record.control.ended) record.phase = 'recorded'
 }
 
 export function openWindow(record: SessionRecord, page: HistoryWindow): void {
