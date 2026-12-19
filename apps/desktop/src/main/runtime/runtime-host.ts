@@ -584,6 +584,7 @@ import {
 import { type SessionSlot, onItsWayOut } from './host-split/session-slot'
 import { FinalizeAndArchive } from './host-split/finalize-and-archive'
 import { McpServerRequests } from './host-split/mcp-server-decisions'
+import { keepTheLogin } from './host-split/login-keeper'
 import type { SessionSettingRows } from '../database/session-settings'
 import type { SessionLives } from '../database/session-lives'
 import type { BundleImports } from '../database/bundle-imports'
@@ -4063,7 +4064,29 @@ export class RuntimeHost implements LiveHost {
       inUseUntil: slot.launch.settled,
       owned: (what, run) => this.withProviderLaunch(what, run),
     })
+    // One login is kept: every Claude launch shares the one renewer.
+    if (launched.renewal?.keep !== undefined)
+      this.stopKeepingTheLogin ??= this.keepTheLogin(launched.renewal.keep)
     return { ...launched, loginRenewed: renewedForIt || launched.loginRenewed }
+  }
+
+  private stopKeepingTheLogin: (() => void) | undefined
+
+  /** Renews a Claude login shortly before it ends, since a running Claude process cannot. */
+  private keepTheLogin(keep: Parameters<typeof keepTheLogin>[1]): () => void {
+    return keepTheLogin(
+      {
+        busy: () =>
+          [...this.slots.values()].some(
+            ({ session }) =>
+              session !== null && this.signInReopening.whatAReopenWaitsFor(session) !== null,
+          ),
+        withProviderLaunch: (what, run) => this.withProviderLaunch(what, run),
+        now: () => this.now(),
+        log: (line) => console.info(line),
+      },
+      keep,
+    )
   }
 
   private readonly runtimeWithPlugins = runtimePluginAttachments(
@@ -7210,6 +7233,7 @@ export class RuntimeHost implements LiveHost {
     this.serverConversations.stop()
     this.scheduleStartsClosed = true
     this.listingsAndWindowReads.closeWaitingCount()
+    this.stopKeepingTheLogin?.()
     const readersClosed = Promise.allSettled(
       [
         () => this.deps.memoryKnowledge?.close(),

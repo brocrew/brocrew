@@ -62,6 +62,7 @@ export {
 export type { ClaudeLaunch, ClaudeStart } from './claude/start'
 
 export {
+  claudeLoginKeeping,
   claudeLoginRenewer,
   claudeLoginNeedsRenewal,
   probeClaudeCodeLogin,

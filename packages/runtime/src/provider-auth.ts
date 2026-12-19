@@ -22,6 +22,11 @@ export interface LoginRenewalOperations {
   renewRejected?(): Promise<LoginRenewalOutcome>
   /** Explicit app-authored input on the same resumed thread; never the original request again. */
   readonly rejectedTurnContinuation?: string
+  /** When the login ends, and a renewal ahead of it: a running program cannot refresh its own. */
+  readonly keep?: {
+    ends(): Promise<number | null>
+    renewEarly(): Promise<string>
+  }
   prepare(
     prepare: () => string | Promise<string>,
     renew: () => Promise<LoginRenewalOutcome>,
