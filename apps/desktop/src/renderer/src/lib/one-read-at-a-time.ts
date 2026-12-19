@@ -26,8 +26,7 @@ export function oneReadAtATime(
 ) {
   let running: Promise<void> | null = null
   let nextAction: ReturnType<typeof readCompletion> | null = null
-  let owed = false
-  let hurried = false
+  let owed: 'patient' | 'urgent' | null = null
   let endWait: (() => void) | null = null
   let reading = false
   let lastStarted: number | null = null
@@ -46,15 +45,14 @@ export function oneReadAtATime(
   const drain = async (): Promise<void> => {
     try {
       let failed: { readonly error: unknown } | null = null
-      while (owed) {
-        if (options.spaced === true && !hurried && lastStarted !== null) {
+      while (owed !== null) {
+        if (options.spaced === true && owed === 'patient' && lastStarted !== null) {
           const took = lastEnded - lastStarted
           const ready = Math.max(lastStarted + SPACE_MS, lastEnded + Math.min(took, SPACE_MS))
           const left = ready - performance.now()
           if (left > 0) await waitOut(left)
         }
-        owed = false
-        hurried = false
+        owed = null
         failed = null
         const action = nextAction
         nextAction = null
@@ -79,12 +77,9 @@ export function oneReadAtATime(
   return (patient?: boolean | 'scheduled' | 'action'): Promise<void> => {
     const action = patient === 'action' ? (nextAction ??= readCompletion()) : null
     if (patient === 'scheduled' && reading && running !== null) return running
-    owed = true
     // Only an explicit `true` may wait; an event object handed in by a listener must not.
-    if (patient !== true) {
-      hurried = true
-      endWait?.()
-    }
+    owed = patient === true ? (owed ?? 'patient') : 'urgent'
+    if (patient !== true) endWait?.()
     if (running !== null) return action?.promise ?? running
     // ⛔ **`running` is set BEFORE the first read is called.** `read()` runs synchronously up to
     // its first `await`, and an ask made inside that stretch — a listener the read itself wakes —
