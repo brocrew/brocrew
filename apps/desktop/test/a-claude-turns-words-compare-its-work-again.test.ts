@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { RuntimeEvent, StartOptions } from '@brobot2/runtime'
+import type { RuntimeEvent } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -16,7 +16,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
+import { DecoratingDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {
   RecordingSink,
   syntheticProviderHome,
@@ -66,25 +66,6 @@ const codeOf = (file: string): string =>
   readFileSync(join(srcRoot, file), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, ' ')
     .replace(/^[ \t]*\/\/.*$/gm, ' ')
-
-/** ⚑ `ProviderDouble`, with one start's handle decorated — the worker's (`729`'s double). */
-class DecoratingDouble extends ProviderDouble {
-  constructor(
-    provider: Provider,
-    handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-    gate: ResumeGate,
-    private readonly takeDecoration: () =>
-      ((handle: FakeSessionHandle) => FakeSessionHandle) | null,
-  ) {
-    super(provider, handles, sessions, gate)
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    const decorate = this.takeDecoration()
-    return decorate === null ? handle : decorate(handle)
-  }
-}
 
 /** ⚑ A worker's turns, held by the test: it ends them, starts a wake, and picks the order. */
 interface ATurnWeHold {
