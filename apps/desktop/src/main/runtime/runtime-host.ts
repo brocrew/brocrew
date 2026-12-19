@@ -115,6 +115,7 @@ import type {
   ThePieceATurnCarries,
   TurnFacts,
   InterruptOutcome,
+  AnswerQuestionInput,
   AnswerWithItsStop,
   MessageNowOutcome,
   RecordedAgentMessage,
@@ -3805,21 +3806,7 @@ export class RuntimeHost implements LiveHost {
     return this.questionAnswers.questionsListedFor(sessionId)
   }
 
-  answerQuestion(
-    input: {
-      questionId: string
-      answers: readonly { part: string; answer: readonly string[] }[]
-      askedBy?: string | null
-      cannot?: string | null
-      resources?: readonly string[]
-      /**
-       * The asker's running turn is to be asked to stop, so the answer is read without waiting —
-       * what `answer_question` asks unless its caller says not to.
-       */
-      interrupt?: boolean
-    },
-    by: Caller,
-  ): Promise<AnswerWithItsStop> {
+  answerQuestion(input: AnswerQuestionInput, by: Caller): Promise<AnswerWithItsStop> {
     return this.questionAnswers.answerQuestion(input, by)
   }
 

@@ -195,6 +195,20 @@ export interface TheStopItsWordsAsked {
   readonly stillRunning?: readonly string[]
 }
 
+/** What {@link RuntimeHost.answerQuestion} is asked. */
+export interface AnswerQuestionInput {
+  questionId: string
+  answers: readonly { part: string; answer: readonly string[] }[]
+  askedBy?: string | null
+  cannot?: string | null
+  resources?: readonly string[]
+  /**
+   * The asker's running turn is to be asked to stop, so the answer is read without waiting —
+   * what `answer_question` asks unless its caller says not to. Absent here means no stop.
+   */
+  interrupt?: boolean
+}
+
 /** What {@link RuntimeHost.answerQuestion} answers; with `interrupt`, what became of the stop too. */
 export type AnswerWithItsStop =
   | (Extract<AnswerOutcome, { readonly ok: true }> & {

@@ -4,6 +4,7 @@ import type { SpawnRefusal } from '../spawn-rails'
 import type { SendRecipientState } from '../../../shared/tool-outcome'
 import type { PreparedSendFiles, PreparedSendText } from '../send-overflow'
 import type {
+  AnswerQuestionInput,
   AnswerWithItsStop,
   FactsAQueueCarries,
   InterruptOutcome,
@@ -230,17 +231,7 @@ export interface AgentToolHost {
     input: { readonly agent: string; readonly piece: string },
     by: Caller,
   ): void
-  answerQuestion(
-    input: {
-      questionId: string
-      answers: readonly { part: string; answer: readonly string[] }[]
-      askedBy?: string | null
-      cannot?: string | null
-      resources?: readonly string[]
-      interrupt?: boolean
-    },
-    by: Caller,
-  ): Promise<AnswerWithItsStop>
+  answerQuestion(input: AnswerQuestionInput, by: Caller): Promise<AnswerWithItsStop>
   interruptAgent(id: string, by: Caller, reason?: string): Promise<InterruptOutcome>
   compactConversation(input: CompactConversationInput): Promise<CompactConversationOutcome>
   questionsListedFor(sessionId: string): {
