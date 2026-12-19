@@ -46,6 +46,7 @@ import { desktopPhoneAccess } from './phone/desktop-phone-access'
 import { registerPhoneAccessIpc } from './phone/phone-access-ipc'
 import { PHONE_ACCESS_CHANNELS } from '../shared/phone-access-setting'
 import { inspect } from 'node:util'
+import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   app,
@@ -836,6 +837,10 @@ function start(ownership: HostGateVerdict): void {
             devSource: !app.isPackaged
               ? { isPackaged: app.isPackaged, appData: app.getPath('appData') }
               : undefined,
+            fixtureSource:
+              app.isPackaged && existsSync(join(root, 'preview-catalogue'))
+                ? join(root, 'preview-catalogue')
+                : undefined,
             root,
             workspaceRoot: app.getPath('userData'),
             sharedDataOwner: sharedDataOwner({
