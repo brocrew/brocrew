@@ -2,6 +2,21 @@ import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { ClaudeQuery } from '@brobot2/runtime/claude'
 import { TheCliAnswersInOrder } from '../../../../packages/runtime/test/the-cli-answers-in-order'
 
+/** The SDK's frame that starts a session in a folder. */
+export const sdkInit = (id: string, cwd: string): SDKMessage =>
+  ({ type: 'system', subtype: 'init', session_id: id, cwd }) as unknown as SDKMessage
+
+/** The SDK's frame that ends a turn that went well. */
+export const sdkResult = (): SDKMessage =>
+  ({ type: 'result', subtype: 'success', is_error: false }) as unknown as SDKMessage
+
+/** The SDK's frame for the assistant saying some text. */
+export const sdkSays = (text: string): SDKMessage =>
+  ({
+    type: 'assistant',
+    message: { role: 'assistant', content: [{ type: 'text', text }] },
+  }) as unknown as SDKMessage
+
 // A scripted stream with the same lifecycle controls used by the compaction fixtures.
 export function scriptedClaudeQuery(
   wire: Pick<ClaudeQuery, 'close' | typeof Symbol.asyncIterator>,

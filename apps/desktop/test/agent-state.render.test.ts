@@ -13,7 +13,6 @@ import {
   NEEDINGS,
   priorityDotToken,
   SIZES,
-  type AgentFacets,
   type Being,
   type Doing,
   type Needing,

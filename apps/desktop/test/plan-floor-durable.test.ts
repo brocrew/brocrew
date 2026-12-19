@@ -1,4 +1,8 @@
-import { ClaudeQueryDouble as FakeQuery } from './lib/scripted-claude-query'
+import {
+  ClaudeQueryDouble as FakeQuery,
+  sdkInit as init,
+  sdkResult as result,
+} from './lib/scripted-claude-query'
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -32,12 +36,6 @@ import { waitWithin as waitFor } from './helpers/test-timing'
  * `find` returns null, so a persistence assertion written against it passes over a write that never
  * happened.
  */
-
-const init = (id: string, cwd: string): SDKMessage =>
-  ({ type: 'system', subtype: 'init', session_id: id, cwd }) as unknown as SDKMessage
-
-const result = (): SDKMessage =>
-  ({ type: 'result', subtype: 'success', is_error: false }) as unknown as SDKMessage
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 

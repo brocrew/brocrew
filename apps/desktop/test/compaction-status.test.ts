@@ -1,4 +1,9 @@
-import { ClaudeQueryDouble as FakeQuery } from './lib/scripted-claude-query'
+import {
+  ClaudeQueryDouble as FakeQuery,
+  sdkInit as init,
+  sdkResult as result,
+  sdkSays as says,
+} from './lib/scripted-claude-query'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -78,9 +83,6 @@ const launchChoice = {
  * pair, and `normalize.ts` prints the bytes in its own comment. `boundary` carries the numbers from
  * ordinal 1830 of the live ledger.
  */
-const init = (id: string, cwd: string): SDKMessage =>
-  ({ type: 'system', subtype: 'init', session_id: id, cwd }) as unknown as SDKMessage
-
 const compacting = (): SDKMessage =>
   ({
     type: 'system',
@@ -107,15 +109,6 @@ const boundary = (): SDKMessage =>
     compact_metadata: { trigger: 'manual', pre_tokens: 89945, post_tokens: 6687 },
     session_id: 'sess_provider_1',
     uuid: 'u_boundary',
-  }) as unknown as SDKMessage
-
-const result = (): SDKMessage =>
-  ({ type: 'result', subtype: 'success', is_error: false }) as unknown as SDKMessage
-
-const says = (text: string): SDKMessage =>
-  ({
-    type: 'assistant',
-    message: { role: 'assistant', content: [{ type: 'text', text }] },
   }) as unknown as SDKMessage
 
 /**
