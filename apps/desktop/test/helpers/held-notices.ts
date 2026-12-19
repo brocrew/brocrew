@@ -20,3 +20,20 @@ export function aHeldNoticeWent(
     )
   )
 }
+
+/** A ledger's held-message endings, in order: why each ended, its words and any detail. */
+export function heldEndings(
+  ledger: readonly TranscriptEvent[],
+): { reason: string; text: string; detail?: string }[] {
+  return ledger.flatMap((event) =>
+    event.type === 'message_unqueued'
+      ? [
+          {
+            reason: event.reason,
+            text: event.text,
+            ...(event.detail === undefined ? {} : { detail: event.detail }),
+          },
+        ]
+      : [],
+  )
+}
