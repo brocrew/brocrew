@@ -43,6 +43,7 @@ import {
   closeHostFixtureFailFast,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { personOpener } from './helpers/person-opens-session'
 
 /**
  * 🔴 **624 · a message says who wrote it, and a report says what is true** — ordered by
@@ -127,13 +128,7 @@ describe('624 · a message says who wrote it', () => {
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
   const theToolsetJustHandedOut = (): AgentToolset => {
     const last = handed.at(-1)

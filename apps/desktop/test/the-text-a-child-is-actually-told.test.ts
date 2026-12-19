@@ -54,6 +54,7 @@ import {
 import { callOn } from './helpers/call-tool'
 import { walk } from './lib/source-without-prose'
 import { PREVIEW_CHARS } from '../src/shared/text-budgets'
+import { personOpener } from './helpers/person-opens-session'
 
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
 
@@ -778,13 +779,7 @@ describe('§8 · what the host tells the reader, at a launch and at a reopen', (
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
   it('the launch context carries the display name chosen for its profile', async () => {
     await personOpens('named-agent')

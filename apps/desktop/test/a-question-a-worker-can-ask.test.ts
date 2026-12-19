@@ -1,5 +1,5 @@
 import { newConversationGive } from './lib/give-fixture'
-import { personOpener } from './helpers/person-opens-session'
+import { peopleOpener } from './helpers/person-opens-session'
 import { callOn } from './helpers/call-tool'
 import { waitFor } from './lib/f093-host'
 import { TASK_STATES } from '../src/shared/task-contracts'
@@ -158,12 +158,10 @@ describe('437 · a question a worker can ask its parent', () => {
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(
+    () => ({ host, root, window }),
+    'ask',
+  )
 
   /**
    * Start the real tool call so a test can inspect its routing as it is recorded.
