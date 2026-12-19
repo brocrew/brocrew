@@ -1,4 +1,4 @@
-import type { SessionInstructions } from '../src/shared/instruction-contracts'
+import { launchToldNothing } from './helpers/session-instructions-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -30,16 +30,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** ⚠️ This file is about who may create an identity, and never about what a launch is told. */
-const NOTHING_INJECTED: SessionInstructions = {
-  injected: [],
-  agentMemory: [],
-  provider: [],
-  refused: [],
-  note: '',
-  recallsReported: false,
-  writesReported: true,
-  composed: null,
-}
+const readNothingInjected = launchToldNothing()
 
 /**
  * 🔴 **419 · creating an agent, and the provider it runs on** — the verb `417` left this app
@@ -103,11 +94,7 @@ describe('419 · creating an agent, and the provider it runs on', () => {
         return home
       },
       ...numberedLaunches(() => userData, tick),
-      readInstructions: () => ({
-        instructions: NOTHING_INJECTED,
-        systemHint: undefined,
-        memoryLoaded: null,
-      }),
+      readInstructions: readNothingInjected,
     })
 
   beforeEach(() => {

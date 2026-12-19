@@ -1,4 +1,4 @@
-import type { SessionInstructions } from '../src/shared/instruction-contracts'
+import { launchToldNothing } from './helpers/session-instructions-fixture'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -21,16 +21,7 @@ import { ToolWatchingRuntime } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
-const NOTHING_INJECTED: SessionInstructions = {
-  injected: [],
-  agentMemory: [],
-  provider: [],
-  refused: [],
-  note: '',
-  recallsReported: false,
-  writesReported: true,
-  composed: null,
-}
+const readNothingInjected = launchToldNothing()
 
 class Sink implements RuntimeEventSink {
   readonly aPersonIsBehindIt = true
@@ -108,11 +99,7 @@ describe('598 · the grant covers what it created', () => {
     window = new Sink('webContents:1')
     host = scratch.host({
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
-      readInstructions: () => ({
-        instructions: NOTHING_INJECTED,
-        systemHint: undefined,
-        memoryLoaded: null,
-      }),
+      readInstructions: readNothingInjected,
     })
   })
 
