@@ -1,7 +1,7 @@
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import { computed, onUnmounted, ref, watch, type Ref } from 'vue'
 import type { AgentStore } from '../lib/agent-store'
-import { owedSummary } from '../lib/owed-here'
+import { cardsInAll, conversationAndHelpers, owedSummary, waitingCards } from '../lib/owed-here'
 import type { ClientDesktopApi } from '../../../shared/client-api'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { limitsDisplayLane, type LimitsDisplayState } from '../lib/limits-display'
@@ -17,6 +17,7 @@ import { limitsReadCadence, type PersonsQueue } from '../lib/persons-queue'
 import { heldStandingWord } from '../lib/conversation-waits'
 import type { SessionStore } from '../lib/session-store'
 import type SideRail from '../components/SideRail.vue'
+import { useWhoCalledWhom } from './useWhoCalledWhom'
 
 export function useRuntimeAttention({
   store,
@@ -25,6 +26,7 @@ export function useRuntimeAttention({
   rail,
   agentHeadingFor,
   desktop,
+  activeId,
 }: {
   store: SessionStore
   agentStore: AgentStore
@@ -32,6 +34,8 @@ export function useRuntimeAttention({
   rail: Ref<InstanceType<typeof SideRail> | null>
   agentHeadingFor: (profileSlug: string) => string
   desktop: ClientDesktopApi
+  /** The conversation on screen, whose Waiting on you tab is counted. */
+  activeId: Ref<string | null>
 }) {
   /** `null` means not read yet. */
   const conversationWaits = ref<WhatEachConversationIsWaitingOn | null>(null)
@@ -72,6 +76,19 @@ export function useRuntimeAttention({
    * reads.
    */
   const waitingCount = useWaitingCount(desktop.waitingCount)
+
+  /** The conversation on screen and its helpers: whose cards its Waiting on you tab draws. */
+  const cast = useWhoCalledWhom()
+  const activeAndHelpers = computed(() =>
+    activeId.value === null
+      ? new Set<string>()
+      : conversationAndHelpers(cast.reading.value, activeId.value),
+  )
+  const waitingInActive = computed(() =>
+    cardsInAll(
+      waitingCards(persons, agentStore.identities.value, waitingHere.value, activeAndHelpers.value),
+    ),
+  )
 
   /** The summary Waiting on you and the rail share, decided where the page's own is. */
   const homeNeedsYou = computed(() =>
@@ -182,6 +199,8 @@ export function useRuntimeAttention({
     needsYou,
     pressedWhereNobodyHolds,
     waitingHere,
+    activeAndHelpers,
+    waitingInActive,
     homeNeedsYou,
     waitingCount,
     clock,

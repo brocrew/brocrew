@@ -429,8 +429,10 @@ const attention = useRuntimeAttention({
   desktop: desktop(),
   rail,
   agentHeadingFor,
+  activeId,
 })
 const {
+  activeAndHelpers,
   areActionableReadsClosed,
   clock,
   conversationWaits,
@@ -439,6 +441,7 @@ const {
   lookForWhatIsYours,
   waitingCount,
   waitingHere,
+  waitingInActive,
 } = attention
 useUsageDoors({ store, surface, activeId, openConnections: () => openSettings() })
 const readings = useRuntimeScreenReadings({
@@ -794,6 +797,7 @@ onUnmounted(() => {
             :forest="readConversationForest"
             :forest-pending="ownForestPending"
             :forest-error="ownForestError"
+            :waiting-count="waitingInActive"
             @refresh-forest="readOwnForest"
             :drawer-open="drawerOpen"
             :drawer-tab="drawerTab"
@@ -871,7 +875,20 @@ onUnmounted(() => {
                 drawerTab = 'info'
               }
             "
-          />
+          >
+            <template #waiting>
+              <WaitingOnYou
+                stack
+                :within="activeAndHelpers"
+                :needs-you="waitingHere"
+                :clock="clock"
+                :agents="agentStore.identities.value"
+                @decide="decideFromOverview"
+                @open-request="openRequest"
+                @open-agent="(profileSlug) => openProfile(profileSlug, 'settings')"
+              />
+            </template>
+          </ConversationPane>
 
           <!-- You asked for a new one — and an app with no conversation in it is not an error state,
                it is a thread waiting to be started.

@@ -3,6 +3,7 @@
  * The conversation stays mounted across tabs so its scroll and draft survive.
  * The Graph tab shows its top-level tree with the current conversation outlined.
  * The Files tab reads the workspace library independently of the selected conversation.
+ * The Waiting on you tab draws what its slot is given, and its count beside the tab's name.
  */
 import { computed, useId } from 'vue'
 import { filesPerPiece, rootFilesOf, type FilesRead } from '../lib/files-kept'
@@ -25,6 +26,8 @@ const props = defineProps<{
   files?: FilesRead | null
   /** ⚑ `true` where a reader can open a file, so the Files tab's lines are presses. */
   canOpenDocument?: boolean
+  /** How many cards the Waiting on you tab holds; absent, the tab shows no count. */
+  waitingCount?: number
 }>()
 
 const emit = defineEmits<{
@@ -68,6 +71,7 @@ const TABS: readonly { id: MainTab; label: string; icon: string }[] = [
   { id: 'conversation', label: 'Conversation', icon: '#i-chat' },
   { id: 'graph', label: 'Graph', icon: '#i-graph' },
   { id: 'files', label: 'Files', icon: '#i-file' },
+  { id: 'waiting', label: 'Waiting on you', icon: '#i-bang' },
 ]
 const id = useId()
 
@@ -123,6 +127,12 @@ const fileCount = computed(() => library?.count.value ?? null)
           data-cy="main-tab-files-count"
           >({{ fileCount }})</span
         >
+        <span
+          v-if="one.id === 'waiting' && props.waitingCount !== undefined"
+          class="count"
+          data-cy="main-tab-waiting-count"
+          >({{ props.waitingCount }})</span
+        >
       </button>
     </div>
     <div
@@ -166,6 +176,16 @@ const fileCount = computed(() => library?.count.value ?? null)
       data-cy="conversation-files"
     >
       <FilesLibrary :can-open="props.canOpenDocument ?? false" :active="tab === 'files'" />
+    </div>
+    <div
+      v-show="tab === 'waiting'"
+      :id="`${id}-panel-waiting`"
+      role="tabpanel"
+      :aria-labelledby="`${id}-tab-waiting`"
+      class="main-waiting"
+      data-cy="conversation-waiting"
+    >
+      <slot v-if="tab === 'waiting'" name="waiting" />
     </div>
   </div>
 </template>
@@ -229,6 +249,13 @@ const fileCount = computed(() => library?.count.value ?? null)
   flex: 1;
   flex-direction: column;
   padding: var(--space-6) var(--space-11) var(--space-6);
+}
+
+.main-waiting {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
 }
 
 .main-conversation {

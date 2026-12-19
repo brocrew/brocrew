@@ -1,7 +1,7 @@
 import { inject, provide, ref, type InjectionKey, type Ref } from 'vue'
 
 /** The tabs a conversation's main area shows. */
-export type MainTab = 'conversation' | 'graph' | 'files'
+export type MainTab = 'conversation' | 'graph' | 'files' | 'waiting'
 
 const MAIN_TAB: InjectionKey<Ref<MainTab>> = Symbol('main tab')
 
