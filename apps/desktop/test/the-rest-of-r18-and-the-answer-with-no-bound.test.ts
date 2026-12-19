@@ -1,3 +1,4 @@
+import { personOpener } from './helpers/person-opens-session'
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -81,13 +82,7 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
     claimed.clear()
   })
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
   const theToolsetJustHandedOut = (): AgentToolset => {
     const last = handed.at(-1)

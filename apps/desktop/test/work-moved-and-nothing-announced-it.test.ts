@@ -1,3 +1,4 @@
+import { personOpener } from './helpers/person-opens-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -83,13 +84,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
 
   afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
   const lastToolset = (): AgentToolset => {
     const last = handed.at(-1)

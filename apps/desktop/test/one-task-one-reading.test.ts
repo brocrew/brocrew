@@ -1,3 +1,4 @@
+import { personOpener } from './helpers/person-opens-session'
 import { homesUnder } from './helpers/scratch-host'
 import { snapshotWindowReads } from './helpers/snapshot-window-reads'
 import type { TaskStallCause, TaskState } from '../src/shared/task-contracts'
@@ -66,13 +67,7 @@ describe('one task, one reading, in every place it is drawn', () => {
 
   afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
   const theToolsetJustHandedOut = (): AgentToolset => {
     const last = handed.at(-1)

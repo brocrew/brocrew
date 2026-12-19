@@ -1,3 +1,4 @@
+import { personOpener } from './helpers/person-opens-session'
 import { newConversationGive } from './lib/give-fixture'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import {
@@ -102,13 +103,7 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
   const theToolsetJustHandedOut = (): AgentToolset => {
     const last = handed.at(-1)
