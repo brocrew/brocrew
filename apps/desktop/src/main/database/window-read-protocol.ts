@@ -253,7 +253,6 @@ interface WindowFiles {
   readonly tree: ReturnType<SessionStore['filesKept']>
   readonly added: ReturnType<SessionStore['filesKept']>
   readonly roster: ReturnType<SessionStore['agentIdentities']>
-  readonly deps?: readonly string[]
 }
 interface WindowActivity extends RecentActivityReading {
   readonly kind: 'activity'
@@ -549,7 +548,6 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       tree: z.array(z.unknown()),
       added: z.array(z.unknown()),
       roster: z.array(z.unknown()),
-      deps: readDeps,
     })
     .strict(),
   listingFacts

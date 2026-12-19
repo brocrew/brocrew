@@ -729,17 +729,16 @@ export class WindowReadEngine {
         const reading = recentActivity(store, query.from, query.to)
         result = { kind: 'activity', ...reading }
       } else if (query.kind === 'files') {
-        const { value: files, deps } = this.bound(() => {
-          if (store.conversationBinding(query.sessionId) === null) throw new WindowReadUnavailable()
-          return store.filesKeptTogether({
-            scope: 'tree',
-            holder: query.sessionId,
-            givers: query.givers,
-          })
+        // Files returns no deps (card 1378): its statement is bound to the holder only and reaches
+        // the rest of the tree by a recursive query, so a write under the tree would name no dep.
+        if (store.conversationBinding(query.sessionId) === null) throw new WindowReadUnavailable()
+        const files = store.filesKeptTogether({
+          scope: 'tree',
+          holder: query.sessionId,
+          givers: query.givers,
         })
-        // The roster has no owner: any write to it marks every reading, so it binds nothing here.
         const roster = store.agentIdentities()
-        result = { kind: 'files', ...files, roster, ...(deps === undefined ? {} : { deps }) }
+        result = { kind: 'files', ...files, roster }
       } else {
         if (query.kind === 'routes') result = readRoutes()
         else {

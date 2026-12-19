@@ -464,11 +464,7 @@ class WindowReadCache {
       // any of it: a wait in the worker's queue behind others' writes is not overtaking it
       // (card 1378). Untracked writes make touchedOwners null, so the read stays overtaken.
       const deps =
-        result.kind === 'work-given' ||
-        result.kind === 'work-given-edges' ||
-        result.kind === 'files'
-          ? result.deps
-          : undefined
+        result.kind === 'work-given' || result.kind === 'work-given-edges' ? result.deps : undefined
       const touched =
         deps === undefined || after === null
           ? null
