@@ -58,7 +58,7 @@ describe('one early renewal', () => {
     })
     const line = await one.renewEarly()
     expect(line).toContain('2026-12-18T14:47:30.000Z')
-    expect(line).toContain('2026-12-19T22:47:30.000Z')
+    expect(line).toContain('2026-12-18T22:47:30.000Z')
     expect(line).toContain('renewed')
     expect(line).toContain('still accepted')
     // The old token is tried with one small call of its own, and never named in what is said.

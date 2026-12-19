@@ -4073,8 +4073,7 @@ export class RuntimeHost implements LiveHost {
     busy: () =>
       [...this.slots.values()].some(
         ({ session }) =>
-          session?.provider === 'claude' &&
-          this.signInReopening.whatAReopenWaitsFor(session) !== null,
+          session !== null && this.signInReopening.whatAReopenWaitsFor(session) !== null,
       ),
     withProviderLaunch: (what, run) => this.withProviderLaunch(what, run),
     now: () => this.now(),
