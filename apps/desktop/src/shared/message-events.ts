@@ -3,11 +3,9 @@
  * conversation, and a reply that did not land.
  */
 import type { TheQuestionItAsks } from './ask-delivery-contracts'
-import type { AppNotice } from './app-notice'
 import type { HandedPath } from './attachment-contracts'
-import type { AnsweredQuestion, UserTurnEvent } from './human-answer-contracts'
-import type { MoveOrigin } from './move-contracts'
-import type { AgentMessageKind, WorkReport } from './task-contracts'
+import type { TurnAuthorship } from './human-answer-contracts'
+import type { AgentMessageKind } from './task-contracts'
 
 /** Where a person's Queue press stands: when it was pressed, and its number among the host's. */
 export interface PressStamp {
@@ -16,20 +14,28 @@ export interface PressStamp {
 }
 
 /**
- * A message held while a turn runs. It is not a user_turn, so it opens no turn row until it is
- * sent. It is written when held so a restart cannot lose it, and a message_unqueued always
- * records how it ended.
+ * What a held message's opening and ending rows both record: its words and whose words they are.
+ * The ending repeats them so a transcript page holding it without the opening can rebuild the row
+ * and offer an unsent message back, attachments included. The author keys are named one by one,
+ * so a later turn-only fact does not silently become a ledger key.
  */
-export interface QueuedMessageEvent {
-  movedFrom?: MoveOrigin
-  type: 'message_queued'
+interface HeldMessageFields extends Pick<
+  TurnAuthorship,
+  | 'movedFrom'
+  | 'work'
+  | 'relayedFrom'
+  | 'relayedFromProfile'
+  | 'appNotice'
+  | 'answeredQuestion'
+  | 'attribution'
+  | 'says'
+> {
   /**
-   * The held message's id: what a cancel takes and the message_unqueued row repeats. Absent only on
-   * rows queued before messages had ids (mailboxOf skips those).
+   * The held message's id: what a cancel takes and the ending repeats. Optional only for rows
+   * queued before messages had ids (mailboxOf skips those); never pair an unnamed ending with an
+   * unnamed beginning.
    */
   messageId?: string
-  /** Absent on old rows, which mailboxOf reads as `work`; always written now. */
-  kind?: MailboxKind
   /**
    * For a held brief, the words actually sent are the piece's newest brief at send time; the
    * user_turn records what went.
@@ -37,26 +43,19 @@ export interface QueuedMessageEvent {
   text: string
   /** Absent rather than empty when nothing is attached, as on UserTurnEvent. */
   attachments?: HandedPath[]
-  /**
-   * Also on the held row, not only the turn it becomes, so a held app-authored report is not drawn
-   * as the person's own message while it waits.
-   */
-  work?: WorkReport
-  /**
-   * Mirrors UserTurnEvent.relayedFrom on the held row, so a held agent message is not drawn as the
-   * person's.
-   */
-  relayedFrom?: string
-  relayedFromProfile?: string
-  appNotice?: AppNotice
-  answeredQuestion?: AnsweredQuestion
-  /**
-   * UserTurnEvent.attribution on the held row. A held plan go-ahead has no other subject, so this
-   * is the only key that marks it as the app's words. Absent on a person's own message.
-   */
-  attribution?: UserTurnEvent['attribution']
-  /** UserTurnEvent.says, on the held row. */
-  says?: AgentMessageKind
+}
+
+/**
+ * A message held while a turn runs. It is not a user_turn, so it opens no turn row until it is
+ * sent. It is written when held so a restart cannot lose it, and a message_unqueued always
+ * records how it ended. The author keys are on the held row too, not only the turn it becomes, so
+ * a held app-authored report or agent message is not drawn as the person's own while it waits; a
+ * held plan go-ahead has no other subject, so attribution alone marks it as the app's words.
+ */
+export interface QueuedMessageEvent extends HeldMessageFields {
+  type: 'message_queued'
+  /** Absent on old rows, which mailboxOf reads as `work`; always written now. */
+  kind?: MailboxKind
   /**
    * The piece a held brief delivers, kept so a held message rebuilt after a restart still names it.
    */
@@ -110,30 +109,9 @@ export interface QueuedMessageEvent {
  * - abandoned: the conversation ended or it could not be sent. It may have reached the provider if
  *   the ending landed mid-handover.
  */
-export interface UnqueuedMessageEvent {
-  movedFrom?: MoveOrigin
+export interface UnqueuedMessageEvent extends HeldMessageFields {
   type: 'message_unqueued'
-  /** Optional only for old rows; never pair an unnamed ending with an unnamed beginning. */
-  messageId?: string
   reason: 'sent' | 'cancelled' | 'retracted' | 'abandoned' | 'handover'
-  /**
-   * Repeated from the queued row because a paged transcript window may hold the ending without the
-   * beginning, and rebuilds the row from this event alone.
-   */
-  work?: WorkReport
-  relayedFrom?: string
-  relayedFromProfile?: string
-  appNotice?: AppNotice
-  answeredQuestion?: AnsweredQuestion
-  attribution?: UserTurnEvent['attribution']
-  says?: AgentMessageKind
-  /**
-   * Repeated so an unsent message can be shown and offered back from a page that never saw it
-   * queued.
-   */
-  text: string
-  /** Repeated so a restored draft is not missing its attachments. */
-  attachments?: HandedPath[]
   /**
    * A specific reason when the generic one would mislead: an attached file deleted before sending,
    * or an ending that landed mid-handover (the app cannot know if the provider got it). Always
