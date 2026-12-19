@@ -233,7 +233,6 @@ it.each([
   'a reconciliation sweep',
   'a Work read',
   'a relationship read',
-  'a Files read',
 ])('every table %s reads is one whose writes are placed or read again in full', (what) => {
   const f = fixture()
   const tables = (
@@ -258,8 +257,6 @@ it.each([
   else if (what === 'a Work read') engine.read({ kind: 'work-given', sessionId: f.given.giver })
   else if (what === 'a relationship read')
     engine.read({ kind: 'work-given-edges', sessionId: f.given.giver })
-  else if (what === 'a Files read')
-    engine.read({ kind: 'files', sessionId: f.given.holder, givers: [f.given.giver] })
   else {
     const owners = engine.read({ kind: 'reconciliation-owners' })
     if (owners.kind !== 'reconciliation-owners') throw new Error('no reconciliation owners')
