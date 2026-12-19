@@ -6,7 +6,6 @@ import type { ClientDesktopApi } from '../../../shared/client-api'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { limitsDisplayLane, type LimitsDisplayState } from '../lib/limits-display'
 import {
-  answeredFromHere,
   listedNowhereElse,
   waitingOnYouCards,
   type AttentionRequest,
@@ -67,11 +66,6 @@ export function useRuntimeAttention({
    * needsYou stays whole because the queue rows take their answers from it.
    */
   const waitingHere = computed(() => listedNowhereElse(needsYou.value))
-
-  /**
-   * Covers the gap between a press and the next list read, so an answered row isn't asked again.
-   */
-  const answered = computed(() => answeredFromHere(store.live.value))
 
   /**
    * The main process's count: the rail badge and the page header total use it; rows use local
@@ -188,7 +182,6 @@ export function useRuntimeAttention({
     needsYou,
     pressedWhereNobodyHolds,
     waitingHere,
-    answered,
     homeNeedsYou,
     waitingCount,
     clock,

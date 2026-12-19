@@ -25,13 +25,7 @@ import MessageLinks from '../components/MessageLinks.vue'
 import { createMessageLinkResolver } from '../lib/runtime-message-links'
 import type { ResolvedMessageLink } from '../lib/message-links'
 import WaitingOnYou from '../components/WaitingOnYou.vue'
-import {
-  answerableByKey,
-  answeredFromHere,
-  listedNowhereElse,
-  waitingOnYouCards,
-  type CardPress,
-} from '../lib/attention'
+import { listedNowhereElse, waitingOnYouCards, type CardPress } from '../lib/attention'
 import { conversationList } from '../lib/conversation-list'
 import { owedSummary } from '../lib/owed-here'
 import { hasWorkRunning } from '../lib/who-is-idle'
@@ -289,7 +283,7 @@ const sendAfterAttaching = computed(() =>
 )
 
 const {
-  nobodyHolds,
+  queueFacts,
   settleFromTheQueue,
   answerFromTheQueue,
   decideFromOverview,
@@ -366,15 +360,7 @@ watchEffect(() => {
   persons.supply(
     escalated.value,
     decided.value,
-    {
-      held: new Set(live.value.map((record) => record.sessionId)),
-      answerable: answerableByKey(needsYou.value),
-      nobodyHolds: nobodyHolds.value,
-      answeredFromHere: answeredFromHere(live.value),
-      now: Date.now(),
-      looked: true,
-      lastLookAnswered: lastLookAnswered.value,
-    },
+    { ...queueFacts.value, now: Date.now(), looked: true },
     doors,
     undefined,
     ...queueReading.lists(nameOf),

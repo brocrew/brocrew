@@ -7,6 +7,8 @@ import type {
 } from '../../../shared/question-contracts'
 import type { AnswerAck, UserInputResponse } from '../../../shared/runtime-ipc'
 import {
+  answerableByKey,
+  answeredFromHere,
   answerFor,
   cardsNotHeldHere,
   type AttentionDecision,
@@ -65,6 +67,17 @@ export function useQueueAnswers({
       nameOf,
     ),
   )
+
+  /** What the queue reads from this screen; the screen adds its clock and whether it has looked. */
+  const queueFacts = computed(() => ({
+    held: new Set(heldHere.value),
+    // The live row itself, so a queue row can offer the card's own answers.
+    answerable: answerableByKey(needsYou.value),
+    nobodyHolds: nobodyHolds.value,
+    // So a row just answered here says so instead of sending the person to a card that is over.
+    answeredFromHere: answeredFromHere(store()?.live.value ?? []),
+    lastLookAnswered: lastLookAnswered.value,
+  }))
 
   /** Whether the host still lists the card, as a queue decision or as a pending card. */
   const stillAsked = (): Set<string> =>
@@ -188,6 +201,7 @@ export function useQueueAnswers({
 
   return {
     heldHere,
+    queueFacts,
     nobodyHolds,
     settleFromTheQueue,
     answerFromTheQueue,
