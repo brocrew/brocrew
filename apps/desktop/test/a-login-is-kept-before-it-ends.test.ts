@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { LoginKeeper } from '../src/main/runtime/host-split/login-keeper'
+import { keepTheLogin } from '../src/main/runtime/host-split/login-keeper'
 
 /**
  * A running Claude process never refreshes the access token it was started with. So a little before
@@ -44,65 +44,58 @@ const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 
 describe('the login is renewed a little before it ends', () => {
   it('not earlier than ten minutes before, and once at the first quiet moment after', async () => {
-    const keeper = new LoginKeeper(host)
-    keeper.watch(keep)
+    const stop = keepTheLogin(host, keep)
     await pass(8 * HOUR - 11 * MINUTE)
     expect(renewals).toBe(0)
     await pass(2 * MINUTE)
     expect(renewals).toBe(1)
     expect(lines).toEqual(['renewed 1'])
-    keeper.stop()
+    stop()
   })
 
   it('waits while a Claude turn is running, and goes at the first minute it is not', async () => {
     busy = true
-    const keeper = new LoginKeeper(host)
-    keeper.watch(keep)
+    const stop = keepTheLogin(host, keep)
     await pass(8 * HOUR - 4 * MINUTE)
     expect(renewals).toBe(0)
     busy = false
     await pass(MINUTE)
     expect(renewals).toBe(1)
-    keeper.stop()
+    stop()
   })
 
   it('gives up on an end it found no quiet moment for, and keeps watching', async () => {
     busy = true
-    const keeper = new LoginKeeper(host)
-    keeper.watch(keep)
+    const stop = keepTheLogin(host, keep)
     await pass(8 * HOUR + 10 * MINUTE)
     busy = false
     await pass(30 * MINUTE)
     expect(renewals).toBe(0)
-    keeper.stop()
+    stop()
   })
 
   it('then watches the new end, so a login is kept across the day', async () => {
-    const keeper = new LoginKeeper(host)
-    keeper.watch(keep)
+    const stop = keepTheLogin(host, keep)
     await pass(16 * HOUR - 5 * MINUTE)
     expect(renewals).toBe(2)
-    keeper.stop()
+    stop()
   })
 
   it('tries a login it could not renew again, but not within five minutes', async () => {
     const miss = vi.fn(async () => 'not renewed')
-    const keeper = new LoginKeeper(host)
-    keeper.watch({ ends: async () => ends, renewEarly: miss })
+    const stop = keepTheLogin(host, { ends: async () => ends, renewEarly: miss })
     await pass(8 * HOUR - 9 * MINUTE)
     expect(miss).toHaveBeenCalledTimes(1)
     await pass(3 * MINUTE)
     expect(miss).toHaveBeenCalledTimes(1)
     await pass(2 * MINUTE)
     expect(miss).toHaveBeenCalledTimes(2)
-    keeper.stop()
+    stop()
   })
 
-  it('watches once however many launches ask, and stops when told to', async () => {
-    const keeper = new LoginKeeper(host)
-    keeper.watch(keep)
-    keeper.watch(keep)
-    keeper.stop()
+  it('stops when told to', async () => {
+    const stop = keepTheLogin(host, keep)
+    stop()
     await pass(9 * HOUR)
     expect(renewals).toBe(0)
   })
