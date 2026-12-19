@@ -4,7 +4,6 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import { LedgerWrites } from './ledger-writes'
 import { SendBlock } from './send-block'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { FactsAQueueCarries } from '../message-records'
 import { KeptFiles } from '../kept-files'
 import { describeConversation } from '../../../shared/conversation-address'
 import { outboundQuestionText } from '../outbound-question-words'
@@ -24,12 +23,9 @@ import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { type WorkThatNamesIt } from '../../../shared/piece-called'
 import { type OfferedFile, type ResourceRefusal } from '../../resources/resources'
 import { type RuntimeEventMessage, type QueueOutcome } from '../../../shared/runtime-ipc'
-import type { HandedPath } from '../../../shared/attachment-contracts'
-import type { MailboxKind } from '../../../shared/conversation-events'
 import type { ResourceRow } from '../../db/session-store'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { type ReplyRefusal } from '../reply-rails'
-import type { AgentMessageKind } from '../../../shared/task-contracts'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import type { RequestState, RoutedRequest } from '../../../shared/question-contracts'
 import {
@@ -47,6 +43,7 @@ import { type SessionSlot } from './session-slot'
 import type { AcceptedAskReceipt } from './ask-handoffs'
 import type { AskRecording } from './ask-recording'
 import type { ServiceStarts } from './service-starts'
+import type { SendAndQueue } from './send-and-queue'
 
 type QuestionDeliveryDeps = Pick<RuntimeHostDeps, 'store'>
 
@@ -69,16 +66,7 @@ interface QuestionDeliveryHost {
     personalHandover?: number,
     askReceipt?: AcceptedAskReceipt,
   ): void
-  queueMessage(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments?: readonly HandedPath[],
-    kind?: MailboxKind,
-    facts?: FactsAQueueCarries,
-    says?: AgentMessageKind,
-    onRecipient?: (recipient: string) => void,
-  ): Promise<QueueOutcome>
+  queueMessage: SendAndQueue['queueMessage']
   recordOurs: AskRecording['recordOurs']
   sendFailedAfterRecording(error: unknown): Extract<SendRecipientState, { kind: 'cannot-run' }>
   stateOfARecordedMessage(owner: string, id: string): SendRecipientState

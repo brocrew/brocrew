@@ -364,7 +364,6 @@ import {
   type FirstMessageAnswer,
   type ConversationStartChoice,
   type RuntimeEventMessage,
-  type QueueOutcome,
   type WordsKeptForItsStart,
   type ChildSendResult,
   type ChildStateResult,
@@ -398,7 +397,6 @@ import type {
   ReopenedEvent,
   UnqueuedMessageEvent,
   UserCommandEvent,
-  MailboxKind,
 } from '../../shared/conversation-events'
 import type { KeptPromptStart } from '../../shared/instruction-contracts'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
@@ -4516,25 +4514,9 @@ export class RuntimeHost implements LiveHost {
   }
 
   queueMessage(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments: readonly HandedPath[] = [],
-    kind: MailboxKind = 'work',
-    facts: FactsAQueueCarries = {},
-    says: AgentMessageKind = WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
-    onRecipient?: (recipient: string) => void,
-  ): Promise<QueueOutcome> {
-    return this.sendAndQueue.queueMessage(
-      sessionId,
-      text,
-      by,
-      attachments,
-      kind,
-      facts,
-      says,
-      onRecipient,
-    )
+    ...args: Parameters<SendAndQueue['queueMessage']>
+  ): ReturnType<SendAndQueue['queueMessage']> {
+    return this.sendAndQueue.queueMessage(...args)
   }
 
   readonly messageFromPlugin = pluginConversationDelivery({
