@@ -1,28 +1,12 @@
 import type { HostedSession } from './hosted-session'
+import type { RecordedOurs } from './recorded-ours'
 import { RecordWriteFailed } from '../record-write'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import type {
   TranscriptEvent,
-  MessageSentEvent,
-  UserDecisionEvent,
-  QueuedMessageEvent,
-  UnqueuedMessageEvent,
-  UserCommandEvent,
-  MemoryNoteEvent,
-  MemoryLoadedEvent,
-  PendingCompactionEvent,
   InstructionProposedEvent,
   InstructionChangedEvent,
   InstructionSettledEvent,
-  McpServerRequestedEvent,
-  StopUnansweredEvent,
-  ToolRefusedEvent,
-  ReplyUndeliveredEvent,
-  ReopenedEvent,
-  LaunchedEvent,
-  ReplacesEvent,
-  ReplacedByEvent,
-  RestoredFromTheArchiveEvent,
 } from '../../../shared/conversation-events'
 import type { RuntimeEventMessage } from '../../../shared/runtime-ipc'
 import type { AcceptedAskReceipt, RecordedAskAttempt } from './ask-handoffs'
@@ -30,36 +14,7 @@ import type { TurnFacts } from '../message-records'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import { type AskHandoffInput, askLedgerReference } from '../../../shared/ask-delivery-contracts'
 import { StoppedBeforeSend, type RuntimeEvent } from '@brobot2/runtime'
-import type {
-  WorkReconciliationEvent,
-  ProviderFailureReconciliationEvent,
-  WorkRecoveryEvent,
-} from '../../../shared/reconciliation-contracts'
-import type {
-  WorkRepliedEvent,
-  WorkTakenBackEvent,
-  WorkRetitledEvent,
-  WorkStatusSetEvent,
-  WorkRebriefedEvent,
-  WorkClosedEvent,
-  WorkSentEvent,
-  WorkInterruptedEvent,
-  WorkRestartedEvent,
-  WorkStallTold,
-} from '../../../shared/task-contracts'
-import type {
-  ConversationTitledEvent,
-  CurrentRulesSetEvent,
-} from '../../../shared/conversation-title'
-import type {
-  RequestRoutedEvent,
-  QuestionAskedEvent,
-  RequestInterruptedEvent,
-  QuestionWithdrawnEvent,
-  RequestEscalatedEvent,
-  QuestionRecipientEndedEvent,
-  QuestionEndedWithItsPieceEvent,
-} from '../../../shared/question-contracts'
+import type { WorkRestartedEvent } from '../../../shared/task-contracts'
 import type { SessionStore } from '../../db/session-store'
 import type { WakeUpArming } from './wake-up-arming'
 
@@ -228,50 +183,11 @@ export class AskRecording {
   recordOurs(
     session: HostedSession,
     event:
-      | WorkReconciliationEvent
-      | ProviderFailureReconciliationEvent
-      | WorkRecoveryEvent
-      | MessageSentEvent
-      | UserTurnEvent
-      | UserDecisionEvent
-      | QueuedMessageEvent
-      | UnqueuedMessageEvent
-      | UserCommandEvent
-      | MemoryNoteEvent
-      | MemoryLoadedEvent
-      | WorkRepliedEvent
-      | WorkTakenBackEvent
-      | WorkRetitledEvent
-      | ConversationTitledEvent
-      | CurrentRulesSetEvent
-      | PendingCompactionEvent
-      | WorkStatusSetEvent
-      | WorkRebriefedEvent
-      | WorkClosedEvent
-      | WorkSentEvent
-      | RequestRoutedEvent
-      | QuestionAskedEvent
+      | RecordedOurs
       | InstructionProposedEvent
       | InstructionChangedEvent
       | InstructionSettledEvent
-      // An agent's request to register an MCP server — see {@link RuntimeHost.publishOurs}.
-      | McpServerRequestedEvent
-      | WorkInterruptedEvent
-      | StopUnansweredEvent
-      | RequestInterruptedEvent
-      | QuestionWithdrawnEvent
-      | RequestEscalatedEvent
       | WorkRestartedEvent
-      | WorkStallTold
-      | ToolRefusedEvent
-      | ReplyUndeliveredEvent
-      | ReopenedEvent
-      | LaunchedEvent
-      | ReplacesEvent
-      | ReplacedByEvent
-      | QuestionRecipientEndedEvent
-      | QuestionEndedWithItsPieceEvent
-      | RestoredFromTheArchiveEvent
       | Extract<RuntimeEvent, { type: 'scheduled_work' }>,
     /** See {@link publishOurs} — a deadline's moment, when it is not this one. */
     stamped?: number,

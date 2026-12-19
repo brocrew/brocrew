@@ -1,4 +1,5 @@
 import type { PressStamp } from '../../../shared/mailbox'
+import type { RecordedOurs } from './recorded-ours'
 import { type PreparedTurnBlock } from '../work-reads'
 import {
   newQueuedMessageId,
@@ -13,22 +14,6 @@ import type {
   UnqueuedMessageEvent,
   MailboxKind,
   TranscriptEvent,
-  MessageSentEvent,
-  UserDecisionEvent,
-  QueuedMessageEvent,
-  UserCommandEvent,
-  MemoryNoteEvent,
-  MemoryLoadedEvent,
-  PendingCompactionEvent,
-  McpServerRequestedEvent,
-  StopUnansweredEvent,
-  ToolRefusedEvent,
-  ReplyUndeliveredEvent,
-  ReopenedEvent,
-  LaunchedEvent,
-  ReplacesEvent,
-  ReplacedByEvent,
-  RestoredFromTheArchiveEvent,
 } from '../../../shared/conversation-events'
 import {
   type RuntimeEventMessage,
@@ -45,18 +30,7 @@ import {
 } from '../conversation-caller'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { FactsAQueueCarries, TurnFacts, ThePieceATurnCarries } from '../message-records'
-import type {
-  AgentMessageKind,
-  WorkRepliedEvent,
-  WorkTakenBackEvent,
-  WorkRetitledEvent,
-  WorkStatusSetEvent,
-  WorkRebriefedEvent,
-  WorkClosedEvent,
-  WorkSentEvent,
-  WorkInterruptedEvent,
-  WorkStallTold,
-} from '../../../shared/task-contracts'
+import type { AgentMessageKind } from '../../../shared/task-contracts'
 import type { SessionSlot } from './session-slot'
 import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS, whoseWordsTheseAre, grantOf } from './whose-words'
 import type { TurnOrigin } from '../turn-origin'
@@ -69,24 +43,6 @@ import { prepareHandedFiles } from './handed-files'
 import { StoppedBeforeSend, TurnInProgress } from '@brobot2/runtime'
 import type { ToolName } from '../tool-families/catalog'
 import type { RefusalFacts } from '../../../shared/refusals'
-import type {
-  WorkReconciliationEvent,
-  ProviderFailureReconciliationEvent,
-  WorkRecoveryEvent,
-} from '../../../shared/reconciliation-contracts'
-import type {
-  ConversationTitledEvent,
-  CurrentRulesSetEvent,
-} from '../../../shared/conversation-title'
-import type {
-  RequestRoutedEvent,
-  QuestionAskedEvent,
-  RequestInterruptedEvent,
-  QuestionWithdrawnEvent,
-  RequestEscalatedEvent,
-  QuestionRecipientEndedEvent,
-  QuestionEndedWithItsPieceEvent,
-} from '../../../shared/question-contracts'
 import { noteNamesIn } from '../memory-notes'
 import { theDriveOfTheTurn } from '../../../shared/piece-fold'
 import { aPersonsOwnWords } from '../../../shared/a-persons-own-words'
@@ -734,48 +690,7 @@ export class SendBlock {
 
   publishOurs(
     session: HostedSession,
-    event:
-      | WorkReconciliationEvent
-      | ProviderFailureReconciliationEvent
-      | WorkRecoveryEvent
-      | MessageSentEvent
-      | UserTurnEvent
-      | UserDecisionEvent
-      | QueuedMessageEvent
-      | UnqueuedMessageEvent
-      | UserCommandEvent
-      | MemoryNoteEvent
-      | MemoryLoadedEvent
-      | WorkRepliedEvent
-      | WorkTakenBackEvent
-      | WorkRetitledEvent
-      | ConversationTitledEvent
-      | CurrentRulesSetEvent
-      | PendingCompactionEvent
-      | WorkStatusSetEvent
-      | WorkRebriefedEvent
-      | WorkClosedEvent
-      | WorkSentEvent
-      | RequestRoutedEvent
-      | QuestionAskedEvent
-      // An agent's request to register an MCP server, in its own ledger. Its ending is written in
-      // the transaction that decides it (`RuntimeHost.appendTheSettledRow`).
-      | McpServerRequestedEvent
-      | WorkInterruptedEvent
-      | StopUnansweredEvent
-      | RequestInterruptedEvent
-      | QuestionWithdrawnEvent
-      | RequestEscalatedEvent
-      | WorkStallTold
-      | ToolRefusedEvent
-      | ReplyUndeliveredEvent
-      | ReopenedEvent
-      | LaunchedEvent
-      | ReplacesEvent
-      | ReplacedByEvent
-      | QuestionRecipientEndedEvent
-      | QuestionEndedWithItsPieceEvent
-      | RestoredFromTheArchiveEvent,
+    event: RecordedOurs,
     at?: number,
     moveHandoff?: object,
     personalHandover?: number,
