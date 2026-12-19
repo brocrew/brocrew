@@ -47,12 +47,11 @@ export interface ConversationCardFacts {
 }
 
 /**
- * A recorded session that could be resumed: it has a provider ref to resume *from*.
- * The row is what 084's resume flow offers; `approvalMode` is here because it is the
- * one launch decision that cannot be re-derived, and resuming an `auto` session as
- * `ask` (or the reverse) would silently change what the agent may do.
+ * What a listed session says of itself, resumable or not. The rail folds both lists into one row
+ * shape (151), so a fact only one half carried would let it describe two rows differently for a
+ * reason that has nothing to do with the fact.
  */
-export interface ResumableSessionInfo extends ConversationCardFacts {
+interface ListedSessionFacts extends ConversationCardFacts {
   /** Stable normal-worker identity, absent when its binding is unavailable. */
   readonly worker?: WorkerBindingReading
   /** Current has an explicit value or null; unavailable does not renew a kept value. */
@@ -64,13 +63,18 @@ export interface ResumableSessionInfo extends ConversationCardFacts {
   /** Recorded launch binding only; older or unavailable bindings remain unknown. */
   readonly connectionId?: string | null
   provider: Provider
-  ref: SessionRef
   cwd: string
   status: SessionStatus
   /**
    * 🔴 **What this app is doing with it RIGHT NOW** (421) — see {@link RunningState}.
    *
    * Keep this beside status: ledger status describes the conversation, while the host's slot map describes its process. An idle row may be not running after a crash or unwatched when another agent owns it.
+   *
+   * ⚑ **On both halves, for the reason the rail's one row shape gives**: a fact only the offerable
+   * half carried would let the rail describe two live conversations differently because of a column
+   * neither of them is about. ⚠️ A live Claude session is in the list WITHOUT a ref for the whole of
+   * its first turn — it has no `external_ref` until the provider's init arrives — so the half without
+   * the ref is not the half without the running conversations.
    */
   running: RunningState
   /**
@@ -96,32 +100,18 @@ export interface ResumableSessionInfo extends ConversationCardFacts {
    * line that marks it; absent otherwise, and for a service's.
    */
   readonly waitingOnPurpose?: PieceWaitingOnPurpose
-  /** Null only for rows written before the mode was recorded — never guessed. */
-  approvalMode: 'ask' | 'auto' | null
   /** Null for rows recorded before profiles could be chosen; those ran in the default one. */
   profileId: string | null
-  /**
-   * The reasoning effort this conversation is selected to run at (024; D-042 · R1), replayed on
-   * reopen. Null where its model offers none, or for a row that has named none yet.
-   */
-  reasoningEffort: string | null
-  /**
-   * The model this conversation is selected to run (038; D-042 · R1), replayed on reopen. Null only
-   * for a row that has named none yet — adopted, or from before D-042 and not started since.
-   */
-  model: string | null
-  /** ⚑ **D-042 · R5 — what its provider last reported running**, absent until it has said. */
-  reported?: ReportedModel
-  /** Whether it was started in plan mode (030), replayed on reopen. Null for rows older than it. */
-  planMode: boolean | null
   /**
    * When this session was imported from a provider home (087), or null if this app ran it. An
    * adopted session's messages and approvals were never ours, so the UI must not imply they were.
    */
   adoptedAt: number | null
   /**
-   * Whether reopening it will show a conversation. False for an adopted session whose transcript
-   * has not been imported — so the row can say that instead of the chat simply being empty (088).
+   * Whether we hold its messages (088) — whether reopening it will show a conversation. False for an
+   * adopted session whose transcript has not been imported — so the row can say that instead of the
+   * chat simply being empty. Without a ref it is the difference between a row that can be opened
+   * READ-ONLY and one that can do nothing at all (151, `106`).
    */
   hasTranscript: boolean
   /**
@@ -136,6 +126,33 @@ export interface ResumableSessionInfo extends ConversationCardFacts {
    * reasoning is in `session-store.ts`'s `LAST_ENDING_COLUMN`.
    */
   lastEnding: TurnEnding | null
+  updatedAt: number
+}
+
+/**
+ * A recorded session that could be resumed: it has a provider ref to resume *from*.
+ * The row is what 084's resume flow offers; `approvalMode` is here because it is the
+ * one launch decision that cannot be re-derived, and resuming an `auto` session as
+ * `ask` (or the reverse) would silently change what the agent may do.
+ */
+export interface ResumableSessionInfo extends ListedSessionFacts {
+  ref: SessionRef
+  /** Null only for rows written before the mode was recorded — never guessed. */
+  approvalMode: 'ask' | 'auto' | null
+  /**
+   * The reasoning effort this conversation is selected to run at (024; D-042 · R1), replayed on
+   * reopen. Null where its model offers none, or for a row that has named none yet.
+   */
+  reasoningEffort: string | null
+  /**
+   * The model this conversation is selected to run (038; D-042 · R1), replayed on reopen. Null only
+   * for a row that has named none yet — adopted, or from before D-042 and not started since.
+   */
+  model: string | null
+  /** ⚑ **D-042 · R5 — what its provider last reported running**, absent until it has said. */
+  reported?: ReportedModel
+  /** Whether it was started in plan mode (030), replayed on reopen. Null for rows older than it. */
+  planMode: boolean | null
   /**
    * That another conversation spawned this one, and what the provider says about it (111), or null
    * for a row that is not a child — or one recorded before we knew to ask.
@@ -158,7 +175,6 @@ export interface ResumableSessionInfo extends ConversationCardFacts {
    * is a turn. The surface owes the reader this sentence and an alternative, not a blank space.
    */
   resumeRefusal: string | null
-  updatedAt: number
 }
 
 /**
@@ -166,51 +182,7 @@ export interface ResumableSessionInfo extends ConversationCardFacts {
  * from {@link ResumableSessionInfo} so the two can never be confused: this one has no ref, so
  * there is nothing to resume from and no Resume button to press.
  */
-export interface UnresumableSessionInfo extends ConversationCardFacts {
-  /** Stable normal-worker identity, absent when its binding is unavailable. */
-  readonly worker?: WorkerBindingReading
-  /** Current has an explicit value or null; unavailable does not renew a kept value. */
-  readonly providerBlock?: ConversationProviderBlock | null
-  readonly providerBlockStatus?: 'current' | 'unavailable'
-  /** Explicit null retires history; omission is no update. */
-  readonly providerBlockLastKnown?: LastKnownProviderBlock | null
-  sessionId: string
-  /** Recorded launch binding only; older or unavailable bindings remain unknown. */
-  readonly connectionId?: string | null
-  provider: Provider
-  cwd: string
-  status: SessionStatus
-  /**
-   * 🔴 **What this app is doing with it right now** (421) — see {@link RunningState}.
-   *
-   * ⚑ **On this half too, for the reason {@link lastEnding} gives one field down**: the rail folds
-   * both lists into one row shape, and a fact only the offerable half carried would let the rail
-   * describe two live conversations differently because of a column neither of them is about. ⚠️ A
-   * live Claude session is in THIS list for the whole of its first turn — it has no `external_ref`
-   * until the provider's init arrives — so the half without the ref is not the half without the
-   * running conversations.
-   */
-  running: RunningState
-  /**
-   * ⚑ **D-017b** — {@link ResumableSessionInfo.state}, on this half for {@link running}'s reason:
-   * as of this read, and moved after it on {@link RUNTIME_STATES_CHANNEL} (D-019).
-   */
-  state: AgentState
-  /**
-   * ⚑ **D-016 · commit 7 · R2** — {@link ResumableSessionInfo.named}, on this half for
-   * {@link running}'s reason.
-   */
-  named: WorkThatNamesIt | null
-  /** {@link ResumableSessionInfo.waitingOnPurpose}, on this half for {@link running}'s reason. */
-  readonly waitingOnPurpose?: PieceWaitingOnPurpose
-  profileId: string | null
-  adoptedAt: number | null
-  updatedAt: number
-  /**
-   * Whether we hold its messages (088) — which is the difference between a row that can be opened
-   * READ-ONLY and one that can do nothing at all (151, `106`).
-   */
-  hasTranscript: boolean
+export interface UnresumableSessionInfo extends ListedSessionFacts {
   /**
    * **Whether the sweep found this conversation in the user's OWN provider folder** (046/047) —
    * the answer, carried, rather than the rule (154).
@@ -235,14 +207,6 @@ export interface UnresumableSessionInfo extends ConversationCardFacts {
    * treatment on one surface.
    */
   restoredFromBundle: boolean
-  /**
-   * How its last turn ended, or null (222) — see {@link ResumableSessionInfo.lastEnding}.
-   *
-   * ⚑ **On this half too, because the rail folds both lists into one row shape** (151). A field only
-   * the offerable half carried would make the rail's own list describe two rows differently for a
-   * reason that has nothing to do with how either of them ended.
-   */
-  lastEnding: TurnEnding | null
   reason: string
 }
 
