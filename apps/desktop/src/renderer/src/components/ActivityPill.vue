@@ -52,7 +52,7 @@ const text = computed(() => activityWords(props.line))
 }
 
 .activity .dot {
-  animation: pulse 1.4s ease-in-out infinite;
+  animation: bb-activity-pulse 1.4s ease-in-out infinite;
   background: var(--accent);
   box-shadow: var(--accent-glow);
 }
@@ -76,16 +76,5 @@ const text = computed(() => activityWords(props.line))
   min-width: 0;
   color: var(--text-soft);
   text-overflow: ellipsis;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.35;
-  }
 }
 </style>

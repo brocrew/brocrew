@@ -155,7 +155,7 @@ const heading = computed(() => {
 }
 
 .step.active .mark {
-  animation: pulse 1.4s ease-in-out infinite;
+  animation: bb-activity-pulse 1.4s ease-in-out infinite;
   border-color: var(--accent);
   background: var(--accent);
   box-shadow: var(--accent-glow);
@@ -189,16 +189,5 @@ const heading = computed(() => {
   margin-top: var(--space-4);
   padding-top: var(--space-4);
   border-top: var(--border-width) solid var(--line);
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.35;
-  }
 }
 </style>

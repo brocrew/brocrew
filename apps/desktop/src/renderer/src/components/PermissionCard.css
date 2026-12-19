@@ -126,7 +126,7 @@
   width: 8px;
   height: 8px;
   border-radius: var(--radius-pill);
-  animation: pulse 1.6s ease-in-out infinite;
+  animation: bb-activity-pulse 1.6s ease-in-out infinite;
   background: var(--waiting);
   box-shadow: var(--waiting-glow-wide);
 }
@@ -135,17 +135,6 @@
   animation: none;
   background: var(--muted);
   box-shadow: none;
-}
-
-@keyframes pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-
-  50% {
-    opacity: 0.35;
-  }
 }
 
 .permission-top .time {
