@@ -26,11 +26,8 @@ import ScheduledJobDialog from '../../src/renderer/src/components/ScheduledJobDi
 import SessionTools from '../../src/renderer/src/components/SessionTools.vue'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
 import type { ToolRegistry } from '../../src/renderer/src/lib/transcript'
-import type {
-  AgentIdentities,
-  ChildWorkResult,
-  WorkflowOutputResult,
-} from '../../src/shared/runtime-ipc'
+import type { AgentIdentities } from '../../src/shared/runtime-ipc'
+import { CHILD, OUTPUT } from './overlay-file-results.fixture'
 import { mount, unmountAll, type Mounted } from './harness'
 import { aRoster, anIdentity } from './identity-fixture'
 
@@ -39,26 +36,6 @@ const NOW = 1_700_000_000_000
 /** ⚠️ The identity keeps its pre-369 `agp:` id: nothing here reads the id's shape. */
 const identities = (over: Partial<AgentIdentities> = {}): AgentIdentities =>
   aRoster([anIdentity('pm', { id: 'agp:default:pm', createdAt: NOW })], [], over)
-
-const CHILD: ChildWorkResult = {
-  ok: true,
-  part: 'transcript',
-  name: 'agent-a4d82f4376e9dd5c5.jsonl',
-  runId: 'wf_7658bea5-b25',
-  taskId: 'waw6gpzzj',
-  text: '{"type":"assistant_message","text":"Done."}',
-  truncated: false,
-  bytes: 43,
-  entries: [{ type: 'assistant_message', text: 'Done.' }],
-}
-
-const OUTPUT: WorkflowOutputResult = {
-  ok: true,
-  name: 'journal.jsonl',
-  text: '{"agent":1,"result":"ok"}',
-  truncated: false,
-  bytes: 25,
-}
 
 const TOOLS: ToolRegistry = { set: null, dropped: 0, at: null }
 
