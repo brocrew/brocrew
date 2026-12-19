@@ -16,7 +16,12 @@ import {
   whoDidIt,
   aPersonTypedIt,
 } from '../conversation-caller'
-import type { TakeOnWorkOutcome, WaitOnAsked, UpdateWorkOutcome } from './host-command-contracts'
+import type {
+  TakeOnWorkOutcome,
+  WaitOnAsked,
+  UpdateWorkInput,
+  UpdateWorkOutcome,
+} from './host-command-contracts'
 import type { WorkRow } from '../../db/session-store'
 import {
   theMessagesOf,
@@ -540,25 +545,7 @@ export class GivenWork {
     )
   }
 
-  async updateWork(
-    input: {
-      readonly piece: string | null
-      readonly title: string | null
-      readonly status: string | null
-      /**
-       * What the status line marks the piece as waiting on, as the caller named it ({@link
-       * WaitOnAsked}) — `null`: no wait.
-       */
-      readonly on: WaitOnAsked | null
-      /** A new brief, kept verbatim as said — `null`: none. */
-      readonly brief: string | null
-      readonly definitionOfDone?: string | null
-      readonly close: boolean
-      /** Files to keep, as spelled — relative to the caller's own folder. `[]`: none. */
-      readonly resources: readonly string[]
-    },
-    by: Caller,
-  ): Promise<UpdateWorkOutcome> {
+  async updateWork(input: UpdateWorkInput, by: Caller): Promise<UpdateWorkOutcome> {
     const invalid = (problems: readonly string[]): UpdateWorkOutcome => ({
       ok: false,
       rail: 'malformed-request',

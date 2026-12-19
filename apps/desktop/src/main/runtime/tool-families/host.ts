@@ -41,8 +41,8 @@ import type {
   ProposeRulesOutcome,
   TakeBackOutcome,
   TakeOnWorkOutcome,
+  UpdateWorkInput,
   UpdateWorkOutcome,
-  WaitOnAsked,
 } from '../host-split/host-command-contracts'
 import type { AgentOwnNotesReading, OwnNotesReceipt, OwnNoteWrite } from '../../../shared/own-notes'
 import type {
@@ -103,19 +103,7 @@ export interface AgentToolHost {
   giveWork(input: unknown, by: Caller): Promise<GiveOutcome>
   schedulesOf(by: Caller): AgentSchedules | null
   takeOnWork(input: unknown, by: Caller): Promise<TakeOnWorkOutcome>
-  updateWork(
-    input: {
-      readonly piece: string | null
-      readonly title: string | null
-      readonly status: string | null
-      readonly on: WaitOnAsked | null
-      readonly brief: string | null
-      readonly definitionOfDone?: string | null
-      readonly close: boolean
-      readonly resources: readonly string[]
-    },
-    by: Caller,
-  ): Promise<UpdateWorkOutcome>
+  updateWork(input: UpdateWorkInput, by: Caller): Promise<UpdateWorkOutcome>
   setCurrentRules(text: string, by: Caller): Promise<void>
   whatAPieceIsTo(sender: string, agent: string, spelled: string): WhatAPieceIsToIt
   readResource(

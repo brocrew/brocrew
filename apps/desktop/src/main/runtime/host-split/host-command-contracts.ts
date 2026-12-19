@@ -116,6 +116,24 @@ export interface AgentRecord {
   readonly readAt: number
 }
 
+/** What update_work asks of a piece, as its tool adapter reads it. */
+export interface UpdateWorkInput {
+  readonly piece: string | null
+  readonly title: string | null
+  readonly status: string | null
+  /**
+   * What the status line marks the piece as waiting on, as the caller named it ({@link
+   * WaitOnAsked}) — `null`: no wait.
+   */
+  readonly on: WaitOnAsked | null
+  /** A new brief, kept verbatim as said — `null`: none. */
+  readonly brief: string | null
+  readonly definitionOfDone?: string | null
+  readonly close: boolean
+  /** Files to keep, as spelled — relative to the caller's own folder. `[]`: none. */
+  readonly resources: readonly string[]
+}
+
 export type UpdateWorkOutcome =
   | ({
       readonly ok: true
