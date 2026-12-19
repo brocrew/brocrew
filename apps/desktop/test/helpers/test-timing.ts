@@ -104,3 +104,29 @@ export async function settleTicks(
     }
   }
 }
+
+/**
+ * ⛔ **Whether a promise has settled after a real interval** — and the interval is what makes this a
+ * measurement rather than a tautology. It counts a fulfilment and a rejection alike.
+ *
+ * 🔴 **The first version of this raced the promise against `Promise.resolve(sentinel)` and could
+ * not fail for ANY implementation.** A verb that returned immediately still takes several microtask
+ * ticks to travel back through `guarded`, the tool's `call` and `callOn`, so the sentinel won that
+ * race either way and *"still pending"* was true of a verb that held nothing. ⚑ **A macrotask tick
+ * is the difference**: an immediate implementation has certainly settled by the next timer, and a
+ * held one certainly has not.
+ */
+export async function settledAfterAnInterval(promise: Promise<unknown>): Promise<boolean> {
+  const pending = Symbol('pending')
+  let outcome: unknown = pending
+  void promise.then(
+    (value) => {
+      outcome = value
+    },
+    (error: unknown) => {
+      outcome = error
+    },
+  )
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  return outcome !== pending
+}

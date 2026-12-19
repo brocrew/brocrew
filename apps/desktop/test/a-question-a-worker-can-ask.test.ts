@@ -31,6 +31,7 @@ import {
   closeHostFixtureFailFast,
 } from './lib/host-fixture'
 import { stillHeld } from './lib/mailbox-held'
+import { settledAfterAnInterval } from './helpers/test-timing'
 
 /**
  * 🔴 **437 · the question a worker can ask its parent** — criterion 29, HO-019 §1.
@@ -210,31 +211,8 @@ describe('437 · a question a worker can ask its parent', () => {
     event,
   })
 
-  /**
-   * ⛔ **Whether a promise has settled after a real interval** — and the interval is what makes this
-   * a measurement rather than a tautology.
-   *
-   * 🔴 **The first version of this raced the promise against `Promise.resolve(sentinel)` and could
-   * not fail for ANY implementation** (found by this dispatch's own review). A verb that returned
-   * immediately still takes several microtask ticks to travel back through `guarded`, the tool's
-   * `call` and `callOn` — so the sentinel won that race either way and *"still pending"* was true of
-   * a verb that held nothing. ⚑ **A macrotask tick is the difference**: an immediate implementation
-   * has certainly settled by the next timer, and a held one certainly has not.
-   */
-  const settledYet = async (promise: Promise<unknown>): Promise<boolean> => {
-    const pending = Symbol('pending')
-    let outcome: unknown = pending
-    void promise.then(
-      (value) => {
-        outcome = value
-      },
-      (error: unknown) => {
-        outcome = error
-      },
-    )
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    return outcome !== pending
-  }
+  /** ⛔ A real interval is the measurement; see `settledAfterAnInterval`. */
+  const settledYet = settledAfterAnInterval
 
   const taskOf = (sessionId: string): { piece: string; state: string } => {
     const open = store.piecesOwnedBy(sessionId).find((one) => TASK_IS_OPEN[one.state])
