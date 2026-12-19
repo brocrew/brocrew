@@ -1,5 +1,4 @@
 import { permissionAnswers } from './helpers/rendered-markup.render.fixture'
-import type { LedgerWalk, PersonsDecision } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
@@ -10,11 +9,7 @@ import AttentionQueue from '../src/renderer/src/components/AttentionQueue.vue'
 import PermissionCard from '../src/renderer/src/components/PermissionCard.vue'
 import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
 import { answerFor, attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
-import {
-  usePersonsQueue,
-  type PersonsQueueDoors,
-  type PersonsQueueRow,
-} from '../src/renderer/src/lib/persons-queue'
+import { usePersonsQueue } from '../src/renderer/src/lib/persons-queue'
 import {
   acceptEvent,
   createSessionRecord,
@@ -26,7 +21,10 @@ import {
   type PermissionItem,
 } from '../src/renderer/src/lib/transcript'
 import { whatThisAnswerDoes } from '../src/renderer/src/lib/user-input-offer'
-import { decisionReading, readingSentence } from '../src/shared/questions'
+import {
+  aDecisionOnlyAPersonCanSettle,
+  queueRowOver,
+} from './helpers/permission-surfaces.render.fixture'
 
 /**
  * # 🔴 743 · The last card words — `739` F-1 (ruled), F-7 and F-8
@@ -266,62 +264,7 @@ describe('§2 · `739` F-1, ruled — the person’s queue offers it too, copied
     usePersonsQueue().forget()
   })
 
-  /** ⚑ The decision the host's walk hands the queue — `725`'s shape (`739`'s suite). */
-  function decision(request: AttentionRequest): PersonsDecision {
-    const reading = decisionReading(request.sessionId, (sessionId) => sessionId)
-    return {
-      request: {
-        requestId: request.requestId,
-        askedBy: request.sessionId,
-        parent: 'sess_parent',
-        went: {
-          is: 'the-person-the-channel-left-it-with',
-          to: 'a-person',
-          because: 'a-permission-decision',
-        },
-        at: AT - 1_000,
-        state: 'open',
-        endedAt: null,
-        escalatedAt: null,
-      },
-      reading,
-      sentence: readingSentence(reading),
-      says: 'something only a person can settle',
-      work: [],
-    }
-  }
-
-  const DOORS: PersonsQueueDoors = {
-    travel: () => {},
-    settle: () => {},
-    takeOver: () => {},
-    open: () => {},
-  }
-
-  function supply(request: AttentionRequest): PersonsQueueRow {
-    const walked: LedgerWalk<PersonsDecision> = {
-      rows: [decision(request)],
-      walk: 'every-conversation-that-routed',
-      ledgers: 1,
-      rowsUnread: 0,
-    }
-    const queue = usePersonsQueue()
-    queue.supply(
-      null,
-      walked,
-      {
-        held: new Set([request.sessionId]),
-        answerable: new Map([[request.key, request]]),
-        answeredFromHere: new Set<string>(),
-        now: AT,
-        lastLookAnswered: { questions: true, decisions: true },
-      },
-      DOORS,
-    )
-    const row = queue.view.value?.rows.find((one) => one.key === request.key)
-    if (row === undefined) throw new Error('the person’s queue drew no row')
-    return row
-  }
+  const supply = (request: AttentionRequest) => queueRowOver(request, aDecisionOnlyAPersonCanSettle)
 
   it('🔴 the queue’s row offers the wholesale grant last, under the card’s warning, with the card’s line', async () => {
     const live = homeRow(makeBuild())

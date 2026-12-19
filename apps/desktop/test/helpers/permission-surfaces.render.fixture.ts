@@ -5,6 +5,7 @@
 import {
   askedOfTheChannel,
   CHANNEL_REFUSAL_SENTENCES,
+  type ChannelRefusal,
   type PermissionOutcome,
 } from '@brobot2/runtime'
 import type { RuntimeEvent } from '@brobot2/runtime'
@@ -48,17 +49,15 @@ export function homeRow(record: SessionRecord): AttentionRequest {
   return rows[0]!
 }
 
-/** A spawned child's decision, in the shape main's walk writes: the refusal read off the channel's own classifier. */
-function decisionFor(row: AttentionRequest, sent: PermissionRequest): PersonsDecision {
-  const verdict = askedOfTheChannel(sent)
-  if (verdict === null || verdict.travels) throw new Error('the channel let a permission travel')
+/** A spawned child's decision, in the shape main's walk writes. */
+function decisionOf(row: AttentionRequest, because: ChannelRefusal, says: string): PersonsDecision {
   const reading = decisionReading(row.sessionId, (sessionId) => sessionId)
   return {
     request: {
       requestId: row.requestId,
       askedBy: row.sessionId,
       parent: 'sess_parent',
-      went: { is: 'the-person-the-channel-left-it-with', to: 'a-person', because: verdict.because },
+      went: { is: 'the-person-the-channel-left-it-with', to: 'a-person', because },
       at: AT - 1_000,
       state: 'open',
       endedAt: null,
@@ -66,10 +65,21 @@ function decisionFor(row: AttentionRequest, sent: PermissionRequest): PersonsDec
     },
     reading,
     sentence: readingSentence(reading),
-    says: CHANNEL_REFUSAL_SENTENCES[verdict.because],
+    says,
     work: [],
   }
 }
+
+/** The decision for a permission, the refusal read off the channel's own classifier. */
+function decisionFor(row: AttentionRequest, sent: PermissionRequest): PersonsDecision {
+  const verdict = askedOfTheChannel(sent)
+  if (verdict === null || verdict.travels) throw new Error('the channel let a permission travel')
+  return decisionOf(row, verdict.because, CHANNEL_REFUSAL_SENTENCES[verdict.because])
+}
+
+/** A decision with its reason and sentence written out here, so a test of wording does not derive them. */
+export const aDecisionOnlyAPersonCanSettle = (row: AttentionRequest): PersonsDecision =>
+  decisionOf(row, 'a-permission-decision', 'something only a person can settle')
 
 const DOORS: PersonsQueueDoors = {
   travel: () => {},
@@ -78,12 +88,15 @@ const DOORS: PersonsQueueDoors = {
   open: () => {},
 }
 
-/** The person's queue over one live Home row this window holds. */
-export function queueOver(row: AttentionRequest, sent: PermissionRequest): PersonsQueueRow {
+/** The person's queue over the live Home rows this window holds, one decision each. */
+export function queueSupplied(
+  requests: readonly AttentionRequest[],
+  decide: (row: AttentionRequest) => PersonsDecision,
+): readonly PersonsQueueRow[] {
   const walked: LedgerWalk<PersonsDecision> = {
-    rows: [decisionFor(row, sent)],
+    rows: requests.map(decide),
     walk: 'every-conversation-that-routed',
-    ledgers: 1,
+    ledgers: requests.length,
     rowsUnread: 0,
   }
   const queue = usePersonsQueue()
@@ -91,15 +104,27 @@ export function queueOver(row: AttentionRequest, sent: PermissionRequest): Perso
     null,
     walked,
     {
-      held: new Set([row.sessionId]),
-      answerable: new Map([[row.key, row]]),
+      held: new Set(requests.map((one) => one.sessionId)),
+      answerable: new Map(requests.map((one) => [one.key, one])),
       answeredFromHere: new Set<string>(),
       now: AT,
       lastLookAnswered: { questions: true, decisions: true },
     },
     DOORS,
   )
-  const drawn = queue.view.value?.rows.find((one) => one.key === row.key)
+  return queue.view.value?.rows ?? []
+}
+
+/** The person's queue row over one live Home row, deciding as the caller says. */
+export function queueRowOver(
+  row: AttentionRequest,
+  decide: (row: AttentionRequest) => PersonsDecision,
+): PersonsQueueRow {
+  const drawn = queueSupplied([row], decide).find((one) => one.key === row.key)
   if (drawn === undefined) throw new Error('the person’s queue drew no row')
   return drawn
 }
+
+/** The person's queue over one live Home row this window holds. */
+export const queueOver = (row: AttentionRequest, sent: PermissionRequest): PersonsQueueRow =>
+  queueRowOver(row, (one) => decisionFor(one, sent))
