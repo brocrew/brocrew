@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { mcpRequestWorld, type McpRequestWorld } from './helpers/mcp-server-request-world'
@@ -17,28 +16,14 @@ describe('an MCP decision reports only its durable ending', () => {
     vi.restoreAllMocks()
     await world.cleanup()
   })
-  async function ask(url: string) {
-    const tool = agentToolsFor(host, asker).tools.find((one) => one.name === 'request_mcp_server')!
-    const answer = await tool.call({
-      name: 'fictional-notes',
-      url,
-      reaches: 'Read fictional notes.',
-      who_gets_it: 'only-these-agents',
-      agents: ['writer'],
-    })
-    expect(answer.structured).toMatchObject({ outcome: 'ok' })
-    return answer.structured!.request as string
-  }
+  const ask = (url: string) => world.ask(host, asker, url)
   const decide = (id: string, approve = true, on = host) =>
     executeRuntimeCommand(on, world.window, {
       kind: 'decideMcpServerRequest',
       requestId: id,
       approve,
     })
-  const endings = (id: string) =>
-    world
-      .ledger(asker)
-      .filter((one) => one.type === 'mcp_server_request_settled' && one.requestId === id)
+  const endings = (id: string) => world.endings(asker, id)
 
   it('a refusal winning on another host during discovery prevents the fresh insert and grants', async () => {
     const server = await world.server()
