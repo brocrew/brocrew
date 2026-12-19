@@ -1,11 +1,11 @@
 import type {
   AskedQuestion,
   HowItWasRaised,
-  LedgerWalk,
   OfferedAnswer,
   PersonsDecision,
   PersonsQuestion,
 } from '../src/shared/question-contracts'
+import { routedLedgerWalk as WALK } from './helpers/routed-ledger-walk'
 import { describe, expect, it } from 'vitest'
 import type { UserInputQuestion } from '@brobot2/runtime'
 import { personsQueueView } from '../src/renderer/src/lib/persons-queue'
@@ -31,13 +31,6 @@ import { askedOfAPerson, personsQueueWorld, routedProviderQuestion } from './hel
 
 const NAME = (id: string): string => (id === 'sess_worker' ? 'trip-planning' : id)
 const KEY = 'sess_worker:req_1'
-
-const WALK = <Row>(rows: readonly Row[]): LedgerWalk<Row> => ({
-  rows,
-  walk: 'every-conversation-that-routed',
-  ledgers: Math.max(rows.length, 1),
-  rowsUnread: 0,
-})
 
 function asked(
   raisedBy: HowItWasRaised,

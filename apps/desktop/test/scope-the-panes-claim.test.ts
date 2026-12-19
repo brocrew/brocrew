@@ -1,10 +1,10 @@
 import type {
   HowItWasRaised,
-  LedgerWalk,
   PersonsDecision,
   PersonsQuestion,
   RequestOnlyAPersonCanSettle,
 } from '../src/shared/question-contracts'
+import { routedLedgerWalk as WALK } from './helpers/routed-ledger-walk'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
@@ -205,13 +205,6 @@ describe('§3 · what raised it decides whether there is a card', () => {
       view([asked(raisedBy)])?.rows[0]?.question !== null
     expect(every.filter(card)).toEqual(['this-app'])
   })
-})
-
-const WALK = <Row>(rows: readonly Row[]): LedgerWalk<Row> => ({
-  rows,
-  walk: 'every-conversation-that-routed',
-  ledgers: Math.max(rows.length, 1),
-  rowsUnread: 0,
 })
 
 function asked(raisedBy: HowItWasRaised, requestId = 'req_1'): PersonsQuestion {

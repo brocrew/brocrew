@@ -1,8 +1,8 @@
 import type {
-  LedgerWalk,
   PersonsDecision,
   RequestOnlyAPersonCanSettle,
 } from '../../src/shared/question-contracts'
+import { routedLedgerWalk as walk } from '../helpers/routed-ledger-walk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
@@ -126,13 +126,6 @@ const THE_NEWER =
 /* ------------------------------------------------------------------ the queue */
 
 const queue = persons.usePersonsQueue()
-
-const walk = <Row>(rows: readonly Row[]): LedgerWalk<Row> => ({
-  rows,
-  walk: 'every-conversation-that-routed',
-  ledgers: Math.max(rows.length, 1),
-  rowsUnread: 0,
-})
 
 /** Hand the module a world, the way `RuntimeScreen`'s `watchEffect` does. */
 function supply(decisions: readonly PersonsDecision[]): void {

@@ -1,5 +1,6 @@
 import { permissionDecisionRow, routedPermission } from '../helpers/queue-fixtures'
-import type { LedgerWalk, PersonsDecision } from '../../src/shared/question-contracts'
+import type { PersonsDecision } from '../../src/shared/question-contracts'
+import { routedLedgerWalk as walked } from '../helpers/routed-ledger-walk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
@@ -48,15 +49,6 @@ const asking = (over: Partial<UserInputRequestEvent> = {}): UserInputRequestEven
   questions: [],
   ...over,
 })
-
-function walked<Row>(rows: readonly Row[]): LedgerWalk<Row> {
-  return {
-    rows,
-    walk: 'every-conversation-that-routed',
-    ledgers: Math.max(rows.length, 1),
-    rowsUnread: 0,
-  }
-}
 
 function decisionRow(requestId: string, askedBy: string): PersonsDecision {
   return permissionDecisionRow(routedPermission(askedBy, requestId, NOW, 'sess_pm-alpha'), NAME)

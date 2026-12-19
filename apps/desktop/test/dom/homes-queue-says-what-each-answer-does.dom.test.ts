@@ -1,9 +1,9 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type {
-  LedgerWalk,
   PersonsDecision,
   RequestOnlyAPersonCanSettle,
 } from '../../src/shared/question-contracts'
+import { routedLedgerWalk as walked } from '../helpers/routed-ledger-walk'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
 import AttentionQueue from '../../src/renderer/src/components/AttentionQueue.vue'
@@ -169,15 +169,6 @@ const A_ROW_PER_CONSENT = {
 /* ------------------------------------------------- the person's queue, for the join */
 
 const persons = usePersonsQueue()
-
-function walked<Row>(rows: readonly Row[]): LedgerWalk<Row> {
-  return {
-    rows,
-    walk: 'every-conversation-that-routed',
-    ledgers: Math.max(rows.length, 1),
-    rowsUnread: 0,
-  }
-}
 
 function decisionRow(requestId: string, askedBy: string): PersonsDecision {
   const request: RequestOnlyAPersonCanSettle = {
