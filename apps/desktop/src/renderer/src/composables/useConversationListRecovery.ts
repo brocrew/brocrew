@@ -19,7 +19,6 @@ export function useConversationListRecovery(workspace: () => string | null, rese
   let failedSince: number | undefined
   let disposed = false
   let reading = false
-  let again = false
   let timer: ReturnType<typeof setTimeout> | undefined
   /** Callers that asked while a read ran: the read owed to them answers them, not the one running. */
   let owed: (() => void)[] = []
@@ -35,7 +34,6 @@ export function useConversationListRecovery(workspace: () => string | null, rese
     generation++
     failedSince = undefined
     reading = false
-    again = false
     // The read these callers waited for will not finish. A replacement read answers them; once the
     // rail is gone or the app is closing, none will, so they are answered now.
     const waiting = [...answering, ...owed]
@@ -66,13 +64,9 @@ export function useConversationListRecovery(workspace: () => string | null, rese
   return {
     begin: (): number | undefined => {
       if (!current(generation)) return undefined
-      if (reading) {
-        again = true
-        return undefined
-      }
+      if (reading) return undefined
       cancel()
       reading = true
-      again = false
       answering = owed
       owed = []
       return generation
@@ -95,8 +89,7 @@ export function useConversationListRecovery(workspace: () => string | null, rese
       reading = false
       for (const answered of answering) answered()
       answering = []
-      if (!retry && !again) return
-      again = false
+      if (!retry && owed.length === 0) return
       cancel()
       const quietRemaining = failedSince === undefined ? 0 : 2_000 - (Date.now() - failedSince)
       timer = setTimeout(
