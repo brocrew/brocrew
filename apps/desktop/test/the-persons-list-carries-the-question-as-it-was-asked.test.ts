@@ -1,3 +1,4 @@
+import { personOpener } from './helpers/person-opens-session'
 import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import { holdingAWorkingTurn } from './helpers/holding-a-working-turn'
 import { newConversationGive } from './lib/give-fixture'
@@ -249,13 +250,7 @@ describe('D-046 · the person’s list carries each question as it was asked', (
 
   // ───────────────────────────────────────────────────────────── §2 · through the real verbs
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
   describe('§2 · what the verbs write is what the list carries', () => {
     it('🔴 the list preserves choices and context on a direct question, and leaves a historically forwarded one off', async () => {

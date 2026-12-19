@@ -1,3 +1,4 @@
+import { personOpener } from './helpers/person-opens-session'
 import { newConversationGive } from './lib/give-fixture'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import {
@@ -102,14 +103,6 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
   const theToolsetJustHandedOut = (): AgentToolset => {
     const last = handed.at(-1)
     if (last === undefined) throw new Error('no toolset was handed to that launch')
@@ -129,6 +122,8 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
       text: answered.text,
     }
   }
+
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
   /**
    * A PM in a window with one child of its own, given work through the one verb an agent has — ⚑
