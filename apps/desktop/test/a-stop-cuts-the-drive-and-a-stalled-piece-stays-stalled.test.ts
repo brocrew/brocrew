@@ -1,5 +1,6 @@
 import { newConversationGive, pmAndItsWorkerOn } from './lib/give-fixture'
 import { expectRecordedCannotRun, expectTaskKept } from './lib/recorded-send'
+import { aStreamThatCanFail } from './lib/provider-double'
 import { wakeWorkLedger } from './helpers/wake-work-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { performance } from 'node:perf_hooks'
@@ -465,15 +466,10 @@ function withLevers(
   toolset: AgentToolset | undefined,
   traceId: number,
 ): Launch {
-  let failTheStream!: () => void
   let letCloseFinish!: () => void
   let closeReleased = false
   let closeStarted = false
   let closeFinished = false
-  const failed = new Promise<IteratorResult<RuntimeEvent>>((_resolve, reject) => {
-    failTheStream = () => reject(new Error('the stream failed under the host'))
-  })
-  failed.catch(() => undefined)
   const closeMayFinish = new Promise<void>((resolve) => {
     letCloseFinish = () =>
       traceFixturePhase(`fake-release-${traceId}`, () => {
@@ -481,22 +477,9 @@ function withLevers(
         resolve()
       })
   })
-  const proxied = new Proxy(handle, {
+  const failing = new Map<SessionHandle, () => void>()
+  const proxied = new Proxy(aStreamThatCanFail(handle, failing), {
     get(target, property) {
-      if (property === 'events') {
-        return (): AsyncIterable<RuntimeEvent> => ({
-          [Symbol.asyncIterator]() {
-            const inner = target.events()[Symbol.asyncIterator]()
-            return {
-              next: () => Promise.race([inner.next(), failed]),
-              return: async (): Promise<IteratorResult<RuntimeEvent>> => {
-                await inner.return?.()
-                return { done: true, value: undefined }
-              },
-            }
-          },
-        })
-      }
       if (property === 'close') {
         return (): Promise<void> =>
           traceFixturePhase(`fake-close-${traceId}`, async () => {
@@ -513,7 +496,7 @@ function withLevers(
   return {
     toolset,
     handle: proxied,
-    failTheStream,
+    failTheStream: failing.get(handle)!,
     letCloseFinish,
     get closeReleased() {
       return closeReleased

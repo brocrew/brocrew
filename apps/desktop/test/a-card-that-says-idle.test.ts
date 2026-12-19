@@ -1,8 +1,9 @@
 import { RecordingSink } from './lib/host-fixture'
+import { aStreamThatCanFail } from './lib/provider-double'
 import { pollUntil } from './helpers/test-timing'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import type { RuntimeEvent, SessionHandle } from '@brobot2/runtime'
+import type { SessionHandle } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
@@ -70,32 +71,13 @@ interface Levers {
  * adapter's own interrupt-and-detach awaits do.
  */
 function withLevers(handle: SessionHandle): Levers {
-  let failTheStream!: () => void
   let letCloseFinish!: () => void
-  const failed = new Promise<IteratorResult<RuntimeEvent>>((_resolve, reject) => {
-    failTheStream = () => reject(new Error('the stream failed under the host'))
-  })
-  // ⚠️ Observed once so a stream that is never failed does not surface as an unhandled rejection.
-  failed.catch(() => undefined)
   const closeMayFinish = new Promise<void>((resolve) => {
     letCloseFinish = resolve
   })
-  const proxied = new Proxy(handle, {
+  const failing = new Map<SessionHandle, () => void>()
+  const proxied = new Proxy(aStreamThatCanFail(handle, failing), {
     get(target, property) {
-      if (property === 'events') {
-        return (): AsyncIterable<RuntimeEvent> => ({
-          [Symbol.asyncIterator]() {
-            const inner = target.events()[Symbol.asyncIterator]()
-            return {
-              next: () => Promise.race([inner.next(), failed]),
-              return: async (): Promise<IteratorResult<RuntimeEvent>> => {
-                await inner.return?.()
-                return { done: true, value: undefined }
-              },
-            }
-          },
-        })
-      }
       if (property === 'close') {
         return async (): Promise<void> => {
           await closeMayFinish
@@ -106,7 +88,7 @@ function withLevers(handle: SessionHandle): Levers {
       return typeof value === 'function' ? (value as () => unknown).bind(target) : value
     },
   })
-  return { failTheStream, letCloseFinish, handle: proxied }
+  return { failTheStream: failing.get(handle)!, letCloseFinish, handle: proxied }
 }
 
 class LeveredRuntime extends FakeRuntime {
