@@ -95,53 +95,59 @@ export function useLibraryRowActions({
     return runOutcome(rebuilding, entry, recordId, async () => {
       const result = await selectedClientApi.sessions.rebuildLedger({ sessionId: recordId })
       return {
-        // The rebuild's own words, mapped onto the same row surface the import already uses rather
-        // than a second one beside it.
-        //
-        // ⚠️ **Three buckets, not two** (review). Everything-but-success used to land on
-        // `unreadable`, which this surface paints in warning colour — so "BroBot2 is shutting down,
-        // so nothing was started" arrived looking like a fault, and a user who read the sentence and
-        // then saw the colour would believe the colour. Only the endings where something actually
-        // did not work are warned about; the benign ones borrow `up-to-date`, which is what the
-        // import path already uses for "you already have this".
-        outcome: rebuildOutcome(result.outcome),
+        ...rebuildReading(result, originalProvider),
         sessionId: recordId,
         readable: result.status?.present ?? false,
-        note: rebuildNote(result),
-        ...(result.outcome === 'gone' ? { goneProvider: originalProvider } : {}),
       }
     })
   }
 
   /**
-   * Which of this surface's three tones an ending deserves.
+   * What a rebuild's ending says on the row, decided once: its tone, its one line (none of them is
+   * "error"; see {@link RebuiltLedger}) and, for a missing file, the provider to name as the row is
+   * drawn. The rebuild's own words ride the surface the import already uses, not a second one.
    *
-   * `imported` reads as success, `up-to-date` as ordinary, `unreadable` as a warning. The split is by
-   * *did something go wrong*, not by *did it rebuild*: a refusal during shutdown and a session that is
-   * already whole are both the system working, and colouring them like a failure would contradict the
-   * sentence printed beside them.
+   * ⚠️ **Three tones, not two.** `imported` reads as success, `up-to-date` as ordinary, `unreadable`
+   * as a warning, and the split is by *did something go wrong*, not by *did it rebuild*: "BroCrew is
+   * shutting down, so nothing was started" and a session that is already whole are both the system
+   * working, and painting them like a fault would make a reader believe the colour over the sentence.
    */
-  function rebuildOutcome(outcome: RebuiltLedger['outcome']): ImportedFromHome['outcome'] {
-    switch (outcome) {
+  function rebuildReading(
+    result: RebuiltLedger,
+    provider: LibraryEntry['provider'],
+  ): Pick<LibraryOutcome, 'outcome' | 'note' | 'goneProvider'> {
+    const ordinary = (note: string) => ({ outcome: 'up-to-date' as const, note })
+    const warned = (note: string) => ({ outcome: 'unreadable' as const, note })
+    switch (result.outcome) {
       case 'imported':
-        return 'imported'
+        return { outcome: 'imported', note: 'Read again from its file.' }
       case 'still-writing':
-        return 'still-writing'
+        return { outcome: 'still-writing', note: 'Still being written. Try again later.' }
       case 'skipped':
+        return ordinary('Nothing to rebuild.')
       case 'recorded':
+        return ordinary('Keeping the fuller recorded transcript.')
       case 'in-use':
+        return ordinary('Open now; rebuild after closing.')
       case 'refused':
+        return ordinary('BroCrew is shutting down, so nothing was started.')
       case 'stopped':
+        return ordinary('Stopped part-way. The previous transcript is untouched; try again.')
       case 'superseded':
         // ⛔ **`superseded` reads as ordinary and NOT as a failure** (293 §4). Another writer promoted
         // a different generation from the same file, so the conversation the reader is looking at
         // is whole — this pass simply lost the flip, which is the system working.
-        return 'up-to-date'
-      case 'failed':
+        return ordinary('Rebuilt elsewhere just now.')
+      case 'failed': {
+        const failure = result.status?.failure ?? 'unknown'
+        return warned(`It could not be rebuilt: ${failure}. The previous transcript is untouched.`)
+      }
       case 'nothing-readable':
+        return warned('Its file holds no readable conversation, so nothing was replaced.')
       case 'unknown-session':
+        return warned('There is no record of that conversation here any more.')
       case 'gone':
-        return 'unreadable'
+        return { ...warned(goneNote('The provider')), goneProvider: provider }
     }
   }
 
@@ -172,35 +178,6 @@ export function useLibraryRowActions({
     restoreRefused.value = keep(restoreRefused.value, (archived) => !archived)
   }
 
-  /** One line per ending, and none of them is "error". See {@link RebuiltLedger}. */
-  function rebuildNote(result: RebuiltLedger): string {
-    switch (result.outcome) {
-      case 'imported':
-        return 'Read again from its file.'
-      case 'skipped':
-        return 'Nothing to rebuild.'
-      case 'nothing-readable':
-        return 'Its file holds no readable conversation, so nothing was replaced.'
-      case 'still-writing':
-        return 'Still being written. Try again later.'
-      case 'gone':
-        return goneNote('The provider')
-      case 'stopped':
-        return 'Stopped part-way. The previous transcript is untouched; try again.'
-      case 'in-use':
-        return 'Open now; rebuild after closing.'
-      case 'recorded':
-        return 'Keeping the fuller recorded transcript.'
-      case 'refused':
-        return 'BroCrew is shutting down, so nothing was started.'
-      case 'unknown-session':
-        return 'There is no record of that conversation here any more.'
-      case 'superseded':
-        return 'Rebuilt elsewhere just now.'
-      case 'failed':
-        return `It could not be rebuilt: ${result.status?.failure ?? 'unknown'}. The previous transcript is untouched.`
-    }
-  }
   /** A restore in flight, and main's words when it refused one, by row. */
   const bringingBack = ref<Record<string, boolean>>({})
   const restoreRefused = ref<Record<string, string>>({})
