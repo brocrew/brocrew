@@ -109,8 +109,6 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
     return last
   }
 
-  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
-
   const call = async (
     toolset: AgentToolset,
     name: ToolName,
@@ -124,6 +122,8 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
       text: answered.text,
     }
   }
+
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
   /**
    * A PM in a window with one child of its own, given work through the one verb an agent has — ⚑
