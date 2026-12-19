@@ -112,46 +112,18 @@ export function limitsReadCadence(now: () => number = () => Date.now()) {
 /** How many settled server-request cards a window keeps; older ones drop. */
 const SETTLED_CARDS_KEPT = 10
 
+/** A walked list as its ref holds it, and the same with the namer it draws names with. */
+type Walked<T> = { walked: T | null; lastLookAnswered: boolean }
+type WalkedAndNamed<T> = Walked<T> & { nameOf: (slug: string) => string }
+
 /**
  * Before any look `lastLookAnswered` is true: nothing has stopped answering yet, so nothing is
- * drawn.
+ * drawn. One unstarted walk for every walked list, and its named variant for the two that name.
  */
-const NOBODY_HAS_LOOKED_FOR_A_WALL = {
-  walked: null,
-  lastLookAnswered: true,
-} as const satisfies { walked: LedgerWalk<ProviderLimitSeen> | null; lastLookAnswered: boolean }
-
-const NOBODY_HAS_LOOKED_FOR_A_STALL = {
-  walked: null,
-  lastLookAnswered: true,
-} as const satisfies { walked: LedgerWalk<StalledWork> | null; lastLookAnswered: boolean }
-
-const NOBODY_HAS_LOOKED_FOR_AN_ASK = {
-  walked: null,
-  lastLookAnswered: true,
-  nameOf: (slug: string) => slug,
-} as const satisfies {
-  walked: readonly InstructionAskWaiting[] | null
-  lastLookAnswered: boolean
-  nameOf: (slug: string) => string
-}
+const NOBODY_HAS_LOOKED = { walked: null, lastLookAnswered: true } as const
+const NOBODY_HAS_LOOKED_NAMED = { ...NOBODY_HAS_LOOKED, nameOf: (slug: string) => slug } as const
 
 const NOBODY_HAS_LOOKED_FOR_AN_INCIDENT: IncidentsRead = { incidents: null, lastLookAnswered: true }
-
-const NOBODY_HAS_LOOKED_FOR_A_STOP = {
-  walked: null,
-  lastLookAnswered: true,
-} as const satisfies { walked: LedgerWalk<StoppedWorkForAPerson> | null; lastLookAnswered: boolean }
-
-const NOBODY_HAS_LOOKED_FOR_A_SERVER_REQUEST = {
-  walked: null,
-  lastLookAnswered: true,
-  nameOf: (slug: string) => slug,
-} as const satisfies {
-  walked: readonly McpServerRequestForAPerson[] | null
-  lastLookAnswered: boolean
-  nameOf: (slug: string) => string
-}
 
 const NOTHING_LOOKED_AT_YET: PersonsQueueWorld = {
   held: new Set<string>(),
@@ -165,29 +137,14 @@ export function createPersonsQueue(): PersonsQueue {
   const answered: Ref<PersonsQuestionsRead<PersonsQuestion> | null> = ref(null)
   const decided: Ref<LedgerWalk<PersonsDecision> | null> = ref(null)
   // One ref, so its rows and `lastLookAnswered` come from the same look.
-  const walls = ref<{
-    walked: LedgerWalk<ProviderLimitSeen> | null
-    lastLookAnswered: boolean
-    display?: LimitsDisplayState
-  }>(NOBODY_HAS_LOOKED_FOR_A_WALL)
-  const stalledWork = ref<{
-    walked: LedgerWalk<StalledWork> | null
-    lastLookAnswered: boolean
-  }>(NOBODY_HAS_LOOKED_FOR_A_STALL)
-  const asked = ref<{
-    walked: readonly InstructionAskWaiting[] | null
-    lastLookAnswered: boolean
-    nameOf: (slug: string) => string
-  }>(NOBODY_HAS_LOOKED_FOR_AN_ASK)
-  const serverAsked = ref<{
-    walked: readonly McpServerRequestForAPerson[] | null
-    lastLookAnswered: boolean
-    nameOf: (slug: string) => string
-  }>(NOBODY_HAS_LOOKED_FOR_A_SERVER_REQUEST)
-  const stoppedWork = ref<{
-    walked: LedgerWalk<StoppedWorkForAPerson> | null
-    lastLookAnswered: boolean
-  }>(NOBODY_HAS_LOOKED_FOR_A_STOP)
+  const walls = ref<Walked<LedgerWalk<ProviderLimitSeen>> & { display?: LimitsDisplayState }>(
+    NOBODY_HAS_LOOKED,
+  )
+  const stalledWork = ref<Walked<LedgerWalk<StalledWork>>>(NOBODY_HAS_LOOKED)
+  const asked = ref<WalkedAndNamed<readonly InstructionAskWaiting[]>>(NOBODY_HAS_LOOKED_NAMED)
+  const serverAsked =
+    ref<WalkedAndNamed<readonly McpServerRequestForAPerson[]>>(NOBODY_HAS_LOOKED_NAMED)
+  const stoppedWork = ref<Walked<LedgerWalk<StoppedWorkForAPerson>>>(NOBODY_HAS_LOOKED)
   const world = ref<PersonsQueueWorld>(NOTHING_LOOKED_AT_YET)
   const looked = ref(false)
   let doors: PersonsQueueDoors | null = null
@@ -600,11 +557,11 @@ export function createPersonsQueue(): PersonsQueue {
       answered.value = next
       decided.value = nextDecisions
       // An absent read means nobody has looked; the last one is not carried over.
-      walls.value = nextLimits ?? NOBODY_HAS_LOOKED_FOR_A_WALL
-      stalledWork.value = nextStalled ?? NOBODY_HAS_LOOKED_FOR_A_STALL
-      asked.value = nextAsks ?? NOBODY_HAS_LOOKED_FOR_AN_ASK
-      serverAsked.value = nextServerRequests ?? NOBODY_HAS_LOOKED_FOR_A_SERVER_REQUEST
-      stoppedWork.value = nextStopped ?? NOBODY_HAS_LOOKED_FOR_A_STOP
+      walls.value = nextLimits ?? NOBODY_HAS_LOOKED
+      stalledWork.value = nextStalled ?? NOBODY_HAS_LOOKED
+      asked.value = nextAsks ?? NOBODY_HAS_LOOKED_NAMED
+      serverAsked.value = nextServerRequests ?? NOBODY_HAS_LOOKED_NAMED
+      stoppedWork.value = nextStopped ?? NOBODY_HAS_LOOKED
       incidentsRead.value = nextIncidents ?? NOBODY_HAS_LOOKED_FOR_AN_INCIDENT
       // A refusal is forgotten when its to-do leaves the list; an answer taken stays until dismissed.
       if (next !== null) {
@@ -644,11 +601,11 @@ export function createPersonsQueue(): PersonsQueue {
       entrySaid.clear()
       answered.value = null
       decided.value = null
-      walls.value = NOBODY_HAS_LOOKED_FOR_A_WALL
-      stalledWork.value = NOBODY_HAS_LOOKED_FOR_A_STALL
-      asked.value = NOBODY_HAS_LOOKED_FOR_AN_ASK
-      serverAsked.value = NOBODY_HAS_LOOKED_FOR_A_SERVER_REQUEST
-      stoppedWork.value = NOBODY_HAS_LOOKED_FOR_A_STOP
+      walls.value = NOBODY_HAS_LOOKED
+      stalledWork.value = NOBODY_HAS_LOOKED
+      asked.value = NOBODY_HAS_LOOKED_NAMED
+      serverAsked.value = NOBODY_HAS_LOOKED_NAMED
+      stoppedWork.value = NOBODY_HAS_LOOKED
       incidentsRead.value = NOBODY_HAS_LOOKED_FOR_AN_INCIDENT
       world.value = NOTHING_LOOKED_AT_YET
       looked.value = false
