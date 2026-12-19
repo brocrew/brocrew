@@ -4,12 +4,12 @@ import {
   personsQueueWorld,
 } from '../helpers/queue-fixtures'
 import type {
-  LedgerWalk,
   PersonsDecision,
   PersonsQuestion,
   RequestOnlyAPersonCanSettle,
   RoutedRequest,
 } from '../../src/shared/question-contracts'
+import { routedLedgerWalk as walked } from '../helpers/routed-ledger-walk'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, type PropType } from 'vue'
@@ -108,15 +108,6 @@ function ladder(rungs: number): (sessionId: string) => RoutedRequest | null {
     )
   }
   return (id) => open.get(id) ?? null
-}
-
-function walked<Row>(rows: readonly Row[]): LedgerWalk<Row> {
-  return {
-    rows,
-    walk: 'every-conversation-that-routed',
-    ledgers: Math.max(rows.length, 1),
-    rowsUnread: 0,
-  }
 }
 
 const queue = usePersonsQueue()

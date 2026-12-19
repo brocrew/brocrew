@@ -2,10 +2,10 @@ import { personsQueueWorld } from '../helpers/queue-fixtures'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type {
   CardNobodyHolds,
-  LedgerWalk,
   PersonsDecision,
   RequestOnlyAPersonCanSettle,
 } from '../../src/shared/question-contracts'
+import { routedLedgerWalk as walked } from '../helpers/routed-ledger-walk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, type Component } from 'vue'
@@ -38,15 +38,6 @@ const nameOf = (id: string): string => NAMES[id] ?? id
 
 const queue = usePersonsQueue()
 let settled: { row: PersonsQueueRow; decision: AttentionDecision }[] = []
-
-function walked<Row>(rows: readonly Row[]): LedgerWalk<Row> {
-  return {
-    rows,
-    walk: 'every-conversation-that-routed',
-    ledgers: Math.max(rows.length, 1),
-    rowsUnread: 0,
-  }
-}
 
 /** A permission only a person can settle, in a conversation no window has opened. */
 function decision(askedBy: string, requestId: string, age: number): PersonsDecision {

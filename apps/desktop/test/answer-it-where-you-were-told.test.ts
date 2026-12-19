@@ -1,12 +1,12 @@
 import type {
   AskedQuestion,
   HowItWasRaised,
-  LedgerWalk,
   OfferedAnswer,
   PersonsDecision,
   PersonsQuestion,
   RaisedQuestion,
 } from '../src/shared/question-contracts'
+import { routedLedgerWalk as WALK } from './helpers/routed-ledger-walk'
 import { describe, expect, it } from 'vitest'
 import { whatTheAskerOffered } from '../src/shared/questions'
 import type { UserInputQuestion } from '@brobot2/runtime'
@@ -55,13 +55,6 @@ import { askedOfAPerson, personsQueueWorld, routedProviderQuestion } from './hel
  */
 
 const NAME = (id: string): string => (id === 'sess_worker' ? 'trip-planning' : id)
-
-const WALK = <Row>(rows: readonly Row[]): LedgerWalk<Row> => ({
-  rows,
-  walk: 'every-conversation-that-routed',
-  ledgers: Math.max(rows.length, 1),
-  rowsUnread: 0,
-})
 
 /**
  * ⚑ **The part `RuntimeHost.raiseAQuestion` composes**, spelled the way that method spells it —
