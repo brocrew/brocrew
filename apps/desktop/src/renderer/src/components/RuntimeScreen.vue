@@ -183,22 +183,6 @@ const sheetsOpen = useModalDepth()
 
 const todoDocument = ref<InstanceType<typeof CanonicalDocumentOverlay> | null>(null)
 
-async function answerATodo(
-  sessionId: string,
-  request: string,
-  done: boolean,
-  note: string,
-): Promise<string | null | { readonly kept: string }> {
-  try {
-    const ack = await store.answerAction(sessionId, request, done, note)
-    void lookForWhatIsYours()
-    if (ack.outcome !== 'taken') return ack.reason
-    return ack.reason === undefined ? null : { kept: ack.reason }
-  } catch (cause) {
-    return readableError(cause)
-  }
-}
-
 async function readResourceForAnySurface(resourceId: string): Promise<ResourceReading> {
   return store.readResource(resourceId)
 }
@@ -529,7 +513,6 @@ const { decideFromOverview, openRequest, heldHere, goToTheWork } = useRuntimeQue
   stayAtThisNavigation,
   runtime,
   say,
-  answerATodo,
   moveRequest,
   takeBackForAPerson,
 })

@@ -13,7 +13,8 @@ const covers = Object.fromEntries(
     'incidents',
   ].map((part) => [part, { population: 'persons', complete: true }]),
 )
-const queue = {
+/** What the Mac lists for the person when nothing waits. */
+export const queue = {
   questions: walk,
   decisions: walk,
   instructionAsks: { rows: [], rowsUnread: 0 },

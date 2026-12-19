@@ -296,20 +296,24 @@ const sendAfterAttaching = computed(() =>
   createSendAfterAttaching(drafts, () => firstChoice.choiceFor(active.value ?? null), send),
 )
 
-const { nobodyHolds, settleFromTheQueue, answerFromTheQueue, decideFromOverview } = useQueueAnswers(
-  {
-    store: () => conversationStore.value,
-    needsYou,
-    pendingCards,
-    decided,
-    escalated,
-    pressed,
-    lastLookAnswered,
-    nameOf,
-    look: () => refresh(),
-    say,
-  },
-)
+const {
+  nobodyHolds,
+  settleFromTheQueue,
+  answerFromTheQueue,
+  decideFromOverview,
+  answerTodoFromTheQueue,
+} = useQueueAnswers({
+  store: () => conversationStore.value,
+  needsYou,
+  pendingCards,
+  decided,
+  escalated,
+  pressed,
+  lastLookAnswered,
+  nameOf,
+  look: () => refresh(),
+  say,
+})
 
 const refreshListing = oneReadAtATime(async () => {
   const readingFrom = socket
@@ -328,12 +332,8 @@ const doors: PersonsQueueDoors = {
   open,
   settle: settleFromTheQueue,
   answer: answerFromTheQueue,
-  async answerTodo(sessionId, request, done, note) {
-    const result = await sessions.answerAction({ sessionId, request, done, note })
-    void refresh()
-    if (result.outcome === 'refused') return result.reason
-    return result.reason === undefined ? null : { kept: result.reason }
-  },
+  answerTodo: (sessionId, request, done, note) =>
+    answerTodoFromTheQueue(() => sessions.answerAction({ sessionId, request, done, note })),
   async move(row, decision) {
     const result = await sessions.decideMoveRequest({
       sessionId: row.sessionId,

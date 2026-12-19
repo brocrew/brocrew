@@ -5,7 +5,7 @@ import type {
   PersonsDecision,
   PersonsQuestion,
 } from '../../../shared/question-contracts'
-import type { UserInputResponse } from '../../../shared/runtime-ipc'
+import type { AnswerAck, UserInputResponse } from '../../../shared/runtime-ipc'
 import {
   answerFor,
   cardsNotHeldHere,
@@ -176,11 +176,22 @@ export function useQueueAnswers({
     answerProviderCard(request, decision, request.card?.ordinal)
   }
 
+  /** A to-do answer's refusal words, null once its asker has it, or the words of one kept for later. */
+  async function answerTodoFromTheQueue(
+    send: () => Promise<AnswerAck>,
+  ): Promise<string | null | { readonly kept: string }> {
+    const ack = await send()
+    void look()
+    if (ack.outcome === 'refused') return ack.reason
+    return ack.reason === undefined ? null : { kept: ack.reason }
+  }
+
   return {
     heldHere,
     nobodyHolds,
     settleFromTheQueue,
     answerFromTheQueue,
     decideFromOverview,
+    answerTodoFromTheQueue,
   }
 }
