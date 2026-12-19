@@ -14,9 +14,7 @@ import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
 import { aWaitIsReadFrom } from '../src/shared/questions'
-import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import {
-  type AgentIdentity,
   type ResumableSessionInfo,
   type RuntimeStatesMessage,
   type UnresumableSessionInfo,
@@ -26,6 +24,7 @@ import { RecordingSink } from './lib/host-fixture'
 import { sessionStoreSource } from './lib/session-store-source'
 import { settle } from './helpers/test-timing'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
+import { endedRow, threeIdentities } from './helpers/rail-rows'
 
 /**
  * # D-019 · the window is told what an agent is doing the moment it moves
@@ -434,42 +433,9 @@ describe('D-019 · main tells the window the moment an agent’s state moves', (
 
 // ─── The rail's fold ───────────────────────────────────────────────────────────────────────────
 
-const identity = (slug: string, displayName: string | null): AgentIdentity => ({
-  id: `aid:${slug}`,
-  slug,
-  displayName,
-  createdAt: 0,
-  createdBy: null,
-  provider: null,
-  externalMcpServerIds: [],
-})
+const ROSTER = threeIdentities()
 
-const ROSTER = [
-  identity(DEFAULT_PROFILE_ID, null),
-  identity('project-manager', 'Project manager'),
-  identity('worker', null),
-]
-
-const base: ResumableSessionInfo = {
-  sessionId: 'sess_1',
-  provider: 'claude',
-  ref: { provider: 'claude', sessionId: 'th_1', cwd: '/w/one', rotation: 0 },
-  cwd: '/w/one',
-  status: 'ended',
-  running: 'not-running',
-  state: { is: 'idle' },
-  approvalMode: 'ask',
-  profileId: 'project-manager',
-  reasoningEffort: null,
-  model: null,
-  planMode: null,
-  adoptedAt: null,
-  hasTranscript: true,
-  lastEnding: 'completed',
-  child: null,
-  updatedAt: 0,
-  resumeRefusal: null,
-} as ResumableSessionInfo
+const base: ResumableSessionInfo = { ...endedRow(1, 'project-manager'), updatedAt: 0 }
 
 const unresumableBase: UnresumableSessionInfo = {
   sessionId: 'sess_3',
