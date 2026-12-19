@@ -1,13 +1,11 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { type PlannedWake } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { FactsAQueueCarries } from '../message-records'
 import { type RuntimeEventSink } from '../conversation-caller'
 import type { NotStartedBecause } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
-import type { MailboxKind } from '../../../shared/conversation-events'
 import type { WaitingMessage } from '../../db/session-store'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { type AppNotice } from '../../../shared/app-notice'
@@ -16,8 +14,8 @@ import { NOTHING_SCHEDULED, scheduleHeld } from '../../../shared/agent-state'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import type { ToldNotice } from '../../schedule-attempts-file'
 import { type ScheduleStartReservation } from '../schedule-attempts-owner'
-import { type IntoItsLedger, type WhereHeldWordsWait, type Startable } from './deliveries'
-import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
+import { type IntoItsLedger, type Startable } from './deliveries'
+import { type HostedSession } from './hosted-session'
 import { theProviderLostIt, itCanNeverBeReopened } from './reopens'
 import { settledWithin } from './host-waits'
 import {
@@ -31,6 +29,7 @@ import {
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { LaunchRegistry } from '../launch-registry'
 import type { ServiceStarts } from './service-starts'
+import type { LedgerWrites } from './ledger-writes'
 
 type WakeUpRunsDeps = Pick<RuntimeHostDeps, 'store'>
 
@@ -50,16 +49,7 @@ interface WakeUpRunsHost {
   ): void
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   forgetItsWakeUp(conversation: string): void
-  holdUntilItStarts(
-    sessionId: string,
-    text: string,
-    facts: FactsAQueueCarries,
-    kind?: MailboxKind,
-    kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    id?: string,
-    /** Sender and attachment facts when an outbound message is held before starting. */
-    left?: WordsForTheNextStart,
-  ): void
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   itsSavedKeyCannotBeRead(conversation: string, provider: Provider): boolean
   keepScheduleReservation<T>(result: Promise<T>): Promise<T>
   keptStopped(sessionId: string): boolean
