@@ -1,4 +1,4 @@
-import { TASK_WAITS } from './helpers/conversation-waits'
+import { rowFor, TASK_WAITS } from './helpers/conversation-waits'
 import { giveWorkWithTitleAsBrief } from './lib/give-fixture'
 import { pollUntil } from './helpers/test-timing'
 import { REQUEST_STATES } from '../src/shared/question-contracts'
@@ -255,28 +255,8 @@ describe('603 · waiting on an answer is not stalled', () => {
 
     const rowsFor = (states: readonly PieceRow['state'][]): readonly PieceRow[] =>
       states.map((state, index) => ({
-        piece: `work_${String(index + 1)}`,
+        ...rowFor(state, 'sess_w', `work_${String(index + 1)}`),
         label: `W1.${String(index + 1)}`,
-        parent: 'work_root',
-        title: 'work',
-        brief: 'work',
-        giver: 'sess_pm',
-        owner: 'sess_w',
-        givenAt: 10,
-        messageId: null,
-        state,
-        endedAt: TASK_IS_OPEN[state] ? null : 20,
-        endedBy: null,
-        outcome: state === 'answered' ? 'done' : null,
-        stalledBecause: state === 'stalled' ? 'turn_ended' : null,
-        stalledAt: state === 'stalled' ? 15 : null,
-        stalledBy: null,
-        questionLostAtRestart: false,
-        resources: [],
-        summary: null,
-        answerReachedNobody: false,
-        needsUserAction: false,
-        statusLine: null,
       }))
 
     it('⛔ the same two rows, one asked about and one not — and ONE fact is the difference', () => {
