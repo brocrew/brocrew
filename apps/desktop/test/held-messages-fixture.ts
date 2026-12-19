@@ -1,6 +1,6 @@
 import { newConversationGive } from './lib/give-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import type { SessionInstructions } from '../src/shared/instruction-contracts'
+import { launchToldNothing } from './helpers/session-instructions-fixture'
 import type { UserTurnEvent } from '../src/shared/human-answer-contracts'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -97,16 +97,7 @@ const letItSettle = async (ticks = 20): Promise<void> => {
 type HostOptions = ConstructorParameters<typeof RuntimeHost>[0]
 
 /** ⛔ This file is about a turn, never about what a launch is told: the reader injects nothing. */
-const NOTHING_INJECTED: SessionInstructions = {
-  injected: [],
-  agentMemory: [],
-  provider: [],
-  refused: [],
-  note: '',
-  recallsReported: false,
-  writesReported: true,
-  composed: null,
-}
+const readNothingInjected = launchToldNothing()
 
 class TheApp {
   readonly userData = mkdtempSync(join(tmpdir(), 'brobot2-d027-'))
@@ -314,4 +305,4 @@ const callOn = async (
   args: Record<string, unknown> = {},
 ): Promise<Record<string, unknown>> => (await callFull(toolset, name, args)).structured
 
-export { TheApp, callFull, callOn, letItSettle, NOTHING_INJECTED, waitFor, type HostOptions }
+export { TheApp, callFull, callOn, letItSettle, readNothingInjected, waitFor, type HostOptions }

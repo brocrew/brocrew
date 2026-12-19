@@ -2,7 +2,7 @@ import { openPersonSession } from './helpers/fake-launch-choice'
 import { seedLegacyMcpGrant } from './lib/legacy-mcp-grant-fixture'
 import { fixtureLaunches } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
-import type { SessionInstructions } from '../src/shared/instruction-contracts'
+import { launchToldNothing } from './helpers/session-instructions-fixture'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -41,18 +41,6 @@ function nothingHoldsIt(use: IdentityUse): boolean {
  * slug is a name somebody CREATES, which is what this file drives it as.
  */
 const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
-
-/** ⚠️ This file is about the roster, and never about what a launch is told. */
-const NOTHING_INJECTED: SessionInstructions = {
-  injected: [],
-  agentMemory: [],
-  provider: [],
-  refused: [],
-  note: '',
-  recallsReported: false,
-  writesReported: true,
-  composed: null,
-}
 
 /** Identity use and removal share the same underlying records. */
 
@@ -114,11 +102,8 @@ describe('558 · every identity he has', () => {
       now: tick,
       // `persons` comes from the store's record of each commit, and is pinned in its own file.
       announce: (change) => void (change.what !== 'persons' && said.push(change)),
-      readInstructions: () => ({
-        instructions: NOTHING_INJECTED,
-        systemHint: undefined,
-        memoryLoaded: null,
-      }),
+      // ⚠️ This file is about the roster, and never about what a launch is told.
+      readInstructions: launchToldNothing(),
     })
 
   beforeEach(() => {
