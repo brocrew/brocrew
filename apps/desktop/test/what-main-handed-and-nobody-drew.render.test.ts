@@ -22,7 +22,6 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
-import type { ToolName } from '../src/main/runtime/agent-tools'
 import PersonsQueue from '../src/renderer/src/components/PersonsQueue.vue'
 import { attentionQueue, type AttentionRequest } from '../src/renderer/src/lib/attention'
 import {
@@ -47,6 +46,7 @@ import {
   fixtureLaunches,
 } from './lib/host-fixture'
 import { pollUntil } from './helpers/test-timing'
+import { callOn } from './helpers/call-tool'
 
 /**
  * Facts main hands the renderer that a person must see: a retracted notice's reason in the transcript,
@@ -155,16 +155,6 @@ class HostWorld {
     return this.store.events(sessionId).map((entry) => entry.event)
   }
 
-  async callOn(
-    toolset: AgentToolset,
-    name: ToolName,
-    args: Record<string, unknown>,
-  ): Promise<Record<string, unknown>> {
-    const tool = toolset.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    return (await tool.call(args)).structured as Record<string, unknown>
-  }
-
   lastToolset(): AgentToolset {
     const last = this.handed.at(-1)
     if (last === undefined) throw new Error('no toolset was handed out')
@@ -195,7 +185,7 @@ class HostWorld {
     const leadTools = this.lastToolset()
     const children: string[] = []
     for (const kid of kids) {
-      const given = await this.callOn(leadTools, 'give_work', {
+      const given = await callOn(leadTools, 'give_work', {
         to: 'new',
         conversation_title: `the ${kid} half of the work`,
         definition_of_done: 'The requested result and its checks are recorded.',
@@ -261,7 +251,7 @@ describe('a retracted notice keeps the app’s reason in the transcript', () => 
       w.store.piecesOwnedBy(child).some((piece) => piece.piece === held.work?.piece),
     )
     if (holder === undefined) throw new Error('no child holds the held notice’s work')
-    const back = await w.callOn(tools, 'withdraw_task', { piece: held.work?.piece })
+    const back = await callOn(tools, 'withdraw_task', { piece: held.work?.piece })
     expect(back, JSON.stringify(back)).toMatchObject({ outcome: 'ok' })
     const endingOf = (): (TranscriptEvent & { reason?: string; detail?: string }) | undefined =>
       w
