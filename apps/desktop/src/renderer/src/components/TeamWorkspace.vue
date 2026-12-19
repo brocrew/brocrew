@@ -27,6 +27,7 @@ import { useAgentStore } from '../composables/useAgentStore'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import AgentState from './AgentState.vue'
 import TeamForest from './TeamForest.vue'
+import ForestWindows from './ForestWindows.vue'
 import TeamProfileGraph from './TeamProfileGraph.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
 import type { ForestWindow } from '../../../shared/the-whole-forest'
@@ -110,13 +111,6 @@ const emit = defineEmits<{
   openConversation: [id: string]
 }>()
 const store = props.store ?? useAgentStore()
-const FOREST_WINDOWS: readonly { id: ForestWindow; label: string }[] = [
-  { id: 'active', label: 'Active now' },
-  { id: 'hour', label: 'Past hour' },
-  { id: 'day', label: 'Past 24 h' },
-  { id: 'week', label: 'Past week' },
-  { id: 'all', label: 'All' },
-]
 
 /**
  * 🔴 **641 · which of the two views this page is showing.**
@@ -354,20 +348,11 @@ function pressForest(row: ForestRow): void {
         @press="pressForest"
       >
         <template #filters>
-          <div class="forest-windows" role="group" aria-label="Conversation time window">
-            <button
-              v-for="window in FOREST_WINDOWS"
-              :key="window.id"
-              type="button"
-              :class="{ on: props.forestWindow === window.id }"
-              :aria-pressed="props.forestWindow === window.id"
-              :data-cy="`forest-window-${window.id}`"
-              @click="emit('forestWindow', window.id)"
-            >
-              {{ window.label
-              }}<span v-if="props.forestCounts">{{ props.forestCounts[window.id] }}</span>
-            </button>
-          </div>
+          <ForestWindows
+            :window="props.forestWindow"
+            :counts="props.forestCounts"
+            @choose="emit('forestWindow', $event)"
+          />
         </template>
       </TeamForest>
     </div>

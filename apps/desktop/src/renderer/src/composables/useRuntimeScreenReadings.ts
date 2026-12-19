@@ -199,6 +199,8 @@ export function useRuntimeScreenReadings({
   const ownForest = ref<ForestSnapshot | null>(null)
   const ownForestFor = ref<string | null>(null)
   const ownForestPending = ref(false)
+  const ownForestWindow = ref<ForestWindow>('day')
+  const ownForestCounts = computed(() => ownForest.value?.reading.counts ?? null)
   const ownForestError = ref<string | null>(null)
   let ownForestEpoch = 0
   const conversationForestView = computed(() =>
@@ -253,8 +255,10 @@ export function useRuntimeScreenReadings({
       surface.value === 'conversation' && mainTab.value === 'graph' ? activeId.value : null
     if (asked === null) return
     const epoch = ownForestEpoch
+    const window = ownForestWindow.value
     const current = () =>
       epoch === ownForestEpoch &&
+      window === ownForestWindow.value &&
       surface.value === 'conversation' &&
       mainTab.value === 'graph' &&
       activeId.value === asked
@@ -265,7 +269,7 @@ export function useRuntimeScreenReadings({
     let received = false
     const complete = await readForestPages(
       store,
-      { is: 'the-tree-of', conversation: asked },
+      { is: 'the-tree-of', conversation: asked, window },
       current,
       (snapshot) => {
         received = true
@@ -280,6 +284,19 @@ export function useRuntimeScreenReadings({
       if (!received) ownForest.value = null
     }
   })
+  function chooseOwnForestWindow(window: ForestWindow): void {
+    ownForestEpoch += 1
+    ownForestWindow.value = window
+    void readOwnForest()
+  }
+  /** What the conversation pane draws its graph from: the tree, its state and its time window. */
+  const ownGraph = computed(() => ({
+    forest: readConversationForest,
+    forestPending: ownForestPending.value,
+    forestError: ownForestError.value,
+    forestWindow: ownForestWindow.value,
+    forestCounts: ownForestCounts.value,
+  }))
   watch([mainTab, activeId, surface], () => {
     ownForestEpoch += 1
     if (surface.value === 'conversation' && mainTab.value === 'graph') void readOwnForest()
@@ -807,9 +824,8 @@ export function useRuntimeScreenReadings({
     forestPending,
     forestError,
     theForestView,
-    ownForestPending,
-    ownForestError,
-    readConversationForest,
+    chooseOwnForestWindow,
+    ownGraph,
     chooseForestWindow,
     readOwnForest,
     work,

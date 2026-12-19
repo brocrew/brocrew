@@ -113,7 +113,11 @@ export const runtimeCommandSchema = z.discriminatedUnion('kind', [
     kind: z.literal('forestReading'),
     scope: z.discriminatedUnion('is', [
       z.object({ is: z.literal('the-workspace'), window: z.enum(FOREST_WINDOWS) }),
-      z.object({ is: z.literal('the-tree-of'), conversation: sessionId }),
+      z.object({
+        is: z.literal('the-tree-of'),
+        conversation: sessionId,
+        window: z.enum(FOREST_WINDOWS).optional(),
+      }),
     ]),
   }),
   z.object({
