@@ -21,7 +21,7 @@ import {
   type RuntimeStatesMessage,
   type UnresumableSessionInfo,
 } from '../src/shared/runtime-ipc'
-import { proseSpans } from './lib/prose-spans'
+import { codeWithoutProse } from './lib/prose-spans'
 import { RecordingSink } from './lib/host-fixture'
 import { sessionStoreSource } from './lib/session-store-source'
 import { settle } from './helpers/test-timing'
@@ -102,17 +102,7 @@ class ProviderDouble extends FakeRuntime {
  * replacing the span whole would leave it standing.
  */
 function code(file: string, source: string): string {
-  const lines = source.split('\n')
-  for (const span of proseSpans(file, source)) {
-    span.text.split('\n').forEach((said, offset) => {
-      const at = span.line - 1 + offset
-      const from = lines[at]?.indexOf(said) ?? -1
-      if (from < 0) throw new Error(`${file}:${at + 1} does not hold the comment ${said}`)
-      const line = lines[at] ?? ''
-      lines[at] = line.slice(0, from) + ' '.repeat(said.length) + line.slice(from + said.length)
-    })
-  }
-  return lines.join('\n')
+  return codeWithoutProse(file, source)
 }
 
 /** A function, from its signature to the closing brace at the same indentation. */

@@ -32,7 +32,7 @@ import {
 } from '../src/shared/local-time'
 import type { LibraryEntry, RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import { calendarDay, fullTime } from '../src/renderer/src/lib/clock'
-import { proseSpans } from './lib/prose-spans'
+import { codeWithoutProse } from './lib/prose-spans'
 import { aJobMade } from './lib/scheduling-calls-fixture'
 import { settle } from './helpers/test-timing'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -340,17 +340,7 @@ const EVERY_ZONE: readonly (readonly [string, LocalZone, readonly Edge[]])[] = [
  * replacing the span whole would leave it standing.
  */
 function code(file: string, source: string): string {
-  const lines = source.split('\n')
-  for (const span of proseSpans(file, source)) {
-    span.text.split('\n').forEach((said, offset) => {
-      const at = span.line - 1 + offset
-      const from = lines[at]?.indexOf(said) ?? -1
-      if (from < 0) throw new Error(`${file}:${at + 1} does not hold the comment ${said}`)
-      const line = lines[at] ?? ''
-      lines[at] = line.slice(0, from) + ' '.repeat(said.length) + line.slice(from + said.length)
-    })
-  }
-  return lines.join('\n')
+  return codeWithoutProse(file, source)
 }
 
 /** One source under `src/`, comments blanked. */
