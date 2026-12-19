@@ -1,5 +1,5 @@
 import { RecordingSink } from './lib/host-fixture'
-import { aStreamThatCanFail } from './lib/provider-double'
+import { aStreamThatCanFailAndAClose } from './lib/provider-double'
 import { pollUntil } from './helpers/test-timing'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
@@ -75,20 +75,11 @@ function withLevers(handle: SessionHandle): Levers {
   const closeMayFinish = new Promise<void>((resolve) => {
     letCloseFinish = resolve
   })
-  const failing = new Map<SessionHandle, () => void>()
-  const proxied = new Proxy(aStreamThatCanFail(handle, failing), {
-    get(target, property) {
-      if (property === 'close') {
-        return async (): Promise<void> => {
-          await closeMayFinish
-          await target.close()
-        }
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
+  const failing = aStreamThatCanFailAndAClose(handle, async (close) => {
+    await closeMayFinish
+    await close()
   })
-  return { failTheStream: failing.get(handle)!, letCloseFinish, handle: proxied }
+  return { ...failing, letCloseFinish }
 }
 
 class LeveredRuntime extends FakeRuntime {

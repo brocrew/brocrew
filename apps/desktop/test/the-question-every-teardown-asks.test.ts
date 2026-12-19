@@ -1,6 +1,6 @@
 import { pmAndItsWorkerOn } from './lib/give-fixture'
 import { RecordingSink } from './lib/host-fixture'
-import { aStreamThatCanFail } from './lib/provider-double'
+import { aStreamThatCanFailAndAClose } from './lib/provider-double'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeLaunchGate, FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset, SessionHandle } from '@brobot2/runtime'
@@ -55,24 +55,14 @@ function withLevers(handle: SessionHandle, toolset: AgentToolset | undefined): L
   const closeMayFinish = new Promise<void>((resolve) => {
     letCloseFinish = resolve
   })
-  const failing = new Map<SessionHandle, () => void>()
-  const proxied = new Proxy(aStreamThatCanFail(handle, failing), {
-    get(target, property) {
-      if (property === 'close') {
-        return async (): Promise<void> => {
-          closeEntries++
-          await closeMayFinish
-          await target.close()
-        }
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
+  const failing = aStreamThatCanFailAndAClose(handle, async (close) => {
+    closeEntries++
+    await closeMayFinish
+    await close()
   })
   return {
     toolset,
-    handle: proxied,
-    failTheStream: failing.get(handle)!,
+    ...failing,
     letCloseFinish,
     closeEntries: () => closeEntries,
   }

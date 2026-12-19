@@ -1,6 +1,6 @@
 import { newConversationGive, pmAndItsWorkerOn } from './lib/give-fixture'
 import { expectRecordedCannotRun, expectTaskKept } from './lib/recorded-send'
-import { aStreamThatCanFail } from './lib/provider-double'
+import { aStreamThatCanFailAndAClose } from './lib/provider-double'
 import { wakeWorkLedger } from './helpers/wake-work-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { performance } from 'node:perf_hooks'
@@ -477,26 +477,17 @@ function withLevers(
         resolve()
       })
   })
-  const failing = new Map<SessionHandle, () => void>()
-  const proxied = new Proxy(aStreamThatCanFail(handle, failing), {
-    get(target, property) {
-      if (property === 'close') {
-        return (): Promise<void> =>
-          traceFixturePhase(`fake-close-${traceId}`, async () => {
-            closeStarted = true
-            await closeMayFinish
-            await target.close()
-            closeFinished = true
-          })
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
+  const failing = aStreamThatCanFailAndAClose(handle, (close) =>
+    traceFixturePhase(`fake-close-${traceId}`, async () => {
+      closeStarted = true
+      await closeMayFinish
+      await close()
+      closeFinished = true
+    }),
+  )
   return {
     toolset,
-    handle: proxied,
-    failTheStream: failing.get(handle)!,
+    ...failing,
     letCloseFinish,
     get closeReleased() {
       return closeReleased

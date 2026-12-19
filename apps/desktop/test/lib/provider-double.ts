@@ -412,6 +412,25 @@ export function oneShotResumeFailure() {
   return FailsOnce
 }
 
+/**
+ * {@link aStreamThatCanFail} with its `close()` run through `close`, which is handed the real one, so
+ * a suite can hold, count or trace teardown. `failTheStream` is the stream's trigger.
+ */
+export function aStreamThatCanFailAndAClose<Handle extends SessionHandle>(
+  handle: Handle,
+  close: (real: () => Promise<void>) => Promise<void>,
+): { readonly handle: Handle; readonly failTheStream: () => void } {
+  const failing = new Map<Handle, () => void>()
+  const proxied = new Proxy(aStreamThatCanFail(handle, failing), {
+    get(target, property) {
+      if (property === 'close') return () => close(() => target.close())
+      const value = Reflect.get(target, property, target) as unknown
+      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
+    },
+  })
+  return { handle: proxied, failTheStream: failing.get(handle)! }
+}
+
 /** A handle whose stream fails under the host when the trigger it keeps in `levers` is pulled. */
 export function aStreamThatCanFail<Handle extends SessionHandle>(
   handle: Handle,
