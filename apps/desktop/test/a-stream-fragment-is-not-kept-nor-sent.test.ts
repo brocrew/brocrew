@@ -1,30 +1,12 @@
-import {
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureLaunches,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { type RuntimeEvent } from '@brobot2/runtime'
-import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from './helpers/test-host'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import {
   acceptEvent,
   createSessionRecord,
   openWindow,
   reopenAtLatest,
 } from '../src/renderer/src/lib/session-record'
-import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import { hostReceivingProviderEvents } from './lib/host-receiving-provider-events'
 
 /**
  * # ⚑ A stream fragment the provider marks `passing` is neither kept nor sent
@@ -36,8 +18,6 @@ import { ProviderDouble, anOpenGate } from './lib/provider-double'
  * know — is still kept and sent.
  */
 
-const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
-
 const aFragment = (label: string): RuntimeEvent => ({
   type: 'unknown',
   provider: 'claude',
@@ -48,59 +28,24 @@ const aFragment = (label: string): RuntimeEvent => ({
 })
 
 describe('a passing fragment reaches the host', () => {
-  let userData: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let window: RecordingSink
-  const handles: FakeSessionHandle[] = []
-  let counter = 0
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-passing-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db)
-    window = new RecordingSink(sinkOwnerId({ id: 1 }))
-    const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) =>
-        new ProviderDouble(provider, handles, issued, anOpenGate()),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      ...fixtureLaunches(() => userData),
-      newSessionId: () => `sess_${String(++counter)}`,
-    })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    handles.length = 0
-  })
-
-  /** ⚑ The provider says it, and the host's pump has run before anyone looks. */
-  const emit = async (event: RuntimeEvent): Promise<void> => {
-    ;(handles[0] as unknown as { push(event: RuntimeEvent): void }).push(event)
-    for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setTimeout(resolve, 5))
-  }
+  const world = hostReceivingProviderEvents('brobot2-passing-')
+  const { emit } = world
 
   const unknownRows = (id: string) =>
-    store
+    world.store
       .events(id)
       .map((entry) => entry.event)
       .filter((event) => event.type === 'unknown')
 
   const sentUnknowns = () =>
-    window.messages.filter((message) => 'event' in message && message.event.type === 'unknown')
+    world.window.messages.filter(
+      (message) => 'event' in message && message.event.type === 'unknown',
+    )
 
   it('🔴 a passing fragment is not written and not sent; one that is not passing is both', async () => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', approvalMode: 'ask', cwd: userData },
-      window,
+    const { sessionId } = await world.host.createSession(
+      { provider: 'claude', approvalMode: 'ask', cwd: world.userData },
+      world.window,
     )
     const rowsBefore = unknownRows(sessionId).length
     const sentBefore = sentUnknowns().length
@@ -119,11 +64,11 @@ describe('a passing fragment reaches the host', () => {
   })
 
   it('⚑ the next event is numbered right behind what was kept: a fragment takes no ordinal', async () => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', approvalMode: 'ask', cwd: userData },
-      window,
+    const { sessionId } = await world.host.createSession(
+      { provider: 'claude', approvalMode: 'ask', cwd: world.userData },
+      world.window,
     )
-    const last = (): number => store.events(sessionId).at(-1)?.ordinal ?? -1
+    const last = (): number => world.store.events(sessionId).at(-1)?.ordinal ?? -1
     const before = last()
     await emit(aFragment('signature_delta'))
     await emit(aFragment('content_block_stop'))
@@ -133,21 +78,21 @@ describe('a passing fragment reaches the host', () => {
   })
 
   it('keeps the live idle state when jumping to latest after a history write fails', async () => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', approvalMode: 'ask', cwd: userData },
-      window,
+    const { sessionId } = await world.host.createSession(
+      { provider: 'claude', approvalMode: 'ask', cwd: world.userData },
+      world.window,
     )
     await emit({ type: 'status', state: 'working' })
     const record = createSessionRecord(sessionId)
-    const initial = host.latestHistory(sessionId)
+    const initial = world.host.latestHistory(sessionId)
     openWindow(record, initial)
     for (const entry of initial.entries) acceptEvent(record, { sessionId, ...entry })
     expect(record.control.status).toBe('working')
     record.window.atTail = false
 
-    const sentBefore = window.messages.length
-    const append = store.append.bind(store)
-    const write = vi.spyOn(store, 'append').mockImplementation((id, ordinal, event, at) => {
+    const sentBefore = world.window.messages.length
+    const append = world.store.append.bind(world.store)
+    const write = vi.spyOn(world.store, 'append').mockImplementation((id, ordinal, event, at) => {
       if (event.type === 'status' && event.state === 'idle') {
         throw Object.assign(new Error('fixture history write failed'), { code: 'SQLITE_FULL' })
       }
@@ -159,20 +104,20 @@ describe('a passing fragment reaches the host', () => {
     } finally {
       write.mockRestore()
     }
-    for (const message of window.messages.slice(sentBefore)) {
+    for (const message of world.window.messages.slice(sentBefore)) {
       if (message.sessionId === sessionId && 'event' in message) acceptEvent(record, message)
     }
     expect(record.control.status).toBe('idle')
 
-    const latest = host.latestHistory(sessionId)
+    const latest = world.host.latestHistory(sessionId)
     const lastStatus = latest.entries.filter(({ event }) => event.type === 'status').at(-1)
     expect(lastStatus?.event).toMatchObject({ type: 'status', state: 'working' })
     reopenAtLatest(record, latest)
     expect(record.control.status).toBe('idle')
 
-    const sentAfterJump = window.messages.length
+    const sentAfterJump = world.window.messages.length
     await emit({ type: 'status', state: 'working' })
-    for (const message of window.messages.slice(sentAfterJump)) {
+    for (const message of world.window.messages.slice(sentAfterJump)) {
       if (message.sessionId === sessionId && 'event' in message) acceptEvent(record, message)
     }
     expect(record.control.status).toBe('working')
