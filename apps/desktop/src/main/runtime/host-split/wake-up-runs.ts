@@ -1,8 +1,6 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { type PlannedWake } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type RuntimeEventSink } from '../conversation-caller'
-import type { NotStartedBecause } from '@brobot2/runtime'
 import { type Provider } from '@brobot2/shared'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type { TranscriptEvent } from '../../../shared/conversation-events'
@@ -11,7 +9,6 @@ import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { type AppNotice } from '../../../shared/app-notice'
 import type { QueuedMessage } from '../queued-message'
 import { NOTHING_SCHEDULED, scheduleHeld } from '../../../shared/agent-state'
-import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import type { ToldNotice } from '../../schedule-attempts-file'
 import { type ScheduleStartReservation } from '../schedule-attempts-owner'
 import { type IntoItsLedger, type Startable } from './deliveries'
@@ -30,23 +27,14 @@ import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { LaunchRegistry } from '../launch-registry'
 import type { ServiceStarts } from './service-starts'
 import type { LedgerWrites } from './ledger-writes'
+import type { WakeUpArming } from './wake-up-arming'
 
 type WakeUpRunsDeps = Pick<RuntimeHostDeps, 'store'>
 
 /** What WakeUpRuns reaches in RuntimeHost, each read only when called. */
 interface WakeUpRunsHost {
   appendIntoItsLedger(sessionId: string, row: IntoItsLedger): boolean
-  armItsWakeUp(
-    conversation: string,
-    lastLifeEnded: Promise<unknown>,
-    /**
-     * Why words an earlier arm held about its jobs end as these take their place; the launch's and
-     * the archive's say so in their own words.
-     */
-    earlierWordsEndBecause?: string,
-    lastKnown?: ScheduleLevel | undefined,
-    itsLedgerSays?: Readonly<Record<string, NotStartedBecause>> | undefined,
-  ): void
+  armItsWakeUp: WakeUpArming['armItsWakeUp']
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
   forgetItsWakeUp(conversation: string): void
   holdUntilItStarts: LedgerWrites['holdUntilItStarts']
@@ -56,11 +44,7 @@ interface WakeUpRunsHost {
   letGoOfItsReservation(conversation: string, reserved?: ScheduleStartReservation): Promise<void>
   limitAccountOf(conversation: string, at: number): string | null
   nameByItsWork(conversation: string): string
-  planItsWake(
-    conversation: string,
-    now: number,
-    lastKnown?: ScheduleLevel | undefined,
-  ): PlannedWake | null
+  planItsWake: WakeUpArming['planItsWake']
   reserveItsStart: ServiceStarts['reserveItsStart']
   setItsWakeUpTimer(conversation: string, wakeUp: WakeUp, wait: number): void
   stallWhatItsJobWouldHaveDriven(conversation: string): void
