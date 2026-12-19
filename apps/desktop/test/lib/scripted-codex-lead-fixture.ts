@@ -1,4 +1,4 @@
-import type { SessionInstructions } from '../../src/shared/instruction-contracts'
+import { launchToldNothing } from '../helpers/session-instructions-fixture'
 import {
   completedTurn,
   threadStartResponse,
@@ -53,23 +53,12 @@ export function aCompaction(push: Push, thread: string, id: string): void {
 
 export const OWED = 'OWED LEAD'
 
-const NOTHING_INJECTED: SessionInstructions = {
-  injected: [],
-  agentMemory: [],
-  provider: [],
-  refused: [],
-  note: '',
-  recallsReported: false,
-  writesReported: true,
-  composed: null,
-}
+const readNothingInjected = launchToldNothing()
 
 /** ⚑ A reader that owes every life one lead, as `main/index.ts`'s does and nothing else of it. */
 export const owesALead: NonNullable<
   ConstructorParameters<typeof RuntimeHost>[0]['readInstructions']
 > = () => ({
-  instructions: NOTHING_INJECTED,
-  systemHint: undefined,
-  memoryLoaded: null,
+  ...readNothingInjected(),
   firstTurnLead: OWED,
 })

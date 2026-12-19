@@ -1,6 +1,6 @@
 import { newConversationGive } from './lib/give-fixture'
 import { expectRecordedCannotRun, expectTaskKept } from './lib/recorded-send'
-import type { SessionInstructions } from '../src/shared/instruction-contracts'
+import { launchToldNothing } from './helpers/session-instructions-fixture'
 import { createHash } from 'node:crypto'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,17 +34,6 @@ import { callOn } from './helpers/call-tool'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
-
-const NOTHING_INJECTED: SessionInstructions = {
-  injected: [],
-  agentMemory: [],
-  provider: [],
-  refused: [],
-  note: '',
-  recallsReported: false,
-  writesReported: true,
-  composed: null,
-}
 
 class Sink implements RuntimeEventSink {
   readonly aPersonIsBehindIt = true
@@ -121,11 +110,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       newSessionId: () => `sess_${String(++counter)}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-      readInstructions: () => ({
-        instructions: NOTHING_INJECTED,
-        systemHint: undefined,
-        memoryLoaded: null,
-      }),
+      readInstructions: launchToldNothing(),
     })
     window = new Sink('webContents:1')
   })

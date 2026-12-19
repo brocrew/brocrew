@@ -18,7 +18,7 @@ import {
   TheApp,
   callOn,
   letItSettle,
-  NOTHING_INJECTED,
+  readNothingInjected,
   waitFor,
   type HostOptions,
 } from './held-messages-fixture'
@@ -478,9 +478,7 @@ describe('D-027 · the flush hands a turn of several over, and what the ledger k
   it('§16 · what a life still owes goes in front of a turn of several, once', async () => {
     let owed = false
     const readInstructions: HostOptions['readInstructions'] = () => ({
-      instructions: NOTHING_INJECTED,
-      systemHint: undefined,
-      memoryLoaded: null,
+      ...readNothingInjected(),
       ...(owed ? { firstTurnLead: 'OWED LEAD' } : {}),
     })
     /** ⚑ A Codex conversation that holds these messages when the app quits, and is resumed owing its lead. */
