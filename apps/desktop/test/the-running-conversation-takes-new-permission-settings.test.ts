@@ -8,6 +8,22 @@ import type { Provider } from '@brobot2/shared'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { RuntimeHost } from './helpers/test-host'
 import { waitFor } from './lib/runtime-host-sink-fixture'
+import { providerConfigOf } from './lib/hosts-over-a-scratch-database'
+
+/** A host over a scratch data folder, its runtime a fake and its store the null one but `store`. */
+function aHostOver(userData: string, store: Partial<typeof NULL_SESSION_STORE> = {}): RuntimeHost {
+  let counter = 0
+  return new RuntimeHost({
+    store: { ...NULL_SESSION_STORE, ...store },
+    ...neutralHostDeps(() => userData),
+    createRuntime: (provider: Provider) => new FakeRuntime(provider),
+    prepareProviderHome: (provider) => join(userData, 'provider-homes', provider),
+    providerHomePath: (provider) => join(userData, 'provider-homes', provider),
+    resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
+    newSessionId: () => `sess_${++counter}`,
+    readProviderConfig: providerConfigOf('X', 'm'),
+  })
+}
 
 describe('RuntimeHost — a wholesale grant is disclosed the moment it is made (058)', () => {
   let userData: string
@@ -16,23 +32,7 @@ describe('RuntimeHost — a wholesale grant is disclosed the moment it is made (
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-grants-'))
-    let counter = 0
-    host = new RuntimeHost({
-      store: NULL_SESSION_STORE,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider),
-      prepareProviderHome: (provider) => join(userData, 'provider-homes', provider),
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
-      newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'X',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
-    })
+    host = aHostOver(userData)
     sink = new RecordingSink()
   })
 
@@ -139,29 +139,12 @@ describe('RuntimeHost — changing a setting mid-conversation (076)', () => {
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-live-settings-'))
     writes = []
-    let counter = 0
-    host = new RuntimeHost({
-      store: {
-        ...NULL_SESSION_STORE,
-        setModel: (sessionId, model) => writes.push(`model:${sessionId}:${model ?? '(none)'}`),
-        setReasoningEffort: (sessionId, effort) =>
-          writes.push(`effort:${sessionId}:${effort ?? '(none)'}`),
-        startPlanMode: (sessionId) => writes.push(`planOn:${sessionId}`),
-        endPlanMode: (sessionId) => writes.push(`planOff:${sessionId}`),
-      },
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider),
-      prepareProviderHome: (provider) => join(userData, 'provider-homes', provider),
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
-      newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'X',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
+    host = aHostOver(userData, {
+      setModel: (sessionId, model) => writes.push(`model:${sessionId}:${model ?? '(none)'}`),
+      setReasoningEffort: (sessionId, effort) =>
+        writes.push(`effort:${sessionId}:${effort ?? '(none)'}`),
+      startPlanMode: (sessionId) => writes.push(`planOn:${sessionId}`),
+      endPlanMode: (sessionId) => writes.push(`planOff:${sessionId}`),
     })
     sink = new RecordingSink()
   })
@@ -318,25 +301,8 @@ describe('RuntimeHost — the go-ahead that releases a plan (060)', () => {
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-goahead-'))
     ended = []
-    let counter = 0
-    host = new RuntimeHost({
-      store: {
-        ...NULL_SESSION_STORE,
-        endPlanMode: (sessionId, at) => ended.push({ sessionId, at }),
-      },
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider),
-      prepareProviderHome: (provider) => join(userData, 'provider-homes', provider),
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
-      newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'X',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
+    host = aHostOver(userData, {
+      endPlanMode: (sessionId, at) => ended.push({ sessionId, at }),
     })
     sink = new RecordingSink()
   })
