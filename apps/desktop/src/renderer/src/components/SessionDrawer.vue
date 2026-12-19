@@ -17,13 +17,7 @@ import type {
 
 import { workGivenOutView } from '../lib/work-given-out'
 import { changeSet, tabCount } from '../lib/changes'
-import {
-  attentionTraces,
-  DRAWER_TABS,
-  RESERVED_TABS,
-  type DrawerFit,
-  type DrawerTab,
-} from '../lib/drawer'
+import { attentionTraces, DRAWER_TABS, type DrawerFit, type DrawerTab } from '../lib/drawer'
 import type { PanelAsset } from '../lib/session-panel'
 import type { TranscriptState } from '../lib/transcript'
 import type { WorkGivenOutReading } from '../lib/work-given-out'
@@ -73,9 +67,7 @@ const emit = defineEmits<{
   openDocument: [resourceId: string]
 }>()
 
-const tabs = computed(() => DRAWER_TABS)
 const kept = computed(() => keptInThisConversation(props.state.items))
-const reserved = RESERVED_TABS
 
 /**
  * Only the tab dot and cross-tab bar are drawn here; the toggle badge and
@@ -131,7 +123,7 @@ const tabDomId = (id: DrawerTab): string => `${idBase}-tab-${id}`
 
 /** The strip's one Tab stop: the selected tab. */
 const stop = computed<DrawerTab | null>(
-  () => tabs.value.find((entry) => entry.id === props.tab)?.id ?? tabs.value[0]?.id ?? null,
+  () => DRAWER_TABS.find((entry) => entry.id === props.tab)?.id ?? DRAWER_TABS[0]?.id ?? null,
 )
 
 /** What a person hears for a tab: its name, plus the count or the waiting mark drawn on it. */
@@ -148,8 +140,8 @@ const strip = ref<HTMLElement | null>(null)
 
 /** The tab an arrow, Home or End key moves to, focusing it; null for any other key. */
 function steer(event: KeyboardEvent, at: number): DrawerTab | null {
-  const to = tabDestination(event.key, at, tabs.value.length, 'edge')
-  const next = to === null ? undefined : tabs.value[to]
+  const to = tabDestination(event.key, at, DRAWER_TABS.length, 'edge')
+  const next = to === null ? undefined : DRAWER_TABS[to]
   if (!next) return null
   event.preventDefault()
   strip.value?.querySelector<HTMLElement>(`[data-cy="drawer-tab-${next.id}"]`)?.focus()
@@ -176,10 +168,10 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   >
     <!-- One row, never scrolling, never spilling into a "more" menu — a tab behind an overflow is
          an attention signal you cannot see. Only the ACTIVE tab carries its label (088), which is
-         what keeps all six on one row at every width without anything having to decide. -->
+         what keeps all four on one row at every width without anything having to decide. -->
     <div ref="strip" class="drawer-tabs" role="tablist" data-cy="drawer-tabs">
       <button
-        v-for="(entry, at) in tabs"
+        v-for="(entry, at) in DRAWER_TABS"
         :key="entry.id"
         class="tab"
         :class="{ active: props.tab === entry.id }"
@@ -205,7 +197,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
         <!-- The active tab alone has a label; brighter `.tab.active` ink reinforces that marker. An underline would repeat the same state. -->
         <span v-if="props.tab === entry.id" class="tab-label">{{ entry.label }}</span>
         <!-- The dot rides the ICON, and since 088 that is not a precaution but the ordinary case:
-             five of the six tabs have no label at all, so a label-borne signal would be invisible
+             three of the four tabs have no label at all, so a label-borne signal would be invisible
              on every tab except the one you are already looking at. -->
         <span
           v-if="entry.id === 'open' && traces.tabDot"
@@ -240,19 +232,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
           >{{ working }}</span
         >
       </button>
-
-      <!-- Reserved (078). Dimmed and disabled: the strip that gets laid out is the six-tab one. -->
-      <button
-        v-for="slot in reserved"
-        :key="slot.id"
-        class="tab reserved"
-        type="button"
-        disabled
-        :data-cy="`drawer-tab-${slot.id}`"
-        :title="`${slot.label} — ${slot.hint}. Reserved; not built yet.`"
-      >
-        <svg class="icon"><use :href="slot.icon" /></svg>
-      </button>
+      <!-- The disabled placeholder tabs (078) went once Changes and Context were built. -->
     </div>
 
     <!-- A waiting card is never MERELY a dot. On any tab that is not where it lives, the drawer
@@ -454,15 +434,6 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
 .tab .icon {
   width: 15px;
   height: 15px;
-}
-
-.tab:disabled {
-  color: var(--faint);
-  opacity: 0.5;
-}
-
-.tab.reserved {
-  padding: 0 var(--space-4);
 }
 
 .tab-attn {
