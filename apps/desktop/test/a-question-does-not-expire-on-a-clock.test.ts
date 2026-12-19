@@ -28,6 +28,7 @@ import {
   fixtureLaunches,
   closeHostFixtureFailFast,
 } from './lib/host-fixture'
+import { settledAfterAnInterval } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -186,20 +187,7 @@ describe('591 · a question does not expire on a clock', () => {
    * verb that returned immediately still takes several ticks to travel back through `guarded`, the
    * tool's `call` and `callOn`, so the sentinel wins either way.
    */
-  const settledYet = async (promise: Promise<unknown>): Promise<boolean> => {
-    const pending = Symbol('pending')
-    let outcome: unknown = pending
-    void promise.then(
-      (value) => {
-        outcome = value
-      },
-      (error: unknown) => {
-        outcome = error
-      },
-    )
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    return outcome !== pending
-  }
+  const settledYet = settledAfterAnInterval
 
   const sourceOf = (dir: string, file: string): string => readFileSync(join(dir, file), 'utf8')
 

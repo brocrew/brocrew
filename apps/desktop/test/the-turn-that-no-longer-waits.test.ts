@@ -11,7 +11,7 @@ import { RuntimeHost } from './helpers/giver-notice-host'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
-import { waitFor } from './helpers/test-timing'
+import { settledAfterAnInterval, waitFor } from './helpers/test-timing'
 
 /**
  * 🔴 **608 · the turn that no longer waits** — `HO-084` §4 (B1), held behind `603` by `HO-085` §4.
@@ -155,20 +155,7 @@ describe('608 · the turn that no longer waits', () => {
    * that writes three rows and returns takes microtasks, and 50 ms is three orders of magnitude
    * more than it needs. ⛔ Before `608` the same promise was pending for five minutes.
    */
-  const settledYet = async (promise: Promise<unknown>): Promise<boolean> => {
-    const pending = Symbol('pending')
-    let outcome: unknown = pending
-    void promise.then(
-      (value) => {
-        outcome = value
-      },
-      (error: unknown) => {
-        outcome = error
-      },
-    )
-    await new Promise((resolve) => setTimeout(resolve, 50))
-    return outcome !== pending
-  }
+  const settledYet = settledAfterAnInterval
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
 

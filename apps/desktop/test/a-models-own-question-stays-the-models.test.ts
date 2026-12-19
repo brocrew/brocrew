@@ -13,6 +13,7 @@ import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { callAs } from './helpers/call-tool'
 import { ProviderDouble } from './lib/provider-double'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { settledAfterAnInterval } from './helpers/test-timing'
 
 /**
  * 🔴 **D-009 · a model's OWN question stays the model's.**
@@ -41,19 +42,7 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
  * ⛔ **Whether the provider was answered, after a real interval** — a request nobody answers never
  * settles, so an `await` on it would be red by timeout rather than by the assertion.
  */
-async function settledYet(promise: Promise<UserInputResponse>): Promise<boolean> {
-  let settled = false
-  void promise.then(
-    () => {
-      settled = true
-    },
-    () => {
-      settled = true
-    },
-  )
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  return settled
-}
+const settledYet = settledAfterAnInterval
 
 interface Child {
   readonly id: string

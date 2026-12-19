@@ -26,6 +26,7 @@ import { REQUEST_IS_OPEN } from '../src/shared/questions'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
+import { settledAfterAnInterval } from './helpers/test-timing'
 
 const mint = vi.hoisted(() => ({ next: null as (() => string) | null }))
 vi.mock('../src/main/ids', async (importOriginal) => {
@@ -40,20 +41,7 @@ vi.mock('../src/main/ids', async (importOriginal) => {
  * ⛔ **Whether a promise has settled after a real interval** — `a-question-a-worker-can-ask`'s
  * helper, for its reason: a macrotask tick is what separates *answered* from *not yet*.
  */
-async function settledYet(promise: Promise<unknown>): Promise<boolean> {
-  const pending = Symbol('pending')
-  let outcome: unknown = pending
-  void promise.then(
-    (value) => {
-      outcome = value
-    },
-    (error: unknown) => {
-      outcome = error
-    },
-  )
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  return outcome !== pending
-}
+const settledYet = settledAfterAnInterval
 
 /**
  * ⚑ **`656`'s stream lever** (`what-a-close-does-that-a-reopen-never-undoes` §6): the stream fails
