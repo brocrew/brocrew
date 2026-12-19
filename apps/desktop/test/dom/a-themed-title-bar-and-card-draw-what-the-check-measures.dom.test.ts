@@ -2,11 +2,12 @@ import { nextTick } from 'vue'
 import { afterEach, describe, expect, it } from 'vitest'
 import AppTitleBar from '../../src/renderer/src/components/AppTitleBar.vue'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
-import { contrastRatio, type Rgba } from '../../src/shared/themes/colour'
+import { contrastRatio } from '../../src/shared/themes/colour'
 import { resolveTheme, type Theme } from '../../src/shared/themes/theme'
 import { validateTheme } from '../../src/shared/themes/validate'
 import { shippedDefined } from '../themes/fixtures'
 import { mount, unmountAll } from './harness'
+import { painted } from './what-is-painted-under'
 
 const BASE = shippedDefined()
 
@@ -17,20 +18,6 @@ function read(own: Record<string, unknown>): Theme {
   )
   if (!theme.ok) throw new Error(JSON.stringify(theme.problems))
   return resolveTheme(theme.theme, BASE)
-}
-
-const canvas = document.createElement('canvas')
-canvas.width = 1
-canvas.height = 1
-const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-
-function painted(computed: string): Rgba {
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = '#000'
-  ctx.fillStyle = computed
-  ctx.fillRect(0, 0, 1, 1)
-  const d = ctx.getImageData(0, 0, 1, 1).data
-  return { r: d[0]!, g: d[1]!, b: d[2]!, a: 1 }
 }
 
 const INFO = {
