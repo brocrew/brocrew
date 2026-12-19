@@ -19,16 +19,13 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallNotices, RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { PIECE_TITLE_CHARS } from '../src/shared/piece-called'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import {
   closeHostFixtureFailFast,
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
   fixtureProviderConfig,
+  fixtureHostPaths,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { noStall } from './person-work-stall-fixture'
@@ -97,12 +94,8 @@ describe('D-016 · commit 6 · take_on_work — the host', () => {
     issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...fixtureHostPaths(() => userData),
       createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,

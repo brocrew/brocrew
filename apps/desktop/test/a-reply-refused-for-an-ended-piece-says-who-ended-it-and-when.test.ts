@@ -24,17 +24,14 @@ import {
   admitReply,
   type ReplyRefusal,
 } from '../src/main/runtime/reply-rails'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { clockTime } from '../src/shared/clock'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces } from '../src/shared/tasks'
 import {
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
   fixtureProviderConfig,
   fixtureLedger,
+  fixtureHostPaths,
 } from './lib/host-fixture'
 
 /**
@@ -353,12 +350,8 @@ describe('D-025 · §3-§6 · a refused reply through the real host', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...fixtureHostPaths(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,

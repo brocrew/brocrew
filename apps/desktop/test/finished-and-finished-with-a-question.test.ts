@@ -8,7 +8,6 @@ import {
   type WorkReport,
 } from '../src/shared/work-report-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
@@ -18,8 +17,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from './helpers/test-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { replyText, workAnswered, workUndriven } from '../src/main/runtime/reply-rails'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { derivePieces } from '../src/shared/tasks'
 import { undrivenSentence } from '../src/shared/stalled-work'
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
@@ -30,9 +27,8 @@ import {
   fixtureFolder,
   fixtureDatabase,
   RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
   fixtureProviderConfig,
+  fixtureHostPaths,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { peopleOpener } from './helpers/person-opens-session'
@@ -98,12 +94,8 @@ describe('406 · finished, and finished with a question', () => {
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...fixtureHostPaths(() => userData),
       createRuntime: (provider: Provider) => new FakeRuntime(provider, { sessions: issued }),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
