@@ -13,7 +13,7 @@ import {
 } from '@brobot2/runtime/claude'
 import type { Options, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import type { ProviderAuthOps } from '../src/main/connections/homes'
 import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { prepareOnTheLogin } from '../src/main/connections/claude/subscription'
@@ -23,67 +23,14 @@ import { createSessionStore as createRendererStore } from '../src/renderer/src/l
 import type { SessionRecord } from '../src/renderer/src/lib/session-record'
 import { REOPENED_ON_A_RENEWED_SIGN_IN, type NoticeItem } from '../src/renderer/src/lib/transcript'
 import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
-import type { ResumedSession, RuntimeBridge, RuntimeEventMessage } from '../src/shared/runtime-ipc'
-import { everythingOverTheWire } from './lib/the-wire'
+import type { ResumedSession } from '../src/shared/runtime-ipc'
+import { Window } from './lib/a-window-on-a-host'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 // Real host, ledger and Claude adapter over scripted SDK frames and a synthetic machine login.
 
 class FakeQuery extends ClaudeQueryDouble {
   readonly sent: unknown[] = []
-}
-
-class Window {
-  readonly received: RuntimeEventMessage[] = []
-  readonly resumes: ResumedSession[] = []
-  private listeners: ((message: RuntimeEventMessage) => void)[] = []
-  readonly sink: RuntimeEventSink
-
-  constructor(private readonly host: RuntimeHost) {
-    const listeners = (): ((message: RuntimeEventMessage) => void)[] => this.listeners
-    this.sink = {
-      ownerId: 'webContents:1',
-      aPersonIsBehindIt: true,
-      alive: true,
-      send: (message) => {
-        this.received.push(message)
-        listeners().forEach((listener) => listener(message))
-      },
-      sendLiveness: () => {},
-    }
-  }
-
-  bridge(): RuntimeBridge {
-    const run = async <T>(kind: string, input: Record<string, unknown> = {}): Promise<T> => {
-      const answered = await executeRuntimeCommand(this.host, this.sink, {
-        kind,
-        ...input,
-      } as Parameters<typeof executeRuntimeCommand>[2])
-      return structuredClone(answered) as T
-    }
-    const bridge: Partial<RuntimeBridge> = {
-      createSession: (input) => run('createSession', { ...input }),
-      resume: async (input) => {
-        const handed = await run<ResumedSession>('resume', { ...input })
-        this.resumes.push(handed)
-        return handed
-      },
-      look: async (input) => {
-        const handed = await run<ResumedSession>('look', { ...input })
-        this.resumes.push(handed)
-        return handed
-      },
-      onEvent: (fn) => {
-        this.listeners.push(fn)
-        return () => {
-          this.listeners = this.listeners.filter((one) => one !== fn)
-        }
-      },
-      onLiveness: () => () => {},
-      attachOpen: () => run<ResumedSession[]>('attachOpen'),
-    }
-    return everythingOverTheWire(bridge) as RuntimeBridge
-  }
 }
 
 const frame = (value: Record<string, unknown>): SDKMessage => value as unknown as SDKMessage
@@ -99,6 +46,8 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   let launches: { fq: FakeQuery; options: Options }[]
   let machineLogin: string | null
   let readMachineLogin: (() => Promise<string | null>) | undefined
+  /** The Keychain's login read once, with whether it has ended: as the desktop wires the runtime. */
+  let loginNow: (() => Promise<{ accessToken: string; ended: boolean } | null>) | undefined
   let renewal: ((reason?: 'rejected') => Promise<ClaudeLoginRenewal>) | undefined
   let renewAfterRejection: boolean
   let nextId: number
@@ -131,6 +80,15 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
           async (sessionId) => announced.has(sessionId),
           () => machineLogin,
           async () => (readMachineLogin === undefined ? machineLogin : readMachineLogin()),
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          [],
+          'profile',
+          loginNow,
         ),
       prepareProviderHome: (which) => {
         if (machineLogin === null) {
@@ -198,6 +156,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     launches = []
     machineLogin = 'test-token-at-launch'
     readMachineLogin = undefined
+    loginNow = undefined
     renewal = undefined
     renewAfterRejection = false
     nextId = 0
@@ -383,6 +342,22 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       expect(runs()).toBe(1)
     },
   )
+
+  it('a turn refused on an ended login still renews it, and continues on the renewed one', async () => {
+    const runs = rejectedRenewer('changed', true)
+    const launched = machineLogin!
+    loginNow = async () =>
+      machineLogin === null
+        ? { accessToken: launched, ended: true }
+        : { accessToken: machineLogin, ended: false }
+    const { host, sessionId } = await killedMidTurn(() => {
+      machineLogin = null
+    })
+    await waitFor(() => launches.length === 2, 'the same-session resume')
+    expect(launches[1]!.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-token-renewed')
+    await decided(host, sessionId)
+    expect(runs()).toBe(1)
+  })
 
   it.each(['unchanged', 'failure', 'timeout'] as const)(
     'keeps Sign in again when renewal is %s',

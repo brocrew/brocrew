@@ -315,3 +315,60 @@ describe('147 — a session notices its sign-in has been replaced', () => {
     expect(late.signInSuperseded).toBe(false)
   })
 })
+
+describe('a session whose login has ended', () => {
+  type Login = { accessToken: string; ended: boolean } | null
+  /** Started on `A`; `login` then says what the Keychain holds, read once per check. */
+  async function sessionOn(login: () => Login): Promise<{ handle: SessionHandle }> {
+    const runtime = new ClaudeRuntime(
+      () => new FakeQuery(),
+      async () => true,
+      () => 'sk-ant-oat01-A',
+      async () => 'sk-ant-oat01-A',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      [],
+      'profile',
+      async () => login(),
+    )
+    return { handle: await runtime.start(START) }
+  }
+
+  it('says ended, not replaced: a renewal cures it, and nothing is latched', async () => {
+    const { handle } = await sessionOn(() => ({ accessToken: 'sk-ant-oat01-A', ended: true }))
+    expect(await handle.checkSignIn?.()).toBe('ended')
+    expect(handle.signInSuperseded).toBe(false)
+  })
+
+  it('is replaced once the Keychain holds another token that has not ended', async () => {
+    let login: Login = { accessToken: 'sk-ant-oat01-A', ended: true }
+    const { handle } = await sessionOn(() => login)
+    expect(await handle.checkSignIn?.()).toBe('ended')
+    login = { accessToken: 'sk-ant-oat01-B', ended: false }
+    expect(await handle.checkSignIn?.()).toBe(true)
+    expect(handle.signInSuperseded).toBe(true)
+  })
+
+  it('is ended, not replaced, when the other token in the Keychain has ended too', async () => {
+    // Another conversation renewed long ago and nothing has renewed since: the stored login is a
+    // different token, but it is no use either, so only a renewal helps.
+    const { handle } = await sessionOn(() => ({ accessToken: 'sk-ant-oat01-B', ended: true }))
+    expect(await handle.checkSignIn?.()).toBe('ended')
+    expect(handle.signInSuperseded).toBe(false)
+  })
+
+  it('is not judged when the Keychain gives no login to read', async () => {
+    const { handle } = await sessionOn(() => null)
+    expect(await handle.checkSignIn?.()).toBe(false)
+    expect(handle.signInSuperseded).toBe(false)
+  })
+
+  it('is current while its own token has not ended', async () => {
+    const { handle } = await sessionOn(() => ({ accessToken: 'sk-ant-oat01-A', ended: false }))
+    expect(await handle.checkSignIn?.()).toBe(false)
+  })
+})
