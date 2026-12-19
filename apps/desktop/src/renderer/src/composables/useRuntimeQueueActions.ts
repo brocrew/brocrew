@@ -35,7 +35,6 @@ export function useRuntimeQueueActions({
   say,
   takeBackForAPerson,
   moveRequest,
-  answerATodo,
 }: {
   attention: ReturnType<typeof useRuntimeAttention>
   castFacts: ReturnType<typeof screenFacts>
@@ -58,12 +57,6 @@ export function useRuntimeQueueActions({
     requestId: string,
     decision: 'move' | 'here',
   ) => Promise<string | null>
-  answerATodo: (
-    sessionId: string,
-    request: string,
-    done: boolean,
-    note: string,
-  ) => Promise<string | null | { readonly kept: string }>
 }) {
   const {
     needsYou,
@@ -79,19 +72,25 @@ export function useRuntimeQueueActions({
     queueLooked,
     lookForWhatIsYours,
   } = attention
-  const { heldHere, nobodyHolds, settleFromTheQueue, answerFromTheQueue, decideFromOverview } =
-    useQueueAnswers({
-      store: () => store,
-      needsYou,
-      pendingCards,
-      decided,
-      escalated,
-      pressed: pressedWhereNobodyHolds,
-      lastLookAnswered,
-      nameOf: agentHeadingFor,
-      look: lookForWhatIsYours,
-      say,
-    })
+  const {
+    heldHere,
+    nobodyHolds,
+    settleFromTheQueue,
+    answerFromTheQueue,
+    decideFromOverview,
+    answerTodoFromTheQueue,
+  } = useQueueAnswers({
+    store: () => store,
+    needsYou,
+    pendingCards,
+    decided,
+    escalated,
+    pressed: pressedWhereNobodyHolds,
+    lastLookAnswered,
+    nameOf: agentHeadingFor,
+    look: lookForWhatIsYours,
+    say,
+  })
 
   const pendingJumps = reactive(new Set<string>())
   const destinationLoad = shallowRef<{
@@ -191,7 +190,10 @@ export function useRuntimeQueueActions({
         open: (sessionId) => void goToTheWork(sessionId),
         decideInstruction: (askId, approve) => void decideInstructionAsk(askId, approve),
         decideMcpServerRequest: (requestId, approve) => decideAServerRequest(requestId, approve),
-        answerTodo: (sessionId, request, done, note) => answerATodo(sessionId, request, done, note),
+        answerTodo: (sessionId, request, done, note) =>
+          answerTodoFromTheQueue(() => store.answerAction(sessionId, request, done, note)).catch(
+            readableError,
+          ),
         openFile: (resource) => void todoDocument.value?.open(resource),
         closeWork: async (piece) => {
           try {
