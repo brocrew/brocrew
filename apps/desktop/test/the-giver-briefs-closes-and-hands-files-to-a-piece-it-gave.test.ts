@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { type SessionStore } from '../src/main/db/session-store'
 import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
+import { heldEndings } from './helpers/held-notices'
 import { resourceBytes, resourcesRoot } from '../src/main/resources/resources'
 import { pieceLine } from '../src/shared/piece-called'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
@@ -110,18 +111,7 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
   /** What is HELD for a conversation, in the order it was queued. */
   const held = (id: string): string[] =>
     events(id).flatMap((event) => (event.type === 'message_queued' ? [event.text] : []))
-  const unqueued = (id: string): { reason: string; text: string; detail?: string }[] =>
-    events(id).flatMap((event) =>
-      event.type === 'message_unqueued'
-        ? [
-            {
-              reason: event.reason,
-              text: event.text,
-              ...(event.detail === undefined ? {} : { detail: event.detail }),
-            },
-          ]
-        : [],
-    )
+  const unqueued = (id: string) => heldEndings(events(id))
   /** How many rows of each kind a verb can write are on these ledgers, together. */
   const tally = (...ids: string[]): Record<string, number> =>
     Object.fromEntries(

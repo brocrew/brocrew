@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
 import { isGiverStallNotice, RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { giverWorld, letItSettle } from './helpers/giver-world'
+import { heldEndings } from './helpers/held-notices'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { waitFor } from './lib/host-fixture'
@@ -84,18 +85,7 @@ describe('711 · a notice that cannot be true is replaced', () => {
     )
   /** ⚑ …and every message it read, oldest first, whichever turn carried it. */
   const read = (id: string): string[] => turnsRead(id).flat()
-  const unqueued = (pm: string): { reason: string; text: string; detail?: string }[] =>
-    events(pm).flatMap((event) =>
-      event.type === 'message_unqueued'
-        ? [
-            {
-              reason: event.reason,
-              text: event.text,
-              ...(event.detail === undefined ? {} : { detail: event.detail }),
-            },
-          ]
-        : [],
-    )
+  const unqueued = (pm: string) => heldEndings(events(pm))
   /** ⚑ The report a HELD message carries — what a person's transcript draws its entry from. */
   const reportHeldWith = (id: string, says: RegExp): unknown =>
     events(id).flatMap((event) =>

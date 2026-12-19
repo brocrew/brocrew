@@ -6,6 +6,7 @@ import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { giverWorld, letItSettle } from './helpers/giver-world'
+import { heldEndings } from './helpers/held-notices'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {
   closeHostFixtureFailFast,
@@ -93,18 +94,7 @@ describe('698 · the wake’s last stale sentences', () => {
   /** ⚑ What a conversation has READ — every turn it was handed. */
   const read = (id: string): string[] =>
     events(id).flatMap((event) => (event.type === 'user_turn' ? [event.text] : []))
-  const unqueued = (pm: string): { reason: string; text: string; detail?: string }[] =>
-    events(pm).flatMap((event) =>
-      event.type === 'message_unqueued'
-        ? [
-            {
-              reason: event.reason,
-              text: event.text,
-              ...(event.detail === undefined ? {} : { detail: event.detail }),
-            },
-          ]
-        : [],
-    )
+  const unqueued = (pm: string) => heldEndings(events(pm))
   /**
    * ⚑ **A push about work that stalled** — the words every such notice says of its piece
    * (`undrivenWorkText`), which §3.2 waits on as its premise.

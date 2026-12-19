@@ -10,6 +10,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { giverWorld, letItSettle } from './helpers/giver-world'
+import { heldEndings } from './helpers/held-notices'
 import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
@@ -83,18 +84,7 @@ describe('what a waker reads after its own act', () => {
     events(id).flatMap((event) =>
       event.type === 'user_turn' ? theMessagesOf(event).map((message) => message.text) : [],
     )
-  const unqueued = (pm: string): { reason: string; text: string; detail?: string }[] =>
-    events(pm).flatMap((event) =>
-      event.type === 'message_unqueued'
-        ? [
-            {
-              reason: event.reason,
-              text: event.text,
-              ...(event.detail === undefined ? {} : { detail: event.detail }),
-            },
-          ]
-        : [],
-    )
+  const unqueued = (pm: string) => heldEndings(events(pm))
   /**
    * ⚑ **D-016c — the notice a Close pushes** is the stall on the turn the Close cut: *"…is not being
    * worked on: the turn it was running in was stopped"* ({@link UNDRIVEN_SENTENCES}'
