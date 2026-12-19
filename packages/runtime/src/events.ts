@@ -101,41 +101,10 @@ export type ProviderTurnBlock = NonNullable<Extract<RuntimeEvent, { type: 'turn'
 /** `unknown` means no provider has reported a reading yet; show it as no reading, never as 0%. */
 export type ContextReading = ContextReadingEvent['reading'] | { kind: 'unknown' }
 
-export const RUNTIME_EVENT_TYPES = [
-  'session',
-  'conversation_reset',
-  'turn',
-  'turn_summary',
-  'command_summary',
-  'code_change_published',
-  'provider_turn',
-  'assistant_delta',
-  'assistant_message',
-  'tool_call',
-  'tool_result',
-  'permission_request',
-  'user_input_request',
-  'request_resolved',
-  'status',
-  'error',
-  'thinking',
-  'activity',
-  'image',
-  'plan_update',
-  'sub_agent',
-  'context_reading',
-  'compaction',
-  'file_change',
-  'workflow_run',
-  'background_work',
-  'scheduled_work',
-  'provider_commands',
-  'tool_inventory',
-  'memory_recall',
-  'provider_limit_clear',
-  'provider_usage',
-  'unknown',
-] as const
+/** Every event's `type`, in the union's order — read from the schema that defines each one. */
+export const RUNTIME_EVENT_TYPES: readonly RuntimeEvent['type'][] = runtimeEventSchema.options.map(
+  (option) => option.shape.type.value,
+)
 
 /** Ceiling on an `unknown` event's `raw`, in UTF-8 bytes of its JSON. */
 export const MAX_UNKNOWN_RAW_BYTES = 64 * 1024
