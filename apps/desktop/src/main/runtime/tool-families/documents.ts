@@ -18,6 +18,7 @@ import {
   toolArgumentsAtHandler,
 } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
+import { type MadeByItsProfile } from '../work-records'
 import { type Caller } from '../conversation-caller'
 import {
   FILES_FOUND_LISTED,
@@ -81,6 +82,29 @@ const oldestFirst = (received: ReceivedInATurn): readonly Received[] => [
   ...(received.cameWith ?? []),
   received,
 ]
+
+type MadeFile = (MadeByItsProfile & { readonly is: 'listed' })['made'][number]
+
+/** A file a profile made, as list_tasks with made and a profile's record give it. */
+export const madeFilePayload = ({ resource, label, title }: MadeFile): Record<string, unknown> => ({
+  resource: resource.resource,
+  name: resource.name,
+  title: resource.title,
+  piece: resource.piece,
+  label,
+  piece_title: title,
+  kept_at: resource.createdAt,
+})
+
+/** Its line, with a title only where it differs from the name; `when` is each reply's clock. */
+export function madeFileLine(
+  { resource, label, title }: MadeFile,
+  when: (at: number) => string,
+): string {
+  const titled =
+    resource.title === null || resource.title === resource.name ? '' : ` · ${resource.title}`
+  return `  ${resourcesNamed([resource])}${titled} — on ${pieceLine(label, title)}, ${when(resource.createdAt)}`
+}
 
 export function fromClause(from: WhoSentIt, named: (who: AConversation) => string): string {
   switch (from.is) {

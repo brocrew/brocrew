@@ -26,7 +26,7 @@ import {
 } from '../agent-tool-answer-words'
 import { PROVIDER_NAME, type ProviderUsageReading } from '../../../shared/runtime-ipc'
 import { type Provider } from '@brobot2/shared'
-import { READ_ONE_WITH_READ_DOCUMENT, resourcesNamed } from '../reply-rails'
+import { READ_ONE_WITH_READ_DOCUMENT } from '../reply-rails'
 import { type ToolName } from './catalog'
 import { WHEN_THE_ASK_LANDED } from './delivery'
 import { sameModel } from '../../../shared/model-choice'
@@ -34,7 +34,7 @@ import { agentStateWords } from '../../../shared/agent-state'
 import { providerFailureDiagnosis } from '../../../shared/work-reconciliation'
 import { answer, answerList, refusalAnswer } from './answers'
 import { clockTimeFrom } from '../../../shared/clock'
-import { fromClause, receivedPayload } from './documents'
+import { fromClause, madeFileLine, madeFilePayload, receivedPayload } from './documents'
 import {
   namedByItsWorkOnce,
   skippedRecordsSentence,
@@ -345,14 +345,7 @@ function agentRecordText(
       ? 'It has made no files.'
       : [
           'Files it made, newest first:',
-          ...record.files.map(
-            (one) =>
-              `  ${resourcesNamed([one.resource])}${
-                one.resource.title === null || one.resource.title === one.resource.name
-                  ? ''
-                  : ` · ${one.resource.title}`
-              } — on ${pieceLine(one.label, one.title)}, ${at(one.resource.createdAt)}`,
-          ),
+          ...record.files.map((one) => madeFileLine(one, at)),
           ...(record.filesNotListed === 0
             ? []
             : [
@@ -407,15 +400,7 @@ function agentRecordPayload(record: AgentRecord): Readonly<Record<string, unknow
     })),
     ...(record.piecesUnread === 0 ? {} : { pieces_unread: record.piecesUnread }),
     pieces_not_listed: record.piecesNotListed,
-    files: record.files.map((one) => ({
-      resource: one.resource.resource,
-      name: one.resource.name,
-      title: one.resource.title,
-      piece: one.resource.piece,
-      label: one.label,
-      piece_title: one.title,
-      kept_at: one.resource.createdAt,
-    })),
+    files: record.files.map(madeFilePayload),
     files_not_listed: record.filesNotListed,
     rows_unread: record.rowsUnread,
   }
