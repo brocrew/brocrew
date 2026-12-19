@@ -817,7 +817,7 @@ const fromPane: PanelFromThePane = {
             @open-answer="
               (callId, name) => {
                 const from = overlays.runFrom
-                overlays.readingTool = null
+                overlays.closePanelRun()
                 void overlays.openToolAnswer(callId, name, from)
               }
             "
