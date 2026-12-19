@@ -3,7 +3,7 @@ import { railSectionOf } from '../lib/rail-sections'
 import { useRecoveredConversationList } from './useConversationListRecovery'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import { listedConversationRow, type RailRow } from '../lib/conversation-row-view'
-import { recordFacets, standingOf, standingWord, stateForRecord } from '../lib/agent-state'
+import { standingOf, standingWord } from '../lib/agent-state'
 import {
   conversationList,
   withConversationStates,
@@ -14,14 +14,7 @@ import {
 } from '../lib/conversation-list'
 import { basenameOf } from '../lib/paths'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
-// 🔴 **636 · the one wait each row is in, out of the reading that covers every conversation** —
-// see {@link SideRail.waiting}, and {@link theWaitIn} for the three absences it narrows.
-import {
-  theWaitIn,
-  whoItOwesIn,
-  theWorkIn,
-  whatTheWaitsCouldNotRead,
-} from '../lib/conversation-waits'
+import { heldFacetsAndState, whatTheWaitsCouldNotRead } from '../lib/conversation-waits'
 import { providerLimitDisplay } from '../lib/provider-limit-status'
 import type { ProviderBlockStore } from '../lib/provider-limit-facts'
 import { railFacts, useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
@@ -282,18 +275,7 @@ export function useRailRows(
     host: ListedConversation | undefined,
   ): { row: RailRow; at: number } {
     const worker = host?.worker
-    // 🔴 **636 · the sixth facet, and it is the one this record cannot hold** — see
-    // {@link SideRail.waiting}. 🔴 **D-006 · and where the work it holds stands**, off the same
-    // reading. ⚑ **D-017 · R19 — the wait carries who owes it the next move, as the host read it.**
-    const facets = recordFacets(
-      record,
-      theWaitIn(props.waiting, record.sessionId),
-      theWorkIn(props.waiting, record.sessionId),
-      // ⚑ **F036 · who waits on its answer** — the host's own state of it, pushed to its listed row.
-      whoItOwesIn(host?.state),
-      host?.state,
-    )
-    const currentState = stateForRecord(record, host?.state)
+    const { facets, state: currentState } = heldFacetsAndState(record, host?.state, props.waiting)
     const limit = providerLimitDisplay(
       providerBlocks.value.get(record.sessionId) ?? record.meta,
       currentState,
