@@ -1,5 +1,5 @@
 import { page } from 'vitest/browser'
-import { contrastRatio, type Rgba } from '../../src/shared/themes/colour'
+import { contrastRatio, over, type Rgba } from '../../src/shared/themes/colour'
 import { drawnReady, inkRects, wordRects } from './drawn'
 
 /**
@@ -62,6 +62,19 @@ export function see(computed: string): Rgba {
   ctx.fillRect(0, 0, 1, 1)
   const d = ctx.getImageData(0, 0, 1, 1).data
   return { r: d[0]!, g: d[1]!, b: d[2]!, a: d[3]! / 255 }
+}
+
+/** What shows under `el`: its own fill and its ancestors', composited in order over white. */
+export function shownUnder(el: Element): Rgba {
+  const layers: Rgba[] = []
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    const c = see(getComputedStyle(e).backgroundColor)
+    if (c.a > 0) layers.push(c)
+    if (c.a >= 1) break
+  }
+  let shown = layers.pop() ?? { r: 255, g: 255, b: 255, a: 1 }
+  for (const layer of layers.reverse()) shown = { ...over(layer, shown), a: 1 }
+  return shown
 }
 
 /** How a piece of text reads where it is drawn, or why it isn't read. */
