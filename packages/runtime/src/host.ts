@@ -6,7 +6,7 @@ import type { FailureTypes } from './remote/errors'
 import {
   ClaudeRuntime,
   claudeKeychainTokenProviderAsync,
-  claudeLoginNeedsRenewal,
+  claudeLoginNow,
   ClaudeUnavailableError,
   defaultKeychainReaderAsync,
   whyNoClaudeLogin,
@@ -75,7 +75,7 @@ export function agentHost(programs: HostPrograms) {
         claude.managedRoot,
         claude.readableFolders,
         given === 'default' ? 'default' : 'profile',
-        start?.loginEnded,
+        start?.loginNow,
       )
     },
     codex: (given) =>
@@ -115,8 +115,7 @@ function startsOnThisMachine(programs: HostPrograms): {
       apiKeyProvider: () => on.apiKey ?? null,
       launchTokenProvider: () => on.login ?? null,
       authTokenProviderAsync: claudeKeychainTokenProviderAsync(),
-      loginEnded: async () =>
-        claudeLoginNeedsRenewal(await defaultKeychainReaderAsync(), Date.now()),
+      loginNow: async () => claudeLoginNow(await defaultKeychainReaderAsync(), Date.now()),
       whyNoLogin: () => on.whyNoLogin ?? whyNoClaudeLogin(),
     }),
     codex: (on) => ({

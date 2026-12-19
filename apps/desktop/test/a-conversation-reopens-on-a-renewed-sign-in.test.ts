@@ -99,6 +99,8 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
   let launches: { fq: FakeQuery; options: Options }[]
   let machineLogin: string | null
   let readMachineLogin: (() => Promise<string | null>) | undefined
+  /** The Keychain's login read once, with whether it has ended: as the desktop wires the runtime. */
+  let loginNow: (() => Promise<{ accessToken: string; ended: boolean } | null>) | undefined
   let renewal: ((reason?: 'rejected') => Promise<ClaudeLoginRenewal>) | undefined
   let renewAfterRejection: boolean
   let nextId: number
@@ -131,6 +133,15 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
           async (sessionId) => announced.has(sessionId),
           () => machineLogin,
           async () => (readMachineLogin === undefined ? machineLogin : readMachineLogin()),
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          [],
+          'profile',
+          loginNow,
         ),
       prepareProviderHome: (which) => {
         if (machineLogin === null) {
@@ -198,6 +209,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     launches = []
     machineLogin = 'test-token-at-launch'
     readMachineLogin = undefined
+    loginNow = undefined
     renewal = undefined
     renewAfterRejection = false
     nextId = 0
@@ -383,6 +395,22 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
       expect(runs()).toBe(1)
     },
   )
+
+  it('a turn refused on an ended login still renews it, and continues on the renewed one', async () => {
+    const runs = rejectedRenewer('changed', true)
+    const launched = machineLogin!
+    loginNow = async () =>
+      machineLogin === null
+        ? { accessToken: launched, ended: true }
+        : { accessToken: machineLogin, ended: false }
+    const { host, sessionId } = await killedMidTurn(() => {
+      machineLogin = null
+    })
+    await waitFor(() => launches.length === 2, 'the same-session resume')
+    expect(launches[1]!.options.env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('fictional-token-renewed')
+    await decided(host, sessionId)
+    expect(runs()).toBe(1)
+  })
 
   it.each(['unchanged', 'failure', 'timeout'] as const)(
     'keeps Sign in again when renewal is %s',

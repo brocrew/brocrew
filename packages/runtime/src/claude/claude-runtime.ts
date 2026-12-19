@@ -468,7 +468,7 @@ export class ClaudeRuntime implements AgentRuntime {
     private readonly managedProviderHomesRoot?: string,
     private readonly readableFolders: readonly string[] = [],
     private readonly configuration: 'profile' | 'default' = 'profile',
-    private readonly loginEnded?: () => Promise<boolean>,
+    private readonly loginNow?: ClaudeStart['loginNow'],
   ) {
     this.queryFactory = queryFactory
     this.sessionExists = sessionExists
@@ -534,7 +534,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.managedPluginMcp,
       opts.observeManagedPlugins,
       this.configuration === 'default',
-      this.loginEnded,
+      this.loginNow,
     )
     handle.noteAlwaysRulesFile()
     const auth = await this.authForALaunch()
@@ -733,7 +733,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.managedPluginMcp,
         options.observeManagedPlugins,
         this.configuration === 'default',
-        this.loginEnded,
+        this.loginNow,
       )
       handle.noteAlwaysRulesFile()
 
