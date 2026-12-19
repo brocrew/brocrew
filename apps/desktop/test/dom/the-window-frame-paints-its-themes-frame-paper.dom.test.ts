@@ -9,6 +9,7 @@ import { resolveTheme, type Theme } from '../../src/shared/themes/theme'
 import { validateTheme } from '../../src/shared/themes/validate'
 import DEFINED_FILE from '../../resources/themes/defined/theme.json'
 import { contrast, luminance, mount, unmountAll, type Rgba } from './harness'
+import { painted } from './what-is-painted-under'
 
 /**
  * The window's frame under a theme is the frame paper the theme check measures its text on: the
@@ -65,19 +66,10 @@ async function frame(): Promise<{ bar: Element; rail: Element }> {
   return { bar: bar.host.querySelector('.titlebar')!, rail: rail.host.querySelector('.rail')! }
 }
 
-const canvas = document.createElement('canvas')
-canvas.width = 1
-canvas.height = 1
-const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-
 /** The sRGB colour a computed colour paints, whatever space the engine reports it in. */
 const colour = (value: string): Rgba => {
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = '#000'
-  ctx.fillStyle = value
-  ctx.fillRect(0, 0, 1, 1)
-  const d = ctx.getImageData(0, 0, 1, 1).data
-  return [d[0]!, d[1]!, d[2]!, 1]
+  const { r, g, b } = painted(value)
+  return [r, g, b, 1]
 }
 const background = (el: Element): Rgba => colour(getComputedStyle(el).backgroundColor)
 const ink = (el: Element): Rgba => colour(getComputedStyle(el).color)
