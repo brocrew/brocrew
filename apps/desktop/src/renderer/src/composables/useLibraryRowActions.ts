@@ -44,88 +44,73 @@ export function useLibraryRowActions({
   const rebuilding = ref<Record<string, boolean>>({})
 
   /**
+   * One import or rebuild on a row: one at a time. The outcome goes into the map as it is after the
+   * await, so outcomes other rows gained meanwhile are kept, and the rows are read again so the row's
+   * own state comes from the store, not from what the button assumed. A failure is the row's outcome.
+   */
+  async function runOutcome(
+    busy: Ref<Record<string, boolean>>,
+    entry: LibraryEntry,
+    sessionId: string | null,
+    run: () => Promise<LibraryOutcome>,
+  ): Promise<void> {
+    if (busy.value[entry.id]) return
+    busy.value = { ...busy.value, [entry.id]: true }
+    try {
+      const outcome = await run()
+      outcomes.value = { ...outcomes.value, [entry.id]: outcome }
+      await load()
+    } catch (e) {
+      outcomes.value = {
+        ...outcomes.value,
+        [entry.id]: { outcome: 'unreadable', sessionId, readable: false, note: readableError(e) },
+      }
+    } finally {
+      busy.value = { ...busy.value, [entry.id]: false }
+    }
+  }
+
+  /**
    * Import one conversation out of a provider home.
    *
    * Whatever comes back is shown as itself. "Already imported" is an outcome the host names, not a
    * failure — a row that reported it as an error would send someone looking for a bug in a working
    * import.
    */
-  async function importEntry(entry: LibraryEntry): Promise<void> {
-    if (entry.providerSessionId === null || importing.value[entry.id]) return
-    importing.value = { ...importing.value, [entry.id]: true }
-    try {
-      const sessions = selectedClientApi.sessions
-      // Awaited before the map is read, so outcomes other rows gained meanwhile are kept.
-      const outcome = await sessions.importUserHomeSession({
-        provider: entry.provider,
-        providerSessionId: entry.providerSessionId,
-      })
-      outcomes.value = { ...outcomes.value, [entry.id]: outcome }
-      // Re-read so the row's own state — imported, readable — comes from the store rather than from
-      // what the button assumed the press would do.
-      await load()
-    } catch (cause) {
-      outcomes.value = {
-        ...outcomes.value,
-        [entry.id]: {
-          outcome: 'unreadable',
-          sessionId: null,
-          readable: false,
-          note: readableError(cause),
-        },
-      }
-    } finally {
-      importing.value = { ...importing.value, [entry.id]: false }
-    }
+  function importEntry(entry: LibraryEntry): Promise<void> {
+    const { provider, providerSessionId } = entry
+    if (providerSessionId === null) return Promise.resolve()
+    return runOutcome(importing, entry, null, () =>
+      selectedClientApi.sessions.importUserHomeSession({ provider, providerSessionId }),
+    )
   }
 
   /**
-   * Rebuild one conversation's transcript from its provider's file (065).
-   *
-   * Offered only where the contract says it is worth offering — see {@link behind}. The row re-reads
-   * itself afterwards for the same reason the import does: what state it ended in is the store's to
-   * say, not the button's to assume.
+   * Rebuild one conversation's transcript from its provider's file (065). Offered only where the
+   * contract says it is worth offering — see {@link behind}.
    */
-  async function rebuildEntry(entry: LibraryEntry): Promise<void> {
-    if (entry.recordId === null || rebuilding.value[entry.id]) return
-    rebuilding.value = { ...rebuilding.value, [entry.id]: true }
-    const originalProvider = entry.provider
-    try {
-      const sessions = selectedClientApi.sessions
-      const result = await sessions.rebuildLedger({ sessionId: entry.recordId })
-      outcomes.value = {
-        ...outcomes.value,
-        [entry.id]: {
-          // The rebuild's own words, mapped onto the same row surface the import already uses rather
-          // than a second one beside it.
-          //
-          // ⚠️ **Three buckets, not two** (review). Everything-but-success used to land on
-          // `unreadable`, which this surface paints in warning colour — so "BroBot2 is shutting down,
-          // so nothing was started" arrived looking like a fault, and a user who read the sentence and
-          // then saw the colour would believe the colour. Only the endings where something actually
-          // did not work are warned about; the benign ones borrow `up-to-date`, which is what the
-          // import path already uses for "you already have this".
-          outcome: rebuildOutcome(result.outcome),
-          sessionId: entry.recordId,
-          readable: result.status?.present ?? false,
-          note: rebuildNote(result),
-          ...(result.outcome === 'gone' ? { goneProvider: originalProvider } : {}),
-        },
+  function rebuildEntry(entry: LibraryEntry): Promise<void> {
+    const { recordId, provider: originalProvider } = entry
+    if (recordId === null) return Promise.resolve()
+    return runOutcome(rebuilding, entry, recordId, async () => {
+      const result = await selectedClientApi.sessions.rebuildLedger({ sessionId: recordId })
+      return {
+        // The rebuild's own words, mapped onto the same row surface the import already uses rather
+        // than a second one beside it.
+        //
+        // ⚠️ **Three buckets, not two** (review). Everything-but-success used to land on
+        // `unreadable`, which this surface paints in warning colour — so "BroBot2 is shutting down,
+        // so nothing was started" arrived looking like a fault, and a user who read the sentence and
+        // then saw the colour would believe the colour. Only the endings where something actually
+        // did not work are warned about; the benign ones borrow `up-to-date`, which is what the
+        // import path already uses for "you already have this".
+        outcome: rebuildOutcome(result.outcome),
+        sessionId: recordId,
+        readable: result.status?.present ?? false,
+        note: rebuildNote(result),
+        ...(result.outcome === 'gone' ? { goneProvider: originalProvider } : {}),
       }
-      await load()
-    } catch (cause) {
-      outcomes.value = {
-        ...outcomes.value,
-        [entry.id]: {
-          outcome: 'unreadable',
-          sessionId: entry.recordId,
-          readable: false,
-          note: readableError(cause),
-        },
-      }
-    } finally {
-      rebuilding.value = { ...rebuilding.value, [entry.id]: false }
-    }
+    })
   }
 
   /**
