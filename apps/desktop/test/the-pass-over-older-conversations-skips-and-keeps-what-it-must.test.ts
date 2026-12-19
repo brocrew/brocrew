@@ -1,19 +1,14 @@
-import { fixtureProviderConfig } from './lib/host-fixture'
 import { pollUntil } from './helpers/test-timing'
-import { mkdirSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { isTheProvidersRecord } from '../src/main/archive/native-file'
 import { newestReplyModel } from '../src/main/providers/claude/native-record'
 import type { AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import type { SessionSettingRows } from '../src/main/database/session-settings'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { aFile, aReply, olderTranscriptsOver } from './lib/older-transcript-fixture'
 
 /**
  * # The launch's pass that puts an older Claude conversation's model on its record: what it skips,
@@ -38,13 +33,8 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 const NOW = 1_800_000_000_000
 
-/** One Claude Code transcript line: a reply that names its model. */
-const aReply = (model: string): string =>
-  `${JSON.stringify({ type: 'assistant', message: { role: 'assistant', model, content: [] } })}\n`
-
 describe('the pass over the older Claude conversations: skips, keeps, counts and stops', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-older-ones-', { now: () => tick() })
-  let userData: string
   let workspace: string
   let db: AppDatabase
   let store: SessionStore
@@ -54,73 +44,28 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
   let transcripts: Map<string, string>
 
   const tick = (): number => clock++
-  const homeOf = (provider: Provider, profileId: string): string =>
-    join(userData, 'provider-homes', profileId, provider)
-
-  const buildHost = (): RuntimeHost =>
-    scratch.host({
-      store,
-      discoverSessions: NO_DISCOVERY,
-      nativeTranscriptPath: (_provider, _home, ref) => transcripts.get(ref.sessionId) ?? null,
-      exportDirectory: () => join(userData, 'exports'),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider),
-      prepareProviderHome: (provider: Provider, profileId?: string) => {
-        const home = homeOf(provider, profileId ?? 'default')
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (provider: Provider, profileId: string) => homeOf(provider, profileId),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_older_${String(tick())}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
+  const older = olderTranscriptsOver(scratch, {
+    store: () => store,
+    workspace: () => workspace,
+    transcripts: () => transcripts,
+    tick,
+  })
+  const { homeOf, aConversationThisAppStarted } = older
 
   beforeEach(() => {
-    ;({ dir: userData, db, store } = scratch)
+    ;({ db, store } = scratch)
     workspace = scratch.folder('brobot2-older-ones-cwd-')
     clock = NOW
     transcripts = new Map()
-    host = buildHost()
+    host = older.host()
   })
 
   const waitFor = (what: string, done: () => boolean) =>
     pollUntil(done, what, { timeoutMs: 4000, intervalMs: 5 })
 
-  /** A file at `path`, its folders made. */
-  const aFile = (path: string, text: string): string => {
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, text)
-    return path
-  }
-
   /** A transcript in profile `pm`'s own Claude `projects/`, named for `name`. */
   const aTranscript = (name: string, text: string): string =>
     aFile(join(homeOf('claude', 'pm'), 'projects', 'p', `${name}.jsonl`), text)
-
-  /**
-   * A conversation this app started, in profile `pm`, with a provider id and NO model recorded —
-   * neither set nor reported — and the archive finding `transcript` for it.
-   */
-  const aConversationThisAppStarted = (
-    id: string,
-    provider: Provider,
-    transcript: string,
-  ): string => {
-    store.create({ id, provider, cwd: workspace, approvalMode: 'ask', profileId: 'pm' })
-    store.append(
-      id,
-      0,
-      {
-        type: 'session',
-        state: 'started',
-        ref: { provider, sessionId: `p_${id}`, cwd: workspace, rotation: 0 },
-      } as Parameters<SessionStore['append']>[2],
-      tick(),
-    )
-    transcripts.set(`p_${id}`, transcript)
-    return id
-  }
 
   /** The control: a plain transcript in the profile's own `projects/`, newest reply `m1`. */
   const thePlainOne = (): string => {
@@ -215,7 +160,7 @@ describe('the pass over the older Claude conversations: skips, keeps, counts and
 
     // ⚑ The next launch, with its own store object, records it.
     store = createSessionStore(db, tick)
-    host = buildHost()
+    host = older.host()
     expect(await host.recordWhatTheOlderOnesRan()).toEqual({ recorded: 1, noRecordLeft: 0 })
     expect(store.whatItRunsOn(plain)).toMatchObject({ reportedModel: 'm1' })
   })
