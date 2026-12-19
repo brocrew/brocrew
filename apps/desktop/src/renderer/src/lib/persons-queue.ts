@@ -216,20 +216,9 @@ export function createPersonsQueue(): PersonsQueue {
   }))
   const workWaits = computed(() =>
     workWaitsView(
-      {
-        todos: answered.value === null ? null : todosOf(answered.value),
-        incidents: incidentsRead.value.incidents,
-        lastLookAnswered: {
-          todos: world.value.lastLookAnswered.questions,
-          incidents: incidentsRead.value.lastLookAnswered,
-        },
-        incidentsShort: {
-          rowsUnread: incidentsRead.value.rowsUnread ?? 0,
-          ...(incidentsRead.value.ledgersSkipped === undefined
-            ? {}
-            : { ledgersSkipped: incidentsRead.value.ledgersSkipped }),
-        },
-      },
+      answered.value,
+      world.value.lastLookAnswered.questions,
+      incidentsRead.value,
       world.value.now,
     ),
   )
