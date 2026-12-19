@@ -60,3 +60,18 @@ it('returns successful results unchanged and records their detail only in Debug 
   expect(line).toMatch(/\[debug\] \(ipc\)\s+app:fictional-save/)
   expect(line).toContain('ms:')
 })
+
+it('names the command a call carried, and no kind for a call that carried none', async () => {
+  const { log, backend } = await ipcCapture()
+  setDebug(true)
+  guardedAppIpc(backend).handle('app:fictional-channel', () => 'done')
+  const listener = backend.handle.mock.calls[0]![1] as Parameters<IpcMain['handle']>[1]
+  const event = { sender: {} } as IpcMainInvokeEvent
+  listener(event, { kind: 'fictionalCommand', text: 'not logged' })
+  listener(event, 'a plain argument')
+  await Promise.resolve()
+  const [named, plain] = await log.lines(2)
+  expect(named).toMatch(/call: \d+, kind: 'fictionalCommand', ms: \d+/)
+  expect(named).not.toContain('not logged')
+  expect(plain).not.toContain('kind')
+})

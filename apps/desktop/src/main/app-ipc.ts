@@ -3,10 +3,15 @@ import type { IpcMain, IpcMainEvent } from 'electron'
 import { errorText, logDebug, logError } from './logging/log'
 
 let calls = 0
-function logTheCall(channel: string, invoke: () => unknown): unknown {
+function logTheCall(channel: string, first: unknown, invoke: () => unknown): unknown {
   const call = ++calls
   const began = performance.now()
-  const facts = () => ({ call, ms: Math.round(performance.now() - began) })
+  // A channel that carries many commands says which one this call was.
+  const kind =
+    typeof first === 'object' && first !== null && 'kind' in first && typeof first.kind === 'string'
+      ? { kind: first.kind }
+      : {}
+  const facts = () => ({ call, ...kind, ms: Math.round(performance.now() - began) })
   const failed = (error: unknown) =>
     logError('ipc', channel, { ...facts(), error: errorText(error) })
   try {
@@ -26,7 +31,7 @@ export function guardedAppIpc(
   const app: Pick<IpcMain, 'handle' | 'removeHandler' | 'on' | 'removeListener'> = {
     handle(channel, listener) {
       backend.handle(channel, (event, ...args) => {
-        return logTheCall(channel, () => listener(event, ...args))
+        return logTheCall(channel, args[0], () => listener(event, ...args))
       })
     },
     removeHandler(channel) {
