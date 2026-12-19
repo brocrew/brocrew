@@ -73,39 +73,29 @@ export function useConversationOverlays(
   const runFrom = ref<Copy>('now')
   const runCopy = computed(() => copyOf(runFrom.value))
 
-  const readingWorkflow = ref<{ sessionId: string; taskId: string } | null>(null)
-  const workflowFor = computed(() =>
-    readingWorkflow.value?.sessionId === props.record.sessionId
-      ? runCopy.value.workflows[readingWorkflow.value.taskId]
-      : undefined,
-  )
+  /** The one run the Run sheet shows, bound to the conversation that opened it. */
+  type RunKind = 'tool' | 'plan' | 'workflow' | 'background'
+  const reading = ref<{ sessionId: string; kind: RunKind; id: string } | null>(null)
+  const selectedRun = <T>(kind: RunKind, read: (id: string) => T | undefined) =>
+    computed(() => {
+      const chosen = reading.value
+      if (chosen?.sessionId !== props.record.sessionId || chosen.kind !== kind) return undefined
+      return read(chosen.id)
+    })
+
+  const workflowFor = selectedRun('workflow', (id) => runCopy.value.workflows[id])
   function backgroundRun(id: string, from: Copy = runFrom.value) {
     const copy = copyOf(from)
     const past = copy.background.history?.find((one) => one.id === id)
     if (past?.outcome !== undefined || past?.unfinished) return past
     return copy.background.running.find((one) => one.id === id) ?? past
   }
-  const readingBackground = ref<{ sessionId: string; id: string } | null>(null)
-  const backgroundFor = computed(() =>
-    readingBackground.value?.sessionId === props.record.sessionId
-      ? backgroundRun(readingBackground.value.id)
-      : undefined,
+  const backgroundFor = selectedRun('background', (id) => backgroundRun(id))
+  const toolFor = selectedRun('tool', (id) =>
+    runCopy.value.items.find((item) => item.kind === 'tool' && item.callId === id),
   )
-  const readingPlan = ref<{ sessionId: string; itemId: string } | null>(null)
-  const readingTool = ref<{ sessionId: string; callId: string } | null>(null)
-  const toolFor = computed(() =>
-    readingTool.value?.sessionId === props.record.sessionId
-      ? runCopy.value.items.find(
-          (item) => item.kind === 'tool' && item.callId === readingTool.value?.callId,
-        )
-      : undefined,
-  )
-  const planFor = computed(() =>
-    readingPlan.value?.sessionId === props.record.sessionId
-      ? runCopy.value.items.find(
-          (item) => item.kind === 'plan' && item.id === readingPlan.value?.itemId,
-        )
-      : undefined,
+  const planFor = selectedRun('plan', (id) =>
+    runCopy.value.items.find((item) => item.kind === 'plan' && item.id === id),
   )
 
   /** What a sub-agent did, with the same sessionId guard as viewing. */
@@ -160,9 +150,8 @@ export function useConversationOverlays(
     () => {
       viewing.value = null
       readingOutput.value = null
-      readingWorkflow.value = null
-      readingPlan.value = null
-      readingTool.value = null
+      // A background run stays selected; the session match hides its sheet elsewhere.
+      if (reading.value?.kind !== 'background') reading.value = null
       readingChild.value = null
       closeToolAnswer()
     },
@@ -198,10 +187,7 @@ export function useConversationOverlays(
   }
 
   function closePanelRun(): void {
-    readingWorkflow.value = null
-    readingPlan.value = null
-    readingTool.value = null
-    readingBackground.value = null
+    reading.value = null
   }
 
   /** Open a run from the side panel, which lists the conversation as it is now, or from `from`. */
@@ -216,16 +202,13 @@ export function useConversationOverlays(
           ? backgroundRun(run.id)?.toolCallId
           : undefined
     if (callId && copy.items.some((item) => item.kind === 'tool' && item.callId === callId)) {
-      readingWorkflow.value = null
-      readingPlan.value = null
-      readingTool.value = { sessionId: props.record.sessionId, callId }
+      reading.value = { sessionId: props.record.sessionId, kind: 'tool', id: callId }
       return true
     }
     if (run.kind === 'background') {
       const work = backgroundRun(run.id)
       if (work?.run?.input || work?.run?.progress || work?.run?.result) {
-        closePanelRun()
-        readingBackground.value = { sessionId: props.record.sessionId, id: run.id }
+        reading.value = { sessionId: props.record.sessionId, kind: 'background', id: run.id }
         return true
       }
     }
@@ -233,18 +216,14 @@ export function useConversationOverlays(
       run.kind === 'checklist' &&
       copy.items.some((item) => item.kind === 'plan' && item.id === run.id)
     ) {
-      readingWorkflow.value = null
-      readingTool.value = null
-      readingPlan.value = { sessionId: props.record.sessionId, itemId: run.id }
+      reading.value = { sessionId: props.record.sessionId, kind: 'plan', id: run.id }
       return true
     }
     if (run.kind === 'agent' && props.onReadChildWork) {
       return openChildWork({ part: 'transcript', agentId: run.id }, run.label, true)
     }
     if (run.kind === 'workflow' && copy.workflows[run.id]) {
-      readingPlan.value = null
-      readingTool.value = null
-      readingWorkflow.value = { sessionId: props.record.sessionId, taskId: run.id }
+      reading.value = { sessionId: props.record.sessionId, kind: 'workflow', id: run.id }
       return true
     }
     return false
@@ -309,7 +288,6 @@ export function useConversationOverlays(
     workflowFor,
     backgroundFor,
     planFor,
-    readingTool,
     toolFor,
     readingOutput,
     outputFor,
