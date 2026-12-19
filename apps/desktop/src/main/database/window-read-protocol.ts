@@ -45,6 +45,8 @@ const foldReuse = z
     routing: z.object({ snapshot: z.string(), touched: conversationIds }).strict().optional(),
   })
   .strict()
+/** A listing is always read whole, so it carries no routing base to answer a delta against. */
+const listingReuse = foldReuse.extend({ routing: z.undefined().optional() })
 
 const givenWork = z.object({ sessionId: conversationId, reuse: foldReuse.optional() }).strict()
 
@@ -82,7 +84,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('routes'), reuse: foldReuse.optional() }).strict(),
-  z.object({ kind: z.literal('listing'), reuse: foldReuse.optional() }).strict(),
+  z.object({ kind: z.literal('listing'), reuse: listingReuse.optional() }).strict(),
   z
     .object({
       kind: z.literal('publication'),
