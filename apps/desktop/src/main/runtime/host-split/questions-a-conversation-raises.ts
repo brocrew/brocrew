@@ -4,7 +4,6 @@ import type {
   QuestionRecipient,
   RequestRoutedEvent,
 } from '../../../shared/question-contracts'
-import type { AgentMessageKind } from '../../../shared/work-report-contracts'
 import {
   type AskOutcome,
   aToDoAnsweredText,
@@ -30,7 +29,6 @@ import {
 } from '../conversation-caller'
 import { DO_IT_HERE, MOVE_IT } from '../../../shared/move-request'
 import type { FactsAQueueCarries, TheStopItsWordsAsked } from '../message-records'
-import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { HeldPiece } from '../spawn-rails'
 import type { HostedSession, WordsForTheNextStart } from './hosted-session'
 import {
@@ -68,6 +66,7 @@ import type { AskRecording } from './ask-recording'
 import type { GiveWorkDoors } from './give-work-doors'
 import type { QuestionDelivery } from './question-delivery'
 import type { StopAsks } from './stop-asks'
+import type { SendAndQueue } from './send-and-queue'
 
 /** What QuestionsItRaises reaches in RuntimeHost, each read only when called. */
 interface QuestionsItRaisesHost {
@@ -99,16 +98,7 @@ interface QuestionsItRaisesHost {
   prepareTextForSend: GiveWorkDoors['prepareTextForSend']
   publishOurs(session: HostedSession, event: QuestionAskedEvent | RequestRoutedEvent): void
   questionDestination(address: string): string | null
-  queueMessage(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments?: readonly HandedPath[],
-    kind?: MailboxKind,
-    facts?: FactsAQueueCarries,
-    says?: AgentMessageKind,
-    onRecipient?: (recipient: string) => void,
-  ): Promise<QueueOutcome>
+  queueMessage: SendAndQueue['queueMessage']
   receiptForSend(facts: SendFacts): ReturnType<typeof sendReceipt>
   recordAskRows: AskRecording['recordRows']
   rememberWordsHeldAtAStop(sessionId: string, held: QueuedMessage): void

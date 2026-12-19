@@ -1,8 +1,4 @@
-import type {
-  PieceAConversationGave,
-  TaskOutcome,
-  AgentMessageKind,
-} from '../../../shared/task-contracts'
+import type { PieceAConversationGave, TaskOutcome } from '../../../shared/task-contracts'
 import type { ResourceRow } from '../../db/session-store'
 import type { HostedSession } from './hosted-session'
 import {
@@ -14,29 +10,19 @@ import {
 } from './deliveries'
 import { REPLY_LANDED, replyText, workAnswered } from '../reply-rails'
 import type { FactsAQueueCarries } from '../message-records'
-import { THE_APP_ITSELF, type Caller } from '../conversation-caller'
+import { THE_APP_ITSELF } from '../conversation-caller'
 import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS } from './whose-words'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import type { ReplyUndeliveredEvent, MailboxKind } from '../../../shared/conversation-events'
-import type { HandedPath } from '../../../shared/attachment-contracts'
-import type { QueueOutcome } from '../../../shared/runtime-ipc'
+import type { ReplyUndeliveredEvent } from '../../../shared/conversation-events'
 import type { SendRecipientState } from '../../../shared/tool-outcome'
 import type { LedgerWrites } from './ledger-writes'
+import type { SendAndQueue } from './send-and-queue'
 
 /** What ReplyDelivery reaches in RuntimeHost, each read only when called. */
 interface ReplyDeliveryHost {
   whatToCallTheConversation(conversation: string): string
   publishOurs(session: HostedSession, event: ReplyUndeliveredEvent): void
-  queueMessage(
-    sessionId: string,
-    text: string,
-    by: Caller,
-    attachments?: readonly HandedPath[],
-    kind?: MailboxKind,
-    facts?: FactsAQueueCarries,
-    says?: AgentMessageKind,
-    onRecipient?: (recipient: string) => void,
-  ): Promise<QueueOutcome>
+  queueMessage: SendAndQueue['queueMessage']
   sendFailedAfterRecording(error: unknown): Extract<SendRecipientState, { kind: 'cannot-run' }>
   theOneInItsPlace(sessionId: string): string
   holdUntilItStarts: LedgerWrites['holdUntilItStarts']
