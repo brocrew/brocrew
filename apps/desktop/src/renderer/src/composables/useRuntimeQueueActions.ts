@@ -6,7 +6,7 @@ import type { AnswerAck } from '../../../shared/runtime-ipc'
 import { type AgentStore } from '../lib/agent-store'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
 import { readableError } from '../lib/session-record'
-import { answerableByKey, OPEN_REQUEST_MISSED, type AttentionRequest } from '../lib/attention'
+import { OPEN_REQUEST_MISSED, type AttentionRequest } from '../lib/attention'
 import { type PersonsQueue, type PersonsQueueRow } from '../lib/persons-queue'
 import { OPEN_BRIEF_MISSED } from '../lib/outgoing-card'
 import type { SessionStore } from '../lib/session-store'
@@ -62,7 +62,6 @@ export function useRuntimeQueueActions({
     needsYou,
     pendingCards,
     pressedWhereNobodyHolds,
-    answered,
     clock,
     escalated,
     decided,
@@ -74,7 +73,7 @@ export function useRuntimeQueueActions({
   } = attention
   const {
     heldHere,
-    nobodyHolds,
+    queueFacts,
     settleFromTheQueue,
     answerFromTheQueue,
     decideFromOverview,
@@ -169,17 +168,7 @@ export function useRuntimeQueueActions({
     persons.supply(
       escalated.value,
       decided.value,
-      {
-        held: new Set(heldHere.value),
-        // The live row itself, so a queue row can offer the card's own answers.
-        answerable: answerableByKey(needsYou.value),
-        nobodyHolds: nobodyHolds.value,
-        // So a row just answered here says so instead of sending the person to a card that is over.
-        answeredFromHere: answered.value,
-        now: clock.value,
-        lastLookAnswered: lastLookAnswered.value,
-        looked: queueLooked.value,
-      },
+      { ...queueFacts.value, now: clock.value, looked: queueLooked.value },
       {
         travel: (row) =>
           void goToCard(row.sessionId, { kind: 'question', requestId: row.requestId }),
