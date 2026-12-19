@@ -1,10 +1,11 @@
 import type { TakeBackOutcome } from './host-command-contracts'
+import type { PerAnswerReads } from './per-answer-reads'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { SendBlock } from './send-block'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { FactsAQueueCarries, TheStopItsWordsAsked, Told } from '../message-records'
 import { WorkReads } from '../work-reads'
-import type { StateLedger, WorkOutOf, EndedPieceDetail } from '../work-records'
+import type { EndedPieceDetail } from '../work-records'
 import {
   mayCommand,
   aPersonTypedIt,
@@ -22,19 +23,14 @@ import {
   type WorkTakenBackByAPerson,
 } from '../../../shared/piece-called'
 import type { RuntimeEventMessage } from '../../../shared/runtime-ipc'
-import type { WorkTakenBackEvent, WorkClosedEvent, StateWork } from '../../../shared/task-contracts'
+import type { WorkTakenBackEvent, WorkClosedEvent } from '../../../shared/task-contracts'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { WaitingMessage, WorkRow } from '../../db/session-store'
-import type { RowsUnread } from '../../../shared/rows-unread'
 import type { ToolRefusal } from '../agent-tools'
 import type { WhatMadeItFalse } from '../reply-rails'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { givenByAConversation } from '../../../shared/tasks'
-import type {
-  PieceAConversationGave,
-  PieceRow,
-  WhatAConversationIsWaitingOn,
-} from '../../../shared/task-contracts'
+import type { PieceAConversationGave, PieceRow } from '../../../shared/task-contracts'
 import { openQuestionsByWork } from '../../../shared/questions'
 import type { LedgerWalk } from '../../../shared/question-contracts'
 import { didIt } from '../../../shared/who-did-it'
@@ -56,7 +52,6 @@ import { type TheTurnOnAPiece, type WhoseTurnItIs, type HostedSession } from './
 import { settledWithin } from './host-waits'
 import { QUEUED_NEVER_TOLD } from './services-and-records'
 import { type SessionSlot, onItsWayOut } from './session-slot'
-import type { AcceptedAskReceipt } from './ask-handoffs'
 import type { LedgerWrites } from './ledger-writes'
 
 /** A take-back that did not happen, and why. */
@@ -96,20 +91,9 @@ interface PieceEndingsHost {
   itsGiversWaitMayHaveMoved(piece: string): void
   itsHolderStoppedWith(row: Pick<PieceRow, 'owner' | 'piece'>): boolean
   nameByItsWork(conversation: string): string
-  oneWaitReadPerAnswer(
-    unread?: RowsUnread,
-    ledger?: (id: string) => StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-  ): (id: string) => WhatAConversationIsWaitingOn
+  oneWaitReadPerAnswer: PerAnswerReads['oneWaitReadPerAnswer']
   pieceNamed(spelled: string): WorkRow | null
-  publishOurs(
-    session: HostedSession,
-    event: Parameters<SendBlock['publishOurs']>[1],
-    at?: number,
-    moveHandoff?: object,
-    personalHandover?: number,
-    askReceipt?: AcceptedAskReceipt,
-  ): void
+  publishOurs: SendBlock['publishOurs']
   publishStateIfChanged(session: HostedSession): void
   queuedAtAService(piece: PieceRow): boolean
   rebuiltFromItsRow(row: WaitingMessage): QueuedMessage

@@ -1,16 +1,15 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import type { PerAnswerReads } from './per-answer-reads'
 import type { LaunchRegistry } from '../launch-registry'
 import { THE_ONE_CLOCK_ERA, type PlannedWake } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { FactsAQueueCarries, TurnFacts } from '../message-records'
-import type { StateLedger, WorkOutOf } from '../work-records'
 import { agentCallerId, type RuntimeEventSink, type Caller } from '../conversation-caller'
 import type { Exchange } from '../../../shared/last-exchange'
 import { type WorkThatNamesIt } from '../../../shared/piece-called'
 import { type QueueOutcome } from '../../../shared/runtime-ipc'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { MailboxKind } from '../../../shared/conversation-events'
-import type { StateWork } from '../../../shared/task-contracts'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { type TurnOrigin } from '../turn-origin'
@@ -60,11 +59,7 @@ interface ServiceStartsHost {
   keptStopped(sessionId: string): boolean
   nameByItsWork(conversation: string): string
   noteTheSending: SendNotices['noteTheSending']
-  oneWaitReadPerAnswer(
-    unread?: RowsUnread,
-    ledger?: (id: string) => StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-  ): (id: string) => WhatAConversationIsWaitingOn
+  oneWaitReadPerAnswer: PerAnswerReads['oneWaitReadPerAnswer']
   originOf(by: Caller): TurnOrigin | null
   ownsTheExchangeShownWith(piece: PieceRow): boolean
   refuseBeforeAStart: DeliveryAndWindow['refuseBeforeAStart']

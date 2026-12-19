@@ -1,17 +1,12 @@
 import type { GiveWork } from '../give-work'
+import type { PerAnswerReads } from './per-answer-reads'
 import type { HeldPiece } from '../spawn-rails'
-import type {
-  PieceRow,
-  WhatAConversationIsWaitingOn,
-  StateWork,
-} from '../../../shared/task-contracts'
+import type { PieceRow } from '../../../shared/task-contracts'
 import type { KeptFiles } from '../kept-files'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionSlot } from './session-slot'
 import type { ModelCatalogues } from '../../models/catalogues'
 import type { AgentCreationBook } from '../../database/index'
-import type { RowsUnread } from '../../../shared/rows-unread'
-import type { StateLedger, WorkOutOf } from '../work-records'
 import type { HostedSession } from './hosted-session'
 import type { QuestionDelivery } from './question-delivery'
 
@@ -39,10 +34,6 @@ export interface GiveWorkDoorsHost {
   modelCatalogues(): ModelCatalogues
   creationBook(): AgentCreationBook
   theIdsItStandsFor(sessionId: string): readonly string[]
-  oneWaitReadPerAnswer(
-    unread?: RowsUnread,
-    ledger?: (id: string) => StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-  ): (id: string) => WhatAConversationIsWaitingOn
+  oneWaitReadPerAnswer: PerAnswerReads['oneWaitReadPerAnswer']
   record(session: HostedSession, write: () => void, table?: string): void
 }

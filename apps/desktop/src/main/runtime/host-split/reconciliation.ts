@@ -1,4 +1,5 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import type { PerAnswerReads } from './per-answer-reads'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type {
   WindowIncidentReads,
@@ -34,7 +35,7 @@ import { AN_AGENT_THIS_APP_CANNOT_NAME } from '../reply-rails'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
 import type { WaitOn } from '../../../shared/task-contracts'
-import type { PieceRow, WhatAConversationIsWaitingOn } from '../../../shared/task-contracts'
+import type { PieceRow } from '../../../shared/task-contracts'
 import { openQuestionsByWork } from '../../../shared/questions'
 import { NOTICE_MEANS } from '../../../shared/app-notice'
 import type { WorkIncident } from '../../../shared/work-incidents'
@@ -65,11 +66,7 @@ interface ReconciliationHost {
   nothingIsOnItsWayTo(holder: string, answer?: RowsUnread): boolean
   oneStateLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => StateLedger
   oneStateWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf<StateWork>
-  oneWaitReadPerAnswer(
-    unread?: RowsUnread,
-    ledger?: (id: string) => StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-  ): (id: string) => WhatAConversationIsWaitingOn
+  oneWaitReadPerAnswer: PerAnswerReads['oneWaitReadPerAnswer']
   prepareTextForSend: GiveWorkDoors['prepareTextForSend']
   questionConversation(conversation: string): ReturnType<typeof describeConversation>
   reconciliationMayWake(target: string): boolean

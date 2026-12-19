@@ -1,4 +1,5 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
+import type { PerAnswerReads } from './per-answer-reads'
 import type { LaunchRegistry } from '../launch-registry'
 import type { SessionSlot } from './session-slot'
 import type { SessionSettingRows, WindowReadQuery, WindowReadResult } from '../../database/index'
@@ -8,8 +9,7 @@ import type { LastReported } from '../../../shared/who-called-whom'
 import type { ArchivedConversations } from '../../archived-file'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { RowsUnread } from '../../../shared/rows-unread'
-import type { ItsLedger, WorkOutOf, StateLedger } from '../work-records'
-import type { WhatAConversationIsWaitingOn, StateWork } from '../../../shared/task-contracts'
+import type { ItsLedger, WorkOutOf } from '../work-records'
 import type { CardReads } from './answer-reads'
 import type { WorkCardReads } from './work-card-reads'
 
@@ -38,11 +38,7 @@ export interface WorkspaceReadsHost {
   atTheListing<T>(name: string, compose: () => T, complete?: (value: T) => boolean): T
   oneLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => ItsLedger
   oneWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf
-  oneWaitReadPerAnswer(
-    unread?: RowsUnread,
-    ledger?: (id: string) => StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-  ): (id: string) => WhatAConversationIsWaitingOn
+  oneWaitReadPerAnswer: PerAnswerReads['oneWaitReadPerAnswer']
   cardReads(): CardReads
   whatItIsOwed: WorkCardReads['whatItIsOwed']
   replacedBy(): ReadonlyMap<string, string>
