@@ -212,6 +212,18 @@ export function parseClaudeOAuthToken(raw: string | null, now: number): ClaudeOA
   return { accessToken, expiresAt }
 }
 
+/** The login stored now, read once: its access token, and whether that token has ended. */
+export function claudeLoginNow(
+  raw: string | null,
+  now: number,
+): { readonly accessToken: string; readonly ended: boolean } | null {
+  const oauth = claudeOAuthRecord(raw)
+  const accessToken = oauth?.['accessToken']
+  if (typeof accessToken !== 'string' || accessToken === '') return null
+  const endsAt = oauth?.['expiresAt']
+  return { accessToken, ended: typeof endsAt === 'number' && endsAt <= now }
+}
+
 function claudeOAuthRecord(raw: string | null): Record<string, unknown> | null {
   if (!raw) return null
   let json: unknown
