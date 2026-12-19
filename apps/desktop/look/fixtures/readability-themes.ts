@@ -58,7 +58,9 @@ export function wearReadabilityTheme(theme: ThemeName): void {
   const own = ACCEPTED.get(theme)
   if (own) applyTheme(own)
   else if (theme === 'classic') applyTheme(null)
-  else wearTheme(theme as 'defined' | 'brocrew' | 'synthwave')
+  else wearTheme(theme as Parameters<typeof wearTheme>[0])
 }
 
-export const READABILITY_THEMES = [...SHIPPED, ...ACCEPTED.keys()]
+/** The stress themes' names, in order. */
+export const STRESS_THEMES = [...ACCEPTED.keys()]
+export const READABILITY_THEMES = [...SHIPPED, ...STRESS_THEMES]
