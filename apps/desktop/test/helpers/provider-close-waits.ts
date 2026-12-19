@@ -40,3 +40,24 @@ export function gateClose(
   })
   return { handle: proxied, closed: () => finished }
 }
+
+/**
+ * The reverse order of {@link gateClose}: the real handle closes, and announces its ending, and then
+ * its teardown is held open until `gate` settles. That is the only way to keep a slot `closing` long
+ * enough to ask about it once the provider has ended. A Proxy for the same reason: the Fake's state
+ * lives in own fields its own methods mutate.
+ */
+export function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHandle {
+  return new Proxy(handle, {
+    get(target, property) {
+      if (property === 'close') {
+        return async (): Promise<void> => {
+          await target.close()
+          await gate
+        }
+      }
+      const value = Reflect.get(target, property, target) as unknown
+      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
+    },
+  })
+}

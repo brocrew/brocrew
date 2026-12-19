@@ -1,3 +1,4 @@
+import { holdingItsClose } from './helpers/provider-close-waits'
 import {
   RecordingSink,
   neutralHostDeps,
@@ -10,12 +11,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import {
-  runtimeEventSchema,
-  type RuntimeEvent,
-  type SessionHandle,
-  type StartOptions,
-} from '@brobot2/runtime'
+import { runtimeEventSchema, type RuntimeEvent, type StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -41,21 +37,6 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
 const NOBODY_IS_WATCHING = null
 
 /** Holds a slot in `closing` until the gate opens. */
-function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHandle {
-  return new Proxy(handle, {
-    get(target, property) {
-      if (property === 'close') {
-        return async (): Promise<void> => {
-          await target.close()
-          await gate
-        }
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
-}
-
 const WORKING = { type: 'status', state: 'working' } as RuntimeEvent
 const IDLE = { type: 'status', state: 'idle' } as RuntimeEvent
 

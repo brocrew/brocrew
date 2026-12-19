@@ -1,3 +1,4 @@
+import { holdingItsClose } from './helpers/provider-close-waits'
 import { waitFor } from './lib/f093-host'
 import { deferredRelease as deferred } from './helpers/test-timing'
 import { syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
@@ -6,7 +7,6 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type SessionHandle } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { WebContents } from 'electron'
@@ -46,21 +46,6 @@ function sharedRuntime(provider: Provider, sessions: FakeProviderSessions): Fake
  * A handle that announces its ending and then keeps tearing down until the gate opens. A Proxy,
  * because the Fake's state lives in fields its own methods mutate.
  */
-function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHandle {
-  return new Proxy(handle, {
-    get(target, property) {
-      if (property === 'close') {
-        return async (): Promise<void> => {
-          await target.close()
-          await gate
-        }
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
-}
-
 describe('two sessions of one agent', () => {
   let userData: string
   let work: string
