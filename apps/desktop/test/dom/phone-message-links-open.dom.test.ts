@@ -209,7 +209,7 @@ it('a slow link opens nothing once the person has moved elsewhere', async () => 
   expect(shown('conversation')).toBe(false)
 })
 
-it('a link that answers only after the person moved elsewhere opens nothing', async () => {
+it('a link answering after the person moved elsewhere claims and opens nothing', async () => {
   const value = {
     state: 'available',
     kind: 'conversation',
@@ -218,6 +218,7 @@ it('a link that answers only after the person moved elsewhere opens nothing', as
     opens: { sessionId: 'sess-w10' },
   }
   const mac: { holding: boolean; answer?: (response: Response) => void } = { holding: false }
+  const looked: string[] = []
   const { host, link } = await phoneWithMessage((body) => {
     if (body.kind === 'resolveLink')
       return mac.holding
@@ -225,8 +226,10 @@ it('a link that answers only after the person moved elsewhere opens nothing', as
             mac.answer = done
           })
         : Promise.resolve(Response.json({ value }))
-    if (body.kind === 'look')
+    if (body.kind === 'look') {
+      looked.push(String(body.sessionId))
       return Promise.resolve(Response.json({ value: handedOver(String(body.sessionId)) }))
+    }
     return undefined
   })
   await expect.poll(() => link()?.dataset.linkState).toBe('available')
@@ -245,4 +248,6 @@ it('a link that answers only after the person moved elsewhere opens nothing', as
   await new Promise((done) => setTimeout(done, 50))
   expect(shown('conversations')).toBe(true)
   expect(shown('conversation')).toBe(false)
+  // Asking the Mac for the conversation would claim it for the phone.
+  expect(looked).toEqual([])
 })

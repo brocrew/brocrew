@@ -235,12 +235,12 @@ function pressMessageLink(): (answer: ResolvedMessageLink) => Promise<boolean> {
 
 /**
  * Opens a conversation; whether the Mac handed it over. A row shows it at once. A link keeps what
- * is on screen, its own button included, until the conversation is handed over, and opens nothing
- * once the person has moved on from where they pressed it.
+ * is on screen, its own button included, until the conversation is handed over. Once the person
+ * has moved on from where they pressed it, it neither claims the conversation nor opens it.
  */
 async function open(id: string, pressedAt?: string): Promise<boolean> {
   const store = conversationStore.value
-  if (!store) return false
+  if (!store || (pressedAt !== undefined && placeHere() !== pressedAt)) return false
   if (pressedAt === undefined) {
     selected.value = id
     companion.value?.showConversation(id)
