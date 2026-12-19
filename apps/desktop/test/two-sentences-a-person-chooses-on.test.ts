@@ -24,40 +24,7 @@ import {
   type ConsentAsked,
 } from '../src/renderer/src/lib/user-input-offer'
 import type { UserInputQuestion } from '../src/shared/runtime-ipc'
-
-class Wire<T> implements AsyncIterable<T> {
-  private readonly waiting: T[] = []
-  private settle: ((result: IteratorResult<T>) => void) | null = null
-  private closed = false
-  push(item: T): void {
-    const settle = this.settle
-    if (settle) {
-      this.settle = null
-      settle({ value: item, done: false })
-      return
-    }
-    this.waiting.push(item)
-  }
-  close(): void {
-    this.closed = true
-    const settle = this.settle
-    if (settle) {
-      this.settle = null
-      settle({ value: undefined as never, done: true })
-    }
-  }
-  [Symbol.asyncIterator](): AsyncIterator<T> {
-    return {
-      next: async (): Promise<IteratorResult<T>> => {
-        if (this.waiting.length > 0) return { value: this.waiting.shift() as T, done: false }
-        if (this.closed) return { value: undefined as never, done: true }
-        return new Promise<IteratorResult<T>>((resolve) => {
-          this.settle = resolve
-        })
-      },
-    }
-  }
-}
+import { Wire } from './lib/scripted-codex-host'
 
 /** The SDK `Query` stand-in: scripted messages in, `interrupt()` counted. */
 class FakeQuery implements ClaudeQuery {

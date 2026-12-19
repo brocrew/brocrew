@@ -14,6 +14,7 @@ import { formOfName, type DocumentForm } from '../src/shared/documents'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { peopleOpener } from './helpers/person-opens-session'
 
 /**
  * # D-026 · R2 — a kept file is titled by what its own bytes say
@@ -429,18 +430,10 @@ describe('D-026 · the doors: every way a file is kept writes the title its byte
    * A conversation a person opened. ⚑ Every one is opened `auto`, so a given child's brief turn ends
    * instead of parking on a card, and a conversation is idle when the test reads it.
    */
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'auto', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  /** An identity a give can name: opened by a person, then closed. */
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    await host.close(await personOpens(profileId), window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(
+    () => ({ host, root, window }),
+    'auto',
+  )
 
   const { callFull, callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
     host,

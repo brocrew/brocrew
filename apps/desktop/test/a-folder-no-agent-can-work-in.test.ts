@@ -13,6 +13,7 @@ import { profileHome } from '../src/main/profiles'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
+import { peopleOpener } from './helpers/person-opens-session'
 
 /**
  * 🔴 **590 · a folder approved that no agent can work in.**
@@ -98,18 +99,10 @@ describe('590 · a folder approved that no agent can work in', () => {
     window = new PersonSink('webContents:1')
   })
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, cwd: workspace, approvalMode: 'ask' },
-      window,
-    )
-    return sessionId
-  }
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(
+    () => ({ host, root: workspace, window }),
+    'ask',
+  )
 
   const speakingAs = (sessionId: string): CallerIdentity => ({ ownerId: agentCallerId(sessionId) })
 

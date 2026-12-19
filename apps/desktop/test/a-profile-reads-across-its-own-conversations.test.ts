@@ -26,6 +26,7 @@ import {
   neutralHostDeps,
 } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
+import { peopleOpener } from './helpers/person-opens-session'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -87,21 +88,10 @@ describe('D-024 · a profile reads across its own conversations', () => {
    * A conversation a person opened. ⚑ Every one is opened `auto`, so a given child's brief turn ends
    * instead of parking on a card, and a conversation is idle when the test reads it.
    */
-  const personOpens = async (
-    profileId: string,
-    approvalMode: 'ask' | 'auto' = 'auto',
-  ): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode, cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  /** An identity a give can name: opened by a person, then closed. */
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    await host.close(await personOpens(profileId), window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(
+    () => ({ host, root, window }),
+    'auto',
+  )
 
   const { callFull, callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
     host,
