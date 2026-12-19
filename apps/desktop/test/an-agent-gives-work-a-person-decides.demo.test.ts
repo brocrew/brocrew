@@ -14,6 +14,7 @@ import {
   hostsOverAScratchDatabase,
   oneProviderHomeUnder,
 } from './lib/hosts-over-a-scratch-database'
+import { refusalOf } from './helpers/refused-host-action'
 
 /**
  * 🔴 **340 §5 · the acceptance, performed** — an agent gives another agent work, the work stops to
@@ -117,15 +118,6 @@ describe('340 §5 · an agent gives the work, a person decides what it may do', 
       if (event.type === 'permission_request') return event.id
     }
     throw new Error('no permission request on the ledger')
-  }
-
-  const refusalOf = async (act: () => unknown): Promise<string> => {
-    try {
-      await act()
-    } catch (error) {
-      return (error as Error).message
-    }
-    throw new Error('the gesture was allowed')
   }
 
   it('🔴 the whole arc, performed', async () => {

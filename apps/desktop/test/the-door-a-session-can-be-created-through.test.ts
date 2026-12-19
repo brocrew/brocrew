@@ -18,6 +18,7 @@ import {
   CapturingRuntime,
   capturingLaunches,
 } from './lib/host-fixture'
+import { refusalOf } from './helpers/refused-host-action'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -156,15 +157,6 @@ describe('336 · a session created through a door no renderer opened', () => {
       () => ledger(sessionId).flatMap(markerIn).includes(text),
       `the ledger to hold ${text}`,
     )
-  }
-
-  const refusalOf = async (act: () => unknown): Promise<string> => {
-    try {
-      await act()
-    } catch (error) {
-      return (error as Error).message
-    }
-    throw new Error('the gesture was allowed')
   }
 
   describe('§2.1 · it exists, and nobody owns it', () => {
