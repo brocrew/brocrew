@@ -419,7 +419,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
   white-space: nowrap;
 }
 
-.tab:hover {
+.tab:hover:not(:disabled) {
   color: var(--text-soft);
 }
 
