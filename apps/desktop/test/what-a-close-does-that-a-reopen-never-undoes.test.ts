@@ -2,7 +2,7 @@ import { addressedGive } from './lib/give-fixture'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { AgentToolAnswer, RuntimeEvent, StartOptions } from '@brobot2/runtime'
+import type { AgentToolAnswer, StartOptions } from '@brobot2/runtime'
 import type { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
@@ -14,7 +14,7 @@ import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { undrivenSentence } from '../src/shared/stalled-work'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
-import { ProviderDouble, type ResumeGate } from './lib/provider-double'
+import { aStreamThatCanFail, ProviderDouble, type ResumeGate } from './lib/provider-double'
 import {
   closeHostFixtureFailFast,
   waitFor,
@@ -615,31 +615,7 @@ describe('what a close does that a reopen never undoes', () => {
     const levers = new Map<FakeSessionHandle, () => void>()
     class ADoubleWhoseStreamCanFail extends ProviderDouble {
       override async start(options: StartOptions): Promise<FakeSessionHandle> {
-        const handle = await super.start(options)
-        let fail!: () => void
-        const failed = new Promise<IteratorResult<RuntimeEvent>>((_resolve, reject) => {
-          fail = () => reject(new Error('the stream failed under the host'))
-        })
-        failed.catch(() => undefined)
-        levers.set(handle, fail)
-        return new Proxy(handle, {
-          get(target, property) {
-            if (property === 'events') {
-              return (): AsyncIterable<RuntimeEvent> => ({
-                [Symbol.asyncIterator]() {
-                  const inner = target.events()[Symbol.asyncIterator]()
-                  return {
-                    next: () => Promise.race([inner.next(), failed]),
-                    return: async (): Promise<IteratorResult<RuntimeEvent>> =>
-                      (await inner.return?.()) ?? { done: true, value: undefined },
-                  }
-                },
-              })
-            }
-            const value = Reflect.get(target, property, target) as unknown
-            return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-          },
-        })
+        return aStreamThatCanFail(await super.start(options), levers)
       }
     }
     const aHostWhoseStreamsCanFail = (): RuntimeHost =>

@@ -411,3 +411,34 @@ export function oneShotResumeFailure() {
   }
   return FailsOnce
 }
+
+/** A handle whose stream fails under the host when the trigger it keeps in `levers` is pulled. */
+export function aStreamThatCanFail<Handle extends SessionHandle>(
+  handle: Handle,
+  levers: Map<Handle, () => void>,
+): Handle {
+  let fail!: () => void
+  const failed = new Promise<IteratorResult<RuntimeEvent>>((_resolve, reject) => {
+    fail = () => reject(new Error('the stream failed under the host'))
+  })
+  failed.catch(() => undefined)
+  levers.set(handle, fail)
+  return new Proxy(handle, {
+    get(target, property) {
+      if (property === 'events') {
+        return (): AsyncIterable<RuntimeEvent> => ({
+          [Symbol.asyncIterator]() {
+            const inner = target.events()[Symbol.asyncIterator]()
+            return {
+              next: () => Promise.race([inner.next(), failed]),
+              return: async (): Promise<IteratorResult<RuntimeEvent>> =>
+                (await inner.return?.()) ?? { done: true, value: undefined },
+            }
+          },
+        })
+      }
+      const value = Reflect.get(target, property, target) as unknown
+      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
+    },
+  })
+}

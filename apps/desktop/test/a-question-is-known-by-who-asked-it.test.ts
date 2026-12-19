@@ -8,13 +8,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type {
-  ResumeOptions,
-  RuntimeEvent,
-  SessionRef,
-  StartOptions,
-  UserInputResponse,
-} from '@brobot2/runtime'
+import type { ResumeOptions, SessionRef, StartOptions, UserInputResponse } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -27,6 +21,7 @@ import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 import { settledAfterAnInterval } from './helpers/test-timing'
+import { aStreamThatCanFail } from './lib/provider-double'
 
 const mint = vi.hoisted(() => ({ next: null as (() => string) | null }))
 vi.mock('../src/main/ids', async (importOriginal) => {
@@ -65,30 +60,7 @@ class ProviderDouble extends FakeRuntime {
     const handle = await super.start(options)
     this.handles.push(handle)
     if (!failable.on) return handle
-    let fail!: () => void
-    const failed = new Promise<IteratorResult<RuntimeEvent>>((_resolve, reject) => {
-      fail = () => reject(new Error('the stream failed under the host'))
-    })
-    failed.catch(() => undefined)
-    levers.set(handle, fail)
-    return new Proxy(handle, {
-      get(target, property) {
-        if (property === 'events') {
-          return (): AsyncIterable<RuntimeEvent> => ({
-            [Symbol.asyncIterator]() {
-              const inner = target.events()[Symbol.asyncIterator]()
-              return {
-                next: () => Promise.race([inner.next(), failed]),
-                return: async (): Promise<IteratorResult<RuntimeEvent>> =>
-                  (await inner.return?.()) ?? { done: true, value: undefined },
-              }
-            },
-          })
-        }
-        const value = Reflect.get(target, property, target) as unknown
-        return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-      },
-    })
+    return aStreamThatCanFail(handle, levers)
   }
   override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
     const handle = await super.resume(ref, options)
