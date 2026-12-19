@@ -27,6 +27,7 @@ import type { AgentIdentity, KeptFile, ResourceReading } from '../../src/shared/
 import type { WorkEdge } from '../../src/shared/who-called-whom'
 import { drawnReady } from './drawn'
 import { META, mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
+import { AT, edge, givenW13, kept } from './work-card-files.fixture'
 
 /**
  * # 🔴 UI-011 and its neighbours: a cut brief opens to its whole, and a card lists only its own files
@@ -54,8 +55,6 @@ import { META, mount, paneProps, record, unmountAll, visible, type Mounted } fro
  */
 
 /* ------------------------------------------------------------------ fixtures */
-
-const AT = new Date(2026, 8, 30, 19, 34).getTime()
 
 const OWNER = 'sess_0d870a6d-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
 
@@ -118,20 +117,6 @@ const GAVE: WorkEdge = {
   endedAt: null,
 }
 
-/** ⚑ This conversation is GIVEN `label` by BroBot, at `givenAt`. */
-const edge = (label: string, givenAt: number): WorkEdge => ({
-  piece: `work_${label}`,
-  label,
-  title: label,
-  from: 'sess_brobot',
-  fromIdentity: 'brobot',
-  to: META.sessionId,
-  toIdentity: 'dev',
-  state: 'working',
-  givenAt,
-  endedAt: null,
-})
-
 /**
  * ⚑ The cast's reading of `conversation`: the work it gave out, and the work it was given. ⛔ The
  * cast is a window-level singleton, so `afterEach` puts it back.
@@ -156,40 +141,8 @@ function castWith(gave: WorkEdge[], took: WorkEdge[], conversation: string = MET
   })
 }
 
-const kept = (over: Partial<KeptFile> & Pick<KeptFile, 'resourceId' | 'label'>): KeptFile => ({
-  title: 'Input for test 2 and 5',
-  name: 'w1.3.1-input.md',
-  form: 'markdown',
-  bytes: 70,
-  role: 'input',
-  keptAt: AT,
-  sha256: over.resourceId.padEnd(64, '0'),
-  addedBy: { conversation: META.sessionId, name: 'BroBot', identity: 'brobot' },
-  piece: `work_${over.label}`,
-  pieceTitle: null,
-  ...over,
-})
-
 /** ⚑ This conversation is GIVEN W1.3 by BroBot. */
-const GIVEN: TranscriptEvent[] = [
-  {
-    type: 'user_turn',
-    text: 'Test 2 and 5, with the input attached.',
-    relayedFrom: 'sess_brobot',
-    relayedFromProfile: 'brobot',
-    piece: 'work_3',
-    label: 'W1.3',
-  } as TranscriptEvent,
-  {
-    type: 'work_given',
-    piece: 'work_3',
-    label: 'W1.3',
-    parent: 'work_1',
-    givenBy: 'sess_brobot',
-    title: 'Test 2 and 5',
-    brief: 'Test 2 and 5, with the input attached.',
-  } as TranscriptEvent,
-]
+const GIVEN = givenW13()
 
 /** ⚑ The record `harness.record` builds, but with each event folded at its own time. */
 function recordAt(pairs: ReadonlyArray<readonly [TranscriptEvent, number]>): SessionRecord {

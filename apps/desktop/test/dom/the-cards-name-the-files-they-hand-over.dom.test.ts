@@ -16,6 +16,7 @@ import type { WorkEdge } from '../../src/shared/who-called-whom'
 import { castTheWork } from './cast-reading'
 import { assertClippedButTold, assertDrawn, drawnReady } from './drawn'
 import { META, mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
+import { AT, edge, givenW13, kept } from './work-card-files.fixture'
 
 /**
  * # ⚑ The cards where files change hands name each file, one row each
@@ -40,22 +41,6 @@ afterEach(async () => {
   screenFacts().update({ treeFiles: null })
   screenFacts().update({ reading: null })
   await page.viewport(1200, 808)
-})
-
-const AT = new Date(2026, 8, 30, 19, 34).getTime()
-
-const kept = (over: Partial<KeptFile> & Pick<KeptFile, 'resourceId' | 'label'>): KeptFile => ({
-  title: 'Input for test 2 and 5',
-  name: 'w1.3.1-input.md',
-  form: 'markdown',
-  bytes: 70,
-  role: 'input',
-  keptAt: AT,
-  sha256: over.resourceId.padEnd(64, '0'),
-  addedBy: { conversation: META.sessionId, name: 'BroBot', identity: 'brobot' },
-  piece: `work_${over.label}`,
-  pieceTitle: null,
-  ...over,
 })
 
 const INVENTORY: TranscriptEvent = {
@@ -97,25 +82,7 @@ const GIVES: TranscriptEvent[] = [
 ]
 
 /** ⚑ This conversation is GIVEN W1.3 by BroBot. */
-const GIVEN: TranscriptEvent[] = [
-  {
-    type: 'user_turn',
-    text: 'Test 2 and 5, with the input attached.',
-    relayedFrom: 'sess_brobot',
-    relayedFromProfile: 'brobot',
-    piece: 'work_3',
-    label: 'W1.3',
-  } as TranscriptEvent,
-  {
-    type: 'work_given',
-    piece: 'work_3',
-    label: 'W1.3',
-    parent: 'work_1',
-    givenBy: 'sess_brobot',
-    title: 'Test 2 and 5',
-    brief: 'Test 2 and 5, with the input attached.',
-  } as TranscriptEvent,
-]
+const GIVEN = givenW13()
 
 const report = (resources: string[]): WorkReport =>
   ({
@@ -220,19 +187,6 @@ const FOUND = kept({
   name: 'open-findings.md',
   bytes: 2_048,
   addedBy: { conversation: 'sess_worker', name: 'Ali', identity: 'ali' },
-})
-
-const edge = (label: string, givenAt: number): WorkEdge => ({
-  piece: `work_${label}`,
-  label,
-  title: label,
-  from: 'sess_brobot',
-  fromIdentity: 'brobot',
-  to: META.sessionId,
-  toIdentity: 'dev',
-  state: 'working',
-  givenAt,
-  endedAt: null,
 })
 
 /** ⚑ The cast's reading of this conversation: what it gave, and what it was given, and when. */
