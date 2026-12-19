@@ -1,9 +1,9 @@
-import { scrollLines as run, scrollMessage as message } from './scroll-lines'
+import { scrollLines as run } from './scroll-lines'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineComponent, h, nextTick, ref, type Component } from 'vue'
+import { paged as pagedTranscript } from './paged-transcript.fixture'
+import { nextTick, type Component } from 'vue'
 import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
 import { foldWindow } from '../../src/renderer/src/lib/transcript-window'
-import type { TranscriptItem } from '../../src/renderer/src/lib/transcript'
 import type { RuntimeEventMessage } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll, type Mounted } from './harness'
 
@@ -56,50 +56,8 @@ function opened(held: RuntimeEventMessage[], height = 500): Mounted {
 }
 
 /** …and one that can page backwards, so the two writers of `scrollTop` meet. */
-function paged(held: RuntimeEventMessage[]): {
-  view: Mounted
-  box: () => HTMLElement
-  press: () => Promise<void>
-  append: () => Promise<void>
-} {
-  const entries = ref<RuntimeEventMessage[]>(held)
-  const items = ref<TranscriptItem[]>(foldWindow(held).items)
-  const Host = defineComponent({
-    name: 'PagedHost',
-    setup() {
-      return () =>
-        h(TranscriptView as Component, {
-          items: items.value,
-
-          hasOlder: true,
-          turnAligned: true,
-          loadOlder: async () => {
-            const first = entries.value[0]!.ordinal
-            entries.value = [...run(first - 20, 20), ...entries.value]
-            items.value = foldWindow(entries.value).items
-          },
-        })
-    },
-  })
-  const view = mount(Host, {}, { width: 900, height: 500 })
-  return {
-    view,
-    box: () => view.q('transcript'),
-    press: async () => {
-      view.q('load-older').click()
-      await nextTick()
-      await nextTick()
-      await nextTick()
-    },
-    append: async () => {
-      const last = entries.value[entries.value.length - 1]!.ordinal
-      entries.value = [...entries.value, message(last + 1)]
-      items.value = foldWindow(entries.value).items
-      await nextTick()
-      await nextTick()
-    },
-  }
-}
+const paged = (held: RuntimeEventMessage[]) =>
+  pagedTranscript({ held, insert: 20, release: 0, height: 500 })
 
 afterEach(unmountAll)
 
