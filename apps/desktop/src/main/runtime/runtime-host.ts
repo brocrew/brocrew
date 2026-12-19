@@ -10,9 +10,9 @@ import { InstructionDecisions } from './host-split/instruction-decisions'
 import { WorkspaceAnswers } from './host-split/workspace-answers'
 import { AgentCreation } from './agent-creation'
 import type {
-  WaitOnAsked,
   TakeBackOutcome,
   AgentRecordReading,
+  UpdateWorkInput,
   UpdateWorkOutcome,
   TakeOnWorkOutcome,
   CreateAgentOutcome,
@@ -42,7 +42,6 @@ import { CallerGates } from './host-split/caller-gates'
 import { StopAsks } from './host-split/stop-asks'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 export type {
-  WaitOnAsked,
   TakeBackOutcome,
   AgentRecordReading,
   UpdateWorkOutcome,
@@ -4766,25 +4765,7 @@ export class RuntimeHost implements LiveHost {
     return this.givenWork.whatAPieceIsTo(sender, agent, spelled)
   }
 
-  updateWork(
-    input: {
-      readonly piece: string | null
-      readonly title: string | null
-      readonly status: string | null
-      /**
-       * What the status line marks the piece as waiting on, as the caller named it ({@link
-       * WaitOnAsked}) — `null`: no wait.
-       */
-      readonly on: WaitOnAsked | null
-      /** A new brief, kept verbatim as said — `null`: none. */
-      readonly brief: string | null
-      readonly definitionOfDone?: string | null
-      readonly close: boolean
-      /** Files to keep, as spelled — relative to the caller's own folder. `[]`: none. */
-      readonly resources: readonly string[]
-    },
-    by: Caller,
-  ): Promise<UpdateWorkOutcome> {
+  updateWork(input: UpdateWorkInput, by: Caller): Promise<UpdateWorkOutcome> {
     return this.givenWork.updateWork(input, by)
   }
 
