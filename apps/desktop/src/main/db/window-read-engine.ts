@@ -469,7 +469,6 @@ export class WindowReadEngine {
             kind: 'listing',
             startedHereCounts: store.startedHereCounts(),
             routes: sent,
-            ...delta,
             work: readWindowWork(cancellable, store, true, projections('listed'), wholeTables),
           }
         const questions = store.questionsAPersonMustAnswer(unread)
