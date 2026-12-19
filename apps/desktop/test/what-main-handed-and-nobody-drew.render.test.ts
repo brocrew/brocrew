@@ -46,7 +46,7 @@ import {
   fixtureLaunches,
 } from './lib/host-fixture'
 import { pollUntil } from './helpers/test-timing'
-import { callOn } from './helpers/call-tool'
+import { callOn as callTool } from './helpers/call-tool'
 
 /**
  * Facts main hands the renderer that a person must see: a retracted notice's reason in the transcript,
@@ -185,7 +185,7 @@ class HostWorld {
     const leadTools = this.lastToolset()
     const children: string[] = []
     for (const kid of kids) {
-      const given = await callOn(leadTools, 'give_work', {
+      const given = await callTool(leadTools, 'give_work', {
         to: 'new',
         conversation_title: `the ${kid} half of the work`,
         definition_of_done: 'The requested result and its checks are recorded.',
@@ -251,7 +251,7 @@ describe('a retracted notice keeps the app’s reason in the transcript', () => 
       w.store.piecesOwnedBy(child).some((piece) => piece.piece === held.work?.piece),
     )
     if (holder === undefined) throw new Error('no child holds the held notice’s work')
-    const back = await callOn(tools, 'withdraw_task', { piece: held.work?.piece })
+    const back = await callTool(tools, 'withdraw_task', { piece: held.work?.piece })
     expect(back, JSON.stringify(back)).toMatchObject({ outcome: 'ok' })
     const endingOf = (): (TranscriptEvent & { reason?: string; detail?: string }) | undefined =>
       w
