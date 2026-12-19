@@ -13,6 +13,7 @@ import { agentName } from '../../../shared/runtime-ipc'
 import { useDiskFileReading } from '../composables/useDiskFileReading'
 import { whereItCameFrom } from '../lib/session-record'
 import DiskFileRow from './DiskFileRow.vue'
+import WhatThisIs from './WhatThisIs.vue'
 import { PROFILE_OWNS } from '../lib/profile-words'
 import {
   ANOTHER_CALLER_IS_ON_IT,
@@ -161,21 +162,9 @@ const fileManager = fileManagerHere()
                instruction files a provider finds on this chain are the PROJECT's — *"it must never be
                presented as proof that the selected profile owns it"* — and the row that names the
                directory is where that belongs, because the directory is the reason. -->
-          <button
-            class="why"
-            type="button"
-            :aria-expanded="open.has('cwd')"
-            data-cy="info-why-cwd"
-            @click="toggle('cwd')"
-          >
-            <svg class="icon chev" :class="{ down: open.has('cwd') }">
-              <use href="#i-chevron" />
-            </svg>
-            what this is
-          </button>
-          <div v-if="open.has('cwd')" class="note" data-cy="info-note-cwd">
+          <WhatThisIs row="cwd" :open="open" @toggle="toggle">
             Working folder. Instruction files found here are the project's.
-          </div>
+          </WhatThisIs>
           <div v-if="revealRefusal?.row === 'cwd'" class="absent" data-cy="info-refusal">
             {{ REVEAL_WORDS[revealRefusal.reason] ?? revealRefusal.reason }}
           </div>
@@ -197,21 +186,9 @@ const fileManager = fileManagerHere()
                  in the IPC, or in either provider's protocol. ⛔ **Which is exactly why the row is
                  HERE since 529** — a thing you can only read is not a control. -->
             <span class="granted" data-cy="info-grants">{{ grants }}</span>
-            <button
-              class="why"
-              type="button"
-              :aria-expanded="open.has('grants')"
-              data-cy="info-why-grants"
-              @click="toggle('grants')"
-            >
-              <svg class="icon chev" :class="{ down: open.has('grants') }">
-                <use href="#i-chevron" />
-              </svg>
-              what this is
-            </button>
-            <div v-if="open.has('grants')" class="note" data-cy="info-note-grants">
+            <WhatThisIs row="grants" :open="open" @toggle="toggle">
               {{ HOW_THESE_GRANTS_END }}
-            </div>
+            </WhatThisIs>
           </dd>
         </template>
 
@@ -229,21 +206,9 @@ const fileManager = fileManagerHere()
           <dt>other callers</dt>
           <dd>
             <span class="says" data-cy="info-has-a-commander">{{ ANOTHER_CALLER_IS_ON_IT }}</span>
-            <button
-              class="why"
-              type="button"
-              :aria-expanded="open.has('commander')"
-              data-cy="info-why-commander"
-              @click="toggle('commander')"
-            >
-              <svg class="icon chev" :class="{ down: open.has('commander') }">
-                <use href="#i-chevron" />
-              </svg>
-              what this is
-            </button>
-            <div v-if="open.has('commander')" class="note" data-cy="info-note-commander">
+            <WhatThisIs row="commander" :open="open" @toggle="toggle">
               {{ ANOTHER_CALLER_MAY_REACH_IN }}
-            </div>
+            </WhatThisIs>
           </dd>
         </template>
 
@@ -305,27 +270,15 @@ const fileManager = fileManagerHere()
             }}
             · {{ config.homeEnv }}
           </div>
-          <button
-            class="why"
-            type="button"
-            :aria-expanded="open.has('home')"
-            data-cy="info-why-home"
-            @click="toggle('home')"
-          >
-            <svg class="icon chev" :class="{ down: open.has('home') }">
-              <use href="#i-chevron" />
-            </svg>
-            what this is
-          </button>
           <!-- ⛔ **The same STRING as the launcher's, not the same words typed twice** (384 §1.1).
                `167 §4` requires these two surfaces to describe one boundary identically; until the
                lift that was kept by a source census over two `.vue` files, which is what
                `the-layer-a-file-belongs-to.test.ts` says it exists for. ⚠️ **The trailing clause is this
                surface's own** — the launcher has no variable beside it — so it stays a sibling
                sentence rather than being folded into the shared one. -->
-          <div v-if="open.has('home')" class="note" data-cy="info-note-home">
+          <WhatThisIs row="home" :open="open" @toggle="toggle">
             {{ PROFILE_OWNS }} The variable beside it is what pins that home.
-          </div>
+          </WhatThisIs>
           <div v-if="revealRefusal?.row === 'home'" class="absent" data-cy="info-refusal">
             {{ REVEAL_WORDS[revealRefusal.reason] ?? revealRefusal.reason }}
           </div>
@@ -366,28 +319,16 @@ const fileManager = fileManagerHere()
               </div>
             </template>
           </DiskFileRow>
-          <button
-            class="why"
-            type="button"
-            :aria-expanded="open.has('config')"
-            data-cy="info-why-config"
-            @click="toggle('config')"
-          >
-            <svg class="icon chev" :class="{ down: open.has('config') }">
-              <use href="#i-chevron" />
-            </svg>
-            what this is
-          </button>
           <!-- ⚑ **Each file's sentence stays WITH its name inside the fold** (356 §1). The prose is
                moved, not deleted, and a note detached from the file it explains would be the same
                merged blob 086 rules against — so the fold repeats the name rather than the path. -->
-          <div v-if="open.has('config')" class="note" data-cy="info-note-config">
+          <WhatThisIs row="config" :open="open" @toggle="toggle">
             <div>{{ config.model }}</div>
             <div v-for="file in config.files" :key="file.path" class="note-file">
               <span class="mono">{{ file.name }}</span> — {{ file.note }}
             </div>
             <div v-if="config.authNote">{{ config.authNote }}</div>
-          </div>
+          </WhatThisIs>
           <button class="act refresh" data-cy="refresh-config" @click="emit('refreshConfig')">
             <svg class="icon"><use href="#i-refresh" /></svg>
             re-read
@@ -403,24 +344,12 @@ const fileManager = fileManagerHere()
             <span class="granted" data-cy="info-kept">{{
               kept.map((one) => one.said).join(' · ')
             }}</span>
-            <button
-              class="why"
-              type="button"
-              :aria-expanded="open.has('kept')"
-              data-cy="info-why-kept"
-              @click="toggle('kept')"
-            >
-              <svg class="icon chev" :class="{ down: open.has('kept') }">
-                <use href="#i-chevron" />
-              </svg>
-              what this is
-            </button>
-            <div v-if="open.has('kept')" class="note" data-cy="info-note-kept">
+            <WhatThisIs row="kept" :open="open" @toggle="toggle">
               <div>{{ KEPT_BEYOND_IT_SAYS }}</div>
               <div v-for="one in kept" :key="keptAndWhere(one)" class="note-file">
                 {{ keptAndWhere(one) }}
               </div>
-            </div>
+            </WhatThisIs>
           </dd>
         </template>
       </dl>
@@ -583,48 +512,8 @@ dd {
   font-family: var(--font-mono);
 }
 
-/* The moved prose. Set in the sans face: it is a sentence rather than a path, and the monospace
-   column is for things you copy.
-
-   ⚑ **10 px since `527`, not 8** — `526` F9's other half. `tokens.css` §9 puts product text at
-   9–12 px and reserves what this was for micro-labels; a paragraph explaining what a provider home
-   is has never been one. */
-.note {
-  margin-top: var(--space-3);
-  color: var(--muted);
-  font-family: var(--font-sans);
-  font-size: var(--type-small);
-  line-height: 1.5;
-}
-
 .note-file {
   margin-top: var(--space-2);
-}
-
-/* ⚠️ **The global `button` skin has a border, a fill and an accent hover border** (`base.css`), so
-   every button in this panel resets it. ⛔ The focus ring is NOT reset: `button:focus-visible`
-   there is the only keyboard affordance these rows have. */
-/* ⚠️ **`flex` rather than `inline-flex`, and `fit-content` beside it** — found in the shipped
-   screenshot. Inline, the config row's disclosure and its `re-read` button flowed onto ONE line and
-   read as a single control with two labels; block-level puts the disclosure on its own line while
-   `fit-content` keeps the click target the size of its words rather than the whole column. */
-.why {
-  display: flex;
-  width: fit-content;
-  align-items: center;
-  margin-top: var(--space-3);
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--muted);
-  font-family: var(--font-sans);
-  font-size: var(--type-caption);
-  gap: var(--space-3);
-  text-align: left;
-}
-
-.why:hover {
-  color: var(--text-soft);
 }
 
 .act {
@@ -689,7 +578,5 @@ dd {
   color: var(--muted);
 }
 </style>
-
-<style scoped src="../styles/disclosure-chevron.css"></style>
 
 <style scoped src="../styles/disk-file-action.css"></style>
