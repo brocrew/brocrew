@@ -100,107 +100,83 @@ export function conversationRowView(
     }
   }
   const { identity, agents, minute, workByHolder, providerLabel } = context
-  const rowTitle = (row: RailSectionRow) => conversationRowTitle(row, identity)
-  function profileName(row: RailSectionRow): string {
-    return row.worker && agents?.identities.some((one) => one.id === row.worker?.identity)
+  const rowTitle = conversationRowTitle(row, identity)
+  const known =
+    row.worker && agents?.identities.some((one) => one.id === row.worker?.identity)
       ? workerName(row.worker, agents.identities)
-      : row.label
-  }
-
-  function statusLine(row: RailSectionRow, detailed = false): string {
-    return [
-      !row.brobot && row.named ? row.label : null,
-      row.provider ? providerLabel(row.provider as Provider) : null,
-      detailed ? (row.detail ?? row.word) : row.word,
-      !row.brobot && row.activityAt !== undefined ? agoWords(row.activityAt, minute) : null,
-      row.elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,
-      row.place,
-    ]
-      .filter(Boolean)
-      .join(' · ')
-  }
-
+      : null
   // Who it runs as, without the work's label that a worker's own label carries beside its name.
-  const whoItRunsAs = (row: RailSectionRow): string =>
-    row.worker
-      ? workerLabel(
-          agents?.identities.some((one) => one.id === row.worker?.identity)
-            ? workerName(row.worker, agents.identities)
-            : (row.agentLabel ?? row.label),
-          row.worker,
-        )
-      : profileName(row)
+  const whoItRunsAs = row.worker
+    ? workerLabel(known ?? row.agentLabel ?? row.label, row.worker)
+    : row.label
   const worker = !!row.worker
-  const workerTop = worker && !identity
-  const view: ConversationRowView = {
+  const phone = context.form === 'phone'
+  // A narrow phone row: plain, its whole title, and no address or work beneath it.
+  const narrow = phone && !row.brobot
+  const rail = !phone && !row.brobot
+  const workerTop = worker && !identity && !narrow
+  // A phone says each state in its short words, and keeps the whole of them for a reader.
+  const short = row.shortWord ?? row.word
+  return {
     id: row.sessionId,
     facets: row.facets,
     plateLabel: row.label,
     head: row.brobot ? 'brobot' : workerTop ? 'worker' : 'plain',
-    canonical: !!identity,
-    title: workerTop ? row.label : rowTitle(row),
-    titleHint: workerTop
-      ? [row.label, row.named?.title].filter(Boolean).join(' · ')
-      : rowTitle(row),
+    canonical: !phone && !!identity,
+    // The canonical conversation title on a phone too; the work is only a fallback while its
+    // identity has not been read.
+    title: workerTop
+      ? row.label
+      : narrow && !identity
+        ? conversationTitleWithoutLabel(whoItRunsAs, row.named)
+        : rowTitle,
+    titleHint: workerTop ? [row.label, row.named?.title].filter(Boolean).join(' · ') : rowTitle,
     topWord: workerTop ? workerState(row.word, row.named) : undefined,
     topWordHint: workerTop ? (row.detail ?? workerState(row.word, row.named)) : undefined,
     status: {
-      profile: !row.brobot && (identity || (row.named && !worker)) ? profileName(row) : null,
-      provider: row.brobot || !identity ? (row.provider as Provider | null) : null,
-      word:
-        row.word && (row.brobot || !worker || identity)
+      profile: narrow
+        ? row.named?.title
+          ? whoItRunsAs
+          : null
+        : !row.brobot && (identity || (row.named && !worker))
+          ? (known ?? row.label)
+          : null,
+      provider: phone || row.brobot || !identity ? (row.provider as Provider | null) : null,
+      word: phone
+        ? short && worker && !row.brobot
+          ? workerState(short, row.named)
+          : (short ?? null)
+        : row.word && (row.brobot || !worker || identity)
           ? worker && !row.brobot
             ? workerState(row.word, row.named)
             : row.word
           : null,
-      detail: row.detail,
+      ...(phone && row.shortWord !== undefined ? { whole: row.word } : {}),
+      detail: narrow ? (row.detail ?? row.word) : row.detail,
       standing: row.standing,
       needing: row.facets?.needing,
       activityAt: row.brobot ? undefined : row.activityAt,
       elsewhere: row.elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,
       place: row.place,
-      hint: statusLine(row, true),
+      hint: [
+        !row.brobot && row.named ? row.label : null,
+        row.provider ? providerLabel(row.provider as Provider) : null,
+        row.detail ?? row.word,
+        !row.brobot && row.activityAt !== undefined ? agoWords(row.activityAt, minute) : null,
+        row.elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,
+        row.place,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     },
-    address: !row.brobot && identity ? identity.address : null,
-    addressProvider: !row.brobot && identity ? (row.provider as Provider | null) : null,
-    namedByYou: !row.brobot && identity?.author?.kind === 'person',
+    address: rail && identity ? identity.address : null,
+    addressProvider: rail && identity ? (row.provider as Provider | null) : null,
+    namedByYou: rail && identity?.author?.kind === 'person',
     pieces:
-      worker && !row.brobot
+      worker && rail
         ? workerSubtitles(row.sessionId, row.named, workByHolder.get(row.sessionId) ?? [])
         : [],
-    opening: !row.brobot && !identity ? row.opening : null,
-  }
-  if (context.form !== 'phone') return view
-  // A narrow list says each state in its short words, and keeps the whole of them for a reader.
-  const short = row.shortWord ?? row.word
-  const said = {
-    word: short && row.worker && !row.brobot ? workerState(short, row.named) : (short ?? null),
-    ...(row.shortWord === undefined ? {} : { whole: row.word }),
-  }
-  if (row.brobot) return { ...view, canonical: false, status: { ...view.status, ...said } }
-  // Keep the canonical conversation title on narrow rows too; the work is only a fallback while
-  // its identity has not been read.
-  const name = whoItRunsAs(row)
-  return {
-    ...view,
-    head: 'plain',
-    canonical: false,
-    title: identity ? view.title : conversationTitleWithoutLabel(name, row.named),
-    titleHint: rowTitle(row),
-    topWord: undefined,
-    topWordHint: undefined,
-    address: null,
-    addressProvider: null,
-    namedByYou: false,
-    opening: row.opening,
-    status: {
-      ...view.status,
-      profile: row.named?.title ? name : null,
-      provider: row.provider as Provider | null,
-      ...said,
-      detail: row.detail ?? row.word,
-    },
-    pieces: [],
+    opening: !row.brobot && (phone || !identity) ? row.opening : null,
   }
 }
 
