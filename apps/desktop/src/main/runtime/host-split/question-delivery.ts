@@ -40,7 +40,6 @@ import {
 import { type OwedBy, type WhereHeldWordsWait } from './deliveries'
 import { type HostedSession } from './hosted-session'
 import { type SessionSlot } from './session-slot'
-import type { AcceptedAskReceipt } from './ask-handoffs'
 import type { AskRecording } from './ask-recording'
 import type { ServiceStarts } from './service-starts'
 import type { SendAndQueue } from './send-and-queue'
@@ -58,14 +57,7 @@ interface QuestionDeliveryHost {
   oneLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => ItsLedger
   oneOwedReadPerAnswer(ledgerOf: (id: string) => StateLedger): OwedBy
   onePieceAsItStandsNow(piece: string): WorkThatNamesIt | null
-  publishOurs(
-    session: HostedSession,
-    event: Parameters<SendBlock['publishOurs']>[1],
-    at?: number,
-    moveHandoff?: object,
-    personalHandover?: number,
-    askReceipt?: AcceptedAskReceipt,
-  ): void
+  publishOurs: SendBlock['publishOurs']
   queueMessage: SendAndQueue['queueMessage']
   recordOurs: AskRecording['recordOurs']
   sendFailedAfterRecording(error: unknown): Extract<SendRecipientState, { kind: 'cannot-run' }>

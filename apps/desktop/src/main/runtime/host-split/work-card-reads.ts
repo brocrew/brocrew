@@ -1,4 +1,5 @@
 import type { AgentCard, PieceOnTheCard, StoppedOnAPerson } from '../agent-directory'
+import type { PerAnswerReads } from './per-answer-reads'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import {
   agentStateOf,
@@ -63,11 +64,7 @@ interface WorkCardReadsHost {
   oneOwedReadPerAnswer(ledgerOf: (id: string) => StateLedger): OwedBy
   oneStateLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => StateLedger
   oneStateWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf<StateWork>
-  oneWaitReadPerAnswer(
-    unread?: RowsUnread,
-    ledger?: (id: string) => StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-  ): (id: string) => WhatAConversationIsWaitingOn
+  oneWaitReadPerAnswer: PerAnswerReads['oneWaitReadPerAnswer']
   oneWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf
   owedAsKept(read: OwedBy): OwedBy
   profileOf(conversation: string): string | null

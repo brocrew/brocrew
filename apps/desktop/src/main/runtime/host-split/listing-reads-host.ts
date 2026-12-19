@@ -1,4 +1,5 @@
 import type { CardReads } from './answer-reads'
+import type { PerAnswerReads } from './per-answer-reads'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { StateLedger, WorkOutOf } from '../work-records'
 import type { OwedBy } from './deliveries'
@@ -20,11 +21,7 @@ export interface ListingReadsHost {
   oneStateLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => StateLedger
   oneOwedReadPerAnswer(ledgerOf: (id: string) => StateLedger): OwedBy
   oneStateWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf<StateWork>
-  oneWaitReadPerAnswer(
-    unread?: RowsUnread,
-    ledger?: (id: string) => StateLedger,
-    workOut?: WorkOutOf<StateWork>,
-  ): (id: string) => WhatAConversationIsWaitingOn
+  oneWaitReadPerAnswer: PerAnswerReads['oneWaitReadPerAnswer']
   windowRoutingReads(): WindowRoutingReads
   deps(): Pick<RuntimeHostDeps, 'store' | 'mainThreadWork'>
   /** How many conversations another took the place of. */

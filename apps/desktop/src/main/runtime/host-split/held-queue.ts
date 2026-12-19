@@ -31,7 +31,6 @@ import {
 } from './deliveries'
 import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
 import { type SessionSlot, onItsWayOut } from './session-slot'
-import type { AcceptedAskReceipt } from './ask-handoffs'
 import type { LaunchRegistry } from '../launch-registry'
 import type { ServiceStarts } from './service-starts'
 
@@ -51,14 +50,7 @@ interface HeldQueueHost {
   limitAccountOf(conversation: string, at: number): string | null
   originOf(by: Caller): TurnOrigin | null
   providerFailureNoticeStillGoes(target: string, messageId: string, holder: string): boolean
-  publishOurs(
-    session: HostedSession,
-    event: Parameters<SendBlock['publishOurs']>[1],
-    at?: number,
-    moveHandoff?: object,
-    personalHandover?: number,
-    askReceipt?: AcceptedAskReceipt,
-  ): void
+  publishOurs: SendBlock['publishOurs']
   publishStateIfChanged(session: HostedSession): void
   rebuiltFromItsRow(row: WaitingMessage): QueuedMessage
   retryAskRecording(session: HostedSession, beforeAnotherRow: boolean): boolean
