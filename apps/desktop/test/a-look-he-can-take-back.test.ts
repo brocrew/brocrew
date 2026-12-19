@@ -20,6 +20,7 @@ import {
   CapturingRuntime,
   capturingLaunches,
 } from './lib/host-fixture'
+import { refusalOf } from './helpers/refused-host-action'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -167,15 +168,6 @@ describe('523 · a look he can take back', () => {
       () => ledger(sessionId).some((e) => e.type === 'activity' && e.detail === text),
       `the ledger to hold ${text}`,
     )
-  }
-
-  const refusalOf = async (act: () => unknown): Promise<string> => {
-    try {
-      await act()
-    } catch (error) {
-      return (error as Error).message
-    }
-    throw new Error('the gesture was allowed')
   }
 
   /** ⚑ D-017 · R11 — the card's state in its words, so two readings compare by value. */

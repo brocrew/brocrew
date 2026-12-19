@@ -13,6 +13,7 @@ import {
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { RecordingSink, CapturingRuntime, capturingLaunches } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { refusalOf } from './helpers/refused-host-action'
 
 /**
  * 🔴 **349 · a sink that says whether a person is behind it.**
@@ -114,15 +115,6 @@ describe('349 · a sink that says whether a person is behind it', () => {
       PLANNER,
     )
     return sessionId
-  }
-
-  const refusalOf = async (act: () => unknown): Promise<string> => {
-    try {
-      await act()
-    } catch (error) {
-      return (error as Error).message
-    }
-    throw new Error('the gesture was allowed')
   }
 
   /** Every card this conversation has ever raised, in ledger order. */

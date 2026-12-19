@@ -26,6 +26,7 @@ import {
 } from './helpers/test-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import { waitFor } from './helpers/test-timing'
+import { refusalOf } from './helpers/refused-host-action'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -189,15 +190,6 @@ describe('340 · a session an agent may drive and may not decide for', () => {
       () => ledger(sessionId).flatMap(markerIn).includes(text),
       `the ledger to hold ${text}`,
     )
-  }
-
-  const refusalOf = async (act: () => unknown): Promise<string> => {
-    try {
-      await act()
-    } catch (error) {
-      return (error as Error).message
-    }
-    throw new Error('the gesture was allowed')
   }
 
   /** The id of the one open card, from the ledger. */
