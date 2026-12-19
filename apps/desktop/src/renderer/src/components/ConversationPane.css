@@ -1,29 +1,3 @@
-/* `min-height: 0` at EVERY level of the chain, or a flex child refuses to shrink below its content
-   and the transcript grows the page instead of scrolling inside its pane (071). */
-/* `--chat-bg` is TRANSPARENT in dark, so this changes nothing there — the app's glow shows
-   through exactly as before — and becomes paper the moment the light tokens are scoped on.
-
-   ⚠️ **Painting it HERE, on the boundary, is what keeps the top and bottom of the conversation on
-   one surface.** The header and the composer are both translucent and blurred (0.86 and 0.9 alpha
-   in light), so each shows whatever is behind it. While the scope was split across two inner
-   containers, the header composited paper-white over the app's near-black `--app-bg` and came out
-   a muddy grey — *"too gray, it looks like it's disabled"* — against a composer sitting on real
-   paper. One background under both, and they agree.
-
-   `color` is re-declared here for a reason worth stating: `body` resolves `var(--text)` ONCE, and
-   what inherits down the tree is the resulting COLOUR, not the reference. Redefining `--text` on
-   this container therefore does nothing for any element that never sets a colour of its own — a
-   tool row, a permission card — and those kept the dark theme's near-white text on light paper.
-   Re-resolving it at the theme boundary is what makes the subtree actually inherit the light ink.
-   In dark it resolves to exactly what body already gave, so nothing moves. */
-.conversation-pane {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-}
-
 /* The drawer is OPT-IN, so the transcript keeps the whole pane by default. `position: relative`
    because the floating case anchors to this row: at the breaking point the drawer stops being a
    track and covers it, which is the only way the reading column can keep its floor. */
