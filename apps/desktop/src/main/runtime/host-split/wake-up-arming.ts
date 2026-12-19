@@ -56,11 +56,7 @@ interface WakeUpArmingHost {
   keptStopped(sessionId: string): boolean
   letGoOfItsMissedJobs(conversation: string, why: string, notice?: AppNotice): boolean
   letGoOfItsReservation(conversation: string, reserved?: ScheduleStartReservation): Promise<void>
-  planItsWake(
-    conversation: string,
-    now: number,
-    lastKnown?: ScheduleLevel | undefined,
-  ): PlannedWake | null
+  planItsWake: WakeUpArming['planItsWake']
   reserveItsStart: ServiceStarts['reserveItsStart']
   sayWhatIsScheduled(
     session: HostedSession,

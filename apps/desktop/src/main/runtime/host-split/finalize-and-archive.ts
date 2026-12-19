@@ -9,7 +9,6 @@ import { theProviderLostIt, SET_ASIDE_FOR, type BringingBack, type SetAsideFor }
 import type { ArchiveOutcome } from '../../../shared/conversation-archive'
 import { NEWER_WORDS_AFTER_THE_ARCHIVE } from './wakes-and-restarts'
 import type { ItsLedger } from '../work-records'
-import type { NotStartedBecause } from '@brobot2/runtime'
 import { onAServer, type Provider } from '@brobot2/shared'
 import type { ArchivedConversations } from '../../archived-file'
 import type { ReopenQueue } from '../reopen-queue'
@@ -17,13 +16,13 @@ import type { RuntimeChangeMessage, RuntimeEventMessage } from '../../../shared/
 import type { LinkAnswers } from '../link-answers'
 import type { PieceRow } from '../../../shared/task-contracts'
 import type { QueuedMessage } from '../queued-message'
-import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import type { SessionSlot } from './session-slot'
 import type { LaunchRegistry } from '../launch-registry'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionStore } from '../../db/session-store'
 import type { SessionLives } from '../../database/index'
 import { whichServerStarted } from '../host-connections'
+import type { WakeUpArming } from './wake-up-arming'
 
 /** What FinalizeAndArchive reaches in RuntimeHost, each read only when called. */
 interface FinalizeAndArchiveHost {
@@ -47,13 +46,7 @@ interface FinalizeAndArchiveHost {
   waitAsLastRead(): Map<string, ItsLedger>
   workOutAsLastRead(): Map<string, readonly PieceRow[]>
   announceTheWorkItHolds(sessionId: string): void
-  armItsWakeUp(
-    conversation: string,
-    lastLifeEnded: Promise<unknown>,
-    earlierWordsEndBecause?: string,
-    lastKnown?: ScheduleLevel,
-    itsLedgerSays?: Readonly<Record<string, NotStartedBecause>>,
-  ): void
+  armItsWakeUp: WakeUpArming['armItsWakeUp']
   armItsWakeUpAtItsStop(session: HostedSession): void
   aServiceMayTakeItsNext(conversation: string): void
   close(sessionId: string, by: Caller): Promise<void>

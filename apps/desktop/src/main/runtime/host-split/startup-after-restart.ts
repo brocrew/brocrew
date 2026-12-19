@@ -1,7 +1,6 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { piecesAWakeWouldHaveDriven } from '../../restart-disposition'
 import type { LaunchRegistry } from '../launch-registry'
-import { type PlannedWake } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type RuntimeEventSink } from '../conversation-caller'
 import { type ArchivedConversations } from '../../archived-file'
@@ -10,7 +9,6 @@ import type { SessionStore, WaitingMessage } from '../../db/session-store'
 import type { PieceRow } from '../../../shared/task-contracts'
 import { type AppNotice } from '../../../shared/app-notice'
 import type { QueuedMessage } from '../queued-message'
-import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import { type KeptCuts, type NotContinuedBecause } from '../../turns-the-app-cut-file'
 import { isRunnableHeldMessage, type Startable } from './deliveries'
 import {
@@ -24,6 +22,7 @@ import type { HeldQueue } from './held-queue'
 import type { Reconciliation } from './reconciliation'
 import type { StallNotices } from './stall-notices'
 import type { LedgerWrites } from './ledger-writes'
+import type { WakeUpArming } from './wake-up-arming'
 
 type StartupAfterRestartDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store'>
 
@@ -39,11 +38,7 @@ interface StartupAfterRestartHost {
   letGoOfItsMissedJobs(conversation: string, why: string, notice?: AppNotice): boolean
   notContinued(conversation: string, why: NotContinuedBecause): void
   originalBriefForItsStart: Reconciliation['originalBriefForItsStart']
-  planItsWake(
-    conversation: string,
-    now: number,
-    lastKnown?: ScheduleLevel | undefined,
-  ): PlannedWake | null
+  planItsWake: WakeUpArming['planItsWake']
   rebuiltFromItsRow(row: WaitingMessage): QueuedMessage
   releaseTheFirstBatch(conversation: string): void
   runsOrStartsHere(sessionId: string): boolean
