@@ -12,7 +12,8 @@ import { TOAST_MS } from '../lib/overlay-store'
 
 const props = defineProps<{
   resolve: ResolveMessageLink
-  open: (answer: ResolvedMessageLink) => Promise<boolean>
+  /** Notes where a link was pressed; the opener it gives back opens only while the person is still there. */
+  press: () => (answer: ResolvedMessageLink) => Promise<boolean>
   /** Changes when the person moves to another conversation or place; a failure shown for the old one goes. */
   scope?: string
 }>()
@@ -274,6 +275,7 @@ async function click(event: MouseEvent): Promise<void> {
   event.stopPropagation()
   if (pressing) return
   pressing = true
+  const open = props.press()
   clearFailure()
   button.setAttribute('aria-busy', 'true')
   try {
@@ -287,7 +289,7 @@ async function click(event: MouseEvent): Promise<void> {
       fail(linkFailureReason(answer))
       return
     }
-    const opened = await props.open(answer)
+    const opened = await open(answer)
     if (!alive) return
     if (opened) hide()
     else if (button.isConnected) fail(LINK_FAILED)

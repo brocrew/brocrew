@@ -225,31 +225,32 @@ async function resolveMessageLink(target: string): Promise<ResolvedMessageLink> 
     ? answer
     : { ...answer, state: 'unavailable', opens: null }
 }
+const placeHere = () => `${companion.value?.screen}|${selected.value}`
 /** A link opens the conversation it names, as a row does; the phone has no other place to open. */
-async function openMessageLink(answer: ResolvedMessageLink): Promise<boolean> {
-  if (answer.opens === null || !('sessionId' in answer.opens)) return false
-  return open(answer.opens.sessionId, true)
+function pressMessageLink(): (answer: ResolvedMessageLink) => Promise<boolean> {
+  const from = placeHere()
+  return async (answer) =>
+    answer.opens !== null && 'sessionId' in answer.opens && open(answer.opens.sessionId, from)
 }
 
 /**
- * Opens a conversation; whether the Mac handed it over. A row shows it at once; a link keeps what
- * is on screen, its own button included, until the conversation is handed over.
+ * Opens a conversation; whether the Mac handed it over. A row shows it at once. A link keeps what
+ * is on screen, its own button included, until the conversation is handed over, and opens nothing
+ * once the person has moved on from where they pressed it.
  */
-async function open(id: string, onceHandedOver = false): Promise<boolean> {
+async function open(id: string, pressedAt?: string): Promise<boolean> {
   const store = conversationStore.value
   if (!store) return false
-  if (!onceHandedOver) {
+  if (pressedAt === undefined) {
     selected.value = id
     companion.value?.showConversation(id)
   }
-  // Where the link was pressed: a slow answer opens nothing once the person has moved on.
-  const from = `${companion.value?.screen}|${selected.value}`
   const opened = await store.look(id)
-  if (!onceHandedOver) {
+  if (pressedAt === undefined) {
     if (selected.value === id) selected.value = opened
     return opened !== null
   }
-  if (opened === null || `${companion.value?.screen}|${selected.value}` !== from) return false
+  if (opened === null || placeHere() !== pressedAt) return false
   selected.value = opened
   companion.value?.showConversation(opened)
   return true
@@ -478,7 +479,7 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <MessageLinks :resolve="resolveMessageLink" :open="openMessageLink" :scope="selected ?? ''">
+  <MessageLinks :resolve="resolveMessageLink" :press="pressMessageLink" :scope="selected ?? ''">
     <IconSprite />
     <PhoneCompanion
       ref="companion"

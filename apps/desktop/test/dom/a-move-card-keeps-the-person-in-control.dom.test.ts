@@ -235,7 +235,7 @@ describe('the person decides on the move card', () => {
       setup: () => () =>
         h(
           MessageLinks,
-          { resolve, open },
+          { resolve, press: () => open },
           {
             default: () =>
               h(QuestionCard, {

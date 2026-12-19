@@ -208,3 +208,41 @@ it('a slow link opens nothing once the person has moved elsewhere', async () => 
   expect(shown('conversations')).toBe(true)
   expect(shown('conversation')).toBe(false)
 })
+
+it('a link that answers only after the person moved elsewhere opens nothing', async () => {
+  const value = {
+    state: 'available',
+    kind: 'conversation',
+    title: null,
+    status: 'idle',
+    opens: { sessionId: 'sess-w10' },
+  }
+  const mac: { holding: boolean; answer?: (response: Response) => void } = { holding: false }
+  const { host, link } = await phoneWithMessage((body) => {
+    if (body.kind === 'resolveLink')
+      return mac.holding
+        ? new Promise<Response>((done) => {
+            mac.answer = done
+          })
+        : Promise.resolve(Response.json({ value }))
+    if (body.kind === 'look')
+      return Promise.resolve(Response.json({ value: handedOver(String(body.sessionId)) }))
+    return undefined
+  })
+  await expect.poll(() => link()?.dataset.linkState).toBe('available')
+  mac.holding = true
+  link()!.click()
+  // The press is reading the link; the person moves on before the Mac answers.
+  await expect.poll(() => mac.answer).toBeDefined()
+  ;[...host.querySelectorAll<HTMLElement>('nav button')]
+    .find((tab) => tab.textContent?.includes('Conversations'))!
+    .click()
+  const shown = (screen: string) =>
+    getComputedStyle(host.querySelector(`[data-screen="${screen}"]`)!).display !== 'none'
+  await expect.poll(() => shown('conversations')).toBe(true)
+  mac.answer!(Response.json({ value }))
+  await expect.poll(() => link()?.hasAttribute('aria-busy')).toBe(false)
+  await new Promise((done) => setTimeout(done, 50))
+  expect(shown('conversations')).toBe(true)
+  expect(shown('conversation')).toBe(false)
+})

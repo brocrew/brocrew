@@ -33,7 +33,7 @@ const props = defineProps<{ bridge: RecoveryBridge }>()
 async function resolveSavedLink(): Promise<ResolvedMessageLink> {
   throw new Error('No navigation bridge in recovery')
 }
-const openSavedLink = async (): Promise<boolean> => false
+const pressSavedLink = () => async (): Promise<boolean> => false
 
 const verdict = shallowRef<StartupVerdict | null>(null)
 /** What is running: drawn as a progress line, and every press waits for it. */
@@ -228,7 +228,7 @@ const messagePaths = useMessagePaths(
 </script>
 
 <template>
-  <MessageLinks :resolve="resolveSavedLink" :open="openSavedLink">
+  <MessageLinks :resolve="resolveSavedLink" :press="pressSavedLink">
     <main
       class="recovery bb-conversation-ground"
       data-chat-theme="light"
