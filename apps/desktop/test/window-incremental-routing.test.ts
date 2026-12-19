@@ -243,6 +243,13 @@ it('advances complete routing answers through successive incident and publicatio
         routesIn(worker.read({ kind: 'routes', reuse })),
         routesIn(cold.read({ kind: 'routes' })),
       )
+      // A listing is always whole: a routing base on it is refused, by type and by the worker.
+      // @ts-expect-error a listing carries no routing base
+      expect(() => worker.read({ kind: 'listing', reuse })).toThrow()
+      const listing = worker.read({ kind: 'listing', reuse: { token: cacheToken, changed: [] } })
+      const whole = cold.read({ kind: 'listing' })
+      if (listing.kind !== 'listing' || whole.kind !== 'listing') throw new Error('Not a listing')
+      expect(listing.routes).toEqual(whole.routes)
     } finally {
       foreign.close()
     }

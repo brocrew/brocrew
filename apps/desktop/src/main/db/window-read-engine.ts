@@ -458,19 +458,19 @@ export class WindowReadEngine {
             })
           }
         }
+        if (listingOnly)
+          return {
+            kind: 'listing',
+            startedHereCounts: store.startedHereCounts(),
+            routes,
+            work: readWindowWork(cancellable, store, true, projections('listed'), wholeTables),
+          }
         const sent =
           base === undefined
             ? routes
             : routes.filter((row) => base.routes.get(row.sessionId) !== row)
         const delta =
           base === undefined ? {} : { routingDelta: { base: base.snapshot, order: candidates } }
-        if (listingOnly)
-          return {
-            kind: 'listing',
-            startedHereCounts: store.startedHereCounts(),
-            routes: sent,
-            work: readWindowWork(cancellable, store, true, projections('listed'), wholeTables),
-          }
         const questions = store.questionsAPersonMustAnswer(unread)
         const decisions = store.decisionsAwaitingAPerson(unread)
         const previousRaised =

@@ -344,20 +344,21 @@ class WindowReadCache {
             stamp?.changedOwners?.(routingBase.stamp, before)?.length === 0
               ? stamp?.touchedOwners?.(routingBase.stamp, before)
               : null
-          if (changed != null)
-            return {
-              ...query,
-              reuse: {
-                token: previous.token,
-                changed: [...changed],
-                ...(touched == null ? {} : { touched: [...touched] }),
-                ...(routingTouched == null || previousRouting?.snapshot === undefined
-                  ? {}
-                  : {
-                      routing: { snapshot: previousRouting.snapshot, touched: [...routingTouched] },
-                    }),
-              },
+          if (changed != null) {
+            const reuse = {
+              token: previous.token,
+              changed: [...changed],
+              ...(touched == null ? {} : { touched: [...touched] }),
             }
+            if (
+              query.kind === 'listing' ||
+              routingTouched == null ||
+              previousRouting?.snapshot === undefined
+            )
+              return { ...query, reuse }
+            const routing = { snapshot: previousRouting.snapshot, touched: [...routingTouched] }
+            return { ...query, reuse: { ...reuse, routing } }
+          }
         }
         return query
       }
