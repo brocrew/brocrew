@@ -2,8 +2,8 @@ import { openNumberedPmAndGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { AgentToolset, StartOptions } from '@brobot2/runtime'
+import { FakeProviderSessions, FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
@@ -23,6 +23,7 @@ import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
+import { StartHandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 
 /**
  * 🔴 **607 · a message from a person says so** — `HO-088` §4, the half `414` left to silence.
@@ -58,21 +59,6 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
  * are already present in the destination transcript. Distinguishing the origin values keeps
  * that guard explicit instead of treating every message as an agent send.
  */
-
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 describe('607 · a message from a person says so', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-607-', { now: () => tick() })
