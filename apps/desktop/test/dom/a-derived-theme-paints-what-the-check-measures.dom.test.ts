@@ -5,6 +5,7 @@ import { themeCss } from '../../src/shared/themes/css'
 import type { Theme } from '../../src/shared/themes/theme'
 import { DEFAULT_SEEDS } from '../../src/shared/themes/derive'
 import { deriveZone, frameStatus, type ZoneSeeds } from '../themes/derive-theme-colours'
+import { painted as paintedOpaque } from './what-is-painted-under'
 
 const DEFINED = {
   format: 1,
@@ -23,11 +24,6 @@ function applyDefined(): void {
   document.documentElement.setAttribute('data-theme', 'defined')
 }
 
-const canvas = document.createElement('canvas')
-canvas.width = 1
-canvas.height = 1
-const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-
 // Canvas converts computed colours to the bytes the screen paints.
 function painted(scope: Element, token: string): [number, number, number] {
   const el = document.createElement('i')
@@ -35,12 +31,8 @@ function painted(scope: Element, token: string): [number, number, number] {
   scope.append(el)
   const computed = getComputedStyle(el).color
   el.remove()
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = '#000'
-  ctx.fillStyle = computed
-  ctx.fillRect(0, 0, 1, 1)
-  const d = ctx.getImageData(0, 0, 1, 1).data
-  return [d[0]!, d[1]!, d[2]!]
+  const { r, g, b } = paintedOpaque(computed)
+  return [r, g, b]
 }
 
 const bytes = (c: Rgba): [number, number, number] => [
