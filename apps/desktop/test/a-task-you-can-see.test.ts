@@ -26,6 +26,7 @@ import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces } from '../src/shared/tasks'
 import { RecordingSink } from './lib/host-fixture'
+import { copyTheLedger } from './helpers/copy-the-ledger'
 
 /**
  * 🔴 **379 · a task you can see** — Slice 4 S1, HO-006 §4.1, HO-007 S1 + criterion 2.
@@ -732,42 +733,7 @@ describe('379 · a task you can see', () => {
       const fresh = openDatabase(join(userData, 'ledger-only.sqlite'))
       try {
         applyMigrations(fresh, migrationsFolder)
-        // ⚠️ **The session row is the FOREIGN KEY and not a source**: `events.session_id` references
-        // it, so a ledger cannot exist without one. It carries no profile and no identity —
-        // `agent_identity`, `work` and every other table stay empty.
-        fresh
-          .prepare(
-            `INSERT INTO provider_session (id, provider, cwd, status, created_at, updated_at)
-             VALUES (?, 'claude', '/tmp/anywhere', 'idle', 1, 1)`,
-          )
-          .run(worker)
-        const insert = fresh.prepare(
-          `INSERT INTO events (id, session_id, ordinal, type, payload, created_at, generation)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-        )
-        const rows = db
-          .prepare(
-            'SELECT id, ordinal, type, payload, created_at, generation FROM events WHERE session_id = ? ORDER BY ordinal',
-          )
-          .all(worker) as {
-          id: string
-          ordinal: number
-          type: string
-          payload: string
-          created_at: number
-          generation: number
-        }[]
-        for (const row of rows) {
-          insert.run(
-            row.id,
-            worker,
-            row.ordinal,
-            row.type,
-            row.payload,
-            row.created_at,
-            row.generation,
-          )
-        }
+        copyTheLedger(db, fresh, worker)
         // ⚑ **The control that this copy is not vacuous**: the other tables really are empty, so a
         // reader that consulted one would have nothing to consult.
         expect(fresh.prepare('SELECT count(*) AS n FROM work').get()).toEqual({ n: 0 })
