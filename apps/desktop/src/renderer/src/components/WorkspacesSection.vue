@@ -352,6 +352,21 @@ async function rename(): Promise<void> {
   }
 }
 
+/** ⚑ One Name form serves both: the person's new workspace, or the one they are renaming. */
+const mode = computed(() => (making.value ? 'new' : 'rename'))
+const formName = computed({
+  get: () => (making.value ? newName.value : newTitle.value),
+  set: (name) => {
+    if (making.value) newName.value = name
+    else newTitle.value = name
+  },
+})
+const maySubmit = computed(() =>
+  making.value ? mayMake.value : !busy.value && newTitle.value.trim() !== '',
+)
+const submit = (): Promise<void> => (making.value ? make() : rename())
+const closeForm = (): void => (making.value ? stopMaking() : stopRenaming())
+
 /** Where a deleted folder goes, as this computer names it. */
 const bin = binWord(platformHere())
 </script>
@@ -459,95 +474,72 @@ const bin = binWord(platformHere())
       </div>
 
       <form
-        v-if="making"
+        v-if="making || renaming"
+        :key="mode"
         class="form"
-        data-cy="workspace-new-form"
-        @submit.prevent="make"
-        @keydown.esc.stop="stopMaking"
+        :data-cy="`workspace-${mode}-form`"
+        @submit.prevent="submit"
+        @keydown.esc.stop="closeForm"
       >
         <label>
           <span>Name</span>
-          <input class="bb-input" v-model="newName" type="text" data-cy="workspace-new-name" />
+          <input
+            class="bb-input"
+            v-model="formName"
+            type="text"
+            :data-cy="`workspace-${mode}-name`"
+          />
         </label>
-        <label>
-          <span>Folder</span>
-          <span class="folder">
-            <input
-              class="bb-input"
-              v-model="newPath"
-              type="text"
-              data-cy="workspace-new-path"
-              @input="pathEdited = true"
-            />
-            <button
-              type="button"
-              class="small bb-button"
-              :disabled="busy"
-              data-cy="workspace-new-choose"
-              @click="chooseNewFolder"
-            >
-              Choose…
-            </button>
-          </span>
-        </label>
-        <p v-if="checkFailed" class="said warn" data-cy="workspace-new-check-failed">
-          {{ checkFailed }}
-        </p>
-        <p
-          v-else-if="verdict && (verdict.refusal || verdict.warning)"
-          class="said"
-          :class="{ warn: verdict.refusal !== null }"
-          data-cy="workspace-new-verdict"
-        >
-          {{ verdict.refusal ?? verdict.warning }}
-        </p>
+        <template v-if="making">
+          <label>
+            <span>Folder</span>
+            <span class="folder">
+              <input
+                class="bb-input"
+                v-model="newPath"
+                type="text"
+                data-cy="workspace-new-path"
+                @input="pathEdited = true"
+              />
+              <button
+                type="button"
+                class="small bb-button"
+                :disabled="busy"
+                data-cy="workspace-new-choose"
+                @click="chooseNewFolder"
+              >
+                Choose…
+              </button>
+            </span>
+          </label>
+          <p v-if="checkFailed" class="said warn" data-cy="workspace-new-check-failed">
+            {{ checkFailed }}
+          </p>
+          <p
+            v-else-if="verdict && (verdict.refusal || verdict.warning)"
+            class="said"
+            :class="{ warn: verdict.refusal !== null }"
+            data-cy="workspace-new-verdict"
+          >
+            {{ verdict.refusal ?? verdict.warning }}
+          </p>
+        </template>
         <span class="buttons">
           <button
             type="button"
             class="small bb-button"
-            data-cy="workspace-new-cancel"
-            @click="stopMaking"
+            :data-cy="`workspace-${mode}-cancel`"
+            @click="closeForm"
           >
             Cancel
           </button>
           <button
             type="submit"
             class="small go bb-button bb-button--primary"
-            :disabled="!mayMake"
-            data-cy="workspace-new-make"
+            :disabled="!maySubmit"
+            :data-cy="making ? 'workspace-new-make' : 'workspace-rename-save'"
           >
-            Make and open
-          </button>
-        </span>
-      </form>
-
-      <form
-        v-else-if="renaming"
-        class="form"
-        data-cy="workspace-rename-form"
-        @submit.prevent="rename"
-        @keydown.esc.stop="stopRenaming"
-      >
-        <label>
-          <span>Name</span>
-          <input class="bb-input" v-model="newTitle" type="text" data-cy="workspace-rename-name" />
-        </label>
-        <span class="buttons">
-          <button
-            type="button"
-            class="small bb-button"
-            data-cy="workspace-rename-cancel"
-            @click="stopRenaming"
-          >
-            Cancel
-          </button>
-          <button
-            type="submit"
-            class="small go bb-button bb-button--primary"
-            :disabled="busy || newTitle.trim() === ''"
-            data-cy="workspace-rename-save"
-          >
-            Rename
+            {{ making ? 'Make and open' : 'Rename' }}
           </button>
         </span>
       </form>
