@@ -6,8 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest'
 import { aJobCancelled, aJobMade } from './lib/scheduling-calls-fixture'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -20,6 +19,7 @@ import { clockTime } from '../src/shared/clock'
 import { type RuntimeStatesMessage } from '../src/shared/runtime-ipc'
 import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { pollUntil, settle } from './helpers/test-timing'
+import { HandleKeepingRuntime } from './helpers/handle-keeping-runtime'
 
 /**
  * # A scheduled job is listed, and leaves the listing, as it happens
@@ -79,25 +79,7 @@ const waitFor = (predicate: () => boolean, what: string) =>
   pollUntil(predicate, what, { attempts: 1000, intervalMs: 10 })
 
 /** The provider double: every handle it issues, a start and a resume alike. */
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
+class ProviderDouble extends HandleKeepingRuntime {}
 
 /** A wake-up as the host holds it — read off the private map. */
 interface WakeUpRead {

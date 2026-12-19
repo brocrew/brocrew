@@ -7,8 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { StartOptions } from '@brobot2/runtime'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -34,6 +33,7 @@ import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript
 import { syntheticProviderHome, neutralHostDeps, DiscardingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { waitFor } from './helpers/test-timing'
+import { StartHandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 
 /**
  * A helper an agent started in Ask mode, parked on a permission, that no window has opened: its row
@@ -45,21 +45,6 @@ import { waitFor } from './helpers/test-timing'
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 const NOW = 9_000_000
-
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 const DOORS: PersonsQueueDoors = {
   travel: () => {},

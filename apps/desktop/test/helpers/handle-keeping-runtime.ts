@@ -3,7 +3,7 @@ import type { StartOptions, ResumeOptions, SessionRef } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 
-class StartHandleKeepingRuntime extends FakeRuntime {
+export class StartHandleKeepingRuntime extends FakeRuntime {
   constructor(
     provider: Provider,
     protected readonly handles: FakeSessionHandle[],
