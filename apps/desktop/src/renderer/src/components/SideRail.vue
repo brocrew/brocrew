@@ -178,10 +178,8 @@ const paletteSearchCaller = computed(
 )
 
 const stars = useConversationStars()
-const starredEntries = computed(
-  () => new Map(stars?.entries.value?.map((entry) => [entry.recordId ?? entry.id, entry])),
-)
-const showStars = computed(() => !props.collapsed && stars?.entries.value !== undefined)
+const starredEntries = computed(() => stars?.rows.value ?? new Map<string, LibraryEntry>())
+const showStars = computed(() => !props.collapsed && stars?.rows.value !== undefined)
 const starredRows = computed(() => starredRailRows(starredEntries.value, rows.value))
 
 const { sectionOpen, recentLimit, rowsIdOf, waitingRows, sections, moreRecent } = useRailSections(
