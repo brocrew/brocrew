@@ -532,6 +532,7 @@
 }
 
 .agent-sheet.bb-knowledge-sheet,
+.sheet-shell.bb-knowledge-sheet,
 .tools-sheet.bb-knowledge-sheet {
   display: flex;
   flex-direction: column;
