@@ -1,3 +1,4 @@
+import { DiscardingSink } from './lib/host-fixture'
 import {
   copyFileSync,
   existsSync,
@@ -23,7 +24,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { recordedEntry } from '../src/main/library/session-library'
 import { exportSessionWorld, type ExportTranscriptFixture } from './lib/export-session-world'
-import type { RuntimeHost, RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 
 /**
  * Writing a session back out (089): a real transcript goes into the archive (088) and comes back
@@ -33,14 +34,6 @@ import type { RuntimeHost, RuntimeEventSink } from '../src/main/runtime/runtime-
 const here = dirname(fileURLToPath(import.meta.url))
 const migrations = join(here, '../src/main/db/migrations')
 const FIXTURE = join(here, 'fixtures/claude-transcript.jsonl')
-
-class NullSink implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = false
-  readonly ownerId = 'owner:1'
-  readonly alive = true
-  send(): void {}
-  sendLiveness(): void {}
-}
 
 describe('exporting a session', () => {
   let dir: string
@@ -142,7 +135,7 @@ describe('exporting a session', () => {
     const rollout = join(dir, 'rollout.jsonl')
     writeFileSync(rollout, '{"type":"session_meta"}\n')
     const host = buildHost({ nativeTranscriptPath: () => rollout })
-    const sink = new NullSink()
+    const sink = new DiscardingSink()
     const created = await host.createSession({ provider: 'codex', cwd: join(dir, 'work') }, sink)
     await host.close(created.sessionId, sink)
 
@@ -449,8 +442,11 @@ describe('exporting a session', () => {
       const host = buildHost({ discoverSessions: NO_DISCOVERY })
       const cwd = join(dir, 'never-named')
       mkdirSync(cwd, { recursive: true })
-      const { sessionId } = await host.createSession({ provider: 'claude', cwd }, new NullSink())
-      await host.close(sessionId, new NullSink())
+      const { sessionId } = await host.createSession(
+        { provider: 'claude', cwd },
+        new DiscardingSink(),
+      )
+      await host.close(sessionId, new DiscardingSink())
       db.prepare('UPDATE provider_session SET external_ref = NULL WHERE id = ?').run(sessionId)
       // ⚑ The premise, off the two readers that disagree: the library's has it, resume's does not.
       expect(store.recordedOne(sessionId)).not.toBeNull()
@@ -668,7 +664,7 @@ describe('exporting a session', () => {
 
       // ⛔ The command, by id — the door a UI refusal cannot cover.
       const refusal = await away.host
-        .resumeSession(restored.sessionId, new NullSink())
+        .resumeSession(restored.sessionId, new DiscardingSink())
         .then(() => null)
         .catch((error: unknown) => (error instanceof Error ? error.message : String(error)))
 

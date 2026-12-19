@@ -19,7 +19,6 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
-import type { RuntimeEventSink } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
@@ -33,7 +32,7 @@ import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
 import { AN_UNNAMED_RELAYER, relayedSender } from '../src/renderer/src/lib/relayed-turn'
 import { agentName } from '../src/shared/runtime-ipc'
 import type { AgentIdentity, CreatedSession } from '../src/shared/runtime-ipc'
-import { numberedFixtureHostPaths } from './lib/host-fixture'
+import { numberedFixtureHostPaths, DiscardingSink } from './lib/host-fixture'
 
 /**
  * # 🔴 545 · a relayed row names the conversation that relayed it
@@ -227,21 +226,13 @@ describe('545 §1 · what a relayed row carries', () => {
 // §2 · the door writes it — real host, real SQLite, real tools, the provider doubled
 // ────────────────────────────────────────────────────────────────────────────────────────────────
 
-class Sink implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = true
-  alive = true
-  constructor(readonly ownerId: string) {}
-  send(): void {}
-  sendLiveness(): void {}
-}
-
 describe('545 §2 · the door writes the identity beside the conversation', () => {
   let userData: string
   let root: string
   let db: AppDatabase
   let store: SessionStore
   let host: RuntimeHost
-  let window: Sink
+  let window: DiscardingSink
   let clock: number
   const tick = (): number => clock++
 
@@ -258,7 +249,7 @@ describe('545 §2 · the door writes the identity beside the conversation', () =
       createRuntime: (provider: Provider) =>
         new FakeRuntime(provider, { sessions: new FakeProviderSessions() }),
     })
-    window = new Sink(sinkOwnerId({ id: 1 }))
+    window = new DiscardingSink(sinkOwnerId({ id: 1 }), true)
   })
 
   afterEach(async () => {

@@ -4,6 +4,7 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { answerTheCatalogue } from './dom/answered-catalogue'
 import { h } from 'vue'
+import { detachedTurnOver } from './helpers/detached-turn.render.fixture'
 import { ssrApp } from './helpers/ssr-app.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import ConversationPane from '../src/renderer/src/components/ConversationPane.vue'
@@ -48,37 +49,8 @@ const META: CreatedSession = createdSession({
   config: { model: 'claude-opus-5' },
 })
 
-/** A measured `local_bash` background-work payload. */
-const LEVEL = {
-  type: 'background_work',
-  running: [
-    {
-      id: 'b6uoyo82k',
-      kind: 'local_bash',
-      toolCallId: 'toolu_1',
-      description: 'waiting for person.txt to appear on Desktop',
-    },
-  ],
-  source: 'background_tasks_changed',
-} as unknown as TranscriptEvent
-
 /** A detachment followed by turn completion and host idle. */
-const TURN_OVER: TranscriptEvent[] = [
-  { type: 'status', state: 'working' },
-  { type: 'user_turn', text: 'watch my Desktop for person.txt' },
-  { type: 'tool_call', id: 'toolu_1', name: 'Bash', summary: 'node -e "…"' },
-  LEVEL,
-  {
-    type: 'tool_result',
-    id: 'toolu_1',
-    summary: 'Command running in background with ID: b6uoyo82k.',
-    ok: true,
-    backgrounded: true,
-    backgroundId: 'b6uoyo82k',
-  } as TranscriptEvent,
-  { type: 'turn', state: 'completed' },
-  { type: 'status', state: 'idle' },
-]
+const TURN_OVER = detachedTurnOver()
 
 /** The same turn, with the provider's own `[]` saying the work is gone — every test's control. */
 const TURN_OVER_QUIET: TranscriptEvent[] = [

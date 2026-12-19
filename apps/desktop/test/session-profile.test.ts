@@ -1,3 +1,4 @@
+import { DiscardingSink } from './lib/host-fixture'
 import {
   hostsOverAScratchDatabase,
   oneRuntimePerProvider,
@@ -14,7 +15,7 @@ import type { SessionStore } from '../src/main/db/session-store'
 import { runtimeCommandSchema } from '../src/main/runtime/ipc'
 import { DEFAULT_PROFILE_ID, HOME_FOLDER } from '../src/main/profiles'
 import { deriveProviderHome } from '../src/main/connections/homes'
-import type { RuntimeEventSink, RuntimeHostDeps } from '../src/main/runtime/runtime-host'
+import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { providerModulesIn } from './helpers/provider-modules-in'
 
 /**
@@ -27,14 +28,6 @@ import { providerModulesIn } from './helpers/provider-modules-in'
  * The real path derivation runs; only the credential seams are injected, so this never reads the
  * machine Keychain or the personal `~/.codex`.
  */
-
-class NullSink implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = false
-  readonly ownerId = 'owner:1'
-  readonly alive = true
-  send(): void {}
-  sendLiveness(): void {}
-}
 
 describe('session profile', () => {
   let dir: string
@@ -88,15 +81,15 @@ describe('session profile', () => {
     const host = buildHost()
     const first = await host.createSession(
       { provider: 'codex', profileId: 'work', model: 'fake-codex-a' },
-      new NullSink(),
+      new DiscardingSink(),
     )
     const second = await host.createSession(
       { provider: 'codex', profileId: 'work', model: 'fake-codex-a' },
-      new NullSink(),
+      new DiscardingSink(),
     )
     const other = await host.createSession(
       { provider: 'codex', profileId: 'client', model: 'fake-codex-a' },
-      new NullSink(),
+      new DiscardingSink(),
     )
 
     // Same profile ⇒ the same directory ⇒ the provider remembers across the two sessions.
@@ -113,7 +106,7 @@ describe('session profile', () => {
     // derive from that constant. Legacy rows can still use `default/default`; their location
     // does not define the fresh-install default.
     const host = buildHost()
-    const created = await host.createSession({ provider: 'claude' }, new NullSink())
+    const created = await host.createSession({ provider: 'claude' }, new DiscardingSink())
 
     expect(created.profileId).toBe(DEFAULT_PROFILE_ID)
     expect(created.providerHome).toBe(
@@ -126,7 +119,7 @@ describe('session profile', () => {
     const host = buildHost()
     const created = await host.createSession(
       { provider: 'codex', profileId: 'work', model: 'fake-codex-a' },
-      new NullSink(),
+      new DiscardingSink(),
     )
 
     const row = db
@@ -142,7 +135,7 @@ describe('session profile', () => {
     // provider a home with no trace of the conversation, and the session would come back as
     // "not found" — a failure that looks like data loss rather than a wrong path.
     const first = buildHost()
-    const sink = new NullSink()
+    const sink = new DiscardingSink()
     const created = await first.createSession(
       { provider: 'codex', profileId: 'work', model: 'fake-codex-a' },
       sink,
@@ -151,7 +144,7 @@ describe('session profile', () => {
     homes.length = 0
 
     const relaunched = buildHost()
-    const resumed = await relaunched.resumeSession(created.sessionId, new NullSink())
+    const resumed = await relaunched.resumeSession(created.sessionId, new DiscardingSink())
 
     expect(resumed.profileId).toBe('work')
     expect(homes).toEqual([join(dir, 'provider-homes', 'default', 'work', 'codex')])
@@ -161,7 +154,7 @@ describe('session profile', () => {
 
   it('resumes a row recorded before profiles existed as the default one', async () => {
     const first = buildHost()
-    const sink = new NullSink()
+    const sink = new DiscardingSink()
     const created = await first.createSession({ provider: 'codex', model: 'fake-codex-a' }, sink)
     await first.close(created.sessionId, sink)
     // Exactly what migration 0003 leaves behind for rows that predate it.
@@ -169,7 +162,7 @@ describe('session profile', () => {
     homes.length = 0
 
     const relaunched = buildHost()
-    const resumed = await relaunched.resumeSession(created.sessionId, new NullSink())
+    const resumed = await relaunched.resumeSession(created.sessionId, new DiscardingSink())
 
     // The seeded profile is not a guess here — it is where that session really ran.
     expect(resumed.profileId).toBe(DEFAULT_PROFILE_ID)
@@ -214,7 +207,7 @@ describe('session profile', () => {
           model: 'fake-codex-a',
           reasoningEffort: 'medium',
         },
-        new NullSink(),
+        new DiscardingSink(),
       ),
     ).rejects.toThrow('invalid profileId')
   })
@@ -268,7 +261,7 @@ describe('session profile', () => {
 
       const created = await host.createSession(
         { provider: 'claude', profileId: 'alpha' },
-        new NullSink(),
+        new DiscardingSink(),
       )
 
       expect(created.providerHome).toBe(alpha.home)
@@ -298,7 +291,7 @@ describe('session profile', () => {
       furnish('alpha', 'BROBOT-167-ALPHA')
       const host = hostWithInstructions()
 
-      const created = await host.createSession({ provider: 'claude' }, new NullSink())
+      const created = await host.createSession({ provider: 'claude' }, new DiscardingSink())
 
       expect(created.profileId).toBe(DEFAULT_PROFILE_ID)
       expect(created.providerHome).toBe(brobot.home)
@@ -314,13 +307,13 @@ describe('session profile', () => {
       const alpha = furnish('alpha', 'BROBOT-167-ALPHA')
       furnish(DEFAULT_PROFILE_ID, 'BROBOT-167-DEFAULT')
       const first = hostWithInstructions()
-      const sink = new NullSink()
+      const sink = new DiscardingSink()
       const created = await first.createSession({ provider: 'claude', profileId: 'alpha' }, sink)
       await first.close(created.sessionId, sink)
       await first.closeAll()
 
       const relaunched = hostWithInstructions()
-      const resumed = await relaunched.resumeSession(created.sessionId, new NullSink())
+      const resumed = await relaunched.resumeSession(created.sessionId, new DiscardingSink())
 
       expect(resumed.profileId).toBe('alpha')
       expect(resumed.providerHome).toBe(alpha.home)
@@ -339,14 +332,14 @@ describe('session profile', () => {
       // row, this would come back with the old text and the test above would still pass.
       const alpha = furnish('alpha', 'BROBOT-167-ALPHA')
       const first = hostWithInstructions()
-      const sink = new NullSink()
+      const sink = new DiscardingSink()
       const created = await first.createSession({ provider: 'claude', profileId: 'alpha' }, sink)
       await first.close(created.sessionId, sink)
       await first.closeAll()
 
       writeFileSync(alpha.memoryIndex, '# Memory Index\n\n- BROBOT-167-EDITED\n')
       const relaunched = hostWithInstructions()
-      const resumed = await relaunched.resumeSession(created.sessionId, new NullSink())
+      const resumed = await relaunched.resumeSession(created.sessionId, new DiscardingSink())
 
       expect(resumed.instructions.agentMemory[0]?.text).toContain('BROBOT-167-EDITED')
       await relaunched.closeAll()
