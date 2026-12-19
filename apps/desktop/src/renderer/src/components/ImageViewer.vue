@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseOverlayButton from './CloseOverlayButton.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import { computed } from 'vue'
 import { assetUrl } from '../../../shared/asset-url'
@@ -32,15 +33,7 @@ const name = computed(() => pathTail(props.path))
   <div class="image-viewer" data-cy="image-viewer">
     <header class="viewer-head">
       <strong class="name" :title="path">{{ name }}</strong>
-      <button
-        class="icon-button"
-        type="button"
-        aria-label="Close"
-        data-cy="close-overlay"
-        @click="emit('close')"
-      >
-        <svg class="icon"><use href="#i-x" /></svg>
-      </button>
+      <CloseOverlayButton class="icon-button" @click="emit('close')" />
     </header>
 
     <div class="stage">
@@ -99,7 +92,7 @@ const name = computed(() => pathTail(props.path))
   color: var(--text-soft);
 }
 
-.icon-button .icon {
+.icon-button :deep(.icon) {
   width: 13px;
   height: 13px;
 }
