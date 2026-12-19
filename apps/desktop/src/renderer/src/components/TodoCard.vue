@@ -55,51 +55,7 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
     :class="{ settled: card.taken, answered: answeredLine }"
     :data-cy="`${cy}-todo-${card.row.key}`"
   >
-    <div v-if="answeredLine" class="todo-answered">
-      <span
-        class="todo-what"
-        :title="words.lead || text"
-        :data-cy="`${cy}-todo-lead-${card.row.key}`"
-        >{{ words.lead || text }}</span
-      >
-      <span
-        v-if="card.said !== null && !card.held"
-        class="todo-said"
-        role="status"
-        :data-cy="`${cy}-todo-said-${card.row.key}`"
-      >
-        <svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>{{ card.said }}
-      </span>
-      <p
-        v-else-if="card.said !== null"
-        class="todo-said-line todo-held"
-        role="status"
-        :data-cy="`${cy}-todo-said-${card.row.key}`"
-      >
-        {{ card.said }}
-      </p>
-      <span class="todo-spacer"></span>
-      <button
-        v-if="!card.listed && cy === 'persons-queue'"
-        type="button"
-        class="todo-quiet"
-        :data-cy="`${cy}-todo-dismiss-${card.row.key}`"
-        @click="queue.dismissTodo(card.row)"
-      >
-        Dismiss
-      </button>
-      <button
-        v-if="openConversation"
-        type="button"
-        class="todo-door"
-        :data-cy="`${cy}-todo-open-${card.row.key}`"
-        @click="emit('open')"
-      >
-        Open the conversation
-        <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
-      </button>
-    </div>
-    <template v-else>
+    <template v-if="!answeredLine">
       <div v-if="!whole" class="todo-top">
         <p class="todo-head" :data-cy="`${cy}-todo-head-${card.row.key}`">{{ card.row.head }}</p>
         <CardTime :at="card.row.when" :title="card.row.whenTitle" />
@@ -152,57 +108,94 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
       >
         {{ card.said }}
       </p>
-      <div v-if="answerable || card.ended || openConversation" class="todo-controls">
+    </template>
+    <div
+      v-if="answeredLine || answerable || card.ended || openConversation"
+      :key="answeredLine ? 'answered' : 'controls'"
+      :class="answeredLine ? 'todo-answered' : 'todo-controls'"
+    >
+      <template v-if="answeredLine">
+        <span
+          class="todo-what"
+          :title="words.lead || text"
+          :data-cy="`${cy}-todo-lead-${card.row.key}`"
+          >{{ words.lead || text }}</span
+        >
+        <span
+          v-if="card.said !== null && !card.held"
+          class="todo-said"
+          role="status"
+          :data-cy="`${cy}-todo-said-${card.row.key}`"
+        >
+          <svg class="icon" aria-hidden="true"><use href="#i-check" /></svg>{{ card.said }}
+        </span>
+        <p
+          v-else-if="card.said !== null"
+          class="todo-said-line todo-held"
+          role="status"
+          :data-cy="`${cy}-todo-said-${card.row.key}`"
+        >
+          {{ card.said }}
+        </p>
+      </template>
+      <button
+        v-else-if="card.ended"
+        type="button"
+        class="todo-done"
+        :data-cy="`${cy}-todo-close-${card.row.key}`"
+        @click="queue.closeEnded(card.row.key)"
+      >
+        Close
+      </button>
+      <template v-else-if="answerable">
         <button
-          v-if="card.ended"
           type="button"
           class="todo-done"
-          :data-cy="`${cy}-todo-close-${card.row.key}`"
-          @click="queue.closeEnded(card.row.key)"
+          :disabled="card.pending"
+          :data-cy="`${cy}-todo-done-${card.row.key}`"
+          @click="queue.answerTodo(card.row, true, note)"
         >
-          Close
+          {{ TODO_DONE }}
         </button>
-        <template v-else-if="answerable">
-          <button
-            type="button"
-            class="todo-done"
-            :disabled="card.pending"
-            :data-cy="`${cy}-todo-done-${card.row.key}`"
-            @click="queue.answerTodo(card.row, true, note)"
-          >
-            {{ TODO_DONE }}
-          </button>
-          <button
-            type="button"
-            :disabled="card.pending"
-            :data-cy="`${cy}-todo-cant-${card.row.key}`"
-            @click="queue.answerTodo(card.row, false, note)"
-          >
-            {{ TODO_CANT }}
-          </button>
-          <button
-            type="button"
-            class="todo-quiet"
-            :aria-expanded="noting"
-            :data-cy="`${cy}-todo-add-note-${card.row.key}`"
-            @click="noting = !noting"
-          >
-            Add a note
-          </button>
-        </template>
-        <span class="todo-spacer"></span>
         <button
-          v-if="openConversation"
           type="button"
-          class="todo-door"
-          :data-cy="`${cy}-todo-open-${card.row.key}`"
-          @click="emit('open')"
+          :disabled="card.pending"
+          :data-cy="`${cy}-todo-cant-${card.row.key}`"
+          @click="queue.answerTodo(card.row, false, note)"
         >
-          Open the conversation
-          <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+          {{ TODO_CANT }}
         </button>
-      </div>
-    </template>
+        <button
+          type="button"
+          class="todo-quiet"
+          :aria-expanded="noting"
+          :data-cy="`${cy}-todo-add-note-${card.row.key}`"
+          @click="noting = !noting"
+        >
+          Add a note
+        </button>
+      </template>
+      <span class="todo-spacer"></span>
+      <button
+        v-if="answeredLine && !card.listed && cy === 'persons-queue'"
+        type="button"
+        class="todo-quiet"
+        :data-cy="`${cy}-todo-dismiss-${card.row.key}`"
+        @click="queue.dismissTodo(card.row)"
+      >
+        Dismiss
+      </button>
+      <button
+        v-if="openConversation"
+        type="button"
+        class="todo-door"
+        :data-cy="`${cy}-todo-open-${card.row.key}`"
+        @click="emit('open')"
+      >
+        Open the conversation
+        <svg class="icon" aria-hidden="true"><use href="#i-arrow" /></svg>
+      </button>
+    </div>
   </div>
 </template>
 

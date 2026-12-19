@@ -149,40 +149,11 @@ onMounted(() => void read())
         <p v-if="archiveRefused" class="refusal" role="alert" data-cy="delete-archive-refused">
           {{ archiveRefused }}
         </p>
-        <div class="actions">
-          <button
-            v-if="pointsToArchive(refused)"
-            type="button"
-            class="bb-button bb-button--primary"
-            :disabled="busy"
-            data-cy="delete-archive-instead"
-            @click="archiveInstead"
-          >
-            Archive
-          </button>
-          <button type="button" class="bb-button" data-cy="delete-close" @click="emit('close')">
-            Close
-          </button>
-        </div>
       </template>
 
       <template v-else-if="notDone !== null">
         <p class="refusal" role="alert" data-cy="delete-not-done">{{ notDone }}</p>
         <p class="quiet" data-cy="delete-nothing-removed">Nothing was removed.</p>
-        <div class="actions">
-          <button
-            type="button"
-            class="bb-button bb-button--primary"
-            :disabled="busy"
-            data-cy="delete-read-again"
-            @click="read"
-          >
-            Read it again
-          </button>
-          <button type="button" class="bb-button" data-cy="delete-close" @click="emit('close')">
-            Close
-          </button>
-        </div>
       </template>
 
       <template v-else-if="listed !== null && done !== null">
@@ -209,11 +180,6 @@ onMounted(() => void read())
             </li>
           </ul>
         </section>
-        <div class="actions">
-          <button type="button" class="bb-button" data-cy="delete-close" @click="emit('close')">
-            Close
-          </button>
-        </div>
       </template>
 
       <template v-else-if="listed !== null">
@@ -299,6 +265,32 @@ onMounted(() => void read())
           </button>
         </div>
       </template>
+
+      <div v-if="refused !== null || outcome !== null" class="actions">
+        <button
+          v-if="refused !== null && pointsToArchive(refused)"
+          type="button"
+          class="bb-button bb-button--primary"
+          :disabled="busy"
+          data-cy="delete-archive-instead"
+          @click="archiveInstead"
+        >
+          Archive
+        </button>
+        <button
+          v-else-if="notDone !== null"
+          type="button"
+          class="bb-button bb-button--primary"
+          :disabled="busy"
+          data-cy="delete-read-again"
+          @click="read"
+        >
+          Read it again
+        </button>
+        <button type="button" class="bb-button" data-cy="delete-close" @click="emit('close')">
+          Close
+        </button>
+      </div>
     </div>
   </ListDialogShell>
 </template>
