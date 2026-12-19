@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { mcpRequestWorld, type McpRequestWorld } from './helpers/mcp-server-request-world'
@@ -17,28 +16,14 @@ describe('an approved MCP server survives a failed tools reopen', () => {
     vi.restoreAllMocks()
     await world.cleanup()
   })
-  async function ask(url: string) {
-    const tool = agentToolsFor(host, asker).tools.find((one) => one.name === 'request_mcp_server')!
-    const answer = await tool.call({
-      name: 'fictional-notes',
-      url,
-      reaches: 'Read fictional notes.',
-      who_gets_it: 'only-these-agents',
-      agents: ['writer'],
-    })
-    expect(answer.structured).toMatchObject({ outcome: 'ok' })
-    return answer.structured!.request as string
-  }
+  const ask = (url: string) => world.ask(host, asker, url)
   const approve = (requestId: string) =>
     executeRuntimeCommand(host, world.window, {
       kind: 'decideMcpServerRequest',
       requestId,
       approve: true,
     })
-  const approved = (requestId: string) =>
-    world
-      .ledger(asker)
-      .filter((one) => one.type === 'mcp_server_request_settled' && one.requestId === requestId)
+  const approved = (requestId: string) => world.endings(asker, requestId)
   const notice = () =>
     world.sent
       .filter((one) => one.profile === 'writer')

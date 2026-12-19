@@ -1,3 +1,4 @@
+import { expect } from 'vitest'
 import { neutralHostDeps, RecordingSink } from '../lib/host-fixture'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -15,6 +16,7 @@ import { applyMigrations } from '../../src/main/db/migrate'
 import { createSessionStore } from '../../src/main/db/session-store'
 import { archivedConversationsIn } from '../../src/main/archived-file'
 import { RuntimeHost } from './test-host'
+import { agentToolsFor } from '../../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 
 function deferred() {
@@ -207,6 +209,27 @@ export function mcpRequestWorld() {
     },
     ledger(id: string) {
       return store.events(id).map((row) => row.event)
+    },
+    /** The fictional notes request an asker makes on `host`, answered `ok`; its request id. */
+    async ask(host: RuntimeHost, asker: string, url: string) {
+      const tool = agentToolsFor(host, asker).tools.find(
+        (one) => one.name === 'request_mcp_server',
+      )!
+      const answer = await tool.call({
+        name: 'fictional-notes',
+        url,
+        reaches: 'Read fictional notes.',
+        who_gets_it: 'only-these-agents',
+        agents: ['writer'],
+      })
+      expect(answer.structured).toMatchObject({ outcome: 'ok' })
+      return answer.structured!.request as string
+    },
+    /** What the asker's ledger says ended one request. */
+    endings(asker: string, requestId: string) {
+      return world
+        .ledger(asker)
+        .filter((one) => one.type === 'mcp_server_request_settled' && one.requestId === requestId)
     },
     crashSnapshot() {
       const snapshot = join(folder, `crash-snapshot-${oldDatabases.length}.sqlite`)

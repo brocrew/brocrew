@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { ExternalMcpServerRow } from '../src/shared/external-mcp'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -18,28 +17,14 @@ describe('a late discovery failure describes the request’s current ending', ()
     vi.restoreAllMocks()
     await world.cleanup()
   })
-  async function ask(url: string) {
-    const tool = agentToolsFor(host, asker).tools.find((one) => one.name === 'request_mcp_server')!
-    const answer = await tool.call({
-      name: 'fictional-notes',
-      url,
-      reaches: 'Read fictional notes.',
-      who_gets_it: 'only-these-agents',
-      agents: ['writer'],
-    })
-    expect(answer.structured).toMatchObject({ outcome: 'ok' })
-    return answer.structured!.request as string
-  }
+  const ask = (url: string) => world.ask(host, asker, url)
   const approve = (requestId: string) =>
     executeRuntimeCommand(host, world.window, {
       kind: 'decideMcpServerRequest',
       requestId,
       approve: true,
     })
-  const endings = (requestId: string) =>
-    world
-      .ledger(asker)
-      .filter((one) => one.type === 'mcp_server_request_settled' && one.requestId === requestId)
+  const endings = (requestId: string) => world.endings(asker, requestId)
 
   it('a deny pressed while the asker starts slowly waits for its start, then ends the request', async () => {
     const server = await world.server()
