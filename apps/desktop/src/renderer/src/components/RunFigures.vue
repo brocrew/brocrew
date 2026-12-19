@@ -53,6 +53,8 @@ const figures = computed(() =>
       : props.cardWords && key === 'memory'
         ? 'Agent process memory; commands excluded'
         : `${label}: ${fact.value === null ? fact.why : `${fact.value}${from ? ` (${from})` : ''}`}`
+    const pick = props.pick
+    const pickable = key === 'model' ? !!pick : key === 'effort' && !!pick && canChange
     return {
       key,
       hidden,
@@ -60,13 +62,21 @@ const figures = computed(() =>
       shown,
       missing: fact.value === null && !choose,
       title,
-      named: props.cardWords ? undefined : title,
-      pickable: key === 'model' ? !!props.pick : key === 'effort' && !!props.pick && canChange,
-      ask: choose
-        ? canChange
-          ? 'Choose a model'
-          : 'View models'
-        : `${canChange ? 'Change' : 'View'} ${key}, now ${shown}`,
+      is: pickable ? 'button' : 'span',
+      attrs: pickable
+        ? {
+            type: 'button',
+            popovertarget: pick!.panelId,
+            'aria-haspopup': 'dialog',
+            'aria-expanded': pick!.open,
+            'aria-label': choose
+              ? canChange
+                ? 'Choose a model'
+                : 'View models'
+              : `${canChange ? 'Change' : 'View'} ${key}, now ${shown}`,
+            onClick: (event: MouseEvent) => pick!.choose(event, key as 'model' | 'effort'),
+          }
+        : { 'aria-label': props.cardWords ? undefined : title },
     }
   }),
 )
@@ -74,31 +84,16 @@ const figures = computed(() =>
 
 <template>
   <template v-for="figure in figures" :key="figure.key">
-    <button
-      v-if="!figure.hidden && figure.pickable"
-      type="button"
-      class="run-figure"
-      :class="[figure.key, { missing: figure.missing }]"
-      :popovertarget="pick!.panelId"
-      aria-haspopup="dialog"
-      :aria-expanded="pick!.open"
-      :title="figure.title"
-      :aria-label="figure.ask"
-      :data-cy="cy?.(figure.key)"
-      @click="(event: MouseEvent) => pick!.choose(event, figure.key as 'model' | 'effort')"
-    >
-      <svg class="icon" aria-hidden="true"><use :href="figure.icon" /></svg
-      ><span class="run-figure-value">{{ figure.shown }}</span>
-    </button>
-    <span
-      v-else-if="!figure.hidden"
+    <component
+      :is="figure.is"
+      v-if="!figure.hidden"
       class="run-figure"
       :class="[figure.key, { missing: figure.missing }]"
       :title="figure.title"
-      :aria-label="figure.named"
       :data-cy="cy?.(figure.key)"
+      v-bind="figure.attrs"
       ><svg class="icon" aria-hidden="true"><use :href="figure.icon" /></svg
-      ><span class="run-figure-value">{{ figure.shown }}</span></span
+      ><span class="run-figure-value">{{ figure.shown }}</span></component
     >
     <slot v-if="figure.key === 'effort'" name="after-effort" />
   </template>
