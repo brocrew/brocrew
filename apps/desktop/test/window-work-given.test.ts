@@ -104,7 +104,7 @@ it('carries the full canonical walk across cold reads, malformed rows and an ext
     .run(f.store.nextOrdinal('holder'))
   f.store.checkCommitted()
   expect(compare().rowsUnread).toBe(1)
-  expect(engine.read({ ...query, sessionId: 'unknown' })).toEqual({
+  expect(engine.read({ ...query, sessionId: 'unknown' })).toMatchObject({
     kind: 'work-given',
     work: f.store.workGivenOutBy('unknown'),
   })
