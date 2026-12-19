@@ -31,7 +31,9 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
  */
 const armed = vi.hoisted(() => ({ next: null as null | (() => unknown) }))
 vi.mock('node:child_process', async (importOriginal) => {
-  const { withOneShotSpawn } = await import('../../../packages/runtime/test/fixtures/a-one-shot-spawn')
+  const { withOneShotSpawn } = await import(
+    '../../../packages/runtime/test/fixtures/a-one-shot-spawn'
+  )
   return withOneShotSpawn(await importOriginal<typeof import('node:child_process')>(), armed)
 })
 
