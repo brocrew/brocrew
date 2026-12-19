@@ -1,11 +1,7 @@
 import { type AConversation } from '../../../shared/last-exchange'
 import { type AgentCard } from '../agent-directory'
 import { type RootOnTheBoard } from '../work-records'
-import {
-  type AgentToolDefinition,
-  agentToolHandlerInput,
-  toolArgumentsAtHandler,
-} from '@brobot2/runtime'
+import { type AgentToolDefinition, toolArgumentsAtHandler } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
 import {
@@ -43,7 +39,7 @@ import { agentStateWords } from '../../../shared/agent-state'
 import { answer, answerList, refusalAnswer } from './answers'
 import { refuseTool } from './refusals'
 import { clockTime } from '../../../shared/clock'
-import { type readerFields } from './reader-inputs'
+import { type readerFields, readerToolInput } from './reader-inputs'
 import {
   fromClause,
   madeFileLine,
@@ -260,12 +256,7 @@ export function createListTasksTool(
     handlerOwnsMissingInput: true,
     description:
       "Your work, one conversation's tasks, or one task's record. Unnamed: your board — the open tasks you hold, your own conversation's work among them, and the open work you gave, each with its conversation's address and title, and whether it is waiting, working or stalled. conversation: the tasks of one conversation, named by any of its labels, newest first. piece: one task's record — its state, current status line, brief, definition of done, last exchange with its holder, open questions, children and files. A label names a task for piece and that task's conversation for conversation. Any task can be named. Ended work is counted, not listed: state \"all\" lists it too, \"ended\" only it, a line each, newest first, as many as limit says. made: true lists the files your profile's conversations made. A record shows the brief, definition of done and status in full, then a few children and files with \"and N more\", and the first part of the last exchange; page through the rest with more and after. Older exchanges: read_transcript.",
-    input: Object.fromEntries(
-      Object.entries(readerInputs.list_tasks).map(([field, schema]) => [
-        field,
-        agentToolHandlerInput(schema),
-      ]),
-    ),
+    input: readerToolInput(readerInputs.list_tasks),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
       const named = args.piece
