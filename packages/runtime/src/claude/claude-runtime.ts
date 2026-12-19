@@ -50,6 +50,7 @@ import {
   type ClaudeAuthTokenProvider,
   type ClaudeAuthTokenProviderAsync,
 } from './auth'
+import type { ClaudeStart } from './start'
 import { agentGitHubEnv, buildChildEnv } from '../internal/child-env'
 import { assertNotCancelled, cancelWith, withDeadline } from '../internal/bounded'
 import type { SessionConfinement } from '../internal/confinement'
