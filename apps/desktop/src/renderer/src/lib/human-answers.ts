@@ -3,7 +3,8 @@ import type { TranscriptEvent } from '../../../shared/conversation-events'
 
 import { humanPromptOf } from '../../../shared/human-turn-answer'
 
-import type { AssistantItem, TranscriptItem } from './transcript-message-contracts'
+import type { AssistantItem } from './transcript-message-contracts'
+import type { TranscriptState } from './transcript-state-contracts'
 
 export function startHumanAnswer(
   answers: HumanAnswers,
@@ -38,14 +39,15 @@ export function startHumanAnswer(
 
 /** Called with the exact item reconciled by this message, never by searching its words. */
 export function finishHumanAnswer(
-  answers: HumanAnswers,
+  state: Pick<TranscriptState, 'humanAnswers' | 'items' | 'seq'>,
   item: AssistantItem,
   event: Extract<TranscriptEvent, { type: 'assistant_message' }>,
-  ordinal: number,
+  ordinal: number | undefined,
   at: number | undefined,
-  items: readonly TranscriptItem[],
   context?: HumanFinalContext | null,
 ): void {
+  const answers = state.humanAnswers
+  ordinal ??= state.seq
   if (event.phase !== 'final' || event.parentToolCallId !== undefined || event.text.trim() === '')
     return
   const prompt = context === undefined ? answers.active : context
@@ -56,7 +58,7 @@ export function finishHumanAnswer(
     answers.latest.final.ordinal > ordinal
   )
     return
-  for (const previous of items) {
+  for (const previous of state.items) {
     if (
       previous.kind === 'assistant' &&
       previous !== item &&
