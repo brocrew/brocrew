@@ -25,7 +25,11 @@ import {
   whoDidIt,
   type RuntimeEventSink,
 } from '../conversation-caller'
-import type { AnswerWithItsStop, TheStopItsWordsAsked } from '../message-records'
+import type {
+  AnswerQuestionInput,
+  AnswerWithItsStop,
+  TheStopItsWordsAsked,
+} from '../message-records'
 import { aQuestionKey, type AnswerDelivery } from './deliveries'
 import { answerToForward, type UserInputQuestion, isOfferedLabel } from '@brobot2/runtime'
 import {
@@ -391,21 +395,7 @@ export class QuestionAnswers {
    * `340` §2 made that the one door {@link THE_APP_ITSELF} is turned away from, and a widening there
    * would be a widening for every caller.
    */
-  async answerQuestion(
-    input: {
-      questionId: string
-      answers: readonly { part: string; answer: readonly string[] }[]
-      askedBy?: string | null
-      cannot?: string | null
-      resources?: readonly string[]
-      /**
-       * The asker's running turn is to be asked to stop, so the answer is read without waiting —
-       * what `answer_question` asks unless its caller says not to.
-       */
-      interrupt?: boolean
-    },
-    by: Caller,
-  ): Promise<AnswerWithItsStop> {
+  async answerQuestion(input: AnswerQuestionInput, by: Caller): Promise<AnswerWithItsStop> {
     const speaking = sessionSpeakingAs(by)
     const stopAs = input.interrupt === true ? by : null
     if (speaking === null) {
