@@ -226,42 +226,52 @@ it.each([
   },
 )
 
-it.each(['an incidents read', 'a listing read', 'a routes read', 'a reconciliation sweep'])(
-  'every table %s reads is one whose writes are placed or read again in full',
-  (what) => {
-    const f = fixture()
-    const tables = (
-      f.db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as {
-        name: string
-      }[]
-    ).map((row) => row.name)
-    const read = new Set<string>()
-    const engine = new WindowReadEngine(f.file)
-    onTestFinished(() => engine.close())
-    const db = (engine as unknown as { db: AppDatabase }).db
-    const prepare = db.prepare.bind(db)
-    vi.spyOn(db, 'prepare').mockImplementation((sql) => {
-      const text = sql.replace(/'[^']*'/g, "''")
-      for (const table of tables)
-        if (new RegExp(`(?<![\\w.])(main\\.)?${table}(?!\\w)`).test(text)) read.add(table)
-      return prepare(sql)
-    })
-    if (what === 'an incidents read') engine.read({ kind: 'incidents' })
-    else if (what === 'a listing read') engine.read({ kind: 'listing' })
-    else if (what === 'a routes read') engine.read({ kind: 'routes' })
-    else {
-      const owners = engine.read({ kind: 'reconciliation-owners' })
-      if (owners.kind !== 'reconciliation-owners') throw new Error('no reconciliation owners')
-      expect(owners.owners).toContain(f.given.holder)
-      read.clear()
-      engine.read({ kind: 'reconciliation-folds', holders: [...owners.owners] })
-    }
-    const placed = new Set([
-      'events',
-      'derived_generation',
-      ...Object.keys(READ_ROW_OWNERS),
-      ...READ_WITHOUT_OWNER,
-    ])
-    expect([...read].filter((table) => !placed.has(table))).toEqual([])
-  },
-)
+it.each([
+  'an incidents read',
+  'a listing read',
+  'a routes read',
+  'a reconciliation sweep',
+  'a Work read',
+  'a relationship read',
+  'a Files read',
+])('every table %s reads is one whose writes are placed or read again in full', (what) => {
+  const f = fixture()
+  const tables = (
+    f.db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all() as {
+      name: string
+    }[]
+  ).map((row) => row.name)
+  const read = new Set<string>()
+  const engine = new WindowReadEngine(f.file)
+  onTestFinished(() => engine.close())
+  const db = (engine as unknown as { db: AppDatabase }).db
+  const prepare = db.prepare.bind(db)
+  vi.spyOn(db, 'prepare').mockImplementation((sql) => {
+    const text = sql.replace(/'[^']*'/g, "''")
+    for (const table of tables)
+      if (new RegExp(`(?<![\\w.])(main\\.)?${table}(?!\\w)`).test(text)) read.add(table)
+    return prepare(sql)
+  })
+  if (what === 'an incidents read') engine.read({ kind: 'incidents' })
+  else if (what === 'a listing read') engine.read({ kind: 'listing' })
+  else if (what === 'a routes read') engine.read({ kind: 'routes' })
+  else if (what === 'a Work read') engine.read({ kind: 'work-given', sessionId: f.given.giver })
+  else if (what === 'a relationship read')
+    engine.read({ kind: 'work-given-edges', sessionId: f.given.giver })
+  else if (what === 'a Files read')
+    engine.read({ kind: 'files', sessionId: f.given.holder, givers: [f.given.giver] })
+  else {
+    const owners = engine.read({ kind: 'reconciliation-owners' })
+    if (owners.kind !== 'reconciliation-owners') throw new Error('no reconciliation owners')
+    expect(owners.owners).toContain(f.given.holder)
+    read.clear()
+    engine.read({ kind: 'reconciliation-folds', holders: [...owners.owners] })
+  }
+  const placed = new Set([
+    'events',
+    'derived_generation',
+    ...Object.keys(READ_ROW_OWNERS),
+    ...READ_WITHOUT_OWNER,
+  ])
+  expect([...read].filter((table) => !placed.has(table))).toEqual([])
+})

@@ -214,10 +214,13 @@ interface WindowPublication {
 interface WindowWorkGiven {
   readonly kind: 'work-given'
   readonly work: ReturnType<SessionStore['workGivenOutBy']>
+  /** The ids its statements were bound to; absent when one was bound to none (card 1378). */
+  readonly deps?: readonly string[]
 }
 interface WindowWorkGivenEdges {
   readonly kind: 'work-given-edges'
   readonly work: ReturnType<SessionStore['workThisOneGaveOut']>
+  readonly deps?: readonly string[]
 }
 interface WindowTurnBlockCandidates {
   readonly kind: 'turn-block-candidates'
@@ -250,6 +253,7 @@ interface WindowFiles {
   readonly tree: ReturnType<SessionStore['filesKept']>
   readonly added: ReturnType<SessionStore['filesKept']>
   readonly roster: ReturnType<SessionStore['agentIdentities']>
+  readonly deps?: readonly string[]
 }
 interface WindowActivity extends RecentActivityReading {
   readonly kind: 'activity'
@@ -388,6 +392,8 @@ const recordedReads = z
       .strict(),
   )
   .optional()
+/** The ids a small read's statements were bound to (card 1378). */
+const readDeps = z.array(z.string()).optional()
 const walk = z
   .object({
     walk: z.string(),
@@ -543,6 +549,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       tree: z.array(z.unknown()),
       added: z.array(z.unknown()),
       roster: z.array(z.unknown()),
+      deps: readDeps,
     })
     .strict(),
   listingFacts
@@ -587,8 +594,8 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       routedTo: z.array(z.object({ asker: z.string(), parent: z.string() }).strict()),
     })
     .strict(),
-  z.object({ kind: z.literal('work-given'), work: walk }).strict(),
-  z.object({ kind: z.literal('work-given-edges'), work: walk }).strict(),
+  z.object({ kind: z.literal('work-given'), work: walk, deps: readDeps }).strict(),
+  z.object({ kind: z.literal('work-given-edges'), work: walk, deps: readDeps }).strict(),
   z
     .object({
       kind: z.literal('turn-block-candidates'),

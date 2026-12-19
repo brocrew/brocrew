@@ -713,9 +713,13 @@ export class WindowReadEngine {
           : null
         result = { kind: 'link-state', ledgers, given, routedTo, named }
       } else if (query.kind === 'work-given') {
-        result = { kind: 'work-given', work: store.workGivenOutBy(query.sessionId) }
+        // Each small read says what its statements were bound to, so the host can tell whether a
+        // write since its sample touched it (card 1378).
+        const { value: work, deps } = this.bound(() => store.workGivenOutBy(query.sessionId))
+        result = { kind: 'work-given', work, ...(deps === undefined ? {} : { deps }) }
       } else if (query.kind === 'work-given-edges') {
-        result = { kind: 'work-given-edges', work: store.workThisOneGaveOut(query.sessionId) }
+        const { value: work, deps } = this.bound(() => store.workThisOneGaveOut(query.sessionId))
+        result = { kind: 'work-given-edges', work, ...(deps === undefined ? {} : { deps }) }
       } else if (query.kind === 'turn-block-candidates') {
         result = {
           kind: 'turn-block-candidates',
@@ -725,14 +729,17 @@ export class WindowReadEngine {
         const reading = recentActivity(store, query.from, query.to)
         result = { kind: 'activity', ...reading }
       } else if (query.kind === 'files') {
-        if (store.conversationBinding(query.sessionId) === null) throw new WindowReadUnavailable()
-        const files = store.filesKeptTogether({
-          scope: 'tree',
-          holder: query.sessionId,
-          givers: query.givers,
+        const { value: files, deps } = this.bound(() => {
+          if (store.conversationBinding(query.sessionId) === null) throw new WindowReadUnavailable()
+          return store.filesKeptTogether({
+            scope: 'tree',
+            holder: query.sessionId,
+            givers: query.givers,
+          })
         })
+        // The roster has no owner: any write to it marks every reading, so it binds nothing here.
         const roster = store.agentIdentities()
-        result = { kind: 'files', ...files, roster }
+        result = { kind: 'files', ...files, roster, ...(deps === undefined ? {} : { deps }) }
       } else {
         if (query.kind === 'routes') result = readRoutes()
         else {

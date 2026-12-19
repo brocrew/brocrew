@@ -77,7 +77,7 @@ it('carries the full canonical walk across cold reads, malformed rows and an ext
   const compare = () => {
     const work = f.store.workGivenOutBy('giver')
     expect(work.rows.map((row) => row.piece)).toEqual(['given'])
-    expect(engine.read(query)).toEqual({ kind: 'work-given', work })
+    expect(engine.read(query)).toMatchObject({ kind: 'work-given', work })
     return work
   }
   expect(compare()).toMatchObject({ ledgers: 1, rowsUnread: 0 })
@@ -347,6 +347,34 @@ it('retains the generic two-attempt snapshot rule when a writer overtakes each r
   expect(read.mock.calls.filter(([input]) => input.kind === 'work-given')).toHaveLength(2)
   expect(mainFold).not.toHaveBeenCalled()
 })
+
+it.each([
+  ['another conversation', 'bystander', 1],
+  ['the holder of its work', 'holder', 2],
+])(
+  'a Work read overtaken only by a write to %s is read %s time(s) (card 1378)',
+  async (_, writer, reads) => {
+    const f = fixture()
+    f.owner('bystander')
+    const engine = new WindowReadEngine(f.file)
+    let written = false
+    const read = vi.fn(async (input: Parameters<WindowReadEngine['read']>[0]) => {
+      const result = engine.read(input)
+      // A status line lands while the read waits, before its answer is judged.
+      if (input.kind === 'work-given' && !written) {
+        written = true
+        f.store.append(writer, f.store.nextOrdinal(writer), { type: 'status', state: 'working' }, 5)
+      }
+      return result
+    })
+    const { host, mainFold } = hostWith(f, { read, close: async () => engine.close() })
+    expect(await host.workGivenBy('giver')).toEqual(
+      createSessionStore(f.db).workGivenOutBy('giver'),
+    )
+    expect(read.mock.calls.filter(([input]) => input.kind === 'work-given')).toHaveLength(reads)
+    expect(mainFold).not.toHaveBeenCalled()
+  },
+)
 
 it('settles a pending read on close and never starts another one', async () => {
   const f = fixture()
