@@ -41,6 +41,7 @@ import { sessionAccountFrom, type SessionAccount } from '../session-account'
 import { sessionRefSchema, type SessionRef } from '../session-ref'
 import { AsyncQueue } from '../internal/async-queue'
 import type { ClaudeAuthTokenProviderAsync } from './auth'
+import type { ClaudeStart } from './start'
 import { providerSignInWords, rejectedCredentialCause } from './credential-rejection'
 import { didNotAnswerInTime, withDeadline, withTimeout } from '../internal/bounded'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
@@ -123,6 +124,9 @@ function claudeOriginOf(origin: TurnProvenance | undefined): SDKMessageOrigin | 
       }
   }
 }
+
+const asALogin = (token: string | null) =>
+  token === null ? null : { accessToken: token, ended: false }
 
 export class ClaudeSessionHandle implements SessionHandle {
   private readonly provider = 'claude' as const
@@ -207,8 +211,8 @@ export class ClaudeSessionHandle implements SessionHandle {
     managedPluginMcp: readonly ManagedPluginMcpServer[] = [],
     managedPluginObserver?: ManagedPluginObserver,
     private readonly ownSignIn = false,
-    /** Whether the Keychain's login has an access token that has ended: a reading, not nothing. */
-    private readonly loginEnded?: () => Promise<boolean>,
+    /** The Keychain's login read once, with whether its access token has ended. */
+    private readonly loginNow?: ClaudeStart['loginNow'],
   ) {
     this._targetRef = targetRef ?? null
     this.approvals = new ApprovalModeSwitch(approvalMode)
@@ -773,15 +777,20 @@ export class ClaudeSessionHandle implements SessionHandle {
     return null
   }
 
-  async checkSignIn(): Promise<boolean> {
+  /**
+   * True once the login was replaced; 'ended' while the token this child started with has ended,
+   * which a renewal cures and which is not a replacement. A login that cannot be read is not judged.
+   */
+  async checkSignIn(): Promise<boolean | 'ended'> {
     if (this._signInSuperseded) return true
     if (this.launchCredential === null || !this.authTokenProviderAsync) return false
 
-    const current = await this.authTokenProviderAsync()
-    // A login that cannot be read is not judged. One whose access token has ended is: the child
-    // never refreshes the token it started with, so its next request would be refused.
-    if (current === null ? !(await this.loginEnded?.()) : current === this.launchCredential)
-      return false
+    // Without the one-read seam the check is the token alone: it has no way to see an end.
+    const login = this.loginNow
+      ? await this.loginNow()
+      : asALogin(await this.authTokenProviderAsync())
+    if (login === null) return false
+    if (login.accessToken === this.launchCredential) return login.ended ? 'ended' : false
     this._signInSuperseded = true
     return true
   }
