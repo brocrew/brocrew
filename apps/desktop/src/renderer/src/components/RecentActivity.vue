@@ -179,15 +179,6 @@ const someClaimed = computed(() => props.reading?.lines.some((line) => line.regi
 </template>
 
 <style scoped>
-/* The page shell, as the other pages in the main area declare it. */
-.activity-surface {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-}
-
 .page-head {
   display: flex;
   min-height: var(--surface-header-h);

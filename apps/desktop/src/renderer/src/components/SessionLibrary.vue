@@ -657,11 +657,6 @@ const groups = computed(() => {
  * scrollbars, one of which would take the head with it.
  */
 .library {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
   container-type: inline-size;
 }
 
