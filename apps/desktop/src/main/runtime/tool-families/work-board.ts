@@ -46,6 +46,8 @@ import { clockTime } from '../../../shared/clock'
 import { type readerFields } from './reader-inputs'
 import {
   fromClause,
+  madeFileLine,
+  madeFilePayload,
   receivedPayload,
   senderPayload,
   transcriptText,
@@ -365,15 +367,7 @@ export function createListTasksTool(
         return answer(
           {
             outcome: 'ok',
-            made: listed.made.map((one) => ({
-              resource: one.resource.resource,
-              name: one.resource.name,
-              title: one.resource.title,
-              piece: one.resource.piece,
-              label: one.label,
-              piece_title: one.title,
-              kept_at: one.resource.createdAt,
-            })),
+            made: listed.made.map(madeFilePayload),
             more: listed.more,
           },
           listed.made.length === 0
@@ -381,14 +375,7 @@ export function createListTasksTool(
             : [
                 [
                   'files your profile made, newest first:',
-                  ...listed.made.map(
-                    (one) =>
-                      `  ${resourcesNamed([one.resource])}${
-                        one.resource.title === null || one.resource.title === one.resource.name
-                          ? ''
-                          : ` · ${one.resource.title}`
-                      } — on ${pieceLine(one.label, one.title)}, ${clockTime(one.resource.createdAt)}`,
-                  ),
+                  ...listed.made.map((one) => madeFileLine(one, clockTime)),
                 ].join('\n'),
                 ...(listed.more === 0
                   ? []
