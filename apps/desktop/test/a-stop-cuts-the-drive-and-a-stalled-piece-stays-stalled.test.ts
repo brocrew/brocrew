@@ -1,7 +1,7 @@
 import { newConversationGive, pmAndItsWorkerOn } from './lib/give-fixture'
 import { expectRecordedCannotRun, expectTaskKept } from './lib/recorded-send'
-import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import type { PieceRow } from '../src/shared/task-contracts'
+import { wakeWorkLedger } from './helpers/wake-work-fixture'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { performance } from 'node:perf_hooks'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,7 +23,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
-import { derivePieces } from '../src/shared/tasks'
 import {
   RecordingSink,
   syntheticProviderHome,
@@ -151,37 +150,14 @@ describe('§1 · the session machine, closing over a burst and over a turn', () 
 // §2 · the fold
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-let ordinal = 0
-let clock = 7_000_000
+// ⚑ **F097 · the giver's note opens the turn**: one a person's own words opened would leave the work
+// waiting on them at its end, and these drives are about stops and wakes, not about who wrote.
+const { assigned, aTurnOpens, theTask } = wakeWorkLedger()
 
-const row = (event: TranscriptEvent): PersistedEventInfo => ({
-  ordinal: ordinal++,
-  at: (clock += 1_000),
-  event,
-})
-
-const assigned: TranscriptEvent = {
-  type: 'work_given',
-  piece: 'work_7',
-  label: 'W1.7',
-  parent: 'work_root_ayo',
-  givenBy: 'sess_ayo',
-  title: 'Build the index',
-  brief: 'build the index',
-}
 const working: TranscriptEvent = { type: 'status', state: 'working' }
 const idle: TranscriptEvent = { type: 'status', state: 'idle' }
 const stopped: TranscriptEvent = { type: 'status', state: 'ended' }
 const turnEnds: TranscriptEvent = { type: 'turn', state: 'completed' }
-// ⚑ **F097 · the giver's note opens the turn**: one a person's own words opened would leave the work
-// waiting on them at its end, and these drives are about stops and wakes, not about who wrote.
-const aTurnOpens: TranscriptEvent = {
-  type: 'user_turn',
-  text: 'build the index',
-  attribution: 'app_authored',
-  relayedFrom: 'sess_ayo',
-  says: 'note',
-}
 const running = (...items: { id: string; description?: string }[]): TranscriptEvent =>
   ({ type: 'background_work', running: items, source: 'test' }) as TranscriptEvent
 const ended = (id: string): TranscriptEvent =>
@@ -192,14 +168,6 @@ const ended = (id: string): TranscriptEvent =>
   }) as TranscriptEvent
 const jobs = (...items: { id: string; schedule?: string }[]): TranscriptEvent =>
   ({ type: 'scheduled_work', jobs: items, source: 'test' }) as TranscriptEvent
-
-const theTask = (entries: TranscriptEvent[], backgroundWakesIt = true): PieceRow => {
-  ordinal = 0
-  clock = 7_000_000
-  const found = derivePieces('sess_camille', entries.map(row), { backgroundWakesIt })[0]
-  if (found === undefined) throw new Error('no piece was folded')
-  return found
-}
 
 describe('§2 · the fold — a stop ends the drive it cut, and nothing else', () => {
   /** ⚑ A sleep in the background, its turn over, its command finished — and then the wake. */
