@@ -309,15 +309,7 @@ export function foldEvent(
           if (ordinal !== undefined) kept.ordinal = ordinal
           if (matching.some((one) => one.id === state.streamingId)) state.streamingId = null
           if (matching.some((one) => one.id === state.provisionalId)) state.provisionalId = null
-          finishHumanAnswer(
-            state.humanAnswers,
-            kept,
-            event,
-            ordinal ?? state.seq,
-            at,
-            state.items,
-            humanFinal,
-          )
+          finishHumanAnswer(state, kept, event, ordinal, at, humanFinal)
           return
         }
       }
@@ -328,15 +320,7 @@ export function foldEvent(
         open.streaming = false
         if (event.messageId !== undefined) open.providerMessageId = event.messageId
         if (event.questions !== undefined) open.questions = event.questions
-        finishHumanAnswer(
-          state.humanAnswers,
-          open,
-          event,
-          ordinal ?? state.seq,
-          at,
-          state.items,
-          humanFinal,
-        )
+        finishHumanAnswer(state, open, event, ordinal, at, humanFinal)
         state.streamingId = null
         state.provisionalId = null
         return
@@ -355,15 +339,7 @@ export function foldEvent(
         ...(event.questions === undefined ? {} : { questions: event.questions }),
         ...(event.messageId === undefined ? {} : { providerMessageId: event.messageId }),
       })
-      finishHumanAnswer(
-        state.humanAnswers,
-        state.items.at(-1) as AssistantItem,
-        event,
-        ordinal ?? state.seq,
-        at,
-        state.items,
-        humanFinal,
-      )
+      finishHumanAnswer(state, state.items.at(-1) as AssistantItem, event, ordinal, at, humanFinal)
       return
     }
 
