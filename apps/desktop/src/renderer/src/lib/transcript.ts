@@ -1,7 +1,7 @@
 import type { WorkAncestry } from '../../../shared/work-ancestry'
 import type { TranscriptState } from './transcript-state-contracts'
 import type { HumanFinalContext } from '../../../shared/human-answer-contracts'
-import type { TranscriptEvent } from '../../../shared/conversation-events'
+import type { PersistedEventInfo, TranscriptEvent } from '../../../shared/conversation-events'
 import type { ErrorFacts } from '../../../shared/error-facts'
 import { startHumanAnswer } from './human-answers'
 import { followTheTurnsErrors } from './transcript-parts/notices'
@@ -87,6 +87,32 @@ export {
 export { cardHomes, acceptWorkAncestry, everyCard, restoreSubAgent } from './transcript-parts/cards'
 
 /**
+ * Replay ancestry rows the transcript does not hold yet. A tool already held is skipped. A sub-agent
+ * card already held is skipped too, for every phase of a live baseline; saved history skips only a
+ * repeated start (`startsOnly`), so its later phases still reach the card.
+ */
+function replayAncestry(
+  state: TranscriptState,
+  rows: readonly PersistedEventInfo[],
+  startsOnly: boolean,
+): void {
+  for (const { event, at, ordinal, errorFacts } of rows) {
+    if (
+      event.type === 'tool_call' &&
+      (state.toolItems[event.id] !== undefined || state.cardTools[event.id] !== undefined)
+    )
+      continue
+    if (
+      event.type === 'sub_agent' &&
+      (!startsOnly || event.phase === 'started') &&
+      findCard(state, event.agentId) !== undefined
+    )
+      continue
+    applyEvent(state, event, at, ordinal, undefined, undefined, undefined, errorFacts)
+  }
+}
+
+/**
  * Fold one event and stamp added rows with its ledger time and ordinal.
  * Mutated rows keep the time they were created with.
  */
@@ -97,51 +123,12 @@ export function applyEvent(
   ordinal?: number,
   humanFinal?: HumanFinalContext | null,
   workAncestry?: WorkAncestry,
-  ancestryContext?: readonly import('../../../shared/conversation-events').PersistedEventInfo[],
+  ancestryContext?: readonly PersistedEventInfo[],
   errorFacts?: ErrorFacts,
 ): void {
   if (workAncestry !== undefined) acceptWorkAncestry(state, workAncestry)
-  for (const row of workAncestry?.baseline ?? []) {
-    if (row.event.type === 'sub_agent' && findCard(state, row.event.agentId) !== undefined) continue
-    if (
-      row.event.type === 'tool_call' &&
-      (state.toolItems[row.event.id] !== undefined || state.cardTools[row.event.id] !== undefined)
-    )
-      continue
-    applyEvent(
-      state,
-      row.event,
-      row.at,
-      row.ordinal,
-      undefined,
-      undefined,
-      undefined,
-      row.errorFacts,
-    )
-  }
-  for (const row of ancestryContext ?? []) {
-    if (
-      row.event.type === 'tool_call' &&
-      (state.toolItems[row.event.id] !== undefined || state.cardTools[row.event.id] !== undefined)
-    )
-      continue
-    if (
-      row.event.type === 'sub_agent' &&
-      row.event.phase === 'started' &&
-      findCard(state, row.event.agentId) !== undefined
-    )
-      continue
-    applyEvent(
-      state,
-      row.event,
-      row.at,
-      row.ordinal,
-      undefined,
-      undefined,
-      undefined,
-      row.errorFacts,
-    )
-  }
+  replayAncestry(state, workAncestry?.baseline ?? [], false)
+  replayAncestry(state, ancestryContext ?? [], true)
   const before = state.seq
   const from = state.items.length
   startHumanAnswer(state.humanAnswers, event, ordinal ?? state.seq)
