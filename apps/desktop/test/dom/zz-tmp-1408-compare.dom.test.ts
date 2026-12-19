@@ -90,21 +90,11 @@ describe('1408 temp: the sheet shell draws as it did', () => {
     await nextTick()
     const real = document.querySelector<HTMLElement>('.sheet-shell.drawer')!
     expect(real).not.toBeNull()
-    const parent = real.parentElement!
-    const box = parent.getBoundingClientRect()
-    const pc = getComputedStyle(parent)
-    const holder = document.createElement('div')
-    holder.setAttribute(
-      'style',
-      `position:fixed;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;` +
-        `display:${pc.display};flex-direction:${pc.flexDirection};justify-content:${pc.justifyContent};align-items:${pc.alignItems}`,
-    )
-    document.body.appendChild(holder)
-    const ref = reference(holder, true, '')
+    const ref = reference(real.parentElement!, true, '')
     expect(compare(real, ref)).toEqual([])
     expect(real.getBoundingClientRect().width).toBe(ref.getBoundingClientRect().width)
     expect(real.getBoundingClientRect().height).toBe(ref.getBoundingClientRect().height)
-    holder.remove()
+    ref.remove()
     void m
   })
 
