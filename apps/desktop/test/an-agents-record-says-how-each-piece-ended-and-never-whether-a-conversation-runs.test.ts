@@ -6,6 +6,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureLaunches,
+  fixtureTurnCounts,
 } from './lib/host-fixture'
 
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -21,7 +22,6 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { resourcesRoot } from '../src/main/resources/resources'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { wholeAnswerOn as fullCall } from './helpers/call-tool'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -117,11 +117,7 @@ describe('an agent’s record — the cases beyond what-an-agent-has-done', () =
     return sessionId
   }
 
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-
-  const turnsIn = (sessionId: string): number =>
-    ledger(sessionId).filter((event) => event.type === 'turn').length
+  const { ledger, turnsIn } = fixtureTurnCounts(() => store)
 
   const gives = async (
     tools: AgentToolset,

@@ -1,3 +1,4 @@
+import { personsQueueWorld } from '../helpers/queue-fixtures'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -136,18 +137,12 @@ const walk = <Row>(rows: readonly Row[]): LedgerWalk<Row> => ({
 
 /** Hand the module a world, the way `RuntimeScreen`'s `watchEffect` does. */
 function supply(decisions: readonly PersonsDecision[]): void {
-  queue.supply(
-    walk([]),
-    walk(decisions),
-    {
-      held: new Set<string>(),
-      answerable: new Map(),
-      now: NOW,
-      lastLookAnswered: { questions: true, decisions: true },
-      answeredFromHere: new Set<string>(),
-    },
-    { travel: () => {}, settle: () => {}, takeOver: () => {}, open: () => {} },
-  )
+  queue.supply(walk([]), walk(decisions), personsQueueWorld({ now: NOW }), {
+    travel: () => {},
+    settle: () => {},
+    takeOver: () => {},
+    open: () => {},
+  })
 }
 
 /**

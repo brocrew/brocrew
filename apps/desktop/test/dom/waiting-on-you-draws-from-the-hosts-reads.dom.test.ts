@@ -1,3 +1,4 @@
+import { personsQueueWorld } from '../helpers/queue-fixtures'
 import type { InstructionProposedEvent } from '../../src/shared/conversation-events'
 import type {
   LedgerWalk,
@@ -93,13 +94,7 @@ function supply(asks?: {
   queue.supply(
     fullLedger<PersonsQuestion>('every-conversation-that-routed'),
     fullLedger<PersonsDecision>('every-conversation-that-routed'),
-    {
-      held: new Set<string>(),
-      answerable: new Map<string, AttentionRequest>(),
-      now: NOW,
-      lastLookAnswered: { questions: true, decisions: true },
-      answeredFromHere: new Set<string>(),
-    },
+    personsQueueWorld({ now: NOW }),
     {
       travel: () => {},
       settle: () => {},

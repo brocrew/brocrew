@@ -1,4 +1,8 @@
-import { permissionDecisionRow, routedProviderQuestion } from '../helpers/queue-fixtures'
+import {
+  permissionDecisionRow,
+  routedProviderQuestion,
+  personsQueueWorld,
+} from '../helpers/queue-fixtures'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -121,18 +125,12 @@ function supply(
   questions: readonly PersonsQuestion[],
   decisions: readonly PersonsDecision[] = [],
 ): void {
-  queue.supply(
-    walked(questions),
-    walked(decisions),
-    {
-      held: new Set<string>(),
-      answerable: new Map(),
-      now: NOW,
-      lastLookAnswered: { questions: true, decisions: true },
-      answeredFromHere: new Set<string>(),
-    },
-    { travel: () => {}, settle: () => {}, takeOver: () => {}, open: () => {} },
-  )
+  queue.supply(walked(questions), walked(decisions), personsQueueWorld({ now: NOW }), {
+    travel: () => {},
+    settle: () => {},
+    takeOver: () => {},
+    open: () => {},
+  })
 }
 
 /**

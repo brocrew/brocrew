@@ -1,5 +1,4 @@
 import { newConversationGive } from './lib/give-fixture'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdtempSync } from 'node:fs'
 import { forestOf, storeForestOf } from './lib/forest-of-host'
 import { recordHistoricalReplacement, seedHistoricalSuccessor } from './lib/historical-replacement'
@@ -31,6 +30,7 @@ import {
   RecordingSink,
   syntheticProviderHome,
   neutralHostDeps,
+  fixtureTurnCounts,
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 import { waitFor } from './helpers/test-timing'
@@ -111,8 +111,7 @@ describe('D-034 — the forest says, for each conversation, whose place it stand
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+  const { ledger, turnsIn } = fixtureTurnCounts(() => store)
 
   const personOpens = async (profileId: string): Promise<string> => {
     const { sessionId } = await host.createSession(
@@ -124,9 +123,6 @@ describe('D-034 — the forest says, for each conversation, whose place it stand
 
   const callOn = (caller: string, name: ToolName, args: Record<string, unknown> = {}) =>
     callAs(host, caller, name, args)
-
-  const turnsIn = (sessionId: string): number =>
-    ledger(sessionId).filter((event) => event.type === 'turn').length
 
   const stopped = (id: string): Promise<void> =>
     waitFor(

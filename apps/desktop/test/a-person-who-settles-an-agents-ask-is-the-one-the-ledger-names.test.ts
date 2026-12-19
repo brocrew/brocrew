@@ -1,16 +1,11 @@
+import { MessagesOnlySink } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
-import {
-  RuntimeHost,
-  THE_APP_ITSELF,
-  type Caller,
-  type RuntimeEventSink,
-} from '../src/main/runtime/runtime-host'
-import { type RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import { RuntimeHost, THE_APP_ITSELF, type Caller } from '../src/main/runtime/runtime-host'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
@@ -28,24 +23,13 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
  * A person can decide; other callers are refused without attributing a decision to them.
  */
 
-class PersonsWindow implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = true
-  readonly messages: RuntimeEventMessage[] = []
-  alive = true
-  constructor(readonly ownerId: string) {}
-  send(message: RuntimeEventMessage): void {
-    this.messages.push(message)
-  }
-  sendLiveness(): void {}
-}
-
 describe('477 M9 · who decided an agent’s ask', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-477m9-', { now: () => tick() })
   let work: string
   let host: RuntimeHost
   let store: SessionStore
   let clock: number
-  let window: PersonsWindow
+  let window: MessagesOnlySink
   const tick = (): number => clock++
 
   beforeEach(() => {
@@ -58,7 +42,7 @@ describe('477 M9 · who decided an agent’s ask', () => {
       ...syntheticHomesUnder(() => scratch.dir),
       now: tick,
     })
-    window = new PersonsWindow('webContents:477m9')
+    window = new MessagesOnlySink('webContents:477m9')
   })
 
   const personOpens = async (profileId: string): Promise<string> => {

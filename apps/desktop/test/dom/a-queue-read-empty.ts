@@ -1,3 +1,4 @@
+import { personsQueueWorld } from '../helpers/queue-fixtures'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 
 /**
@@ -8,13 +9,7 @@ export function aQueueReadEmpty(now = Date.now()): void {
   usePersonsQueue().supply(
     { rows: [], walk: 'every-conversation-that-routed', ledgers: 0, rowsUnread: 0 },
     { rows: [], walk: 'every-conversation-that-routed', ledgers: 0, rowsUnread: 0 },
-    {
-      held: new Set<string>(),
-      answerable: new Map(),
-      answeredFromHere: new Set<string>(),
-      now,
-      lastLookAnswered: { questions: true, decisions: true },
-    },
+    personsQueueWorld({ now }),
     { travel: () => {}, settle: () => {}, takeOver: () => {}, open: () => {} },
   )
 }

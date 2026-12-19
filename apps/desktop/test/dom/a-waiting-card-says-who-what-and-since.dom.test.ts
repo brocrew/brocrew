@@ -1,3 +1,4 @@
+import { personsQueueWorld } from '../helpers/queue-fixtures'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type {
   CardNobodyHolds,
@@ -148,24 +149,12 @@ function supply(
   decisions: readonly PersonsDecision[],
   nobodyHolds: ReadonlyMap<string, AttentionRequest>,
 ): void {
-  queue.supply(
-    walked([]),
-    walked(decisions),
-    {
-      held: new Set<string>(),
-      answerable: new Map(),
-      nobodyHolds,
-      answeredFromHere: new Set<string>(),
-      now: NOW,
-      lastLookAnswered: { questions: true, decisions: true },
-    },
-    {
-      travel: () => {},
-      settle: (row, chosen) => settled.push({ row, decision: chosen }),
-      takeOver: () => {},
-      open: () => {},
-    },
-  )
+  queue.supply(walked([]), walked(decisions), personsQueueWorld({ nobodyHolds, now: NOW }), {
+    travel: () => {},
+    settle: (row, chosen) => settled.push({ row, decision: chosen }),
+    takeOver: () => {},
+    open: () => {},
+  })
 }
 
 const BROBOT = 'sess_brobot:req_test'

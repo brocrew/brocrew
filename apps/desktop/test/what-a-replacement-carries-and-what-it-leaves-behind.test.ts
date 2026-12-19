@@ -25,6 +25,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureLaunches,
+  fixtureTurnCounts,
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 
@@ -79,8 +80,7 @@ describe('what a replacement carries, and what it leaves behind', () => {
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+  const { ledger, turnsIn } = fixtureTurnCounts(() => store)
 
   const personOpens = async (profileId: string): Promise<string> => {
     const { sessionId } = await host.createSession(
@@ -92,9 +92,6 @@ describe('what a replacement carries, and what it leaves behind', () => {
 
   const callOn = (caller: string, name: ToolName, args: Record<string, unknown> = {}) =>
     callAs(host, caller, name, args)
-
-  const turnsIn = (sessionId: string): number =>
-    ledger(sessionId).filter((event) => event.type === 'turn').length
 
   /** A PM a person opened, and one worker it gave work to and then stopped. */
   const aWorkerOver = async (): Promise<{ pm: string; worker: string; label: string }> => {
