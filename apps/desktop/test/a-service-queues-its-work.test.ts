@@ -21,6 +21,41 @@ import {
  * yet takes them. Reached through the host alone: services are switched off in the app.
  */
 
+/** Records `from` giving `to` a piece that waits, numbered `number`; the test clock ticks once. */
+function aWaitingGive(
+  from: string,
+  to: string,
+  parent: string,
+  label: string,
+  id: string,
+  number: number,
+): void {
+  world.store.recordGive(
+    {
+      piece: id,
+      parent,
+      number,
+      owner: to,
+      givenBy: from,
+      title: 'Wait',
+      brief: 'wait',
+      folder: null,
+      inputs: [],
+    },
+    world.store.nextOrdinal(to),
+    {
+      type: 'work_given',
+      piece: id,
+      label,
+      parent,
+      givenBy: from,
+      title: 'Wait',
+      brief: 'wait',
+    },
+    world.clock++,
+  )
+}
+
 describe('a service queues the work it is given', () => {
   installServiceQueuesFixture()
 
@@ -179,30 +214,7 @@ describe('a service queues the work it is given', () => {
       const servicePiece = world.store.piecesOwnedBy(service)[0]
       if (servicePiece === undefined) throw new Error('the service holds nothing')
       const aGive = (from: string, to: string, under: string, label: string, id: string): void =>
-        world.store.recordGive(
-          {
-            piece: id,
-            parent: under,
-            number: 50,
-            owner: to,
-            givenBy: from,
-            title: 'Wait',
-            brief: 'wait',
-            folder: null,
-            inputs: [],
-          },
-          world.store.nextOrdinal(to),
-          {
-            type: 'work_given',
-            piece: id,
-            label,
-            parent: under,
-            givenBy: from,
-            title: 'Wait',
-            brief: 'wait',
-          },
-          world.clock++,
-        )
+        aWaitingGive(from, to, under, label, id, 50)
       aGive(
         service,
         'sess_helper',
@@ -270,30 +282,7 @@ describe('a service queues the work it is given', () => {
         })
       }
       const record = (from: string, to: string, parent: string, label: string, id: string) =>
-        world.store.recordGive(
-          {
-            piece: id,
-            parent,
-            number: 60,
-            owner: to,
-            givenBy: from,
-            title: 'Wait',
-            brief: 'wait',
-            folder: null,
-            inputs: [],
-          },
-          world.store.nextOrdinal(to),
-          {
-            type: 'work_given',
-            piece: id,
-            label,
-            parent,
-            givenBy: from,
-            title: 'Wait',
-            brief: 'wait',
-          },
-          world.clock++,
-        )
+        aWaitingGive(from, to, parent, label, id, 60)
       record(service, 'sess_old_helper', servicePiece.piece, `${servicePiece.label}.60`, 'work_a')
       record('sess_old_helper', first, 'work_a', `${servicePiece.label}.60.1`, 'work_b')
       world.store.append(
@@ -329,30 +318,7 @@ describe('a service queues the work it is given', () => {
         await host.closeAll()
         world.anAgent('helper', 'nothing kept')
         const aGive = (from: string, to: string, parent: string, label: string, id: string): void =>
-          world.store.recordGive(
-            {
-              piece: id,
-              parent,
-              number: 1000 + Number(id.split('_').at(-1)),
-              owner: to,
-              givenBy: from,
-              title: 'Wait',
-              brief: 'wait',
-              folder: null,
-              inputs: [],
-            },
-            world.store.nextOrdinal(to),
-            {
-              type: 'work_given',
-              piece: id,
-              label,
-              parent,
-              givenBy: from,
-              title: 'Wait',
-              brief: 'wait',
-            },
-            world.clock++,
-          )
+          aWaitingGive(from, to, parent, label, id, 1000 + Number(id.split('_').at(-1)))
         for (let at = 0; at < helpers; at += 1) {
           const helper = `sess_helper_${String(at)}`
           world.store.create({
@@ -459,33 +425,8 @@ describe('a service queues the work it is given', () => {
             parentSessionId: first,
           })
         }
-        const aGive = (from: string, to: string, parent: string, label: string, id: string) => {
-          const number = Number(label.split('.').at(-1))
-          world.store.recordGive(
-            {
-              piece: id,
-              parent,
-              number,
-              owner: to,
-              givenBy: from,
-              title: 'Wait',
-              brief: 'wait',
-              folder: null,
-              inputs: [],
-            },
-            world.store.nextOrdinal(to),
-            {
-              type: 'work_given',
-              piece: id,
-              label,
-              parent,
-              givenBy: from,
-              title: 'Wait',
-              brief: 'wait',
-            },
-            world.clock++,
-          )
-        }
+        const aGive = (from: string, to: string, parent: string, label: string, id: string) =>
+          aWaitingGive(from, to, parent, label, id, Number(label.split('.').at(-1)))
         const tear = (ledger: string, type = 'work_given'): void => {
           world.db
             .prepare(`UPDATE events SET payload = '{not json' WHERE session_id = ? AND type = ?`)
