@@ -1,6 +1,7 @@
 import { callAddressedGive, giveWorkWithTitleAsBrief } from './lib/give-fixture'
 import { personOpener } from './helpers/person-opens-session'
 import { callOn } from './helpers/call-tool'
+import { rowFor } from './helpers/conversation-waits'
 import { waitFor } from './lib/f093-host'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import type { PieceRow } from '../src/shared/task-contracts'
@@ -165,30 +166,10 @@ describe('D-025 · §2 · admitReply, over a literal piece', () => {
   const ENDED_AT = 1_700_000_000_000
   const NAMES: Readonly<Record<string, string>> = { sess_pm: 'Ada', sess_in_its_place: 'Grace' }
 
-  /** A piece with every field spelled, so nothing is inherited from a builder. */
+  /** The waits fixture's fully spelled row, ended at this suite's own time. */
   const pieceIn = (state: PieceRow['state'], over: Partial<PieceRow> = {}): PieceRow => ({
-    piece: 'work_1',
-    label: 'W1.1',
-    parent: 'work_root',
-    title: 'work',
-    brief: 'work',
-    giver: 'sess_pm',
-    owner: 'sess_w',
-    givenAt: 10,
-    messageId: null,
-    state,
+    ...rowFor(state),
     endedAt: TASK_IS_OPEN[state] ? null : ENDED_AT,
-    endedBy: null,
-    outcome: state === 'answered' ? 'done' : null,
-    stalledBecause: state === 'stalled' ? 'turn_ended' : null,
-    stalledAt: state === 'stalled' ? 15 : null,
-    stalledBy: null,
-    questionLostAtRestart: false,
-    resources: [],
-    summary: null,
-    answerReachedNobody: false,
-    needsUserAction: false,
-    statusLine: null,
     ...over,
   })
 

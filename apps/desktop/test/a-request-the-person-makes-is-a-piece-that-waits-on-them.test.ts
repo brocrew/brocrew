@@ -32,6 +32,7 @@ import {
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { noStall } from './person-work-stall-fixture'
+import { permissionCardOn } from './helpers/permission-card-on'
 
 /**
  * D-016 · commit 6 · a request the person makes is a piece that waits on them.
@@ -214,16 +215,7 @@ describe('D-016 · commit 6 · take_on_work — the host', () => {
   const cardsOn = (sessionId: string): number =>
     events(sessionId).filter((event) => event.type === 'permission_request').length
 
-  const cardOn = async (sessionId: string, after = 0): Promise<string> => {
-    await waitFor(() => cardsOn(sessionId) > after, 'the card the turn parks on')
-    const asked = events(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .at(-1)
-    if (asked === undefined || asked.type !== 'permission_request') {
-      throw new Error('no permission request on the ledger')
-    }
-    return asked.id
-  }
+  const cardOn = permissionCardOn(events)
 
   /** Answer the card the turn is parked on, and wait for the turn to reach its own terminal. */
   const letTheTurnFinish = async (

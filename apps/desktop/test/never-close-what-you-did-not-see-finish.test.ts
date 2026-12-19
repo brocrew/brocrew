@@ -19,6 +19,7 @@ import { REQUEST_IS_OPEN } from '../src/shared/questions'
 import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { permissionCardOn } from './helpers/permission-card-on'
 
 describe('400 · never close what you did not see finish', () => {
   const world = aToolWatchingWorld({
@@ -130,16 +131,7 @@ describe('400 · never close what you did not see finish', () => {
   const cardsOn = (sessionId: string): number =>
     events(sessionId).filter((event) => event.type === 'permission_request').length
 
-  const cardOn = async (sessionId: string, after = 0): Promise<string> => {
-    await waitFor(() => cardsOn(sessionId) > after, 'the card the turn parks on')
-    const asked = events(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .at(-1)
-    if (asked === undefined || asked.type !== 'permission_request') {
-      throw new Error('no permission request on the ledger')
-    }
-    return asked.id
-  }
+  const cardOn = permissionCardOn(events)
 
   const letTheTurnFinish = async (
     sessionId: string,

@@ -20,6 +20,7 @@ import { OPEN_THE_CONVERSATION } from '../src/renderer/src/lib/taking-over'
 import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
+import { permissionCardOn } from './helpers/permission-card-on'
 
 describe('557 · work that stalls with nobody left to tell', () => {
   const world = aToolWatchingWorld({
@@ -61,19 +62,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
     return { pm, worker: given.agent as string, pmTools, workerProfile }
   }
 
-  const cardsOn = (sessionId: string): number =>
-    events(sessionId).filter((event) => event.type === 'permission_request').length
-
-  const cardOn = async (sessionId: string, after = 0): Promise<string> => {
-    await waitFor(() => cardsOn(sessionId) > after, 'the card the turn parks on')
-    const asked = events(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .at(-1)
-    if (asked === undefined || asked.type !== 'permission_request') {
-      throw new Error('no permission request on the ledger')
-    }
-    return asked.id
-  }
+  const cardOn = permissionCardOn(events)
 
   const interruptTheTurn = async (sessionId: string): Promise<void> => {
     const before = events(sessionId).filter((event) => event.type === 'turn').length

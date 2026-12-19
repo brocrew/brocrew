@@ -1,4 +1,4 @@
-import { TASK_WAITS } from './helpers/conversation-waits'
+import { rowFor, TASK_WAITS } from './helpers/conversation-waits'
 import { waitFor } from './lib/f093-host'
 import { deferredRelease as deferred } from './helpers/test-timing'
 import type { PieceRow, WhatAConversationIsWaitingOn } from '../src/shared/task-contracts'
@@ -140,32 +140,6 @@ describe('621 · the conversation that is waiting', () => {
     await clearTheCard(pm, world.window)
     await waitFor(() => turnsIn() > turns, 'the PM’s turn to end')
   }
-
-  /** ⚑ A row the composition can be handed, with every field spelled so nothing is inherited. */
-  const rowFor = (state: PieceRow['state'], holder = 'sess_w', piece = 'work_1'): PieceRow => ({
-    piece,
-    label: 'W1.1',
-    parent: 'work_root',
-    title: 'work',
-    brief: 'work',
-    giver: 'sess_pm',
-    owner: holder,
-    givenAt: 10,
-    messageId: null,
-    state,
-    endedAt: TASK_IS_OPEN[state] ? null : 20,
-    endedBy: null,
-    outcome: state === 'answered' ? 'done' : null,
-    stalledBecause: state === 'stalled' ? 'turn_ended' : null,
-    stalledAt: state === 'stalled' ? 15 : null,
-    stalledBy: null,
-    questionLostAtRestart: false,
-    resources: [],
-    summary: null,
-    answerReachedNobody: false,
-    needsUserAction: false,
-    statusLine: null,
-  })
 
   const outstanding = (
     over: Partial<WhatAConversationIsWaitingOn> = {},
