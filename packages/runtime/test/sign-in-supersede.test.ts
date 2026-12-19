@@ -344,13 +344,21 @@ describe('a session whose login has ended', () => {
     expect(handle.signInSuperseded).toBe(false)
   })
 
-  it('is replaced once the Keychain holds another token, ended or not', async () => {
+  it('is replaced once the Keychain holds another token that has not ended', async () => {
     let login: Login = { accessToken: 'sk-ant-oat01-A', ended: true }
     const { handle } = await sessionOn(() => login)
     expect(await handle.checkSignIn?.()).toBe('ended')
     login = { accessToken: 'sk-ant-oat01-B', ended: false }
     expect(await handle.checkSignIn?.()).toBe(true)
     expect(handle.signInSuperseded).toBe(true)
+  })
+
+  it('is ended, not replaced, when the other token in the Keychain has ended too', async () => {
+    // Another conversation renewed long ago and nothing has renewed since: the stored login is a
+    // different token, but it is no use either, so only a renewal helps.
+    const { handle } = await sessionOn(() => ({ accessToken: 'sk-ant-oat01-B', ended: true }))
+    expect(await handle.checkSignIn?.()).toBe('ended')
+    expect(handle.signInSuperseded).toBe(false)
   })
 
   it('is not judged when the Keychain gives no login to read', async () => {
