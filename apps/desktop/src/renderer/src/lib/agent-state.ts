@@ -237,21 +237,22 @@ export function workflowAgentFacets(
   agent: Pick<WorkflowAgent, 'state' | 'lastTool'>,
   run: Pick<WorkflowRunCard, 'running'>,
 ): AgentFacets {
-  switch (agent.state) {
-    // Not corrected when the run is over: an agent that never got a slot never started.
-    case 'queued':
-      return { doing: 'unknown', being: 'unstarted' }
-    case 'running':
-      if (workflowAgentStopped(agent, run)) return { doing: 'unknown' }
-      return { doing: agent.lastTool ? 'tool' : 'working', being: 'live' }
-    case 'done':
-      return { doing: 'idle', being: 'ended' }
-    case 'failed':
-      return { doing: 'idle', being: 'errored' }
-    // An unreadable state is never rounded to running or done.
-    default:
-      return { doing: 'unknown' }
-  }
+  // Not corrected when the run is over: an agent that never got a slot never started.
+  if (agent.state === 'queued') return { doing: 'unknown', being: 'unstarted' }
+  if (agent.state !== 'running') return stoppedFacets(agent.state)
+  if (workflowAgentStopped(agent, run)) return { doing: 'unknown' }
+  return { doing: agent.lastTool ? 'tool' : 'working', being: 'live' }
+}
+
+/**
+ * How a stopped run or agent ended. An interrupted sub-agent is over: the underline says so and
+ * the row's own word says how. An unreported or unreadable ending is never rounded to done.
+ */
+function stoppedFacets(ending?: WorkflowAgent['state'] | SubAgentCard['outcome']): AgentFacets {
+  if (ending === 'failed') return { doing: 'idle', being: 'errored' }
+  return ending === 'done' || ending === 'completed' || ending === 'interrupted'
+    ? { doing: 'idle', being: 'ended' }
+    : { doing: 'unknown' }
 }
 
 /**
@@ -271,16 +272,8 @@ export function workflowRunFacets(run: {
   running: boolean
   outcome?: 'completed' | 'failed' | 'unknown'
 }): AgentFacets {
-  if (run.running) return { doing: 'working', being: 'live' }
-  switch (run.outcome) {
-    case 'completed':
-      return { doing: 'idle', being: 'ended' }
-    case 'failed':
-      return { doing: 'idle', being: 'errored' }
-    // `unknown` and an absent outcome both mean over, and how is not known.
-    default:
-      return { doing: 'unknown' }
-  }
+  // `unknown` and an absent outcome both mean over, and how is not known.
+  return run.running ? { doing: 'working', being: 'live' } : stoppedFacets(run.outcome)
 }
 
 /**
@@ -291,16 +284,5 @@ export function subAgentFacets(
   card: Pick<SubAgentCard, 'running' | 'outcome' | 'lastTool'>,
 ): AgentFacets {
   if (card.running) return { doing: card.lastTool ? 'tool' : 'working', being: 'live' }
-  switch (card.outcome) {
-    case 'completed':
-      return { doing: 'idle', being: 'ended' }
-    case 'failed':
-      return { doing: 'idle', being: 'errored' }
-    // Over, and not cleanly: `interrupted` is a transcript mark rather than a face, so the
-    // underline says "over" and the row's own word says how.
-    case 'interrupted':
-      return { doing: 'idle', being: 'ended' }
-    default:
-      return { doing: 'unknown' }
-  }
+  return stoppedFacets(card.outcome)
 }
