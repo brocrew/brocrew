@@ -14,7 +14,7 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
-import { giverToolAndLedgerReaders } from './lib/give-fixture'
+import { peopleAndGiverReaders } from './lib/give-fixture'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { clockTime } from '../src/shared/clock'
@@ -26,7 +26,6 @@ import {
   neutralHostDeps,
 } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
-import { peopleOpener } from './helpers/person-opens-session'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -88,15 +87,8 @@ describe('D-024 · a profile reads across its own conversations', () => {
    * A conversation a person opened. ⚑ Every one is opened `auto`, so a given child's brief turn ends
    * instead of parking on a card, and a conversation is idle when the test reads it.
    */
-  const { personOpens, bringIdentityIntoBeing } = peopleOpener(
-    () => ({ host, root, window }),
-    'auto',
-  )
-
-  const { callFull, callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
-    host,
-    store,
-  }))
+  const { personOpens, bringIdentityIntoBeing, callFull, callOn, isIdle, saidToProvider } =
+    peopleAndGiverReaders(() => ({ host, store, root, window }), 'auto')
 
   /** A person says something to a conversation, and the provider has been handed it. */
   const aPersonSays = async (id: string, words: string): Promise<void> => {

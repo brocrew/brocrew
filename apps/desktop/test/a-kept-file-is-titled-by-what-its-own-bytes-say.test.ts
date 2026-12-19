@@ -7,14 +7,13 @@ import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { giverToolAndLedgerReaders } from './lib/give-fixture'
+import { peopleAndGiverReaders } from './lib/give-fixture'
 import { RESOURCE_TITLE_CHARS, resourceTitle } from '../src/main/resources/resource-title'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { formOfName, type DocumentForm } from '../src/shared/documents'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
-import { peopleOpener } from './helpers/person-opens-session'
 
 /**
  * # D-026 · R2 — a kept file is titled by what its own bytes say
@@ -430,15 +429,8 @@ describe('D-026 · the doors: every way a file is kept writes the title its byte
    * A conversation a person opened. ⚑ Every one is opened `auto`, so a given child's brief turn ends
    * instead of parking on a card, and a conversation is idle when the test reads it.
    */
-  const { personOpens, bringIdentityIntoBeing } = peopleOpener(
-    () => ({ host, root, window }),
-    'auto',
-  )
-
-  const { callFull, callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
-    host,
-    store,
-  }))
+  const { personOpens, bringIdentityIntoBeing, callFull, callOn, isIdle, saidToProvider } =
+    peopleAndGiverReaders(() => ({ host, store, root, window }), 'auto')
 
   const wrote = (name: string, content: Buffer | string): string => {
     const path = join(root, name)
