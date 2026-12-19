@@ -6,7 +6,6 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { StartOptions } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -18,7 +17,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { stalledWorkLead } from '../src/renderer/src/lib/persons-queue'
 import { agentName } from '../src/shared/runtime-ipc'
 import { theConversationCalled } from '../src/shared/piece-called'
-import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
+import { DecoratingDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {
   RecordingSink,
   syntheticProviderHome,
@@ -44,25 +43,6 @@ import { waitFor } from './helpers/test-timing'
  *
  * ⚑ Real host, real SQLite, real migrations, real tools; the only double is the provider.
  */
-
-/** ⚑ `ProviderDouble`, with one start's handle decorated — the worker whose turn a stop ends. */
-class DecoratingDouble extends ProviderDouble {
-  constructor(
-    provider: Provider,
-    handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-    gate: ResumeGate,
-    private readonly takeDecoration: () =>
-      ((handle: FakeSessionHandle) => FakeSessionHandle) | null,
-  ) {
-    super(provider, handles, sessions, gate)
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    const decorate = this.takeDecoration()
-    return decorate === null ? handle : decorate(handle)
-  }
-}
 
 describe('732 · a retry that works, and names, not folders', () => {
   let userData: string

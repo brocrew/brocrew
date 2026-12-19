@@ -338,6 +338,28 @@ export class ProviderDouble extends FakeRuntime {
   }
 }
 
+/**
+ * {@link ProviderDouble}, with one start's handle decorated AFTER it has started and been kept: the
+ * callback is asked for a decoration once per start and answers `null` to leave that handle as it is.
+ */
+export class DecoratingDouble extends ProviderDouble {
+  constructor(
+    provider: Provider,
+    handles: FakeSessionHandle[],
+    sessions: FakeProviderSessions,
+    gate: ResumeGate,
+    private readonly takeDecoration: () =>
+      ((handle: FakeSessionHandle) => FakeSessionHandle) | null,
+  ) {
+    super(provider, handles, sessions, gate)
+  }
+  override async start(options: StartOptions): Promise<FakeSessionHandle> {
+    const handle = await super.start(options)
+    const decorate = this.takeDecoration()
+    return decorate === null ? handle : decorate(handle)
+  }
+}
+
 export class ToolWatchingRuntime extends FakeRuntime {
   constructor(
     provider: Provider,

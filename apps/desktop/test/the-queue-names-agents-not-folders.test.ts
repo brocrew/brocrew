@@ -5,7 +5,7 @@ import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { RuntimeEvent, StartOptions } from '@brobot2/runtime'
+import type { RuntimeEvent } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
@@ -15,7 +15,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from './helpers/test-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { agentName } from '../src/shared/runtime-ipc'
-import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
+import { DecoratingDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import {
   RecordingSink,
   syntheticProviderHome,
@@ -44,25 +44,6 @@ import { waitFor } from './helpers/test-timing'
 
 /** ⚑ The host's own bound on an unanswered stop — short, so §2 measures the host and not the clock. */
 const INTERRUPT_WAIT_MS = 40
-
-/** ⚑ `ProviderDouble`, with one start's handle decorated. */
-class DecoratingDouble extends ProviderDouble {
-  constructor(
-    provider: Provider,
-    handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-    gate: ResumeGate,
-    private readonly takeDecoration: () =>
-      ((handle: FakeSessionHandle) => FakeSessionHandle) | null,
-  ) {
-    super(provider, handles, sessions, gate)
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    const decorate = this.takeDecoration()
-    return decorate === null ? handle : decorate(handle)
-  }
-}
 
 /**
  * ⚑ **A turn that stays `working`, and a provider that never answers a stop** — `723`'s Codex that
