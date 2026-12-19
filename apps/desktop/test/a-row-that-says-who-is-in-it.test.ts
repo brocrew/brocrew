@@ -9,22 +9,9 @@ import {
   profileLabel,
 } from '../src/shared/runtime-ipc'
 import type { AgentIdentity, ResumableSessionInfo } from '../src/shared/runtime-ipc'
+import { endedRow, plainIdentity as identity, threeIdentities } from './helpers/rail-rows'
 
-const identity = (slug: string, displayName: string | null): AgentIdentity => ({
-  id: `aid:${slug}`,
-  slug,
-  displayName,
-  createdAt: 0,
-  createdBy: null,
-  provider: null,
-  externalMcpServerIds: [],
-})
-
-const ROSTER = [
-  identity(DEFAULT_PROFILE_ID, null),
-  identity('project-manager', 'Project manager'),
-  identity('worker', null),
-]
+const ROSTER = threeIdentities()
 
 describe('§0 · 592 · the seeded slug IS the product’s own name', () => {
   it('🔴 the slug is {@link DEFAULT_PROFILE_LABEL} folded — so the label adds a capital and nothing else', () => {
@@ -75,26 +62,7 @@ describe('§1 · one derivation, and it is the old one plus the roster', () => {
 })
 
 describe('§2 · the rail’s one list carries both facts, and the one that can be absent is the place', () => {
-  const base: ResumableSessionInfo = {
-    sessionId: 'sess_1',
-    provider: 'claude',
-    ref: { provider: 'claude', sessionId: 'th_1', cwd: '/w/one', rotation: 0 },
-    cwd: '/w/one',
-    status: 'ended',
-    running: 'not-running',
-    state: { is: 'idle' },
-    approvalMode: 'ask',
-    profileId: 'project-manager',
-    reasoningEffort: null,
-    model: null,
-    planMode: null,
-    adoptedAt: null,
-    hasTranscript: true,
-    lastEnding: 'completed',
-    child: null,
-    updatedAt: 0,
-    resumeRefusal: null,
-  } as ResumableSessionInfo
+  const base: ResumableSessionInfo = { ...endedRow(1, 'project-manager'), updatedAt: 0 }
 
   const fold = (
     rows: ResumableSessionInfo[],

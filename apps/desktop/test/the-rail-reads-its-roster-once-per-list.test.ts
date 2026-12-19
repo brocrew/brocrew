@@ -1,44 +1,13 @@
 import { describe, expect, it } from 'vitest'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
 import { agentName, agentNamer } from '../src/shared/runtime-ipc'
-import type { AgentIdentity, ResumableSessionInfo } from '../src/shared/runtime-ipc'
+import type { AgentIdentity } from '../src/shared/runtime-ipc'
+import { endedRow as row, plainIdentity as identity } from './helpers/rail-rows'
 
 /**
  * 614 · On Chen's Default copy the rail lists 2,637 conversations, and each read named every row by
  * searching the roster, 20–28 ms of a 75 ms task. The roster is now read once per list.
  */
-
-const identity = (slug: string, displayName: string | null): AgentIdentity => ({
-  id: `aid:${slug}`,
-  slug,
-  displayName,
-  createdAt: 0,
-  createdBy: null,
-  provider: null,
-  externalMcpServerIds: [],
-})
-
-const row = (n: number, profileId: string | null): ResumableSessionInfo =>
-  ({
-    sessionId: `sess_${n}`,
-    provider: 'claude',
-    ref: { provider: 'claude', sessionId: `th_${n}`, cwd: '/w/one', rotation: 0 },
-    cwd: '/w/one',
-    status: 'ended',
-    running: 'not-running',
-    state: { is: 'idle' },
-    approvalMode: 'ask',
-    profileId,
-    reasoningEffort: null,
-    model: null,
-    planMode: null,
-    adoptedAt: null,
-    hasTranscript: true,
-    lastEnding: 'completed',
-    child: null,
-    updatedAt: n,
-    resumeRefusal: null,
-  }) as ResumableSessionInfo
 
 /** The roster as a Vue reactive array would be: every element read is counted. */
 function counted(roster: AgentIdentity[]): { list: AgentIdentity[]; reads: () => number } {
