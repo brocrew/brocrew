@@ -1,4 +1,4 @@
-import { type AgentToolAnswer, agentToolHandlerInput } from '@brobot2/runtime'
+import { type AgentToolAnswer } from '@brobot2/runtime'
 import { ENDED_LISTED_AT_MOST, LIMIT_DESCRIBED } from './listings'
 import { MADE_FILES_LISTED } from '../../../shared/documents'
 import { TOOL_INPUT_ENUMS, documentedToolEnum } from './catalog'
@@ -12,13 +12,6 @@ import { z } from 'zod'
 
 /** **D-037 · the most words one `find_files` search holds a file to.** */
 export const MOST_WORDS_FOUND = 20
-
-/** A reader tool's published input: each of its reader fields as the handler receives it. */
-export function readerToolInput(fields: Readonly<Record<string, z.core.$ZodType>>) {
-  return Object.fromEntries(
-    Object.entries(fields).map(([field, schema]) => [field, agentToolHandlerInput(schema)]),
-  )
-}
 
 export function readerFields() {
   const readerInputs = {

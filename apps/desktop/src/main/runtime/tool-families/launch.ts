@@ -4,7 +4,6 @@ import { sendOverflowSaid } from '../send-overflow'
 import {
   type AgentToolAnswer,
   type AgentToolDefinition,
-  agentToolHandlerInput,
   toolArgumentsAtHandler,
 } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
@@ -19,7 +18,7 @@ import { type NewAgent, PATH_SEGMENT_RULE, isPathSegment } from '../../../shared
 import { OWN_INSTRUCTIONS_CHARS } from '../../../shared/own-instructions'
 import { PIECE_TITLE_CHARS } from '../../../shared/piece-called'
 import { ProviderConnectionUnavailable, type Provider, providerSchema } from '@brobot2/shared'
-import { TOOL_INPUT_ENUMS, type ToolName, documentedToolEnum } from './catalog'
+import { TOOL_INPUT_ENUMS, type ToolName, documentedToolEnum, agentToolInput } from './catalog'
 import { whatADeliveryMet } from './delivery'
 import { WORK_FIELD_WORDS } from '../../../shared/work-fields'
 import { answer, itsLabelIsNotUsed, refusalAnswer, sendAnswer } from './answers'
@@ -88,81 +87,76 @@ export function createGiveWorkTool(
     name: 'give_work',
     handlerOwnsMissingInput: true,
     description: `Give a profile a task. to: "new" starts a new conversation for a new job; name it in conversation_title. A conversation's task label adds a new task there; the labelled task keeps its outcome. Same job, same conversation; a task ending is no reason to start another conversation. Before choosing "new" for a known job, search the profile's conversations. For a service, use its conversation address or give by profile alone. under names your task this belongs to. Give a title, brief and definition_of_done. Hand files with resources. The brief names their ids for read_document. ${LONG_TEXT_SAID} Every valid give records its task and conversation before starting the provider. If starting fails, the work is kept; use the returned address to continue. A new conversation names its connection and model, and an effort if you want one; nothing starts on a default, and a give that leaves either out is refused with the choices listed. An existing conversation keeps its provider. Its model and effort can change from this task on. A busy conversation still takes the task. Before giving more to a conversation about 70% full that doesn't need its exact history, compact it first with compact_agent, saying why and what comes next. New work brings an archived conversation back. The receipt names the recipient, conversation and sent/held state, or the recorded failure and recovery. The structured answer includes any stalled tasks you gave it.`,
-    input: Object.fromEntries(
-      Object.entries({
-        profile: z
-          .string()
-          .describe(
-            'Which agent to give it to — a name list_profiles gives. It must exist; create_agent makes one.',
-          ),
-        title: z
-          .string()
-          .describe(
-            `What the task is called: one line, at most ${String(PIECE_TITLE_CHARS)} characters.`,
-          ),
-        definition_of_done: z.string().describe(WORK_FIELD_WORDS.condition),
-        brief: z.string().describe(WORK_FIELD_WORDS.brief),
-        folder: z
-          .string()
-          .optional()
-          .describe(
-            "A folder for this task: any that exists; a relative path is read from your own working directory. A new conversation works in the task's folder, or else in its profile's own home. An existing conversation keeps its own working folder and may also use the task's folder while the task is open.",
-          ),
-        to: z
-          .string()
-          .optional()
-          .describe(
-            'Where the task goes: "new" for a new conversation of that profile, or a conversation by any of its task labels (W4.1621). For a service, you can omit to and name its profile alone. A label names that task’s conversation: the work becomes a new task there, and the labelled task keeps its outcome.',
-          ),
-        conversation_title: z
-          .string()
-          .optional()
-          .describe(
-            'With to: "new", the new conversation’s title: the job, not this task, short, distinguishing word first ("DEV-78078", "Lisbon trip, March"). Required with to: "new". With an existing conversation, leave it out unless the job has outgrown its title; then give the new one.',
-          ),
-        under: z
-          .string()
-          .optional()
-          .describe(
-            'Your own task this belongs to, by its label (W1.2) or id. Leave it out to put it under the one task you hold — holding several, the one the words that began this turn were about; holding none, your own conversation’s work. A task whose brief has not reached you yet is never chosen for you. list_tasks names them.',
-          ),
-        provider: documentedToolEnum(
-          TOOL_INPUT_ENUMS['give_work:provider'],
-          'Optional. For a new conversation, use the named connection’s provider or leave this out. An existing conversation keeps its provider.',
-          'Leave it out to use the named connection’s provider.',
-        ).optional(),
-        connectionId: z
-          .string()
-          .optional()
-          .describe(
-            'Required for a new conversation. Name a connection or give its ID. An existing conversation keeps its connection.' +
-              theConnections,
-          ),
-        resources: z
-          .array(z.string())
-          .optional()
-          .describe(
-            `Files to hand over with the work — ${HELD_FORMS_WITH_EXTENSIONS_SAID} — anywhere; a relative path is read from your own working directory. Each is copied and hashed and kept as one of the piece\u2019s inputs, and the brief names each by its id; one that cannot be kept refuses the whole give, and nothing is given.`,
-          ),
-        model: z
-          .string()
-          .optional()
-          .describe(
-            'The model from this task on. The provider decides which models it accepts. Required for a new conversation; an existing one keeps what it runs on when you leave it out.' +
-              theModels,
-          ),
-        effort: z
-          .string()
-          .optional()
-          .describe(
-            'The reasoning effort to ask the provider for. Leave it out to keep its effort when the model offers it, else the model\u2019s own default.' +
-              theEfforts,
-          ),
-      } satisfies Readonly<Record<keyof GiveWorkArguments, z.ZodType>>).map(([field, schema]) => [
-        field,
-        agentToolHandlerInput(schema),
-      ]),
-    ),
+    input: agentToolInput({
+      profile: z
+        .string()
+        .describe(
+          'Which agent to give it to — a name list_profiles gives. It must exist; create_agent makes one.',
+        ),
+      title: z
+        .string()
+        .describe(
+          `What the task is called: one line, at most ${String(PIECE_TITLE_CHARS)} characters.`,
+        ),
+      definition_of_done: z.string().describe(WORK_FIELD_WORDS.condition),
+      brief: z.string().describe(WORK_FIELD_WORDS.brief),
+      folder: z
+        .string()
+        .optional()
+        .describe(
+          "A folder for this task: any that exists; a relative path is read from your own working directory. A new conversation works in the task's folder, or else in its profile's own home. An existing conversation keeps its own working folder and may also use the task's folder while the task is open.",
+        ),
+      to: z
+        .string()
+        .optional()
+        .describe(
+          'Where the task goes: "new" for a new conversation of that profile, or a conversation by any of its task labels (W4.1621). For a service, you can omit to and name its profile alone. A label names that task’s conversation: the work becomes a new task there, and the labelled task keeps its outcome.',
+        ),
+      conversation_title: z
+        .string()
+        .optional()
+        .describe(
+          'With to: "new", the new conversation’s title: the job, not this task, short, distinguishing word first ("DEV-78078", "Lisbon trip, March"). Required with to: "new". With an existing conversation, leave it out unless the job has outgrown its title; then give the new one.',
+        ),
+      under: z
+        .string()
+        .optional()
+        .describe(
+          'Your own task this belongs to, by its label (W1.2) or id. Leave it out to put it under the one task you hold — holding several, the one the words that began this turn were about; holding none, your own conversation’s work. A task whose brief has not reached you yet is never chosen for you. list_tasks names them.',
+        ),
+      provider: documentedToolEnum(
+        TOOL_INPUT_ENUMS['give_work:provider'],
+        'Optional. For a new conversation, use the named connection’s provider or leave this out. An existing conversation keeps its provider.',
+        'Leave it out to use the named connection’s provider.',
+      ).optional(),
+      connectionId: z
+        .string()
+        .optional()
+        .describe(
+          'Required for a new conversation. Name a connection or give its ID. An existing conversation keeps its connection.' +
+            theConnections,
+        ),
+      resources: z
+        .array(z.string())
+        .optional()
+        .describe(
+          `Files to hand over with the work — ${HELD_FORMS_WITH_EXTENSIONS_SAID} — anywhere; a relative path is read from your own working directory. Each is copied and hashed and kept as one of the piece\u2019s inputs, and the brief names each by its id; one that cannot be kept refuses the whole give, and nothing is given.`,
+        ),
+      model: z
+        .string()
+        .optional()
+        .describe(
+          'The model from this task on. The provider decides which models it accepts. Required for a new conversation; an existing one keeps what it runs on when you leave it out.' +
+            theModels,
+        ),
+      effort: z
+        .string()
+        .optional()
+        .describe(
+          'The reasoning effort to ask the provider for. Leave it out to keep its effort when the model offers it, else the model\u2019s own default.' +
+            theEfforts,
+        ),
+    } satisfies Readonly<Record<keyof GiveWorkArguments, z.ZodType>>),
     call: (args) =>
       launchedOrSaid(args, async () => {
         args = toolArgumentsAtHandler(args)

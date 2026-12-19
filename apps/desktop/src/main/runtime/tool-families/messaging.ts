@@ -8,7 +8,7 @@ import {
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
-import type { ToolName } from './catalog'
+import { type ToolName, agentToolInput } from './catalog'
 import { theRuleOfAStopForWords, whatADeliveryMet, whatBecameOfTheStop } from './delivery'
 import { agentStateWords } from '../../../shared/agent-state'
 import { answer, refusalAnswer, sendAnswer } from './answers'
@@ -183,40 +183,32 @@ export function createMessageAgentTool(
       `Send a message to an existing conversation, by any of its labels. To give work, use give_work; to ask something and get the answer back, use ask_question. piece names the task it is about, if any. Hand files with resources. ${LONG_TEXT_SAID} It is held until that conversation is free, then delivered with whatever else is held for it, oldest first (a person’s command goes on its own). A message to an archived conversation brings it back. With interrupt: true, the turn that conversation is running is also asked to stop, so the message need not wait for its work to finish; give the reason in the message — the conversation is told who stopped it and why. ` +
       theRuleOfAStopForWords(undefined, 'it') +
       ' Use interrupt only for something it must know before it goes on. The answer names the conversation by its address and title and says what was recorded and whether it was delivered, held, or could not start. If nothing was recorded, it says Not sent and why.',
-    input: Object.fromEntries(
-      Object.entries({
-        agent: z
-          .string()
-          .describe(
-            'The conversation, by any of its task labels (W1.2) or its id from list_agents.',
-          ),
-        text: z.string().describe('What to say to it.'),
-        resources: sendResourcesInput,
-        connectionId: messageStartChoice.shape.connectionId.describe(
-          'Name the connection if this conversation has no model yet.',
-        ),
-        model: messageStartChoice.shape.model.describe(
-          'Name the model if this conversation has none yet.',
-        ),
-        effort: messageStartChoice.shape.effort.describe(
-          'Optional reasoning effort for that model.',
-        ),
-        piece: z
-          .string()
-          .optional()
-          .describe('The task this is about, by its label (W1.2) or id, if any.'),
-        interrupt: z
-          .boolean()
-          .optional()
-          .describe(
-            'true also asks the turn that agent is running to stop, so that this message need not wait for its work to finish — a turn can run for hours. Use it only for something the agent must know before it goes on: a change of plan, a request to pause and save where it is. To answer a question it asked you, use answer_question, which asks that turn to stop by default. ' +
-              theRuleOfAStopForWords(undefined, 'it') +
-              ' Its open questions stay open. The target must be a known conversation. Leave it out for anything that can wait.',
-          ),
-      } satisfies Readonly<Record<keyof MessageAgentArguments, z.ZodType>>).map(
-        ([field, schema]) => [field, agentToolHandlerInput(schema)],
+    input: agentToolInput({
+      agent: z
+        .string()
+        .describe('The conversation, by any of its task labels (W1.2) or its id from list_agents.'),
+      text: z.string().describe('What to say to it.'),
+      resources: sendResourcesInput,
+      connectionId: messageStartChoice.shape.connectionId.describe(
+        'Name the connection if this conversation has no model yet.',
       ),
-    ),
+      model: messageStartChoice.shape.model.describe(
+        'Name the model if this conversation has none yet.',
+      ),
+      effort: messageStartChoice.shape.effort.describe('Optional reasoning effort for that model.'),
+      piece: z
+        .string()
+        .optional()
+        .describe('The task this is about, by its label (W1.2) or id, if any.'),
+      interrupt: z
+        .boolean()
+        .optional()
+        .describe(
+          'true also asks the turn that agent is running to stop, so that this message need not wait for its work to finish — a turn can run for hours. Use it only for something the agent must know before it goes on: a change of plan, a request to pause and save where it is. To answer a question it asked you, use answer_question, which asks that turn to stop by default. ' +
+            theRuleOfAStopForWords(undefined, 'it') +
+            ' Its open questions stay open. The target must be a known conversation. Leave it out for anything that can wait.',
+        ),
+    } satisfies Readonly<Record<keyof MessageAgentArguments, z.ZodType>>),
     call: (args) =>
       (async () => {
         args = toolArgumentsAtHandler(args)

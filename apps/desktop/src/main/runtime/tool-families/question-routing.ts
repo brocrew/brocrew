@@ -1,10 +1,6 @@
 import { toolFieldProblems } from './field-problems'
 import { DONE } from '../agent-tool-answer-words'
-import {
-  type AgentToolDefinition,
-  agentToolHandlerInput,
-  toolArgumentsAtHandler,
-} from '@brobot2/runtime'
+import { type AgentToolDefinition, toolArgumentsAtHandler } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
 import { DO_IT_HERE, MOVE_IT } from '../../../shared/move-request'
@@ -15,6 +11,7 @@ import {
   TOOL_INPUT_ENUMS,
   type ToolName,
   documentedToolEnum,
+  agentToolInput,
 } from './catalog'
 import { answer, refusalAnswer, refusedAsk, sendAnswer } from './answers'
 import { THE_ANSWER_ARRIVES_AS_A_MESSAGE } from '../send-receipt'
@@ -45,49 +42,45 @@ export function createAskQuestionTool(
      * **Advertised against a TYPE, so *documented* and *read* cannot drift apart** — see
      * {@link AskQuestionArguments}, including which addressee it does and does not take.
      */
-    input: Object.fromEntries(
-      Object.entries({
-        move_to: z
-          .string()
-          .min(1)
-          .max(200)
-          .optional()
-          .describe(
-            "Reuse relevant work here; offer move_to when continuing there helps. Only the person's press moves the request. Offer to move the person's current request to this conversation, by its work label or id. Use who_answers a-person and leave options and agent out. No piece is needed for a move offer. Write your short answer in your reply as usual.",
-          ),
-        piece: z
-          .string()
-          .optional()
-          .describe(
-            'The task label or id. With an-agent, name any known task or leave it out. With a-person, leaving it out uses your conversation’s own work. With the-parent, name your task or leave it out when one received task identifies the giver.',
-          ),
-        agent: z
-          .string()
-          .optional()
-          .describe(
-            'The conversation this question is for, by any of its task labels (W1.2) or its id from list_agents; a service may also be named by its profile. Required when who_answers is an-agent, and only then.',
-          ),
-        question: z
-          .string()
-          .describe(
-            `What you need answered, in your own words. ${LONG_TEXT_SAID} It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
-          ),
-        resources: sendResourcesInput,
-        who_answers: documentedToolEnum(
-          TOOL_INPUT_ENUMS['ask_question:who_answers'],
-          'Who this question is for.',
-          'There is no default: say which. It is where the question GOES, not who is allowed to answer it.',
+    input: agentToolInput({
+      move_to: z
+        .string()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe(
+          "Reuse relevant work here; offer move_to when continuing there helps. Only the person's press moves the request. Offer to move the person's current request to this conversation, by its work label or id. Use who_answers a-person and leave options and agent out. No piece is needed for a move offer. Write your short answer in your reply as usual.",
         ),
-        options: z
-          .array(z.string())
-          .optional()
-          .describe(
-            `The choices you are offering. Long lists are attached with numbered choices. Leave it out for a free answer.`,
-          ),
-      } satisfies Readonly<Record<keyof AskQuestionArguments, z.ZodType>>).map(
-        ([field, schema]) => [field, agentToolHandlerInput(schema)],
+      piece: z
+        .string()
+        .optional()
+        .describe(
+          'The task label or id. With an-agent, name any known task or leave it out. With a-person, leaving it out uses your conversation’s own work. With the-parent, name your task or leave it out when one received task identifies the giver.',
+        ),
+      agent: z
+        .string()
+        .optional()
+        .describe(
+          'The conversation this question is for, by any of its task labels (W1.2) or its id from list_agents; a service may also be named by its profile. Required when who_answers is an-agent, and only then.',
+        ),
+      question: z
+        .string()
+        .describe(
+          `What you need answered, in your own words. ${LONG_TEXT_SAID} It shows under Waiting on you with Markdown: **bold**, lists, \`code\` for ids and paths, and links to files.`,
+        ),
+      resources: sendResourcesInput,
+      who_answers: documentedToolEnum(
+        TOOL_INPUT_ENUMS['ask_question:who_answers'],
+        'Who this question is for.',
+        'There is no default: say which. It is where the question GOES, not who is allowed to answer it.',
       ),
-    ),
+      options: z
+        .array(z.string())
+        .optional()
+        .describe(
+          `The choices you are offering. Long lists are attached with numbered choices. Leave it out for a free answer.`,
+        ),
+    } satisfies Readonly<Record<keyof AskQuestionArguments, z.ZodType>>),
     call: (args) =>
       (async () => {
         args = toolArgumentsAtHandler(args)
