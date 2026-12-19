@@ -5,9 +5,9 @@ defineEmits<{ close: [] }>()
 </script>
 
 <template>
-  <section class="sheet-shell">
-    <div class="sheet-header">
-      <div class="sheet-glyph">{{ glyph }}</div>
+  <section class="sheet-shell bb-knowledge-sheet">
+    <div class="sheet-header bb-knowledge-header">
+      <div class="sheet-glyph bb-knowledge-glyph">{{ glyph }}</div>
       <div class="sheet-header-copy"><slot name="header" /></div>
       <span class="spacer"></span>
       <CloseOverlayButton class="icon-button bb-knowledge-close" @click="$emit('close')" />
@@ -26,38 +26,20 @@ defineEmits<{ close: [] }>()
   --sheet-body-min-height: 0;
   --sheet-body-padding: var(--space-8) var(--space-9);
 
-  display: flex;
   width: min(var(--sheet-width, 560px), 92vw);
-  max-height: var(--sheet-max-height, 88vh);
-  flex-direction: column;
-  overflow: hidden;
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  box-shadow: var(--shadow);
 }
 
-.sheet-header {
-  display: flex;
-  min-height: var(--surface-header-h);
-  flex: 0 0 auto;
-  align-items: center;
-  padding: var(--space-5) var(--space-7) var(--space-5) var(--space-9);
-  border-bottom: var(--border-width) solid var(--line);
+/* Over the shared sheet's own maximum height. */
+.sheet-shell.bb-knowledge-sheet {
+  max-height: var(--sheet-max-height, 88vh);
+}
+
+.sheet-header.bb-knowledge-header {
   gap: var(--space-6);
 }
 
-.sheet-glyph {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  flex: 0 0 auto;
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-md);
-  background: var(--panel-2);
-  color: var(--muted);
+.sheet-glyph.bb-knowledge-glyph {
   font: var(--fw-bold) var(--type-caption) / 1 var(--font-mono);
-  place-items: center;
 }
 
 .sheet-header-copy :deep(strong) {
