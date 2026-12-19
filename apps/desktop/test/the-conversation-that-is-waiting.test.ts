@@ -1,3 +1,4 @@
+import { holdingItsClose } from './helpers/provider-close-waits'
 import { rowFor, TASK_WAITS } from './helpers/conversation-waits'
 import { waitFor } from './lib/f093-host'
 import { deferredRelease as deferred } from './helpers/test-timing'
@@ -5,7 +6,6 @@ import type { PieceRow, WhatAConversationIsWaitingOn } from '../src/shared/task-
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import type { SessionHandle } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
@@ -66,21 +66,6 @@ import { teamRoster, theirConversations } from '../src/renderer/src/lib/team-ros
  * ⛔ `put-the-hazard-on-the-path-the-code-walks` — without this, the population guard is a guard
  * no test can make fail.
  */
-function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHandle {
-  return new Proxy(handle, {
-    get(target, property) {
-      if (property === 'close') {
-        return async (): Promise<void> => {
-          await target.close()
-          await gate
-        }
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
-}
-
 describe('621 · the conversation that is waiting', () => {
   let holdNextClose: Promise<void> | null = null
   const world = aToolWatchingWorld({

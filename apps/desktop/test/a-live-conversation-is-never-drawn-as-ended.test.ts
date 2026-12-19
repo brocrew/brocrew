@@ -1,9 +1,9 @@
+import { holdingItsClose } from './helpers/provider-close-waits'
 import { neutralHostDeps, RecordingSink as WindowSink, migrationsFolder } from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type SessionHandle } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
@@ -56,21 +56,6 @@ function deferred(): { promise: Promise<void>; release: () => void } {
  * A handle that announces its ending and then keeps tearing down — `418`'s proxy, reused verbatim
  * because it is the only way to hold a slot in `closing` long enough to ask it anything.
  */
-function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHandle {
-  return new Proxy(handle, {
-    get(target, property) {
-      if (property === 'close') {
-        return async (): Promise<void> => {
-          await target.close()
-          await gate
-        }
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
-}
-
 describe('421 · a live conversation is never drawn as ended', () => {
   let userData: string
   let db: AppDatabase

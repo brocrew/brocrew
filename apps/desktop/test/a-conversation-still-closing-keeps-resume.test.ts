@@ -1,9 +1,9 @@
+import { holdingItsClose } from './helpers/provider-close-waits'
 import { waitFor } from './lib/f093-host'
 import { fixtureProviderConfig, RecordingSink as WindowSink } from './lib/host-fixture'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type SessionHandle } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
@@ -47,21 +47,6 @@ function deferred(): { promise: Promise<void>; release: () => void } {
     release = () => resolve()
   })
   return { promise, release }
-}
-
-function holdingItsClose(handle: SessionHandle, gate: Promise<void>): SessionHandle {
-  return new Proxy(handle, {
-    get(target, property) {
-      if (property === 'close') {
-        return async (): Promise<void> => {
-          await target.close()
-          await gate
-        }
-      }
-      const value = Reflect.get(target, property, target) as unknown
-      return typeof value === 'function' ? (value as () => unknown).bind(target) : value
-    },
-  })
 }
 
 describe('716 · R62, D-017b — a conversation still closing says no process word, and still carries on', () => {
