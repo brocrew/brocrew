@@ -1,10 +1,9 @@
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type {
-  Exchange,
+  TranscriptAnswer,
   TranscriptAsked,
   TranscriptAuthor,
   TranscriptRead,
-  TranscriptTurn,
 } from '../../../shared/last-exchange'
 import { resolveConversationAddress } from '../../../shared/conversation-address'
 import type { SessionSlot } from './session-slot'
@@ -31,25 +30,7 @@ export class TranscriptReads {
   }
 
   /** Read any known conversation's transcript, including an empty one. */
-  async readTranscript(
-    target: string,
-    read: TranscriptAsked,
-  ): Promise<
-    | {
-        readonly ok: false
-        readonly refusal: 'no-such-agent' | 'no-piece-by-that-name'
-        readonly field?: 'from' | 'about'
-      }
-    | {
-        readonly ok: true
-        readonly name: string
-        readonly lastExchange: Exchange
-        readonly turns: readonly TranscriptTurn[]
-        readonly older: boolean
-        readonly matched: number
-        readonly readAt: number
-      }
-  > {
+  async readTranscript(target: string, read: TranscriptAsked): Promise<TranscriptAnswer> {
     if (!this.mayReadTheTranscriptOf(target)) {
       return { ok: false, refusal: 'no-such-agent' }
     }

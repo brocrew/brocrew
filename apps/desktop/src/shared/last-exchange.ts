@@ -148,6 +148,28 @@ export interface TranscriptRead {
   readonly kind?: 'received' | 'answers'
 }
 
+/** The turns a transcript read found, and whether older ones were left out. */
+export interface TranscriptPage {
+  readonly turns: readonly TranscriptTurn[]
+  readonly older: boolean
+  readonly matched: number
+}
+
+/** A transcript read as the worker answers it: the page, when it was read and the last exchange. */
+export interface TranscriptSnapshot extends TranscriptPage {
+  readonly readAt: number
+  readonly lastExchange: Exchange
+}
+
+/** What `read_transcript` answers: a refusal, or the named conversation's snapshot. */
+export type TranscriptAnswer =
+  | {
+      readonly ok: false
+      readonly refusal: 'no-such-agent' | 'no-piece-by-that-name'
+      readonly field?: 'from' | 'about'
+    }
+  | ({ readonly ok: true; readonly name: string } & TranscriptSnapshot)
+
 /** ⚑ **How much of a message a notice previews.** */
 export const PREVIEW_CAP = 200
 

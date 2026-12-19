@@ -91,7 +91,7 @@ import {
   type ReceivedInATurn,
   type TaskRecordExchange,
   type TranscriptRead,
-  type TranscriptTurn,
+  type TranscriptPage,
 } from '../../../shared/last-exchange'
 import { type ActedBy } from '../../../shared/who-did-it'
 import {
@@ -715,14 +715,7 @@ export interface SessionStore
   lastExchange(sessionId: string): Exchange
   lastExchangeForTaskRecord(sessionId: string): TaskRecordExchange
   whatOpenedTheLastEndedTurn(sessionId: string): ReceivedInATurn | null
-  transcript(
-    sessionId: string,
-    read: TranscriptRead,
-  ): {
-    readonly turns: readonly TranscriptTurn[]
-    readonly older: boolean
-    readonly matched: number
-  }
+  transcript(sessionId: string, read: TranscriptRead): TranscriptPage
   lastAskToStop(
     sessionId: string,
     unread?: RowsUnread,
