@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aSignInRecord, type DoorPieces } from './helpers/a-door'
 import { acceptedGive, aServiceWorld, callAs, type AServiceWorld } from './helpers/a-service-world'
 
@@ -46,7 +47,7 @@ const recordedFor = (profile: string): (string | null)[] =>
     }[]
   ).map(({ id }) => world.store.connectionOf(id))
 
-async function aCaller(): Promise<string> {
+async function aCaller(model = KEY_PICK.model): Promise<string> {
   world.anAgent('caller', 'nothing kept')
   world.store.setDefaultApprovalMode('auto')
   const { sessionId } = await aHost().createSession(
@@ -55,7 +56,7 @@ async function aCaller(): Promise<string> {
       profileId: 'caller',
       cwd: world.folder,
       connectionId: KEY,
-      model: KEY_PICK.model,
+      model,
       reasoningEffort: KEY_PICK.effort,
     },
     world.window,
@@ -66,6 +67,29 @@ async function aCaller(): Promise<string> {
 it('a person starts one', async () => {
   await aCaller()
   expect(recordedFor('caller')).toEqual([KEY])
+})
+
+it('a phone-shaped restart keeps the recorded connection and model without new choices', async () => {
+  const model = 'fake-claude-b'
+  const sessionId = await aCaller(model)
+  await host.send(sessionId, 'Keep this conversation.', world.window)
+  await host.closeAll()
+  aHost()
+
+  const answer = await executeRuntimeCommand(host, world.window, {
+    kind: 'startAndSend',
+    sessionId,
+    text: 'Continue this conversation.',
+  })
+
+  expect(answer).toMatchObject({
+    sent: {
+      connectionId: KEY,
+      settings: { model },
+    },
+  })
+  expect(world.store.connectionOf(sessionId)).toBe(KEY)
+  expect(world.store.whatItRunsOn(sessionId)).toMatchObject({ model })
 })
 
 it('give_work starts one', async () => {
