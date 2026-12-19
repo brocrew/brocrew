@@ -11,6 +11,7 @@ import { sameWindowWriter } from '../src/main/database/window-stamps'
 import { withWindowWriteFence } from '../src/main/db/window-write-fence'
 import { usageKeptIn } from '../src/main/provider-usage-file'
 import { eventTrimWriter } from '../src/main/db/event-retention'
+import { closePastWorkSearch, pastWorkSource } from '../src/main/db/past-work-search'
 
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const routes = { kind: 'routes' as const }
@@ -198,6 +199,18 @@ describe('window writer revisions follow the selected facts', () => {
     expect(sameWindowWriter(written, sample(routes))).toBe(true)
     db.exec("UPDATE fictional_metadata SET value = 'corrected'")
     expect(sameWindowWriter(written, sample(routes))).toBe(false)
+  })
+
+  it('the first past-work search, which makes its own temp triggers on the writer, moves no stamp', () => {
+    const before = sample(routes)!
+    try {
+      pastWorkSource(db, 'alpha')
+      const searched = sample(routes)!
+      expect(sameWindowWriter(before, searched)).toBe(true)
+      expect(sample.changedOwners!(before, searched)).toEqual([])
+    } finally {
+      closePastWorkSearch(db)
+    }
   })
 
   // Another connection's rows fire none of this connection's triggers, so only `data_version` can

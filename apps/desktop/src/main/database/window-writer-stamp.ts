@@ -406,16 +406,11 @@ export function windowWriterSampler(
             queue?: unknown
           }
         | undefined
-      // Recreated counters and triggers cannot validate a sample from before the schema change.
-      const schemaVersion: unknown = db.pragma('temp.schema_version', { simple: true })
       const at = now()
       if (
         row === undefined ||
         row.recursive !== 1n ||
         row.triggers !== BigInt(allTriggers().length) ||
-        typeof schemaVersion !== 'number' ||
-        !Number.isSafeInteger(schemaVersion) ||
-        schemaVersion < 0 ||
         !integer(row.revision) ||
         !integer(row.version) ||
         !integer(row.changes) ||
@@ -443,7 +438,9 @@ export function windowWriterSampler(
             ? row.complete
             : row.changes,
         dataVersion: row.version,
-        schemaVersion: BigInt(schemaVersion),
+        // The main schema: recreated counters and triggers take a new identity or fence every
+        // counter, so a temp object another reader makes (past-work search) moves nothing (1483).
+        schemaVersion: BigInt(schema),
         at,
         foldRevision: row.folds,
         foldReset: row.reset,
