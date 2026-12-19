@@ -3765,17 +3765,7 @@ export class RuntimeHost implements LiveHost {
     calledUnder: (conversation, piece) => this.calledUnder(conversation, piece),
     decideAQuestionThisAppAsked: (askedBy, requestId, outcome, by) =>
       this.movesAndAnswers.decideAQuestionThisAppAsked(askedBy, requestId, outcome, by),
-    deliverAnswer: (held, requestId, answeredBy, answers, said, window, stopAs, files) =>
-      this.questionsItRaises.deliverAnswer(
-        held,
-        requestId,
-        answeredBy,
-        answers,
-        said,
-        window,
-        stopAs,
-        files,
-      ),
+    deliverAnswer: (...args) => this.questionsItRaises.deliverAnswer(...args),
     oneQuestionReadPerAnswer: (unread) => this.perAnswerReads.oneQuestionReadPerAnswer(unread),
     prepareFilesForSend: (sender, paths) => this.prepareFilesForSend(sender, paths),
     prepareTextForSend: (sender, field, text) => this.prepareTextForSend(sender, field, text),
