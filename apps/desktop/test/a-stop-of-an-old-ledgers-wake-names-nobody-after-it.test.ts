@@ -1,8 +1,6 @@
-import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import type { PieceRow } from '../src/shared/task-contracts'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { wakeWorkLedger } from './helpers/wake-work-fixture'
 import { describe, expect, it } from 'vitest'
-
-import { derivePieces } from '../src/shared/tasks'
 
 /**
  * # 🔴 F080 review (484) — a stop's asker belongs to the wake it cut, in a ledger written before F080
@@ -16,45 +14,14 @@ import { derivePieces } from '../src/shared/tasks'
  * ⚑ Each case has its control one fact over: the same two wakes in a ledger written since F080.
  */
 
-let ordinal = 0
-let clock = 7_000_000
+// ⚑ **F097 · the giver's note opens the turn**: one a person's own words opened would leave the work
+// waiting on them at its end, and these drives are about who STOPPED them, not about who wrote.
+const { assigned, aTurnOpens, theTask } = wakeWorkLedger()
 
-const row = (event: TranscriptEvent): PersistedEventInfo => ({
-  ordinal: ordinal++,
-  at: (clock += 1_000),
-  event,
-})
-
-const assigned: TranscriptEvent = {
-  type: 'work_given',
-  piece: 'work_7',
-  label: 'W1.7',
-  parent: 'work_root_ayo',
-  givenBy: 'sess_ayo',
-  title: 'Build the index',
-  brief: 'build the index',
-}
 const working: TranscriptEvent = { type: 'status', state: 'working' }
 const idle: TranscriptEvent = { type: 'status', state: 'idle' }
 const turnEnds: TranscriptEvent = { type: 'turn', state: 'completed' }
-// ⚑ **F097 · the giver's note opens the turn**: one a person's own words opened would leave the work
-// waiting on them at its end, and these drives are about who STOPPED them, not about who wrote.
-const aTurnOpens: TranscriptEvent = {
-  type: 'user_turn',
-  text: 'build the index',
-  attribution: 'app_authored',
-  relayedFrom: 'sess_ayo',
-  says: 'note',
-}
 const aPersonStops: TranscriptEvent = { type: 'work_interrupted', by: 'a-person' }
-
-const theTask = (entries: TranscriptEvent[]): PieceRow => {
-  ordinal = 0
-  clock = 7_000_000
-  const found = derivePieces('sess_camille', entries.map(row), { backgroundWakesIt: true })[0]
-  if (found === undefined) throw new Error('no piece was folded')
-  return found
-}
 
 const theBriefsTurn: TranscriptEvent[] = [assigned, aTurnOpens, working, turnEnds, idle]
 

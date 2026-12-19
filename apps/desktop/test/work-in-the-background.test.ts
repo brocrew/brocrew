@@ -1,5 +1,5 @@
-import type { PieceRow } from '../src/shared/task-contracts'
-import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
+import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { wakeWorkLedger } from './helpers/wake-work-fixture'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -13,7 +13,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { derivePieces } from '../src/shared/tasks'
 import { waitFor } from './lib/f093-host'
 import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
@@ -35,39 +34,16 @@ import { closeAndRemove } from './helpers/scratch-host'
  *  - §3 only where the provider wakes the model: Codex's background terminals drive nothing (`275`).
  */
 
-let ordinal = 0
-let clock = 7_000_000
-
-const row = (event: TranscriptEvent): PersistedEventInfo => ({
-  ordinal: ordinal++,
-  at: (clock += 1_000),
-  event,
-})
-
 // ⚑ **D-016** — the piece is given (`work_given`, in the owner's ledger), under the giver's root.
-const assigned: TranscriptEvent = {
-  type: 'work_given',
-  piece: 'work_7',
-  label: 'W1.7',
-  parent: 'work_root_ayo',
-  givenBy: 'sess_ayo',
-  title: 'Build the index',
-  brief: 'build the index',
-}
+// ⚑ **F097 · the giver's note opens the turn**: one a person's own words opened would leave the work
+// waiting on them at its end, and these drives are about the background, not about who wrote.
+const { assigned, aTurnOpens, theTask } = wakeWorkLedger()
+
 const working: TranscriptEvent = { type: 'status', state: 'working' }
 const idle: TranscriptEvent = { type: 'status', state: 'idle' }
 const aCard: TranscriptEvent = { type: 'status', state: 'waiting_permission' }
 const turnEnds: TranscriptEvent = { type: 'turn', state: 'completed' }
 const turnInterrupted: TranscriptEvent = { type: 'turn', state: 'interrupted' }
-// ⚑ **F097 · the giver's note opens the turn**: one a person's own words opened would leave the work
-// waiting on them at its end, and these drives are about the background, not about who wrote.
-const aTurnOpens: TranscriptEvent = {
-  type: 'user_turn',
-  text: 'build the index',
-  attribution: 'app_authored',
-  relayedFrom: 'sess_ayo',
-  says: 'note',
-}
 const running = (...items: { id: string; description?: string }[]): TranscriptEvent =>
   ({ type: 'background_work', running: items, source: 'test' }) as TranscriptEvent
 const ended = (id: string): TranscriptEvent =>
@@ -84,14 +60,6 @@ const replied: TranscriptEvent = {
   outcome: 'done',
   summary: 'built',
   resources: [],
-}
-
-const theTask = (entries: TranscriptEvent[], backgroundWakesIt = true): PieceRow => {
-  ordinal = 0
-  clock = 7_000_000
-  const found = derivePieces('sess_camille', entries.map(row), { backgroundWakesIt })[0]
-  if (found === undefined) throw new Error('no piece was folded')
-  return found
 }
 
 /** ⚑ Camille takes W1.7, starts `sleep 40` in the background, and its turn ends. */
