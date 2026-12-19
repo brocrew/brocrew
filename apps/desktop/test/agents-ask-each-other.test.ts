@@ -65,8 +65,7 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
       store,
       ...snapshotWindowReads(join(userData, 'brobot2.sqlite'), db),
       ...hostPaths,
-      createRuntime: (provider: Provider) =>
-        new ToolWatchingResumeRuntime(provider, order, issued),
+      createRuntime: (provider: Provider) => new ToolWatchingResumeRuntime(provider, order, issued),
     })
     hosts.push(built)
     return built
