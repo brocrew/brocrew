@@ -1,4 +1,3 @@
-import type { LedgerWalk, LedgerWalkKind } from '../../src/shared/question-contracts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
@@ -9,9 +8,10 @@ import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
 import { DRAWER_W_MAX } from '../lib/drawer-widths'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
 
-import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
+import type { WhoCalledWhom } from '../../src/shared/who-called-whom'
 import { assertDrawn, cutsOf, drawnReady } from './drawn'
 import { conv, forestDrawn, task, viewOf } from './forest-fixture'
+import { NOW, answer, incoming, walk } from './who-called-whom-picture.fixture'
 import { META, drawerProps, mount, unmountAll, visible } from './harness'
 
 /**
@@ -32,45 +32,12 @@ afterEach(() => {
   screenFacts().update({ goTo: null })
 })
 
-const NOW = Date.now()
-
 const LONG_BRIEF = [
   'Go through a few states, so the person can watch how the window shows each.',
   'Take screenshots, compare the differences between states, and report anything unusual.',
   'Then write it all up in a note for the team so they can read it tomorrow morning,',
   'with every screenshot named after the state it shows and the one that looked wrong first.',
 ].join(' ')
-
-const walk = <Row>(rows: readonly Row[], kind: LedgerWalkKind): LedgerWalk<Row> => ({
-  rows,
-  walk: kind,
-  ledgers: rows.length,
-  rowsUnread: 0,
-})
-
-const edge = (over: Partial<WorkEdge> = {}): WorkEdge => ({
-  piece: 'work_63',
-  label: 'W63',
-  title: 'Inspect the window states',
-  from: 'sess_parent',
-  fromIdentity: 'brobot',
-  to: META.sessionId,
-  toIdentity: 'inspector',
-  state: 'working',
-  givenAt: NOW - 120_000,
-  endedAt: null,
-  ...over,
-})
-
-const answer = (over: Partial<WhoCalledWhom> = {}): WhoCalledWhom => ({
-  conversation: META.sessionId,
-  parent: null,
-  children: walk<SpawnEdge>([], 'every-conversation-this-one-spawned'),
-  workGivenOut: walk<WorkEdge>([], 'every-conversation-this-one-gave-work-to'),
-  workTakenIn: walk<WorkEdge>([], 'every-piece-of-work-this-one-was-given'),
-  readAt: NOW,
-  ...over,
-})
 
 /** ⚑ The piece's brief, arrived in this conversation as the turn that opened it. */
 const briefed = (brief: string) => {
@@ -114,7 +81,7 @@ describe('the agent card draws its current task', () => {
   for (const width of [DRAWER_W_MIN, 460, DRAWER_W_MAX]) {
     it(`🔴 at ${String(width)}px — under the agent, the piece it is on: label, state, title and brief`, async () => {
       const m = show(
-        answer({ workTakenIn: walk([edge()], 'every-piece-of-work-this-one-was-given') }),
+        answer({ workTakenIn: walk([incoming()], 'every-piece-of-work-this-one-was-given') }),
         briefed(LONG_BRIEF),
         width,
       )
@@ -142,7 +109,7 @@ describe('the agent card draws its current task', () => {
 
   it('🔴 Show more draws the whole brief, and Show less cuts it again', async () => {
     const m = show(
-      answer({ workTakenIn: walk([edge()], 'every-piece-of-work-this-one-was-given') }),
+      answer({ workTakenIn: walk([incoming()], 'every-piece-of-work-this-one-was-given') }),
       briefed(LONG_BRIEF),
       DRAWER_W_MIN,
     )
@@ -161,7 +128,7 @@ describe('the agent card draws its current task', () => {
 
   it('⛔ THE CONTROL — a brief that fits offers no Show more', async () => {
     const m = show(
-      answer({ workTakenIn: walk([edge()], 'every-piece-of-work-this-one-was-given') }),
+      answer({ workTakenIn: walk([incoming()], 'every-piece-of-work-this-one-was-given') }),
       briefed('Check the header.'),
     )
     await drawnReady()
