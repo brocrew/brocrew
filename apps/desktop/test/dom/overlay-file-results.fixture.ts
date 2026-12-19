@@ -1,7 +1,10 @@
 import type { ChildWorkResult, WorkflowOutputResult } from '../../src/shared/runtime-ipc'
 
-/** The child's file, in the events the importer really produces — enough to render a panel. */
-export const CHILD: ChildWorkResult = {
+/**
+ * The child's file, in the events the importer really produces — enough to render a panel. Typed as
+ * the read that succeeded, so a suite can spread it into a richer one.
+ */
+export const CHILD: ChildWorkResult & { ok: true } = {
   ok: true,
   part: 'transcript',
   name: 'agent-a4d82f4376e9dd5c5.jsonl',
