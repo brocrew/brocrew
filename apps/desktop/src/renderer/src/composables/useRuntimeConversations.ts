@@ -226,7 +226,7 @@ export function useRuntimeConversations({
       sendFromConversation(store, sessionId, text, intent, attachments, {
         firstChoice,
         choice,
-        continueIt: (selected) => continueIt(sessionId, text, attachments, true, true, selected),
+        continueIt: (selected) => continueIt(sessionId, text, attachments, selected),
       })
     await drafts.send(draftKey(sessionId), submit, intent === 'queue')
   }
@@ -240,8 +240,6 @@ export function useRuntimeConversations({
     sessionId: string,
     text: string,
     attachments: HandedPath[],
-    giveTheWordsBack: boolean,
-    draftKept = false,
     choice?: ConversationStartChoice,
   ): Promise<boolean> {
     const from = view()
@@ -253,12 +251,8 @@ export function useRuntimeConversations({
       return answer.came?.openHere ?? false
     })
     const came = answer.came
-    if (
-      giveTheWordsBack &&
-      (came === null || !came.sent) &&
-      (!draftKept || came?.tookItsPlace !== undefined)
-    ) {
-      restoreRefused(draftKey(came?.tookItsPlace ?? sessionId), text, attachments)
+    if (came?.tookItsPlace !== undefined && !came.sent) {
+      restoreRefused(draftKey(came.tookItsPlace), text, attachments)
     }
     if (watching && came?.tookItsPlace !== undefined && came.openHere)
       showConversation(came.tookItsPlace, from)
