@@ -45,13 +45,28 @@ export interface OwnInstructionsCommit {
   written: OwnInstructionsVersion
 }
 
-interface AgentKnowledgeHistory {
+/** The rule-book and amendment-journal reads and writes the session store hands on as they are. */
+export interface AgentKnowledgeShared {
   ownInstructionsOf(profileSlug: string): OwnInstructions
-  currentOwnInstructionsOf(profileSlug: string): OwnInstructionsVersion | null
   readCurrentAgentRules(
     profileSlug: string,
   ): Promise<{ current: OwnInstructionsVersion | null } | null>
   configuredLayerFor(profileSlug: string): string | null
+  instructionUnread(profileSlug: string): InstructionUnread
+  memoryAmendmentsOf(profileSlug: string): readonly MemoryAmendment[]
+  beginMemoryAmendment(said: MemoryAmendmentWrite, at: number): MemoryAmendment | null
+  settleMemoryAmendment(
+    profileSlug: string,
+    id: string,
+    actual: MemoryObservation,
+    by: ActedBy,
+  ): boolean
+  hasPendingMemoryAmendment(profileSlug: string): boolean
+  memoryAmendment(profileSlug: string, id: string): MemoryAmendment | null
+}
+
+interface AgentKnowledgeHistory extends AgentKnowledgeShared {
+  currentOwnInstructionsOf(profileSlug: string): OwnInstructionsVersion | null
   writeOwnInstructions(
     receiver: KnowledgeHistoryReceiver,
     said: OwnInstructionsWrite,
@@ -74,18 +89,7 @@ interface AgentKnowledgeHistory {
     by: ActedBy,
     at: number,
   ): OwnInstructionsVersion | null
-  instructionUnread(profileSlug: string): InstructionUnread
   markInstructionsSeen(profileSlug: string, version: number): boolean
-  memoryAmendmentsOf(profileSlug: string): readonly MemoryAmendment[]
-  beginMemoryAmendment(said: MemoryAmendmentWrite, at: number): MemoryAmendment | null
-  settleMemoryAmendment(
-    profileSlug: string,
-    id: string,
-    actual: MemoryObservation,
-    by: ActedBy,
-  ): boolean
-  hasPendingMemoryAmendment(profileSlug: string): boolean
-  memoryAmendment(profileSlug: string, id: string): MemoryAmendment | null
 }
 
 export function createAgentKnowledgeHistory(
