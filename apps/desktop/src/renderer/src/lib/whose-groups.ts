@@ -69,7 +69,7 @@ export interface ToldBlock {
    * stamped `:data-whose="showing.whose"` — the SELECTED TAB — so every assertion that read the
    * attribute as *which owner did this row land under* was a restatement of the press before it
    * and could not fail. ⚠️ **Eight of them, across five files, including the DOM test written for
-   * exactly that invariant.** ⚑ The owner is decided in {@link whoseOf}; carrying it here is what
+   * exactly that invariant.** ⚑ The owner is decided where the block is built; carrying it here is what
    * lets the screen be asked the question instead of answering it with the question.
    */
   readonly whose: WhoseText
@@ -181,65 +181,33 @@ function bytesOf(text: string): number {
 }
 
 /**
- * ⚑ **The composed bundle's row, split into one block per section** — or one block for the whole
- * file when the launch published no map of it.
+ * ⚑ **One block of a file's row, filed under the owner it is built with** — the whole file, or one
+ * section of the compiled bundle when `section` is given. The bundle with no published map is the
+ * one row filed under no owner; it is built whole with the placeholder `factory` and goes to
+ * {@link UnsplitBundle}, never to a group.
  */
-function blocksOf(item: InjectedInstruction): FileBlock[] {
-  const declared = WHOSE_FILE[item.kind]
-  // ⛔ **Only the kind that DECLARES it splits** (found in review). `blocksOf` used to split any
-  // row carrying a `sections` array while {@link whoseOf} honoured sections for
-  // `profile-instructions` alone — two readings of one field, disagreeing about who it applies to,
-  // and a host that put the key on another kind would have produced sections with the file's
-  // owner stamped on all of them.
-  const sections = declared === BY_ITS_SECTIONS ? (item.sections ?? []) : []
-  const reachAndLink = {
+function fileBlock(
+  item: InjectedInstruction,
+  whose: WhoseText,
+  section?: { span: NonNullable<InjectedInstruction['sections']>[number]; index: number },
+): FileBlock {
+  const span = section?.span
+  return {
+    // ⚠️ **The INDEX and not the heading**, because a heading is the composer's and two sections
+    // could one day carry the same one; the position in the published map cannot collide.
+    key: section ? `${item.path}#${String(section.index)}` : item.path,
+    path: item.path,
+    heading: span?.heading ?? null,
+    kind: item.kind,
+    text: span ? item.text.slice(span.start, span.end) : item.text,
+    truncated: item.truncated,
+    whose,
+    name: span?.heading ?? item.path,
+    // ⛔ **Forwarded to every block** (found in review): the two arms took care of `reach` and
+    // `link` differently, and a memory store that ever grew a section map would have lost both.
     ...(item.reach === undefined ? {} : { reach: item.reach }),
     ...(item.link === undefined ? {} : { link: item.link }),
   }
-  if (sections.length === 0) {
-    return [
-      {
-        key: item.path,
-        path: item.path,
-        heading: null,
-        kind: item.kind,
-        text: item.text,
-        truncated: item.truncated,
-        // ⚑ `whoseOf` decides; an unsplittable bundle is answered `null` there and never reaches
-        // a group. The placeholder here is replaced in the same walk.
-        whose: 'factory',
-        name: item.path,
-        ...reachAndLink,
-      },
-    ]
-  }
-  return sections.map((span, index) => ({
-    // ⚠️ **The INDEX and not the heading**, because a heading is the composer's and two sections
-    // could one day carry the same one; the position in the published map cannot collide.
-    key: `${item.path}#${String(index)}`,
-    path: item.path,
-    heading: span.heading,
-    kind: item.kind,
-    text: item.text.slice(span.start, span.end),
-    truncated: item.truncated,
-    whose: span.whose,
-    name: span.heading ?? item.path,
-    // ⛔ **Forwarded here too** (found in review): the two arms took care of `reach` and `link`
-    // differently, and a memory store that ever grew a section map would have lost both.
-    ...reachAndLink,
-  }))
-}
-
-/**
- * ⛔ **Whose one block is** — the file's own owner, or the section's, for the one kind that has
- * sections.
- *
- * 🔴 **`null` is *this app could not tell*, and it is NOT a group** — see {@link UnsplitBundle}.
- */
-function whoseOf(item: InjectedInstruction, block: ToldBlock): WhoseText | null {
-  const declared = WHOSE_FILE[item.kind]
-  if (declared !== BY_ITS_SECTIONS) return declared
-  return block.heading === null && block.key === block.path ? null : block.whose
 }
 
 /**
@@ -274,14 +242,19 @@ export function whoseGroups(instructions: SessionInstructions): WhoseView {
   // ⚑ **The agent's store FIRST, because it reaches the model first** — the provider loads it
   // inside its own preset, and this panel's order has been the prompt's order since `165` §3.
   for (const item of [...instructions.agentMemory, ...instructions.injected]) {
-    blocksOf(item).forEach((block) => {
-      const whose = whoseOf(item, block)
-      if (whose === null) {
-        unsplit = { block }
-        return
-      }
-      blocks.get(whose)!.push({ ...block, whose })
-    })
+    // ⛔ **Only the kind that DECLARES it splits** (found in review): a host that put `sections` on
+    // another kind would have produced sections with the file's owner stamped on all of them.
+    const declared = WHOSE_FILE[item.kind]
+    if (declared !== BY_ITS_SECTIONS) {
+      blocks.get(declared)!.push(fileBlock(item, declared))
+      continue
+    }
+    const sections = item.sections ?? []
+    // 🔴 **`null` is *this app could not tell*, and it is NOT a group** — see {@link UnsplitBundle}.
+    if (sections.length === 0) unsplit = { block: fileBlock(item, 'factory') }
+    sections.forEach((span, index) =>
+      blocks.get(span.whose)!.push(fileBlock(item, span.whose, { span, index })),
+    )
   }
   // 🔴 **D-024 · R1 — what is true of this conversation, one block per section**, after the files,
   // where the prompt has it.
