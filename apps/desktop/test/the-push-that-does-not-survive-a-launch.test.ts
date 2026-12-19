@@ -15,6 +15,7 @@ import { undrivenSentence } from '../src/shared/stalled-work'
 import { callOn } from './helpers/call-tool'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { ProviderDouble } from './lib/provider-double'
+import { permissionCardOn } from './helpers/permission-card-on'
 
 /**
  * 🔴 **648 · `message_never_sent`'s sentence, RENDERED rather than restated.**
@@ -136,19 +137,7 @@ describe('404 · the push that does not survive a launch', () => {
     return given
   }
 
-  const cardsOn = (sessionId: string): number =>
-    events(sessionId).filter((event) => event.type === 'permission_request').length
-
-  const cardOn = async (sessionId: string, after = 0): Promise<string> => {
-    await waitFor(() => cardsOn(sessionId) > after, 'the card the turn parks on')
-    const asked = events(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .at(-1)
-    if (asked === undefined || asked.type !== 'permission_request') {
-      throw new Error('no permission request on the ledger')
-    }
-    return asked.id
-  }
+  const cardOn = permissionCardOn(events)
 
   // These two held-notice controls use cancellation; quiet turns enter the holder ladder.
   const letTheTurnFinish = async (

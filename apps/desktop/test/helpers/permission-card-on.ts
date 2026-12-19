@@ -4,11 +4,12 @@ import type { RuntimeHost, RuntimeEventSink } from './test-host'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { waitFor } from '../lib/host-fixture'
 
+/** The newest permission card, once the ledger holds more than `after` of them. */
 export const permissionCardOn =
   (ledger: (sessionId: string) => TranscriptEvent[]) =>
-  async (sessionId: string): Promise<string> => {
+  async (sessionId: string, after = 0): Promise<string> => {
     await waitFor(
-      () => ledger(sessionId).some((event) => event.type === 'permission_request'),
+      () => ledger(sessionId).filter((event) => event.type === 'permission_request').length > after,
       'the card the turn parks on',
     )
     const card = ledger(sessionId)
