@@ -33,7 +33,7 @@ import type {
   ModelsLinked,
   UnrecordedLaunch,
 } from '../../database/session-models'
-import type { OwnInstructionsCommit } from '../agent-knowledge-history'
+import type { AgentKnowledgeShared, OwnInstructionsCommit } from '../agent-knowledge-history'
 import type { ThreadLeadRow } from '../../database/sqlite/ledger/thread-lead-reader'
 import type {
   HumanAnswers,
@@ -95,15 +95,8 @@ import {
 } from '../../../shared/last-exchange'
 import { type ActedBy } from '../../../shared/who-did-it'
 import {
-  type MemoryAmendment,
-  type MemoryAmendmentWrite,
-  type MemoryObservation,
-} from '../../../shared/agent-memory'
-import {
   type InstructionAskWaiting,
   type InstructionEnding,
-  type InstructionUnread,
-  type OwnInstructions,
   type OwnInstructionsVersion,
   type OwnInstructionsWrite,
 } from '../../../shared/own-instructions'
@@ -138,7 +131,8 @@ import type {
 
 import type { ScheduledWorkStore } from '../../database/sqlite/workspace/scheduled-work'
 
-export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore {
+export interface SessionStore
+  extends OwnNotesStore, WorkLedgerRead, ForestStore, AgentKnowledgeShared {
   scheduledWork(): ScheduledWorkStore
   starredLibraryIds(): ReadonlySet<string>
   setStarredLibraryId(libraryId: string, starred: boolean, previousId?: string): boolean
@@ -211,12 +205,7 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
   providerOf(profileSlug: string): Provider | null
   startedOnOf(profileSlug: string): StartedOn
   saveProviderIfNoneIsSaved(profileSlug: string, provider: Provider): boolean
-  ownInstructionsOf(profileSlug: string): OwnInstructions
   currentOwnInstructionsOf?(profileSlug: string): OwnInstructionsVersion | null
-  readCurrentAgentRules(
-    profileSlug: string,
-  ): Promise<{ current: OwnInstructionsVersion | null } | null>
-  configuredLayerFor(profileSlug: string): string | null
   writeOwnInstructions(said: OwnInstructionsWrite, at: number): OwnInstructionsVersion | null
   writeDirectAgentRules(
     said: OwnInstructionsWrite,
@@ -233,19 +222,8 @@ export interface SessionStore extends OwnNotesStore, WorkLedgerRead, ForestStore
     by: ActedBy,
     at: number,
   ): OwnInstructionsVersion | null
-  instructionUnread(profileSlug: string): InstructionUnread
   hasPendingMethodChange(profileSlug: string): boolean
   markInstructionsSeen(profileSlug: string, version: number, by: ActedBy): boolean
-  memoryAmendmentsOf(profileSlug: string): readonly MemoryAmendment[]
-  beginMemoryAmendment(said: MemoryAmendmentWrite, at: number): MemoryAmendment | null
-  settleMemoryAmendment(
-    profileSlug: string,
-    id: string,
-    actual: MemoryObservation,
-    by: ActedBy,
-  ): boolean
-  hasPendingMemoryAmendment(profileSlug: string): boolean
-  memoryAmendment(profileSlug: string, id: string): MemoryAmendment | null
   instructionAsksWaiting(unread?: RowsUnread): readonly InstructionAskWaiting[]
   instructionAskersAmong(owners: readonly string[], unread: RowsUnread): readonly string[]
   settleInstructionAsk(askId: string, ending: InstructionEnding, by: ActedBy, at: number): boolean
