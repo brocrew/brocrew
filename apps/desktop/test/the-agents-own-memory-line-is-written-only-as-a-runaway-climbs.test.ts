@@ -17,7 +17,7 @@ import {
   spawnedDescendants,
   type SpawnedProcess,
 } from '../src/main/process-tree'
-import { proseSpans } from './lib/prose-spans'
+import { codeWithoutProse } from './lib/prose-spans'
 
 /**
  * # The agents' own memory line, written only as a runaway climbs (aab65c9c)
@@ -374,17 +374,7 @@ describe('§3 · theAgentsDetail names the agents holding the most', () => {
 
 /** Every comment blanked, newlines kept, so a docblock quoting the code cannot stand in for it. */
 function code(file: string, source: string): string {
-  const lines = source.split('\n')
-  for (const span of proseSpans(file, source)) {
-    span.text.split('\n').forEach((said, offset) => {
-      const at = span.line - 1 + offset
-      const from = lines[at]?.indexOf(said) ?? -1
-      if (from < 0) throw new Error(`${file}:${at + 1} does not hold the comment ${said}`)
-      const line = lines[at] ?? ''
-      lines[at] = line.slice(0, from) + ' '.repeat(said.length) + line.slice(from + said.length)
-    })
-  }
-  return lines.join('\n')
+  return codeWithoutProse(file, source)
 }
 
 function sliceOf(marker: string, closing: string, source: string): string {

@@ -10,7 +10,7 @@ import {
   type OwnProcess,
 } from '../src/main/memory-watch'
 import { createSpawnedReader, describeSpawned, type SpawnedProcess } from '../src/main/process-tree'
-import { proseSpans } from './lib/prose-spans'
+import { codeWithoutProse } from './lib/prose-spans'
 
 /**
  * # The memory warning counts BroBot itself, and says its agents apart (a5030808)
@@ -249,17 +249,7 @@ describe('§3 · createSpawnedReader leaves out its own ps and says whether it h
 
 /** Every comment blanked, newlines kept, so a docblock quoting the code cannot stand in for it. */
 function code(file: string, source: string): string {
-  const lines = source.split('\n')
-  for (const span of proseSpans(file, source)) {
-    span.text.split('\n').forEach((said, offset) => {
-      const at = span.line - 1 + offset
-      const from = lines[at]?.indexOf(said) ?? -1
-      if (from < 0) throw new Error(`${file}:${at + 1} does not hold the comment ${said}`)
-      const line = lines[at] ?? ''
-      lines[at] = line.slice(0, from) + ' '.repeat(said.length) + line.slice(from + said.length)
-    })
-  }
-  return lines.join('\n')
+  return codeWithoutProse(file, source)
 }
 
 /** From a marker that is in the source exactly once, to (not including) the first `closing` after it. */
