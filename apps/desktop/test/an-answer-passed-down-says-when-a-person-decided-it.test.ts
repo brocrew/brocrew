@@ -2,7 +2,6 @@ import { recordForwardedQuestion } from './lib/forwarded-question-fixture'
 import { giveNotesToAWorkerOnItsCard } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { type AgentToolset } from '@brobot2/runtime'
@@ -18,6 +17,7 @@ import {
   fixtureDatabase,
   RecordingSink,
   numberedFixtureHostPaths,
+  closeHostFixtureFailFast,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
@@ -63,11 +63,7 @@ describe('an answer an agent passes down says when a person decided it', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const personOpens = async (
     profileId: string,

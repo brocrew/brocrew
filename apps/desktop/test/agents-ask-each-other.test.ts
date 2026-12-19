@@ -5,8 +5,9 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
+import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import type { AgentToolset } from '@brobot2/runtime'
+import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -46,31 +47,6 @@ import { callOn } from './helpers/call-tool'
  */
 
 describe('D-009 · agents ask each other, and the answer comes back', () => {
-  /** ⚑ Every toolset a launch was handed, starts AND resumes, keyed by the conversation. */
-  class ToolWatchingRuntime extends FakeRuntime {
-    constructor(
-      provider: Provider,
-      private readonly handed: Map<string, AgentToolset>,
-      private readonly order: AgentToolset[],
-      sessions: FakeProviderSessions,
-    ) {
-      super(provider, { sessions })
-    }
-    override async start(options: StartOptions): ReturnType<FakeRuntime['start']> {
-      const handle = await super.start(options)
-      if (options.agentTools) this.order.push(options.agentTools)
-      return handle
-    }
-    override async resume(
-      ref: SessionRef,
-      options: ResumeOptions,
-    ): ReturnType<FakeRuntime['resume']> {
-      const handle = await super.resume(ref, options)
-      if (options.agentTools) this.order.push(options.agentTools)
-      return handle
-    }
-  }
-
   let userData: string
   let root: string
   let db: AppDatabase
@@ -89,8 +65,7 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
       store,
       ...snapshotWindowReads(join(userData, 'brobot2.sqlite'), db),
       ...hostPaths,
-      createRuntime: (provider: Provider) =>
-        new ToolWatchingRuntime(provider, new Map(), order, issued),
+      createRuntime: (provider: Provider) => new ToolWatchingResumeRuntime(provider, order, issued),
     })
     hosts.push(built)
     return built

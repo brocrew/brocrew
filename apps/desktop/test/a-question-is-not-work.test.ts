@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parametersOf, ResumeError } from '@brobot2/runtime'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
+import type { AgentToolset, ResumeOptions, SessionRef } from '@brobot2/runtime'
+import { ToolWatchingResumeRuntime } from './lib/provider-double'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -86,25 +87,13 @@ const FINISHING_LINE = 'Finish it by calling reply_to_parent with piece '
 const THE_RECORD_REFUSED_IT = 'BroCrew could not write it into that conversation’s record.'
 
 /** `373`'s double; its registry is shared so every launch's toolset can be reached. */
-class ToolWatchingRuntime extends FakeRuntime {
+class ToolWatchingRuntime extends ToolWatchingResumeRuntime {
   /**
    * ⚑ **D-017 · R10 — the next reopen fails for a reason of THIS attempt** (a `ResumeError` its
    * adapter did not mark `noSuchSession`), once. ⛔ Not `issued.forgetAll()`: a provider that no
    * longer has the conversation gets it REPLACED, and the words land in the replacement.
    */
   static nextResumeThrows: Error | null = null
-  constructor(
-    provider: Provider,
-    private readonly handed: AgentToolset[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): ReturnType<FakeRuntime['start']> {
-    const handle = await super.start(options)
-    if (options.agentTools) this.handed.push(options.agentTools)
-    return handle
-  }
   override async resume(
     ref: SessionRef,
     options: ResumeOptions,
@@ -114,9 +103,7 @@ class ToolWatchingRuntime extends FakeRuntime {
       ToolWatchingRuntime.nextResumeThrows = null
       throw failure
     }
-    const handle = await super.resume(ref, options)
-    if (options.agentTools) this.handed.push(options.agentTools)
-    return handle
+    return super.resume(ref, options)
   }
 }
 

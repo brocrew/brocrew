@@ -1,10 +1,10 @@
 import { newConversationGive } from './lib/give-fixture'
-import { personOpener } from './helpers/person-opens-session'
+import { peopleOpener } from './helpers/person-opens-session'
 import { callOn } from './helpers/call-tool'
 import { waitFor } from './lib/f093-host'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,6 +28,7 @@ import {
   syntheticProviderHome,
   fixtureProviderConfig,
   neutralHostDeps,
+  closeHostFixtureFailFast,
 } from './lib/host-fixture'
 import { stillHeld } from './lib/mailbox-held'
 
@@ -155,18 +156,12 @@ describe('437 · a question a worker can ask its parent', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  afterEach(async () => {
-    for (const built of hosts) await built.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
-  })
+  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
-
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(
+    () => ({ host, root, window }),
+    'ask',
+  )
 
   /**
    * Start the real tool call so a test can inspect its routing as it is recorded.
