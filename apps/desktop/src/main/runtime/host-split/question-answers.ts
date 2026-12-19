@@ -1,8 +1,8 @@
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
+import type { QuestionsItRaises } from './questions-a-conversation-raises'
 import type {
   RoutedRequest,
   VisibleQuestion,
-  ActionAsked,
   RaisedQuestion,
 } from '../../../shared/question-contracts'
 import {
@@ -19,17 +19,8 @@ import {
   type SessionStore,
 } from '../../db/session-store'
 import { theChannelRefusalIn } from '../../../shared/questions'
-import {
-  type Caller,
-  sessionSpeakingAs,
-  whoDidIt,
-  type RuntimeEventSink,
-} from '../conversation-caller'
-import type {
-  AnswerQuestionInput,
-  AnswerWithItsStop,
-  TheStopItsWordsAsked,
-} from '../message-records'
+import { type Caller, sessionSpeakingAs, whoDidIt } from '../conversation-caller'
+import type { AnswerQuestionInput, AnswerWithItsStop } from '../message-records'
 import { aQuestionKey, type AnswerDelivery } from './deliveries'
 import { answerToForward, type UserInputQuestion, isOfferedLabel } from '@brobot2/runtime'
 import {
@@ -67,26 +58,8 @@ interface QuestionAnswersHost {
     by: Caller,
   ): Promise<boolean>
   deliverAnswer(
-    held: {
-      readonly asked: string
-      readonly piece: string | null
-      readonly prompt: string
-      readonly action?: ActionAsked
-      readonly decisionForStoppedAsker?: UserDecisionEvent
-    },
-    requestId: string,
-    answeredBy: string | null,
-    answers: readonly { readonly part: string; readonly answer: readonly string[] }[] | null,
-    said: string | null,
-    window: RuntimeEventSink | null,
-    stopAs: Caller | null,
-    files: SendReceipt['attachments'],
-  ): Promise<{
-    readonly kept: string | null
-    readonly stop: TheStopItsWordsAsked | null
-    readonly held: boolean
-    readonly delivery?: AnswerDelivery
-  }>
+    ...answered: Required<Parameters<QuestionsItRaises['deliverAnswer']>>
+  ): ReturnType<QuestionsItRaises['deliverAnswer']>
   oneQuestionReadPerAnswer(unread?: RowsUnread): (id: string) => ReadonlyMap<string, RaisedQuestion>
   prepareFilesForSend(sender: string, paths: readonly string[]): Promise<PreparedSendFiles>
   prepareTextForSend(sender: string, field: string, text: string): Promise<PreparedSendText>
