@@ -64,6 +64,16 @@ export function see(computed: string): Rgba {
   return { r: d[0]!, g: d[1]!, b: d[2]!, a: d[3]! / 255 }
 }
 
+/** A computed colour painted opaque on one pixel over black and read back as bytes, alpha 1. */
+export function painted(computed: string): Rgba {
+  ctx.clearRect(0, 0, 1, 1)
+  ctx.fillStyle = '#000'
+  ctx.fillStyle = computed
+  ctx.fillRect(0, 0, 1, 1)
+  const d = ctx.getImageData(0, 0, 1, 1).data
+  return { r: d[0]!, g: d[1]!, b: d[2]!, a: 1 }
+}
+
 /** What shows under `el`: its own fill and its ancestors', composited in order over white. */
 export function shownUnder(el: Element): Rgba {
   const layers: Rgba[] = []

@@ -14,21 +14,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import DocumentBody from '../../src/renderer/src/components/DocumentBody.vue'
 import { mount, mountPickablePane, record, unmountAll } from './harness'
 import { givenAnswer } from './what-this-agent-was-given.fixture'
-import { readsAt, shownUnder as composited } from './what-is-painted-under'
-
-const canvas = document.createElement('canvas')
-canvas.width = 1
-canvas.height = 1
-const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-
-function painted(computed: string): Rgba {
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = '#000'
-  ctx.fillStyle = computed
-  ctx.fillRect(0, 0, 1, 1)
-  const d = ctx.getImageData(0, 0, 1, 1).data
-  return { r: d[0]!, g: d[1]!, b: d[2]!, a: 1 }
-}
+import { painted, readsAt, shownUnder as composited } from './what-is-painted-under'
 
 afterEach(() => {
   applyTheme(null)

@@ -10,6 +10,7 @@ import { validateTheme } from '../../src/shared/themes/validate'
 import { definedTheme as BASE } from './defined-theme.fixture'
 import type { AgentIdentities, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { mount, unmountAll } from './harness'
+import { painted } from './what-is-painted-under'
 
 const SOLID_HOVER_ACCENT = 88
 
@@ -28,20 +29,6 @@ const NO_AGENTS: AgentIdentities = {
   use: [],
   defaultApprovalMode: 'ask',
   externalMcpServers: [],
-}
-
-const canvas = document.createElement('canvas')
-canvas.width = 1
-canvas.height = 1
-const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-
-function painted(computed: string): Rgba {
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = '#000'
-  ctx.fillStyle = computed
-  ctx.fillRect(0, 0, 1, 1)
-  const d = ctx.getImageData(0, 0, 1, 1).data
-  return { r: d[0]!, g: d[1]!, b: d[2]!, a: 1 }
 }
 
 const near = (a: Rgba, b: Rgba): boolean =>
