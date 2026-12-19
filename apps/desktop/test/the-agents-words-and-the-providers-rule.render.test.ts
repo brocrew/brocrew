@@ -1,5 +1,4 @@
 import { decode, render, shown } from './helpers/rendered-markup.render.fixture'
-import type { LedgerWalk, PersonsDecision } from '../src/shared/question-contracts'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { parse as parseSfc } from 'vue/compiler-sfc'
@@ -18,11 +17,7 @@ import {
   inTheAgentsWords,
   inTheProvidersWords,
 } from '../src/renderer/src/lib/permission-offer'
-import {
-  usePersonsQueue,
-  type PersonsQueueDoors,
-  type PersonsQueueRow,
-} from '../src/renderer/src/lib/persons-queue'
+import { usePersonsQueue } from '../src/renderer/src/lib/persons-queue'
 import { acceptEvent, createSessionRecord } from '../src/renderer/src/lib/session-record'
 import {
   applyEvent,
@@ -31,7 +26,6 @@ import {
   type TranscriptItem,
   type UserInputItem,
 } from '../src/renderer/src/lib/transcript'
-import { decisionReading, readingSentence } from '../src/shared/questions'
 import {
   agentName,
   providerName,
@@ -41,6 +35,10 @@ import {
   type RuntimeEventMessage,
 } from '../src/shared/runtime-ipc'
 import { answerTheCatalogue } from './dom/answered-catalogue'
+import {
+  aDecisionOnlyAPersonCanSettle,
+  queueSupplied,
+} from './helpers/permission-surfaces.render.fixture'
 
 beforeAll(answerTheCatalogue)
 
@@ -573,61 +571,9 @@ describe('§4b · R73 — the person’s queue copies the live row’s sentence'
     usePersonsQueue().forget()
   })
 
-  /** ⚑ The decision the host's walk hands the queue — `what-main-handed-and-nobody-drew`'s shape. */
-  function decision(request: AttentionRequest): PersonsDecision {
-    const reading = decisionReading(request.sessionId, (sessionId) => sessionId)
-    return {
-      request: {
-        requestId: request.requestId,
-        askedBy: request.sessionId,
-        parent: 'sess_parent',
-        went: {
-          is: 'the-person-the-channel-left-it-with',
-          to: 'a-person',
-          because: 'a-permission-decision',
-        },
-        at: AT - 1_000,
-        state: 'open',
-        endedAt: null,
-        escalatedAt: null,
-      },
-      reading,
-      sentence: readingSentence(reading),
-      says: 'something only a person can settle',
-      work: [],
-    }
-  }
-
-  const DOORS: PersonsQueueDoors = {
-    travel: () => {},
-    settle: () => {},
-    takeOver: () => {},
-    open: () => {},
-  }
-
   /** ⚑ Supplied the way the screen supplies it; the rows are read off the SAME state the component draws. */
-  function supply(requests: readonly AttentionRequest[]): readonly PersonsQueueRow[] {
-    const walked: LedgerWalk<PersonsDecision> = {
-      rows: requests.map(decision),
-      walk: 'every-conversation-that-routed',
-      ledgers: requests.length,
-      rowsUnread: 0,
-    }
-    const queue = usePersonsQueue()
-    queue.supply(
-      null,
-      walked,
-      {
-        held: new Set(requests.map((one) => one.sessionId)),
-        answerable: new Map(requests.map((one) => [one.key, one])),
-        answeredFromHere: new Set<string>(),
-        now: AT,
-        lastLookAnswered: { questions: true, decisions: true },
-      },
-      DOORS,
-    )
-    return queue.view.value?.rows ?? []
-  }
+  const supply = (requests: readonly AttentionRequest[]) =>
+    queueSupplied(requests, aDecisionOnlyAPersonCanSettle)
 
   it('🔴 a policy row on the person’s queue reads *Codex’s rule*, off the live row', async () => {
     const live = homeRow(stoppedByPolicy(true), ADA)
