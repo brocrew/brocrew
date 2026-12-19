@@ -2,17 +2,11 @@
 import { computed, provide, ref, type ComputedRef, type InjectionKey, type Ref } from 'vue'
 
 /**
- * How many overlay hosts are on screen right now — see the `onMounted` below for why this is a
- * count, why it lives here rather than in `overlay-store.ts`, and what asked for it.
+ * The hosts on screen, in the order they opened; their count is the modal depth. Two can be up at
+ * once, because several components raise their own, and only the one on top may answer Escape and
+ * Tab: otherwise one Escape closes every layer and the covered host's trap fights the top one.
  */
-const mounted = ref(0)
-
-/**
- * The hosts on screen, in the order they opened. Two can be up at once, because several components
- * raise their own, and only the one on top may answer Escape and Tab: otherwise one Escape closes
- * every layer and the covered host's trap fights the top one for focus.
- */
-const layers: HTMLElement[] = []
+const layers = ref<HTMLElement[]>([])
 
 /**
  * Whether `element` is the host on top. A later host is above an earlier one, and a host is always
@@ -31,17 +25,17 @@ export function provideOverlayLayer(layer: Ref<HTMLElement | null>): void {
 }
 
 function onTop(element: HTMLElement): boolean {
-  return layers.every(
+  return layers.value.every(
     (other) =>
       other === element ||
       (!element.contains(other) &&
-        (other.contains(element) || layers.indexOf(other) < layers.indexOf(element))),
+        (other.contains(element) || layers.value.indexOf(other) < layers.value.indexOf(element))),
   )
 }
 
 /** ⛔ Whether ANY modal dialog is up — every one in this app is an `OverlayHost` (249). */
 export function useModalDepth(): ComputedRef<number> {
-  return computed(() => mounted.value)
+  return computed(() => layers.value.length)
 }
 </script>
 
@@ -162,7 +156,7 @@ watch(
 )
 
 /**
- * ⛔ **This host counts itself, so anything else can ask whether a modal is up** (249).
+ * ⛔ **Each host joins `layers`, so anything else can ask whether a modal is up** (249).
  *
  * ⚠️ **The overlay STORE is not that fact, and assuming it was is a real defect this caught.**
  * `overlay-store.ts` holds the overlays `RuntimeScreen` raises; the four `ConversationPane` raises —
@@ -170,15 +164,6 @@ watch(
  * and never touch it, and `ReadingPane` has two more. A command palette that asked the store *"is a
  * dialog open"* would answer **no** while an `aria-modal` dialog with a Tab trap was on screen, and
  * open on top of it.
- *
- * ⚠️ **`three` was `four` and the line numbers it cited were gone** (390) — `SessionTools` joined
- * them at `358`. ⛔ **The count is asserted now rather than written down**:
- * `a-stop-a-modal-cannot-cover.dom.test.ts` §3 walks the components for `<OverlayHost` and refuses
- * a mount site its census has never opened, which is what stops the next one drifting.
- *
- * ⚑ **Counted rather than a boolean**, because two hosts really can be mounted at once —
- * `ReadingPane` raises its own while `RuntimeScreen`'s is up — and a boolean set by the second and
- * cleared by the first would report "clear" with one still on screen.
  */
 /**
  * ⚠️ **The listener moved in here, and it was the SECOND component with `249`'s latent shape**
@@ -191,17 +176,15 @@ watch(
  */
 onMounted(() => {
   window.addEventListener('keydown', onKey)
-  mounted.value += 1
   layer = panel.value
-  if (layer) layers.push(layer)
+  if (layer) layers.value.push(layer)
 })
 
 onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
-  mounted.value = Math.max(0, mounted.value - 1)
   // `layer` rather than `panel`: the template ref is already cleared by the time this runs.
-  const at = layer ? layers.indexOf(layer) : -1
-  if (at >= 0) layers.splice(at, 1)
+  const at = layer ? layers.value.indexOf(layer) : -1
+  if (at >= 0) layers.value.splice(at, 1)
   // Back where it came from: a person who opened this with the keyboard has to land somewhere real.
   const preferred = props.returnFocus?.()
   if (preferred?.isConnected) preferred.focus({ preventScroll: true })
