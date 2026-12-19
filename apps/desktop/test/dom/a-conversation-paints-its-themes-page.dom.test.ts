@@ -10,6 +10,7 @@ import BROCREW from '../../resources/themes/brocrew/theme.json'
 import DEFINED_FILE from '../../resources/themes/defined/theme.json'
 import SYNTHWAVE from '../../resources/themes/synthwave/theme.json'
 import { mount, paneProps, unmountAll } from './harness'
+import { painted } from './what-is-painted-under'
 
 const BASE = (() => {
   const base = validateTheme(DEFINED_FILE, {
@@ -26,18 +27,9 @@ function shipped(file: unknown): Theme {
   return theme.extends ? resolveTheme(theme, BASE) : theme
 }
 
-const canvas = document.createElement('canvas')
-canvas.width = 1
-canvas.height = 1
-const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-
 function bytes(computed: string): [number, number, number] {
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = '#000'
-  ctx.fillStyle = computed
-  ctx.fillRect(0, 0, 1, 1)
-  const d = ctx.getImageData(0, 0, 1, 1).data
-  return [d[0]!, d[1]!, d[2]!]
+  const { r, g, b } = painted(computed)
+  return [r, g, b]
 }
 
 const near = (a: [number, number, number], b: [number, number, number]): boolean =>
