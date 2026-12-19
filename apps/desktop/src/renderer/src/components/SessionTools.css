@@ -65,7 +65,8 @@
   text-transform: uppercase;
 }
 
-.icon {
+.icon,
+.bb-knowledge-close :deep(.icon) {
   width: 14px;
   height: 14px;
 }
