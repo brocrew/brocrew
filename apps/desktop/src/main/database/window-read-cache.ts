@@ -129,16 +129,17 @@ class WindowReadCache {
   private windowFoldKept: { readonly stamp: WindowWriterStamp; readonly token: string } | undefined
   private windowReadingsJudgedAt: WindowWriterStamp | undefined
   private windowListingRead = 0
-  private windowRoutesPending:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly read: Promise<WindowReadResult>
-        readonly floor?: ListingReadFloor
-        readonly routingBase?: WindowRoutes
-        /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
-        readonly reused: boolean
-      }
-    | undefined
+  /** The shared read in flight for each of routes, listing and incidents. */
+  private readonly windowPending: {
+    [kind in 'routes' | 'listing' | 'incidents']?: {
+      readonly stamp: WindowWriterStamp
+      readonly read: Promise<WindowReadResult>
+      readonly floor?: ListingReadFloor
+      readonly routingBase?: WindowRoutes
+      /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
+      readonly reused: boolean
+    }
+  } = {}
   private windowRoutesKept:
     | {
         readonly stamp: WindowWriterStamp
@@ -146,31 +147,11 @@ class WindowReadCache {
         readonly floor?: ListingReadFloor
       }
     | undefined
-  private windowListingPending:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly read: Promise<WindowReadResult>
-        readonly floor?: ListingReadFloor
-        readonly routingBase?: WindowRoutes
-        /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
-        readonly reused: boolean
-      }
-    | undefined
   private windowListingKept:
     | {
         readonly stamp: WindowWriterStamp
         readonly result: WindowReadResult
         readonly floor?: ListingReadFloor
-      }
-    | undefined
-  private windowIncidentsPending:
-    | {
-        readonly stamp: WindowWriterStamp
-        readonly read: Promise<WindowReadResult>
-        readonly floor?: ListingReadFloor
-        readonly routingBase?: WindowRoutes
-        /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
-        readonly reused: boolean
       }
     | undefined
   /** A shared window read the worker failed, by kind: at which stamp, why, and until when. */
@@ -291,9 +272,9 @@ class WindowReadCache {
       if (
         query.kind === 'routes' &&
         !waitedForIncidents &&
-        this.windowRoutesPending === undefined
+        this.windowPending.routes === undefined
       ) {
-        const incidents = this.windowIncidentsPending
+        const incidents = this.windowPending.incidents
         if (incidents !== undefined && sameAnswer(incidents.stamp, before)) {
           waitedForIncidents = true
           await this.waitForWindowRead(incidents.read, signal).catch(() => {})
@@ -368,13 +349,7 @@ class WindowReadCache {
       let reused: boolean
       let dispatchedRoutingBase = previousRouting
       if (reusable) {
-        const key =
-          query.kind === 'incidents'
-            ? 'windowIncidentsPending'
-            : query.kind === 'listing'
-              ? 'windowListingPending'
-              : 'windowRoutesPending'
-        let shared = this[key]
+        let shared = this.windowPending[kind]
         // A retry must be able to compose a complete reply even if the writer moves again.
         if (shared === undefined || (attempt === 1 && shared.routingBase !== undefined)) {
           const floor =
@@ -394,7 +369,7 @@ class WindowReadCache {
             routingBase:
               'reuse' in asked && asked.reuse?.routing !== undefined ? previousRouting : undefined,
           }
-          this[key] = shared
+          this.windowPending[kind] = shared
           const owned = shared
           // Settled before any caller's wait resumes, so they all find the failure remembered.
           void owned.read.then(
@@ -407,7 +382,7 @@ class WindowReadCache {
           )
           void owned.read
             .finally(() => {
-              if (this[key] === owned) this[key] = undefined
+              if (this.windowPending[kind] === owned) this.windowPending[kind] = undefined
             })
             .catch(() => {})
         }
@@ -517,11 +492,7 @@ class WindowReadCache {
    */
   private theFirstFoldsBeingRead(kind: WindowReadQuery['kind']) {
     if (this.windowFoldKept !== undefined) return undefined
-    const pending = {
-      routes: this.windowRoutesPending,
-      listing: this.windowListingPending,
-      incidents: this.windowIncidentsPending,
-    }
+    const pending = this.windowPending
     if (kind !== 'publication' && kind !== 'work-given-edges') {
       // A read of its own kind is already out: it is shared, below.
       if (
@@ -732,7 +703,7 @@ class WindowReadCache {
   }
 
   incidentsPending(): boolean {
-    return this.windowIncidentsPending !== undefined
+    return this.windowPending.incidents !== undefined
   }
 
   /** What is held now: the kept incidents and routes answers, and how many shared reads are in flight. */
@@ -744,10 +715,7 @@ class WindowReadCache {
     return {
       incidents: this.windowIncidentsKept?.result,
       routes: this.windowRoutesKept?.result,
-      pending:
-        Number(this.windowRoutesPending !== undefined) +
-        Number(this.windowListingPending !== undefined) +
-        Number(this.windowIncidentsPending !== undefined),
+      pending: Object.values(this.windowPending).filter((read) => read !== undefined).length,
     }
   }
 }
