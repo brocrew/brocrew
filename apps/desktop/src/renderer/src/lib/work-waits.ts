@@ -234,15 +234,6 @@ export function questionsOnly(
     : { ...questions, rows: questions.rows.filter((row) => row.action === undefined) }
 }
 
-/** What the host handed for each list, and whether its last look answered. */
-export interface WorkWaitsRead {
-  readonly todos: readonly PersonTodo[] | null
-  readonly incidents: readonly WorkIncident[] | null
-  readonly lastLookAnswered: { readonly todos: boolean; readonly incidents: boolean }
-  /** What the incidents walk could not read: its rows and its ledgers skipped whole. */
-  readonly incidentsShort?: { readonly rowsUnread: number; readonly ledgersSkipped?: number }
-}
-
 /** The incident reading, as the screen supplies it beside the questions the to-dos come from. */
 export interface IncidentsRead {
   readonly incidents: readonly WorkIncident[] | null
@@ -253,10 +244,16 @@ export interface IncidentsRead {
 }
 
 /**
- * The one derivation. Each piece is drawn once: of several incidents for one piece, a recovery speaks
- * over the rest, and then the newest stands.
+ * The one derivation, from the question rows the to-dos come from (and whether that look answered)
+ * and the incident reading whole. Each piece is drawn once: of several incidents for one piece, a
+ * recovery speaks over the rest, and then the newest stands.
  */
-export function workWaitsView(read: WorkWaitsRead, now: number): WorkWaitsView {
+export function workWaitsView(
+  questions: LedgerWalk<PersonsQuestion> | null,
+  questionsAnswered: boolean,
+  read: IncidentsRead,
+  now: number,
+): WorkWaitsView {
   const one = new Map<string, WorkIncident>()
   for (const incident of read.incidents ?? []) {
     const kept = one.get(incident.piece)
@@ -280,14 +277,11 @@ export function workWaitsView(read: WorkWaitsRead, now: number): WorkWaitsView {
     at: incident.since,
   })
   const all = [...one.values()]
-  const unread = !read.lastLookAnswered.incidents
-  const short =
-    read.incidentsShort === undefined
-      ? null
-      : unreadSays(read.incidentsShort.rowsUnread, read.incidentsShort.ledgersSkipped)
+  const unread = !read.lastLookAnswered
+  const short = unreadSays(read.rowsUnread ?? 0, read.ledgersSkipped)
   return {
     todos: {
-      rows: (read.todos ?? []).map((todo) => ({
+      rows: todosOf(questions).map((todo) => ({
         key: todo.requestId,
         sessionId: todo.askedBy,
         askedByName: todo.askedByName,
@@ -298,7 +292,7 @@ export function workWaitsView(read: WorkWaitsRead, now: number): WorkWaitsView {
         when: agoWords(todo.at, now),
         whenTitle: fullTime(todo.at),
       })),
-      unread: !read.lastLookAnswered.todos,
+      unread: !questionsAnswered,
       short: null,
     },
     incidents: { rows: all.filter((i) => !RECOVERY_KINDS.has(i.kind)).map(entry), unread, short },
