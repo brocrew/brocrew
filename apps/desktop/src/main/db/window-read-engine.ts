@@ -713,9 +713,13 @@ export class WindowReadEngine {
           : null
         result = { kind: 'link-state', ledgers, given, routedTo, named }
       } else if (query.kind === 'work-given') {
-        result = { kind: 'work-given', work: store.workGivenOutBy(query.sessionId) }
+        // Each small read says what its statements were bound to, so the host can tell whether a
+        // write since its sample touched it (card 1378).
+        const { value: work, deps } = this.bound(() => store.workGivenOutBy(query.sessionId))
+        result = { kind: 'work-given', work, ...(deps === undefined ? {} : { deps }) }
       } else if (query.kind === 'work-given-edges') {
-        result = { kind: 'work-given-edges', work: store.workThisOneGaveOut(query.sessionId) }
+        const { value: work, deps } = this.bound(() => store.workThisOneGaveOut(query.sessionId))
+        result = { kind: 'work-given-edges', work, ...(deps === undefined ? {} : { deps }) }
       } else if (query.kind === 'turn-block-candidates') {
         result = {
           kind: 'turn-block-candidates',
@@ -725,6 +729,8 @@ export class WindowReadEngine {
         const reading = recentActivity(store, query.from, query.to)
         result = { kind: 'activity', ...reading }
       } else if (query.kind === 'files') {
+        // Files returns no deps (card 1378): its statement is bound to the holder only and reaches
+        // the rest of the tree by a recursive query, so a write under the tree would name no dep.
         if (store.conversationBinding(query.sessionId) === null) throw new WindowReadUnavailable()
         const files = store.filesKeptTogether({
           scope: 'tree',

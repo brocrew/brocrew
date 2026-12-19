@@ -460,7 +460,18 @@ class WindowReadCache {
         changedOwners !== undefined &&
         !sameWindowWriter(origin, after) &&
         changedOwners(origin, after)?.length !== 0
-      const current = sameWindowWriter(origin, before) && sameWindowWriter(origin, after)
+      // A small read that says what it read is current when no write since its sample touched
+      // any of it: a wait in the worker's queue behind others' writes is not overtaking it
+      // (card 1378). Untracked writes make touchedOwners null, so the read stays overtaken.
+      const deps =
+        result.kind === 'work-given' || result.kind === 'work-given-edges' ? result.deps : undefined
+      const touched =
+        deps === undefined || after === null
+          ? null
+          : this.host.windowWriterStamp()?.touchedOwners?.(origin, after)
+      const current =
+        (sameWindowWriter(origin, before) && sameWindowWriter(origin, after)) ||
+        (deps !== undefined && touched != null && !touched.some((id) => deps.includes(id)))
       // An overtaken snapshot is kept under its origin stamp so the next read asks again.
       if (rewritten) rewriteSeen = true
       // When only rows the queue skips landed meanwhile, the answer is current for these reads.
