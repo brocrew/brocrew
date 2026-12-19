@@ -4,7 +4,7 @@ import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { RuntimeEvent, StartOptions } from '@brobot2/runtime'
+import type { RuntimeEvent } from '@brobot2/runtime'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import { AsyncQueue } from '../../../packages/runtime/src/internal/async-queue'
 import type { Provider } from '@brobot2/shared'
@@ -13,7 +13,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import * as answers from '../src/shared/human-answer-contracts'
-import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
+import { DecoratingDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
@@ -46,25 +46,6 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
  * ⚑ **One provider shape** for §1: nothing here resumes a conversation except §1.9, whose subject is
  * the ORDINAL a reopen takes before its provider answers — the same on both shapes.
  */
-
-/** ⚑ `ProviderDouble`, with one start's handle decorated — §1.2's giver has a turn that WORKS. */
-class DecoratingDouble extends ProviderDouble {
-  constructor(
-    provider: Provider,
-    handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-    gate: ResumeGate,
-    private readonly takeDecoration: () =>
-      ((handle: FakeSessionHandle) => FakeSessionHandle) | null,
-  ) {
-    super(provider, handles, sessions, gate)
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    const decorate = this.takeDecoration()
-    return decorate === null ? handle : decorate(handle)
-  }
-}
 
 /**
  * ⚑ **A turn that stays `working` until something ends it** — `state-a-supervisor-can-trust`'s
