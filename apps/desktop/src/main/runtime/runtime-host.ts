@@ -42,7 +42,6 @@ import { CallerGates } from './host-split/caller-gates'
 import { StopAsks } from './host-split/stop-asks'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 export type {
-  WaitOnAsked,
   TakeBackOutcome,
   AgentRecordReading,
   UpdateWorkOutcome,
