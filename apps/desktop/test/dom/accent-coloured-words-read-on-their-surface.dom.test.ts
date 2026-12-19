@@ -6,7 +6,7 @@ import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import { page, userEvent } from 'vitest/browser'
 import { settle, windowStage } from '../../look/fixtures/window'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
-import { contrastRatio, mixSrgb, over, type Rgba } from '../../src/shared/themes/colour'
+import { contrastRatio, mixSrgb, type Rgba } from '../../src/shared/themes/colour'
 import { resolveTheme } from '../../src/shared/themes/theme'
 import { validateTheme } from '../../src/shared/themes/validate'
 import { definedTheme as BASE } from './defined-theme.fixture'
@@ -14,7 +14,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import DocumentBody from '../../src/renderer/src/components/DocumentBody.vue'
 import { mount, mountPickablePane, record, unmountAll } from './harness'
 import { givenAnswer } from './what-this-agent-was-given.fixture'
-import { readsAt } from './what-is-painted-under'
+import { readsAt, shownUnder as composited } from './what-is-painted-under'
 
 const canvas = document.createElement('canvas')
 canvas.width = 1
@@ -319,34 +319,8 @@ describe('accent-coloured words read on their surface', () => {
 })
 
 function shownUnder(el: Element): Rgba {
-  const layers: Rgba[] = []
-  for (let e: Element | null = el; e; e = e.parentElement) {
-    const c = see(getComputedStyle(e).backgroundColor)
-    if (c.a > 0) layers.push(c)
-    if (c.a >= 1) break
-  }
-  let shown = layers.pop() ?? { r: 255, g: 255, b: 255, a: 1 }
-  for (const layer of layers.reverse()) shown = { ...over(layer, shown), a: 1 }
-  return { r: Math.round(shown.r), g: Math.round(shown.g), b: Math.round(shown.b), a: 1 }
-}
-
-function see(computed: string): Rgba {
-  const srgb = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/.exec(computed)
-  if (srgb) {
-    const [r, g, b] = [srgb[1], srgb[2], srgb[3]].map((v) => Number(v) * 255)
-    return { r: r!, g: g!, b: b!, a: srgb[4] === undefined ? 1 : Number(srgb[4]) }
-  }
-  const rgb = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(computed)
-  if (rgb) {
-    const [r, g, b] = [rgb[1], rgb[2], rgb[3]].map(Number)
-    return { r: r!, g: g!, b: b!, a: rgb[4] === undefined ? 1 : Number(rgb[4]) }
-  }
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = 'rgb(0 0 0 / 0)'
-  ctx.fillStyle = computed
-  ctx.fillRect(0, 0, 1, 1)
-  const d = ctx.getImageData(0, 0, 1, 1).data
-  return { r: d[0]!, g: d[1]!, b: d[2]!, a: d[3]! / 255 }
+  const { r, g, b } = composited(el)
+  return { r: Math.round(r), g: Math.round(g), b: Math.round(b), a: 1 }
 }
 
 function expectOnMix(what: string, box: HTMLElement, words: HTMLElement, share: number): void {

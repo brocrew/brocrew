@@ -7,11 +7,12 @@ import SubAgentEntry from '../../src/renderer/src/components/SubAgentEntry.vue'
 import WorkflowEntry from '../../src/renderer/src/components/WorkflowEntry.vue'
 import type { WorkflowRunCard } from '../../src/renderer/src/lib/transcript'
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
-import { contrastRatio, over, type Rgba } from '../../src/shared/themes/colour'
+import { contrastRatio, type Rgba } from '../../src/shared/themes/colour'
 import { resolveTheme } from '../../src/shared/themes/theme'
 import { validateTheme } from '../../src/shared/themes/validate'
 import type { LibraryEntry, LibraryPage } from '../../src/shared/runtime-ipc'
 import { shippedDefined } from '../themes/fixtures'
+import { see, shownUnder } from './what-is-painted-under'
 import { openAChildsWork, stackingWindow } from './a-window-with-a-workflow-and-nested-agents'
 import { mount, unmountAll } from './harness'
 
@@ -26,30 +27,6 @@ const THEME = {
   content: { accent2: '#8676d8' },
 }
 
-const canvas = document.createElement('canvas')
-canvas.width = 1
-canvas.height = 1
-const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-
-function see(computed: string): Rgba {
-  const srgb = /^color\(srgb ([\d.e-]+) ([\d.e-]+) ([\d.e-]+)(?: \/ ([\d.e-]+))?\)$/.exec(computed)
-  if (srgb) {
-    const [r, g, b] = [srgb[1], srgb[2], srgb[3]].map((v) => Number(v) * 255)
-    return { r: r!, g: g!, b: b!, a: srgb[4] === undefined ? 1 : Number(srgb[4]) }
-  }
-  const rgb = /^rgba?\(([\d.]+), ([\d.]+), ([\d.]+)(?:, ([\d.]+))?\)$/.exec(computed)
-  if (rgb) {
-    const [r, g, b] = [rgb[1], rgb[2], rgb[3]].map(Number)
-    return { r: r!, g: g!, b: b!, a: rgb[4] === undefined ? 1 : Number(rgb[4]) }
-  }
-  ctx.clearRect(0, 0, 1, 1)
-  ctx.fillStyle = 'rgb(0 0 0 / 0)'
-  ctx.fillStyle = computed
-  ctx.fillRect(0, 0, 1, 1)
-  const d = ctx.getImageData(0, 0, 1, 1).data
-  return { r: d[0]!, g: d[1]!, b: d[2]!, a: d[3]! / 255 }
-}
-
 function token(at: Element, css: string): Rgba {
   const probe = document.createElement('i')
   probe.style.backgroundColor = css
@@ -57,18 +34,6 @@ function token(at: Element, css: string): Rgba {
   const value = see(getComputedStyle(probe).backgroundColor)
   probe.remove()
   return value
-}
-
-function shownUnder(el: Element): Rgba {
-  const layers: Rgba[] = []
-  for (let e: Element | null = el; e; e = e.parentElement) {
-    const c = see(getComputedStyle(e).backgroundColor)
-    if (c.a > 0) layers.push(c)
-    if (c.a >= 1) break
-  }
-  let shown = layers.pop() ?? { r: 255, g: 255, b: 255, a: 1 }
-  for (const layer of layers.reverse()) shown = { ...over(layer, shown), a: 1 }
-  return shown
 }
 
 function expectOn(

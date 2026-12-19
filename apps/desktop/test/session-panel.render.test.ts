@@ -7,7 +7,8 @@ import { renderToString } from 'vue/server-renderer'
 import SessionPanel from '../src/renderer/src/components/SessionPanel.vue'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import { formatTokens, groupTokens } from '../src/renderer/src/lib/context-meter'
-import { applyEvent, createTranscript, type TranscriptState } from './lib/core-transcript'
+import { createTranscript, type TranscriptState } from './lib/core-transcript'
+import { busySession, feed } from './lib/a-busy-session'
 
 /**
  * The session panel, rendered (037).
@@ -22,64 +23,6 @@ import { applyEvent, createTranscript, type TranscriptState } from './lib/core-t
  * render — every scroll number is zero and `scrollIntoView` does not exist — so that claim belongs
  * to the live smoke (step 29) and is made nowhere else.
  */
-
-const scope = {
-  cwd: '/tmp/scratch',
-  paths: ['write /tmp/scratch/out.txt'],
-  networkHosts: [],
-  persistence: 'once' as const,
-  amendments: [],
-  availableDecisions: ['allow' as const, 'deny' as const],
-  underDisclosed: false,
-}
-
-function feed(state: TranscriptState, ...events: TranscriptEvent[]): TranscriptState {
-  for (const event of events) applyEvent(state, event)
-  return state
-}
-
-/** The four sections, all open at once. */
-function busySession(): TranscriptState {
-  return feed(
-    createTranscript(),
-    { type: 'user_turn', text: 'do the thing' },
-    {
-      type: 'plan_update',
-      steps: [
-        { text: 'read', status: 'done' },
-        { text: 'write', status: 'active' },
-      ],
-    },
-    { type: 'tool_call', id: 'call_1', name: 'Task', summary: 'explore the tree' },
-    {
-      type: 'sub_agent',
-      agentId: 'a1',
-      phase: 'started',
-      parentToolCallId: 'call_1',
-      title: 'explore',
-    },
-    {
-      type: 'permission_request',
-      id: 'req_1',
-      kind: 'file',
-      action: 'Write',
-      detail: 'out.txt',
-      scope,
-    },
-    {
-      type: 'user_input_request',
-      id: 'ask_1',
-      prompt: 'Which database should the importer read?',
-      questions: [
-        {
-          id: 'q1',
-          prompt: 'Which database?',
-          options: [{ label: 'primary' }, { label: 'replica' }],
-        },
-      ],
-    },
-  )
-}
 
 describe('the panel renders as a way in, and says so when there is nothing (037)', () => {
   const render = (state: TranscriptState, over: Record<string, unknown> = {}): Promise<string> =>
