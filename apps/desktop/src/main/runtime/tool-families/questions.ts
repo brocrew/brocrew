@@ -25,7 +25,7 @@ import {
   whenSkipped,
 } from './listings'
 import { whatBecameOfTheStop } from './delivery'
-import { type readerFields } from './reader-inputs'
+import { type readerFields, readerToolInput } from './reader-inputs'
 import { workRequestRefused } from '../spawn-rails'
 import { z } from 'zod'
 import {
@@ -410,12 +410,7 @@ export function createListQuestionsTool(
     handlerOwnsMissingInput: true,
     description:
       'Questions waiting on you — from the conversations you started, and from any agent that asked you by name — with the words to answer. The ones that are over are counted and not listed: state: "ended" or "all" lists them too, newest first and as many as limit says, each with how it ended and without its words. Each one also reaches you as a message, and this app starts you for it if nothing is running in you; it stays here until it is answered or ends. Answer one with answer_question, quoting its id — and its asked_by too when another row shares that id.',
-    input: Object.fromEntries(
-      Object.entries(readerInputs.list_questions).map(([field, schema]) => [
-        field,
-        agentToolHandlerInput(schema),
-      ]),
-    ),
+    input: readerToolInput(readerInputs.list_questions),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
       const asked = theListingAsked(args.state, args.limit)
