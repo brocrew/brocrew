@@ -173,11 +173,9 @@ type Destination = {
   glyph: string
   label: string
   /** Absent for Find a conversation, which toggles the palette: no active state, no wired marker. */
-  go?: 'waiting' | 'scheduled' | 'away' | 'sessions' | 'team' | 'settings'
+  go?: 'scheduled' | 'away' | 'sessions' | 'team' | 'settings'
 }
 const destinations: readonly Destination[] = [
-  // The complete Waiting on you queue and the windowed Recent activity stay separate.
-  { go: 'waiting', cy: 'rail-waiting', glyph: 'bang', label: 'Waiting on you' },
   { go: 'scheduled', cy: 'rail-scheduled', glyph: 'clock', label: 'Scheduled' },
   { go: 'away', cy: 'rail-away', glyph: 'activity', label: 'Recent activity' },
   { cy: 'rail-find-destination', glyph: 'search', label: 'Find a conversation' },
@@ -411,6 +409,25 @@ const platform = platformHere()
 
     <div class="rail-scroll">
       <div class="rail-section rail-destinations" style="margin-top: 0">
+        <!-- The complete Waiting on you queue and the windowed Recent activity stay separate.
+             Written out rather than drawn from the list below: the permission-matrix check reads
+             this file for this button's `data-cy`. -->
+        <button
+          class="rail-item"
+          :class="{ active: props.place === 'waiting' }"
+          type="button"
+          data-wired="true"
+          data-cy="rail-waiting"
+          :title="props.collapsed ? 'Waiting on you' : undefined"
+          @click="emit('go', 'waiting')"
+        >
+          <svg class="icon"><use href="#i-bang" /></svg>
+          <span class="rail-copy">
+            <strong>Waiting on you</strong>
+          </span>
+          <WaitingBadge :count="props.needsYou" :partial="props.needsYouPartial" />
+        </button>
+
         <template v-for="item in destinations" :key="item.cy">
           <button
             v-if="item.go || (paletteSearchCaller && props.searchConversations)"
@@ -429,11 +446,6 @@ const platform = platformHere()
                 conversationsHeld
               }}</small>
             </span>
-            <WaitingBadge
-              v-if="item.go === 'waiting'"
-              :count="props.needsYou"
-              :partial="props.needsYouPartial"
-            />
             <span
               v-if="item.go === 'scheduled' && scheduledCount > 0"
               class="count"
