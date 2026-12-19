@@ -8,7 +8,9 @@ type StarApi = Pick<ClientSessionApi, 'listStarredConversations'> &
 export type StarTarget = string | LibraryEntry
 
 interface ConversationStars {
-  readonly entries: Readonly<Ref<readonly LibraryEntry[] | undefined>>
+  /** Each star by its row key, record first; `recordRows` keeps only stars with a record. */
+  readonly rows: Readonly<Ref<ReadonlyMap<string, LibraryEntry> | undefined>>
+  readonly recordRows: Readonly<Ref<ReadonlyMap<string, LibraryEntry> | undefined>>
   refresh(): Promise<void>
   isStarred(conversation: StarTarget): boolean | undefined
   set(conversation: StarTarget, starred: boolean): Promise<void>
@@ -29,6 +31,13 @@ export function provideConversationStars(
         ),
       ),
   )
+  const keyed = (recordsOnly: boolean) =>
+    computed(() => {
+      const kept = recordsOnly
+        ? entries.value?.filter((one) => one.recordId !== null)
+        : entries.value
+      return kept && new Map(kept.map((entry) => [entry.recordId ?? entry.id, entry]))
+    })
   const refresh = oneReadAtATime(async () => {
     if (!api) return
     try {
@@ -65,7 +74,7 @@ export function provideConversationStars(
     }
   }
 
-  const stars = { entries, refresh, isStarred, set }
+  const stars = { rows: keyed(false), recordRows: keyed(true), refresh, isStarred, set }
   provide(starsKey, stars)
   return stars
 }

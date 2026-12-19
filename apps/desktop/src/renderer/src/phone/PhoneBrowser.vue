@@ -62,15 +62,7 @@ import PhoneCompanion from './PhoneCompanion.vue'
 const wire = phoneClient()
 provide(PHONE_CLIENT, wire.client)
 const { sessions } = wire.client
-const { entries: stars, refresh: refreshStars } = provideConversationStars(sessions)
-const starredEntries = computed(
-  () =>
-    new Map(
-      stars.value?.flatMap((entry) =>
-        entry.recordId === null ? [] : [[entry.recordId, entry] as const],
-      ),
-    ),
-)
+const { recordRows: starredEntries, refresh: refreshStars } = provideConversationStars(sessions)
 const persons = usePersonsQueue()
 const listError = ref<string | null>(null)
 const connected = ref(false)
@@ -213,7 +205,7 @@ const running = computed(() => {
 })
 const activeListed = computed(() => rows.value?.find((row) => row.sessionId === selected.value))
 const starredTitle = computed(() => {
-  const entry = selected.value === null ? undefined : starredEntries.value.get(selected.value)
+  const entry = selected.value === null ? undefined : starredEntries.value?.get(selected.value)
   return entry && !activeListed.value ? libraryConversationTitle(entry) : undefined
 })
 
