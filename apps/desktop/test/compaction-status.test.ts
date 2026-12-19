@@ -17,6 +17,7 @@ import {
 import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import type { SessionLiveness } from '../src/shared/runtime-ipc'
 import { hostOverScriptedClaudeQuery, RecordingSink } from './lib/host-fixture'
+import { waitWithin as waitFor } from './helpers/test-timing'
 
 const launchChoice = {
   provider: 'claude',
@@ -116,15 +117,6 @@ const says = (text: string): SDKMessage =>
     type: 'assistant',
     message: { role: 'assistant', content: [{ type: 'text', text }] },
   }) as unknown as SDKMessage
-
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 3_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 /**
  * What the renderer would actually draw, **folded from the events the session was sent** — 123's

@@ -34,6 +34,15 @@ export function waitFor(predicate: () => boolean, what: string): Promise<void> {
   return pollUntil(predicate, what)
 }
 
+/** Waits until the predicate holds, looking every 5 ms for up to `timeoutMs` of clock time. */
+export function waitWithin(
+  predicate: () => boolean,
+  what: string,
+  timeoutMs = 3_000,
+): Promise<void> {
+  return pollUntil(predicate, what, { intervalMs: 5, timeoutMs })
+}
+
 /** Each round lets five immediates run, then waits `delayMs` on a timer. */
 export async function settleTurns(rounds: number, delayMs: number): Promise<void> {
   for (let round = 0; round < rounds; round++) {

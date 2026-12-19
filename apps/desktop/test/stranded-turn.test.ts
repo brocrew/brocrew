@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import type { Options, PermissionResult, SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import type { RuntimeHost } from './helpers/test-host'
 import { hostOverScriptedClaudeQuery, RecordingSink } from './lib/host-fixture'
+import { waitWithin as waitFor } from './helpers/test-timing'
 
 /**
  * A stranded turn must have a way to end.
@@ -52,15 +53,6 @@ const says = (text: string): SDKMessage =>
     type: 'assistant',
     message: { role: 'assistant', content: [{ type: 'text', text }] },
   }) as unknown as SDKMessage
-
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 3_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 describe('a provider that goes on working after its turn ended (122)', () => {
   let userData: string

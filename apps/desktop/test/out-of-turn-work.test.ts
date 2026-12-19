@@ -23,6 +23,7 @@ import {
   hostsOverAScratchDatabase,
   oneRuntimePerProvider,
 } from './lib/hosts-over-a-scratch-database'
+import { waitWithin as waitFor } from './helpers/test-timing'
 
 /**
  * **123 · Working outside a turn — four minutes of real work the app called `idle`.**
@@ -84,15 +85,6 @@ const says = (text: string): SDKMessage =>
     type: 'assistant',
     message: { role: 'assistant', content: [{ type: 'text', text }] },
   }) as unknown as SDKMessage
-
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 3_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
 
 /**
  * What the renderer would actually draw for this session, **folded from the events it was sent**.
