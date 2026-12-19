@@ -11,6 +11,7 @@ import { useModalDepth } from './OverlayHost.vue'
 import FilesTaskPicker from './FilesTaskPicker.vue'
 import FileRows from './FileRows.vue'
 import LoadingCards from './LoadingCards.vue'
+import SearchBox from './SearchBox.vue'
 
 const props = withDefaults(
   defineProps<{ controller?: FilesLibraryController; canOpen?: boolean; active?: boolean }>(),
@@ -197,9 +198,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           <button type="button" data-cy="files-reset" @click="library.reset()">Reset</button>
         </div>
         <div class="toolbar-row filter-row">
-          <label class="search"
-            ><svg class="icon" aria-hidden="true"><use href="#i-search" /></svg
-            ><input
+          <SearchBox class="search">
+            <input
               :ref="
                 (element) => {
                   library!.searchElement.value = element as HTMLInputElement | null
@@ -210,7 +210,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
               data-cy="files-search"
               type="search"
               placeholder="Search files, people or tasks…"
-          /></label>
+            />
+          </SearchBox>
           <select v-model="library.state.kind" aria-label="File kind" data-cy="files-kind">
             <option v-for="[kind, label] in kinds" :key="kind" :value="kind">
               {{ label
@@ -443,28 +444,8 @@ button:hover:not(:disabled) {
   flex-wrap: nowrap;
 }
 .search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   flex: 1;
   min-width: 120px;
-  padding: 5px 9px;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-}
-.search input {
-  width: 100%;
-  min-width: 0;
-  background: transparent;
-  border: 0;
-  outline: none;
-  padding: 0;
-  line-height: var(--leading-relaxed);
-}
-.search:focus-within {
-  outline: var(--focus-ring-width) solid var(--focus-ring-color);
-  outline-offset: var(--focus-ring-offset);
 }
 .filter-row select {
   max-width: 180px;
