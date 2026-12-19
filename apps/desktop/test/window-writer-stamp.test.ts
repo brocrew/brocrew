@@ -205,6 +205,9 @@ describe('window writer revisions follow the selected facts', () => {
     const before = sample(routes)!
     try {
       pastWorkSource(db, 'alpha')
+      expect(
+        db.prepare("SELECT 1 FROM sqlite_temp_master WHERE name = 'past_work_events_insert'").get(),
+      ).toBeDefined()
       const searched = sample(routes)!
       expect(sameWindowWriter(before, searched)).toBe(true)
       expect(sample.changedOwners!(before, searched)).toEqual([])
