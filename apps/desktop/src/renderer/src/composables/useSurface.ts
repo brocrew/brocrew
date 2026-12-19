@@ -34,57 +34,26 @@ interface View {
 /** The launcher, as a place rather than as an absence. */
 export const LAUNCHER = 'new'
 
-type SurfaceName =
-  | 'waiting'
-  | 'scheduled'
-  /**
-   * `away` is limited to a recent-activity time window and `waiting` is not, so they stay
-   * separate.
-   */
-  | 'away'
-  | 'sessions'
-  | 'reading'
-  | 'settings'
-  | 'team'
-  | 'conversation'
-  | 'launcher'
-
-/** Written out, not derived from SURFACE_OF_PLACE, because it is that table's key constraint. */
-export const RESERVED_PLACES = [
-  'waiting',
-  'scheduled',
-  'away',
-  'new',
-  'sessions',
-  'reading',
-  'tools',
-  'team',
-  'providers',
-  'settings',
-] as const
-
-type ReservedPlace = (typeof RESERVED_PLACES)[number]
-
-/** The satisfies clause makes a word added to RESERVED_PLACES fail to compile until mapped here. */
+/** The surface each place word draws; any other word draws the launcher. */
 const SURFACE_OF_PLACE = {
   waiting: 'waiting',
   scheduled: 'scheduled',
+  // `away` is limited to a recent-activity time window and `waiting` is not, so they stay separate.
   away: 'away',
   new: 'launcher',
   sessions: 'sessions',
   reading: 'reading',
+  // Tools and Providers are Settings tabs, reached by their own words too.
   tools: 'settings',
   team: 'team',
   providers: 'settings',
   settings: 'settings',
-} as const satisfies Readonly<Record<ReservedPlace, SurfaceName>>
+} as const
 
-/** Every surface without a place word has a branch here. */
-const SURFACE_WITHOUT_A_WORD = {
-  conversation: 'conversation',
-} as const satisfies Readonly<
-  Record<Exclude<SurfaceName, (typeof SURFACE_OF_PLACE)[ReservedPlace]>, SurfaceName>
->
+type ReservedPlace = keyof typeof SURFACE_OF_PLACE
+type SurfaceName = (typeof SURFACE_OF_PLACE)[ReservedPlace] | 'conversation'
+
+export const RESERVED_PLACES = Object.keys(SURFACE_OF_PLACE) as readonly ReservedPlace[]
 
 export function useSurface(store: Pick<SessionStore, 'live' | 'get'>): Surface {
   const place = ref<string | null>(null)
@@ -107,10 +76,8 @@ export function useSurface(store: Pick<SessionStore, 'live' | 'get'>): Surface {
   )
 
   const surface = computed<SurfaceName>(() => {
-    const named = place.value === null ? undefined : SURFACE_OF_PLACE[place.value as ReservedPlace]
-    if (named !== undefined) return named
-    if (place.value === null && active.value?.meta) return SURFACE_WITHOUT_A_WORD.conversation
-    return 'launcher'
+    if (place.value === null) return active.value?.meta ? 'conversation' : 'launcher'
+    return SURFACE_OF_PLACE[place.value as ReservedPlace] ?? 'launcher'
   })
 
   return {
