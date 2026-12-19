@@ -6,8 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
+import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -26,6 +25,7 @@ import { RecordingSink } from './lib/host-fixture'
 import { sessionStoreSource } from './lib/session-store-source'
 import { settle } from './helpers/test-timing'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
+import { HandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
 
 /**
  * # D-019 · the window is told what an agent is doing the moment it moves
@@ -73,26 +73,6 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
 
 const here = dirname(fileURLToPath(import.meta.url))
 const SRC = join(here, '../src')
-
-class ProviderDouble extends FakeRuntime {
-  constructor(
-    provider: Provider,
-    private readonly handles: FakeSessionHandle[],
-    sessions: FakeProviderSessions,
-  ) {
-    super(provider, { sessions })
-  }
-  override async start(options: StartOptions): Promise<FakeSessionHandle> {
-    const handle = await super.start(options)
-    this.handles.push(handle)
-    return handle
-  }
-  override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
-    const handle = await super.resume(ref, options)
-    this.handles.push(handle)
-    return handle
-  }
-}
 
 /**
  * Every comment blanked, newlines kept, so a docblock quoting the code cannot stand in for it.
