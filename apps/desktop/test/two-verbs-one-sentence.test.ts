@@ -1,4 +1,4 @@
-import type { SessionInstructions } from '../src/shared/instruction-contracts'
+import { launchToldNothing } from './helpers/session-instructions-fixture'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { z } from 'zod'
 import { type AgentToolset } from '@brobot2/runtime'
@@ -39,11 +39,7 @@ describe('two verbs, one sentence', () => {
       createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, handed, sessions),
       prepareProviderHome: syntheticProviderHome(() => userData),
       ...numberedLaunches(() => userData, tick),
-      readInstructions: () => ({
-        instructions: NOTHING_INJECTED,
-        systemHint: undefined,
-        memoryLoaded: null,
-      }),
+      readInstructions: readNothingInjected,
     })
     window = new Sink('webContents:1')
   })
@@ -188,16 +184,7 @@ async function claudeDescriptions(toolset: AgentToolset): Promise<Record<string,
   }
 }
 
-const NOTHING_INJECTED: SessionInstructions = {
-  injected: [],
-  agentMemory: [],
-  provider: [],
-  refused: [],
-  note: '',
-  recallsReported: false,
-  writesReported: true,
-  composed: null,
-}
+const readNothingInjected = launchToldNothing()
 
 class Sink implements RuntimeEventSink {
   readonly aPersonIsBehindIt = true

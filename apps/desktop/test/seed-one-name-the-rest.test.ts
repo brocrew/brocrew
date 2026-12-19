@@ -1,5 +1,5 @@
 import { ToolWatchingRuntime } from './lib/provider-double'
-import type { SessionInstructions } from '../src/shared/instruction-contracts'
+import { launchToldNothing } from './helpers/session-instructions-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -51,16 +51,7 @@ const SRC = join(here, '../src')
 const migrationsFolder = join(SRC, 'main/db/migrations')
 
 /** ⛔ This file is about a ROSTER and a NAME, never about what a launch is told. */
-const NOTHING_INJECTED: SessionInstructions = {
-  injected: [],
-  agentMemory: [],
-  provider: [],
-  refused: [],
-  note: '',
-  recallsReported: false,
-  writesReported: true,
-  composed: null,
-}
+const readNothingInjected = launchToldNothing()
 
 class Sink implements RuntimeEventSink {
   readonly aPersonIsBehindIt: boolean = true
@@ -108,9 +99,7 @@ describe('584 · seed one identity, and generate the names', () => {
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       readProviderConfig: fixtureProviderConfig,
-      readInstructions: () => {
-        return { instructions: NOTHING_INJECTED, systemHint: undefined, memoryLoaded: null }
-      },
+      readInstructions: readNothingInjected,
     })
 
   beforeEach(() => {
