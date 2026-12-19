@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseOverlayButton from './CloseOverlayButton.vue'
 defineProps<{ glyph: string }>()
 defineEmits<{ close: [] }>()
 </script>
@@ -9,15 +10,7 @@ defineEmits<{ close: [] }>()
       <div class="sheet-glyph">{{ glyph }}</div>
       <div class="sheet-header-copy"><slot name="header" /></div>
       <span class="spacer"></span>
-      <button
-        class="icon-button bb-knowledge-close"
-        type="button"
-        aria-label="Close"
-        data-cy="close-overlay"
-        @click="$emit('close')"
-      >
-        <svg class="icon"><use href="#i-x" /></svg>
-      </button>
+      <CloseOverlayButton class="icon-button bb-knowledge-close" @click="$emit('close')" />
     </div>
     <slot name="state" />
     <div v-if="$slots.body" class="sheet-body"><slot name="body" /></div>
@@ -110,7 +103,7 @@ defineEmits<{ close: [] }>()
   font-size: var(--type-caption);
 }
 
-.icon {
+.bb-knowledge-close :deep(.icon) {
   width: 14px;
   height: 14px;
 }

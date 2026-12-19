@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseOverlayButton from './CloseOverlayButton.vue'
 /**
  * The panel a document opens in over the conversation: a kept file, a workflow's output, a
  * sub-agent's record and a tool's whole answer all sit in this one frame, so they read as the same
@@ -31,15 +32,7 @@ const emit = defineEmits<{ close: [] }>()
       <slot name="head" />
       <div class="head-end">
         <slot name="actions" />
-        <button
-          class="icon-button"
-          type="button"
-          aria-label="Close"
-          data-cy="close-overlay"
-          @click="emit('close')"
-        >
-          <svg class="icon"><use href="#i-x" /></svg>
-        </button>
+        <CloseOverlayButton class="icon-button" @click="emit('close')" />
       </div>
     </header>
     <p v-for="note in notes" :key="note.cy" class="note" :data-cy="note.cy">{{ note.text }}</p>

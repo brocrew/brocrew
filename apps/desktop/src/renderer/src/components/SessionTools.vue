@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseOverlayButton from './CloseOverlayButton.vue'
 import { computed, ref, watch } from 'vue'
 import {
   catalogue,
@@ -236,15 +237,7 @@ const emptiness = computed<string | null>(() => {
         READING[reading.kind].label
       }}</span>
       <span class="read-only" data-cy="tools-read-only">read-only</span>
-      <button
-        class="icon-button bb-knowledge-close"
-        type="button"
-        aria-label="Close"
-        data-cy="close-overlay"
-        @click="emit('close')"
-      >
-        <svg class="icon"><use href="#i-x" /></svg>
-      </button>
+      <CloseOverlayButton class="icon-button bb-knowledge-close" @click="emit('close')" />
     </div>
 
     <div class="sheet-body">

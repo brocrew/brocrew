@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import CloseOverlayButton from './CloseOverlayButton.vue'
 import SearchBox from './SearchBox.vue'
 
 /**
@@ -21,15 +22,12 @@ defineEmits<{ close: [] }>()
       </div>
       <div class="list-head-actions" :class="{ 'with-actions': $slots.actions }">
         <slot name="actions" />
-        <button
+        <CloseOverlayButton
           class="bb-button bb-button--icon"
-          type="button"
           :aria-label="closeLabel"
           :data-cy="closeCy"
           @click="$emit('close')"
-        >
-          <svg class="icon"><use href="#i-x" /></svg>
-        </button>
+        />
       </div>
     </header>
     <div v-if="$slots.search" class="list-body">
