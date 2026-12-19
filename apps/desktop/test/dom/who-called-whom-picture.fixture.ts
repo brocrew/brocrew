@@ -54,6 +54,22 @@ export const edge = (over: Partial<WorkEdge> = {}): WorkEdge => ({
 })
 
 /**
+ * The piece a parent gave this conversation, two minutes before {@link NOW}: what the agent-card
+ * suites start from and override.
+ */
+export const incoming = (over: Partial<WorkEdge> = {}): WorkEdge =>
+  edge({
+    piece: 'work_63',
+    label: 'W63',
+    title: 'Inspect the window states',
+    from: 'sess_parent',
+    fromIdentity: 'brobot',
+    to: META.sessionId,
+    toIdentity: 'inspector',
+    ...over,
+  })
+
+/**
  * The strip’s `<li>` elements draw one chip per agent, with a small plate and name, side by
  * side.
  */

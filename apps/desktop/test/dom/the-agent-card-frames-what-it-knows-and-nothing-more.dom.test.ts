@@ -1,6 +1,5 @@
 import { withPaneFacts } from '../lib/pane-facts'
 import { userEvent } from 'vitest/browser'
-import type { LedgerWalk, LedgerWalkKind } from '../../src/shared/question-contracts'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
@@ -12,6 +11,7 @@ import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcr
 
 import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../../src/shared/who-called-whom'
 import { assertClippedButTold, assertDrawn, cutsOf, drawnReady } from './drawn'
+import { NOW, answer, incoming, walk } from './who-called-whom-picture.fixture'
 import { META, allTasks, drawerProps, mount, unmountAll, visible, type Mounted } from './harness'
 
 /**
@@ -48,8 +48,6 @@ afterEach(() => {
   // test's premise.
   screenFacts().update({ reading: null, goTo: null, railSays: null, forest: null })
 })
-
-const NOW = Date.now()
 
 /* ------------------------------------------------------------------ the conversation on screen */
 
@@ -103,13 +101,6 @@ const made = (...files: { path: string; prompt?: string }[]) => {
 
 /* ------------------------------------------------------------------ the right panel */
 
-const walk = <Row>(rows: readonly Row[], kind: LedgerWalkKind): LedgerWalk<Row> => ({
-  rows,
-  walk: kind,
-  ledgers: rows.length,
-  rowsUnread: 0,
-})
-
 const spawn = (conversation: string, over: Partial<SpawnEdge> = {}): SpawnEdge => ({
   conversation,
   identity: 'worker',
@@ -118,32 +109,8 @@ const spawn = (conversation: string, over: Partial<SpawnEdge> = {}): SpawnEdge =
   ...over,
 })
 
-const edge = (over: Partial<WorkEdge> = {}): WorkEdge => ({
-  piece: 'work_63',
-  label: 'W63',
-  title: 'Inspect the window states',
-  from: 'sess_parent',
-  fromIdentity: 'brobot',
-  to: META.sessionId,
-  toIdentity: 'inspector',
-  state: 'working',
-  givenAt: NOW - 120_000,
-  endedAt: null,
-  ...over,
-})
-
 const taken = (...edges: WorkEdge[]) =>
   walk<WorkEdge>(edges, 'every-piece-of-work-this-one-was-given')
-
-const answer = (over: Partial<WhoCalledWhom> = {}): WhoCalledWhom => ({
-  conversation: META.sessionId,
-  parent: null,
-  children: walk<SpawnEdge>([], 'every-conversation-this-one-spawned'),
-  workGivenOut: walk<WorkEdge>([], 'every-conversation-this-one-gave-work-to'),
-  workTakenIn: walk<WorkEdge>([], 'every-piece-of-work-this-one-was-given'),
-  readAt: NOW,
-  ...over,
-})
 
 /** ⚑ The piece's brief, arrived in this conversation as the turn that opened it. */
 const briefed = (brief: string, label = 'W63', piece = 'work_63') => {
@@ -433,7 +400,7 @@ describe('the Current task box belongs to the newest piece still open', () => {
   it('⛔ work that is all finished still draws the quiet box — a piece still open draws none', async () => {
     const finished = show(
       answer({
-        workTakenIn: taken(edge({ state: 'answered', endedAt: NOW - 30_000 })),
+        workTakenIn: taken(incoming({ state: 'answered', endedAt: NOW - 30_000 })),
       }),
     )
     await drawnReady()
@@ -450,7 +417,7 @@ describe('the Current task box belongs to the newest piece still open', () => {
     finished.unmount()
 
     // ⚑ THE PAIR — the same piece still open: no quiet box, a current well, the state in words.
-    const open = show(answer({ workTakenIn: taken(edge({ state: 'working' })) }))
+    const open = show(answer({ workTakenIn: taken(incoming({ state: 'working' })) }))
     await drawnReady()
     expect(open.all('card-task-empty')).toHaveLength(0)
     const current = open.q('card-task').querySelectorAll<HTMLElement>('.task.current')
@@ -465,8 +432,8 @@ describe('the Current task box belongs to the newest piece still open', () => {
     const m = show(
       answer({
         workTakenIn: taken(
-          edge({ piece: 'work_63', label: 'W63', state: 'working', givenAt: NOW - 120_000 }),
-          edge({
+          incoming({ piece: 'work_63', label: 'W63', state: 'working', givenAt: NOW - 120_000 }),
+          incoming({
             piece: 'work_64',
             label: 'W64',
             title: 'Write it up',
@@ -503,8 +470,8 @@ describe('the Current task box belongs to the newest piece still open', () => {
     const both = show(
       answer({
         workTakenIn: taken(
-          edge({ piece: 'work_63', label: 'W63', state: 'working', givenAt: NOW - 120_000 }),
-          edge({
+          incoming({ piece: 'work_63', label: 'W63', state: 'working', givenAt: NOW - 120_000 }),
+          incoming({
             piece: 'work_64',
             label: 'W64',
             title: 'Write it up',

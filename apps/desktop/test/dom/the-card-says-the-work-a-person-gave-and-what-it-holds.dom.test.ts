@@ -1,4 +1,3 @@
-import type { LedgerWalk, LedgerWalkKind } from '../../src/shared/question-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { nextTick } from 'vue'
@@ -22,6 +21,7 @@ import {
   visible,
   type Mounted,
 } from './harness'
+import { NOW, answer, incoming, walk } from './who-called-whom-picture.fixture'
 
 /**
  * # ⚑ The agent card says the work a person gave it, what it is waiting on, and what it holds
@@ -61,32 +61,9 @@ afterEach(() => {
   })
 })
 
-const NOW = Date.now()
-
-const walk = <Row>(rows: readonly Row[], kind: LedgerWalkKind): LedgerWalk<Row> => ({
-  rows,
-  walk: kind,
-  ledgers: rows.length,
-  rowsUnread: 0,
-})
-
-const edge = (over: Partial<WorkEdge> = {}): WorkEdge => ({
-  piece: 'work_63',
-  label: 'W63',
-  title: 'Inspect the window states',
-  from: 'sess_parent',
-  fromIdentity: 'brobot',
-  to: META.sessionId,
-  toIdentity: 'inspector',
-  state: 'working',
-  givenAt: NOW - 120_000,
-  endedAt: null,
-  ...over,
-})
-
 /** ⚑ The k-th piece a parent gave this conversation under W2 — given a minute later than the last. */
 const piece = (k: number, over: Partial<WorkEdge> = {}): WorkEdge =>
-  edge({
+  incoming({
     piece: `work_2${String(k)}`,
     label: `W2.${String(k)}`,
     title: `Piece ${String(k)}`,
@@ -96,16 +73,6 @@ const piece = (k: number, over: Partial<WorkEdge> = {}): WorkEdge =>
     givenAt: NOW - (6 - k) * 60_000,
     ...over,
   })
-
-const answer = (over: Partial<WhoCalledWhom> = {}): WhoCalledWhom => ({
-  conversation: META.sessionId,
-  parent: null,
-  children: walk<SpawnEdge>([], 'every-conversation-this-one-spawned'),
-  workGivenOut: walk<WorkEdge>([], 'every-conversation-this-one-gave-work-to'),
-  workTakenIn: walk<WorkEdge>([], 'every-piece-of-work-this-one-was-given'),
-  readAt: NOW,
-  ...over,
-})
 
 /** ⚑ A read whose work-taken-in walk holds exactly these pieces. */
 const taking = (...pieces: WorkEdge[]): WhoCalledWhom =>
@@ -382,7 +349,7 @@ describe('the agent card says the work a person gave it', () => {
     const goTo = (conversation: string): void => {
       opened.push(conversation)
     }
-    const sub = edge({ piece: 'work_12', label: 'W1.2', title: 'Sub task', state: 'working' })
+    const sub = incoming({ piece: 'work_12', label: 'W1.2', title: 'Sub task', state: 'working' })
 
     const m = show(taking(sub), { named: { label: 'W1.2', title: 'Sub task' }, goTo })
     await drawnReady()
