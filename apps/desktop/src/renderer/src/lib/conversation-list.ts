@@ -135,27 +135,6 @@ export function conversationList(input: ConversationListInput): ListedConversati
   return rows.sort((one, other) => other.updatedAt - one.updatedAt)
 }
 
-export function withConversationStates(
-  rows: readonly ListedConversation[],
-  said: ReadonlyMap<string, AgentState>,
-): ListedConversation[] {
-  return rows.map((row) => {
-    const state = said.get(row.sessionId)
-    return state === undefined || state === row.state ? row : { ...row, state }
-  })
-}
-
-/** Rows with the work each running conversation holds, as the host read it; the rest stay as they are. */
-export function withHeldWork(
-  rows: readonly ListedConversation[],
-  held: ReadonlyMap<string, HeldWork>,
-): ListedConversation[] {
-  return rows.map((row) => {
-    const work = held.get(row.sessionId)
-    return work === undefined ? row : { ...row, work }
-  })
-}
-
 /**
  * ⚑ **D-016 · commit 7 · R2 — the one title a row, the palette and the header draw**: the work that
  * names the conversation (`W1 · Bakery website`, or `W1` before it is titled), or the agent's name

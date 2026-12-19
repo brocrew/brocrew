@@ -6,8 +6,6 @@ import { listedConversationRow, type RailRow } from '../lib/conversation-row-vie
 import { standingOf, standingWord } from '../lib/agent-state'
 import {
   conversationList,
-  withConversationStates,
-  withHeldWork,
   workerLabel,
   onPurposeSaid,
   type ListedConversation,
@@ -92,17 +90,17 @@ export function useRailRows(
         ),
       ),
   )
-  // One conversation's move gives one new row; every unchanged row, and an unchanged list, is kept.
+  // Each row with its pushed state and held work over what was read. One conversation's move gives
+  // one new row; every unchanged row, and an unchanged list, is kept.
   const listed = computed<readonly ListedConversation[]>((was) =>
     keptRowsIfSame(
       was,
-      withHeldWork(
-        withConversationStates(
-          readList.value,
-          new Map([...said.value].map(([conversation, heard]) => [conversation, heard.state])),
-        ),
-        heldWork.value,
-      ),
+      readList.value.map((row) => {
+        const state = said.value.get(row.sessionId)?.state ?? row.state
+        const work = heldWork.value.get(row.sessionId)
+        if (work !== undefined) return { ...row, state, work }
+        return state === row.state ? row : { ...row, state }
+      }),
       (row) => row.sessionId,
     ),
   )
