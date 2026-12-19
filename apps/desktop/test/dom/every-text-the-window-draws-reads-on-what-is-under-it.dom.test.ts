@@ -10,12 +10,9 @@ import RecentActivity from '../../src/renderer/src/components/RecentActivity.vue
 import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { theList } from '../../src/shared/model-choice'
-import { resolveTheme, type Theme } from '../../src/shared/themes/theme'
-import { validateTheme } from '../../src/shared/themes/validate'
 import { settle } from '../../look/fixtures/window'
-import { wearTheme } from '../../look/fixtures/themes'
+import { STRESS_THEMES, wearReadabilityTheme } from '../../look/fixtures/readability-themes'
 import { ACTIVITY_NOW, ACTIVITY_WINDOW, EVERY_CARD } from '../../look/fixtures/recent-activity'
-import { definedTheme as BASE } from './defined-theme.fixture'
 import {
   openAChildsWork,
   pointAtTheWorkflow,
@@ -48,53 +45,7 @@ import { paintedReadings, pictures, unreadDetails } from './what-is-painted-unde
  * drawing named in CLASSIC_LIFTED. Every other theme is read with all it draws.
  */
 
-const WHITE = { waiting: '#ffffff', success: '#ffffff', danger: '#ffffff', auto: '#ffffff' }
-
-/** Themes the check accepts, each near its limits on the surfaces this piece measures. */
-const HOSTILE: Record<string, Record<string, unknown>> = {
-  'see-through-dark': {
-    frame: { ink: '#ffffff', paper: '#000000', accent: '#ffffff' },
-    content: { ink: '#ffffff', paper: '#000000', accent: '#4c6ef5', scheme: 'dark' },
-    shared: { page: 0, tint: 0 },
-    status: WHITE,
-    tokens: {
-      content: { panel: '#00000000', 'accent-text': '#b0b0b0', 'accent-2-text': '#b0b0b0' },
-    },
-    conversation: { background: { color: '#111111' } },
-    drawer: { background: { color: '#00000000' }, card: { fill: '#00000000' } },
-  },
-  'light-second-accent': { content: { accent2: '#7a64c0' } },
-  'light-accent': {
-    shared: { page: 0 },
-    content: { accent: '#4c6ef5' },
-    tokens: { content: { 'accent-solid-bg': '#3b5bdb' } },
-  },
-  'light-frame': {
-    frame: { ink: '#1b2238', paper: '#ffffff', accent: '#4338ca' },
-    shared: { tint: 14 },
-  },
-}
-
-/** Each hostile theme as the check reads it. */
-const ACCEPTED = new Map<string, Theme>(
-  Object.entries(HOSTILE).map(([id, own]) => {
-    const file = { format: 1, id, name: id, extends: 'defined', ...own }
-    const read = validateTheme(file, { assets: new Map(), builtIns: new Map([['defined', BASE]]) })
-    if (!read.ok) throw new Error(`${id} is refused: ${JSON.stringify(read.problems)}`)
-    return [id, resolveTheme(read.theme, BASE)]
-  }),
-)
-
 const SHIPPED = ['classic', 'defined', 'brocrew', 'synthwave', 'crew-night'] as const
-type ThemeName = (typeof SHIPPED)[number] | string
-
-function wear(theme: ThemeName): void {
-  const own = ACCEPTED.get(theme)
-  if (own) applyTheme(own)
-  else if (theme === 'classic') applyTheme(null)
-  else wearTheme(theme as 'defined' | 'brocrew' | 'synthwave' | 'crew-night')
-}
-
 const pause = (ms = 120): Promise<void> => new Promise((done) => setTimeout(done, ms))
 
 const MODELS: RuntimeBridge['modelList'] = async ({ provider }) => ({
@@ -694,7 +645,7 @@ describe('a state the sweep cannot bring about fails, rather than reading the wi
 describe('every text the window draws reads on what is under it', () => {
   // Each theme in each state is its own case, with its own time, and says what it cost, so a
   // slower machine shows its headroom. The theme's last case adds up what its states read.
-  describe.each([...SHIPPED, ...ACCEPTED.keys()])('under %s', (theme) => {
+  describe.each([...SHIPPED, ...STRESS_THEMES])('under %s', (theme) => {
     const tally = { read: 0, faded: 0, found: [] as string[] }
 
     it.each(STATES.map(([state, bring]) => ({ state, bring })))(
@@ -706,7 +657,7 @@ describe('every text the window draws reads on what is under it', () => {
         document.head.append(plain)
         onTestFinished(() => plain.remove())
         const at = { taken: pictures.taken, ms: pictures.ms, clock: performance.now() }
-        wear(theme)
+        wearReadabilityTheme(theme)
         let root: Element = document.body
         const readings = await brought(state, async () => (root = await bring()))
         const seen = faintText(root, readings)
