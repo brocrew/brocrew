@@ -479,14 +479,6 @@ const noticed = computed(
 </template>
 
 <style scoped>
-.waiting-surface {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-}
-
 .page-head {
   flex: 0 0 auto;
   padding: var(--space-9) var(--space-12) var(--space-8);

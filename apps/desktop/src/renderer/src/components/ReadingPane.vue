@@ -227,14 +227,6 @@ const when = computed(() => fullTime(props.entry.updatedAt))
 </template>
 
 <style scoped>
-.reading-pane {
-  display: flex;
-  min-width: 0;
-  min-height: 0;
-  flex: 1;
-  flex-direction: column;
-}
-
 .reading-header {
   display: flex;
   align-items: center;
