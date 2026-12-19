@@ -19,7 +19,6 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
-import { resourcesRoot } from '../src/main/resources/resources'
 import {
   DEFAULT_PROFILE_ID,
   type ResumableSessionInfo,
@@ -29,9 +28,9 @@ import {
 import {
   RecordingSink,
   syntheticProviderHome,
-  neutralHostDeps,
   settleFixtureTurns,
-  fixtureLaunches,
+  fixtureHostPaths,
+  fixtureProviderConfig,
 } from './lib/host-fixture'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 
@@ -95,12 +94,10 @@ describe('the host says who a conversation owes an answer to, and moves the word
   const buildHost = (): RuntimeHost => {
     const built = new RuntimeHost({
       store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
+      ...fixtureHostPaths(() => userData),
       createRuntime: (provider: Provider) =>
         new ProviderDouble(provider, handles, issued, startGate),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      ...fixtureLaunches(() => userData),
+      readProviderConfig: fixtureProviderConfig,
       newSessionId: () => `sess_${++counter}`,
       now: tick,
       interruptWaitMs: 40,
