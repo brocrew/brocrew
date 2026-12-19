@@ -7,6 +7,11 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+# A pull request's new head cancels its older head's run; every other run has a group of its own,
+# as before (card 1413).
+concurrency:
+  group: packaged-plugin-smoke-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   packaged-plugin-smoke:
     strategy:
