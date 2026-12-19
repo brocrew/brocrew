@@ -10,6 +10,7 @@ import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { peopleOpener } from './helpers/person-opens-session'
 
 /**
  * 🔴 **`441` M20 · a person presses No and the ledger says Yes.**
@@ -74,19 +75,11 @@ describe('441 M20 · a No is written down as a No', () => {
     window = new PersonsWindow('webContents:1')
   })
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, cwd: work, approvalMode: 'auto' },
-      window,
-    )
-    return sessionId
-  }
-
   /** ⚑ An identity exists once a conversation has run as it. */
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(
+    () => ({ host, root: work, window }),
+    'auto',
+  )
 
   /** ⚑ Two identities to ask about, and one that may propose about them. */
   const anAskerAndTwoSubjects = async (): Promise<string> => {

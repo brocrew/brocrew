@@ -19,6 +19,7 @@ import { ToolWatchingRuntime } from './lib/provider-double'
 import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { callOn } from './helpers/call-tool'
+import { peopleOpener } from './helpers/person-opens-session'
 
 /**
  * 🔴 **D-017 · R8 — one bad row never stops the app**, pinned against `session-store.ts`'s
@@ -151,19 +152,11 @@ describe('D-017 · the instruction-ask ledger', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, cwd: workspace, approvalMode: 'auto' },
-      window,
-    )
-    return sessionId
-  }
-
-  /** ⚑ An identity exists once a conversation has run as it — `the-layer-a-person-writes`'s helper. */
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    const id = await personOpens(profileId)
-    await host.close(id, window)
-  }
+  /** ⚑ An identity exists once a conversation has run as it. */
+  const { personOpens, bringIdentityIntoBeing } = peopleOpener(
+    () => ({ host, root: workspace, window }),
+    'auto',
+  )
 
   /** A conversation planted directly, for a raw row — `who-called-whom.test.ts`'s device. */
   const conversation = (id: string, profileId: string): string => {

@@ -7,7 +7,7 @@ import type { Provider } from '@brobot2/shared'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { giverToolAndLedgerReaders } from './lib/give-fixture'
+import { peopleAndGiverReaders } from './lib/give-fixture'
 import { RESOURCE_TITLE_CHARS, resourceTitle } from '../src/main/resources/resource-title'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { formOfName, type DocumentForm } from '../src/shared/documents'
@@ -429,23 +429,8 @@ describe('D-026 · the doors: every way a file is kept writes the title its byte
    * A conversation a person opened. ⚑ Every one is opened `auto`, so a given child's brief turn ends
    * instead of parking on a card, and a conversation is idle when the test reads it.
    */
-  const personOpens = async (profileId: string): Promise<string> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'auto', cwd: root },
-      window,
-    )
-    return sessionId
-  }
-
-  /** An identity a give can name: opened by a person, then closed. */
-  const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
-    await host.close(await personOpens(profileId), window)
-  }
-
-  const { callFull, callOn, isIdle, saidToProvider } = giverToolAndLedgerReaders(() => ({
-    host,
-    store,
-  }))
+  const { personOpens, bringIdentityIntoBeing, callFull, callOn, isIdle, saidToProvider } =
+    peopleAndGiverReaders(() => ({ host, store, root, window }), 'auto')
 
   const wrote = (name: string, content: Buffer | string): string => {
     const path = join(root, name)

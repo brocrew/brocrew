@@ -1,4 +1,4 @@
-import { personOpener } from '../helpers/person-opens-session'
+import { peopleOpener, personOpener } from '../helpers/person-opens-session'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import { TASK_IS_OPEN } from '../../src/shared/work-report-contracts'
 import type { AgentToolset } from '@brobot2/runtime'
@@ -532,4 +532,20 @@ export function giverToolAndLedgerReaders(
       .map((text) => text.slice('echo: '.length))
 
   return { events, callFull, callOn, isIdle, saidToProvider }
+}
+
+/**
+ * The giver readers, and the people a test opens by hand: each opened in `mode`, in `root`, through
+ * `window`, and closed again by `bringIdentityIntoBeing` so a give can name it.
+ */
+export function peopleAndGiverReaders(
+  current: () => {
+    host: RuntimeHost
+    store: Pick<SessionStore, 'events'>
+    root: string
+    window: RuntimeEventSink
+  },
+  mode: 'ask' | 'auto',
+) {
+  return { ...giverToolAndLedgerReaders(current), ...peopleOpener(current, mode) }
 }

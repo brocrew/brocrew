@@ -54,7 +54,7 @@ export class Window implements RuntimeEventSink {
 }
 
 /** A queue with an async iterator — the shape the transport hands the adapter. */
-class Wire<T> implements AsyncIterable<T> {
+export class Wire<T> implements AsyncIterable<T> {
   private readonly waiting: T[] = []
   private settle: ((result: IteratorResult<T>) => void) | null = null
   private closed = false

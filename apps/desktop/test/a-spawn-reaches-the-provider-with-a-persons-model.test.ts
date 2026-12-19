@@ -1,4 +1,5 @@
 import { pollUntil } from './helpers/test-timing'
+import { Wire } from './lib/scripted-codex-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -90,41 +91,6 @@ class Window implements RuntimeEventSink {
     this.messages.push(message)
   }
   sendLiveness(): void {}
-}
-
-/** A queue with an async iterator — the shape both seams hand the adapter. */
-class Wire<T> implements AsyncIterable<T> {
-  private readonly waiting: T[] = []
-  private settle: ((result: IteratorResult<T>) => void) | null = null
-  private closed = false
-  push(item: T): void {
-    const settle = this.settle
-    if (settle) {
-      this.settle = null
-      settle({ value: item, done: false })
-      return
-    }
-    this.waiting.push(item)
-  }
-  close(): void {
-    this.closed = true
-    const settle = this.settle
-    if (settle) {
-      this.settle = null
-      settle({ value: undefined as never, done: true })
-    }
-  }
-  [Symbol.asyncIterator](): AsyncIterator<T> {
-    return {
-      next: async (): Promise<IteratorResult<T>> => {
-        if (this.waiting.length > 0) return { value: this.waiting.shift() as T, done: false }
-        if (this.closed) return { value: undefined as never, done: true }
-        return new Promise<IteratorResult<T>>((resolve) => {
-          this.settle = resolve
-        })
-      },
-    }
-  }
 }
 
 /** The SDK `Query` stand-in: nothing arrives unless a test pushes it. */
