@@ -103,13 +103,13 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
-
   const theToolsetJustHandedOut = (): AgentToolset => {
     const last = handed.at(-1)
     if (last === undefined) throw new Error('no toolset was handed to that launch')
     return last
   }
+
+  const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
   const call = async (
     toolset: AgentToolset,
