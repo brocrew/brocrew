@@ -19,6 +19,7 @@ import {
   sentAbout,
   type TaskRecordExchange,
   type TranscriptRead,
+  type TranscriptPage,
   type TranscriptTurn,
   type Words,
   WORDS_CAP,
@@ -579,14 +580,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     return selectExchangeRowsBetween.all(sessionId, generation, from, until) as ExchangeRow[]
   }
 
-  function transcriptOf(
-    sessionId: string,
-    read: TranscriptRead,
-  ): {
-    readonly turns: readonly TranscriptTurn[]
-    readonly older: boolean
-    readonly matched: number
-  } {
+  function transcriptOf(sessionId: string, read: TranscriptRead): TranscriptPage {
     checkTranscriptCancelled?.()
     const generation = activeGeneration(sessionId)
     const back = Math.max(1, Math.floor(read.back))

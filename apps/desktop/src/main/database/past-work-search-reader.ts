@@ -1,18 +1,10 @@
 import type { Worker } from 'node:worker_threads'
-import type { Exchange, TranscriptRead, TranscriptTurn } from '../../shared/last-exchange'
+import type { TranscriptRead, TranscriptSnapshot } from '../../shared/last-exchange'
 import {
   pastWorkSearchResult,
   type PastWorkSearchResult,
   type PastWorkSource,
 } from '../../shared/past-work-search'
-
-interface AgentTranscriptSnapshot {
-  readonly readAt: number
-  readonly lastExchange: Exchange
-  readonly turns: readonly TranscriptTurn[]
-  readonly older: boolean
-  readonly matched: number
-}
 
 export class PastWorkSearchReader {
   private readonly closing = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
@@ -55,11 +47,11 @@ export class PastWorkSearchReader {
     file: string,
     session: string,
     query: TranscriptRead,
-  ): Promise<AgentTranscriptSnapshot> {
+  ): Promise<TranscriptSnapshot> {
     return this.enqueue(() =>
       this.run(file, { type: 'transcript', file, session, query }, (result) =>
         typeof result === 'object' && result !== null && 'lastExchange' in result
-          ? (result as AgentTranscriptSnapshot)
+          ? (result as TranscriptSnapshot)
           : undefined,
       ),
     )
