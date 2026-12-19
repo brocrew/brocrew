@@ -12,6 +12,7 @@ import { useClientApi } from '../client-provider/injection'
 import { shortStamp } from '../lib/clock'
 import MarkdownWords from './MarkdownWords.vue'
 import SheetEntry from './SheetEntry.vue'
+import SheetHistoryButton from './SheetHistoryButton.vue'
 import SheetTab from './SheetTab.vue'
 
 const TITLE_TAKEN = 'A note already has this title.'
@@ -449,24 +450,13 @@ onBeforeUnmount(() => {
           Save
         </button>
       </template>
-      <button
-        v-else-if="view === 'history'"
-        type="button"
-        class="start"
-        @click="showHistory(false)"
-      >
-        ‹ Back
-      </button>
+      <SheetHistoryButton v-else-if="view === 'history'" back @click="showHistory(false)" />
       <template v-else>
-        <button
+        <SheetHistoryButton
           v-if="changes.length > 0"
-          type="button"
-          class="start"
           data-cy="own-notes-history"
           @click="showHistory(true)"
-        >
-          History
-        </button>
+        />
         <button type="button" :disabled="unreadable" data-cy="own-notes-add" @click="add">
           Add note
         </button>

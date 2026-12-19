@@ -20,6 +20,7 @@ import { useClientApi } from '../client-provider/injection'
 import { fullTime, shortStamp } from '../lib/clock'
 import { useAgentStore } from '../composables/useAgentStore'
 import SheetEntry from './SheetEntry.vue'
+import SheetHistoryButton from './SheetHistoryButton.vue'
 import SheetTab from './SheetTab.vue'
 import StandingRuleAsk from './StandingRuleAsk.vue'
 
@@ -601,9 +602,7 @@ async function reviewChanges(): Promise<void> {
 
     <template v-if="reading !== null" #actions>
       <template v-if="view === 'history'">
-        <button type="button" class="start" data-cy="own-instructions-back" @click="view = 'rules'">
-          ‹ Back
-        </button>
+        <SheetHistoryButton back data-cy="own-instructions-back" @click="view = 'rules'" />
       </template>
       <template v-else-if="view === 'edit'">
         <template v-if="clearing">
@@ -649,15 +648,11 @@ async function reviewChanges(): Promise<void> {
         </template>
       </template>
       <template v-else>
-        <button
+        <SheetHistoryButton
           v-if="history.length > 0"
-          type="button"
-          class="start"
           data-cy="own-instructions-history"
           @click="openHistory"
-        >
-          History
-        </button>
+        />
         <button type="button" class="primary" data-cy="own-instructions-edit" @click="openEditor">
           Edit
         </button>
