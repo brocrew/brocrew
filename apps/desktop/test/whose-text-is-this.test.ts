@@ -44,8 +44,8 @@ import { readSessionInstructions } from '../src/main/runtime/instructions'
  * ⚑ **The same two readings, one axis over:**
  *
  *  - **PLACED** — plant one file of each {@link InjectedInstructionKind}, alone, and see which
- *    group {@link whoseGroups} really puts it in. That runs the whole path: `blocksOf`,
- *    `whoseOf`, the section split and the push.
+ *    group {@link whoseGroups} really puts it in. That runs the whole path: the block build, the
+ *    section split and the push.
  *  - **DECLARED** — {@link WHOSE_FILE}, the table the headings are built from.
  *
  * ⛔ **They are not the same code and a bug in either shows up as a disagreement**, which is what
@@ -210,7 +210,7 @@ describe('§2 · a heading and what is under it (583 §5.3, the 577 shape)', () 
   /**
    * 🔴 **The two readings, and they are taken by different code.**
    *
-   * ⛔ **PLACED runs the whole path** — `blocksOf`, `whoseOf`, the section split, the push into a
+   * ⛔ **PLACED runs the whole path** — the block build, the section split, the push into a
    * group — for one file at a time, so a group that receives a file it does not own is visible
    * as a set difference rather than as a look.
    */
