@@ -37,7 +37,8 @@ export function keepTheLogin(
           await host.withProviderLaunch('Claude login renewal ahead of its end', keep.renewEarly),
         )
     } catch (error) {
-      console.warn(`Claude login renewal ahead of its end failed: ${String(error)}`)
+      const what = error instanceof Error ? error.name : 'an error'
+      console.warn(`Claude login renewal ahead of its end failed: ${what}`)
     }
     if (stopped) return
     timer = setTimeout(() => void look(), wait)
