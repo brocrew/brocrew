@@ -6,7 +6,6 @@ import {
 } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { AgentState } from '../src/shared/agent-state-contracts'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { seedHistoricalSuccessor } from './lib/historical-replacement'
 import type { PieceRow } from '../src/shared/task-contracts'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -53,6 +52,7 @@ import {
   neutralHostDeps,
   fixtureProviderConfig,
   settleFixtureTurns,
+  fixtureTurnCounts,
 } from './lib/host-fixture'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { callOn, wholeAnswerOn as fullCall } from './helpers/call-tool'
@@ -196,11 +196,7 @@ describe('D-036 · the host says who holds the work a conversation gave out', ()
     args: Record<string, unknown>,
   ): Promise<Record<string, unknown>> => (await fullCall(toolset, name, args)).structured
 
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-  const turnsIn = (sessionId: string): number =>
-    ledger(sessionId).filter((event) => event.type === 'turn').length
-
+  const { ledger, turnsIn } = fixtureTurnCounts(() => store)
   /** Every entry pushed for one conversation, in order. */
   const saidOf = (id: string): { conversation: string; state: AgentState }[] =>
     pushed.flatMap((message) => message.moved).filter((one) => one.conversation === id)

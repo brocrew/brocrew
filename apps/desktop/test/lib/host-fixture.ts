@@ -231,7 +231,7 @@ export function fixtureTurnCounts(currentStore: () => Pick<SessionStore, 'events
     ledger(sessionId).filter((event) => event.type === 'turn').length
   const userTurnsIn = (sessionId: string): number =>
     ledger(sessionId).filter((event) => event.type === 'user_turn').length
-  return { turnsIn, userTurnsIn }
+  return { ledger, turnsIn, userTurnsIn }
 }
 
 /** A store's ledger read back, and the recorded moment of the one row that matches. */
@@ -451,3 +451,15 @@ export const chosenClaude = {
   model: 'default',
   reasoningEffort: 'medium',
 } as const
+
+/** A window the runtime host writes to: it records the messages it is sent and ignores liveness. */
+export class MessagesOnlySink implements RuntimeEventSink {
+  readonly aPersonIsBehindIt = true
+  readonly messages: RuntimeEventMessage[] = []
+  alive = true
+  constructor(readonly ownerId: string) {}
+  send(message: RuntimeEventMessage): void {
+    this.messages.push(message)
+  }
+  sendLiveness(): void {}
+}

@@ -1,7 +1,6 @@
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './helpers/test-timing'
 import { personOpener } from './helpers/person-opens-session'
-import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { seedHistoricalSuccessor } from './lib/historical-replacement'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -27,6 +26,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureLaunches,
+  fixtureTurnCounts,
 } from './lib/host-fixture'
 import { callAs } from './helpers/call-tool'
 
@@ -99,16 +99,12 @@ describe('3d1eb064 · a replacement after a give names its starter alone', () =>
     for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+  const { ledger, turnsIn } = fixtureTurnCounts(() => store)
 
   const personOpens = personOpener(() => ({ host, root, window }), 'auto')
 
   const callOn = (caller: string, name: ToolName, args: Record<string, unknown> = {}) =>
     callAs(host, caller, name, args)
-
-  const turnsIn = (sessionId: string): number =>
-    ledger(sessionId).filter((event) => event.type === 'turn').length
 
   const launchesOf = (profileSlug: string): InstructionContext[] =>
     seen.filter((one) => one.profileSlug === profileSlug).map((one) => one.context)

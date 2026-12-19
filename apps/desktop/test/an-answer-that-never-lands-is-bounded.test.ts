@@ -1,3 +1,4 @@
+import { MessagesOnlySink } from './lib/host-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { realpathSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -5,9 +6,8 @@ import { AnswerRefused, type StartOptions } from '@brobot2/runtime'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
+import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { waitFor } from './helpers/test-timing'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
@@ -18,17 +18,6 @@ const WAIT_MS = 40
  * default two seconds, so a bound that was not the one configured reads as `pending` too.
  */
 const SOON_MS = 1_000
-
-class AWindow implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = true
-  readonly messages: RuntimeEventMessage[] = []
-  alive = true
-  constructor(readonly ownerId: string) {}
-  send(message: RuntimeEventMessage): void {
-    this.messages.push(message)
-  }
-  sendLiveness(): void {}
-}
 
 class CountingRuntime extends FakeRuntime {
   constructor(
@@ -122,7 +111,7 @@ describe('an answer that never lands is bounded', () => {
   let host: RuntimeHost
   let handles: FakeSessionHandle[]
   let counter: number
-  let window: AWindow
+  let window: MessagesOnlySink
   let unhandled: unknown[]
   const onUnhandled = (reason: unknown): void => {
     unhandled.push(reason)
@@ -141,7 +130,7 @@ describe('an answer that never lands is bounded', () => {
       newSessionId: () => `sess_${++counter}`,
       interruptWaitMs: WAIT_MS,
     })
-    window = new AWindow('webContents:1')
+    window = new MessagesOnlySink('webContents:1')
   })
 
   afterEach(() => {

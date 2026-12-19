@@ -1,4 +1,4 @@
-import { numberedFixtureHostPaths } from './lib/host-fixture'
+import { numberedFixtureHostPaths, MessagesOnlySink } from './lib/host-fixture'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -7,8 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
-import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import { RuntimeHost } from './helpers/test-host'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -57,17 +56,6 @@ class ToolWatchingRuntime extends FakeRuntime {
   }
 }
 
-class Sink implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = true
-  readonly messages: RuntimeEventMessage[] = []
-  alive = true
-  constructor(readonly ownerId: string) {}
-  send(message: RuntimeEventMessage): void {
-    this.messages.push(message)
-  }
-  sendLiveness(): void {}
-}
-
 const GRANTS_HEADING = '## What you may do'
 
 describe('what a chain is told about its own depth', () => {
@@ -82,7 +70,7 @@ describe('what a chain is told about its own depth', () => {
   let told: string[]
   let issued: FakeProviderSessions
   let clock: number
-  let window: Sink
+  let window: MessagesOnlySink
   const tick = (): number => clock++
 
   beforeEach(() => {
@@ -96,7 +84,7 @@ describe('what a chain is told about its own depth', () => {
     handed = []
     told = []
     issued = new FakeProviderSessions()
-    window = new Sink('webContents:1')
+    window = new MessagesOnlySink('webContents:1')
     hosts = []
     host = buildHost()
   })

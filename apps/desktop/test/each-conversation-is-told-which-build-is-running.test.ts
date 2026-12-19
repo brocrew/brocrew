@@ -1,3 +1,4 @@
+import { MessagesOnlySink } from './lib/host-fixture'
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -15,8 +16,7 @@ import {
 } from '../src/main/runtime/factory-text'
 import { readSessionInstructions } from '../src/main/runtime/instructions'
 import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
-import { RuntimeHost, type RuntimeEventSink } from '../src/main/runtime/runtime-host'
-import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
+import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 
 /**
@@ -58,17 +58,6 @@ class LaunchWatchingRuntime extends FakeRuntime {
   }
 }
 
-class Sink implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = true
-  readonly messages: RuntimeEventMessage[] = []
-  alive = true
-  constructor(readonly ownerId: string) {}
-  send(message: RuntimeEventMessage): void {
-    this.messages.push(message)
-  }
-  sendLiveness(): void {}
-}
-
 describe('each launch reads the build, and a build it cannot read costs only the build', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-f006-', { now: () => tick() })
   let userData: string
@@ -82,7 +71,7 @@ describe('each launch reads the build, and a build it cannot read costs only the
   let issued: FakeProviderSessions
   let counter: number
   let clock: number
-  let window: Sink
+  let window: MessagesOnlySink
   /** What `whichBuild` answers now: a build, or a read that throws. */
   let theBuild: TheBuildRunning | Error
   let asked: number
@@ -144,7 +133,7 @@ describe('each launch reads the build, and a build it cannot read costs only the
     theBuild = STAMPED
     asked = 0
     host = buildHost()
-    window = new Sink('webContents:1')
+    window = new MessagesOnlySink('webContents:1')
   })
 
   afterEach(() => {

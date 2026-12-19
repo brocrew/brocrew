@@ -1,3 +1,4 @@
+import { personsQueueWorld } from '../helpers/queue-fixtures'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -9,7 +10,6 @@ import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import PersonsQueue from '../../src/renderer/src/components/PersonsQueue.vue'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
-import type { AttentionRequest } from '../../src/renderer/src/lib/attention'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { clockTime } from '../../src/shared/clock'
 import type { StoppedPiece } from '../../src/shared/agent-state-contracts'
@@ -107,13 +107,7 @@ function supply(
   usePersonsQueue().supply(
     EMPTY<PersonsQuestion>(),
     EMPTY<PersonsDecision>(),
-    {
-      held: new Set<string>(),
-      answerable: new Map<string, AttentionRequest>(),
-      now: AT + 60_000,
-      lastLookAnswered: { questions: true, decisions: true },
-      answeredFromHere: new Set<string>(),
-    },
+    personsQueueWorld({ now: AT + 60_000 }),
     {
       travel: () => {},
       settle: () => {},

@@ -16,7 +16,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
-import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
+import { RecordingSink, numberedFixtureHostPaths, fixtureTurnCounts } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { settle } from './helpers/test-timing'
 
@@ -130,11 +130,7 @@ describe('a helper that stopped with a piece open reads as stopped', () => {
     for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
   })
 
-  const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
-  const turnsIn = (sessionId: string): number =>
-    ledger(sessionId).filter((event) => event.type === 'turn').length
-
+  const { ledger, turnsIn } = fixtureTurnCounts(() => store)
   /** The window's reading of one conversation's waits. */
   const waitsOf = (id: string): ConversationWaiting | undefined =>
     host.whatEachConversationIsWaitingOn().conversations.find((one) => one.conversation === id)

@@ -11,13 +11,12 @@ import type { ApprovalMode } from '@brobot2/runtime'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { giverStallNotices, RuntimeHost, type RuntimeEventSink } from './helpers/giver-notice-host'
+import { giverStallNotices, RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces, theStateAsRead } from '../src/shared/tasks'
 import { A_WAIT_ON_PURPOSE_OUTLASTS } from '../src/shared/stalled-work'
-import { numberedFixtureHostPaths } from './lib/host-fixture'
+import { numberedFixtureHostPaths, MessagesOnlySink } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
 
 /**
@@ -42,17 +41,6 @@ import { waitFor } from './helpers/test-timing'
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
-class Window implements RuntimeEventSink {
-  readonly aPersonIsBehindIt = true
-  readonly messages: RuntimeEventMessage[] = []
-  alive = true
-  constructor(readonly ownerId: string) {}
-  send(message: RuntimeEventMessage): void {
-    this.messages.push(message)
-  }
-  sendLiveness(): void {}
-}
-
 describe('F146 · a conversation holding a stalled or parked piece still takes more work', () => {
   let userData: string
   let work: string
@@ -60,7 +48,7 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
   let host: RuntimeHost
   let store: SessionStore
   let sessions: FakeProviderSessions
-  let window: Window
+  let window: MessagesOnlySink
   let clock: number
   const tick = (): number => clock++
 
@@ -77,7 +65,7 @@ describe('F146 · a conversation holding a stalled or parked piece still takes m
       ...numberedFixtureHostPaths(() => userData, tick),
       createRuntime: () => new FakeRuntime('claude', { sessions }),
     })
-    window = new Window('webContents:1')
+    window = new MessagesOnlySink('webContents:1')
   })
 
   afterEach(async () => {

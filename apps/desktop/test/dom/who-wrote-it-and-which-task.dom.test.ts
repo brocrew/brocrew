@@ -1,3 +1,4 @@
+import { personsQueueWorld } from '../helpers/queue-fixtures'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { agentCardSides } from './harness'
 import { expandAgentCards } from './harness'
@@ -10,7 +11,6 @@ import QueuedMessage from '../../src/renderer/src/components/QueuedMessage.vue'
 import RelayedEntry from '../../src/renderer/src/components/RelayedEntry.vue'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
 import { createAgentStore } from '../../src/renderer/src/lib/agent-store'
-import type { AttentionRequest } from '../../src/renderer/src/lib/attention'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { GO_AHEAD_MESSAGE } from '../../src/renderer/src/lib/plan-mode'
 import type { QueuedItem, RelayedItem } from '../../src/renderer/src/lib/transcript'
@@ -420,13 +420,7 @@ describe('688 §6 · F3 — while an amber line stands, the stat is neutral', ()
     usePersonsQueue().supply(
       walked([], 'every-conversation-that-routed'),
       walked([], 'every-conversation-that-routed'),
-      {
-        held: new Set<string>(),
-        answerable: new Map<string, AttentionRequest>(),
-        answeredFromHere: new Set<string>(),
-        now: T,
-        lastLookAnswered: { questions: true, decisions: true },
-      },
+      personsQueueWorld({ now: T }),
       {
         travel: () => {},
         settle: () => {},

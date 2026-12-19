@@ -1,3 +1,4 @@
+import { personsQueueWorld } from '../helpers/queue-fixtures'
 import type {
   LedgerWalk,
   PersonsDecision,
@@ -98,13 +99,7 @@ function supply(
   persons.supply(
     walked([], 'every-conversation-that-routed'),
     walked(options.decisions ?? [], 'every-conversation-that-routed'),
-    {
-      held: new Set<string>(),
-      answerable: new Map(),
-      answeredFromHere: new Set<string>(),
-      now: NOW,
-      lastLookAnswered: { questions: true, decisions: true },
-    },
+    personsQueueWorld({ now: NOW }),
     { travel: () => {}, settle: () => {}, takeOver: () => {}, open: () => {} },
     {
       walked:
