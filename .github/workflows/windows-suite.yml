@@ -26,9 +26,10 @@ on:
 permissions:
   contents: read
 
+# A pull request's new head cancels its older head's run; other runs keep waiting (card 1413).
 concurrency:
   group: windows-suite-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
