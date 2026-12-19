@@ -30,11 +30,7 @@ import {
   type ProfileExecutionRead,
 } from '../../profile-execution-file'
 import { ScheduleEvidence } from '../schedule-evidence'
-import {
-  isRunnableHeldMessage,
-  somethingRunnableIsHeld,
-  type WhereHeldWordsWait,
-} from './deliveries'
+import { isRunnableHeldMessage, somethingRunnableIsHeld } from './deliveries'
 import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
 import { SCHEDULES_HELD, type WakeUp } from './wakes-and-restarts'
 import {
@@ -46,6 +42,7 @@ import { type SessionSlot } from './session-slot'
 import { PREVIEW_CHARS } from '../../../shared/text-budgets'
 import type { DeliveryAndWindow } from './delivery-and-window'
 import type { SendNotices } from './send-notices'
+import type { LedgerWrites } from './ledger-writes'
 
 type ServiceStartsDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store'>
 
@@ -57,16 +54,7 @@ interface ServiceStartsHost {
   aServiceMayTakeItsNext(conversation: string): void
   endTheServicesBriefUnsent(conversation: string, messageId: string, why: string): boolean
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
-  holdUntilItStarts(
-    sessionId: string,
-    text: string,
-    facts: FactsAQueueCarries,
-    kind?: MailboxKind,
-    kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    id?: string,
-    /** Sender and attachment facts when an outbound message is held before starting. */
-    left?: WordsForTheNextStart,
-  ): void
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   itStoppedUnder(session: HostedSession): boolean
   keepTheProfileEntry(identity: string, entry: ProfileExecution | null, must: boolean): void
   keptStopped(sessionId: string): boolean

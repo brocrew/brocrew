@@ -6,7 +6,6 @@ import type {
   WindowReadQuery,
   WindowReadResult,
 } from '../../database/index'
-import type { FactsAQueueCarries } from '../message-records'
 import { ReconciliationNotices } from './reconciliation-notices'
 import { describeConversation } from '../../../shared/conversation-address'
 import type { ProviderFailureEvidence } from '../../db/session-store'
@@ -24,7 +23,7 @@ import { randomUUID } from 'node:crypto'
 import { type Provider } from '@brobot2/shared'
 import { agentName } from '../../../shared/runtime-ipc'
 import { workRunningElsewhere } from '../live-hosts'
-import type { QueuedMessageEvent, MailboxKind } from '../../../shared/conversation-events'
+import type { QueuedMessageEvent } from '../../../shared/conversation-events'
 import type { StateWork } from '../../../shared/task-contracts'
 import { ledgersSkippedOf, skipTheLedger } from '../../db/session-store'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
@@ -42,33 +41,21 @@ import type { WorkIncident } from '../../../shared/work-incidents'
 import type { QueuedMessage } from '../queued-message'
 import { type CutRecord } from '../../turns-the-app-cut-file'
 import { type WhereHeldWordsWait, type HowItWasTakenBack } from './deliveries'
-import {
-  type WordsForTheNextStart,
-  type RecordedProviderFailure,
-  type HostedSession,
-} from './hosted-session'
+import { type RecordedProviderFailure, type HostedSession } from './hosted-session'
 import { FIRST_BRIEF_OBSERVATION_MS } from './wakes-and-restarts'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { LaunchRegistry } from '../launch-registry'
 import type { GiveWorkDoors } from './give-work-doors'
 import type { HeldQueue } from './held-queue'
 import type { WakeUpRuns } from './wake-up-runs'
+import type { LedgerWrites } from './ledger-writes'
 
 type ReconciliationDeps = Pick<RuntimeHostDeps, 'store'>
 
 /** What Reconciliation reaches in RuntimeHost, each read only when called. */
 interface ReconciliationHost {
   afterWhatArrivedFirst<T>(sessionId: string, deliver: () => Promise<T>): Promise<T>
-  holdUntilItStarts(
-    sessionId: string,
-    text: string,
-    facts: FactsAQueueCarries,
-    kind?: MailboxKind,
-    kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    id?: string,
-    /** Sender and attachment facts when an outbound message is held before starting. */
-    left?: WordsForTheNextStart,
-  ): void
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   itsResultWaitsForItsNextStart(
     owner: string,
     on: WaitOn,

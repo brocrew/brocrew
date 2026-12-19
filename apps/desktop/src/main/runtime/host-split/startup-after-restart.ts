@@ -3,19 +3,16 @@ import { piecesAWakeWouldHaveDriven } from '../../restart-disposition'
 import type { LaunchRegistry } from '../launch-registry'
 import { type PlannedWake } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { FactsAQueueCarries } from '../message-records'
 import { type RuntimeEventSink } from '../conversation-caller'
 import { type ArchivedConversations } from '../../archived-file'
 import { SessionUnavailable } from '../session-unavailable'
-import type { MailboxKind } from '../../../shared/conversation-events'
 import type { SessionStore, WaitingMessage } from '../../db/session-store'
 import type { PieceRow } from '../../../shared/task-contracts'
 import { type AppNotice } from '../../../shared/app-notice'
 import type { QueuedMessage } from '../queued-message'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
 import { type KeptCuts, type NotContinuedBecause } from '../../turns-the-app-cut-file'
-import { isRunnableHeldMessage, type WhereHeldWordsWait, type Startable } from './deliveries'
-import { type WordsForTheNextStart } from './hosted-session'
+import { isRunnableHeldMessage, type Startable } from './deliveries'
 import {
   type ScheduleLevelsAtTheLaunch,
   NEWER_WORDS_ABOUT_WHAT_THE_RESTART_STOPPED,
@@ -26,6 +23,7 @@ import { type SessionSlot } from './session-slot'
 import type { HeldQueue } from './held-queue'
 import type { Reconciliation } from './reconciliation'
 import type { StallNotices } from './stall-notices'
+import type { LedgerWrites } from './ledger-writes'
 
 type StartupAfterRestartDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store'>
 
@@ -36,16 +34,7 @@ interface StartupAfterRestartHost {
   aStoppedConversation(sessionId: string): Startable | null
   continueOnItsLife(conversation: string, owned: boolean, noticeId: string): Promise<void>
   ensureRunning(sessionId: string, window: RuntimeEventSink | null): Promise<string>
-  holdUntilItStarts(
-    sessionId: string,
-    text: string,
-    facts: FactsAQueueCarries,
-    kind?: MailboxKind,
-    kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    id?: string,
-    /** Sender and attachment facts when an outbound message is held before starting. */
-    left?: WordsForTheNextStart,
-  ): void
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   keptStopped(sessionId: string): boolean
   letGoOfItsMissedJobs(conversation: string, why: string, notice?: AppNotice): boolean
   notContinued(conversation: string, why: NotContinuedBecause): void

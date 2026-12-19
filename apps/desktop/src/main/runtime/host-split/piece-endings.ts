@@ -22,7 +22,6 @@ import {
   type WorkTakenBackByAPerson,
 } from '../../../shared/piece-called'
 import type { RuntimeEventMessage } from '../../../shared/runtime-ipc'
-import type { MailboxKind } from '../../../shared/conversation-events'
 import type { WorkTakenBackEvent, WorkClosedEvent, StateWork } from '../../../shared/task-contracts'
 import { rowsUnreadOnce } from '../../../shared/rows-unread'
 import type { WaitingMessage, WorkRow } from '../../db/session-store'
@@ -49,21 +48,16 @@ import {
   deliveryOf,
   type IntoItsLedger,
   type TheHeldMessagesCarrying,
-  type WhereHeldWordsWait,
   ITS_RECORD_WOULD_NOT_TAKE_IT,
   type Startable,
   type HowItWasTakenBack,
 } from './deliveries'
-import {
-  type WordsForTheNextStart,
-  type TheTurnOnAPiece,
-  type WhoseTurnItIs,
-  type HostedSession,
-} from './hosted-session'
+import { type TheTurnOnAPiece, type WhoseTurnItIs, type HostedSession } from './hosted-session'
 import { settledWithin } from './host-waits'
 import { QUEUED_NEVER_TOLD } from './services-and-records'
 import { type SessionSlot, onItsWayOut } from './session-slot'
 import type { AcceptedAskReceipt } from './ask-handoffs'
+import type { LedgerWrites } from './ledger-writes'
 
 /** A take-back that did not happen, and why. */
 export type TakeBackRefused = Extract<TakeBackOutcome, { readonly ok: false }>
@@ -97,16 +91,7 @@ interface PieceEndingsHost {
   endThePiece(owner: string, row: WorkTakenBackEvent | WorkClosedEvent): void
   heldBy(conversation: string): readonly HeldPiece[]
   heldTaskLines(held: readonly HeldPiece[], limit: number): readonly string[]
-  holdUntilItStarts(
-    sessionId: string,
-    text: string,
-    facts: FactsAQueueCarries,
-    kind?: MailboxKind,
-    kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    id?: string,
-    /** Sender and attachment facts when an outbound message is held before starting. */
-    left?: WordsForTheNextStart,
-  ): void
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   itIsAService(conversation: string): boolean
   itsGiversWaitMayHaveMoved(piece: string): void
   itsHolderStoppedWith(row: Pick<PieceRow, 'owner' | 'piece'>): boolean

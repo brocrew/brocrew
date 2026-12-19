@@ -7,7 +7,6 @@ import {
   type PlannedWake,
 } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import type { FactsAQueueCarries } from '../message-records'
 import {
   dealtWith,
   scheduleNoticesText,
@@ -16,7 +15,6 @@ import {
 } from '../schedule-notices'
 import type { NotStartedBecause } from '@brobot2/runtime'
 import { type RuntimeEventMessage } from '../../../shared/runtime-ipc'
-import type { MailboxKind } from '../../../shared/conversation-events'
 import { type AppNotice } from '../../../shared/app-notice'
 import { scheduleHeld } from '../../../shared/agent-state'
 import type { ScheduleLevel } from '../../../shared/agent-state-contracts'
@@ -28,8 +26,8 @@ import {
   type ScheduleStartReservation,
 } from '../schedule-attempts-owner'
 import { isScheduleEvidence, heldUntil, ScheduleEvidence } from '../schedule-evidence'
-import { type WhereHeldWordsWait, type Startable } from './deliveries'
-import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
+import { type Startable } from './deliveries'
+import { type HostedSession } from './hosted-session'
 import {
   type ScheduleLevelsAtTheLaunch,
   WAKE_BRIEF_HOLD_MS,
@@ -40,6 +38,7 @@ import {
 } from './wakes-and-restarts'
 import { type SessionSlot } from './session-slot'
 import type { ServiceStarts } from './service-starts'
+import type { LedgerWrites } from './ledger-writes'
 
 type WakeUpArmingDeps = Pick<RuntimeHostDeps, 'statesMoved' | 'store'>
 
@@ -48,16 +47,7 @@ interface WakeUpArmingHost {
   aWindowSeesIt(session: HostedSession): boolean
   emit(session: HostedSession, message: RuntimeEventMessage): void
   forgetItsWakeUp(conversation: string): void
-  holdUntilItStarts(
-    sessionId: string,
-    text: string,
-    facts: FactsAQueueCarries,
-    kind?: MailboxKind,
-    kept?: (where: WhereHeldWordsWait, id?: string) => void,
-    id?: string,
-    /** Sender and attachment facts when an outbound message is held before starting. */
-    left?: WordsForTheNextStart,
-  ): void
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   itsCalendar(): CalendarSource
   itsEvidence(conversation: string): ScheduleEvidence
   itsTimeCame(conversation: string, wakeUp: WakeUp): void
