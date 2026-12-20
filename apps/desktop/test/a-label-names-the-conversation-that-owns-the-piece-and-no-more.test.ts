@@ -6,6 +6,7 @@ import { wholeReply } from './lib/full-reply'
 import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import type { ActedBy } from '../src/shared/who-did-it'
 import { waitFor } from './lib/f093-host'
+import { wholeAnswerOn as fullCall } from './helpers/call-tool'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { expectIdsOnlyInLinkTargets } from './helpers/navigation-reply'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,13 +17,6 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { RETITLE_SAID } from '../src/shared/piece-called'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
-
-/** The conversation a person is behind: the sink a window hands the host. */
-/** What a tool answered: the payload a model parses and the sentence it reads. */
-interface Answer {
-  readonly structured: Record<string, unknown>
-  readonly text: string
-}
 
 const ADA_CONVERSATION = 'conversation W1.1 · Build the pages'
 
@@ -54,16 +48,6 @@ describe('a label names the conversation that owns the piece, and no more', () =
   const personOpens = personOpener(() => world, 'auto')
   const { ledger, latestHandle } = world
 
-  const fullCall = async (
-    toolset: AgentToolset,
-    name: ToolName,
-    args: Record<string, unknown>,
-  ): Promise<Answer> => {
-    const tool = toolset.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const answer = await tool.call(args)
-    return { structured: answer.structured as Record<string, unknown>, text: answer.text }
-  }
   const callOn = async (
     toolset: AgentToolset,
     name: ToolName,
