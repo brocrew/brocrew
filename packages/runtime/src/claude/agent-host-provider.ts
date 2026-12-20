@@ -9,7 +9,8 @@ export function claudeAgentHostProvider(
 ) {
   const runtime = () => runtimeFor('claude')
   return {
-    readiness: () => claudeServerReadiness(),
+    readiness: () =>
+      claudeServerReadiness({ env: process.env, installLock: join(root, 'claude-install') }),
     runtime,
     models: () => runtime().listModels({ providerHome: join(root, 'claude') }),
   }
