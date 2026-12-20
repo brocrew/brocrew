@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { ProviderConnection } from '@brobot2/shared'
 import { createConnections } from '../src/main/connections'
@@ -65,6 +65,7 @@ async function setup() {
   host = running
   return {
     host: running,
+    db,
     prepared,
     window,
     run: (command: Record<string, unknown>) => executeRuntimeCommand(running, window, command),
@@ -124,4 +125,67 @@ it('reopens only the conversation whose model URL changed', async () => {
     prepared.filter(({ id }) => id === first.connection.id).map((row) => row.baseUrl),
   ).toContain(nextUrl)
   expect(otherLaunches()).toHaveLength(initialOtherLaunchCount)
+})
+
+describe('a new OpenCode conversation names its connection and its model', () => {
+  type World = Awaited<ReturnType<typeof setup>>
+  const sessionRows = ({ db }: Pick<World, 'db'>) =>
+    db.prepare('SELECT connection_id, model FROM provider_session').all()
+
+  async function aConnection({ run }: Pick<World, 'run'>, name: string, port: number) {
+    const { connection } = (await run({
+      kind: 'addProviderConnection',
+      provider,
+      kindId: localKind,
+      name,
+      fields: { baseUrl: `http://127.0.0.1:${port}/v1` },
+    })) as { connection: ProviderConnection }
+    return connection
+  }
+
+  it.each([
+    ['neither', {}],
+    ['no connection', { model: 'fictional-small' }],
+    ['no model', { connection: true }],
+  ] as const)('refuses a start with %s before preparing it', async (_left, left) => {
+    const world = await setup()
+    const { host: running, prepared, window } = world
+    const connection =
+      'connection' in left ? await aConnection(world, 'Fictional endpoint', 11434) : undefined
+    running.theGiveIsAsWritten = true
+    prepared.length = 0
+
+    await expect(
+      running.createSession(
+        {
+          provider,
+          profileId: 'fern',
+          ...('model' in left && { model: left.model }),
+          ...(connection && { connectionId: connection.id }),
+        },
+        window,
+      ),
+    ).rejects.toThrow(/names its connection and its model.*no conversation was made/i)
+
+    expect(prepared).toEqual([])
+    expect(sessionRows(world)).toEqual([])
+  })
+
+  it('keeps the selected connection and the named model when it names both', async () => {
+    const world = await setup()
+    const { host: running, prepared, window } = world
+    const first = await aConnection(world, 'Fictional first endpoint', 11434)
+    const second = await aConnection(world, 'Fictional second endpoint', 12434)
+    running.theGiveIsAsWritten = true
+    prepared.length = 0
+
+    await running.createSession(
+      { provider, profileId: 'fern', connectionId: second.id, model: 'fictional-large' },
+      window,
+    )
+
+    expect(prepared.map(({ id }) => id)).toEqual([second.id])
+    expect(prepared.map(({ id }) => id)).not.toContain(first.id)
+    expect(sessionRows(world)).toEqual([{ connection_id: second.id, model: 'fictional-large' }])
+  })
 })
