@@ -58,3 +58,21 @@ it('a failed log write loses that minute without breaking a timer or replaying i
     logger.stop()
   }
 })
+
+it('names the commit part of the longest transaction of the minute, and only when it is known', () => {
+  const lines: DatabaseWriteSummary[] = []
+  const logger = createDatabaseWriteLog(
+    (line) => lines.push(line),
+    () => 0,
+  )
+  logger.record({ component: 'a', rows: 1, ms: 5, commitMs: 4 }, new Set(['events']))
+  logger.record({ component: 'a', rows: 1, ms: 9000, commitMs: 8900 }, new Set(['events']))
+  logger.record({ component: 'a', rows: 1, ms: 20, commitMs: 1 }, new Set(['events']))
+  logger.record({ component: 'b', rows: 1, ms: 7 }, new Set(['events']))
+  logger.stop()
+  expect(lines.find((line) => line.component === 'a')).toMatchObject({
+    longestMs: 9000,
+    longestCommitMs: 8900,
+  })
+  expect(lines.find((line) => line.component === 'b')).not.toHaveProperty('longestCommitMs')
+})
