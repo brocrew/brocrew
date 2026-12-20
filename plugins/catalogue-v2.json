@@ -36,30 +36,30 @@
       "id": "whatsapp",
       "name": "WhatsApp",
       "description": "Lets agents read your WhatsApp chats when you allow it, and send to the groups you choose.",
-      "version": "0.1.12",
+      "version": "0.1.13",
       "authors": [
         "brocrew"
       ],
-      "minAppVersion": "0.2.20",
-      "sourceCommit": "a89bed25c46e04c32aeaa5cc127ce64e3d3e823b",
+      "minAppVersion": "0.2.71",
+      "sourceCommit": "b7de1853ffbf4b93d4b1f42dee6d2bfb7e50d18f",
       "targets": [
         {
           "os": "darwin",
           "cpu": "arm64",
-          "url": "https://github.com/brocrew/brocrew-plugin-whatsapp/releases/download/v0.1.12/whatsapp-darwin-arm64.tar.gz",
-          "sha256": "f4869d47632a58730c97448262f117c58e15a6362342ee3ac3c70d7d6129cb35",
-          "bytes": 7820112,
+          "url": "https://github.com/brocrew/brocrew-plugin-whatsapp/releases/download/v0.1.13/whatsapp-darwin-arm64.tar.gz",
+          "sha256": "e694dde7147e9a3636b672069d75fea9520140240b413a28b4506ff1ba05c077",
+          "bytes": 7825692,
           "compression": "tar.gz",
-          "manifestSha256": "7f1662a5b4006afd452c1c5aa26d74461c4f297838945180a12d0cacbeb6e556"
+          "manifestSha256": "ef014e21033fe773fb9983a587bef0bb5a7434be1939c4bd39d18d14a22582fb"
         },
         {
           "os": "win32",
           "cpu": "x64",
-          "url": "https://github.com/brocrew/brocrew-plugin-whatsapp/releases/download/v0.1.12/whatsapp-win32-x64.tar.gz",
-          "sha256": "9b7fc0829402dd3d1bb10d797101c52525e4b0a3ac027d6898c4cc26a5c4eeae",
-          "bytes": 8209294,
+          "url": "https://github.com/brocrew/brocrew-plugin-whatsapp/releases/download/v0.1.13/whatsapp-win32-x64.tar.gz",
+          "sha256": "7fe4ab0f36ca1ef0d9fc8d81f3dabcd6128204fd4db95055cdf01601b06ae18a",
+          "bytes": 8215260,
           "compression": "tar.gz",
-          "manifestSha256": "da30271476aeee970fe0b048222cd508973ff6483dd4dcaf3e8a4f49edd44823"
+          "manifestSha256": "f520f43856b38897b39f9e280109786e853f4812ca23c318fcb99bedeb29a535"
         }
       ]
     },
