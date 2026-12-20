@@ -1215,4 +1215,114 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     expect(launches).toHaveLength(1)
     expect(eventsOf(sessionId).some((event) => event.type === 'reopened')).toBe(false)
   })
+
+  /** `count` conversations, each with one finished turn, each on the login the test began with. */
+  async function idleConversations(host: RuntimeHost, window: Window, count: number) {
+    const cwd = join(dir, 'cwd')
+    const lives: { sessionId: string; providerSession: string; first: { fq: FakeQuery } }[] = []
+    for (let one = 0; one < count; one++) {
+      const { sessionId } = await host.createSession(launch(), window.sink)
+      await host.send(sessionId, 'first', window.sink)
+      const first = launches.at(-1)!
+      announced.add(`provider-${one}`)
+      first.fq.emit(frame({ type: 'system', subtype: 'init', session_id: `provider-${one}`, cwd }))
+      first.fq.emit(frame({ type: 'result', subtype: 'success', is_error: false }))
+      await waitFor(
+        () => eventsOf(sessionId).some((event) => event.type === 'turn'),
+        'the first turn to end',
+      )
+      lives.push({ sessionId, providerSession: `provider-${one}`, first })
+    }
+    return lives
+  }
+
+  /** The token the newest process of a conversation was started with. */
+  const tokenOfTheNewest = (providerSession: string): unknown =>
+    launches.filter((one) => one.options.resume === providerSession).at(-1)?.options.env?.[
+      'CLAUDE_CODE_OAUTH_TOKEN'
+    ]
+
+  const onlyTheQuietReopen = (sessionId: string): TranscriptEvent[] =>
+    eventsOf(sessionId).filter((event) => event.type === 'reopened')
+
+  it('an ended login: a send is caught before it starts, and the idle conversations move to the renewed one without a word', async () => {
+    const runs = rejectedRenewer('changed', true)
+    const launched = machineLogin!
+    loginNow = async () =>
+      machineLogin === null
+        ? { accessToken: launched, ended: true }
+        : { accessToken: machineLogin, ended: false }
+    const host = buildHost()
+    const window = new Window(host)
+    const [asked, other, another] = await idleConversations(host, window, 3)
+    const before = launches.length
+
+    machineLogin = null
+    await host.send(asked!.sessionId, 'after the login ended', window.sink)
+    await waitFor(() => launches.length > before, 'the reopen that carries it')
+    await decided(host, asked!.sessionId)
+
+    // Caught before it started: the process on the ended login was never handed the words, and the
+    // renewed one was, once.
+    expect(JSON.stringify(asked!.first.fq.sent)).not.toContain('after the login ended')
+    expect(onlyTheQuietReopen(asked!.sessionId)).toEqual([
+      { type: 'reopened', because: 'the-sign-in-moved-on' },
+    ])
+    expect(
+      eventsOf(asked!.sessionId).filter(
+        (event) => event.type === 'user_turn' && event.text === 'after the login ended',
+      ),
+    ).toHaveLength(1)
+    expect(runs()).toBe(1)
+
+    // The others are moved with no reason said, so their conversations draw no line.
+    for (const life of [other!, another!]) {
+      await waitFor(() => onlyTheQuietReopen(life.sessionId).length === 1, 'the quiet reopen')
+      expect(onlyTheQuietReopen(life.sessionId)).toEqual([{ type: 'reopened' }])
+    }
+    // Nothing is left on the old token: each conversation's newest process holds the renewed one,
+    // and only those three were started.
+    for (const life of [asked!, other!, another!])
+      expect(tokenOfTheNewest(life.providerSession)).toBe('fictional-token-renewed')
+    expect(launches).toHaveLength(before + 3)
+  })
+
+  it('a turn refused on an ended login: the idle conversations move to the renewed one without a word', async () => {
+    const runs = rejectedRenewer('changed', true)
+    const launched = machineLogin!
+    loginNow = async () =>
+      machineLogin === null
+        ? { accessToken: launched, ended: true }
+        : { accessToken: machineLogin, ended: false }
+    const host = buildHost()
+    const window = new Window(host)
+    const [running, other, another] = await idleConversations(host, window, 3)
+    const before = launches.length
+    await host.send(running!.sessionId, 'run the long job', window.sink)
+
+    // The login ends under the turn already running, which no gate can catch.
+    machineLogin = null
+    running!.first.fq.emit(
+      frame({
+        type: 'assistant',
+        message: {
+          role: 'assistant',
+          model: '<synthetic>',
+          content: [{ type: 'text', text: REVOKED }],
+        },
+        error: 'authentication_failed',
+      }),
+    )
+    await waitFor(() => launches.length === before + 3, 'the three reopens')
+    await decided(host, running!.sessionId)
+
+    expect(runs()).toBe(1)
+    expect(onlyTheQuietReopen(running!.sessionId)).toEqual([
+      { type: 'reopened', because: 'the-sign-in-was-renewed' },
+    ])
+    for (const life of [other!, another!])
+      expect(onlyTheQuietReopen(life.sessionId)).toEqual([{ type: 'reopened' }])
+    for (const life of [running!, other!, another!])
+      expect(tokenOfTheNewest(life.providerSession)).toBe('fictional-token-renewed')
+  })
 })
