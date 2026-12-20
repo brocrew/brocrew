@@ -8,6 +8,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { agentCalling } from '../src/main/plugins/agent-calling'
 import { CallContextSchema } from '../src/main/plugins/conversation-message-contract'
+import { withoutAgent } from '../src/main/plugins/supervisor/client'
 import { PLUGIN_FRAMEWORK_FEATURES } from '../src/main/plugins/hooks/definitions'
 import { callerAgent, conversationContext } from '../../../plugins/shared/conversation-messages'
 
@@ -91,11 +92,8 @@ describe('the caller context on the wire and in the plugin', () => {
 
   it('shows the agent only to a plugin that asks, and leaves the conversation reader as it was', () => {
     const meta = {
-      'brocrew/conversation': {
-        workspace: 'w',
-        ...base,
-        agent: { slug: 'fictional-reader', name: 'Fictional Reader' },
-      },
+      'brocrew/conversation': { workspace: 'w', ...base },
+      'brocrew/caller-agent': { slug: 'fictional-reader', name: 'Fictional Reader' },
     }
     expect(conversationContext(meta)).toEqual({ workspace: 'w', ...base })
     expect(callerAgent(meta)).toEqual({ slug: 'fictional-reader', name: 'Fictional Reader' })
@@ -103,6 +101,10 @@ describe('the caller context on the wire and in the plugin', () => {
     expect(conversationContext(without)).toEqual({ workspace: 'w', ...base })
     expect(callerAgent(without)).toBeUndefined()
     expect(callerAgent(undefined)).toBeUndefined()
+  })
+
+  it('is dropped before an owner that does not offer it sees the context', () => {
+    expect(withoutAgent({ ...base, agent: { slug: 'a', name: 'A' } })).toEqual(base)
   })
 
   it('is offered to plugins as a named host feature', () => {

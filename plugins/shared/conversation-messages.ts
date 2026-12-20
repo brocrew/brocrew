@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 
 /** Host-supplied invocation context; tools never take a recipient from their arguments. */
 export const CONVERSATION_CONTEXT = 'brocrew/conversation'
+/** Where the calling agent travels: its own key, so the conversation value stays as it always was. */
+export const CALLER_AGENT = 'brocrew/caller-agent'
 export const CONVERSATION_MESSAGES_FEATURE = 'conversation-messages-v1'
 export const CALLER_IDENTITY_FEATURE = 'caller-identity-v1'
 export interface ConversationContext {
@@ -34,8 +36,7 @@ export function conversationContext(
 }
 /** The calling agent, when the host supplied one; a plugin that does not call this never sees it. */
 export function callerAgent(meta: Record<string, unknown> | undefined): CallerAgent | undefined {
-  const value = (meta?.[CONVERSATION_CONTEXT] as { agent?: Partial<CallerAgent> } | undefined)
-    ?.agent
+  const value = meta?.[CALLER_AGENT] as Partial<CallerAgent> | undefined
   return typeof value?.slug === 'string' && value.slug !== '' && typeof value.name === 'string'
     ? { slug: value.slug, name: value.name }
     : undefined

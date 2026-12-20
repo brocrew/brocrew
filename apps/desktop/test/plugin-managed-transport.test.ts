@@ -55,7 +55,12 @@ it('supplies the calling agent and replaces an agent the caller invented', async
       'brocrew/conversation': { ...caller, agent: { slug: 'someone-else', name: 'Someone' } },
     },
   })
-  expect(observed).toMatchObject({ 'brocrew/conversation': caller })
+  const { agent, ...conversation } = caller
+  expect(observed).toMatchObject({
+    'brocrew/conversation': conversation,
+    'brocrew/caller-agent': agent,
+  })
+  expect((observed as Record<string, unknown>)['brocrew/conversation']).not.toHaveProperty('agent')
 })
 afterEach(async () => {
   vi.useRealTimers()

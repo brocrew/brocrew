@@ -972,7 +972,9 @@ export function pluginSupervisorRoot(options: {
 }
 
 /** An owner that does not offer caller identity gets the context it always got. */
-function withoutAgent(caller: Omit<CallContext, 'workspace'>): Omit<CallContext, 'workspace'> {
+export function withoutAgent(
+  caller: Omit<CallContext, 'workspace'>,
+): Omit<CallContext, 'workspace'> {
   const { agent: _agent, ...rest } = caller
   return rest
 }
