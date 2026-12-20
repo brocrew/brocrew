@@ -97,7 +97,10 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     wordsIn,
     workSql,
   } = deps
-  const selectProviderOf = db.prepare(`SELECT provider FROM provider_session WHERE id = ?`)
+  const selectProviderOf = db.prepare(
+    `SELECT s.provider AS provider, c.ssh_host AS server FROM provider_session s
+       LEFT JOIN provider_connection c ON c.id = s.connection_id WHERE s.id = ?`,
+  )
   const selectFirstPieceGiven = db.prepare(
     `SELECT min(ordinal) AS ordinal FROM events
       WHERE session_id = ? AND +generation = ?
@@ -627,7 +630,9 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   }
 
   function pieceFoldOptions(owner: string, trackChanges: boolean, stalled: Map<string, number>) {
-    const provider = (selectProviderOf.get(owner) as { provider: string } | undefined)?.provider
+    const row = selectProviderOf.get(owner) as
+      { provider: string; server: string | null } | undefined
+    const provider = row?.provider
     const supported =
       provider !== undefined && (SUPPORTED_PROVIDERS as readonly string[]).includes(provider)
         ? (provider as Provider)
@@ -644,6 +649,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       trackChanges,
       onStall: (piece: string, ordinal: number) => stalled.set(piece, ordinal),
       ...(supported === undefined ? {} : { provider: supported }),
+      ...(row?.server == null ? {} : { server: row.server }),
     }
   }
 

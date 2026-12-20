@@ -9,6 +9,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { allProviderCapabilities, type RuntimeEvent } from '@brobot2/runtime'
+import { addServerConnection } from '../src/main/connections/records'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
@@ -279,6 +280,20 @@ describe('§4 · the giver is told whose login was refused, which kind, and who 
     expect(said({ reopened: false, provider: 'claude' })).toBe(claudes)
     expect(said({ reopened: false })).toBe(claudes)
   })
+
+  it('🔴 a conversation on a server: its provider isn’t signed in on that server', () => {
+    const onTheServer = (name: string) =>
+      `its turn failed because ${name} isn’t signed in on the server build-box, so a person needs to sign in to ${name} there; its connection in Providers shows the command`
+    expect(said({ reopened: false, provider: 'claude', server: 'build-box' })).toBe(
+      onTheServer('Claude'),
+    )
+    expect(said({ reopened: false, provider: 'codex', server: 'build-box' })).toBe(
+      onTheServer('Codex'),
+    )
+    expect(said({ reopened: true, provider: 'claude', server: 'build-box' })).toBe(
+      `${onTheServer('Claude')}; its conversation has been reopened since, and nothing from that turn was sent again`,
+    )
+  })
 })
 
 // ─────────────────────────────────────────────────────────────────────────────────────────────
@@ -294,8 +309,19 @@ describe('§5 · the store hands the fold each conversation’s provider', () =>
     try {
       applyMigrations(db, migrations)
       const store = createSessionStore(db)
-      const refusedIn = (id: string, provider: 'claude' | 'codex'): PieceRow | undefined => {
-        store.create({ id, provider, cwd: dir, approvalMode: 'ask', profileId: 'default' })
+      const refusedIn = (
+        id: string,
+        provider: 'claude' | 'codex',
+        connectionId?: string,
+      ): PieceRow | undefined => {
+        store.create({
+          id,
+          provider,
+          cwd: dir,
+          approvalMode: 'ask',
+          profileId: 'default',
+          ...(connectionId === undefined ? {} : { connectionId }),
+        })
         const turn: TranscriptEvent = { type: 'turn', state: 'failed', loginRefused: true }
         itsTurnFailed(turn).forEach((event, ordinal) =>
           store.append(id, ordinal, event, 9_000_000 + ordinal),
@@ -309,6 +335,13 @@ describe('§5 · the store hands the fold each conversation’s provider', () =>
       expect(refusedIn('sess_claude', 'claude')?.stoppedOnALogin).toEqual({
         reopened: false,
         provider: 'claude',
+      })
+      // A conversation on a server connection carries that server, so its giver is told so.
+      const server = addServerConnection(db, { provider: 'claude', name: 'Box', host: 'build-box' })
+      expect(refusedIn('sess_on_a_server', 'claude', server.id)?.stoppedOnALogin).toEqual({
+        reopened: false,
+        provider: 'claude',
+        server: 'build-box',
       })
     } finally {
       db.close()

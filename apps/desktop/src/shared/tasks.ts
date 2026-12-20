@@ -1,11 +1,12 @@
 export { givenByAConversation } from './given-by-a-conversation'
 import type { PersistedEventInfo, TranscriptEvent } from './conversation-events'
-import type {
-  PieceRow,
-  StoppedOnALimit,
-  StoppedOnALogin,
-  TaskStallCause,
-  TurnLimitOnTheRow,
+import {
+  whereALoginWas,
+  type PieceRow,
+  type StoppedOnALimit,
+  type StoppedOnALogin,
+  type TaskStallCause,
+  type TurnLimitOnTheRow,
 } from './task-contracts'
 import { whoCancelledIt, type AskToStop } from './how-work-stopped'
 import {
@@ -63,8 +64,9 @@ export function derivePieces(
      * backgroundWake capability); without it, background work holds no piece.
      */
     readonly backgroundWakesIt?: boolean
-    /** The conversation's provider, named on a login-refused stall. */
+    /** The conversation's provider and its connection's server, named on a login-refused stall. */
     readonly provider?: TurnLimitOnTheRow['provider']
+    readonly server?: string
     /** Where an earlier fold of the same ledger stood: only the rows after it are in `entries`. */
     readonly from?: PieceFold
     /** Told where this fold stands after its last row, to be carried on from there later. */
@@ -397,11 +399,7 @@ export function derivePieces(
     const because: TaskStallCause = onTheLogin ? 'login_refused' : cause
     const keyRefused = loginRefused ? onAKey : theStopWasARefusedLogin && theStopWasOnAKey
     const login: StoppedOnALogin | undefined = onTheLogin
-      ? {
-          reopened: false,
-          ...(keyRefused ? { onAKey: true } : {}),
-          ...(options.provider === undefined ? {} : { provider: options.provider }),
-        }
+      ? { reopened: false, ...(keyRefused ? { onAKey: true } : {}), ...whereALoginWas(options) }
       : undefined
     if (onTheLogin) reopenedSinceItsLoginWasRefused = false
     for (const [piece, held] of [...pieceRows.openRows()]) {

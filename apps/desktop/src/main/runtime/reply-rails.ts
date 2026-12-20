@@ -382,13 +382,21 @@ const undrivenNotice = (
 
 function theLoginSentence(login: StoppedOnALogin): string {
   // Older records without a provider retain the original login wording.
-  const words = providerDescriptor(login.provider ?? DEFAULT_IDENTITY_PROVIDER).words.loginRefusal
+  const descriptor = providerDescriptor(login.provider ?? DEFAULT_IDENTITY_PROVIDER)
+  const words = descriptor.words.loginRefusal
+  // A server connection signs in on its server, so this computer's login has nothing to do with it.
+  const onTheServer =
+    login.server === undefined
+      ? null
+      : `its turn failed because ${descriptor.displayName} isn’t signed in on the server ${login.server}, so a person needs to sign in to ${descriptor.displayName} there; its connection in Providers shows the command`
   const refused =
-    login.onAKey === true ? words.key : login.reopened ? words.signInAfterReopen : words.signIn
+    login.onAKey === true
+      ? words.key
+      : (onTheServer ?? (login.reopened ? words.signInAfterReopen : words.signIn))
   if (login.reopened) {
     return `${refused}; its conversation has been reopened since, and nothing from that turn was sent again`
   }
-  return `${refused}${words.notReopened}`
+  return `${refused}${onTheServer === null ? words.notReopened : ''}`
 }
 
 interface TheLimitSaid {

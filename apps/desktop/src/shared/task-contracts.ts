@@ -90,7 +90,18 @@ export interface StoppedOnALogin {
   readonly onAKey?: true
   /** Claude's and Codex's refusals have different remedies. Absent reads as Claude's. */
   readonly provider?: TurnLimitOnTheRow['provider']
+  /** The server its connection runs on, whose sign-in it lacked; absent on this computer. */
+  readonly server?: string
 }
+
+/** Whose login a stall was on, and the server it ran on, as the fold records them. */
+export const whereALoginWas = (from: {
+  readonly provider?: TurnLimitOnTheRow['provider']
+  readonly server?: string
+}): Pick<StoppedOnALogin, 'provider' | 'server'> => ({
+  ...(from.provider === undefined ? {} : { provider: from.provider }),
+  ...(from.server === undefined ? {} : { server: from.server }),
+})
 
 /** The `limit` a `turn` row carries. */
 export type TurnLimitOnTheRow = NonNullable<Extract<RuntimeEvent, { type: 'turn' }>['limit']>
