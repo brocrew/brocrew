@@ -65,9 +65,13 @@ defineEmits<{ toggle: [] }>()
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   column-gap: var(--space-8);
+  row-gap: var(--space-1);
 }
 .row.with-line .head {
   padding-bottom: 0;
+}
+.row.with-line > .line {
+  grid-column: 1;
 }
 .row.with-line .end {
   grid-row: 1 / span 2;
