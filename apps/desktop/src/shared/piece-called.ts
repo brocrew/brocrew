@@ -95,6 +95,15 @@ export interface WorkThatNamesIt {
   readonly title: string | null
   /** ⚑ **F033** — how many more open pieces it holds than this one; absent for none. */
   readonly more?: number
+  /**
+   * Those `more` other open pieces, newest given first, on the conversation list's row only, so
+   * every screen lists them from that row (1505).
+   */
+  readonly others?: readonly {
+    readonly piece: string
+    readonly label: string
+    readonly title: string | null
+  }[]
   /** ⚑ **F033** — how this piece ended, when nothing it holds is open; absent while it is open. */
   readonly ended?: HowAPieceEnded
 }

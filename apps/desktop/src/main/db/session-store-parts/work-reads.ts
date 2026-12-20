@@ -611,8 +611,20 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
               waiting: folded.filter((piece) => TASK_IS_OPEN[piece.state]).at(-1) ?? null,
             }
       const root = workSql().rootOwnedBy.get(conversation) as WorkDbRow | undefined
-      const named =
+      const naming =
         root === undefined ? theWorkThatNamesItAmong(held.pieces) : theNameOfRoot(root, generation)
+      // The list row names the other open pieces too, from the fold already in hand (1505).
+      const named =
+        includeNamingStatus && naming?.more !== undefined
+          ? {
+              ...naming,
+              others: held.pieces
+                .filter((piece) => TASK_IS_OPEN[piece.state])
+                .slice(0, -1)
+                .reverse()
+                .map(({ piece, label, title }) => ({ piece, label, title })),
+            }
+          : naming
       let line: PieceRow['statusLine'] | undefined
       if (includeNamingStatus) {
         if (root !== undefined) line = rootStatusOf(root, generation)

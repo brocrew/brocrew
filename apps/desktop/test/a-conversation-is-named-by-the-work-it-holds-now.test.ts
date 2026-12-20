@@ -211,7 +211,16 @@ describe('F033 · a conversation is named by the work it holds now', () => {
       })
       expect(world.host.nameByItsWork(child)).toBe('conversation W1.1 · Build the world clock page')
       expect(world.host.addressOf(child)).toBe('W1.1')
-      expect(windowNamed(child)).toEqual({ label: 'W1.3', title: 'Ship the clock page', more: 2 })
+      // The list row names the other open pieces too, newest given first (1505).
+      expect(windowNamed(child)).toEqual({
+        label: 'W1.3',
+        title: 'Ship the clock page',
+        more: 2,
+        others: [
+          { piece: expect.any(String), label: 'W1.2', title: 'Test the clock page' },
+          { piece: expect.any(String), label: 'W1.1', title: 'Build the world clock page' },
+        ],
+      })
       const status = await fullCall(tools, 'get_agent_status', { agent: 'W1.3' })
       expect(status.structured).toMatchObject({ outcome: 'ok', agent: { agent: child } })
       expect(status.text).toContain('conversation W1.1 · Build the world clock page · Ada (worker)')
