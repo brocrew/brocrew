@@ -177,14 +177,8 @@ const tailParts = computed(() =>
               v-if="part.key === 'provider'"
               :provider="s.provider!"
               :data-cy="props.cy.provider"
-            /><span
-              v-else
-              :data-cy="part.cy"
-              :title="part.hint"
-              :aria-hidden="part.key === 'word' && s.whole ? true : undefined"
-              >{{ part.text }}</span
-            ></template
-          ><span v-if="s.whole" class="whole-words bb-only-for-a-reader">{{ s.whole }}</span></small
+            /><span v-else :data-cy="part.cy" :title="part.hint">{{ part.text }}</span></template
+          ></small
         >
       </slot>
       <small
@@ -223,10 +217,9 @@ const tailParts = computed(() =>
             >
               <span
                 class="rail-standing-word-text"
-                :aria-hidden="s.whole ? true : undefined"
                 :data-cy="props.layout === 'own' ? props.cy.word : undefined"
                 >{{ s.word }}</span
-              ><span v-if="s.whole" class="whole-words bb-only-for-a-reader">{{ s.whole }}</span>
+              >
             </span></template
           ></span
         ><span v-if="age !== null" class="rail-standing-age">

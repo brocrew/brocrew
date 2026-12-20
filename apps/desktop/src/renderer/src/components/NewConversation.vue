@@ -142,7 +142,6 @@ function recentRow(row: ListedConversation): ConversationRowView {
         facets: said.facets,
         standing: standingOf(said.facets),
         word: said.word,
-        shortWord: undefined,
         detail: said.detail,
       }
     : listed

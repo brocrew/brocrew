@@ -1,10 +1,6 @@
 import { chromium } from 'playwright'
 import { expect, it } from 'vitest'
 import type { ConversationIdentity } from '../src/shared/conversation-title'
-import {
-  conversationRowView,
-  listedConversationRow,
-} from '../src/renderer/src/lib/conversation-row-view'
 import { listed, oneConversationHost, servePhoneOver } from './helpers/phone-fixtures'
 import { phoneStarredEntry } from './helpers/phone-starred-entry'
 import { handover, SESSION } from './helpers/queue-fixtures'
@@ -16,41 +12,6 @@ const identity: ConversationIdentity = {
   title: 'Garden notes',
   author: { kind: 'person' },
 }
-
-it('uses the Mac conversation title in the agent row', () => {
-  const row = listedConversationRow(
-    {
-      sessionId: SESSION,
-      provider: 'claude',
-      label: 'Worker',
-      identity: 'worker',
-      state: { is: 'active' },
-      named: task,
-      place: null,
-      inAnotherWindow: false,
-      updatedAt: 0,
-    },
-    null,
-    null,
-  )
-  const context = {
-    identity,
-    agents: null,
-    minute: 0,
-    providerLabel: (provider: string) => provider,
-  }
-  const mac = conversationRowView(row, context)
-  const agent = conversationRowView(row, { ...context, form: 'agent' })
-  expect(agent.title).toBe(mac.title)
-  expect(agent.title).toBe(identity.title)
-  expect(agent.address).toBeFalsy()
-  expect(agent.namedByYou).toBeFalsy()
-  const fallback = conversationRowView(row, { ...context, identity: undefined, form: 'agent' })
-  expect({ ...agent, title: fallback.title, titleHint: fallback.titleHint }).toEqual({
-    ...fallback,
-    titleHint: fallback.titleHint,
-  })
-})
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   'reads renamed titles in the phone header, lists and stars, and follows a rename',

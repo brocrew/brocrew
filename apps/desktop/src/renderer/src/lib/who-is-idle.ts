@@ -47,12 +47,11 @@ export function readsIdle(reading: ConversationReading): boolean {
 export function wordOfConversation(
   reading: ConversationReading,
   facets: AgentFacets = facetsOfConversation(reading),
-  called?: (name: string) => string,
 ): string {
   const standing = standingOf(facets)
   return standing === 'stalled' || standing === 'answered'
     ? standingWord(facets, reading.state)
-    : agentStateWords(reading.state, called)
+    : agentStateWords(reading.state)
 }
 
 /** How many are running a turn, in the words every count of them says. */
