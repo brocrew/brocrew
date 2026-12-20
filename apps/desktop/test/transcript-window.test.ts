@@ -1,4 +1,5 @@
 import { acceptEvent, foldWindow } from './lib/core-transcript'
+import { permissionRequest } from './helpers/transcript-fold-fixtures'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import type { HistoryWindow, RuntimeEventMessage } from '../src/shared/runtime-ipc'
@@ -172,22 +173,7 @@ describe('the loaded window', () => {
       // nothing — every one of those fold paths is "mark it if it is there" — and that is honest
       // rather than lossy precisely because nothing is remembered across a re-fold: a range
       // containing both the request and its answer folds to an answered card.
-      const request = {
-        type: 'permission_request' as const,
-        id: 'req-1',
-        kind: 'file' as const,
-        action: 'Write',
-        detail: 'out.txt',
-        scope: {
-          cwd: '/w',
-          paths: ['write /w/out.txt'],
-          networkHosts: [],
-          persistence: 'once' as const,
-          amendments: [],
-          availableDecisions: ['allow' as const, 'deny' as const],
-          underDisclosed: false,
-        },
-      }
+      const request = permissionRequest('req-1', '/w')
 
       // Folded WITHOUT the decision — the state a released card is in.
       const withoutAnswer = foldWindow([{ sessionId: SESSION, ordinal: 0, at: 1, event: request }])
@@ -701,22 +687,7 @@ describe("a child's words when the birth of its card was released (137)", () => 
       // still holds the replayed previous life, so the crossing is ahead of the first entry — and a
       // carry applied before it was corrected for a life it was never part of. A stopped card
       // cannot be revived: the `sub_agent` merge branch only ever CLEARS `running`.
-      const request: TranscriptEvent = {
-        type: 'permission_request',
-        id: 'req-1',
-        kind: 'file',
-        action: 'Write',
-        detail: 'out.txt',
-        scope: {
-          cwd: '/w',
-          paths: ['write /w/out.txt'],
-          networkHosts: [],
-          persistence: 'once',
-          amendments: [],
-          availableDecisions: ['allow', 'deny'],
-          underDisclosed: false,
-        },
-      }
+      const request = permissionRequest('req-1', '/w')
       const live = foldWindow([at(30, dispatch()), at(31, born()), at(32, request)])
       expect(onlyCard(live)?.running, 'the premise: a child is running').toBe(true)
 
