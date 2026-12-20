@@ -16,30 +16,57 @@ export function registerAdminRoutes(
 ) {
   let keyResult: 'works' | 'refused' | 'unavailable' | null = null
   let previewResult = ''
-  // The account's voices for the page's list, fetched once per saved key.
+  // The account's voices for the page's list. One load per saved key runs in the background, so a
+  // slow list never holds up the settings read; a replaced key drops whatever the old one loads.
+  let epoch = 0
   let voices: Array<{ id: string; name: string }> | undefined
+  let voicesFailed = false
+  let loading = false
+  const newKey = () => {
+    epoch++
+    voices = undefined
+    voicesFailed = false
+    loading = false
+  }
+  const loadVoices = () => {
+    if (!store.key() || voices || voicesFailed || loading) return
+    const mine = epoch
+    loading = true
+    speech
+      .list(undefined, AbortSignal.timeout(45_000))
+      .then(
+        (list) => {
+          if (mine === epoch) voices = list.map(({ id, name }) => ({ id, name }))
+        },
+        () => {
+          if (mine === epoch) voicesFailed = true
+        },
+      )
+      .finally(() => {
+        if (mine === epoch) loading = false
+      })
+  }
+  // What one settings read can carry; the page says when there are more.
+  const PAGE_VOICES = 100
+  const voicesView = () => {
+    if (!store.key()) return { voices: [], voicesState: 'none' as const }
+    if (voicesFailed) return { voices: [], voicesState: 'failed' as const }
+    if (!voices) return { voices: [], voicesState: 'loading' as const }
+    return {
+      voices: voices.slice(0, PAGE_VOICES).map(({ id, name }) => ({ id, name: name.slice(0, 40) })),
+      voicesState: voices.length > PAGE_VOICES ? ('more' as const) : ('ready' as const),
+    }
+  }
   app.get('/healthz', (_req, res) => res.json({ ok: true, version }))
-  app.get('/v1/configuration', async (req, res) => {
-    const request = new AbortController()
-    res.once('close', () => request.abort())
+  app.get('/v1/configuration', (_req, res) => {
     try {
-      const keySaved = Boolean(store.key())
-      if (keySaved && !voices) {
-        try {
-          voices = (await speech.list(undefined, request.signal)).map(({ id, name }) => ({
-            id,
-            name,
-          }))
-        } catch {
-          // The page says the list could not be loaded and asks again on its next read.
-        }
-      }
+      loadVoices()
       res.json({
-        keySaved,
+        keySaved: Boolean(store.key()),
         keyResult,
         intro: store.intro(),
         assignments: store.assignments(),
-        voices: keySaved ? (voices ?? null) : [],
+        ...voicesView(),
         previewResult,
       })
     } catch {
@@ -58,18 +85,19 @@ export function registerAdminRoutes(
         case 'save-key':
           if (typeof key !== 'string' || !/^[!-~]+$/.test(key)) break
           store.setKey(key)
-          voices = undefined
+          newKey()
           keyResult = null
           previewResult = ''
           return res.json({ applied: true })
         case 'remove-key':
           store.removeKey()
-          voices = undefined
+          newKey()
           keyResult = null
           previewResult = ''
           return res.json({ applied: true })
         case 'check-key':
           if (!store.key()) break
+          voicesFailed = false
           try {
             await speech.check(request.signal)
             keyResult = 'works'

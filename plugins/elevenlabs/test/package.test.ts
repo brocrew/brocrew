@@ -2,7 +2,7 @@ import { fork } from 'node:child_process'
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { once } from 'node:events'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { CALLER_IDENTITY_FEATURE } from '../../shared/conversation-messages.js'
 import { buildElevenLabsPackage } from '../build.mjs'
 import manifest from '../manifest-template.json'
@@ -15,16 +15,10 @@ it('offers exactly three tools and keeps the settings route private', async () =
   expect(tools.every(({ inputSchema }) => inputSchema.additionalProperties === false)).toBe(true)
   expect((await f.request('/v1/configuration')).status).toBe(401)
   expect((await f.view()).keySaved).toBe(false)
-  expect((await f.view()).voices).toEqual([])
   expect((await f.apply({ action: 'save-key', key: KEY })).body).toEqual({ applied: true })
   await f.apply({ action: 'check-key' })
   expect(f.provider.lists).toHaveLength(1)
-  const view = await f.view()
-  expect(view.keyResult).toBe('works')
-  expect(view.voices).toEqual(expect.arrayContaining([{ id: 'voice-a', name: expect.any(String) }]))
-  const listed = f.provider.lists.length
-  await f.view()
-  expect(f.provider.lists).toHaveLength(listed)
+  expect((await f.view()).keyResult).toBe('works')
   expect((await f.apply({ action: 'try-voice', voiceId: 'voice-a', text: 'Sample' })).status).toBe(
     200,
   )
@@ -34,12 +28,70 @@ it('offers exactly three tools and keeps the settings route private', async () =
   expect((await f.view()).keySaved).toBe(false)
 })
 
-it('says the voice list could not load, and loads it after a working key is saved', async () => {
+const loaded = async (f: Awaited<ReturnType<typeof boot>>) => {
+  let view = await f.view()
+  await vi.waitFor(async () => {
+    view = await f.view()
+    expect(view.voicesState).not.toBe('loading')
+  })
+  return view
+}
+
+it('loads the account voices for the page in the background, once per key, without holding the read', async () => {
+  const f = await boot({ withKey: false })
+  expect(await f.view()).toMatchObject({ voices: [], voicesState: 'none' })
+  const release = f.provider.holdLists()
+  await f.apply({ action: 'save-key', key: KEY })
+  const reads = await Promise.all([f.view(), f.view(), f.view()])
+  expect(reads.every((view) => view.voicesState === 'loading')).toBe(true)
+  release()
+  const view = await loaded(f)
+  expect(view.voicesState).toBe('ready')
+  expect(view.voices).toEqual([
+    { id: 'voice-a', name: 'Ash' },
+    { id: 'voice-b', name: 'Birch' },
+    { id: 'voice-c', name: 'Cedar' },
+    { id: 'voice-d', name: '(unnamed voice)' },
+  ])
+  const listed = f.provider.lists.length
+  await f.view()
+  expect(f.provider.lists).toHaveLength(listed)
+  expect(listed).toBe(2)
+  await f.apply({ action: 'remove-key' })
+  expect(await f.view()).toMatchObject({ voices: [], voicesState: 'none' })
+})
+
+it('drops a list that was loading for a key that has since been replaced', async () => {
+  const f = await boot({ withKey: false })
+  const release = f.provider.holdLists()
+  await f.apply({ action: 'save-key', key: 'fictional-old-key' })
+  await f.view()
+  await f.apply({ action: 'remove-key' })
+  release()
+  await new Promise((resolve) => setTimeout(resolve, 50))
+  expect(await f.view()).toMatchObject({ voices: [], voicesState: 'none' })
+  await f.apply({ action: 'save-key', key: KEY })
+  expect((await loaded(f)).voicesState).toBe('ready')
+})
+
+it('says the list could not load for a refused key, and loads it after a working key is saved', async () => {
   const f = await boot({ withKey: false })
   await f.apply({ action: 'save-key', key: 'fictional-wrong-key' })
-  expect((await f.view()).voices).toBeNull()
+  expect((await loaded(f)).voicesState).toBe('failed')
   await f.apply({ action: 'save-key', key: KEY })
-  expect((await f.view()).voices).toHaveLength(4)
+  expect((await loaded(f)).voicesState).toBe('ready')
+})
+
+it('sends the page at most 100 voices of at most 40 characters and says there are more', async () => {
+  const f = await boot({ withKey: false })
+  f.provider.displayed.clear()
+  for (let n = 0; n < 130; n++) f.provider.displayed.set(`voice-${n}`, 'N'.repeat(60))
+  await f.apply({ action: 'save-key', key: KEY })
+  const view = await loaded(f)
+  expect(view.voicesState).toBe('more')
+  expect(view.voices).toHaveLength(100)
+  expect(view.voices[0].name).toHaveLength(40)
+  expect(JSON.stringify(view).length).toBeLessThan(16 * 1024)
 })
 
 it('accepts longer settings fields through admin HTTP and saves an empty disabled intro', async () => {

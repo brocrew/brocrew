@@ -22,7 +22,8 @@ function fixture() {
     keyResult: null as string | null,
     intro: { enabled: false, template: '{agent-name} is talking' },
     assignments: [{ slug: 'lark', name: 'Lark', voiceId: 'fixture-voice' }],
-    voices: [] as Array<{ id: string; name: string }> | null,
+    voices: [] as Array<{ id: string; name: string }>,
+    voicesState: 'none',
     previewResult: '',
   }
   const submitted: Array<Record<string, unknown>> = []
@@ -36,6 +37,7 @@ function fixture() {
       switch (payload.action) {
         case 'save-key':
           snapshot.keySaved = true
+          snapshot.voicesState = 'ready'
           snapshot.voices = [
             { id: 'fixture-voice', name: 'Fixture Voice' },
             { id: 'fictional-voice-id-'.repeat(14), name: '(unnamed voice)' },
@@ -44,6 +46,7 @@ function fixture() {
         case 'remove-key':
           snapshot.keySaved = false
           snapshot.voices = []
+          snapshot.voicesState = 'none'
           snapshot.keyResult = null
           break
         case 'check-key':
@@ -96,6 +99,8 @@ async function openPage() {
   await loaded
   const doc = frame.contentDocument!
   const input = (id: string) => doc.getElementById(id) as HTMLInputElement
+  const select = (id: string) => doc.getElementById(id) as HTMLSelectElement
+  const button = (id: string) => doc.getElementById(id) as HTMLButtonElement
   const press = (id: string) => (doc.getElementById(id) as HTMLButtonElement).click()
   const submit = (id: string) => (doc.getElementById(id) as HTMLFormElement).requestSubmit()
   const shows = (id: string, words: string) =>
@@ -103,13 +108,16 @@ async function openPage() {
   await shows('key-status', 'Not set')
   const history = (frame.contentWindow as unknown as { submitted: Array<Record<string, unknown>> })
     .submitted
-  return { doc, input, press, submit, shows, history }
+  return { doc, input, select, button, press, submit, shows, history }
 }
 
 it('saves, checks, replaces and removes a key without putting it back in the page', async () => {
   const p = await openPage()
   const key = 'fictional-key-from-the-person'
   expect(p.input('key').type).toBe('password')
+  expect(p.select('voice-id').disabled).toBe(true)
+  expect(p.button('try-voice').disabled).toBe(true)
+  expect(p.select('voice-id').options[0]?.text).toBe('No voices')
   p.input('key').value = key
   p.submit('key-form')
   await p.shows('key-status', 'Saved')
@@ -154,7 +162,9 @@ it('edits the intro, tries a voice, and removes an agent’s assignment', async 
   await p.shows('key-status', 'Saved')
   const voiceId = 'fictional-voice-id-'.repeat(14)
   const text = 'Here is a longer sample. '.repeat(60)
-  const select = p.doc.getElementById('voice-id') as unknown as HTMLSelectElement
+  const select = p.select('voice-id')
+  expect(select.disabled).toBe(false)
+  expect(p.button('try-voice').disabled).toBe(false)
   expect([...select.options].map((one) => one.text)).toEqual([
     'Choose a voice',
     'Fixture Voice',

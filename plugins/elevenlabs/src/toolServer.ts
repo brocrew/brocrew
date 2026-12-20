@@ -44,7 +44,8 @@ export function createToolServer(
     {
       definition: {
         name: 'list_voices',
-        description: 'List ElevenLabs voices and who has each one.',
+        description:
+          'List ElevenLabs voices with their labels (for example gender, accent, age) and description, and who has each one. Pick a free voice that fits you.',
         inputSchema: schema('search', 'A word to search for.', false),
       },
       run: (_agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>

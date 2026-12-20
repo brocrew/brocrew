@@ -75,7 +75,7 @@ export function speechService(
       const choice = store.choice(agent.slug)
       if (!choice)
         throw new SpeechError(
-          'No voice chosen yet. Call list_voices, then choose_voice with a free voice.',
+          `You are ${agent.name} (${agent.slug}). No voice chosen yet. Call list_voices, pick a free voice whose labels and description fit you, then call choose_voice with its id.`,
         )
       return speak(choice.voiceId, text, signal, agent)
     },

@@ -3,9 +3,17 @@ export class SpeechError extends Error {}
 interface Voice {
   id: string
   name: string
+  /** ElevenLabs' own labels for the voice (for example gender, accent, age) and its description. */
+  labels: Record<string, string>
+  description?: string
 }
 interface VoicePage {
-  voices: Array<{ voice_id: string; name?: string | null }>
+  voices: Array<{
+    voice_id: string
+    name?: string | null
+    labels?: Record<string, unknown> | null
+    description?: string | null
+  }>
   has_more: boolean
   next_page_token?: string | null
 }
@@ -58,7 +66,17 @@ export function elevenLabs(base = 'https://api.elevenlabs.io', request = fetch) 
           const response = await call('/v2/voices?' + query, key, signal)
           const page: VoicePage = await response.json()
           for (const voice of page.voices)
-            voices.push({ id: voice.voice_id, name: voice.name?.trim() || '(unnamed voice)' })
+            voices.push({
+              id: voice.voice_id,
+              name: voice.name?.trim() || '(unnamed voice)',
+              labels: Object.fromEntries(
+                Object.entries(voice.labels ?? {}).filter(
+                  (entry): entry is [string, string] =>
+                    typeof entry[1] === 'string' && entry[1] !== '',
+                ),
+              ),
+              ...(voice.description?.trim() && { description: voice.description.trim() }),
+            })
           if (!page.has_more) return voices
           const next = page.next_page_token
           if (!next || seen.has(next)) throw new Error()

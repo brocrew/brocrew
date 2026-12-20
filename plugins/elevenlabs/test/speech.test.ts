@@ -61,14 +61,19 @@ it('4. reports a vanished voice and keeps the assignment', async () => {
 it('5. pages to a selectable unnamed voice and forwards voice search', async () => {
   const f = await boot()
   const voices = await f.call('list_voices')
-  expect(voices.at(-1)).toEqual({ id: 'voice-d', name: '(unnamed voice)', status: 'free' })
+  expect(voices.at(-1)).toEqual({
+    id: 'voice-d',
+    name: '(unnamed voice)',
+    labels: {},
+    status: 'free',
+  })
   expect(f.provider.lists.map(({ page }) => page)).toEqual([null, 'second'])
   expect(await f.call('choose_voice', choose('voice-d'))).toEqual({
     voiceId: 'voice-d',
     name: '(unnamed voice)',
   })
   expect(await f.call('list_voices', { search: 'ced' })).toEqual([
-    { id: 'voice-c', name: 'Cedar', status: 'free' },
+    { id: 'voice-c', name: 'Cedar', labels: {}, status: 'free' },
   ])
   expect(f.provider.lists.at(-1)?.search).toBe('ced')
 })
@@ -136,9 +141,11 @@ it('8. reports the voice used, synthesis and playback separately', async () => {
 
 it('9. speaks nothing before an agent chooses, then reuses its voice', async () => {
   const f = await boot()
-  expect(await f.refuse('speak', { text: 'Test' })).toBe(
-    'No voice chosen yet. Call list_voices, then choose_voice with a free voice.',
+  const refusal = await f.refuse('speak', { text: 'Test' })
+  expect(refusal).toBe(
+    'You are Lark (lark). No voice chosen yet. Call list_voices, pick a free voice whose labels and description fit you, then call choose_voice with its id.',
   )
+  expect(refusal).not.toMatch(/\b(female|male|woman|man)\b/i)
   expect(f.provider.syntheses).toEqual([])
   await f.call('choose_voice', choose('voice-a'))
   for (const text of ['First', 'Second']) await f.call('speak', { text })
@@ -149,8 +156,15 @@ it('10. lists ownership, refuses a taken voice, frees the old one, and resolves 
   const f = await boot()
   await f.call('choose_voice', choose('voice-a'))
   expect((await f.call('list_voices')).slice(0, 2)).toEqual([
-    { id: 'voice-a', name: 'Ash', status: 'taken', takenBy: A },
-    { id: 'voice-b', name: 'Birch', status: 'free' },
+    {
+      id: 'voice-a',
+      name: 'Ash',
+      labels: { gender: 'female', accent: 'british' },
+      description: 'Warm and calm',
+      status: 'taken',
+      takenBy: A,
+    },
+    { id: 'voice-b', name: 'Birch', labels: { gender: 'male', age: 'old' }, status: 'free' },
   ])
   expect(await f.refuse('choose_voice', choose('voice-a'), B)).toContain('Lark (lark)')
   await f.call('choose_voice', choose('voice-b'), A)

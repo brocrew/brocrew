@@ -4,6 +4,7 @@ const controls = element('controls')
 let revision = 0
 let closed = false
 let editingKey = false
+let reload
 const channel = window.createPluginUiRpc(
   () => revision,
   () => closed,
@@ -27,25 +28,33 @@ function showAssignments(assignments) {
   element('assignments').hidden = rows.length === 0
 }
 
-function showVoices(voices) {
+const VOICES_EMPTY = {
+  loading: 'Loading voices…',
+  failed: 'Could not load voices. Check the key.',
+  none: 'No voices',
+  ready: 'Choose a voice',
+  more: 'Choose a voice',
+}
+function showVoices({ voices, voicesState }) {
   const select = element('voice-id')
   const chosen = select.value
   const option = (value, text) => Object.assign(document.createElement('option'), { value, text })
-  const empty =
-    voices === null ? 'Could not load voices' : voices.length === 0 ? 'No voices' : 'Choose a voice'
   select.replaceChildren(
-    option('', empty),
-    ...(voices ?? []).map(({ id, name }) => option(id, name)),
+    option('', VOICES_EMPTY[voicesState] ?? ''),
+    ...voices.map(({ id, name }) => option(id, name)),
   )
   select.value = chosen
-  select.disabled = !voices?.length
+  select.disabled = voices.length === 0
+  element('try-voice').disabled = select.disabled
+  element('more-voices').hidden = voicesState !== 'more'
+  clearTimeout(reload)
+  if (voicesState === 'loading') reload = setTimeout(() => void refresh().catch(() => {}), 1500)
 }
 
 function showKey(saved) {
   element('key-status').textContent = saved ? 'Saved' : 'Not set'
   element('key-form').hidden = saved && !editingKey
   element('saved-key').hidden = !saved
-  element('try-voice').disabled = !saved
 }
 
 async function refresh() {
@@ -63,7 +72,7 @@ async function refresh() {
   element('intro-template').required = view.intro.enabled
   element('preview-result').textContent = view.previewResult
   showAssignments(view.assignments)
-  showVoices(view.voices)
+  showVoices(view)
   status.textContent = ''
   delete status.dataset.tone
   window.settingsLoadState.ready()
