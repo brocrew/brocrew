@@ -8,6 +8,7 @@ import { CLAUDE_INSTRUCTIONS_FILE } from './layout.mjs'
 import { memory } from './memory'
 import { skills } from './skills'
 import { snapshot } from './snapshot'
+import { standingOf } from './tested-versions'
 import { transcripts } from './transcripts'
 import { usageWindow } from './usage-window'
 
@@ -32,6 +33,7 @@ export const claudeFacts: ProviderFacts = {
   ],
   launch: { freshTimeoutMs: 15_000, resumeTimeoutMs: 15_000 },
   workspaceInstructionFile: CLAUDE_INSTRUCTIONS_FILE,
+  programStanding: (version) => standingOf(version),
   usageWindow,
   authPolicy,
   transcripts,

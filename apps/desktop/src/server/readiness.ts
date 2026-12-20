@@ -38,5 +38,6 @@ export async function agentHostReadiness(
     state: 'needs-admin',
     reason: 'The server needs one admin command.',
     command: steps.map((step) => step.command).join(' && '),
+    ...(answer.version === undefined ? {} : { version: answer.version }),
   }
 }

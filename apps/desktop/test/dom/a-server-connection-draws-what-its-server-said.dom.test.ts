@@ -271,7 +271,11 @@ it.each([
 )
 
 it('a server that says no version shows no version line', async () => {
-  const { inPane } = serverPage(async () => ({ state: 'usable', login: 'account', expiresAt: null }))
+  const { inPane } = serverPage(async () => ({
+    state: 'usable',
+    login: 'account',
+    expiresAt: null,
+  }))
   await settle()
   expect(said(inPane('connection-status'))).toBe('Ready')
   expect(inPane('server-program')).toBeNull()

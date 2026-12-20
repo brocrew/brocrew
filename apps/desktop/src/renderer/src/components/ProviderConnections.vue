@@ -32,6 +32,7 @@ import { useProviderConnections } from '../composables/useProviderConnections'
 import ConnectionActivity from './ConnectionActivity.vue'
 import ConnectionAgents from './ConnectionAgents.vue'
 import ConnectionStatusBadge from './ConnectionStatusBadge.vue'
+import ProgramStandingBadge from './ProgramStandingBadge.vue'
 import WorkingCount from './WorkingCount.vue'
 
 const props = defineProps<{
@@ -450,6 +451,11 @@ function facts(row: ConnectionView): [string, string][] {
   }
   return said
 }
+/** The program a server runs, as its last check said it. */
+function serverProgram(row: ConnectionView) {
+  const said = row.host === undefined ? null : servers.of(row.id).auth.value
+  return said?.state === 'usable' || said?.state === 'absent' ? said.serverProgram : undefined
+}
 function summary(row: ConnectionView): string {
   const [, second] = facts(row)
   if (!second) return kindName(row)
@@ -573,6 +579,13 @@ function status(row: ConnectionView): string {
               <div v-for="[label, value] in facts(row)" :key="label">
                 <dt>{{ label }}</dt>
                 <dd>{{ value }}</dd>
+              </div>
+              <div v-if="serverProgram(row)" data-cy="server-program">
+                <dt>Version</dt>
+                <dd>
+                  {{ serverProgram(row)!.version }}
+                  <ProgramStandingBadge :standing="serverProgram(row)!.standing" />
+                </dd>
               </div>
             </dl>
             <p v-if="row.description" class="meta">{{ row.description }}</p>

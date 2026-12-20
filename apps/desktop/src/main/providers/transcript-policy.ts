@@ -1,5 +1,6 @@
 import type { UsageWindowDetails } from '../../shared/usage-window'
 import type { ProviderConfigLayout } from '@brobot2/runtime'
+import type { ProviderProgramStanding } from '../../shared/runtime-ipc'
 import type {
   TranscriptPolicy as PortableTranscript,
   DiscoveryPolicy as PortableDiscovery,
@@ -23,6 +24,8 @@ export interface ProviderDefinition {
     readonly effortFromSettings?: (settings: unknown) => string | null
   }
   readonly workspaceInstructionFile: string
+  /** How a version of its program stands against the versions tested; absent with no tested range. */
+  programStanding?(version: string): ProviderProgramStanding
   readonly transcripts: TranscriptPolicy
   readonly discovery: DiscoveryPolicy
 }

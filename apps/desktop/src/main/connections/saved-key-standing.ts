@@ -1,6 +1,6 @@
 import type { AuthState } from '@brobot2/runtime'
 import type { Provider, ProviderConnection, ServerTarget } from '@brobot2/shared'
-import type { ApiKeyStatus } from '../../shared/runtime-ipc'
+import type { ApiKeyStatus, ProviderProgramStanding } from '../../shared/runtime-ipc'
 import type { KeyRefusals } from './key-refusals'
 import type { ServerState } from '@brobot2/shared/remote-server'
 import type { ServerLink } from './server-link'
@@ -29,6 +29,11 @@ export function ownStandingOf(
     readonly link: ServerLink | undefined
     /** Servers that answered ready since this app started: only those can be Disconnected. */
     readonly reached?: Set<string>
+    /** How a version of a provider's program stands against the versions tested, where it can say. */
+    readonly programStanding?: (
+      provider: Provider,
+      version: string,
+    ) => ProviderProgramStanding | undefined
   },
 ): Promise<OwnStanding> | null {
   if (connection?.sshHost != null)
@@ -36,6 +41,7 @@ export function ownStandingOf(
       { host: connection.sshHost, connection: connection.id, provider: connection.provider },
       servers?.link,
       servers?.reached,
+      servers?.programStanding,
     )
   if (connection?.authMethod !== 'api-key') return null
   return standingOfItsKey(connection.provider, connection.id, keys, refusals)
@@ -67,16 +73,23 @@ async function serverStandingOf(
   of: ServerTarget,
   link: ServerLink | undefined,
   reached: Set<string> = new Set(),
+  programStanding?: (provider: Provider, version: string) => ProviderProgramStanding | undefined,
 ): Promise<OwnStanding> {
   const answer: ServerState =
     link === undefined
       ? { state: 'cannot-connect', reason: 'This build cannot reach servers.' }
       : await link.check(of)
-  const { state, reason, command } = answer
+  const { state, reason, command, version } = answer
   const said = command === undefined ? {} : { command }
+  const standing = version === undefined ? undefined : programStanding?.(of.provider, version)
+  const program =
+    version === undefined || standing === undefined ? {} : { serverProgram: { version, standing } }
   if (state === 'ready') {
     reached.add(of.connection)
-    return { offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } }
+    return {
+      offered: true,
+      auth: { state: 'usable', login: 'account', expiresAt: null, ...program },
+    }
   }
   // A link that fails on a server that answered ready is a dropped link; what a reachable server
   // answered (an update to wait for, a setup failure) keeps its own reason, as on one never reached.
@@ -87,5 +100,5 @@ async function serverStandingOf(
     }
   if (state === 'cannot-connect')
     return { offered: false, auth: { state: 'unknown', reason, server: state, ...said } }
-  return { offered: false, auth: { state: 'absent', reason, server: state, ...said } }
+  return { offered: false, auth: { state: 'absent', reason, server: state, ...said, ...program } }
 }

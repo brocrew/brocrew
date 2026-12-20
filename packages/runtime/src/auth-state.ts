@@ -2,6 +2,13 @@
  * Whether a credential can run a turn now, as a value to switch on. Never put a token in any
  * field.
  */
+import type { ProviderProgramStanding } from './provider-program'
+
+/** A server's provider program: the version it says, and how that stands against the versions tested. */
+export interface ServerProgram {
+  readonly version: string
+  readonly standing: ProviderProgramStanding
+}
 
 /**
  * Why there is no login to run on: none here, one that has expired, or a login file that is there
@@ -39,6 +46,8 @@ export type AuthState =
       readonly notTheProgramLogin?: true
       /** One short line the provider adds about this sign-in, shown under its standing. */
       readonly hint?: string
+      /** On a server's connection, the program it runs there, when it said its version. */
+      readonly serverProgram?: ServerProgram
     }
   | {
       readonly state: 'absent'
@@ -50,6 +59,8 @@ export type AuthState =
       readonly server?: 'not-signed-in' | 'needs-admin'
       /** What to copy and run to end it, where there is one. */
       readonly command?: string
+      /** On a server's connection, the program it runs there, when it said its version. */
+      readonly serverProgram?: ServerProgram
     }
   | {
       readonly state: 'stale'
