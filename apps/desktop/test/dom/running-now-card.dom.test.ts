@@ -1,6 +1,6 @@
 import { mapWorkflowEvents, startMapReader } from '../panel-run.fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { nextTick, reactive } from 'vue'
+import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 import RunningNowCard from '../../src/renderer/src/components/RunningNowCard.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
@@ -269,6 +269,33 @@ it('ends a choice whose jobs ended while the card was not drawn', async () => {
   startCheck(state)
   await tick()
   expect(fold(again).getAttribute('aria-expanded')).toBe('true')
+})
+
+it('ends a press when the panel is shown for a conversation with nothing running', async () => {
+  const busy = reactive(createTranscript())
+  startCheck(busy)
+  const idle = reactive(createTranscript())
+  const shown = ref<'busy' | 'idle'>('busy')
+  const m = mount(
+    defineComponent({
+      render: () =>
+        h(RunningNowCard, {
+          state: shown.value === 'busy' ? busy : idle,
+          conversation: shown.value,
+        }),
+    }),
+    {},
+    { width: 380 },
+  )
+  fold(m).click()
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  shown.value = 'idle'
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  shown.value = 'busy'
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
 })
 
 it('opens by itself when a job starts and closes again when none is left', async () => {
