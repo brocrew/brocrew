@@ -21,6 +21,7 @@ import {
   createGetAgentStatusTool,
   createListAgentsTool,
   createListProfilesTool,
+  type ModelsOfAConnection,
 } from './tool-families/directory'
 import { createRenameConversationTool } from './tool-families/rename-conversation'
 import {
@@ -89,6 +90,7 @@ export function agentToolsFor(
   /** Each provider's list as the app last read it, named in give_work's and create_agent's fields. */
   lists: ListsAsLastRead = {},
   connections: () => readonly ConnectionView[] = () => [],
+  modelsOf: ModelsOfAConnection = () => undefined,
 ): AgentToolset {
   const by: Caller = { ownerId: agentCallerId(sessionId) }
   const me = sessionId
@@ -150,7 +152,7 @@ export function agentToolsFor(
     createCreateAgentTool(host, by, me),
     createWithdrawTaskTool(host, by),
     createAskQuestionTool(host, by),
-    createListProfilesTool(host, by, me, connections),
+    createListProfilesTool(host, by, me, connections, modelsOf),
     createProposeAgentRulesTool(host, by, me),
     createWithdrawQuestionTool(host, by),
     createReadTranscriptTool(host, by, me, readerInputs, readerFieldRefusal),

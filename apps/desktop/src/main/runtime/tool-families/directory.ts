@@ -45,7 +45,11 @@ import { type readerFields } from './reader-inputs'
 import { refuseTool } from './refusals'
 import { usagePeriod } from '../../usage-readings/usage-period'
 import type { ConnectionView } from '../../../shared/connection-views'
-import { connectionNeedsAttention, theConnectionsSaid } from '../connections-said'
+import {
+  connectionModelsSaid,
+  connectionNeedsAttention,
+  theConnectionsSaid,
+} from '../connections-said'
 import { z } from 'zod'
 
 /** Exported: a test pins this clause by name. */
@@ -625,11 +629,17 @@ export function createGetAgentStatusTool(
   }
 }
 
+/** The models a connection's list held when it was last read, or `undefined` when it was not. */
+export type ModelsOfAConnection = (
+  connection: ConnectionView,
+) => readonly { readonly id: string; readonly label: string }[] | undefined
+
 export function createListProfilesTool(
   host: Pick<AgentToolHost, 'agentRecord' | 'nameByItsWork' | 'profilesVisibleTo'>,
   by: Caller,
   me: string,
   connectionsForAgents: () => readonly ConnectionView[],
+  modelsOf: ModelsOfAConnection,
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'list_profiles',
@@ -693,9 +703,14 @@ export function createListProfilesTool(
         ...(report.provider === null ? {} : { provider: report.provider }),
         ...(report.isAService === true ? { kind: 'service' } : {}),
       }))
+      const models = connections.map((one) => ({ one, rows: modelsOf(one) }))
+      const modelsSaid = models.flatMap(({ one, rows }) =>
+        rows === undefined ? [] : [connectionModelsSaid(one, rows)],
+      )
       const head = [
         EVERY_AGENT_THIS_APP_HOLDS,
         theConnectionsSaid(connections).trimStart() || 'No connections are set up.',
+        ...(modelsSaid.length === 0 ? [] : [`Models, as last read: ${modelsSaid.join('; ')}.`]),
         ...(reading.next === undefined
           ? []
           : [`More profiles: pass ${reading.next} as cursor to list_profiles.`]),
@@ -711,11 +726,14 @@ export function createListProfilesTool(
       return answer(
         {
           outcome: 'ok',
-          connections: connections.map((one) => ({
+          connections: models.map(({ one, rows }) => ({
             id: one.id,
             name: one.name,
             provider: one.provider,
             needs_attention: connectionNeedsAttention(one),
+            ...(rows === undefined
+              ? {}
+              : { models: rows.map((row) => row.id), model_names: rows.map((row) => row.label) }),
           })),
           profiles,
           count: reading.count,
