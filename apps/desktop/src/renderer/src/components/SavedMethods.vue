@@ -15,6 +15,7 @@ import { fullTime, shortDay, shortStamp } from '../lib/clock'
 import LoadingCards from './LoadingCards.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import SheetEntry from './SheetEntry.vue'
+import SheetHistoryButton from './SheetHistoryButton.vue'
 import SheetTab from './SheetTab.vue'
 
 const props = defineProps<{ profileSlug: string; active: boolean }>()
@@ -610,24 +611,13 @@ const pending = computed(() => history.value.some((one) => one.outcome === 'pend
     </template>
 
     <template #actions>
-      <button
+      <SheetHistoryButton
         v-if="view === 'history'"
-        type="button"
-        class="start"
+        back
         data-cy="methods-back"
         @click="showHistory(false)"
-      >
-        ‹ Back
-      </button>
-      <button
-        v-else
-        type="button"
-        class="start"
-        data-cy="methods-show-history"
-        @click="showHistory(true)"
-      >
-        History
-      </button>
+      />
+      <SheetHistoryButton v-else data-cy="methods-show-history" @click="showHistory(true)" />
     </template>
   </SheetTab>
 </template>

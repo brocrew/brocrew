@@ -18,6 +18,7 @@ import { memoryWords } from '../lib/memory-words'
 import { pathTail } from '../../../shared/path-tail'
 import MarkdownWords from './MarkdownWords.vue'
 import SheetEntry from './SheetEntry.vue'
+import SheetHistoryButton from './SheetHistoryButton.vue'
 import SheetTab from './SheetTab.vue'
 
 const props = defineProps<{ profileSlug: string; active: boolean }>()
@@ -446,24 +447,13 @@ const undoing = (one: MemoryAmendment) =>
     </template>
 
     <template v-if="reading" #actions>
-      <button
+      <SheetHistoryButton
         v-if="view === 'history'"
-        type="button"
-        class="start"
+        back
         data-cy="memory-back"
         @click="showHistory(false)"
-      >
-        ‹ Back
-      </button>
-      <button
-        v-else
-        type="button"
-        class="start"
-        data-cy="memory-show-history"
-        @click="showHistory(true)"
-      >
-        History
-      </button>
+      />
+      <SheetHistoryButton v-else data-cy="memory-show-history" @click="showHistory(true)" />
     </template>
   </SheetTab>
 </template>
