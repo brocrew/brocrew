@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { claudeServerReadiness } from '../src/claude'
+import { claudeServerReadiness, CLAUDE_SERVER_INSTALL } from '../src/claude'
 
 const unixIt = it.skipIf(process.platform === 'win32')
 let folder: string
@@ -67,17 +67,65 @@ unixIt('stays ready when the server’s Claude cannot say whether it is signed i
   })
 })
 
-unixIt(
-  'says Claude is unavailable when it is absent from PATH, without installing it',
-  async () => {
-    expect(await claudeServerReadiness({ env: environment() })).toEqual({
-      state: 'cannot-connect',
-      reason:
-        "Claude isn't available on the server. Install Claude Code on the server, then Check again.",
-    })
-    expect(readdirSync(folder)).toEqual([])
-  },
-)
+/** An install that records it ran and, unless told not to, puts a signed-out stand-in Claude on PATH. */
+const anInstall = (
+  result: { code: number; output: string } = { code: 0, output: '' },
+  places = true,
+) => {
+  const ran: string[] = []
+  return {
+    ran,
+    install: () => {
+      ran.push('install')
+      if (places) standIn('{"loggedIn": false}')
+      return Promise.resolve(result)
+    },
+  }
+}
+
+it('installs with Anthropic’s own public installer, as a person runs it', () => {
+  expect(CLAUDE_SERVER_INSTALL).toBe('curl -fsSL https://claude.ai/install.sh | bash')
+})
+
+unixIt('installs Claude when the server has none, then asks it for its sign-in', async () => {
+  const { ran, install } = anInstall()
+  expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
+    state: 'not-signed-in',
+    reason: 'Not signed in on the server.',
+    command: `${join(folder, 'claude')} auth login`,
+  })
+  expect(ran).toEqual(['install'])
+  expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('--version\nauth status\n')
+})
+
+unixIt('says why when the install fails, with the installer’s last line', async () => {
+  const { install } = anInstall(
+    { code: 1, output: 'curl: (6) Could not resolve host: claude.ai\n' },
+    false,
+  )
+  expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
+    state: 'cannot-connect',
+    reason: 'Claude did not install: curl: (6) Could not resolve host: claude.ai',
+  })
+})
+
+unixIt('does not call Claude installed when the install leaves no program that runs', async () => {
+  const { install } = anInstall({ code: 0, output: '' }, false)
+  expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
+    state: 'cannot-connect',
+    reason: 'Claude did not install: its program does not run.',
+  })
+})
+
+unixIt('never installs over a Claude the server already has', async () => {
+  standIn('{"loggedIn": true}')
+  const { ran, install } = anInstall()
+  expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
+    state: 'ready',
+    reason: 'Claude is signed in.',
+  })
+  expect(ran).toEqual([])
+})
 
 unixIt('does not call an installed Claude ready when its version command fails', async () => {
   writeFileSync(join(folder, 'claude'), '#!/bin/sh\nexit 1\n', { mode: 0o755 })
@@ -103,14 +151,18 @@ unixIt.each([false, true])(
   },
 )
 
-unixIt('says unavailable when the PATH launcher has no interpreter', async () => {
-  writeFileSync(join(folder, 'claude'), '#!/missing-claude-interpreter\n', { mode: 0o755 })
-  expect(await claudeServerReadiness({ env: environment() })).toEqual({
-    state: 'cannot-connect',
-    reason:
-      "Claude isn't available on the server. Install Claude Code on the server, then Check again.",
-  })
-})
+unixIt(
+  'leaves a PATH launcher with no interpreter alone and says Claude could not run',
+  async () => {
+    writeFileSync(join(folder, 'claude'), '#!/missing-claude-interpreter\n', { mode: 0o755 })
+    const { ran, install } = anInstall()
+    expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
+      state: 'cannot-connect',
+      reason: 'Claude could not run on the server.',
+    })
+    expect(ran).toEqual([])
+  },
+)
 
 unixIt.each(['stdout', 'stderr'])('keeps Claude’s own error from %s', async (stream) => {
   writeFileSync(
