@@ -1,0 +1,165 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import page from '../../../../plugins/elevenlabs/ui/index.html?raw'
+import app from '../../../../plugins/elevenlabs/ui/app.js?raw'
+import styles from '../../../../plugins/elevenlabs/ui/style.css?raw'
+import base from '../../../../plugins/shared/ui/base.css?raw'
+import loadState from '../../../../plugins/shared/ui/settings-load-state.js?raw'
+import rpc from '../../../../plugins/shared/ui/rpc.js?raw'
+
+const frames = new Map<HTMLIFrameElement, string>()
+afterEach(() => {
+  for (const [frame, url] of frames) {
+    frame.remove()
+    URL.revokeObjectURL(url)
+  }
+  frames.clear()
+})
+
+function fixture() {
+  const snapshot = {
+    configRevision: 0,
+    keySaved: false,
+    keyResult: null as string | null,
+    intro: { enabled: false, template: '{agent-name} is talking' },
+    assignments: [{ slug: 'lark', name: 'Lark', voiceId: 'fixture-voice' }],
+    previewResult: '',
+  }
+  const submitted: Array<Record<string, unknown>> = []
+  window.addEventListener('message', (event) => {
+    const { channel, requestId, method, payload } = event.data ?? {}
+    if (channel !== 'brocrew-plugin-ui:v1' || (method !== 'read' && method !== 'proposeConfig'))
+      return
+    if (method === 'proposeConfig') {
+      submitted.push(payload)
+      snapshot.configRevision++
+      switch (payload.action) {
+        case 'save-key':
+          snapshot.keySaved = true
+          break
+        case 'remove-key':
+          snapshot.keySaved = false
+          snapshot.keyResult = null
+          break
+        case 'check-key':
+          snapshot.keyResult = 'works'
+          break
+        case 'save-intro':
+          snapshot.intro = { enabled: payload.enabled, template: payload.template }
+          break
+        case 'remove-voice':
+          snapshot.assignments = []
+          break
+        case 'try-voice':
+          snapshot.previewResult = 'Playing now.'
+          break
+      }
+    }
+    window.postMessage(
+      { channel, requestId, ok: true, data: method === 'read' ? snapshot : {} },
+      location.origin,
+    )
+  })
+  Object.assign(window, { submitted })
+}
+
+async function openPage() {
+  const frame = document.createElement('iframe')
+  const scripts = new Map([
+    ['rpc.js', rpc],
+    ['settings-load-state.js', loadState],
+    ['app.js', app],
+  ])
+  const source = page
+    .replace('<link rel="stylesheet" href="base.css" />', `<style>${base}</style>`)
+    .replace('<link rel="stylesheet" href="style.css" />', `<style>${styles}</style>`)
+    .replace(/<script[^>]*src="([^"]+)"><\/script>/g, (_, file: string) =>
+      [
+        '<script>',
+        file === 'app.js' ? `(${fixture.toString()})();\n` : '',
+        scripts.get(file),
+        '</script>',
+      ].join(''),
+    )
+  frame.width = '380'
+  frame.height = '600'
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/html' }))
+  frames.set(frame, url)
+  const loaded = new Promise((resolve) => frame.addEventListener('load', resolve, { once: true }))
+  frame.src = url
+  document.body.append(frame)
+  await loaded
+  const doc = frame.contentDocument!
+  const input = (id: string) => doc.getElementById(id) as HTMLInputElement
+  const press = (id: string) => (doc.getElementById(id) as HTMLButtonElement).click()
+  const submit = (id: string) => (doc.getElementById(id) as HTMLFormElement).requestSubmit()
+  const shows = (id: string, words: string) =>
+    vi.waitFor(() => expect(doc.getElementById(id)?.textContent).toContain(words))
+  await shows('key-status', 'Not set')
+  const history = (frame.contentWindow as unknown as { submitted: Array<Record<string, unknown>> })
+    .submitted
+  return { doc, input, press, submit, shows, history }
+}
+
+it('saves, checks, replaces and removes a key without putting it back in the page', async () => {
+  const p = await openPage()
+  const key = 'fictional-key-from-the-person'
+  expect(p.input('key').type).toBe('password')
+  p.input('key').value = key
+  p.submit('key-form')
+  await p.shows('key-status', 'Saved')
+  expect(p.history[0]).toEqual({ action: 'save-key', key })
+  expect(p.input('key').value).toBe('')
+  expect(p.doc.body.textContent).not.toContain(key)
+  p.press('check-key')
+  await p.shows('key-result', 'Works')
+  p.press('replace-key')
+  expect(p.input('key').value).toBe('')
+  p.input('key').value = 'fictional-replacement'
+  p.submit('key-form')
+  await vi.waitFor(() => expect(p.history.at(-1)?.key).toBe('fictional-replacement'))
+  await vi.waitFor(() => expect(p.doc.querySelector('fieldset')?.disabled).toBe(false))
+  p.press('remove-key')
+  await p.shows('key-status', 'Not set')
+})
+
+it('edits the intro, tries a voice, and removes an agent’s assignment', async () => {
+  const p = await openPage()
+  expect(p.input('intro-enabled').checked).toBe(false)
+  expect(p.doc.querySelector('#voices')?.textContent).toContain('Lark (lark)')
+  expect(p.doc.documentElement.scrollWidth).toBeLessThanOrEqual(p.doc.documentElement.clientWidth)
+  const template = 'Now speaking from {agent-slug}. '.repeat(6)
+  p.input('intro-enabled').click()
+  p.input('intro-template').value = template
+  expect(p.input('intro-template').maxLength).toBe(-1)
+  p.submit('intro-form')
+  await vi.waitFor(() => {
+    expect(p.history.at(-1)).toEqual({ action: 'save-intro', enabled: true, template })
+    expect(p.doc.querySelector('fieldset')?.disabled).toBe(false)
+  })
+  p.input('intro-enabled').click()
+  p.input('intro-template').value = ''
+  p.submit('intro-form')
+  await vi.waitFor(() => {
+    expect(p.history.at(-1)).toEqual({ action: 'save-intro', enabled: false, template: '' })
+    expect(p.doc.querySelector('fieldset')?.disabled).toBe(false)
+  })
+  p.input('key').value = 'fictional-key'
+  p.submit('key-form')
+  await p.shows('key-status', 'Saved')
+  const voiceId = 'fictional-voice-id-'.repeat(14)
+  const text = 'Here is a longer sample. '.repeat(60)
+  expect(p.input('voice-id').maxLength).toBe(-1)
+  expect(p.input('try-text').maxLength).toBe(-1)
+  p.input('voice-id').value = voiceId
+  p.input('try-text').value = text
+  p.submit('try-form')
+  await p.shows('preview-result', 'Playing now.')
+  expect(p.history.at(-1)).toEqual({
+    action: 'try-voice',
+    voiceId,
+    text,
+  })
+  p.doc.querySelector<HTMLButtonElement>('#voices button')!.click()
+  await vi.waitFor(() => expect(p.doc.querySelector('#voices')?.childElementCount).toBe(0))
+  expect(p.history.at(-1)).toEqual({ action: 'remove-voice', slug: 'lark' })
+})
