@@ -1,5 +1,5 @@
 <!-- The one row every list in the agent sheet draws: a title, a date, and its text once opened. The
-  end slot puts a control, such as Cancel, after the row. -->
+  end slot puts a control, such as Cancel, after the row; the line slot is a line with its own links. -->
 <script setup lang="ts">
 withDefaults(
   defineProps<{
@@ -18,7 +18,7 @@ defineEmits<{ toggle: [] }>()
 
 <template>
   <li class="entry">
-    <div class="row">
+    <div class="row" :class="{ 'with-line': $slots.line && !open }">
       <button
         class="head"
         type="button"
@@ -34,6 +34,7 @@ defineEmits<{ toggle: [] }>()
         }}</span>
       </button>
       <div v-if="$slots.end" class="end"><slot name="end" /></div>
+      <div v-if="$slots.line && !open" class="line"><slot name="line" /></div>
     </div>
     <div v-if="open" class="body">
       <slot />
@@ -58,6 +59,16 @@ defineEmits<{ toggle: [] }>()
 }
 .end {
   flex: none;
+}
+.row.with-line {
+  flex-wrap: wrap;
+  row-gap: var(--space-1);
+}
+.row.with-line .head {
+  padding-bottom: 0;
+}
+.row > .line {
+  padding-bottom: var(--space-5);
 }
 .head {
   display: flex;
