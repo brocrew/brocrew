@@ -12,6 +12,26 @@ import {
 import { createSpawnedReader, describeSpawned, type SpawnedProcess } from '../src/main/process-tree'
 import { codeWithoutProse } from './lib/prose-spans'
 
+// Card 1513: the footprint line says which V8 space holds main's heap; spaces with nothing in
+// them are left out.
+vi.mock('node:v8', async (importOriginal) => {
+  const space = (space_name: string, space_used_size: number) => ({
+    space_name,
+    space_used_size,
+    space_size: 0,
+    space_available_size: 0,
+    physical_space_size: 0,
+  })
+  return {
+    ...(await importOriginal<typeof import('node:v8')>()),
+    getHeapSpaceStatistics: () => [
+      space('old_space', 606),
+      space('code_space', 0),
+      space('large_object_space', 707),
+    ],
+  }
+})
+
 /**
  * # The memory warning counts BroBot itself, and says its agents apart (a5030808)
  *
@@ -426,6 +446,7 @@ it('rechecks footprint at unchanged RSS and reports each warning step once', asy
   expect(warnings[0]).toBe(
     theAppItselfHeadline(4.5 * gib, 'footprint') +
       ' [physical breakdown] [main-thread memory bytes: heapUsed=202 heapTotal=303 external=404 arrayBuffers=505]' +
+      ' [main-thread heap spaces used bytes: old_space=606 large_object_space=707]' +
       ' [held root counts: filesToSayEntries=2]' +
       ' [worker isolate memory bytes: window-reader:not-started; limits-reader:not-started; ' +
       'files-library:not-started; work-search:not-started; past-work-search:not-started; ' +

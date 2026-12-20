@@ -1,3 +1,4 @@
+import { getHeapSpaceStatistics } from 'node:v8'
 import { memoryDiagnostic } from './worker-memory'
 import { pruneDatabaseMemory } from './database-memory'
 /**
@@ -117,6 +118,7 @@ export function startMemoryWatch(options: MemoryWatchOptions): MemoryWatch {
             theAppItselfHeadline(result.bytes, 'footprint') +
               ` ${result.detail} [main-thread memory bytes: heapUsed=${heapUsed} heapTotal=${heapTotal}` +
               ` external=${external} arrayBuffers=${arrayBuffers}]` +
+              ` [main-thread heap spaces used bytes: ${heapSpacesUsed()}]` +
               (counts === undefined ? '' : ` [held root counts: ${counts}]`) +
               ` ${memoryDiagnostic()}`,
           )
@@ -141,6 +143,17 @@ export function startMemoryWatch(options: MemoryWatchOptions): MemoryWatch {
       options.clearInterval(handle)
     },
   }
+}
+
+/**
+ * Card 1513: which V8 space holds the main thread's heap; large answers land in
+ * large_object_space, many small kept rows in old_space.
+ */
+function heapSpacesUsed(): string {
+  return getHeapSpaceStatistics()
+    .filter((space) => space.space_used_size > 0)
+    .map((space) => `${space.space_name}=${space.space_used_size}`)
+    .join(' ')
 }
 
 export function theAppItselfHeadline(bytes: number, metric?: 'footprint' | 'resident'): string {
