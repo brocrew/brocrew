@@ -7,10 +7,15 @@ import { providerAuthPolicies } from '../../providers/index'
 import { ItsSignInMovedOn } from './sign-ins'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import { ITS_REOPEN_ON_THE_NEW_LOGIN_FAILED } from './wakes-and-restarts'
-import { type Caller, aPersonIsAsking, type RuntimeEventSink } from '../conversation-caller'
+import {
+  type Caller,
+  aPersonIsAsking,
+  THE_APP_ITSELF,
+  type RuntimeEventSink,
+} from '../conversation-caller'
 import type { WhatAReopenWaitsFor, RefusedInputReference } from './reopens'
-import { somethingRunning } from '../../../shared/agent-state'
-import type { Provider } from '@brobot2/shared'
+import { scheduleHeld, somethingRunning } from '../../../shared/agent-state'
+import { providerDescriptor, type Provider } from '@brobot2/shared'
 import type { ReopenQueue } from '../reopen-queue'
 import { TurnInProgress, type SessionRef } from '@brobot2/runtime'
 import type { AppNotice } from '../../../shared/app-notice'
@@ -20,6 +25,7 @@ import type { ResumedSession } from '../../../shared/runtime-ipc'
 import type { QueuedMessage } from '../queued-message'
 import type { LaunchRegistry } from '../launch-registry'
 import type { SessionStore } from '../../db/session-store'
+import type { RuntimeHostDeps } from '../host-dependencies'
 
 /** What SignInReopens reaches in RuntimeHost, each read only when called. */
 interface SignInReopensHost {
@@ -79,9 +85,10 @@ interface SignInReopensHost {
     continuation?: { readonly text: string; readonly ref: SessionRef },
   ): Promise<void>
   aReopenIsDecided(sessionId: string): void
+  close(sessionId: string, by: Caller): Promise<void>
 }
 
-type SignInReopensDeps = {
+type SignInReopensDeps = Pick<RuntimeHostDeps, 'door'> & {
   readonly store: Pick<SessionStore, 'findLive' | 'reconciliationDrivenByTurn' | 'theNewestTurn'>
 }
 
@@ -117,6 +124,7 @@ export class SignInReopens {
       console.warn(`runtime host could not record its sign-in recovery: ${errorMessage(error)}`)
     }
     let held = false
+    let renewedAt: number | null = null
     const carried = this.host.heldAtAStop().get(session.id)?.some(isRunnableHeldMessage) === true
     let attempted = false
     try {
@@ -159,6 +167,7 @@ export class SignInReopens {
           session.handle.signInTag?.() ?? null,
           session.id,
         )
+        renewedAt = this.host.now()
         if (!this.host.aReopenIsBeingDecidedFor().has(session.id)) return
         const wasFor = session.whatItsFailedTurnWasFor
         if (wasFor !== undefined && !wasFor.words) {
@@ -218,6 +227,12 @@ export class SignInReopens {
               : undefined,
           )
       })
+      if (renewedAt !== null)
+        void this.reopenTheIdleOnTheNewLogin(session, renewedAt).catch((error: unknown) =>
+          console.warn(
+            `runtime host could not move its idle conversations: ${errorMessage(error)}`,
+          ),
+        )
     } catch (error) {
       const raced = this.host.slots().get(session.id)
       if (raced !== undefined && raced.session === null && !onItsWayOut(raced)) {
@@ -271,6 +286,72 @@ export class SignInReopens {
         void starting.arrived.then(decided, decided)
       } else decided()
     }
+  }
+
+  /**
+   * Card 1377: a Claude process keeps the token it started with, and a turn it starts itself (a
+   * scheduled wake-up, a finished background command) goes out on it with no gate to catch it. So
+   * once a renewal has moved the login, every other idle conversation that began before it is
+   * reopened now, not at its next send. One with a turn, held words, background work or a
+   * scheduled job is left as it is: a reopen would end that work, and it is recovered as before
+   * if its token fails first.
+   */
+  async reopenTheIdleOnTheNewLogin(renewedBy: HostedSession, since: number): Promise<void> {
+    // Only where a login change reaches every life: elsewhere only the lives on that sign-in move.
+    if (providerDescriptor(renewedBy.provider).signIn.changeReaches !== 'every-life') return
+    let reopened = 0
+    let kept = 0
+    for (const { session } of [...this.host.slots().values()]) {
+      if (
+        session === null ||
+        session === renewedBy ||
+        session.provider !== renewedBy.provider ||
+        session.lifeSince >= since ||
+        !this.deps.door.reachedByTheProgramLogin(session.provider).has(session.connection.id)
+      )
+        continue
+      if (this.host.keptStopped(session.id)) continue
+      if (!this.isIdleWithNothingPending(session)) {
+        kept++
+        continue
+      }
+      reopened += (await this.reopenIfStillIdle(session)) ? 1 : 0
+    }
+    console.info(
+      `runtime host: the ${renewedBy.provider} login was renewed; ${reopened} idle conversations reopened on it, ${kept} left as they were (busy or holding work)`,
+    )
+  }
+
+  private isIdleWithNothingPending(session: HostedSession): boolean {
+    return this.whatAReopenWaitsFor(session) === null && !scheduleHeld(session.scheduled)
+  }
+
+  private async reopenIfStillIdle(session: HostedSession): Promise<boolean> {
+    let done = false
+    try {
+      await this.host.signInReopens().run(async () => {
+        if (
+          this.host.launches().closed ||
+          this.host.keptStopped(session.id) ||
+          this.host.slots().get(session.id)?.session !== session ||
+          !this.isIdleWithNothingPending(session)
+        )
+          return
+        const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
+        await this.host.timedReopen('runtime sign-in reopen close', () =>
+          this.host.close(session.id, THE_APP_ITSELF),
+        )
+        await this.host.timedReopen('runtime sign-in renewed resume', () =>
+          this.host.resumeSession(session.id, watching, null, 'the-sign-in-moved-on', 'not-read'),
+        )
+        done = true
+      })
+    } catch (error) {
+      console.warn(
+        `runtime host could not reopen ${session.id} on the renewed login: ${errorMessage(error)}`,
+      )
+    }
+    return done
   }
 
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean {

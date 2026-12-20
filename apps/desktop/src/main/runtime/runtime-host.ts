@@ -7515,8 +7515,7 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
     signInReopens: () => this.signInReopens,
-    writeIntoItsLedger: (sessionId, row, landed) =>
-      this.ledgerWrites.writeIntoItsLedger(sessionId, row, landed),
+    writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
     timedReopen: (phase, work) => this.timedReopen(phase, work),
     runsNow: (sessionId) => this.runsNow(sessionId),
     aSignInChanged: (provider, lifeSince, oldTag, reporter) =>
@@ -7539,6 +7538,7 @@ export class RuntimeHost implements LiveHost {
     carryOnAfterARepair: (sessionId, decided, continuation) =>
       this.carryOnAfterARepair(sessionId, decided, continuation),
     aReopenIsDecided: (sessionId) => this.aReopenIsDecided(sessionId),
+    close: (sessionId, by) => this.close(sessionId, by),
   })
 
   private reopenForWhatWaits(
