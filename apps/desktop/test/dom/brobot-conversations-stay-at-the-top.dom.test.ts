@@ -440,3 +440,24 @@ for (const width of [251.68, 266.2]) {
     expect(m.selected).toEqual(['person-21'])
   })
 }
+
+it.each([252, 390])('joins the pooled worker status at %spx without empty parts', async (width) => {
+  const worker = {
+    ...workerRows(1)[0]!,
+    cwd: '/fictional/work',
+    state: { is: 'idle' as const },
+    running: 'not-running' as const,
+    status: 'idle' as const,
+    updatedAt: Date.now() - 10 * 60_000,
+  }
+  const m = await draw([worker])
+  m.host.style.width = `${width}px`
+  const line = m.q('rail-profile-recipe-1').closest('small')!
+  const words = line.textContent?.replace(/\s+/g, ' ').trim()
+  expect(words).toBe('Mira · idle · 10m ago · work')
+  const standing = m.q('rail-state-word-recipe-1').querySelector('.rail-standing-word-text')!
+  const age = line.querySelector('time')!.parentElement!
+  expect(age.getBoundingClientRect().left - standing.getBoundingClientRect().right).toBeLessThan(2)
+  const tail = m.q('rail-place-recipe-1')
+  expect(tail.getBoundingClientRect().width + 1).toBeGreaterThanOrEqual(tail.scrollWidth)
+})
