@@ -36,13 +36,14 @@ const held = computed(
     (props.showSchedule ? runs.value.coming.length + props.state.schedule.dropped : 0),
 )
 /**
- * What the person last chose, kept on this computer: `'true'` is shut and `'false'` is open, as the
- * fold has always been stored. Until they choose, Jobs is open while it holds something and closed
- * at zero.
+ * What the person last chose, kept on this computer: `'true'` is shut and `'false'` is open. Until
+ * they choose, Jobs is open while it holds something and closed at zero. It is kept under its own
+ * key: what the earlier fold left under `brobot2.cardRunningNowFolded` was never a choice made
+ * against this rule, so it counts for nothing.
  */
 type Fold = 'auto' | 'true' | 'false'
 const fold = usePersistentChoice<Fold>(
-  'brobot2.cardRunningNowFolded',
+  'brobot2.cardRunningNowChoice',
   'auto',
   (value): value is Fold => value === 'true' || value === 'false',
 )

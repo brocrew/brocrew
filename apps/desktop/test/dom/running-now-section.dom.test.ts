@@ -12,7 +12,7 @@ import { idlePanel, OWNER } from './sub-agents-idle-fixture'
 import { memoryStorage } from './memory-storage'
 import { drawnReady } from './drawn'
 
-const KEY = 'brobot2.cardRunningNowFolded'
+const KEY = 'brobot2.cardRunningNowChoice'
 const viewport = { width: innerWidth, height: innerHeight }
 let storage: Storage
 let chatTheme: string | null
