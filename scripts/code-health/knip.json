@@ -176,6 +176,10 @@
         "test/**/*.test.mjs"
       ]
     },
+    "plugins/elevenlabs": {
+      "project": ["**/*.{ts,js,mjs,cjs,html}"],
+      "entry": ["src/index.ts", "build.mjs", "ui/index.html", "ui/app.js", "test/**/*.test.ts"]
+    },
     "plugins/google": {
       "project": ["**/*.{ts,js,mjs,cjs,html}"],
       "entry": ["src/index.ts", "build.mjs", "ui/index.html", "ui/app.js", "test/**/*.test.ts"]

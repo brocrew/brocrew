@@ -19,15 +19,15 @@ export function bearerFrom(header: string | undefined): string | null {
   const m = /^Bearer ([^\s]+)$/i.exec(header)
   return m ? m[1] : null
 }
-function bodyTooLarge(req: Request): boolean {
+function bodyTooLarge(req: Request, maxBytes: number): boolean {
   const declared = req.headers['content-length']
   if (declared !== undefined) {
     const n = Number(declared)
-    return !Number.isFinite(n) || n > MAX_ADMIN_BODY_BYTES
+    return !Number.isFinite(n) || n > maxBytes
   }
   if (req.body === undefined || req.body === null) return false
   try {
-    return Buffer.byteLength(JSON.stringify(req.body), 'utf8') > MAX_ADMIN_BODY_BYTES
+    return Buffer.byteLength(JSON.stringify(req.body), 'utf8') > maxBytes
   } catch {
     return true
   }
@@ -36,6 +36,7 @@ export function createAuthMiddleware(
   token: string,
   adminToken: string,
   logger?: { warn(message: string, fields?: Record<string, unknown>): void },
+  maxAdminBodyBytes = MAX_ADMIN_BODY_BYTES,
 ): (req: Request, res: Response, next: () => void) => void {
   return (req: Request, res: Response, next: () => void): void => {
     if (req.headers.origin !== undefined) {
@@ -49,7 +50,7 @@ export function createAuthMiddleware(
       res.set('WWW-Authenticate', 'Bearer').status(401).json({ error: 'unauthorized' })
       return
     }
-    if (req.path !== '/mcp' && bodyTooLarge(req)) {
+    if (req.path !== '/mcp' && bodyTooLarge(req, maxAdminBodyBytes)) {
       logger?.warn('request refused', { reason: 'body-too-large' })
       res.status(413).json({ error: 'payload too large' })
       return

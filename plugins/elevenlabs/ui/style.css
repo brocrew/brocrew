@@ -1,0 +1,77 @@
+body {
+  color: light-dark(#19202c, #e4eaf1);
+  background: light-dark(#f6f8fb, #161b23);
+}
+main {
+  max-width: 680px;
+  margin-inline: auto;
+  padding: 28px clamp(14px, 5vw, 32px);
+}
+#status:empty,
+#key-result:empty,
+#preview-result:empty {
+  display: none;
+}
+fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+section {
+  padding: 16px;
+  margin-block: 12px;
+  border: 1px solid light-dark(#dce2eb, #364152);
+  border-radius: 10px;
+  background: light-dark(#fff, #202733);
+}
+h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+p {
+  margin: 6px 0;
+}
+form {
+  display: grid;
+  gap: 7px;
+  justify-items: start;
+}
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+input:not([type='checkbox']),
+button {
+  font: inherit;
+  color: inherit;
+  border: 1px solid light-dark(#828ea0, #8092a6);
+  border-radius: 5px;
+  padding: 6px 10px;
+}
+input:not([type='checkbox']) {
+  width: min(100%, 350px);
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+}
+input:focus-visible,
+button:focus-visible {
+  outline: 2px solid light-dark(#2852ad, #9cb4ff);
+  outline-offset: 2px;
+}
+table {
+  width: 100%;
+  text-align: left;
+  border-collapse: collapse;
+}
+td,
+th {
+  border-bottom: 1px solid light-dark(#dce2eb, #364152);
+  overflow-wrap: anywhere;
+  padding: 5px;
+}
