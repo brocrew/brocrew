@@ -1,6 +1,6 @@
 import { mapWorkflowEvents, startMapReader } from '../panel-run.fixture'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { nextTick, reactive } from 'vue'
+import { defineComponent, h, nextTick, reactive, ref } from 'vue'
 import RunningNowCard from '../../src/renderer/src/components/RunningNowCard.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
@@ -211,26 +211,91 @@ it('is closed at zero jobs and opens when the person opens it', async () => {
   expect(m.q('running-now-rows').textContent).toContain('Nothing running.')
 })
 
-it('stays open once the person opened it, and stays shut once they shut it', async () => {
+it('holds what the person chose while jobs run, and closes when Jobs next empties', async () => {
   const state = reactive(createTranscript())
   const m = mount(RunningNowCard, { state }, { width: 380 })
   fold(m).click()
   await tick()
   startCheck(state)
   await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
   state.background.running = []
   await tick()
-  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+})
 
+it('applies the automatic rule again after Jobs has emptied, whatever the person did before', async () => {
+  const state = reactive(createTranscript())
+  const m = mount(RunningNowCard, { state }, { width: 380 })
   startCheck(state)
   await tick()
   fold(m).click()
   await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
   state.background.running = []
   await tick()
   startCheck(state)
   await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
+  state.background.running = []
+  await tick()
   expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+})
+
+it('lets a choice saved by an earlier build end where Jobs holds nothing', async () => {
+  storage.setItem('brobot2.cardRunningNowChoice', 'false')
+  const state = reactive(createTranscript())
+  const m = mount(RunningNowCard, { state }, { width: 380 })
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  expect(storage.getItem('brobot2.cardRunningNowChoice')).not.toBe('false')
+  startCheck(state)
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
+})
+
+it('ends a choice whose jobs ended while the card was not drawn', async () => {
+  const state = reactive(createTranscript())
+  startCheck(state)
+  const first = mount(RunningNowCard, { state }, { width: 380 })
+  fold(first).click()
+  await tick()
+  fold(first).click()
+  await tick()
+  expect(storage.getItem('brobot2.cardRunningNowChoice')).toBe('false')
+  first.unmount()
+  state.background.running = []
+  const again = mount(RunningNowCard, { state }, { width: 380 })
+  expect(fold(again).getAttribute('aria-expanded')).toBe('false')
+  startCheck(state)
+  await tick()
+  expect(fold(again).getAttribute('aria-expanded')).toBe('true')
+})
+
+it('ends a press when the panel is shown for a conversation with nothing running', async () => {
+  const busy = reactive(createTranscript())
+  startCheck(busy)
+  const idle = reactive(createTranscript())
+  const shown = ref<'busy' | 'idle'>('busy')
+  const m = mount(
+    defineComponent({
+      render: () =>
+        h(RunningNowCard, {
+          state: shown.value === 'busy' ? busy : idle,
+          conversation: shown.value,
+        }),
+    }),
+    {},
+    { width: 380 },
+  )
+  fold(m).click()
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  shown.value = 'idle'
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  shown.value = 'busy'
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
 })
 
 it('opens by itself when a job starts and closes again when none is left', async () => {
@@ -246,25 +311,25 @@ it('opens by itself when a job starts and closes again when none is left', async
   expect(fold(m).getAttribute('aria-expanded')).toBe('false')
 })
 
-it('remembers what the person chose, and closes at zero only while they have not chosen', async () => {
-  const first = mount(RunningNowCard, { state: createTranscript() }, { width: 380 })
+it('remembers what the person chose while jobs run, and closes at zero only while they have not chosen', async () => {
+  const running = reactive(createTranscript())
+  startCheck(running)
+  const first = mount(RunningNowCard, { state: running }, { width: 380 })
   expect(storage.getItem('brobot2.cardRunningNowChoice')).toBeNull()
   fold(first).click()
   await tick()
-  expect(storage.getItem('brobot2.cardRunningNowChoice')).toBe('false')
+  expect(storage.getItem('brobot2.cardRunningNowChoice')).toBe('true')
   first.unmount()
 
-  const opened = mount(RunningNowCard, { state: createTranscript() }, { width: 380 })
-  expect(fold(opened).getAttribute('aria-expanded')).toBe('true')
-  fold(opened).click()
-  await tick()
-  expect(storage.getItem('brobot2.cardRunningNowChoice')).toBe('true')
-  opened.unmount()
-
-  const state = reactive(createTranscript())
-  startCheck(state)
-  const shut = mount(RunningNowCard, { state }, { width: 380 })
+  const shut = mount(RunningNowCard, { state: running }, { width: 380 })
   expect(fold(shut).getAttribute('aria-expanded')).toBe('false')
+  fold(shut).click()
+  await tick()
+  expect(storage.getItem('brobot2.cardRunningNowChoice')).toBe('false')
+  shut.unmount()
+
+  const opened = mount(RunningNowCard, { state: running }, { width: 380 })
+  expect(fold(opened).getAttribute('aria-expanded')).toBe('true')
 })
 
 it('counts a fold saved before this rule as no choice, and keeps the next press as a choice', async () => {
