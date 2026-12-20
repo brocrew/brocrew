@@ -128,7 +128,7 @@ export function useWhoCalledWhom(): TheCast {
   return refs()
 }
 
-/** For `SideRail`, which lists the conversations: the only writer of the two lists. */
+/** The writer of the two lists: the Mac's `SideRail`, or the phone's shell, which has no rail. */
 export function railFacts(): RailFacts {
   return {
     update: write,
@@ -136,7 +136,7 @@ export function railFacts(): RailFacts {
   }
 }
 
-/** For `RuntimeScreen`, which reads the cast: the only writer of everything but the rail's lists. */
+/** The writer of everything but the two lists: the Mac's screen, or the phone's shell. */
 export function screenFacts(): ScreenFacts {
   return {
     update: write,

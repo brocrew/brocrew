@@ -209,7 +209,10 @@ watchEffect(() => {
         : agentsOpen(rows.value, [...read.resumable, ...read.unresumable]),
   })
 })
-onUnmounted(() => lists.clear())
+onUnmounted(() => {
+  lists.clear()
+  screenFacts().release()
+})
 screenFacts().update({
   goTo: (conversation) => void open(conversation),
   readAtWork: () => {

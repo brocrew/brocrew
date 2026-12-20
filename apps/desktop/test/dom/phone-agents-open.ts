@@ -1,5 +1,6 @@
 import { railFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { RailRow } from '../../src/renderer/src/composables/useRailRows'
+import type { ListedConversation } from '../../src/renderer/src/lib/conversation-list'
 
 /**
  * What the phone's shell writes from the Mac's list, as the Mac's rail does: `rows` listed, and
@@ -11,7 +12,7 @@ export function phoneAgentsOpen(
   working: (row: RailRow) => boolean = () => true,
 ): void {
   railFacts().update({
-    listedConversations: rows as never,
+    listedConversations: rows as unknown as readonly ListedConversation[],
     runningConversations: open.map((row) => ({
       sessionId: row.sessionId,
       provider: 'claude' as const,
