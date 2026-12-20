@@ -134,12 +134,24 @@ it('give work points a running agent to the same live connections as a refusal',
     expect((await roster.call({})).result?.content?.[0]?.text).toContain(choices())
     expect(await description()).toContain('Call list_profiles for current connections.')
     expect(await description()).not.toContain('claude:sign-in')
-    expect((await wholeAnswerOn(toolset, 'list_profiles')).structured['connections']).toEqual([
-      { id: 'claude:sign-in', name: 'subscription', provider: 'claude', needs_attention: false },
+    // Only a list the app has read shows: the subscription's was, the others' have not been.
+    const listed = await wholeAnswerOn(toolset, 'list_profiles')
+    expect(listed.structured['connections']).toEqual([
+      {
+        id: 'claude:sign-in',
+        name: 'subscription',
+        provider: 'claude',
+        needs_attention: false,
+        models: ['fake-claude-a', 'fake-claude-b'],
+        model_names: ['Fake claude A', 'Fake claude B'],
+      },
       { id: 'claude-a', name: 'Fern team key', provider: 'claude', needs_attention: false },
       { id: 'codex:sign-in', name: 'ChatGPT', provider: 'codex', needs_attention: false },
       { id: 'codex-a', name: 'Harbor team key', provider: 'codex', needs_attention: false },
     ])
+    expect(listed.text).toContain(
+      'Models, as last read: subscription (claude:sign-in): fake-claude-a, fake-claude-b.',
+    )
   } finally {
     await Promise.all(closes.map((close) => close()))
   }
