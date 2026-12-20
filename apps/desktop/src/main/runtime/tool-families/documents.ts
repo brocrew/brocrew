@@ -21,9 +21,9 @@ import {
   MOST_FILES_SEARCHED,
   OLDER_FILES_COUNTED,
 } from '../../../shared/documents'
-import { FIND_WHERE_INPUT, type ToolName } from './catalog'
+import { FIND_WHERE_INPUT, type ToolName, agentToolInput } from './catalog'
 import { type FoundFile } from '../kept-file-search'
-import { MOST_WORDS_FOUND, type readerFields, readerToolInput } from './reader-inputs'
+import { MOST_WORDS_FOUND, type readerFields } from './reader-inputs'
 import {
   PAST_WORK_SEARCH_DESCRIPTION,
   pastWorkSearchParts,
@@ -351,7 +351,7 @@ export function createReadDocumentTool(
     handlerOwnsMissingInput: true,
     description:
       'Look up a resource this app keeps for a piece of work — an input its giver handed over, or a file the agent holding it kept or handed back with its reply. Returns the kept file’s path, type and size in bytes; read the path with your own file tools.',
-    input: readerToolInput(readerInputs.read_document),
+    input: agentToolInput(readerInputs.read_document),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
       const { resource } = args
@@ -401,7 +401,7 @@ export function createReadTranscriptTool(
     handlerOwnsMissingInput: true,
     description:
       'Read any conversation, by any of its labels or its id: the last message it received (and who sent it) with its latest words back, then its last turns. Filters, all optional and combined: search for words, from for who wrote a message, since and until for when the turn began, about for a task label, kind for only the messages received or only the answers. With any filter, the answer is only the matching turns and how many matched, without the last exchange. A long answer comes back short, with the whole of it in a temp file whose path ends the reply. The answer names the conversation by its address and title. Reading leaves an archived conversation archived.',
-    input: readerToolInput(readerInputs.read_transcript),
+    input: agentToolInput(readerInputs.read_transcript),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
       const problems: string[] = []
@@ -573,7 +573,7 @@ export function createFindFilesTool(
     name: 'find_files',
     handlerOwnsMissingInput: true,
     description: `Find the files this app keeps for pieces of work — the inputs givers handed over and the files agents made or kept — so you can build on what is already written. where says where to look: your tree, the default, or everywhere. Newest first. Without words it lists them; with words it finds only the files where every word appears in the file’s title, its name, its maker’s name or profile, its piece’s label or title, or — for a report, or a page’s source — its text, and a find in the text comes with the words around it. One call names at most ${String(FILES_FOUND_LISTED)} files and searches through at most ${MOST_FILES_SEARCHED.toLocaleString('en-US')}; when older files are left, the answer gives the older_than value to pass to go on. Read a file with read_document.`,
-    input: readerToolInput(readerInputs.find_files),
+    input: agentToolInput(readerInputs.find_files),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
       const problems: string[] = []

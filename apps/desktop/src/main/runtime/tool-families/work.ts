@@ -6,11 +6,7 @@ import {
   whatReachedItsHolder,
 } from './delivery'
 import { type WaitOnAsked } from '../host-split/host-command-contracts'
-import {
-  type AgentToolDefinition,
-  agentToolHandlerInput,
-  toolArgumentsAtHandler,
-} from '@brobot2/runtime'
+import { type AgentToolDefinition, toolArgumentsAtHandler } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
 import { DONE, doneWithThePiece, keptResources, tookOnForPerson } from '../agent-tool-answer-words'
@@ -18,7 +14,7 @@ import { WORK_FIELD_WORDS } from '../../../shared/work-fields'
 import { sendOverflowSaid } from '../send-overflow'
 import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
 import { PIECE_TITLE_CHARS } from '../../../shared/piece-called'
-import type { ToolName } from './catalog'
+import { type ToolName, agentToolInput } from './catalog'
 import {
   WORK_SEARCH_WORDS,
   workSearchHitLines,
@@ -544,32 +540,27 @@ export function createTakeOnWorkTool(
     handlerOwnsMissingInput: true,
     description:
       "Only for a request a person typed in your own conversation. For work an agent gave you, keep working on that piece; don't call this. Give a short brief and definition_of_done. The piece goes under your current work; name piece if that is unclear. A recorded agent giver is told. Leave work the person gave to the person, or ask them before closing or withdrawing it. Finish with reply_to_parent, then tell the person here.",
-    input: Object.fromEntries(
-      Object.entries({
-        title: z
-          .string()
-          .describe(
-            `What the piece is called — what the person asked for: one line, at most ${String(PIECE_TITLE_CHARS)} characters.`,
-          ),
-        definition_of_done: z.string().describe(WORK_FIELD_WORDS.condition),
-        brief: z.string().describe(WORK_FIELD_WORDS.brief),
-        piece: z
-          .string()
-          .optional()
-          .describe(
-            'The work you hold to put this under, by label or id. Leave it out when your current work is clear.',
-          ),
-        inputs: z
-          .array(z.string())
-          .optional()
-          .describe(
-            'Files holding the detail. Relative paths use this conversation’s working folder.',
-          ),
-      } satisfies Readonly<Record<keyof TakeOnWorkArguments, z.ZodType>>).map(([field, schema]) => [
-        field,
-        agentToolHandlerInput(schema),
-      ]),
-    ),
+    input: agentToolInput({
+      title: z
+        .string()
+        .describe(
+          `What the piece is called — what the person asked for: one line, at most ${String(PIECE_TITLE_CHARS)} characters.`,
+        ),
+      definition_of_done: z.string().describe(WORK_FIELD_WORDS.condition),
+      brief: z.string().describe(WORK_FIELD_WORDS.brief),
+      piece: z
+        .string()
+        .optional()
+        .describe(
+          'The work you hold to put this under, by label or id. Leave it out when your current work is clear.',
+        ),
+      inputs: z
+        .array(z.string())
+        .optional()
+        .describe(
+          'Files holding the detail. Relative paths use this conversation’s working folder.',
+        ),
+    } satisfies Readonly<Record<keyof TakeOnWorkArguments, z.ZodType>>),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
       // Passed through unfiltered so takeOnWorkRequestSchema, which is strict, refuses an unknown

@@ -27,7 +27,7 @@ import {
 import { PROVIDER_NAME, type ProviderUsageReading } from '../../../shared/runtime-ipc'
 import { type Provider } from '@brobot2/shared'
 import { READ_ONE_WITH_READ_DOCUMENT } from '../reply-rails'
-import { type ToolName } from './catalog'
+import { type ToolName, agentToolInput } from './catalog'
 import { WHEN_THE_ASK_LANDED } from './delivery'
 import { sameModel } from '../../../shared/model-choice'
 import { agentStateWords } from '../../../shared/agent-state'
@@ -41,7 +41,7 @@ import {
   unreadRowsSentence,
   whenSkipped,
 } from './listings'
-import { type readerFields, readerToolInput } from './reader-inputs'
+import { type readerFields } from './reader-inputs'
 import { refuseTool } from './refusals'
 import { usagePeriod } from '../../usage-readings/usage-period'
 import { z } from 'zod'
@@ -420,7 +420,7 @@ export function createListAgentsTool(
 
     description:
       "List conversations, the most recently active first, a page at a time. Filter by profile and by last-active date. Each row: conversation <address> · <title>; its agent (the name a person gave it, and the profile slug give_work takes); its state — working, waiting on the person, waiting on another conversation's answer, owing an answer (and to whom), running in the background (and what), scheduled (and when it next wakes), waiting on work it gave, or idle; its provider, model and effort; and the labels and states of the tasks it holds. get_agent_status shows context, activity and task titles. archived: true lists archived conversations instead, each with when it was archived and by whom. An archived conversation can still be read. A message or a question starts it again and brings it back, as new work given to it brings it back into the person's lists. list_profiles names every agent. Being listed doesn't promise that a message will be taken: message_agent's answer says what happened. A row marked newly active was active since the previous page and may repeat.",
-    input: readerToolInput(readerInputs.list_agents),
+    input: agentToolInput(readerInputs.list_agents),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
       const parsed = inputSchema.safeParse(args)
@@ -538,7 +538,7 @@ export function createGetAgentStatusTool(
     handlerOwnsMissingInput: true,
     description:
       "One conversation's status, by any of its labels or its id: conversation <address> · <title>, its profile, whether it is working or idle (and what it is waiting on: the person, another conversation's answer, work it gave, a schedule, or something running in the background), whether it owes an answer, its provider, model and effort (and what the provider last reported, when that differs), its context size, the tasks it holds, and when it was last active. For a service, it also shows how many tasks are waiting, or says if its queue could not be read.",
-    input: readerToolInput(readerInputs.get_agent_status),
+    input: agentToolInput(readerInputs.get_agent_status),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
       if (typeof args.agent !== 'string' || args.agent.length === 0) {

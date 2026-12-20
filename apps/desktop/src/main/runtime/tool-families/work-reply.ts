@@ -1,11 +1,7 @@
 import { toolFieldProblems } from './field-problems'
 import { sendResourcesInput } from './send-resources'
 import { whereTheReplyWent } from './delivery'
-import {
-  type AgentToolDefinition,
-  agentToolHandlerInput,
-  toolArgumentsAtHandler,
-} from '@brobot2/runtime'
+import { type AgentToolDefinition, toolArgumentsAtHandler } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
 import { keptResources } from '../agent-tool-answer-words'
@@ -18,6 +14,7 @@ import {
   TOOL_INPUT_ENUMS,
   type ToolName,
   documentedToolEnum,
+  agentToolInput,
 } from './catalog'
 import { answer, refusalAnswer, sendAnswer } from './answers'
 import { carryReplyRefusal, refusalSaid, refuseTool } from './refusals'
@@ -40,9 +37,7 @@ export function createReplyToParentTool(
     handlerOwnsMissingInput: true,
     description:
       'Finish a piece of work you were given, or took on for a person, and tell the conversation that gave it. Name the piece — its label, like W1.2, or its id — and set the required outcome to done, blocked or failed; the app knows where it goes, and starts that conversation if nothing is running in it. A piece you took on with take_on_work goes to no other conversation: tell the person here. Hand files with resources. Each is kept as a resource that conversation can read. Returns the piece’s label, the resources kept, and where the reply went: straight to that conversation, held until it is free, kept for its next start when it could not take it now, or not delivered — with why.',
-    input: Object.fromEntries(
-      Object.entries(replyInput).map(([field, schema]) => [field, agentToolHandlerInput(schema)]),
-    ),
+    input: agentToolInput(replyInput),
     call: (args) =>
       (async () => {
         args = toolArgumentsAtHandler(args)

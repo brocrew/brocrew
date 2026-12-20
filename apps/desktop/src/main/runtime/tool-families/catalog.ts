@@ -5,7 +5,7 @@ import { type Provider, providerDescriptor, providerRecord, providerSchema } fro
 import { QUESTION_RECIPIENTS, RECIPIENT_MEANS } from '../../../shared/questions'
 import { THEME_TOOL_NAMES } from '../../themes/tool-words'
 import { type ToolsToldInText } from '../factory-text'
-import { agentToolStringEnum } from '@brobot2/runtime'
+import { agentToolHandlerInput, agentToolStringEnum } from '@brobot2/runtime'
 import { z } from 'zod'
 import { TASK_RECORD_SECTIONS } from '../task-record-pages'
 
@@ -175,6 +175,13 @@ export function documentedToolEnum<Member extends string>(
   const memberSentences = vocabulary.members.map((member) => vocabulary.sentences[member]).join(' ')
   return agentToolStringEnum(vocabulary.members).describe(
     `${before} One of ${vocabulary.members.join(', ')}. ${memberSentences}${after === '' ? '' : ` ${after}`}`,
+  )
+}
+
+/** A tool's published input: each of its fields as the handler receives it. */
+export function agentToolInput(fields: Readonly<Record<string, z.core.$ZodType>>) {
+  return Object.fromEntries(
+    Object.entries(fields).map(([field, schema]) => [field, agentToolHandlerInput(schema)]),
   )
 }
 

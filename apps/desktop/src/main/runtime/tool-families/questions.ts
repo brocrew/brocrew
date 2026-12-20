@@ -1,15 +1,11 @@
 import { ASKED_TO_STOP } from '../../../shared/how-work-stopped'
-import {
-  type AgentToolDefinition,
-  agentToolHandlerInput,
-  toolArgumentsAtHandler,
-} from '@brobot2/runtime'
+import { type AgentToolDefinition, toolArgumentsAtHandler } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
 import { conversationLine } from '../../../shared/conversation-address'
 import { type RequestState, type VisibleQuestion } from '../../../shared/question-contracts'
 import { REQUEST_IS_OPEN, theChannelRefusalIn } from '../../../shared/questions'
-import { type ToolName } from './catalog'
+import { type ToolName, agentToolInput } from './catalog'
 import { outboundOverflowSaid, sendOverflowAttachment } from '../send-overflow'
 import { sendResourcesInput, sendResourcesProblem } from './send-resources'
 import { answer, refusalAnswer, sendAnswer } from './answers'
@@ -25,7 +21,7 @@ import {
   whenSkipped,
 } from './listings'
 import { whatBecameOfTheStop } from './delivery'
-import { type readerFields, readerToolInput } from './reader-inputs'
+import { type readerFields } from './reader-inputs'
 import { workRequestRefused } from '../spawn-rails'
 import { z } from 'zod'
 import {
@@ -160,49 +156,45 @@ export function createAnswerQuestionTool(
     name: 'answer_question',
     handlerOwnsMissingInput: true,
     description: `Answer a question addressed to your conversation, or say you can't, with cannot_answer: why, and who might know. Find the answer however you need — yourself, by asking others, by reading transcripts or by giving work — and answer in your own words. Only the person answers questions and actions addressed to them. If you asked and no longer need it, withdraw your request; withdrawal does not answer it. The app sends you the question, the id to quote and the asked_by beside it. Hand files with resources. ${LONG_TEXT_SAID} By default the asker reads your answer as soon as its turn can stop for it. A turn waiting on an answer or started by the person finishes first. Give interrupt: false to let the current turn finish. Its other questions stay open.`,
-    input: Object.fromEntries(
-      Object.entries({
-        [ANSWER_QUESTION_ARGUMENT]: z
-          .string()
-          .describe('The question id, exactly as the app gave it to you.'),
-        // Tells apart two questions that share an id.
-        [ASKED_BY_ARGUMENT]: z.string().optional().describe(ASKED_BY_SAYS),
-        [ANSWER_ANSWERS_ARGUMENT]: z
-          .array(
-            z.object({
-              part: z
-                .string()
-                .describe('The part id, exactly as the app listed it under this question.'),
-              answer: z
-                .array(z.string())
-                .describe(
-                  'What you choose for that part — one option label, unless the part says it takes more than one. A part that takes an answer of your own takes your words here instead.',
-                ),
-            }),
-          )
-          .optional()
-          .describe(
-            'One entry per part the question asks about. A question with a part left out is refused and nothing is sent. Leave it out only when you give cannot_answer.',
-          ),
-        [ANSWER_CANNOT_ARGUMENT]: z
-          .string()
-          .optional()
-          .describe(
-            "You can't answer it: say why, and who might know if you can. The one who asked is told.",
-          ),
-        resources: sendResourcesInput,
-        [ANSWER_INTERRUPT_ARGUMENT]: z
-          .boolean()
-          .optional()
-          .describe(
-            `When false, the asker reads your answer after its current turn. Otherwise an eligible turn is asked to stop. Its other questions stay open.`,
-          ),
-        // `satisfies` limits the fields to AnswerQuestionArguments, so an extra one, such as who
-        // answered, is a compile error.
-      } satisfies Readonly<Record<keyof AnswerQuestionArguments, z.ZodType>>).map(
-        ([field, schema]) => [field, agentToolHandlerInput(schema)],
-      ),
-    ),
+    input: agentToolInput({
+      [ANSWER_QUESTION_ARGUMENT]: z
+        .string()
+        .describe('The question id, exactly as the app gave it to you.'),
+      // Tells apart two questions that share an id.
+      [ASKED_BY_ARGUMENT]: z.string().optional().describe(ASKED_BY_SAYS),
+      [ANSWER_ANSWERS_ARGUMENT]: z
+        .array(
+          z.object({
+            part: z
+              .string()
+              .describe('The part id, exactly as the app listed it under this question.'),
+            answer: z
+              .array(z.string())
+              .describe(
+                'What you choose for that part — one option label, unless the part says it takes more than one. A part that takes an answer of your own takes your words here instead.',
+              ),
+          }),
+        )
+        .optional()
+        .describe(
+          'One entry per part the question asks about. A question with a part left out is refused and nothing is sent. Leave it out only when you give cannot_answer.',
+        ),
+      [ANSWER_CANNOT_ARGUMENT]: z
+        .string()
+        .optional()
+        .describe(
+          "You can't answer it: say why, and who might know if you can. The one who asked is told.",
+        ),
+      resources: sendResourcesInput,
+      [ANSWER_INTERRUPT_ARGUMENT]: z
+        .boolean()
+        .optional()
+        .describe(
+          `When false, the asker reads your answer after its current turn. Otherwise an eligible turn is asked to stop. Its other questions stay open.`,
+        ),
+      // `satisfies` limits the fields to AnswerQuestionArguments, so an extra one, such as who
+      // answered, is a compile error.
+    } satisfies Readonly<Record<keyof AnswerQuestionArguments, z.ZodType>>),
     call: (args) =>
       (async () => {
         args = toolArgumentsAtHandler(args)
@@ -410,7 +402,7 @@ export function createListQuestionsTool(
     handlerOwnsMissingInput: true,
     description:
       'Questions waiting on you — from the conversations you started, and from any agent that asked you by name — with the words to answer. The ones that are over are counted and not listed: state: "ended" or "all" lists them too, newest first and as many as limit says, each with how it ended and without its words. Each one also reaches you as a message, and this app starts you for it if nothing is running in you; it stays here until it is answered or ends. Answer one with answer_question, quoting its id — and its asked_by too when another row shares that id.',
-    input: readerToolInput(readerInputs.list_questions),
+    input: agentToolInput(readerInputs.list_questions),
     call: async (args) => {
       args = toolArgumentsAtHandler(args)
       const asked = theListingAsked(args.state, args.limit)
