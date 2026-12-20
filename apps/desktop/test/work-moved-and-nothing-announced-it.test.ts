@@ -21,6 +21,7 @@ import {
   closeHostFixtureFailFast,
   RecordingSink,
   numberedFixtureHostPaths,
+  latestToolset,
 } from './lib/host-fixture'
 
 /**
@@ -86,11 +87,7 @@ describe('638 · a change to a conversation’s work announces itself', () => {
 
   const personOpens = personOpener(() => ({ host, root, window }), 'ask')
 
-  const lastToolset = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const lastToolset = (): AgentToolset => latestToolset(handed)
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)

@@ -8,6 +8,7 @@ import {
   neutralHostDeps,
   RecordingSink,
   numberedLaunches,
+  latestToolset,
 } from './lib/host-fixture'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -17,7 +18,7 @@ import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
-import type { ToolName } from '../src/main/runtime/agent-tools'
+import { wholeAnswerOn } from './helpers/call-tool'
 import { resourcesRoot } from '../src/main/resources/resources'
 
 /**
@@ -103,24 +104,12 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const theToolsetJustHandedOut = (): AgentToolset => latestToolset(handed)
 
-  const call = async (
-    toolset: AgentToolset,
-    name: ToolName,
-    args: Record<string, unknown>,
-  ): Promise<{ structured: Record<string, unknown>; text: string }> => {
-    const tool = toolset.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const answered = await tool.call(args)
-    return {
-      structured: (answered.structured ?? {}) as Record<string, unknown>,
-      text: answered.text,
-    }
+  /** As the shared whole answer, with a missing structured answer read as empty. */
+  const call = async (...args: Parameters<typeof wholeAnswerOn>) => {
+    const answer = await wholeAnswerOn(...args)
+    return { ...answer, structured: answer.structured ?? {} }
   }
 
   const personOpens = personOpener(() => ({ host, root, window }), 'ask')

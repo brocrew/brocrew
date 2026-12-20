@@ -24,6 +24,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
   fixtureProviderConfig,
+  latestToolset,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 
@@ -198,11 +199,7 @@ describe('373 · a parent that survives a restart', () => {
   /** The toolset one session is offered, called the way a provider would call it. */
 
   /** ⛔ The toolset the HOST handed the launch or reopen that just happened. */
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const theToolsetJustHandedOut = (): AgentToolset => latestToolset(handed)
 
   /** What a restart is, from this host's point of view: the ledger survives and the slots do not. */
   const restart = async (): Promise<void> => {
