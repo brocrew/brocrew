@@ -489,7 +489,9 @@ const tailParts = computed(() =>
   min-width: 0;
 }
 .rail-standing-shorten-profile .rail-standing-tail {
-  flex-shrink: 1;
+  flex: none;
+  /* A long folder must leave room for the state, age and start of the name. */
+  max-width: max(0px, calc(100% - 8em));
 }
 .rail-standing-worker :is(.rail-standing-separator, .rail-standing-tail) {
   white-space: pre;

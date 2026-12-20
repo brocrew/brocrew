@@ -515,3 +515,34 @@ it('keeps a short worker state visible beside a long directory name', () => {
     state.closest('small')!.getBoundingClientRect().right + 0.05,
   )
 })
+
+it('fits the whole short directory when the worker name has to shorten', () => {
+  const m = mount(
+    ConversationRow,
+    {
+      row: {
+        id: 'worker',
+        facets: null,
+        plateLabel: 'Fictional Dev',
+        head: 'plain',
+        canonical: true,
+        title: 'Fictional worker piece',
+        status: {
+          profile: 'Fictional Dev',
+          word: 'idle',
+          activityAt: NOW - 10 * 60_000,
+          place: 'work',
+        },
+      },
+      layout: 'contents',
+      worker: true,
+      minute: NOW,
+    },
+    { width: 147 },
+  )
+  const place = m.host.querySelector<HTMLElement>('.rail-standing-tail')!
+  const text = place.querySelector<HTMLElement>('span')!
+  expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
+    place.getBoundingClientRect().right + 0.05,
+  )
+})
