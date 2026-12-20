@@ -12,6 +12,9 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { openElsewhere } from '../src/renderer/src/lib/taking-over'
 import { conversationList } from '../src/renderer/src/lib/conversation-list'
+import { conversationAndHelpers, waitingCards } from '../src/renderer/src/lib/owed-here'
+import type { PersonsQueue } from '../src/renderer/src/lib/persons-queue'
+import { ref } from 'vue'
 import { WALK_COVERS } from '../src/shared/questions'
 import { type RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
@@ -99,9 +102,10 @@ describe('543 · who called whom', () => {
     from: string,
     to: string,
     piece: string,
-    over: { title?: string; held?: boolean } = {},
+    over: { title?: string; held?: boolean; under?: { piece: string; label: string } } = {},
   ): string => {
-    const root = store.rootOf(from)
+    // Under the giver's root, or under the piece `under` names.
+    const root = over.under ?? store.rootOf(from)
     if (root === null) throw new Error(`${from} holds no root to give from`)
     const number = store.numberUnder(root.piece)
     const title = over.title ?? 'look at the migration'
@@ -664,13 +668,14 @@ describe('543 · who called whom', () => {
       expect(answer.children.rows.map((row) => row.conversation)).toEqual([child])
       // ⚑ **And it offers no act** — nothing on this answer is a press. ⚑ **D-016** · `710`'s
       // `readersProject` (a fact, not a press) went with projects. ⚑ W4.203 · `lastReported` is a
-      // fact too.
+      // fact too, and 1477's `underItsOpenWork`.
       expect(Object.keys(answer).sort()).toEqual([
         'children',
         'conversation',
         'lastReported',
         'parent',
         'readAt',
+        'underItsOpenWork',
         'workGivenOut',
         'workTakenIn',
       ])
@@ -696,6 +701,62 @@ describe('543 · who called whom', () => {
       announced.length = 0
       await host.createAgent({ slug: 'a-control-agent' } as never)
       expect(announced, 'the channel is live in this harness').not.toEqual([])
+    })
+  })
+
+  /* ═══════════════ §10 · 1477 · a conversation's Waiting on you tab, by its open work ═══════════════ */
+
+  describe('§10 · 1477 · a tab shows its conversation and the open pieces under it', () => {
+    /** One question card from each conversation, and nothing else. */
+    const questionsFrom = (ids: readonly string[]): PersonsQueue => {
+      const none = ref({ rows: [] })
+      return {
+        view: none,
+        cardRows: ref(ids.map((sessionId) => ({ key: `question-${sessionId}`, sessionId }))),
+        todoCards: ref([]),
+        asks: none,
+        serverRequests: none,
+        serverRequestsSettled: ref([]),
+        workCards: ref({ incidents: [], recoveries: [] }),
+        stalled: none,
+        stoppedCards: ref([]),
+      } as unknown as PersonsQueue
+    }
+    /** The question cards a conversation's tab draws, from the host's own reading of it. */
+    const tabOf = async (id: string, persons: PersonsQueue): Promise<string[]> => {
+      const read = await host.whoCalledWhom(id)
+      const within = conversationAndHelpers(
+        { conversation: id, read, answered: true, atWork: null },
+        id,
+      )
+      return waitingCards(persons, null, [], within)
+        .questions.map((card) => card.key)
+        .sort()
+    }
+
+    it('🔴 another conversation of the same agent never shows, even one it started or gave work to', async () => {
+      const w3 = conversation('sess_w3', 'organiser')
+      // Started by w3, then the person's own: its first task is its own root, not w3's piece.
+      const w5 = conversation('sess_w5', 'organiser', { parent: w3 })
+      store.ensurePersonalRoot(w5, tick())
+      giveWork(w3, w5, 'work_to_w5')
+      // Started for w3's open piece, and one more level down.
+      const helper = conversation('sess_helper', 'worker', { parent: w3 })
+      giveWork(w3, helper, 'work_open')
+      const below = conversation('sess_below', 'worker', { parent: helper })
+      giveWork(helper, below, 'work_below', { under: store.firstTaskOf(helper)! })
+      // Started for a piece of w3's that has finished.
+      const finished = conversation('sess_finished', 'worker', { parent: w3 })
+      giveWork(w3, finished, 'work_done')
+      answerWork(finished, 'work_done')
+
+      const persons = questionsFrom([w3, w5, helper, below, finished])
+      expect(await tabOf(w3, persons)).toEqual([
+        'question-sess_below',
+        'question-sess_helper',
+        'question-sess_w3',
+      ])
+      expect(await tabOf(w5, persons)).toEqual(['question-sess_w5'])
     })
   })
 })

@@ -84,6 +84,13 @@ export interface WhoCalledWhom {
   /** ⚑ **The work this conversation was given** — every row has `to` equal to {@link conversation}. */
   readonly workTakenIn: LedgerWalk<WorkEdge>
   /**
+   * 1477 · The conversations working on an open piece under this one's work, all the way down: each
+   * was started for that piece, so its first task is the piece. A conversation with work of its own
+   * is never here, even when this one started it or gave it a piece. Its Waiting on you tab shows
+   * cards from these and from itself. Optional in the type only, as {@link lastReported} is.
+   */
+  readonly underItsOpenWork?: readonly string[]
+  /**
    * 🔴 **What each conversation this read names last reported**, keyed by conversation id: this
    * one, its parent, its children, and both ends of every piece of work above — every one this app
    * holds a row for. ⚑ For a conversation that is not running as much as for one that is: an ended

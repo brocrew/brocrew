@@ -84,6 +84,7 @@ interface WorkReadSources {
     | 'parentOf'
     | 'spawnedBy'
     | 'workThisOneWasGiven'
+    | 'firstTaskOf'
   >
   readonly oneWaitReadPerAnswer: (
     unread: RowsUnread,
@@ -293,10 +294,35 @@ export class WorkReads {
       // The walk's own counts are passed through: they say what was read, not what was found.
       workGivenOut: this.sources.markedForAPerson(workGivenOut),
       workTakenIn: this.sources.markedForAPerson(workTakenIn),
+      underItsOpenWork: this.underItsOpenWork(sessionId, workGivenOut),
       lastReported: this.sources.lastReportedOf(named),
       // Stamped last, after every read.
       readAt: Date.now(),
     }
+  }
+
+  /**
+   * 1477 · The conversations started for an open piece under this one's work, all the way down.
+   * Starts from the snapshot's own outgoing work, then reads each such conversation's.
+   */
+  private underItsOpenWork(sessionId: string, given: LedgerWalk<WorkEdge>): string[] {
+    const store = this.sources.store
+    const seen = new Set([sessionId])
+    const found: string[] = []
+    let open = given.rows
+      .filter((edge) => TASK_IS_OPEN[edge.state])
+      .map((edge) => ({ piece: edge.piece, owner: edge.to }))
+    while (open.length > 0) {
+      const next: string[] = []
+      for (const { piece, owner } of open) {
+        if (seen.has(owner) || store.firstTaskOf(owner)?.piece !== piece) continue
+        seen.add(owner)
+        found.push(owner)
+        next.push(owner)
+      }
+      open = next.flatMap((one) => store.piecesGivenBy(one, undefined, 'open'))
+    }
+    return found
   }
 
   private localTurnFacts(
