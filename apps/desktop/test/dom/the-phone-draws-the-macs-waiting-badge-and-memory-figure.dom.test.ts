@@ -1,22 +1,26 @@
 import { afterEach, expect, it } from 'vitest'
-import type { Component } from 'vue'
+import { defineComponent, h, type Component } from 'vue'
 import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
-import RunFigures from '../../src/renderer/src/components/RunFigures.vue'
-import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
+import AgentRows from '../../src/renderer/src/components/AgentRows.vue'
+import UsageCards from '../../src/renderer/src/components/UsageCards.vue'
 import WaitingBadge from '../../src/renderer/src/components/WaitingBadge.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import { DRAWER_W_MIN } from '../../src/renderer/src/lib/drawer'
+import { useConnectionUsage } from '../../src/renderer/src/composables/useConnectionUsage'
+import { processMemoryWords } from '../../src/renderer/src/lib/process-memory'
 import { PARTIAL_WAITING_COUNT } from '../../src/renderer/src/lib/live-signal'
 import { phoneConversationRows } from './phone-conversation-rows'
-import { META, drawerProps, mount, unmountAll, type Mounted } from './harness'
+import { mount, unmountAll, type Mounted } from './harness'
+import { noPhoneList, phoneAgentsOpen } from './phone-agents-open'
+import { providersBridge } from '../../look/fixtures/providers'
 import { railOver } from './ordinary-rail-rows.fixture'
 import { throughTheClient } from './through-the-client'
-import { drawnReady } from './drawn'
 
 afterEach(() => {
   unmountAll()
-  screenFacts().update({ processMemory: new Map() })
+  noPhoneList()
+  screenFacts().update({ processMemory: new Map(), memoryUnmeasured: null })
+  Reflect.deleteProperty(window, 'api')
 })
 
 const MB = 1024 ** 2
@@ -30,17 +34,14 @@ const NOTHING_YET = {
   mac: 'Mac',
   conversation: null,
   conversations: [],
-  running: [],
   minute: 0,
   waitingCount: 0,
   coverageComplete: true,
   connected: true,
 }
 
-function phone(shown: Record<string, unknown>, bytes: number | null = null): Mounted {
-  const ids = ((shown['running'] ?? []) as { sessionId: string }[]).map((one) => one.sessionId)
-  const processMemory = async () =>
-    bytes === null ? null : { conversations: ids.map((conversation) => ({ conversation, bytes })) }
+function phone(shown: Record<string, unknown>): Mounted {
+  const processMemory = async () => null
   return mount(
     throughTheClient(PhoneCompanion, { processMemory }),
     { ...NOTHING_YET, ...shown },
@@ -75,28 +76,50 @@ it("draws the phone's count with the rail's own badge, starred when read in part
   }
 })
 
-it("draws each running agent's memory on the phone with the Mac card's memory figure", async () => {
-  const running = phoneConversationRows(2)
-  const m = phone({ conversations: running, running }, 314 * MB)
-  m.host.querySelector<HTMLElement>('.phone-status-link')!.click()
-  const onThePhone = () => [
-    ...m.host.querySelectorAll<HTMLElement>('.phone-status-row .run-figure'),
-  ]
-  await expect.poll(() => onThePhone().length).toBe(2)
-
-  screenFacts().update({ processMemory: new Map([[META.sessionId, 314 * MB]]) })
-  const card = mount(SessionDrawer as never, drawerProps({ named: null, identities: null }), {
-    width: DRAWER_W_MIN,
-    height: 900,
-  })
-  await drawnReady()
-  const onTheCard = card.q('card-run-memory')
-
-  for (const figure of [...onThePhone(), onTheCard]) {
-    expect(drawnBy(figure)).toBe(RunFigures)
-    expect(figure.classList.contains('memory')).toBe(true)
-    expect(figure.querySelector('use')?.getAttribute('href')).toBe('#i-ram')
-    expect(figure.textContent?.trim()).toBe('314 MB')
-    expect(figure.title).toBe('Agent process memory; commands excluded')
+it("draws Status from what the Mac's usage panel reads: its count, its memory and its agent rows", async () => {
+  providersBridge()
+  const rows = phoneConversationRows(3)
+  // Two agents work and one is open but idle; each process holds 314 MB.
+  phoneAgentsOpen(rows, rows, (row) => row !== rows[2])
+  const reading = {
+    conversations: rows.map(({ sessionId }) => ({ conversation: sessionId, bytes: 314 * MB })),
   }
+  const onThePhone = mount(
+    throughTheClient(PhoneCompanion, { processMemory: async () => reading }),
+    { ...NOTHING_YET, conversations: rows },
+    { width: 390, height: 844 },
+  )
+  onThePhone.host.querySelector<HTMLElement>('.phone-status-link')!.click()
+  const figures = () =>
+    [...onThePhone.host.querySelectorAll('.phone-totals dd')].map((dd) => dd.textContent?.trim())
+  await expect.poll(figures).toEqual(['2', processMemoryWords(3 * 314 * MB)])
+  expect(onThePhone.host.querySelector('.phone-totals dt')?.textContent?.trim()).toBe(
+    'working of 3 agents open',
+  )
+
+  // The Mac's own usage panel over the same window state draws the same figures and rows.
+  const onTheMac = mount(
+    defineComponent({
+      setup() {
+        const usage = useConnectionUsage()
+        return () =>
+          h(UsageCards, {
+            groups: usage.groups.value,
+            totals: usage.totals.value,
+            clock: usage.clock.value,
+            openKey: usage.groups.value[0]?.key ?? null,
+          })
+      },
+    }),
+    {},
+  )
+  const said = (el: Element | null) => el?.textContent?.replace(/\s+/g, ' ').trim()
+  const macLine = said(onTheMac.q('usage-working').parentElement)
+  expect(said(onTheMac.q('usage-working'))).toContain('2')
+  expect(macLine).toContain('of 3 agents open')
+  expect(said(onTheMac.q('usage-memory'))).toBe(figures()[1])
+  const agents = (m: Mounted) => [...m.host.querySelectorAll('[data-cy^="usage-row-"]')]
+  expect(agents(onThePhone)).toHaveLength(3)
+  expect(agents(onThePhone).map(said)).toEqual(agents(onTheMac).map(said))
+  for (const row of agents(onThePhone)) expect(drawnBy(row)).toBe(AgentRows)
 })

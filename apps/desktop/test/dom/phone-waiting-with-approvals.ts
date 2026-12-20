@@ -24,7 +24,6 @@ export async function phoneWaitingWithApprovals(width: number, height: number): 
             minute: 0,
             waitingCount: persons.corner.value?.count ?? 0,
             conversations: [],
-            running: [],
             conversation: null,
           },
           { waiting: () => h(WaitingOnYou, { stack: true, needsYou: [], clock: NOW }) },

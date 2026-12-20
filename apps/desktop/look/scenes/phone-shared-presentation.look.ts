@@ -1,4 +1,5 @@
 import { defineComponent, h, nextTick, reactive, ref } from 'vue'
+import { phoneAgentsOpen } from '../../test/dom/phone-agents-open'
 import { expect } from 'vitest'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
@@ -34,6 +35,7 @@ scene('phone-shared-presentation', async (stage) => {
   held.meta = { ...held.meta!, profileId: 'site-builder' }
   const surface = defineComponent({
     setup() {
+      phoneAgentsOpen(rows)
       const selected = ref<string | null>(null)
       return () =>
         h(
@@ -46,7 +48,6 @@ scene('phone-shared-presentation', async (stage) => {
             waitingCount: 0,
             conversations: rows,
             starredEntries,
-            running: rows,
             conversation: selected.value,
             conversationReady: true,
             onOpen: (id: string) => {

@@ -18,6 +18,7 @@ import type { ProviderBlockStore } from '../lib/provider-limit-facts'
 import { railFacts, useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
 import { workByConversation } from '../lib/working-together'
 import { keptIfSame, keptRowsIfSame } from '../lib/kept-if-same'
+import { agentsOpen } from '../lib/agents-open'
 import type { AppInfo } from '@brobot2/shared'
 import { whereItWorks } from '../lib/session-record'
 import { agentName, agentNamer } from '../../../shared/runtime-ipc'
@@ -116,30 +117,10 @@ export function useRailRows(
       lists.update({ runningConversations: null })
       return
     }
-    const live = new Map(
-      [...hostResumable.value, ...hostUnresumable.value]
-        .filter((row) => row.running !== 'not-running')
-        .map(
-          (row) =>
-            [
-              row.sessionId,
-              {
-                provider: row.provider,
-                connectionId: row.connectionId ?? null,
-                ...('model' in row
-                  ? { model: row.model, reasoningEffort: row.reasoningEffort }
-                  : {}),
-              },
-            ] as const,
-        ),
-    )
     // The list changes far more often than what is running, so an unchanged set keeps its array.
     running = keptIfSame(
       running,
-      listed.value.flatMap(({ sessionId, state }) => {
-        const life = live.get(sessionId)
-        return life === undefined ? [] : [{ sessionId, ...life, state }]
-      }),
+      agentsOpen(listed.value, [...hostResumable.value, ...hostUnresumable.value]),
     )
     lists.update({ runningConversations: running })
   })

@@ -1,18 +1,17 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import type { ProcessMemory } from '../../../shared/runtime-ipc'
 import { useClientApi } from '../client-provider/injection'
 import BackButton from '../components/BackButton.vue'
 import NewConversationButton from '../components/NewConversationButton.vue'
 import BrandLockup from '../components/BrandLockup.vue'
-import ConversationRow from '../components/ConversationRow.vue'
 import ConversationListStatus from '../components/ConversationListStatus.vue'
-import RunFigures from '../components/RunFigures.vue'
+import AgentRows from '../components/AgentRows.vue'
 import ToastStack from '../components/ToastStack.vue'
 import WaitingBadge from '../components/WaitingBadge.vue'
 import WorkingCount from '../components/WorkingCount.vue'
-import { processMemoryWords } from '../lib/process-memory'
-import { NOT_MEASURED, totalMemoryWords } from '../lib/agent-panel'
+import { NOT_MEASURED } from '../lib/agent-panel'
+import { agentTotals } from '../lib/agents-open'
+import { screenFacts, useWhoCalledWhom } from '../composables/useWhoCalledWhom'
 import { readOrNull } from '../lib/read-or-null'
 import ConversationGroup from '../components/ConversationGroup.vue'
 import LibraryEmptyState from '../components/LibraryEmptyState.vue'
@@ -34,7 +33,6 @@ const props = defineProps<{
   conversations: readonly RailRow[] | null
   conversationError?: string | null
   starredEntries?: ReadonlyMap<string, LibraryEntry>
-  running: readonly RailRow[] | null
   conversation: string | null
   conversationReady?: boolean
   notice?: string | null
@@ -80,12 +78,7 @@ const { sections, sectionOpen, rowsIdOf, moreRecent, recentLimit } = useRailSect
   ref([]),
   starredRows,
 )
-const titleSections = computed(() =>
-  screen.value === 'status'
-    ? [...sections.value, { open: true, rows: props.running ?? [] }]
-    : sections.value,
-)
-const views = useRailRowViews(groupProps, titleSections, minute, ref(new Map()), useProviderLabel())
+const views = useRailRowViews(groupProps, sections, minute, ref(new Map()), useProviderLabel())
 /** An empty list says whether there are none at all, or only none on the phone's part of the list. */
 const emptyList = computed(() =>
   props.coverageComplete
@@ -93,37 +86,42 @@ const emptyList = computed(() =>
     : { title: 'No conversations to show', detail: "Some aren't listed on the phone." },
 )
 
-/** A Status row says no model or effort; with the card's words, the memory is its one figure. */
-const UNSHOWN = { value: null, why: '' } as const
-const memory = ref<ProcessMemory | null>(null)
-const bytesByConversation = computed(
-  () =>
-    new Map(memory.value?.conversations.map(({ conversation, bytes }) => [conversation, bytes])),
+/**
+ * Status shows what the Mac's usage panel shows: the agents open, how many work, and their memory,
+ * from the same list and the same memory reading, counted by the same function.
+ */
+const cast = useWhoCalledWhom()
+const facts = screenFacts()
+const openAgents = computed(() => cast.runningConversations.value)
+const totals = computed(() =>
+  agentTotals(openAgents.value, cast.processMemory.value, cast.memoryUnmeasured.value),
 )
-/** The total memory card's words: the figure, or why there is none, as the Mac says it. */
-const totalMemory = computed(() => {
-  const rows = props.running
-  if (rows === null || memory.value === null) return null
-  return totalMemoryWords(rows, bytesByConversation.value, memory.value.unmeasured ?? null)
-})
-const totalMemoryHasFigure = computed(
-  () => totalMemory.value !== null && totalMemory.value !== NOT_MEASURED,
+/** The count card says what the Mac's panel says: how many work, of how many open. */
+const workingOf = computed(() =>
+  totals.value.open === null ? 'agents working' : `working of ${totals.value.open} agents open`,
+)
+const memoryHasFigure = computed(
+  () => totals.value.memory !== null && totals.value.memory !== NOT_MEASURED,
 )
 
-watch(
-  [screen, () => props.connected, () => props.running],
-  async ([shown, connected], _, onCleanup) => {
-    if (!connected) {
-      memory.value = null
-      return
-    }
-    if (shown !== 'status') return
-    let current = true
-    onCleanup(() => (current = false))
-    const reading = await readOrNull(() => client.sessions.processMemory())
-    if (current) memory.value = reading
-  },
-)
+watch([screen, () => props.connected, openAgents], async ([shown, connected], _, onCleanup) => {
+  if (!connected) {
+    facts.update({ processMemory: new Map(), memoryUnmeasured: null })
+    return
+  }
+  if (shown !== 'status') return
+  let current = true
+  onCleanup(() => (current = false))
+  cast.readAtWork.value?.()
+  const reading = await readOrNull(() => client.sessions.processMemory())
+  if (!current) return
+  facts.update({
+    processMemory: new Map(
+      (reading?.conversations ?? []).map(({ conversation, bytes }) => [conversation, bytes]),
+    ),
+    memoryUnmeasured: reading?.unmeasured ?? null,
+  })
+})
 
 // Each screen is a browser history entry, so the phone's own Back walks back through them. A
 // conversation's entry names it, so Back brings back the conversation that was shown there.
@@ -218,8 +216,8 @@ defineExpose({ showConversation, screen })
         @click="newConversation"
       />
       <button type="button" class="phone-head-button phone-status-link" @click="go('status')">
-        <template v-if="running !== null"
-          ><WorkingCount :count="running.length" compact /> running</template
+        <template v-if="totals.working !== null"
+          ><WorkingCount :count="totals.working" compact /> working</template
         >
         <template v-else>Status</template>
       </button>
@@ -319,42 +317,22 @@ defineExpose({ showConversation, screen })
         <div class="phone-scroll phone-status">
           <dl class="phone-totals">
             <div>
-              <dt>agents running</dt>
+              <dt>{{ workingOf }}</dt>
               <dd>
-                <WorkingCount v-if="running !== null" :count="running.length" compact />
+                <WorkingCount v-if="totals.working !== null" :count="totals.working" compact />
                 <template v-else>—</template>
               </dd>
             </div>
             <div>
               <dt>total agent memory</dt>
-              <dd :class="{ 'phone-unmeasured': !totalMemoryHasFigure }">
-                {{ totalMemory ?? 'not read yet' }}
+              <dd :class="{ 'phone-unmeasured': !memoryHasFigure }">
+                {{ totals.memory ?? 'not read yet' }}
               </dd>
             </div>
           </dl>
-          <p v-if="running === null" role="status">Agent status unavailable</p>
-          <h2 v-else-if="running.length > 0">Running agents</h2>
-          <div
-            v-for="row in running"
-            :key="row.sessionId"
-            class="phone-status-row"
-            :inert="!connected || undefined"
-          >
-            <ConversationRow
-              :row="views.railView(row, 'agent')"
-              :minute="minute"
-              id-prefix="phone-status"
-            >
-              <template #aside>
-                <RunFigures
-                  v-if="bytesByConversation.has(row.sessionId)"
-                  :model="UNSHOWN"
-                  :effort="UNSHOWN"
-                  :memory="{ value: processMemoryWords(bytesByConversation.get(row.sessionId)!) }"
-                  card-words
-                />
-              </template>
-            </ConversationRow>
+          <p v-if="openAgents === null" role="status">Agent status unavailable</p>
+          <div v-else :inert="!connected || undefined">
+            <AgentRows :agents="openAgents" heading="Agent" none="No agents running" @open="open" />
           </div>
         </div>
       </section>
@@ -506,11 +484,6 @@ defineExpose({ showConversation, screen })
 }
 .phone-empty {
   padding: 0 var(--space-9);
-}
-.phone-status-row {
-  padding: var(--space-2) var(--space-3);
-  border-bottom: var(--border-width) solid var(--line);
-  background: var(--panel);
 }
 /* Back belongs to browser navigation; the pane below owns the shared conversation header. */
 .phone-conversation-title {

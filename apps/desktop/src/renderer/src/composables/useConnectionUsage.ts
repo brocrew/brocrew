@@ -3,7 +3,7 @@ import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import { onAServer, type ProviderConnection } from '@brobot2/shared'
 import type { Provider, ProviderUsageReading } from '../../../shared/runtime-ipc'
 import { drawnInTheTitleBar, TITLE_BAR_WINDOWS } from '../../../shared/usage-window'
-import { totalMemoryWords } from '../lib/agent-panel'
+import { agentTotals } from '../lib/agents-open'
 import { currentUsageWarnings } from '../lib/current-usage-warnings'
 import {
   atItsLimitSays,
@@ -205,18 +205,13 @@ export function useConnectionUsage(
   })
 
   /** The rail supplies running membership on every page, independently of graph reads. */
-  const totals = computed<UsageTotals>(() => {
-    const rows = cast.runningConversations.value
-    if (rows === null) return { open: null, working: null, memory: null, unmeasured: null }
-    const counts = {
-      open: rows.length,
-      working: rows.filter((row) => isWorking(row.state)).length,
-    }
-    // Where main could measure no process, the memory says so as the agent cards do.
-    const unmeasured = cast.memoryUnmeasured.value
-    const memory = totalMemoryWords(rows, cast.processMemory.value, unmeasured)
-    return { ...counts, memory, unmeasured }
-  })
+  const totals = computed<UsageTotals>(() =>
+    agentTotals(
+      cast.runningConversations.value,
+      cast.processMemory.value,
+      cast.memoryUnmeasured.value,
+    ),
+  )
 
   const description = computed(() => {
     const { open, working, memory, unmeasured } = totals.value
