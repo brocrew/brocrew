@@ -1,8 +1,10 @@
 import type { Dialog, Download, FileChooser, Page } from 'playwright-core'
 import { unwrapBrowserHandle, type ProfileBrowser } from './browser/profileBrowser.js'
 import { untilAbort } from './browser/waitForBrowser.js'
+import { settledWithin } from './settled.js'
 export class TabError extends Error {}
 const RING_SIZE = 200
+const CHOOSER_RESTORE_MS = 1000
 interface Ring<T> {
   push(entry: Omit<T, 'seq'>): T
   since(since?: number): T[]
@@ -225,9 +227,21 @@ export class TabRegistry {
       }
     }
     const stop = async () => {
+      let restored = !channel
       try {
         // Await Chrome's transition before off() queues its duplicate unsubscribe.
-        await intercept(false)
+        if (channel && !page.isClosed()) {
+          const disabling = channel.updateSubscription({ event: 'fileChooser', enabled: false })
+          await settledWithin(
+            disabling.then(
+              () => {
+                restored = true
+              },
+              () => undefined,
+            ),
+            CHOOSER_RESTORE_MS,
+          )
+        }
       } finally {
         page.off('filechooser', receive)
         if (session) {
@@ -235,6 +249,10 @@ export class TabRegistry {
           detach(session)
         }
       }
+      const notes = reported ? [note] : []
+      if (!restored && !page.isClosed())
+        notes.push('Chrome did not confirm that the native file dialog was restored.')
+      return notes
     }
     try {
       // Chrome's event arrives before Playwright fetches the element for FileChooser.
@@ -254,7 +272,7 @@ export class TabRegistry {
       await stop()
       throw error
     }
-    return { stop, note: () => (reported ? note : undefined) }
+    return stop
   }
   private bury(tab: TabState, reason: string): void {
     this.tabs.delete(tab.id)

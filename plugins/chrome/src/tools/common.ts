@@ -273,7 +273,7 @@ export async function onTab<T>(
   const ready = readiness(deps, timeoutMs)
   let waiting: 'tab' | 'browser' = 'tab'
   let acting = false
-  let fileChooserNote: string | undefined
+  let fileChooserNotes: string[] = []
   let release: (() => void) | undefined
   const value = await deps.browser.operate(tab.profile, () => {
     deps.trace?.phase('tab-turn', deps.trace.holderOf(`tab:${tab.id}`))
@@ -305,7 +305,7 @@ export async function onTab<T>(
       if (ready.signal.aborted) throw ready.notReady(id, waiting)
       // Once setup starts, let it restore the chooser policy before replying to a timeout.
       acting = captureChooser
-      const chooser = captureChooser
+      const stopChooser = captureChooser
         ? await deps.tabs
             .watchFileChooser(id, args.ref as string | undefined, ready.signal)
             .catch((error: unknown) => {
@@ -314,24 +314,25 @@ export async function onTab<T>(
             })
         : undefined
       try {
-        if (chooser) {
-          if (ready.signal.aborted) throw ready.notReady(id, waiting)
-          deps.tabs.resolve(id, generationOf(deps))
-          requireNoDialog(tab)
+        try {
+          if (stopChooser) {
+            if (ready.signal.aborted) throw ready.notReady(id, waiting)
+            deps.tabs.resolve(id, generationOf(deps))
+            requireNoDialog(tab)
+          }
+          acting = true
+          deps.activity?.('page-ready')
+          return await fn({ tab, page: tab.page, signal: deps.signal })
+        } finally {
+          if (stopChooser) fileChooserNotes = await stopChooser()
         }
-        acting = true
-        deps.activity?.('page-ready')
-        return await fn({ tab, page: tab.page, signal: deps.signal })
       } catch (error) {
         const note = openDialogNote(tab)
         if (note)
           throw new TabError(`${note}. The action's completion is unknown; do not replay it.`)
-        const noteFromChooser = chooser?.note()
-        if (noteFromChooser) throw new TabError(`${noteFromChooser} ${describeError(error)}`)
+        if (fileChooserNotes.length)
+          throw new TabError(`${fileChooserNotes.join(' ')} ${describeError(error)}`)
         throw error
-      } finally {
-        await chooser?.stop()
-        fileChooserNote = chooser?.note()
       }
     })
     const gaveUp = new Promise<never>((_resolve, reject) => {
@@ -350,7 +351,7 @@ export async function onTab<T>(
     return Promise.race([run, gaveUp])
   })
   const notes = tab.notes.splice(0)
-  if (fileChooserNote) notes.push(fileChooserNote)
+  notes.push(...fileChooserNotes)
   const dialog = openDialogNote(tab)
   if (dialog) notes.push(dialog)
   return { value, notes }
