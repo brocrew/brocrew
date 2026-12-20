@@ -298,6 +298,58 @@ it('ends a press when the panel is shown for a conversation with nothing running
   expect(fold(m).getAttribute('aria-expanded')).toBe('true')
 })
 
+it('keeps a choice while the jobs of the conversation shown have not been read yet', async () => {
+  const busy = reactive(createTranscript())
+  startCheck(busy)
+  const later = reactive(createTranscript())
+  const shown = ref<'busy' | 'later'>('busy')
+  const laterRead = ref(false)
+  const m = mount(
+    defineComponent({
+      render: () =>
+        h(RunningNowCard, {
+          state: shown.value === 'busy' ? busy : later,
+          conversation: shown.value,
+          read: shown.value === 'busy' || laterRead.value,
+        }),
+    }),
+    {},
+    { width: 380 },
+  )
+  fold(m).click()
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  expect(storage.getItem('brobot2.cardRunningNowChoice')).toBe('true')
+  // Its jobs have not arrived: that is not Jobs emptying, and the person's choice stands.
+  shown.value = 'later'
+  await tick()
+  expect(storage.getItem('brobot2.cardRunningNowChoice')).toBe('true')
+  startCheck(later)
+  laterRead.value = true
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  // Once read, a real zero still ends the choice.
+  later.background.running = []
+  await tick()
+  expect(storage.getItem('brobot2.cardRunningNowChoice')).not.toBe('true')
+})
+
+it('keeps a choice across a conversation that is still opening in the pane', async () => {
+  storage.setItem('brobot2.cardRunningNowChoice', 'true')
+  const r = reactive(record([]))
+  r.phase = 'opening'
+  const m = mount(ConversationPane, paneProps({ record: r, drawerOpen: true }), {
+    width: 1400,
+    height: 900,
+  })
+  expect(storage.getItem('brobot2.cardRunningNowChoice')).toBe('true')
+  startCheck(r.transcript)
+  r.phase = 'open'
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  expect(storage.getItem('brobot2.cardRunningNowChoice')).toBe('true')
+})
+
 it('opens by itself when a job starts and closes again when none is left', async () => {
   const state = reactive(createTranscript())
   const m = mount(RunningNowCard, { state }, { width: 380 })
