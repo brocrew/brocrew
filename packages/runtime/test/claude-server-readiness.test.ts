@@ -34,7 +34,8 @@ unixIt(
   async () => {
     expect(await claudeServerReadiness({ env: environment() })).toEqual({
       state: 'cannot-connect',
-      reason: "Claude isn't available on the server.",
+      reason:
+        "Claude isn't available on the server. Install Claude Code on the server, then Check again.",
     })
     expect(readdirSync(folder)).toEqual([])
   },
@@ -68,7 +69,8 @@ unixIt('says unavailable when the PATH launcher has no interpreter', async () =>
   writeFileSync(join(folder, 'claude'), '#!/missing-claude-interpreter\n', { mode: 0o755 })
   expect(await claudeServerReadiness({ env: environment() })).toEqual({
     state: 'cannot-connect',
-    reason: "Claude isn't available on the server.",
+    reason:
+      "Claude isn't available on the server. Install Claude Code on the server, then Check again.",
   })
 })
 

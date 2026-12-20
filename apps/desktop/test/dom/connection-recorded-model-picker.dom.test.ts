@@ -424,3 +424,41 @@ for (const provider of ['claude', 'codex'] as const) {
     expect(f.read.mock.calls.length - before).toBe(1)
   })
 }
+
+// A conversation keeps its machine: its picker says how to use another one, when another exists.
+const ANOTHER_MACHINE = 'To use another machine, start a new conversation.'
+const recorded = (provider: Provider, sshHost?: string): ProviderConnection[] => [
+  ...(['a', 'b'] as const).map<ProviderConnection>((endpoint) => ({
+    provider,
+    id: idOf(provider, endpoint),
+    name: `Fictional endpoint ${endpoint}`,
+    authMethod: 'sign-in',
+    credentialSource: 'provider-sign-in',
+    enabled: true,
+  })),
+  ...(sshHost === undefined
+    ? []
+    : [
+        {
+          provider,
+          id: `fictional-${provider}-server`,
+          name: 'Build box',
+          authMethod: 'sign-in' as const,
+          credentialSource: 'provider-sign-in' as const,
+          sshHost,
+          enabled: true,
+        },
+      ]),
+]
+for (const provider of ['claude', 'codex'] as const) {
+  it(`${provider}: a conversation's picker says another machine needs a new conversation`, async () => {
+    window.api.runtime.providerConnections = async () => recorded(provider, 'build-box')
+    const f = await fixture(provider, idOf(provider, 'a'))
+    expect(f.m.q('model-picker-note').textContent?.trim()).toBe(ANOTHER_MACHINE)
+  })
+  it(`${provider}: with no other machine, the picker says nothing about one`, async () => {
+    window.api.runtime.providerConnections = async () => recorded(provider)
+    const f = await fixture(provider, idOf(provider, 'a'))
+    expect(f.m.all('model-picker-note')).toHaveLength(0)
+  })
+}
