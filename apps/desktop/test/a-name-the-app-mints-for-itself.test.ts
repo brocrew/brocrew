@@ -1,7 +1,7 @@
 import { openPersonSession } from './helpers/fake-launch-choice'
 import { neutralHostDeps, fixtureProviderConfig } from './lib/host-fixture'
 import { launchToldNothing } from './helpers/session-instructions-fixture'
-import { performance } from 'node:perf_hooks'
+import { fixturePhaseTracer } from './helpers/fixture-phase-trace'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -85,41 +85,7 @@ class Sink implements RuntimeEventSink {
   sendLiveness(): void {}
 }
 
-const traceFixturePhase = <T>(phase: string, operation: () => T): T => {
-  const began = performance.now()
-  const emit = (event: string, outcome?: string): void => {
-    console.log(
-      JSON.stringify({
-        fixture: 'name-setup',
-        phase,
-        event,
-        outcome,
-        atMs: performance.now(),
-        elapsedMs: performance.now() - began,
-      }),
-    )
-  }
-  emit('begin')
-  try {
-    const value = operation()
-    if (value instanceof Promise) {
-      void value.then(
-        () => {
-          emit('end', 'fulfilled')
-        },
-        () => {
-          emit('end', 'rejected')
-        },
-      )
-      return value
-    }
-    emit('end', 'returned')
-    return value
-  } catch (error) {
-    emit('end', 'threw')
-    throw error
-  }
-}
+const traceFixturePhase = fixturePhaseTracer('name-setup')
 
 describe('538 · a name the app mints for itself', () => {
   let userData: string

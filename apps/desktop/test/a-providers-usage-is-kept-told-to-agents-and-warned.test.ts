@@ -5,7 +5,7 @@ import {
   syntheticProviderHome,
   neutralHostDeps,
 } from './lib/host-fixture'
-import { performance } from 'node:perf_hooks'
+import { fixturePhaseTracer } from './helpers/fixture-phase-trace'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -72,41 +72,7 @@ const onTheSignIn = (tag: string) => [{ provider: 'claude', connectionId: 'claud
 // §1 · the file
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const traceFixturePhase = <T>(phase: string, operation: () => T): T => {
-  const began = performance.now()
-  const emit = (event: string, outcome?: string): void => {
-    console.log(
-      JSON.stringify({
-        fixture: 'usage-cleanup',
-        phase,
-        event,
-        outcome,
-        atMs: performance.now(),
-        elapsedMs: performance.now() - began,
-      }),
-    )
-  }
-  emit('begin')
-  try {
-    const value = operation()
-    if (value instanceof Promise) {
-      void value.then(
-        () => {
-          emit('end', 'fulfilled')
-        },
-        () => {
-          emit('end', 'rejected')
-        },
-      )
-      return value
-    }
-    emit('end', 'returned')
-    return value
-  } catch (error) {
-    emit('end', 'threw')
-    throw error
-  }
-}
+const traceFixturePhase = fixturePhaseTracer('usage-cleanup')
 
 describe('§1 · the readings, kept and imported', () => {
   let dir: string
