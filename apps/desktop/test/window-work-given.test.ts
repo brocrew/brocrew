@@ -710,7 +710,7 @@ it('list_tasks reads the same board with and without a window worker, for every 
     {},
     { state: 'all', limit: 1 },
     { state: 'ended', limit: 2 },
-    { state: 'all', limit: 0 },
+    { state: 'ended' },
   ]
   for (const args of listings) {
     const expected = await answerOn(agentToolsFor(onMain, 'giver'), 'list_tasks', args)
