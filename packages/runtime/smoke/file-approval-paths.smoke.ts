@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { isRecord } from '../src/wire-values'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -88,10 +89,6 @@ interface Snapshot {
    * is checked end to end rather than inferred from the two halves separately.
    */
   readonly card: { detail: string; paths: readonly string[]; underDisclosed: boolean }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /**

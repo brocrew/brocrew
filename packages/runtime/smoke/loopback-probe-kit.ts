@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import type { Server } from 'node:http'
 import { codexAppServerArgs } from '../src/codex/codex-runtime'
 import { SpawnCodexTransport } from '../src/codex/codex-transport'
+import { isPlainRecord } from '../src/wire-values'
 import { bundledCodexBinary } from './bundled-codex'
 import { join } from 'node:path'
 
@@ -178,4 +179,19 @@ export function spawnCaptureChild(
     exitGraceMs: EXIT_GRACE_MS,
     killGraceMs: KILL_GRACE_MS,
   })
+}
+
+/** The text of the last user message in a recorded Responses request body. */
+export function lastUserText(body: unknown): string {
+  const input = isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+  for (let at = input.length - 1; at >= 0; at -= 1) {
+    const item: unknown = input[at]
+    if (!isPlainRecord(item) || item['role'] !== 'user' || !Array.isArray(item['content'])) continue
+    return item['content']
+      .map((part: unknown) =>
+        isPlainRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
+      )
+      .join(' ')
+  }
+  return ''
 }

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { errorMessage, isPlainRecord } from '../src/wire-values'
 import {
   chmodSync,
   existsSync,
@@ -143,14 +144,6 @@ const deadline = probeRunDeadline(
   TEARDOWN_MS,
 )
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** What the recorder saw, by label — what the product sent, what the child echoed. */
 interface Wire {
   current: string
@@ -188,16 +181,17 @@ class Recorded implements CodexTransport {
     }
     const label = this.wire.current
     if (method === 'turn/start') {
-      const mode = isRecord(params) ? params['collaborationMode'] : undefined
+      const mode = isPlainRecord(params) ? params['collaborationMode'] : undefined
       this.wire.turnStarts.push({
         turn: label,
-        hasMode: isRecord(params) && 'collaborationMode' in params,
+        hasMode: isPlainRecord(params) && 'collaborationMode' in params,
         collaborationMode: mode ?? null,
       })
     }
     return Promise.resolve(this.inner.request(method, params)).then((response) => {
       if (method === 'thread/start' || method === 'thread/resume') {
-        const thread = isRecord(response) && isRecord(response['thread']) ? response['thread'] : {}
+        const thread =
+          isPlainRecord(response) && isPlainRecord(response['thread']) ? response['thread'] : {}
         this.wire.opens.push({ label, method, threadId: thread['id'] })
       }
       return response
@@ -216,13 +210,13 @@ class Recorded implements CodexTransport {
     for await (const frame of this.inner.incoming()) {
       if (frame.kind === 'notification' && frame.method === 'thread/settings/updated') {
         const settings =
-          isRecord(frame.params) && isRecord(frame.params['threadSettings'])
+          isPlainRecord(frame.params) && isPlainRecord(frame.params['threadSettings'])
             ? frame.params['threadSettings']
             : {}
-        const collaboration = isRecord(settings['collaborationMode'])
+        const collaboration = isPlainRecord(settings['collaborationMode'])
           ? settings['collaborationMode']
           : {}
-        const inner = isRecord(collaboration['settings']) ? collaboration['settings'] : {}
+        const inner = isPlainRecord(collaboration['settings']) ? collaboration['settings'] : {}
         const instructions = inner['developer_instructions']
         this.wire.settings.push({
           label: this.wire.current,
@@ -232,7 +226,9 @@ class Recorded implements CodexTransport {
       }
       if (frame.kind === 'notification' && frame.method === 'turn/completed') {
         const turn =
-          isRecord(frame.params) && isRecord(frame.params['turn']) ? frame.params['turn'] : {}
+          isPlainRecord(frame.params) && isPlainRecord(frame.params['turn'])
+            ? frame.params['turn']
+            : {}
         const status = typeof turn['status'] === 'string' ? turn['status'] : '(none)'
         this.wire.completed.push({ turn: this.wire.current, status })
       }
@@ -247,14 +243,14 @@ class Recorded implements CodexTransport {
 /** The text of one content part, whatever its shape. */
 function partText(part: unknown): string {
   if (typeof part === 'string') return part
-  return isRecord(part) && typeof part['text'] === 'string' ? part['text'] : ''
+  return isPlainRecord(part) && typeof part['text'] === 'string' ? part['text'] : ''
 }
 
 function lastUserText(body: unknown): string {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+  const input = isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
   for (let at = input.length - 1; at >= 0; at -= 1) {
     const item: unknown = input[at]
-    if (!isRecord(item) || item['role'] !== 'user' || !Array.isArray(item['content'])) continue
+    if (!isPlainRecord(item) || item['role'] !== 'user' || !Array.isArray(item['content'])) continue
     return item['content'].map(partText).join(' ')
   }
   return ''
@@ -318,10 +314,10 @@ function modelRequestOf(
   request: IncomingMessage,
   body: unknown,
 ): ModelRequest {
-  const input: unknown[] = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+  const input: unknown[] = isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
   // ⚑ The probe's own turn messages, in order: the one before the last marks where history ends.
   const turnAts = input.flatMap((item, at) =>
-    isRecord(item) &&
+    isPlainRecord(item) &&
     item['role'] === 'user' &&
     Array.isArray(item['content']) &&
     /741-turn-/.test(item['content'].map(partText).join(' '))
@@ -333,7 +329,7 @@ function modelRequestOf(
   const outline: string[] = []
   const modeTexts: ModeText[] = []
   input.forEach((item, at) => {
-    if (!isRecord(item)) {
+    if (!isPlainRecord(item)) {
       outline.push(`${String(at)} ${typeof item}`)
       return
     }
@@ -359,7 +355,7 @@ function modelRequestOf(
     })
   })
   const instructions =
-    isRecord(body) && typeof body['instructions'] === 'string' ? body['instructions'] : ''
+    isPlainRecord(body) && typeof body['instructions'] === 'string' ? body['instructions'] : ''
   const marker = /741-turn-([a-z0-9]+)/.exec(lastUserText(body))?.[1] ?? null
   return {
     n,
@@ -687,7 +683,7 @@ async function runArm(arm: Arm, root: string, wire: Wire): Promise<ArmResult> {
       seenLaunch.aliveAfterClose = isAlive(seenLaunch.pid)
     }
   } catch (error) {
-    failure = errorText(error)
+    failure = errorMessage(error)
   } finally {
     try {
       await closeOwned()
@@ -738,7 +734,7 @@ function modeAsked(wire: Wire, turn: string): string {
   const start = wire.turnStarts.find((one) => one.turn === turn)
   if (start === undefined) return '(no turn/start)'
   if (!start.hasMode) return 'none'
-  const mode = isRecord(start.collaborationMode) ? start.collaborationMode['mode'] : undefined
+  const mode = isPlainRecord(start.collaborationMode) ? start.collaborationMode['mode'] : undefined
   return typeof mode === 'string' ? mode : JSON.stringify(start.collaborationMode)
 }
 
@@ -872,7 +868,7 @@ async function measureAndCheck(): Promise<void> {
       env: { PATH: process.env['PATH'] ?? '', HOME: root, CODEX_HOME: join(root, 'version-home') },
     }).trim()
   } catch (error) {
-    codexVersion = `unknown — ${errorText(error)}`
+    codexVersion = `unknown — ${errorMessage(error)}`
   }
   const verdict = verdictOf(wire, results)
   const contrast = contrastOf(wire, results)

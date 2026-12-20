@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { errorMessage, isPlainRecord } from '../src/wire-values'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -135,14 +136,6 @@ const deadline = probeRunDeadline(
   TEARDOWN_MS,
 )
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 const clip = (text: unknown, max = 2_000): string => {
   const whole = typeof text === 'string' ? text : (JSON.stringify(text) ?? '')
   return whole.length <= max
@@ -192,7 +185,7 @@ class Recorded implements CodexTransport {
     if (method === 'account/read') {
       return { account: { type: 'apiKey' }, requiresOpenaiAuth: false }
     }
-    const sent = isRecord(params) ? params : {}
+    const sent = isPlainRecord(params) ? params : {}
     if (method === 'thread/start' || method === 'thread/resume') {
       this.note(`request ${method}`, {
         detail: { sandbox: sent['sandbox'], config: sent['config'] },
@@ -205,7 +198,7 @@ class Recorded implements CodexTransport {
       })
     }
     const result = await Promise.resolve(this.inner.request(method, params))
-    const answered = isRecord(result) ? result : {}
+    const answered = isPlainRecord(result) ? result : {}
     if (method === 'initialize') {
       this.note('response initialize', { detail: { userAgent: answered['userAgent'] } })
     }
@@ -228,7 +221,7 @@ class Recorded implements CodexTransport {
   }
   async *incoming(): AsyncIterable<CodexIncoming> {
     for await (const frame of this.inner.incoming()) {
-      const params = isRecord(frame.params) ? frame.params : {}
+      const params = isPlainRecord(frame.params) ? frame.params : {}
       if (frame.kind === 'request') {
         this.note(`server-request ${frame.method}`, {
           detail: {
@@ -238,13 +231,13 @@ class Recorded implements CodexTransport {
           },
         })
       } else if (frame.method === 'thread/settings/updated') {
-        const settings = isRecord(params['threadSettings']) ? params['threadSettings'] : {}
+        const settings = isPlainRecord(params['threadSettings']) ? params['threadSettings'] : {}
         this.note('notification thread/settings/updated', {
           roots: writableRootsOf(settings['sandboxPolicy']),
           detail: settings['sandboxPolicy'],
         })
       } else if (frame.method === 'item/completed') {
-        const item = isRecord(params['item']) ? params['item'] : {}
+        const item = isPlainRecord(params['item']) ? params['item'] : {}
         if (item['type'] === 'commandExecution' || item['type'] === 'fileChange') {
           const changes = Array.isArray(item['changes']) ? item['changes'] : []
           this.note(`item/completed ${String(item['type'])}`, {
@@ -253,7 +246,9 @@ class Recorded implements CodexTransport {
               exitCode: item['exitCode'],
               command: item['command'],
               output: clip(item['aggregatedOutput'], 600),
-              paths: changes.map((change: unknown) => (isRecord(change) ? change['path'] : null)),
+              paths: changes.map((change: unknown) =>
+                isPlainRecord(change) ? change['path'] : null,
+              ),
             },
           })
         }
@@ -628,7 +623,7 @@ async function measureAndCheck(): Promise<void> {
     configuredAfter = configuredPortOfHome(home)
     assertPostLaunchConfiguredPort(configuredAfter, listenedOn)
   } catch (error) {
-    failure = errorText(error)
+    failure = errorMessage(error)
   } finally {
     try {
       await closeOwned()
@@ -711,7 +706,7 @@ async function measureAndCheck(): Promise<void> {
     marker: request.marker ?? null,
     excerpts: excerptsAround(
       JSON.stringify(
-        inputOf(request.body).filter((item) => isRecord(item) && item['type'] === 'message'),
+        inputOf(request.body).filter((item) => isPlainRecord(item) && item['type'] === 'message'),
       ),
       A,
       300,
@@ -771,7 +766,7 @@ async function measureAndCheck(): Promise<void> {
       written: exists('B/resumed-other.txt'),
     },
     'arm 5 · thread/resume': {
-      requestConfig: isRecord(resumeRequest?.detail) ? resumeRequest.detail['config'] : null,
+      requestConfig: isPlainRecord(resumeRequest?.detail) ? resumeRequest.detail['config'] : null,
       responseRoots: resumeResponse?.roots ?? null,
     },
     'evidence · bare resume (no work folders)': {
@@ -860,7 +855,7 @@ async function measureAndCheck(): Promise<void> {
   written('B/resumed-other.txt', false)
   // 🔴 Arm 5 — the resume NAMED the grant, and Codex's own answer lists it.
   const resumeConfig = checks['arm 5 · thread/resume'].requestConfig
-  const namedOnResume = isRecord(resumeConfig)
+  const namedOnResume = isPlainRecord(resumeConfig)
     ? resumeConfig['sandbox_workspace_write.writable_roots']
     : null
   hold(
@@ -910,7 +905,7 @@ async function measureAndCheck(): Promise<void> {
     model.requests.map((request) => ({
       n: request.n,
       marker: request.marker ?? null,
-      input: isRecord(request.body) ? request.body['input'] : request.body,
+      input: isPlainRecord(request.body) ? request.body['input'] : request.body,
     })),
   )
   put('model-request-1-whole.json', model.requests[0]?.body ?? null)
