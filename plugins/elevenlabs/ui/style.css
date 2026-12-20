@@ -8,6 +8,7 @@ main {
   padding: 28px clamp(14px, 5vw, 32px);
 }
 #status:empty,
+#voice-note:empty,
 #key-result:empty,
 #preview-result:empty {
   display: none;
@@ -74,4 +75,28 @@ th {
   border-bottom: 1px solid light-dark(#dce2eb, #364152);
   overflow-wrap: anywhere;
   padding: 5px;
+}
+#voice-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  width: min(100%, 350px);
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid light-dark(#828ea0, #8092a6);
+  border-radius: 5px;
+}
+#voice-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+#voice-list button[aria-pressed='true'] {
+  background: light-dark(#dbe6ff, #2c3c63);
+}
+small {
+  opacity: 0.75;
 }

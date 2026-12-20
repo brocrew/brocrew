@@ -21,8 +21,16 @@ function fixture() {
     keySaved: false,
     keyResult: null as string | null,
     intro: { enabled: false, template: '{agent-name} is talking' },
-    assignments: [{ slug: 'lark', name: 'Lark', voiceId: 'fixture-voice' }],
-    voices: [] as Array<{ id: string; name: string }>,
+    assignments: [
+      {
+        slug: 'lark',
+        name: 'Lark',
+        voiceId: 'fixture-voice',
+        voiceName: 'Fixture Voice',
+        speed: 1.1,
+      },
+    ],
+    voices: [] as Array<{ id: string; name: string; detail: string }>,
     voicesState: 'none',
     previewResult: '',
   }
@@ -38,10 +46,11 @@ function fixture() {
       switch (payload.action) {
         case 'save-key':
           snapshot.keySaved = true
+          snapshot.keyResult = payload.key === 'fictional-wrong-key' ? 'refused' : 'works'
           snapshot.voicesState = 'loading'
           snapshot.voices = [
-            { id: 'fixture-voice', name: 'Fixture Voice' },
-            { id: 'fictional-voice-id-'.repeat(14), name: '(unnamed voice)' },
+            { id: 'fixture-voice', name: 'Fixture Voice', detail: 'female · calm' },
+            { id: 'fictional-voice-id-'.repeat(14), name: '(unnamed voice)', detail: '' },
           ]
           break
         case 'remove-key':
@@ -49,9 +58,6 @@ function fixture() {
           snapshot.voices = []
           snapshot.voicesState = 'none'
           snapshot.keyResult = null
-          break
-        case 'check-key':
-          snapshot.keyResult = 'works'
           break
         case 'save-intro':
           snapshot.intro = { enabled: payload.enabled, template: payload.template }
@@ -69,7 +75,16 @@ function fixture() {
     if (method === 'read' && snapshot.voicesState === 'loading' && !loading)
       snapshot.voicesState = 'ready'
     const data: Record<string, unknown> =
-      method === 'read' ? { ...snapshot, ...(loading && { voices: [] }) } : {}
+      method === 'read'
+        ? {
+            ...snapshot,
+            ...(loading && {
+              voices: [],
+              // Names come with the list: until it has loaded only the ids are known.
+              assignments: snapshot.assignments.map((one) => ({ ...one, voiceName: undefined })),
+            }),
+          }
+        : {}
     window.postMessage({ channel, requestId, ok: true, data }, location.origin)
   })
   Object.assign(window, { submitted })
@@ -103,7 +118,7 @@ async function openPage() {
   await loaded
   const doc = frame.contentDocument!
   const input = (id: string) => doc.getElementById(id) as HTMLInputElement
-  const select = (id: string) => doc.getElementById(id) as HTMLSelectElement
+  const voices = () => [...doc.querySelectorAll<HTMLButtonElement>('#voice-list button')]
   const button = (id: string) => doc.getElementById(id) as HTMLButtonElement
   const press = (id: string) => (doc.getElementById(id) as HTMLButtonElement).click()
   const submit = (id: string) => (doc.getElementById(id) as HTMLFormElement).requestSubmit()
@@ -112,19 +127,29 @@ async function openPage() {
   await shows('key-status', 'Not set')
   const history = (frame.contentWindow as unknown as { submitted: Array<Record<string, unknown>> })
     .submitted
-  return { doc, input, select, button, press, submit, shows, history }
+  return { doc, input, voices, button, press, submit, shows, history }
 }
+
+it('tells the person at once that a saved key was refused', async () => {
+  const p = await openPage()
+  expect(p.doc.getElementById('check-key')).toBeNull()
+  p.input('key').value = 'fictional-wrong-key'
+  p.submit('key-form')
+  await p.shows('key-result', 'ElevenLabs refused this key.')
+})
 
 it('redraws only the voice list while it loads, leaving an unsaved intro alone', async () => {
   const p = await openPage()
   p.input('key').value = 'fictional-key'
   p.submit('key-form')
   await p.shows('key-status', 'Saved')
-  expect(p.select('voice-id').options[0]?.text).toBe('Loading voices…')
+  expect(p.doc.getElementById('voice-note')?.textContent).toBe('Loading voices…')
+  const voiceCell = () => p.doc.querySelector('#voices tr td:nth-child(2)')?.textContent
+  expect(voiceCell()).toBe('fixture-voice')
   p.input('intro-template').value = 'Typed but not saved'
-  await vi.waitFor(() => expect(p.select('voice-id').options.length).toBeGreaterThan(1), {
-    timeout: 4000,
-  })
+  await vi.waitFor(() => expect(p.voices().length).toBeGreaterThan(1), { timeout: 4000 })
+  // The table gets the names with the list.
+  expect(voiceCell()).toBe('Fixture Voicefixture-voice')
   expect(p.input('intro-template').value).toBe('Typed but not saved')
 })
 
@@ -132,16 +157,15 @@ it('saves, checks, replaces and removes a key without putting it back in the pag
   const p = await openPage()
   const key = 'fictional-key-from-the-person'
   expect(p.input('key').type).toBe('password')
-  expect(p.select('voice-id').disabled).toBe(true)
+  expect(p.voices()).toHaveLength(0)
   expect(p.button('try-voice').disabled).toBe(true)
-  expect(p.select('voice-id').options[0]?.text).toBe('No voices')
+  expect(p.doc.getElementById('voice-note')?.textContent).toBe('No voices')
   p.input('key').value = key
   p.submit('key-form')
   await p.shows('key-status', 'Saved')
   expect(p.history[0]).toEqual({ action: 'save-key', key })
   expect(p.input('key').value).toBe('')
   expect(p.doc.body.textContent).not.toContain(key)
-  p.press('check-key')
   await p.shows('key-result', 'Works')
   p.press('replace-key')
   expect(p.input('key').value).toBe('')
@@ -179,17 +203,22 @@ it('edits the intro, tries a voice, and removes an agent’s assignment', async 
   await p.shows('key-status', 'Saved')
   const voiceId = 'fictional-voice-id-'.repeat(14)
   const text = 'Here is a longer sample. '.repeat(60)
-  const select = p.select('voice-id')
-  await vi.waitFor(() => expect(select.options.length).toBe(3), { timeout: 4000 })
-  expect(select.disabled).toBe(false)
-  expect(p.button('try-voice').disabled).toBe(false)
-  expect([...select.options].map((one) => one.text)).toEqual([
-    'Choose a voice',
-    'Fixture Voice',
+  await vi.waitFor(() => expect(p.voices()).toHaveLength(2), { timeout: 4000 })
+  // A plain list in the page, not a native menu that opens away from its box.
+  expect(p.doc.getElementById('voice-list')?.tagName).toBe('UL')
+  expect(p.voices().map((one) => one.textContent)).toEqual([
+    'Fixture Voicefemale · calm',
     '(unnamed voice)',
   ])
+  expect(p.button('try-voice').disabled).toBe(true)
+  p.voices()[1]!.click()
+  expect(p.voices().map((one) => one.getAttribute('aria-pressed'))).toEqual(['false', 'true'])
+  expect(p.button('try-voice').disabled).toBe(false)
+  expect(p.doc.querySelector('#voices tr td:nth-child(2)')?.textContent).toBe(
+    'Fixture Voicefixture-voice',
+  )
+  expect(p.doc.querySelector('#voices tr td:nth-child(3)')?.textContent).toBe('1.1')
   expect(p.input('try-text').maxLength).toBe(-1)
-  select.value = voiceId
   p.input('try-text').value = text
   p.submit('try-form')
   await p.shows('preview-result', 'Playing now.')

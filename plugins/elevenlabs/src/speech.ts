@@ -4,6 +4,9 @@ import type { systemPlayer } from './player.js'
 import type { playQueue } from './playQueue.js'
 import type { voiceStore } from './state.js'
 
+/** ElevenLabs' own speaking-speed range for a voice (1 is normal). */
+export const SPEED = { min: 0.7, max: 1.2 }
+
 export function speechService(
   store: ReturnType<typeof voiceStore>,
   api: ReturnType<typeof elevenLabs>,
@@ -17,7 +20,13 @@ export function speechService(
   }
   const signalFor = (signal: AbortSignal) => AbortSignal.any([signal, queue.signal])
 
-  async function speak(voiceId: string, text: string, signal: AbortSignal, agent?: CallerAgent) {
+  async function speak(
+    voiceId: string,
+    text: string,
+    signal: AbortSignal,
+    agent?: CallerAgent,
+    speed?: number,
+  ) {
     const savedKey = key()
     const settings = store.intro()
     const introduction =
@@ -29,7 +38,7 @@ export function speechService(
     const missingIntro = introduction !== undefined && !player.introAvailable()
     const requestSignal = signalFor(signal)
     const ahead = await queue.enqueue(async () => {
-      const audio = await api.make(savedKey, voiceId, text, requestSignal)
+      const audio = await api.make(savedKey, voiceId, text, requestSignal, speed)
       requestSignal.throwIfAborted()
       return { audio, intro: missingIntro ? undefined : introduction }
     })
@@ -53,31 +62,58 @@ export function speechService(
     async list(search: string | undefined, signal: AbortSignal) {
       const voices = await api.voices(key(), signalFor(signal), search)
       return voices.map((voice) => {
-        const takenBy = store.owner(voice.id)
-        return { ...voice, ...(takenBy ? { status: 'taken', takenBy } : { status: 'free' }) }
+        const usedBy = store.users(voice.id)
+        return { ...voice, agents: usedBy.length, usedBy }
       })
     },
-    async choose(agent: CallerAgent, voiceId: string, signal: AbortSignal) {
+    async choose(
+      agent: CallerAgent,
+      voiceId: string,
+      speed: number | undefined,
+      signal: AbortSignal,
+    ) {
+      if (speed !== undefined && !(speed >= SPEED.min && speed <= SPEED.max))
+        throw new SpeechError(`Speed must be from ${SPEED.min} to ${SPEED.max}.`)
       const requestSignal = signalFor(signal)
       const voices = await api.voices(key(), requestSignal)
       requestSignal.throwIfAborted()
+      if (voices.length === 0)
+        throw new SpeechError(
+          'This ElevenLabs account has no voices. Tell the person to add voices to their ElevenLabs account.',
+        )
       const voice = voices.find((entry) => entry.id === voiceId)
       if (!voice)
-        throw new SpeechError('That voice is unavailable. Call list_voices to find a free voice.')
-      const taken = store.choose(agent, voiceId)
-      if (taken)
+        throw new SpeechError('That voice is unavailable. Call list_voices to find a voice.')
+      const refused = store.choose(
+        agent,
+        voiceId,
+        voices.map(({ id }) => id),
+        speed,
+      )
+      if (refused) {
+        const using = refused.sharing.map(({ name, slug }) => `${name} (${slug})`).join(', ')
         throw new SpeechError(
-          `Voice ${voice.name} (${voice.id}) is taken by ${taken.name} (${taken.slug}).`,
+          refused.fewest === 0
+            ? `Voice ${voice.name} (${voice.id}) is already used by ${using}. A voice no agent uses comes first: call list_voices and choose one with agents 0.`
+            : `No voice is free. Voice ${voice.name} (${voice.id}) is used by ${refused.sharing.length} other ${refused.sharing.length === 1 ? 'agent' : 'agents'}; choose a voice used by ${refused.fewest}, the fewest. The person can add voices to their ElevenLabs account.`,
         )
-      return { voiceId, name: voice.name }
+      }
+      const saved = store.choice(agent.slug)
+      const sharedWith = store.users(voiceId, agent.slug).length
+      return {
+        voiceId,
+        name: voice.name,
+        ...(saved?.speed !== undefined && { speed: saved.speed }),
+        ...(sharedWith > 0 && { sharedWithAgents: sharedWith }),
+      }
     },
     speak(agent: CallerAgent, text: string, signal: AbortSignal) {
       const choice = store.choice(agent.slug)
       if (!choice)
         throw new SpeechError(
-          `You are ${agent.name} (${agent.slug}). No voice chosen yet. Call list_voices, pick a free voice whose labels and description fit you, then call choose_voice with its id.`,
+          `You are ${agent.name} (${agent.slug}). No voice chosen yet. Call list_voices, pick a voice whose labels and description fit you (one no agent uses comes first), then call choose_voice with its id and, if you like, a speed.`,
         )
-      return speak(choice.voiceId, text, signal, agent)
+      return speak(choice.voiceId, text, signal, agent, choice.speed)
     },
   }
 }

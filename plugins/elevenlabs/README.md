@@ -1,8 +1,8 @@
 # ElevenLabs speech for BroCrew
 
-In **Settings → Plugins → ElevenLabs**, save an ElevenLabs API key with access to the voice list and text-to-speech. Use **Check key** to check the voice-list permission. The key is stored in the plugin’s private data and the page shows only its status. Replace or remove it there.
+In **Settings → Plugins → ElevenLabs**, save an ElevenLabs API key with access to the voice list and text-to-speech. Saving the key checks it at once and shows whether it works. The key is stored in the plugin’s private data and the page shows only its status. Replace or remove it there.
 
-An agent calls `list_voices` and chooses a free voice with `choose_voice`. The plugin remembers that choice by agent profile across conversations and restarts. A voice belongs to one agent at a time. Removing the assignment in Settings frees it. If a saved voice becomes unavailable, the agent can choose another.
+An agent calls `list_voices` and chooses a free voice with `choose_voice`. The plugin remembers that choice by agent profile across conversations and restarts. A voice no agent uses comes first; when none is left, an agent may share one of the voices the fewest agents use. `list_voices` shows how many agents use each voice. An agent can also choose its speaking speed (0.7 to 1.2, ElevenLabs’ range) with `choose_voice`; it is kept with the voice and shown in Settings. Removing the assignment in Settings frees it. If a saved voice becomes unavailable, the agent can choose another.
 
 `speak` sends the text to ElevenLabs and reports the voice ID, that ElevenLabs made the speech, and where it is in the local playback queue. Calls are played in arrival order, even when synthesis finishes out of order. Speech uses ElevenLabs credits. Restarting the plugin clears the queue.
 

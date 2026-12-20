@@ -27,7 +27,6 @@
             <div class="controls" id="saved-key" hidden>
               <button type="button" id="replace-key">Replace key</button>
               <button type="button" id="remove-key">Remove key</button>
-              <button type="button" id="check-key">Check key</button>
             </div>
             <p id="key-result" role="status"></p>
           </section>
@@ -53,7 +52,8 @@
               <thead>
                 <tr>
                   <th scope="col">Agent</th>
-                  <th scope="col">Voice ID</th>
+                  <th scope="col">Voice</th>
+                  <th scope="col">Speed</th>
                   <th scope="col">Action</th>
                 </tr>
               </thead>
@@ -63,9 +63,9 @@
           <section aria-labelledby="try-heading">
             <h2 id="try-heading">Try a voice</h2>
             <form id="try-form">
-              <label for="voice-id">Voice</label>
-              <select id="voice-id" required></select>
-              <p id="more-voices" hidden>Showing the first voices only.</p>
+              <p id="voice-label">Voice</p>
+              <p id="voice-note"></p>
+              <ul id="voice-list" aria-labelledby="voice-label"></ul>
               <label for="try-text">Text to speak</label>
               <input id="try-text" type="text" required />
               <button id="try-voice">Play sample</button>

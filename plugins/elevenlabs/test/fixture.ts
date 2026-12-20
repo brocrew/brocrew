@@ -41,7 +41,7 @@ export async function fakeProvider() {
   ])
   const answered: Array<string | null> = []
   const lists: Array<{ search: string | null; page: string | null }> = []
-  const syntheses: Array<{ voice: string; text: string }> = []
+  const syntheses: Array<{ voice: string; text: string; speed?: number }> = []
   const holds = new Map<string, Promise<void>>()
   let listHold: { key: string; promise: Promise<void> } | undefined
   const server = createServer(async (req, res) => {
@@ -55,9 +55,12 @@ export async function fakeProvider() {
     if (url.pathname === '/v2/voices') {
       const search = url.searchParams.get('search')
       const page = url.searchParams.get('next_page_token')
-      lists.push({ search, page })
-      res.once('finish', () => answered.push(page))
-      if (listHold?.key === req.headers['xi-api-key']) await listHold.promise
+      // The key check asks for one voice; it is not a voice list and is not held or counted as one.
+      if (url.searchParams.get('page_size') !== '1') {
+        lists.push({ search, page })
+        res.once('finish', () => answered.push(page))
+        if (listHold?.key === req.headers['xi-api-key']) await listHold.promise
+      }
       const voices = [...displayed].filter(
         ([, name]) => !search || name.toLowerCase().includes(search.toLowerCase()),
       )
@@ -78,8 +81,12 @@ export async function fakeProvider() {
       return json(400, {})
     const body = []
     for await (const chunk of req) body.push(chunk)
-    const { text } = JSON.parse(Buffer.concat(body).toString())
-    syntheses.push({ voice, text })
+    const { text, voice_settings } = JSON.parse(Buffer.concat(body).toString())
+    syntheses.push({
+      voice,
+      text,
+      ...(voice_settings?.speed !== undefined && { speed: voice_settings.speed }),
+    })
     await holds.get(text)
     if (!displayed.has(voice)) return json(404, { detail: { message: KEY } })
     res.writeHead(200, { 'content-type': 'audio/mpeg' })

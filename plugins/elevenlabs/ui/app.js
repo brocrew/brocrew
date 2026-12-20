@@ -11,10 +11,16 @@ const channel = window.createPluginUiRpc(
 )
 
 function showAssignments(assignments) {
-  const rows = assignments.map(({ slug, name, voiceId }) => {
+  const rows = assignments.map(({ slug, name, voiceId, voiceName, speed }) => {
     const row = document.createElement('tr')
     row.insertCell().textContent = name === slug ? slug : `${name} (${slug})`
-    row.insertCell().textContent = voiceId
+    const voice = row.insertCell()
+    if (voiceName) {
+      const id = document.createElement('small')
+      id.textContent = voiceId
+      voice.append(voiceName, document.createElement('br'), id)
+    } else voice.textContent = voiceId
+    row.insertCell().textContent = speed === undefined ? 'Normal' : String(speed)
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.textContent = 'Remove'
@@ -28,28 +34,42 @@ function showAssignments(assignments) {
   element('assignments').hidden = rows.length === 0
 }
 
-const VOICES_EMPTY = {
+const VOICES_NOTE = {
   loading: 'Loading voices…',
   failed: 'Could not load voices. Check the key.',
   none: 'No voices',
-  ready: 'Choose a voice',
-  more: 'Choose a voice',
+  more: 'Showing the first voices only.',
+}
+let chosenVoice = ''
+function pressVoice(id) {
+  chosenVoice = id
+  for (const one of element('voice-list').querySelectorAll('button'))
+    one.setAttribute('aria-pressed', String(one.value === id))
+  element('try-voice').disabled = id === ''
 }
 function showVoices({ voices, voicesState }) {
-  const select = element('voice-id')
-  const chosen = select.value
-  const option = (value, text) => Object.assign(document.createElement('option'), { value, text })
-  select.replaceChildren(
-    option(
-      '',
-      voices.length === 0 && voicesState === 'ready' ? 'No voices' : VOICES_EMPTY[voicesState],
-    ),
-    ...voices.map(({ id, name }) => option(id, name)),
+  if (!voices.some(({ id }) => id === chosenVoice)) chosenVoice = ''
+  element('voice-list').replaceChildren(
+    ...voices.map(({ id, name, detail }) => {
+      const item = document.createElement('li')
+      const pick = document.createElement('button')
+      pick.type = 'button'
+      pick.value = id
+      pick.append(name)
+      if (detail) {
+        const labels = document.createElement('small')
+        labels.textContent = detail
+        pick.append(document.createElement('br'), labels)
+      }
+      pick.addEventListener('click', () => pressVoice(id))
+      item.append(pick)
+      return item
+    }),
   )
-  select.value = chosen
-  select.disabled = voices.length === 0
-  element('try-voice').disabled = select.disabled
-  element('more-voices').hidden = voicesState !== 'more'
+  const note =
+    voices.length === 0 && voicesState === 'ready' ? 'No voices' : VOICES_NOTE[voicesState]
+  element('voice-note').textContent = note ?? ''
+  pressVoice(chosenVoice)
   clearTimeout(reload)
   if (voicesState === 'loading') reload = setTimeout(() => void pollVoices(), 1500)
 }
@@ -66,6 +86,7 @@ async function pollVoices() {
     const view = await channel.rpc('read', { surface: 'elevenlabs' })
     if (closed) return
     revision = view.configRevision
+    showAssignments(view.assignments)
     showVoices(view)
   } catch {
     // The next full read reports a lost page.
@@ -131,7 +152,6 @@ element('remove-key').addEventListener('click', () => {
   editingKey = false
   void apply({ action: 'remove-key' })
 })
-element('check-key').addEventListener('click', () => apply({ action: 'check-key' }))
 element('intro-enabled').addEventListener('change', (event) => {
   element('intro-template').required = event.currentTarget.checked
 })
@@ -142,13 +162,14 @@ submit('intro-form', () =>
     template: element('intro-template').value,
   }),
 )
-submit('try-form', () =>
-  apply({
+submit('try-form', () => {
+  if (!chosenVoice) return
+  void apply({
     action: 'try-voice',
-    voiceId: element('voice-id').value.trim(),
+    voiceId: chosenVoice,
     text: element('try-text').value,
-  }),
-)
+  })
+})
 window.addEventListener('pagehide', () => {
   closed = true
   channel.close()

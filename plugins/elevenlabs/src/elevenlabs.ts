@@ -23,7 +23,7 @@ export function elevenLabs(base = 'https://api.elevenlabs.io', request = fetch) 
     route: string,
     key: string,
     signal: AbortSignal,
-    body?: { text: string },
+    body?: { text: string; voice_settings?: { speed: number } },
   ): Promise<Response> {
     try {
       const response = await request(new URL(route, base), {
@@ -88,12 +88,12 @@ export function elevenLabs(base = 'https://api.elevenlabs.io', request = fetch) 
         throw new SpeechError('ElevenLabs could not list the voices.')
       }
     },
-    async make(key: string, voiceId: string, text: string, signal: AbortSignal) {
+    async make(key: string, voiceId: string, text: string, signal: AbortSignal, speed?: number) {
       const response = await call(
         '/v1/text-to-speech/' + encodeURIComponent(voiceId) + '?output_format=mp3_44100_128',
         key,
         signal,
-        { text },
+        { text, ...(speed !== undefined && { voice_settings: { speed } }) },
       )
       try {
         return Buffer.from(await response.arrayBuffer())

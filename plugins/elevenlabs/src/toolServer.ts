@@ -8,11 +8,11 @@ import {
 } from '../../shared/call-receipts.js'
 import { callerAgent, type CallerAgent } from '../../shared/conversation-messages.js'
 import { currentRequestSignal } from '../../shared/request-signal.js'
-import { stringArgError } from '../../shared/scalar-arguments.js'
+import { numberArgError, stringArgError } from '../../shared/scalar-arguments.js'
 import { stringProperty } from '../../shared/schema-property.js'
 import { dispatchTool, type ToolDefinition } from '../../shared/tool-dispatch.js'
 import { SpeechError } from './elevenlabs.js'
-import type { speechService } from './speech.js'
+import { SPEED, type speechService } from './speech.js'
 import type { voiceStore } from './state.js'
 
 type Speech = ReturnType<typeof speechService>
@@ -26,8 +26,10 @@ const schema = (
   required: required ? [field] : [],
   additionalProperties: false,
 })
-const validate = argsValidator((key, _property, value) =>
-  stringArgError(key, { minLength: 1 }, value),
+const validate = argsValidator((key, property, value) =>
+  (property as { type?: string }).type === 'number'
+    ? numberArgError(key, property as { type: 'number'; minimum: number; maximum: number }, value)
+    : stringArgError(key, { minLength: 1 }, value),
 )
 const content = (text: string, isError?: true) => ({
   content: [{ type: 'text' as const, text }],
@@ -45,7 +47,7 @@ export function createToolServer(
       definition: {
         name: 'list_voices',
         description:
-          'List ElevenLabs voices with their labels (for example gender, accent, age) and description, and who has each one. Pick a free voice that fits you.',
+          'List ElevenLabs voices with their labels (for example gender, accent, age), description and how many agents use each. Pick a voice that fits you; one no agent uses comes first.',
         inputSchema: schema('search', 'A word to search for.', false),
       },
       run: (_agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
@@ -54,11 +56,26 @@ export function createToolServer(
     {
       definition: {
         name: 'choose_voice',
-        description: 'Choose a free ElevenLabs voice to use in every conversation.',
-        inputSchema: schema('voice_id', 'The exact ID from list_voices.'),
+        description:
+          'Choose an ElevenLabs voice and, if you like, your speaking speed, to use in every conversation. A voice no agent uses comes first; when none is left you may share one of the least used.',
+        inputSchema: {
+          ...schema('voice_id', 'The exact ID from list_voices.'),
+          properties: {
+            voice_id: stringProperty(
+              { type: 'string', description: 'The exact ID from list_voices.', minLength: 1 },
+              false,
+            ),
+            speed: {
+              type: 'number',
+              description: `Your speaking speed, from ${SPEED.min} to ${SPEED.max}; 1 is normal.`,
+              minimum: SPEED.min,
+              maximum: SPEED.max,
+            },
+          },
+        },
       },
       run: (agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
-        speech.choose(agent, args.voice_id as string, signal),
+        speech.choose(agent, args.voice_id as string, args.speed as number | undefined, signal),
     },
     {
       definition: {

@@ -7,6 +7,15 @@ import { A, B, boot, KEY, temporary } from './fixture.js'
 
 const choose = (voice_id: string) => ({ voice_id })
 const saved = (slug: string, name: string, voiceId: string) => ({ slug, name, voiceId })
+// The saved choices as stored; the page's voice names depend on the list having loaded.
+const savedRows = async (f: Awaited<ReturnType<typeof boot>>) =>
+  (await f.view()).assignments.map(
+    ({ slug, name, voiceId }: { slug: string; name: string; voiceId: string }) => ({
+      slug,
+      name,
+      voiceId,
+    }),
+  )
 const intro = (template = '{agent-name} the {agent-slug} is talking') => ({
   action: 'save-intro',
   enabled: true,
@@ -17,7 +26,7 @@ it('1. keeps a separate choice for each agent', async () => {
   const f = await boot()
   await f.call('choose_voice', choose('voice-a'), A)
   await f.call('choose_voice', choose('voice-b'), B)
-  expect((await f.view()).assignments).toEqual([
+  expect(await savedRows(f)).toEqual([
     saved('lark', 'Lark', 'voice-a'),
     saved('wren', 'Wren', 'voice-b'),
   ])
@@ -43,7 +52,7 @@ it('3. changing one voice leaves the other agent’s choice alone', async () => 
   await f.call('choose_voice', choose('voice-a'), A)
   await f.call('choose_voice', choose('voice-b'), B)
   await f.call('choose_voice', choose('voice-c'), A)
-  expect((await f.view()).assignments).toEqual([
+  expect(await savedRows(f)).toEqual([
     saved('lark', 'Lark', 'voice-c'),
     saved('wren', 'Wren', 'voice-b'),
   ])
@@ -55,7 +64,7 @@ it('4. reports a vanished voice and keeps the assignment', async () => {
   f.provider.displayed.delete('voice-a')
   expect(await f.refuse('speak', { text: 'Speech' })).toContain('This voice is unavailable')
   expect(f.provider.syntheses.map(({ voice }) => voice)).toEqual(['voice-a'])
-  expect((await f.view()).assignments).toEqual([saved('lark', 'Lark', 'voice-a')])
+  expect(await savedRows(f)).toEqual([saved('lark', 'Lark', 'voice-a')])
 })
 
 it('5. pages to a selectable unnamed voice and forwards voice search', async () => {
@@ -65,7 +74,8 @@ it('5. pages to a selectable unnamed voice and forwards voice search', async () 
     id: 'voice-d',
     name: '(unnamed voice)',
     labels: {},
-    status: 'free',
+    agents: 0,
+    usedBy: [],
   })
   expect(f.provider.lists.map(({ page }) => page)).toEqual([null, 'second'])
   expect(await f.call('choose_voice', choose('voice-d'))).toEqual({
@@ -73,7 +83,7 @@ it('5. pages to a selectable unnamed voice and forwards voice search', async () 
     name: '(unnamed voice)',
   })
   expect(await f.call('list_voices', { search: 'ced' })).toEqual([
-    { id: 'voice-c', name: 'Cedar', labels: {}, status: 'free' },
+    { id: 'voice-c', name: 'Cedar', labels: {}, agents: 0, usedBy: [] },
   ])
   expect(f.provider.lists.at(-1)?.search).toBe('ced')
 })
@@ -119,7 +129,7 @@ require('node:fs').writeFileSync(${JSON.stringify(record)}, JSON.stringify({
       f.provider.deny()
       const error = await f.refuse('speak', { text: 'Refused' })
       expect(error).toContain('ElevenLabs refused this key')
-      await f.apply({ action: 'check-key' })
+      await f.apply({ action: 'save-key', key: KEY })
       expect(JSON.stringify([reply, error, await f.view(), f.logs])).not.toContain(KEY)
       expect((await f.view()).keyResult).toBe('refused')
       expect(statSync(join(f.home, 'api-key')).mode & 0o777).toBe(0o600)
@@ -143,7 +153,7 @@ it('9. speaks nothing before an agent chooses, then reuses its voice', async () 
   const f = await boot()
   const refusal = await f.refuse('speak', { text: 'Test' })
   expect(refusal).toBe(
-    'You are Lark (lark). No voice chosen yet. Call list_voices, pick a free voice whose labels and description fit you, then call choose_voice with its id.',
+    'You are Lark (lark). No voice chosen yet. Call list_voices, pick a voice whose labels and description fit you (one no agent uses comes first), then call choose_voice with its id and, if you like, a speed.',
   )
   expect(refusal).not.toMatch(/\b(female|male|woman|man)\b/i)
   expect(f.provider.syntheses).toEqual([])
@@ -152,7 +162,7 @@ it('9. speaks nothing before an agent chooses, then reuses its voice', async () 
   expect(f.provider.syntheses.map(({ voice }) => voice)).toEqual(['voice-a', 'voice-a'])
 })
 
-it('10. lists ownership, refuses a taken voice, frees the old one, and resolves a race once', async () => {
+it('10. lists how many agents use each voice, puts unused voices first, frees the old one, and resolves a race once', async () => {
   const f = await boot()
   await f.call('choose_voice', choose('voice-a'))
   expect((await f.call('list_voices')).slice(0, 2)).toEqual([
@@ -161,14 +171,22 @@ it('10. lists ownership, refuses a taken voice, frees the old one, and resolves 
       name: 'Ash',
       labels: { gender: 'female', accent: 'british' },
       description: 'Warm and calm',
-      status: 'taken',
-      takenBy: A,
+      agents: 1,
+      usedBy: [A],
     },
-    { id: 'voice-b', name: 'Birch', labels: { gender: 'male', age: 'old' }, status: 'free' },
+    {
+      id: 'voice-b',
+      name: 'Birch',
+      labels: { gender: 'male', age: 'old' },
+      agents: 0,
+      usedBy: [],
+    },
   ])
-  expect(await f.refuse('choose_voice', choose('voice-a'), B)).toContain('Lark (lark)')
+  const refused = await f.refuse('choose_voice', choose('voice-a'), B)
+  expect(refused).toContain('already used by Lark (lark)')
+  expect(refused).toContain('agents 0')
   await f.call('choose_voice', choose('voice-b'), A)
-  expect((await f.call('list_voices'))[0].status).toBe('free')
+  expect((await f.call('list_voices'))[0].agents).toBe(0)
   const other = await f.client()
   const replies = await Promise.all([
     f.raw('choose_voice', choose('voice-c'), A, 'one'),
@@ -185,18 +203,67 @@ it('10. lists ownership, refuses a taken voice, frees the old one, and resolves 
     voiceId: 'voice-c',
     name: 'Cedar',
   })
-  expect(replies[1 - winner]).toMatchObject({
-    isError: true,
-    content: [{ text: `Voice Cedar (voice-c) is taken by ${owner.name} (${owner.slug}).` }],
+  expect(replies[1 - winner].isError).toBe(true)
+  expect(replies[1 - winner].content[0].text).toContain(
+    `Voice Cedar (voice-c) is already used by ${owner.name} (${owner.slug})`,
+  )
+})
+
+it('shares a voice only when none is free, and only one of the least used', async () => {
+  const f = await boot()
+  for (const id of ['voice-c', 'voice-d']) f.provider.displayed.delete(id)
+  const C = { slug: 'finch', name: 'Finch' }
+  const D = { slug: 'swift', name: 'Swift' }
+  await f.call('choose_voice', choose('voice-a'), A)
+  await f.call('choose_voice', choose('voice-b'), B)
+  expect(await f.call('choose_voice', choose('voice-a'), C)).toEqual({
+    voiceId: 'voice-a',
+    name: 'Ash',
+    sharedWithAgents: 1,
   })
+  expect((await f.call('list_voices'))[0]).toMatchObject({ agents: 2 })
+  const refusal = await f.refuse('choose_voice', choose('voice-a'), D)
+  expect(refusal).toContain('No voice is free')
+  expect(refusal).toContain('used by 1, the fewest')
+  expect(await f.call('choose_voice', choose('voice-b'), D)).toMatchObject({ voiceId: 'voice-b' })
+})
+
+it('says so when the account has no voices', async () => {
+  const f = await boot()
+  f.provider.displayed.clear()
+  expect(await f.refuse('choose_voice', choose('voice-a'))).toContain(
+    'This ElevenLabs account has no voices. Tell the person to add voices to their ElevenLabs account.',
+  )
+})
+
+it('keeps each agent’s speaking speed with its voice and sends it to ElevenLabs', async () => {
+  const f = await boot()
+  expect(await f.call('choose_voice', { voice_id: 'voice-a', speed: 1.1 })).toMatchObject({
+    speed: 1.1,
+  })
+  await f.call('speak', { text: 'Quick' })
+  await f.call('choose_voice', { voice_id: 'voice-b' }, B)
+  await f.call('speak', { text: 'Normal' }, B)
+  expect(f.provider.syntheses).toEqual([
+    { voice: 'voice-a', text: 'Quick', speed: 1.1 },
+    { voice: 'voice-b', text: 'Normal' },
+  ])
+  // Choosing the same voice again without a speed keeps the speed; a new voice resets it.
+  await f.call('choose_voice', { voice_id: 'voice-a' })
+  expect((await f.view()).assignments[0]).toMatchObject({ voiceId: 'voice-a', speed: 1.1 })
+  await f.call('choose_voice', { voice_id: 'voice-c' })
+  expect((await f.view()).assignments[0].speed).toBeUndefined()
+  for (const speed of [0.5, 1.5, 'fast']) {
+    expect(await f.refuse('choose_voice', { voice_id: 'voice-c', speed })).toMatch(/speed/i)
+  }
 })
 
 it('11. falls back to the slug and refreshes a renamed agent in place', async () => {
   const f = await boot()
   await f.call('choose_voice', choose('voice-a'), { slug: A.slug, name: '' })
-  expect((await f.view()).assignments).toEqual([saved('lark', 'lark', 'voice-a')])
+  expect(await savedRows(f)).toEqual([saved('lark', 'lark', 'voice-a')])
   await f.call('list_voices', {}, { ...A, name: 'Skylark' })
-  expect((await f.view()).assignments).toEqual([saved('lark', 'Skylark', 'voice-a')])
+  expect(await savedRows(f)).toEqual([saved('lark', 'Skylark', 'voice-a')])
 })
 
 it('12. fills and edits the intro on stdin and only makes the message at ElevenLabs', async () => {

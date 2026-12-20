@@ -19,7 +19,7 @@ export function registerAdminRoutes(
   // The account's voices for the page's list. One load per saved key runs in the background, so a
   // slow list never holds up the settings read; a replaced key drops whatever the old one loads.
   let epoch = 0
-  let voices: Array<{ id: string; name: string }> | undefined
+  let voices: Array<{ id: string; name: string; detail: string }> | undefined
   let voicesFailed = false
   let loading = false
   const newKey = () => {
@@ -36,7 +36,12 @@ export function registerAdminRoutes(
       .list(undefined, AbortSignal.timeout(45_000))
       .then(
         (list) => {
-          if (mine === epoch) voices = list.map(({ id, name }) => ({ id, name }))
+          if (mine === epoch)
+            voices = list.map(({ id, name, labels }) => ({
+              id,
+              name,
+              detail: Object.values(labels).join(' · '),
+            }))
         },
         () => {
           if (mine === epoch) voicesFailed = true
@@ -50,14 +55,18 @@ export function registerAdminRoutes(
   const READ_BUDGET = 12_000
   type VoicesState = 'none' | 'failed' | 'loading' | 'ready' | 'more'
   const voicesView = (): {
-    voices: Array<{ id: string; name: string }>
+    voices: Array<{ id: string; name: string; detail: string }>
     voicesState: VoicesState
   } => {
     if (!store.key()) return { voices: [], voicesState: 'none' }
     if (voicesFailed) return { voices: [], voicesState: 'failed' }
     if (!voices) return { voices: [], voicesState: 'loading' }
     return {
-      voices: voices.map(({ id, name }) => ({ id, name: name.slice(0, 40) })),
+      voices: voices.map(({ id, name, detail }) => ({
+        id,
+        name: name.slice(0, 40),
+        detail: detail.slice(0, 40),
+      })),
       voicesState: 'ready',
     }
   }
@@ -69,14 +78,21 @@ export function registerAdminRoutes(
         keySaved: Boolean(store.key()),
         keyResult,
         intro: store.intro(),
-        assignments: store.assignments(),
+        assignments: store.assignments().map((one) => ({
+          ...one,
+          voiceName: voices?.find(({ id }) => id === one.voiceId)?.name.slice(0, 40),
+        })),
         ...voicesView(),
         previewResult,
       }
       // Leave out the last voices until the whole answer fits, and say so.
-      while (body.voices.length > 0 && Buffer.byteLength(JSON.stringify(body)) > READ_BUDGET) {
-        body.voices.pop()
-        body.voicesState = 'more'
+      while (Buffer.byteLength(JSON.stringify(body)) > READ_BUDGET) {
+        if (body.voices.length > 0) {
+          body.voices.pop()
+          body.voicesState = 'more'
+        } else if (body.assignments.some((one) => one.voiceName !== undefined)) {
+          body.assignments = body.assignments.map((one) => ({ ...one, voiceName: undefined }))
+        } else break
       }
       res.json(body)
     } catch {
@@ -96,18 +112,8 @@ export function registerAdminRoutes(
           if (typeof key !== 'string' || !/^[!-~]+$/.test(key)) break
           store.setKey(key)
           newKey()
-          keyResult = null
           previewResult = ''
-          return res.json({ applied: true })
-        case 'remove-key':
-          store.removeKey()
-          newKey()
-          keyResult = null
-          previewResult = ''
-          return res.json({ applied: true })
-        case 'check-key':
-          if (!store.key()) break
-          voicesFailed = false
+          // A saved key is checked at once, so a wrong one is told so here and now.
           try {
             await speech.check(request.signal)
             keyResult = 'works'
@@ -117,6 +123,12 @@ export function registerAdminRoutes(
                 ? 'refused'
                 : 'unavailable'
           }
+          return res.json({ applied: true })
+        case 'remove-key':
+          store.removeKey()
+          newKey()
+          keyResult = null
+          previewResult = ''
           return res.json({ applied: true })
         case 'save-intro':
           if (

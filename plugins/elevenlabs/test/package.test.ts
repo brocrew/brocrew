@@ -16,8 +16,6 @@ it('offers exactly three tools and keeps the settings route private', async () =
   expect((await f.request('/v1/configuration')).status).toBe(401)
   expect((await f.view()).keySaved).toBe(false)
   expect((await f.apply({ action: 'save-key', key: KEY })).body).toEqual({ applied: true })
-  await f.apply({ action: 'check-key' })
-  expect(f.provider.lists).toHaveLength(1)
   expect((await f.view()).keyResult).toBe('works')
   expect((await f.apply({ action: 'try-voice', voiceId: 'voice-a', text: 'Sample' })).status).toBe(
     200,
@@ -48,10 +46,10 @@ it('loads the account voices for the page in the background, once per key, witho
   const view = await loaded(f)
   expect(view.voicesState).toBe('ready')
   expect(view.voices).toEqual([
-    { id: 'voice-a', name: 'Ash' },
-    { id: 'voice-b', name: 'Birch' },
-    { id: 'voice-c', name: 'Cedar' },
-    { id: 'voice-d', name: '(unnamed voice)' },
+    { id: 'voice-a', name: 'Ash', detail: 'female · british' },
+    { id: 'voice-b', name: 'Birch', detail: 'male · old' },
+    { id: 'voice-c', name: 'Cedar', detail: '' },
+    { id: 'voice-d', name: '(unnamed voice)', detail: '' },
   ])
   const listed = f.provider.lists.length
   await f.view()
@@ -59,6 +57,34 @@ it('loads the account voices for the page in the background, once per key, witho
   expect(listed).toBe(2)
   await f.apply({ action: 'remove-key' })
   expect(await f.view()).toMatchObject({ voices: [], voicesState: 'none' })
+})
+
+it('shows the voice name next to the id of an agent’s saved voice', async () => {
+  const f = await boot()
+  await f.call('choose_voice', { voice_id: 'voice-b' })
+  await loaded(f)
+  expect((await f.view()).assignments).toEqual([
+    { slug: 'lark', name: 'Lark', voiceId: 'voice-b', voiceName: 'Birch' },
+  ])
+})
+
+it('leaves out voice names before it lets a settings answer outgrow one host frame', async () => {
+  const home = temporary()
+  const choices = Object.fromEntries(
+    Array.from({ length: 100 }, (_, n) => [
+      `agent-${100 + n}`,
+      { voiceId: 'voice-a', name: 'N'.repeat(60) },
+    ]),
+  )
+  writeFileSync(
+    join(home, 'voices.json'),
+    JSON.stringify({ choices, intro: { enabled: false, template: '' } }),
+  )
+  const f = await boot({ home })
+  const view = await loaded(f)
+  expect(view.assignments).toHaveLength(100)
+  expect(view.assignments.every(({ voiceName }: { voiceName?: string }) => !voiceName)).toBe(true)
+  expect(Buffer.byteLength(JSON.stringify(view))).toBeLessThan(16 * 1024)
 })
 
 it('drops a list the old key was still loading when the key was replaced', async () => {
@@ -86,9 +112,14 @@ it('drops a list the old key was still loading when the key was replaced', async
 it('says the list could not load for a refused key, and loads it after a working key is saved', async () => {
   const f = await boot({ withKey: false })
   await f.apply({ action: 'save-key', key: 'fictional-wrong-key' })
+  // The saved key is checked straight away.
+  expect((await f.view()).keyResult).toBe('refused')
   expect((await loaded(f)).voicesState).toBe('failed')
   await f.apply({ action: 'save-key', key: KEY })
+  expect((await f.view()).keyResult).toBe('works')
   expect((await loaded(f)).voicesState).toBe('ready')
+  await f.apply({ action: 'remove-key' })
+  expect((await f.view()).keyResult).toBeNull()
 })
 
 it('keeps the settings answer inside what one host frame carries, and says there are more', async () => {
