@@ -530,9 +530,13 @@ export class AgentKnowledgeAndSettings {
     return this.host.modelCatalogues().deleteHandAddedModel(provider, model)
   }
 
-  /** The set-up connections an agent can name, said once for a refusal and the tools' fields. */
+  connectionsForAgents() {
+    return this.deps.door.connections.list()
+  }
+
+  /** The set-up connections an agent can name in a refusal. */
   theConnectionsAgentsCanUse(): string {
-    return theConnectionsSaid(this.deps.door.connections.list())
+    return theConnectionsSaid(this.connectionsForAgents())
   }
 
   theConnectionNamed(
