@@ -18,6 +18,23 @@ const CHECKPOINT_TABLE = 'window_fold_checkpoint'
  * fold) being the key, and the rest go a write at a time, never in one long delete.
  */
 export const WINDOW_CHECKPOINT_ROWS_AT_ONCE = 100
+const WINDOW_CHECKPOINT_WRITE_BYTES = 1024 * 1024
+
+/** End of one write or retirement batch. An indivisible large answer goes by itself. */
+export function checkpointBatchEnd<T>(
+  rows: readonly T[],
+  start: number,
+  sizeOf: (row: T) => number,
+): number {
+  let end = start
+  let bytes = 0
+  while (end < rows.length && end - start < WINDOW_CHECKPOINT_ROWS_AT_ONCE) {
+    bytes += sizeOf(rows[end]!)
+    if (end > start && bytes > WINDOW_CHECKPOINT_WRITE_BYTES) break
+    end++
+  }
+  return end
+}
 
 /**
  * Answer bytes after which one checkpoint read stops, the row that reaches them included; later
@@ -69,6 +86,8 @@ export interface CheckpointRow {
   readonly newest: number | null
   readonly rows: number
   readonly answer: Uint8Array
+  /** Bytes of the existing answer at this key, if any, freed by the upsert. */
+  readonly replacedBytes?: number
 }
 
 /**
@@ -172,8 +191,8 @@ export function checkpointRowsOf(
 ): CheckpointRow[] {
   const saved = present(db)
     ? db.prepare(
-        `SELECT 1 FROM ${CHECKPOINT_TABLE} WHERE session_id = ? AND fold = ? AND made_by = ?
-            AND generation = ? AND newest IS ? AND fold_rows = ?`,
+        `SELECT made_by AS madeBy, generation, newest, fold_rows AS rows, length(answer) AS bytes
+           FROM ${CHECKPOINT_TABLE} WHERE session_id = ? AND fold = ?`,
       )
     : undefined
   const rows: CheckpointRow[] = []
@@ -183,8 +202,14 @@ export function checkpointRowsOf(
       const head = heads.get(sessionId)
       if (head === undefined || head.generation !== kept.generation || head.newest !== kept.newest)
         continue
+      const previous = saved?.get(sessionId, fold) as
+        | (FoldHead & { madeBy: string; bytes: number })
+        | undefined
       if (
-        saved?.get(sessionId, fold, madeBy, kept.generation, kept.newest, head.rows) !== undefined
+        previous?.madeBy === madeBy &&
+        previous.generation === kept.generation &&
+        previous.newest === kept.newest &&
+        previous.rows === head.rows
       )
         continue
       const answer = serialize(kept.answer)
@@ -195,6 +220,7 @@ export function checkpointRowsOf(
         newest: kept.newest,
         rows: head.rows,
         answer,
+        ...(previous === undefined ? {} : { replacedBytes: previous.bytes }),
       })
       bytes += answer.length
       if (bytes >= WINDOW_CHECKPOINT_BYTES_AT_ONCE) return rows
@@ -218,10 +244,16 @@ export function writeCheckpointRows(
   )
   for (const row of rows)
     upsert.run(row.fold, row.sessionId, madeBy, row.generation, row.newest, row.rows, row.answer)
-  db.prepare(
-    `DELETE FROM ${CHECKPOINT_TABLE} WHERE (session_id, fold) IN
-       (SELECT session_id, fold FROM ${CHECKPOINT_TABLE} WHERE made_by <> ? LIMIT ?)`,
-  ).run(madeBy, WINDOW_CHECKPOINT_ROWS_AT_ONCE)
+  const old = db
+    .prepare(
+      `SELECT session_id AS sessionId, fold, length(answer) AS bytes
+       FROM ${CHECKPOINT_TABLE} WHERE made_by <> ? LIMIT ?`,
+    )
+    .all(madeBy, WINDOW_CHECKPOINT_ROWS_AT_ONCE) as { sessionId: string; fold: string; bytes: number }[]
+  if (old.length === 0) return
+  const remove = db.prepare(`DELETE FROM ${CHECKPOINT_TABLE} WHERE session_id = ? AND fold = ?`)
+  const end = checkpointBatchEnd(old, 0, (row) => row.bytes)
+  for (const { sessionId, fold } of old.slice(0, end)) remove.run(sessionId, fold)
 }
 
 function present(db: AppDatabase): boolean {
