@@ -10,6 +10,7 @@ import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { windowReadQuery } from '../src/main/database/window-read-protocol'
 import { restoreSavedDrafts, wholeOpenRequests } from '../src/main/saved-drafts'
 import { draftHandoffBeforeDrawing } from '../src/renderer/src/lib/kept-drafts'
+import { deferred } from './helpers/test-timing'
 
 /**
  * At launch the requests behind saved card words are asked about off the main thread: one read of
@@ -85,7 +86,7 @@ it('restores the saved card words before the worker can say which requests are o
       { slot: 'card:answer:req_gone', text: 'long over', attached: [] },
     ],
   }
-  const worker = Promise.withResolvers<ReadonlySet<string> | null>()
+  const worker = deferred<ReadonlySet<string> | null>()
   const handoff = await draftHandoffBeforeDrawing(
     () =>
       restoreSavedDrafts(book, {
