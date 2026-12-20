@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process'
 import { accessSync, constants } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import { withProviderHomeLock } from '../internal/provider-home'
+import { runServerStep } from '../internal/server-step'
 import {
   lastLineOf,
   shellQuoted,
@@ -19,24 +20,6 @@ export interface ClaudeServerSeams {
   readonly install?: () => Promise<{ code: number; output: string }>
   /** Where one install at a time is held, whichever check asks. */
   readonly installLock?: string
-}
-
-function installClaude(
-  env: NodeJS.ProcessEnv,
-  timeoutMs: number,
-): Promise<{ code: number; output: string }> {
-  return new Promise((resolve) =>
-    execFile(
-      'bash',
-      ['-o', 'pipefail', '-c', CLAUDE_SERVER_INSTALL],
-      { env, timeout: timeoutMs, killSignal: 'SIGKILL' },
-      (error, stdout, stderr) =>
-        resolve({
-          code: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,
-          output: `${stdout}${stderr}${error !== null && stdout + stderr === '' ? error.message : ''}`,
-        }),
-    ),
-  )
 }
 
 interface Ran {
@@ -98,7 +81,10 @@ async function installedIfAbsent(
     lock,
     async () => {
       if (claudeOnPath(seams.env) !== null) return null
-      const install = await (seams.install ?? (() => installClaude(seams.env, timeoutMs)))()
+      const install = await (
+        seams.install ??
+        (() => runServerStep('bash', ['-o', 'pipefail', '-c', CLAUDE_SERVER_INSTALL], seams.env))
+      )()
       if (install.code !== 0) {
         return {
           state: 'cannot-connect',

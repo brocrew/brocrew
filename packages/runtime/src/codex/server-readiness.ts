@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -19,6 +18,7 @@ import {
 import type { AuthState } from '../auth-state'
 import type { AgentRuntime, ModelChoice } from '../runtime'
 import { withProviderHomeLock } from '../internal/provider-home'
+import { runServerStep } from '../internal/server-step'
 import { probeCodexAuthInHome } from './codex-login'
 import { createSpawnTransportFactory } from './codex-runtime'
 import { CODEX_PROTOCOL_VERSION } from './protocol-version'
@@ -139,25 +139,6 @@ export async function codexServerReadiness(seams: CodexServerSeams): Promise<Ser
   }
 }
 
-function run(
-  file: string,
-  args: readonly string[],
-  env: Readonly<Record<string, string | undefined>>,
-): Promise<{ code: number; output: string }> {
-  return new Promise((resolve) =>
-    execFile(
-      file,
-      [...args],
-      { env: { ...process.env, ...env }, timeout: AGENT_HOST_STEP_LIMIT_MS },
-      (error, stdout, stderr) =>
-        resolve({
-          code: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,
-          output: `${stdout}${stderr}${error !== null && stdout + stderr === '' ? error.message : ''}`,
-        }),
-    ),
-  )
-}
-
 /**
  * Each profile keeps its own state while Codex reads this server's one sign-in. The local
  * shareCodexSignIn skips API keys; this server link shares both modes. Renewal through it: not tried.
@@ -212,7 +193,7 @@ export function codexAgentHostProvider(
         return null
       }
     },
-    run,
+    run: runServerStep,
     // A slow Codex on the server is not reported as failed: it may take as long as any server step.
     signIn: (binary, home) =>
       probeCodexAuthInHome(
