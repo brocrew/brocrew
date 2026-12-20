@@ -272,7 +272,9 @@ describe('the Scheduled page', () => {
     expect(words(held, 'line')).toBe('W2.1 · Atlas launch → W5.1 · Contact form · Ali is stopped')
     for (const section of ['due', 'upcoming']) {
       const id = section === 'due' ? STANDUP_DUE : 'daily-standup'
-      expect(words(rowIn(m, section, id), 'line')).toBe('W2.1 · Atlas launch → you · every day 06:00')
+      expect(words(rowIn(m, section, id), 'line')).toBe(
+        'W2.1 · Atlas launch → you · every day 06:00',
+      )
     }
   })
 
@@ -361,8 +363,12 @@ describe('the Scheduled page', () => {
         row({ id: 'two-days', nextDueAt: at(1, 10), everyHours: 48 }),
       ]),
     )
-    expect(words(rowIn(m, 'upcoming', 'five-minutes'), 'line')).toBe('W2.1 · Atlas launch → you · every 5 minutes')
-    expect(words(rowIn(m, 'upcoming', 'two-days'), 'line')).toBe('W2.1 · Atlas launch → you · every 2 days')
+    expect(words(rowIn(m, 'upcoming', 'five-minutes'), 'line')).toBe(
+      'W2.1 · Atlas launch → you · every 5 minutes',
+    )
+    expect(words(rowIn(m, 'upcoming', 'two-days'), 'line')).toBe(
+      'W2.1 · Atlas launch → you · every 2 days',
+    )
   })
 
   it('names each conversation with the app’s conversation link, and a press opens it', async () => {
