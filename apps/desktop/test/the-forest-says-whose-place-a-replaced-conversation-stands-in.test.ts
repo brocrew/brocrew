@@ -1,23 +1,16 @@
 import { newConversationGive } from './lib/give-fixture'
-import { mkdtempSync } from 'node:fs'
+import { scratchHostState } from './helpers/scratch-host'
 import { forestOf, storeForestOf } from './lib/forest-of-host'
 import { recordHistoricalReplacement, seedHistoricalSuccessor } from './lib/historical-replacement'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import {
-  createSessionStore,
-  type ForestedConversation,
-  type SessionStore,
-} from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { ForestedConversation, SessionStore } from '../src/main/db/session-store'
+import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { join } from 'node:path'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import {
   type ForestConversation,
@@ -44,9 +37,6 @@ import { waitFor } from './helpers/test-timing'
  * ⚑ **Real host, real SQLite ledger, real migrations, a plain `FakeRuntime` over
  * `FakeProviderSessions`**: the harness of `what-a-replacement-carries-and-what-it-leaves-behind.test.ts`.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** ⚑ The forest as a window reads it: each conversation by id, and every piece. */
 interface Reading {
@@ -96,17 +86,11 @@ describe('D-034 — the forest says, for each conversation, whose place it stand
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-d034-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-d034-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
     clock = 7_100_000
-    store = createSessionStore(db, tick)
     counter = 0
     hosts = []
-    issued = new FakeProviderSessions()
+    ;({ userData, root, db, store, issued, window } = scratchHostState('brobot2-d034', tick))
     host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
