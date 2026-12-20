@@ -1,4 +1,3 @@
-import { execFile } from 'node:child_process'
 import {
   existsSync,
   mkdirSync,
@@ -19,6 +18,7 @@ import {
 import type { AuthState } from '../auth-state'
 import type { AgentRuntime, ModelChoice } from '../runtime'
 import { withProviderHomeLock } from '../internal/provider-home'
+import { runServerStep } from '../internal/server-step'
 import { probeCodexAuthInHome } from './codex-login'
 import { createSpawnTransportFactory } from './codex-runtime'
 import { CODEX_PROTOCOL_VERSION } from './protocol-version'
@@ -134,28 +134,9 @@ export async function codexServerReadiness(seams: CodexServerSeams): Promise<Ser
   // Run in a terminal on the Mac, over `ssh -t`: the pinned program, in BroCrew's own sign-in folder.
   return {
     state: 'not-signed-in',
-    reason: 'Not signed in on the server.',
+    reason: 'Not signed in for BroCrew on the server.',
     command: `CODEX_HOME=${shellQuoted(home)} ${shellQuoted(binary)} login --device-auth`,
   }
-}
-
-function run(
-  file: string,
-  args: readonly string[],
-  env: Readonly<Record<string, string | undefined>>,
-): Promise<{ code: number; output: string }> {
-  return new Promise((resolve) =>
-    execFile(
-      file,
-      [...args],
-      { env: { ...process.env, ...env }, timeout: AGENT_HOST_STEP_LIMIT_MS },
-      (error, stdout, stderr) =>
-        resolve({
-          code: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,
-          output: `${stdout}${stderr}${error !== null && stdout + stderr === '' ? error.message : ''}`,
-        }),
-    ),
-  )
 }
 
 /**
@@ -212,7 +193,7 @@ export function codexAgentHostProvider(
         return null
       }
     },
-    run,
+    run: runServerStep,
     // A slow Codex on the server is not reported as failed: it may take as long as any server step.
     signIn: (binary, home) =>
       probeCodexAuthInHome(

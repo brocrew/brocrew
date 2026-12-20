@@ -1,0 +1,22 @@
+import { execFile } from 'node:child_process'
+import { AGENT_HOST_STEP_LIMIT_MS } from '@brobot2/shared/remote-server'
+
+/** Runs one step of a provider's set-up on the server, as long as any server step may take. */
+export function runServerStep(
+  file: string,
+  args: readonly string[],
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<{ code: number; output: string }> {
+  return new Promise((resolve) =>
+    execFile(
+      file,
+      [...args],
+      { env: { ...process.env, ...env }, timeout: AGENT_HOST_STEP_LIMIT_MS },
+      (error, stdout, stderr) =>
+        resolve({
+          code: error === null ? 0 : typeof error.code === 'number' ? error.code : 1,
+          output: `${stdout}${stderr}${error !== null && stdout + stderr === '' ? error.message : ''}`,
+        }),
+    ),
+  )
+}

@@ -86,4 +86,8 @@ export {
   type AssistantPiece,
 } from './claude/assistant-content'
 
-export { claudeServerReadiness, type ClaudeServerSeams } from './claude/server-readiness'
+export {
+  claudeServerReadiness,
+  CLAUDE_SERVER_INSTALL,
+  type ClaudeServerSeams,
+} from './claude/server-readiness'

@@ -1,6 +1,8 @@
 import { execFile } from 'node:child_process'
 import { accessSync, constants } from 'node:fs'
 import { delimiter, join } from 'node:path'
+import { withProviderHomeLock } from '../internal/provider-home'
+import { runServerStep } from '../internal/server-step'
 import {
   lastLineOf,
   shellQuoted,
@@ -8,9 +10,16 @@ import {
   type ServerState,
 } from '@brobot2/shared/remote-server'
 
+/** Anthropic's own public installer, run as a person runs it. It puts `claude` in ~/.local/bin. */
+export const CLAUDE_SERVER_INSTALL = 'curl -fsSL https://claude.ai/install.sh | bash'
+
 export interface ClaudeServerSeams {
   readonly env: NodeJS.ProcessEnv
   readonly timeoutMs?: number
+  /** Installs Claude on a server that has none. */
+  readonly install?: () => Promise<{ code: number; output: string }>
+  /** Where one install at a time is held, whichever check asks. */
+  readonly installLock?: string
 }
 
 interface Ran {
@@ -35,7 +44,7 @@ function runClaude(
 }
 
 /** The `claude` the account's PATH runs, so the sign-in command names that same program. */
-function claudeOnPath(env: NodeJS.ProcessEnv): string {
+function claudeOnPath(env: NodeJS.ProcessEnv): string | null {
   for (const folder of (env['PATH'] ?? '').split(delimiter).filter(Boolean)) {
     const program = join(folder, 'claude')
     try {
@@ -45,7 +54,7 @@ function claudeOnPath(env: NodeJS.ProcessEnv): string {
       // Not in this folder.
     }
   }
-  return 'claude'
+  return null
 }
 
 /** What `claude auth status` says about the sign-in; null when it does not say. */
@@ -58,21 +67,53 @@ function signedIn(said: string): boolean | null {
   }
 }
 
-/** The account supplies Claude and its sign-in; readiness runs its PATH program and asks it. */
+/**
+ * Puts Claude on a server whose account has none on its PATH, one install at a time. A `claude`
+ * already there is never installed over, even one that does not run.
+ */
+async function installedIfAbsent(
+  seams: ClaudeServerSeams,
+  timeoutMs: number,
+): Promise<ServerState | null> {
+  if (claudeOnPath(seams.env) !== null) return null
+  const lock = seams.installLock ?? join(seams.env['HOME'] ?? '.', '.brocrew', 'claude')
+  return await withProviderHomeLock(
+    lock,
+    async () => {
+      if (claudeOnPath(seams.env) !== null) return null
+      const install = await (
+        seams.install ??
+        (() => runServerStep('bash', ['-o', 'pipefail', '-c', CLAUDE_SERVER_INSTALL], seams.env))
+      )()
+      if (install.code !== 0) {
+        return {
+          state: 'cannot-connect',
+          reason: `Claude did not install: ${lastLineOf(install.output)}`,
+        }
+      }
+      return claudeOnPath(seams.env) === null
+        ? { state: 'cannot-connect', reason: 'Claude did not install: its program does not run.' }
+        : null
+    },
+    { timeoutMs },
+  )
+}
+
+/** Readiness installs Claude where the account has none, runs the account's program, and asks it. */
 export async function claudeServerReadiness(
-  { env, timeoutMs = AGENT_HOST_STEP_LIMIT_MS }: ClaudeServerSeams = { env: process.env },
+  seams: ClaudeServerSeams = { env: process.env },
 ): Promise<ServerState> {
+  const { env, timeoutMs = AGENT_HOST_STEP_LIMIT_MS } = seams
+  const failed = await installedIfAbsent(seams, timeoutMs)
+  if (failed !== null) return failed
   const version = await runClaude(['--version'], env, timeoutMs)
   if (version.error !== null) {
     const said = version.stderr.trim() || version.stdout.trim()
     return {
       state: 'cannot-connect',
-      reason:
-        version.error.code === 'ENOENT'
-          ? "Claude isn't available on the server. Install Claude Code on the server, then Check again."
-          : said
-            ? `Claude could not run on the server: ${lastLineOf(said)}`
-            : 'Claude could not run on the server.',
+      reason: said
+        ? `Claude could not run on the server: ${lastLineOf(said)}`
+        : 'Claude could not run on the server.',
     }
   }
   // Claude answers this from its own files, signed in or not.
@@ -84,6 +125,6 @@ export async function claudeServerReadiness(
   return {
     state: 'not-signed-in',
     reason: 'Not signed in on the server.',
-    command: `${shellQuoted(claudeOnPath(env))} auth login`,
+    command: `${shellQuoted(claudeOnPath(env) ?? 'claude')} auth login`,
   }
 }
