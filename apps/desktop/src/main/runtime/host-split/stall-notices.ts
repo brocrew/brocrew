@@ -345,7 +345,11 @@ export class StallNotices {
       // folded there, since each giver's fold reads every ledger it gave to (card 1344 follow-up).
       const given = this.host.openWorkGivenBy(this.host.theIdsItStandsFor(session.id))
       if (!(given instanceof Promise)) this.tellAboutThe(given)
-      else void given.then((pieces) => this.tellAboutThe(pieces), this.couldNotTell(session))
+      else
+        void given.then((pieces) => {
+          // Read off the main thread: told only while this session is still the one running.
+          if (this.host.slots().get(session.id)?.session === session) this.tellAboutThe(pieces)
+        }, this.couldNotTell(session))
     } catch (error) {
       this.couldNotTell(session)(error)
     }
