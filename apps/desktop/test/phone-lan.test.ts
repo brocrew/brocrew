@@ -36,9 +36,13 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     const epoch = { run: 'fictional', n: 0 }
     const covered = { population: 'persons', complete: true } as const
     const data = await mkdtemp(join(tmpdir(), 'brocrew-phone-'))
-    const opened = handover([
-      { ordinal: 0, at: 1, event: { type: 'assistant_message', text: 'Earlier fictional reply' } },
-    ])
+    // What the Mac holds says the agent its listing names, as the real Mac's records do.
+    const opened = {
+      ...handover([
+        { ordinal: 0, at: 1, event: { type: 'assistant_message', text: 'Earlier fictional reply' } },
+      ]),
+      profileId: 'worker',
+    }
     const otherId = 'sess_fictional_reviewer'
     const starredId = 'sess_fictional_starred'
     const starred = phoneStarredEntry(starredId, 'Kept for later')
@@ -66,6 +70,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     const other = {
       ...opened,
       sessionId: otherId,
+      profileId: 'reviewer',
       history: {
         ...opened.history,
         entries: [
@@ -399,14 +404,14 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect(await starredGroup.locator('[data-cy="rail-count-starred"]').textContent()).toBe('1')
         expect(await starredGroup.getByText('Only on the Mac').count()).toBe(0)
         const recent = conversations.locator('[data-cy="rail-section-recent"]')
-        await recent.waitFor()
+        const reviewerRow = recent.locator(`[data-session-id="${otherId}"]`)
+        await reviewerRow.waitFor()
         listOrdinary = false
         listingSeq += 1
         access.publish({ kind: 'change', message: { what: 'conversations' } })
-        await recent.waitFor({ state: 'detached' })
-        expect(await conversations.getByText('No conversations yet', { exact: true }).count()).toBe(
-          0,
-        )
+        // A conversation leaves the list with the listing; the ones the phone holds stay, as on the
+        // Mac's rail.
+        await reviewerRow.waitFor({ state: 'detached' })
         await starredGroup.getByRole('button', { name: /^Starred/ }).click()
         await kept.waitFor({ state: 'hidden' })
         await starredGroup.getByRole('button', { name: /^Starred/ }).click()
@@ -424,7 +429,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         stars = []
         access.publish({ kind: 'change', message: { what: 'starred-conversations' } })
         await starredGroup.waitFor({ state: 'detached' })
-        await conversations.getByText('No conversations yet', { exact: true }).waitFor()
+        expect(await reviewerRow.count()).toBe(0)
         listOrdinary = true
         listingSeq += 1
         access.publish({ kind: 'change', message: { what: 'conversations' } })
@@ -535,14 +540,18 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     const epoch = { run: 'fictional', n: 0 }
     const staleId = 'sess_fictional_stale'
     const noLongerWaiting = 'the agent is no longer waiting for an answer to this'
-    const opened = handover([
-      ...Array.from({ length: 40 }, (_, n) => ({
-        ordinal: n,
-        at: n + 1,
-        event: { type: 'assistant_message' as const, text: `Fictional reply ${n + 1}` },
-      })),
-      { ...permission, ordinal: 40 },
-    ])
+    // What the Mac holds says the agent its listing names, as the real Mac's records do.
+    const opened = {
+      ...handover([
+        ...Array.from({ length: 40 }, (_, n) => ({
+          ordinal: n,
+          at: n + 1,
+          event: { type: 'assistant_message' as const, text: `Fictional reply ${n + 1}` },
+        })),
+        { ...permission, ordinal: 40 },
+      ]),
+      profileId: 'worker',
+    }
     const reviewerId = 'sess_fictional_reviewer'
     const reviewer = {
       ...handover([
@@ -553,6 +562,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         },
       ]),
       sessionId: reviewerId,
+      profileId: 'reviewer',
     }
     const brokenId = 'sess_fictional_broken'
     let brokenLooks = 0
