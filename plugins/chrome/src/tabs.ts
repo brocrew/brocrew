@@ -1,4 +1,4 @@
-import type { Dialog, Download, Page } from 'playwright-core'
+import type { Dialog, Download, FileChooser, Page } from 'playwright-core'
 import type { ProfileBrowser } from './browser/profileBrowser.js'
 export class TabError extends Error {}
 const RING_SIZE = 200
@@ -56,6 +56,8 @@ export interface TabState {
   network: Ring<NetworkEntry>
   dialogPlan: DialogPlan | null
   pendingDialog: Dialog | null
+  acceptFileChooser?: (chooser: FileChooser) => void
+  actionRef?: string
   notes: string[]
   closed: boolean
   pendingDownloads: Array<{
@@ -238,6 +240,19 @@ export class TabRegistry {
     page.on('requestfailed', (req) => {
       const e = entries.get(req)
       if (e) e.status = 0
+    })
+    // Playwright intercepts the system chooser as long as this listener is installed.
+    page.on('filechooser', (chooser) => {
+      const accept = tab.acceptFileChooser
+      if (accept) {
+        tab.acceptFileChooser = undefined
+        accept(chooser)
+        return
+      }
+      const target = tab.actionRef ? `ref ${tab.actionRef}` : "the upload control's ref"
+      tab.notes.push(
+        `Nothing was chosen. No system dialog was shown. Use upload_file with ${target} and the file paths.`,
+      )
     })
     page.on('dialog', (dialog) => {
       tab.pendingDialog = dialog

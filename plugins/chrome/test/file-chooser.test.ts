@@ -128,7 +128,8 @@ it('intercepts a chooser opened by a plain click and gives upload instructions',
   const ref = /link "Open upload popup" \[ref=(\w+)\]/.exec(snapshot)?.[1]
   expect(ref, snapshot).toBeDefined()
   await call('click', { tabId, ref })
-  await expect.poll(async () => JSON.parse(await call('list_tabs', { profile: 'chooser' })))
+  await expect
+    .poll(async () => JSON.parse(await call('list_tabs', { profile: 'chooser' })))
     .toHaveLength(2)
   const tabs = JSON.parse(await call('list_tabs', { profile: 'chooser' })) as Array<{ tabId: string }>
   const popup = tabs.find((tab) => tab.tabId !== tabId)!.tabId

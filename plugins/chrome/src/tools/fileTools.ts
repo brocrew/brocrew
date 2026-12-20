@@ -1,6 +1,9 @@
+import type { FileChooser, FilePayload, Locator } from 'playwright-core'
 import { openGuardedFile } from '../localFileGuard.js'
 import { MAX_UPLOAD_FILES, MAX_UPLOAD_TOTAL_BYTES, mimeFor } from '../files.js'
-import { PENDING_DOWNLOAD_MS } from '../tabs.js'
+import { PENDING_DOWNLOAD_MS, type TabState } from '../tabs.js'
+import { untilAbort } from '../browser/waitForBrowser.js'
+import { checkToolAuthorization } from './authorization.js'
 import { ToolError } from './schema.js'
 import {
   checkDownloadUrl,
@@ -18,8 +21,50 @@ import {
   useTab,
   withNotes,
 } from './common.js'
-import type { ToolDef } from './common.js'
+import type { ToolDef, ToolDeps } from './common.js'
+import { clickElement } from './clickInput.js'
 import { dropPending, fetchToDisk, saveDownload, waitForDownload } from './downloads.js'
+
+async function uploadFiles(
+  tab: TabState,
+  loc: Locator,
+  files: FilePayload[],
+  deps: ToolDeps,
+  ms: number,
+): Promise<void> {
+  const deadline = Date.now() + ms
+  const remaining = () => Math.max(1, deadline - Date.now())
+  const direct = await loc.evaluate(
+    (element) => {
+      if (element.matches('input[type=file]')) return true
+      if (element.closest('button, input, [role=button], a, [role=link]')) return false
+      return element.closest('label')?.control?.matches('input[type=file]') === true
+    },
+    undefined,
+    { timeout: remaining(), signal: deps.signal },
+  )
+  if (direct) {
+    await loc.setInputFiles(files, { timeout: remaining(), signal: deps.signal })
+    return
+  }
+
+  const chooser = Promise.withResolvers<FileChooser>()
+  tab.acceptFileChooser = chooser.resolve
+  try {
+    await clickElement(deps, loc, { button: 'left', clickCount: 1 }, remaining())
+    const timeout = AbortSignal.timeout(remaining())
+    const signal = deps.signal ? AbortSignal.any([deps.signal, timeout]) : timeout
+    const opened = await untilAbort(chooser.promise, signal).catch((error: unknown) => {
+      if (deps.signal?.aborted) throw new ToolError('cancelled before a file chooser opened')
+      if (timeout.aborted) throw new ToolError('the clicked control did not open a file chooser')
+      throw error
+    })
+    checkToolAuthorization(deps)
+    await opened.setFiles(files, { timeout: remaining(), signal: deps.signal })
+  } finally {
+    tab.acceptFileChooser = undefined
+  }
+}
 
 export function buildFileToolDefs(): ToolDef[] {
   return [
@@ -27,7 +72,7 @@ export function buildFileToolDefs(): ToolDef[] {
       spec: {
         name: 'upload_file',
         description:
-          'Put local file(s) into a file input (ref). Only files under {roots}, up to 50 MB each, are allowed; the bytes are passed to the page, not the path.',
+          'Upload local files using the ref of a file input or the visible control that opens its chooser. The tool clicks a custom upload control to open the chooser. Only files under {roots}, up to 50 MB each, are allowed; the bytes are passed to the page, not the path.',
         props: {
           tabId,
           ref,
@@ -45,11 +90,7 @@ export function buildFileToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const ms = timeoutOf(a)
-        const files: Array<{
-          name: string
-          mimeType: string
-          buffer: Buffer
-        }> = []
+        const files: FilePayload[] = []
         let total = 0
         for (const p of a.paths as string[]) {
           const file = openGuardedFile(p, deps.guard())
@@ -67,10 +108,7 @@ export function buildFileToolDefs(): ToolDef[] {
           }
         }
         const { notes } = await onTab(deps, a, ({ tab, page }) =>
-          locate(tab, page, a.ref as string).setInputFiles(files, {
-            timeout: ms,
-            signal: deps.signal,
-          }),
+          uploadFiles(tab, locate(tab, page, a.ref as string), files, deps, ms),
         )
         return withNotes({ ok: true, files: files.length }, notes)
       },

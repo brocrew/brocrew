@@ -296,6 +296,7 @@ export async function onTab<T>(
       if (ready.signal.aborted) throw ready.notReady(id, waiting)
       acting = true
       deps.activity?.('page-ready')
+      tab.actionRef = args.ref as string | undefined
       try {
         return await fn({ tab, page: tab.page, signal: deps.signal })
       } catch (error) {
@@ -303,6 +304,8 @@ export async function onTab<T>(
         if (note)
           throw new TabError(`${note}. The action's completion is unknown; do not replay it.`)
         throw error
+      } finally {
+        tab.actionRef = undefined
       }
     })
     const gaveUp = new Promise<never>((_resolve, reject) => {
