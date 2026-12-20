@@ -56,8 +56,11 @@ export interface TabState {
   network: Ring<NetworkEntry>
   dialogPlan: DialogPlan | null
   pendingDialog: Dialog | null
-  acceptFileChooser?: (chooser: FileChooser) => void
-  actionRef?: string
+  fileChooser: {
+    ready?: Promise<void>
+    accept?: (chooser: FileChooser) => void
+    actionRef?: string
+  }
   notes: string[]
   closed: boolean
   pendingDownloads: Array<{
@@ -139,6 +142,7 @@ export class TabRegistry {
       network: createRing<NetworkEntry>(),
       dialogPlan: null,
       pendingDialog: null,
+      fileChooser: {},
       notes: [],
       closed: false,
       pendingDownloads: [],
@@ -241,19 +245,40 @@ export class TabRegistry {
       const e = entries.get(req)
       if (e) e.status = 0
     })
-    // Playwright intercepts the system chooser as long as this listener is installed.
-    page.on('filechooser', (chooser) => {
-      const accept = tab.acceptFileChooser
-      if (accept) {
-        tab.acceptFileChooser = undefined
-        accept(chooser)
-        return
-      }
-      const target = tab.actionRef ? `ref ${tab.actionRef}` : "the upload control's ref"
+    const state = tab.fileChooser
+    const noteChooser = () => {
+      const target = state.actionRef ? `ref ${state.actionRef}` : "the upload control's ref"
       tab.notes.push(
         `Nothing was chosen. No system dialog was shown. Use upload_file with ${target} and the file paths.`,
       )
+    }
+    let reportsChooser = false
+    // Playwright intercepts the system chooser as long as this listener is installed.
+    page.on('filechooser', (chooser) => {
+      const accept = state.accept
+      if (accept) {
+        state.accept = undefined
+        accept(chooser)
+      } else if (!reportsChooser) {
+        noteChooser()
+      }
     })
+    // Chrome reports the opening before Playwright resolves the input element. Use that
+    // notification for the action's reply and the Playwright chooser to set guarded files.
+    const context = page.context()
+    if (typeof context.newCDPSession === 'function') {
+      state.ready = context.newCDPSession(page).then(async (session) => {
+        session.on('Page.fileChooserOpened', () => {
+          if (!state.accept) noteChooser()
+        })
+        try {
+          await session.send('Page.enable', { enableFileChooserOpenedEvent: true })
+          reportsChooser = true
+        } catch {
+          await session.detach()
+        }
+      }).catch(() => undefined)
+    }
     page.on('dialog', (dialog) => {
       tab.pendingDialog = dialog
       const plan = tab.dialogPlan

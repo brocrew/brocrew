@@ -1,5 +1,6 @@
 import { navigationUrl } from '../shared/browser/navigationUrl.js'
 import type { Locator, Page } from 'playwright-core'
+import { untilAbort } from '../browser/waitForBrowser.js'
 import type { LocalFileGuardConfig } from '../localFileGuard.js'
 import type { ProfileBrowser } from '../browser/profileBrowser.js'
 import type { KeyedSerializer } from '../shared/browser/browser-lease.js'
@@ -293,10 +294,14 @@ export async function onTab<T>(
       deps.tabs.resolve(id, generationOf(deps))
       usableProfile(deps, tab.profile)
       requireNoDialog(tab)
+      if (tab.fileChooser.ready)
+        await untilAbort(tab.fileChooser.ready, ready.signal).catch(() => {
+          throw ready.notReady(id, waiting)
+        })
       if (ready.signal.aborted) throw ready.notReady(id, waiting)
       acting = true
       deps.activity?.('page-ready')
-      tab.actionRef = args.ref as string | undefined
+      tab.fileChooser.actionRef = args.ref as string | undefined
       try {
         return await fn({ tab, page: tab.page, signal: deps.signal })
       } catch (error) {
@@ -305,7 +310,7 @@ export async function onTab<T>(
           throw new TabError(`${note}. The action's completion is unknown; do not replay it.`)
         throw error
       } finally {
-        tab.actionRef = undefined
+        tab.fileChooser.actionRef = undefined
       }
     })
     const gaveUp = new Promise<never>((_resolve, reject) => {

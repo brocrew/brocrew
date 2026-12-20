@@ -1,4 +1,4 @@
-import type { FileChooser, FilePayload, Locator } from 'playwright-core'
+import type { FileChooser, Locator } from 'playwright-core'
 import { openGuardedFile } from '../localFileGuard.js'
 import { MAX_UPLOAD_FILES, MAX_UPLOAD_TOTAL_BYTES, mimeFor } from '../files.js'
 import { PENDING_DOWNLOAD_MS, type TabState } from '../tabs.js'
@@ -25,6 +25,8 @@ import type { ToolDef, ToolDeps } from './common.js'
 import { clickElement } from './clickInput.js'
 import { dropPending, fetchToDisk, saveDownload, waitForDownload } from './downloads.js'
 
+type FilePayload = { name: string; mimeType: string; buffer: Buffer }
+
 async function uploadFiles(
   tab: TabState,
   loc: Locator,
@@ -49,7 +51,7 @@ async function uploadFiles(
   }
 
   const chooser = Promise.withResolvers<FileChooser>()
-  tab.acceptFileChooser = chooser.resolve
+  tab.fileChooser.accept = chooser.resolve
   try {
     await clickElement(deps, loc, { button: 'left', clickCount: 1 }, remaining())
     const timeout = AbortSignal.timeout(remaining())
@@ -62,7 +64,7 @@ async function uploadFiles(
     checkToolAuthorization(deps)
     await opened.setFiles(files, { timeout: remaining(), signal: deps.signal })
   } finally {
-    tab.acceptFileChooser = undefined
+    tab.fileChooser.accept = undefined
   }
 }
 
