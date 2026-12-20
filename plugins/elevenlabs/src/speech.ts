@@ -58,12 +58,19 @@ export function speechService(
 
   return {
     check: (signal: AbortSignal) => api.check(key(), signalFor(signal)),
+    balance: (signal: AbortSignal) => api.subscription(key(), signalFor(signal)),
     preview: (voiceId: string, text: string, signal: AbortSignal) => speak(voiceId, text, signal),
-    async list(search: string | undefined, signal: AbortSignal) {
+    async list(agent: CallerAgent | undefined, search: string | undefined, signal: AbortSignal) {
       const voices = await api.voices(key(), signalFor(signal), search)
       return voices.map((voice) => {
         const usedBy = store.users(voice.id)
-        return { ...voice, agents: usedBy.length, usedBy }
+        // `others` leaves out the asking agent, as choose_voice does when it counts.
+        return {
+          ...voice,
+          agents: usedBy.length,
+          others: usedBy.filter(({ slug }) => slug !== agent?.slug).length,
+          usedBy,
+        }
       })
     },
     async choose(
@@ -94,8 +101,8 @@ export function speechService(
         const using = refused.sharing.map(({ name, slug }) => `${name} (${slug})`).join(', ')
         throw new SpeechError(
           refused.fewest === 0
-            ? `Voice ${voice.name} (${voice.id}) is already used by ${using}. A voice no agent uses comes first: call list_voices and choose one with agents 0.`
-            : `No voice is free. Voice ${voice.name} (${voice.id}) is used by ${refused.sharing.length} other ${refused.sharing.length === 1 ? 'agent' : 'agents'}; choose a voice used by ${refused.fewest}, the fewest. The person can add voices to their ElevenLabs account.`,
+            ? `Voice ${voice.name} (${voice.id}) is already used by ${using}. A voice no agent uses comes first: call list_voices and choose one whose others is 0.`
+            : `No voice is free. Voice ${voice.name} (${voice.id}) is used by ${refused.sharing.length} other ${refused.sharing.length === 1 ? 'agent' : 'agents'}; choose a voice whose others is ${refused.fewest}, the fewest. The person can add voices to their ElevenLabs account.`,
         )
       }
       const saved = store.choice(agent.slug)

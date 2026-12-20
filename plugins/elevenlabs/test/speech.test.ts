@@ -75,6 +75,7 @@ it('5. pages to a selectable unnamed voice and forwards voice search', async () 
     name: '(unnamed voice)',
     labels: {},
     agents: 0,
+    others: 0,
     usedBy: [],
   })
   expect(f.provider.lists.map(({ page }) => page)).toEqual([null, 'second'])
@@ -83,7 +84,7 @@ it('5. pages to a selectable unnamed voice and forwards voice search', async () 
     name: '(unnamed voice)',
   })
   expect(await f.call('list_voices', { search: 'ced' })).toEqual([
-    { id: 'voice-c', name: 'Cedar', labels: {}, agents: 0, usedBy: [] },
+    { id: 'voice-c', name: 'Cedar', labels: {}, agents: 0, others: 0, usedBy: [] },
   ])
   expect(f.provider.lists.at(-1)?.search).toBe('ced')
 })
@@ -172,6 +173,7 @@ it('10. lists how many agents use each voice, puts unused voices first, frees th
       labels: { gender: 'female', accent: 'british' },
       description: 'Warm and calm',
       agents: 1,
+      others: 0,
       usedBy: [A],
     },
     {
@@ -179,12 +181,13 @@ it('10. lists how many agents use each voice, puts unused voices first, frees th
       name: 'Birch',
       labels: { gender: 'male', age: 'old' },
       agents: 0,
+      others: 0,
       usedBy: [],
     },
   ])
   const refused = await f.refuse('choose_voice', choose('voice-a'), B)
   expect(refused).toContain('already used by Lark (lark)')
-  expect(refused).toContain('agents 0')
+  expect(refused).toContain('whose others is 0')
   await f.call('choose_voice', choose('voice-b'), A)
   expect((await f.call('list_voices'))[0].agents).toBe(0)
   const other = await f.client()
@@ -221,11 +224,19 @@ it('shares a voice only when none is free, and only one of the least used', asyn
     name: 'Ash',
     sharedWithAgents: 1,
   })
-  expect((await f.call('list_voices'))[0]).toMatchObject({ agents: 2 })
+  expect((await f.call('list_voices'))[0]).toMatchObject({ agents: 2, others: 1 })
+  expect((await f.call('list_voices', {}, D))[0]).toMatchObject({ agents: 2, others: 2 })
   const refusal = await f.refuse('choose_voice', choose('voice-a'), D)
   expect(refusal).toContain('No voice is free')
-  expect(refusal).toContain('used by 1, the fewest')
+  expect(refusal).toContain('used by 2 other agents')
+  expect(refusal).toContain('whose others is 1, the fewest')
   expect(await f.call('choose_voice', choose('voice-b'), D)).toMatchObject({ voiceId: 'voice-b' })
+  // An unused voice appears; changing only the speed on the shared voice adds no sharer.
+  f.provider.displayed.set('voice-c', 'Cedar')
+  expect(await f.call('choose_voice', { voice_id: 'voice-a', speed: 0.9 }, C)).toMatchObject({
+    voiceId: 'voice-a',
+    speed: 0.9,
+  })
 })
 
 it('says so when the account has no voices', async () => {

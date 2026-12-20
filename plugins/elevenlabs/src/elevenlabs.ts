@@ -1,5 +1,29 @@
 export class SpeechError extends Error {}
 
+/** The key permissions this plugin uses, by the names ElevenLabs gives them. */
+export const PERMISSIONS = ['text_to_speech', 'voices_read', 'user_read'] as const
+export class MissingPermission extends SpeechError {
+  constructor(readonly permission?: string) {
+    super(
+      permission
+        ? `ElevenLabs refused this key: it is missing the ${permission} permission.`
+        : 'ElevenLabs refused this key: a permission is missing.',
+    )
+  }
+}
+/** ElevenLabs answers a key without a needed permission with status "missing_permissions". */
+function missingPermission(status: number, text: string) {
+  if (status !== 401 && status !== 403) return
+  try {
+    const { detail } = JSON.parse(text) as { detail?: { status?: unknown; message?: unknown } }
+    if (detail?.status !== 'missing_permissions') return
+    const named = /permission\s+([a-z_]+)/.exec(String(detail.message ?? ''))?.[1]
+    return { permission: PERMISSIONS.find((one) => one === named) }
+  } catch {
+    return
+  }
+}
+
 interface Voice {
   id: string
   name: string
@@ -16,6 +40,27 @@ interface VoicePage {
   }>
   has_more: boolean
   next_page_token?: string | null
+}
+
+/** The first couple of thousand bytes of an answer; the rest is dropped unread. */
+async function head(response: Response, limit = 2000) {
+  const reader = response.body?.getReader()
+  if (!reader) return ''
+  const chunks: Uint8Array[] = []
+  let size = 0
+  try {
+    while (size < limit) {
+      const { done, value } = await reader.read()
+      if (done) break
+      chunks.push(value)
+      size += value.length
+    }
+  } catch {
+    // A body that cannot be read says nothing about permissions.
+  } finally {
+    await reader.cancel().catch(() => undefined)
+  }
+  return Buffer.concat(chunks).subarray(0, limit).toString('utf8')
 }
 
 export function elevenLabs(base = 'https://api.elevenlabs.io', request = fetch) {
@@ -37,7 +82,11 @@ export function elevenLabs(base = 'https://api.elevenlabs.io', request = fetch) 
         signal: AbortSignal.any([signal, AbortSignal.timeout(45_000)]),
       })
       if (response.ok) return response
-      await response.body?.cancel()
+      // Only a refusal can say a permission is missing; read a little of it, never a long body.
+      const refusal = response.status === 401 || response.status === 403
+      const missing = refusal ? missingPermission(response.status, await head(response)) : undefined
+      if (!refusal) await response.body?.cancel()
+      if (missing) throw new MissingPermission(missing.permission)
       if (response.status === 401 || (!body && response.status === 403))
         throw new SpeechError('ElevenLabs refused this key.')
       if (body && response.status === 404)
@@ -55,6 +104,22 @@ export function elevenLabs(base = 'https://api.elevenlabs.io', request = fetch) 
     async check(key: string, signal: AbortSignal) {
       const response = await call('/v2/voices?page_size=1&include_total_count=false', key, signal)
       await response.body?.cancel()
+    },
+    /** The account's plan and how many characters it has used, from its subscription. */
+    async subscription(key: string, signal: AbortSignal) {
+      const response = await call('/v1/user/subscription', key, signal)
+      try {
+        const { tier, character_count, character_limit } = await response.json()
+        if (
+          typeof tier !== 'string' ||
+          !Number.isFinite(character_count) ||
+          !Number.isFinite(character_limit)
+        )
+          throw new Error()
+        return { plan: tier, used: character_count as number, limit: character_limit as number }
+      } catch {
+        throw new SpeechError('Could not read the account balance from ElevenLabs.')
+      }
     },
     async voices(key: string, signal: AbortSignal, search?: string): Promise<Voice[]> {
       const query = new URLSearchParams({ page_size: '100', include_total_count: 'false' })

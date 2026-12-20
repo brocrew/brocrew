@@ -29,6 +29,7 @@ afterEach(async () => {
 
 export async function fakeProvider() {
   let allowKey = true
+  const revoked = new Map<string, string | undefined>()
   const displayed = new Map([
     ['voice-a', 'Ash'],
     ['voice-b', 'Birch'],
@@ -52,6 +53,22 @@ export async function fakeProvider() {
     }
     if (!allowKey || ![KEY, OTHER_KEY].includes(String(req.headers['xi-api-key'])))
       return json(401, { detail: { message: KEY } })
+    const needs = url.pathname.startsWith('/v1/text-to-speech/')
+      ? 'text_to_speech'
+      : url.pathname === '/v1/user/subscription'
+        ? 'user_read'
+        : url.pathname === '/v2/voices'
+          ? 'voices_read'
+          : undefined
+    if (needs && revoked.has(needs))
+      return json(401, {
+        detail: {
+          status: 'missing_permissions',
+          message: `The API key you used is missing the permission ${revoked.get(needs) ?? needs} to execute this operation.`,
+        },
+      })
+    if (url.pathname === '/v1/user/subscription')
+      return json(200, { tier: 'creator', character_count: 1234, character_limit: 100000 })
     if (url.pathname === '/v2/voices') {
       const search = url.searchParams.get('search')
       const page = url.searchParams.get('next_page_token')
@@ -102,6 +119,8 @@ export async function fakeProvider() {
     lists,
     syntheses,
     deny: () => (allowKey = false),
+    // `shownAs` lets a test make the refusal name a permission this plugin does not know.
+    revoke: (permission: string, shownAs?: string) => revoked.set(permission, shownAs),
     holdLists(key = KEY) {
       const ready = Promise.withResolvers<void>()
       listHold = { key, promise: ready.promise }

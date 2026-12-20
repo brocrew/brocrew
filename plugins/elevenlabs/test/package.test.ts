@@ -71,9 +71,9 @@ it('shows the voice name next to the id of an agent’s saved voice', async () =
 it('leaves out voice names before it lets a settings answer outgrow one host frame', async () => {
   const home = temporary()
   const choices = Object.fromEntries(
-    Array.from({ length: 100 }, (_, n) => [
+    Array.from({ length: 250 }, (_, n) => [
       `agent-${100 + n}`,
-      { voiceId: 'voice-a', name: 'N'.repeat(60) },
+      { voiceId: 'voice-a', name: 'N'.repeat(60), speed: 1.1 },
     ]),
   )
   writeFileSync(
@@ -82,8 +82,17 @@ it('leaves out voice names before it lets a settings answer outgrow one host fra
   )
   const f = await boot({ home })
   const view = await loaded(f)
-  expect(view.assignments).toHaveLength(100)
+  // Names go first, then agents from the end of the table, and the page is told how many.
   expect(view.assignments.every(({ voiceName }: { voiceName?: string }) => !voiceName)).toBe(true)
+  expect(view.assignments.length).toBeLessThan(250)
+  expect(view.assignments.length + view.assignmentsHidden).toBe(250)
+  // Rows that do not fit stay reachable: removing a shown one brings the next into view.
+  const first = view.assignments[0].slug
+  await f.apply({ action: 'remove-voice', slug: first })
+  const after = await f.view()
+  expect(after.assignments.some(({ slug }: { slug: string }) => slug === first)).toBe(false)
+  expect(after.assignments.length + after.assignmentsHidden).toBe(249)
+  expect(after.assignmentsHidden).toBeLessThanOrEqual(view.assignmentsHidden)
   expect(Buffer.byteLength(JSON.stringify(view))).toBeLessThan(16 * 1024)
 })
 
@@ -107,6 +116,60 @@ it('drops a list the old key was still loading when the key was replaced', async
   expect((await f.view()).voices[0].name).toBe('Ash (second key)')
   await f.apply({ action: 'remove-key' })
   expect(await f.view()).toMatchObject({ voices: [], voicesState: 'none' })
+})
+
+it('shows the plan and characters used, and names a missing permission wherever one is refused', async () => {
+  const f = await boot({ withKey: false })
+  await f.apply({ action: 'save-key', key: KEY })
+  expect(await f.view()).toMatchObject({
+    keyResult: 'works',
+    balance: { plan: 'creator', used: 1234, limit: 100000 },
+    balanceNote: null,
+    permissions: ['text_to_speech', 'voices_read', 'user_read'],
+  })
+
+  f.provider.revoke('user_read')
+  await f.apply({ action: 'check-key' })
+  expect(await f.view()).toMatchObject({
+    keyResult: 'works',
+    balance: null,
+    balanceNote: 'missing',
+  })
+
+  f.provider.revoke('voices_read')
+  await f.apply({ action: 'check-key' })
+  expect(await f.view()).toMatchObject({ keyResult: 'missing', keyMissing: 'voices_read' })
+  const refused = await loaded(f)
+  expect(refused.voicesState).toBe('failed')
+  expect(refused.voicesProblem).toBe(
+    'ElevenLabs refused this key: it is missing the voices_read permission.',
+  )
+  expect(await f.refuse('list_voices')).toBe(refused.voicesProblem)
+
+  f.provider.revoke('text_to_speech')
+  await f.apply({ action: 'save-key', key: KEY })
+  const preview = await f.apply({ action: 'try-voice', voiceId: 'voice-a', text: 'Sample' })
+  expect(preview.status).toBe(200)
+  expect((await f.view()).previewResult).toBe(
+    'ElevenLabs refused this key: it is missing the text_to_speech permission.',
+  )
+})
+
+it('says a permission is missing, without naming one, when ElevenLabs names one this plugin does not know', async () => {
+  const f = await boot({ withKey: false })
+  f.provider.revoke('user_read', 'mystery_scope')
+  await f.apply({ action: 'save-key', key: KEY })
+  expect(await f.view()).toMatchObject({
+    keyResult: 'works',
+    balanceNote: 'missing',
+    balanceMissing: '',
+  })
+  f.provider.revoke('voices_read', 'mystery_scope')
+  await f.apply({ action: 'check-key' })
+  expect(await f.view()).toMatchObject({ keyResult: 'missing', keyMissing: '' })
+  expect(await f.refuse('list_voices')).toBe(
+    'ElevenLabs refused this key: a permission is missing.',
+  )
 })
 
 it('says the list could not load for a refused key, and loads it after a working key is saved', async () => {

@@ -27,8 +27,11 @@
             <div class="controls" id="saved-key" hidden>
               <button type="button" id="replace-key">Replace key</button>
               <button type="button" id="remove-key">Remove key</button>
+              <button type="button" id="check-key">Check key</button>
             </div>
             <p id="key-result" role="status"></p>
+            <p id="key-balance" role="status"></p>
+            <p id="key-permissions"></p>
           </section>
           <section aria-labelledby="intro-heading">
             <h2 id="intro-heading">Spoken intro</h2>
@@ -48,6 +51,7 @@
           <section aria-labelledby="voices-heading">
             <h2 id="voices-heading">Agent voices</h2>
             <p id="no-voices">No agents have chosen a voice.</p>
+            <p id="hidden-assignments" hidden></p>
             <table id="assignments" hidden>
               <thead>
                 <tr>

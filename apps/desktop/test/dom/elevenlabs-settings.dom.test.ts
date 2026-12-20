@@ -32,10 +32,17 @@ function fixture() {
     ],
     voices: [] as Array<{ id: string; name: string; detail: string }>,
     voicesState: 'none',
+    keyMissing: '',
+    voicesProblem: '',
+    balance: null as { plan: string; used: number; limit: number } | null,
+    balanceNote: null as string | null,
+    balanceMissing: '',
+    permissions: ['text_to_speech', 'voices_read', 'user_read'],
     previewResult: '',
   }
   const submitted: Array<Record<string, unknown>> = []
   let reads = 0
+  let lastKey = ''
   window.addEventListener('message', (event) => {
     const { channel, requestId, method, payload } = event.data ?? {}
     if (channel !== 'brocrew-plugin-ui:v1' || (method !== 'read' && method !== 'proposeConfig'))
@@ -46,7 +53,14 @@ function fixture() {
       switch (payload.action) {
         case 'save-key':
           snapshot.keySaved = true
-          snapshot.keyResult = payload.key === 'fictional-wrong-key' ? 'refused' : 'works'
+          lastKey = payload.key
+          snapshot.keyResult =
+            payload.key === 'fictional-wrong-key'
+              ? 'refused'
+              : payload.key === 'fictional-nameless-key'
+                ? 'missing'
+                : 'works'
+          snapshot.balance = { plan: 'creator', used: 1234, limit: 100000 }
           snapshot.voicesState = 'loading'
           snapshot.voices = [
             { id: 'fixture-voice', name: 'Fixture Voice', detail: 'female · calm' },
@@ -58,6 +72,16 @@ function fixture() {
           snapshot.voices = []
           snapshot.voicesState = 'none'
           snapshot.keyResult = null
+          break
+        case 'check-key':
+          snapshot.balance = null
+          if (lastKey === 'fictional-nameless-key') {
+            snapshot.keyResult = 'works'
+            snapshot.balanceNote = 'missing'
+          } else {
+            snapshot.keyResult = 'missing'
+            snapshot.keyMissing = 'voices_read'
+          }
           break
         case 'save-intro':
           snapshot.intro = { enabled: payload.enabled, template: payload.template }
@@ -130,9 +154,17 @@ async function openPage() {
   return { doc, input, voices, button, press, submit, shows, history }
 }
 
+it('says a permission is missing when ElevenLabs names none this plugin knows', async () => {
+  const p = await openPage()
+  p.input('key').value = 'fictional-nameless-key'
+  p.submit('key-form')
+  await p.shows('key-result', 'ElevenLabs refused this key: a permission is missing.')
+  p.press('check-key')
+  await p.shows('key-balance', 'Balance is not available to this key: a permission is missing.')
+})
+
 it('tells the person at once that a saved key was refused', async () => {
   const p = await openPage()
-  expect(p.doc.getElementById('check-key')).toBeNull()
   p.input('key').value = 'fictional-wrong-key'
   p.submit('key-form')
   await p.shows('key-result', 'ElevenLabs refused this key.')
@@ -167,6 +199,13 @@ it('saves, checks, replaces and removes a key without putting it back in the pag
   expect(p.input('key').value).toBe('')
   expect(p.doc.body.textContent).not.toContain(key)
   await p.shows('key-result', 'Works')
+  await p.shows('key-balance', 'Plan creator. 1,234 of 100,000 characters used.')
+  expect(p.doc.getElementById('key-permissions')?.textContent).toContain(
+    'text_to_speech, voices_read, user_read',
+  )
+  p.press('check-key')
+  await p.shows('key-result', 'missing the voices_read permission')
+  expect(p.doc.getElementById('key-balance')?.textContent).toBe('')
   p.press('replace-key')
   expect(p.input('key').value).toBe('')
   p.input('key').value = 'fictional-replacement'

@@ -47,11 +47,11 @@ export function createToolServer(
       definition: {
         name: 'list_voices',
         description:
-          'List ElevenLabs voices with their labels (for example gender, accent, age), description and how many agents use each. Pick a voice that fits you; one no agent uses comes first.',
+          'List ElevenLabs voices with their labels (for example gender, accent, age), description and how many agents use each (others leaves out you). Pick a voice that fits you; one no agent uses comes first.',
         inputSchema: schema('search', 'A word to search for.', false),
       },
-      run: (_agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
-        speech.list(args.search as string | undefined, signal),
+      run: (agent: CallerAgent, args: Record<string, unknown>, signal: AbortSignal) =>
+        speech.list(agent, args.search as string | undefined, signal),
     },
     {
       definition: {

@@ -121,7 +121,14 @@
           "action": {
             "type": "string",
             "maxLength": 16,
-            "enum": ["save-key", "remove-key", "save-intro", "remove-voice", "try-voice"]
+            "enum": [
+              "save-key",
+              "remove-key",
+              "check-key",
+              "save-intro",
+              "remove-voice",
+              "try-voice"
+            ]
           },
           "key": {
             "type": "string",
@@ -183,6 +190,10 @@
       {
         "id": "key-remove",
         "text": "Remove key"
+      },
+      {
+        "id": "key-check",
+        "text": "Check key"
       },
       {
         "id": "key-saved",

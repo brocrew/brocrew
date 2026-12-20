@@ -10,7 +10,7 @@ const channel = window.createPluginUiRpc(
   () => closed,
 )
 
-function showAssignments(assignments) {
+function showAssignments(assignments, assignmentsHidden = 0) {
   const rows = assignments.map(({ slug, name, voiceId, voiceName, speed }) => {
     const row = document.createElement('tr')
     row.insertCell().textContent = name === slug ? slug : `${name} (${slug})`
@@ -31,6 +31,9 @@ function showAssignments(assignments) {
   })
   element('voices').replaceChildren(...rows)
   element('no-voices').hidden = rows.length > 0
+  const hidden = element('hidden-assignments')
+  hidden.hidden = !assignmentsHidden
+  hidden.textContent = `${assignmentsHidden} more not shown.`
   element('assignments').hidden = rows.length === 0
 }
 
@@ -47,7 +50,7 @@ function pressVoice(id) {
     one.setAttribute('aria-pressed', String(one.value === id))
   element('try-voice').disabled = id === ''
 }
-function showVoices({ voices, voicesState }) {
+function showVoices({ voices, voicesState, voicesProblem }) {
   if (!voices.some(({ id }) => id === chosenVoice)) chosenVoice = ''
   element('voice-list').replaceChildren(
     ...voices.map(({ id, name, detail }) => {
@@ -68,7 +71,7 @@ function showVoices({ voices, voicesState }) {
   )
   const note =
     voices.length === 0 && voicesState === 'ready' ? 'No voices' : VOICES_NOTE[voicesState]
-  element('voice-note').textContent = note ?? ''
+  element('voice-note').textContent = (voicesState === 'failed' && voicesProblem) || note || ''
   pressVoice(chosenVoice)
   clearTimeout(reload)
   if (voicesState === 'loading') reload = setTimeout(() => void pollVoices(), 1500)
@@ -86,7 +89,7 @@ async function pollVoices() {
     const view = await channel.rpc('read', { surface: 'elevenlabs' })
     if (closed) return
     revision = view.configRevision
-    showAssignments(view.assignments)
+    showAssignments(view.assignments, view.assignmentsHidden)
     showVoices(view)
   } catch {
     // The next full read reports a lost page.
@@ -102,12 +105,23 @@ async function refresh() {
       works: 'Works',
       refused: 'ElevenLabs refused this key.',
       unavailable: 'Could not check the key. Try again.',
+      missing: `ElevenLabs refused this key: ${view.keyMissing ? `it is missing the ${view.keyMissing} permission` : 'a permission is missing'}.`,
     }[view.keyResult] ?? ''
+  const balance = view.balance
+  element('key-balance').textContent = balance
+    ? `Plan ${balance.plan}. ${balance.used.toLocaleString('en')} of ${balance.limit.toLocaleString('en')} characters used.`
+    : view.balanceNote === 'missing'
+      ? `Balance is not available to this key: ${view.balanceMissing ? `it needs the ${view.balanceMissing} permission` : 'a permission is missing'}.`
+      : view.balanceNote === 'unavailable'
+        ? 'The balance could not be read. Try again.'
+        : ''
+  element('key-permissions').textContent =
+    `Key permissions used: ${view.permissions.join(', ')} (user_read is for the balance).`
   element('intro-enabled').checked = view.intro.enabled
   element('intro-template').value = view.intro.template
   element('intro-template').required = view.intro.enabled
   element('preview-result').textContent = view.previewResult
-  showAssignments(view.assignments)
+  showAssignments(view.assignments, view.assignmentsHidden)
   showVoices(view)
   status.textContent = ''
   delete status.dataset.tone
@@ -147,6 +161,7 @@ element('replace-key').addEventListener('click', () => {
   showKey(true)
   element('key').focus()
 })
+element('check-key').addEventListener('click', () => apply({ action: 'check-key' }))
 element('remove-key').addEventListener('click', () => {
   element('key').value = ''
   editingKey = false

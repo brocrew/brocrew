@@ -1,6 +1,6 @@
 import type { Express } from 'express'
 import type { Logger } from '../../shared/logger.js'
-import { SpeechError } from './elevenlabs.js'
+import { MissingPermission, PERMISSIONS, SpeechError } from './elevenlabs.js'
 import type { speechService } from './speech.js'
 import type { voiceStore } from './state.js'
 
@@ -14,18 +14,51 @@ export function registerAdminRoutes(
   logger: Logger,
   version: string,
 ) {
-  let keyResult: 'works' | 'refused' | 'unavailable' | null = null
+  let keyResult: 'works' | 'refused' | 'unavailable' | 'missing' | null = null
+  let keyMissing = ''
+  let balance: { plan: string; used: number; limit: number } | null = null
+  let balanceNote: 'missing' | 'unavailable' | null = null
+  let balanceMissing = ''
+  // Checks the key against the voice list, then reads the balance: what Check key and Save show.
+  const checkKey = async (signal: AbortSignal) => {
+    keyResult = null
+    keyMissing = ''
+    balance = null
+    balanceNote = null
+    balanceMissing = ''
+    try {
+      await speech.check(signal)
+      keyResult = 'works'
+    } catch (error) {
+      keyResult =
+        error instanceof MissingPermission
+          ? 'missing'
+          : error instanceof SpeechError && error.message === 'ElevenLabs refused this key.'
+            ? 'refused'
+            : 'unavailable'
+      if (error instanceof MissingPermission) keyMissing = error.permission ?? ''
+      return
+    }
+    try {
+      balance = await speech.balance(signal)
+    } catch (error) {
+      balanceNote = error instanceof MissingPermission ? 'missing' : 'unavailable'
+      if (error instanceof MissingPermission) balanceMissing = error.permission ?? ''
+    }
+  }
   let previewResult = ''
   // The account's voices for the page's list. One load per saved key runs in the background, so a
   // slow list never holds up the settings read; a replaced key drops whatever the old one loads.
   let epoch = 0
   let voices: Array<{ id: string; name: string; detail: string }> | undefined
   let voicesFailed = false
+  let voicesProblem = ''
   let loading = false
   const newKey = () => {
     epoch++
     voices = undefined
     voicesFailed = false
+    voicesProblem = ''
     loading = false
   }
   const loadVoices = () => {
@@ -33,7 +66,7 @@ export function registerAdminRoutes(
     const mine = epoch
     loading = true
     speech
-      .list(undefined, AbortSignal.timeout(45_000))
+      .list(undefined, undefined, AbortSignal.timeout(45_000))
       .then(
         (list) => {
           if (mine === epoch)
@@ -43,8 +76,10 @@ export function registerAdminRoutes(
               detail: Object.values(labels).join(' · '),
             }))
         },
-        () => {
-          if (mine === epoch) voicesFailed = true
+        (error) => {
+          if (mine !== epoch) return
+          voicesFailed = true
+          voicesProblem = error instanceof MissingPermission ? error.message : ''
         },
       )
       .finally(() => {
@@ -77,11 +112,18 @@ export function registerAdminRoutes(
       const body = {
         keySaved: Boolean(store.key()),
         keyResult,
+        keyMissing,
+        voicesProblem,
+        balance,
+        balanceNote,
+        balanceMissing,
+        permissions: PERMISSIONS,
         intro: store.intro(),
         assignments: store.assignments().map((one) => ({
           ...one,
           voiceName: voices?.find(({ id }) => id === one.voiceId)?.name.slice(0, 40),
         })),
+        assignmentsHidden: 0,
         ...voicesView(),
         previewResult,
       }
@@ -92,6 +134,9 @@ export function registerAdminRoutes(
           body.voicesState = 'more'
         } else if (body.assignments.some((one) => one.voiceName !== undefined)) {
           body.assignments = body.assignments.map((one) => ({ ...one, voiceName: undefined }))
+        } else if (body.assignments.length > 0) {
+          body.assignments.pop()
+          body.assignmentsHidden++
         } else break
       }
       res.json(body)
@@ -114,20 +159,22 @@ export function registerAdminRoutes(
           newKey()
           previewResult = ''
           // A saved key is checked at once, so a wrong one is told so here and now.
-          try {
-            await speech.check(request.signal)
-            keyResult = 'works'
-          } catch (error) {
-            keyResult =
-              error instanceof SpeechError && error.message === 'ElevenLabs refused this key.'
-                ? 'refused'
-                : 'unavailable'
-          }
+          await checkKey(request.signal)
+          return res.json({ applied: true })
+        case 'check-key':
+          if (!store.key()) break
+          // Checking also loads the voice list again.
+          newKey()
+          await checkKey(request.signal)
           return res.json({ applied: true })
         case 'remove-key':
           store.removeKey()
           newKey()
           keyResult = null
+          keyMissing = ''
+          balance = null
+          balanceNote = null
+          balanceMissing = ''
           previewResult = ''
           return res.json({ applied: true })
         case 'save-intro':
