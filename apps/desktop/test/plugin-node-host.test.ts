@@ -20,7 +20,7 @@ import {
   realpath,
   readdir,
 } from 'node:fs/promises'
-import { dirname, join, resolve } from 'node:path'
+import { basename, dirname, join, resolve } from 'node:path'
 import { tmpdir } from 'node:os'
 import { randomUUID } from 'node:crypto'
 import { pluginStartupDiagnostic } from '../src/main/plugins/startup-failure'
@@ -935,6 +935,22 @@ process.send({ channel: 'brocrew-plugin-node:v1', runId: process.env.BROCREW_PLU
       preparePluginNodeRuntime({ resourcesRoot: resources, durableRoot }),
     ).rejects.toThrow('plugin-host-runtime')
     expect(await readFile(path, 'utf8')).toBe('fictional tampered published executable')
+  }, 15000)
+  it('keeps using a kept runtime without reading the bundled executable again', async () => {
+    const durableRoot = join(root, 'kept-runtime')
+    const first = await preparePluginNodeRuntime({ resourcesRoot: resources, durableRoot })
+    const kept = (await runtimeFiles(first)).node
+    const source = join(resources, 'plugin-node', basename(kept))
+    const bundled = await readFile(source)
+    // Same size, other bytes: a launch that read and compared the bundled file would refuse here.
+    await writeFile(source, Buffer.alloc(bundled.byteLength, 1))
+    try {
+      const again = await preparePluginNodeRuntime({ resourcesRoot: resources, durableRoot })
+      expect(again.id).toBe(first.id)
+      expect((await readFile(kept)).equals(bundled)).toBe(true)
+    } finally {
+      await writeFile(source, bundled)
+    }
   }, 15000)
   it('reopens the exact durable runtime and refuses another identity or replaced metadata', async () => {
     const paths = await runtimeFiles(runtime)

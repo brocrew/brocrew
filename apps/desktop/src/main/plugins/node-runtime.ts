@@ -9,6 +9,7 @@ import {
   verifyImmutableFile,
   publishPrivateDirectory,
   sourceBytes,
+  sourceSize,
   digest,
   PluginHostError,
 } from './node-host-files'
@@ -65,7 +66,11 @@ export async function preparePluginNodeRuntime(options: {
       !/^[a-f0-9]{64}$/.test(metadata.sha256)
     )
       throw new PluginHostError('runtime')
-    const node = await sourceBytes(join(base, NODE), 256 * 1024 * 1024)
+    const nodeLimit = 256 * 1024 * 1024
+    // The pinned executable's bytes are read only when this launch copies it (the first launch of a
+    // build): its digest is pinned at packaging, and the kept copy is complete when it is published.
+    const nodeSize = await sourceSize(join(base, NODE), nodeLimit)
+    let node: Buffer | undefined
     const scripts = new Map<string, Buffer>()
     for (const name of PLUGIN_HOST_SCRIPTS)
       scripts.set(
@@ -83,6 +88,7 @@ export async function preparePluginNodeRuntime(options: {
       async (stage) => {
         finish()
         finish = pluginStartupTrace.begin('runtime-copy')
+        node = await sourceBytes(join(base, NODE), nodeLimit)
         await immutableFile(join(stage, NODE), node, true)
         await immutableFile(join(stage, 'runtime.json'), Buffer.from(JSON.stringify(metadata)))
         for (const [name, bytes] of scripts) await immutableFile(join(stage, name), bytes)
@@ -90,7 +96,7 @@ export async function preparePluginNodeRuntime(options: {
       async (directory) => {
         finish()
         finish = pluginStartupTrace.begin('runtime-verify')
-        await verifyImmutableFile(join(directory, NODE), node)
+        await verifyImmutableFile(join(directory, NODE), node ?? nodeSize)
         await verifyImmutableFile(
           join(directory, 'runtime.json'),
           Buffer.from(JSON.stringify(metadata)),

@@ -130,19 +130,38 @@ export async function immutableFile(
     await handle.close()
   }
 }
-export async function verifyImmutableFile(path: string, bytes: Uint8Array): Promise<void> {
+/**
+ * What a kept file must be. Given its bytes, every byte; given only its size, a lone regular file
+ * of that size, without reading it.
+ */
+export async function verifyImmutableFile(
+  path: string,
+  expected: Uint8Array | number,
+): Promise<void> {
+  const size = typeof expected === 'number' ? expected : expected.byteLength
   const existing = await openFileNotThroughALink(path, constants.O_RDONLY | constants.O_NONBLOCK)
   try {
     const stat = await existing.stat()
     if (
       !stat.isFile() ||
       stat.nlink !== 1 ||
-      stat.size !== bytes.byteLength ||
-      !Buffer.from(await existing.readFile()).equals(Buffer.from(bytes))
+      stat.size !== size ||
+      (typeof expected !== 'number' && !Buffer.from(await existing.readFile()).equals(expected))
     )
       throw new PluginHostError('paths')
   } finally {
     await existing.close()
+  }
+}
+/** The size of a file read from outside the app's copy, without reading its bytes. */
+export async function sourceSize(path: string, limit: number): Promise<number> {
+  const handle = await openFileNotThroughALink(path, constants.O_RDONLY | constants.O_NONBLOCK)
+  try {
+    const stat = await handle.stat()
+    if (!stat.isFile() || stat.size > limit || stat.size === 0) throw new PluginHostError('runtime')
+    return stat.size
+  } finally {
+    await handle.close()
   }
 }
 export async function sourceBytes(path: string, limit: number): Promise<Buffer> {
