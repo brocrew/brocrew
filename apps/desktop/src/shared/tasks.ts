@@ -603,9 +603,8 @@ export function derivePieces(
     }
     if (event.type === 'work_given') {
       pieceRows.give(owner, event, entry.at)
-      // A brief to an idle conversation opens its turn before its piece is written: the turn that
-      // names it drives it, so its ending reaches it.
-      if (aTurnIsOpen && theTurnNames?.has(event.piece) === true) workDrivenThisTurn.add(event.piece)
+      // An idle conversation's brief opens its turn before this row: that turn drives the piece.
+      if (aTurnIsOpen && theTurnNames?.has(event.piece)) workDrivenThisTurn.add(event.piece)
       // ⚑ Work its owner took on for a person in a turn: whose words opened that turn drove it.
       if (event.givenBy === null && aTurnIsOpen && aPersonOpenedThisTurnFor !== null) {
         whoseWordsDroveItLast.set(event.piece, aPersonDrove(aPersonOpenedThisTurnFor, event.piece))
@@ -742,9 +741,8 @@ export function derivePieces(
       if (event.type === 'work_status_set' && next.statusLine?.on && readsAsWaitingOnPurpose(next))
         next = withProviderFailure(next, null)
       pieceRows.rewrite(event.piece, next)
-      // ⚑ **Its OWNER saying where it stands, while it runs, is its owner working it** — so the
-      // line drives that piece. ⛔ Not its giver's line, nor a title or a new brief: none of those is
-      // the owner at work.
+      // ⚑ **Its OWNER saying where it stands, while it runs, is its owner working it**: the line
+      // drives that piece. ⛔ Not its giver's line, a title or a new brief.
       if (event.type === 'work_status_set' && event.by === owner && (aTurnIsOpen || driving)) {
         if (aTurnIsOpen && aPersonOpenedThisTurnFor !== null) {
           whoseWordsDroveItLast.set(
@@ -766,9 +764,8 @@ export function derivePieces(
       cutByAnInterrupt = new Map()
       theCutTurnDrove = new Map()
       theTurnGoesBackTo = new Map()
-      // Only named waiting or working pieces stall, which keeps the launch sweep idempotent. A
-      // piece held for the background names what it waited on, since nothing ended it in the
-      // ledger.
+      // Only named waiting or working pieces stall, so the launch sweep stays idempotent. A piece
+      // held for the background names what it waited on: nothing in the ledger ended it.
       const waitedOn = [...inTheBackground.values(), ...scheduled.values()]
       for (const piece of event.pieces ?? []) {
         const held = pieceRows.openRow(piece)
