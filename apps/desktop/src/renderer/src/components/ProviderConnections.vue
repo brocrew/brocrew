@@ -48,7 +48,7 @@ const props = defineProps<{
   keepControls?: boolean
   /** A sign-in or key action is under way. */
   renameOff?: boolean
-  /** The program isn't installed, so nothing can be added yet. */
+  /** The program isn't installed here, so only a server can be added yet. */
   missing?: boolean
   installName?: string
 }>()
@@ -173,12 +173,21 @@ const kindOf = (row: ConnectionView): ConnectionKindView | undefined =>
 const offers = (row: ConnectionView, action: ConnectionKindView['actions'][number]): boolean =>
   kindOf(row)?.actions.includes(action) === true
 const signsIn = (row: ConnectionView): boolean => offers(row, 'sign-in')
-/** The host lists the connections that are set up; their kinds say how each is drawn. */
+/**
+ * The host lists the connections that are set up; their kinds say how each is drawn. A server's
+ * runs its own program, so it is drawn whether or not this computer has one.
+ */
 const rows = computed(() =>
-  kinds.value.length === 0 || (props.missing && props.signInAuth === null)
+  kinds.value.length === 0
     ? []
-    : (reading.value ?? []).filter((row) => !(props.missing && signsIn(row))),
+    : (reading.value ?? []).filter(
+        (row) =>
+          row.host !== undefined || !(props.missing && (props.signInAuth === null || signsIn(row))),
+      ),
 )
+/** A kind that runs this computer's program can't be added while the program is missing. */
+const needsTheProgram = (kind: ConnectionKindView): boolean =>
+  props.missing === true && !kind.fields.some(({ name }) => name === 'host')
 /** Whether the list, the kinds and the key have answered, so a missing row means not set up. */
 const known = computed(
   () =>
@@ -511,7 +520,7 @@ function status(row: ConnectionView): string {
             data-cy="connection-add"
             aria-haspopup="menu"
             :aria-expanded="menuOpen"
-            :disabled="props.missing"
+            :disabled="props.missing && addable.every(needsTheProgram)"
             @click="menuOpen = !menuOpen"
           >
             + Add connection
@@ -523,6 +532,7 @@ function status(row: ConnectionView): string {
               type="button"
               role="menuitem"
               :data-cy="`connection-add-${kindMark(kind)}`"
+              :disabled="needsTheProgram(kind)"
               @click="add(kind)"
             >
               {{ kind.label }}
@@ -652,7 +662,7 @@ function status(row: ConnectionView): string {
           type="button"
           class="choice"
           :data-cy="`connection-add-${kindMark(kind)}`"
-          :disabled="props.missing"
+          :disabled="needsTheProgram(kind)"
           @click="add(kind)"
         >
           <strong>+ {{ kind.label }}</strong>
