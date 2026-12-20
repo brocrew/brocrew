@@ -297,6 +297,8 @@ it.each([false, true])(
       await vi.waitFor(async () => expect(await text(file)).toContain('reader log drained'))
       const written = await text(file)
       if (debug) {
+        // A read sent without its fold token says so (1514).
+        expect(written).toMatch(/\(window-reader-timing\) enqueue.*kind: 'routes'.*token: false/)
         expect(written).toMatch(/\[debug\] \(window-reader-timing\) start.*workerId: 77.*atUs: 100/)
         expect(written).toMatch(/\[debug\] \(window-reader-timing\) end.*workerId: 77.*atUs: 200/)
         expect(written).toContain('(window-reader-timing) release')
@@ -330,7 +332,7 @@ it.each([false, true])(
   },
 )
 
-it('writes a read’s timing lines only when it is slow or cancelled, and busy lines at once', () => {
+it('writes a read’s timing lines only when it is slow, cancelled or failed, and busy lines at once', () => {
   const written: string[] = []
   const report = slowReadsOnly((phase, facts) => written.push(`${phase} ${String(facts['id'])}`))
   const read = (id: number, tookUs: number, cancelled = false) => {
@@ -351,6 +353,10 @@ it('writes a read’s timing lines only when it is slow or cancelled, and busy l
   report('enqueue', { id: 4, kind: 'routes', atUs: 1_000 })
   report('cancel', { id: 4, kind: 'routes', atUs: 1_001 })
   expect(written.slice(-2)).toEqual(['enqueue 4', 'cancel 4'])
+  // A failed read empties the worker's kept folds, so even a quick one is written (1514).
+  report('enqueue', { id: 5, kind: 'routes', atUs: 1_000 })
+  report('release', { id: 5, kind: 'routes', atUs: 1_010, outcome: 'failed' })
+  expect(written.slice(-2)).toEqual(['enqueue 5', 'release 5'])
 })
 
 it('keeps minute writer totals at info with Debug off', async () => {

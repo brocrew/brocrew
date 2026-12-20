@@ -30,8 +30,10 @@ export function slowReadsOnly(write: TimingReport): TimingReport {
     held.delete(id)
     const enqueued = lines.find(([one]) => one === 'enqueue')?.[1]['atUs']
     const released = facts['atUs']
+    // A failed read empties the worker's kept folds, so it is written however quick (1514).
     const slow =
       phase === 'cancel' ||
+      facts['outcome'] === 'failed' ||
       typeof enqueued !== 'number' ||
       typeof released !== 'number' ||
       released - enqueued >= A_SLOW_WINDOW_READ_US
