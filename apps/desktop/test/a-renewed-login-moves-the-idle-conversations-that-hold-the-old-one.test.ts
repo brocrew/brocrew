@@ -35,7 +35,7 @@ function aConversation(
   } as unknown as HostedSession
 }
 
-function aHost(sessions: HostedSession[]) {
+function aHost(sessions: HostedSession[], resumeFails: ReadonlySet<string> = new Set()) {
   const calls: string[] = []
   const slots = new Map(sessions.map((session) => [session.id, { session }]))
   const reopens = new SignInReopens(
@@ -51,8 +51,9 @@ function aHost(sessions: HostedSession[]) {
       close: async (id: string) => {
         calls.push(`close ${id}`)
       },
-      resumeSession: async (id: string, _sink: unknown, _key: unknown, because: string) => {
-        calls.push(`resume ${id} ${because}`)
+      resumeSession: async (id: string, _sink: unknown, _key: unknown, because?: string) => {
+        calls.push(`resume ${id} ${because ?? 'with no reason said'}`)
+        if (resumeFails.has(id)) throw new Error('fictional resume refusal')
       },
     } as never,
   )
@@ -62,11 +63,29 @@ function aHost(sessions: HostedSession[]) {
 describe('a renewed login moves the idle conversations that hold the old one', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('closes and resumes an idle conversation that began before the renewal, as a sign-in move', async () => {
+  it('closes and resumes an idle conversation that began before the renewal, saying nothing of it', async () => {
     const renewer = aConversation('renewer')
     const { reopens, calls } = aHost([renewer, aConversation('idle')])
     await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
-    expect(calls).toEqual(['close idle', 'resume idle the-sign-in-moved-on'])
+    // No reason: a reopen with one draws a line in the conversation, and this one is for nobody to see.
+    expect(calls).toEqual(['close idle', 'resume idle with no reason said'])
+  })
+
+  it('says in the log, and only there, which conversations it could not reopen', async () => {
+    const info = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const renewer = aConversation('renewer')
+    const { reopens } = aHost(
+      [renewer, aConversation('fine'), aConversation('refused')],
+      new Set(['refused']),
+    )
+    await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
+    expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
+      'runtime host could not reopen refused on the renewed login: fictional resume refusal',
+    ])
+    expect(info.mock.calls.map((call) => String(call[0]))).toEqual([
+      'runtime host: the claude login was renewed; 1 idle conversations reopened on it, 0 left as they were (busy, holding work or holding approvals), 1 could not be reopened',
+    ])
   })
 
   it('leaves alone a conversation with a turn, background work or a scheduled job', async () => {
