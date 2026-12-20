@@ -9,6 +9,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { windowReadQuery } from '../src/main/database/window-read-protocol'
 import { restoreSavedDrafts, wholeOpenRequests } from '../src/main/saved-drafts'
+import { draftHandoffBeforeDrawing } from '../src/renderer/src/lib/kept-drafts'
 
 /**
  * At launch the requests behind saved card words are asked about off the main thread: one read of
@@ -72,7 +73,7 @@ it('is a query the worker accepts, and refuses one with no request list', () => 
   expect(windowReadQuery.safeParse({ kind: 'open-requests' }).success).toBe(false)
 })
 
-it('restores card words only once an answer that comes later has said which requests are over', async () => {
+it('restores the saved card words before the worker can say which requests are over', async () => {
   asks('a', 'req_a')
   const answer = wholeOpenRequests(
     store.questionsAPersonMustAnswer(undefined, ['req_a', 'req_gone']),
@@ -84,15 +85,20 @@ it('restores card words only once an answer that comes later has said which requ
       { slot: 'card:answer:req_gone', text: 'long over', attached: [] },
     ],
   }
-  const restored = await restoreSavedDrafts(book, {
-    exists: () => true,
-    openRequests: async () => {
-      await new Promise((resolve) => setTimeout(resolve, 5))
-      return answer
-    },
-    drop: (slots) => dropped.push(slots),
-  })
+  const worker = Promise.withResolvers<ReadonlySet<string> | null>()
+  const handoff = await draftHandoffBeforeDrawing(
+    () =>
+      restoreSavedDrafts(book, {
+        exists: () => true,
+        openRequests: () => worker.promise,
+        drop: (slots) => dropped.push(slots),
+      }),
+    1,
+  )
+  expect(handoff.take()).toEqual(book)
+  expect(dropped).toEqual([])
 
-  expect(restored.drafts.map((draft) => draft.slot)).toEqual(['card:answer:req_a'])
+  worker.resolve(answer)
+  await worker.promise
   expect(dropped).toEqual([['card:answer:req_gone']])
 })
