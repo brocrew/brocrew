@@ -106,15 +106,10 @@ it('a running agent sees the same connection choices as a refusal', async () => 
     const wire = await rawMcpWire(toolset, 'give_work', closes)
     const description = async () => {
       const { result } = await wire.list()
-      const list = result as {
-        tools: {
-          name: string
-          inputSchema: { properties: Record<string, { description: string }> }
-        }[]
-      }
-      return list.tools.find((one) => one.name === 'give_work')?.inputSchema.properties[
-        'connectionId'
-      ]?.description
+      const give = result?.tools?.find((one) => one.name === 'give_work')
+      const properties = give?.inputSchema['properties'] as
+        Record<string, { description?: string }> | undefined
+      return properties?.['connectionId']?.description
     }
     expect(await description()).toMatch(
       /Connections you can use: subscription \(claude:sign-in, Claude\)\.$/,
