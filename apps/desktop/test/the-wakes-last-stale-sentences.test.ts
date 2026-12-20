@@ -1,21 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
-import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
+import { describe, expect, it } from 'vitest'
+import { giverStallReceipts, isGiverStallNotice } from './helpers/giver-notice-host'
 import { giverWorld, letItSettle } from './helpers/giver-world'
 import { heldEndings } from './helpers/held-notices'
-import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  closeHostFixtureFailFast,
-  waitFor,
-  fixtureFolder,
-  fixtureDatabase,
-  RecordingSink,
-  numberedFixtureHostPaths,
-} from './lib/host-fixture'
+import { giverWakeHost } from './lib/giver-wake-host'
+import { waitFor } from './lib/host-fixture'
 
 /**
  * # 🔴 698 · the wake's last stale sentences — `690` F-1, R37 (`690` F-2), `690` F-3, `692` F-e
@@ -45,52 +33,15 @@ import {
  */
 
 describe('698 · the wake’s last stale sentences', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let clock: number
-  let window: RecordingSink
-  let gate: ResumeGate
-  const tick = (): number => clock++
-
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...numberedFixtureHostPaths(() => userData, tick),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = fixtureFolder('brobot2-698-')
-    root = fixtureFolder('brobot2-698-root-')
-    db = fixtureDatabase(userData)
-    clock = 6_980_000
-    store = createSessionStore(db, tick)
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
-    gate = anOpenGate()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
+  const scratch = giverWakeHost('brobot2-698-', 6_980_000)
 
   const { events, personOpens, callOn, cardsOn, letTheTurnEnd, held } = giverWorld(
-    () => ({ host, root, store, window }),
+    () => scratch,
     'allow',
   )
 
   /** Every accepted giver notice, including a completed holder-first step. */
-  const receipts = (pm: string): unknown[] => giverStallReceipts(store, pm)
+  const receipts = (pm: string): unknown[] => giverStallReceipts(scratch.store, pm)
   /** ⚑ What a conversation has READ — every turn it was handed. */
   const read = (id: string): string[] =>
     events(id).flatMap((event) => (event.type === 'user_turn' ? [event.text] : []))
@@ -113,7 +64,7 @@ describe('698 · the wake’s last stale sentences', () => {
     worker: string
     piece: string
   }> => {
-    await host.close(await personOpens('worker'), window)
+    await scratch.host.close(await personOpens('worker'), scratch.window)
     const pm = await personOpens('pm')
     const given = await callOn(pm, 'give_work', {
       to: 'new',
@@ -125,7 +76,7 @@ describe('698 · the wake’s last stale sentences', () => {
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string
-    host.claimSession(worker, window)
+    scratch.host.claimSession(worker, scratch.window)
     await waitFor(() => cardsOn(worker) > 0, 'the worker to park mid-turn')
     return { pm, worker, piece: given.piece as string }
   }
@@ -182,9 +133,9 @@ describe('698 · the wake’s last stale sentences', () => {
         () => read(pm).some((text) => text.includes('postgres or sqlite?')),
         'the question to reach the parent',
       )
-      await host.close(worker, window)
+      await scratch.host.close(worker, scratch.window)
       await letItSettle()
-      gate.silentUntilItsFirstTurn = silent
+      scratch.gate.silentUntilItsFirstTurn = silent
       return { pm, worker }
     }
 
@@ -235,7 +186,7 @@ describe('698 · the wake’s last stale sentences', () => {
        */
       it('§3.2 a push the parent’s own question made false is taken back, with no wake at all', async () => {
         const { pm, worker, piece } = await aPmAndItsParkedWorker()
-        await host.send(pm, 'keep an eye on the migration', window)
+        await scratch.host.send(pm, 'keep an eye on the migration', scratch.window)
         await waitFor(() => cardsOn(pm) > 0, 'the parent to park mid-turn')
         await letTheTurnEnd(worker)
         await waitFor(() => held(pm).some(aStallNotice), 'the push to be held for the busy parent')

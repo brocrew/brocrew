@@ -1,80 +1,30 @@
 import { giveNamedChildTask } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it, vi } from 'vitest'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { giverStallReceipts, isGiverStallNotice, RuntimeHost } from './helpers/giver-notice-host'
+import { createSessionStore } from '../src/main/db/session-store'
+import { giverStallReceipts, isGiverStallNotice } from './helpers/giver-notice-host'
 import { giverWorld, letItSettle } from './helpers/giver-world'
 import { heldEndings } from './helpers/held-notices'
 import { UNDRIVEN_SENTENCES } from '../src/shared/stalled-work'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
-import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
-import {
-  closeHostFixtureFailFast,
-  RecordingSink,
-  fixtureFolder,
-  migrationsFolder,
-  numberedFixtureHostPaths,
-} from './lib/host-fixture'
+import { giverWakeHost } from './lib/giver-wake-host'
 
 describe('what a waker reads after its own act', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let hosts: RuntimeHost[]
-  let handles: FakeSessionHandle[]
-  let issued: FakeProviderSessions
-  let clock: number
-  let window: RecordingSink
-  let gate: ResumeGate
-  const tick = (): number => clock++
-
-  const buildHost = (over: SessionStore = store): RuntimeHost => {
-    const built = new RuntimeHost({
-      store: over,
-      ...numberedFixtureHostPaths(() => userData, tick),
-      createRuntime: (provider: Provider) => new ProviderDouble(provider, handles, issued, gate),
-    })
-    hosts.push(built)
-    return built
-  }
-
-  beforeEach(() => {
-    userData = fixtureFolder('brobot2-703-')
-    root = fixtureFolder('brobot2-703-root-')
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    clock = 7_030_000
-    store = createSessionStore(db, tick)
-    hosts = []
-    handles = []
-    issued = new FakeProviderSessions()
-    gate = anOpenGate()
-    host = buildHost()
-    window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
+  const scratch = giverWakeHost('brobot2-703-', 7_030_000)
 
   /** ⛔ `646` §2's restart — a graceful quit, then a new host over a new `SessionStore` object. */
   const relaunch = async (): Promise<void> => {
-    await host.closeAll()
-    host = buildHost(createSessionStore(db, tick))
+    await scratch.host.closeAll()
+    scratch.host = scratch.buildHost(createSessionStore(scratch.db, scratch.tick))
   }
 
   const { events, personOpens, callOn, cardsOn, letTheTurnEnd, held } = giverWorld(
-    () => ({ host, root, store, window }),
+    () => scratch,
     'allow',
   )
 
-  const receipts = (pm: string): unknown[] => giverStallReceipts(store, pm)
+  const receipts = (pm: string): unknown[] => giverStallReceipts(scratch.store, pm)
   /**
    * ⚑ What a conversation has READ — every message of every turn it was handed. 🔴 **D-027** — a
    * turn of several carries each message as a `part`, its own `text` the words joined, so a turn is
@@ -101,8 +51,12 @@ describe('what a waker reads after its own act', () => {
     profile: string,
     brief: string,
   ): Promise<{ child: string; piece: string; label: string }> => {
-    const { agent: child, piece, label } = await giveNamedChildTask(host, pm, profile, brief)
-    host.claimSession(child, window)
+    const {
+      agent: child,
+      piece,
+      label,
+    } = await giveNamedChildTask(scratch.host, pm, profile, brief)
+    scratch.host.claimSession(child, scratch.window)
     return { child, piece, label }
   }
 
@@ -117,7 +71,7 @@ describe('what a waker reads after its own act', () => {
     piece: string
     label: string
   }> => {
-    await host.close(await personOpens('worker'), window)
+    await scratch.host.close(await personOpens('worker'), scratch.window)
     const pm = await personOpens('pm')
     const { child: worker, piece, label } = await giveAChild(pm, 'worker', 'migrate')
     await waitFor(() => cardsOn(worker) > 0, 'the worker to park mid-turn')
@@ -129,7 +83,7 @@ describe('what a waker reads after its own act', () => {
     worker: string,
     piece: string,
   ): { state?: string; stalledBecause?: string | null } => {
-    const row = store.piecesOwnedBy(worker).find((one) => one.piece === piece)
+    const row = scratch.store.piecesOwnedBy(worker).find((one) => one.piece === piece)
     return { state: row?.state, stalledBecause: row?.stalledBecause }
   }
   /** ⚑ A push about undriven work, as the parent READ it (`400`'s notice). */
@@ -161,8 +115,8 @@ describe('what a waker reads after its own act', () => {
       label: string
     }> => {
       const { pm, worker, piece, label } = await aPmAndItsParkedWorker()
-      gate.silentUntilItsFirstTurn = silent
-      await host.send(pm, 'keep an eye on the migration', window)
+      scratch.gate.silentUntilItsFirstTurn = silent
+      await scratch.host.send(pm, 'keep an eye on the migration', scratch.window)
       await waitFor(() => cardsOn(pm) > 0, 'the parent to park mid-turn')
       await letTheTurnEnd(worker)
       await waitFor(
@@ -217,7 +171,9 @@ describe('what a waker reads after its own act', () => {
       it('§1.1b a note naming no piece takes nothing back', async () => {
         const { pm, worker, piece } = await aBusyParentHoldingThePush()
         const handle = (
-          host as unknown as { slots: Map<string, { session: { handle: FakeSessionHandle } }> }
+          scratch.host as unknown as {
+            slots: Map<string, { session: { handle: FakeSessionHandle } }>
+          }
         ).slots.get(worker)!.session.handle
         const machine = (handle as unknown as { machine: { beginTurn(): void } }).machine
         // This provider keeps working without asking the person anything.
@@ -240,7 +196,9 @@ describe('what a waker reads after its own act', () => {
         await letItSettle()
         expect(unqueued(pm).map((one) => one.reason)).toEqual(['sent'])
         expect(
-          store.reconciliationReceipts(worker, piece).some((one) => one.step === 'resolved'),
+          scratch.store
+            .reconciliationReceipts(worker, piece)
+            .some((one) => one.step === 'resolved'),
         ).toBe(false)
         expect(pushesRead(pm)).toHaveLength(1)
       })
@@ -262,7 +220,7 @@ describe('what a waker reads after its own act', () => {
         await waitFor(() => unqueued(pm).length > 0, 'the notice to be settled')
         await letItSettle()
         expect(unqueued(pm).map((one) => one.reason)).toEqual(['retracted'])
-        expect(store.reconciliationReceipts(worker, piece).at(-1)?.step).toBe('resolved')
+        expect(scratch.store.reconciliationReceipts(worker, piece).at(-1)?.step).toBe('resolved')
         expect(pushesRead(pm)).toEqual([])
       })
 
@@ -274,7 +232,7 @@ describe('what a waker reads after its own act', () => {
       it('§1.1d a question only held for the holder takes nothing back', async () => {
         const { pm, worker, label } = await aBusyParentHoldingThePush()
         const turns = cardsOn(worker)
-        await host.send(worker, 'look at the logs first', window)
+        await scratch.host.send(worker, 'look at the logs first', scratch.window)
         await waitFor(() => cardsOn(worker) > turns, 'the holder to be busy on the person’s turn')
         expect(await callOn(pm, 'message_agent', aQuestionTo(worker, label))).toMatchObject({
           outcome: 'ok',
@@ -314,7 +272,7 @@ describe('what a waker reads after its own act', () => {
       it('§1.4 the holder answers the work: the push is taken back, and the answer is what is read', async () => {
         const { pm, worker, piece } = await aBusyParentHoldingThePush()
         const turns = cardsOn(worker)
-        await host.send(worker, 'please finish it', window)
+        await scratch.host.send(worker, 'please finish it', scratch.window)
         await waitFor(() => cardsOn(worker) > turns, 'the child to take the person’s message up')
         expect(
           await callOn(worker, 'reply_to_parent', {
@@ -344,12 +302,12 @@ describe('what a waker reads after its own act', () => {
        */
       it('§1.5 a stop’s notice is taken back when the work is answered', async () => {
         const { pm, worker, piece } = await aPmAndItsParkedWorker()
-        await host.send(pm, 'keep an eye on the migration', window)
+        await scratch.host.send(pm, 'keep an eye on the migration', scratch.window)
         await waitFor(() => cardsOn(pm) > 0, 'the parent to park mid-turn')
-        await host.close(worker, window)
+        await scratch.host.close(worker, scratch.window)
         await waitFor(() => held(pm).some(saysItStopped), 'the stop held')
-        gate.silentUntilItsFirstTurn = silent
-        await host.resumeSession(worker, window)
+        scratch.gate.silentUntilItsFirstTurn = silent
+        await scratch.host.resumeSession(worker, scratch.window)
         await letItSettle()
 
         expect(
@@ -386,10 +344,10 @@ describe('what a waker reads after its own act', () => {
        * what leaves the second push behind the head now, which is this case's subject kept.
        */
       it('§1.12 while the push ahead is being handed over, the one behind it is still taken back', async () => {
-        await host.close(await personOpens('worker'), window)
-        await host.close(await personOpens('builder'), window)
+        await scratch.host.close(await personOpens('worker'), scratch.window)
+        await scratch.host.close(await personOpens('builder'), scratch.window)
         const pm = await personOpens('pm')
-        const pmHandle = handles.at(-1)
+        const pmHandle = scratch.handles.at(-1)
         if (pmHandle === undefined) throw new Error('the parent has no provider handle')
         const children: { child: string; piece: string; label: string }[] = []
         for (const profile of ['worker', 'builder']) {
@@ -399,14 +357,16 @@ describe('what a waker reads after its own act', () => {
         }
         const [{ child: worker }, { child: builder, piece: builderPiece, label: builderLabel }] =
           children as [(typeof children)[number], (typeof children)[number]]
-        await host.send(pm, 'keep an eye on both', window)
+        await scratch.host.send(pm, 'keep an eye on both', scratch.window)
         await waitFor(() => cardsOn(pm) > 0, 'the parent to park mid-turn')
         const pushesHeld = (): number => held(pm).filter((text) => isGiverStallNotice(text)).length
         await letTheTurnEnd(worker)
         await waitFor(() => pushesHeld() === 1, 'the worker’s push held first')
         // ⚑ D-027 · a person's command, held between the two pushes: it goes alone, so the turn the
         // flush hands over ends before it, and the builder's push is still behind.
-        expect((await host.queueMessage(pm, '/compact', window)).outcome).toBe('queued')
+        expect((await scratch.host.queueMessage(pm, '/compact', scratch.window)).outcome).toBe(
+          'queued',
+        )
         await letTheTurnEnd(builder)
         await waitFor(() => pushesHeld() === 2, 'the builder’s push held behind it')
 
@@ -459,8 +419,8 @@ describe('what a waker reads after its own act', () => {
        * ⚑ **D-016** — and the holder is started once, to be told its piece was taken back.
        */
       it('§1.9 withdrawing its work takes the held notice back, and starts nothing to tell the holder', async () => {
-        await host.close(await personOpens('worker'), window)
-        await host.close(await personOpens('builder'), window)
+        await scratch.host.close(await personOpens('worker'), scratch.window)
+        await scratch.host.close(await personOpens('builder'), scratch.window)
         const pm = await personOpens('pm')
         const children: { child: string; piece: string; label: string }[] = []
         for (const profile of ['worker', 'builder']) {
@@ -470,8 +430,8 @@ describe('what a waker reads after its own act', () => {
         }
         await relaunch()
         // ⚑ The parent's own resume is on the shape under test (`703`'s review).
-        gate.silentUntilItsFirstTurn = silent
-        await host.resumeSession(pm, window)
+        scratch.gate.silentUntilItsFirstTurn = silent
+        await scratch.host.resumeSession(pm, scratch.window)
         await waitFor(() => pushesRead(pm).length === 1, 'the first notice to be read')
         // ⚑ **D-016** — a notice names a piece by its label.
         const heldAbout = children.find(
@@ -485,7 +445,7 @@ describe('what a waker reads after its own act', () => {
             ),
           'the second notice to be held',
         )
-        const started = handles.length
+        const started = scratch.handles.length
 
         expect((await callOn(pm, 'withdraw_task', { piece: heldAbout.piece })).outcome).toBe('ok')
         await letItSettle()
@@ -497,7 +457,7 @@ describe('what a waker reads after its own act', () => {
         expect(unqueued(pm)[0]?.text).toContain(`naming ${heldAbout.label}`)
         // ⚑ The take-back writes `work_taken_back` and holds the `a-piece-taken-back` notice for the
         // holder's next input: nothing is started just to tell it.
-        expect(handles).toHaveLength(started)
+        expect(scratch.handles).toHaveLength(started)
         expect(
           events(heldAbout.child).some(
             (event) => event.type === 'message_queued' && event.appNotice === 'a-piece-taken-back',
@@ -512,8 +472,8 @@ describe('what a waker reads after its own act', () => {
        * withdraws one child's work, and only that push is taken back.
        */
       it('§1.6 a push about ANOTHER child’s work is still read', async () => {
-        await host.close(await personOpens('worker'), window)
-        await host.close(await personOpens('builder'), window)
+        await scratch.host.close(await personOpens('worker'), scratch.window)
+        await scratch.host.close(await personOpens('builder'), scratch.window)
         const pm = await personOpens('pm')
         const children: { child: string; piece: string; label: string }[] = []
         for (const profile of ['worker', 'builder']) {
@@ -522,7 +482,7 @@ describe('what a waker reads after its own act', () => {
           children.push(given)
         }
         const [withdrawn, kept] = children as [(typeof children)[number], (typeof children)[number]]
-        await host.send(pm, 'keep an eye on both', window)
+        await scratch.host.send(pm, 'keep an eye on both', scratch.window)
         await waitFor(() => cardsOn(pm) > 0, 'the parent to park mid-turn')
         for (const { child } of children) await letTheTurnEnd(child)
         await waitFor(
@@ -574,7 +534,7 @@ describe('what a waker reads after its own act', () => {
       return { pm, worker, piece }
     }
     const theQuestion = (worker: string): string[] =>
-      store
+      scratch.store
         .routedRequestsOf(worker)
         .filter((one) => one.went.to === 'the-parent')
         .map((one) => one.state)
@@ -589,10 +549,10 @@ describe('what a waker reads after its own act', () => {
        */
       it('§3.2 a person’s Close, then the parent’s message starts it: the question never left, and the parent is told nothing', async () => {
         const { pm, worker } = await aWorkerAskingItsParent()
-        await host.close(worker, window)
+        await scratch.host.close(worker, scratch.window)
         await letItSettle()
         expect(theQuestion(worker)).toEqual(['open'])
-        gate.silentUntilItsFirstTurn = silent
+        scratch.gate.silentUntilItsFirstTurn = silent
 
         // ⚑ **D-016** — a note: it is talk, and a follow-up must name its piece.
         expect(
