@@ -1,25 +1,7 @@
-import {
-  fixtureProviderConfig,
-  RecordingSink,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { type RuntimeEvent } from '@brobot2/runtime'
-import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from './helpers/test-host'
-import { resourcesRoot } from '../src/main/resources/resources'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { RecordingSink } from './lib/host-fixture'
+import { describe, expect, it } from 'vitest'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
-import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import { hostReceivingProviderEvents } from './lib/host-receiving-provider-events'
 
 /**
  * # ⚑ F062 · the host hands a window that takes a running conversation back what it knew
@@ -30,60 +12,19 @@ import { ProviderDouble, anOpenGate } from './lib/provider-double'
  * row. ⚠️ The renderer's half is `session-store.test.ts`; this is the host's.
  */
 
-const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
-
 describe('F062 · what the host hands over beside the page', () => {
-  let userData: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let window: RecordingSink
-  const handles: FakeSessionHandle[] = []
-  let counter = 0
-
-  beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-passing-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
-    store = createSessionStore(db)
-    window = new RecordingSink(sinkOwnerId({ id: 1 }))
-    const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      resourcesRoot: () => resourcesRoot(userData),
-      createRuntime: (provider: Provider) =>
-        new ProviderDouble(provider, handles, issued, anOpenGate()),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${String(++counter)}`,
-      readProviderConfig: fixtureProviderConfig,
-    })
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
-    handles.length = 0
-  })
-
-  /** ⚑ The provider says it, and the host's pump has run before anyone looks. */
-  const emit = async (event: RuntimeEvent): Promise<void> => {
-    ;(handles[0] as unknown as { push(event: RuntimeEvent): void }).push(event)
-    for (let i = 0; i < 10; i += 1) await new Promise((resolve) => setTimeout(resolve, 5))
-  }
+  const world = hostReceivingProviderEvents('brobot2-passing-')
+  const { emit } = world
 
   it('🔴 a reload is handed the status and the activity the host was told, beside the page', async () => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', approvalMode: 'ask', cwd: userData },
-      window,
+    const { sessionId } = await world.host.createSession(
+      { provider: 'claude', approvalMode: 'ask', cwd: world.userData },
+      world.window,
     )
     await emit({ type: 'status', state: 'working' })
     await emit({ type: 'activity', phase: 'tool', detail: 'Bash' })
 
-    const [attached] = host.attachOpenSessions(window)
+    const [attached] = world.host.attachOpenSessions(world.window)
     expect(attached?.sessionId).toBe(sessionId)
     expect(attached?.handover).toBe('attached')
     expect(attached?.asHandedOver).toEqual({
@@ -93,19 +34,25 @@ describe('F062 · what the host hands over beside the page', () => {
   })
 
   it('⚑ …and as of the last row: a status that ends the work takes the activity with it', async () => {
-    await host.createSession({ provider: 'claude', approvalMode: 'ask', cwd: userData }, window)
+    await world.host.createSession(
+      { provider: 'claude', approvalMode: 'ask', cwd: world.userData },
+      world.window,
+    )
     await emit({ type: 'status', state: 'working' })
     await emit({ type: 'activity', phase: 'tool', detail: 'Bash' })
     await emit({ type: 'status', state: 'idle' })
 
-    const [attached] = host.attachOpenSessions(window)
+    const [attached] = world.host.attachOpenSessions(world.window)
     expect(attached?.asHandedOver?.status).toBe('idle')
     expect(attached?.asHandedOver?.told).toMatchObject({ said: 'nothing' })
   })
 
   it('⛔ a conversation asks nothing of a window that does not own it', async () => {
-    await host.createSession({ provider: 'claude', approvalMode: 'ask', cwd: userData }, window)
+    await world.host.createSession(
+      { provider: 'claude', approvalMode: 'ask', cwd: world.userData },
+      world.window,
+    )
     const stranger = new RecordingSink(sinkOwnerId({ id: 2 }))
-    expect(host.attachOpenSessions(stranger)).toEqual([])
+    expect(world.host.attachOpenSessions(stranger)).toEqual([])
   })
 })
