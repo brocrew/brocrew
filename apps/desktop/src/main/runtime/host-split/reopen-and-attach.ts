@@ -24,6 +24,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import { externalMcpContext } from './server-requests'
 import { workFoldersIn } from './whose-words'
 import { registrationRefusal } from './session-registration'
+import { tellTheHandle } from './tell-the-handle'
 import { noPageBefore, readHistoryPage } from './conversation-inspection'
 import {
   instructionsFor,
@@ -319,18 +320,10 @@ export class ReopenAndAttach {
       recordedNow !== null && resolveReasoningEffort(recordedNow) !== recordedEffort
         ? { value: resolveReasoningEffort(recordedNow) }
         : null
-    const notTaken = (what: string, error: unknown): void =>
-      console.warn(
-        `runtime host: ${sessionId} did not take the ${what} recorded meanwhile: ${errorMessage(error)}`,
-      )
-    if (modelNow !== null) {
-      session.handle.setModel(modelNow).catch((error: unknown) => notTaken('model', error))
-    }
-    if (effortNow !== null) {
-      session.handle
-        .setReasoningEffort(effortNow.value)
-        .catch((error: unknown) => notTaken('effort', error))
-    }
+    tellTheHandle(session.handle, sessionId, {
+      ...(modelNow === null ? {} : { model: modelNow }),
+      ...(effortNow === null ? {} : { effort: effortNow }),
+    })
     this.host.record(
       session,
       () => {

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { aConversationKeepsItsConnection } from '../src/main/runtime/host-connections'
 import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { join } from 'node:path'
@@ -54,6 +55,20 @@ function boundState() {
     ...dispatchState(world),
     profiles: world.db.prepare('SELECT * FROM profile_execution').all(),
   }
+}
+
+/** What a give is told when it names another connection for a conversation that is on `provider:sign-in`. */
+const aKeptConnection = (provider: Provider): string =>
+  aConversationKeepsItsConnection(`${provider}:sign-in`)
+
+/** A conversation of `fern` on `provider`'s sign-in with its first give sent, and the state then. */
+async function aStartedConversation(provider: Provider) {
+  const host = connectedHost()
+  const caller = await openCaller(host)
+  const first = await world.gives(host, caller, 'fern', choice(provider))
+  expect(first.ok).toBe(true)
+  if (!first.ok) throw new Error(first.refusal.reason)
+  return { host, caller, first, before: boundState() }
 }
 
 for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[]) {
@@ -139,7 +154,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
     })
   }
 
-  it(`${provider}: an existing service keeps its recorded connection and reports an explicit mismatch`, async () => {
+  it(`${provider}: a give naming another connection for an existing service is refused, and the service keeps its own`, async () => {
     keySaved = false
     world.anAgent('fern', 'service', provider)
     world.anAgent('moss', 'nothing kept')
@@ -152,12 +167,52 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
       expect(world.store.connectionOf(first.owner)).toBe(`${provider}:sign-in`),
     )
     keySaved = true
+    const before = boundState()
     const given = await world.gives(host, caller, 'fern', { connectionId: `${provider}:api-key` })
-    expect(given).toMatchObject({ ok: true, owner: first.owner })
+    expect(given).toMatchObject({
+      ok: false,
+      refusal: { rail: 'malformed-request', reason: aKeptConnection(provider) },
+    })
+    expect(boundState()).toEqual(before)
     expect(world.store.connectionOf(first.owner)).toBe(`${provider}:sign-in`)
-    const notice = Reflect.get(given, 'connectionNotice')
-    expect(notice).toEqual(expect.stringContaining(`${provider}:sign-in`))
-    expect(String(notice).split('\n')).toHaveLength(1)
+  })
+
+  it(`${provider}: a give naming another connection for a started conversation is refused, and nothing moves`, async () => {
+    world.anAgent('fern', 'normal', provider)
+    world.anAgent('moss', 'nothing kept')
+    const { host, caller, first, before } = await aStartedConversation(provider)
+    const refused = await world.gives(host, caller, 'fern', {
+      to: first.owner,
+      ...choice(provider, 'api-key'),
+    })
+    expect(refused).toMatchObject({
+      ok: false,
+      refusal: { rail: 'malformed-request', reason: aKeptConnection(provider) },
+    })
+    expect(boundState()).toEqual(before)
+    expect(world.store.connectionOf(first.owner)).toBe(`${provider}:sign-in`)
+  })
+
+  it(`${provider}: a give naming a server for a conversation on this computer is refused with the picker's reason`, async () => {
+    world.anAgent('fern', 'normal', provider)
+    world.anAgent('moss', 'nothing kept')
+    world.db
+      .prepare(
+        'INSERT INTO provider_connection(id, provider, name, auth_method, credential_source, ssh_host) VALUES(?,?,?,?,?,?)',
+      )
+      .run('fern-box', provider, 'Fern box', 'sign-in', 'provider-sign-in', 'build-box')
+    const { host, caller, first, before } = await aStartedConversation(provider)
+    const refused = await world.gives(host, caller, 'fern', {
+      to: first.owner,
+      ...choice(provider),
+      connectionId: 'fern-box',
+    })
+    expect(refused).toMatchObject({
+      ok: false,
+      refusal: { rail: 'malformed-request', reason: 'That conversation stays on its machine.' },
+    })
+    expect(boundState()).toEqual(before)
+    expect(world.store.connectionOf(first.owner)).toBe(`${provider}:sign-in`)
   })
   for (const service of [false, true]) {
     for (const disabled of [false, true]) {

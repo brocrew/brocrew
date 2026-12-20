@@ -25,6 +25,13 @@ import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocab
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import { sameModel } from '../../../shared/model-choice'
 import type { GiveWorkDoorsHost } from './give-work-doors-host'
+import { tellTheHandle } from './tell-the-handle'
+import {
+  aConversationKeepsItsConnection,
+  STAYS_ON_ITS_MACHINE,
+  staysOnItsMachine,
+  theConnectionAConversationIsOn,
+} from '../host-connections'
 
 export class GiveWorkDoors {
   constructor(private readonly host: GiveWorkDoorsHost) {}
@@ -208,6 +215,27 @@ export class GiveWorkDoors {
     return row?.model == null ? null : { model: row.model, effort: row.reasoningEffort }
   }
 
+  /**
+   * Why a give naming `connectionId` cannot go to a conversation that has started: it keeps the
+   * connection it is on, and the picker's own reason where this computer and a server are mixed.
+   * `null` when it names the connection the conversation is on.
+   */
+  whyItKeepsItsConnection(conversation: string, connectionId: string): string | null {
+    const provider = this.theProviderOfConversation(conversation)
+    const recorded = this.host.deps().store.connectionOf(conversation)
+    if (provider === null || connectionId === recorded) return null
+    const door = this.host.deps().door
+    const current = theConnectionAConversationIsOn(
+      door,
+      provider,
+      recorded,
+      this.host.slots().get(conversation)?.session?.connection,
+    )
+    return staysOnItsMachine(current, door.chosen(provider, connectionId))
+      ? aConversationKeepsItsConnection(recorded)
+      : STAYS_ON_ITS_MACHINE
+  }
+
   switchedFor(conversation: string, choice: ModelAndEffort): WhatItRunsOn['how'] {
     const now = this.thePairItRunsOn(conversation)
     if (now !== null && sameModel(now.model, choice.model) && now.effort === choice.effort) {
@@ -231,11 +259,9 @@ export class GiveWorkDoors {
       return
     }
     if (pair === null) return
-    void running.handle.setModel(pair.model).catch((error: unknown) => {
-      console.warn(`give_work: ${conversation} did not take the model: ${errorMessage(error)}`)
-    })
-    void running.handle.setReasoningEffort(pair.effort ?? undefined).catch((error: unknown) => {
-      console.warn(`give_work: ${conversation} did not take the effort: ${errorMessage(error)}`)
+    tellTheHandle(running.handle, conversation, {
+      model: pair.model,
+      effort: { value: pair.effort ?? undefined },
     })
     this.host.record(
       running,
