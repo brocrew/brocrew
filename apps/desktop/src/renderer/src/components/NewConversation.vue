@@ -199,12 +199,14 @@ const blockingShowing = computed(() =>
 )
 
 /**
- * Shown when the program's standing warns (missing, unreadable or older than tested).
- * Does not block sending.
+ * Shown when this computer's program warns (missing, unreadable or older than tested), unless the
+ * conversation starts on a server. Does not block sending.
  */
 const programNotice = computed<ProviderProgram | null>(() => {
   const program = props.programs?.[props.defaultProvider]
-  return program === undefined || !A_STANDING_WARNS[program.standing] ? null : program
+  return program === undefined || onAServer.value || !A_STANDING_WARNS[program.standing]
+    ? null
+    : program
 })
 
 /** Used while this provider's capabilities are unknown, so nothing is offered on a guess. */
@@ -291,6 +293,7 @@ const {
   modelMatchesProvider,
   readConnectionId,
   launchChoices,
+  onAServer,
   launchReadiness,
   connectionPickable,
 } = useLaunchConnection(props, () =>
@@ -405,10 +408,6 @@ const approvalBlocked = computed(
         : (!props.team && props.defaultApprovalMode === null) || launchMode.value === null
           ? 'Choose Ask or Auto before sending.'
           : null),
-)
-/** Whether the connection this starts on runs on a server, where the folder is typed. */
-const onAServer = computed(() =>
-  runsOnServer(launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)),
 )
 const canPickReadyServer = computed(
   () =>
