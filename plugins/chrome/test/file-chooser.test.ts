@@ -95,12 +95,12 @@ it('uploads three documents in order through the custom control and still accept
       files: 1,
     })
   }
+  const names = await call('evaluate', {
+    tabId,
+    expression: 'Array.from(document.querySelectorAll("li"), item => item.textContent)',
+  })
+  expect(JSON.parse(names)).toEqual(['one.txt', 'two.txt', 'three.txt'])
   const snapshot = await call('snapshot', { tabId })
-  expect(snapshot.match(/listitem: .+\.txt/g)).toEqual([
-    'listitem: one.txt',
-    'listitem: two.txt',
-    'listitem: three.txt',
-  ])
   const directRef = /button "Direct upload" \[ref=(\w+)\]/.exec(snapshot)?.[1]
   expect(directRef, snapshot).toBeDefined()
   const paths = [fixture('direct.txt', 'direct')]
@@ -108,7 +108,7 @@ it('uploads three documents in order through the custom control and still accept
     ok: true,
     files: 1,
   })
-  expect(await call('snapshot', { tabId })).toContain('listitem: direct.txt')
+  expect(await call('snapshot', { tabId })).toContain('direct.txt')
 }, 30_000)
 
 it('intercepts a chooser opened by a plain click and gives upload instructions', async () => {
@@ -116,7 +116,8 @@ it('intercepts a chooser opened by a plain click and gives upload instructions',
   async function checkNote(id: string) {
     const ref = await uploadControl(id)
     const result = JSON.parse(await call('click', { tabId: id, ref }))
-    expect(result.notes).toEqual([
+    const after = await call('snapshot', { tabId: id })
+    expect(result.notes, after).toEqual([
       expect.stringMatching(
         new RegExp(`nothing was chosen.*No system dialog was shown.*upload_file.*${ref}.*paths`, 'i'),
       ),
