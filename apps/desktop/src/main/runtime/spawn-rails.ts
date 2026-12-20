@@ -385,16 +385,13 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     refusal: { ...refuse('malformed-request', { problems: [reason] }), reason },
   })
 
-  /** A started conversation is moved to the connection a give names, or the give is refused. */
-  const keepsItsConnection = (
+  /** A give naming a connection the picker would refuse for a started conversation is refused. */
+  const refusedMove = (
     conversation: string,
-    ofAService: boolean,
   ): { readonly ok: false; readonly refusal: SpawnRefusal } | null => {
     if (asked.connectionId === undefined || facts.needsStartChoice?.(conversation)) return null
     const move = facts.theMoveOf?.(conversation, asked.connectionId) ?? 'none'
-    if (move === 'none') return null
-    if (ofAService) return refusedConnection('That service keeps the connection it started on.')
-    return move === 'allowed' ? null : refusedConnection(move.refused)
+    return move === 'none' || move === 'allowed' ? null : refusedConnection(move.refused)
   }
 
   const unnamedChoices = (continuing = false): SpawnRefusalDetail | null => {
@@ -439,8 +436,7 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     }
     const connection = firstConnection ?? resolveConnection(service.provider ?? giving.provider)
     if (!connection.ok) return connection
-    const stays =
-      service.conversation === null ? null : keepsItsConnection(service.conversation, true)
+    const stays = service.conversation === null ? null : refusedMove(service.conversation)
     if (stays !== null) return stays
     if (
       first ||
@@ -507,7 +503,7 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     }
     const connection = resolveConnection(at.provider ?? giving.provider)
     if (!connection.ok) return connection
-    const stays = keepsItsConnection(at.conversation, false)
+    const stays = refusedMove(at.conversation)
     if (stays !== null) return stays
     if (facts.needsStartChoice?.(at.conversation)) {
       const unnamed = unnamedChoices(true)

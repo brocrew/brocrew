@@ -1,5 +1,5 @@
 import { additionalConnectionId, compatibilityConnectionId, onAServer } from '@brobot2/shared'
-import type { ProviderConnection } from '@brobot2/shared'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { SessionSettingsDisclosure } from '../../shared/model-choice-contracts'
 import type { CatalogueConnections } from '../models/catalogues'
 import type { RuntimeHostDeps } from './host-dependencies'
@@ -101,6 +101,23 @@ export function catalogueConnections(
     // list takes.
     revision: (provider, connectionId) => deps().door.keys.revision(provider, connectionId),
   }
+}
+
+/** The picker's reason, and a give's, for a move between this computer and a server. */
+export const STAYS_ON_ITS_MACHINE = 'That conversation stays on its machine.'
+
+/** The connection a conversation is on: its live one, else the one recorded, even if removed. */
+export function theConnectionAConversationIsOn(
+  door: RuntimeHostDeps['door'],
+  provider: Provider,
+  recorded: string | null,
+  live: ProviderConnection | undefined,
+): ProviderConnection | undefined {
+  return (
+    live ??
+    door.recorded().find((one) => one.id === recorded) ??
+    (recorded === null ? undefined : door.removed(provider, recorded))
+  )
 }
 
 /** Native conversation state is kept on its original machine and server connection. */

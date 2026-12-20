@@ -18,7 +18,11 @@ import type {
 import { resolveReasoningEffort } from '@brobot2/runtime'
 import type { TheListAsked } from '../../models/model-rails'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
-import { staysOnItsMachine } from '../host-connections'
+import {
+  STAYS_ON_ITS_MACHINE,
+  staysOnItsMachine,
+  theConnectionAConversationIsOn,
+} from '../host-connections'
 import { type Provider } from '@brobot2/shared'
 import type { RecordedSession, SessionStore } from '../../db/session-store'
 import type { SessionSettingRows } from '../../database/index'
@@ -423,13 +427,13 @@ export class SessionSettings {
         : undefined
     const recorded = this.deps.store.connectionOf(sessionId)
     if (requested !== undefined) {
-      const current =
-        live?.connection ??
-        this.deps.door.recorded().find((one) => one.id === recorded) ??
-        (recorded === null ? undefined : this.deps.door.removed(provider, recorded))
-      if (!staysOnItsMachine(current, requested)) {
-        throw new Error('That conversation stays on its machine.')
-      }
+      const current = theConnectionAConversationIsOn(
+        this.deps.door,
+        provider,
+        recorded,
+        live?.connection,
+      )
+      if (!staysOnItsMachine(current, requested)) throw new Error(STAYS_ON_ITS_MACHINE)
     }
     const requestedConnection = requested?.id
     const connectionId = requestedConnection ?? recorded

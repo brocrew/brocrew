@@ -24,6 +24,7 @@ import {
   refuse,
   theProviderAStartRunsOn,
   type AdmittedSpawn,
+  type AMoveToAConnection,
   type AStallAGiveNames,
   type GiveAdmission,
   type GiveFacts,
@@ -67,7 +68,7 @@ export interface GiveWorkHost {
     conversation: string,
     connectionId: string,
     pair: ModelAndEffort,
-  ) => void
+  ) => () => void
   readonly switchedFor: (conversation: string, choice: ModelAndEffort) => WhatItRunsOn['how']
   readonly switchedBack: (
     conversation: string,
@@ -194,7 +195,13 @@ export class GiveWork {
     // A model its connection's list does not hold is refused here, with the lists, and not left to
     // fail after the work is recorded. A list that could not be read judges nothing.
     const theRequest = giveRequestSchema.safeParse(input)
-    const namedModel = theRequest.success ? theRequest.data.model : undefined
+    const addressed = goes.to === 'a-new-conversation' ? null : goes.conversation
+    // A move to another connection carries the pair it has, and the new list must hold it too.
+    const carried =
+      this.theMove(addressed, asked.connectionId) === 'allowed' && chosen?.ok === true
+        ? chosen.chosen.model
+        : undefined
+    const namedModel = (theRequest.success ? theRequest.data.model : undefined) ?? carried
     if (
       choosing !== null &&
       namedModel !== undefined &&
@@ -268,19 +275,17 @@ export class GiveWork {
         : error
     }
     let reached: string | null = null
+    let undoTheMove: (() => void) | null = null
     const applied: { how: WhatItRunsOn['how'] } = { how: 'unchanged' }
     const named = { model: asked.model !== undefined, effort: asked.effort !== undefined }
     const chooseForDelivery = (to: string): ModelAndEffort | null | undefined => {
       reached = to
       if (goes.to !== 'the-one-it-has' || applied.how === 'switched') return undefined
       const requested = asked.connectionId
-      const moving =
-        requested !== undefined &&
-        !this.needsStartChoice(to) &&
-        h.theMoveOf(to, requested) === 'allowed'
+      const moving = requested !== undefined && this.theMove(to, requested) === 'allowed'
       const pair = choice ?? (moving ? h.thePairItRunsOn(to) : null)
       if (moving && pair !== null) {
-        h.theConnectionMovedTo(to, requested, pair)
+        undoTheMove = h.theConnectionMovedTo(to, requested, pair)
         movedTo = requested
         applied.how = 'switched'
       } else if (choice !== null) {
@@ -303,11 +308,16 @@ export class GiveWork {
     ): Promise<QueueOutcome> => {
       const switchedFrom = chooseForDelivery(to)
       const queued = h.queueTheBrief(to, giving.brief, by, giving, onAStop)
-      if (switchedFrom === undefined || choice === null) return queued
+      const moveBack = undoTheMove
       const wrote = choice
-      const was = switchedFrom
+      if (moveBack === null && (switchedFrom === undefined || wrote === null)) return queued
       return queued.catch((error: unknown) => {
-        h.switchedBack(to, wrote, was)
+        if (moveBack !== null) {
+          moveBack()
+          movedTo = null
+        } else if (wrote !== null && switchedFrom !== undefined) {
+          h.switchedBack(to, wrote, switchedFrom)
+        }
         applied.how = 'unchanged'
         throw error
       })
@@ -326,6 +336,16 @@ export class GiveWork {
         service = typeof recorded === 'string' ? recorded : await recorded
       } catch (error) {
         return gaveNothing(error)
+      }
+      const moveTo = asked.connectionId
+      const pair = choice ?? h.thePairItRunsOn(service)
+      if (
+        moveTo !== undefined &&
+        pair !== null &&
+        this.theMove(goes.conversation, moveTo) === 'allowed'
+      ) {
+        h.theConnectionMovedTo(service, moveTo, pair)
+        movedTo = moveTo
       }
       const queueStalledAt = h.whenItsActivePieceStalled(service)
       const judged = h.theProviderOfConversation(service) ?? giver.provider
@@ -484,13 +504,16 @@ export class GiveWork {
     const fixed = service.is === 'service' ? service.provider : null
     const serviceConflict =
       asked.provider !== undefined && fixed !== null && asked.provider !== fixed
-    if (asked.model === undefined && asked.effort === undefined && !serviceConflict) return null
     // An addressed conversation keeps its provider; its model list is that provider's.
     const addressed =
       service.is === 'service' || asked.to === undefined || asked.to === 'new'
         ? null
         : this.conversationAt(asked.to)
     const existing = service.is === 'service' ? service.conversation : addressed?.conversation
+    const moving = this.theMove(existing, asked.connectionId) === 'allowed'
+    if (asked.model === undefined && asked.effort === undefined && !serviceConflict && !moving) {
+      return null
+    }
     const needsPair =
       (service.is === 'service' ? existing === null : asked.to === 'new') ||
       (existing != null && this.needsStartChoice(existing))
@@ -591,6 +614,24 @@ export class GiveWork {
           ? null
           : h.resolveConversationAddress(to)
     return conversation === null ? null : h.afterTheModelLink(conversation)
+  }
+
+  /** What naming `connectionId` does for a conversation that has started: the picker's move, or none. */
+  private theMove(
+    conversation: string | null | undefined,
+    connectionId: string | undefined,
+  ): AMoveToAConnection {
+    if (conversation == null || connectionId === undefined || this.needsStartChoice(conversation)) {
+      return 'none'
+    }
+    const h = this.host
+    const provider = h.theProviderOfConversation(conversation)
+    try {
+      return h.theMoveOf(conversation, h.connectionNamed(connectionId, provider, provider).id)
+    } catch (error) {
+      if (!(error instanceof ProviderConnectionUnavailable)) throw error
+      return 'none'
+    }
   }
 
   private needsStartChoice(conversation: string): boolean {

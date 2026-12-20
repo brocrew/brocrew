@@ -30,7 +30,11 @@ import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocab
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import { sameModel } from '../../../shared/model-choice'
 import type { GiveWorkDoorsHost } from './give-work-doors-host'
-import { staysOnItsMachine } from '../host-connections'
+import {
+  STAYS_ON_ITS_MACHINE,
+  staysOnItsMachine,
+  theConnectionAConversationIsOn,
+} from '../host-connections'
 
 export class GiveWorkDoors {
   constructor(private readonly host: GiveWorkDoorsHost) {}
@@ -220,25 +224,46 @@ export class GiveWorkDoors {
     const recorded = this.host.deps().store.connectionOf(conversation)
     if (provider === null || connectionId === recorded) return 'none'
     const door = this.host.deps().door
-    const current =
-      this.host.slots().get(conversation)?.session?.connection ??
-      door.recorded().find((one) => one.id === recorded) ??
-      (recorded === null ? undefined : door.removed(provider, recorded))
+    const current = theConnectionAConversationIsOn(
+      door,
+      provider,
+      recorded,
+      this.host.slots().get(conversation)?.session?.connection,
+    )
     return staysOnItsMachine(current, door.chosen(provider, connectionId))
       ? 'allowed'
-      : { refused: 'That conversation stays on its machine.' }
+      : { refused: STAYS_ON_ITS_MACHINE }
   }
 
-  /** The person's picker's move: the connection and pair are recorded, and the next turn runs on them. */
-  theConnectionMovedTo(conversation: string, connectionId: string, pair: ModelAndEffort): void {
+  /**
+   * The person's picker's move: the connection and pair are recorded, and the next turn runs on
+   * them. It returns the way back, for a give whose brief then could not be queued.
+   */
+  theConnectionMovedTo(
+    conversation: string,
+    connectionId: string,
+    pair: ModelAndEffort,
+  ): () => void {
     const store = this.host.deps().store
     const running = this.host.slots().get(conversation)?.session ?? null
-    const write = (): void => {
-      store.setModel(conversation, pair.model, connectionId)
-      store.setReasoningEffort(conversation, pair.effort)
+    const was = {
+      connectionId: store.connectionOf(conversation),
+      pair: this.thePairItRunsOn(conversation),
     }
-    if (running === null) write()
-    else this.host.record(running, write, 'provider_session')
+    const write = (to: string | null, next: ModelAndEffort | null): void => {
+      if (next === null) return
+      store.setModel(conversation, next.model, to ?? undefined)
+      store.setReasoningEffort(conversation, next.effort)
+    }
+    const record = (change: () => void): void => {
+      if (running === null) change()
+      else this.host.record(running, change, 'provider_session')
+    }
+    record(() => write(connectionId, pair))
+    return () => {
+      if (store.connectionOf(conversation) !== connectionId) return
+      record(() => write(was.connectionId, was.pair))
+    }
   }
 
   switchedFor(conversation: string, choice: ModelAndEffort): WhatItRunsOn['how'] {
