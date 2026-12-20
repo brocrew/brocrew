@@ -726,3 +726,38 @@ it('list_tasks reads the same board with and without a window worker, for every 
   }
   expect(asked.filter((kind) => kind === 'board-given')).toHaveLength(listings.length)
 })
+
+it('list_tasks keeps a piece whose answer became held for the giver while the worker read', async () => {
+  // Card 1525: the piece ends, and its answer is held for the giver, after list_tasks began but
+  // before the worker read the board. It must stay listed as held, not counted as done.
+  const f = fixture()
+  give(f, 'late', 2, 'Fictional late work')
+  const held = new Set<string>()
+  const end = () => {
+    f.store.append(
+      'holder',
+      f.store.nextOrdinal('holder'),
+      { type: 'work_replied', piece: 'late', outcome: 'done', summary: 'Fictional', resources: [] },
+      10 + f.store.nextOrdinal('holder'),
+    )
+    held.add('late')
+  }
+  const engine = new WindowReadEngine(f.file)
+  const withWorker = hostWith(f, {
+    read: async (input) => {
+      if (input.kind === 'board-given' && !held.has('late')) end()
+      return engine.read(input)
+    },
+    close: async () => engine.close(),
+  }).host
+  vi.spyOn(withWorker, 'answersHeldFor').mockImplementation(() => new Set(held))
+  const answered = await answerOn(agentToolsFor(withWorker, 'giver'), 'list_tasks', {})
+  expect(held.has('late')).toBe(true)
+
+  const onMain = hostWith(f).host
+  vi.spyOn(onMain, 'answersHeldFor').mockImplementation(() => new Set(held))
+  const expected = await answerOn(agentToolsFor(onMain, 'giver'), 'list_tasks', {})
+  expect(expected.text).toContain('Fictional late work')
+  expect(answered.text).toBe(expected.text)
+  expect(answered.structured).toEqual(expected.structured)
+})
