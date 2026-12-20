@@ -8,7 +8,10 @@ import ProviderDetailsSheet from '../../src/renderer/src/components/ProviderDeta
 afterEach(unmountAll)
 
 /** The one button, drawn the way a caller draws it: its own class, hook and disabled state. */
-function drawn(props: Record<string, unknown>, icon = false) {
+function drawn(
+  props: { checking: boolean; disabled?: boolean; onCheck?: () => void },
+  icon = false,
+) {
   return mount(
     defineComponent({
       render: () =>
