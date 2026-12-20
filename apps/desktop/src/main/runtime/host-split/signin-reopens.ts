@@ -292,9 +292,9 @@ export class SignInReopens {
    * Card 1377: a Claude process keeps the token it started with, and a turn it starts itself (a
    * scheduled wake-up, a finished background command) goes out on it with no gate to catch it. So
    * once a renewal has moved the login, every other idle conversation that began before it is
-   * reopened now, not at its next send. One with a turn, held words, background work or a
-   * scheduled job is left as it is: a reopen would end that work, and it is recovered as before
-   * if its token fails first.
+   * reopened now, not at its next send. One with a turn, held words, background work, a
+   * scheduled job or “Allow for this conversation” approvals is left as it is: a reopen would end
+   * that work or those approvals, and it is recovered as before if its token fails first.
    */
   async reopenTheIdleOnTheNewLogin(renewedBy: HostedSession, since: number): Promise<void> {
     // Only where a login change reaches every life: elsewhere only the lives on that sign-in move.
@@ -318,12 +318,16 @@ export class SignInReopens {
       reopened += (await this.reopenIfStillIdle(session)) ? 1 : 0
     }
     console.info(
-      `runtime host: the ${renewedBy.provider} login was renewed; ${reopened} idle conversations reopened on it, ${kept} left as they were (busy or holding work)`,
+      `runtime host: the ${renewedBy.provider} login was renewed; ${reopened} idle conversations reopened on it, ${kept} left as they were (busy, holding work or holding approvals)`,
     )
   }
 
   private isIdleWithNothingPending(session: HostedSession): boolean {
-    return this.whatAReopenWaitsFor(session) === null && !scheduleHeld(session.scheduled)
+    return (
+      this.whatAReopenWaitsFor(session) === null &&
+      !scheduleHeld(session.scheduled) &&
+      session.grantedForTheConversation !== true
+    )
   }
 
   private async reopenIfStillIdle(session: HostedSession): Promise<boolean> {
