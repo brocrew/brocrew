@@ -7,7 +7,8 @@ import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { type AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
+import { scratchHostState } from './helpers/scratch-host'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import {
   AN_IDENTITY_THIS_APP_CANNOT_NAME,
@@ -35,8 +36,6 @@ import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript
 import type { TranscriptState } from '../src/renderer/src/lib/transcript'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import {
-  fixtureFolder,
-  fixtureDatabase,
   syntheticProviderHome,
   fixtureProviderConfig,
   neutralHostDeps,
@@ -112,17 +111,12 @@ describe('624 · a message says who wrote it', () => {
   }
 
   beforeEach(() => {
-    userData = fixtureFolder('brobot2-624-')
-    root = fixtureFolder('brobot2-624-root-')
-    db = fixtureDatabase(userData)
     clock = 9_000_000
-    store = createSessionStore(db, tick)
+    ;({ userData, root, db, store, issued, window } = scratchHostState('brobot2-624', tick))
     counter = 0
     hosts = []
     handed = []
-    issued = new FakeProviderSessions()
     host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
 
   afterEach(async () => {

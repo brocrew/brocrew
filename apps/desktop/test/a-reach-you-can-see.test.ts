@@ -11,15 +11,14 @@ import {
 } from './lib/host-fixture'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
+import { scratchHostState } from './helpers/scratch-host'
 import { RuntimeHost } from './helpers/test-host'
 import type { CallerIdentity } from '../src/main/runtime/runtime-host'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
@@ -28,9 +27,6 @@ import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { agentStateWords } from '../src/shared/agent-state'
 
 /** Any agent sees, reads and messages a conversation it did not start. */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /** Keeps the toolsets the HOST handed out, so an agent's calls go through the real one. */
 describe('433 §B · the agents a reach can see', () => {
@@ -65,19 +61,13 @@ describe('433 §B · the agents a reach can see', () => {
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-seeing-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-seeing-root-'))
-    elsewhere = mkdtempSync(join(tmpdir(), 'brobot2-seeing-elsewhere-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
     clock = Date.UTC(2030, 0, 1)
-    store = createSessionStore(db, tick)
+    ;({ userData, root, db, store, issued, window } = scratchHostState('brobot2-seeing', tick))
+    elsewhere = mkdtempSync(join(tmpdir(), 'brobot2-seeing-elsewhere-'))
     counter = 0
     hosts = []
     handed = []
-    issued = new FakeProviderSessions()
     host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root, elsewhere))

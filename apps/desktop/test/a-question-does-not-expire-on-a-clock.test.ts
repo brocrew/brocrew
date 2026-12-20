@@ -6,17 +6,16 @@ import { waitFor } from './lib/f093-host'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import { REQUEST_STATES } from '../src/shared/question-contracts'
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, readFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import { type AgentToolset } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
-import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { AppDatabase } from '../src/main/db/connection'
+import type { SessionStore } from '../src/main/db/session-store'
+import { scratchHostState } from './helpers/scratch-host'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { REQUEST_IS_OPEN } from '../src/shared/questions'
@@ -31,7 +30,6 @@ import {
 import { settledAfterAnInterval } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 const mainRoot = join(here, '../src/main')
 
 /** ⚑ Short enough that a section which lets a question go unanswered costs milliseconds. */
@@ -72,18 +70,12 @@ describe('591 · a question does not expire on a clock', () => {
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-591-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-591-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
     clock = 7_000_000
-    store = createSessionStore(db, tick)
+    ;({ userData, root, db, store, issued, window } = scratchHostState('brobot2-591', tick))
     counter = 0
     hosts = []
     handed = []
-    issued = new FakeProviderSessions()
     host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
