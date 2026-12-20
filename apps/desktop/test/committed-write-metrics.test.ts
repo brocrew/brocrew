@@ -119,6 +119,8 @@ it('times outer and autocommit spans exactly, excludes listeners, and aggregates
         rows: 3,
         ms: 43,
         longestMs: 34,
+        // The fake clock does not move during the commit itself.
+        longestCommitMs: 0,
         periodMs: 1043,
       },
     ])

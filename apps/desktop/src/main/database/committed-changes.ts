@@ -61,6 +61,12 @@ export interface CommittedWrite {
   /** Direct native statement changes, excluding trigger and cascade counts. */
   readonly rows: number
   readonly ms: number
+  /**
+   * The part of `ms` after the transaction's own work returned: its commit, and any checkpoint it
+   * ran. The rest is its statements, and the wait for the write lock their first write makes.
+   * Absent for a statement that commits alone.
+   */
+  readonly commitMs?: number
 }
 
 /** An outermost transaction, or a write autocommitted outside one. */
@@ -131,6 +137,8 @@ interface Frame {
   affectedRows: number
   component: string
   started: number
+  /** When the outermost transaction's own work returned, so what follows is its commit. */
+  workDone: number | null
 }
 
 const frame = (): Frame => ({
@@ -146,6 +154,7 @@ const frame = (): Frame => ({
   affectedRows: 0,
   component: 'database.direct',
   started: 0,
+  workDone: null,
 })
 
 const RECORDER = Symbol('committed changes')
@@ -265,6 +274,7 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
           component: done.component,
           rows: done.affectedRows,
           ms: performance.now() - done.started,
+          ...(done.workDone === null ? {} : { commitMs: performance.now() - done.workDone }),
         },
       })
     } else return
@@ -324,7 +334,12 @@ export function committedChangesOf(db: AppDatabase): CommittedChanges {
     exclusive: (...args: unknown[]) => unknown
   }
   function transaction(this: AppDatabase | undefined, fn: (...args: unknown[]) => unknown) {
-    const made = nativeTransaction.call(this ?? db, fn) as TransactionFn
+    const timed = (...args: unknown[]): unknown => {
+      const result = fn(...args)
+      if (frames.length === 1) frames[0]!.workDone = performance.now()
+      return result
+    }
+    const made = nativeTransaction.call(this ?? db, timed) as TransactionFn
     const wrapped = ((...args: unknown[]) => framed(() => made(...args))) as TransactionFn
     wrapped.default = (...args) => framed(() => made.default(...args))
     wrapped.deferred = (...args) => framed(() => made.deferred(...args))

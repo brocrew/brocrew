@@ -89,6 +89,8 @@ export interface DatabaseWriteSummary {
   readonly rows: number
   readonly ms: number
   readonly longestMs: number
+  /** The commit part of the longest transaction, when it is known. */
+  readonly longestCommitMs?: number
   readonly periodMs: number
 }
 
@@ -101,7 +103,14 @@ export function createDatabaseWriteLog(
   let began = now()
   const totals = new Map<
     string,
-    { tables: Set<string>; transactions: number; rows: number; ms: number; longestMs: number }
+    {
+      tables: Set<string>
+      transactions: number
+      rows: number
+      ms: number
+      longestMs: number
+      longestCommitMs?: number
+    }
   >()
   const flush = (): void => {
     const ended = now()
@@ -118,6 +127,9 @@ export function createDatabaseWriteLog(
           rows: total.rows,
           ms: total.ms,
           longestMs: total.longestMs,
+          ...(total.longestCommitMs === undefined
+            ? {}
+            : { longestCommitMs: total.longestCommitMs }),
           periodMs,
         })
       } catch {
@@ -137,6 +149,7 @@ export function createDatabaseWriteLog(
       total.transactions++
       total.rows += commit.rows
       total.ms += commit.ms
+      if (commit.ms > total.longestMs) total.longestCommitMs = commit.commitMs
       total.longestMs = Math.max(total.longestMs, commit.ms)
       for (const table of tables) total.tables.add(table)
     },
