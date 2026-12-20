@@ -18,7 +18,6 @@ import { RETITLE_SAID } from '../src/shared/piece-called'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
 
-/** The conversation a person is behind: the sink a window hands the host. */
 const ADA_CONVERSATION = 'conversation W1.1 · Build the pages'
 
 describe('a label names the conversation that owns the piece, and no more', () => {
