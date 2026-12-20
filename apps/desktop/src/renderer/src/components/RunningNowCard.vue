@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { panelRuns, type PanelRun, type OpenPanelRun } from '../lib/panel-runs'
 import type { TranscriptState, PlanItem } from '../lib/transcript'
 import { droppedNote } from '../lib/background-work'
+import { usePersistentChoice } from '../composables/usePersistentToggle'
 import CardSection from './CardSection.vue'
 import CardEmpty from './CardEmpty.vue'
 import PanelRunRow from './PanelRunRow.vue'
@@ -34,16 +35,24 @@ const held = computed(
     (props.checklist ? 1 : 0) +
     (props.showSchedule ? runs.value.coming.length + props.state.schedule.dropped : 0),
 )
-/** Open while it holds something and closed at zero, until the person opens or shuts it. */
-const chosen = ref<boolean>()
-const shown = computed(() => chosen.value ?? held.value > 0)
+/**
+ * What the person last chose, kept on this computer: `'true'` is shut and `'false'` is open, as the
+ * fold has always been stored. Until they choose, Jobs is open while it holds something and closed
+ * at zero.
+ */
+type Fold = 'auto' | 'true' | 'false'
+const fold = usePersistentChoice<Fold>(
+  'brobot2.cardRunningNowFolded',
+  'auto',
+  (value): value is Fold => value === 'true' || value === 'false',
+)
+const shown = computed(() => (fold.value === 'auto' ? held.value > 0 : fold.value === 'false'))
 const historyOpen = ref(false)
 const unavailable = ref(false)
 const asked = ref(new Set<string>())
 watch(
   () => props.conversation,
   () => {
-    chosen.value = undefined
     historyOpen.value = false
     unavailable.value = false
     asked.value = new Set()
@@ -82,7 +91,7 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
     :count="held"
     :open="shown"
     data-cy="panel-agents"
-    @toggle="chosen = !shown"
+    @toggle="fold = shown ? 'true' : 'false'"
   >
     <template #title><span data-cy="running-now-title">Jobs</span></template>
     <p class="subheading first">Running now</p>

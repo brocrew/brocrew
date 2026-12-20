@@ -12,6 +12,7 @@ import { idlePanel, OWNER } from './sub-agents-idle-fixture'
 import { memoryStorage } from './memory-storage'
 import { drawnReady } from './drawn'
 
+const KEY = 'brobot2.cardRunningNowFolded'
 const viewport = { width: innerWidth, height: innerHeight }
 let storage: Storage
 let chatTheme: string | null
@@ -67,23 +68,31 @@ function panel() {
   )
 }
 
-it('keeps the running count on a folded Jobs and leaves agent information visible', async () => {
+it('keeps the running count on a saved fold and leaves agent information visible', async () => {
   const view = panel()
   const run = view.q('panel-agents')
   const button = run.querySelector<HTMLButtonElement>('.head > button')
   expect(button, 'Jobs has no shared collapse control').not.toBeNull()
   expect(button!.textContent).toContain('Jobs')
   expect(button!.textContent).toContain('(1)')
-  expect(visible(view.q('running-now-rows'))).toBe(true)
   button!.click()
   await nextTick()
   expect(visible(view.q('running-now-rows'))).toBe(false)
   expect(visible(view.q('session-bot'))).toBe(true)
   expect(visible(view.q('card-open-inputs'))).toBe(true)
   expect(visible(view.q('card-files'))).toBe(true)
-  button!.click()
+  expect(storage.getItem(KEY)).toBe('true')
+  const saved = storage.getItem(KEY)!
+  unmountAll()
+  storage = memoryStorage()
+  storage.setItem(KEY, saved)
+  vi.stubGlobal('localStorage', storage)
+  const again = panel()
+  expect(visible(again.q('running-now-rows'))).toBe(false)
+  again.q('panel-agents').querySelector<HTMLButtonElement>('.head > button')!.click()
   await nextTick()
-  expect(visible(view.q('running-now-rows'))).toBe(true)
+  expect(visible(again.q('running-now-rows'))).toBe(true)
+  expect(storage.getItem(KEY)).toBe('false')
 })
 
 it('matches neighboring cards and keeps the instructions-to-first-card spacing', async () => {
