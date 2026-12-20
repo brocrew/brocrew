@@ -16,6 +16,7 @@ function aConversation(
     background?: { running: unknown[]; dropped: number }
     scheduled?: { jobs: unknown[]; dropped: number }
     connection?: string
+    grantedForTheConversation?: true
   } = {},
 ): HostedSession {
   return {
@@ -30,6 +31,7 @@ function aConversation(
     scheduled: facts.scheduled ?? NOTHING,
     sink: { alive: true, aPersonIsBehindIt: false },
     nextConnectionPick: () => undefined,
+    ...(facts.grantedForTheConversation ? { grantedForTheConversation: true } : {}),
   } as unknown as HostedSession
 }
 
@@ -79,6 +81,16 @@ describe('a renewed login moves the idle conversations that hold the old one', (
     expect(calls).toEqual([])
   })
 
+  it('leaves alone a conversation holding “Allow for this conversation” approvals, which a reopen would end', async () => {
+    const renewer = aConversation('renewer')
+    const { reopens, calls } = aHost([
+      renewer,
+      aConversation('granted', { grantedForTheConversation: true }),
+    ])
+    await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
+    expect(calls).toEqual([])
+  })
+
   it('leaves alone a conversation that began after the renewal, one on a key, and the renewer', async () => {
     const renewer = aConversation('renewer', { lifeSince: 100 })
     const { reopens, calls } = aHost([
@@ -106,10 +118,11 @@ describe('a renewed login moves the idle conversations that hold the old one', (
       aConversation('one'),
       aConversation('two'),
       aConversation('busy', { status: 'running' }),
+      aConversation('granted', { grantedForTheConversation: true }),
     ])
     await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
     expect(info.mock.calls.map((call) => String(call[0]))).toEqual([
-      'runtime host: the claude login was renewed; 2 idle conversations reopened on it, 1 left as they were (busy or holding work)',
+      'runtime host: the claude login was renewed; 2 idle conversations reopened on it, 2 left as they were (busy, holding work or holding approvals)',
     ])
   })
 })
