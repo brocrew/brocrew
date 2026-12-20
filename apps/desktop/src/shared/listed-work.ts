@@ -20,7 +20,6 @@ export function countedBy<Row>(
   return counts
 }
 
-/** Counts as a sentence says them, the largest first: `35 done, 2 withdrawn`. */
 /**
  * What a listing shows of rows that are open or over: the open ones whole (unless only the ended
  * ones were asked for), any `kept` beside them in every listing — over, and still this caller's to

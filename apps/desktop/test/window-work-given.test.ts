@@ -716,7 +716,10 @@ it('list_tasks reads the same board with and without a window worker, for every 
     const expected = await answerOn(agentToolsFor(onMain, 'giver'), 'list_tasks', args)
     const foldedOnMain = vi.spyOn(f.store, 'piecesGivenBy')
     const answered = await answerOn(agentToolsFor(withWorker, 'giver'), 'list_tasks', args)
-    expect(foldedOnMain, JSON.stringify(args)).not.toHaveBeenCalled()
+    // The giver's own board is not folded on main. What an open piece's holder is waiting on is
+    // still read for that holder, as before.
+    const folded = foldedOnMain.mock.calls.map(([giver]) => giver)
+    expect(folded, JSON.stringify(args)).not.toContain('giver')
     foldedOnMain.mockRestore()
     expect(answered.text, JSON.stringify(args)).toBe(expected.text)
     expect(answered.structured, JSON.stringify(args)).toEqual(expected.structured)

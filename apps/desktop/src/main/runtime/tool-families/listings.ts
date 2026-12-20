@@ -95,6 +95,7 @@ export function theListingAsked(
   }
 }
 
+/** Counts as a sentence says them, the largest first: `35 done, 2 withdrawn`. */
 export const countsSaid = (counts: Readonly<Record<string, number>>): string =>
   Object.entries(counts)
     .sort(([a, one], [b, other]) => other - one || a.localeCompare(b))
