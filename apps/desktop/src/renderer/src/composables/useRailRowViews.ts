@@ -45,7 +45,9 @@ export function useRailRowViews(
   )
 
   function identityOf(row: RailSectionRow): ConversationIdentity | null | undefined {
-    return identities.value.get(row.sessionId) ?? row.initialIdentity
+    // A held row can gain a listed identity after the fallback was read.
+    if (row.initialIdentity !== undefined) return row.initialIdentity
+    return identities.value.get(row.sessionId)
   }
 
   const rowTitle = (row: RailSectionRow): string => conversationRowTitle(row, identityOf(row))

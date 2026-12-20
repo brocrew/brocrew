@@ -186,6 +186,28 @@ describe('renaming a conversation', () => {
     expect(await called(quiet)).toMatchObject({ title: 'Renamed worker', profileFallback: true })
   })
 
+  it('announces the opening title once it can be read from a new conversation', async () => {
+    const { sessionId: conversation } = (await executeRuntimeCommand(host, world.window, {
+      kind: 'createSession',
+      provider: 'codex',
+      cwd: world.folder,
+      approvalMode: 'auto',
+    })) as { sessionId: string }
+    expect(world.handleOf(DEFAULT_PROFILE_ID).status()).toBe('idle')
+    expect(await readIdentity(conversation)).toMatchObject({ profileFallback: true })
+    const opening = 'Fictional first message'
+    changed.length = 0
+
+    await executeRuntimeCommand(host, world.window, {
+      kind: 'send',
+      sessionId: conversation,
+      text: opening,
+    })
+
+    expect(await readIdentity(conversation)).toMatchObject({ title: opening })
+    expect(changed.filter((what) => what === 'conversations')).toHaveLength(1)
+  })
+
   it('uses the first person message in stored order when the conversation has no work title', async () => {
     const conversation = await world.aPersonOpens(host, DEFAULT_PROFILE_ID)
     const root = world.store.rootOf(conversation)!

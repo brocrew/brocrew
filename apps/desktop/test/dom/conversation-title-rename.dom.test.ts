@@ -15,6 +15,7 @@ import type {
   RuntimeBridge,
   RuntimeEventMessage,
 } from '../../src/shared/runtime-ipc'
+import { listingOf } from '../lib/listing-of'
 import { META, allTasks, mount } from './harness'
 import {
   changed,
@@ -619,6 +620,47 @@ it('ignores a former selection’s task page and refreshes the selected task on 
   changed({ what: 'work' })
   await expect.poll(currentText).toContain('Refreshed service task')
   expect(read).toHaveBeenNthCalledWith(3, { sessionId: serviceId })
+})
+
+it('draws a newly titled idle conversation from the listing on a conversations notice', async () => {
+  const fallback: ConversationIdentity = {
+    conversation: sessionId,
+    address: 'W17',
+    title: 'BroBot',
+    author: null,
+    profileFallback: true,
+  }
+  const held = { ...row(sessionId, null), profileId: 'brobot' }
+  const other = { ...row('other-conversation', null), profileId: 'brobot', updatedAt: 3 }
+  let listed = [other]
+  window.api.runtime.listConversations = listingOf(async () => listed)
+  const read = vi.fn<RuntimeBridge['readConversationIdentities']>(async ({ sessionIds }) =>
+    sessionIds.includes(sessionId) ? [fallback] : [],
+  )
+  window.api.runtime.readConversationIdentities = read
+  await page.viewport(1200, 800)
+  const m = await mountWith([held])
+  const title = () => m.q(`open-session-${sessionId}`).querySelector('strong')?.textContent
+  const order = () =>
+    [...m.q('side-rail').querySelectorAll('[data-session-id]')].map((element) =>
+      element.getAttribute('data-session-id'),
+    )
+
+  await expect.poll(title).toBe('BroBot')
+  expect(read).toHaveBeenCalledWith({ sessionIds: [sessionId] })
+
+  listed = [
+    other,
+    {
+      ...held,
+      updatedAt: 2,
+      called: { conversation: sessionId, address: 'W17', title: 'Fictional opening', author: null },
+    },
+  ]
+  changed({ what: 'conversations' })
+
+  await expect.poll(order).toEqual([other.sessionId, sessionId])
+  expect(title()).toBe('W17 · Fictional opening')
 })
 
 it.each([
