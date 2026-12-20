@@ -43,6 +43,12 @@ export class WindowRoutingReads {
     return this.context.getStore()?.active === true
   }
 
+  /** The worker answer the read in progress is composed from, so what is built over it can be shared. */
+  answer(): WindowRoutes | WindowListingStates | undefined {
+    const reading = this.context.getStore()
+    return reading?.active ? reading.snapshot : undefined
+  }
+
   startedHereCounts(): WindowListingStates['startedHereCounts'] | undefined {
     const reading = this.context.getStore()
     return reading?.active && reading.snapshot.kind === 'listing'
