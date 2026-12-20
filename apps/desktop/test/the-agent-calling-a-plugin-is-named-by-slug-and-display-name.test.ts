@@ -90,6 +90,15 @@ describe('the caller context on the wire and in the plugin', () => {
     ).toBe(false)
   })
 
+  it('accepts a very long display name rather than refusing every route', () => {
+    expect(
+      CallContextSchema.omit({ workspace: true }).safeParse({
+        ...base,
+        agent: { slug: 'a', name: 'N'.repeat(5000) },
+      }).success,
+    ).toBe(true)
+  })
+
   it('shows the agent only to a plugin that asks, and leaves the conversation reader as it was', () => {
     const meta = {
       'brocrew/conversation': { workspace: 'w', ...base },
