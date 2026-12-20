@@ -953,4 +953,32 @@ describe('give_work goes to the conversation the giver names', () => {
       expect.objectContaining({ piece: recorded.piece, text: 'Book the flights, in a sentence' }),
     )
   })
+
+  it('message_agent refuses a model the connection does not offer when it starts a conversation', async () => {
+    const lead = await personOpens('lead', 'auto')
+    const target = await personOpens('pm', 'auto')
+    const address = host.addressOf(target)
+    await host.close(target, window)
+    store.setModel(target, null)
+    store.setReportedModel(target, null, null)
+    const tools = agentToolsFor(host, lead)
+    const message = {
+      agent: address,
+      text: 'Review the fictional note.',
+      connectionId: 'claude:sign-in',
+    }
+    const before = store.events(target)
+
+    for (const model of ['gpt-5', 'default', 'a-placeholder-name']) {
+      const refused = await callOn(tools, 'message_agent', { ...message, model })
+      expect(refused).toMatchObject({ outcome: 'refused', rail: 'name-the-connection-and-model' })
+      expect(refused.reason).toContain('Models, as last read:')
+      expect(refused.reason).toContain('fake-claude-a')
+      expect(store.events(target)).toEqual(before)
+      expect(store.whatItRunsOn(target)?.model).toBeNull()
+    }
+    expect(
+      await callOn(tools, 'message_agent', { ...message, model: 'fake-claude-b' }),
+    ).toMatchObject({ outcome: 'ok' })
+  })
 })
