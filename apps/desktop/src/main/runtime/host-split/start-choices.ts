@@ -6,7 +6,7 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 import { missingStartChoices, refuse, type SpawnRefusal } from '../spawn-rails'
 import { connectionSaid } from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
-import { theListedRow } from '../../../shared/model-choice'
+import { aModelTheListDoesNotHold } from '../../models/model-rails'
 
 /** What StartChoices reaches in RuntimeHost, each read only when called. */
 interface StartChoicesHost {
@@ -119,12 +119,7 @@ export class StartChoices {
                 this.host.profileOf(conversation) ?? DEFAULT_PROFILE_ID,
                 connection.id,
               )
-      if (
-        list !== null &&
-        list.notAsked === null &&
-        list.rows.length > 0 &&
-        theListedRow(list.rows, names.model) === undefined
-      ) {
+      if (list !== null && aModelTheListDoesNotHold(list, names.model)) {
         return {
           refusal: refuse('name-the-connection-and-model', {
             continuing: true,
