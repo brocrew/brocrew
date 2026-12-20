@@ -269,7 +269,11 @@ export class TabRegistry {
       page.on('filechooser', receive)
       if (enabling) await untilAbort(enabling, signal)
     } catch (error) {
-      await stop()
+      const notes = await stop()
+      if (notes.length) {
+        const reason = error instanceof Error ? error.message : String(error)
+        throw new TabError(`${reason}. No action was sent to the page. ${notes.join(' ')}`)
+      }
       throw error
     }
     return stop

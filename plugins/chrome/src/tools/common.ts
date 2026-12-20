@@ -309,7 +309,8 @@ export async function onTab<T>(
         ? await deps.tabs
             .watchFileChooser(id, args.ref as string | undefined, ready.signal)
             .catch((error: unknown) => {
-              if (ready.signal.aborted) throw ready.notReady(id, waiting)
+              if (ready.signal.aborted && !(error instanceof TabError))
+                throw ready.notReady(id, waiting)
               throw error
             })
         : undefined
