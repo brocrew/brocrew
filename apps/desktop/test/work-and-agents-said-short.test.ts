@@ -91,7 +91,6 @@ const context = {
   identity: undefined,
   agents: null,
   minute: 0,
-  workByHolder: new Map(),
   providerLabel: (provider: string) => provider,
 }
 

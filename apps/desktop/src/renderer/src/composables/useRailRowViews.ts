@@ -8,9 +8,7 @@ import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import { useConversationIdentities } from './useConversationIdentities'
 import { conversationRowTitle, conversationRowView } from '../lib/conversation-row-view'
 import type { ConversationRowCy, ConversationRowView } from '../lib/conversation-row'
-import { workByConversation } from '../lib/working-together'
 import type { RailSectionRow } from './useRailSections'
-import { useWhoCalledWhom } from './useWhoCalledWhom'
 
 interface RailRowViewProps {
   agents?: AgentIdentities | null
@@ -28,9 +26,6 @@ export function useRailRowViews(
   railMinute: Readonly<Ref<number>>,
   providerLabel: (provider: Provider) => string,
 ) {
-  const cast = useWhoCalledWhom()
-  // Index the forest once per reading, rather than walking it for every row on every render.
-  const workByHolder = computed(() => workByConversation(cast.forest.value))
   const identityIds = computed((previous?: string[]) => {
     const visibleIds = sections.value
       .filter((section) => section.open)
@@ -59,7 +54,6 @@ export function useRailRowViews(
       identity: identityOf(row),
       agents: props.agents,
       minute: railMinute.value,
-      workByHolder: workByHolder.value,
       providerLabel,
     })
 

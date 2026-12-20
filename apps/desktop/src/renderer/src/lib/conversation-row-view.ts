@@ -20,7 +20,6 @@ import {
 } from './conversation-list'
 import type { ConversationRowView } from './conversation-row'
 import { OPEN_IN_ANOTHER_WINDOW } from './taking-over'
-import type { workByConversation } from './working-together'
 
 /** Listed row facts shared by the group, the phone and their view builder. */
 export interface RailRow extends PaletteOpenRow {
@@ -79,7 +78,6 @@ export function conversationRowView(
     identity: ConversationIdentity | null | undefined
     agents: AgentIdentities | null | undefined
     minute: number
-    workByHolder: ReturnType<typeof workByConversation>
     providerLabel: (provider: Provider) => string
     form?: 'agent'
   },
@@ -98,7 +96,7 @@ export function conversationRowView(
       },
     }
   }
-  const { identity, agents, minute, workByHolder, providerLabel } = context
+  const { identity, agents, minute, providerLabel } = context
   const rowTitle = conversationRowTitle(row, identity)
   const known =
     row.worker && agents?.identities.some((one) => one.id === row.worker?.identity)
@@ -145,10 +143,7 @@ export function conversationRowView(
     address: !row.brobot && identity ? identity.address : null,
     addressProvider: !row.brobot && identity ? (row.provider as Provider | null) : null,
     namedByYou: !row.brobot && identity?.author?.kind === 'person',
-    pieces:
-      worker && !row.brobot
-        ? workerSubtitles(row.sessionId, row.named, workByHolder.get(row.sessionId) ?? [])
-        : [],
+    pieces: worker && !row.brobot ? workerSubtitles(row.named) : [],
     opening: !row.brobot && !identity ? row.opening : null,
   }
 }

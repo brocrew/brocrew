@@ -37,7 +37,6 @@ it('uses the Mac conversation title in the agent row', () => {
     identity,
     agents: null,
     minute: 0,
-    workByHolder: new Map(),
     providerLabel: (provider: string) => provider,
   }
   const mac = conversationRowView(row, context)

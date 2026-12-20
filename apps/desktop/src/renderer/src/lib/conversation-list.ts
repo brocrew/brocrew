@@ -290,35 +290,19 @@ export function aGiverWaitsOnPurposeSays(
   }
 }
 
-/** The host selects the naming piece; already-read edges only fill in its other open pieces. */
+/** A worker's naming piece, then its other open pieces as its list row names them, newest first. */
 export function workerSubtitles(
-  conversation: string,
   named: WorkThatNamesIt | null | undefined,
-  pieces: readonly WorkEdge[] = [],
 ): { key: string; text: string; lead?: string }[] {
   if (!named) return []
-  const result: { key: string; text: string; lead?: string }[] = named.title
-    ? [{ key: named.label, text: named.title }]
-    : []
-  if (named.ended) return result
-  const seen = new Set([named.label])
-  const others = [...pieces]
-    .filter((piece) => piece.to === conversation && TASK_IS_OPEN[piece.state])
-    .sort((a, b) => b.givenAt - a.givenAt || a.piece.localeCompare(b.piece))
-  let known = 0
-  for (const piece of others) {
-    if (seen.has(piece.label) || known >= (named.more ?? 0)) continue
-    seen.add(piece.label)
-    result.push({
+  return [
+    ...(named.title ? [{ key: named.label, text: named.title }] : []),
+    ...(named.others ?? []).map((piece) => ({
       key: piece.piece,
       text: piece.title || piece.label,
       ...(piece.title ? { lead: `${piece.label} ·` } : {}),
-    })
-    known += 1
-  }
-  const missing = (named.more ?? 0) - known
-  if (missing > 0) result.push({ key: 'more', text: `and ${missing} more` })
-  return result
+    })),
+  ]
 }
 
 export function workerState(

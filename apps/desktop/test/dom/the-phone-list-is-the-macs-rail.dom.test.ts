@@ -228,3 +228,24 @@ it('while the list is still read, the phone draws the rail’s quick first rows'
   expect(mac.find((one) => one.section === 'rail-section-recent')?.count).toBe('5 shown')
   expect((await thePhonesList(listed, first)).sections).toEqual(mac)
 })
+
+it('the phone lists a worker’s other pieces from its row, as the rail does', async () => {
+  const others = [
+    { piece: 'fictional-newer', label: 'W8.3', title: 'Newer pass' },
+    { piece: 'fictional-older', label: 'W8.2', title: 'Older pass' },
+  ]
+  const withAWorker = [
+    ...listed,
+    row('helper', 'review-lead', 4, {
+      worker: { identity: 'aid:review-lead', giver: 'review', number: 2, bornAs: 'helper' },
+      named: { label: 'W8.4', title: 'Newest pass', more: 2, others },
+    }),
+  ]
+  const helperOf = (sections: Awaited<ReturnType<typeof theMacsRail>>) =>
+    sections.flatMap((one) => one.rows).find(([id]) => id === 'helper')?.[1] ?? ''
+  const mac = await theMacsRail(withAWorker)
+  for (const piece of ['Newest pass', 'W8.3 · Newer pass', 'W8.2 · Older pass'])
+    expect(helperOf(mac)).toContain(piece)
+  expect(helperOf(mac)).not.toContain('more')
+  expect((await thePhonesList(withAWorker)).sections).toEqual(mac)
+})
