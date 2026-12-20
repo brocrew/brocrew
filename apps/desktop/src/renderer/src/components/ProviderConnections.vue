@@ -207,6 +207,8 @@ watch(
 )
 /** The kinds a person may add; one the host has not offered yet is only drawn on its rows. */
 const offered = computed(() => kinds.value.filter((kind) => kind.offered !== false))
+/** No kind offered can be added while the program is missing, a server's included. */
+const everyKindNeedsTheProgram = computed(() => offered.value.every(needsTheProgram))
 /** A kind that signs in is offered until it is set up; a key can be added again and again. */
 const addable = computed(() =>
   offered.value.filter(
@@ -396,7 +398,8 @@ const selected = computed(
 )
 
 watch(
-  () => (known.value ? rows.value.length : null),
+  // Without the program, nothing signs in here, so the list counts once it is read.
+  () => (known.value || (props.missing && reading.value !== null) ? rows.value.length : null),
   (count) => emit('listed', count),
   { immediate: true },
 )
@@ -578,6 +581,7 @@ function status(row: ConnectionView): string {
                 name="models"
                 :connection-id="row.id"
                 :connection-name="title(row)"
+                :on-a-server="row.host !== undefined"
                 :ready="status(row) === 'Ready'"
                 :drawer="(open: boolean) => (drawerOpen = open)"
               />
@@ -650,7 +654,7 @@ function status(row: ConnectionView): string {
     <div v-else-if="known || props.missing" class="empty" data-cy="connections-empty">
       <p class="empty-says">
         {{
-          props.missing
+          props.missing && everyKindNeedsTheProgram
             ? `Install ${props.installName ?? props.name} first, then add a connection.`
             : 'No connections yet. Add one to start.'
         }}
@@ -666,7 +670,11 @@ function status(row: ConnectionView): string {
           @click="add(kind)"
         >
           <strong>+ {{ kind.label }}</strong>
-          <span v-if="kindSays(kind)">{{ kindSays(kind) }}</span>
+          <!-- Beside a server that can be added, each kind that can't says why. -->
+          <span v-if="needsTheProgram(kind) && !everyKindNeedsTheProgram"
+            >Install {{ props.installName ?? props.name }} first.</span
+          >
+          <span v-else-if="kindSays(kind)">{{ kindSays(kind) }}</span>
         </button>
         <button type="button" class="choice" disabled>
           <strong>Local address</strong>
