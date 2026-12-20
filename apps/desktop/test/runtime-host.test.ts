@@ -642,21 +642,18 @@ describe('RuntimeHost liveness', () => {
   })
 })
 
-/** A provider that announces work and then goes quiet — no events, no terminal, no end. */
-class QuietRuntime implements AgentRuntime {
+/** The synthetic handle the doubles below share: each supplies only its stream and its status. */
+abstract class SyntheticRuntime implements AgentRuntime {
   readonly provider = 'claude' as const
+  protected abstract readonly statusNow: SessionStatus
+  protected abstract stream(): AsyncIterable<RuntimeEvent>
 
   async start(): Promise<SessionHandle> {
     return {
       ref: null,
       send: async () => {},
       compact: async () => ({ compacted: true as const }),
-      events: (): AsyncIterable<RuntimeEvent> => ({
-        async *[Symbol.asyncIterator]() {
-          yield { type: 'status', state: 'working' } as RuntimeEvent
-          await new Promise(() => {}) // …and then nothing, ever
-        },
-      }),
+      events: (): AsyncIterable<RuntimeEvent> => this.stream(),
       respondPermission: async () => {},
       respondUserInput: async () => {},
       // ⚑ **446 · a double that cannot be waited on** — this handle has no `SessionMachine`
@@ -680,7 +677,7 @@ class QuietRuntime implements AgentRuntime {
       },
       setApprovalMode: async () => {},
       interrupt: async () => {},
-      status: (): SessionStatus => 'working',
+      status: (): SessionStatus => this.statusNow,
       close: async () => {},
     }
   }
@@ -691,6 +688,20 @@ class QuietRuntime implements AgentRuntime {
 
   async listModels(): Promise<[]> {
     return []
+  }
+}
+
+/** A provider that announces work and then goes quiet — no events, no terminal, no end. */
+class QuietRuntime extends SyntheticRuntime {
+  protected override readonly statusNow = 'working'
+
+  protected override stream(): AsyncIterable<RuntimeEvent> {
+    return {
+      async *[Symbol.asyncIterator]() {
+        yield { type: 'status', state: 'working' } as RuntimeEvent
+        await new Promise(() => {}) // …and then nothing, ever
+      },
+    }
   }
 }
 
@@ -724,52 +735,14 @@ class StoppableRuntime extends QuietRuntime {
 }
 
 /** A runtime whose stream fails rather than closing — the pump must report, not hang. */
-class ExplodingRuntime implements AgentRuntime {
-  readonly provider = 'claude' as const
+class ExplodingRuntime extends SyntheticRuntime {
+  protected override readonly statusNow = 'idle'
 
-  async start(): Promise<SessionHandle> {
+  protected override stream(): AsyncIterable<RuntimeEvent> {
     return {
-      ref: null,
-      send: async () => {},
-      compact: async () => ({ compacted: true as const }),
-      events: (): AsyncIterable<RuntimeEvent> => ({
-        [Symbol.asyncIterator]: (): AsyncIterator<RuntimeEvent> => ({
-          next: () => Promise.reject(new Error('stream died')),
-        }),
+      [Symbol.asyncIterator]: (): AsyncIterator<RuntimeEvent> => ({
+        next: () => Promise.reject(new Error('stream died')),
       }),
-      respondPermission: async () => {},
-      respondUserInput: async () => {},
-      // ⚑ **446 · a double that cannot be waited on** — this handle has no `SessionMachine`
-      // behind it and publishes no status of its own, so the honest implementation is the one
-      // that changes nothing. ⛔ It is still DECLARED, because `SessionHandle.waitForAPerson`
-      // is not optional: an adapter that could not join the count is one whose status nobody
-      // can trust, and a double that omitted it would let a host call it and get `undefined`.
-      waitForAPerson: () => (): void => {},
-      approval: { effective: 'ask' as const, requested: 'ask' as const },
-      blanketGrants: [],
-      planNeedsGoAhead: false,
-      setPlanMode: async () => {},
-      setWorkFolders: () => {},
-      workFolders: { effective: [], requested: [] },
-      setModel: async () => {},
-      setReasoningEffort: async () => {},
-      settings: {
-        model: { effective: undefined, requested: undefined },
-        reasoningEffort: { effective: undefined, requested: undefined },
-        planMode: { effective: false, requested: false },
-      },
-      setApprovalMode: async () => {},
-      interrupt: async () => {},
-      status: (): SessionStatus => 'idle',
-      close: async () => {},
     }
-  }
-
-  async resume(): Promise<SessionHandle> {
-    throw new Error('not used')
-  }
-
-  async listModels(): Promise<[]> {
-    return []
   }
 }
