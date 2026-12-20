@@ -40,7 +40,10 @@ function showVoices({ voices, voicesState }) {
   const chosen = select.value
   const option = (value, text) => Object.assign(document.createElement('option'), { value, text })
   select.replaceChildren(
-    option('', VOICES_EMPTY[voicesState] ?? ''),
+    option(
+      '',
+      voices.length === 0 && voicesState === 'ready' ? 'No voices' : VOICES_EMPTY[voicesState],
+    ),
     ...voices.map(({ id, name }) => option(id, name)),
   )
   select.value = chosen
@@ -48,13 +51,25 @@ function showVoices({ voices, voicesState }) {
   element('try-voice').disabled = select.disabled
   element('more-voices').hidden = voicesState !== 'more'
   clearTimeout(reload)
-  if (voicesState === 'loading') reload = setTimeout(() => void refresh().catch(() => {}), 1500)
+  if (voicesState === 'loading') reload = setTimeout(() => void pollVoices(), 1500)
 }
 
 function showKey(saved) {
   element('key-status').textContent = saved ? 'Saved' : 'Not set'
   element('key-form').hidden = saved && !editingKey
   element('saved-key').hidden = !saved
+}
+
+// While the list loads, only the list is redrawn, so nothing the person is typing is replaced.
+async function pollVoices() {
+  try {
+    const view = await channel.rpc('read', { surface: 'elevenlabs' })
+    if (closed) return
+    revision = view.configRevision
+    showVoices(view)
+  } catch {
+    // The next full read reports a lost page.
+  }
 }
 
 async function refresh() {

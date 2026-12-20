@@ -46,29 +46,39 @@ export function registerAdminRoutes(
         if (mine === epoch) loading = false
       })
   }
-  // What one settings read can carry; the page says when there are more.
-  const PAGE_VOICES = 100
-  const voicesView = () => {
-    if (!store.key()) return { voices: [], voicesState: 'none' as const }
-    if (voicesFailed) return { voices: [], voicesState: 'failed' as const }
-    if (!voices) return { voices: [], voicesState: 'loading' as const }
+  // What one settings read can carry, in bytes: the host passes a page's answer in one 16 KiB frame.
+  const READ_BUDGET = 12_000
+  type VoicesState = 'none' | 'failed' | 'loading' | 'ready' | 'more'
+  const voicesView = (): {
+    voices: Array<{ id: string; name: string }>
+    voicesState: VoicesState
+  } => {
+    if (!store.key()) return { voices: [], voicesState: 'none' }
+    if (voicesFailed) return { voices: [], voicesState: 'failed' }
+    if (!voices) return { voices: [], voicesState: 'loading' }
     return {
-      voices: voices.slice(0, PAGE_VOICES).map(({ id, name }) => ({ id, name: name.slice(0, 40) })),
-      voicesState: voices.length > PAGE_VOICES ? ('more' as const) : ('ready' as const),
+      voices: voices.map(({ id, name }) => ({ id, name: name.slice(0, 40) })),
+      voicesState: 'ready',
     }
   }
   app.get('/healthz', (_req, res) => res.json({ ok: true, version }))
   app.get('/v1/configuration', (_req, res) => {
     try {
       loadVoices()
-      res.json({
+      const body = {
         keySaved: Boolean(store.key()),
         keyResult,
         intro: store.intro(),
         assignments: store.assignments(),
         ...voicesView(),
         previewResult,
-      })
+      }
+      // Leave out the last voices until the whole answer fits, and say so.
+      while (body.voices.length > 0 && Buffer.byteLength(JSON.stringify(body)) > READ_BUDGET) {
+        body.voices.pop()
+        body.voicesState = 'more'
+      }
+      res.json(body)
     } catch {
       res.status(500).json({ error: 'unavailable' })
     }

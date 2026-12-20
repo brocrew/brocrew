@@ -27,6 +27,7 @@ function fixture() {
     previewResult: '',
   }
   const submitted: Array<Record<string, unknown>> = []
+  let reads = 0
   window.addEventListener('message', (event) => {
     const { channel, requestId, method, payload } = event.data ?? {}
     if (channel !== 'brocrew-plugin-ui:v1' || (method !== 'read' && method !== 'proposeConfig'))
@@ -37,7 +38,7 @@ function fixture() {
       switch (payload.action) {
         case 'save-key':
           snapshot.keySaved = true
-          snapshot.voicesState = 'ready'
+          snapshot.voicesState = 'loading'
           snapshot.voices = [
             { id: 'fixture-voice', name: 'Fixture Voice' },
             { id: 'fictional-voice-id-'.repeat(14), name: '(unnamed voice)' },
@@ -63,10 +64,13 @@ function fixture() {
           break
       }
     }
-    window.postMessage(
-      { channel, requestId, ok: true, data: method === 'read' ? snapshot : {} },
-      location.origin,
-    )
+    // The list is still loading for the read that follows a saved key, and ready at the next.
+    const loading = method === 'read' && snapshot.voicesState === 'loading' && reads++ === 0
+    if (method === 'read' && snapshot.voicesState === 'loading' && !loading)
+      snapshot.voicesState = 'ready'
+    const data: Record<string, unknown> =
+      method === 'read' ? { ...snapshot, ...(loading && { voices: [] }) } : {}
+    window.postMessage({ channel, requestId, ok: true, data }, location.origin)
   })
   Object.assign(window, { submitted })
 }
@@ -110,6 +114,19 @@ async function openPage() {
     .submitted
   return { doc, input, select, button, press, submit, shows, history }
 }
+
+it('redraws only the voice list while it loads, leaving an unsaved intro alone', async () => {
+  const p = await openPage()
+  p.input('key').value = 'fictional-key'
+  p.submit('key-form')
+  await p.shows('key-status', 'Saved')
+  expect(p.select('voice-id').options[0]?.text).toBe('Loading voices…')
+  p.input('intro-template').value = 'Typed but not saved'
+  await vi.waitFor(() => expect(p.select('voice-id').options.length).toBeGreaterThan(1), {
+    timeout: 4000,
+  })
+  expect(p.input('intro-template').value).toBe('Typed but not saved')
+})
 
 it('saves, checks, replaces and removes a key without putting it back in the page', async () => {
   const p = await openPage()
@@ -163,6 +180,7 @@ it('edits the intro, tries a voice, and removes an agent’s assignment', async 
   const voiceId = 'fictional-voice-id-'.repeat(14)
   const text = 'Here is a longer sample. '.repeat(60)
   const select = p.select('voice-id')
+  await vi.waitFor(() => expect(select.options.length).toBe(3), { timeout: 4000 })
   expect(select.disabled).toBe(false)
   expect(p.button('try-voice').disabled).toBe(false)
   expect([...select.options].map((one) => one.text)).toEqual([

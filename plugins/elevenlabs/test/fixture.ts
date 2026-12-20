@@ -14,6 +14,7 @@ import { startElevenLabs } from '../src/app.js'
 import { systemPlayer } from '../src/player.js'
 
 export const KEY = 'fictional-elevenlabs-key-for-tests'
+export const OTHER_KEY = 'fictional-second-key-for-tests'
 export const A = { slug: 'lark', name: 'Lark' }
 export const B = { slug: 'wren', name: 'Wren' }
 export const adminToken = 'fictional-settings-token-'.repeat(4)
@@ -38,32 +39,36 @@ export async function fakeProvider() {
     ['voice-a', { labels: { gender: 'female', accent: 'british' }, description: 'Warm and calm' }],
     ['voice-b', { labels: { gender: 'male', age: 'old' } }],
   ])
+  const answered: Array<string | null> = []
   const lists: Array<{ search: string | null; page: string | null }> = []
   const syntheses: Array<{ voice: string; text: string }> = []
   const holds = new Map<string, Promise<void>>()
-  let listHold: Promise<void> | undefined
+  let listHold: { key: string; promise: Promise<void> } | undefined
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, 'http://fixture.invalid')
     const json = (status: number, value: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' })
       res.end(JSON.stringify(value))
     }
-    if (!allowKey || req.headers['xi-api-key'] !== KEY)
+    if (!allowKey || ![KEY, OTHER_KEY].includes(String(req.headers['xi-api-key'])))
       return json(401, { detail: { message: KEY } })
     if (url.pathname === '/v2/voices') {
       const search = url.searchParams.get('search')
       const page = url.searchParams.get('next_page_token')
       lists.push({ search, page })
-      await listHold
+      res.once('finish', () => answered.push(page))
+      if (listHold?.key === req.headers['xi-api-key']) await listHold.promise
       const voices = [...displayed].filter(
         ([, name]) => !search || name.toLowerCase().includes(search.toLowerCase()),
       )
       const start = page === null ? 0 : page === 'second' ? 2 : Number(page)
       const more = start + 2 < voices.length
       return json(200, {
-        voices: voices
-          .slice(start, start + 2)
-          .map(([voice_id, name]) => ({ voice_id, name, ...labelled.get(voice_id) })),
+        voices: voices.slice(start, start + 2).map(([voice_id, name]) => ({
+          voice_id,
+          name: req.headers['xi-api-key'] === OTHER_KEY ? `${name} (second key)` : name,
+          ...labelled.get(voice_id),
+        })),
         has_more: more,
         next_page_token: more ? (start === 0 ? 'second' : String(start + 2)) : null,
       })
@@ -86,12 +91,13 @@ export async function fakeProvider() {
     baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     displayed,
     labelled,
+    answered,
     lists,
     syntheses,
     deny: () => (allowKey = false),
-    holdLists() {
+    holdLists(key = KEY) {
       const ready = Promise.withResolvers<void>()
-      listHold = ready.promise
+      listHold = { key, promise: ready.promise }
       return () => {
         listHold = undefined
         ready.resolve()

@@ -6,7 +6,7 @@ import { expect, it, vi } from 'vitest'
 import { CALLER_IDENTITY_FEATURE } from '../../shared/conversation-messages.js'
 import { buildElevenLabsPackage } from '../build.mjs'
 import manifest from '../manifest-template.json'
-import { adminToken, boot, KEY, temporary } from './fixture.js'
+import { adminToken, boot, KEY, OTHER_KEY, temporary } from './fixture.js'
 
 it('offers exactly three tools and keeps the settings route private', async () => {
   const f = await boot({ withKey: false })
@@ -61,17 +61,26 @@ it('loads the account voices for the page in the background, once per key, witho
   expect(await f.view()).toMatchObject({ voices: [], voicesState: 'none' })
 })
 
-it('drops a list that was loading for a key that has since been replaced', async () => {
+it('drops a list the old key was still loading when the key was replaced', async () => {
   const f = await boot({ withKey: false })
-  const release = f.provider.holdLists()
-  await f.apply({ action: 'save-key', key: 'fictional-old-key' })
-  await f.view()
-  await f.apply({ action: 'remove-key' })
-  release()
-  await new Promise((resolve) => setTimeout(resolve, 50))
-  expect(await f.view()).toMatchObject({ voices: [], voicesState: 'none' })
+  // One page of voices, so each key's load is a single answer.
+  f.provider.displayed.delete('voice-c')
+  f.provider.displayed.delete('voice-d')
+  const release = f.provider.holdLists(KEY)
   await f.apply({ action: 'save-key', key: KEY })
-  expect((await loaded(f)).voicesState).toBe('ready')
+  expect((await f.view()).voicesState).toBe('loading')
+  await f.apply({ action: 'save-key', key: OTHER_KEY })
+  const second = await loaded(f)
+  expect(second.voices[0].name).toBe('Ash (second key)')
+  release()
+  // Both answers have been sent; one settings round trip later the old one has been through the cache path.
+  await vi.waitFor(() =>
+    expect(f.provider.answered.filter((page) => page === null)).toHaveLength(2),
+  )
+  await f.view()
+  expect((await f.view()).voices[0].name).toBe('Ash (second key)')
+  await f.apply({ action: 'remove-key' })
+  expect(await f.view()).toMatchObject({ voices: [], voicesState: 'none' })
 })
 
 it('says the list could not load for a refused key, and loads it after a working key is saved', async () => {
@@ -82,16 +91,25 @@ it('says the list could not load for a refused key, and loads it after a working
   expect((await loaded(f)).voicesState).toBe('ready')
 })
 
-it('sends the page at most 100 voices of at most 40 characters and says there are more', async () => {
+it('keeps the settings answer inside what one host frame carries, and says there are more', async () => {
   const f = await boot({ withKey: false })
   f.provider.displayed.clear()
-  for (let n = 0; n < 130; n++) f.provider.displayed.set(`voice-${n}`, 'N'.repeat(60))
+  // Three bytes a character: the answer is measured in bytes, not characters.
+  for (let n = 0; n < 400; n++)
+    f.provider.displayed.set(`voice-${n}-${'x'.repeat(30)}`, '日'.repeat(60))
   await f.apply({ action: 'save-key', key: KEY })
   const view = await loaded(f)
   expect(view.voicesState).toBe('more')
-  expect(view.voices).toHaveLength(100)
+  expect(view.voices.length).toBeGreaterThan(0)
   expect(view.voices[0].name).toHaveLength(40)
-  expect(JSON.stringify(view).length).toBeLessThan(16 * 1024)
+  expect(Buffer.byteLength(JSON.stringify(view))).toBeLessThan(16 * 1024)
+})
+
+it('says there are no voices when the account has none', async () => {
+  const f = await boot({ withKey: false })
+  f.provider.displayed.clear()
+  await f.apply({ action: 'save-key', key: KEY })
+  expect(await loaded(f)).toMatchObject({ voices: [], voicesState: 'ready' })
 })
 
 it('accepts longer settings fields through admin HTTP and saves an empty disabled intro', async () => {
