@@ -313,7 +313,13 @@ async function quitAndReopen(options: StartOptions) {
   }
 }
 
+/**
+ * A Mac that sleeps in the middle of a BroCrew call: the server waits for the answer, as it does for
+ * any BroCrew call on either host, and the call is answered once the Mac wakes.
+ */
 async function suspendedTransport(options: StartOptions) {
+  // Windows has no way to freeze a process the way a sleeping Mac freezes its ssh.
+  if (process.platform === 'win32') return
   const first = controlledBridge()
   let called = false
   let accepted!: () => void
@@ -336,27 +342,28 @@ async function suspendedTransport(options: StartOptions) {
     },
   })
   const pending = session.send('brocrew-sleep', undefined, accepted)
-  const lost = pending.catch(() => {})
   await inputAccepted
-  const suspendedAt = performance.now()
   expect(first.child.kill('SIGSTOP')).toBe(true)
   const observer = controlledBridge()
   try {
+    // Past the two minutes a server once allowed a BroCrew call.
+    await delay(125_000)
+    expect(await observer.runtime.checkStatus(session.serverSessionKey)).toEqual({
+      status: 'working',
+    })
+    expect(called).toBe(false)
+    expect(first.child.kill('SIGCONT')).toBe(true)
+    await pending
     await expect
-      .poll(() => observer.runtime.checkStatus(session.serverSessionKey), { timeout: 180_000 })
+      .poll(() => observer.runtime.checkStatus(session.serverSessionKey), { timeout: 60_000 })
       .toMatchObject({
         status: 'finished',
-        answer: { text: expect.stringMatching(/interrupted/i) },
+        answer: { text: expect.stringContaining('The callback answered.') },
       })
-    const elapsed = performance.now() - suspendedAt
-    expect(elapsed).toBeGreaterThanOrEqual(120_000)
-    expect(called).toBe(false)
-    console.log(`RESULT remote-lifetime callback interrupted after ${Math.round(elapsed)} ms`)
+    expect(called).toBe(true)
+    console.log('RESULT remote-lifetime callback answered after a 125 s freeze')
   } finally {
-    // Discard the suspended connection rather than deliver its buffered callback on wake.
-    first.child.kill('SIGKILL')
-    await first.bridge.closed
-    await lost
+    first.bridge.close()
     observer.bridge.close()
   }
 }
@@ -500,7 +507,7 @@ it.skipIf(config === undefined)(
       `RESULT remote-turn ${process.arch}: two-starts stream approve deny stop resume BroCrew-tools sftp-tool-files busy-replacement PASS; stand-in model; no real sign-in`,
     )
     console.log(
-      `RESULT remote-lifetime ${process.arch}: unaccepted-send shared-link-disposal same-link-unseen-approval killed-link check-status reconnect interrupted-approval confirmed-stop app-quit reopen retained-result service-restart-gone suspended-SSH-call PASS; FakeRuntime; physical Mac sleep unproven`,
+      `RESULT remote-lifetime ${process.arch}: unaccepted-send shared-link-disposal same-link-unseen-approval killed-link check-status reconnect interrupted-approval confirmed-stop app-quit reopen retained-result service-restart-gone frozen-client-call-waits PASS; FakeRuntime; physical Mac sleep unproven`,
     )
   },
   240_000,
