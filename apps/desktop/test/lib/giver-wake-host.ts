@@ -34,16 +34,17 @@ export function giverWakeHost(prefix: string, startAt: number) {
     issued: undefined as unknown as FakeProviderSessions,
     window: undefined as unknown as RecordingSink,
     gate: undefined as unknown as ResumeGate,
-    buildHost: (over: SessionStore = scratch.store): RuntimeHost => {
-      const built = new RuntimeHost({
-        store: over,
-        ...numberedFixtureHostPaths(() => scratch.userData, tick),
-        createRuntime: (provider: Provider) =>
-          new ProviderDouble(provider, scratch.handles, scratch.issued, scratch.gate),
-      })
-      scratch.hosts.push(built)
-      return built
-    },
+    buildHost,
+  }
+  function buildHost(over: SessionStore = scratch.store): RuntimeHost {
+    const built = new RuntimeHost({
+      store: over,
+      ...numberedFixtureHostPaths(() => scratch.userData, tick),
+      createRuntime: (provider: Provider) =>
+        new ProviderDouble(provider, scratch.handles, scratch.issued, scratch.gate),
+    })
+    scratch.hosts.push(built)
+    return built
   }
 
   beforeEach(() => {
