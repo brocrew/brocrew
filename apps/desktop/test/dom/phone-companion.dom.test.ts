@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, ref } from 'vue'
 import { phoneConversationRows, phoneWorkerRows } from './phone-conversation-rows'
-import { listedConversationRow } from '../../src/renderer/src/lib/conversation-row-view'
 import PhoneCompanion from '../../src/renderer/src/phone/PhoneCompanion.vue'
 import { settleTicks } from '../helpers/test-timing'
 import { mount, unmountAll, paneProps, record } from './harness'
@@ -63,8 +62,9 @@ it('reads the canonical titles for the list, and rereads a changed title', async
   const listTitle = () =>
     m.host.querySelector('[data-screen="conversations"] .conversation-row strong')?.textContent
   await expect.poll(listTitle).toBe(title)
-  expect(m.all(`rail-address-${row.sessionId}`)).toHaveLength(0)
-  expect(m.host.textContent).not.toContain('Named by you')
+  // The row says its address and who named it, as the Mac's rail row does.
+  expect(m.q(`rail-address-${row.sessionId}`).textContent).toBe('W5')
+  expect(m.host.textContent).toContain('Named by you')
   title = 'Garden notes for spring'
   identityRevision.value += 1
   await expect.poll(listTitle).toBe(title)
@@ -131,17 +131,14 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
 
   await click('nav button:last-child')
   expect(host.querySelector(`${list} .conversation-row strong`)?.textContent).toBe(
-    'Illustration notes',
-  )
-  expect(host.querySelector(`${list} .conversation-row strong`)?.getAttribute('title')).toBe(
     'W5 · Illustration notes',
   )
-  // A worker is drawn by its work's title too, and says who it runs as beside its state.
+  // A worker is drawn by its name and its work, as the Mac's rail draws it.
   const workers = [...host.querySelectorAll(`${list} .conversation-row`)].filter((one) =>
     one.textContent?.includes('Worker'),
   )
   expect(workers.map((one) => one.querySelector('strong')?.textContent)).toEqual([
-    'Worker notes',
+    'Worker · W6',
     'Worker (2)',
   ])
   expect(host.querySelector(`${list} [data-cy="rail-count-recent"]`)?.textContent).toBe('3 shown')
@@ -286,89 +283,6 @@ it.each(['files', 'graph'] as const)(
     }
   },
 )
-
-it('draws a worker waiting on another by its work, with the short name and the whole words kept', async () => {
-  localStorage.clear()
-  const ada = 'Ada (the owner of W3.5 · Final pass on the gallery captions)'
-  const waiting = (number: number, titled: boolean) =>
-    listedConversationRow(
-      {
-        sessionId: `waiting-${number}`,
-        label: 'Worker',
-        identity: 'worker',
-        provider: 'claude',
-        state: { is: 'waiting-on-a-worker', on: [ada] },
-        named: titled ? { label: 'W3', title: 'Build the menu page' } : null,
-        place: null,
-        inAnotherWindow: false,
-        updatedAt: 0,
-        worker: { identity: 'worker', giver: 'parent', number, bornAs: 'worker' },
-      },
-      null,
-      null,
-    )
-  const brobot = {
-    ...waiting(3, false),
-    sessionId: 'W1',
-    label: 'BroBot',
-    identity: 'brobot',
-    section: 'brobot' as const,
-    brobot: true,
-    worker: undefined,
-  }
-  const conversations = [waiting(1, true), waiting(2, false), brobot]
-  const host = mount(
-    throughTheClient(
-      defineComponent({
-        setup: () => () =>
-          h(PhoneCompanion, {
-            mac: 'Mac',
-            connected: true,
-            coverageComplete: true,
-            minute: 0,
-            waitingCount: 0,
-            conversations,
-            conversation: null,
-          }),
-      }),
-      { processMemory: async () => null },
-    ),
-    {},
-    { width: 390, height: 844 },
-  ).host
-  host.querySelector<HTMLElement>('nav button:last-child')!.click()
-  await settle()
-  const button = (id: string): HTMLElement =>
-    host.querySelector<HTMLElement>(`[data-screen="conversations"] [data-session-id="${id}"]`)!
-  const rowOf = (id: string): HTMLElement =>
-    button(id).querySelector<HTMLElement>('.conversation-row')!
-  const ids = ['waiting-1', 'waiting-2', 'W1']
-  expect(ids.map((id) => rowOf(id).querySelector('strong')?.textContent)).toEqual([
-    'Build the menu page',
-    'Worker (2)',
-    'BroBot',
-  ])
-  expect(rowOf('waiting-1').querySelector('strong')?.getAttribute('title')).toBe(
-    'W3 · Build the menu page',
-  )
-  expect(rowOf('waiting-1').textContent).toContain('Worker')
-  const seen = ids.map((id) => {
-    const copy = rowOf(id).cloneNode(true) as HTMLElement
-    copy.querySelectorAll('.whole-words').forEach((hidden) => hidden.remove())
-    return copy.textContent
-  })
-  expect(seen.every((text) => text?.includes('waiting on Ada'))).toBe(true)
-  expect(seen.join(' ')).not.toContain('the owner of')
-  // The row is described by its state: the short words are for the eye, the whole for a reader,
-  // on a worker's row and on BroBot's alike.
-  for (const id of ids) {
-    const described = host.querySelector<HTMLElement>(
-      `#${CSS.escape(button(id).getAttribute('aria-describedby')!.split(' ').pop()!)}`,
-    )!
-    expect(described.querySelector('[aria-hidden="true"]')?.textContent).toBe('waiting on Ada')
-    expect(described.querySelector('.whole-words')?.textContent).toBe(`waiting on ${ada}`)
-  }
-})
 
 it('keeps the loaded conversation Back usable when the link drops', async () => {
   const connected = ref(true)

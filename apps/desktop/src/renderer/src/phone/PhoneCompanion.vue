@@ -21,6 +21,7 @@ import { useRailRowViews } from '../composables/useRailRowViews'
 import type { ReadConversationIdentities } from '../composables/useConversationIdentities'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
+import type { RecentConversation } from '../../../shared/listing-published'
 
 const props = defineProps<{
   mac: string
@@ -30,7 +31,10 @@ const props = defineProps<{
   waitingCount: number | null
   /** The count was read in part, as the Mac rail's badge says. */
   waitingPartial?: boolean
+  /** The rail's rows, drawn from the rail's own reads; null until there are any to draw. */
   conversations: readonly RailRow[] | null
+  /** The quick first read the rail shows while the whole list is read. */
+  initialRecent?: readonly RecentConversation[]
   conversationError?: string | null
   starredEntries?: ReadonlyMap<string, LibraryEntry>
   conversation: string | null
@@ -64,9 +68,9 @@ const groupProps = {
   get identityRevision() {
     return props.identityRevision
   },
-  form: 'phone' as const,
 }
 const noStars = new Map<string, LibraryEntry>()
+const initialRecent = computed(() => props.initialRecent ?? [])
 const starredRows = computed(() =>
   starredRailRows(props.starredEntries ?? noStars, props.conversations ?? []),
 )
@@ -75,10 +79,10 @@ const { sections, sectionOpen, rowsIdOf, moreRecent, recentLimit } = useRailSect
   computed(() => props.conversations ?? []),
   computed(() => props.conversation),
   computed(() => props.coverageComplete),
-  ref([]),
+  initialRecent,
   starredRows,
 )
-const views = useRailRowViews(groupProps, sections, minute, ref(new Map()), useProviderLabel())
+const views = useRailRowViews(groupProps, sections, minute, useProviderLabel())
 /** An empty list says whether there are none at all, or only none on the phone's part of the list. */
 const emptyList = computed(() =>
   props.coverageComplete
@@ -243,7 +247,7 @@ defineExpose({ showConversation, screen })
         <div class="phone-scroll">
           <div class="phone-empty">
             <ConversationListStatus
-              :loading="conversations === null"
+              :loading="conversations === null || initialRecent.length > 0"
               :error="conversationError ?? null"
             />
           </div>
@@ -256,7 +260,6 @@ defineExpose({ showConversation, screen })
               :key="section.key"
               :section="section"
               :rows-id="rowsIdOf(section.key)"
-              :other-heading="false"
               :collapsed="false"
               touch
               :views="views"

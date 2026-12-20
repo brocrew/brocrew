@@ -1,6 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, toRaw, watchEffect, type Ref } from 'vue'
 import { railSectionOf } from '../lib/rail-sections'
-import { useRecoveredConversationList } from './useConversationListRecovery'
+import { useRecoveredConversationList, type ListReads } from './useConversationListRecovery'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import { listedConversationRow, type RailRow } from '../lib/conversation-row-view'
 import { standingOf, standingWord } from '../lib/agent-state'
@@ -15,8 +15,7 @@ import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import { heldFacetsAndState, whatTheWaitsCouldNotRead } from '../lib/conversation-waits'
 import { providerLimitDisplay } from '../lib/provider-limit-status'
 import type { ProviderBlockStore } from '../lib/provider-limit-facts'
-import { railFacts, useWhoCalledWhom, type RunningConversation } from './useWhoCalledWhom'
-import { workByConversation } from '../lib/working-together'
+import { railFacts, type RunningConversation } from './useWhoCalledWhom'
 import { keptIfSame, keptRowsIfSame } from '../lib/kept-if-same'
 import { agentsOpen } from '../lib/agents-open'
 import type { AppInfo } from '@brobot2/shared'
@@ -24,7 +23,6 @@ import { whereItWorks } from '../lib/session-record'
 import { agentName, agentNamer } from '../../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../../shared/profile-name'
 import type { SessionRecord } from '../lib/session-record'
-import type { useClientApi } from '../client-provider/injection'
 
 export type { RailRow } from '../lib/conversation-row-view'
 
@@ -36,6 +34,11 @@ export interface RailRowsProps {
   readonly agents: AgentIdentities | null
   readonly workspaceFolder: AppInfo['workspace'] | null
   readonly waiting: WhatEachConversationIsWaitingOn | null
+  /**
+   * The phone's list: the phone speaks as the Mac's one window, so a conversation a window holds is
+   * held here, not in another window.
+   */
+  readonly speaksAsTheWindow?: boolean
 }
 
 /**
@@ -44,7 +47,7 @@ export interface RailRowsProps {
  */
 export function useRailRows(
   props: RailRowsProps,
-  client: ReturnType<typeof useClientApi>,
+  sessions: () => ListReads | null,
   railMinute: Readonly<Ref<number>>,
 ) {
   /* ---------------------------------------------------------------------------
@@ -68,7 +71,7 @@ export function useRailRows(
     refreshListed,
   } = useRecoveredConversationList(
     () => props.workspaceFolder?.path ?? null,
-    () => client.sessions,
+    sessions,
     () => props.providerBlocks,
   )
 
@@ -105,9 +108,6 @@ export function useRailRows(
       (row) => row.sessionId,
     ),
   )
-  const cast = useWhoCalledWhom()
-  // Index the forest once per reading, rather than walking it for every row on every render.
-  const workByHolder = computed(() => workByConversation(cast.forest.value))
   // The last running list written, read here rather than from the cast so this effect never
   // tracks what it writes.
   let running: readonly RunningConversation[] = []
@@ -242,7 +242,7 @@ export function useRailRows(
           named: null,
           place: basenameOf(row.cwd) || null,
           opening: null,
-          elsewhere: row.running === 'in-a-window',
+          elsewhere: !props.speaksAsTheWindow && row.running === 'in-a-window',
         },
       })
     }
@@ -298,7 +298,8 @@ export function useRailRows(
       railMinute.value,
     )
     const shownHere = shown?.sessionId === host.sessionId ? shown : null
-    return listedConversationRow(host, shownHere?.opening ?? null, limit)
+    const row = listedConversationRow(host, shownHere?.opening ?? null, limit)
+    return props.speaksAsTheWindow && row.elsewhere ? { ...row, elsewhere: false } : row
   }
 
   /**
@@ -323,7 +324,6 @@ export function useRailRows(
     hearStates,
     refreshListed,
     listed,
-    workByHolder,
     rows,
     waitsShort,
   }

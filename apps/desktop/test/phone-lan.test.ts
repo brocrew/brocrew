@@ -36,9 +36,17 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     const epoch = { run: 'fictional', n: 0 }
     const covered = { population: 'persons', complete: true } as const
     const data = await mkdtemp(join(tmpdir(), 'brocrew-phone-'))
-    const opened = handover([
-      { ordinal: 0, at: 1, event: { type: 'assistant_message', text: 'Earlier fictional reply' } },
-    ])
+    // What the Mac holds says the agent its listing names, as the real Mac's records do.
+    const opened = {
+      ...handover([
+        {
+          ordinal: 0,
+          at: 1,
+          event: { type: 'assistant_message', text: 'Earlier fictional reply' },
+        },
+      ]),
+      profileId: 'worker',
+    }
     const otherId = 'sess_fictional_reviewer'
     const starredId = 'sess_fictional_starred'
     const starred = phoneStarredEntry(starredId, 'Kept for later')
@@ -66,6 +74,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     const other = {
       ...opened,
       sessionId: otherId,
+      profileId: 'reviewer',
       history: {
         ...opened.history,
         entries: [
@@ -83,6 +92,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     let afterSleep = false
     let listWorker = true
     let listOrdinary = true
+    // The Mac publishes each change of the listing as a newer one, as the phone's list requires.
+    let listingSeq = 1
     let access: PhoneAccess | undefined
     const deliver = (message: RuntimeEventMessage) => access?.publish({ kind: 'event', message })
     const host = {
@@ -104,7 +115,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         transcriptReads += 1
         if (refuseLook) throw new Error('This fictional conversation is unavailable.')
         if (sessionId === otherId) return other
-        if (sessionId === starredId) return { ...other, sessionId: starredId }
+        if (sessionId === starredId) return { ...other, sessionId: starredId, profileId: 'keeper' }
         if (sessionId === approvalId) return approval
         if (!afterSleep) return opened
         return {
@@ -173,7 +184,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
             ]
           : [],
         unresumable: [],
-        published: { epoch, seq: 1, covers: { population: 'listing', complete: true } },
+        published: { epoch, seq: listingSeq, covers: { population: 'listing', complete: true } },
       }),
       listStarredConversations: () => stars,
       respondUserInput: (
@@ -397,13 +408,14 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         expect(await starredGroup.locator('[data-cy="rail-count-starred"]').textContent()).toBe('1')
         expect(await starredGroup.getByText('Only on the Mac').count()).toBe(0)
         const recent = conversations.locator('[data-cy="rail-section-recent"]')
-        await recent.waitFor()
+        const reviewerRow = recent.locator(`[data-session-id="${otherId}"]`)
+        await reviewerRow.waitFor()
         listOrdinary = false
+        listingSeq += 1
         access.publish({ kind: 'change', message: { what: 'conversations' } })
-        await recent.waitFor({ state: 'detached' })
-        expect(await conversations.getByText('No conversations yet', { exact: true }).count()).toBe(
-          0,
-        )
+        // A conversation leaves the list with the listing; the ones the phone holds stay, as on the
+        // Mac's rail.
+        await reviewerRow.waitFor({ state: 'detached' })
         await starredGroup.getByRole('button', { name: /^Starred/ }).click()
         await kept.waitFor({ state: 'hidden' })
         await starredGroup.getByRole('button', { name: /^Starred/ }).click()
@@ -421,8 +433,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         stars = []
         access.publish({ kind: 'change', message: { what: 'starred-conversations' } })
         await starredGroup.waitFor({ state: 'detached' })
-        await conversations.getByText('No conversations yet', { exact: true }).waitFor()
+        expect(await reviewerRow.count()).toBe(0)
         listOrdinary = true
+        listingSeq += 1
         access.publish({ kind: 'change', message: { what: 'conversations' } })
         const worker = conversations.getByRole('button', { name: /worker/i })
         await worker.waitFor()
@@ -436,7 +449,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           message: {
             moved: [{ conversation: SESSION, state: { is: 'idle' } }],
             kept: [],
-            published: { epoch, seq: 2 },
+            published: { epoch, seq: listingSeq + 1 },
           },
         })
         await expect.poll(() => standing.textContent()).toBe('Idle')
@@ -531,14 +544,18 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     const epoch = { run: 'fictional', n: 0 }
     const staleId = 'sess_fictional_stale'
     const noLongerWaiting = 'the agent is no longer waiting for an answer to this'
-    const opened = handover([
-      ...Array.from({ length: 40 }, (_, n) => ({
-        ordinal: n,
-        at: n + 1,
-        event: { type: 'assistant_message' as const, text: `Fictional reply ${n + 1}` },
-      })),
-      { ...permission, ordinal: 40 },
-    ])
+    // What the Mac holds says the agent its listing names, as the real Mac's records do.
+    const opened = {
+      ...handover([
+        ...Array.from({ length: 40 }, (_, n) => ({
+          ordinal: n,
+          at: n + 1,
+          event: { type: 'assistant_message' as const, text: `Fictional reply ${n + 1}` },
+        })),
+        { ...permission, ordinal: 40 },
+      ]),
+      profileId: 'worker',
+    }
     const reviewerId = 'sess_fictional_reviewer'
     const reviewer = {
       ...handover([
@@ -549,6 +566,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         },
       ]),
       sessionId: reviewerId,
+      profileId: 'reviewer',
     }
     const brokenId = 'sess_fictional_broken'
     let brokenLooks = 0
@@ -806,7 +824,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
 
         const reviewerRow = list.locator(`[data-cy="open-session-${reviewerId}"]`)
         expect(await reviewerRow.getAttribute('aria-label')).toBe('W5 · Illustration notes')
-        await reviewerRow.getByText('Illustration notes', { exact: true }).click()
+        // Its title reads as the Mac's rail row reads it: the work's label, then its title.
+        await reviewerRow.getByText('W5 · Illustration notes', { exact: true }).click()
         const reviewerReply = conversation.getByText('Reviewer fictional reply', { exact: true })
         await reviewerReply.waitFor()
         await phone.goBack()

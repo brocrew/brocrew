@@ -15,6 +15,7 @@ type PhoneCommandKind = Extract<
   RuntimeCommandKind,
   | 'personsQueue'
   | 'listConversations'
+  | 'listRecentConversations'
   | 'whatEachConversationIsWaitingOn'
   | 'listStarredConversations'
   | 'readConversationIdentities'

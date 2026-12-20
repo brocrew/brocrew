@@ -5,7 +5,10 @@ import type { ListingAnswer, PublishedListing } from '../../src/shared/listing-p
 import type { RuntimeStatesMessage } from '../../src/shared/runtime-ipc'
 import type { ListedConversation } from '../../src/renderer/src/lib/conversation-list'
 import { appClosing } from '../../src/renderer/src/lib/app-closing'
-import { useConversationListRecovery } from '../../src/renderer/src/composables/useConversationListRecovery'
+import {
+  useConversationListRecovery,
+  useRecoveredConversationList,
+} from '../../src/renderer/src/composables/useConversationListRecovery'
 import { mount, unmountAll, type Mounted } from './harness'
 import { unresumableRow } from './unresumable-row-fixture'
 
@@ -349,4 +352,41 @@ it('does not report an exact BroBot total after an incomplete listing', async ()
   view.q('rail-toggle-brobot').click()
   await nextTick()
   expect(view.all('rail-count-brobot')).toHaveLength(0)
+})
+
+it('reads nothing while there is nothing to read from, and stops retrying when the link drops', async () => {
+  const linked = ref(true)
+  const read = vi.fn(async (): Promise<ListingAnswer> => {
+    throw new Error('Connection lost.')
+  })
+  const reads = { listConversations: read, listRecentConversations: async () => [] }
+  let list!: ReturnType<typeof useRecoveredConversationList>
+  mount(
+    defineComponent({
+      setup() {
+        list = useRecoveredConversationList(
+          () => null,
+          () => (linked.value ? reads : null),
+          () => undefined,
+        )
+        return () => h('div')
+      },
+    }),
+    {},
+  )
+  void list.refreshListed()
+  await tick()
+  expect(read).toHaveBeenCalledOnce()
+  // The failed read asks again a second later, as long as there is something to ask.
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(read).toHaveBeenCalledTimes(2)
+  linked.value = false
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(read).toHaveBeenCalledTimes(2)
+  await list.refreshListed()
+  expect(read).toHaveBeenCalledTimes(2)
+  linked.value = true
+  void list.refreshListed()
+  await tick()
+  expect(read).toHaveBeenCalledTimes(3)
 })

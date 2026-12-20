@@ -12,7 +12,6 @@ import type { useRailSections } from '../composables/useRailSections'
 defineProps<{
   section: ReturnType<typeof useRailSections>['sections']['value'][number]
   rowsId: string
-  otherHeading: boolean
   collapsed: boolean
   touch?: boolean
   views: Pick<ReturnType<typeof useRailRowViews>, 'identityOf' | 'rowTitle' | 'railView' | 'railCy'>
@@ -38,7 +37,7 @@ const emit = defineEmits<{
     :data-collapsed="collapsed"
   >
     <p
-      v-if="otherHeading"
+      v-if="section.otherHeading"
       class="section-label rail-other-heading"
       data-cy="rail-other-conversations"
     >

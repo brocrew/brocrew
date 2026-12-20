@@ -161,10 +161,9 @@ const {
   hearStates,
   refreshListed,
   listed,
-  workByHolder,
   rows,
   waitsShort,
-} = useRailRows(props, client, railMinute)
+} = useRailRows(props, () => client.sessions, railMinute)
 
 const palette = ref<InstanceType<typeof CommandPalette> | null>(null)
 
@@ -224,7 +223,7 @@ const starredEntries = computed(() => stars?.rows.value ?? new Map<string, Libra
 const showStars = computed(() => !props.collapsed && stars?.rows.value !== undefined)
 const starredRows = computed(() => starredRailRows(starredEntries.value, rows.value))
 
-const { sectionOpen, recentLimit, rowsIdOf, waitingRows, sections, moreRecent } = useRailSections(
+const { sectionOpen, recentLimit, rowsIdOf, sections, moreRecent } = useRailSections(
   props,
   rows,
   onScreenId,
@@ -237,7 +236,6 @@ const { identityOf, rowTitle, railView, railCy } = useRailRowViews(
   props,
   sections,
   railMinute,
-  workByHolder,
   providerLabel,
 )
 
@@ -470,7 +468,6 @@ const platform = platformHere()
           :key="section.key"
           :section="section"
           :rows-id="rowsIdOf(section.key)"
-          :other-heading="section.key === (waitingRows.length ? 'needs-you' : 'recent')"
           :collapsed="props.collapsed"
           :views="{ identityOf, rowTitle, railView, railCy }"
           :on-screen-id="onScreenId"
