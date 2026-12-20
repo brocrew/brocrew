@@ -301,7 +301,12 @@ export const FOREST_PAGE = 250
 /** What a forest reading covers: the workspace in one window, or one conversation's whole tree. */
 export type ForestScope =
   | { readonly is: 'the-workspace'; readonly window: ForestWindow }
-  | { readonly is: 'the-tree-of'; readonly conversation: string }
+  | {
+      readonly is: 'the-tree-of'
+      readonly conversation: string
+      /** Absent: the whole tree. Present: the tree's conversations in that window, as the workspace's. */
+      readonly window?: ForestWindow
+    }
 
 /** How many conversations each window holds, counted under the rules its membership follows. */
 export type ForestCounts = Readonly<Record<ForestWindow, number>>
@@ -322,7 +327,7 @@ export interface ForestReading {
    * membership both use it.
    */
   readonly measuredFrom: number
-  /** For the workspace, every window's count; for a tree, `null`. */
+  /** For the workspace, or a tree read in a window, every window's count; for a whole tree, `null`. */
   readonly counts: ForestCounts | null
   /**
    * For a tree, its top-level conversation, at its place; `null` when the asked conversation is in

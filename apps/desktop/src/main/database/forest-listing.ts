@@ -4,6 +4,7 @@ import {
   FOREST_WINDOW_SPAN_MS,
   type ForestCounts,
   type ForestScope,
+  type ForestWindow,
 } from '../../shared/the-whole-forest'
 
 export interface ForestListingAsked {
@@ -124,6 +125,8 @@ export function forestListing(db: AppDatabase, asked: ForestListingAsked): Fores
     )
     let route = asked.scope.conversation
     let at = place(route)
+    // The asked conversation and each parent above it, as placed: a window never loses this path.
+    const path = [at]
     if (!eligible([at]).has(at)) {
       return { counts: null, root: null, total: 0, admitted: [], context: [], behind: [] }
     }
@@ -137,17 +140,56 @@ export function forestListing(db: AppDatabase, asked: ForestListingAsked): Fores
       climbed.add(parent)
       route = parent
       at = next
+      path.push(at)
     }
     const tree = closure(below, [at], new Set())
     tree.add(at)
-    const admitted = ordered(tree)
+    const window = asked.scope.window
+    if (window === undefined) {
+      const admitted = ordered(tree)
+      return {
+        counts: null,
+        root: at,
+        total: admitted.length,
+        admitted,
+        context: [],
+        behind: behindOf(tree),
+      }
+    }
+    const updated = db
+      .prepare(
+        `SELECT ps.id AS id, ps.updated_at AS at FROM provider_session ps
+          WHERE ps.id IN (SELECT value FROM json_each(@ids))`,
+      )
+      .all({ ids: JSON.stringify([...tree]) }) as { id: string; at: number }[]
+    const running = new Set(asked.running)
+    const since = (span: number) => updated.filter((row) => row.at >= asked.measuredFrom - span)
+    const members: Record<ForestWindow, string[]> = {
+      active: updated.filter((row) => running.has(row.id)).map((row) => row.id),
+      hour: since(FOREST_WINDOW_SPAN_MS.hour).map((row) => row.id),
+      day: since(FOREST_WINDOW_SPAN_MS.day).map((row) => row.id),
+      week: since(FOREST_WINDOW_SPAN_MS.week).map((row) => row.id),
+      all: updated.map((row) => row.id),
+    }
+    const counts: ForestCounts = {
+      active: members.active.length,
+      hour: members.hour.length,
+      day: members.day.length,
+      week: members.week.length,
+      all: members.all.length,
+    }
+    const admitted = ordered(members[window])
+    const inWindow = new Set(admitted)
+    const context = closure(ancestorsUp, admitted, inWindow)
+    for (const id of path) if (!inWindow.has(id)) context.add(id)
+    const drawn = new Set([...inWindow, ...context])
     return {
-      counts: null,
+      counts,
       root: at,
-      total: admitted.length,
+      total: counts[window],
       admitted,
-      context: [],
-      behind: behindOf(tree),
+      context: ordered(context),
+      behind: behindOf(drawn),
     }
   }
 

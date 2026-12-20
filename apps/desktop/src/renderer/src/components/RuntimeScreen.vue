@@ -477,17 +477,16 @@ const {
   beingDone,
   chooseActivityWindow,
   chooseForestWindow,
+  chooseOwnForestWindow,
   conversationIdentity,
   forestError,
   forestPending,
   forestWindow,
   listedNamedOfActive,
   listedStateOfActive,
-  ownForestError,
-  ownForestPending,
   readAllTasks,
   setRules,
-  readConversationForest,
+  ownGraph,
   readOwnForest,
   readTaskPage,
   readTheCast,
@@ -794,10 +793,9 @@ onUnmounted(() => {
             v-else-if="surface === 'conversation' && active?.meta"
             ref="pane"
             :record="active"
-            :forest="readConversationForest"
-            :forest-pending="ownForestPending"
-            :forest-error="ownForestError"
+            v-bind="ownGraph"
             :waiting-count="waitingInActive"
+            @forest-window="chooseOwnForestWindow"
             @refresh-forest="readOwnForest"
             :drawer-open="drawerOpen"
             :drawer-tab="drawerTab"

@@ -751,4 +751,66 @@ describe('637 · the whole forest, from the person down', () => {
       })
     })
   })
+
+  /* ═══════════════════ §8 · a conversation's tree in a time window ═══════════════════ */
+
+  describe('§8 · a conversation’s tree in a window counts and draws as the workspace’s windows do', () => {
+    const treeIn = (conversation: string, window: ForestWindow): ForestScope => ({
+      is: 'the-tree-of',
+      conversation,
+      window,
+    })
+
+    it('🔴 each window counts the tree’s own conversations, and the one asked draws its members and what connects them', async () => {
+      const root = ago(conversation('sess_root', 'brobot'), 90 * DAY)
+      const fresh = ago(conversation('sess_fresh', 'worker', { parent: root }), 30 * MINUTE)
+      const today = ago(conversation('sess_today', 'worker', { parent: root }), 3 * HOUR)
+      const thisWeek = ago(conversation('sess_week', 'worker', { parent: root }), 2 * DAY)
+      const old = ago(conversation('sess_old', 'worker', { parent: root }), 10 * DAY)
+      const grandchild = ago(
+        conversation('sess_grandchild', 'worker', { parent: old }),
+        40 * MINUTE,
+      )
+      const elsewhere = ago(conversation('sess_elsewhere', 'worker'), MINUTE)
+
+      const counts = { active: 0, hour: 2, day: 3, week: 4, all: 6 }
+      const drawn = {
+        hour: [fresh, grandchild],
+        day: [fresh, grandchild, today],
+        week: [fresh, grandchild, today, thisWeek],
+        all: [fresh, grandchild, today, thisWeek, old, root],
+      }
+      for (const [window, members] of Object.entries(drawn)) {
+        const reading = await read(treeIn(fresh, window as keyof typeof drawn))
+        expect(reading.counts, window).toEqual(counts)
+        expect(reading.root, window).toBe(root)
+        expect(reading.members.admitted, window).toEqual(members)
+        expect(reading.members.total, window).toBe(counts[window as keyof typeof counts])
+        expect(reading.members.admitted, window).not.toContain(elsewhere)
+      }
+      // The old parent and the root are outside the day, drawn only to connect what is inside it.
+      expect((await read(treeIn(fresh, 'day'))).context).toEqual([old, root])
+      expect((await read(treeIn(fresh, 'all'))).context).toEqual([])
+      // The same tree, read without a window, is still whole and carries no counts.
+      const whole = await read(treeOf(fresh))
+      expect(whole.counts).toBeNull()
+      expect(whole.members.total).toBe(6)
+    })
+
+    it('⚑ the conversation asked and its way up to the root stay drawn when they are outside the window', async () => {
+      const root = ago(conversation('sess_root', 'brobot'), 90 * DAY)
+      const parent = ago(conversation('sess_parent', 'worker', { parent: root }), 20 * DAY)
+      const asked = ago(conversation('sess_asked', 'worker', { parent: parent }), 10 * DAY)
+      const fresh = ago(conversation('sess_fresh', 'worker', { parent: root }), 30 * MINUTE)
+
+      const reading = await read(treeIn(asked, 'hour'))
+      expect(reading.members.admitted).toEqual([fresh])
+      expect(reading.context).toEqual([asked, parent, root])
+      expect(reading.counts).toMatchObject({ hour: 1, all: 4 })
+      // Nothing running: the window holds nothing, and the path alone is drawn.
+      const active = await read(treeIn(asked, 'active'))
+      expect(active.members).toEqual({ total: 0, admitted: [] })
+      expect(active.context).toEqual([asked, parent, root])
+    })
+  })
 })

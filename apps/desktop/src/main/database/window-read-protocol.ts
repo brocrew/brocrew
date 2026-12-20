@@ -65,7 +65,13 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
         .object({
           scope: z.discriminatedUnion('is', [
             z.object({ is: z.literal('the-workspace'), window: z.enum(FOREST_WINDOWS) }).strict(),
-            z.object({ is: z.literal('the-tree-of'), conversation: conversationId }).strict(),
+            z
+              .object({
+                is: z.literal('the-tree-of'),
+                conversation: conversationId,
+                window: z.enum(FOREST_WINDOWS).optional(),
+              })
+              .strict(),
           ]),
           measuredFrom: z.number().int().nonnegative().safe(),
           running: conversationIds,

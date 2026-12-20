@@ -14,7 +14,9 @@ export const forestBridge = {
       scope:
         scope.is === 'the-workspace'
           ? { is: 'the-workspace', window: scope.window }
-          : { is: 'the-tree-of', conversation: scope.conversation },
+          : scope.window === undefined
+            ? { is: 'the-tree-of', conversation: scope.conversation }
+            : { is: 'the-tree-of', conversation: scope.conversation, window: scope.window },
     }),
   /** A later page of a forest reading's nodes (see `ForestNodesPage`). */
   forestNodes: (

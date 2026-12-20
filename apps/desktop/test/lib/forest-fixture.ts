@@ -125,7 +125,7 @@ export function readingOf(
     scope,
     measuredFrom: NOW,
     counts:
-      scope.is === 'the-workspace'
+      scope.is === 'the-workspace' || scope.window !== undefined
         ? { active: count, hour: count, day: count, week: count, all: count }
         : null,
     root: scope.is === 'the-tree-of' ? (admitted[0] ?? null) : null,

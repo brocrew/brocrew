@@ -1228,10 +1228,57 @@ it('reads the full containing tree only when the conversation Graph tab is opene
   expect(runtime.forestReading).toHaveBeenLastCalledWith({
     is: 'the-tree-of',
     conversation: 'fictional-source',
+    window: 'day',
   })
   await expect.poll(() => m.all('forest-row-august-helper').length).toBe(1)
-  expect(m.all('forest-window-day')).toHaveLength(0)
   expect(m.q('forest-drawn').textContent).toBe('2 conversations')
+})
+
+it('draws the Team page’s time filter over a conversation’s graph, on Past 24 h, with each window’s count', async () => {
+  const m = await screenWithLink()
+  runtime.forestReading.mockImplementation(async (scope) =>
+    readingOf([conv('fictional-source', null, { updatedAt: 1 })], scope, {
+      counts: { active: 1, hour: 2, day: 3, week: 4, all: 5 },
+    }),
+  )
+  m.q('main-tab-graph').click()
+  await expect.poll(() => m.all('forest-window-day').length).toBe(1)
+  const choices = ['active', 'hour', 'day', 'week', 'all'] as const
+  expect(m.q('forest-window-active').closest('[role="group"]')?.getAttribute('aria-label')).toBe(
+    'Conversation time window',
+  )
+  expect(choices.map((id) => m.q(`forest-window-${id}`).firstChild?.textContent?.trim())).toEqual([
+    'Active now',
+    'Past hour',
+    'Past 24 h',
+    'Past week',
+    'All',
+  ])
+  expect(
+    choices.map((id) => m.q(`forest-window-${id}`).querySelector('span')?.textContent),
+  ).toEqual(['1', '2', '3', '4', '5'])
+  expect(choices.map((id) => m.q(`forest-window-${id}`).getAttribute('aria-pressed'))).toEqual([
+    'false',
+    'false',
+    'true',
+    'false',
+    'false',
+  ])
+})
+
+it('a choice on a conversation’s graph reads that window of its tree', async () => {
+  const m = await screenWithLink()
+  runtime.forestReading.mockImplementation(async (scope) =>
+    readingOf([conv('fictional-source', null, { updatedAt: 1 })], scope),
+  )
+  m.q('main-tab-graph').click()
+  await expect.poll(() => m.all('forest-window-hour').length).toBe(1)
+  m.q('forest-window-hour').click()
+  await expect
+    .poll(() => runtime.forestReading.mock.calls.at(-1))
+    .toEqual([{ is: 'the-tree-of', conversation: 'fictional-source', window: 'hour' }])
+  expect(m.q('forest-window-hour').getAttribute('aria-pressed')).toBe('true')
+  expect(m.q('forest-window-day').getAttribute('aria-pressed')).toBe('false')
 })
 
 it('workspace graph windows preserve the independent conversation relationship metadata', async () => {

@@ -11,6 +11,8 @@ import type { ForestView } from '../lib/the-forest'
 import { conversationForest } from '../lib/conversation-forest'
 import { moveHorizontalTab } from '../lib/tab-stops'
 import TeamForest from './TeamForest.vue'
+import ForestWindows from './ForestWindows.vue'
+import type { ForestCounts, ForestWindow } from '../../../shared/the-whole-forest'
 import FilesLibrary from './FilesLibrary.vue'
 import { useFilesLibrary } from '../composables/useFilesLibrary'
 import { useMainTab, type MainTab } from '../composables/useMainTab'
@@ -22,6 +24,9 @@ const props = defineProps<{
   forest: ForestView | null | (() => ForestView | null)
   forestPending?: boolean
   forestError?: string | null
+  /** The graph's time window and each window's count; the Team page's filter, over one tree. */
+  forestWindow?: ForestWindow
+  forestCounts?: ForestCounts | null
   /** Legacy per-piece counts for the Graph; absent or null means unread. */
   files?: FilesRead | null
   /** ⚑ `true` where a reader can open a file, so the Files tab's lines are presses. */
@@ -32,6 +37,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   refreshForest: []
+  forestWindow: [window: ForestWindow]
   /** ⚑ **UI-006 · a node, pressed** — select that agent. The pane owns the selection's door. */
   select: [conversation: string]
 }>()
@@ -165,7 +171,15 @@ const fileCount = computed(() => library?.count.value ?? null)
         :root-files="rootFiles"
         @press="(row) => emit('select', row.conversation)"
         @files="showFiles"
-      />
+      >
+        <template #filters>
+          <ForestWindows
+            :window="props.forestWindow ?? 'day'"
+            :counts="props.forestCounts ?? null"
+            @choose="emit('forestWindow', $event)"
+          />
+        </template>
+      </TeamForest>
     </div>
     <div
       v-show="tab === 'files'"

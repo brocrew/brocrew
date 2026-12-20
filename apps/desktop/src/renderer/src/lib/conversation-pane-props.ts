@@ -1,4 +1,5 @@
 import type { HandedPath } from '../../../shared/attachment-contracts'
+import type { ForestCounts, ForestWindow } from '../../../shared/the-whole-forest'
 import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { ConversationWait, HeldWork } from '../../../shared/task-contracts'
@@ -53,6 +54,9 @@ export interface ConversationPaneProps {
   forest?: ForestView | null | (() => ForestView | null)
   forestPending?: boolean
   forestError?: string | null
+  /** The time window the graph shows, and how many conversations each window holds. */
+  forestWindow?: ForestWindow
+  forestCounts?: ForestCounts | null
 
   /**
    * A view preference the screen owns and persists, so switching conversations does not reset it.
@@ -141,6 +145,7 @@ export interface ConversationPaneProps {
 
 export interface ConversationPaneEmits {
   refreshForest: []
+  forestWindow: [window: ForestWindow]
   openBook: [profileSlug: string]
   /** One event, so the text, intent and paths cannot part. */
   send: [text: string, intent: SendIntent, attachments: HandedPath[]]
