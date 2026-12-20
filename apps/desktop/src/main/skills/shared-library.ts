@@ -4,7 +4,14 @@ import { assertSkillPathsAreReal } from './skill-paths'
 import { flushSkillTree } from './flush-skill-tree'
 import { createHash, randomUUID } from 'node:crypto'
 import { basename, join, resolve } from 'node:path'
-import { errorCode, nodeFs, syncFolder, writeAtomically, type RecoveryFs } from '../recovery/files'
+import {
+  errorCode,
+  nodeFs,
+  pathExists as exists,
+  syncFolder,
+  writeAtomically,
+  type RecoveryFs,
+} from '../recovery/files'
 import { ordinarySkillTree } from './ordinary-tree'
 import { HOME_FOLDER, providerHomesRoot } from '../profiles'
 import { OFF_SKILLS_DIRNAME, SHARED_SKILLS_DIRNAME, SKILLS_CONVERSION_FILE } from './shared-paths'
@@ -55,16 +62,6 @@ async function serialized<T>(root: string, run: () => Promise<T>): Promise<T> {
 async function privateDir(path: string, fs: RecoveryFs): Promise<void> {
   await fs.mkdir(path, { recursive: true, mode: 0o700 })
   if (!(await fs.stat(path)).isDirectory()) throw new Error(`${path}: not a directory`)
-}
-
-async function exists(path: string, fs: RecoveryFs): Promise<boolean> {
-  try {
-    await fs.lstat(path)
-    return true
-  } catch (error) {
-    if (errorCode(error) === 'ENOENT') return false
-    throw error
-  }
 }
 
 /** Where a profile's folder for one provider is. */
