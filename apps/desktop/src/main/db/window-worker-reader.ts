@@ -33,6 +33,17 @@ type Pending = {
   readonly timing?: ReadTiming
 }
 
+/**
+ * The reads that take the worker a good part of a second: the rest take tens of milliseconds. The
+ * worker runs what it is sent in order, so one of these kept waiting here, while another is in the
+ * worker, lets a small read sent meanwhile go ahead of it.
+ */
+const HEAVY_WINDOW_READS: ReadonlySet<WindowReadQuery['kind']> = new Set([
+  'incidents',
+  'listing',
+  'routes',
+])
+
 /** The worker operations used by the reader; subscribing does not use the fluent return value. */
 export interface WindowReadWorker {
   on(event: 'message', listener: (message: unknown) => void): void
@@ -50,6 +61,10 @@ export class WindowWorkerReader implements WindowStoreReader {
   private readonly exited: Promise<void>
   private resolveExit!: () => void
   private readonly pending = new Map<number, Pending>()
+  /** The heavy reads sent to the worker and not yet answered. */
+  private readonly heavyInWorker = new Set<number>()
+  /** Heavy reads kept back while one is in the worker, in the order they were asked. */
+  private readonly heavyKeptBack: { readonly id: number; readonly post: () => void }[] = []
   private nextId = 0
   private closed = false
   private failed = false
@@ -140,6 +155,8 @@ export class WindowWorkerReader implements WindowStoreReader {
       if (!posted) {
         const pending = this.pending.get(id)
         this.pending.delete(id)
+        const keptBack = this.heavyKeptBack.findIndex((one) => one.id === id)
+        if (keptBack >= 0) this.heavyKeptBack.splice(keptBack, 1)
         cleanUp()
         pending?.reject(new WindowReadUnavailable('unavailable', undefined, this.failureCause))
         if (pending !== undefined)
@@ -165,23 +182,29 @@ export class WindowWorkerReader implements WindowStoreReader {
       this.reportTiming?.('enqueue', { id, kind: query.kind, atUs: timing.enqueuedUs })
     void result.catch(() => {})
     signal?.addEventListener('abort', abandoned, { once: true })
+    const post = () => {
+      posted = true
+      const postUs = timing === undefined ? undefined : monotonicUs()
+      this.worker.postMessage({
+        type: 'read',
+        id,
+        query,
+        cancellation: flag.buffer,
+      })
+      if (HEAVY_WINDOW_READS.has(query.kind)) this.heavyInWorker.add(id)
+      if (timing !== undefined) {
+        timing.phase = 'posted'
+        this.reportTiming?.('post', { id, kind: query.kind, atUs: postUs })
+      }
+    }
     void this.ready
       .then(() => {
         if (!this.pending.has(id)) return
         if (this.closed || this.failed)
           throw new WindowReadUnavailable('unavailable', undefined, this.failureCause)
-        posted = true
-        const postUs = timing === undefined ? undefined : monotonicUs()
-        this.worker.postMessage({
-          type: 'read',
-          id,
-          query,
-          cancellation: flag.buffer,
-        })
-        if (timing !== undefined) {
-          timing.phase = 'posted'
-          this.reportTiming?.('post', { id, kind: query.kind, atUs: postUs })
-        }
+        if (HEAVY_WINDOW_READS.has(query.kind) && this.heavyInWorker.size > 0)
+          this.heavyKeptBack.push({ id, post })
+        else post()
       })
       .catch((error: unknown) => {
         if (!this.closed) this.fail(error instanceof Error ? error.message : String(error))
@@ -256,6 +279,7 @@ export class WindowWorkerReader implements WindowStoreReader {
         receivedUs,
         outcome: 'failed',
       })
+      this.heavyAnswered(message.id)
       return
     }
     const parsed = windowReadResult.safeParse(message.result)
@@ -275,6 +299,26 @@ export class WindowWorkerReader implements WindowStoreReader {
       receivedUs,
       outcome: 'read',
     })
+    this.heavyAnswered(message.id)
+  }
+
+  /**
+   * A heavy read was answered: the next one kept back goes to the worker, after every small read
+   * sent meanwhile and before any asked later, so it waits for one heavy read and no more.
+   */
+  private heavyAnswered(id: number): void {
+    this.heavyInWorker.delete(id)
+    while (this.heavyInWorker.size === 0) {
+      const next = this.heavyKeptBack.shift()
+      if (next === undefined) return
+      if (!this.pending.has(next.id) || this.closed || this.failed) continue
+      try {
+        next.post()
+      } catch (error) {
+        this.fail(error instanceof Error ? error.message : String(error))
+        return
+      }
+    }
   }
 
   private fail(cause?: string): void {
