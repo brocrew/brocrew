@@ -167,6 +167,48 @@ const {
 } = useRailRows(props, client, railMinute)
 
 const palette = ref<InstanceType<typeof CommandPalette> | null>(null)
+
+type Destination = {
+  cy: string
+  glyph: string
+  label: string
+  /** Absent for Find a conversation, which toggles the palette: no active state, no wired marker. */
+  go?: 'scheduled' | 'away' | 'sessions' | 'team' | 'settings'
+}
+const destinations: readonly Destination[] = [
+  { go: 'scheduled', cy: 'rail-scheduled', glyph: 'clock', label: 'Scheduled' },
+  { go: 'away', cy: 'rail-away', glyph: 'activity', label: 'Recent activity' },
+  { cy: 'rail-find-destination', glyph: 'search', label: 'Find a conversation' },
+  // WIRED (047) — everything this app knows about, ours and the user's own provider homes
+  // merged: the list behind it is read from the database and from the real homes, and
+  // every row it shows is a conversation that exists.
+  // Use All conversations because `session-library.ts` includes both `user-home` and `ours` origins. Origin is a filter, not the page's name. Match the rail's conversation vocabulary so one population does not appear to be two different things.
+  { go: 'sessions', cy: 'rail-sessions', glyph: 'archive', label: 'All conversations' },
+  // 🔴 **570 · the Team destination**, and the section that used to sit lower in this file
+  // is gone in the same commit — `EXT-008` §4.4: *"The rail says zero and then names three
+  // agents… the Agents page is where it gets explained, not the rail."*
+  //
+  // ⛔ **One commit, both halves, because either alone is a worse app than today.** Take
+  // the section out first and a person loses the only thing in the product that names
+  // their agents; route the page first and leave the section and the app says two
+  // different things about one subject on one screen. ⚑ The property is written down and
+  // asserted: *at no commit does a window exist with neither surface.*
+  //
+  // ⚠️ **The noun is `Team` and it was DECIDED, not preferred.** `561` §1 put *Team versus
+  // Agents* to the designer and refused to pick; v2.10's changelog §7 answered — *"I kept
+  // Team. It names the durable collection of specialists, including those never run… The
+  // individual noun stays agent."* ⛔ So this row, the palette row and the page's own `h1`
+  // all say **Team**, which is `154`'s one-noun rule, and every gesture inside the page
+  // still says *agent*.
+  //
+  // ⚑ **`#i-bot` is the app's own glyph for an agent** — `AssistantMessage`, `DigestCard`
+  // and the titlebar draw it for exactly that — and reusing it keeps `IconSprite`'s count
+  // where it is. ⛔ **No `small.says` sub-line**, for the reason `566` wrote beside the
+  // row above: `EXT-008` §5 is *"no counts, no `+`, no lists, no explanatory sentences"*,
+  // and trading a deleted sentence for a new one is not a removal.
+  { go: 'team', cy: 'rail-team', glyph: 'bot', label: 'Team' },
+  { go: 'settings', cy: 'rail-settings', glyph: 'gear', label: 'Settings' },
+]
 /** Only a conversation surface has an on-screen identity; destinations keep activeId too. */
 const onScreenId = computed(() => (props.place === null ? props.activeId : null))
 const paletteSearchCaller = computed(
@@ -367,7 +409,9 @@ const platform = platformHere()
 
     <div class="rail-scroll">
       <div class="rail-section rail-destinations" style="margin-top: 0">
-        <!-- The complete Waiting on you queue and the windowed Recent activity stay separate. -->
+        <!-- The complete Waiting on you queue and the windowed Recent activity stay separate.
+             Written out rather than drawn from the list below: the permission-matrix check reads
+             this file for this button's `data-cy`. -->
         <button
           class="rail-item"
           :class="{ active: props.place === 'waiting' }"
@@ -384,122 +428,33 @@ const platform = platformHere()
           <WaitingBadge :count="props.needsYou" :partial="props.needsYouPartial" />
         </button>
 
-        <button
-          class="rail-item"
-          :class="{ active: props.place === 'scheduled' }"
-          type="button"
-          data-wired="true"
-          data-cy="rail-scheduled"
-          :title="props.collapsed ? 'Scheduled' : undefined"
-          @click="emit('go', 'scheduled')"
-        >
-          <svg class="icon"><use href="#i-clock" /></svg>
-          <span class="rail-copy">
-            <strong>Scheduled</strong>
-          </span>
-          <span v-if="scheduledCount > 0" class="count" data-cy="scheduled-count">
-            {{ scheduledCount }}
-          </span>
-        </button>
-
-        <button
-          class="rail-item"
-          :class="{ active: props.place === 'away' }"
-          type="button"
-          data-wired="true"
-          data-cy="rail-away"
-          :title="props.collapsed ? 'Recent activity' : undefined"
-          @click="emit('go', 'away')"
-        >
-          <svg class="icon"><use href="#i-activity" /></svg>
-          <span class="rail-copy">
-            <strong>Recent activity</strong>
-          </span>
-        </button>
-
-        <button
-          v-if="paletteSearchCaller && props.searchConversations"
-          class="rail-item"
-          type="button"
-          data-cy="rail-find-destination"
-          :title="props.collapsed ? 'Find a conversation' : undefined"
-          @click="palette?.toggle()"
-        >
-          <svg class="icon"><use href="#i-search" /></svg>
-          <span class="rail-copy"><strong>Find a conversation</strong></span>
-        </button>
-
-        <!-- WIRED (047) — everything this app knows about, ours and the user's own provider homes
-             merged: the list behind it is read from the database and from the real homes, and
-             every row it shows is a conversation that exists. -->
-        <button
-          class="rail-item"
-          :class="{ active: props.place === 'sessions' }"
-          type="button"
-          data-wired="true"
-          data-cy="rail-sessions"
-          :title="props.collapsed ? 'All conversations' : undefined"
-          @click="emit('go', 'sessions')"
-        >
-          <svg class="icon"><use href="#i-archive" /></svg>
-          <span class="rail-copy">
-            <!-- Use All conversations because `session-library.ts` includes both `user-home` and `ours` origins. Origin is a filter, not the page's name. Match the rail's conversation vocabulary so one population does not appear to be two different things. -->
-            <strong>All conversations</strong>
-            <small class="says" :title="conversationsHeld">{{ conversationsHeld }}</small>
-          </span>
-        </button>
-
-        <!-- 🔴 **570 · the Team destination**, and the section that used to sit lower in this file
-             is gone in the same commit — `EXT-008` §4.4: *"The rail says zero and then names three
-             agents… the Agents page is where it gets explained, not the rail."*
-
-             ⛔ **One commit, both halves, because either alone is a worse app than today.** Take
-             the section out first and a person loses the only thing in the product that names
-             their agents; route the page first and leave the section and the app says two
-             different things about one subject on one screen. ⚑ The property is written down and
-             asserted: *at no commit does a window exist with neither surface.*
-
-             ⚠️ **The noun is `Team` and it was DECIDED, not preferred.** `561` §1 put *Team versus
-             Agents* to the designer and refused to pick; v2.10's changelog §7 answered — *"I kept
-             Team. It names the durable collection of specialists, including those never run… The
-             individual noun stays agent."* ⛔ So this row, the palette row and the page's own `h1`
-             all say **Team**, which is `154`'s one-noun rule, and every gesture inside the page
-             still says *agent*.
-
-             ⚑ **`#i-bot` is the app's own glyph for an agent** — `AssistantMessage`, `DigestCard`
-             and the titlebar draw it for exactly that — and reusing it keeps `IconSprite`'s count
-             where it is. ⛔ **No `small.says` sub-line**, for the reason `566` wrote beside the
-             row above: `EXT-008` §5 is *"no counts, no `+`, no lists, no explanatory sentences"*,
-             and trading a deleted sentence for a new one is not a removal. -->
-        <button
-          class="rail-item"
-          :class="{ active: props.place === 'team' }"
-          type="button"
-          data-wired="true"
-          data-cy="rail-team"
-          :title="props.collapsed ? 'Team' : undefined"
-          @click="emit('go', 'team')"
-        >
-          <svg class="icon"><use href="#i-bot" /></svg>
-          <span class="rail-copy">
-            <strong>Team</strong>
-          </span>
-        </button>
-
-        <button
-          class="rail-item"
-          :class="{ active: props.place === 'settings' }"
-          type="button"
-          data-wired="true"
-          data-cy="rail-settings"
-          :title="props.collapsed ? 'Settings' : undefined"
-          @click="emit('go', 'settings')"
-        >
-          <svg class="icon"><use href="#i-gear" /></svg>
-          <span class="rail-copy">
-            <strong>Settings</strong>
-          </span>
-        </button>
+        <template v-for="item in destinations" :key="item.cy">
+          <button
+            v-if="item.go || (paletteSearchCaller && props.searchConversations)"
+            class="rail-item"
+            :class="{ active: item.go !== undefined && props.place === item.go }"
+            type="button"
+            :data-wired="item.go ? 'true' : undefined"
+            :data-cy="item.cy"
+            :title="props.collapsed ? item.label : undefined"
+            @click="item.go ? emit('go', item.go) : palette?.toggle()"
+          >
+            <svg class="icon"><use :href="`#i-${item.glyph}`" /></svg>
+            <span class="rail-copy">
+              <strong>{{ item.label }}</strong>
+              <small v-if="item.go === 'sessions'" class="says" :title="conversationsHeld">{{
+                conversationsHeld
+              }}</small>
+            </span>
+            <span
+              v-if="item.go === 'scheduled' && scheduledCount > 0"
+              class="count"
+              data-cy="scheduled-count"
+            >
+              {{ scheduledCount }}
+            </span>
+          </button>
+        </template>
       </div>
 
       <!-- Work needing you stays above the paged Recent list. -->
