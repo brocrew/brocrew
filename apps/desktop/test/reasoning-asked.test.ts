@@ -1,15 +1,11 @@
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type ProviderRuntimeContext } from '@brobot2/runtime'
 import { FakeRuntime } from '@brobot2/runtime/testing'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
-import { createSessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/test-host'
+import { scratchStore } from './helpers/scratch-host'
+import { providerConfigOf } from './lib/hosts-over-a-scratch-database'
 import type { CreateSessionInput, ModelChoice, SessionLiveness } from '../src/shared/runtime-ipc'
 import { EFFORT_LAUNCH_CASES } from './fixtures/effort-launches'
 
@@ -87,49 +83,37 @@ const D042_HEADER: Readonly<Record<string, string>> = {
 const headerOf = (probe: (typeof EFFORT_LAUNCH_CASES)[number]): string =>
   D042_HEADER[probe.name] ?? probe.header
 
-const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
-
 /** The `model` / `reasoning` rows, as the header and the drawer read them off one liveness. */
 function rows(handed: { liveness: SessionLiveness }): Record<string, string> {
   return Object.fromEntries((handed.liveness.agent ?? []).map((row) => [row.label, row.value]))
 }
 
 describe('274 · the header reads what the launcher asked for, and nothing more', () => {
-  let userData: string
-  let db: AppDatabase
+  let scratch: ReturnType<typeof scratchStore>
   let host: RuntimeHost
   let sink: RecordingSink
   let runtime: Answering
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-reasoning-asked-'))
+    scratch = scratchStore('brobot2-reasoning-asked-')
     runtime = new Answering('claude')
     let counter = 0
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
     host = new RuntimeHost({
-      store: createSessionStore(db),
-      ...neutralHostDeps(() => userData),
+      store: scratch.store,
+      ...neutralHostDeps(() => scratch.folder),
       createRuntime: () => runtime,
-      prepareProviderHome: (provider) => join(userData, 'provider-homes', provider),
-      providerHomePath: (provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
+      prepareProviderHome: (provider) => join(scratch.folder, 'provider-homes', provider),
+      providerHomePath: (provider) => join(scratch.folder, 'provider-homes', provider),
+      resolveCwd: (sessionId, requested) => requested ?? join(scratch.folder, 'scratch', sessionId),
       newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
+      readProviderConfig: providerConfigOf('CLAUDE_CONFIG_DIR', 'm'),
     })
     sink = new RecordingSink('owner:1', false)
   })
 
   afterEach(async () => {
     await host.closeAll()
-    db.close()
-    rmSync(userData, { recursive: true, force: true })
+    scratch.close()
   })
 
   /**
