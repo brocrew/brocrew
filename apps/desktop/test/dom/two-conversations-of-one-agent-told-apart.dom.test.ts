@@ -1,8 +1,9 @@
-import { personsQueueWorld } from '../helpers/queue-fixtures'
-import type {
-  PersonsDecision,
-  RequestOnlyAPersonCanSettle,
-} from '../../src/shared/question-contracts'
+import {
+  permissionDecisionRow,
+  personsQueueWorld,
+  routedPermission,
+} from '../helpers/queue-fixtures'
+import type { PersonsDecision } from '../../src/shared/question-contracts'
 import { routedLedgerWalk as walk } from '../helpers/routed-ledger-walk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page } from 'vitest/browser'
@@ -10,7 +11,6 @@ import { nextTick } from 'vue'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
 import * as persons from '../../src/renderer/src/lib/persons-queue'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
-import { decisionReading, readingSentence } from '../../src/shared/questions'
 import { agentName, type AgentIdentity } from '../../src/shared/runtime-ipc'
 import { assertDrawn, drawnReady } from './drawn'
 import { mount, unmountAll, visible, type Mounted } from './harness'
@@ -85,28 +85,11 @@ const ADAS_BOB = 'sess_bob-of-ada'
 
 /** ⚑ A permission its asker parked on, `minutesAgo` before now — `decisionsForAPerson`'s row. */
 function parked(askedBy: string, requestId: string, minutesAgo: number): PersonsDecision {
-  const request: RequestOnlyAPersonCanSettle = {
-    requestId,
-    askedBy,
-    parent: askedBy === ADAS_BOB ? 'sess_ada' : 'sess_grace',
-    went: {
-      is: 'the-person-the-channel-left-it-with',
-      to: 'a-person',
-      because: 'a-permission-decision',
-    },
-    at: NOW - minutesAgo * MINUTE,
-    state: 'open',
-    endedAt: null,
-    escalatedAt: null,
-  }
-  const reading = decisionReading(request.askedBy, NAME)
-  return {
-    request,
-    reading,
-    sentence: readingSentence(reading),
-    says: 'a command or file approval, which is a person’s to give',
-    work: [],
-  }
+  const parent = askedBy === ADAS_BOB ? 'sess_ada' : 'sess_grace'
+  return permissionDecisionRow(
+    routedPermission(askedBy, requestId, NOW - minutesAgo * MINUTE, parent),
+    NAME,
+  )
 }
 
 /** ⚑ §1.7's shape: Grace's Bob parked nine minutes ago, Ada's Bob two. */
