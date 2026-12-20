@@ -568,7 +568,7 @@ class WindowReadCache {
         reuse: { token: kept.token, changed: [...changed] },
       })
       if (result.kind !== 'checkpoint' || result.rows.length === 0 || this.host.closed()) return
-      for (let at = 0; at < result.rows.length; ) {
+      for (let at = 0; at < result.rows.length;) {
         if (this.host.closed()) return
         const end = checkpointBatchEnd(
           result.rows,
@@ -587,9 +587,7 @@ class WindowReadCache {
         if (
           !(await this.host.keepWindowFoldCheckpoint(
             madeBy,
-            result.rows
-              .slice(at, end)
-              .filter((row) => !overtaken.has(row.sessionId)),
+            result.rows.slice(at, end).filter((row) => !overtaken.has(row.sessionId)),
             now.dataVersion,
           ))
         )

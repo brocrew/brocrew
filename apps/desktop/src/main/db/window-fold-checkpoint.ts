@@ -203,8 +203,7 @@ export function checkpointRowsOf(
       if (head === undefined || head.generation !== kept.generation || head.newest !== kept.newest)
         continue
       const previous = saved?.get(sessionId, fold) as
-        | (FoldHead & { madeBy: string; bytes: number })
-        | undefined
+        (FoldHead & { madeBy: string; bytes: number }) | undefined
       if (
         previous?.madeBy === madeBy &&
         previous.generation === kept.generation &&
@@ -249,7 +248,11 @@ export function writeCheckpointRows(
       `SELECT session_id AS sessionId, fold, length(answer) AS bytes
        FROM ${CHECKPOINT_TABLE} WHERE made_by <> ? LIMIT ?`,
     )
-    .all(madeBy, WINDOW_CHECKPOINT_ROWS_AT_ONCE) as { sessionId: string; fold: string; bytes: number }[]
+    .all(madeBy, WINDOW_CHECKPOINT_ROWS_AT_ONCE) as {
+    sessionId: string
+    fold: string
+    bytes: number
+  }[]
   if (old.length === 0) return
   const remove = db.prepare(`DELETE FROM ${CHECKPOINT_TABLE} WHERE session_id = ? AND fold = ?`)
   const end = checkpointBatchEnd(old, 0, (row) => row.bytes)
