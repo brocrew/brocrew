@@ -34,12 +34,16 @@ const held = computed(
     (props.checklist ? 1 : 0) +
     (props.showSchedule ? runs.value.coming.length + props.state.schedule.dropped : 0),
 )
+/** Open while it holds something and closed at zero, until the person opens or shuts it. */
+const chosen = ref<boolean>()
+const shown = computed(() => chosen.value ?? held.value > 0)
 const historyOpen = ref(false)
 const unavailable = ref(false)
 const asked = ref(new Set<string>())
 watch(
   () => props.conversation,
   () => {
+    chosen.value = undefined
     historyOpen.value = false
     unavailable.value = false
     asked.value = new Set()
@@ -76,8 +80,9 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
     class="running-now"
     icon="#i-bot"
     :count="held"
-    fold="brobot2.cardRunningNowFolded"
+    :open="shown"
     data-cy="panel-agents"
+    @toggle="chosen = !shown"
   >
     <template #title><span data-cy="running-now-title">Jobs</span></template>
     <p class="subheading first">Running now</p>

@@ -4,7 +4,7 @@ import { nextTick, reactive } from 'vue'
 import RunningNowCard from '../../src/renderer/src/components/RunningNowCard.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
-import { mount, paneProps, record, unmountAll } from './harness'
+import { mount, paneProps, record, unmountAll, visible } from './harness'
 
 afterEach(unmountAll)
 const tick = async (): Promise<void> => {
@@ -182,4 +182,57 @@ it('opens the selected workflow component and reads its artifact only through th
   await tick()
   expect(asked).toEqual(['map-review'])
   expect(m.q('workflow-output-viewer').textContent).toContain('Three paths checked.')
+})
+
+const fold = (m: ReturnType<typeof mount>): HTMLButtonElement =>
+  m.q('panel-agents').querySelector<HTMLButtonElement>('.head > button')!
+const startCheck = (state: ReturnType<typeof createTranscript>): void => {
+  state.background.running = [{ id: 'check', description: 'Check paths', kind: 'shell' }]
+}
+
+it('is closed at zero jobs and opens when the person opens it', async () => {
+  const m = mount(RunningNowCard, { state: createTranscript() }, { width: 380 })
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  expect(m.q('panel-agents').querySelector('.count')?.textContent).toBe('(0)')
+  expect(visible(m.q('running-now-rows'))).toBe(false)
+  fold(m).click()
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
+  expect(visible(m.q('running-now-rows'))).toBe(true)
+  expect(m.q('running-now-rows').textContent).toContain('Nothing running.')
+})
+
+it('stays open once the person opened it, and stays shut once they shut it', async () => {
+  const state = reactive(createTranscript())
+  const m = mount(RunningNowCard, { state }, { width: 380 })
+  fold(m).click()
+  await tick()
+  startCheck(state)
+  await tick()
+  state.background.running = []
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
+
+  startCheck(state)
+  await tick()
+  fold(m).click()
+  await tick()
+  state.background.running = []
+  await tick()
+  startCheck(state)
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+})
+
+it('opens by itself when a job starts and closes again when none is left', async () => {
+  const state = reactive(createTranscript())
+  const m = mount(RunningNowCard, { state }, { width: 380 })
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  startCheck(state)
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
+  expect(visible(m.q('running-now-rows'))).toBe(true)
+  state.background.running = []
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
 })

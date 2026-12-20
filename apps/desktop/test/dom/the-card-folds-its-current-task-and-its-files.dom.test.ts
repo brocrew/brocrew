@@ -61,7 +61,8 @@ describe('Current task, Files and Running now use the shared fold', () => {
       const fold = foldOf(section)
       expect(fold, `${cy} has no fold`).not.toBeNull()
       expect(fold!.querySelector('use')!.getAttribute('href')).toBe('#i-chevron')
-      expect(fold!.getAttribute('aria-expanded')).toBe('true')
+      // Jobs is closed while it holds nothing, which this card does not.
+      expect(fold!.getAttribute('aria-expanded')).toBe(cy === 'panel-agents' ? 'false' : 'true')
       // The button names the content it shows, and that content is this section's.
       const body = document.getElementById(fold!.getAttribute('aria-controls')!)
       expect(body).not.toBeNull()
