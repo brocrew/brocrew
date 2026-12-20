@@ -10,7 +10,7 @@ import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, callAs, type AServiceWorld } from './helpers/a-service-world'
 import { withADoor } from './helpers/a-door'
 import { dispatchState } from './helpers/dispatch-state'
-import { rawMcpWire } from './helpers/call-tool'
+import { rawMcpWire, wholeAnswerOn } from './helpers/call-tool'
 
 /**
  * A give that names a connection the app cannot use is refused with the choices as
@@ -113,8 +113,8 @@ it('give work points a running agent to the same live connections as a refusal',
       return properties?.['connectionId']?.description
     }
     const initial = await roster.call({})
-    expect(initial.result?.content?.[0]?.text).toMatch(
-      /Connections you can use: subscription \(claude:sign-in, Claude\)\.$/,
+    expect(initial.result?.content?.[0]?.text).toContain(
+      'Connections you can use: subscription (claude:sign-in, Claude).',
     )
 
     codexIsSetUp = true
@@ -134,7 +134,7 @@ it('give work points a running agent to the same live connections as a refusal',
     expect((await roster.call({})).result?.content?.[0]?.text).toContain(choices())
     expect(await description()).toContain('Call list_profiles for current connections.')
     expect(await description()).not.toContain('claude:sign-in')
-    expect((await callAs(host, caller, 'list_profiles', {})).structured['connections']).toEqual([
+    expect((await wholeAnswerOn(toolset, 'list_profiles')).structured['connections']).toEqual([
       { id: 'claude:sign-in', name: 'subscription', provider: 'claude', needs_attention: false },
       { id: 'claude-a', name: 'Fern team key', provider: 'claude', needs_attention: false },
       { id: 'codex:sign-in', name: 'ChatGPT', provider: 'codex', needs_attention: false },

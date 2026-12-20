@@ -44,6 +44,8 @@ import {
 import { type readerFields } from './reader-inputs'
 import { refuseTool } from './refusals'
 import { usagePeriod } from '../../usage-readings/usage-period'
+import type { ConnectionView } from '../../../shared/connection-views'
+import { connectionNeedsAttention, theConnectionsSaid } from '../connections-said'
 import { z } from 'zod'
 
 /** Exported: a test pins this clause by name. */
@@ -627,11 +629,12 @@ export function createListProfilesTool(
   host: Pick<AgentToolHost, 'agentRecord' | 'nameByItsWork' | 'profilesVisibleTo'>,
   by: Caller,
   me: string,
+  connectionsForAgents: () => readonly ConnectionView[],
 ): AgentToolDefinition & { readonly name: ToolName } {
   return {
     name: 'list_profiles',
 
-    description: `Every agent this app holds, up to ${String(PROFILES_PER_PAGE)} profiles at a time in profile order. Pass next as cursor to continue. Any of them can be named to give_work: what each is called, which provider its conversations run on, and its default model and effort, when it has one; and each provider’s latest usage reading per window — how much is used, when it resets and when it was read, and whether that was before this app last started, when it may be another sign-in’s — so you can keep to a cap before you give work; and which windows each provider has reported since this app began noting them, with when each was first and last reported. These are identities, not conversations — list_agents lists conversations. A service is marked as one: it has one conversation, which any agent reaches by naming the profile. Being listed here is not a promise that a give will succeed. The answer says in words what the count covers — read that before summarising it. Name one agent with profile, before choosing whom to give work to, to read what it has done instead: how its standing rules begin, its conversations — who started each and when, which could not be reopened and which are archived — the newest pieces of work they hold and how each stands or ended, and the files it made.`,
+    description: `List current connections for give_work and every agent this app holds. Profiles are listed up to ${String(PROFILES_PER_PAGE)} at a time in profile order. Pass next as cursor to continue. Any of them can be named to give_work: what each is called, which provider its conversations run on, and its default model and effort, when it has one; and each provider’s latest usage reading per window — how much is used, when it resets and when it was read, and whether that was before this app last started, when it may be another sign-in’s — so you can keep to a cap before you give work; and which windows each provider has reported since this app began noting them, with when each was first and last reported. These are identities, not conversations — list_agents lists conversations. A service is marked as one: it has one conversation, which any agent reaches by naming the profile. Being listed here is not a promise that a give will succeed. The answer says in words what the count covers — read that before summarising it. Name one agent with profile, before choosing whom to give work to, to read what it has done instead: how its standing rules begin, its conversations — who started each and when, which could not be reopened and which are archived — the newest pieces of work they hold and how each stands or ended, and the files it made.`,
     input: {
       profile: z
         .string()
@@ -683,6 +686,7 @@ export function createListProfilesTool(
         )
       }
       const reading = host.profilesVisibleTo(cursor)
+      const connections = connectionsForAgents()
       const profiles = reading.profiles.map((report) => ({
         profile: report.profile,
         ...(report.displayName === null ? {} : { display_name: report.displayName }),
@@ -691,6 +695,7 @@ export function createListProfilesTool(
       }))
       const head = [
         EVERY_AGENT_THIS_APP_HOLDS,
+        theConnectionsSaid(connections).trimStart() || 'No connections are set up.',
         ...(reading.next === undefined
           ? []
           : [`More profiles: pass ${reading.next} as cursor to list_profiles.`]),
@@ -706,6 +711,12 @@ export function createListProfilesTool(
       return answer(
         {
           outcome: 'ok',
+          connections: connections.map((one) => ({
+            id: one.id,
+            name: one.name,
+            provider: one.provider,
+            needs_attention: connectionNeedsAttention(one),
+          })),
           profiles,
           count: reading.count,
           count_covers: EVERY_AGENT_THIS_APP_HOLDS,

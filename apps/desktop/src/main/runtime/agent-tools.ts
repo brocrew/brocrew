@@ -4,6 +4,7 @@ import { createAskQuestionTool, createWithdrawQuestionTool } from './tool-famili
 import { AGENT_TOOL_INSTRUCTIONS, AGENT_TOOL_SERVER, type ToolName } from './tool-families/catalog'
 import { type AgentToolAnswer, type AgentToolDefinition, type AgentToolset } from '@brobot2/runtime'
 import { type AgentToolHost } from './tool-families/host'
+import type { ConnectionView } from '../../shared/connection-views'
 import { type Caller, agentCallerId } from './conversation-caller'
 import { type ListsAsLastRead, theEffortsSaid, theModelsSaid } from '../models/model-rails'
 import { aLaunchRefused, aLaunchThatDidNotStart } from './tool-families/launch-failures'
@@ -87,8 +88,7 @@ export function agentToolsFor(
   sessionId: string,
   /** Each provider's list as the app last read it, named in give_work's and create_agent's fields. */
   lists: ListsAsLastRead = {},
-  /** The set-up connections an agent can name, said for the connection fields ({@link theConnectionsSaid}). */
-  connections?: () => string,
+  connections: () => readonly ConnectionView[] = () => [],
 ): AgentToolset {
   const by: Caller = { ownerId: agentCallerId(sessionId) }
   const me = sessionId
@@ -139,7 +139,7 @@ export function agentToolsFor(
   const tools: (AgentToolDefinition & { readonly name: ToolName })[] = [
     createListAgentsTool(host, by, me, readerInputs, readerFieldRefusal),
     createGetAgentStatusTool(host, by, me, readerInputs, readerFieldRefusal),
-    createGiveWorkTool(host, by, theModels, theEfforts, connections ?? (() => ''), launchedOrSaid),
+    createGiveWorkTool(host, by, theModels, theEfforts, launchedOrSaid),
     createMessageAgentTool(host, by, me),
     createReadDocumentTool(host, readerInputs, readerFieldRefusal),
     createReplyToParentTool(host, by, me, replyInput),
@@ -150,7 +150,7 @@ export function agentToolsFor(
     createCreateAgentTool(host, by, me),
     createWithdrawTaskTool(host, by),
     createAskQuestionTool(host, by),
-    createListProfilesTool(host, by, me),
+    createListProfilesTool(host, by, me, connections),
     createProposeAgentRulesTool(host, by, me),
     createWithdrawQuestionTool(host, by),
     createReadTranscriptTool(host, by, me, readerInputs, readerFieldRefusal),
@@ -192,7 +192,6 @@ export function agentToolsFor(
   return {
     server: AGENT_TOOL_SERVER,
     instructions: AGENT_TOOL_INSTRUCTIONS,
-    ...(connections === undefined ? {} : { catalogueRevision: connections }),
     tools: [
       ...tools,
       ...themeAgentTools(

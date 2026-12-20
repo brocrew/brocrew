@@ -361,7 +361,6 @@ class RemoteSession implements RemoteSessionHandle {
     const accepted = randomUUID()
     if (onInputAccepted) this.accepted.set(accepted, onInputAccepted)
     try {
-      await this.ownTools?.refreshCatalogue()
       await this.call('send', [text, origin, accepted])
     } catch (error) {
       this.accepted.delete(accepted)

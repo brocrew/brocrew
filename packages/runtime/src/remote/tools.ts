@@ -102,10 +102,6 @@ export function openOwnTools(tools: AgentToolset | undefined, around?: AroundToo
       })
       return (await endpoint).launch
     },
-    async refreshCatalogue() {
-      const serving = await endpoint
-      serving?.refreshCatalogue()
-    },
     dispose() {
       void endpoint?.then(
         (one) => one.close(),

@@ -3,7 +3,7 @@ import type { Provider } from '@brobot2/shared'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { PROVIDER_NAME } from '../src/shared/runtime-ipc'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
-import { callOn } from './helpers/call-tool'
+import { callOn, wholeAnswerOn } from './helpers/call-tool'
 import type { RuntimeHost, RuntimeHostDeps } from './helpers/test-host'
 
 let world: AServiceWorld
@@ -54,7 +54,7 @@ for (const caller of ['claude', 'codex'] as const) {
   }
 }
 
-it('give_work lists set-up connections and create_agent describes choices for services', async () => {
+it('give_work points to the set-up connections and create_agent describes choices for services', async () => {
   const { sessionId, deps } = await fixture('codex')
   deps.door = {
     ...deps.door,
@@ -78,7 +78,8 @@ it('give_work lists set-up connections and create_agent describes choices for se
       ],
     },
   }
-  const { tools } = agentToolsFor(host, sessionId, {}, () => host.theConnectionsAgentsCanUse())
+  const set = agentToolsFor(host, sessionId, {}, () => deps.door.connections.list())
+  const { tools } = set
   const give = tools.find((one) => one.name === 'give_work')?.input as Record<
     string,
     { readonly description?: string }
@@ -87,14 +88,14 @@ it('give_work lists set-up connections and create_agent describes choices for se
     string,
     { readonly description?: string }
   >
-  expect(give['connectionId']?.description).toContain(' Connections you can use: ')
-  expect(give['connectionId']?.description).toContain(
-    `Fictional endpoint A (codex-a, ${PROVIDER_NAME['codex']})`,
-  )
-  expect(give['connectionId']?.description).toContain(
-    'Fictional API key (codex:api-key, Codex, needs attention)',
-  )
-  expect(give['connectionId']?.description).not.toMatch(/ready|model/i)
+  expect(give['connectionId']?.description).toContain('Call list_profiles for current connections.')
+  const listed = await wholeAnswerOn(set, 'list_profiles')
+  expect(listed.text).toContain(`Fictional endpoint A (codex-a, ${PROVIDER_NAME['codex']})`)
+  expect(listed.text).toContain('Fictional API key (codex:api-key, Codex, needs attention)')
+  expect(listed.structured['connections']).toEqual([
+    { id: 'codex-a', name: 'Fictional endpoint A', provider: 'codex', needs_attention: false },
+    { id: 'codex:api-key', name: 'Fictional API key', provider: 'codex', needs_attention: true },
+  ])
   expect(create).toHaveProperty('provider')
   for (const field of ['connectionId', 'model', 'effort']) {
     expect(create[field]?.description).toContain('service')
@@ -124,8 +125,11 @@ it('a normal profile cannot save a default connection, model or effort at creati
   expect(world.store.agentIdentities().some((one) => one.slug === 'minted')).toBe(false)
 })
 
-it('with no connection set up, the tools add nothing', async () => {
-  const { deps } = await fixture('codex')
+it('list_profiles says when no connections are set up', async () => {
+  const { deps, sessionId } = await fixture('codex')
   deps.door = { ...deps.door, connections: { ...deps.door.connections, list: () => [] } }
-  expect(host.theConnectionsAgentsCanUse()).toBe('')
+  const set = agentToolsFor(host, sessionId, {}, () => deps.door.connections.list())
+  const listed = await wholeAnswerOn(set, 'list_profiles')
+  expect(listed.text).toContain('No connections are set up.')
+  expect(listed.structured['connections']).toEqual([])
 })
