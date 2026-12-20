@@ -33,7 +33,7 @@ describe('§5 · the wiring — `main.ts`, `RuntimeScreen` and main’s doors, w
     // Nothing at start-up deletes or ages the files a person pasted or sent.
     expect(composition).not.toMatch(/sweepPastedImages|pastedImagesRoot|keepDraftedPastes/)
     expect(composition).toMatch(
-      /\n\s+keepDraftLookups\(\{\n\s+exists: \(sessionId\) => databaseClosed\(\) \|\| store\.recordedOne\(sessionId\) !== null,[\s\S]*?wholeOpenRequests\(store\.questionsAPersonMustAnswer\(undefined, requests\)\),\n/,
+      /\n\s+keepDraftLookups\(\{\n\s+exists: \(sessionId\) => databaseClosed\(\) \|\| store\.recordedOne\(sessionId\) !== null,[\s\S]*?windowReader\n\s+\.read\(\{ kind: 'open-requests', requests: \[\.\.\.requests\] \}\)[\s\S]*?return wholeOpenRequests\(\{/,
     )
     expect(index).toMatch(
       /databaseClosed: \(\) => db === null,\n[\s\S]*?\n\s+keepDraftLookups: appDrafts\.keepDraftLookups,/,

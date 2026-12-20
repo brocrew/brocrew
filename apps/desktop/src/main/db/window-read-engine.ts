@@ -725,6 +725,15 @@ export class WindowReadEngine {
           kind: 'turn-block-candidates',
           rows: store.turnBlockCandidates(query.sessionId, TURN_HELPER_PAGE, query.after),
         }
+      } else if (query.kind === 'open-requests') {
+        const unread = rowsUnreadOnce()
+        const asked = store.questionsAPersonMustAnswer(unread, query.requests)
+        result = {
+          kind: 'open-requests',
+          open: asked.rows.map((row) => row.requestId),
+          rowsUnread: unread.count,
+          ledgersSkipped: unread.ledgersSkipped,
+        }
       } else if (query.kind === 'activity') {
         const reading = recentActivity(store, query.from, query.to)
         result = { kind: 'activity', ...reading }
