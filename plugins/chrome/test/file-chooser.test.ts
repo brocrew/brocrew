@@ -1,0 +1,189 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { chromium } from 'playwright-core'
+import { afterEach, beforeEach, expect, it } from 'vitest'
+import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
+import { createProfileStore } from '../src/profiles/store.js'
+import { browserEnvironment } from '../src/shared/browser/browser-environment.js'
+import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
+import { TabRegistry } from '../src/tabs.js'
+import { createAgentChromeTools } from '../src/tools/index.js'
+import { createWindowTasks } from '../src/windows.js'
+
+let home: string
+let browser: ChromeBrowser
+let tabs: TabRegistry
+let tools: ReturnType<typeof createAgentChromeTools>
+
+async function call(name: string, args: Record<string, unknown>) {
+  const result = await tools.find((t) => t.definition.name === name)!.execute(args, {})
+  return result.content.find((item) => item.type === 'text')!.text
+}
+
+function fixture(name: string, content: string) {
+  const file = path.join(home, name)
+  fs.writeFileSync(file, content)
+  return file
+}
+
+async function openFixture() {
+  const file = fixture(
+    'chooser.html',
+    `<!doctype html>
+    <button onclick="document.querySelector('#picker').click()">Add document</button>
+    <input id="picker" type="file" hidden oncancel="document.body.dataset.chooserCanceled = 'yes'">
+    <input id="direct" type="file" aria-label="Direct upload">
+    <ul aria-label="Documents"></ul>
+    <a href="chooser.html" target="_blank">Open upload popup</a>
+    <script>
+      for (const input of document.querySelectorAll('input')) {
+        input.addEventListener('change', () => {
+          for (const file of input.files) {
+            const item = document.createElement('li')
+            item.textContent = file.name
+            document.querySelector('ul').append(item)
+          }
+          input.value = ''
+        })
+      }
+    </script>`,
+  )
+  const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: file }))
+  await call('wait_for', { tabId, loadState: 'domcontentloaded', text: 'Add document' })
+  return tabId as string
+}
+
+async function uploadControl(tabId: string) {
+  const snapshot = await call('snapshot', { tabId })
+  const ref = /button "Add document" \[ref=(\w+)\]/.exec(snapshot)?.[1]
+  expect(ref, snapshot).toBeDefined()
+  return ref!
+}
+
+beforeEach(() => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'brocrew-file-chooser-'))
+  const store = createProfileStore({ home })
+  store.create('chooser', 'panel')
+  store.setFlags('chooser', { enabled: true })
+  browser = new ChromeBrowser({
+    dirOf: store.dirOf,
+    launchContext: ({ profileDir }) =>
+      chromium.launchPersistentContext(profileDir, {
+        channel: 'chrome',
+        headless: true,
+        // Let Chrome resolve the Windows account paths when checking the disposable profile.
+        ...(process.platform === 'win32' ? { env: browserEnvironment() } : {}),
+      }),
+  })
+  tabs = new TabRegistry()
+  tools = createAgentChromeTools({
+    store,
+    browser,
+    tabs,
+    windows: createWindowTasks({ browser }),
+    serializer: createKeyedSerializer(),
+    downloadsRoot: path.join(home, 'downloads'),
+    guard: () => ({ roots: [home], hostHome: '', mount: '', maxBytes: 1024 }),
+  })
+})
+
+afterEach(async () => {
+  await browser.closeAll()
+  fs.rmSync(home, { recursive: true, force: true })
+})
+
+it('uploads three documents in order through the custom control and still accepts a file input', async ({
+  onTestFailed,
+}) => {
+  let phase = 'open the fixture'
+  onTestFailed(() => {
+    console.error(`File chooser regression failed while trying to ${phase}.`)
+  })
+  const tabId = await openFixture()
+  phase = 'read the custom upload ref'
+  const ref = await uploadControl(tabId)
+  for (const name of ['one.txt', 'two.txt', 'three.txt']) {
+    phase = `upload ${name} through the custom control`
+    const paths = [fixture(name, name)]
+    expect(JSON.parse(await call('upload_file', { tabId, ref, paths }))).toEqual({
+      ok: true,
+      files: 1,
+    })
+  }
+  phase = 'check the three uploaded documents'
+  const names = await call('evaluate', {
+    tabId,
+    expression: 'Array.from(document.querySelectorAll("li"), item => item.textContent)',
+  })
+  expect(JSON.parse(names)).toEqual(['one.txt', 'two.txt', 'three.txt'])
+  phase = 'read the direct file input ref'
+  const snapshot = await call('snapshot', { tabId })
+  const directRef = /button "Direct upload" \[ref=(\w+)\]/.exec(snapshot)?.[1]
+  expect(directRef, snapshot).toBeDefined()
+  phase = 'upload through the direct file input'
+  const paths = [fixture('direct.txt', 'direct')]
+  expect(JSON.parse(await call('upload_file', { tabId, ref: directRef, paths }))).toEqual({
+    ok: true,
+    files: 1,
+  })
+  phase = 'check the direct upload'
+  expect(await call('snapshot', { tabId })).toContain('direct.txt')
+}, 30_000)
+
+it('intercepts a chooser opened by a plain click and gives upload instructions', async () => {
+  const tabId = await openFixture()
+  async function checkNote(id: string) {
+    const ref = await uploadControl(id)
+    const result = JSON.parse(await call('click', { tabId: id, ref }))
+    const after = await call('snapshot', { tabId: id })
+    expect(result.notes, after).toEqual([
+      expect.stringMatching(
+        new RegExp(
+          `nothing was chosen.*No system dialog was shown.*upload_file.*${ref}.*paths`,
+          'i',
+        ),
+      ),
+    ])
+    expect(await call('snapshot', { tabId: id })).not.toContain('listitem')
+  }
+  await checkNote(tabId)
+  const snapshot = await call('snapshot', { tabId })
+  const ref = /link "Open upload popup" \[ref=(\w+)\]/.exec(snapshot)?.[1]
+  expect(ref, snapshot).toBeDefined()
+  await call('click', { tabId, ref })
+  await expect
+    .poll(async () => JSON.parse(await call('list_tabs', { profile: 'chooser' })))
+    .toHaveLength(2)
+  const tabs = JSON.parse(await call('list_tabs', { profile: 'chooser' })) as Array<{
+    tabId: string
+  }>
+  const popup = tabs.find((tab) => tab.tabId !== tabId)!.tabId
+  await call('wait_for', { tabId: popup, text: 'Add document' })
+  await checkNote(popup)
+}, 30_000)
+
+it('leaves the native chooser available to a person between agent actions', async () => {
+  const tabId = await openFixture()
+  const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
+  expect(tab.page.listenerCount('filechooser')).toBe(0)
+
+  const ref = await uploadControl(tabId)
+  expect(JSON.parse(await call('click', { tabId, ref })).notes).toHaveLength(1)
+  expect(tab.page.listenerCount('filechooser')).toBe(0)
+
+  // Headless Chrome has no OS dialog. This click bypasses the agent tool and verifies
+  // that no Playwright chooser subscription remains to suppress the native picker.
+  await tab.page.getByRole('button', { name: 'Add document' }).click()
+  await tab.page.waitForFunction(() => document.body.dataset.chooserCanceled === 'yes')
+  expect(tab.notes).toEqual([])
+}, 30_000)
+
+it('reports the chooser on a failed action without repeating the note on the next call', async () => {
+  const tabId = await openFixture()
+  const ref = await uploadControl(tabId)
+  await expect(call('download', { tabId, ref, timeoutMs: 1000 })).rejects.toThrow(
+    /nothing was chosen.*timeout/i,
+  )
+  expect(await call('snapshot', { tabId })).not.toContain('Nothing was chosen')
+}, 30_000)

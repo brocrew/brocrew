@@ -248,11 +248,19 @@ function requireNoDialog(tab: TabState): void {
   const note = openDialogNote(tab)
   if (note) throw new TabError(note)
 }
+/** Scope chooser interception to a tool that can send input or run page code. */
+export function actOnTab<T>(
+  deps: ToolDeps,
+  args: Record<string, unknown>,
+  fn: (c: TabCall) => Promise<T>,
+) {
+  return onTab(deps, args, fn, { captureChooser: true })
+}
 export async function onTab<T>(
   deps: ToolDeps,
   args: Record<string, unknown>,
   fn: (c: TabCall) => Promise<T>,
-  waitForWindow = true,
+  { waitForWindow = true, captureChooser = false } = {},
 ): Promise<{
   value: T
   notes: string[]
@@ -265,6 +273,7 @@ export async function onTab<T>(
   const ready = readiness(deps, timeoutMs)
   let waiting: 'tab' | 'browser' = 'tab'
   let acting = false
+  let fileChooserNotes: string[] = []
   let release: (() => void) | undefined
   const value = await deps.browser.operate(tab.profile, () => {
     deps.trace?.phase('tab-turn', deps.trace.holderOf(`tab:${tab.id}`))
@@ -294,14 +303,36 @@ export async function onTab<T>(
       usableProfile(deps, tab.profile)
       requireNoDialog(tab)
       if (ready.signal.aborted) throw ready.notReady(id, waiting)
-      acting = true
-      deps.activity?.('page-ready')
+      // Once setup starts, let it restore the chooser policy before replying to a timeout.
+      acting = captureChooser
+      const stopChooser = captureChooser
+        ? await deps.tabs
+            .watchFileChooser(id, args.ref as string | undefined, ready.signal)
+            .catch((error: unknown) => {
+              if (ready.signal.aborted && !(error instanceof TabError))
+                throw ready.notReady(id, waiting)
+              throw error
+            })
+        : undefined
       try {
-        return await fn({ tab, page: tab.page, signal: deps.signal })
+        try {
+          if (stopChooser) {
+            if (ready.signal.aborted) throw ready.notReady(id, waiting)
+            deps.tabs.resolve(id, generationOf(deps))
+            requireNoDialog(tab)
+          }
+          acting = true
+          deps.activity?.('page-ready')
+          return await fn({ tab, page: tab.page, signal: deps.signal })
+        } finally {
+          if (stopChooser) fileChooserNotes = await stopChooser()
+        }
       } catch (error) {
         const note = openDialogNote(tab)
         if (note)
           throw new TabError(`${note}. The action's completion is unknown; do not replay it.`)
+        if (fileChooserNotes.length)
+          throw new TabError(`${fileChooserNotes.join(' ')} ${describeError(error)}`)
         throw error
       }
     })
@@ -321,6 +352,7 @@ export async function onTab<T>(
     return Promise.race([run, gaveUp])
   })
   const notes = tab.notes.splice(0)
+  notes.push(...fileChooserNotes)
   const dialog = openDialogNote(tab)
   if (dialog) notes.push(dialog)
   return { value, notes }

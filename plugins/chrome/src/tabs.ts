@@ -1,7 +1,10 @@
-import type { Dialog, Download, Page } from 'playwright-core'
-import type { ProfileBrowser } from './browser/profileBrowser.js'
+import type { Dialog, Download, FileChooser, Page } from 'playwright-core'
+import { unwrapBrowserHandle, type ProfileBrowser } from './browser/profileBrowser.js'
+import { untilAbort } from './browser/waitForBrowser.js'
+import { settledWithin } from './settled.js'
 export class TabError extends Error {}
 const RING_SIZE = 200
+const CHOOSER_RESTORE_MS = 1000
 interface Ring<T> {
   push(entry: Omit<T, 'seq'>): T
   since(since?: number): T[]
@@ -56,6 +59,7 @@ export interface TabState {
   network: Ring<NetworkEntry>
   dialogPlan: DialogPlan | null
   pendingDialog: Dialog | null
+  fileChooser: { accept?: (chooser: FileChooser) => void }
   notes: string[]
   closed: boolean
   pendingDownloads: Array<{
@@ -88,6 +92,13 @@ export function bareUrl(raw: string): string {
 }
 export interface TabRegistryOptions {
   start?: number
+}
+// Playwright 1.62 sends the first/last listener subscription without waiting for Chrome.
+// The same channel operation is awaitable and idempotent for this page dispatcher.
+type FileChooserSubscription = {
+  _channel: {
+    updateSubscription(params: { event: 'fileChooser'; enabled: boolean }): Promise<void>
+  }
 }
 export class TabRegistry {
   private next: number
@@ -137,6 +148,7 @@ export class TabRegistry {
       network: createRing<NetworkEntry>(),
       dialogPlan: null,
       pendingDialog: null,
+      fileChooser: {},
       notes: [],
       closed: false,
       pendingDownloads: [],
@@ -180,6 +192,91 @@ export class TabRegistry {
       }
     }
     return out
+  }
+  async watchFileChooser(id: string, ref: string | undefined, signal: AbortSignal) {
+    const tab = this.tabs.get(id)!
+    const page = unwrapBrowserHandle(tab.page)
+    const context = page.context()
+    const detach = (session: Awaited<ReturnType<typeof context.newCDPSession>>) => {
+      void session.detach().catch(() => undefined)
+    }
+    const session = context.newCDPSession
+      ? await untilAbort(context.newCDPSession(page), signal, detach)
+      : undefined
+    const channel = session ? (page as unknown as FileChooserSubscription)._channel : undefined
+    const intercept = (enabled: boolean) =>
+      channel?.updateSubscription({ event: 'fileChooser', enabled })
+    const target = ref ? `ref ${ref}` : "the upload control's ref"
+    const note = `Nothing was chosen. No system dialog was shown. Use upload_file with ${target} and the file paths.`
+    let reported = false
+    const report = () => {
+      if (reported || tab.fileChooser.accept) return
+      reported = true
+    }
+    const receive = (chooser: FileChooser) => {
+      const accept = tab.fileChooser.accept
+      if (accept) {
+        tab.fileChooser.accept = undefined
+        accept(chooser)
+      } else {
+        report()
+        void chooser
+          .element()
+          .dispose()
+          .catch(() => undefined)
+      }
+    }
+    const stop = async () => {
+      let restored = !channel
+      try {
+        // Await Chrome's transition before off() queues its duplicate unsubscribe.
+        if (channel && !page.isClosed()) {
+          const disabling = channel.updateSubscription({ event: 'fileChooser', enabled: false })
+          await settledWithin(
+            disabling.then(
+              () => {
+                restored = true
+              },
+              () => undefined,
+            ),
+            CHOOSER_RESTORE_MS,
+          )
+        }
+      } finally {
+        page.off('filechooser', receive)
+        if (session) {
+          session.off('Page.fileChooserOpened', report)
+          detach(session)
+        }
+      }
+      const notes = reported ? [note] : []
+      if (!restored && !page.isClosed())
+        notes.push('Chrome did not confirm that the native file dialog was restored.')
+      return notes
+    }
+    try {
+      // Chrome's event arrives before Playwright fetches the element for FileChooser.
+      // Use it to report an unfilled chooser in the originating action's reply.
+      if (session) {
+        session.on('Page.fileChooserOpened', report)
+        await untilAbort(
+          session.send('Page.enable', { enableFileChooserOpenedEvent: true }),
+          signal,
+        )
+      }
+      signal.throwIfAborted()
+      const enabling = intercept(true)
+      page.on('filechooser', receive)
+      if (enabling) await untilAbort(enabling, signal)
+    } catch (error) {
+      const notes = await stop()
+      if (notes.length) {
+        const reason = error instanceof Error ? error.message : String(error)
+        throw new TabError(`${reason}. No action was sent to the page. ${notes.join(' ')}`)
+      }
+      throw error
+    }
+    return stop
   }
   private bury(tab: TabState, reason: string): void {
     this.tabs.delete(tab.id)

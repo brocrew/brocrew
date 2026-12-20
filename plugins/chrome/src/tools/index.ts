@@ -14,6 +14,7 @@ import {
   DEFAULT_NETWORK_LIMIT,
   KEY,
   MAX_SCREENSHOT_BYTES,
+  actOnTab,
   cacheTabTitle,
   checkUrl,
   describeError,
@@ -276,7 +277,7 @@ export function buildToolDefs(): ToolDef[] {
           throw new ToolError('give exactly one of url and action')
         const target = a.url === undefined ? undefined : checkUrl(a.url as string)
         const ms = timeoutOf(a)
-        const { value, notes } = await onTab(deps, a, async ({ tab, page }) => {
+        const { value, notes } = await actOnTab(deps, a, async ({ tab, page }) => {
           const opts = {
             waitUntil: 'domcontentloaded' as const,
             timeout: ms,
@@ -400,7 +401,7 @@ export function buildToolDefs(): ToolDef[] {
               body: f.body + moreMarker('snapshot', f.next),
             }
           },
-          false,
+          { waitForWindow: false },
         )
         return {
           text: value.header + value.body + (notes.length ? `\n\nnotes: ${notes.join('; ')}` : ''),
@@ -425,7 +426,7 @@ export function buildToolDefs(): ToolDef[] {
         required: ['tabId', 'ref'],
       },
       async run(a, deps) {
-        const { notes } = await onTab(deps, a, ({ tab, page }) =>
+        const { notes } = await actOnTab(deps, a, ({ tab, page }) =>
           clickElement(
             deps,
             locate(tab, page, a.ref as string),
@@ -462,7 +463,7 @@ export function buildToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const ms = timeoutOf(a)
-        const { notes } = await onTab(deps, a, async ({ tab, page }) => {
+        const { notes } = await actOnTab(deps, a, async ({ tab, page }) => {
           const loc = locate(tab, page, a.ref as string)
           await loc.fill(a.text as string, { timeout: ms, signal: deps.signal })
           if (a.submit === true) await loc.press('Enter', { timeout: ms, signal: deps.signal })
@@ -496,7 +497,7 @@ export function buildToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const ms = timeoutOf(a)
-        const { notes } = await onTab(deps, a, async ({ tab, page }) => {
+        const { notes } = await actOnTab(deps, a, async ({ tab, page }) => {
           await locate(tab, page, a.ref as string).pressSequentially(a.text as string, {
             delay: (a.delayMs as number | undefined) ?? 0,
             timeout: ms,
@@ -525,7 +526,7 @@ export function buildToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const ms = timeoutOf(a)
-        const { notes } = await onTab(deps, a, async ({ tab, page }) => {
+        const { notes } = await actOnTab(deps, a, async ({ tab, page }) => {
           if (a.ref !== undefined)
             await locate(tab, page, a.ref as string).press(a.key as string, {
               timeout: ms,
@@ -560,7 +561,7 @@ export function buildToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const ms = timeoutOf(a)
-        const { value, notes } = await onTab(deps, a, ({ tab, page }) =>
+        const { value, notes } = await actOnTab(deps, a, ({ tab, page }) =>
           locate(tab, page, a.ref as string).selectOption(a.values as string[], {
             timeout: ms,
             signal: deps.signal,
@@ -578,7 +579,7 @@ export function buildToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const ms = timeoutOf(a)
-        const { notes } = await onTab(deps, a, ({ tab, page }) =>
+        const { notes } = await actOnTab(deps, a, ({ tab, page }) =>
           locate(tab, page, a.ref as string).hover({ timeout: ms, signal: deps.signal }),
         )
         return withNotes({ ok: true }, notes)
@@ -605,7 +606,7 @@ export function buildToolDefs(): ToolDef[] {
       async run(a, deps) {
         if (a.ref === undefined && a.dy === undefined) throw new ToolError('give ref, dy or both')
         const ms = timeoutOf(a)
-        const { notes } = await onTab(deps, a, async ({ tab, page }) => {
+        const { notes } = await actOnTab(deps, a, async ({ tab, page }) => {
           if (a.ref !== undefined)
             await locate(tab, page, a.ref as string).scrollIntoViewIfNeeded({
               timeout: ms,
@@ -685,7 +686,7 @@ export function buildToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const ms = timeoutOf(a)
-        const { value, notes } = await onTab(deps, a, async ({ page }) =>
+        const { value, notes } = await actOnTab(deps, a, async ({ page }) =>
           jsonValue(
             await raceTimeout(
               page.evaluate(
@@ -848,7 +849,7 @@ export function buildToolDefs(): ToolDef[] {
         )
           throw new ToolError('button is only for click, double_click and drag')
         const button = (a.button as 'left' | 'right' | 'middle' | undefined) ?? 'left'
-        const { notes } = await onTab(deps, a, ({ page }) =>
+        const { notes } = await actOnTab(deps, a, ({ page }) =>
           runMouseAction(page, action, x, y, x2, y2, button, timeoutOf(a), deps.signal),
         )
         return withNotes({ ok: true }, notes)
