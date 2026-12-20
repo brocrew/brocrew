@@ -1,12 +1,21 @@
 import { mapWorkflowEvents, startMapReader } from '../panel-run.fixture'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import RunningNowCard from '../../src/renderer/src/components/RunningNowCard.vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { applyEvent, createTranscript } from '../../src/renderer/src/lib/transcript'
+import { memoryStorage } from './memory-storage'
 import { mount, paneProps, record, unmountAll, visible } from './harness'
 
-afterEach(unmountAll)
+let storage: Storage
+beforeEach(() => {
+  storage = memoryStorage()
+  vi.stubGlobal('localStorage', storage)
+})
+afterEach(() => {
+  unmountAll()
+  vi.unstubAllGlobals()
+})
 const tick = async (): Promise<void> => {
   await nextTick()
   await nextTick()
@@ -235,4 +244,25 @@ it('opens by itself when a job starts and closes again when none is left', async
   state.background.running = []
   await tick()
   expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+})
+
+it('remembers what the person chose, and closes at zero only while they have not chosen', async () => {
+  const first = mount(RunningNowCard, { state: createTranscript() }, { width: 380 })
+  expect(storage.getItem('brobot2.cardRunningNowFolded')).toBeNull()
+  fold(first).click()
+  await tick()
+  expect(storage.getItem('brobot2.cardRunningNowFolded')).toBe('false')
+  first.unmount()
+
+  const opened = mount(RunningNowCard, { state: createTranscript() }, { width: 380 })
+  expect(fold(opened).getAttribute('aria-expanded')).toBe('true')
+  fold(opened).click()
+  await tick()
+  expect(storage.getItem('brobot2.cardRunningNowFolded')).toBe('true')
+  opened.unmount()
+
+  const state = reactive(createTranscript())
+  startCheck(state)
+  const shut = mount(RunningNowCard, { state }, { width: 380 })
+  expect(fold(shut).getAttribute('aria-expanded')).toBe('false')
 })
