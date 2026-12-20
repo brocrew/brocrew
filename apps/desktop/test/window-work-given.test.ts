@@ -612,3 +612,47 @@ it('discards the whole prepared footer after two moving snapshots', async () => 
   expect(fresh.facts.helpers.map((row) => row.piece)).toEqual(['given'])
   expect(fresh.facts.helpersIncomplete).toBe(false)
 })
+
+// Card 1344 follow-up: a giver's pieces fold every ledger it gave to, so the window worker folds
+// them for the start notice and for `list_tasks`, and the main thread does not.
+it('the worker answers what givers gave as the store does, open only when asked', () => {
+  const f = fixture()
+  const engine = new WindowReadEngine(f.file)
+  cleanup.push(() => engine.close())
+  for (const open of [true, false]) {
+    const result = engine.read({ kind: 'pieces-given', givers: ['giver', 'holder'], open })
+    expect(result.kind).toBe('pieces-given')
+    if (result.kind !== 'pieces-given') return
+    expect(result.pieces.value).toEqual([
+      ...f.store.piecesGivenBy('giver', undefined, open ? 'open' : undefined),
+      ...f.store.piecesGivenBy('holder', undefined, open ? 'open' : undefined),
+    ])
+  }
+})
+
+it('with a window worker, the start notice and the list_tasks board fold no given work on main', async () => {
+  const f = fixture()
+  const engine = new WindowReadEngine(f.file)
+  const asked: string[] = []
+  const { host } = hostWith(f, {
+    read: async (input) => {
+      asked.push(input.kind)
+      return engine.read(input)
+    },
+    close: async () => engine.close(),
+  })
+  const board = host.pieceBoard('giver')
+  const open = f.store.piecesGivenBy('giver', undefined, 'open')
+  const foldedOnMain = vi.spyOn(f.store, 'piecesGivenBy')
+
+  expect(await host.openWorkGivenBy(['giver'])).toEqual(open)
+  expect(await host.listedBoard('giver')).toEqual(board)
+  expect(foldedOnMain).not.toHaveBeenCalled()
+  expect(asked.filter((kind) => kind === 'pieces-given')).toHaveLength(2)
+})
+
+it('without a window worker, the start notice reads what was given at once, as before', () => {
+  const f = fixture()
+  const { host } = hostWith(f)
+  expect(host.openWorkGivenBy(['giver'])).toEqual(f.store.piecesGivenBy('giver', undefined, 'open'))
+})

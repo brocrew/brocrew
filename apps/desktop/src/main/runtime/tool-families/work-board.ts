@@ -237,7 +237,7 @@ export function createListTasksTool(
     | 'madeByItsProfile'
     | 'nameByItsWork'
     | 'nameByItsWorkUnder'
-    | 'pieceBoard'
+    | 'listedBoard'
     | 'pieceRecord'
     | 'pieceIdForAddress'
     | 'listConversationTasks'
@@ -459,7 +459,7 @@ export function createListTasksTool(
       ]
       if (named === undefined) {
         // `me` is minted by this toolset, not supplied, so the board needs no rails.
-        const everyPiece = host.pieceBoard(me)
+        const everyPiece = await host.listedBoard(me)
         // An open piece an archived conversation holds is put away with it: named in one
         // line, and not listed.
         const putAway = everyPiece.gave.filter(

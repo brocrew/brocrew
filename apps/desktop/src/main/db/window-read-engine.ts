@@ -720,6 +720,15 @@ export class WindowReadEngine {
       } else if (query.kind === 'work-given-edges') {
         const { value: work, deps } = this.bound(() => store.workThisOneGaveOut(query.sessionId))
         result = { kind: 'work-given-edges', work, ...(deps === undefined ? {} : { deps }) }
+      } else if (query.kind === 'pieces-given') {
+        // Each giver's pieces fold every owner it gave to: here, not on the main thread.
+        const only = query.open ? ('open' as const) : undefined
+        result = {
+          kind: 'pieces-given',
+          pieces: counted((unread) =>
+            query.givers.flatMap((giver) => store.piecesGivenBy(giver, unread, only)),
+          ),
+        }
       } else if (query.kind === 'turn-block-candidates') {
         result = {
           kind: 'turn-block-candidates',

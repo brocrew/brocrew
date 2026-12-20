@@ -530,6 +530,7 @@ import {
   type ListingReadFloor,
 } from './host-split/answer-reads'
 import { openWindowReads } from '../database/open-window-reads'
+import { readWindowFact } from '../database/window-work-reading'
 import {
   asyncAgentCreationBook,
   asyncAgentRulesBook,
@@ -2712,8 +2713,16 @@ export class RuntimeHost implements LiveHost {
 
   // ── the pieces a conversation holds and gave, taking one back, and replies (393, S2 + S3) ───────
 
-  pieceBoard(sessionId: string): PieceBoard {
-    return this.workReads.pieceBoard(sessionId)
+  pieceBoard(sessionId: string, given?: (unread: RowsUnread) => readonly PieceRow[]): PieceBoard {
+    return this.workReads.pieceBoard(sessionId, given)
+  }
+
+  /** The board for `list_tasks`, its given half folded in the window worker when there is one. */
+  async listedBoard(sessionId: string): Promise<PieceBoard> {
+    if (this.deps.windowReader === undefined) return this.pieceBoard(sessionId)
+    const givers = this.deliveryAndWindow.theIdsItStandsFor(sessionId)
+    const given = await this.piecesGivenInTheWorker(givers, false).catch(() => undefined)
+    return this.pieceBoard(sessionId, given && ((unread) => readWindowFact(given, unread)))
   }
 
   pieceRecord(sessionId: string, spelled: string, selection?: TaskRecordSelection): PieceRecord {
@@ -3139,6 +3148,7 @@ export class RuntimeHost implements LiveHost {
     startable: (sessionId) => this.resuming.startable(sessionId),
     theExchangeShownWith: (piece) => this.serviceStarts.theExchangeShownWith(piece),
     theIdsItStandsFor: (sessionId) => this.deliveryAndWindow.theIdsItStandsFor(sessionId),
+    openWorkGivenBy: (givers) => this.openWorkGivenBy(givers),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     theResetItWaitsFor: (provider, account) => this.limitHold.theResetItWaitsFor(provider, account),
     theWorldMoved: (what) => this.theWorldMoved(what),
@@ -3463,6 +3473,24 @@ export class RuntimeHost implements LiveHost {
 
   personsQueueRefused(because: string): PersonsQueueRefused {
     return this.listingsAndWindowReads.personsQueueRefused(because)
+  }
+
+  /**
+   * What `givers` gave that is still open. Each giver's fold reads every ledger it gave to, so with
+   * a window worker it is folded there; without one, here and at once.
+   */
+  openWorkGivenBy(givers: readonly string[]): readonly PieceRow[] | Promise<readonly PieceRow[]> {
+    const here = () =>
+      givers.flatMap((giver) => this.deps.store.piecesGivenBy(giver, undefined, 'open'))
+    if (this.deps.windowReader === undefined || givers.length === 0) return here()
+    return this.piecesGivenInTheWorker(givers, true).then((fact) => readWindowFact(fact), here)
+  }
+
+  private piecesGivenInTheWorker(givers: readonly string[], open: boolean) {
+    return this.windowReads.query({ kind: 'pieces-given', givers: [...givers], open }, (result) => {
+      if (result.kind !== 'pieces-given') throw new WindowReadUnavailable()
+      return result.pieces
+    })
   }
 
   async workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut>> {

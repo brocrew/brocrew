@@ -67,6 +67,8 @@ interface StallNoticesHost {
   startable(sessionId: string): Startable | null
   theExchangeShownWith(piece: PieceRow): Exchange
   theIdsItStandsFor(sessionId: string): readonly string[]
+  /** Their open given work: read in the window worker when there is one, else here at once. */
+  openWorkGivenBy(givers: readonly string[]): readonly PieceRow[] | Promise<readonly PieceRow[]>
   theOneInItsPlace(sessionId: string): string
   theResetItWaitsFor(provider: Provider, account: string | null): number | null
   theWorldMoved(what: RuntimeChangeMessage['what']): void
@@ -339,17 +341,27 @@ export class StallNotices {
       // in, and a torn row it meets is warned where it is skipped — see {@link oneWaitReadPerAnswer}.
       // ⚑ **D-017 · R10 — and what the ones it took the place of gave** ({@link theIdsItStandsFor}):
       // their work is this conversation's to be told about.
-      for (const piece of this.composedForItsGiver(
-        this.host.theIdsItStandsFor(session.id).flatMap((id) => this.deps.store.piecesGivenBy(id)),
-      )) {
-        this.tellIfNobodyHasYet(piece)
-      }
+      // A stall is told only of open work, so only open work is read; with a window worker it is
+      // folded there, since each giver's fold reads every ledger it gave to (card 1344 follow-up).
+      const given = this.host.openWorkGivenBy(this.host.theIdsItStandsFor(session.id))
+      if (!(given instanceof Promise)) this.tellAboutThe(given)
+      else void given.then((pieces) => this.tellAboutThe(pieces), this.couldNotTell(session))
     } catch (error) {
-      // Do not escape through register: an unreadable database must not cost the conversation.
+      this.couldNotTell(session)(error)
+    }
+  }
+
+  private tellAboutThe(given: readonly PieceRow[]): void {
+    if (this.host.launches().closed) return
+    for (const piece of this.composedForItsGiver(given)) this.tellIfNobodyHasYet(piece)
+  }
+
+  /** Do not escape through register: an unreadable database must not cost the conversation. */
+  private couldNotTell(session: HostedSession): (error: unknown) => void {
+    return (error) =>
       console.warn(
         `runtime host could not report work given out by ${session.id}: ${errorMessage(error)}`,
       )
-    }
   }
 
   private tellIfNobodyHasYet(piece: PieceRow): void {

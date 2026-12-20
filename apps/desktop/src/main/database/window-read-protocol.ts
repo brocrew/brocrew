@@ -8,7 +8,7 @@ import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
 import type { ForestFirstRead } from './forest-first-read'
 import type { SessionStore } from '../db/session-store'
 import type { SkipNote } from '../../shared/rows-unread'
-import type { WindowWorkReading } from './window-work-reading'
+import type { WindowFact, WindowWorkReading } from './window-work-reading'
 
 import type { CheckpointRow } from '../db/window-fold-checkpoint'
 
@@ -123,6 +123,14 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
   givenWork.extend({ kind: z.literal('work-given-edges') }),
   z
     .object({
+      kind: z.literal('pieces-given'),
+      givers: conversationIds.min(1),
+      open: z.boolean(),
+      reuse: foldReuse.optional(),
+    })
+    .strict(),
+  z
+    .object({
       kind: z.literal('turn-block-candidates'),
       sessionId: conversationId,
       after: z.string().nullable(),
@@ -229,6 +237,11 @@ interface WindowWorkGivenEdges {
   readonly kind: 'work-given-edges'
   readonly work: ReturnType<SessionStore['workThisOneGaveOut']>
   readonly deps?: readonly string[]
+}
+/** What the givers gave, folded in the worker, with the rows each owner's fold skipped. */
+interface WindowPiecesGiven {
+  readonly kind: 'pieces-given'
+  readonly pieces: WindowFact<ReturnType<SessionStore['piecesGivenBy']>>
 }
 interface WindowTurnBlockCandidates {
   readonly kind: 'turn-block-candidates'
@@ -383,6 +396,7 @@ export type WindowReadResult =
   | WindowPublication
   | WindowWorkGiven
   | WindowWorkGivenEdges
+  | WindowPiecesGiven
   | WindowTurnBlockCandidates
   | WindowLinkState
 
@@ -602,6 +616,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
     .strict(),
   z.object({ kind: z.literal('work-given'), work: walk, deps: readDeps }).strict(),
   z.object({ kind: z.literal('work-given-edges'), work: walk, deps: readDeps }).strict(),
+  z.object({ kind: z.literal('pieces-given'), pieces: z.unknown() }).strict(),
   z
     .object({
       kind: z.literal('turn-block-candidates'),
