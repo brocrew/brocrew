@@ -5,6 +5,8 @@ import type { AuthState } from '../../src/shared/runtime-ipc'
 import { connectionKindFixtures, serverKindFixture } from '../../look/fixtures/connection-reads'
 import { providersBridge } from '../../look/fixtures/providers'
 import { connectionsCardCleanUp, mountConnections, settle } from './connections-card.fixture'
+import ProgramStandingBadge from '../../src/renderer/src/components/ProgramStandingBadge.vue'
+import { mount } from './harness'
 
 connectionsCardCleanUp()
 
@@ -242,4 +244,39 @@ it('Add connection leaves out a kind the host has not offered yet, whose rows st
   await settle()
   expect(document.querySelector('[data-cy=connection-add-codex-server]')).toBeNull()
   expect(document.querySelector('[data-cy=connection-add-api-key]')).not.toBeNull()
+})
+
+it.each([
+  { version: '2.1.200', standing: 'older-than-tested', pill: 'Ready' },
+  { version: '2.1.270', standing: 'tested', pill: 'Ready' },
+] as const)(
+  'a server says its program’s version $version with the badge this Mac’s program uses',
+  async ({ version, standing, pill }) => {
+    const { inPane } = serverPage(async () => ({
+      state: 'usable',
+      login: 'account',
+      expiresAt: null,
+      serverProgram: { version, standing },
+    }))
+    await settle()
+    expect(said(inPane('connection-status'))).toBe(pill)
+    const program = inPane('server-program')
+    expect(said(program?.querySelector('dt') ?? null)).toBe('Version')
+    expect(said(program?.querySelector('dd') ?? null)).toContain(version)
+    // The same component as the provider card's band and Version part draws it.
+    const local = mount(ProgramStandingBadge, { standing }).host.firstElementChild!
+    const badge = program?.querySelector('dd > span')
+    expect([badge?.className, said(badge ?? null)]).toEqual([local.className, said(local)])
+  },
+)
+
+it('a server that says no version shows no version line', async () => {
+  const { inPane } = serverPage(async () => ({
+    state: 'usable',
+    login: 'account',
+    expiresAt: null,
+  }))
+  await settle()
+  expect(said(inPane('connection-status'))).toBe('Ready')
+  expect(inPane('server-program')).toBeNull()
 })

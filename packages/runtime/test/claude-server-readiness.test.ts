@@ -19,7 +19,7 @@ const environment = () => ({ PATH: folder, HOME: folder })
 const standIn = (status: string, statusExit = 0): void =>
   writeFileSync(
     join(folder, 'claude'),
-    `#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/calls"\nif [ "$1" = auth ]; then printf '%s\\n' '${status}'; exit ${statusExit}; fi\nprintf "stand-in Claude\\n"\n`,
+    `#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/calls"\nif [ "$1" = auth ]; then printf '%s\\n' '${status}'; exit ${statusExit}; fi\nprintf "2.1.200 (Claude Code)\\n"\n`,
     { mode: 0o755 },
   )
 
@@ -28,6 +28,7 @@ unixIt('is ready when the account’s PATH Claude runs and says it is signed in'
   expect(await claudeServerReadiness({ env: environment() })).toEqual({
     state: 'ready',
     reason: 'Claude is signed in.',
+    version: '2.1.200',
   })
   expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('--version\nauth status\n')
   expect(readdirSync(folder).sort()).toEqual(['calls', 'claude'])
@@ -41,6 +42,7 @@ unixIt(
       state: 'not-signed-in',
       reason: 'Not signed in on the server.',
       command: `${join(folder, 'claude')} auth login`,
+      version: '2.1.200',
     })
   },
 )
@@ -64,6 +66,7 @@ unixIt('stays ready when the server’s Claude cannot say whether it is signed i
   expect(await claudeServerReadiness({ env: environment() })).toEqual({
     state: 'ready',
     reason: 'Claude is installed.',
+    version: '2.1.200',
   })
 })
 
@@ -93,6 +96,7 @@ unixIt('installs Claude when the server has none, then asks it for its sign-in',
     state: 'not-signed-in',
     reason: 'Not signed in on the server.',
     command: `${join(folder, 'claude')} auth login`,
+    version: '2.1.200',
   })
   expect(ran).toEqual(['install'])
   expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('--version\nauth status\n')
@@ -123,6 +127,7 @@ unixIt('never installs over a Claude the server already has', async () => {
   expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
     state: 'ready',
     reason: 'Claude is signed in.',
+    version: '2.1.200',
   })
   expect(ran).toEqual([])
 })

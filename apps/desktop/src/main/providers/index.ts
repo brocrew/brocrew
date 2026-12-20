@@ -213,7 +213,12 @@ export function doorOverModules(
           SUPPORTED_PROVIDERS.map((provider) => removed(provider, connectionId)).find(Boolean),
         keys,
         keyCommands.refusals,
-        { link: servers, reached: reachedServers },
+        {
+          link: servers,
+          reached: reachedServers,
+          programStanding: (provider, version) =>
+            providerDefinitions[provider].programStanding?.(version),
+        },
       ),
     reachedByTheProgramLogin: (provider) => reachedByTheProgramLogin(bound(provider).list()),
     chosen: (provider, connectionId) => {
