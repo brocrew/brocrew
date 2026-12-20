@@ -134,7 +134,7 @@ export async function codexServerReadiness(seams: CodexServerSeams): Promise<Ser
   // Run in a terminal on the Mac, over `ssh -t`: the pinned program, in BroCrew's own sign-in folder.
   return {
     state: 'not-signed-in',
-    reason: 'Not signed in on the server.',
+    reason: 'Not signed in for BroCrew on the server.',
     command: `CODEX_HOME=${shellQuoted(home)} ${shellQuoted(binary)} login --device-auth`,
   }
 }
