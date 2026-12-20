@@ -110,6 +110,8 @@ export class ProviderAnswers {
     const stopsNothing =
       decision.outcome === 'cancel' && session.cancelsThatStopNothing.has(requestId)
     session.cancelsThatStopNothing.delete(requestId)
+    if (decision.outcome === 'allow_for_session' || decision.outcome === 'allow_all_for_session')
+      session.grantedForTheConversation = true
     this.host.publishOurs(session, {
       type: 'user_decision',
       requestId,
