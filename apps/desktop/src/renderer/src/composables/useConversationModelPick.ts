@@ -1,5 +1,6 @@
 import type { WhatAPickBecame } from '../../../shared/model-choice-contracts'
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
+import { onAServer } from '@brobot2/shared'
 import { useProviderConnections } from './useProviderConnections'
 import type { CreatedSession, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import { WHAT_A_PICK_CHANGED, type PickedModel } from '../lib/model-lists'
@@ -104,22 +105,34 @@ export function useConversationModelPick(
             model: next.model,
             effort: next.effort,
           }
+    const current = connections.value.find(
+      (row) => row.provider === session.provider && row.id === session.connectionId,
+    )
+    // A conversation keeps its machine, so a connection on another one is never offered here.
+    const elsewhere = connections.value.some(
+      (row) =>
+        row.provider === session.provider &&
+        row.id !== session.connectionId &&
+        (onAServer(current) || onAServer(row)),
+    )
     return {
       providers: [session.provider],
       profileId: session.profileId,
       connectionId: session.connectionId,
       chooseConnection: true,
       recordedConnection: true,
-      connectionName: connections.value.find(
-        (row) => row.provider === session.provider && row.id === session.connectionId,
-      )?.name,
+      connectionName: current?.name,
       shown,
       drafted,
       empty: 'Not named yet',
       reported: settings.reported ?? null,
       fixed: false,
       readOnly: !changeable.value,
-      note: changeable.value ? null : 'This conversation’s settings cannot be changed here.',
+      note: !changeable.value
+        ? 'This conversation’s settings cannot be changed here.'
+        : elsewhere
+          ? 'To use another machine, start a new conversation.'
+          : null,
       takeWords: 'Switch from your next message',
       take,
       capabilities: sources.capabilities(),

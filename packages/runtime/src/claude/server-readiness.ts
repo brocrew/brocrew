@@ -28,7 +28,7 @@ export function claudeServerReadiness(
                 state: 'cannot-connect',
                 reason:
                   error.code === 'ENOENT'
-                    ? "Claude isn't available on the server."
+                    ? "Claude isn't available on the server. Install Claude Code on the server, then Check again."
                     : said
                       ? `Claude could not run on the server: ${lastLineOf(said)}`
                       : 'Claude could not run on the server.',
