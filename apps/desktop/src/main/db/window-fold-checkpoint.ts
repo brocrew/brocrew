@@ -26,8 +26,18 @@ export const WINDOW_CHECKPOINT_ROWS_AT_ONCE = 100
  */
 export const WINDOW_CHECKPOINT_BYTES_AT_ONCE = 16 * 1024 * 1024
 
-/** The only folds the checkpoint keeps; rows for any other fold are ignored. */
-const CHECKPOINT_FOLDS: readonly string[] = ['pieces', 'routes', 'question-states']
+/**
+ * The only folds the checkpoint keeps; rows for any other fold are ignored. The incidents read's
+ * reconciliation and waiting-message folds are among them, or the first incidents read after a
+ * restart folds every conversation again, with the list queued behind it (1507).
+ */
+const CHECKPOINT_FOLDS: readonly string[] = [
+  'pieces',
+  'routes',
+  'question-states',
+  'reconciliation',
+  'messages',
+]
 
 const TABLE = `CREATE TABLE IF NOT EXISTS ${CHECKPOINT_TABLE} (
   fold TEXT NOT NULL,
