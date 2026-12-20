@@ -646,7 +646,9 @@ it('draws a newly titled idle conversation from the listing on a conversations n
       element.getAttribute('data-session-id'),
     )
 
-  await expect.poll(title).toBe('BroBot')
+  // The conversation's own profile says it is a BroBot row before the listing names it, so the
+  // fallback name is not drawn as its title.
+  await expect.poll(title).toBe('W17')
   expect(read).toHaveBeenCalledWith({ sessionIds: [sessionId] })
 
   listed = [
