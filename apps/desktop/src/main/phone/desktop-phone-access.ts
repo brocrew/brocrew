@@ -13,11 +13,12 @@ import type { ThemeStore } from '../themes/store'
 import type { PhoneAccessState } from '../../shared/phone-access-setting'
 import type { MainThreadWork } from '../stall-watch'
 import type { RuntimeEventSink } from '../runtime/conversation-caller'
-import { executeRuntimeCommand, webContentsSink } from '../runtime/ipc'
+import { aCommandsKind, executeRuntimeCommand, webContentsSink } from '../runtime/ipc'
 import { pastedImagesRoot, saveSentFileStream } from '../runtime/pasted-image'
 import type { RuntimeHost } from '../runtime/runtime-host'
 import { servePhone, type PhoneAccess } from './phone-access'
 import { phoneAccessSwitch } from './phone-access-switch'
+import { askingAs } from '../window-read-askers'
 
 export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
   let told: (state: PhoneAccessState) => void = () => {}
@@ -58,7 +59,10 @@ export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
       host: address.address,
       assets,
       themes: themes(),
-      command: (input) => executeRuntimeCommand(host, speakAs(access.owner() ?? owner), input),
+      command: (input) =>
+        askingAs(`phone ${aCommandsKind(input)}`, () =>
+          executeRuntimeCommand(host, speakAs(access.owner() ?? owner), input),
+        ),
       localZone: theZoneReadNow,
       handFile: async (file, cwd) => [await saveSentFileStream(files, file, cwd)],
     })

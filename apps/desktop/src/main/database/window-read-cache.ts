@@ -28,6 +28,7 @@ import {
   type WindowStoreReader,
 } from './window-read-protocol'
 import { sameForTheQueue, sameWindowWriter } from './window-stamps'
+import { noteWindowAsk } from '../window-read-askers'
 import type { WindowWriterStamp } from './window-writer-stamp'
 
 /** The listing a read was asked at: the publication's epoch and sequence, and which read it is. */
@@ -246,8 +247,10 @@ class WindowReadCache {
         if (
           sameAnswer(before, this.sample(query)) &&
           (query.kind !== 'listing' || kept.floor?.seq === this.host.publicationSeq())
-        )
+        ) {
+          noteWindowAsk(kind, 'kept')
           return compose(kept.result, kept.floor)
+        }
         continue
       }
       if (
@@ -349,6 +352,7 @@ class WindowReadCache {
               'reuse' in asked && asked.reuse?.routing !== undefined ? previousRouting : undefined,
           }
           this.windowPending[kind] = shared
+          noteWindowAsk(kind, 'read')
           const owned = shared
           // Settled before any caller's wait resumes, so they all find the failure remembered.
           void owned.read.then(
@@ -364,7 +368,7 @@ class WindowReadCache {
               if (this.windowPending[kind] === owned) this.windowPending[kind] = undefined
             })
             .catch(() => {})
-        }
+        } else noteWindowAsk(kind, 'joined')
         pending = shared.read
         origin = shared.stamp
         floor = shared.floor
