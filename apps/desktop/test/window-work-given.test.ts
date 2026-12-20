@@ -16,6 +16,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 import { RecordingSink } from './lib/host-fixture'
+import { withoutBrief } from './helpers/window-incident-cases'
 
 const cleanup: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -611,4 +612,51 @@ it('discards the whole prepared footer after two moving snapshots', async () => 
   expect(fresh.unmoved()).toBe(true)
   expect(fresh.facts.helpers.map((row) => row.piece)).toEqual(['given'])
   expect(fresh.facts.helpersIncomplete).toBe(false)
+})
+
+// Card 1344 follow-up: a giver's pieces fold every ledger it gave to, so the window worker folds
+// what is still open for the start notice, and the main thread does not.
+it('the worker answers what givers gave that is still open, as the store does, without briefs', () => {
+  const f = fixture()
+  const engine = new WindowReadEngine(f.file)
+  cleanup.push(() => engine.close())
+  const result = engine.read({ kind: 'pieces-given', givers: ['giver', 'holder'] })
+  expect(result.kind).toBe('pieces-given')
+  if (result.kind !== 'pieces-given') return
+  const open = [
+    ...f.store.piecesGivenBy('giver', undefined, 'open'),
+    ...f.store.piecesGivenBy('holder', undefined, 'open'),
+  ]
+  expect(open.length).toBeGreaterThan(0)
+  expect(result.pieces.value).toEqual(open.map(withoutBrief))
+  expect(JSON.stringify(result)).not.toContain('Report the result')
+})
+
+it('with a window worker, the start notice folds no given work on main', async () => {
+  const f = fixture()
+  const engine = new WindowReadEngine(f.file)
+  const asked: string[] = []
+  const { host } = hostWith(f, {
+    read: async (input) => {
+      asked.push(input.kind)
+      return engine.read(input)
+    },
+    close: async () => engine.close(),
+  })
+  const open = f.store.piecesGivenBy('giver', undefined, 'open')
+  const foldedOnMain = vi.spyOn(f.store, 'piecesGivenBy')
+
+  const given = await host.openWorkGivenBy(['giver'])
+  expect(given.map(({ piece, state }) => ({ piece, state }))).toEqual(
+    open.map(({ piece, state }) => ({ piece, state })),
+  )
+  expect(() => given[0]!.brief).toThrow()
+  expect(foldedOnMain).not.toHaveBeenCalled()
+  expect(asked).toEqual(['pieces-given'])
+})
+
+it('without a window worker, the start notice reads what was given at once, as before', () => {
+  const f = fixture()
+  const { host } = hostWith(f)
+  expect(host.openWorkGivenBy(['giver'])).toEqual(f.store.piecesGivenBy('giver', undefined, 'open'))
 })

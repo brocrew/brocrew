@@ -530,6 +530,7 @@ import {
   type ListingReadFloor,
 } from './host-split/answer-reads'
 import { openWindowReads } from '../database/open-window-reads'
+import { readWindowFact } from '../database/window-work-reading'
 import {
   asyncAgentCreationBook,
   asyncAgentRulesBook,
@@ -3147,6 +3148,7 @@ export class RuntimeHost implements LiveHost {
     startable: (sessionId) => this.resuming.startable(sessionId),
     theExchangeShownWith: (piece) => this.serviceStarts.theExchangeShownWith(piece),
     theIdsItStandsFor: (sessionId) => this.deliveryAndWindow.theIdsItStandsFor(sessionId),
+    openWorkGivenBy: (givers) => this.openWorkGivenBy(givers),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     theResetItWaitsFor: (provider, account) => this.limitHold.theResetItWaitsFor(provider, account),
     theWorldMoved: (what) => this.theWorldMoved(what),
@@ -3471,6 +3473,31 @@ export class RuntimeHost implements LiveHost {
 
   personsQueueRefused(because: string): PersonsQueueRefused {
     return this.listingsAndWindowReads.personsQueueRefused(because)
+  }
+
+  /**
+   * What `givers` gave that is still open. Each giver's fold reads every ledger it gave to, so with
+   * a window worker it is folded there, and comes back without briefs (reading one throws, as an
+   * incident read's does); without one, here and at once.
+   */
+  openWorkGivenBy(givers: readonly string[]): readonly PieceRow[] | Promise<readonly PieceRow[]> {
+    const here = () =>
+      givers.flatMap((giver) => this.deps.store.piecesGivenBy(giver, undefined, 'open'))
+    if (this.deps.windowReader === undefined || givers.length === 0) return here()
+    const briefless = {
+      enumerable: false,
+      get: (): never => {
+        throw new WindowReadUnavailable()
+      },
+    }
+    return this.windowReads
+      .query({ kind: 'pieces-given', givers: [...givers] }, (result) => {
+        if (result.kind !== 'pieces-given') throw new WindowReadUnavailable()
+        return readWindowFact(result.pieces).map(
+          (row) => Object.defineProperty({ ...row }, 'brief', briefless) as PieceRow,
+        )
+      })
+      .catch(here)
   }
 
   async workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut>> {
