@@ -5,7 +5,7 @@
 import type { ProviderProgramStanding } from './provider-program'
 
 /** A server's provider program: the version it says, and how that stands against the versions tested. */
-export interface ServerProgram {
+interface ServerProgram {
   readonly version: string
   readonly standing: ProviderProgramStanding
 }

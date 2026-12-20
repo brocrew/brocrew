@@ -126,6 +126,14 @@ it('asks for one admin command when the service would stop at logout', async () 
   expect(answer.reason).toBe('The server needs one admin command.')
 })
 
+it('keeps the version the provider said when it asks for an admin command', async () => {
+  const answer = await agentHostReadiness(provider({ ...READY, version: '2.1.200' }), {
+    user: 'ana',
+    lingerOn: lingers(false),
+  })
+  expect(answer).toMatchObject({ state: 'needs-admin', version: '2.1.200' })
+})
+
 it('says the same one line when only the provider needs an admin command', async () => {
   const sandbox: ServerState = {
     state: 'needs-admin',
