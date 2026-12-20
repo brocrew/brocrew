@@ -1,5 +1,13 @@
 # WhatsApp plugin source
 
+## 0.1.13
+
+- Ask an agent to follow a WhatsApp group.
+- New messages reach that conversation, including after reopening BroCrew.
+- See which conversations follow each group in WhatsApp settings.
+
+Requires BroCrew 0.2.71 or newer.
+
 A one-time port of the WhatsApp bridge and server from whatsapp-mcp (MIT, Copyright (c) 2025 Luke Harries; its notice is in `bridge/UPSTREAM-LICENSE` and ships in the package's `licenses/`), with the group-sending and file-typing checks of the source project that ran it. It has no runtime dependency on either. Only code was copied: no WhatsApp session, keys, message store, contacts or media. `COPY-INVENTORY.json` records each copied file, its source digest and its destination; `UPSTREAM-CHANGES.md` says what changed.
 
 ## What it does
