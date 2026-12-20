@@ -150,7 +150,8 @@ it('is not signed in when Codex has no sign-in or its sign-in is stale', async (
     const answer = await codexServerReadiness(seams())
     expect(answer).toEqual({
       state: 'not-signed-in',
-      reason: 'Not signed in on the server.',
+      // BroCrew keeps its own Codex sign-in there, so an account already signed in to Codex learns why.
+      reason: 'Not signed in for BroCrew on the server.',
       // The pinned program (the ARM one here) in BroCrew's own sign-in folder, not plain `codex login`.
       command: `CODEX_HOME=${shellQuoted(join(root, 'codex-home'))} ${shellQuoted(join(root, ARM_BINARY))} login --device-auth`,
     })
