@@ -94,7 +94,7 @@ const problem = (answer: { structured: Record<string, unknown> }): string =>
 const choices = (claudeKey = 'Fern team key') =>
   `Connections you can use: subscription (claude:sign-in, Claude); ${claudeKey} (claude-a, Claude); ChatGPT (codex:sign-in, Codex); Harbor team key (codex-a, Codex).`
 
-it('a running agent sees the same connection choices as a refusal', async () => {
+it('give work points a running agent to the same live connections as a refusal', async () => {
   world.anAgent('fern', 'normal', 'claude')
   world.anAgent('moss', 'nothing kept')
   let codexIsSetUp = false
@@ -104,6 +104,7 @@ it('a running agent sees the same connection choices as a refusal', async () => 
   try {
     const toolset = Reflect.get(host, 'agentToolsForSession').call(host, caller) as AgentToolset
     const wire = await rawMcpWire(toolset, 'give_work', closes)
+    const roster = await rawMcpWire(toolset, 'list_profiles', closes)
     const description = async () => {
       const { result } = await wire.list()
       const give = result?.tools?.find((one) => one.name === 'give_work')
@@ -111,7 +112,8 @@ it('a running agent sees the same connection choices as a refusal', async () => 
         Record<string, { description?: string }> | undefined
       return properties?.['connectionId']?.description
     }
-    expect(await description()).toMatch(
+    const initial = await roster.call({})
+    expect(initial.result?.content?.[0]?.text).toMatch(
       /Connections you can use: subscription \(claude:sign-in, Claude\)\.$/,
     )
 
@@ -129,7 +131,15 @@ it('a running agent sees the same connection choices as a refusal', async () => 
       model: 'fake-claude-a',
     })
     expect(JSON.stringify(refused.result)).toContain(choices())
-    expect(await description()).toContain(choices())
+    expect((await roster.call({})).result?.content?.[0]?.text).toContain(choices())
+    expect(await description()).toContain('Call list_profiles for current connections.')
+    expect(await description()).not.toContain('claude:sign-in')
+    expect((await callAs(host, caller, 'list_profiles', {})).structured['connections']).toEqual([
+      { id: 'claude:sign-in', name: 'subscription', provider: 'claude', needs_attention: false },
+      { id: 'claude-a', name: 'Fern team key', provider: 'claude', needs_attention: false },
+      { id: 'codex:sign-in', name: 'ChatGPT', provider: 'codex', needs_attention: false },
+      { id: 'codex-a', name: 'Harbor team key', provider: 'codex', needs_attention: false },
+    ])
   } finally {
     await Promise.all(closes.map((close) => close()))
   }
