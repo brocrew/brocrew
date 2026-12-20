@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { TheCliAnswersInOrder } from '../../../packages/runtime/test/the-cli-answers-in-order'
+import { ClaudeQueryDouble } from './lib/scripted-claude-query'
 import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { type RuntimeEvent } from '@brobot2/runtime'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
@@ -70,55 +70,16 @@ const SHIPPED_CLI = (() => {
 })()
 
 /** Replays captured frames through the product adapter, as the SDK would have yielded them. */
-class ReplayQuery {
-  private readonly buffer: SDKMessage[] = []
-  private resolve: ((result: IteratorResult<SDKMessage>) => void) | null = null
-  private done = false
-
-  emit(message: SDKMessage): void {
+class ReplayQuery extends ClaudeQueryDouble {
+  override emit(message: SDKMessage): void {
     // The capture scrubs its sent UUID; the replay stamps this result with the replay's send.
     if (message.type === 'result' && message.user_message_uuid === '<uuid>') {
       message = { ...message }
       delete message.user_message_uuid
       delete message.user_message_uuids
     }
-    if (this.resolve) {
-      const resolve = this.resolve
-      this.resolve = null
-      resolve({ value: message, done: false })
-      return
-    }
-    this.buffer.push(message)
+    super.emit(message)
   }
-
-  async interrupt(): Promise<void> {}
-  async setPermissionMode(): Promise<void> {}
-  close(): void {
-    this.done = true
-    if (this.resolve) {
-      const resolve = this.resolve
-      this.resolve = null
-      resolve({ value: undefined as never, done: true })
-    }
-  }
-
-  [Symbol.asyncIterator](): AsyncIterator<SDKMessage> {
-    return this.cli.over({
-      next: (): Promise<IteratorResult<SDKMessage>> => {
-        const queued = this.buffer.shift()
-        if (queued) return Promise.resolve({ value: queued, done: false })
-        if (this.done) return Promise.resolve({ value: undefined as never, done: true })
-        return new Promise((resolve) => {
-          this.resolve = resolve
-        })
-      },
-    })
-  }
-
-  /**
-   * F080: the CLI echoes the sent UUID; the replay supplies its own for the capture's placeholder.
-   */
-  readonly cli = new TheCliAnswersInOrder()
 }
 
 const roots: string[] = []

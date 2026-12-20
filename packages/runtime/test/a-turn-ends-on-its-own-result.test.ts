@@ -6,6 +6,7 @@ import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { afterEach, describe, expect, it } from 'vitest'
 import { ClaudeRuntime, type QueryFactory } from '../src/claude/claude-runtime'
 import type { RuntimeEvent } from '../src/events'
+import { BufferedClaudeQuery } from './buffered-claude-query'
 
 /**
  * # 🔴 F080 — a turn ends on its OWN result, and a burst the provider starts is a turn
@@ -45,50 +46,11 @@ const SHIPPED_CLI = (() => {
 })()
 
 /** Replays frames as the SDK would yield them, and hands back what the adapter pushed. */
-class ReplayQuery {
-  private readonly buffer: SDKMessage[] = []
-  private resolve: ((result: IteratorResult<SDKMessage>) => void) | null = null
-  private done = false
+class ReplayQuery extends BufferedClaudeQuery {
   prompt: AsyncIterator<SDKUserMessage> | null = null
-
-  emit(message: SDKMessage): void {
-    if (this.resolve) {
-      const resolve = this.resolve
-      this.resolve = null
-      resolve({ value: message, done: false })
-      return
-    }
-    this.buffer.push(message)
-  }
-
-  /** ⚑ Every frame was read, and the adapter is waiting for the next. */
-  get drained(): boolean {
-    return this.buffer.length === 0 && this.resolve !== null
-  }
 
   async interrupt(): Promise<void> {}
   async setPermissionMode(): Promise<void> {}
-  close(): void {
-    this.done = true
-    if (this.resolve) {
-      const resolve = this.resolve
-      this.resolve = null
-      resolve({ value: undefined as never, done: true })
-    }
-  }
-
-  [Symbol.asyncIterator](): AsyncIterator<SDKMessage> {
-    return {
-      next: (): Promise<IteratorResult<SDKMessage>> => {
-        const queued = this.buffer.shift()
-        if (queued) return Promise.resolve({ value: queued, done: false })
-        if (this.done) return Promise.resolve({ value: undefined as never, done: true })
-        return new Promise((resolve) => {
-          this.resolve = resolve
-        })
-      },
-    }
-  }
 }
 
 const roots: string[] = []

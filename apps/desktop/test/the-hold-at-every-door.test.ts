@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SDKMessage, SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
+import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import {
   type AgentRuntime,
@@ -28,6 +28,7 @@ import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { resourcesRoot } from '../src/main/resources/resources'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
+import { BufferedClaudeQuery } from '../../../packages/runtime/test/buffered-claude-query'
 import { latch } from './helpers/held-operation'
 import {
   RecordingSink,
@@ -95,18 +96,15 @@ const answering = (message: SDKUserMessage) => ({
   user_message_uuids: message.uuid === undefined ? [] : [message.uuid],
 })
 
-class AnsweringQuery {
+class AnsweringQuery extends BufferedClaudeQuery {
   readonly heard: SDKUserMessage[] = []
   readonly calls: string[] = []
   holding = false
   settingsHeld: Promise<void> | null = null
   private parked: (() => void) | null = null
   private interruptedWhileParked = false
-  private readonly out: SDKMessage[] = []
-  private wake: ((value: IteratorResult<SDKMessage>) => void) | null = null
-  private done = false
-
   constructor(prompt: AsyncIterable<SDKUserMessage>, providerId: string, cwd: string) {
+    super()
     void (async () => {
       let first = true
       for await (const message of prompt) {
@@ -152,16 +150,6 @@ class AnsweringQuery {
     if (this.settingsHeld !== null) await this.settingsHeld
   }
 
-  private emit(message: SDKMessage): void {
-    if (this.wake) {
-      const wake = this.wake
-      this.wake = null
-      wake({ value: message, done: false })
-      return
-    }
-    this.out.push(message)
-  }
-
   async interrupt(): Promise<void> {
     if (this.parked === null) return
     this.interruptedWhileParked = true
@@ -170,23 +158,6 @@ class AnsweringQuery {
     parked()
   }
   async setPermissionMode(): Promise<void> {}
-  close(): void {
-    this.done = true
-    const wake = this.wake
-    this.wake = null
-    wake?.({ value: undefined as never, done: true })
-  }
-
-  [Symbol.asyncIterator](): AsyncIterator<SDKMessage> {
-    return {
-      next: (): Promise<IteratorResult<SDKMessage>> => {
-        const queued = this.out.shift()
-        if (queued) return Promise.resolve({ value: queued, done: false })
-        if (this.done) return Promise.resolve({ value: undefined as never, done: true })
-        return new Promise((resolve) => (this.wake = resolve))
-      },
-    }
-  }
 }
 
 describe('670 · the hold at every door — the real Claude adapter', () => {
