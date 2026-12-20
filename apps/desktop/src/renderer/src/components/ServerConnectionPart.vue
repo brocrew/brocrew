@@ -101,6 +101,7 @@ async function remove(): Promise<void> {
         </button>
         <ServerCheckButton
           v-if="!settingUp && offers('check')"
+          data-cy="server-check"
           :checking="checking"
           @check="props.access.check(true)"
         />
@@ -133,6 +134,7 @@ async function remove(): Promise<void> {
       <div v-else-if="!settingUp" class="actions">
         <ServerCheckButton
           v-if="offers('check') && !saysSomething"
+          data-cy="server-check"
           :checking="checking"
           @check="props.access.check(true)"
         />

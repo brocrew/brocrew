@@ -11,6 +11,7 @@ import {
   signInProblem,
 } from '../lib/credential-words'
 import ErrorDetails from './ErrorDetails.vue'
+import ServerCheckButton from './ServerCheckButton.vue'
 
 /**
  * What to do about a profile whose provider sign-in will not run a turn (098).
@@ -176,15 +177,13 @@ const idle = computed(() => props.busy === 'idle')
       >
         {{ busy === 'copying' ? 'Copying…' : COPY_MACHINE_SIGN_IN }}
       </button>
-      <button
-        type="button"
+      <ServerCheckButton
         class="sign-in-secondary"
         data-cy="sign-in-check"
+        :checking="busy === 'checking'"
         :disabled="!idle"
-        @click="emit('check')"
-      >
-        {{ busy === 'checking' ? 'Checking…' : 'Check again' }}
-      </button>
+        @check="emit('check')"
+      />
       <button
         v-if="props.offerProviders"
         type="button"

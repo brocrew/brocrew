@@ -1,10 +1,14 @@
 <script setup lang="ts">
-defineProps<{ checking: boolean }>()
+const props = withDefaults(defineProps<{ checking: boolean; disabled?: boolean }>(), {
+  // Absent is not false: a Boolean prop would otherwise read as `false` and never turn off with the check.
+  disabled: undefined,
+})
 defineEmits<{ check: [] }>()
 </script>
 
 <template>
-  <button type="button" data-cy="server-check" :disabled="checking" @click="$emit('check')">
+  <button type="button" :disabled="props.disabled ?? props.checking" @click="$emit('check')">
+    <slot name="icon" />
     {{ checking ? 'Checking…' : 'Check again' }}
   </button>
 </template>

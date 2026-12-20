@@ -3,6 +3,7 @@ import { useFocusKept } from '../composables/useFocusKept'
 import type { useProviderKey } from '../composables/useProviderKey'
 import ErrorDetails from './ErrorDetails.vue'
 import ConnectionSheet from './ConnectionSheet.vue'
+import ServerCheckButton from './ServerCheckButton.vue'
 
 /** A key connection's actions: check, replace and remove, and what is said of its key. */
 const props = defineProps<{
@@ -54,14 +55,12 @@ function focusLeft(event: FocusEvent, part: HTMLElement | null): void {
           {{ keyRefusedSays }}
         </p>
         <div class="actions">
-          <button
-            type="button"
+          <ServerCheckButton
             data-cy="provider-key-check"
+            :checking="keyChecking"
             :disabled="keyBusy || !keyStatus?.set"
-            @click="checkKey"
-          >
-            {{ keyChecking ? 'Checking…' : 'Check again' }}
-          </button>
+            @check="checkKey"
+          />
           <button
             type="button"
             data-cy="provider-key-replace"

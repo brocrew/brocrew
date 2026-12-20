@@ -28,6 +28,7 @@ import { useModelLists } from '../composables/useModelLists'
 import type { ProviderSetupSays } from '../lib/provider-setup'
 import { useProviderKey } from '../composables/useProviderKey'
 import SignInPanel from './SignInPanel.vue'
+import ServerCheckButton from './ServerCheckButton.vue'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
 import { signInFact } from '../composables/useProfileSignIn'
@@ -553,14 +554,15 @@ defineExpose({ beginSetup })
             <div class="part-body">
               <template v-if="signInAuth?.state === 'usable'">
                 <div class="actions">
-                  <button
-                    type="button"
+                  <ServerCheckButton
+                    :checking="authBusy === 'checking'"
                     :disabled="authBusy !== 'idle'"
-                    @click="aPersonChecksAgain()"
+                    @check="aPersonChecksAgain()"
                   >
-                    <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
-                    {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
-                  </button>
+                    <template #icon
+                      ><svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg
+                    ></template>
+                  </ServerCheckButton>
                   <button
                     v-if="canSignInAgain"
                     type="button"
@@ -618,14 +620,12 @@ defineExpose({ beginSetup })
                     >
                       Cancel sign-in
                     </button>
-                    <button
-                      type="button"
+                    <ServerCheckButton
                       class="bb-button"
+                      :checking="authBusy === 'checking'"
                       :disabled="setupBusy"
-                      @click="aPersonChecksAgain()"
-                    >
-                      {{ authBusy === 'checking' ? 'Checking…' : 'Check again' }}
-                    </button>
+                      @check="aPersonChecksAgain()"
+                    />
                   </div>
                   <ProviderSetupProgress
                     :progress="nativeSetup.state.value?.progress ?? ''"
