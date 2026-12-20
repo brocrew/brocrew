@@ -326,7 +326,11 @@ function limitSays(provider: Provider): string | null {
     : 'near limit'
 }
 function tileSays(provider: Provider): { says: string; warns: boolean } {
-  if (versions.value?.[provider]?.program?.standing === 'missing')
+  // A server's connection runs without the program here, so it is drawn like any other.
+  if (
+    versions.value?.[provider]?.program?.standing === 'missing' &&
+    !((listed.value[provider] ?? 0) > 0)
+  )
     return { says: 'Not installed', warns: false }
   if (listed.value[provider] === 0) return { says: 'No connections', warns: false }
   const running = cast.runningConversations.value

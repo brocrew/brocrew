@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { launchChoicesOn, pickOn, typeAPrompt } from './server-pick-fixture'
 import type { ProviderConnection } from '@brobot2/shared'
-import type { AuthState, Provider, ProviderVersion } from '../../src/shared/runtime-ipc'
+import type { AuthState, Provider } from '../../src/shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import type { ConnectionView } from '../../src/shared/connection-views'
 import type { ProviderLaunchChoices } from '../../src/shared/provider-launch'
@@ -13,6 +13,7 @@ import {
   disposeRuntimeScreenFixture,
 } from './runtime-screen-fixture'
 import { mount } from './harness'
+import { PROGRAM_NOT_HERE } from './program-not-here-fixture'
 
 // Register the fixture's mocks before loading the root's composable imports.
 const { default: RuntimeScreen } =
@@ -22,24 +23,6 @@ const HERE = 'claude:sign-in'
 const SERVER = 'claude:fictional-server'
 const signedOut: AuthState = { state: 'absent', reason: 'No fictional login.' }
 const ready: AuthState = { state: 'usable', login: 'account', expiresAt: null }
-
-/** Claude Code is not installed on this computer. */
-const NOT_HERE: ProviderVersion = {
-  version: null,
-  reason: 'No fictional installed program.',
-  program: {
-    standing: 'missing',
-    from: null,
-    path: null,
-    version: null,
-    tested: null,
-    said: 'No fictional Claude Code on this computer.',
-    help: null,
-    update: null,
-    others: [],
-    updatedFrom: null,
-  },
-}
 
 /** This computer's own Claude sign-in, as its check answers. */
 let localAuth: AuthState
@@ -90,7 +73,7 @@ beforeEach(() => {
   for (const provider of ['claude', 'codex'] as const)
     useProfileSignIn(provider, DEFAULT_PROFILE_ID).auth = signedOut
   Object.assign(window.api.runtime, {
-    providerVersions: async () => ({ claude: NOT_HERE }),
+    providerVersions: async () => ({ claude: PROGRAM_NOT_HERE }),
     providerLaunchChoices: async (input: { provider: Provider; connectionId?: string }) =>
       launchChoices(input.provider, input.connectionId),
     checkProviderAuth: async (input: { provider: Provider; connectionId?: string }) =>

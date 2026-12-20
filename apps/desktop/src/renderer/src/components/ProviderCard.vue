@@ -666,9 +666,9 @@ defineExpose({ beginSetup })
             </div>
           </section>
         </template>
-        <template #models="{ connectionId, connectionName, ready, drawer }">
+        <template #models="{ connectionId, connectionName, onAServer, ready, drawer }">
           <ProviderModelsFold
-            v-if="!programMissing"
+            v-if="!programMissing || onAServer"
             :provider="props.provider"
             :connection-id="connectionId"
             :connection-name="connectionName"

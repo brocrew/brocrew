@@ -29,12 +29,12 @@ it('offers a server, and only a server, while the program is not on this compute
   connections([])
   const m = mountConnections('claude', notHere)
   await settle()
-  expect(m.q('connections-empty').textContent).toContain(
-    'Install Claude Code first, then add a connection.',
-  )
+  expect(m.q('connections-empty').textContent).toContain('No connections yet. Add one to start.')
   expect(disabled(m.q('connection-add-claude-server'))).toBe(false)
-  expect(disabled(m.q('connection-add-sign-in'))).toBe(true)
-  expect(disabled(m.q('connection-add-api-key'))).toBe(true)
+  for (const local of ['connection-add-sign-in', 'connection-add-api-key']) {
+    expect(disabled(m.q(local))).toBe(true)
+    expect(m.q(local).textContent).toContain('Install Claude Code first.')
+  }
 })
 
 it('shows a server connection, and adds another, while the program is not on this computer', async () => {
