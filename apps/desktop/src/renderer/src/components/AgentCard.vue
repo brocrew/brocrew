@@ -34,6 +34,8 @@ export interface FromThePane {
   readonly compaction?: CompactionFacts | null | undefined
   /** ⚑ **F093** · `true` where "What this agent receives" can open — absent draws no button. */
   readonly canOpenInputs?: boolean | undefined
+  /** `false` while the conversation is still opening: what Jobs holds is not yet read, not zero. */
+  readonly jobsRead?: boolean | undefined
 }
 </script>
 
@@ -785,6 +787,7 @@ const fileManager = fileManagerHere()
         :on-open-run="props.fromPane?.onOpenRun"
         :can-navigate="canReach"
         :show-schedule="scheduleShown"
+        :read="props.fromPane?.jobsRead !== false"
         @navigate="emit('navigate', $event)"
       />
 
