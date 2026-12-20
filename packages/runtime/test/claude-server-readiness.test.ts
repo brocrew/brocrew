@@ -87,19 +87,6 @@ it('installs with Anthropic’s own public installer, as a person runs it', () =
   expect(CLAUDE_SERVER_INSTALL).toBe('curl -fsSL https://claude.ai/install.sh | bash')
 })
 
-unixIt('carries the version Claude reports, for the row to show', async () => {
-  writeFileSync(
-    join(folder, 'claude'),
-    `#!/bin/sh\nif [ "$1" = auth ]; then printf '{"loggedIn": true}\\n'; exit 0; fi\nprintf '2.1.290 (Claude Code)\\n'\n`,
-    { mode: 0o755 },
-  )
-  expect(await claudeServerReadiness({ env: environment() })).toEqual({
-    state: 'ready',
-    reason: 'Claude is signed in.',
-    version: '2.1.290',
-  })
-})
-
 unixIt('installs Claude when the server has none, then asks it for its sign-in', async () => {
   const { ran, install } = anInstall()
   expect(await claudeServerReadiness({ env: environment(), install })).toEqual({

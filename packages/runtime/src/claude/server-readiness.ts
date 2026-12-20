@@ -130,16 +130,13 @@ export async function claudeServerReadiness(
         : 'Claude could not run on the server.',
     }
   }
-  const reported = /\d+\.\d+\.\d+\S*/.exec(version.stdout)?.[0]
-  const withVersion = reported === undefined ? {} : { version: reported }
   // Claude answers this from its own files, signed in or not.
   const status = await runClaude(['auth', 'status'], env, timeoutMs)
   const loggedIn = signedIn(status.stdout.trim())
-  if (loggedIn === true) return { state: 'ready', reason: 'Claude is signed in.', ...withVersion }
-  if (loggedIn === null) return { state: 'ready', reason: 'Claude is installed.', ...withVersion }
+  if (loggedIn === true) return { state: 'ready', reason: 'Claude is signed in.' }
+  if (loggedIn === null) return { state: 'ready', reason: 'Claude is installed.' }
   // Run in a terminal on the Mac, over `ssh -t`: the same program opens its own sign-in.
   return {
-    ...withVersion,
     state: 'not-signed-in',
     reason: 'Not signed in on the server.',
     command: `${shellQuoted(claudeOnPath(env) ?? 'claude')} auth login`,
