@@ -19,7 +19,7 @@ import { ReceiptSlots, queryCallReceipt } from './receipt-slots'
 import { CALL_RECEIPT_META, type CallTicket } from '../../../../../plugins/shared/call-receipts'
 import {
   CONVERSATION_CONTEXT,
-  type ConversationContext,
+  type CallContext,
 } from '../../../../../plugins/shared/conversation-messages'
 import type {
   BrokerAgent,
@@ -230,7 +230,7 @@ export async function openManagedPluginRoute(
   agent: BrokerAgent,
   diagnostic?: PluginToolDiagnostic,
   trace?: RouteAdmissionTrace,
-  caller?: ConversationContext,
+  caller?: CallContext,
 ): Promise<ManagedPluginRoute> {
   const report = (reason: Parameters<PluginToolDiagnostic>[0]) =>
     reportPluginToolFailure(diagnostic, reason)

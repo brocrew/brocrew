@@ -7,8 +7,9 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { isAbsolute, join } from 'node:path'
 import { z } from 'zod'
 import {
+  CALLER_IDENTITY_FEATURE,
   CONVERSATION_MESSAGES_FEATURE,
-  type ConversationContext,
+  type CallContext,
 } from '../../../../../../plugins/shared/conversation-messages'
 import { SupervisorStorage } from './storage'
 import { releasedDrainStalled } from './released-drain'
@@ -700,7 +701,7 @@ export class PluginWorkspaceLease {
   }
   /* The owner re-checks this lease, its generation and workspace on each agent-routes request. */
   async agentRoutes(input: {
-    caller?: Omit<ConversationContext, 'workspace'>
+    caller?: Omit<CallContext, 'workspace'>
     workspaceId: string
     incarnation: string
     occupied: string[]
@@ -716,7 +717,13 @@ export class PluginWorkspaceLease {
         kind: 'agent-routes',
         ...this.identity(),
         ...route,
-        ...(caller && this.features.includes(CONVERSATION_MESSAGES_FEATURE) ? { caller } : {}),
+        ...(caller && this.features.includes(CONVERSATION_MESSAGES_FEATURE)
+          ? {
+              caller: this.features.includes(CALLER_IDENTITY_FEATURE)
+                ? caller
+                : withoutAgent(caller),
+            }
+          : {}),
         release: input.release ?? false,
         format,
       },
@@ -873,7 +880,7 @@ export class PluginSupervisorAttachment {
     recordRouteAdmissionTrace(event)
   }
   async agentRoutes(input: {
-    caller?: Omit<ConversationContext, 'workspace'>
+    caller?: Omit<CallContext, 'workspace'>
     workspaceId: string
     incarnation: string
     occupied: string[]
@@ -962,4 +969,10 @@ export function pluginSupervisorRoot(options: {
   if (!root) return null
   if (!isAbsolute(root) || isWithinOrSame(options.appData, root)) refuse()
   return root
+}
+
+/** An owner that does not offer caller identity gets the context it always got. */
+function withoutAgent(caller: Omit<CallContext, 'workspace'>): Omit<CallContext, 'workspace'> {
+  const { agent: _agent, ...rest } = caller
+  return rest
 }

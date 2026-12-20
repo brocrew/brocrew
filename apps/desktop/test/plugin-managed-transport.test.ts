@@ -33,6 +33,30 @@ it('supplies the real calling conversation and replaces caller-supplied identity
   })
   expect(observed).toMatchObject({ 'brocrew/conversation': caller })
 })
+it('supplies the calling agent and replaces an agent the caller invented', async () => {
+  let observed: unknown
+  const f = await pluginProviderFixture({
+    onCall: (params) => {
+      observed = params._meta
+    },
+  })
+  cleanup.push(() => f.close())
+  const caller = {
+    workspace: 'fictional-workspace',
+    conversation: 'sess_real',
+    label: 'Real conversation',
+    agent: { slug: 'fictional-reader', name: 'Fictional Reader' },
+  }
+  const client = await connect(await f.route('caller-agent', caller))
+  await client.callTool({
+    name: 'echo',
+    arguments: { profile: 'fern' },
+    _meta: {
+      'brocrew/conversation': { ...caller, agent: { slug: 'someone-else', name: 'Someone' } },
+    },
+  })
+  expect(observed).toMatchObject({ 'brocrew/conversation': caller })
+})
 afterEach(async () => {
   vi.useRealTimers()
   for (const close of cleanup.splice(0).reverse()) await close()

@@ -1,5 +1,6 @@
 import { withManagedPluginAttachments, type AgentRuntime } from '@brobot2/runtime'
 import type { ProviderConnection } from '@brobot2/shared'
+import { agentCalling } from '../plugins/agent-calling'
 import { AGENT_TOOL_SERVER } from './agent-tools'
 import type { RuntimeHostDeps } from './host-dependencies'
 import { externalMcpContext } from './host-split/server-requests'
@@ -29,7 +30,11 @@ export function runtimePluginAttachments(
               profileId,
             ).externalMcp?.servers.map((one) => one.name) ?? []),
           ],
-          { conversation, label: nameByItsWork(conversation) },
+          {
+            conversation,
+            label: nameByItsWork(conversation),
+            agent: agentCalling(deps.store, profileId),
+          },
         ),
       )
     } catch {

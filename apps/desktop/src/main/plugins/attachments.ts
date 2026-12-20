@@ -7,7 +7,7 @@ import type {
   ManagedPluginAttachmentSource,
 } from '@brobot2/runtime/managed-plugin-session'
 import type { PluginSupervisorAttachment } from './supervisor/client'
-import type { ConversationContext } from '../../../../../plugins/shared/conversation-messages'
+import type { CallContext } from '../../../../../plugins/shared/conversation-messages'
 
 const Route = {
   name: z.string().max(64),
@@ -54,7 +54,7 @@ export class WorkspacePluginAttachments {
   ) {}
   agent(
     occupied: readonly string[],
-    caller?: Omit<ConversationContext, 'workspace'>,
+    caller?: Omit<CallContext, 'workspace'>,
   ): ManagedPluginAttachmentSource {
     const incarnation = randomUUID()
     const trace = createRouteAdmissionTrace((event) => this.owner.recordTrace?.(event))({
