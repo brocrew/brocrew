@@ -244,13 +244,14 @@ const withAWorker = [
     named: { label: 'W8.4', title: 'Newest pass', more: 2, others },
   }),
 ]
-/** The same three pieces as a read of the who-called-whom tree names them. */
+/** A read of the who-called-whom tree: the same three pieces, and one the row does not name. */
 const theTree = forestOf([
   conv('review', null),
   conv('helper', 'review'),
   task('helper', 'fictional-newest', 'W8.4', 'Newest pass', 'review', 'working', { givenAt: 3 }),
   task('helper', 'fictional-newer', 'W8.3', 'Newer pass', 'review', 'working', { givenAt: 2 }),
   task('helper', 'fictional-older', 'W8.2', 'Older pass', 'review', 'working', { givenAt: 1 }),
+  task('helper', 'fictional-tree', 'W8.9', 'Only in the tree', 'review', 'working', { givenAt: 4 }),
 ])
 
 it.each([
@@ -264,6 +265,8 @@ it.each([
   for (const piece of ['Newest pass', 'W8.3 · Newer pass', 'W8.2 · Older pass'])
     expect(helperOf(mac)).toContain(piece)
   expect(helperOf(mac)).not.toContain('more')
+  // A piece only the tree names is listed on neither screen: the phone's rows must equal these.
+  expect(helperOf(mac)).not.toContain('Only in the tree')
   screenFacts().update({ forest })
   expect((await thePhonesList(withAWorker)).sections).toEqual(mac)
 })
