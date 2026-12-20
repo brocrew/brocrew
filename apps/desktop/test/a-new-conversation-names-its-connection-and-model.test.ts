@@ -72,6 +72,38 @@ describe.each(providers)('a new %s conversation', (provider, connection, model) 
     expect(answer.ok).toBe(true)
   })
 
+  describe('a first give to a service agent', () => {
+    const first = (extra: Record<string, unknown>) =>
+      give(
+        provider,
+        { to: undefined, ...extra },
+        { serviceAt: () => ({ is: 'service', conversation: null, provider }) },
+      )
+
+    it('is refused when it names neither, and plans no start', () => {
+      const answer = first({})
+      expect(answer.ok).toBe(false)
+      if (answer.ok) return
+      expect(answer.refusal.rail).toBe('name-the-connection-and-model')
+      expect(answer.refusal.detail.missing).toEqual(['connectionId', 'model'])
+    })
+
+    it('is refused when it names a connection but no model', () => {
+      const answer = first({ connectionId: connection })
+      expect(answer.ok).toBe(false)
+      if (answer.ok) return
+      expect(answer.refusal.detail.missing).toEqual(['model'])
+    })
+
+    it('plans its start on that provider when it names both', () => {
+      const answer = first({ connectionId: connection, model })
+      expect(answer.ok).toBe(true)
+      if (!answer.ok) return
+      expect(answer.goes).toMatchObject({ to: 'a-service', conversation: null, provider })
+      expect(answer.asked).toMatchObject({ connectionId: connection, model })
+    })
+  })
+
   it('does not ask a give to an existing conversation to name them', () => {
     const answer = give(
       provider,
