@@ -238,6 +238,19 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
     expect(keptCheckpointRows()).toBe(1)
   })
 
+  it('yields between writes when the checkpoint answers reach the byte budget first', async () => {
+    const host = aHost()
+    const rows = Array.from({ length: 3 }, (_, index) => ({
+      ...aFold(`fictional-checkpoint-${index}`, index),
+      answer: new Uint8Array(600 * 1024),
+    }))
+    const keeps = vi.spyOn(scratch.store, 'keepWindowFoldCheckpoint')
+    await aCheckpointReader(host, rows, dataVersion)()
+
+    expect(keeps.mock.calls.map(([, batch]) => batch)).toEqual(rows.map((row) => [row]))
+    expect(keptCheckpointRows()).toBe(3)
+  })
+
   it('a refused checkpoint batch keeps no later batch', async () => {
     const host = aHost()
     const sessionId = await running(host, new RecordingSink('webContents:1'))
