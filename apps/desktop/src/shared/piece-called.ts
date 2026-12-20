@@ -317,15 +317,6 @@ export function theConversationCalled(agent: string, named: WorkThatNamesIt | nu
 }
 
 /**
- * The agent's name alone, from what {@link theConversationCalled} said: `Ada` for
- * `Ada (the owner of W1.2 · Build the pages)`. A name that holds no piece is already alone.
- */
-export function theAgentCalled(called: string): string {
-  const at = called.indexOf(` (${OWNER_OF}`)
-  return at < 0 ? called : called.slice(0, at)
-}
-
-/**
  * ⚑ **R3 · what a reader passes back to name a conversation** — the label of the piece that names it,
  * which every door that takes an agent takes (R1), or its id when it holds no piece and has no label.
  */

@@ -222,18 +222,14 @@ function since(at: number | null | undefined): { readonly since?: number } {
  * many other conversations hold its work, as {@link inTheBackground} says several. ⚑ F036 ·
  * *"owes an answer to Ada (the owner of W1.2 · Build the pages) +1"*, the same way.
  */
-export function agentStateWords(
-  state: AgentState,
-  /** How a conversation another is waiting on or owes an answer to is named; its whole name by default. */
-  called: (name: string) => string = (name) => name,
-): string {
+export function agentStateWords(state: AgentState): string {
   switch (state.is) {
     case 'needs-you':
       return 'needs you'
     case 'active':
       return 'active'
     case 'waiting-on-an-answer':
-      return `waiting on an answer from ${called(state.from)}`
+      return `waiting on an answer from ${state.from}`
     case 'owes-an-answer': {
       if (state.stalledQuestion !== undefined) {
         const count = state.unansweredQuestionCount ?? 1
@@ -243,7 +239,7 @@ export function agentStateWords(
         return `stalled: question ${state.stalledQuestion} remains unanswered after a reminder`
       }
       const [first, ...more] = state.to
-      const names = more.length === 0 ? called(first) : `${called(first)} +${String(more.length)}`
+      const names = more.length === 0 ? first : `${first} +${String(more.length)}`
       return `owes an answer to ${names}`
     }
     case 'in-the-background':
@@ -256,8 +252,8 @@ export function agentStateWords(
       // A holder that stopped with the work open is said as stopped, not waited on.
       const lead =
         stopped === undefined
-          ? `waiting on ${called(first)}`
-          : `${stopped.label} with ${called(stopped.holder)}: stopped at ${clockTime(stopped.at)}`
+          ? `waiting on ${first}`
+          : `${stopped.label} with ${stopped.holder}: stopped at ${clockTime(stopped.at)}`
       return more.length === 0 ? lead : `${lead} +${String(more.length)}`
     }
     case 'idle':

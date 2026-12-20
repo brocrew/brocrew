@@ -4,6 +4,9 @@ import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import PhoneBrowser from '../../src/renderer/src/phone/PhoneBrowser.vue'
 import { provideConversationStars } from '../../src/renderer/src/composables/useConversationStars'
+import { createSessionStore } from '../../src/renderer/src/lib/session-store'
+import type { SessionRecord } from '../../src/renderer/src/lib/session-record'
+import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import { OPEN_IN_ANOTHER_WINDOW } from '../../src/renderer/src/lib/taking-over'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
@@ -14,6 +17,7 @@ import type {
 import type { ListingAnswer, RecentConversation } from '../../src/shared/listing-published'
 import type { AgentIdentities, ResumableSessionInfo } from '../../src/shared/runtime-ipc'
 import { phoneStarredEntry } from '../helpers/phone-starred-entry'
+import { createdSession } from '../lib/created-session'
 import { inertDesktop, inertRuntime } from '../lib/inert-window-api'
 import { mount, unmountAll } from './harness'
 import { memoryStorage } from './memory-storage'
@@ -116,6 +120,32 @@ function drawn(root: Element) {
   }))
 }
 
+/** What the Mac hands over when a window opens `id`: its record, with nothing said yet. */
+const handedOver = (id: string) => {
+  const listedRow = listed.find((one) => one.sessionId === id)!
+  return {
+    ...createdSession({
+      sessionId: id,
+      profileId: listedRow.profileId ?? 'default',
+      cwd: listedRow.cwd,
+    }),
+    handover: 'recorded',
+    history: { entries: [], from: 1, hasOlder: false, turnAligned: true },
+  }
+}
+
+/** The records a Mac window holds once it has opened `id`, through the window's own store. */
+async function heldOnTheMac(id: string): Promise<readonly SessionRecord[]> {
+  const quiet = () => () => {}
+  const store = createSessionStore({
+    look: async () => handedOver(id),
+    onEvent: quiet,
+    onLiveness: quiet,
+  } as unknown as ClientSessionApi)
+  await store.look(id)
+  return store.live.value
+}
+
 /** The whole listing, or, with the quick first read given, a listing that is still being read. */
 const whole = (rows: readonly ResumableSessionInfo[], first?: readonly RecentConversation[]) =>
   first === undefined ? listing(rows) : new Promise<never>(() => {})
@@ -123,6 +153,7 @@ const whole = (rows: readonly ResumableSessionInfo[], first?: readonly RecentCon
 async function theMacsRail(
   rows: readonly ResumableSessionInfo[],
   first?: readonly RecentConversation[],
+  open: readonly SessionRecord[] = [],
 ) {
   vi.stubGlobal('api', {
     ...inertDesktop,
@@ -137,7 +168,7 @@ async function theMacsRail(
     setup() {
       const starred = provideConversationStars({ listStarredConversations: async () => stars })
       onMounted(starred.refresh)
-      return () => h(SideRail, { open: [], activeId: null, place: null, agents, readIdentities })
+      return () => h(SideRail, { open, activeId: null, place: null, agents, readIdentities })
     },
   })
   const m = mount(StarredRail, {}, { width: 266, height: 1200 })
@@ -159,6 +190,7 @@ const answers: Record<string, (body: unknown) => unknown> = {
 async function thePhonesList(
   rows: readonly ResumableSessionInfo[],
   first?: readonly RecentConversation[],
+  holds?: string,
 ) {
   aPhoneWhoseMacAlsoAnswers((body) => {
     const answer =
@@ -166,7 +198,9 @@ async function thePhonesList(
         ? () => whole(rows, first)
         : body.kind === 'listRecentConversations' && first !== undefined
           ? () => first
-          : answers[body.kind]
+          : body.kind === 'look' && holds !== undefined && body.sessionId === holds
+            ? () => handedOver(holds)
+            : answers[body.kind]
     if (answer === undefined) return undefined
     return Promise.resolve(answer(body)).then((value) => Response.json({ value }))
   })
@@ -176,6 +210,13 @@ async function thePhonesList(
     .poll(() => list().querySelector('[data-cy="open-starred-starred-newer"]'))
     .not.toBeNull()
   await expect.poll(() => list().textContent).toContain('Conversation W9.')
+  if (holds !== undefined) {
+    // Opened from its row, as a person does: the phone then holds its record.
+    list().querySelector<HTMLElement>(`[data-cy="open-session-${holds}"]`)!.click()
+    await expect
+      .poll(() => m.host.querySelector('[data-screen="conversation"]')?.checkVisibility())
+      .toBe(true)
+  }
   const sections = drawn(list())
   const latest = list().querySelector('[data-session-id="latest"]')?.textContent ?? ''
   m.unmount()
@@ -269,4 +310,10 @@ it.each([
   expect(helperOf(mac)).not.toContain('Only in the tree')
   screenFacts().update({ forest })
   expect((await thePhonesList(withAWorker)).sections).toEqual(mac)
+})
+
+it('a conversation the window holds is drawn the same on the phone and the Mac', async () => {
+  const mac = await theMacsRail(listed, undefined, await heldOnTheMac('middle'))
+  expect(mac.flatMap((one) => one.rows).some(([id]) => id === 'middle')).toBe(true)
+  expect((await thePhonesList(listed, undefined, 'middle')).sections).toEqual(mac)
 })

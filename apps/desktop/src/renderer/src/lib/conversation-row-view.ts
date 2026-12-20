@@ -3,7 +3,6 @@ import type { ConversationIdentity } from '../../../shared/conversation-title'
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import type { PaletteOpenRow } from './command-palette'
 import type { AgentFacets, Standing } from './agent-state'
-import { theAgentCalled } from '../../../shared/piece-called'
 import { standingOf } from './agent-state'
 import { facetsOfConversation, wordOfConversation } from './who-is-idle'
 import { railSectionOf, type RailSectionKey } from './rail-sections'
@@ -24,14 +23,11 @@ import { OPEN_IN_ANOTHER_WINDOW } from './taking-over'
 /** Listed row facts shared by the group, the phone and their view builder. */
 export interface RailRow extends PaletteOpenRow {
   readonly section: RailSectionKey
-  readonly agentLabel?: string
   readonly brobot: boolean
   readonly initialIdentity?: ConversationIdentity
   readonly activityAt?: number
   readonly worker?: ListedConversation['worker']
   readonly facets: AgentFacets
-  /** The state word with each conversation it names called by its agent alone, when that differs. */
-  readonly shortWord?: string
   readonly detail?: string
   readonly standing: Standing
   /** Another window has it open — said on the row, because a message from here is refused. */
@@ -79,23 +75,8 @@ export function conversationRowView(
     agents: AgentIdentities | null | undefined
     minute: number
     providerLabel: (provider: Provider) => string
-    form?: 'agent'
   },
 ): ConversationRowView {
-  if (context.form === 'agent') {
-    const label = row.agentLabel ?? row.label
-    return {
-      id: row.sessionId,
-      facets: row.facets,
-      plateLabel: label,
-      head: 'plain',
-      title: context.identity ? conversationRowTitle(row, context.identity) : label,
-      status: {
-        word: row.shortWord ?? row.word,
-        ...(row.shortWord === undefined ? {} : { whole: row.word }),
-      },
-    }
-  }
   const { identity, agents, minute, providerLabel } = context
   const rowTitle = conversationRowTitle(row, identity)
   const known =
@@ -159,7 +140,6 @@ export function listedConversationRow(
   const section = railSectionOf(host.identity)
   const purpose = onPurposeSaid(standing === 'idle', host.waitingOnPurpose)
   const word = limit?.short ?? purpose?.word ?? wordOfConversation(host, facets)
-  const short = limit?.short ?? purpose?.word ?? wordOfConversation(host, facets, theAgentCalled)
   return {
     ...(host.worker ? { worker: host.worker } : {}),
     sessionId: host.sessionId,
@@ -170,9 +150,7 @@ export function listedConversationRow(
     facets,
     standing,
     word,
-    ...(short === word ? {} : { shortWord: short }),
     ...(limit ? { detail: limit.detail } : purpose ? { detail: purpose.detail } : {}),
-    agentLabel: host.label,
     label: workerLabel(host.label, host.worker, host.named),
     named: host.named,
     // Its saved title came with the listing, so the rail need not read it.
