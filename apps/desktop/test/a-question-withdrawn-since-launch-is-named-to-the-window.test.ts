@@ -2,15 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Worker } from 'node:worker_threads'
 import { expect, it } from 'vitest'
 import { openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
-import { bundleAWorker } from './helpers/bundle-a-worker'
+import { startAWindowReader } from './helpers/start-a-window-reader'
 import { aLibraryHost } from './helpers/files-library-fixture'
 
 const migrationsDir = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
@@ -60,8 +58,7 @@ it('the person’s list names how each question ended since this launch, and onl
   asked('sess_before', 'req_before', 1_000)
   withdraws('sess_before', 'req_before', 2_000)
 
-  const worker = await bundleAWorker('src/main/db/window-reader.worker.ts', directory, 'window.cjs')
-  const reader = new WindowWorkerReader(new Worker(worker, { workerData: { file } }))
+  const reader = await startAWindowReader(file, directory, 'window.cjs')
   const host = aLibraryHost(directory, {
     store,
     windowReader: { read: (query) => reader.read(query), close: () => reader.close() },
