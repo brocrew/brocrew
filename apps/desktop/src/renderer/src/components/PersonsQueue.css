@@ -220,15 +220,6 @@
 /* 🔴 **557 · the stopped-work band.** ⛔ Set apart by the body's own gap: this is a different KIND
    of fact from the rows under it — nothing is frozen waiting on an answer, the work has simply
    stopped. ⚑ It carries a control, because there is somewhere to go. */
-.pq-stalled {
-  display: flex;
-  flex-direction: column;
-  padding: 0;
-  margin: 0;
-  gap: var(--space-3);
-  list-style: none;
-}
-
 .pq-stall {
   display: flex;
   flex-direction: column;

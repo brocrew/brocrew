@@ -126,7 +126,11 @@ const view = computed(() =>
     <p class="note">Work given to other agents</p>
 
     <template v-if="view">
-      <ol v-if="view.rows.length" class="rows" data-cy="work-rows">
+      <ol
+        v-if="view.rows.length"
+        class="rows bb-plain-list bb-plain-list--wide"
+        data-cy="work-rows"
+      >
         <li
           v-for="row in view.rows"
           :key="row.piece"
@@ -220,15 +224,6 @@ const view = computed(() =>
   color: var(--muted);
   font-size: var(--type-caption);
   line-height: 1.5;
-}
-
-.rows {
-  display: flex;
-  margin: 0;
-  flex-direction: column;
-  padding: 0;
-  gap: var(--space-4);
-  list-style: none;
 }
 
 .head {

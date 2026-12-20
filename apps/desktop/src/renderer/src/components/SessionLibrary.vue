@@ -564,7 +564,7 @@ const groups = computed(() => {
             @clear-search="clearSearch"
           />
 
-          <ul v-else-if="entries.length > 0" class="rows" data-cy="library-rows">
+          <ul v-else-if="entries.length > 0" class="rows bb-plain-list" data-cy="library-rows">
             <template v-for="group in groups" :key="group.key">
               <li class="divider" :data-cy="`library-band-${group.key}`">{{ group.label }}</li>
               <SessionLibraryRow
@@ -820,15 +820,6 @@ const groups = computed(() => {
 }
 
 /* ---------------------------------------------------------------- the list */
-
-.rows {
-  display: flex;
-  margin: 0;
-  padding: 0;
-  flex-direction: column;
-  gap: var(--space-3);
-  list-style: none;
-}
 
 .divider {
   margin: var(--space-6) 0 var(--space-1);

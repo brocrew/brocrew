@@ -306,6 +306,18 @@
   border-radius: var(--radius-md);
   gap: var(--space-2);
 }
+/* A vertical list with no bullets and no inset, 6px between its rows; `--wide` makes it 8px. */
+.bb-plain-list {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  gap: var(--space-3);
+  list-style: none;
+}
+.bb-plain-list--wide {
+  gap: var(--space-4);
+}
 /* A queue list's notice line, and the list itself, on the Waiting on you page. */
 .bb-queue-note {
   margin: 0;

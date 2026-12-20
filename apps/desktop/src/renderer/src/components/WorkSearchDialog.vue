@@ -102,7 +102,7 @@ async function runSearch(more = false): Promise<void> {
         <p v-if="result.hits.length === 0" data-cy="work-search-empty">
           {{ WORK_SEARCH_WORDS.empty }}
         </p>
-        <ol class="hits" data-cy="work-search-hits">
+        <ol class="hits bb-plain-list" data-cy="work-search-hits">
           <li v-for="hit in result.hits" :key="hit.piece">
             <div
               v-bind="props.canOpen === false ? {} : { role: 'button', tabindex: 0 }"
@@ -217,14 +217,6 @@ button {
 button:disabled {
   cursor: default;
   opacity: 0.6;
-}
-.hits {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  list-style: none;
 }
 .hit {
   display: flex;

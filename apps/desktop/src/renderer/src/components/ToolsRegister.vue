@@ -166,7 +166,7 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
                 {{ EXTERNAL_MCP_NONE_YET }}
               </p>
 
-              <ul v-else class="rows" data-cy="tools-rows">
+              <ul v-else class="rows bb-plain-list bb-plain-list--wide" data-cy="tools-rows">
                 <li
                   v-for="server in servers"
                   :key="server.id"
@@ -291,15 +291,6 @@ const settledHere = computed(() => queue.serverRequestsSettled.value.length)
   color: var(--faint);
   font-family: var(--font-mono);
   font-size: var(--type-caption);
-}
-
-.rows {
-  display: flex;
-  margin: 0;
-  padding: 0;
-  flex-direction: column;
-  gap: var(--space-4);
-  list-style: none;
 }
 
 .row {
