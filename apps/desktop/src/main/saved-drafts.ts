@@ -123,7 +123,7 @@ export interface RestoreSavedDraftsDeps {
   /**
    * Which of these requests are still open, an archived asker's among them, or `null` when that
    * cannot be said: a card's words are dropped only for a request this leaves out
-   * ({@link wholeOpenRequests}). A read off the main thread answers later, and the drafts wait.
+   * ({@link wholeOpenRequests}). This read is only for retiring slots on disk.
    */
   openRequests?: (
     requests: readonly string[],
@@ -138,10 +138,9 @@ export interface RestoreSavedDraftsDeps {
 }
 
 /**
- * Restore the stored draft book (null when there is none). Drops conversation drafts whose id
- * exists() rejects and card drafts whose request openRequests() leaves out (handing those
- * slots to drop); marks attached paths found gone as `missing` when the check answers within
- * the budgets.
+ * Restore drafts for the window and mark paths found gone within the check budgets. A card's words
+ * can be restored before the worker knows whether its request is over. Only the worker's complete
+ * answer lets main retire those slots on disk.
  */
 export async function restoreSavedDrafts(
   raw: unknown,
@@ -152,18 +151,23 @@ export async function restoreSavedDrafts(
   const now = deps.now ?? Date.now
   const until = now() + (deps.restoreWithinMs ?? RESTORE_WITHIN_MS)
   const listed = savedDraftsFrom(raw).drafts
-  // Asked only about the requests whose cards have words among them.
-  const cards = listed.flatMap((draft) => cardOfSlot(draft.slot)?.request ?? [])
-  const open = cards.length > 0 ? ((await deps.openRequests?.(cards)) ?? null) : null
-  const isOver = (slot: string): boolean => {
+  const cards = listed.flatMap(({ slot }) => {
     const card = cardOfSlot(slot)
-    return card !== null && open !== null && !open.has(card.request)
+    return card === null ? [] : [{ slot, request: card.request }]
+  })
+  if (cards.length > 0) {
+    const retireOverCards = async (): Promise<void> => {
+      const open = await deps.openRequests?.(cards.map(({ request }) => request))
+      if (open == null) return
+      const over = cards.filter(({ request }) => !open.has(request)).map(({ slot }) => slot)
+      if (over.length > 0) deps.drop?.(over)
+    }
+    void retireOverCards().catch(() => {
+      // A failed read cannot say that a request is over.
+    })
   }
-  const over = listed.map((draft) => draft.slot).filter(isOver)
-  if (over.length > 0) deps.drop?.(over)
-  const kept = listed.filter((draft) => {
-    if (cardOfSlot(draft.slot) !== null) return !isOver(draft.slot)
-    const conversation = conversationOfSlot(draft.slot)
+  const kept = listed.filter(({ slot }) => {
+    const conversation = conversationOfSlot(slot)
     return conversation === null || (conversation !== undefined && deps.exists(conversation))
   })
   let stalled = false

@@ -13,7 +13,7 @@ import { draftHandoffBeforeDrawing } from '../src/renderer/src/lib/kept-drafts'
 
 /**
  * At launch the requests behind saved card words are asked about off the main thread: one read of
- * the window's worker, which answers what the store would, and the drafts wait for it.
+ * the window's worker, which answers what the store would. Draft restore does not wait for it.
  */
 
 const migrations = fileURLToPath(new URL('../src/main/db/migrations', import.meta.url))

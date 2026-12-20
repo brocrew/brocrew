@@ -25,8 +25,8 @@ it('main keeps a card’s slot as it is handed over', () => {
   expect(savedDraftsFrom({ drafts: CARDS }).drafts).toEqual(CARDS)
 })
 
-it('at launch the words of a request still open come back, and those of one over do not', async () => {
-  expect(await restored(wholeOpenRequests(walk(['req_other'])))).toEqual([CARDS[1]])
+it('at launch the words come back even before main retires a closed card', async () => {
+  expect(await restored(wholeOpenRequests(walk(['req_other'])))).toEqual(CARDS)
 })
 
 it.each([
@@ -46,6 +46,17 @@ it.each([
   const drafts = [...CARDS, { slot: 'session:sess_gone', text: 'Another draft', attached: [] }]
   await restoreSavedDrafts({ drafts }, { exists: () => false, openRequests: () => open, drop })
   expect(drop.mock.calls.map(([slots]) => slots)).toEqual(gone)
+})
+
+it('a failed read leaves the saved words available and retires no slots', async () => {
+  const drop = vi.fn()
+  const openRequests = vi.fn().mockRejectedValue(new Error('fictional worker unavailable'))
+  const saved = await restoreSavedDrafts(
+    { drafts: CARDS },
+    { exists: () => false, openRequests, drop },
+  )
+  expect(saved.drafts).toEqual(CARDS)
+  expect(drop).not.toHaveBeenCalled()
 })
 
 it('what is open is asked only about the requests whose cards have words', async () => {
