@@ -1,6 +1,6 @@
 import { listingOf } from '../lib/listing-of'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { defineComponent, h, nextTick, reactive, ref } from 'vue'
+import { defineComponent, h, nextTick, ref } from 'vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
@@ -24,7 +24,7 @@ async function settled() {
 }
 
 describe('Worker titles in a large conversation rail', () => {
-  it('visits each forest node once and does no forest walk on selection or composer input', async () => {
+  it('reads no forest node to draw, select or type beside its workers', async () => {
     const rows = workerRows(32)
     Reflect.set(window, 'api', {
       runtime: {
@@ -88,8 +88,7 @@ describe('Worker titles in a large conversation rail', () => {
     view.q('rail-show-more').click()
     await nextTick()
     expect(view.host.querySelectorAll('[data-worker]')).toHaveLength(rows.length)
-    expect(visits).toBe(nodes.length)
-    visits = 0
+    expect(visits).toBe(0)
     railUpdated.mockClear()
     for (const row of rows.slice(1, 6)) {
       active.value = row.sessionId
@@ -109,52 +108,32 @@ describe('Worker titles in a large conversation rail', () => {
     expect(railUpdated).toHaveBeenCalledTimes(5)
   })
 
-  it('refreshes extra titles on replacement and in-place edits, and keeps ended and unread wording', async () => {
+  it("lists a worker's other open pieces from its own row, in the row's order", async () => {
     const rows = workerRows(3)
-    rows[0] = { ...rows[0]!, named: { ...rows[0]!.named!, more: 2 } }
-    rows[1] = { ...rows[1]!, named: { ...rows[1]!.named!, more: 2, ended: 'answered' } }
+    const others = [
+      { piece: 'fictional-newer', label: 'W91.3', title: 'Newer recipe' },
+      { piece: 'fictional-untitled', label: 'W91.4', title: null },
+      { piece: 'fictional-older', label: 'W91.2', title: 'Older recipe' },
+    ]
+    rows[0] = { ...rows[0]!, named: { ...rows[0]!.named!, more: 3, others } }
+    rows[1] = { ...rows[1]!, named: { ...rows[1]!.named!, ended: 'answered' } }
     Reflect.set(window, 'api', {
       runtime: {
         listConversations: listingOf(
           async () => rows,
           async () => [],
         ),
-        listResumable: async () => rows,
-        listUnresumable: async () => [],
       },
     })
-    screenFacts().update({ forest: null })
     const view = mount(SideRail, { open: [], activeId: null, place: null }, { width: 251.68 })
     await settled()
     const first = view.q(`open-session-${rows[0]!.sessionId}`)
     const finished = view.q(`open-session-${rows[1]!.sessionId}`)
-    expect(first.textContent).toContain('and 2 more')
-    expect(finished.textContent).not.toContain('more')
-    const extra = (piece: string, title: string, givenAt: number): ForestTask => ({
-      node: 'a-task',
-      under: { is: 'a-conversation', conversation: rows[0]!.sessionId },
-      givenBy: { is: 'the-person' },
-      work: { ...panelWork()[0]!, piece, label: piece, title, to: rows[0]!.sessionId, givenAt },
-    })
-    const newer = extra('W91.3', 'Newer recipe', 2)
-    const changing = reactive({ ...newer, work: { ...newer.work } })
-    screenFacts().update({ forest: forestOf([extra('W91.2', 'Older recipe', 1), changing]) })
-    await nextTick()
-    expect(
-      [...first.querySelectorAll('.rail-worker-piece')].map((node) => node.textContent),
-    ).toEqual(['Recipe', 'W91.3 · Newer recipe', 'W91.2 · Older recipe'])
-    changing.work.title = 'Changed recipe'
-    await nextTick()
-    expect(first.textContent).toContain('Changed recipe')
-    expect(first.textContent).not.toContain('Newer recipe')
-    changing.work.to = rows[2]!.sessionId
-    await nextTick()
-    expect(first.textContent).not.toContain('Changed recipe')
-    expect(first.textContent).toContain('and 1 more')
-    screenFacts().update({ forest: null })
-    await nextTick()
-    expect(first.textContent).not.toContain('Older recipe')
-    expect(first.textContent).toContain('and 2 more')
+    const pieces = () =>
+      [...first.querySelectorAll('.rail-worker-piece')].map((node) => node.textContent)
+    const listed = ['Recipe', 'W91.3 · Newer recipe', 'W91.4', 'W91.2 · Older recipe']
+    expect(pieces()).toEqual(listed)
+    expect(first.textContent).not.toContain('more')
     expect(finished.textContent).toContain('Menu')
     expect(finished.textContent).not.toContain('more')
   })

@@ -150,7 +150,6 @@ function recentRow(row: ListedConversation): ConversationRowView {
     identity: row.called ?? null,
     agents: null,
     minute: minute.value,
-    workByHolder: new Map(),
     providerLabel,
   })
 }
