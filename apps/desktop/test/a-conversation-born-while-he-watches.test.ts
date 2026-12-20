@@ -1,4 +1,8 @@
-import { neutralHostDeps, RecordingSink as WindowSink } from './lib/host-fixture'
+import {
+  fixtureProviderConfig,
+  neutralHostDeps,
+  RecordingSink as WindowSink,
+} from './lib/host-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -105,13 +109,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
       newSessionId: () => `sess_${++counter}`,
       closeDrainTimeoutMs: 40,
-      readProviderConfig: (provider, home) => ({
-        home,
-        homeEnv: 'CLAUDE_CONFIG_DIR',
-        model: 'm',
-        authNote: null,
-        files: [],
-      }),
+      readProviderConfig: fixtureProviderConfig,
       announce: (change) => {
         if (swallowing) return
         // ⚑ `persons` is announced from the store's record of each commit, whichever host or door
@@ -203,13 +201,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
         resolveCwd: (sessionId, requested) => requested ?? join(userData, 'scratch', sessionId),
         newSessionId: () => `quiet_${++counter}`,
         closeDrainTimeoutMs: 40,
-        readProviderConfig: (provider, home) => ({
-          home,
-          homeEnv: 'CLAUDE_CONFIG_DIR',
-          model: 'm',
-          authNote: null,
-          files: [],
-        }),
+        readProviderConfig: fixtureProviderConfig,
       })
       try {
         const { sessionId } = await quiet.createSession(
