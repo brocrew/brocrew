@@ -2,14 +2,13 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Worker } from 'node:worker_threads'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
-import { bundleAWorker } from './helpers/bundle-a-worker'
+import { startAWindowReader } from './helpers/start-a-window-reader'
 
 describe.each([175_930, 297_164])('a fictional %i-event conversation', (count) => {
   let directory: string
@@ -234,12 +233,7 @@ it.each(['rows', 'bytes', 'reply', 'cancelled', 'unread'] as const)(
         }
       }
       if (reason === 'reply') {
-        const workerFile = await bundleAWorker(
-          'src/main/db/window-reader.worker.ts',
-          directory,
-          'reader.cjs',
-        )
-        native = new WindowWorkerReader(new Worker(workerFile, { workerData: { file } }))
+        native = await startAWindowReader(file, directory, 'reader.cjs')
         const answer = await native.read({ kind: 'incidents' })
         expect(answer.kind).toBe('incidents')
         if (answer.kind === 'incidents')

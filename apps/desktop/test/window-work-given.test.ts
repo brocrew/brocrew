@@ -15,6 +15,7 @@ import { filesLibraryRevision } from '../src/main/database/files-library-windows
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
 import { bundleAWorker } from './helpers/bundle-a-worker'
+import { startAWindowReader } from './helpers/start-a-window-reader'
 import { RecordingSink } from './lib/host-fixture'
 import { withoutBrief } from './helpers/window-incident-cases'
 import { answerOn } from './helpers/call-tool'
@@ -282,8 +283,7 @@ it('reads Work cold after a rewrite overtakes its reused read', async () => {
 
 it('executes the window command in a real worker and handles input before its held reply', async () => {
   const f = fixture()
-  const bundle = await bundleAWorker('src/main/db/window-reader.worker.ts', f.directory, 'work.cjs')
-  const reader = new WindowWorkerReader(new Worker(bundle, { workerData: { file: f.file } }))
+  const reader = await startAWindowReader(f.file, f.directory, 'work.cjs')
   let release!: () => void
   const hold = new Promise<void>((resolve) => {
     release = resolve
@@ -482,12 +482,7 @@ it('reads relationship edges without folding recipient history on main', async (
     3,
   )
   const expected = createSessionStore(f.db).workThisOneGaveOut('giver')
-  const bundle = await bundleAWorker(
-    'src/main/db/window-reader.worker.ts',
-    f.directory,
-    'relationships.cjs',
-  )
-  const reader = new WindowWorkerReader(new Worker(bundle, { workerData: { file: f.file } }))
+  const reader = await startAWindowReader(f.file, f.directory, 'relationships.cjs')
   const { host } = hostWith(f, reader)
   const foldedOnMain = vi.spyOn(f.store, 'workThisOneGaveOut')
   const answer = await executeRuntimeCommand(host, new RecordingSink('relationships-window'), {
@@ -539,12 +534,7 @@ it('answers the relationship read from the second snapshot when a writer moves d
 
 it('reads bounded footer candidate pages through the real worker without retained folds', async () => {
   const f = fixture()
-  const bundle = await bundleAWorker(
-    'src/main/db/window-reader.worker.ts',
-    f.directory,
-    'footer-candidates.cjs',
-  )
-  const reader = new WindowWorkerReader(new Worker(bundle, { workerData: { file: f.file } }))
+  const reader = await startAWindowReader(f.file, f.directory, 'footer-candidates.cjs')
   cleanup.push(() => reader.close())
   for (const after of [null, 'given', 'missing']) {
     expect(await reader.read({ kind: 'turn-block-candidates', sessionId: 'giver', after })).toEqual(
@@ -570,12 +560,7 @@ it('reads bounded footer candidate pages through the real worker without retaine
 
 it('prepares footer facts through the worker with zero main candidate calls', async () => {
   const f = fixture()
-  const bundle = await bundleAWorker(
-    'src/main/db/window-reader.worker.ts',
-    f.directory,
-    'footer-facts.cjs',
-  )
-  const reader = new WindowWorkerReader(new Worker(bundle, { workerData: { file: f.file } }))
+  const reader = await startAWindowReader(f.file, f.directory, 'footer-facts.cjs')
   const { host } = hostWith(f, reader)
   const mainCandidates = vi.spyOn(f.store, 'turnBlockCandidates').mockImplementation(() => {
     throw new Error('Footer candidates ran on main')

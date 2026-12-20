@@ -3,9 +3,9 @@ import { setTimeout as deadline } from 'node:timers/promises'
 import { MessageChannel, Worker } from 'node:worker_threads'
 import { expect, it, vi } from 'vitest'
 import { PastWorkSearchReader } from '../src/main/database/past-work-search-reader'
-import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { bundleAWorker } from './helpers/bundle-a-worker'
+import { startAWindowReader } from './helpers/start-a-window-reader'
 import { answerOn } from './helpers/call-tool'
 import { aLibraryHost } from './helpers/files-library-fixture'
 import { world } from './profile-past-work-search-fixtures'
@@ -58,12 +58,7 @@ it('answers the window while an agent searches, then serves both queued agent re
   expect(expectedPastWork.ok).toBe(true)
 
   const { reader: agent, start, port, release } = await heldAgentReader(directory)
-  const windowEntry = await bundleAWorker(
-    'src/main/db/window-reader.worker.ts',
-    directory,
-    'window-reader.cjs',
-  )
-  const window = new WindowWorkerReader(new Worker(windowEntry, { workerData: { file } }))
+  const window = await startAWindowReader(file, directory, 'window-reader.cjs')
   const mainRead = vi.spyOn(store, 'transcript')
   const host = aLibraryHost(directory, {
     store,

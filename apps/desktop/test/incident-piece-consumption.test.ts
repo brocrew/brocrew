@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { Worker } from 'node:worker_threads'
 import { afterEach, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -10,12 +9,11 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { windowFoldCache } from '../src/main/db/window-fold-cache'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
-import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import { WindowIncidentReads } from '../src/main/db/window-incident-reads'
 import { recordedReadKey } from '../src/main/database/window-read-protocol'
 import { WindowReadUnavailable } from '../src/main/database/window-reads'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { bundleAWorker } from './helpers/bundle-a-worker'
+import { startAWindowReader } from './helpers/start-a-window-reader'
 import { adoptOwnerWithChild } from './helpers/adopt-owner-with-child'
 import { withoutBrief } from './helpers/window-incident-cases'
 
@@ -99,12 +97,7 @@ it.each([false, true])(
     expect(pieceReads).toBe(1)
 
     // The ordinary sweep asks for just its holder group through the actual worker protocol.
-    const entry = await bundleAWorker(
-      'src/main/db/window-reader.worker.ts',
-      directory,
-      'reconciliation-worker.cjs',
-    )
-    const reader = new WindowWorkerReader(new Worker(entry, { workerData: { file } }))
+    const reader = await startAWindowReader(file, directory, 'reconciliation-worker.cjs')
     try {
       const holders = ['alpha']
       const expectedWork = store.reconciliationWork(new Set(holders), rowsUnreadOnce())
