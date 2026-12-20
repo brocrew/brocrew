@@ -420,3 +420,15 @@ it('a new build removes the old build’s rows a bounded batch per write, and a 
   expect(withoutToken(restarted.engine.read({ kind: 'listing' }))).toEqual(withoutToken(listing))
   expect(restarted.counted.rows).toBe(0)
 })
+
+it('a checkpoint write retires old answers by bytes as well as rows', () => {
+  const f = fixture()
+  const insert = f.db.prepare(
+    `INSERT INTO window_fold_checkpoint (fold, session_id, made_by, generation, newest, fold_rows, answer)
+     VALUES ('pieces', ?, 'old-build', 0, 1, 1, zeroblob(?))`,
+  )
+  for (let n = 0; n < 3; n++) insert.run(`fictional-old-${n}`, 600 * 1024)
+
+  expect(f.store.keepWindowFoldCheckpoint('new-build', [], seenAt(f.db))).toBe(true)
+  expect(f.db.prepare('SELECT count(*) AS n FROM window_fold_checkpoint').get()).toEqual({ n: 2 })
+})

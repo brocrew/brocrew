@@ -238,6 +238,39 @@ function theCases(made: (host: RuntimeHost) => RuntimeHost): void {
     expect(keptCheckpointRows()).toBe(1)
   })
 
+  it.each([
+    { cost: 'new answers', bytes: 600 * 1024, replacedBytes: 0 },
+    { cost: 'answers replaced on disk', bytes: 32, replacedBytes: 600 * 1024 },
+  ])(
+    'yields between writes when $cost reach the byte budget first',
+    async ({ bytes, replacedBytes }) => {
+      const host = aHost()
+      const rows = Array.from({ length: 3 }, (_, index) => ({
+        ...aFold(`fictional-checkpoint-${index}`, index),
+        answer: new Uint8Array(bytes),
+        replacedBytes,
+      }))
+      const keep = scratch.store.keepWindowFoldCheckpoint.bind(scratch.store)
+      let yielded = false
+      const turns: boolean[] = []
+      const keeps = vi
+        .spyOn(scratch.store, 'keepWindowFoldCheckpoint')
+        .mockImplementation((...args) => {
+          turns.push(yielded)
+          if (turns.length === 1)
+            setImmediate(() => {
+              yielded = true
+            })
+          return keep(...args)
+        })
+      await aCheckpointReader(host, rows, dataVersion)()
+
+      expect(keeps.mock.calls.map(([, batch]) => batch)).toEqual(rows.map((row) => [row]))
+      expect(turns).toEqual([false, true, true])
+      expect(keptCheckpointRows()).toBe(3)
+    },
+  )
+
   it('a refused checkpoint batch keeps no later batch', async () => {
     const host = aHost()
     const sessionId = await running(host, new RecordingSink('webContents:1'))

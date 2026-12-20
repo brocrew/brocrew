@@ -1,8 +1,8 @@
 import type { PublicationEpoch } from '../../shared/data-version'
 import type { LimitsWriterStamp } from './limits-checks'
 import {
+  checkpointBatchEnd,
   checkpointMaker,
-  WINDOW_CHECKPOINT_ROWS_AT_ONCE,
   type CheckpointRow,
 } from '../db/window-fold-checkpoint'
 import {
@@ -568,8 +568,13 @@ class WindowReadCache {
         reuse: { token: kept.token, changed: [...changed] },
       })
       if (result.kind !== 'checkpoint' || result.rows.length === 0 || this.host.closed()) return
-      for (let at = 0; at < result.rows.length; at += WINDOW_CHECKPOINT_ROWS_AT_ONCE) {
+      for (let at = 0; at < result.rows.length;) {
         if (this.host.closed()) return
+        const end = checkpointBatchEnd(
+          result.rows,
+          at,
+          (row) => row.answer.length + (row.replacedBytes ?? 0),
+        )
         // A ledger rewritten since the worker's snapshot, up to this very write, is left out.
         this.host.checkCommitted()
         const now = this.sample({ kind: 'routes' })
@@ -582,13 +587,12 @@ class WindowReadCache {
         if (
           !(await this.host.keepWindowFoldCheckpoint(
             madeBy,
-            result.rows
-              .slice(at, at + WINDOW_CHECKPOINT_ROWS_AT_ONCE)
-              .filter((row) => !overtaken.has(row.sessionId)),
+            result.rows.slice(at, end).filter((row) => !overtaken.has(row.sessionId)),
             now.dataVersion,
           ))
         )
           return
+        at = end
         await new Promise((resolve) => setImmediate(resolve))
       }
     } finally {
