@@ -1,4 +1,5 @@
 import { clockTime, dayAndClockFormat } from '../../../shared/clock'
+import { conversationLink } from '../../../shared/links'
 import { sameLocalDay } from '../../../shared/local-time'
 import type { ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
 import { scheduledRepeatWords } from '../../../shared/scheduled-work-words'
@@ -105,7 +106,10 @@ export interface ScheduledRowWords {
   title: string
   work: boolean
   meta: string
-  line: string
+  /** Who it is from and to, as markdown with a conversation link for each conversation. */
+  fromTo: string
+  /** Held and repeating, each after a " · ". */
+  after: string
 }
 
 /** What a row says: its title, a Work tag, its time, and who it is from and to, held, repeating. */
@@ -116,13 +120,14 @@ export function scheduledRowWords(
 ): ScheduledRowWords {
   const { row } = entry
   const time = scheduledTimeOf(entry, section, now)
-  const { from, to } = fromAndTo(row)
-  const line = [`${from} → ${to}`, section === 'upcoming' ? heldWords(row) : null, repeatWords(row)]
+  const to = row.to.kind === 'person' ? 'you' : conversationLink(row.to.conversation, row.to.title)
+  const after = [section === 'upcoming' ? heldWords(row) : null, repeatWords(row)]
   return {
     title: row.title,
     work: row.kind === 'work',
     meta: 'coming' in time ? time.coming : time.passed,
-    line: line.filter(Boolean).join(' · '),
+    fromTo: `${conversationLink(row.from.conversation, row.from.title)} → ${to}`,
+    after: after.map((part) => (part ? ` · ${part}` : '')).join(''),
   }
 }
 

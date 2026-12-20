@@ -9,6 +9,7 @@ import {
   type ScheduledEntry,
   type ScheduledSection,
 } from '../lib/scheduled-list'
+import MarkdownWords from './MarkdownWords.vue'
 import OverlayHost from './OverlayHost.vue'
 import ScheduledJobDialog from './ScheduledJobDialog.vue'
 import SheetEntry from './SheetEntry.vue'
@@ -113,10 +114,12 @@ async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<vo
               :title="words.title"
               :badge="words.work ? 'Work' : ''"
               :meta="words.meta"
-              :line="words.line"
               :data-cy="`scheduled-row-${entry.key}`"
               @toggle="opened = { entry, section: part.key }"
             >
+              <template #line>
+                <MarkdownWords class="from-to" compact :text="words.fromTo" />{{ words.after }}
+              </template>
               <template v-if="part.action" #end>
                 <button
                   type="button"
@@ -199,6 +202,10 @@ async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<vo
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.from-to {
+  display: inline;
 }
 
 .more {

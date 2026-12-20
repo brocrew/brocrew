@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { repeatWords } from '../src/renderer/src/lib/scheduled-list'
+import { scheduledRepeatWords } from '../src/shared/scheduled-work-words'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aWakeUpWorld } from './lib/wake-up-world'
 import { waitFor } from './scheduled-jobs-provider-fixture'
@@ -94,11 +95,15 @@ describe('one schedule repeats every N hours', () => {
     expect(read()[0]?.lastDelivery?.dueAt).toBe(start + 8 * HOUR)
   })
 
-  it.each([0.5, 1, 25])('accepts %s hours without a policy interval limit', async (hours) => {
+  it.each([
+    [0.5, 'every 30 minutes'],
+    [1, 'every hour'],
+    [25, 'every 25 hours'],
+  ])('accepts %s hours without a policy interval limit', async (hours, words) => {
     const { result, at } = await remindPersonEvery(hours)
     expect(result.structured).toMatchObject({ outcome: 'ok', dueAt: at + hours * HOUR })
     const row = read()[0]!
-    expect(repeatWords(row)).toBe(hours === 1 ? 'every hour' : `every ${hours} hours`)
+    expect(repeatWords(row)).toBe(words)
   })
   it('keeps fractional-hour deadlines usable by toast and Dismiss over successive runs', async () => {
     const { result, at } = await remindPersonEvery(0.333333)
@@ -121,5 +126,26 @@ describe('one schedule repeats every N hours', () => {
     const { result } = await remindPersonEvery(3e9)
     expect(result.structured).toMatchObject({ outcome: 'refused' })
     expect(read()).toHaveLength(0)
+  })
+})
+
+describe('a repeat reads in minutes, hours or days', () => {
+  it.each([
+    [5 / 60, 'every 5 minutes'],
+    [0.0833, 'every 5 minutes'],
+    [1 / 60, 'every minute'],
+    [0.333333, 'every 20 minutes'],
+    [1.5, 'every 90 minutes'],
+    [2, 'every 2 hours'],
+    [24, 'every day'],
+    [48, 'every 2 days'],
+    [36, 'every 36 hours'],
+    [10 / 3600, 'every 10 seconds'],
+  ])('%s hours reads "%s"', (everyHours, words) => {
+    expect(scheduledRepeatWords({ everyHours, dailyAt: null })).toBe(words)
+  })
+
+  it('keeps a daily time as it is', () => {
+    expect(scheduledRepeatWords({ everyHours: null, dailyAt: '06:30' })).toBe('every day 06:30')
   })
 })

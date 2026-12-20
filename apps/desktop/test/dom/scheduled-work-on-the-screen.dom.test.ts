@@ -1,12 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, type Component } from 'vue'
 import AppMessageEntry from '../../src/renderer/src/components/AppMessageEntry.vue'
+import MessageLinks from '../../src/renderer/src/components/MessageLinks.vue'
 import ScheduledPage from '../../src/renderer/src/components/ScheduledPage.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import ToastStack from '../../src/renderer/src/components/ToastStack.vue'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { desktopProviderApi } from '../../src/renderer/src/client-provider/window'
 import { forgetScheduledWork } from '../../src/renderer/src/composables/useScheduledWork'
+import type { ResolvedMessageLink } from '../../src/renderer/src/lib/message-links'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
 import { clockTime, dayAndClockFormat } from '../../src/shared/clock'
 import { readLocalTimeFrom } from '../../src/shared/local-time'
@@ -350,6 +352,44 @@ describe('the Scheduled page', () => {
     await settled()
     await showTab(m, 'delivered')
     expect(rowIds(m, 'delivered')).toEqual(['brobot-to-you'])
+  })
+
+  it('says a repeat in minutes, hours or days, with no decimals', async () => {
+    const m = await page(
+      stub([
+        row({ id: 'five-minutes', nextDueAt: at(1, 9), everyHours: 5 / 60 }),
+        row({ id: 'two-days', nextDueAt: at(1, 10), everyHours: 48 }),
+      ]),
+    )
+    expect(words(rowIn(m, 'upcoming', 'five-minutes'), 'line')).toBe('Ada → you · every 5 minutes')
+    expect(words(rowIn(m, 'upcoming', 'two-days'), 'line')).toBe('Ada → you · every 2 days')
+  })
+
+  it('names each conversation with the app’s conversation link, and a press opens it', async () => {
+    const resolve = vi.fn<(target: string) => Promise<ResolvedMessageLink>>(async (target) => ({
+      state: 'available',
+      kind: 'conversation',
+      title: target,
+      status: 'Idle',
+      opens: { sessionId: decodeURIComponent(target.split('/').pop()!) },
+    }))
+    const open = vi.fn<(answer: ResolvedMessageLink) => Promise<boolean>>(async () => true)
+    const inLinks = defineComponent({
+      setup: () => () =>
+        h(MessageLinks, { resolve, press: () => open }, () => h(under(ScheduledPage, stub(ROWS)))),
+    })
+    const m = mount(inLinks, {}, { width: 1100, height: 900 })
+    await settled()
+    const bo = rowIn(m, 'upcoming', 'brobot-to-bo')
+    const links = [...bo.querySelectorAll<HTMLButtonElement>('[data-cy="message-link"]')]
+    expect(links.map((link) => link.textContent)).toEqual(['BroBot', 'Bo'])
+    expect(links.map((link) => link.closest('button.head'))).toEqual([null, null])
+    const toYou = rowIn(m, 'upcoming', 'ada-to-you')
+    expect(toYou.querySelectorAll('[data-cy="message-link"]')).toHaveLength(1)
+    links[1]!.click()
+    await expect.poll(() => open.mock.calls.length).toBe(1)
+    expect(open.mock.calls[0]![0].opens).toEqual({ sessionId: 'sess_bo' })
+    expect(document.querySelector('[data-cy="scheduled-job-dialog"]')).toBeNull()
   })
 
   it('opens a row in the job dialog with BroCrew’s own words', async () => {
