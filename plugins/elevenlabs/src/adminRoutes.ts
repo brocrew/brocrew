@@ -16,14 +16,30 @@ export function registerAdminRoutes(
 ) {
   let keyResult: 'works' | 'refused' | 'unavailable' | null = null
   let previewResult = ''
+  // The account's voices for the page's list, fetched once per saved key.
+  let voices: Array<{ id: string; name: string }> | undefined
   app.get('/healthz', (_req, res) => res.json({ ok: true, version }))
-  app.get('/v1/configuration', (_req, res) => {
+  app.get('/v1/configuration', async (req, res) => {
+    const request = new AbortController()
+    res.once('close', () => request.abort())
     try {
+      const keySaved = Boolean(store.key())
+      if (keySaved && !voices) {
+        try {
+          voices = (await speech.list(undefined, request.signal)).map(({ id, name }) => ({
+            id,
+            name,
+          }))
+        } catch {
+          // The page says the list could not be loaded and asks again on its next read.
+        }
+      }
       res.json({
-        keySaved: Boolean(store.key()),
+        keySaved,
         keyResult,
         intro: store.intro(),
         assignments: store.assignments(),
+        voices: keySaved ? (voices ?? null) : [],
         previewResult,
       })
     } catch {
@@ -42,11 +58,13 @@ export function registerAdminRoutes(
         case 'save-key':
           if (typeof key !== 'string' || !/^[!-~]+$/.test(key)) break
           store.setKey(key)
+          voices = undefined
           keyResult = null
           previewResult = ''
           return res.json({ applied: true })
         case 'remove-key':
           store.removeKey()
+          voices = undefined
           keyResult = null
           previewResult = ''
           return res.json({ applied: true })

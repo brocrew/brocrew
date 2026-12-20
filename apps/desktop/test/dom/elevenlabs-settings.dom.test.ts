@@ -22,6 +22,7 @@ function fixture() {
     keyResult: null as string | null,
     intro: { enabled: false, template: '{agent-name} is talking' },
     assignments: [{ slug: 'lark', name: 'Lark', voiceId: 'fixture-voice' }],
+    voices: [] as Array<{ id: string; name: string }> | null,
     previewResult: '',
   }
   const submitted: Array<Record<string, unknown>> = []
@@ -35,9 +36,14 @@ function fixture() {
       switch (payload.action) {
         case 'save-key':
           snapshot.keySaved = true
+          snapshot.voices = [
+            { id: 'fixture-voice', name: 'Fixture Voice' },
+            { id: 'fictional-voice-id-'.repeat(14), name: '(unnamed voice)' },
+          ]
           break
         case 'remove-key':
           snapshot.keySaved = false
+          snapshot.voices = []
           snapshot.keyResult = null
           break
         case 'check-key':
@@ -148,9 +154,14 @@ it('edits the intro, tries a voice, and removes an agent’s assignment', async 
   await p.shows('key-status', 'Saved')
   const voiceId = 'fictional-voice-id-'.repeat(14)
   const text = 'Here is a longer sample. '.repeat(60)
-  expect(p.input('voice-id').maxLength).toBe(-1)
+  const select = p.doc.getElementById('voice-id') as unknown as HTMLSelectElement
+  expect([...select.options].map((one) => one.text)).toEqual([
+    'Choose a voice',
+    'Fixture Voice',
+    '(unnamed voice)',
+  ])
   expect(p.input('try-text').maxLength).toBe(-1)
-  p.input('voice-id').value = voiceId
+  select.value = voiceId
   p.input('try-text').value = text
   p.submit('try-form')
   await p.shows('preview-result', 'Playing now.')

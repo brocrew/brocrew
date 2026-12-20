@@ -25,13 +25,20 @@ function showAssignments(assignments) {
   element('voices').replaceChildren(...rows)
   element('no-voices').hidden = rows.length > 0
   element('assignments').hidden = rows.length === 0
-  element('voice-ids').replaceChildren(
-    ...assignments.map(({ voiceId }) => {
-      const option = document.createElement('option')
-      option.value = voiceId
-      return option
-    }),
+}
+
+function showVoices(voices) {
+  const select = element('voice-id')
+  const chosen = select.value
+  const option = (value, text) => Object.assign(document.createElement('option'), { value, text })
+  const empty =
+    voices === null ? 'Could not load voices' : voices.length === 0 ? 'No voices' : 'Choose a voice'
+  select.replaceChildren(
+    option('', empty),
+    ...(voices ?? []).map(({ id, name }) => option(id, name)),
   )
+  select.value = chosen
+  select.disabled = !voices?.length
 }
 
 function showKey(saved) {
@@ -56,6 +63,7 @@ async function refresh() {
   element('intro-template').required = view.intro.enabled
   element('preview-result').textContent = view.previewResult
   showAssignments(view.assignments)
+  showVoices(view.voices)
   status.textContent = ''
   delete status.dataset.tone
   window.settingsLoadState.ready()

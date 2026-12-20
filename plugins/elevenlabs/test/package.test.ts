@@ -15,10 +15,16 @@ it('offers exactly three tools and keeps the settings route private', async () =
   expect(tools.every(({ inputSchema }) => inputSchema.additionalProperties === false)).toBe(true)
   expect((await f.request('/v1/configuration')).status).toBe(401)
   expect((await f.view()).keySaved).toBe(false)
+  expect((await f.view()).voices).toEqual([])
   expect((await f.apply({ action: 'save-key', key: KEY })).body).toEqual({ applied: true })
   await f.apply({ action: 'check-key' })
-  expect((await f.view()).keyResult).toBe('works')
   expect(f.provider.lists).toHaveLength(1)
+  const view = await f.view()
+  expect(view.keyResult).toBe('works')
+  expect(view.voices).toEqual(expect.arrayContaining([{ id: 'voice-a', name: expect.any(String) }]))
+  const listed = f.provider.lists.length
+  await f.view()
+  expect(f.provider.lists).toHaveLength(listed)
   expect((await f.apply({ action: 'try-voice', voiceId: 'voice-a', text: 'Sample' })).status).toBe(
     200,
   )
@@ -26,6 +32,14 @@ it('offers exactly three tools and keeps the settings route private', async () =
   expect((await f.view()).assignments).toEqual([])
   await f.apply({ action: 'remove-key' })
   expect((await f.view()).keySaved).toBe(false)
+})
+
+it('says the voice list could not load, and loads it after a working key is saved', async () => {
+  const f = await boot({ withKey: false })
+  await f.apply({ action: 'save-key', key: 'fictional-wrong-key' })
+  expect((await f.view()).voices).toBeNull()
+  await f.apply({ action: 'save-key', key: KEY })
+  expect((await f.view()).voices).toHaveLength(4)
 })
 
 it('accepts longer settings fields through admin HTTP and saves an empty disabled intro', async () => {
