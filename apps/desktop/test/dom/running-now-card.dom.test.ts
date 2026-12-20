@@ -211,26 +211,53 @@ it('is closed at zero jobs and opens when the person opens it', async () => {
   expect(m.q('running-now-rows').textContent).toContain('Nothing running.')
 })
 
-it('stays open once the person opened it, and stays shut once they shut it', async () => {
+it('holds what the person chose while jobs run, and closes when Jobs next empties', async () => {
   const state = reactive(createTranscript())
   const m = mount(RunningNowCard, { state }, { width: 380 })
   fold(m).click()
   await tick()
   startCheck(state)
   await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
   state.background.running = []
   await tick()
-  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+})
 
+it('applies the automatic rule again after Jobs has emptied, whatever the person did before', async () => {
+  const state = reactive(createTranscript())
+  const m = mount(RunningNowCard, { state }, { width: 380 })
   startCheck(state)
   await tick()
   fold(m).click()
   await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
   state.background.running = []
   await tick()
   startCheck(state)
   await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
+  state.background.running = []
+  await tick()
   expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+})
+
+it('lets a choice saved by an earlier build end when Jobs next empties', async () => {
+  storage.setItem('brobot2.cardRunningNowChoice', 'false')
+  const state = reactive(createTranscript())
+  const m = mount(RunningNowCard, { state }, { width: 380 })
+  expect(fold(m).getAttribute('aria-expanded')).toBe('true')
+  startCheck(state)
+  await tick()
+  state.background.running = []
+  await tick()
+  expect(fold(m).getAttribute('aria-expanded')).toBe('false')
+  m.unmount()
+  const again = mount(RunningNowCard, { state }, { width: 380 })
+  expect(fold(again).getAttribute('aria-expanded')).toBe('false')
+  startCheck(state)
+  await tick()
+  expect(fold(again).getAttribute('aria-expanded')).toBe('true')
 })
 
 it('opens by itself when a job starts and closes again when none is left', async () => {
