@@ -4,6 +4,7 @@ import { anOpenGate, ProviderDouble, type ResumeGate } from './lib/provider-doub
 import { newConversationGive } from './lib/give-fixture'
 import { wholeReply } from './lib/full-reply'
 import { waitFor } from './lib/f093-host'
+import { wholeAnswerOn as fullCall } from './helpers/call-tool'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { AgentToolset } from '@brobot2/runtime'
 import { RuntimeHost } from './helpers/giver-notice-host'
@@ -30,13 +31,6 @@ import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
  * ⛔ **The expected words are literals**; `nameByItsWork` is the subject, never the oracle.
  */
 
-/** The conversation a person is behind: the sink a window hands the host. */
-/** What a tool answered: the payload a model parses and the sentence it reads. */
-interface Answer {
-  readonly structured: Record<string, unknown>
-  readonly text: string
-}
-
 describe('F033 · a conversation is named by the work it holds now', () => {
   let resumeGate: ResumeGate
   beforeEach(() => {
@@ -54,16 +48,6 @@ describe('F033 · a conversation is named by the work it holds now', () => {
   const personOpens = personOpener(() => world, 'auto')
   const { ledger } = world
 
-  const fullCall = async (
-    toolset: AgentToolset,
-    name: ToolName,
-    args: Record<string, unknown>,
-  ): Promise<Answer> => {
-    const tool = toolset.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const answer = await tool.call(args)
-    return { structured: answer.structured as Record<string, unknown>, text: answer.text }
-  }
   const callOn = async (
     toolset: AgentToolset,
     name: ToolName,
