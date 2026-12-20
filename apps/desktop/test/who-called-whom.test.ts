@@ -668,13 +668,14 @@ describe('543 · who called whom', () => {
       expect(answer.children.rows.map((row) => row.conversation)).toEqual([child])
       // ⚑ **And it offers no act** — nothing on this answer is a press. ⚑ **D-016** · `710`'s
       // `readersProject` (a fact, not a press) went with projects. ⚑ W4.203 · `lastReported` is a
-      // fact too.
+      // fact too, and 1477's `underItsOpenWork`.
       expect(Object.keys(answer).sort()).toEqual([
         'children',
         'conversation',
         'lastReported',
         'parent',
         'readAt',
+        'underItsOpenWork',
         'workGivenOut',
         'workTakenIn',
       ])

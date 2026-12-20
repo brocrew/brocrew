@@ -104,18 +104,18 @@ describe('a conversation’s Waiting on you tab', () => {
       )
   })
 
-  it('names the conversation, the ones it started and the ones it gave work to', () => {
+  it('names the conversation and the ones working on its open pieces, and no other it started', () => {
     const reading = {
       conversation: 'sess_here',
       read: {
         children: { rows: [{ conversation: 'sess_started' }] },
         workGivenOut: { rows: [{ to: 'sess_given' }] },
+        underItsOpenWork: ['sess_on_its_piece'],
       },
     } as unknown as CastReading
     expect([...conversationAndHelpers(reading, 'sess_here')].sort()).toEqual([
-      'sess_given',
       'sess_here',
-      'sess_started',
+      'sess_on_its_piece',
     ])
     // A reading about another conversation names none of its helpers here.
     expect([...conversationAndHelpers(reading, 'sess_other')]).toEqual(['sess_other'])

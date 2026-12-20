@@ -194,19 +194,16 @@ export function waitingCards(
 }
 
 /**
- * A conversation and its helpers, as the cast last read them: the conversations it started and
- * those it gave work to. Only the conversation itself while the reading is about another one.
+ * A conversation and the ones working on its open pieces, all the way down, as the cast last read
+ * them (1477). A conversation it started or gave work to that has work of its own is not here. Only
+ * the conversation itself while the reading is about another one.
  */
 export function conversationAndHelpers(
   reading: CastReading | null,
   conversation: string,
 ): ReadonlySet<string> {
   const read = reading?.conversation === conversation ? reading.read : null
-  return new Set([
-    conversation,
-    ...(read?.children.rows ?? []).map((child) => child.conversation),
-    ...(read?.workGivenOut.rows ?? []).map((work) => work.to),
-  ])
+  return new Set([conversation, ...(read?.underItsOpenWork ?? [])])
 }
 
 /**
