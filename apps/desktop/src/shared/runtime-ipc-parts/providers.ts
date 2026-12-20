@@ -1,7 +1,18 @@
+import type { ConnectionKindView, ConnectionView } from '../connection-views'
+import type {
+  AddedProviderConnection,
+  UpdateProviderConnectionInput,
+} from '../provider-connection-edit'
+import type {
+  ProviderLaunchChoices,
+  ProviderModelReadInput,
+  ResolveProviderLaunchInput,
+  ResolvedProviderLaunch,
+} from '../provider-launch'
 import type { ProviderLimitSeen } from '../provider-limit'
-import type { AuthState, ProviderCapabilities } from '@brobot2/runtime'
-import type { KeptRulesFile } from '@brobot2/runtime/provider-module'
-import type { Provider } from '@brobot2/shared'
+import type { AuthState, ProviderCapabilities, ProviderSetup } from '@brobot2/runtime'
+import type { ApiKeyCheck, KeptRulesFile, ProviderVersion } from '@brobot2/runtime/provider-module'
+import type { Provider, ProviderConnection, ProviderDescriptor } from '@brobot2/shared'
 
 /**
  * 🔒 **Where a provider's API key stands** — what the Providers screen draws. ⛔ Never the key.
@@ -219,4 +230,87 @@ export interface ProviderSignInResult {
   success: boolean
   detail?: string
   state: AuthState
+}
+
+/** Provider facts and person intents, as the preload and the client both offer them. */
+export interface ProviderBridge {
+  providerLaunchChoices(input: ProviderModelReadInput): Promise<ProviderLaunchChoices>
+  resolveProviderLaunch(input: ResolveProviderLaunchInput): Promise<ResolvedProviderLaunch>
+  /** Registered descriptor facts in declaration order, without probing a provider. */
+  providerCatalogue(): Promise<readonly ProviderDescriptor[]>
+  /** Existing connection metadata only; no credential, home preparation or provider probe. */
+  providerConnections(): Promise<readonly ProviderConnection[]>
+  /** The kinds a provider offers, as data. */
+  connectionKinds(provider: Provider): Promise<readonly ConnectionKindView[]>
+  /**
+   * The set-up connections, and an added one that lost its key, each with its kind. Status is only
+   * what the door itself learned.
+   */
+  connectionViews(provider?: Provider): Promise<readonly ConnectionView[]>
+  updateProviderConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection>
+  addProviderConnection(input: {
+    provider: Provider
+    name: string
+    key: string
+  }): Promise<AddedProviderConnection>
+  addServerConnection(input: {
+    provider: Provider
+    name: string
+    host: string
+  }): Promise<ConnectionView>
+  removeProviderConnection(input: { provider: Provider; connectionId: string }): Promise<void>
+  /** Answers the hand-added models. */
+  addHandAddedModel(input: { provider: Provider; model: string }): Promise<readonly string[]>
+  /** Answers the hand-added models. */
+  deleteHandAddedModel(input: { provider: Provider; model: string }): Promise<readonly string[]>
+  /** 🔒 Where a provider's API key stands — never the key. */
+  apiKeyStatus(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyStatus>
+  /**
+   * 🔒 Keep a provider's API key, replacing any before it; answers where it stands now, and
+   * `refused` — words to act on, never the key — when it was not kept.
+   */
+  setApiKey(input: {
+    provider: Provider
+    key: string
+    connectionId?: string
+  }): Promise<ApiKeyChanged>
+  /** 🔒 Stop using a provider's API key; answers where it stands now. */
+  removeApiKey(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyChanged>
+  /** Asks the provider whether it accepts the key that is set. */
+  checkApiKey(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyCheck>
+  /** ⚑ Each provider's program as this install bundles it ({@link ProviderVersion}). */
+  providerVersions(): Promise<Readonly<Record<Provider, ProviderVersion>>>
+  /**
+   * How a person puts each provider's own login on this computer: its tool, the installer and
+   * sign-in command for this platform, and which platform that is. `null` for a provider that signs
+   * in inside this app and needs nothing installed.
+   */
+  providerSetup(): Promise<Readonly<Record<Provider, ProviderSetup | null>>>
+  /**
+   * ⚑ Each provider's newest usage reading per metered window ({@link ProviderUsageReading}); an
+   * empty list is no reading yet. ⚑ {@link onProvidersChanged} says when a new one lands.
+   */
+  providerUsage(): Promise<Readonly<Record<Provider, readonly ProviderUsageReading[]>>>
+  /**
+   * Measured when asked, no more often than every five seconds (a sooner ask gets the last
+   * answer); nothing is measured while nobody asks.
+   */
+  providerResources(): Promise<Readonly<Record<Provider, ProviderResources>>>
+  /**
+   * ⚑ A provider's login or usage moved ({@link ProvidersChangedMessage}). Returns the
+   * unsubscribe.
+   */
+  onProvidersChanged(listener: (message: ProvidersChangedMessage) => void): () => void
+  /**
+   * Whether a profile's credential can still run a turn, asked of its connection or provider
+   * program, not inferred from an error sentence.
+   */
+  checkProviderAuth(input: CheckProviderAuthInput): Promise<AuthState>
+  /** Re-copy this install’s profile homes, preserving keys and running tasks; reopen idle sessions. */
+  reprovisionProviderHomes(input: {
+    provider: Provider
+    statusOnly?: boolean
+  }): Promise<ProviderHomesReprovision>
+  /** Withdraw an in-flight sign-in. Safe when there is none. */
+  cancelProviderSignIn(input: ProviderProfileInput): Promise<void>
 }

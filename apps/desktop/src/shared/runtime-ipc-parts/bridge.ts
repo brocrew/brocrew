@@ -1,7 +1,4 @@
 import type { PauseAct } from './commands'
-import type { ConnectionKindView, ConnectionView } from '../connection-views'
-import type { AddedProviderConnection } from '../provider-connection-edit'
-import type { UpdateProviderConnectionInput } from '../provider-connection-edit'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type {
   AgentMemoryAmended,
@@ -46,12 +43,7 @@ import type { AgentInstructionsReading, InstructionUnread } from '../own-instruc
 import type { OwnNotesReading, OwnNotesUnread, OwnNoteSave } from '../own-notes'
 import type { PersonsQueueAnswer } from '../persons-published'
 import type { WorkClosedByAPerson, WorkTakenBackByAPerson } from '../piece-called'
-import type {
-  ProviderLaunchChoices,
-  ProviderModelReadInput,
-  ResolveProviderLaunchInput,
-  ResolvedProviderLaunch,
-} from '../provider-launch'
+import type { ProviderModelReadInput } from '../provider-launch'
 import type { LedgerWalk, PersonsDecision } from '../question-contracts'
 import type { RecentActivityReading } from '../recent-activity'
 import type { RuntimeChangeMessage } from './change-notices'
@@ -89,19 +81,13 @@ import type {
   RebuiltLedger,
 } from './library'
 import type {
-  ApiKeyChanged,
-  ApiKeyStatus,
-  CheckProviderAuthInput,
   KeptRuleRemoved,
   KeptRules,
   ProviderCapabilityMap,
+  ProviderBridge,
   ProviderConfigInfo,
-  ProviderHomesReprovision,
   ProviderProfileInput,
-  ProviderResources,
   ProviderSignInResult,
-  ProviderUsageReading,
-  ProvidersChangedMessage,
 } from './providers'
 import type {
   ChildSendResult,
@@ -157,20 +143,11 @@ import type {
   StartAndSendInput,
   StopBackgroundWorkInput,
 } from './sessions'
-import type {
-  AuthState,
-  CommandTail,
-  ProviderSetup,
-  ReprovisionOutcome,
-  ToolAnswer,
-} from '@brobot2/runtime'
-import type { ApiKeyCheck, ProviderVersion } from '@brobot2/runtime/provider-module'
-import type { Provider, ProviderConnection, ProviderDescriptor } from '@brobot2/shared'
+import type { CommandTail, ReprovisionOutcome, ToolAnswer } from '@brobot2/runtime'
+import type { Provider } from '@brobot2/shared'
 
 /** The API the preload exposes on `window.api.runtime`. */
-export interface RuntimeBridge {
-  providerLaunchChoices(input: ProviderModelReadInput): Promise<ProviderLaunchChoices>
-  resolveProviderLaunch(input: ResolveProviderLaunchInput): Promise<ResolvedProviderLaunch>
+export interface RuntimeBridge extends ProviderBridge {
   skills(request: SkillsRequest): Promise<SkillsReply>
   /**
    * `answerARefusal: true` answers a launch refusal that has a reason as a {@link RefusedLaunch}.
@@ -385,54 +362,11 @@ export interface RuntimeBridge {
    * the provider.
    */
   capabilities(): Promise<ProviderCapabilityMap>
-  /** Registered descriptor facts in declaration order, without probing a provider. */
-  providerCatalogue(): Promise<readonly ProviderDescriptor[]>
-  /** Existing connection metadata only; no credential, home preparation or provider probe. */
-  providerConnections(): Promise<readonly ProviderConnection[]>
-  connectionKinds(provider: Provider): Promise<readonly ConnectionKindView[]>
-  /**
-   * The set-up connections, and an added one that lost its key, each with its kind. Status is only
-   * what the door itself learned.
-   */
-  connectionViews(provider?: Provider): Promise<readonly ConnectionView[]>
-  updateProviderConnection(input: UpdateProviderConnectionInput): Promise<ProviderConnection>
-  addProviderConnection(input: {
-    provider: Provider
-    name: string
-    key: string
-  }): Promise<AddedProviderConnection>
-  addServerConnection(input: {
-    provider: Provider
-    name: string
-    host: string
-  }): Promise<ConnectionView>
-  removeProviderConnection(input: { provider: Provider; connectionId: string }): Promise<void>
   /**
    * The one model list a person picks from: the provider's rows and hand-added ones, the last
    * pick, and what a new conversation starts on.
    */
   modelList(input: ProviderModelReadInput): Promise<ModelList>
-  /** Answers the hand-added models. */
-  addHandAddedModel(input: { provider: Provider; model: string }): Promise<readonly string[]>
-  /** Answers the hand-added models. */
-  deleteHandAddedModel(input: { provider: Provider; model: string }): Promise<readonly string[]>
-  /** 🔒 Where a provider's API key stands — never the key. */
-  apiKeyStatus(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyStatus>
-  /**
-   * 🔒 Keep a provider's API key, replacing any before it; answers where it stands now, and
-   * `refused` — words to act on, never the key — when it was not kept.
-   */
-  setApiKey(input: {
-    provider: Provider
-    key: string
-    connectionId?: string
-  }): Promise<ApiKeyChanged>
-  /** 🔒 Stop using a provider's API key; answers where it stands now. */
-  removeApiKey(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyChanged>
-  /** Asks the provider whether it accepts the key that is set. */
-  checkApiKey(input: { provider: Provider; connectionId?: string }): Promise<ApiKeyCheck>
-  /** ⚑ Each provider's program as this install bundles it ({@link ProviderVersion}). */
-  providerVersions(): Promise<Readonly<Record<Provider, ProviderVersion>>>
   /** Every rule an *Always allow* kept beyond its conversation, file by file. */
   keptRules(): Promise<KeptRules>
   /** Remove one rule the kept-rules list holds from its file. */
@@ -441,27 +375,6 @@ export interface RuntimeBridge {
     file: string
     kept: string
   }): Promise<KeptRuleRemoved>
-  /**
-   * How a person puts each provider's own login on this computer: its tool, the installer and
-   * sign-in command for this platform, and which platform that is. `null` for a provider that signs
-   * in inside this app and needs nothing installed.
-   */
-  providerSetup(): Promise<Readonly<Record<Provider, ProviderSetup | null>>>
-  /**
-   * ⚑ Each provider's newest usage reading per metered window ({@link ProviderUsageReading}); an
-   * empty list is no reading yet. ⚑ {@link onProvidersChanged} says when a new one lands.
-   */
-  providerUsage(): Promise<Readonly<Record<Provider, readonly ProviderUsageReading[]>>>
-  /**
-   * Measured when asked, no more often than every five seconds (a sooner ask gets the last
-   * answer); nothing is measured while nobody asks.
-   */
-  providerResources(): Promise<Readonly<Record<Provider, ProviderResources>>>
-  /**
-   * ⚑ A provider's login or usage moved ({@link ProvidersChangedMessage}). Returns the
-   * unsubscribe.
-   */
-  onProvidersChanged(listener: (message: ProvidersChangedMessage) => void): () => void
   /**
    * Profile ids from the provider-home folders, the default always listed first.
    * A launch can create a folder, so RuntimeScreen re-reads after one.
@@ -603,22 +516,12 @@ export interface RuntimeBridge {
     mode: 'ask' | 'auto'
   }): Promise<{ defaultApprovalMode: 'ask' | 'auto' }>
   /**
-   * Whether a profile's credential can still run a turn, asked of its connection or provider
-   * program, not inferred from an error sentence.
-   */
-  checkProviderAuth(input: CheckProviderAuthInput): Promise<AuthState>
-  /**
    * Re-establishes this profile's use of its connection's sign-in; the provider's auth operation
    * supplies the result.
    */
   reprovisionProviderAuth(
     input: ProviderProfileInput & { connectionId?: string },
   ): Promise<ReprovisionOutcome>
-  /** Re-copy this install’s profile homes, preserving keys and running tasks; reopen idle sessions. */
-  reprovisionProviderHomes(input: {
-    provider: Provider
-    statusOnly?: boolean
-  }): Promise<ProviderHomesReprovision>
   /**
    * Sign this profile into its own account. **Resolves when the browser flow settles**, which may
    * be minutes — render a Cancel beside it and call {@link RuntimeBridge.cancelProviderSignIn}.
@@ -626,8 +529,6 @@ export interface RuntimeBridge {
   signInProvider(
     input: ProviderProfileInput & { connectionId?: string },
   ): Promise<ProviderSignInResult>
-  /** Withdraw an in-flight sign-in. Safe when there is none. */
-  cancelProviderSignIn(input: ProviderProfileInput): Promise<void>
   onEvent(listener: (message: RuntimeEventMessage) => void): () => void
   onLiveness(listener: (message: SessionLivenessMessage) => void): () => void
   /**
