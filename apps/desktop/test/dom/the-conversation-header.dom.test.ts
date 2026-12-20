@@ -260,8 +260,9 @@ describe('§1 · the act that carries a word keeps it, at every width the app ca
     await nextTick()
     await drawnReady()
 
-    // The bar draws no star and no tools count: the one is the list's, the other the Agent panel's.
-    for (const cy of ['conversation-star', 'open-session-tools', 'session-tools-count']) {
+    // The bar draws no tools count: it is the Agent panel's. (Its star needs the screen's stars,
+    // which this bare pane does not have.)
+    for (const cy of ['open-session-tools', 'session-tools-count']) {
       expect(m.q('session-header').querySelector(`[data-cy="${cy}"]`), cy).toBeNull()
     }
     // ⚑ **Derived from the mount**: every button in the bar, whatever it happens to be today — the

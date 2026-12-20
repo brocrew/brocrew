@@ -4,6 +4,7 @@ import { useProviderLabel } from '../composables/useProviderLabel'
 import { useHeaderStanding } from '../composables/useHeaderStanding'
 import BackButton from './BackButton.vue'
 import ConversationRow from './ConversationRow.vue'
+import ConversationStarButton from './ConversationStarButton.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import ProviderLimitHistory from './ProviderLimitHistory.vue'
 import { computed, ref, useId, watch } from 'vue'
@@ -414,6 +415,12 @@ const panelToggleName = computed(() =>
           </template>
         </div>
       </template>
+
+      <!-- The same star the list draws, so starring here shows there and the other way round. -->
+      <ConversationStarButton
+        v-if="session && props.desktopActions !== false"
+        :target="session.sessionId"
+      />
 
       <!-- The drawer, and the badge that is the point of it. Attention trace #1: it is OUTSIDE the
          drawer, so a shut drawer hides the list and never the fact. -->
