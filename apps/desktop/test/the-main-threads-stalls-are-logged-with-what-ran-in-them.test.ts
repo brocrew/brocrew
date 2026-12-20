@@ -192,6 +192,20 @@ describe('§2 · a late tick with little CPU is a wait, unless the system paused
     expect(watch.lines).toHaveLength(1)
   })
 
+  it('⚑ a low-CPU gap the window was out of sight in is logged when timed work filled it, and still counted when nothing did', () => {
+    const watch = aWatch({ lifecycle: (now) => new WhatTheAppWasDoing(false, now) })
+    // A write that held the thread for the whole gap, while the window was out of sight.
+    watch.work.add('store.atomically', 8600)
+    watch.advance(TICK + 8600, 10)
+    expect(watch.lines).toHaveLength(1)
+    expect(watch.lines[0]).toMatch(/^main thread waited up to 8700 ms using 10 ms of CPU/)
+    expect(watch.lines[0]).toContain('store.atomically 8600 ms')
+    // The same gap with nothing timed in it is the system pausing the timer.
+    watch.advance(TICK + 8600, 10)
+    expect(watch.lines).toHaveLength(1)
+    expect(watch.watch.takeCounts()).toMatchObject({ waits: 1, outOfSight: 1 })
+  })
+
   it('⚑ a wait that begins as the window comes into sight is logged', () => {
     const watch = aWatch({ lifecycle: (now) => new WhatTheAppWasDoing(false, now) })
     watch.advance(TICK, TICK)
