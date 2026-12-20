@@ -98,6 +98,20 @@ describe('a small window read does not wait behind a heavy one that has not star
     expect(sentTo(worker).map((one) => one.id)).toEqual([1, 42])
   })
 
+  it('keeps back a read of the saved card requests like the other heavy reads, so a small read passes it', async () => {
+    const { worker, reader } = await aReaderReadyFor()
+    const running = reader.read(heavy())
+    const requests = reader.read({ kind: 'open-requests', requests: ['req_a'] })
+    const meanwhile = reader.read(small())
+    for (const read of [running, requests, meanwhile]) void read.catch(() => {})
+    await settle()
+    expect(sentTo(worker).map((one) => one.id)).toEqual([1, 3])
+
+    worker.emit('message', { type: 'read', id: 1, result: routesAnswer })
+    await settle()
+    expect(sentTo(worker)).toContainEqual({ id: 2, kind: 'open-requests' })
+  })
+
   it('sends the next heavy read when the running one failed', async () => {
     const { worker, reader } = await aReaderReadyFor()
     const running = reader.read(heavy())

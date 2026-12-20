@@ -41,6 +41,7 @@ type Pending = {
 const HEAVY_WINDOW_READS: ReadonlySet<WindowReadQuery['kind']> = new Set([
   'incidents',
   'listing',
+  'open-requests',
   'routes',
 ])
 
