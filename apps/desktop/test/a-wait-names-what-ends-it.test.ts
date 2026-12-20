@@ -16,6 +16,7 @@ import { resourcesRoot } from '../src/main/resources/resources'
 import { RecordingSink, numberedLaunches } from './lib/host-fixture'
 import { settle } from './helpers/test-timing'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { callOn as call } from './helpers/call-tool'
 
 /**
  * A wait names what will end it.
@@ -68,15 +69,6 @@ describe('a wait names what will end it', () => {
     window = new RecordingSink('webContents:1')
   })
 
-  const call = async (
-    toolset: AgentToolset,
-    name: ToolName,
-    args: Record<string, unknown>,
-  ): Promise<Record<string, unknown>> => {
-    const tool = toolset.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    return (await tool.call(args)).structured as Record<string, unknown>
-  }
   const ok = async (
     toolset: AgentToolset,
     name: ToolName,

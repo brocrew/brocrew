@@ -23,6 +23,7 @@ import {
   neutralHostDeps,
   numberedLaunches,
 } from './lib/host-fixture'
+import { callOn } from './helpers/call-tool'
 // ⚠️ **The sink INTERFACE is the host's, not the wire's** — the wire declares the message.
 
 /**
@@ -174,14 +175,7 @@ describe('371 · a narrowing that means something', () => {
   /** The toolset one session is offered, called the way a provider would call it. */
   const toolsOf = (sessionId: string) => {
     const set = agentToolsFor(host, sessionId)
-    const call = async (
-      name: ToolName,
-      args: Record<string, unknown>,
-    ): Promise<Record<string, unknown>> => {
-      const tool = set.tools.find((one) => one.name === name)
-      if (tool === undefined) throw new Error(`no such tool: ${name}`)
-      return (await tool.call(args)).structured as Record<string, unknown>
-    }
+    const call = (name: ToolName, args: Record<string, unknown>) => callOn(set, name, args)
     return { set, call }
   }
 
