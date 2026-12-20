@@ -38,8 +38,9 @@ const held = computed(
 /**
  * What the person last chose, kept on this computer: `'true'` is shut and `'false'` is open. Until
  * they choose, Jobs is open while it holds something and closed at zero. A choice holds while jobs
- * run and ends when Jobs next empties, whichever build saved it; it is then kept as `'auto'`, which
- * reads back as no choice. It is kept under its own key: what the earlier fold left under
+ * run and ends when Jobs holds nothing, whichever build saved it, and the card may not have been
+ * there to see it end: it is also looked at when the card is drawn. It is then kept as `'auto'`,
+ * which reads back as no choice. It is kept under its own key: what the earlier fold left under
  * `brobot2.cardRunningNowFolded` was never a choice made against this rule, so it counts for
  * nothing.
  */
@@ -50,9 +51,13 @@ const fold = usePersistentChoice<Fold>(
   (value): value is Fold => value === 'true' || value === 'false',
 )
 const shown = computed(() => (fold.value === 'auto' ? held.value > 0 : fold.value === 'false'))
-watch(held, (now) => {
-  if (now === 0) fold.value = 'auto'
-})
+watch(
+  held,
+  (now) => {
+    if (now === 0) fold.value = 'auto'
+  },
+  { immediate: true },
+)
 const historyOpen = ref(false)
 const unavailable = ref(false)
 const asked = ref(new Set<string>())
