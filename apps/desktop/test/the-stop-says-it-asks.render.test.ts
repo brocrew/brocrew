@@ -10,7 +10,13 @@ import { useConversationControls } from '../src/renderer/src/composables/useConv
 import { stopJoinsThatAsk } from '../src/renderer/src/lib/stop-unanswered'
 import { ASKED_TO_STOP } from '../src/shared/how-work-stopped'
 import { DEFAULT_PROFILE_ID, type CreatedSession } from '../src/shared/runtime-ipc'
-import { decode, escapeRegExp, render, shown } from './helpers/rendered-markup.render.fixture'
+import {
+  count,
+  footMarkupOf,
+  footOf,
+  render,
+  titlesOf,
+} from './helpers/rendered-markup.render.fixture'
 
 /**
  * # 🔴 737 · Draw 3 — the Stop says what a press does: *the turn is asked to stop* (`730` F-3)
@@ -98,34 +104,6 @@ function oldClaimsIn(text: string): string[] {
   }
   return hits
 }
-
-/** ⚑ The `title` of every element with this `data-cy`, decoded — `[]` when none is drawn. */
-const titlesOf = (markup: string, cy: string): string[] =>
-  [...shown(markup).matchAll(new RegExp(`<[a-z]+\\b[^>]*data-cy="${escapeRegExp(cy)}"[^>]*>`, 'g'))]
-    .map((tag) => /\btitle="([^"]*)"/.exec(tag[0])?.[1])
-    .filter((title): title is string => title !== undefined)
-    .map(decode)
-
-/** ⚑ How many times an element with this `data-cy` is drawn. */
-const count = (markup: string, cy: string): number =>
-  shown(markup).split(`data-cy="${cy}"`).length - 1
-
-/**
- * ⚑ The foot's own markup, comments gone — where the key hint's `<strong>` can be read. ⚠️ The
- * component's scoped-style attribute (`data-v-…`) is dropped from every tag, so a hint reads as
- * `<strong>Esc</strong>` whatever the build hashes it to.
- */
-function footMarkupOf(html: string): string {
-  const body = /<p[^>]*data-cy="composer-hint"[^>]*>([\s\S]*?)<\/p>/.exec(shown(html))?.[1]
-  expect(body, 'no composer-hint was drawn').toBeDefined()
-  return body!.replace(/ data-v-[\w-]+(="[^"]*")?/g, '')
-}
-
-/** ⚑ The foot, as a person reads it — tags gone, whitespace collapsed. */
-const footOf = (html: string): string =>
-  decode(footMarkupOf(html).replace(/<[^>]+>/g, ''))
-    .replace(/\s+/g, ' ')
-    .trim()
 
 const composer = (props: Record<string, unknown>): Promise<string> =>
   render(PromptComposer, { draft: '', who: 'Codex', ...props })
