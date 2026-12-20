@@ -3,7 +3,7 @@ import { expectRecordedCannotRun, expectTaskKept } from './lib/recorded-send'
 import { aStreamThatCanFailAndAClose } from './lib/provider-double'
 import { wakeWorkLedger } from './helpers/wake-work-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { performance } from 'node:perf_hooks'
+import { fixturePhaseTracer } from './helpers/fixture-phase-trace'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -402,41 +402,7 @@ describe('§2 · the fold — a stop ends the drive it cut, and nothing else', (
 // §3 · the host
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
-const traceFixturePhase = <T>(phase: string, operation: () => T): T => {
-  const began = performance.now()
-  const emit = (event: string, outcome?: string): void => {
-    console.log(
-      JSON.stringify({
-        fixture: 'stop-fixture',
-        phase,
-        event,
-        outcome,
-        atMs: performance.now(),
-        elapsedMs: performance.now() - began,
-      }),
-    )
-  }
-  emit('begin')
-  try {
-    const value = operation()
-    if (value instanceof Promise) {
-      void value.then(
-        () => {
-          emit('end', 'fulfilled')
-        },
-        () => {
-          emit('end', 'rejected')
-        },
-      )
-      return value
-    }
-    emit('end', 'returned')
-    return value
-  } catch (error) {
-    emit('end', 'threw')
-    throw error
-  }
-}
+const traceFixturePhase = fixturePhaseTracer('stop-fixture')
 
 let launchTraceId = 0
 
