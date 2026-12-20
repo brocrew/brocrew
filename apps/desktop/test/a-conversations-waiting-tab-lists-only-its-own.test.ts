@@ -29,25 +29,31 @@ function queue(kept = false): PersonsQueue {
   const incidents = rowsIn('incident')
   const recoveries = rowsIn('recovery')
   const stopped = rowsIn('stopped')
-  const more = <Row>(rows: Row[], tag: string, each: (row: Row) => Row): Row[] =>
-    kept ? [...rows, ...rows.map(each).map((row) => ({ ...row, key: `${tag}-kept` }))] : rows
+  const more = <Row extends object>(rows: Row[], tag: string): Row[] =>
+    kept ? [...rows, ...rows.map((row) => ({ ...row, key: `${tag}-kept` }))] : rows
   return {
     view: ref({ rows: questions }),
-    cardRows: ref(more(questions, 'question', (row) => row)),
-    workWaits: ref({ todos: { rows: todos }, incidents: { rows: incidents }, recoveries: { rows: recoveries } }),
-    todoCards: ref(more(todos, 'todo', (row) => row).map((row) => ({ row }))),
+    cardRows: ref(more(questions, 'question')),
+    workWaits: ref({
+      todos: { rows: todos },
+      incidents: { rows: incidents },
+      recoveries: { rows: recoveries },
+    }),
+    todoCards: ref(more(todos, 'todo').map((row) => ({ row }))),
     asks: ref({ rows: rowsIn('ask', (sessionId) => ({ askId: `ask-${sessionId}` })) }),
     serverRequests: ref({ rows: servers }),
     serverRequestsSettled: ref(
-      kept ? servers.map((row) => ({ row: { ...row, requestId: `${row.requestId}-kept` } })) : [],
+      kept
+        ? servers.map((row) => ({ row: { ...row, requestId: `server-${row.sessionId}-kept` } }))
+        : [],
     ),
     workCards: ref({
-      incidents: more(incidents, 'incident', (row) => row).map((entry) => ({ entry })),
-      recoveries: more(recoveries, 'recovery', (row) => row).map((entry) => ({ entry })),
+      incidents: more(incidents, 'incident').map((entry) => ({ entry })),
+      recoveries: more(recoveries, 'recovery').map((entry) => ({ entry })),
     }),
     stalled: ref({ rows: rowsIn('stalled') }),
     stopped: ref({ rows: stopped }),
-    stoppedCards: ref(more(stopped, 'stopped', (row) => row).map((row) => ({ row }))),
+    stoppedCards: ref(more(stopped, 'stopped').map((row) => ({ row }))),
   } as unknown as PersonsQueue
 }
 
