@@ -16,12 +16,7 @@ import {
   weighedSignInCheck,
   type KeyAnswer,
 } from '../../providers/index'
-import {
-  refusedLoginKey,
-  profileSignInKey,
-  AUTH_CHECK_TIMEOUT_MS,
-  signInNotChecked,
-} from './sign-ins'
+import { refusedLoginKey, AUTH_CHECK_TIMEOUT_MS, signInNotChecked } from './sign-ins'
 import {
   type AuthState,
   type RuntimeEvent,
@@ -52,7 +47,6 @@ interface ProviderCredentialsHost {
   launches(): LaunchRegistry
   modelCatalogues(): Pick<ModelCatalogues, 'setProviderVersion' | 'forgetProviderModels'>
   providerLimitFacts(): Pick<CurrentProviderLimitFacts, 'retireHistory'>
-  homeCopyJobs(): ReadonlyMap<string, Promise<void>>
   rejectedMachineLogins(): Map<string, object>
   now(): number
   providersMoved(message: ProvidersChangedMessage): void
@@ -61,7 +55,7 @@ interface ProviderCredentialsHost {
   letTheWakeUpsWaitingForItsKeyGo(connectionId: string): void
   connectionFor(provider: Provider, connectionId: string): ProviderConnection
   logAuthDiagnostic(verb: string, provider: Provider, error: unknown): Record<never, never>
-  rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
+  openHomeLaunch(provider: Provider, profileId: string, what: string): Promise<Launch>
   readsAnOlderLogin(session: HostedSession): boolean
   publishStateIfChanged(session: HostedSession): void
 }
@@ -436,14 +430,7 @@ export class ProviderCredentials {
     if (!ops) return { state: 'unknown', reason: 'this app build cannot check provider sign-ins' }
     let launch: Launch
     try {
-      let copying: Promise<void> | undefined
-      while (
-        (copying = this.host.homeCopyJobs().get(profileSignInKey(provider, profileId))) !==
-        undefined
-      )
-        await copying
-      launch = this.host.launches().open(`${provider} sign-in check`)
-      this.host.rememberHomeLaunch(provider, profileId, launch)
+      launch = await this.host.openHomeLaunch(provider, profileId, `${provider} sign-in check`)
     } catch {
       return { state: 'unknown', reason: 'BroCrew is shutting down, so it did not ask.' }
     }

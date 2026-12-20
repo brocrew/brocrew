@@ -5450,7 +5450,6 @@ export class RuntimeHost implements LiveHost {
     launches: () => this.launches,
     modelCatalogues: () => this.modelCatalogues,
     providerLimitFacts: () => this.providerLimitFacts,
-    homeCopyJobs: () => this.homeCopyJobs,
     rejectedMachineLogins: () => this.rejectedMachineLogins,
     now: () => this.now(),
     providersMoved: (message) => this.providersMoved(message),
@@ -5461,8 +5460,8 @@ export class RuntimeHost implements LiveHost {
     connectionFor: (provider, connectionId) => this.deps.door.chosen(provider, connectionId),
     logAuthDiagnostic: (verb, provider, error) =>
       this.teardown.logAuthDiagnostic(verb, provider, error),
-    rememberHomeLaunch: (provider, profileId, launch) =>
-      this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch),
+    openHomeLaunch: (provider, profileId, what) =>
+      this.homeLaunchesAndSignIns.openHomeLaunch(provider, profileId, what),
     readsAnOlderLogin: (session) => this.readsAnOlderLogin(session),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
   })
@@ -6766,9 +6765,8 @@ export class RuntimeHost implements LiveHost {
 
   private readonly modelProbe = new ModelProbe(() => this.deps, {
     launches: () => this.launches,
-    homeCopyJobs: () => this.homeCopyJobs,
-    rememberHomeLaunch: (provider, profileId, launch) =>
-      this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch),
+    openHomeLaunch: (provider, profileId, what) =>
+      this.homeLaunchesAndSignIns.openHomeLaunch(provider, profileId, what),
     howAFailureReads: (error) => this.howAFailureReads(error),
   })
 

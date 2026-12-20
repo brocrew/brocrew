@@ -83,6 +83,21 @@ export class HomeLaunchesAndSignIns {
     })
   }
 
+  /**
+   * A launch in a profile's home, opened once no copy job for that home is running or about to
+   * replace the one that was, and recorded against the home. Throws once the registry is closed.
+   */
+  async openHomeLaunch(provider: Provider, profileId: string, what: string): Promise<Launch> {
+    let copying: Promise<void> | undefined
+    while (
+      (copying = this.host.homeCopyJobs().get(profileSignInKey(provider, profileId))) !== undefined
+    )
+      await copying
+    const launch = this.host.launches().open(what)
+    this.rememberHomeLaunch(provider, profileId, launch)
+    return launch
+  }
+
   private releaseHomeCopyBarrier(key: string): void {
     this.host.homeCopyBarriers().get(key)?.release()
     this.host.homeCopyBarriers().delete(key)
