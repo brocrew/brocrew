@@ -8,10 +8,14 @@ import { settleTicks } from '../helpers/test-timing'
 import { mount, unmountAll, paneProps, record } from './harness'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { throughTheClient } from './through-the-client'
+import { noPhoneList, phoneAgentsOpen } from './phone-agents-open'
 import { provideMainTab, type MainTab } from '../../src/renderer/src/composables/useMainTab'
 import type { ReadConversationIdentities } from '../../src/renderer/src/composables/useConversationIdentities'
 
-afterEach(unmountAll)
+afterEach(() => {
+  unmountAll()
+  noPhoneList()
+})
 
 const row = { ...phoneConversationRows(1)[0]!, named: { label: 'W5', title: 'Illustration notes' } }
 
@@ -22,15 +26,13 @@ const readyPhoneProps = () => ({
   coverageComplete: true,
   minute: 0,
   waitingCount: 0,
-  running: [],
   conversationReady: true,
 })
 
-it('reads the same canonical titles for the list and running rows, and rereads a changed title', async () => {
+it('reads the canonical titles for the list, and rereads a changed title', async () => {
   localStorage.clear()
   const identityRevision = ref(0)
   const recent = phoneConversationRows(20)
-  const running = recent[19]!
   let title = 'Garden notes'
   const readIdentities = vi.fn<ReadConversationIdentities>(async ({ sessionIds }) =>
     sessionIds.map((conversation) => ({
@@ -48,7 +50,6 @@ it('reads the same canonical titles for the list and running rows, and rereads a
             ...readyPhoneProps(),
             connected: true,
             conversations: [row, ...recent],
-            running: [running],
             conversation: null,
             readIdentities,
             identityRevision: identityRevision.value,
@@ -64,17 +65,9 @@ it('reads the same canonical titles for the list and running rows, and rereads a
   await expect.poll(listTitle).toBe(title)
   expect(m.all(`rail-address-${row.sessionId}`)).toHaveLength(0)
   expect(m.host.textContent).not.toContain('Named by you')
-  m.host.querySelector<HTMLElement>('.phone-status-link')!.click()
-  const runningTitle = () =>
-    m.host.querySelector('[data-screen="status"] .conversation-row strong')?.textContent
-  await expect.poll(runningTitle).toBe(title)
   title = 'Garden notes for spring'
   identityRevision.value += 1
   await expect.poll(listTitle).toBe(title)
-  await expect.poll(runningTitle).toBe(title)
-  expect(readIdentities.mock.calls.flatMap(([input]) => input.sessionIds)).toContain(
-    running.sessionId,
-  )
 })
 
 it.each([320, 430])('uses the shared row and injected memory read at %i px', async (width) => {
@@ -86,6 +79,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
     conversations: rows.map((one) => ({ conversation: one.sessionId, bytes: 314 * 1024 ** 2 })),
   }))
   const opened = vi.fn()
+  phoneAgentsOpen(rows)
   const host = mount(
     throughTheClient(
       defineComponent({
@@ -101,7 +95,6 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
                 minute: 0,
                 waitingCount: 1,
                 conversations: rows,
-                running: rows,
                 conversation: selected.value,
                 onOpen(id: string) {
                   selected.value = id
@@ -181,18 +174,14 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
   await back(() => click(`${pane} button`))
   await click('.phone-status-link')
   expect(processMemory).toHaveBeenCalledTimes(1)
-  expect(host.querySelector(`${status} .conversation-row strong`)?.textContent).toBe(row.label)
-  expect(host.querySelector(`${status} .conversation-row`)?.textContent).toContain('working')
   expect([...host.querySelectorAll(`${status} dd`)].map((dd) => dd.textContent)).toEqual([
     '3',
     '942 MB',
   ])
-  expect(
-    [...host.querySelectorAll(`${status} .conversation-row strong`)].map(
-      (title) => title.textContent,
-    ),
-  ).toEqual([row.label, 'Worker', 'Worker'])
-  expect(host.querySelectorAll(`${status} .phone-status-row`)[1]?.textContent).toContain('active')
+  // Each agent row names its agent as the Mac's panel does, from the same listed rows.
+  expect([...host.querySelectorAll(`${status} .who strong`)].map((who) => who.textContent)).toEqual(
+    rows.map((one) => one.label),
+  )
   const shell = host.querySelector<HTMLElement>('.phone-companion')!
   expect(shell.scrollWidth).toBeLessThanOrEqual(width)
   await back(() => click(`${status} button`))
@@ -210,7 +199,7 @@ it.each([320, 430])('uses the shared row and injected memory read at %i px', asy
       .getByRole('button', { name: 'Back' })
       .click(),
   )
-  await page.getByRole('button', { name: '3 running', exact: true }).click()
+  await page.getByRole('button', { name: '3 working', exact: true }).click()
   await back(() =>
     page.getByRole('region', { name: 'Status' }).getByRole('button', { name: 'Back' }).click(),
   )
@@ -339,7 +328,6 @@ it('draws a worker waiting on another by its work, with the short name and the w
             minute: 0,
             waitingCount: 0,
             conversations,
-            running: [],
             conversation: null,
           }),
       }),

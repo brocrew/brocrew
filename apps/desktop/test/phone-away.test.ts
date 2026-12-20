@@ -713,19 +713,16 @@ withBrowser(
     phone.setDefaultTimeout(8_000)
     await phone.goto(access.scanUrl)
     await phone.getByTitle('Mac · Connected', { exact: true }).waitFor()
-    await phone.getByRole('button', { name: '3 running', exact: true }).click()
+    // The turn that needs a person still works, beside the plain one; all four agents are open.
+    await phone.getByRole('button', { name: '2 working', exact: true }).click()
     const status = phone.getByRole('region', { name: 'Status', exact: true })
-    expect(await status.locator('.phone-status-row').count()).toBe(3)
-    expect(await status.locator('[data-cy="agent-state"][data-doing="working"]').count()).toBe(2)
-    expect(await status.locator('[data-cy="agent-needing"]').count()).toBe(1)
+    expect(await status.locator('[data-cy^="usage-row-"]').count()).toBe(4)
 
     asking = { is: 'needs-you' }
     seq++
     access.publish({ kind: 'change', message: { what: 'conversations' } })
-    await phone.getByRole('button', { name: '2 running', exact: true }).waitFor()
-    expect(await status.locator('.phone-status-row').count()).toBe(2)
-    expect(await status.locator('[data-cy="agent-state"][data-doing="working"]').count()).toBe(1)
-    expect(await status.locator('[data-cy="agent-needing"]').count()).toBe(0)
+    await phone.getByRole('button', { name: '1 working', exact: true }).waitFor()
+    expect(await status.locator('[data-cy^="usage-row-"]').count()).toBe(4)
   },
   30_000,
 )

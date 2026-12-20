@@ -28,7 +28,9 @@ import WaitingOnYou from '../components/WaitingOnYou.vue'
 import { listedNowhereElse, waitingOnYouCards, type CardPress } from '../lib/attention'
 import { conversationList } from '../lib/conversation-list'
 import { owedSummary } from '../lib/owed-here'
-import { hasWorkRunning } from '../lib/who-is-idle'
+import { agentsOpen } from '../lib/agents-open'
+import { railFacts, screenFacts } from '../composables/useWhoCalledWhom'
+import { sharedAtWork } from '../composables/useUsageDoors'
 import { useQueueAnswers } from '../composables/useQueueAnswers'
 import { useQueueReading } from '../composables/useQueueReading'
 import { provideConversationStars } from '../composables/useConversationStars'
@@ -191,11 +193,32 @@ const views = computed(
       ),
     ) ?? null,
 )
-const running = computed(() => {
-  const working = new Set(
-    rows.value?.filter((row) => hasWorkRunning(row.state)).map((row) => row.sessionId),
-  )
-  return views.value?.filter((row) => working.has(row.sessionId)) ?? null
+/**
+ * The phone's list is the one the Mac's rail draws, so Status counts and names the agents open as
+ * the Mac's usage panel does: the same rows, the same function, and the same way to read what
+ * each agent is doing.
+ */
+const lists = railFacts()
+watchEffect(() => {
+  const read = listing.value
+  lists.update({
+    listedConversations: rows.value,
+    runningConversations:
+      read === null || rows.value === null
+        ? null
+        : agentsOpen(rows.value, [...read.resumable, ...read.unresumable]),
+  })
+})
+onUnmounted(() => {
+  lists.clear()
+  screenFacts().release()
+})
+screenFacts().update({
+  goTo: (conversation) => void open(conversation),
+  readAtWork: () => {
+    const store = conversationStore.value
+    if (store) void sharedAtWork(store, screenFacts())()
+  },
 })
 const activeListed = computed(() => rows.value?.find((row) => row.sessionId === selected.value))
 const starredTitle = computed(() => {
@@ -470,7 +493,6 @@ onUnmounted(() => {
       :starred-entries="starredEntries"
       :conversation="selected"
       :conversation-ready="!!active?.meta"
-      :running="running"
       :waiting-count="homeNeedsYou.total"
       :waiting-partial="homeNeedsYou.unread"
       :agents="identities"

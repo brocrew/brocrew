@@ -47,7 +47,6 @@ scene('phone-new-conversation', async (stage) => {
           minute: 0,
           waitingCount: 0,
           conversations: [],
-          running: [],
           conversation: null,
         },
         {

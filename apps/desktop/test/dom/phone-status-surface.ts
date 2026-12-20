@@ -4,6 +4,7 @@ import type { RailRow } from '../../src/renderer/src/composables/useRailRows'
 import type { ProcessMemory } from '../../src/shared/runtime-ipc'
 import { settleTicks } from '../helpers/test-timing'
 import { throughTheClient } from './through-the-client'
+import { phoneAgentsOpen } from './phone-agents-open'
 
 /** The phone with `rows` running, over a Mac that answers its process memory read as given. */
 export function phoneRunning(
@@ -12,17 +13,19 @@ export function phoneRunning(
 ): Component {
   return throughTheClient(
     defineComponent({
-      setup: () => () =>
-        h(PhoneCompanion, {
-          mac: 'Mac',
-          connected: true,
-          coverageComplete: true,
-          minute: 0,
-          waitingCount: 0,
-          conversations: rows,
-          running: rows,
-          conversation: null,
-        }),
+      setup: () => {
+        phoneAgentsOpen(rows)
+        return () =>
+          h(PhoneCompanion, {
+            mac: 'Mac',
+            connected: true,
+            coverageComplete: true,
+            minute: 0,
+            waitingCount: 0,
+            conversations: rows,
+            conversation: null,
+          })
+      },
     }),
     { processMemory },
   )

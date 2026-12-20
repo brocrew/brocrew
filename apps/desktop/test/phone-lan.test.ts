@@ -499,7 +499,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await paired.getByText('Reply during phone sleep', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
         await conversations.waitFor()
-        await paired.getByRole('button', { name: /^\d+ running$/ }).click()
+        await paired.getByRole('button', { name: /^\d+ working$/ }).click()
         refuseLook = true
         const restoredSocket = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
@@ -761,7 +761,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
 
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         const status = phone.getByRole('region', { name: 'Status', exact: true })
-        const openStatus = phone.getByRole('button', { name: /^\d+ running$/ })
+        const openStatus = phone.getByRole('button', { name: /^\d+ working$/ })
         await openStatus.click()
         await status.waitFor()
         await phone.goBack()
@@ -860,19 +860,14 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           .toBe(true)
         await option.waitFor()
 
-        // Status as approved: large figures, then each running agent by name with its memory.
+        // Status: large figures, then each agent open by name, as the Mac's usage panel lists them.
         await openStatus.click()
-        await status.getByText('314 MB', { exact: true }).first().waitFor()
+        const agentRow = status.locator('[data-cy^="usage-row-"]').first()
+        await agentRow.waitFor()
         expect
           .soft(
-            await status.getByRole('heading', { name: 'Running agents' }).isVisible(),
-            'Status names the running agents list',
-          )
-          .toBe(true)
-        expect
-          .soft(
-            await status.locator('.conversation-row strong').first().textContent(),
-            'a running agent leads with its name',
+            await agentRow.locator('.who strong').textContent(),
+            'an agent row leads with its name',
           )
           .toBe('reviewer')
         expect
