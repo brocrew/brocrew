@@ -11,7 +11,7 @@ import type { PieceRow } from '../../shared/task-contracts'
 import type { SkipNote } from '../../shared/rows-unread'
 import type { WindowFact, WindowWorkReading } from './window-work-reading'
 
-import type { CheckpointRow } from '../db/window-fold-checkpoint'
+import { checkpointRow, type CheckpointRow } from '../db/window-fold-checkpoint'
 
 const targetPosition = z
   .object({
@@ -306,7 +306,8 @@ interface WindowOpenRequests {
   readonly rowsUnread: number
   readonly ledgersSkipped: number
 }
-interface WindowActivity extends RecentActivityReading {
+/** The worker never reads skill imports; main adds them after the reply. */
+interface WindowActivity extends Omit<RecentActivityReading, 'skillImports'> {
   readonly kind: 'activity'
 }
 export type IncidentFact<T> = { readonly value: T } | null
@@ -670,20 +671,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
   z
     .object({
       kind: z.literal('checkpoint'),
-      rows: z.array(
-        z
-          .object({
-            fold: z.string().min(1),
-            sessionId: z.string().min(1),
-            generation: z.number().int().nonnegative().safe(),
-            newest: z.number().int().nonnegative().safe().nullable(),
-            rows: z.number().int().nonnegative().safe(),
-            answer: z.instanceof(Uint8Array),
-            // Bytes of the answer the upsert replaces, for the writer's byte batches (1531).
-            replacedBytes: z.number().int().nonnegative().safe().optional(),
-          })
-          .strict(),
-      ),
+      rows: z.array(checkpointRow),
     })
     .strict(),
 ])
