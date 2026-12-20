@@ -104,8 +104,8 @@ export interface ToolWatchingWorld {
 export function aToolWatchingWorld(options: {
   /** What the two scratch folders are named after. */
   prefix: string
-  /** Where the ledger clock starts in each test. */
-  clockStart: number
+  /** Where the ledger clock starts in each test; without it, the store and host keep the real clock. */
+  clockStart?: number
   /** The provider double a launch uses: the toolset-watching one, or the one that also resumes. */
   runtime?: new (
     provider: Provider,
@@ -182,7 +182,7 @@ export function aToolWatchingWorld(options: {
       providerHomePath: (provider: Provider) => join(world.userData, 'provider-homes', provider),
       resolveCwd: (sessionId, requested) => resolveSessionCwd(world.userData, sessionId, requested),
       newSessionId: world.nextSessionId,
-      now: world.tick,
+      ...(options.clockStart === undefined ? {} : { now: world.tick }),
       readProviderConfig: fixtureProviderConfig,
       ...(options.resources ? { resourcesRoot: () => resourcesRoot(world.userData) } : {}),
       ...options.extraDeps?.({ userData: world.userData, db: world.db }),
@@ -247,12 +247,15 @@ export function aToolWatchingWorld(options: {
     )
   }
   beforeEach(() => {
-    world.clock = options.clockStart
+    if (options.clockStart !== undefined) world.clock = options.clockStart
     world.userData = mkdtempSync(join(tmpdir(), `brobot2-${options.prefix}-`))
     world.root = mkdtempSync(join(tmpdir(), `brobot2-${options.prefix}-root-`))
     world.db = openDatabase(join(world.userData, 'brobot2.sqlite'))
     applyMigrations(world.db, migrationsFolder)
-    world.store = createSessionStore(world.db, world.tick)
+    world.store = createSessionStore(
+      world.db,
+      options.clockStart === undefined ? undefined : world.tick,
+    )
     world.handed = []
     world.issued = new FakeProviderSessions()
     world.hosts = []
