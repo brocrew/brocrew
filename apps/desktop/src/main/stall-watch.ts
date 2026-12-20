@@ -136,6 +136,17 @@ export function aRunSays(
   )
 }
 
+/**
+ * How much of a gap the timed work accounts for. Timed work nests (a command's time includes its
+ * store calls), so the longest single total says how much of it is covered.
+ */
+function timedWorkCovers(
+  during: readonly { what: string; count: number; ms: number; longest: number }[],
+  gcMs: number,
+): number {
+  return Math.max(gcMs, ...during.map((work) => work.ms))
+}
+
 function whatRanInIt(
   lateMs: number,
   during: readonly { what: string; count: number; ms: number; longest: number }[],
@@ -150,11 +161,8 @@ function whatRanInIt(
         (work.count > 1 ? ` (${work.count}×, longest ${Math.round(work.longest)} ms)` : ''),
     )
   if (gcMs >= 1) named.push(`garbage collection ${Math.round(gcMs)} ms`)
-  // Timed work nests (a command's time includes its store calls), so the longest single total says
-  // how much of the stall the timed work covers.
-  const covered = Math.max(gcMs, ...during.map((work) => work.ms))
   const untimed =
-    covered < lateMs / 2
+    timedWorkCovers(during, gcMs) < lateMs / 2
       ? '; most of it ran outside the timed work (event delivery or a timer)'
       : ''
   return (
@@ -309,8 +317,11 @@ export function startStallWatch(options: {
         return
       }
       const quiet = options.lifecycle?.quietBetween(span.from, span.to) ?? null
+      // A window out of sight excuses only a gap nothing timed filled: when timed work covers most
+      // of it, the thread was held by that work, however the window looked.
+      const filled = timedWorkCovers(during, gcMs) >= span.lateMs / 2
       if (quiet === 'asleep') counts.asleep += 1
-      else if (quiet === 'out-of-sight') counts.outOfSight += 1
+      else if (quiet === 'out-of-sight' && !filled) counts.outOfSight += 1
       else {
         counts.waits += 1
         say(
