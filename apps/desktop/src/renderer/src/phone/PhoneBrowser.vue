@@ -26,10 +26,9 @@ import { createMessageLinkResolver } from '../lib/runtime-message-links'
 import type { ResolvedMessageLink } from '../lib/message-links'
 import WaitingOnYou from '../components/WaitingOnYou.vue'
 import { listedNowhereElse, waitingOnYouCards, type CardPress } from '../lib/attention'
-import { conversationList } from '../lib/conversation-list'
 import { owedSummary } from '../lib/owed-here'
-import { agentsOpen } from '../lib/agents-open'
-import { railFacts, screenFacts } from '../composables/useWhoCalledWhom'
+import { screenFacts } from '../composables/useWhoCalledWhom'
+import { useRailRows } from '../composables/useRailRows'
 import { sharedAtWork } from '../composables/useUsageDoors'
 import { useQueueAnswers } from '../composables/useQueueAnswers'
 import { useQueueReading } from '../composables/useQueueReading'
@@ -38,14 +37,11 @@ import { libraryConversationTitle } from '../lib/conversation-row'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { applyReading } from '../lib/window-theme'
 import { usePersonsQueue, type PersonsQueueDoors } from '../lib/persons-queue'
-import { listedConversationRow } from '../lib/conversation-row-view'
-import { providerLimitDisplay } from '../lib/provider-limit-status'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import {
   followSavedTitles,
   useConversationIdentities,
 } from '../composables/useConversationIdentities'
-import type { ListingAnswer } from '../../../shared/listing-published'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import { createSessionStore, type SendIntent, type SessionStore } from '../lib/session-store'
@@ -60,9 +56,9 @@ provide(PHONE_CLIENT, wire.client)
 const { sessions } = wire.client
 const { recordRows: starredEntries, refresh: refreshStars } = provideConversationStars(sessions)
 const persons = usePersonsQueue()
-const listError = ref<string | null>(null)
+/** Why the phone has no link to the Mac, or null while it has one. */
+const linkError = ref<string | null>(null)
 const connected = ref(false)
-const listing = shallowRef<Exclude<ListingAnswer, { refused: string }> | null>(null)
 const conversationWaits = shallowRef<WhatEachConversationIsWaitingOn | null>(null)
 const pressed = ref(new Map<string, CardPress>())
 const nameOf = (slug: string) => agentName(slug, agentStore.identities.value?.identities ?? null)
@@ -77,8 +73,8 @@ const needsYou = computed(() =>
   waitingOnYouCards(
     live.value,
     (record) => {
-      const listed = rows.value?.find((row) => row.sessionId === record.sessionId)?.state
-      return heldStandingWord(record, listed, conversationWaits.value)
+      const state = listed.value.find((row) => row.sessionId === record.sessionId)?.state
+      return heldStandingWord(record, state, conversationWaits.value)
     },
     pendingCards.value,
     (sessionId) => conversationStore.value?.get(sessionId),
@@ -181,38 +177,45 @@ let retryTimer: ReturnType<typeof setTimeout> | undefined
 // The last delay repeats while the page is open, so the phone finds the Mac when it is back.
 const retryDelays = [0, 500, 1_000, 2_000, 5_000]
 
-const rows = computed(() => (listing.value === null ? null : conversationList(listing.value)))
 const minute = useMinuteClock()
-const views = computed(
-  () =>
-    rows.value?.map((row) =>
-      listedConversationRow(
-        row,
-        active.value?.sessionId === row.sessionId ? active.value.opening : null,
-        providerLimitDisplay(row, row.state, minute.value),
-      ),
-    ) ?? null,
-)
 /**
- * The phone's list is the one the Mac's rail draws, so Status counts and names the agents open as
- * the Mac's usage panel does: the same rows, the same function, and the same way to read what
- * each agent is doing.
+ * The Mac's rail's own list, read and drawn the way the rail reads and draws it: its rows, its
+ * order and its words, and the agents open that Status counts. The phone speaks as the Mac's
+ * window, so what that window holds is held here.
  */
-const lists = railFacts()
-watchEffect(() => {
-  const read = listing.value
-  lists.update({
-    listedConversations: rows.value,
-    runningConversations:
-      read === null || rows.value === null
-        ? null
-        : agentsOpen(rows.value, [...read.resumable, ...read.unresumable]),
-  })
-})
-onUnmounted(() => {
-  lists.clear()
-  screenFacts().release()
-})
+const {
+  listed,
+  rows: railRows,
+  coverageComplete,
+  initialRecent,
+  looked,
+  listError,
+  hearStates,
+  refreshListed,
+} = useRailRows(
+  {
+    get open() {
+      return live.value
+    },
+    get providerBlocks() {
+      return conversationStore.value?.providerBlocks
+    },
+    get onScreen() {
+      return active.value ?? null
+    },
+    get agents() {
+      return identities.value
+    },
+    workspaceFolder: null,
+    get waiting() {
+      return conversationWaits.value
+    },
+    speaksAsTheWindow: true,
+  },
+  () => (connected.value ? sessions : null),
+  minute,
+)
+onUnmounted(() => screenFacts().release())
 screenFacts().update({
   goTo: (conversation) => void open(conversation),
   readAtWork: () => {
@@ -220,7 +223,7 @@ screenFacts().update({
     if (store) void sharedAtWork(store, screenFacts())()
   },
 })
-const activeListed = computed(() => rows.value?.find((row) => row.sessionId === selected.value))
+const activeListed = computed(() => listed.value.find((row) => row.sessionId === selected.value))
 const starredTitle = computed(() => {
   const entry = selected.value === null ? undefined : starredEntries.value?.get(selected.value)
   return entry && !activeListed.value ? libraryConversationTitle(entry) : undefined
@@ -324,17 +327,6 @@ const {
   say,
 })
 
-const refreshListing = oneReadAtATime(async () => {
-  const readingFrom = socket
-  if (!isCurrentOpen(readingFrom)) return
-  const conversations = await sessions
-    .listConversations()
-    .catch((error: unknown) => ({ refused: readableError(error) }))
-  if (!isCurrentOpen(readingFrom)) return
-  listError.value = 'refused' in conversations ? conversations.refused : null
-  if (!('refused' in conversations)) listing.value = conversations
-})
-
 const doors: PersonsQueueDoors = {
   travel: (row) => open(row.sessionId),
   takeOver: (row) => open(row.sessionId),
@@ -375,7 +367,7 @@ const refreshQueue = oneReadAtATime(async () => {
 })
 
 function refresh(): Promise<void> {
-  void refreshListing()
+  void refreshListed()
   return refreshQueue()
 }
 watchEffect(() => {
@@ -402,6 +394,7 @@ function connect(): void {
   const next = wire.subscribe({
     ready: () => {
       connected.value = true
+      linkError.value = null
       previouslyConnected = true
       retry = 0
       for (const [key, press] of pressed.value) if (press.sent) pressed.value.delete(key)
@@ -428,6 +421,8 @@ function connect(): void {
     moved: (message) => {
       savedTitles.heardChange(message.what)
       if (message.what === 'work') void refreshWork()
+      // The list names each conversation's work and agent, so the rail reads it again for both.
+      if (message.what === 'work' || message.what === 'agents') void refreshListed()
       if (message.what === 'persons' || message.what === 'conversations') void refresh()
       if (message.what === 'conversations' || message.what === 'starred-conversations')
         void refreshStars()
@@ -436,11 +431,14 @@ function connect(): void {
         void modelLists.reread()
       }
     },
-    states: (message) => conversationStore.value?.hearProviderStates(message),
+    states: (message) => {
+      conversationStore.value?.hearProviderStates(message)
+      hearStates(message)
+    },
     closed: () => {
       if (socket !== next) return
       connected.value = false
-      listError.value = 'Connection lost.'
+      linkError.value = 'Connection lost.'
       if (!previouslyConnected) return
       retryTimer = setTimeout(connect, retryDelays[Math.min(retry, retryDelays.length - 1)])
       retry += 1
@@ -458,9 +456,9 @@ const onVisible = (): void => {
 onMounted(async () => {
   try {
     if (await wire.scan()) connect()
-    else listError.value = 'Could not pair with the Mac.'
+    else linkError.value = 'Could not pair with the Mac.'
   } catch (error) {
-    listError.value = readableError(error)
+    linkError.value = readableError(error)
   }
   window.addEventListener('online', wake)
   document.addEventListener('visibilitychange', onVisible)
@@ -486,10 +484,11 @@ onUnmounted(() => {
       ref="companion"
       mac="Mac"
       :connected="connected"
-      :coverage-complete="listing?.published.covers.complete ?? false"
+      :coverage-complete="coverageComplete"
       :minute="minute"
-      :conversations="views"
-      :conversation-error="listError"
+      :conversations="looked || initialRecent.length > 0 ? railRows : null"
+      :initial-recent="initialRecent"
+      :conversation-error="linkError ?? listError"
       :starred-entries="starredEntries"
       :conversation="selected"
       :conversation-ready="!!active?.meta"

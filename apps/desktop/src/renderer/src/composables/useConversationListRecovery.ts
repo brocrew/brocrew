@@ -105,10 +105,17 @@ export function useConversationListRecovery(workspace: () => string | null, rese
 
 const rowKey = (row: { readonly sessionId: string }): string => row.sessionId
 
-/** Listing membership and pushed state share the same read and recovery lifetime. */
+/** The two reads the list is made from. */
+export type ListReads = Pick<ClientSessionApi, 'listConversations' | 'listRecentConversations'>
+
+/**
+ * Listing membership and pushed state share the same read and recovery lifetime. `sessions` is
+ * null while there is nothing to read from, such as a phone whose link to the Mac is down: a read
+ * then neither asks nor retries, and the next link asks again.
+ */
 export function useRecoveredConversationList(
   workspace: () => string | null,
-  sessions: () => ClientSessionApi,
+  sessions: () => ListReads | null,
   sharedProviderBlocks: () => ProviderBlockStore | undefined,
 ) {
   const listing = shallowRef<{
@@ -202,6 +209,8 @@ export function useRecoveredConversationList(
   })
 
   async function refreshListed(): Promise<void> {
+    const sessionsApi = sessions()
+    if (sessionsApi === null) return
     const cycle = listRecovery.begin()
     // Asked while a read runs: that read began before what was asked about, so the caller waits for
     // the read owed to it.
@@ -211,7 +220,6 @@ export function useRecoveredConversationList(
     const asked = ++readsAsked
     const providerReadAt = providerBlocks.value.beginRead()
     try {
-      const sessionsApi = sessions()
       if (!recentAsked) {
         recentAsked = true
         void sessionsApi.listRecentConversations().then(

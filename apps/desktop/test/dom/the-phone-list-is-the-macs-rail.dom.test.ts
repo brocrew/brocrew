@@ -1,0 +1,197 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { defineComponent, h, onMounted } from 'vue'
+import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import SideRail from '../../src/renderer/src/components/SideRail.vue'
+import PhoneBrowser from '../../src/renderer/src/phone/PhoneBrowser.vue'
+import { provideConversationStars } from '../../src/renderer/src/composables/useConversationStars'
+import { OPEN_IN_ANOTHER_WINDOW } from '../../src/renderer/src/lib/taking-over'
+import type { AgentState } from '../../src/shared/agent-state-contracts'
+import type {
+  ConversationIdentity,
+  ConversationIdentityBatchInput,
+} from '../../src/shared/conversation-title'
+import type { ListingAnswer } from '../../src/shared/listing-published'
+import type { AgentIdentities, ResumableSessionInfo } from '../../src/shared/runtime-ipc'
+import { phoneStarredEntry } from '../helpers/phone-starred-entry'
+import { inertDesktop, inertRuntime } from '../lib/inert-window-api'
+import { mount, unmountAll } from './harness'
+import { memoryStorage } from './memory-storage'
+import { aPhoneWhoseMacAlsoAnswers } from './phone-fake-mac'
+
+const DAY = 86_400_000
+const now = Date.now()
+
+const row = (
+  id: string,
+  profile: string,
+  days: number,
+  more: Partial<ResumableSessionInfo> = {},
+): ResumableSessionInfo => ({
+  sessionId: id,
+  provider: 'claude',
+  cwd: '/fictional/work',
+  status: 'idle',
+  state: { is: 'idle' } as AgentState,
+  named: null,
+  approvalMode: 'ask',
+  profileId: profile,
+  reasoningEffort: null,
+  model: null,
+  planMode: null,
+  adoptedAt: null,
+  hasTranscript: true,
+  child: null,
+  lastEnding: 'completed',
+  updatedAt: now - days * DAY,
+  running: 'not-running',
+  ref: { provider: 'claude', sessionId: `thread-${id}`, cwd: '/fictional/work', rotation: 0 },
+  resumeRefusal: null,
+  ...more,
+})
+
+// Starred is read oldest first, so only an order by recency puts the newest on top.
+const listed = [
+  row('starred-older', 'developer', 6, { named: { label: 'W2', title: 'Menu page' } }),
+  row('starred-newer', 'developer', 1, { named: { label: 'W4', title: 'Garden plan' } }),
+  row('brobot-own', 'brobot', 2),
+  row('review', 'review-lead', 5, {
+    state: { is: 'needs-you' },
+    named: { label: 'W7', title: 'Check the captions' },
+  }),
+  row('latest', 'review-lead', 0),
+  row('middle', 'developer', 3),
+]
+const stars = [
+  phoneStarredEntry('starred-older', 'Menu page'),
+  phoneStarredEntry('starred-newer', 'Garden plan'),
+]
+const agents = {
+  identities: [{ id: 'aid:review-lead', slug: 'review-lead', displayName: 'Quill' }],
+  foldersWithoutARow: [],
+  use: [],
+  defaultApprovalMode: 'ask',
+} as unknown as AgentIdentities
+const readIdentities = async ({
+  sessionIds,
+}: ConversationIdentityBatchInput): Promise<ConversationIdentity[]> =>
+  sessionIds.map((conversation, at) => ({
+    conversation,
+    address: `Conversation W9.${String(at + 1)}`,
+    title: `Saved title of ${conversation}`,
+    author: { kind: 'agent', conversation },
+  }))
+const listing = (rows: readonly ResumableSessionInfo[]): ListingAnswer => ({
+  resumable: rows,
+  unresumable: [],
+  published: {
+    epoch: { run: 'fictional-run', n: 0 },
+    seq: 1,
+    covers: { population: 'listing', complete: true },
+  },
+})
+
+beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()))
+afterEach(() => {
+  unmountAll()
+  vi.unstubAllGlobals()
+})
+
+/** Each section as drawn: its headings and count, then each row's id and words, in order. */
+function drawn(root: Element) {
+  const words = (element: Element | null | undefined) =>
+    element?.textContent?.replace(/\s+/g, ' ').trim() ?? null
+  return [...root.querySelectorAll('[data-cy^="rail-section-"]')].map((section) => ({
+    section: section.getAttribute('data-cy'),
+    other: words(section.querySelector('[data-cy="rail-other-conversations"]')),
+    heading: words(section.querySelector('.section-name')),
+    count: words(section.querySelector('.count')),
+    rows: [...section.querySelectorAll<HTMLElement>('[data-session-id]')].map((one) => [
+      one.dataset.sessionId,
+      words(one.querySelector('.conversation-row')),
+    ]),
+  }))
+}
+
+async function theMacsRail(rows: readonly ResumableSessionInfo[]) {
+  vi.stubGlobal('api', {
+    ...inertDesktop,
+    runtime: {
+      ...inertRuntime,
+      providerCatalogue: async () => PROVIDER_DESCRIPTORS,
+      listConversations: async () => listing(rows),
+    },
+  })
+  const StarredRail = defineComponent({
+    setup() {
+      const starred = provideConversationStars({ listStarredConversations: async () => stars })
+      onMounted(starred.refresh)
+      return () => h(SideRail, { open: [], activeId: null, place: null, agents, readIdentities })
+    },
+  })
+  const m = mount(StarredRail, {}, { width: 266, height: 1200 })
+  await expect.poll(() => m.all('open-starred-starred-newer').length).toBe(1)
+  await expect.poll(() => m.host.textContent).toContain('Conversation W9.')
+  const sections = drawn(m.q('rail-conversations'))
+  m.unmount()
+  return sections
+}
+
+/** What the Mac answers the phone, by the command's kind. */
+const answers: Record<string, (body: unknown) => unknown> = {
+  agentIdentities: () => agents,
+  listStarredConversations: () => stars,
+  readConversationIdentities: (body) => readIdentities(body as ConversationIdentityBatchInput),
+}
+
+async function thePhonesList(rows: readonly ResumableSessionInfo[]) {
+  aPhoneWhoseMacAlsoAnswers((body) => {
+    const answer = body.kind === 'listConversations' ? () => listing(rows) : answers[body.kind]
+    if (answer === undefined) return undefined
+    return Promise.resolve(answer(body)).then((value) => Response.json({ value }))
+  })
+  const m = mount(PhoneBrowser, {}, { width: 390, height: 1200 })
+  const list = () => m.host.querySelector('[data-screen="conversations"]')!
+  await expect
+    .poll(() => list().querySelector('[data-cy="open-starred-starred-newer"]'))
+    .not.toBeNull()
+  await expect.poll(() => list().textContent).toContain('Conversation W9.')
+  const sections = drawn(list())
+  const latest = list().querySelector('[data-session-id="latest"]')?.textContent ?? ''
+  m.unmount()
+  return { sections, latest }
+}
+
+it('the phone draws the sections, order and row words the Mac’s rail draws', async () => {
+  const mac = await theMacsRail(listed)
+  expect(mac.map((one) => one.section)).toEqual([
+    'rail-section-starred',
+    'rail-section-brobot',
+    'rail-section-needs-you',
+    'rail-section-recent',
+  ])
+  // Starred by recency, as Recent is ordered, not in the order the starred read gave.
+  expect(mac[0]!.rows.map(([id]) => id)).toEqual(['starred-newer', 'starred-older'])
+  expect(mac[2]!.other).toBe('Other conversations')
+  expect(mac[3]!.rows.map(([id]) => id)).toEqual([
+    'latest',
+    'starred-newer',
+    'middle',
+    'starred-older',
+  ])
+  // The agent is called by its name, not its slug.
+  expect(mac[3]!.rows[0]![1]).toContain('Quill')
+
+  expect((await thePhonesList(listed)).sections).toEqual(mac)
+})
+
+it('the phone does not say the Mac’s own window holds a row elsewhere', async () => {
+  const held = listed.map((one) =>
+    one.sessionId === 'latest' ? { ...one, running: 'in-a-window' as const } : one,
+  )
+  // The listing says a window holds it: a Mac window that does not hold it says so.
+  const elsewhere = (await theMacsRail(held)).flatMap((one) => one.rows)
+  expect(elsewhere.find(([id]) => id === 'latest')?.[1]).toContain(OPEN_IN_ANOTHER_WINDOW)
+  const holding = await thePhonesList(held)
+  expect(holding.latest).not.toContain(OPEN_IN_ANOTHER_WINDOW)
+  expect(holding.sections).toEqual((await thePhonesList(listed)).sections)
+})

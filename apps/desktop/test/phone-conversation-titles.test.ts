@@ -17,7 +17,7 @@ const identity: ConversationIdentity = {
   author: { kind: 'person' },
 }
 
-it.each(['phone', 'agent'] as const)('uses the Mac conversation title in the %s row', (form) => {
+it('uses the Mac conversation title in the agent row', () => {
   const row = listedConversationRow(
     {
       sessionId: SESSION,
@@ -41,13 +41,13 @@ it.each(['phone', 'agent'] as const)('uses the Mac conversation title in the %s 
     providerLabel: (provider: string) => provider,
   }
   const mac = conversationRowView(row, context)
-  const phone = conversationRowView(row, { ...context, form })
-  expect(phone.title).toBe(mac.title)
-  expect(phone.title).toBe(identity.title)
-  expect(phone.address).toBeFalsy()
-  expect(phone.namedByYou).toBeFalsy()
-  const fallback = conversationRowView(row, { ...context, identity: undefined, form })
-  expect({ ...phone, title: fallback.title, titleHint: fallback.titleHint }).toEqual({
+  const agent = conversationRowView(row, { ...context, form: 'agent' })
+  expect(agent.title).toBe(mac.title)
+  expect(agent.title).toBe(identity.title)
+  expect(agent.address).toBeFalsy()
+  expect(agent.namedByYou).toBeFalsy()
+  const fallback = conversationRowView(row, { ...context, identity: undefined, form: 'agent' })
+  expect({ ...agent, title: fallback.title, titleHint: fallback.titleHint }).toEqual({
     ...fallback,
     titleHint: fallback.titleHint,
   })

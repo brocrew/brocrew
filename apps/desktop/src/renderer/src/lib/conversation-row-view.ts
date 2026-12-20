@@ -11,7 +11,6 @@ import type { ProviderLimitDisplay } from './provider-limit-status'
 import { agoWords } from './clock'
 import {
   conversationTitle,
-  conversationTitleWithoutLabel,
   workerName,
   workerState,
   workerSubtitles,
@@ -82,7 +81,7 @@ export function conversationRowView(
     minute: number
     workByHolder: ReturnType<typeof workByConversation>
     providerLabel: (provider: Provider) => string
-    form?: 'agent' | 'phone'
+    form?: 'agent'
   },
 ): ConversationRowView {
   if (context.form === 'agent') {
@@ -105,54 +104,28 @@ export function conversationRowView(
     row.worker && agents?.identities.some((one) => one.id === row.worker?.identity)
       ? workerName(row.worker, agents.identities)
       : null
-  // Who it runs as, without the work's label that a worker's own label carries beside its name.
-  const whoItRunsAs = row.worker
-    ? workerLabel(known ?? row.agentLabel ?? row.label, row.worker)
-    : row.label
   const worker = !!row.worker
-  const phone = context.form === 'phone'
-  // A narrow phone row: plain, its whole title, and no address or work beneath it.
-  const narrow = phone && !row.brobot
-  const rail = !phone && !row.brobot
-  const workerTop = worker && !identity && !narrow
-  // A phone says each state in its short words, and keeps the whole of them for a reader.
-  const short = row.shortWord ?? row.word
+  const workerTop = worker && !identity
   return {
     id: row.sessionId,
     facets: row.facets,
     plateLabel: row.label,
     head: row.brobot ? 'brobot' : workerTop ? 'worker' : 'plain',
-    canonical: !phone && !!identity,
-    // The canonical conversation title on a phone too; the work is only a fallback while its
-    // identity has not been read.
-    title: workerTop
-      ? row.label
-      : narrow && !identity
-        ? conversationTitleWithoutLabel(whoItRunsAs, row.named)
-        : rowTitle,
+    canonical: !!identity,
+    title: workerTop ? row.label : rowTitle,
     titleHint: workerTop ? [row.label, row.named?.title].filter(Boolean).join(' · ') : rowTitle,
     topWord: workerTop ? workerState(row.word, row.named) : undefined,
     topWordHint: workerTop ? (row.detail ?? workerState(row.word, row.named)) : undefined,
     status: {
-      profile: narrow
-        ? row.named?.title
-          ? whoItRunsAs
-          : null
-        : !row.brobot && (identity || (row.named && !worker))
-          ? (known ?? row.label)
-          : null,
-      provider: phone || row.brobot || !identity ? (row.provider as Provider | null) : null,
-      word: phone
-        ? short && worker && !row.brobot
-          ? workerState(short, row.named)
-          : (short ?? null)
-        : row.word && (row.brobot || !worker || identity)
+      profile: !row.brobot && (identity || (row.named && !worker)) ? (known ?? row.label) : null,
+      provider: row.brobot || !identity ? (row.provider as Provider | null) : null,
+      word:
+        row.word && (row.brobot || !worker || identity)
           ? worker && !row.brobot
             ? workerState(row.word, row.named)
             : row.word
           : null,
-      ...(phone && row.shortWord !== undefined ? { whole: row.word } : {}),
-      detail: narrow ? (row.detail ?? row.word) : row.detail,
+      detail: row.detail,
       standing: row.standing,
       needing: row.facets?.needing,
       activityAt: row.brobot ? undefined : row.activityAt,
@@ -169,14 +142,14 @@ export function conversationRowView(
         .filter(Boolean)
         .join(' · '),
     },
-    address: rail && identity ? identity.address : null,
-    addressProvider: rail && identity ? (row.provider as Provider | null) : null,
-    namedByYou: rail && identity?.author?.kind === 'person',
+    address: !row.brobot && identity ? identity.address : null,
+    addressProvider: !row.brobot && identity ? (row.provider as Provider | null) : null,
+    namedByYou: !row.brobot && identity?.author?.kind === 'person',
     pieces:
-      worker && rail
+      worker && !row.brobot
         ? workerSubtitles(row.sessionId, row.named, workByHolder.get(row.sessionId) ?? [])
         : [],
-    opening: !row.brobot && (phone || !identity) ? row.opening : null,
+    opening: !row.brobot && !identity ? row.opening : null,
   }
 }
 

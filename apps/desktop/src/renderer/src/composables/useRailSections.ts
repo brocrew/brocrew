@@ -17,7 +17,10 @@ const sectionNames = {
 export type RailSectionKey = keyof typeof sectionNames
 export type { RailSectionRow } from '../lib/conversation-row-view'
 
-/** Reuse list facts when present, or show the starred library entry on its own. */
+/**
+ * The starred conversations, newest first by the same recency as Recent: a listed one by its row,
+ * one shown only from its starred library entry by that entry's time.
+ */
 export function starredRailRows(
   entries: ReadonlyMap<string, LibraryEntry>,
   rows: readonly RailRow[],
@@ -26,21 +29,27 @@ export function starredRailRows(
   const listedRows = new Map(rows.map((row) => [row.sessionId, row]))
   return Array.from(entries, ([sessionId, entry]) => {
     const row = listedRows.get(sessionId)
-    if (row) return row
+    // A row this window holds and the listing has not named yet sorts first, as it does in Recent.
+    if (row) return { at: row.activityAt ?? Number.POSITIVE_INFINITY, row }
     return {
-      sessionId,
-      label: libraryConversationTitle(entry),
-      provider: entry.provider,
-      facets: null,
-      brobot: false,
-      named: null,
-      place: null,
-      word: '',
-      opening: null,
-      initialIdentity: entry.recordId === null ? null : undefined,
-      elsewhere: false,
+      at: entry.updatedAt,
+      row: {
+        sessionId,
+        label: libraryConversationTitle(entry),
+        provider: entry.provider,
+        facets: null,
+        brobot: false,
+        named: null,
+        place: null,
+        word: '',
+        opening: null,
+        initialIdentity: entry.recordId === null ? null : undefined,
+        elsewhere: false,
+      },
     }
   })
+    .sort((one, other) => other.at - one.at)
+    .map(({ row }): RailSectionRow => row)
 }
 
 /** What the rail's sections read. */
@@ -84,6 +93,8 @@ export function useRailSections(
     eligible: readonly RailSectionRow[],
     shown: readonly RailSectionRow[],
   ) {
+    // "Other conversations" heads the first section below Starred and BroBot.
+    const otherHeading = key === (waitingRows.value.length ? 'needs-you' : 'recent')
     const groups = groupWorkers(shown, (row) => row.sessionId)
     const workerHeads = new Map(
       groups.flatMap(({ worker, rows }) =>
@@ -116,6 +127,7 @@ export function useRailSections(
           ? railSectionHeading('brobot', props.agents?.identities ?? null)
           : sectionNames[key],
       rows: groups.flatMap((group) => group.rows),
+      otherHeading,
       workerHeads,
       open,
       holdsTheOneOnScreen:
@@ -157,7 +169,6 @@ export function useRailSections(
     sectionOpen,
     recentLimit,
     rowsIdOf,
-    waitingRows,
     sections,
     moreRecent,
   }
