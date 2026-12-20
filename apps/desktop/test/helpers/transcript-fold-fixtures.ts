@@ -19,8 +19,17 @@ const scope = {
   underDisclosed: false,
 }
 
-function permissionRequest(id = 'req_1'): RuntimeEvent {
-  return { type: 'permission_request', id, kind: 'file', action: 'Write', detail: 'out.txt', scope }
+/** A Write of out.txt asked for in `cwd`; the default is the shared scope's folder. */
+function permissionRequest(id = 'req_1', cwd = scope.cwd): RuntimeEvent {
+  const asked = cwd === scope.cwd ? scope : { ...scope, cwd, paths: [`write ${cwd}/out.txt`] }
+  return {
+    type: 'permission_request',
+    id,
+    kind: 'file',
+    action: 'Write',
+    detail: 'out.txt',
+    scope: asked,
+  }
 }
 
 function commandPermissionRequest(id: string): RuntimeEvent {
