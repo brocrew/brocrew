@@ -54,7 +54,7 @@ it.each(['phone', 'agent'] as const)('uses the Mac conversation title in the %s 
 })
 
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
-  'reads renamed titles in the phone header, lists, stars and running rows, and follows a rename',
+  'reads renamed titles in the phone header, lists and stars, and follows a rename',
   async () => {
     const opened = handover([])
     const base = oneConversationHost(opened, 'fictional-title-reading')
@@ -102,13 +102,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await starred.click()
         await expect.poll(headerTitle).toBe('Kept garden notes')
         await phone.getByRole('button', { name: 'Back', exact: true }).click()
-        await phone.getByRole('button', { name: '1 running', exact: true }).click()
-        const running = phone.getByRole('region', { name: 'Status', exact: true }).locator('strong')
-        await expect.poll(() => running.textContent()).toBe(title)
         title = 'Garden notes for spring'
         access.publish({ kind: 'change', message: { what: 'work' } })
-        await expect.poll(() => running.textContent()).toBe(title)
-        await phone.getByRole('button', { name: 'Back', exact: true }).click()
         await expect.poll(() => row.locator('strong').textContent()).toBe(title)
         await row.click()
         await expect.poll(headerTitle).toBe(title)

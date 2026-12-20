@@ -3,7 +3,7 @@ import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
 import { onAServer, type ProviderConnection } from '@brobot2/shared'
 import type { Provider, ProviderUsageReading } from '../../../shared/runtime-ipc'
 import { drawnInTheTitleBar, TITLE_BAR_WINDOWS } from '../../../shared/usage-window'
-import { agentTotals } from '../lib/agents-open'
+import { agentTotals, type UsageTotals } from '../lib/agents-open'
 import { currentUsageWarnings } from '../lib/current-usage-warnings'
 import {
   atItsLimitSays,
@@ -65,16 +65,6 @@ export interface ConnectionUsage {
   readonly words: string
 }
 
-export interface UsageTotals {
-  /** Agents open and working, or null before the running list is read. */
-  readonly open: number | null
-  readonly working: number | null
-  /** The memory those agents' processes hold, or null while it is not read. */
-  readonly memory: string | null
-  /** Why memory could not be measured, where it could not. */
-  readonly unmeasured: string | null
-}
-
 /** The provider's reading for a window; one the provider named a bucket for is not the window. */
 function readingIn(
   readings: readonly {
@@ -103,6 +93,8 @@ function usedWords(reading: ProviderUsageReading | null, now: number): string {
   if (amount === null) return 'unknown'
   return amount.startsWith('was ') ? amount : `${amount} used`
 }
+
+export type { UsageTotals }
 
 export function useConnectionUsage(
   names?: () => UsageProviderNames,

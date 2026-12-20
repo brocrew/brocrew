@@ -499,7 +499,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await paired.getByText('Reply during phone sleep', { exact: true }).waitFor()
         await paired.getByRole('button', { name: 'Back', exact: true }).click()
         await conversations.waitFor()
-        await paired.getByRole('button', { name: /^\d+ running$/ }).click()
+        await paired.getByRole('button', { name: /^\d+ working$/ }).click()
         refuseLook = true
         const restoredSocket = paired.waitForEvent('websocket')
         await paired.evaluate("window.dispatchEvent(new Event('test:drop-phone-link'))")
@@ -761,7 +761,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
 
         await phone.getByRole('button', { name: 'Conversations', exact: true }).click()
         const status = phone.getByRole('region', { name: 'Status', exact: true })
-        const openStatus = phone.getByRole('button', { name: /^\d+ running$/ })
+        const openStatus = phone.getByRole('button', { name: /^\d+ working$/ })
         await openStatus.click()
         await status.waitFor()
         await phone.goBack()

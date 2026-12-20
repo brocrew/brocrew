@@ -1,6 +1,5 @@
 import type { ResumableSessionInfo, UnresumableSessionInfo } from '../../../shared/runtime-ipc'
 import type { RunningConversation } from '../composables/useWhoCalledWhom'
-import type { UsageTotals } from '../composables/useConnectionUsage'
 import { totalMemoryWords } from './agent-panel'
 import type { ListedConversation } from './conversation-list'
 import { isWorking } from './who-is-idle'
@@ -36,6 +35,17 @@ export function agentsOpen(
 }
 
 /** How many agents are open and working, and the memory their processes hold. */
+export interface UsageTotals {
+  /** Agents open and working, or null before the running list is read. */
+  readonly open: number | null
+  readonly working: number | null
+  /** The memory those agents' processes hold, or null while it is not read. */
+  readonly memory: string | null
+  /** Why memory could not be measured, where it could not. */
+  readonly unmeasured: string | null
+}
+
+/** Counts {@link agentsOpen}'s rows for the Mac's usage panel and the phone's Status. */
 export function agentTotals(
   rows: readonly RunningConversation[] | null,
   memory: ReadonlyMap<string, number>,
