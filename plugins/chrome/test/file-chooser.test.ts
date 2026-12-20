@@ -159,3 +159,15 @@ it('leaves the native chooser available to a person between agent actions', asyn
   await tab.page.getByRole('button', { name: 'Add document' }).click()
   expect(tab.notes).toEqual([])
 }, 30_000)
+
+it('reports the chooser on a failed action without repeating the note on the next call', async () => {
+  const tabId = await openFixture()
+  await expect(
+    call('evaluate', {
+      tabId,
+      expression:
+        '() => { document.querySelector("button").click(); throw new Error("fixture failed") }',
+    }),
+  ).rejects.toThrow(/nothing was chosen.*fixture failed/i)
+  expect(await call('snapshot', { tabId })).not.toContain('Nothing was chosen')
+}, 30_000)
