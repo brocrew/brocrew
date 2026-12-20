@@ -1,26 +1,12 @@
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { theDirectionLine } from '../src/main/runtime/turn-origin'
 import { agentName } from '../src/shared/runtime-ipc'
 import { ToolWatchingRuntime } from './lib/provider-double'
-import {
-  closeHostFixtureFailFast,
-  RecordingSink,
-  fixtureFolder,
-  fixtureDatabase,
-  syntheticProviderHome,
-  fixtureProviderConfig,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { callOn } from './helpers/call-tool'
 
 /**
@@ -39,51 +25,24 @@ import { callOn } from './helpers/call-tool'
  */
 
 describe('D-011 · the sender says where it stands', () => {
-  /** ⚑ Every toolset a launch was handed, in order. */
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let order: AgentToolset[]
-  let counter: number
-  let window: RecordingSink
-
-  beforeEach(() => {
-    userData = fixtureFolder('brobot2-d011-')
-    root = fixtureFolder('brobot2-d011-root-')
-    db = fixtureDatabase(userData)
-    store = createSessionStore(db)
-    counter = 0
-    order = []
-    const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
-      readProviderConfig: fixtureProviderConfig,
-    })
-    window = new RecordingSink('webContents:1')
+  const world = aToolWatchingWorld({
+    prefix: 'd011',
+    hostClass: RuntimeHost,
+    runtime: ToolWatchingRuntime,
   })
 
-  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
-
   const personOpens = async (profileId: string): Promise<{ id: string; tools: AgentToolset }> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
+    const { sessionId } = await world.host.createSession(
+      { provider: 'claude', profileId, approvalMode: 'ask', cwd: world.root },
+      world.window,
     )
-    const tools = order.at(-1)
+    const tools = world.handed.at(-1)
     if (tools === undefined) throw new Error('no toolset was handed to that launch')
     return { id: sessionId, tools }
   }
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+    world.store.events(sessionId).map((entry) => entry.event)
 
   /** ⚑ What the PROVIDER was handed, turn by turn — the double's echo of it. */
   const heard = (sessionId: string): string[] =>
@@ -105,12 +64,12 @@ describe('D-011 · the sender says where it stands', () => {
   /** ⚑ Let the turn parked on its card finish, so what is held behind it goes. */
   const letTheTurnFinish = async (sessionId: string): Promise<void> => {
     await waitFor(() => cards(sessionId).length > 0, 'a card to answer')
-    host.claimSession(sessionId, window)
-    await host.respondPermission(
+    world.host.claimSession(sessionId, world.window)
+    await world.host.respondPermission(
       sessionId,
       cards(sessionId).at(-1) as string,
       { outcome: 'allow' },
-      window,
+      world.window,
     )
   }
 
@@ -120,7 +79,7 @@ describe('D-011 · the sender says where it stands', () => {
    * turn**, parked on the Fake's card (the PM is in `ask`, and a give runs in its giver's mode).
    */
   const aPmItsWorkerAndAPeer = async () => {
-    await host.close((await personOpens('worker')).id, window)
+    await world.host.close((await personOpens('worker')).id, world.window)
     const pm = await personOpens('pm')
     const given = await callOn(pm.tools, 'give_work', {
       to: 'new',
@@ -132,7 +91,7 @@ describe('D-011 · the sender says where it stands', () => {
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string
-    const workerTools = order.at(-1) as AgentToolset
+    const workerTools = world.handed.at(-1) as AgentToolset
     const peer = await personOpens('reviewer')
     return {
       pm,
@@ -144,7 +103,7 @@ describe('D-011 · the sender says where it stands', () => {
     }
   }
 
-  const nameOf = (profile: string): string => agentName(profile, store.agentIdentities())
+  const nameOf = (profile: string): string => agentName(profile, world.store.agentIdentities())
 
   /**
    * ⚑ **The tag's own sentence**, the first of the line. ⚠️ A person opened these senders, so `439`'s
@@ -162,8 +121,8 @@ describe('D-011 · the sender says where it stands', () => {
     )
     // ⚑ The address is still there, in the direction line — ⚑ D-016 · commit 7 · R3: the piece the
     // giver owns, the root the given piece hangs under, where it was the giver's id.
-    const owns = store.workThatNames(pm.id)
-    expect(owns).toEqual({ label: store.rootOf(pm.id)?.label, title: null, definitionOfDone: null })
+    const owns = world.store.workThatNames(pm.id)
+    expect(owns).toEqual({ label: world.store.rootOf(pm.id)?.label, title: null, definitionOfDone: null })
     expect(label.startsWith(`${String(owns?.label)}.`), label).toBe(true)
     // ⚑ W4.178 · a brief, so the line says nothing of a note: its piece line asks for an answer.
     expect(direction).toBe(

@@ -2,27 +2,14 @@ import { claimAndAllowNewestCard } from './lib/claim-and-allow-card'
 import { newConversationGive } from './lib/give-fixture'
 import { waitFor } from './lib/f093-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { rmSync } from 'node:fs'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import { type AgentToolAnswer, type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { agentIdentityRowId } from '../src/shared/identity'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { agentName, type IdentityCreator } from '../src/shared/runtime-ipc'
 import { ToolWatchingRuntime } from './lib/provider-double'
-import {
-  RecordingSink,
-  fixtureFolder,
-  fixtureDatabase,
-  syntheticProviderHome,
-  neutralHostDeps,
-} from './lib/host-fixture'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 /**
  * # D-016 · what `give_work` asks of a NEW agent, and which piece a give hangs under
@@ -55,32 +42,11 @@ import {
 const by = (agent: string): IdentityCreator => ({ by: 'an-agent', agent })
 
 describe('D-016 · a new agent is asked for by name, and a give names the piece it hangs under', () => {
-  /** Every toolset a launch was handed, in order. */
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let order: AgentToolset[]
-  let counter: number
-  let window: RecordingSink
-
-  beforeEach(() => {
-    userData = fixtureFolder('brobot2-d016-new-')
-    root = fixtureFolder('brobot2-d016-new-root-')
-    db = fixtureDatabase(userData)
-    store = createSessionStore(db)
-    counter = 0
-    order = []
-    const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      providerHomePath: (provider: Provider) => join(userData, 'provider-homes', provider),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_${++counter}`,
+  const world = aToolWatchingWorld({
+    prefix: 'd016-new',
+    hostClass: RuntimeHost,
+    runtime: ToolWatchingRuntime,
+    extraDeps: () => ({
       readProviderConfig: (provider, home) => ({
         home,
         homeEnv: 'CLAUDE_CONFIG_DIR',
@@ -88,29 +54,22 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
         authNote: null,
         files: [],
       }),
-    })
-    window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(async () => {
-    await host.closeAll()
-    db.close()
-    for (const dir of [userData, root]) rmSync(dir, { recursive: true, force: true })
+    }),
   })
 
   const personOpens = async (profileId: string): Promise<{ id: string; tools: AgentToolset }> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
+    const { sessionId } = await world.host.createSession(
+      { provider: 'claude', profileId, approvalMode: 'ask', cwd: world.root },
+      world.window,
     )
-    const tools = order.at(-1)
+    const tools = world.handed.at(-1)
     if (tools === undefined) throw new Error('no toolset was handed to that launch')
     return { id: sessionId, tools }
   }
 
   /** A known agent: opened by a person and closed, so nobody holds a conversation with it. */
   const aKnownAgent = async (profileId: string): Promise<void> => {
-    await host.close((await personOpens(profileId)).id, window)
+    await world.host.close((await personOpens(profileId)).id, world.window)
   }
 
   const wholeCallOn = async (
@@ -131,7 +90,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
     (await wholeCallOn(toolset, name, args)).structured as Record<string, unknown>
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+    world.store.events(sessionId).map((entry) => entry.event)
 
   /** What the PROVIDER was handed, turn by turn - the double's echo of it. */
   const heard = (sessionId: string): string[] =>
@@ -152,7 +111,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
 
   /** Let the turn parked on its card finish, so what is held behind it goes. */
   const letTheTurnFinish = (sessionId: string) =>
-    claimAndAllowNewestCard(host, window, sessionId, () => cards(sessionId))
+    claimAndAllowNewestCard(world.host, world.window, sessionId, () => cards(sessionId))
 
   /**
    * D-022 · R4 - let the worker's turns run out, the held brief's included: its second piece has
@@ -163,11 +122,11 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
     await letTheTurnFinish(worker)
     await waitFor(() => cards(worker).length > 1, 'the held brief’s card')
     // The first answer claimed the conversation for this window; the second only answers.
-    await host.respondPermission(
+    await world.host.respondPermission(
       worker,
       cards(worker).at(-1) as string,
       { outcome: 'allow' },
-      window,
+      world.window,
     )
     // ⚑ The turn's ENDING, which is when the host stops counting it open: the `idle` status the
     // machine publishes right after the second turn's own row.
@@ -183,7 +142,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
     }, 'both turns to end')
   }
 
-  const nameOf = (profile: string): string => agentName(profile, store.agentIdentities())
+  const nameOf = (profile: string): string => agentName(profile, world.store.agentIdentities())
 
   /** The tag's own sentence, the first of the line; a person opened the sender, so its clause follows. */
   const theTagIn = (turn: string): string =>
@@ -191,11 +150,11 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
 
   /** Who created this identity, as the store reads it back; `undefined` is no such row. */
   const createdByOf = (slug: string): IdentityCreator | null | undefined =>
-    store.agentIdentities().find((one) => one.slug === slug)?.createdBy
+    world.store.agentIdentities().find((one) => one.slug === slug)?.createdBy
 
   const creatorColumn = (slug: string): unknown =>
     (
-      db.prepare('SELECT created_by AS value FROM agent_identity WHERE slug = ?').get(slug) as
+      world.db.prepare('SELECT created_by AS value FROM agent_identity WHERE slug = ?').get(slug) as
         { value: unknown } | undefined
     )?.value ?? null
 
@@ -219,7 +178,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
     })
     expect(first.outcome, JSON.stringify(first)).toBe('ok')
     expect(first.started).toBe(true)
-    const workerTools = order.at(-1) as AgentToolset
+    const workerTools = world.handed.at(-1) as AgentToolset
     const second = await callOn(pm.tools, 'give_work', {
       to: first.label,
       definition_of_done: 'The requested result and its checks are recorded.',
@@ -233,7 +192,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
     expect(second.agent).toBe(worker)
     const l1 = first.label as string
     const l2 = second.label as string
-    expect(store.piecesOwnedBy(worker).map((one) => one.label)).toEqual([l1, l2])
+    expect(world.store.piecesOwnedBy(worker).map((one) => one.label)).toEqual([l1, l2])
     return {
       pm,
       worker,
@@ -275,7 +234,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
       expect(given.started).toBe(true)
       expect(createdByOf('archivist')).toEqual(by('pm'))
       expect(creatorColumn('archivist')).toBe(agentIdentityRowId('pm'))
-      expect(store.identityOf(given.agent as string)?.profileSlug).toBe('archivist')
+      expect(world.store.identityOf(given.agent as string)?.profileSlug).toBe('archivist')
     })
 
     it("a new agent's name is folded once - `Archivist` is the identity `archivist`, and its conversation starts under that spelling", async () => {
@@ -289,11 +248,11 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
         newConversationGive('archivist', 'Index the ledger', 'index it'),
       )
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
-      const identities = store
+      const identities = world.store
         .agentIdentities()
         .filter((one) => one.slug.toLowerCase() === 'archivist')
       expect(identities.map((one) => one.slug)).toEqual(['archivist'])
-      expect(store.find(given.agent as string)?.profileId).toBe('archivist')
+      expect(world.store.find(given.agent as string)?.profileId).toBe('archivist')
 
       // A known agent keeps the spelling it was asked for: the fold is for a NEW name only.
       const known = await callOn(pm.tools, 'give_work', {
@@ -305,16 +264,16 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
         brief: 'build it',
       })
       expect(known.outcome, JSON.stringify(known)).toBe('ok')
-      expect(store.find(known.agent as string)?.profileId).toBe('Worker')
+      expect(world.store.find(known.agent as string)?.profileId).toBe('Worker')
     })
 
     it('`new: true` for a name that already is an agent is refused and starts nothing - the identical give without it goes', async () => {
       await aKnownAgent('worker')
       const pm = await personOpens('pm')
-      const pmRoot = store.rootOf(pm.id)
+      const pmRoot = world.store.rootOf(pm.id)
       if (pmRoot === null) throw new Error('a conversation a person opened has a root')
-      const sessionsBefore = host.sessionIds.length
-      const launchesBefore = order.length
+      const sessionsBefore = world.host.sessionIds.length
+      const launchesBefore = world.handed.length
       const ask = {
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'worker',
@@ -328,16 +287,16 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
       expect(refused.outcome, JSON.stringify(refused)).toBe('refused')
       expect(refused.rail).toBe('agent-name-taken')
       expect(refused).not.toHaveProperty('permanence')
-      expect(host.sessionIds.length).toBe(sessionsBefore)
-      expect(order.length).toBe(launchesBefore)
-      expect(store.childrenOf(pmRoot.piece)).toEqual([])
+      expect(world.host.sessionIds.length).toBe(sessionsBefore)
+      expect(world.handed.length).toBe(launchesBefore)
+      expect(world.store.childrenOf(pmRoot.piece)).toEqual([])
 
       const went = await callOn(pm.tools, 'give_work', ask)
       expect(went.outcome, JSON.stringify(went)).toBe('ok')
       expect(went.started).toBe(true)
-      expect(host.sessionIds.length).toBe(sessionsBefore + 1)
-      expect(order.length).toBe(launchesBefore + 1)
-      expect(store.childrenOf(pmRoot.piece)).toHaveLength(1)
+      expect(world.host.sessionIds.length).toBe(sessionsBefore + 1)
+      expect(world.handed.length).toBe(launchesBefore + 1)
+      expect(world.store.childrenOf(pmRoot.piece)).toHaveLength(1)
     })
 
     it('creating a duplicate profile leaves its conversation alone, and addressing it continues the job', async () => {
@@ -354,8 +313,8 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
       expect(first.outcome, JSON.stringify(first)).toBe('ok')
       expect(first.started).toBe(true)
       const worker = first.agent as string
-      const sessionsBefore = host.sessionIds.length
-      expect(store.piecesOwnedBy(worker)).toHaveLength(1)
+      const sessionsBefore = world.host.sessionIds.length
+      expect(world.store.piecesOwnedBy(worker)).toHaveLength(1)
       const ask = {
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'worker',
@@ -367,15 +326,15 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
       const refused = await callOn(pm.tools, 'create_agent', { profile_slug: 'worker' })
       expect(refused.outcome, JSON.stringify(refused)).toBe('refused')
       expect(refused.rail).toBe('agent-name-taken')
-      expect(host.sessionIds.length).toBe(sessionsBefore)
-      expect(store.piecesOwnedBy(worker)).toHaveLength(1)
+      expect(world.host.sessionIds.length).toBe(sessionsBefore)
+      expect(world.store.piecesOwnedBy(worker)).toHaveLength(1)
       expect(JSON.stringify(ledger(worker))).not.toContain('do the second')
 
       const went = await callOn(pm.tools, 'give_work', ask)
       expect(went.outcome, JSON.stringify(went)).toBe('ok')
       expect(went.agent).toBe(worker)
       expect(went.started).toBe(false)
-      expect(store.piecesOwnedBy(worker)).toHaveLength(2)
+      expect(world.store.piecesOwnedBy(worker)).toHaveLength(2)
       expect(JSON.stringify(ledger(worker))).toContain('do the second')
     })
   })
@@ -384,8 +343,8 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
     it('a giver holding two pieces that have reached it and names none is told which it holds - naming one hangs the new piece under it', async () => {
       const { worker, workerTools, p2, l1, l2 } = await aWorkerHoldingTwoPieces()
       await bothPiecesReach(worker)
-      const sessionsBefore = host.sessionIds.length
-      const launchesBefore = order.length
+      const sessionsBefore = world.host.sessionIds.length
+      const launchesBefore = world.handed.length
       const ask = newConversationGive('helper', 'Sub', 'sub')
 
       const refused = await callOn(workerTools, 'give_work', ask)
@@ -393,13 +352,13 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
       expect(refused.rail).toBe('name-the-piece-you-give-from')
       expect(String(refused.reason)).toContain(l1)
       expect(String(refused.reason)).toContain(l2)
-      expect(host.sessionIds.length).toBe(sessionsBefore)
-      expect(order.length).toBe(launchesBefore)
+      expect(world.host.sessionIds.length).toBe(sessionsBefore)
+      expect(world.handed.length).toBe(launchesBefore)
 
       const given = await callOn(workerTools, 'give_work', { ...ask, under: l2 })
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
       expect(given.label).toBe(`${l2}.1`)
-      expect(store.workById(given.piece as string)?.parent).toBe(p2)
+      expect(world.store.workById(given.piece as string)?.parent).toBe(p2)
     })
 
     it('a piece whose give still waits has not reached the giver - naming none is enough while only the first has, and the refusal above needs both', async () => {
@@ -407,8 +366,8 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
       // D-022 · R4: the second piece is held behind the worker's turn, so the worker holds two and
       // only one has reached it. The refusal's control - the same request, the other state of the
       // second piece - is the give that names nothing and goes.
-      expect(store.openPiecesOf(worker)).toHaveLength(2)
-      const sessionsBefore = host.sessionIds.length
+      expect(world.store.openPiecesOf(worker)).toHaveLength(2)
+      const sessionsBefore = world.host.sessionIds.length
 
       const given = await callOn(workerTools, 'give_work', {
         to: 'new',
@@ -420,8 +379,8 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
       })
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
       expect(given.label).toBe(`${l1}.1`)
-      expect(store.workById(given.piece as string)?.parent).toBe(p1)
-      expect(host.sessionIds.length).toBe(sessionsBefore + 1)
+      expect(world.store.workById(given.piece as string)?.parent).toBe(p1)
+      expect(world.host.sessionIds.length).toBe(sessionsBefore + 1)
     })
 
     it('a giver holding no piece is told it has nothing to give from - the giver that holds one is not', async () => {
@@ -437,36 +396,36 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
         brief: 'do it',
       })
       expect(first.outcome, JSON.stringify(first)).toBe('ok')
-      const workerTools = order.at(-1) as AgentToolset
+      const workerTools = world.handed.at(-1) as AgentToolset
       const replied = await callOn(workerTools, 'reply_to_parent', {
         piece: first.label,
         outcome: 'done',
         summary: 'done',
       })
       expect(replied.outcome, JSON.stringify(replied)).toBe('ok')
-      expect(store.openPiecesOf(first.agent as string)).toEqual([])
-      const sessionsBefore = host.sessionIds.length
+      expect(world.store.openPiecesOf(first.agent as string)).toEqual([])
+      const sessionsBefore = world.host.sessionIds.length
       const ask = newConversationGive('helper', 'Sub', 'sub')
 
       const refused = await callOn(workerTools, 'give_work', ask)
       expect(refused.outcome, JSON.stringify(refused)).toBe('refused')
       expect(refused.rail).toBe('no-piece-to-give-from')
       expect(refused.rail).not.toBe('name-the-piece-you-give-from')
-      expect(host.sessionIds.length).toBe(sessionsBefore)
+      expect(world.host.sessionIds.length).toBe(sessionsBefore)
 
       // The giver that holds its root only needs to name nothing. The worker's piece was the
       // root's first child, so this one is its second.
-      const pmRoot = store.rootOf(pm.id)
+      const pmRoot = world.store.rootOf(pm.id)
       if (pmRoot === null) throw new Error('a conversation a person opened has a root')
       const given = await callOn(pm.tools, 'give_work', ask)
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
       expect(given.label).toBe(`${pmRoot.label}.2`)
-      expect(store.workById(given.piece as string)?.parent).toBe(pmRoot.piece)
+      expect(world.store.workById(given.piece as string)?.parent).toBe(pmRoot.piece)
     })
 
     it('the piece a give hangs under may be named by its id as well as by its label', async () => {
       const { pm, workerTools, p2, l2 } = await aWorkerHoldingTwoPieces()
-      const pmRoot = store.rootOf(pm.id)
+      const pmRoot = world.store.rootOf(pm.id)
       if (pmRoot === null) throw new Error('a conversation a person opened has a root')
 
       const byId = await callOn(workerTools, 'give_work', {
@@ -479,7 +438,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
         under: p2,
       })
       expect(byId.outcome, JSON.stringify(byId)).toBe('ok')
-      expect(store.workById(byId.piece as string)?.parent).toBe(p2)
+      expect(world.store.workById(byId.piece as string)?.parent).toBe(p2)
       expect(String(byId.label).startsWith(`${l2}.`)).toBe(true)
 
       // The label reaches the same piece.
@@ -492,7 +451,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
         under: l2,
       })
       expect(byLabel.outcome, JSON.stringify(byLabel)).toBe('ok')
-      expect(store.workById(byLabel.piece as string)?.parent).toBe(p2)
+      expect(world.store.workById(byLabel.piece as string)?.parent).toBe(p2)
 
       // A piece the worker does not hold is refused by its id, as by its label.
       const notHeld = await callOn(workerTools, 'give_work', {
@@ -513,7 +472,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
     it('W4.189 · a folder named for an agent the giver already has a conversation with is granted for that piece — a blank one, and a started one, are not', async () => {
       await aKnownAgent('worker')
       const pm = await personOpens('pm')
-      const granted = `${root} while`
+      const granted = `${world.root} while`
       const give = (title: string, to: string, folder?: string) =>
         wholeCallOn(pm.tools, 'give_work', {
           definition_of_done: 'The requested result and its checks are recorded.',
@@ -526,18 +485,18 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
         })
 
       // The give that STARTS the conversation uses the folder it was given.
-      const started = await give('Started', 'new', root)
+      const started = await give('Started', 'new', world.root)
       expect(started.structured?.outcome, started.text).toBe('ok')
       expect(started.structured?.started).toBe(true)
       expect(started.text).not.toContain(granted)
-      expect(started.structured?.folder).toEqual({ folder: root, use: 'working-folder' })
+      expect(started.structured?.folder).toEqual({ folder: world.root, use: 'working-folder' })
       const to = started.structured?.label as string
 
       // ⚑ Found: the folder is granted to the conversation it has, for that piece (W4.189).
-      const found = await give('Found', to, root)
+      const found = await give('Found', to, world.root)
       expect(found.structured?.outcome, found.text).toBe('ok')
       expect(found.structured?.started).toBe(false)
-      expect(found.structured?.folder).toEqual({ folder: root, use: 'grant' })
+      expect(found.structured?.folder).toEqual({ folder: world.root, use: 'grant' })
 
       // A blank folder is an absent one, and so is none.
       const blank = await give('Blank', to, '   ')

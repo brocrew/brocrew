@@ -2,24 +2,11 @@ import { claimAndAllowNewestCard } from './lib/claim-and-allow-card'
 import { waitFor } from './lib/f093-host'
 import { wholeReply } from './lib/full-reply'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { FakeProviderSessions } from '@brobot2/runtime/testing'
+import { describe, expect, it } from 'vitest'
 import { type AgentToolset } from '@brobot2/runtime'
-import type { Provider } from '@brobot2/shared'
-import { type AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from './helpers/test-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
 import { ToolWatchingRuntime } from './lib/provider-double'
-import {
-  closeHostFixtureFailFast,
-  RecordingSink,
-  fixtureFolder,
-  fixtureDatabase,
-  syntheticProviderHome,
-  neutralHostDeps,
-  fixtureLaunches,
-} from './lib/host-fixture'
+import { aToolWatchingWorld } from './lib/tool-watching-world'
 
 /**
  * # 🔴 F080 — a giver reads its child's wake, through the tools a model calls
@@ -39,42 +26,14 @@ import {
  */
 
 describe('F080 · a giver reads its child’s wake', () => {
-  let userData: string
-  let root: string
-  let db: AppDatabase
-  let store: SessionStore
-  let host: RuntimeHost
-  let order: AgentToolset[]
-  let counter: number
-  let window: RecordingSink
-
-  beforeEach(() => {
-    userData = fixtureFolder('brobot2-f080-wake-')
-    root = fixtureFolder('brobot2-f080-wake-root-')
-    db = fixtureDatabase(userData)
-    store = createSessionStore(db)
-    counter = 0
-    order = []
-    const issued = new FakeProviderSessions()
-    host = new RuntimeHost({
-      store,
-      ...neutralHostDeps(() => userData),
-      createRuntime: (provider: Provider) => new ToolWatchingRuntime(provider, order, issued),
-      prepareProviderHome: syntheticProviderHome(() => userData),
-      ...fixtureLaunches(() => userData),
-      newSessionId: () => `sess_${++counter}`,
-    })
-    window = new RecordingSink('webContents:1')
-  })
-
-  afterEach(() => closeHostFixtureFailFast([host], db, userData, root))
+  const world = aToolWatchingWorld({ prefix: 'f080-wake', runtime: ToolWatchingRuntime })
 
   const personOpens = async (profileId: string): Promise<{ id: string; tools: AgentToolset }> => {
-    const { sessionId } = await host.createSession(
-      { provider: 'claude', profileId, approvalMode: 'ask', cwd: root },
-      window,
+    const { sessionId } = await world.host.createSession(
+      { provider: 'claude', profileId, approvalMode: 'ask', cwd: world.root },
+      world.window,
     )
-    const tools = order.at(-1)
+    const tools = world.handed.at(-1)
     if (tools === undefined) throw new Error('no toolset was handed to that launch')
     return { id: sessionId, tools }
   }
@@ -96,7 +55,7 @@ describe('F080 · a giver reads its child’s wake', () => {
   })
 
   const ledger = (sessionId: string): TranscriptEvent[] =>
-    store.events(sessionId).map((entry) => entry.event)
+    world.store.events(sessionId).map((entry) => entry.event)
 
   const cards = (sessionId: string): string[] =>
     ledger(sessionId).flatMap((event) => (event.type === 'permission_request' ? [event.id] : []))
@@ -106,17 +65,17 @@ describe('F080 · a giver reads its child’s wake', () => {
 
   /** ⚑ Let the brief's turn, parked on its card in `ask`, finish. */
   const letTheTurnFinish = (sessionId: string) =>
-    claimAndAllowNewestCard(host, window, sessionId, () => cards(sessionId))
+    claimAndAllowNewestCard(world.host, world.window, sessionId, () => cards(sessionId))
 
   /** ⚑ A row planted by hand at the end of a ledger — the way the machine and the host write it. */
   const plant = (sessionId: string, event: TranscriptEvent): void => {
     const next =
       (
-        db
+        world.db
           .prepare(`SELECT MAX(ordinal) AS max FROM events WHERE session_id = ?`)
           .get(sessionId) as { max: number | null }
       ).max ?? 0
-    db.prepare(
+    world.db.prepare(
       `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
        VALUES (?, ?, 0, ?, ?, ?, ?)`,
     ).run(
@@ -142,7 +101,7 @@ describe('F080 · a giver reads its child’s wake', () => {
 
   /** ⚑ A PM a person opened, and a worker it gave a piece to — the brief's turn over. */
   const aPmAndItsWorker = async () => {
-    await host.close((await personOpens('worker')).id, window)
+    await world.host.close((await personOpens('worker')).id, world.window)
     const pm = await personOpens('pm')
     const given = await call(pm.tools, 'give_work', {
       to: 'new',
