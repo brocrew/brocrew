@@ -466,6 +466,9 @@ const tailParts = computed(() =>
   text-overflow: ellipsis;
 }
 .rail-standing-with-age.rail-standing-worker .rail-standing-prefix {
+  display: contents;
+}
+.rail-standing-worker .rail-standing-word {
   flex-grow: 0;
 }
 /* Shorten the longer label first, so a short name or state stays legible. */
@@ -475,7 +478,7 @@ const tailParts = computed(() =>
 }
 .rail-standing-shorten-profile .rail-standing-word {
   flex: none;
-  max-width: 100%;
+  max-width: calc(100% - 4em);
 }
 .rail-standing-worker .rail-standing-age {
   flex: none;
@@ -486,7 +489,7 @@ const tailParts = computed(() =>
   min-width: 0;
 }
 .rail-standing-shorten-profile .rail-standing-tail {
-  flex-shrink: 0;
+  flex-shrink: 1;
 }
 .rail-standing-worker :is(.rail-standing-separator, .rail-standing-tail) {
   white-space: pre;

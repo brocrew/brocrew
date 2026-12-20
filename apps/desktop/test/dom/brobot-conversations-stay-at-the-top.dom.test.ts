@@ -479,3 +479,39 @@ it('does not add a separator for a missing worker status part', () => {
   })
   expect(m.host.querySelector('#row-state-worker')?.textContent?.trim()).toBe('10m ago')
 })
+
+it('keeps a short worker state visible beside a long directory name', () => {
+  const m = mount(
+    ConversationRow,
+    {
+      row: {
+        id: 'worker',
+        facets: null,
+        plateLabel: 'Worker',
+        head: 'plain',
+        canonical: true,
+        title: 'Worker',
+        status: {
+          profile: 'Fictional Dev',
+          word: 'idle',
+          activityAt: NOW - 10 * 60_000,
+          place: 'a-directory-with-a-name-that-does-not-fit-the-rail',
+        },
+      },
+      layout: 'contents',
+      worker: true,
+      minute: NOW,
+    },
+    { width: 147 },
+  )
+  const state = m.host.querySelector<HTMLElement>('.rail-standing-word')!
+  const word = state.querySelector<HTMLElement>('.rail-standing-word-text')!
+  expect(word.getBoundingClientRect().width).toBeLessThanOrEqual(
+    state.getBoundingClientRect().width + 0.05,
+  )
+  const place = m.host.querySelector<HTMLElement>('.rail-standing-tail')!
+  expect(place.scrollWidth).toBeGreaterThan(place.clientWidth)
+  expect(place.getBoundingClientRect().right).toBeLessThanOrEqual(
+    state.closest('small')!.getBoundingClientRect().right + 0.05,
+  )
+})
