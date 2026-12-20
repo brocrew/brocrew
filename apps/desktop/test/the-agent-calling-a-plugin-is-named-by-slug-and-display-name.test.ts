@@ -41,8 +41,13 @@ describe('the agent a plugin call comes from', () => {
   })
 
   it('falls back to the slug when the name is empty or the agent is unknown', () => {
-    store.createAgentIdentity({ slug: 'nameless', displayName: '   ', provider: 'claude' }, null)
-    expect(agentCalling(store, 'nameless')).toEqual({ slug: 'nameless', name: 'nameless' })
+    const named = (displayName: string | null) =>
+      ({ agentIdentityOf: () => ({ displayName }) }) as unknown as Pick<
+        SessionStore,
+        'agentIdentityOf'
+      >
+    expect(agentCalling(named(null), 'nameless')).toEqual({ slug: 'nameless', name: 'nameless' })
+    expect(agentCalling(named('   '), 'nameless')).toEqual({ slug: 'nameless', name: 'nameless' })
     expect(agentCalling(store, 'never-recorded')).toEqual({
       slug: 'never-recorded',
       name: 'never-recorded',
