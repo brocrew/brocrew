@@ -427,7 +427,11 @@ function answer(row: PersonsQueueRow, response: UserInputResponse): void {
 
            ⚠️ **Above the rows.** This is work that has already stopped; the rows below are things
            somebody is frozen waiting on. -->
-      <ul v-if="stalledRows.length > 0" class="pq-stalled" data-cy="persons-queue-stalled">
+      <ul
+        v-if="stalledRows.length > 0"
+        class="pq-stalled bb-plain-list"
+        data-cy="persons-queue-stalled"
+      >
         <li
           v-for="work in stalledRows"
           :key="work.key"
