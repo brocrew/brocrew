@@ -2,6 +2,7 @@ import type { ConnectionView } from '../../../shared/connection-views'
 import {
   type Provider,
   type ProviderConnection,
+  providerDescriptor,
   providerRecord,
   SUPPORTED_PROVIDERS,
 } from '@brobot2/shared'
@@ -46,7 +47,13 @@ interface ProviderCredentialsHost {
   slots(): ReadonlyMap<string, SessionSlot>
   launches(): LaunchRegistry
   modelCatalogues(): Pick<ModelCatalogues, 'setProviderVersion' | 'forgetProviderModels'>
-  providerLimitFacts(): Pick<CurrentProviderLimitFacts, 'retireHistory'>
+  providerLimitFacts(): Pick<CurrentProviderLimitFacts, 'retireHistory' | 'signInChanged'>
+  bumpTheLimitEpoch(): void
+  releaseForSignInChange(provider: Provider, lifeSince: number, changed: readonly string[]): void
+  forgetTheWalls(): void
+  signInChangedAt(): Map<Provider, number>
+  doubtTheUsage(provider: Provider): void
+  forgetTheUsage(provider: Provider, connections: ReadonlySet<string | null>): void
   rejectedMachineLogins(): Map<string, object>
   now(): number
   providersMoved(message: ProvidersChangedMessage): void
@@ -69,6 +76,7 @@ type ProviderCredentialsDeps = Pick<
   | 'providerVersion'
   | 'providerVersions'
   | 'removeKeptRule'
+  | 'signInChanges'
 > & {
   readonly store: Pick<RuntimeHostDeps['store'], 'connectionOf' | 'linkUnrecordedConversations'>
 }
@@ -364,6 +372,18 @@ export class ProviderCredentials {
     return renewed && text !== null ? { loginRenewed: text } : {}
   }
 
+  /** The running lives of a provider; every credential change picks the ones it reaches from these. */
+  private livesOf(provider: Provider): HostedSession[] {
+    return [...this.host.slots().values()].flatMap(({ session }) =>
+      session?.provider === provider ? [session] : [],
+    )
+  }
+
+  /** Whether a change of the program's own login reaches what this life runs on. */
+  private theProgramLoginReaches(session: HostedSession): boolean {
+    return this.deps.door.reachedByTheProgramLogin(session.provider).has(session.connection.id)
+  }
+
   providerLoginChanged(provider: Provider, profileId?: string, changedKey?: string): void {
     this.deps.limitsReader?.signInChanged()
     this.host.providerLimitFacts().retireHistory()
@@ -372,11 +392,8 @@ export class ProviderCredentials {
       changedKey === undefined
         ? this.deps.door.reachedByTheProgramLogin(provider)
         : new Set([changedKey])
-    for (const { session } of this.host.slots().values()) {
+    for (const session of this.livesOf(provider)) {
       if (
-        session !== null &&
-        session !== undefined &&
-        session.provider === provider &&
         reached.has(session.connection.id) &&
         (profileId === undefined || session.profileId === profileId)
       ) {
@@ -385,6 +402,88 @@ export class ProviderCredentials {
     }
     this.host.forgetTheUsageOfALogin(provider, changedKey)
     this.host.providersMoved({ what: 'login', provider })
+  }
+
+  /**
+   * A conversation found its login moved. Answers whether the work that waited on the sign-in goes.
+   * A connection's own login moves only what is on that connection id; the program's login goes
+   * through {@link noteASignInChange}.
+   */
+  aLifesLoginMoved(session: HostedSession): boolean {
+    if (this.theProgramLoginReaches(session)) {
+      return this.noteASignInChange(
+        session.provider,
+        session.lifeSince,
+        session.handle.signInTag?.() ?? null,
+        session.id,
+      )
+    }
+    const connectionId = session.connection.id
+    for (const peer of this.livesOf(session.provider)) {
+      if (peer.connection.id === connectionId) peer.runsOnAnOlderLogin = true
+    }
+    this.host.forgetTheUsage(session.provider, new Set<string | null>([connectionId]))
+    return false
+  }
+
+  noteASignInChange(
+    provider: Provider,
+    lifeSince: number,
+    oldTag: string | null,
+    reporter: string,
+  ): boolean {
+    this.deps.limitsReader?.signInChanged()
+    const onTheSignIn = providerDescriptor(provider).signIn.changeReaches === 'lives-on-the-sign-in'
+    const lives = this.livesOf(provider).filter((session) => this.theProgramLoginReaches(session))
+    if (onTheSignIn) {
+      // A sign-in every profile shares moves the reporter and the lives on the account it named,
+      // wherever they are, that began strictly before it: two lives begun at one clock reading are
+      // not ordered. A later one, or one on a key or an account nobody can name, is left to its own
+      // check, and no moment for the whole provider is set.
+      for (const session of lives) {
+        if (
+          oldTag !== null &&
+          session.handle.signInTag?.() === oldTag &&
+          (session.id === reporter || session.lifeSince < lifeSince)
+        ) {
+          session.runsOnAnOlderLogin = true
+        }
+      }
+    } else {
+      // Lives that began no later than the reporter used the previous login. Later lives can match
+      // a confirmed native account tag. Claude has no tag, so its later lives are marked only by
+      // their own turn gate when they next send (assertSignInCurrent).
+      const olderLogins = new Set<string>()
+      for (const session of lives) {
+        if (session.lifeSince <= lifeSince) {
+          session.runsOnAnOlderLogin = true
+          const tag = session.handle.signInTag?.() ?? null
+          if (tag !== null) olderLogins.add(tag)
+        }
+      }
+      for (const session of lives) {
+        if (olderLogins.has(session.handle.signInTag?.() ?? '')) session.runsOnAnOlderLogin = true
+      }
+    }
+    const changed = lives.flatMap((session) =>
+      session.runsOnAnOlderLogin === true ? [session.id] : [],
+    )
+    this.host.bumpTheLimitEpoch()
+    this.host.providerLimitFacts().signInChanged(changed)
+    this.host.releaseForSignInChange(provider, lifeSince, changed)
+    this.host.publishProviderLimitFactsSoon()
+    if (onTheSignIn) return false
+    const noted = this.host.signInChangedAt().get(provider)
+    if (noted !== undefined && lifeSince < noted) return false
+    this.host.signInChangedAt().set(provider, this.host.now())
+    this.host.doubtTheUsage(provider)
+    this.host.forgetTheWalls()
+    try {
+      this.deps.signInChanges?.write(this.host.signInChangedAt())
+    } catch (error) {
+      console.warn(`runtime host could not keep the sign-in change: ${errorMessage(error)}`)
+    }
+    return true
   }
 
   /** A successful native setup changes what future launches can use; windows must ask again. */

@@ -268,13 +268,7 @@ import type {
   SessionRef,
 } from '@brobot2/runtime'
 import { TurnInProgress, type AgentToolset, type AgentToolAnswer } from '@brobot2/runtime'
-import {
-  onAServer,
-  providerDescriptor,
-  providerRecord,
-  type Provider,
-  type ProviderConnection,
-} from '@brobot2/shared'
+import { onAServer, providerRecord, type Provider, type ProviderConnection } from '@brobot2/shared'
 import { archivedInMemory, type ArchivedConversations } from '../archived-file'
 import type {
   ArchiveOutcome,
@@ -1150,7 +1144,10 @@ export class RuntimeHost implements LiveHost {
       )
       this.statesThatMoved = this.timedMethod('runtime state building', this.statesThatMoved)
       this.whatWasKept = this.timedMethod('runtime kept-file building', this.whatWasKept)
-      this.noteASignInChange = this.timedMethod('runtime sign-in change', this.noteASignInChange)
+      this.providerCredentials.noteASignInChange = this.timedMethod(
+        'runtime sign-in change',
+        this.providerCredentials.noteASignInChange.bind(this.providerCredentials),
+      )
       this.aReopenIsDecided = this.timedMethod(
         'runtime sign-in reopen completion',
         this.aReopenIsDecided,
@@ -5071,14 +5068,10 @@ export class RuntimeHost implements LiveHost {
     commandListWaitMs: () => this.commandListWaitMs,
     now: () => this.now(),
     slots: () => this.slots,
-    theProgramLoginReaches: (session) => this.theProgramLoginReaches(session),
     keyChangedSince: (connectionId, mark) =>
       this.providerCredentials.keyChangedSince(connectionId, mark),
-    forgetTheUsage: (provider, connections) =>
-      this.usageReadings.forgetTheUsage(provider, connections),
     providersMoved: (message) => this.providersMoved(message),
-    noteASignInChange: (provider, lifeSince, oldTag, reporter) =>
-      this.noteASignInChange(provider, lifeSince, oldTag, reporter),
+    aLifesLoginMoved: (session) => this.providerCredentials.aLifesLoginMoved(session),
     whatWaitedForTheSignInBeforeGoes: (provider) =>
       this.limitHold.whatWaitedForTheSignInBeforeGoes(provider),
     publishStateIfChanged: (session) => this.publishStateIfChanged(session),
@@ -5166,73 +5159,7 @@ export class RuntimeHost implements LiveHost {
     oldTag: string | null,
     reporter: string,
   ): boolean {
-    this.deps.limitsReader?.signInChanged()
-    const onTheSignIn = providerDescriptor(provider).signIn.changeReaches === 'lives-on-the-sign-in'
-    if (onTheSignIn) {
-      // A sign-in every profile shares moves the reporter and the lives on the account it named,
-      // wherever they are, that began strictly before it: two lives begun at one clock reading are
-      // not ordered. A later one, or one on a key or an account nobody can name, is left to its own
-      // check, and no moment for the whole provider is set.
-      for (const { session } of this.slots.values()) {
-        if (
-          oldTag !== null &&
-          session?.provider === provider &&
-          this.theProgramLoginReaches(session) &&
-          session.handle.signInTag?.() === oldTag &&
-          (session.id === reporter || session.lifeSince < lifeSince)
-        ) {
-          session.runsOnAnOlderLogin = true
-        }
-      }
-    } else {
-      // Lives that began no later than the reporter used the previous login. Later lives can match
-      // a confirmed native account tag. Claude has no tag, so its later lives are marked only by
-      // their own turn gate when they next send (assertSignInCurrent).
-      const olderLogins = new Set<string>()
-      for (const { session } of this.slots.values()) {
-        if (
-          session?.provider === provider &&
-          this.theProgramLoginReaches(session) &&
-          session.lifeSince <= lifeSince
-        ) {
-          session.runsOnAnOlderLogin = true
-          const tag = session.handle.signInTag?.() ?? null
-          if (tag !== null) olderLogins.add(tag)
-        }
-      }
-      for (const { session } of this.slots.values()) {
-        if (
-          session?.provider === provider &&
-          this.theProgramLoginReaches(session) &&
-          olderLogins.has(session.handle.signInTag?.() ?? '')
-        ) {
-          session.runsOnAnOlderLogin = true
-        }
-      }
-    }
-    const changed = [...this.slots.values()].flatMap(({ session }) =>
-      session?.provider === provider &&
-      this.theProgramLoginReaches(session) &&
-      session.runsOnAnOlderLogin === true
-        ? [session.id]
-        : [],
-    )
-    this.providerLimitEpoch++
-    this.providerLimitFacts.signInChanged(changed)
-    this.limitHold.releaseForSignInChange(provider, lifeSince, changed)
-    this.providerLimitReads.publishProviderLimitFactsSoon()
-    if (onTheSignIn) return false
-    const noted = this.signInChangedAt.get(provider)
-    if (noted !== undefined && lifeSince < noted) return false
-    this.signInChangedAt.set(provider, this.now())
-    this.usageReadings.doubtTheUsage(provider)
-    this.limitHold.forgetTheWalls()
-    try {
-      this.deps.signInChanges?.write(this.signInChangedAt)
-    } catch (error) {
-      console.warn(`runtime host could not keep the sign-in change: ${errorMessage(error)}`)
-    }
-    return true
+    return this.providerCredentials.noteASignInChange(provider, lifeSince, oldTag, reporter)
   }
 
   private async noticeAMovedSignIn(provider: Provider): Promise<void> {
@@ -5516,6 +5443,16 @@ export class RuntimeHost implements LiveHost {
     providersMoved: (message) => this.providersMoved(message),
     forgetTheUsageOfALogin: (provider, changedKey) =>
       this.usageReadings.forgetTheUsageOfALogin(provider, changedKey),
+    bumpTheLimitEpoch: () => {
+      this.providerLimitEpoch++
+    },
+    releaseForSignInChange: (provider, lifeSince, changed) =>
+      this.limitHold.releaseForSignInChange(provider, lifeSince, changed),
+    forgetTheWalls: () => this.limitHold.forgetTheWalls(),
+    signInChangedAt: () => this.signInChangedAt,
+    doubtTheUsage: (provider) => this.usageReadings.doubtTheUsage(provider),
+    forgetTheUsage: (provider, connections) =>
+      this.usageReadings.forgetTheUsage(provider, connections),
     publishProviderLimitFactsSoon: () => this.providerLimitReads.publishProviderLimitFactsSoon(),
     letTheWakeUpsWaitingForItsKeyGo: (id) => this.letTheWakeUpsWaitingForItsKeyGo(id),
     connectionFor: (provider, connectionId) => this.deps.door.chosen(provider, connectionId),

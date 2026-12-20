@@ -24,19 +24,12 @@ import type { SessionSlot } from './session-slot'
 interface TurnGateHost {
   itStoppedUnder(session: HostedSession): boolean
   anEarlierSendIsUnsettled(conversation: string, pressed: PressStamp): boolean
-  theProgramLoginReaches(session: HostedSession): boolean
   commandListWaitMs(): number
   now(): number
   slots(): ReadonlyMap<string, SessionSlot>
   keyChangedSince(connectionId: string, mark: number): boolean
-  forgetTheUsage(provider: Provider, connections?: ReadonlySet<string | null>): void
   providersMoved(message: ProvidersChangedMessage): void
-  noteASignInChange(
-    provider: Provider,
-    lifeSince: number,
-    oldTag: string | null,
-    reporter: string,
-  ): boolean
+  aLifesLoginMoved(session: HostedSession): boolean
   whatWaitedForTheSignInBeforeGoes(provider: Provider): void
   publishStateIfChanged(session: HostedSession): void
 }
@@ -183,23 +176,7 @@ export class TurnGate {
         this.host.now() - reopened.at < REOPEN_LOOP_GUARD_MS
       ) {
         reopened.didNotHelp = true
-      } else if (!this.host.theProgramLoginReaches(session)) {
-        // Not the program's login that moved, then, but this connection's own: only what is on the
-        // same connection id is affected.
-        const connectionId = session.connection.id
-        for (const { session: peer } of this.host.slots().values()) {
-          if (peer?.provider === provider && peer.connection.id === connectionId)
-            peer.runsOnAnOlderLogin = true
-        }
-        this.host.forgetTheUsage(provider, new Set<string | null>([connectionId]))
-      } else if (
-        this.host.noteASignInChange(
-          provider,
-          session.lifeSince,
-          session.handle.signInTag?.() ?? null,
-          session.id,
-        )
-      ) {
+      } else if (this.host.aLifesLoginMoved(session)) {
         queueMicrotask(() => this.host.whatWaitedForTheSignInBeforeGoes(provider))
       }
     }
