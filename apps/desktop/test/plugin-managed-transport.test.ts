@@ -12,7 +12,7 @@ import {
 
 const cleanup: Array<() => Promise<unknown>> = []
 
-it('supplies the real calling conversation and replaces caller-supplied identity metadata', async () => {
+it('supplies the real calling conversation and agent and replaces caller-supplied identity metadata', async () => {
   let observed: unknown
   const f = await pluginProviderFixture({
     onCall: (params) => {
@@ -20,42 +20,21 @@ it('supplies the real calling conversation and replaces caller-supplied identity
     },
   })
   cleanup.push(() => f.close())
-  const caller = {
+  const conversation = {
     workspace: 'fictional-workspace',
     conversation: 'sess_real',
     label: 'Real conversation',
   }
-  const client = await connect(await f.route('caller-context', caller))
-  await client.callTool({
-    name: 'echo',
-    arguments: { profile: 'fern' },
-    _meta: { 'brocrew/conversation': { ...caller, conversation: 'sess_someone_else' } },
-  })
-  expect(observed).toMatchObject({ 'brocrew/conversation': caller })
-})
-it('supplies the calling agent and replaces an agent the caller invented', async () => {
-  let observed: unknown
-  const f = await pluginProviderFixture({
-    onCall: (params) => {
-      observed = params._meta
-    },
-  })
-  cleanup.push(() => f.close())
-  const caller = {
-    workspace: 'fictional-workspace',
-    conversation: 'sess_real',
-    label: 'Real conversation',
-    agent: { slug: 'fictional-reader', name: 'Fictional Reader' },
-  }
-  const client = await connect(await f.route('caller-agent', caller))
+  const agent = { slug: 'fictional-reader', name: 'Fictional Reader' }
+  const client = await connect(await f.route('caller-context', { ...conversation, agent }))
   await client.callTool({
     name: 'echo',
     arguments: { profile: 'fern' },
     _meta: {
-      'brocrew/conversation': { ...caller, agent: { slug: 'someone-else', name: 'Someone' } },
+      'brocrew/conversation': { ...conversation, conversation: 'sess_someone_else' },
+      'brocrew/caller-agent': { slug: 'someone-else', name: 'Someone' },
     },
   })
-  const { agent, ...conversation } = caller
   expect(observed).toMatchObject({
     'brocrew/conversation': conversation,
     'brocrew/caller-agent': agent,

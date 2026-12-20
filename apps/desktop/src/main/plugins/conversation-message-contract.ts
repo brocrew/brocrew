@@ -5,7 +5,7 @@ import type {
   ConversationMessage,
 } from '../../../../../plugins/shared/conversation-messages'
 
-export const ConversationContextSchema = z.object({
+const ConversationContextSchema = z.object({
   workspace: z.string(),
   conversation: z.string(),
   label: z.string(),
