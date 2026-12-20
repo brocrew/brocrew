@@ -1,6 +1,5 @@
 import { navigationUrl } from '../shared/browser/navigationUrl.js'
 import type { Locator, Page } from 'playwright-core'
-import { untilAbort } from '../browser/waitForBrowser.js'
 import type { LocalFileGuardConfig } from '../localFileGuard.js'
 import type { ProfileBrowser } from '../browser/profileBrowser.js'
 import type { KeyedSerializer } from '../shared/browser/browser-lease.js'
@@ -249,11 +248,19 @@ function requireNoDialog(tab: TabState): void {
   const note = openDialogNote(tab)
   if (note) throw new TabError(note)
 }
+/** Scope chooser interception to a tool that can send input or run page code. */
+export function actOnTab<T>(
+  deps: ToolDeps,
+  args: Record<string, unknown>,
+  fn: (c: TabCall) => Promise<T>,
+) {
+  return onTab(deps, args, fn, { captureChooser: true })
+}
 export async function onTab<T>(
   deps: ToolDeps,
   args: Record<string, unknown>,
   fn: (c: TabCall) => Promise<T>,
-  waitForWindow = true,
+  { waitForWindow = true, captureChooser = false } = {},
 ): Promise<{
   value: T
   notes: string[]
@@ -294,23 +301,28 @@ export async function onTab<T>(
       deps.tabs.resolve(id, generationOf(deps))
       usableProfile(deps, tab.profile)
       requireNoDialog(tab)
-      if (tab.fileChooser.ready)
-        await untilAbort(tab.fileChooser.ready, ready.signal).catch(() => {
-          throw ready.notReady(id, waiting)
-        })
       if (ready.signal.aborted) throw ready.notReady(id, waiting)
-      acting = true
-      deps.activity?.('page-ready')
-      tab.fileChooser.actionRef = args.ref as string | undefined
+      const chooser = captureChooser
+        ? await deps.tabs.watchFileChooser(id, args.ref as string | undefined, ready.signal)
+        : undefined
       try {
+        if (chooser) {
+          if (ready.signal.aborted) throw ready.notReady(id, waiting)
+          deps.tabs.resolve(id, generationOf(deps))
+          requireNoDialog(tab)
+        }
+        acting = true
+        deps.activity?.('page-ready')
         return await fn({ tab, page: tab.page, signal: deps.signal })
       } catch (error) {
         const note = openDialogNote(tab)
         if (note)
           throw new TabError(`${note}. The action's completion is unknown; do not replay it.`)
+        const fileChooserNote = chooser?.note()
+        if (fileChooserNote) throw new TabError(`${fileChooserNote} ${describeError(error)}`)
         throw error
       } finally {
-        tab.fileChooser.actionRef = undefined
+        chooser?.stop()
       }
     })
     const gaveUp = new Promise<never>((_resolve, reject) => {

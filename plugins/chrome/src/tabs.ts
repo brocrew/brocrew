@@ -1,5 +1,6 @@
 import type { Dialog, Download, FileChooser, Page } from 'playwright-core'
-import type { ProfileBrowser } from './browser/profileBrowser.js'
+import { unwrapBrowserHandle, type ProfileBrowser } from './browser/profileBrowser.js'
+import { untilAbort } from './browser/waitForBrowser.js'
 export class TabError extends Error {}
 const RING_SIZE = 200
 interface Ring<T> {
@@ -56,11 +57,7 @@ export interface TabState {
   network: Ring<NetworkEntry>
   dialogPlan: DialogPlan | null
   pendingDialog: Dialog | null
-  fileChooser: {
-    ready?: Promise<void>
-    accept?: (chooser: FileChooser) => void
-    actionRef?: string
-  }
+  fileChooser: { accept?: (chooser: FileChooser) => void }
   notes: string[]
   closed: boolean
   pendingDownloads: Array<{
@@ -187,6 +184,60 @@ export class TabRegistry {
     }
     return out
   }
+  async watchFileChooser(id: string, ref: string | undefined, signal: AbortSignal) {
+    const tab = this.tabs.get(id)!
+    const page = unwrapBrowserHandle(tab.page)
+    const context = page.context()
+    const detach = (session: Awaited<ReturnType<typeof context.newCDPSession>>) => {
+      void session.detach().catch(() => undefined)
+    }
+    const session = context.newCDPSession
+      ? await untilAbort(context.newCDPSession(page), signal, detach)
+      : undefined
+    const target = ref ? `ref ${ref}` : "the upload control's ref"
+    const note = `Nothing was chosen. No system dialog was shown. Use upload_file with ${target} and the file paths.`
+    let reported = false
+    const report = () => {
+      if (reported || tab.fileChooser.accept) return
+      tab.notes.push(note)
+      reported = true
+    }
+    const receive = (chooser: FileChooser) => {
+      const accept = tab.fileChooser.accept
+      if (accept) {
+        tab.fileChooser.accept = undefined
+        accept(chooser)
+      } else {
+        report()
+        void chooser.element().dispose().catch(() => undefined)
+      }
+    }
+    const stop = () => {
+      page.off('filechooser', receive)
+      if (session) {
+        session.off('Page.fileChooserOpened', report)
+        detach(session)
+      }
+    }
+    // Playwright enables interception for the first listener and disables it for the last.
+    page.on('filechooser', receive)
+    try {
+      // Chrome's event arrives before Playwright fetches the element for FileChooser.
+      // Use it to report an unfilled chooser in the originating action's reply.
+      if (session) {
+        session.on('Page.fileChooserOpened', report)
+        await untilAbort(
+          session.send('Page.enable', { enableFileChooserOpenedEvent: true }),
+          signal,
+        )
+      }
+      signal.throwIfAborted()
+    } catch (error) {
+      stop()
+      throw error
+    }
+    return { stop, note: () => (reported ? note : undefined) }
+  }
   private bury(tab: TabState, reason: string): void {
     this.tabs.delete(tab.id)
     this.gone.set(tab.id, reason)
@@ -245,40 +296,6 @@ export class TabRegistry {
       const e = entries.get(req)
       if (e) e.status = 0
     })
-    const state = tab.fileChooser
-    const noteChooser = () => {
-      const target = state.actionRef ? `ref ${state.actionRef}` : "the upload control's ref"
-      tab.notes.push(
-        `Nothing was chosen. No system dialog was shown. Use upload_file with ${target} and the file paths.`,
-      )
-    }
-    let reportsChooser = false
-    // Playwright intercepts the system chooser as long as this listener is installed.
-    page.on('filechooser', (chooser) => {
-      const accept = state.accept
-      if (accept) {
-        state.accept = undefined
-        accept(chooser)
-      } else if (!reportsChooser) {
-        noteChooser()
-      }
-    })
-    // Chrome reports the opening before Playwright resolves the input element. Use that
-    // notification for the action's reply and the Playwright chooser to set guarded files.
-    const context = page.context()
-    if (typeof context.newCDPSession === 'function') {
-      state.ready = context.newCDPSession(page).then(async (session) => {
-        session.on('Page.fileChooserOpened', () => {
-          if (!state.accept) noteChooser()
-        })
-        try {
-          await session.send('Page.enable', { enableFileChooserOpenedEvent: true })
-          reportsChooser = true
-        } catch {
-          await session.detach()
-        }
-      }).catch(() => undefined)
-    }
     page.on('dialog', (dialog) => {
       tab.pendingDialog = dialog
       const plan = tab.dialogPlan

@@ -6,11 +6,11 @@ import { untilAbort } from '../browser/waitForBrowser.js'
 import { checkToolAuthorization } from './authorization.js'
 import { ToolError } from './schema.js'
 import {
+  actOnTab,
   checkDownloadUrl,
   checkUrl,
   generationOf,
   locate,
-  onTab,
   profileName,
   ref,
   tabId,
@@ -50,21 +50,27 @@ async function uploadFiles(
     return
   }
 
-  const chooser = Promise.withResolvers<FileChooser>()
-  tab.fileChooser.accept = chooser.resolve
+  let opened: FileChooser | undefined
+  const chooser = new Promise<FileChooser>((resolve) => {
+    tab.fileChooser.accept = (fileChooser) => {
+      opened = fileChooser
+      resolve(fileChooser)
+    }
+  })
   try {
     await clickElement(deps, loc, { button: 'left', clickCount: 1 }, remaining())
     const timeout = AbortSignal.timeout(remaining())
     const signal = deps.signal ? AbortSignal.any([deps.signal, timeout]) : timeout
-    const opened = await untilAbort(chooser.promise, signal).catch((error: unknown) => {
+    const selected = await untilAbort(chooser, signal).catch((error: unknown) => {
       if (deps.signal?.aborted) throw new ToolError('cancelled before a file chooser opened')
       if (timeout.aborted) throw new ToolError('the clicked control did not open a file chooser')
       throw error
     })
     checkToolAuthorization(deps)
-    await opened.setFiles(files, { timeout: remaining(), signal: deps.signal })
+    await selected.setFiles(files, { timeout: remaining(), signal: deps.signal })
   } finally {
     tab.fileChooser.accept = undefined
+    if (opened) void opened.element().dispose().catch(() => undefined)
   }
 }
 
@@ -109,7 +115,7 @@ export function buildFileToolDefs(): ToolDef[] {
             file.close()
           }
         }
-        const { notes } = await onTab(deps, a, ({ tab, page }) =>
+        const { notes } = await actOnTab(deps, a, ({ tab, page }) =>
           uploadFiles(tab, locate(tab, page, a.ref as string), files, deps, ms),
         )
         return withNotes({ ok: true, files: files.length }, notes)
@@ -128,7 +134,7 @@ export function buildFileToolDefs(): ToolDef[] {
           throw new ToolError('give exactly one of ref or url')
         const target = a.url === undefined ? undefined : checkUrl(a.url as string)
         const ms = timeoutOf(a)
-        const { value, notes } = await onTab(deps, a, async ({ tab, page }) => {
+        const { value, notes } = await actOnTab(deps, a, async ({ tab, page }) => {
           const loc = target === undefined ? locate(tab, page, a.ref as string) : null
           if (target !== undefined) tab.refs = null
           let savedFile: string | undefined
