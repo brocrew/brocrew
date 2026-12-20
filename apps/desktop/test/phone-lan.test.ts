@@ -83,6 +83,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     let afterSleep = false
     let listWorker = true
     let listOrdinary = true
+    // The Mac publishes each change of the listing as a newer one, as the phone's list requires.
+    let listingSeq = 1
     let access: PhoneAccess | undefined
     const deliver = (message: RuntimeEventMessage) => access?.publish({ kind: 'event', message })
     const host = {
@@ -173,7 +175,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
             ]
           : [],
         unresumable: [],
-        published: { epoch, seq: 1, covers: { population: 'listing', complete: true } },
+        published: { epoch, seq: listingSeq, covers: { population: 'listing', complete: true } },
       }),
       listStarredConversations: () => stars,
       respondUserInput: (
@@ -399,6 +401,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const recent = conversations.locator('[data-cy="rail-section-recent"]')
         await recent.waitFor()
         listOrdinary = false
+        listingSeq += 1
         access.publish({ kind: 'change', message: { what: 'conversations' } })
         await recent.waitFor({ state: 'detached' })
         expect(await conversations.getByText('No conversations yet', { exact: true }).count()).toBe(
@@ -423,6 +426,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await starredGroup.waitFor({ state: 'detached' })
         await conversations.getByText('No conversations yet', { exact: true }).waitFor()
         listOrdinary = true
+        listingSeq += 1
         access.publish({ kind: 'change', message: { what: 'conversations' } })
         const worker = conversations.getByRole('button', { name: /worker/i })
         await worker.waitFor()
@@ -436,7 +440,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           message: {
             moved: [{ conversation: SESSION, state: { is: 'idle' } }],
             kept: [],
-            published: { epoch, seq: 2 },
+            published: { epoch, seq: listingSeq + 1 },
           },
         })
         await expect.poll(() => standing.textContent()).toBe('Idle')
