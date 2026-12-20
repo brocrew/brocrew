@@ -59,15 +59,16 @@ function breaksTheRow(text: string): boolean {
   return hasControlCharacter(text) || hasReorderingCharacter(text)
 }
 
-function shown(raw: string): { text: string; cut: number; full: string } {
+/** The quoted text, its clipped form, and the number of code points left out. */
+export function rowText(raw: string, max: number): { text: string; cut: number; full: string } {
   const full = breaksTheRow(raw) ? quotedLiteral(raw) : raw
   // ⚠️ Sliced by CODE POINT, so an astral character at the boundary is never split.
   const points = [...full]
-  return points.length <= BACKGROUND_COMMAND_CHARS
+  return points.length <= max
     ? { text: full, cut: 0, full }
     : {
-        text: points.slice(0, BACKGROUND_COMMAND_CHARS).join(''),
-        cut: points.length - BACKGROUND_COMMAND_CHARS,
+        text: points.slice(0, max).join(''),
+        cut: points.length - max,
         full,
       }
 }
@@ -79,12 +80,16 @@ function shown(raw: string): { text: string; cut: number; full: string } {
  */
 export function backgroundWhat(row: BackgroundRow): BackgroundWhat {
   if (row.command !== undefined && row.command.text.trim() !== '') {
-    return { from: 'command', name: row.command.name, ...shown(row.command.text) }
+    return {
+      from: 'command',
+      name: row.command.name,
+      ...rowText(row.command.text, BACKGROUND_COMMAND_CHARS),
+    }
   }
   if (row.description !== undefined && row.description.trim() !== '') {
-    return { from: 'description', ...shown(row.description) }
+    return { from: 'description', ...rowText(row.description, BACKGROUND_COMMAND_CHARS) }
   }
-  return { from: 'id', ...shown(row.id) }
+  return { from: 'id', ...rowText(row.id, BACKGROUND_COMMAND_CHARS) }
 }
 
 /**

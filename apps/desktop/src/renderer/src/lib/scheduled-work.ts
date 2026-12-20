@@ -1,10 +1,5 @@
-import {
-  hasControlCharacter,
-  hasReorderingCharacter,
-  quotedLiteral,
-  type ScheduledJob,
-} from '../../../shared/runtime-ipc'
-import { SCHEDULED } from '../../../shared/agent-state'
+import type { ScheduledJob } from '../../../shared/runtime-ipc'
+import { rowText, SCHEDULED } from '../../../shared/agent-state'
 import type { ScheduleRegistry } from './transcript-state-contracts'
 
 /**
@@ -34,30 +29,7 @@ export const REPEAT_WORD = { true: 'repeats', false: 'once' } as const
 export const SCHEDULE_WHEN_CHARS = 200
 export const SCHEDULE_PROMPT_CHARS = 1024
 
-/**
- * A control character breaks the one-line row and a reordering character changes what is drawn.
- * The text can come from a page the model read. Same check as shared/agent-state.ts.
- */
-function breaksTheRow(text: string): boolean {
-  return hasControlCharacter(text) || hasReorderingCharacter(text)
-}
-
-interface ScheduleShown {
-  text: string
-  /** Code points of `full` that `text` leaves out. */
-  cut: number
-  /** `text` before clipping. */
-  full: string
-}
-
-/** Sliced by code point so a cut never splits a surrogate pair. `cut` counts the quoted string. */
-function shown(raw: string, max: number): ScheduleShown {
-  const full = breaksTheRow(raw) ? quotedLiteral(raw) : raw
-  const points = [...full]
-  return points.length <= max
-    ? { text: full, cut: 0, full }
-    : { text: points.slice(0, max).join(''), cut: points.length - max, full }
-}
+type ScheduleShown = ReturnType<typeof rowText>
 
 export interface ScheduleLine {
   /** Raw: used for the row's key and data-cy. Draw `fallback` instead. */
@@ -81,14 +53,14 @@ export function scheduleLine(job: ScheduledJob): ScheduleLine {
   const asks = job.prompt !== undefined && job.prompt.trim() !== '' ? job.prompt : undefined
   return {
     id: job.id,
-    ...(when === undefined ? {} : { when: shown(when, SCHEDULE_WHEN_CHARS) }),
+    ...(when === undefined ? {} : { when: rowText(when, SCHEDULE_WHEN_CHARS) }),
     ...(job.recurring === undefined
       ? {}
       : { repeat: REPEAT_WORD[job.recurring ? 'true' : 'false'] }),
-    ...(asks === undefined ? {} : { asks: shown(asks, SCHEDULE_PROMPT_CHARS) }),
-    // The id goes through `shown` too: it can hold control or reordering characters.
+    ...(asks === undefined ? {} : { asks: rowText(asks, SCHEDULE_PROMPT_CHARS) }),
+    // The id goes through `rowText` too: it can hold control or reordering characters.
     ...(when === undefined && asks === undefined
-      ? { fallback: shown(job.id, SCHEDULE_WHEN_CHARS) }
+      ? { fallback: rowText(job.id, SCHEDULE_WHEN_CHARS) }
       : {}),
   }
 }
