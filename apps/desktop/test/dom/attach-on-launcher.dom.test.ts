@@ -1,7 +1,7 @@
 import { listsWithLastPick, settleProviderLaunch } from './provider-launch.fixture'
 import type { HandedPath } from '../../src/shared/attachment-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineComponent, h, nextTick, ref, type Component } from 'vue'
+import { defineComponent, h, nextTick, ref, type Component, type Ref } from 'vue'
 import { allProviderCapabilities } from '../../../../packages/runtime/src/capabilities'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 // ⚑ **Four imports left with 417** (HO-022 §2): `LaunchDraft` — the module is deleted —
@@ -88,13 +88,33 @@ const held = (): HandedPath[] => book.read(NEW_CONVERSATION)
  * old value on the next render. `launch-draft.dom.test.ts` had exactly that shortcut and it went
  * unnoticed until `217` made the composer re-render.
  */
-function launcher(over: Record<string, unknown> = {}): Mounted {
+function mountLauncher(
+  name: string,
+  {
+    draft = '',
+    staged,
+    lists = false,
+    over = () => ({}),
+    recorded = true,
+  }: {
+    draft?: string
+    /** Written to the launcher's slot before it mounts. */
+    staged?: HandedPath[]
+    lists?: boolean
+    /** Read on every render, so a ref read here (busy, error) re-renders the launcher. */
+    over?: () => Record<string, unknown>
+    /** false: the start is a no-op and the draft is not copied into the frame. */
+    recorded?: boolean
+  } = {},
+): { view: Mounted; words: Ref<string> } {
   installBridge()
-  frame = { draft: '', staged: [], started: [] }
-  const words = ref('')
+  frame = { draft, staged: [], started: [] }
+  const words = ref(draft)
   book = createAttachmentBook()
+  if (staged !== undefined) book.write(NEW_CONVERSATION, staged)
+  const choiceLists = lists ? { lists: listsWithLastPick('claude') } : {}
   const Host = defineComponent({
-    name: 'LauncherHost',
+    name,
     setup() {
       return () =>
         h(NewConversation as Component, {
@@ -108,20 +128,26 @@ function launcher(over: Record<string, unknown> = {}): Mounted {
           // bindings, so a silently-absent one is a silently-absent control.
           models: null,
           choices: NO_LAUNCH_CHOICES,
+          ...choiceLists,
           capabilities: allProviderCapabilities(),
-          ...over,
+          ...over(),
           draft: words.value,
           handing: book.handing(NEW_CONVERSATION),
           'onUpdate:draft': (text: string) => {
             words.value = text
-            frame.draft = text
+            if (recorded) frame.draft = text
           },
-          onStart: (input: CreateSessionInput, first: string, handed: HandedPath[]) =>
-            frame.started.push([input, first, handed]),
+          onStart: (input: CreateSessionInput, first: string, handed: HandedPath[]) => {
+            if (recorded) frame.started.push([input, first, handed])
+          },
         })
     },
   })
-  return mount(Host, {}, { width: 1000, height: 900 })
+  return { view: mount(Host, {}, { width: 1000, height: 900 }), words }
+}
+
+function launcher(): Mounted {
+  return mountLauncher('LauncherHost').view
 }
 
 async function set(el: HTMLElement, value: string): Promise<void> {
@@ -289,41 +315,13 @@ describe('the launcher has no folder, so the chip says so (217 §2, narrowed by 
 
 /** A launcher with paths already staged and words already typed — the state a pick leaves behind. */
 function launcherWith(staged: HandedPath[], draft = ''): Mounted {
-  installBridge()
-  frame = { draft, staged, started: [] }
-  const words = ref(draft)
-  book = createAttachmentBook()
-  book.write(NEW_CONVERSATION, staged)
-  const lists = listsWithLastPick('claude')
   // ⚑ **A third parameter stood here — `folder` — and built a `LaunchDraft` around it** (cut by
   // 417, HO-022 §2). It was the only way a test could give this surface a cwd; `launch-draft.ts`
   // is deleted with the fold and the three pickers that wrote into it, and the `launch` prop it
   // travelled on is not in the component's API any more.
-  const Host = defineComponent({
-    name: 'StagedLauncherHost',
-    setup() {
-      return () =>
-        h(NewConversation as Component, {
-          busy: false,
-          error: null,
-
-          defaultProvider: 'claude',
-          models: null,
-          choices: NO_LAUNCH_CHOICES,
-          lists,
-          capabilities: allProviderCapabilities(),
-          draft: words.value,
-          handing: book.handing(NEW_CONVERSATION),
-          'onUpdate:draft': (text: string) => {
-            words.value = text
-            frame.draft = text
-          },
-          onStart: (input: CreateSessionInput, first: string, handed: HandedPath[]) =>
-            frame.started.push([input, first, handed]),
-        })
-    },
-  })
-  return mount(Host, {}, { width: 1000, height: 900 })
+  const { view } = mountLauncher('StagedLauncherHost', { draft, staged, lists: true })
+  frame.staged = staged
+  return view
 }
 
 describe('a launch that failed hands both halves back (217 §2)', () => {
@@ -332,39 +330,15 @@ describe('a launch that failed hands both halves back (217 §2)', () => {
     // restore that returned the sentence and dropped the file would be that dispatch's defect
     // wearing a new coat — and the person would not notice, because the sentence looks complete.
     const staged = [INSIDE]
-    installBridge()
-    frame = { draft: '', staged: [], started: [] }
-    const words = ref('')
-    book = createAttachmentBook()
-    book.write(NEW_CONVERSATION, staged)
-    const lists = listsWithLastPick('claude')
     const busy = ref(false)
     const error = ref<string | null>(null)
-    const Host = defineComponent({
-      name: 'FailingLaunchHost',
-      setup() {
-        return () =>
-          h(NewConversation as Component, {
-            busy: busy.value,
-            error: error.value,
-
-            defaultProvider: 'claude',
-            models: null,
-            choices: NO_LAUNCH_CHOICES,
-            lists,
-            capabilities: allProviderCapabilities(),
-            draft: words.value,
-            handing: book.handing(NEW_CONVERSATION),
-            'onUpdate:draft': (text: string) => {
-              words.value = text
-              frame.draft = text
-            },
-            onStart: (input: CreateSessionInput, first: string, handed: HandedPath[]) =>
-              frame.started.push([input, first, handed]),
-          })
-      },
+    const mounted = mountLauncher('FailingLaunchHost', {
+      staged,
+      lists: true,
+      over: () => ({ busy: busy.value, error: error.value }),
     })
-    view = mount(Host, {}, { width: 1000, height: 900 })
+    view = mounted.view
+    const { words } = mounted
     await set(view.q('prompt-input'), 'start on this please')
     await settleProviderLaunch()
     ;(view.q('send-prompt') as HTMLButtonElement).click()
@@ -390,34 +364,15 @@ describe('a launch that failed hands both halves back (217 §2)', () => {
     // The paired negative: a restore that fired on every settle would put the message back into a
     // launcher the conversation had just opened over, which is `211`'s rule read backwards.
     const staged = [INSIDE]
-    installBridge()
-    frame = { draft: '', staged: [], started: [] }
-    const words = ref('')
-    book = createAttachmentBook()
-    book.write(NEW_CONVERSATION, staged)
-    const lists = listsWithLastPick('claude')
     const busy = ref(false)
-    const Host = defineComponent({
-      name: 'OpeningLaunchHost',
-      setup() {
-        return () =>
-          h(NewConversation as Component, {
-            busy: busy.value,
-            error: null,
-
-            defaultProvider: 'claude',
-            models: null,
-            choices: NO_LAUNCH_CHOICES,
-            lists,
-            capabilities: allProviderCapabilities(),
-            draft: words.value,
-            handing: book.handing(NEW_CONVERSATION),
-            'onUpdate:draft': (text: string) => (words.value = text),
-            onStart: () => {},
-          })
-      },
+    const mounted = mountLauncher('OpeningLaunchHost', {
+      staged,
+      lists: true,
+      over: () => ({ busy: busy.value }),
+      recorded: false,
     })
-    view = mount(Host, {}, { width: 1000, height: 900 })
+    view = mounted.view
+    const { words } = mounted
     await set(view.q('prompt-input'), 'start on this please')
     await settleProviderLaunch()
     ;(view.q('send-prompt') as HTMLButtonElement).click()
