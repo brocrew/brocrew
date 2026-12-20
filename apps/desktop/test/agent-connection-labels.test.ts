@@ -42,6 +42,7 @@ const choices = new StartChoices(
     modelCatalogues: vi.fn(),
     runsNow: vi.fn(),
     theProviderOfConversation: vi.fn(),
+    profileOf: vi.fn(),
     theConnectionNamed: vi.fn(),
   },
 )

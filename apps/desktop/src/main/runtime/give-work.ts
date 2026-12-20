@@ -7,7 +7,12 @@ import type { ItsProvider } from '../../shared/agent-roster'
 import type { ModelAndEffort, WhereItCameFrom } from '../../shared/model-choice-contracts'
 import type { CreatedSession, CwdVerdict, QueueOutcome } from '../../shared/runtime-ipc'
 import { theListedRow } from '../../shared/model-choice'
-import { judgeAnAgentsChoice, refuseModel, type TheListAsked } from '../models/model-rails'
+import {
+  aModelTheListDoesNotHold,
+  judgeAnAgentsChoice,
+  refuseModel,
+  type TheListAsked,
+} from '../models/model-rails'
 import type { ModelCatalogues } from '../models/catalogues'
 import type { OfferedFile, ResourceRefusal } from '../resources/resources'
 import type { BytesToKeep } from './kept-files'
@@ -191,9 +196,7 @@ export class GiveWork {
     if (
       choosing !== null &&
       namedModel !== undefined &&
-      choosing.list.notAsked === null &&
-      choosing.list.rows.length > 0 &&
-      theListedRow(choosing.list.rows, namedModel) === undefined
+      aModelTheListDoesNotHold(choosing.list, namedModel)
     ) {
       return {
         ok: false,

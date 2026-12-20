@@ -199,6 +199,16 @@ function whyNotAsked(notAsked: ModelList['notAsked']): string | undefined {
   return notAsked.reason === 'refused' ? notAsked.detail : notAsked.reason
 }
 
+/**
+ * Whether a list that was read, and holds models, does not hold this one. A list that could not be
+ * read, or is empty, judges nothing.
+ */
+export function aModelTheListDoesNotHold(list: TheListAsked, model: string): boolean {
+  return (
+    list.notAsked === null && list.rows.length > 0 && theListedRow(list.rows, model) === undefined
+  )
+}
+
 /** Complete an agent’s choice using discovery for omitted values. */
 export function judgeAnAgentsChoice(
   asked: { readonly model?: string; readonly effort?: string },

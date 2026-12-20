@@ -4571,7 +4571,7 @@ export class RuntimeHost implements LiveHost {
   firstChoiceForMessage(
     conversation: string,
     names: Partial<ConversationStartChoice>,
-  ): { choice?: ConversationStartChoice } | { refusal: SpawnRefusal } {
+  ): Promise<{ choice?: ConversationStartChoice } | { refusal: SpawnRefusal }> {
     return this.startChoices.firstChoiceForMessage(conversation, names)
   }
 
@@ -6320,6 +6320,8 @@ export class RuntimeHost implements LiveHost {
     runsNow: (conversation) => this.runsNow(conversation),
     theProviderOfConversation: (conversation) =>
       this.giveWorkDoors.theProviderOfConversation(conversation),
+    profileOf: (conversation) =>
+      this.profileOf(conversation) ?? this.slots.get(conversation)?.profileId ?? null,
     theConnectionNamed: (...asked) => this.agentBookAndModels.theConnectionNamed(...asked),
   })
 
