@@ -679,6 +679,8 @@ export const windowReadResult = z.discriminatedUnion('kind', [
             newest: z.number().int().nonnegative().safe().nullable(),
             rows: z.number().int().nonnegative().safe(),
             answer: z.instanceof(Uint8Array),
+            // Bytes of the answer the upsert replaces, for the writer's byte batches (1531).
+            replacedBytes: z.number().int().nonnegative().safe().optional(),
           })
           .strict(),
       ),
