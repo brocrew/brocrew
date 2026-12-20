@@ -738,6 +738,14 @@ export class RuntimeHost implements LiveHost {
         readonly complete: boolean
       }
     | undefined
+  /**
+   * The last listing built over a worker answer, kept by that answer: the callers that join one
+   * answer are given one build, not one each. A read that overlaps a write is built and then
+   * forgotten from {@link listingKept}, because its answer is older than the next one.
+   */
+  private listingBuiltOver:
+    | { readonly answer: object; readonly listing: NonNullable<RuntimeHost['listingKept']> }
+    | undefined
   private personsVersion = 0
   /** This run's publisher, said to every window that asks; `n` moves only on a resync. */
   private publicationEpoch: PublicationEpoch = { run: randomUUID(), n: 0 }
@@ -5904,6 +5912,14 @@ export class RuntimeHost implements LiveHost {
     this.providerLimitReads.prepareInitialProviderLimitFacts()
     const kept = this.listingKept
     if (kept !== undefined && kept.at === this.listingVersion) return kept
+    const answer = this.windowRoutingReads.answer()
+    const shared = this.listingBuiltOver
+    if (
+      answer !== undefined &&
+      shared?.answer === answer &&
+      shared.listing.at === this.listingVersion
+    )
+      return shared.listing
     const at = this.listingVersion
     const { unread, asksUnread, stateOf, itsWork } = this.listingReads.oneReadPerListing()
     const catalogue = this.deps.store.catalogue()
@@ -5914,6 +5930,10 @@ export class RuntimeHost implements LiveHost {
     const complete = unread.count === 0 && unread.ledgersSkipped === 0 && asksUnread === 0
     const composed = { at, ...halves, complete }
     this.listingKept = this.listingVersion === at && complete ? composed : undefined
+    this.listingBuiltOver =
+      answer !== undefined && this.listingVersion === at && complete
+        ? { answer, listing: composed }
+        : undefined
     return composed
   }
 
