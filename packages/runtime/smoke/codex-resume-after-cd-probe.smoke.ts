@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { errorMessage, isPlainRecord } from '../src/wire-values'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -113,21 +114,13 @@ const deadline = probeRunDeadline(
   TEARDOWN_MS,
 )
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** Every key named `cwd`, at any depth, with the path it was found at. */
 function cwdsIn(value: unknown, at: string, into: { at: string; cwd: string }[]): void {
   if (Array.isArray(value)) {
     value.forEach((one, index) => cwdsIn(one, `${at}[${String(index)}]`, into))
     return
   }
-  if (!isRecord(value)) return
+  if (!isPlainRecord(value)) return
   for (const [key, one] of Object.entries(value)) {
     if (key === 'cwd' && typeof one === 'string') into.push({ at: `${at}.cwd`, cwd: one })
     else cwdsIn(one, `${at}.${key}`, into)
@@ -171,10 +164,10 @@ class Recorded implements CodexTransport {
     for await (const frame of this.inner.incoming()) {
       if (frame.kind === 'notification') {
         cwdsIn(frame.params, frame.method, this.cwds)
-        const item = isRecord(frame.params) ? frame.params['item'] : undefined
+        const item = isPlainRecord(frame.params) ? frame.params['item'] : undefined
         if (
           frame.method === 'item/completed' &&
-          isRecord(item) &&
+          isPlainRecord(item) &&
           item['type'] === 'commandExecution'
         ) {
           this.commands.push({
@@ -210,16 +203,16 @@ const USAGE = {
  * reason: reading the last item's shape is how a script ends up calling the tool in a loop.
  */
 function owesAMove(body: unknown): boolean {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+  const input = isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
   let moves = 0
   let answered = 0
   for (const item of input) {
-    if (!isRecord(item)) continue
+    if (!isPlainRecord(item)) continue
     if (item['type'] === 'custom_tool_call_output' && String(item['call_id']).startsWith(CALL_ID))
       answered += 1
     if (item['role'] !== 'user' || !Array.isArray(item['content'])) continue
     for (const part of item['content']) {
-      if (isRecord(part) && typeof part['text'] === 'string')
+      if (isPlainRecord(part) && typeof part['text'] === 'string')
         moves += part['text'].split(MOVE).length - 1
     }
   }
@@ -382,8 +375,8 @@ async function runLaunch(launch: Launch, thread: Shared): Promise<LaunchResult> 
       )
     } catch (error) {
       // ⚑ The barrier refusing is this probe's FINDING, not a probe that could not run.
-      if (plan.opens === 'resume' && /resume mismatch/.test(errorText(error))) {
-        refused = errorText(error)
+      if (plan.opens === 'resume' && /resume mismatch/.test(errorMessage(error))) {
+        refused = errorMessage(error)
       } else throw error
     }
     handle = opened
@@ -413,7 +406,7 @@ async function runLaunch(launch: Launch, thread: Shared): Promise<LaunchResult> 
       if (plan.opens === 'start') thread.ref = live.ref
     }
   } catch (error) {
-    failure = errorText(error)
+    failure = errorMessage(error)
   } finally {
     try {
       await closeOwned()

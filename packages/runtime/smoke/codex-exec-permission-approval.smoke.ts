@@ -1,4 +1,5 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { isPlainRecord } from '../src/wire-values'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -239,28 +240,24 @@ function streamGoodbye(response: ServerResponse, index: number): void {
   response.end()
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /**
  * The Responses API has used both direct function tools and `{ function: ... }` wrappers. ⚑ Bundled
  * 0.160.0 also nests them: `exec` arrives inside a `functions` namespace in an `additional_tools`
  * input item, so a namespace's own `tools` are searched too.
  */
 function namedTool(body: unknown, name: string): Record<string, unknown> | undefined {
-  if (!isRecord(body)) return undefined
+  if (!isPlainRecord(body)) return undefined
   const pools: unknown[][] = []
   if (Array.isArray(body['tools'])) pools.push(body['tools'])
   if (Array.isArray(body['input'])) {
     for (const item of body['input']) {
-      if (isRecord(item) && Array.isArray(item['tools'])) pools.push(item['tools'])
+      if (isPlainRecord(item) && Array.isArray(item['tools'])) pools.push(item['tools'])
     }
   }
   for (let at = 0; at < pools.length; at += 1) {
     for (const raw of pools[at]!) {
-      if (!isRecord(raw)) continue
-      const candidate = isRecord(raw['function']) ? raw['function'] : raw
+      if (!isPlainRecord(raw)) continue
+      const candidate = isPlainRecord(raw['function']) ? raw['function'] : raw
       if (candidate['name'] === name) return candidate
       if (Array.isArray(raw['tools'])) pools.push(raw['tools'])
     }
@@ -545,7 +542,7 @@ async function measureProviderApproval(): Promise<void> {
     (one) => one.method === 'item/commandExecution/requestApproval',
   )
   const approval = approvalRequests[0]
-  const params = isRecord(approval?.params) ? approval.params : {}
+  const params = isPlainRecord(approval?.params) ? approval.params : {}
   const decisions = Array.isArray(params['availableDecisions']) ? params['availableDecisions'] : []
 
   const evidence = executionEvidence(captured.notifications)

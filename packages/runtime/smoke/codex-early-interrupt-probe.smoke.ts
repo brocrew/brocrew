@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { errorMessage, isPlainRecord } from '../src/wire-values'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
@@ -29,6 +30,7 @@ import {
   listen,
   spawnCaptureChild,
   until,
+  lastUserText,
 } from './loopback-probe-kit'
 import { runEvidence, runScratch } from './run-paths'
 
@@ -136,14 +138,6 @@ const deadline = probeRunDeadline(
   TEARDOWN_MS,
 )
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** What the recorder saw, stamped on this process's clock. */
 interface Wire {
   /** the probe's own label for the turn it is driving — turns run one at a time */
@@ -185,21 +179,21 @@ class Recorded implements CodexTransport {
       this.wire.starts.push(seen)
       answer.then(
         (result) => {
-          const turn = isRecord(result) && isRecord(result['turn']) ? result['turn'] : {}
+          const turn = isPlainRecord(result) && isPlainRecord(result['turn']) ? result['turn'] : {}
           seen.providerTurnId = typeof turn['id'] === 'string' ? turn['id'] : null
           seen.answer = 'ok'
         },
-        (error: unknown) => (seen.answer = errorText(error)),
+        (error: unknown) => (seen.answer = errorMessage(error)),
       )
     }
     if (method === 'turn/interrupt') {
       const turnId =
-        isRecord(params) && typeof params['turnId'] === 'string' ? params['turnId'] : ''
+        isPlainRecord(params) && typeof params['turnId'] === 'string' ? params['turnId'] : ''
       const seen = { turn: this.wire.current, at: Date.now(), turnId, answer: 'pending' }
       this.wire.interrupts.push(seen)
       answer.then(
         () => (seen.answer = 'ok'),
-        (error: unknown) => (seen.answer = errorText(error)),
+        (error: unknown) => (seen.answer = errorMessage(error)),
       )
     }
     return answer
@@ -223,7 +217,7 @@ class Recorded implements CodexTransport {
     return this.inner.close()
   }
   private note(method: string, params: unknown): void {
-    const turn = isRecord(params) && isRecord(params['turn']) ? params['turn'] : null
+    const turn = isPlainRecord(params) && isPlainRecord(params['turn']) ? params['turn'] : null
     const turnId = turn !== null && typeof turn['id'] === 'string' ? turn['id'] : ''
     if (method === 'turn/started') this.wire.started.push({ at: Date.now(), turnId })
     if (method === 'turn/completed') {
@@ -231,20 +225,6 @@ class Recorded implements CodexTransport {
       this.wire.completed.push({ at: Date.now(), turnId, status })
     }
   }
-}
-
-function lastUserText(body: unknown): string {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
-  for (let at = input.length - 1; at >= 0; at -= 1) {
-    const item: unknown = input[at]
-    if (!isRecord(item) || item['role'] !== 'user' || !Array.isArray(item['content'])) continue
-    return item['content']
-      .map((part: unknown) =>
-        isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
-      )
-      .join(' ')
-  }
-  return ''
 }
 
 function send(response: ServerResponse, kind: string, payload: Record<string, unknown>): void {
@@ -446,7 +426,7 @@ async function runArm(arm: Arm, root: string, wire: Wire): Promise<ArmResult> {
       await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
     }
   } catch (error) {
-    failure = errorText(error)
+    failure = errorMessage(error)
   } finally {
     try {
       await closeOwned()
@@ -514,7 +494,7 @@ async function measureAndCheck(): Promise<void> {
       env: { PATH: process.env['PATH'] ?? '', HOME: root, CODEX_HOME: join(root, 'version-home') },
     }).trim()
   } catch (error) {
-    codexVersion = `unknown — ${errorText(error)}`
+    codexVersion = `unknown — ${errorMessage(error)}`
   }
   writeFileSync(
     runEvidence('704-codex-early-interrupt.json'),

@@ -3,14 +3,11 @@
  * requests, as pure functions** — so the rig only COLLECTS, and a cheap gate can hold these to
  * planted frames (`pin-a-live-only-instrument-from-a-cheap-gate`).
  */
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
+import { isPlainRecord } from '../src/wire-values'
 
 /** The `writableRoots` of a tagged `workspaceWrite` sandbox policy, or null for anything else. */
 export function writableRootsOf(sandbox: unknown): readonly string[] | null {
-  if (!isRecord(sandbox) || sandbox['type'] !== 'workspaceWrite') return null
+  if (!isPlainRecord(sandbox) || sandbox['type'] !== 'workspaceWrite') return null
   const roots = sandbox['writableRoots']
   if (!Array.isArray(roots)) return null
   return roots.filter((root): root is string => typeof root === 'string')
@@ -18,15 +15,15 @@ export function writableRootsOf(sandbox: unknown): readonly string[] | null {
 
 /** The `input` items of a Responses request body. */
 export function inputOf(body: unknown): readonly unknown[] {
-  return isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+  return isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
 }
 
 /** The text of a message item, its parts joined; empty for anything that is not a message. */
 function messageText(item: unknown): string {
-  if (!isRecord(item) || !Array.isArray(item['content'])) return ''
+  if (!isPlainRecord(item) || !Array.isArray(item['content'])) return ''
   return item['content']
     .map((part: unknown) =>
-      isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
+      isPlainRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
     )
     .join('\n')
 }
@@ -39,7 +36,7 @@ export function newestMarker(body: unknown, pattern: RegExp): string | undefined
   const input = inputOf(body)
   for (let at = input.length - 1; at >= 0; at -= 1) {
     const item = input[at]
-    if (!isRecord(item) || item['role'] !== 'user') continue
+    if (!isPlainRecord(item) || item['role'] !== 'user') continue
     const found = pattern.exec(messageText(item))?.[1]
     if (found !== undefined) return found
   }
@@ -50,14 +47,14 @@ export function newestMarker(body: unknown, pattern: RegExp): string | undefined
 export function lastInputType(body: unknown): string {
   const input = inputOf(body)
   const last = input[input.length - 1]
-  return isRecord(last) && typeof last['type'] === 'string' ? last['type'] : '(none)'
+  return isPlainRecord(last) && typeof last['type'] === 'string' ? last['type'] : '(none)'
 }
 
 /** Every `custom_tool_call_output` in a request, by its call id — what a scripted call returned. */
 export function toolOutputsOf(body: unknown): Record<string, string> {
   const outputs: Record<string, string> = {}
   for (const item of inputOf(body)) {
-    if (!isRecord(item) || item['type'] !== 'custom_tool_call_output') continue
+    if (!isPlainRecord(item) || item['type'] !== 'custom_tool_call_output') continue
     const output = item['output']
     const text =
       typeof output === 'string'
@@ -65,7 +62,7 @@ export function toolOutputsOf(body: unknown): Record<string, string> {
         : Array.isArray(output)
           ? output
               .map((part: unknown) =>
-                isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
+                isPlainRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
               )
               .join('\n')
           : JSON.stringify(output)
@@ -101,7 +98,8 @@ export function addedMessages(before: unknown, body: unknown): ToldItem[] {
       seen.set(key, left - 1)
       continue
     }
-    if (!isRecord(item) || item['type'] !== 'message' || typeof item['role'] !== 'string') continue
+    if (!isPlainRecord(item) || item['type'] !== 'message' || typeof item['role'] !== 'string')
+      continue
     added.push({ role: item['role'], text: messageText(item) })
   }
   return added

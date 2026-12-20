@@ -1,4 +1,5 @@
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { isRecord } from '../src/wire-values'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -155,10 +156,6 @@ function tappingFactory(inner: TransportFactory, capture: (frame: Omit<Frame, 's
     }
     return tap
   }) satisfies TransportFactory
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function field(value: unknown, key: string): unknown {

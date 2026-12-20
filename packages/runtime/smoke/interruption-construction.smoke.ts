@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { errorMessage } from '../src/wire-values'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
@@ -113,10 +114,6 @@ interface ArmEvidence {
   readonly configuredPort: number | null
   /** ⚠️ Kept until every expectation passes — a failing run leaves its own (`649` F6). */
   readonly root: string
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 function load(label: string, into: string[]): void {
@@ -287,14 +284,14 @@ async function runArm(arm: ArmName): Promise<ArmEvidence> {
       try {
         await bounded(`${arm} close`, HANDSHAKE_MS, transport.close())
       } catch (cause) {
-        error ??= `close: ${errorText(cause)}`
+        error ??= `close: ${errorMessage(cause)}`
       }
     }
     if (pump !== null) {
       try {
         await bounded(`${arm} event drain`, HANDSHAKE_MS, pump)
       } catch (cause) {
-        error ??= `event drain: ${errorText(cause)}`
+        error ??= `event drain: ${errorMessage(cause)}`
       }
     }
     if (!server.listening) return
@@ -305,7 +302,7 @@ async function runArm(arm: ArmName): Promise<ArmEvidence> {
         new Promise<void>((resolve) => server.close(() => resolve())),
       )
     } catch (cause) {
-      error ??= `loopback close: ${errorText(cause)}`
+      error ??= `loopback close: ${errorMessage(cause)}`
       server.closeAllConnections()
     }
   }
@@ -361,7 +358,7 @@ async function runArm(arm: ArmName): Promise<ArmEvidence> {
         row.responseAt = Date.now()
         return answer
       } catch (cause) {
-        row.failure = errorText(cause)
+        row.failure = errorMessage(cause)
         throw cause
       }
     }
@@ -473,7 +470,7 @@ async function runArm(arm: ArmName): Promise<ArmEvidence> {
       load('raw completed terminal', loads)
     }
   } catch (cause) {
-    error = errorText(cause)
+    error = errorMessage(cause)
   } finally {
     try {
       await closeOwnedArm()

@@ -27,19 +27,16 @@
  * down before it began, can end `failed` with no process and no exit code. `declined` is the
  * provider saying it did not run it.
  */
+import { isPlainRecord } from '../src/wire-values'
 
 export interface Frame {
   readonly method: string
   readonly params: unknown
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** ⚑ Whether the raw approval request OFFERED this decision. Nothing else may be sent. */
 export function offers(params: unknown, decision: string): boolean {
-  const offered = isRecord(params) ? params['availableDecisions'] : undefined
+  const offered = isPlainRecord(params) ? params['availableDecisions'] : undefined
   return Array.isArray(offered) && offered.includes(decision)
 }
 
@@ -68,8 +65,8 @@ export function executionEvidence(frames: readonly Frame[]): ExecutionEvidence {
       continue
     }
     if (frame.method !== 'item/started' && frame.method !== 'item/completed') continue
-    const item = isRecord(frame.params) ? frame.params['item'] : undefined
-    if (!isRecord(item) || item['type'] !== 'commandExecution') continue
+    const item = isPlainRecord(frame.params) ? frame.params['item'] : undefined
+    if (!isPlainRecord(item) || item['type'] !== 'commandExecution') continue
     const id = typeof item['id'] === 'string' ? item['id'] : '(no id)'
     const reported: CommandItem = {
       id,

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { errorMessage, isPlainRecord } from '../src/wire-values'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
@@ -139,14 +140,6 @@ const deadline = probeRunDeadline(
   TEARDOWN_MS,
 )
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** ⚑ The product's transport, with `672`'s one substitution, recording every notification. */
 class Recorded implements CodexTransport {
   readonly notifications: string[] = []
@@ -182,7 +175,9 @@ class Recorded implements CodexTransport {
     for await (const frame of this.inner.incoming()) {
       if (frame.kind === 'notification') {
         const item =
-          isRecord(frame.params) && isRecord(frame.params['item']) ? frame.params['item'] : null
+          isPlainRecord(frame.params) && isPlainRecord(frame.params['item'])
+            ? frame.params['item']
+            : null
         const type = item !== null && typeof item['type'] === 'string' ? `:${item['type']}` : ''
         this.notifications.push(`${frame.method}${type}`)
         this.timeline.push(`${this.at()} ${frame.method}${type} turn=${turnOf(frame.params)}`)
@@ -204,10 +199,10 @@ class Recorded implements CodexTransport {
 
 /** ⚑ 713 · the turn a notification names — `turn.id` on the turn frames, `turnId` on an item's. */
 function turnOf(params: unknown): string {
-  if (!isRecord(params)) return '-'
+  if (!isPlainRecord(params)) return '-'
   if (typeof params['turnId'] === 'string') return params['turnId']
   const turn = params['turn']
-  return isRecord(turn) && typeof turn['id'] === 'string' ? turn['id'] : '-'
+  return isPlainRecord(turn) && typeof turn['id'] === 'string' ? turn['id'] : '-'
 }
 
 /** One input item of a model-bound request, as the model reads it. */
@@ -218,13 +213,13 @@ interface Item {
 }
 
 function itemsOf(body: unknown): Item[] {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+  const input = isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
   return input.map((item: unknown) => {
-    if (!isRecord(item)) return { role: '', type: typeof item, text: '' }
+    if (!isPlainRecord(item)) return { role: '', type: typeof item, text: '' }
     const content = Array.isArray(item['content']) ? item['content'] : []
     const text = content
       .map((part: unknown) =>
-        isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
+        isPlainRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
       )
       .join('\n')
     return {
@@ -422,7 +417,7 @@ async function runArm(arm: Arm, root: string): Promise<ArmResult> {
       rpcAnswer = await bounded(`${arm}: thread/compact/start`, RPC_DEADLINE_MS, () =>
         transport.request('thread/compact/start', params).then(
           (result) => JSON.stringify(result),
-          (error: unknown) => `error: ${errorText(error)}`,
+          (error: unknown) => `error: ${errorMessage(error)}`,
         ),
       )
       transport.mark(`answered ${rpcAnswer}`)
@@ -475,7 +470,7 @@ async function runArm(arm: Arm, root: string): Promise<ArmResult> {
     }
     await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
   } catch (error) {
-    failure = errorText(error)
+    failure = errorMessage(error)
   } finally {
     try {
       await closeOwned()
@@ -569,7 +564,7 @@ it(
           },
         }).trim()
       } catch (error) {
-        codexVersion = `unknown — ${errorText(error)}`
+        codexVersion = `unknown — ${errorMessage(error)}`
       }
       const evidence = runEvidence('codex-command-as-typed')
       mkdirSync(evidence, { recursive: true })

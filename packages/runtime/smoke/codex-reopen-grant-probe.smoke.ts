@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { isPlainRecord } from '../src/wire-values'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
@@ -34,6 +35,7 @@ import {
   configuredPortOfHome,
   listen,
   spawnCaptureChild,
+  lastUserText,
 } from './loopback-probe-kit'
 import { runEvidence, runScratch } from './run-paths'
 
@@ -186,10 +188,6 @@ const deadline = probeRunDeadline(
   TEARDOWN_MS,
 )
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** ⚑ The product's transport, with the one substitution the header names — and nothing recorded. */
 class SignedInAsAKey implements CodexTransport {
   constructor(private readonly inner: SpawnCodexTransport) {}
@@ -243,24 +241,10 @@ function execSource(action: Action): string {
   return [`const answer = await ${call}`, 'text("B697:" + JSON.stringify(answer))'].join('\n')
 }
 
-function lastUserText(body: unknown): string {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
-  for (let at = input.length - 1; at >= 0; at -= 1) {
-    const item: unknown = input[at]
-    if (!isRecord(item) || item['role'] !== 'user' || !Array.isArray(item['content'])) continue
-    return item['content']
-      .map((part: unknown) =>
-        isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
-      )
-      .join(' ')
-  }
-  return ''
-}
-
 function lastInputType(body: unknown): string {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+  const input = isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
   const last: unknown = input[input.length - 1]
-  return isRecord(last) && typeof last['type'] === 'string' ? last['type'] : '(none)'
+  return isPlainRecord(last) && typeof last['type'] === 'string' ? last['type'] : '(none)'
 }
 
 function stream(response: ServerResponse, id: string, item: Record<string, unknown>): void {

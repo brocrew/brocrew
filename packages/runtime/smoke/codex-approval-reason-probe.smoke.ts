@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { errorMessage, isPlainRecord } from '../src/wire-values'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server, type ServerResponse } from 'node:http'
 import { join } from 'node:path'
@@ -29,6 +30,7 @@ import {
   bounded,
   captureProviderStanza,
   configuredPortOfHome,
+  lastUserText,
 } from './loopback-probe-kit'
 import { runEvidence, runScratch } from './run-paths'
 
@@ -166,14 +168,6 @@ const POLICY_RULES = [
   '',
 ].join('\n')
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** What the recorder saw — every server request, and Codex's own endings, labelled by turn. */
 interface Wire {
   current: string
@@ -226,7 +220,9 @@ class Recorded implements CodexTransport {
       }
       if (frame.kind === 'notification' && frame.method === 'turn/completed') {
         const turn =
-          isRecord(frame.params) && isRecord(frame.params['turn']) ? frame.params['turn'] : {}
+          isPlainRecord(frame.params) && isPlainRecord(frame.params['turn'])
+            ? frame.params['turn']
+            : {}
         const status = typeof turn['status'] === 'string' ? turn['status'] : '(none)'
         this.wire.completed.push({ turn: this.wire.current, status })
       }
@@ -309,26 +305,12 @@ function scriptFor(
   return { action: { kind: 'exec', args: { ...escalated, justification: modelWrote } }, modelWrote }
 }
 
-function lastUserText(body: unknown): string {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
-  for (let at = input.length - 1; at >= 0; at -= 1) {
-    const item: unknown = input[at]
-    if (!isRecord(item) || item['role'] !== 'user' || !Array.isArray(item['content'])) continue
-    return item['content']
-      .map((part: unknown) =>
-        isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
-      )
-      .join(' ')
-  }
-  return ''
-}
-
 /** ⚑ What the model was TOLD its call returned — the custom tool call's output, as text. */
 function toolOutputOf(body: unknown): string | null {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+  const input = isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
   const last: unknown = input[input.length - 1]
   if (
-    !isRecord(last) ||
+    !isPlainRecord(last) ||
     typeof last['type'] !== 'string' ||
     !last['type'].endsWith('_call_output')
   ) {
@@ -339,7 +321,7 @@ function toolOutputOf(body: unknown): string | null {
   return Array.isArray(output)
     ? output
         .map((part: unknown) =>
-          isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
+          isPlainRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
         )
         .join('\n')
     : null
@@ -576,7 +558,7 @@ async function runArm(arm: Arm, root: string, wire: Wire, cards: CardSeen[]): Pr
       await new Promise((resolve) => setTimeout(resolve, SETTLE_MS))
     }
   } catch (error) {
-    failure = errorText(error)
+    failure = errorMessage(error)
   } finally {
     try {
       await closeOwned()
@@ -601,7 +583,7 @@ async function runArm(arm: Arm, root: string, wire: Wire, cards: CardSeen[]): Pr
 function stringsOn(value: unknown, skip: ReadonlySet<string>): string[] {
   if (typeof value === 'string') return [value]
   if (Array.isArray(value)) return value.flatMap((one) => stringsOn(one, skip))
-  if (!isRecord(value)) return []
+  if (!isPlainRecord(value)) return []
   return Object.entries(value).flatMap(([key, one]) => (skip.has(key) ? [] : stringsOn(one, skip)))
 }
 
@@ -643,13 +625,13 @@ function asksSeen(
         modelWrote: result.modelWrote[turn] ?? null,
         method: request?.method ?? null,
         rawReason:
-          request === undefined || !isRecord(request.params) || !('reason' in request.params)
+          request === undefined || !isPlainRecord(request.params) || !('reason' in request.params)
             ? undefined
             : (request.params['reason'] as string | null),
         // ⚑ 720 · R73's tie: the command Codex's own sentence must name.
         rawCommand:
           request !== undefined &&
-          isRecord(request.params) &&
+          isPlainRecord(request.params) &&
           typeof request.params['command'] === 'string'
             ? request.params['command']
             : null,
@@ -700,7 +682,7 @@ async function measureAndCheck(): Promise<void> {
       env: { PATH: process.env['PATH'] ?? '', HOME: root, CODEX_HOME: join(root, 'version-home') },
     }).trim()
   } catch (error) {
-    codexVersion = `unknown — ${errorText(error)}`
+    codexVersion = `unknown — ${errorMessage(error)}`
   }
   writeFileSync(
     runEvidence('709-codex-approval-reason.json'),

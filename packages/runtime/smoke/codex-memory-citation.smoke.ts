@@ -1,4 +1,5 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { isRecord } from '../src/wire-values'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -309,10 +310,6 @@ async function run(label: string, reply: string): Promise<Arm> {
 function seedAt(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true })
   writeFileSync(path, text)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /** Every `agentMessage` item this arm published, from any `item/*` notification carrying one. */

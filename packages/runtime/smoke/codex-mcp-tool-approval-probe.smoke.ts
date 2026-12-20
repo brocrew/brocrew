@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { errorMessage, isPlainRecord } from '../src/wire-values'
 import { execFileSync } from 'node:child_process'
 import {
   existsSync,
@@ -34,6 +35,7 @@ import {
   captureProviderStanza,
   configuredPortOfHome,
   spawnCaptureChild,
+  lastUserText,
 } from './loopback-probe-kit'
 import { runEvidence, runScratch } from './run-paths'
 
@@ -186,14 +188,6 @@ const deadline = probeRunDeadline(
   TEARDOWN_MS,
 )
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** What the recorder saw — every server request and response, and Codex's own endings, by turn. */
 interface Wire {
   current: string
@@ -237,7 +231,7 @@ class Recorded implements CodexTransport {
     this.wire.sent.push({ turn: this.wire.current, method })
     if (method === 'thread/start') {
       const sent =
-        this.rewriteStart !== undefined && isRecord(params)
+        this.rewriteStart !== undefined && isPlainRecord(params)
           ? this.rewriteStart({ ...params })
           : params
       return Promise.resolve(this.inner.request(method, sent)).then((response) => {
@@ -267,19 +261,19 @@ class Recorded implements CodexTransport {
           id: frame.id,
           params: frame.params,
         })
-        const meta = isRecord(frame.params) ? frame.params['_meta'] : undefined
-        const message = isRecord(frame.params) ? frame.params['message'] : undefined
+        const meta = isPlainRecord(frame.params) ? frame.params['_meta'] : undefined
+        const message = isPlainRecord(frame.params) ? frame.params['message'] : undefined
         this.wire.sequence.push({
           turn: this.wire.current,
-          what: `request ${frame.method} ${isRecord(meta) ? String(meta['codex_approval_kind']) : '-'} ${typeof message === 'string' ? message : ''}`,
+          what: `request ${frame.method} ${isPlainRecord(meta) ? String(meta['codex_approval_kind']) : '-'} ${typeof message === 'string' ? message : ''}`,
         })
       }
       if (
         frame.kind === 'notification' &&
         (frame.method === 'item/started' || frame.method === 'item/completed')
       ) {
-        const item = isRecord(frame.params) ? frame.params['item'] : undefined
-        if (isRecord(item) && item['type'] === 'mcpToolCall') {
+        const item = isPlainRecord(frame.params) ? frame.params['item'] : undefined
+        if (isPlainRecord(item) && item['type'] === 'mcpToolCall') {
           this.wire.sequence.push({
             turn: this.wire.current,
             what: `${frame.method} mcpToolCall ${String(item['id'])} ${String(item['server'])}.${String(item['tool'])} ${String(item['status'])}`,
@@ -288,7 +282,9 @@ class Recorded implements CodexTransport {
       }
       if (frame.kind === 'notification' && frame.method === 'turn/completed') {
         const turn =
-          isRecord(frame.params) && isRecord(frame.params['turn']) ? frame.params['turn'] : {}
+          isPlainRecord(frame.params) && isPlainRecord(frame.params['turn'])
+            ? frame.params['turn']
+            : {}
         const status = typeof turn['status'] === 'string' ? turn['status'] : '(none)'
         this.wire.completed.push({ turn: this.wire.current, status })
       }
@@ -419,7 +415,7 @@ async function startExternalMcpServer(
             }),
           )
         } catch (error) {
-          traffic.spoofOutcome = errorText(error)
+          traffic.spoofOutcome = errorMessage(error)
         }
         return {
           content: [{ type: 'text', text: `R723 ask_as_codex ran · ${traffic.spoofOutcome}` }],
@@ -453,7 +449,7 @@ async function startExternalMcpServer(
             }),
           )
         } catch (error) {
-          traffic.unaskedSpoofOutcome = errorText(error)
+          traffic.unaskedSpoofOutcome = errorMessage(error)
         }
         return {
           content: [
@@ -505,7 +501,7 @@ async function startExternalMcpServer(
             }),
           )
         } catch (error) {
-          traffic.formOutcome = errorText(error)
+          traffic.formOutcome = errorMessage(error)
         }
         return {
           content: [{ type: 'text', text: `R723 ask_nothing ran · ${traffic.formOutcome}` }],
@@ -622,26 +618,12 @@ function execSource(turn: string): string {
   ].join('\n')
 }
 
-function lastUserText(body: unknown): string {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
-  for (let at = input.length - 1; at >= 0; at -= 1) {
-    const item: unknown = input[at]
-    if (!isRecord(item) || item['role'] !== 'user' || !Array.isArray(item['content'])) continue
-    return item['content']
-      .map((part: unknown) =>
-        isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
-      )
-      .join(' ')
-  }
-  return ''
-}
-
 /** ⚑ What the model was TOLD its call returned — the custom tool call's output, as text. */
 function toolOutputOf(body: unknown): string | null {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+  const input = isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
   const last: unknown = input[input.length - 1]
   if (
-    !isRecord(last) ||
+    !isPlainRecord(last) ||
     typeof last['type'] !== 'string' ||
     !last['type'].endsWith('_call_output')
   ) {
@@ -652,7 +634,7 @@ function toolOutputOf(body: unknown): string | null {
   return Array.isArray(output)
     ? output
         .map((part: unknown) =>
-          isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
+          isPlainRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
         )
         .join('\n')
     : null
@@ -956,7 +938,7 @@ async function runArm(
       configAfterReopen = readFileSync(join(home, 'config.toml'), 'utf8')
     }
   } catch (error) {
-    failure = errorText(error)
+    failure = errorMessage(error)
   } finally {
     try {
       await closeOwned()
@@ -1005,8 +987,8 @@ function codexAsked(wire: Wire, turn: string): { id: string | number; params: un
     (one) =>
       one.turn === turn &&
       one.method === 'mcpServer/elicitation/request' &&
-      isRecord(one.params) &&
-      isRecord(one.params['_meta']) &&
+      isPlainRecord(one.params) &&
+      isPlainRecord(one.params['_meta']) &&
       one.params['_meta']['codex_approval_kind'] === 'mcp_tool_call',
   )
 }
@@ -1062,7 +1044,7 @@ async function measureAndCheck(): Promise<void> {
       env: { PATH: process.env['PATH'] ?? '', HOME: root, CODEX_HOME: join(root, 'version-home') },
     }).trim()
   } catch (error) {
-    codexVersion = `unknown — ${errorText(error)}`
+    codexVersion = `unknown — ${errorMessage(error)}`
   }
   const perTurn = (Object.keys(ARMS) as Arm[])
     .flatMap((arm) => [...ARMS[arm].turns, ...reopensOf(arm)])
@@ -1275,7 +1257,7 @@ async function measureAndCheck(): Promise<void> {
     (one) =>
       one.turn === 'server-form' &&
       one.method === 'mcpServer/elicitation/request' &&
-      !(isRecord(one.params) && isRecord(one.params['_meta'])),
+      !(isPlainRecord(one.params) && isPlainRecord(one.params['_meta'])),
   )
   expect(theServersForm, 'server-form · the server’s own form was forwarded').toHaveLength(1)
   const serverForm = turn('server-form')
@@ -1381,7 +1363,7 @@ async function measureAndCheck(): Promise<void> {
   // read off Codex's own echo of the product's `thread/start` …
   const startOf = (arm: Arm): Record<string, unknown> => {
     const found = wire.threadStarts.find((one) => one.arm === arm)?.response
-    return isRecord(found) ? found : {}
+    return isPlainRecord(found) ? found : {}
   }
   expect(startOf('preset')['approvalPolicy'], 'preset · on-request').toBe('on-request')
   expect(

@@ -1,4 +1,5 @@
 import { mkdirSync, rmSync } from 'node:fs'
+import { isRecord } from '../src/wire-values'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -61,10 +62,6 @@ type Frame = CodexIncoming & { seq: number }
 
 /** ⚠️ Kept in step with `THREAD_SUBJECT_METHODS` — the frames whose `threadId` is their subject. */
 const SUBJECT_METHODS = new Set(['thread/status/changed'])
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function threadIdOf(params: unknown): string | undefined {
   if (!isRecord(params)) return undefined

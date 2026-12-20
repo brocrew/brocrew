@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process'
+import { errorMessage, isPlainRecord } from '../src/wire-values'
 import {
   chmodSync,
   existsSync,
@@ -30,6 +31,7 @@ import {
   captureProviderStanza,
   configuredPortOfHome,
   spawnCaptureChild,
+  lastUserText,
 } from './loopback-probe-kit'
 import { runEvidence, runScratch } from './run-paths'
 
@@ -155,14 +157,6 @@ const deadline = probeRunDeadline(
   TEARDOWN_MS,
 )
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** What the recorder saw, by turn — every server request, every answer, Codex's own endings. */
 interface Wire {
   current: string
@@ -204,13 +198,14 @@ class Recorded implements CodexTransport {
     const label = this.wire.current
     return Promise.resolve(this.inner.request(method, params)).then((response) => {
       if (method === 'thread/start' || method === 'thread/resume') {
-        const thread = isRecord(response) && isRecord(response['thread']) ? response['thread'] : {}
+        const thread =
+          isPlainRecord(response) && isPlainRecord(response['thread']) ? response['thread'] : {}
         this.wire.opens.push({
           label,
           method,
           threadId: thread['id'],
-          approvalPolicy: isRecord(response) ? response['approvalPolicy'] : undefined,
-          sandbox: isRecord(response) ? response['sandbox'] : undefined,
+          approvalPolicy: isPlainRecord(response) ? response['approvalPolicy'] : undefined,
+          sandbox: isPlainRecord(response) ? response['sandbox'] : undefined,
         })
       }
       return response
@@ -240,7 +235,9 @@ class Recorded implements CodexTransport {
       }
       if (frame.kind === 'notification' && frame.method === 'turn/completed') {
         const turn =
-          isRecord(frame.params) && isRecord(frame.params['turn']) ? frame.params['turn'] : {}
+          isPlainRecord(frame.params) && isPlainRecord(frame.params['turn'])
+            ? frame.params['turn']
+            : {}
         const status = typeof turn['status'] === 'string' ? turn['status'] : '(none)'
         this.wire.completed.push({ turn: this.wire.current, status })
       }
@@ -261,26 +258,12 @@ function execSource(turn: string): string {
   return [`const answer = await ${call}`, 'text("B740:" + JSON.stringify(answer))'].join('\n')
 }
 
-function lastUserText(body: unknown): string {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
-  for (let at = input.length - 1; at >= 0; at -= 1) {
-    const item: unknown = input[at]
-    if (!isRecord(item) || item['role'] !== 'user' || !Array.isArray(item['content'])) continue
-    return item['content']
-      .map((part: unknown) =>
-        isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
-      )
-      .join(' ')
-  }
-  return ''
-}
-
 /** ⚑ What the model was TOLD its call returned — the custom tool call's output, as text. */
 function toolOutputOf(body: unknown): string | null {
-  const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+  const input = isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
   const last: unknown = input[input.length - 1]
   if (
-    !isRecord(last) ||
+    !isPlainRecord(last) ||
     typeof last['type'] !== 'string' ||
     !last['type'].endsWith('_call_output')
   ) {
@@ -291,7 +274,7 @@ function toolOutputOf(body: unknown): string | null {
   return Array.isArray(output)
     ? output
         .map((part: unknown) =>
-          isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
+          isPlainRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
         )
         .join('\n')
     : null
@@ -302,28 +285,31 @@ function toolOutputOf(body: unknown): string | null {
  * message, wherever it sits (a1's follow-up did not END with it on the first run of this probe).
  */
 function outputInThisTurn(body: unknown): string | null {
-  const input = isRecord(body) && Array.isArray(body['input']) ? (body['input'] as unknown[]) : []
+  const input =
+    isPlainRecord(body) && Array.isArray(body['input']) ? (body['input'] as unknown[]) : []
   let lastUser = -1
   input.forEach((item, at) => {
-    if (isRecord(item) && item['role'] === 'user') lastUser = at
+    if (isPlainRecord(item) && item['role'] === 'user') lastUser = at
   })
   const found = input
     .slice(lastUser + 1)
     .find(
       (item) =>
-        isRecord(item) && typeof item['type'] === 'string' && item['type'].endsWith('_call_output'),
+        isPlainRecord(item) &&
+        typeof item['type'] === 'string' &&
+        item['type'].endsWith('_call_output'),
     )
   return found === undefined ? null : toolOutputOf({ input: [found] })
 }
 
 /** One input item, as a line of the trail: its type, its role, and the start of its text. */
 function itemLine(item: unknown): { type: string; role: string | null; text: string } {
-  if (!isRecord(item)) return { type: typeof item, role: null, text: '' }
+  if (!isPlainRecord(item)) return { type: typeof item, role: null, text: '' }
   const content = item['content']
   const text = Array.isArray(content)
     ? content
         .map((part: unknown) =>
-          isRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
+          isPlainRecord(part) && typeof part['text'] === 'string' ? part['text'] : '',
         )
         .join(' ')
     : typeof item['output'] === 'string'
@@ -429,7 +415,7 @@ function scriptedModel(): {
       const output = toolOutputOf(body)
       const thisTurn = outputInThisTurn(body)
       if (marker !== undefined && thisTurn !== null && !told.has(marker)) told.set(marker, thisTurn)
-      const input = isRecord(body) && Array.isArray(body['input']) ? body['input'] : []
+      const input = isPlainRecord(body) && Array.isArray(body['input']) ? body['input'] : []
       const serves =
         marker !== undefined && output === null && !served.has(marker) && marker in TURNS
       trail.push({
@@ -707,7 +693,7 @@ async function runArm(
             () => (card.answered = 'taken'),
             (error: unknown) => {
               card.answered = 'refused'
-              card.refusal = errorText(error)
+              card.refusal = errorMessage(error)
             },
           )
         }
@@ -762,7 +748,7 @@ async function runArm(
       seenLaunch.aliveAfterClose = isAlive(seenLaunch.pid)
     }
   } catch (error) {
-    failure = errorText(error)
+    failure = errorMessage(error)
   } finally {
     try {
       await closeOwned()
@@ -811,18 +797,18 @@ function codexAsked(wire: Wire, turn: string): { id: string | number; params: un
 
 /** The amendment decision Codex OFFERED on one request, verbatim — or `undefined`. */
 function offeredAmendment(params: unknown): unknown {
-  const list = isRecord(params) ? params['availableDecisions'] : undefined
+  const list = isPlainRecord(params) ? params['availableDecisions'] : undefined
   if (!Array.isArray(list)) return undefined
   return list.find(
-    (one: unknown) => isRecord(one) && isRecord(one['acceptWithExecpolicyAmendment']),
+    (one: unknown) => isPlainRecord(one) && isPlainRecord(one['acceptWithExecpolicyAmendment']),
   ) as unknown
 }
 
 /** The prefix inside an offered amendment. */
 function prefixOf(amendment: unknown): readonly string[] | null {
-  if (!isRecord(amendment)) return null
+  if (!isPlainRecord(amendment)) return null
   const inner = amendment['acceptWithExecpolicyAmendment']
-  const prefix = isRecord(inner) ? inner['execpolicy_amendment'] : undefined
+  const prefix = isPlainRecord(inner) ? inner['execpolicy_amendment'] : undefined
   return Array.isArray(prefix) && prefix.every((one) => typeof one === 'string')
     ? (prefix as string[])
     : null
@@ -989,17 +975,17 @@ async function measureAndCheck(): Promise<void> {
       env: { PATH: process.env['PATH'] ?? '', HOME: root, CODEX_HOME: join(root, 'version-home') },
     }).trim()
   } catch (error) {
-    codexVersion = `unknown — ${errorText(error)}`
+    codexVersion = `unknown — ${errorMessage(error)}`
   }
   const verdicts = clauseVerdicts(wire, cards, turns, results)
   const perTurn = turns.map((seen) => ({
     ...seen,
     codexAsked: codexAsked(wire, seen.turn).map((one) => ({
-      availableDecisions: isRecord(one.params) ? one.params['availableDecisions'] : undefined,
-      proposedExecpolicyAmendment: isRecord(one.params)
+      availableDecisions: isPlainRecord(one.params) ? one.params['availableDecisions'] : undefined,
+      proposedExecpolicyAmendment: isPlainRecord(one.params)
         ? one.params['proposedExecpolicyAmendment']
         : undefined,
-      command: isRecord(one.params) ? one.params['command'] : undefined,
+      command: isPlainRecord(one.params) ? one.params['command'] : undefined,
       answered:
         wire.answers.find((answer) => answer.turn === seen.turn && answer.id === one.id)?.result ??
         null,
