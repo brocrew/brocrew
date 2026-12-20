@@ -467,6 +467,7 @@ const fromPane: PanelFromThePane = {
         @refresh-forest="emit('refreshForest')"
         :files="treeFiles"
         :can-open-document="mayOpenADocument"
+        :waiting-count="props.waitingCount"
         @select="
           (conversation) => {
             // ⛔ The one on screen is selected already: asking the door again would re-read a
@@ -726,6 +727,7 @@ const fromPane: PanelFromThePane = {
           @interrupt="emit('interrupt')"
           @update:draft="(text) => emit('update:draft', text)"
         />
+        <template #waiting><slot name="waiting" /></template>
       </ConversationMain>
 
       <!-- The drawer reads current control state so scrolling into history cannot change the

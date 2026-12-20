@@ -1,6 +1,7 @@
 import type { AgentIdentities } from '../../../shared/runtime-ipc-parts/identity'
 import { providersNotChosenIn } from './agent-store'
 import type { AttentionRequest } from './attention'
+import type { CastReading } from './working-together'
 import { homeAttention, type HomeAttention } from './home-attention'
 import type { PersonsQueue } from './persons-queue'
 import { stopKey } from './persons-queue-beside'
@@ -110,13 +111,17 @@ export type WaitingCardEntry = { readonly key: string; readonly at: number | nul
  * The cards each list draws: everything {@link owedByList} counts, and the cards kept for the
  * person, which no list counts: a question or to-do that ended while their words were on it, a
  * to-do or piece of work they acted on here, a server request they decided here, and a stopped
- * piece they handed back.
+ * piece they handed back. With `within`, only the cards from those conversations, and none for an
+ * agent whose provider is still to be chosen, which belongs to no conversation.
  */
 export function waitingCards(
   persons: PersonsQueue,
   identities: AgentIdentities | null,
   live: readonly AttentionRequest[] = [],
+  within?: ReadonlySet<string>,
 ): Readonly<Record<WaitingList, readonly WaitingCardEntry[]>> {
+  const here = ({ sessionId }: { readonly sessionId: string }): boolean =>
+    within?.has(sessionId) ?? true
   const fromLive = (request: AttentionRequest): WaitingCardEntry => ({
     from: 'live',
     key: request.key,
@@ -125,18 +130,20 @@ export function waitingCards(
   })
   return {
     questions: [
-      ...live.filter((one) => one.kind === 'question').map(fromLive),
+      ...live.filter((one) => one.kind === 'question' && here(one)).map(fromLive),
       ...persons.cardRows.value
-        .filter((row) => !isAnApproval(row))
+        .filter((row) => !isAnApproval(row) && here(row))
         .map((row) => ({ from: 'persons' as const, key: row.key, at: row.blockedSince })),
     ],
-    todo: persons.todoCards.value.map(({ row }) => ({ from: 'todo', key: row.key, at: row.at })),
+    todo: persons.todoCards.value
+      .filter(({ row }) => here(row))
+      .map(({ row }) => ({ from: 'todo', key: row.key, at: row.at })),
     approvals: [
-      ...live.filter((one) => one.kind === 'permission').map(fromLive),
+      ...live.filter((one) => one.kind === 'permission' && here(one)).map(fromLive),
       ...(persons.view.value?.rows ?? [])
-        .filter(isAnApproval)
+        .filter((row) => isAnApproval(row) && here(row))
         .map((row) => ({ from: 'persons' as const, key: row.key, at: row.blockedSince })),
-      ...(persons.asks.value?.rows ?? []).map((one) => ({
+      ...(persons.asks.value?.rows ?? []).filter(here).map((one) => ({
         from: 'ask' as const,
         key: one.askId,
         at: one.at,
@@ -144,8 +151,10 @@ export function waitingCards(
       ...[
         ...(persons.serverRequests.value?.rows ?? []),
         ...persons.serverRequestsSettled.value.map(({ row }) => row),
-      ].map((one) => ({ from: 'server' as const, key: one.requestId, at: one.at })),
-      ...providersNotChosenIn(identities).map((agent) => ({
+      ]
+        .filter(here)
+        .map((one) => ({ from: 'server' as const, key: one.requestId, at: one.at })),
+      ...(within ? [] : providersNotChosenIn(identities)).map((agent) => ({
         from: 'not-chosen' as const,
         key: agent.slug,
         at: null,
@@ -154,20 +163,45 @@ export function waitingCards(
     ],
     work: [
       ...(['incidents', 'recoveries'] as const).flatMap((from) =>
-        persons.workCards.value[from].map(({ entry }) => ({ from, key: entry.key, at: entry.at })),
+        persons.workCards.value[from]
+          .filter(({ entry }) => here(entry))
+          .map(({ entry }) => ({ from, key: entry.key, at: entry.at })),
       ),
-      ...(persons.stalled.value?.rows ?? []).map((row) => ({
+      ...(persons.stalled.value?.rows ?? []).filter(here).map((row) => ({
         from: 'stalled' as const,
         key: row.key,
         at: row.at,
       })),
-      ...persons.stoppedCards.value.map(({ row }) => ({
-        from: 'stopped' as const,
-        key: stopKey(row),
-        at: row.at,
-      })),
+      ...persons.stoppedCards.value
+        .filter(({ row }) => here(row))
+        .map(({ row }) => ({
+          from: 'stopped' as const,
+          key: stopKey(row),
+          at: row.at,
+        })),
     ],
   }
+}
+
+/** How many cards the lists hold together. */
+export function cardsInAll(cards: Readonly<Record<WaitingList, readonly unknown[]>>): number {
+  return Object.values(cards).reduce((sum, list) => sum + list.length, 0)
+}
+
+/**
+ * A conversation and its helpers, as the cast last read them: the conversations it started and
+ * those it gave work to. Only the conversation itself while the reading is about another one.
+ */
+export function conversationAndHelpers(
+  reading: CastReading | null,
+  conversation: string,
+): ReadonlySet<string> {
+  const read = reading?.conversation === conversation ? reading.read : null
+  return new Set([
+    conversation,
+    ...(read?.children.rows ?? []).map((child) => child.conversation),
+    ...(read?.workGivenOut.rows ?? []).map((work) => work.to),
+  ])
 }
 
 /**

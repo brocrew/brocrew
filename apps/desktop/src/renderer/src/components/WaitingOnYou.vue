@@ -43,6 +43,8 @@ const props = withDefaults(
     waitingCount?: number | null
     /** Every list's cards in one stack, under a heading the caller draws: the phone's layout. */
     stack?: boolean
+    /** Only the cards from these conversations, and no notices: a conversation's own tab. */
+    within?: ReadonlySet<string>
   }>(),
   {
     needsYou: () => [],
@@ -102,7 +104,7 @@ const PILLS: readonly { readonly id: Pill; readonly label: string; readonly none
   { id: 'work', label: 'Work that needs you', none: 'No work needs you.' },
 ]
 
-const aged = computed(() => waitingCards(persons, props.agents, props.needsYou))
+const aged = computed(() => waitingCards(persons, props.agents, props.needsYou, props.within))
 
 /** How many things in each list are the person's to settle: what its pill counts. */
 const owed = computed(() => owedByList(persons, props.agents, props.needsYou))
@@ -310,7 +312,7 @@ const noticed = computed(
     data-cy="waiting-on-you"
     data-chat-theme="light"
   >
-    <header v-if="!props.stack || noticed" class="page-head">
+    <header v-if="!props.within && (!props.stack || noticed)" class="page-head">
       <div class="head-row">
         <template v-if="!props.stack">
           <h1 class="bb-page-title">Waiting on you</h1>

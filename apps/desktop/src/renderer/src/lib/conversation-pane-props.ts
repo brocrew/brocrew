@@ -47,6 +47,8 @@ export interface ConversationPaneProps {
   goBack?: () => void
   /** The surrounding connection is unavailable; browser navigation stays usable. */
   inactive?: boolean
+  /** How many cards this conversation's Waiting on you tab holds, drawn in its own slot. */
+  waitingCount?: number
   /** The main panel reads the forest lazily; `null` means it has not been read. */
   forest?: ForestView | null | (() => ForestView | null)
   forestPending?: boolean
