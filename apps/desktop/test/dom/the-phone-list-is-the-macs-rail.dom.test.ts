@@ -58,7 +58,8 @@ const listed = [
     state: { is: 'needs-you' },
     named: { label: 'W7', title: 'Check the captions' },
   }),
-  row('latest', 'review-lead', 0),
+  // Hours old, so the words saying how long ago read the same on both mounts.
+  row('latest', 'review-lead', 0.2),
   row('middle', 'developer', 3),
 ]
 const stars = [
