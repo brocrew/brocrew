@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { resolveProviderConnection } from '../src/main/connections/records'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { aConversationKeepsItsConnection } from '../src/main/runtime/host-connections'
 import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
 import { join } from 'node:path'
@@ -58,7 +59,17 @@ function boundState() {
 
 /** What a give is told when it names another connection for a conversation that is on `provider:sign-in`. */
 const aKeptConnection = (provider: Provider): string =>
-  `That conversation keeps ${provider}:sign-in; a give cannot move it to another connection.`
+  aConversationKeepsItsConnection(`${provider}:sign-in`)
+
+/** A conversation of `fern` on `provider`'s sign-in with its first give sent, and the state then. */
+async function aStartedConversation(provider: Provider) {
+  const host = connectedHost()
+  const caller = await openCaller(host)
+  const first = await world.gives(host, caller, 'fern', choice(provider))
+  expect(first.ok).toBe(true)
+  if (!first.ok) throw new Error(first.refusal.reason)
+  return { host, caller, first, before: boundState() }
+}
 
 for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[]) {
   for (const different of [false, true]) {
@@ -169,12 +180,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
   it(`${provider}: a give naming another connection for a started conversation is refused, and nothing moves`, async () => {
     world.anAgent('fern', 'normal', provider)
     world.anAgent('moss', 'nothing kept')
-    const host = connectedHost()
-    const caller = await openCaller(host)
-    const first = await world.gives(host, caller, 'fern', choice(provider))
-    expect(first.ok).toBe(true)
-    if (!first.ok) throw new Error(first.refusal.reason)
-    const before = boundState()
+    const { host, caller, first, before } = await aStartedConversation(provider)
     const refused = await world.gives(host, caller, 'fern', {
       to: first.owner,
       ...choice(provider, 'api-key'),
@@ -195,12 +201,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
         'INSERT INTO provider_connection(id, provider, name, auth_method, credential_source, ssh_host) VALUES(?,?,?,?,?,?)',
       )
       .run('fern-box', provider, 'Fern box', 'sign-in', 'provider-sign-in', 'build-box')
-    const host = connectedHost()
-    const caller = await openCaller(host)
-    const first = await world.gives(host, caller, 'fern', choice(provider))
-    expect(first.ok).toBe(true)
-    if (!first.ok) throw new Error(first.refusal.reason)
-    const before = boundState()
+    const { host, caller, first, before } = await aStartedConversation(provider)
     const refused = await world.gives(host, caller, 'fern', {
       to: first.owner,
       ...choice(provider),

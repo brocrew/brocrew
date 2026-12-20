@@ -31,6 +31,10 @@ import {
   workSearchRefusal,
 } from '../src/shared/work-search-words'
 import { PROVIDER_NAME } from '../src/shared/runtime-ipc'
+import {
+  aConversationKeepsItsConnection,
+  STAYS_ON_ITS_MACHINE,
+} from '../src/main/runtime/host-connections'
 
 /**
  * 🔴 **675 · a refusal's performable act falls inside what EVERY reader of its row sees** (`644` F2).
@@ -376,6 +380,18 @@ const OVERRIDES: readonly {
     spreadAs: 'error',
     sentence: new ProviderConnectionUnavailable().message,
   },
+  {
+    key: 'TOOL_REFUSALS|malformed-request/connection-kept',
+    rail: 'malformed-request',
+    spreadAs: 'error',
+    sentence: aConversationKeepsItsConnection('claude:sign-in'),
+  },
+  {
+    key: 'TOOL_REFUSALS|malformed-request/connection-on-another-machine',
+    rail: 'malformed-request',
+    spreadAs: 'error',
+    sentence: STAYS_ON_ITS_MACHINE,
+  },
   ...(['claude', 'codex'] as const).map((provider) => ({
     key: `TOOL_REFUSALS|malformed-request/connection-mismatch-${provider}`,
     rail: 'malformed-request',
@@ -543,6 +559,7 @@ const ACT: Readonly<Record<string, string>> = {
   'TOOL_REFUSALS|no-such-agent': 'list_agents names the conversations this app can run',
   'TOOL_REFUSALS|malformed-request': 'The problems are listed in the detail',
   'TOOL_REFUSALS|malformed-request/task-choice': 'Name the task in piece',
+  'TOOL_REFUSALS|malformed-request/connection-kept': 'give it again without connectionId',
   'TOOL_REFUSALS|agent-cannot-take-a-message':
     'ask a person to inspect why that conversation cannot take a message',
   'TOOL_REFUSALS|that-conversation-has-not-started': 'make the same call again in a moment',
@@ -718,6 +735,8 @@ const ACT: Readonly<Record<string, string>> = {
  * a guessed act is worse than none (`a-priced-cost-can-name-a-remedy-that-does-not-exist`).
  */
 const NO_ACT: Readonly<Record<string, string>> = {
+  'TOOL_REFUSALS|malformed-request/connection-on-another-machine':
+    'The connection picker’s own sentence, shared with the give; it states the conflict and names no next act.',
   'TOOL_REFUSALS|malformed-request/connection-unavailable':
     'The existing selection error states unavailability and names no next act.',
   'TOOL_REFUSALS|malformed-request/connection-mismatch-claude':

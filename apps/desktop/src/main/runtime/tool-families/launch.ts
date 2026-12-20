@@ -209,7 +209,6 @@ export function createGiveWorkTool(
             : ` Folder could not be granted: ${given.folderNotGranted}.`
         const stalled = given.stalled ?? []
         const overflow = given.overflow?.map(sendOverflowSaid).join('') ?? ''
-        const connectionNotice = given.connectionNotice
         return answer(
           {
             outcome: 'ok',
@@ -219,7 +218,6 @@ export function createGiveWorkTool(
             profile: given.profile,
             delivery: given.delivery,
             receipt,
-            ...(connectionNotice === undefined ? {} : { connection_notice: connectionNotice }),
             started: given.runsOn.how === 'started',
             runs_on: { model: given.runsOn.model, effort: given.runsOn.effort },
             ...(given.queuedBehind === undefined ? {} : { queued_behind: given.queuedBehind }),
@@ -228,10 +226,7 @@ export function createGiveWorkTool(
             ...(given.grantReach === null ? {} : { folder_reach: given.grantReach }),
             ...(stalled.length === 0 ? {} : { stalled: stalled.map((one) => one.label) }),
           },
-          said +
-            folderProblem +
-            overflow +
-            (connectionNotice === undefined ? '' : `\n${connectionNotice}`),
+          said + folderProblem + overflow,
         )
       }).then(sendAnswer),
   }

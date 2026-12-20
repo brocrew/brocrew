@@ -66,6 +66,7 @@ export interface GiveWorkHost {
   readonly connectionOf: (conversation: string) => string | null
   readonly theProviderOfConversation: (conversation: string) => Provider | null
   readonly thePairItRunsOn: (conversation: string) => ModelAndEffort | null
+  readonly whyItKeepsItsConnection: NonNullable<GiveFacts['whyItKeepsItsConnection']>
   readonly switchedFor: (conversation: string, choice: ModelAndEffort) => WhatItRunsOn['how']
   readonly switchedBack: (
     conversation: string,
@@ -229,12 +230,6 @@ export class GiveWork {
     const choice = chosen?.chosen ?? null
     const store = h.store()
     const continued = goes.to === 'a-new-conversation' ? null : goes.conversation
-    const connectionNotice = (conversation: string) => {
-      const recorded = h.connectionOf(conversation)
-      return asked.connectionId === undefined || asked.connectionId === recorded
-        ? {}
-        : { connectionNotice: `The conversation keeps ${recorded ?? 'its current connection'}.` }
-    }
     const lastActiveAt =
       continued === null ? null : (store.recordedOne(continued)?.updatedAt ?? null)
     const number = store.numberUnder(under.piece)
@@ -339,7 +334,6 @@ export class GiveWork {
         grantReach: null,
         inputs,
         ...hasOverflow,
-        ...(continued === null ? {} : connectionNotice(service)),
         queuedBehind: behind,
         ...(queueStalledAt === null ? {} : { queueStalledAt }),
       }
@@ -386,7 +380,6 @@ export class GiveWork {
         grantReach: goes.grant === null ? null : h.whatAGrantReaches(owner),
         inputs,
         ...hasOverflow,
-        ...connectionNotice(owner),
         ...(stalled.length === 0 ? {} : { stalled }),
       }
     }
@@ -606,6 +599,7 @@ export class GiveWork {
       conversationAt: (address) => this.conversationAt(address),
       needsStartChoice: (conversation) => this.needsStartChoice(conversation),
       connectionNamed: h.connectionNamed,
+      whyItKeepsItsConnection: h.whyItKeepsItsConnection,
       recentWith: (profileSlug) => {
         const recent = h
           .store()
