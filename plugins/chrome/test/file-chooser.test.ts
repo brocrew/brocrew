@@ -167,7 +167,7 @@ it('reports the chooser on a failed action without repeating the note on the nex
     call('evaluate', {
       tabId,
       expression:
-        '() => { document.querySelector("button").click(); throw new Error("fixture failed") }',
+        '(() => { document.querySelector("button").click(); throw new Error("fixture failed") })()',
     }),
   ).rejects.toThrow(/nothing was chosen.*fixture failed/i)
   expect(await call('snapshot', { tabId })).not.toContain('Nothing was chosen')
