@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { Provider } from '@brobot2/shared'
+import type { AgentToolset } from '@brobot2/runtime'
 import {
   listProviderConnections,
   removedProviderConnection,
@@ -9,6 +10,7 @@ import type { RuntimeHostDeps } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, callAs, type AServiceWorld } from './helpers/a-service-world'
 import { withADoor } from './helpers/a-door'
 import { dispatchState } from './helpers/dispatch-state'
+import { rawMcpWire } from './helpers/call-tool'
 
 /**
  * A give that names a connection the app cannot use is refused with the choices as
@@ -30,7 +32,7 @@ const addConnection = (id: string, provider: Provider, name: string, enabled = 1
     .run(id, provider, name, 'api-key', 'provider-api-key', enabled)
 
 /** A host over the saved connections; the door lists the set-up ones: the subscriptions and the added keys. */
-function aHost() {
+function aHost(codexIsSetUp = () => true) {
   const host = world.aHost()
   const deps = Reflect.get(host, 'deps') as RuntimeHostDeps
   const recorded = () =>
@@ -50,7 +52,11 @@ function aHost() {
       ...built.connections,
       list: () =>
         recorded()
-          .filter((row) => !row.id.endsWith(':api-key'))
+          .filter(
+            (row) =>
+              !row.id.endsWith(':api-key') &&
+              (row.id !== 'codex:sign-in' || codexIsSetUp()),
+          )
           .map((row) => ({
             id: row.id,
             provider: row.provider,
@@ -89,6 +95,52 @@ const problem = (answer: { structured: Record<string, unknown> }): string =>
 
 const choices = (claudeKey = 'Fern team key') =>
   `Connections you can use: subscription (claude:sign-in, Claude); ${claudeKey} (claude-a, Claude); ChatGPT (codex:sign-in, Codex); Harbor team key (codex-a, Codex).`
+
+it('a running agent sees the same connection choices as a refusal', async () => {
+  world.anAgent('fern', 'normal', 'claude')
+  world.anAgent('moss', 'nothing kept')
+  let codexIsSetUp = false
+  const host = aHost(() => codexIsSetUp)
+  const caller = await world.aPersonOpens(host, 'moss')
+  const closes: (() => Promise<void>)[] = []
+  try {
+    const toolset = Reflect.get(host, 'agentToolsForSession').call(host, caller) as AgentToolset
+    const wire = await rawMcpWire(toolset, 'give_work', closes)
+    const description = async () => {
+      const { result } = await wire.list()
+      const list = result as {
+        tools: {
+          name: string
+          inputSchema: { properties: Record<string, { description: string }> }
+        }[]
+      }
+      return list.tools.find((one) => one.name === 'give_work')?.inputSchema.properties[
+        'connectionId'
+      ]?.description
+    }
+    expect(await description()).toMatch(
+      /Connections you can use: subscription \(claude:sign-in, Claude\)\.$/,
+    )
+
+    codexIsSetUp = true
+    addConnection('claude-a', 'claude', 'Fern team key')
+    addConnection('codex-a', 'codex', 'Harbor team key')
+    const refused = await wire.call({
+      profile: 'fern',
+      to: 'new',
+      conversation_title: 'Fictional job',
+      title: 'Fictional refusal proof',
+      brief: 'Return a fictional result.',
+      definition_of_done: 'The result is recorded.',
+      connectionId: 'fictional-missing',
+      model: 'fake-claude-a',
+    })
+    expect(JSON.stringify(refused.result)).toContain(choices())
+    expect(await description()).toContain(choices())
+  } finally {
+    await Promise.all(closes.map((close) => close()))
+  }
+})
 
 for (const [label, connectionId] of [
   ['unknown', 'fictional-missing'],
