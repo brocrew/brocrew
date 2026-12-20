@@ -62,7 +62,11 @@ describe('the star on the conversation page', () => {
   it('is the list’s star, and starring it shows in the list', async () => {
     const { m, setStarred } = page()
     await expect.poll(() => inHeader(m)?.getAttribute('aria-pressed')).toBe('false')
-    expect(inHeader(m).outerHTML).toBe(inList(m).outerHTML)
+    // Scoped-style ids differ by the parent that draws it; everything the person sees is the same.
+    expect(inHeader(m).className).toBe(inList(m).className)
+    expect(inHeader(m).getAttribute('aria-label')).toBe(inList(m).getAttribute('aria-label'))
+    expect(inHeader(m).getAttribute('title')).toBe(inList(m).getAttribute('title'))
+    expect(inHeader(m).innerHTML).toBe(inList(m).innerHTML)
 
     inHeader(m).click()
     expect(setStarred).toHaveBeenCalledWith({ target: { recordId: META.sessionId }, starred: true })
