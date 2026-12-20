@@ -301,7 +301,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
       return input?.[field]?.description ?? ''
     }
 
-    it('keeps discovery hints and passes an unlisted model to the provider', async () => {
+    it('keeps discovery hints, refuses an unlisted model and takes a hand-added one', async () => {
       await host.modelList('claude')
       await host.modelList('codex')
       await anAgentThatRanOn('ana', ['claude'])
@@ -313,9 +313,8 @@ describe('through the host: a give never changes an agent’s provider', () => {
         ' Efforts each model offers, as last read — Claude: low, medium, high for fake-claude-a; none for fake-claude-b · Codex: low, medium, high for fake-codex-a; none for fake-codex-b.',
       )
 
-      const given = await give(before, 'ana', on('claude', 'claude-made-up'))
-      expect(given['outcome']).toBe('ok')
-      expect(store.findLive(String(given['agent']))?.model).toBe('claude-made-up')
+      const refused = await give(before, 'ana', on('claude', 'claude-made-up'))
+      expect(refused).toMatchObject({ outcome: 'refused', rail: 'name-the-connection-and-model' })
 
       await host.addHandAddedModel('claude', 'claude-by-hand')
       const after = await aGiverOn('codex')
@@ -400,11 +399,11 @@ describe('through the host: a give never changes an agent’s provider', () => {
   })
 
   describe('an agent nothing has run takes its provider at its first start, and keeps it', () => {
-    it('uses the first giver’s provider when the named model is unlisted, and saves it for later gives', async () => {
+    it('uses the first giver’s provider, and saves it for later gives', async () => {
       await host.createAgent({ slug: 'eve', displayName: null, provider: null })
       expect(runsOnInTheRoster('eve')).toEqual({ provider: null, from: 'nothing-yet' })
 
-      const first = await give(await aGiverOn('codex'), 'eve', on('codex', 'no-such-model'))
+      const first = await give(await aGiverOn('codex'), 'eve', on('codex'))
       expect(providerOfSession(String(first['agent']))).toBe('codex')
       expect(store.providerOf('eve')).toBe('codex')
 
@@ -429,13 +428,12 @@ describe('through the host: a give never changes an agent’s provider', () => {
       expect(prepared).not.toContain('eve/codex')
     })
 
-    it('uses the giver’s provider when neither list holds the named model', async () => {
+    it('refuses a model neither list holds, and starts nothing', async () => {
       await host.createAgent({ slug: 'eve', displayName: null, provider: null })
 
       const given = await give(await aGiverOn('codex'), 'eve', on('codex', 'no-such-model'))
-      expect(given['outcome']).toBe('ok')
-      expect(providerOfSession(String(given['agent']))).toBe('codex')
-      expect(store.findLive(String(given['agent']))?.model).toBe('no-such-model')
+      expect(given).toMatchObject({ outcome: 'refused', rail: 'name-the-connection-and-model' })
+      expect(store.providerOf('eve')).toBeNull()
     })
 
     it('a new agent with no provider yet keeps the provider its first give starts on', async () => {
