@@ -302,7 +302,7 @@ it('keeps the checklist inside Running now, inset like its other content, in eac
     },
     { type: 'sub_agent', agentId: 'map-reader', phase: 'started', title: 'Read the map' },
   ])
-  const folds = ['brobot2.cardRunningNowFolded', 'brobot2.cardChecklistFolded']
+  const folds = ['brobot2.cardRunningNowChoice', 'brobot2.cardChecklistFolded']
   const savedFolds = folds.map((key) => localStorage.getItem(key))
   const root = document.documentElement
   const savedAttributes = [...root.attributes].map(({ name, value }) => [name, value] as const)
