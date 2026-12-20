@@ -144,6 +144,9 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       reuse: foldReuse.optional(),
     })
     .strict(),
+  z
+    .object({ kind: z.literal('open-requests'), requests: z.array(z.string().min(1).max(512)) })
+    .strict(),
 ])
 export type WindowReadQuery = z.infer<typeof windowReadQuery>
 
@@ -262,6 +265,13 @@ interface WindowFiles {
   readonly added: ReturnType<SessionStore['filesKept']>
   readonly roster: ReturnType<SessionStore['agentIdentities']>
 }
+/** Which of some requests are still open, and how much of the read could not be taken. */
+interface WindowOpenRequests {
+  readonly kind: 'open-requests'
+  readonly open: readonly string[]
+  readonly rowsUnread: number
+  readonly ledgersSkipped: number
+}
 interface WindowActivity extends RecentActivityReading {
   readonly kind: 'activity'
 }
@@ -374,6 +384,7 @@ export type WindowReadResult =
   | WindowListingStates
   | WindowRoutes
   | WindowFiles
+  | WindowOpenRequests
   | WindowActivity
   | WindowIncidents
   | WindowReconciliationFolds
@@ -556,6 +567,14 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       tree: z.array(z.unknown()),
       added: z.array(z.unknown()),
       roster: z.array(z.unknown()),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('open-requests'),
+      open: z.array(z.string()),
+      rowsUnread: z.number().int().nonnegative().safe(),
+      ledgersSkipped: z.number().int().nonnegative().safe(),
     })
     .strict(),
   listingFacts

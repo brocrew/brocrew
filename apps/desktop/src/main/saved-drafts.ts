@@ -123,9 +123,11 @@ export interface RestoreSavedDraftsDeps {
   /**
    * Which of these requests are still open, an archived asker's among them, or `null` when that
    * cannot be said: a card's words are dropped only for a request this leaves out
-   * ({@link wholeOpenRequests}).
+   * ({@link wholeOpenRequests}). A read off the main thread answers later, and the drafts wait.
    */
-  openRequests?: (requests: readonly string[]) => ReadonlySet<string> | null
+  openRequests?: (
+    requests: readonly string[],
+  ) => ReadonlySet<string> | null | Promise<ReadonlySet<string> | null>
   /** Takes the card slots of requests that are over out of what is kept. */
   drop?: (slots: string[]) => void
   isGone?: (path: string) => Promise<boolean>
@@ -152,7 +154,7 @@ export async function restoreSavedDrafts(
   const listed = savedDraftsFrom(raw).drafts
   // Asked only about the requests whose cards have words among them.
   const cards = listed.flatMap((draft) => cardOfSlot(draft.slot)?.request ?? [])
-  const open = cards.length > 0 ? (deps.openRequests?.(cards) ?? null) : null
+  const open = cards.length > 0 ? ((await deps.openRequests?.(cards)) ?? null) : null
   const isOver = (slot: string): boolean => {
     const card = cardOfSlot(slot)
     return card !== null && open !== null && !open.has(card.request)

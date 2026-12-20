@@ -246,13 +246,27 @@ export async function composeRuntimeHost(
   wiring.assertStarting?.(database)
   const stopProviderServices = new AbortController()
   app.once('will-quit', () => stopProviderServices.abort())
+  const windowReader = startWindowReader(database.name)
   keepDraftLookups({
     exists: (sessionId) => databaseClosed() || store.recordedOne(sessionId) !== null,
     // Read before an archived asker's rows are left out of the person's lists.
-    openRequests: (requests) =>
-      databaseClosed()
-        ? null
-        : wholeOpenRequests(store.questionsAPersonMustAnswer(undefined, requests)),
+    // On the window's worker, so main is not held while the routing rows are read cold.
+    openRequests: async (requests) => {
+      if (databaseClosed()) return null
+      // A read the worker cannot take now says nothing is over, rather than losing every draft.
+      const read = await windowReader
+        .read({ kind: 'open-requests', requests: [...requests] })
+        .catch((error: unknown) => {
+          console.warn('The requests behind saved card words could not be read.', error)
+          return null
+        })
+      if (read?.kind !== 'open-requests') return null
+      return wholeOpenRequests({
+        rows: read.open.map((requestId) => ({ requestId })),
+        rowsUnread: read.rowsUnread,
+        ledgersSkipped: read.ledgersSkipped,
+      })
+    },
   })
   void keepTranscriptsForever(userData).catch((error: unknown) =>
     console.warn('Transcripts could not be marked as kept for good.', error),
@@ -363,7 +377,7 @@ export async function composeRuntimeHost(
     pastWorkSearchReader,
     readAgentTranscript: (session, query) =>
       pastWorkSearchReader.readTranscript(database.name, session, query),
-    windowReader: startWindowReader(database.name),
+    windowReader,
     modelLinkReader: startSessionModelReader(database.name),
     filesLibraries: new FilesLibraryWindows(() => startFilesLibrary(database.name)),
     filesLibraryRevision: filesLibraryRevision(
