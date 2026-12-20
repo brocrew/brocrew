@@ -12,6 +12,7 @@ import {
   disposeRuntimeScreenFixture,
 } from './runtime-screen-fixture'
 import { mount } from './harness'
+import { launchChoicesOn, pickOn, typeAPrompt } from './server-pick-fixture'
 
 // Register the fixture's mocks before loading the root's composable imports.
 const { default: RuntimeScreen } =
@@ -56,31 +57,14 @@ const view = (): ConnectionView => ({
 /** The launch read as the host answers it: judged on the connection named, else the sign-in. */
 function launchChoices(provider: Provider, connectionId?: string): ProviderLaunchChoices {
   const named = connectionId ?? `${provider}:sign-in`
-  const auth = named === SERVER ? server.auth : signedOut
-  const usable = auth.state === 'usable'
-  const pair = { model: 'fictional-model', effort: 'fictional-low' }
-  return {
-    list: {
-      provider,
-      standIn: null,
-      lastPicked: null,
-      notAsked: usable ? null : { ok: false, reason: 'refused', detail: 'No fictional login.' },
-      models: usable
-        ? [{ id: pair.model, label: 'Fictional model', isDefault: true, addedBy: 'the-provider' }]
-        : [],
-      startsOn: usable ? { ...pair, from: 'the-providers-default' } : null,
-    },
-    auth,
-    ready: usable,
-    ...(usable ? {} : { reason: 'No fictional login.' }),
-    connections:
-      provider === 'codex' && server.added
-        ? [{ ...record, kind: 'codex-server', auth: server.auth }]
-        : [],
-    defaultConnectionId: named,
-    defaultModel: usable ? pair : null,
-    defaultModelToSend: null,
-  }
+  return launchChoicesOn(
+    provider,
+    named,
+    named === SERVER ? server.auth : signedOut,
+    provider === 'codex' && server.added
+      ? [{ ...record, kind: 'codex-server', auth: server.auth }]
+      : [],
+  )
 }
 
 beforeEach(() => {
@@ -130,23 +114,9 @@ async function windowWithNothingSetUp() {
 async function startsOnTheServer(screen: ReturnType<typeof mount>) {
   await expect.poll(() => screen.all('prompt-input').length).toBe(1)
   expect(screen.all('new-provider-setup')).toHaveLength(0)
-  screen.q('model-picker-face').click()
-  await expect.poll(() => screen.all('model-picker-choose-codex').length).toBe(1)
-  screen.q('model-picker-choose-codex').click()
-  const row = () =>
-    screen.host.querySelector<HTMLInputElement>(
-      `[data-cy="model-picker-connection"][data-connection="${SERVER}"] input`,
-    )
-  await expect.poll(row).not.toBeNull()
-  row()!.click()
-  await expect.poll(() => screen.all('model-picker-row').length).toBe(1)
-  screen.q('model-picker-row').querySelector('input')!.click()
-  await expect.poll(() => (screen.q('model-picker-take') as HTMLButtonElement).disabled).toBe(false)
-  screen.q('model-picker-take').click()
+  await pickOn(screen, 'codex', SERVER)
   await expect.poll(() => screen.q('model-picker-face').textContent).toContain('Build box')
-  const composer = screen.q('prompt-input') as HTMLTextAreaElement
-  composer.value = 'Review the fictional project.'
-  composer.dispatchEvent(new Event('input', { bubbles: true }))
+  typeAPrompt(screen)
   await expect.poll(() => (screen.q('send-prompt') as HTMLButtonElement).disabled).toBe(false)
   screen.q('send-prompt').click()
   await expect.poll(() => runtime.createSession.mock.calls.length).toBe(1)

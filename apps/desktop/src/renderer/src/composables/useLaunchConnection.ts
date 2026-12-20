@@ -1,5 +1,6 @@
 import { computed, onMounted, watch } from 'vue'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { onAServer as runsOnServer } from '@brobot2/shared'
 import type { NewConversationProps } from '../lib/new-conversation-props'
 import { useModelLists } from './useModelLists'
 import { useConnectionKinds } from './useConnectionKinds'
@@ -28,6 +29,10 @@ export function useLaunchConnection(
   const launchChoices = computed(() =>
     lists.value.choices(props.defaultProvider, props.team?.profileId, readConnectionId.value),
   )
+  /** Whether the connection read runs on a server, where this computer's program plays no part. */
+  const onAServer = computed(() =>
+    runsOnServer(launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)),
+  )
   const launchReadiness = computed(() => {
     if (readConnectionId.value === undefined) return props.providerReadiness
     const check = lists.value.readiness(
@@ -42,7 +47,7 @@ export function useLaunchConnection(
     return {
       ...props.providerReadiness,
       [props.defaultProvider]:
-        props.programs?.[props.defaultProvider]?.standing === 'missing'
+        !onAServer.value && props.programs?.[props.defaultProvider]?.standing === 'missing'
           ? false
           : check.state === 'settled'
             ? check.ready
@@ -97,6 +102,7 @@ export function useLaunchConnection(
     modelMatchesProvider,
     readConnectionId,
     launchChoices,
+    onAServer,
     launchReadiness,
     connectionPickable,
   }
