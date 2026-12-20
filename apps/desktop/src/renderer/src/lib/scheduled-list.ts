@@ -120,13 +120,13 @@ export function scheduledRowWords(
 ): ScheduledRowWords {
   const { row } = entry
   const time = scheduledTimeOf(entry, section, now)
-  const to = row.to.kind === 'person' ? 'you' : conversationLink(row.to.conversation, row.to.title)
+  const to = row.to.kind === 'person' ? 'you' : conversationLink(row.to.conversation, row.to.named)
   const after = [section === 'upcoming' ? heldWords(row) : null, repeatWords(row)]
   return {
     title: row.title,
     work: row.kind === 'work',
     meta: 'coming' in time ? time.coming : time.passed,
-    fromTo: `${conversationLink(row.from.conversation, row.from.title)} → ${to}`,
+    fromTo: `${conversationLink(row.from.conversation, row.from.named)} → ${to}`,
     after: after.map((part) => (part ? ` · ${part}` : '')).join(''),
   }
 }

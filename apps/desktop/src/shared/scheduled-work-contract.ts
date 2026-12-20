@@ -1,4 +1,10 @@
-type ScheduledConversation = { readonly conversation: string; readonly title: string }
+type ScheduledConversation = {
+  readonly conversation: string
+  /** Its agent's name. */
+  readonly title: string
+  /** The conversation itself, as its header names it: "W2.1 · Weekly report". */
+  readonly named: string
+}
 
 type ScheduledRecipient =
   { readonly kind: 'person' } | ({ readonly kind: 'conversation' } & ScheduledConversation)
