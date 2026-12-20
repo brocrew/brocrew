@@ -1,16 +1,11 @@
-import { fixtureProviderConfig } from './lib/host-fixture'
-import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
-import { FakeRuntime } from '@brobot2/runtime/testing'
-import type { Provider } from '@brobot2/shared'
+import { symlinkSync } from 'node:fs'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { isTheProvidersRecord } from '../src/main/archive/native-file'
 import { newestReplyModel } from '../src/main/providers/claude/native-record'
 import type { SessionStore } from '../src/main/db/session-store'
-import { RuntimeHost } from '../src/main/runtime/runtime-host'
-import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
-import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { aFile, aReply, NOW, olderTranscripts } from './lib/older-transcript-fixture'
 
 /**
  * # The model an older conversation's own transcript records, read only from this app's record
@@ -37,81 +32,18 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
  * folders, never the user's own home.
  */
 
-const NOW = 1_800_000_000_000
-
-/** One Claude Code transcript line: a reply that names its model. */
-const aReply = (model: string): string =>
-  `${JSON.stringify({ type: 'assistant', message: { role: 'assistant', model, content: [] } })}\n`
-
 describe('the model an older conversation’s own transcript records', () => {
-  const scratch = hostsOverAScratchDatabase('brobot2-older-transcript-', { now: () => tick() })
-  let userData: string
-  let workspace: string
+  const older = olderTranscripts('brobot2-older-transcript-')
+  const { scratch, homeOf, aConversationThisAppStarted } = older
   let outside: string
   let store: SessionStore
   let host: RuntimeHost
-  let clock: number
-  /** The archive's lookup: the provider's id → the file found for it. */
-  let transcripts: Map<string, string>
-
-  const tick = (): number => clock++
-  const homeOf = (provider: Provider, profileId: string): string =>
-    join(userData, 'provider-homes', profileId, provider)
 
   beforeEach(() => {
-    ;({ dir: userData, store } = scratch)
-    workspace = scratch.folder('brobot2-older-transcript-cwd-')
+    ;({ store } = scratch)
     outside = scratch.folder('brobot2-older-transcript-outside-')
-    clock = NOW
-    transcripts = new Map()
-    host = scratch.host({
-      discoverSessions: NO_DISCOVERY,
-      nativeTranscriptPath: (_provider, _home, ref) => transcripts.get(ref.sessionId) ?? null,
-      exportDirectory: () => join(userData, 'exports'),
-      createRuntime: (provider: Provider) => new FakeRuntime(provider),
-      prepareProviderHome: (provider: Provider, profileId?: string) => {
-        const home = homeOf(provider, profileId ?? 'default')
-        mkdirSync(home, { recursive: true })
-        return home
-      },
-      providerHomePath: (provider: Provider, profileId: string) => homeOf(provider, profileId),
-      resolveCwd: (sessionId, requested) => resolveSessionCwd(userData, sessionId, requested),
-      newSessionId: () => `sess_older_${String(tick())}`,
-      now: tick,
-      readProviderConfig: fixtureProviderConfig,
-    })
+    host = older.host()
   })
-
-  /** A file at `path`, its folders made. */
-  const aFile = (path: string, text: string): string => {
-    mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, text)
-    return path
-  }
-
-  /**
-   * A conversation this app started, in profile `pm`, with a provider id and NO model recorded —
-   * neither set nor reported — and the archive finding `transcript` for it.
-   */
-  const aConversationThisAppStarted = (
-    id: string,
-    provider: Provider,
-    transcript: string,
-  ): string => {
-    store.create({ id, provider, cwd: workspace, approvalMode: 'ask', profileId: 'pm' })
-    store.append(
-      id,
-      0,
-      {
-        type: 'session',
-        state: 'started',
-        ref: { provider, sessionId: `p_${id}`, cwd: workspace, rotation: 0 },
-      } as Parameters<SessionStore['append']>[2],
-      tick(),
-    )
-    transcripts.set(`p_${id}`, transcript)
-    return id
-  }
 
   /** ⚑ The host's pass over the older conversations, then what it recorded as each one's model. */
   const recordTheOlderOnes = async (): Promise<{ recorded: number; noRecordLeft: number }> =>
@@ -164,12 +96,12 @@ describe('the model an older conversation’s own transcript records', () => {
       id: 'sess_adopted',
       provider: 'claude',
       sessionId: 'p_sess_adopted',
-      cwd: workspace,
+      cwd: older.workspace(),
       profileId: 'pm',
       createdAt: NOW,
       updatedAt: NOW,
     })
-    transcripts.set('p_sess_adopted', transcript)
+    older.transcripts().set('p_sess_adopted', transcript)
     // Premise: it is held as brought in, no model recorded, and its file passes the record guard.
     expect(store.find('sess_adopted')?.adoptedAt).not.toBeNull()
     expect(store.whatItRunsOn('sess_adopted')).toMatchObject({ model: null, reportedModel: null })
