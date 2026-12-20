@@ -76,7 +76,7 @@ const readIdentities = async ({
 }: ConversationIdentityBatchInput): Promise<ConversationIdentity[]> =>
   sessionIds.map((conversation, at) => ({
     conversation,
-    address: `Conversation W9.${String(at + 1)}`,
+    address: `W9.${String(at + 1)}`,
     title: `Saved title of ${conversation}`,
     author: { kind: 'agent', conversation },
   }))
@@ -138,6 +138,7 @@ async function theMacsRail(rows: readonly ResumableSessionInfo[]) {
 
 /** What the Mac answers the phone, by the command's kind. */
 const answers: Record<string, (body: unknown) => unknown> = {
+  providerCatalogue: () => PROVIDER_DESCRIPTORS,
   agentIdentities: () => agents,
   listStarredConversations: () => stars,
   readConversationIdentities: (body) => readIdentities(body as ConversationIdentityBatchInput),
