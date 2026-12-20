@@ -90,7 +90,9 @@ beforeEach(() => {
 
 afterEach(async () => {
   await browser.closeAll()
-  fs.rmSync(home, { recursive: true, force: true })
+  // On Windows a just-closed Chrome or a scanner can hold a file for a moment: retry a refused
+  // removal for about four seconds, as the other Windows Chrome test does, then fail as before.
+  fs.rmSync(home, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 })
 })
 
 it('uploads three documents in order through the custom control and still accepts a file input', async ({
