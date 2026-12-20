@@ -1,40 +1,13 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import {
-  WindowReaderLifetime,
-  WindowWorkerReader,
-  type WindowReadWorker,
-} from '../src/main/db/window-worker-reader'
+import { WindowReaderLifetime, WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import {
   WINDOW_READ_BOUNDS,
   WindowReadUnavailable,
   whyTheWorkerMissed,
 } from '../src/main/database/window-reads'
+import { ReadWorker, routesResult as result } from './helpers/window-read-worker-double'
 
-class ReadWorker extends EventEmitter implements WindowReadWorker {
-  readonly sent: unknown[] = []
-  postMessage(message: unknown): void {
-    this.sent.push(message)
-  }
-  terminate = vi.fn(async () => 0)
-}
-
-const result = {
-  kind: 'routes' as const,
-  routes: [],
-  questions: {
-    walk: 'every-conversation-that-routed' as const,
-    rows: [],
-    ledgers: 0,
-    rowsUnread: 0,
-  },
-  decisions: {
-    walk: 'every-conversation-that-routed' as const,
-    rows: [],
-    ledgers: 0,
-    rowsUnread: 0,
-  },
-}
 const drain = async () => {
   await Promise.resolve()
   await Promise.resolve()
@@ -69,7 +42,8 @@ describe('window reader owns its native connection until confirmed exit', () => 
         cancelled: true,
         ageUs: expect.any(Number),
       })
-      expect(worker.sent).toHaveLength(WINDOW_READ_BOUNDS.pending)
+      // One heavy read is in the worker; the others are kept back, and all of them hold a permit.
+      expect(worker.sent).toHaveLength(1)
 
       worker.emit('message', { type: 'read', id: 1, result })
       await expect(reads[0]).resolves.toEqual(result)
@@ -276,7 +250,8 @@ describe('window reader owns its native connection until confirmed exit', () => 
     expect(cleanUp).toHaveBeenCalledOnce()
     const next = reader.read({ kind: 'routes' }).catch((error: unknown) => error)
     await drain()
-    expect(worker.sent).toHaveLength(WINDOW_READ_BOUNDS.pending + 1)
+    // The failed read's answer sent the next heavy read; the one just asked is kept back behind it.
+    expect(worker.sent).toHaveLength(2)
     worker.emit('exit', 0)
     await Promise.all([...queued, next])
     await reader.close()
