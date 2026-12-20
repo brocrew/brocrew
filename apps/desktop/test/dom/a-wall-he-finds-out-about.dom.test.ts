@@ -1,9 +1,9 @@
-import { personsQueueWorld } from '../helpers/queue-fixtures'
-import type {
-  LedgerWalk,
-  PersonsDecision,
-  RequestOnlyAPersonCanSettle,
-} from '../../src/shared/question-contracts'
+import {
+  permissionDecisionRow,
+  personsQueueWorld,
+  routedPermission,
+} from '../helpers/queue-fixtures'
+import type { LedgerWalk, PersonsDecision } from '../../src/shared/question-contracts'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { answerTheCatalogue } from './answered-catalogue'
 import { nextTick } from 'vue'
@@ -15,7 +15,6 @@ import {
   readProviderLimit,
   type ProviderLimitSeen,
 } from '../../src/shared/provider-limit'
-import { decisionReading, readingSentence } from '../../src/shared/questions'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 
 /**
@@ -68,28 +67,10 @@ const wall = (
 
 /** One thing a person really does owe, so §3 can measure the band BESIDE a row. */
 function decisionRow(requestId: string, askedBy: string): PersonsDecision {
-  const request: RequestOnlyAPersonCanSettle = {
-    parent: 'sess_pm',
-    went: {
-      is: 'the-person-the-channel-left-it-with',
-      to: 'a-person',
-      because: 'a-permission-decision',
-    },
-    at: NOW - 600_000,
-    state: 'open',
-    endedAt: null,
-    escalatedAt: null,
-    requestId,
-    askedBy,
-  }
-  const reading = decisionReading(request.askedBy, (id) => id.replace('sess_', ''))
-  return {
-    request,
-    reading,
-    sentence: readingSentence(reading),
-    says: 'a command or file approval, which is a person’s to give',
-    work: [],
-  } as PersonsDecision
+  return permissionDecisionRow(
+    routedPermission(askedBy, requestId, NOW - 600_000, 'sess_pm'),
+    (id) => id.replace('sess_', ''),
+  )
 }
 
 function supply(

@@ -1,8 +1,6 @@
+import { permissionDecisionRow, routedPermission } from '../helpers/queue-fixtures'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
-import type {
-  PersonsDecision,
-  RequestOnlyAPersonCanSettle,
-} from '../../src/shared/question-contracts'
+import type { PersonsDecision } from '../../src/shared/question-contracts'
 import { routedLedgerWalk as walked } from '../helpers/routed-ledger-walk'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
@@ -22,7 +20,6 @@ import {
   type ConsentAsked,
 } from '../../src/renderer/src/lib/user-input-offer'
 
-import { decisionReading, readingSentence } from '../../src/shared/questions'
 import { homeConversation, queueOf } from './conversation-records'
 import { mount, unmountAll, visible, type Mounted } from './harness'
 
@@ -171,28 +168,7 @@ const A_ROW_PER_CONSENT = {
 const persons = usePersonsQueue()
 
 function decisionRow(requestId: string, askedBy: string): PersonsDecision {
-  const request: RequestOnlyAPersonCanSettle = {
-    parent: 'sess_pm-alpha',
-    went: {
-      is: 'the-person-the-channel-left-it-with',
-      to: 'a-person',
-      because: 'a-permission-decision',
-    },
-    at: NOW,
-    state: 'open',
-    endedAt: null,
-    escalatedAt: null,
-    requestId,
-    askedBy,
-  }
-  const reading = decisionReading(request.askedBy, NAME)
-  return {
-    request,
-    reading,
-    sentence: readingSentence(reading),
-    says: 'a command or file approval, which is a person’s to give',
-    work: [],
-  }
+  return permissionDecisionRow(routedPermission(askedBy, requestId, NOW, 'sess_pm-alpha'), NAME)
 }
 
 function supplyPersons(rows: readonly AttentionRequest[]): void {

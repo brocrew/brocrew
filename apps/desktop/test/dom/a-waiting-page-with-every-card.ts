@@ -1,9 +1,9 @@
+import { permissionDecisionRow, routedPermission } from '../helpers/queue-fixtures'
 import type {
   AskedQuestion,
   LedgerWalk,
   PersonsDecision,
   PersonsQuestion,
-  RequestOnlyAPersonCanSettle,
   WorkInHand,
 } from '../../src/shared/question-contracts'
 import type { McpServerRequestForAPerson } from '../../src/shared/conversation-events'
@@ -20,11 +20,7 @@ import {
   type ProviderLimitSeen,
 } from '../../src/shared/provider-limit'
 import type { InstructionAskWaiting } from '../../src/shared/own-instructions'
-import {
-  NOTHING_NAMED_THE_WORK,
-  decisionReading,
-  readingSentence,
-} from '../../src/shared/questions'
+import { NOTHING_NAMED_THE_WORK } from '../../src/shared/questions'
 
 import type { StalledWork } from '../../src/shared/stalled-work'
 import type { StoppedWorkForAPerson } from '../../src/shared/stopped-work'
@@ -63,28 +59,7 @@ const walked = <Row>(rows: readonly Row[], walk: LedgerWalk<Row>['walk']): Ledge
 })
 
 function decision(askedBy: string, requestId: string, at: number): PersonsDecision {
-  const request = {
-    requestId,
-    askedBy,
-    parent: 'sess_lead',
-    went: {
-      is: 'the-person-the-channel-left-it-with',
-      to: 'a-person',
-      because: 'a-permission-decision',
-    },
-    at,
-    state: 'open',
-    endedAt: null,
-    escalatedAt: null,
-  } as const satisfies RequestOnlyAPersonCanSettle
-  const reading = decisionReading(askedBy, nameOf)
-  return {
-    request,
-    reading,
-    sentence: readingSentence(reading),
-    says: 'a command or file approval, which is a person’s to give',
-    work: [],
-  }
+  return permissionDecisionRow(routedPermission(askedBy, requestId, at, 'sess_lead'), nameOf)
 }
 
 function cardOf(asker: (typeof ASKERS)[number], requestId: string): AttentionRequest {

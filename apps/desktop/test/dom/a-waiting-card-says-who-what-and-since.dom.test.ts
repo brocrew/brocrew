@@ -1,10 +1,10 @@
-import { personsQueueWorld } from '../helpers/queue-fixtures'
+import {
+  permissionDecisionRow,
+  personsQueueWorld,
+  routedPermission,
+} from '../helpers/queue-fixtures'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import type {
-  CardNobodyHolds,
-  PersonsDecision,
-  RequestOnlyAPersonCanSettle,
-} from '../../src/shared/question-contracts'
+import type { CardNobodyHolds, PersonsDecision } from '../../src/shared/question-contracts'
 import { routedLedgerWalk as walked } from '../helpers/routed-ledger-walk'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
@@ -17,7 +17,6 @@ import {
   type AttentionRequest,
 } from '../../src/renderer/src/lib/attention'
 import { usePersonsQueue, type PersonsQueueRow } from '../../src/renderer/src/lib/persons-queue'
-import { decisionReading, readingSentence } from '../../src/shared/questions'
 import { assertDrawn, clipsOf, cutsOf, drawnReady } from './drawn'
 import { mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
 
@@ -41,28 +40,7 @@ let settled: { row: PersonsQueueRow; decision: AttentionDecision }[] = []
 
 /** A permission only a person can settle, in a conversation no window has opened. */
 function decision(askedBy: string, requestId: string, age: number): PersonsDecision {
-  const request = {
-    requestId,
-    askedBy,
-    parent: 'sess_pm',
-    went: {
-      is: 'the-person-the-channel-left-it-with',
-      to: 'a-person',
-      because: 'a-permission-decision',
-    },
-    at: NOW - age,
-    state: 'open',
-    endedAt: null,
-    escalatedAt: null,
-  } as const satisfies RequestOnlyAPersonCanSettle
-  const reading = decisionReading(askedBy, nameOf)
-  return {
-    request,
-    reading,
-    sentence: readingSentence(reading),
-    says: 'a command or file approval, which is a person’s to give',
-    work: [],
-  }
+  return permissionDecisionRow(routedPermission(askedBy, requestId, NOW - age, 'sess_pm'), nameOf)
 }
 
 /** A card as these rows draw it, with no time recorded. */

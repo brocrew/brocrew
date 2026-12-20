@@ -1,7 +1,5 @@
-import type {
-  PersonsDecision,
-  RequestOnlyAPersonCanSettle,
-} from '../../src/shared/question-contracts'
+import { permissionDecisionRow, routedPermission } from '../../test/helpers/queue-fixtures'
+import type { PersonsDecision } from '../../src/shared/question-contracts'
 import { page } from 'vitest/browser'
 import { nextTick } from 'vue'
 import WaitingOnYou from '../../src/renderer/src/components/WaitingOnYou.vue'
@@ -10,7 +8,6 @@ import {
   type AttentionRequest,
 } from '../../src/renderer/src/lib/attention'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
-import { decisionReading, readingSentence } from '../../src/shared/questions'
 import type { LookStage } from '../capture'
 
 /**
@@ -53,28 +50,7 @@ const SAMPLES = [
 const nameOf = (id: string): string => SAMPLES.find((one) => one.session === id)?.name ?? id
 
 function decision(askedBy: string, requestId: string, at: number): PersonsDecision {
-  const request = {
-    requestId,
-    askedBy,
-    parent: 'sess_pm',
-    went: {
-      is: 'the-person-the-channel-left-it-with',
-      to: 'a-person',
-      because: 'a-permission-decision',
-    },
-    at,
-    state: 'open',
-    endedAt: null,
-    escalatedAt: null,
-  } as const satisfies RequestOnlyAPersonCanSettle
-  const reading = decisionReading(askedBy, nameOf)
-  return {
-    request,
-    reading,
-    sentence: readingSentence(reading),
-    says: 'a command or file approval, which is a person’s to give',
-    work: [],
-  }
+  return permissionDecisionRow(routedPermission(askedBy, requestId, at, 'sess_pm'), nameOf)
 }
 
 function cardOf(sample: (typeof SAMPLES)[number], requestId: string): AttentionRequest {
