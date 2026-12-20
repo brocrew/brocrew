@@ -1,6 +1,6 @@
 import { streamText } from './loopback-claude'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import {
   query,
@@ -10,6 +10,7 @@ import {
 } from '@anthropic-ai/claude-agent-sdk'
 import { expect, it } from 'vitest'
 import { buildChildEnv } from '../src/internal/child-env'
+import { listen } from './loopback-probe-kit'
 import { probeRunDeadline, runBudgetMs } from './probe-run-deadline'
 import { runEvidence, runScratch } from './run-paths'
 
@@ -68,16 +69,6 @@ const deadline = probeRunDeadline(
   runBudgetMs(Object.keys(ARMS).flatMap(() => SERIAL_WAITS_MS)),
   TEARDOWN_MS,
 )
-
-async function listen(server: Server): Promise<number> {
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', resolve)
-  })
-  const address = server.address()
-  if (address === null || typeof address === 'string') throw new Error('no loopback port')
-  return address.port
-}
 
 interface Block {
   readonly type?: string

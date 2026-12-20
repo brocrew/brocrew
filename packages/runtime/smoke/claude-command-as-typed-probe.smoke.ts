@@ -1,6 +1,6 @@
 import { streamText } from './loopback-claude'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:http'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import {
   query,
@@ -11,6 +11,7 @@ import {
 import { expect, it } from 'vitest'
 import { buildChildEnv } from '../src/internal/child-env'
 import { A_PERSONS_FRAME, theStampMovedNothing, whatTheCliDid } from './command-as-typed-evidence'
+import { listen } from './loopback-probe-kit'
 import { probeRunDeadline, runBudgetMs } from './probe-run-deadline'
 import { runEvidence, runScratch } from './run-paths'
 
@@ -84,16 +85,6 @@ const deadline = probeRunDeadline(
   runBudgetMs(Array.from({ length: ARM_COUNT }, () => ARM_WAITS_MS).flat()),
   TEARDOWN_MS,
 )
-
-async function listen(server: Server): Promise<number> {
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(0, '127.0.0.1', resolve)
-  })
-  const address = server.address()
-  if (address === null || typeof address === 'string') throw new Error('no loopback port')
-  return address.port
-}
 
 interface Request {
   readonly path: string
