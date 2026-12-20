@@ -603,6 +603,9 @@ export function derivePieces(
     }
     if (event.type === 'work_given') {
       pieceRows.give(owner, event, entry.at)
+      // A brief to an idle conversation opens its turn before its piece is written: the turn that
+      // names it drives it, so its ending reaches it.
+      if (aTurnIsOpen && theTurnNames?.has(event.piece) === true) workDrivenThisTurn.add(event.piece)
       // ⚑ Work its owner took on for a person in a turn: whose words opened that turn drove it.
       if (event.givenBy === null && aTurnIsOpen && aPersonOpenedThisTurnFor !== null) {
         whoseWordsDroveItLast.set(event.piece, aPersonDrove(aPersonOpenedThisTurnFor, event.piece))
