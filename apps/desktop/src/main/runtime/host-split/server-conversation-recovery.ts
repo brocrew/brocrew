@@ -21,6 +21,7 @@ import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
 import { externalMcpContext } from './server-requests'
 import { NO_SURFACE } from './unclaimed-sessions'
+import { agentCalling } from '../../plugins/agent-calling'
 
 interface ConversationHost {
   slot(id: string): SessionSlot | undefined
@@ -144,7 +145,11 @@ export class ServerConversationRecovery {
           try {
             source = this.deps.pluginAttachments?.agent(
               [AGENT_TOOL_SERVER, ...external.map((one) => one.name)],
-              { conversation, label: conversation },
+              {
+                conversation,
+                label: conversation,
+                agent: agentCalling(this.deps.store, profileId),
+              },
             )
             routes = (await source?.read())?.servers ?? []
           } catch {

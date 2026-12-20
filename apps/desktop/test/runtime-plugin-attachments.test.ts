@@ -366,6 +366,7 @@ for (const provider of ['claude', 'codex'] as const)
     expect(agent).toHaveBeenCalledWith(expect.arrayContaining(['brobot']), {
       conversation: created.sessionId,
       label: `conversation ${created.sessionId} · untitled`,
+      agent: { slug: 'brobot', name: 'brobot' },
     })
     expect(start).toHaveBeenCalledWith(
       expect.objectContaining({

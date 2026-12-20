@@ -2,11 +2,23 @@ import { randomUUID } from 'node:crypto'
 
 /** Host-supplied invocation context; tools never take a recipient from their arguments. */
 export const CONVERSATION_CONTEXT = 'brocrew/conversation'
+/** Where the calling agent travels: its own key, so the conversation value stays as it always was. */
+export const CALLER_AGENT = 'brocrew/caller-agent'
 export const CONVERSATION_MESSAGES_FEATURE = 'conversation-messages-v1'
+export const CALLER_IDENTITY_FEATURE = 'caller-identity-v1'
 export interface ConversationContext {
   workspace: string
   conversation: string
   label: string
+}
+/** Who is calling: the agent's profile slug in folded form, and its current display name. */
+export interface CallerAgent {
+  slug: string
+  name: string
+}
+/** What a tool call carries: the conversation, and the calling agent when the host knows it. */
+export interface CallContext extends ConversationContext {
+  agent?: CallerAgent
 }
 export interface ConversationMessage extends ConversationContext {
   id: string
@@ -19,7 +31,14 @@ export function conversationContext(
   return typeof value?.workspace === 'string' &&
     typeof value.conversation === 'string' &&
     typeof value.label === 'string'
-    ? (value as ConversationContext)
+    ? { workspace: value.workspace, conversation: value.conversation, label: value.label }
+    : undefined
+}
+/** The calling agent, when the host supplied one; a plugin that does not call this never sees it. */
+export function callerAgent(meta: Record<string, unknown> | undefined): CallerAgent | undefined {
+  const value = meta?.[CALLER_AGENT] as Partial<CallerAgent> | undefined
+  return typeof value?.slug === 'string' && value.slug !== '' && typeof value.name === 'string'
+    ? { slug: value.slug, name: value.name }
     : undefined
 }
 export interface ConversationMessageReceipt {

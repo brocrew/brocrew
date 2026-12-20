@@ -18,8 +18,9 @@ import type { ManagedPluginMcpServer } from '@brobot2/runtime/managed-plugin-mcp
 import { ReceiptSlots, queryCallReceipt } from './receipt-slots'
 import { CALL_RECEIPT_META, type CallTicket } from '../../../../../plugins/shared/call-receipts'
 import {
+  CALLER_AGENT,
   CONVERSATION_CONTEXT,
-  type ConversationContext,
+  type CallContext,
 } from '../../../../../plugins/shared/conversation-messages'
 import type {
   BrokerAgent,
@@ -230,13 +231,16 @@ export async function openManagedPluginRoute(
   agent: BrokerAgent,
   diagnostic?: PluginToolDiagnostic,
   trace?: RouteAdmissionTrace,
-  caller?: ConversationContext,
+  caller?: CallContext,
 ): Promise<ManagedPluginRoute> {
   const report = (reason: Parameters<PluginToolDiagnostic>[0]) =>
     reportPluginToolFailure(diagnostic, reason)
   const offered = broker.agent.discover(agent)
   const name = offered[0]?.namespace
   if (!name || offered.some((tool) => tool.namespace !== name)) throw new Error(WORDS)
+  // The conversation value stays what it always was; the agent travels under its own key.
+  const { agent: agentOfCaller, ...conversationPart } = caller ?? {}
+  const conversation = caller ? conversationPart : undefined
   const capability = randomBytes(32).toString('hex')
   const expected = Buffer.from(`Bearer ${capability}`)
   let accepting = true
@@ -381,7 +385,11 @@ export async function openManagedPluginRoute(
                     })
                     .catch(() => undefined)
               },
-              { ...call.params._meta, [CONVERSATION_CONTEXT]: caller },
+              {
+                ...call.params._meta,
+                [CONVERSATION_CONTEXT]: conversation,
+                [CALLER_AGENT]: agentOfCaller,
+              },
             )
             return result as CallToolResult
           } catch (error) {

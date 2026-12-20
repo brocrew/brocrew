@@ -12,27 +12,40 @@ import {
 
 const cleanup: Array<() => Promise<unknown>> = []
 
-it('supplies the real calling conversation and replaces caller-supplied identity metadata', async () => {
-  let observed: unknown
-  const f = await pluginProviderFixture({
-    onCall: (params) => {
-      observed = params._meta
-    },
-  })
-  cleanup.push(() => f.close())
-  const caller = {
-    workspace: 'fictional-workspace',
-    conversation: 'sess_real',
-    label: 'Real conversation',
-  }
-  const client = await connect(await f.route('caller-context', caller))
-  await client.callTool({
-    name: 'echo',
-    arguments: { profile: 'fern' },
-    _meta: { 'brocrew/conversation': { ...caller, conversation: 'sess_someone_else' } },
-  })
-  expect(observed).toMatchObject({ 'brocrew/conversation': caller })
-})
+it.each([
+  ['and agent', { slug: 'fictional-reader', name: 'Fictional Reader' }],
+  ['without an agent', undefined],
+])(
+  'supplies the real calling conversation %s and replaces caller-supplied identity metadata',
+  async (_, agent) => {
+    let observed: unknown
+    const f = await pluginProviderFixture({
+      onCall: (params) => {
+        observed = params._meta
+      },
+    })
+    cleanup.push(() => f.close())
+    const conversation = {
+      workspace: 'fictional-workspace',
+      conversation: 'sess_real',
+      label: 'Real conversation',
+    }
+    const client = await connect(
+      await f.route('caller-context', { ...conversation, ...(agent ? { agent } : {}) }),
+    )
+    await client.callTool({
+      name: 'echo',
+      arguments: { profile: 'fern' },
+      _meta: {
+        'brocrew/conversation': { ...conversation, conversation: 'sess_someone_else' },
+        'brocrew/caller-agent': { slug: 'someone-else', name: 'Someone' },
+      },
+    })
+    const meta = observed as Record<string, unknown>
+    expect(meta['brocrew/conversation']).toEqual(conversation)
+    expect(meta['brocrew/caller-agent']).toEqual(agent)
+  },
+)
 afterEach(async () => {
   vi.useRealTimers()
   for (const close of cleanup.splice(0).reverse()) await close()

@@ -1,7 +1,7 @@
 import { PLUGIN_FRAMEWORK_FEATURES } from '../hooks/definitions'
 import { randomBytes } from 'node:crypto'
 import { z } from 'zod'
-import { ConversationContextSchema } from '../conversation-message-contract'
+import { CallContextSchema } from '../conversation-message-contract'
 
 export const OWNER_LIMITS = {
   packet: 16 * 1024,
@@ -99,7 +99,7 @@ export const Command = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('hold'), ...Identity, lease: Hex }),
   z.strictObject({
     kind: z.literal('agent-routes'),
-    caller: ConversationContextSchema.omit({ workspace: true }).optional(),
+    caller: CallContextSchema.omit({ workspace: true }).optional(),
     ...Identity,
     lease: Hex,
     workspaceId: Uuid,
