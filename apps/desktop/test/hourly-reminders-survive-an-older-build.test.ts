@@ -53,6 +53,7 @@ function fixture() {
       resolve: (name) => name,
       currentConversation: (id) => id,
       name: (id) => id,
+      named: (id) => id,
       held: () => null,
       canWrite: () => true,
       changed: () => {},
