@@ -166,6 +166,33 @@ it('uses injected versions and resources on arrival and focus, then stops after 
   expect(out.forbidden).not.toHaveBeenCalled()
 })
 
+it('says the program is installed when a person comes back to the window after installing it', async () => {
+  // Card 1548: installed in a terminal while Providers stayed open, it is seen on return.
+  const out = fixture()
+  let installed = false
+  out.api.providerVersions.mockImplementation(async () => ({
+    claude: version(!installed),
+    codex: version(false),
+  }))
+  let focused = true
+  vi.spyOn(document, 'hasFocus').mockImplementation(() => focused)
+  const m = surface(ProvidersScreen, out.api, {
+    capabilities: null,
+    warnings: null,
+    clock: Date.now(),
+  })
+  await settle()
+  expect(m.q('install-missing').textContent).toContain('Fern isn’t installed.')
+  focused = false
+  window.dispatchEvent(new Event('blur'))
+  installed = true
+  focused = true
+  window.dispatchEvent(new Event('focus'))
+  await settle()
+  expect(m.all('install-missing')).toHaveLength(0)
+  expect(m.q('provider-band-facts').textContent).toContain('8.0')
+})
+
 function connectionProps() {
   return reactive({
     provider: 'claude' as Provider,
