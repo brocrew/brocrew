@@ -2,6 +2,7 @@ import type { execFileSync } from 'node:child_process'
 import { afterEach, describe, expect, it } from 'vitest'
 import { h } from 'vue'
 import { ssrApp } from './helpers/ssr-app.render.fixture'
+import { decode } from './helpers/rendered-markup.render.fixture'
 import { renderToString } from 'vue/server-renderer'
 import AppTitleBar from '../src/renderer/src/components/AppTitleBar.vue'
 import { buildBranches } from '../src/main/build-identity'
@@ -262,14 +263,6 @@ const INFO = {
   build: { id: 'e76e7c6', commit: 'e76e7c6'.padEnd(40, '0'), dirty: false },
   db: { migrationsApplied: 7, providerSessionCount: 0 },
 }
-
-const decode = (text: string): string =>
-  text
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
 
 /** The chip as the server renders it: its line, its hover and whether it wears the amber class. */
 async function chip(
