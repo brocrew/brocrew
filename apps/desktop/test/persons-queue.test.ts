@@ -35,7 +35,11 @@ import { whatThisAnswerDoes } from '../src/renderer/src/lib/user-input-offer'
 import type { AttentionRequest } from '../src/renderer/src/lib/attention'
 import type { PermissionDecision, RuntimeBridge } from '../src/shared/runtime-ipc'
 import type { ChannelRefusal } from '@brobot2/runtime'
-import { askedOfTheParent, routedProviderQuestion } from './helpers/queue-fixtures'
+import {
+  askedOfTheParent,
+  personsQueueWorld,
+  routedProviderQuestion,
+} from './helpers/queue-fixtures'
 
 /**
  * 🔴 **401 · the queue that ends at a person, the half with no DOM in it.**
@@ -113,14 +117,8 @@ function onlyAPersons(
  * ⚑ **The world nothing is answerable in and every look has answered** (434) — the base every
  * test varies from, so a test that says nothing about the new facts asserts the old behaviour.
  */
-const WORLD: PersonsQueueWorld = {
-  held: new Set<string>(),
-  answerable: new Map<string, AttentionRequest>(),
-  now: 91_000,
-  lastLookAnswered: { questions: true, decisions: true },
-  /** ⚑ **468 · this window has answered nothing** — see `PersonsQueueWorld.answeredFromHere`. */
-  answeredFromHere: new Set<string>(),
-}
+/** ⚑ **468 · this window has answered nothing** — see `PersonsQueueWorld.answeredFromHere`. */
+const WORLD = personsQueueWorld()
 
 /**
  * 🔴 **453 · the ORDINARY walk, so every case written before this dispatch means what it meant.**

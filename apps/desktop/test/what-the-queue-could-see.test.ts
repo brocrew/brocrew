@@ -10,13 +10,13 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
 import { WALK_COVERS } from '../src/shared/questions'
-import { personsQueueView, type PersonsQueueWorld } from '../src/renderer/src/lib/persons-queue'
+import { personsQueueView } from '../src/renderer/src/lib/persons-queue'
 import { homeAttention } from '../src/renderer/src/lib/home-attention'
-import type { AttentionRequest } from '../src/renderer/src/lib/attention'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { RuntimeHost } from './helpers/test-host'
 import { syntheticProviderHome, neutralHostDeps, fixtureLaunches } from './lib/host-fixture'
+import { personsQueueWorld } from './helpers/queue-fixtures'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsDir = join(here, '../src/main/db/migrations')
@@ -166,13 +166,7 @@ describe('a walk says what it walked, and `rows` is not the answer', () => {
   })
 })
 
-const WORLD: PersonsQueueWorld = {
-  held: new Set<string>(),
-  answerable: new Map<string, AttentionRequest>(),
-  now: NOW,
-  lastLookAnswered: { questions: true, decisions: true },
-  answeredFromHere: new Set<string>(),
-}
+const WORLD = personsQueueWorld({ now: NOW })
 
 const blind = <Row>(): LedgerWalk<Row> => ({
   rows: [],
