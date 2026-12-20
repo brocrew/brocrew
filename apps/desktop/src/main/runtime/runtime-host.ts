@@ -6359,6 +6359,7 @@ export class RuntimeHost implements LiveHost {
       sessionId,
       this.agentBookAndModels.theListsAsLastRead(sessionId),
       () => this.agentBookAndModels.connectionsForAgents(),
+      (one) => this.modelCatalogues.theListsAsLastRead(one.provider, one.id)[one.provider],
     )
   }
 
