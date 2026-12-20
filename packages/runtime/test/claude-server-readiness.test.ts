@@ -96,6 +96,7 @@ unixIt('installs Claude when the server has none, then asks it for its sign-in',
     state: 'not-signed-in',
     reason: 'Not signed in on the server.',
     command: `${join(folder, 'claude')} auth login`,
+    version: '2.1.200',
   })
   expect(ran).toEqual(['install'])
   expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('--version\nauth status\n')
@@ -126,6 +127,7 @@ unixIt('never installs over a Claude the server already has', async () => {
   expect(await claudeServerReadiness({ env: environment(), install })).toEqual({
     state: 'ready',
     reason: 'Claude is signed in.',
+    version: '2.1.200',
   })
   expect(ran).toEqual([])
 })
