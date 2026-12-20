@@ -23,8 +23,7 @@ async function aModelListEndedBy(end: (launches: LaunchRegistry) => void) {
     }),
     {
       launches: () => launches,
-      homeCopyJobs: () => new Map(),
-      rememberHomeLaunch: () => {},
+      openHomeLaunch: async (_provider, _profileId, what) => launches.open(what),
       howAFailureReads: (error) => String((error as Error).message),
     },
   )

@@ -4,14 +4,12 @@ import { type AgentRuntime, didNotAnswerInTime } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { modelSetupRequired } from '../launch-refusal'
 import type { Launch, LaunchRegistry } from '../launch-registry'
-import { profileSignInKey } from './sign-ins'
 import type { RuntimeHostDeps } from '../host-dependencies'
 
 /** What ModelProbe reaches in RuntimeHost, each read only when called. */
 interface ModelProbeHost {
   launches(): LaunchRegistry
-  homeCopyJobs(): ReadonlyMap<string, Promise<void>>
-  rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
+  openHomeLaunch(provider: Provider, profileId: string, what: string): Promise<Launch>
   howAFailureReads(error: unknown): string
 }
 
@@ -61,14 +59,7 @@ export class ModelProbe {
     }
     let launch: Launch | null = null
     try {
-      let copying: Promise<void> | undefined
-      while (
-        (copying = this.host.homeCopyJobs().get(profileSignInKey(provider, profileId))) !==
-        undefined
-      )
-        await copying
-      launch = this.host.launches().open(`${provider} model probe`)
-      this.host.rememberHomeLaunch(provider, profileId, launch)
+      launch = await this.host.openHomeLaunch(provider, profileId, `${provider} model probe`)
       const listing = runtime.listModels({ providerHome, signal: launch.signal })
       this.host.launches().finish(launch, listing)
       return { ok: true, models: await listing }

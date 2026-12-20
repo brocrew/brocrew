@@ -7,14 +7,11 @@ function aHomeOwner() {
   const launches = createLaunchRegistry()
   const homeLaunches = new Map<Launch, { key: string; uncertain?: boolean }>()
   const homeCopyJobs = new Map<string, Promise<void>>()
-  const owner = new HomeLaunchesAndSignIns(
-    () => ({}) as never,
-    {
-      launches: () => launches,
-      homeLaunches: () => homeLaunches,
-      homeCopyJobs: () => homeCopyJobs,
-    } as never,
-  )
+  const owner = new HomeLaunchesAndSignIns(() => ({}) as never, {
+    launches: () => launches,
+    homeLaunches: () => homeLaunches,
+    homeCopyJobs: () => homeCopyJobs,
+  } as never)
   return { owner, launches, homeLaunches, homeCopyJobs }
 }
 
