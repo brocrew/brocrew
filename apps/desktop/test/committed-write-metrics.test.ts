@@ -119,6 +119,8 @@ it('times outer and autocommit spans exactly, excludes listeners, and aggregates
         rows: 3,
         ms: 43,
         longestMs: 34,
+        // The fake clock does not move during the commit itself.
+        longestCommitMs: 0,
         periodMs: 1043,
       },
     ])
@@ -255,4 +257,23 @@ it('foreign commits have no local metrics and readonly connections stay unwrappe
     local.close()
     rmSync(folder, { recursive: true, force: true })
   }
+})
+
+it('says how much of a transaction was its commit, and nothing for a statement that commits alone', () => {
+  db.transaction(() => insert(1))()
+  insert(2)
+  expect(seen).toHaveLength(2)
+  const [transaction, alone] = seen.map((one) => one.write)
+  expect(transaction!.commitMs).toBeGreaterThanOrEqual(0)
+  expect(transaction!.commitMs).toBeLessThanOrEqual(transaction!.ms)
+  expect(alone).not.toHaveProperty('commitMs')
+})
+
+it('a nested transaction does not move where the outer one is said to have finished its work', () => {
+  db.transaction(() => {
+    insert(1)
+    db.transaction(() => insert(2))()
+  })()
+  expect(seen).toHaveLength(1)
+  expect(seen[0]!.write.commitMs).toBeLessThanOrEqual(seen[0]!.write.ms)
 })
