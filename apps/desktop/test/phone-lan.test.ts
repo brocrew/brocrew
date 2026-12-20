@@ -39,7 +39,11 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     // What the Mac holds says the agent its listing names, as the real Mac's records do.
     const opened = {
       ...handover([
-        { ordinal: 0, at: 1, event: { type: 'assistant_message', text: 'Earlier fictional reply' } },
+        {
+          ordinal: 0,
+          at: 1,
+          event: { type: 'assistant_message', text: 'Earlier fictional reply' },
+        },
       ]),
       profileId: 'worker',
     }
