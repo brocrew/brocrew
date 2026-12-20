@@ -1,3 +1,4 @@
+import { serialize } from 'node:v8'
 import { WorkspaceAnswers } from './workspace-answers'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -407,7 +408,10 @@ export class Resuming {
       `routedToKeys=${this.routedTo?.size ?? 0} ` +
       `listingResumableRows=${this.listingKept?.resumable.length ?? 0} ` +
       `listingUnresumableRows=${this.listingKept?.unresumable.length ?? 0} ` +
-      `listingAnswerEntries=${this.workspaceAnswers.listingAnswerEntries} pendingWindowReads=${pendingWindowReads}`
+      `listingAnswerEntries=${this.workspaceAnswers.listingAnswerEntries} pendingWindowReads=${pendingWindowReads} ` +
+      // Card 1513: what each held worker answer weighs as posted; main holds about twice that.
+      `incidentAnswerBytes=${postedBytes(incidents)} routeAnswerBytes=${postedBytes(routes)} ` +
+      `listingKeptBytes=${postedBytes(this.listingKept)}`
     )
   }
 
@@ -434,5 +438,15 @@ export class Resuming {
   ofOneIdentity(one: string, other: string): boolean {
     const profile = this.profileOf(one)
     return profile !== null && profile === this.profileOf(other)
+  }
+}
+
+/** The structured-clone size a worker posted, or -1 when it cannot be measured. */
+function postedBytes(held: unknown): number {
+  if (held === undefined || held === null) return 0
+  try {
+    return serialize(held).byteLength
+  } catch {
+    return -1
   }
 }
