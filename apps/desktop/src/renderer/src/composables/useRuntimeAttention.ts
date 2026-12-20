@@ -1,7 +1,7 @@
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import { computed, onUnmounted, ref, watch, type Ref } from 'vue'
 import type { AgentStore } from '../lib/agent-store'
-import { cardsInAll, conversationAndHelpers, owedSummary, waitingCards } from '../lib/owed-here'
+import { conversationAndHelpers, owedHere, owedSummary } from '../lib/owed-here'
 import type { ClientDesktopApi } from '../../../shared/client-api'
 import { oneReadAtATime } from '../lib/one-read-at-a-time'
 import { limitsDisplayLane, type LimitsDisplayState } from '../lib/limits-display'
@@ -84,10 +84,9 @@ export function useRuntimeAttention({
       ? new Set<string>()
       : conversationAndHelpers(cast.reading.value, activeId.value),
   )
+  /** Its tab's count: what those conversations owe, as the page's pills count it. */
   const waitingInActive = computed(() =>
-    cardsInAll(
-      waitingCards(persons, agentStore.identities.value, waitingHere.value, activeAndHelpers.value),
-    ),
+    owedHere(persons, agentStore.identities.value, waitingHere.value, activeAndHelpers.value),
   )
 
   /** The summary Waiting on you and the rail share, decided where the page's own is. */
