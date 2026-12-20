@@ -14,6 +14,7 @@ import { startElevenLabs } from '../src/app.js'
 import { systemPlayer } from '../src/player.js'
 
 export const KEY = 'fictional-elevenlabs-key-for-tests'
+export const OTHER_KEY = 'fictional-second-key-for-tests'
 export const A = { slug: 'lark', name: 'Lark' }
 export const B = { slug: 'wren', name: 'Wren' }
 export const adminToken = 'fictional-settings-token-'.repeat(4)
@@ -28,35 +29,68 @@ afterEach(async () => {
 
 export async function fakeProvider() {
   let allowKey = true
+  const revoked = new Map<string, string | undefined>()
   const displayed = new Map([
     ['voice-a', 'Ash'],
     ['voice-b', 'Birch'],
     ['voice-c', 'Cedar'],
     ['voice-d', ''],
   ])
+  const labelled = new Map<string, { labels: Record<string, string>; description?: string }>([
+    ['voice-a', { labels: { gender: 'female', accent: 'british' }, description: 'Warm and calm' }],
+    ['voice-b', { labels: { gender: 'male', age: 'old' } }],
+  ])
+  const answered: Array<string | null> = []
   const lists: Array<{ search: string | null; page: string | null }> = []
-  const syntheses: Array<{ voice: string; text: string }> = []
+  const syntheses: Array<{ voice: string; text: string; speed?: number }> = []
   const holds = new Map<string, Promise<void>>()
+  let listHold: { key: string; promise: Promise<void> } | undefined
   const server = createServer(async (req, res) => {
     const url = new URL(req.url!, 'http://fixture.invalid')
     const json = (status: number, value: unknown) => {
       res.writeHead(status, { 'content-type': 'application/json' })
       res.end(JSON.stringify(value))
     }
-    if (!allowKey || req.headers['xi-api-key'] !== KEY)
+    if (!allowKey || ![KEY, OTHER_KEY].includes(String(req.headers['xi-api-key'])))
       return json(401, { detail: { message: KEY } })
+    const needs = url.pathname.startsWith('/v1/text-to-speech/')
+      ? 'text_to_speech'
+      : url.pathname === '/v1/user/subscription'
+        ? 'user_read'
+        : url.pathname === '/v2/voices'
+          ? 'voices_read'
+          : undefined
+    if (needs && revoked.has(needs))
+      return json(401, {
+        detail: {
+          status: 'missing_permissions',
+          message: `The API key you used is missing the permission ${revoked.get(needs) ?? needs} to execute this operation.`,
+        },
+      })
+    if (url.pathname === '/v1/user/subscription')
+      return json(200, { tier: 'creator', character_count: 1234, character_limit: 100000 })
     if (url.pathname === '/v2/voices') {
       const search = url.searchParams.get('search')
       const page = url.searchParams.get('next_page_token')
-      lists.push({ search, page })
+      // The key check asks for one voice; it is not a voice list and is not held or counted as one.
+      if (url.searchParams.get('page_size') !== '1') {
+        lists.push({ search, page })
+        res.once('finish', () => answered.push(page))
+        if (listHold?.key === req.headers['xi-api-key']) await listHold.promise
+      }
       const voices = [...displayed].filter(
         ([, name]) => !search || name.toLowerCase().includes(search.toLowerCase()),
       )
-      const start = page === 'second' ? 2 : 0
+      const start = page === null ? 0 : page === 'second' ? 2 : Number(page)
+      const more = start + 2 < voices.length
       return json(200, {
-        voices: voices.slice(start, start + 2).map(([voice_id, name]) => ({ voice_id, name })),
-        has_more: start === 0 && voices.length > 2,
-        next_page_token: start === 0 && voices.length > 2 ? 'second' : null,
+        voices: voices.slice(start, start + 2).map(([voice_id, name]) => ({
+          voice_id,
+          name: req.headers['xi-api-key'] === OTHER_KEY ? `${name} (second key)` : name,
+          ...labelled.get(voice_id),
+        })),
+        has_more: more,
+        next_page_token: more ? (start === 0 ? 'second' : String(start + 2)) : null,
       })
     }
     const voice = decodeURIComponent(url.pathname.split('/').at(-1)!)
@@ -64,8 +98,12 @@ export async function fakeProvider() {
       return json(400, {})
     const body = []
     for await (const chunk of req) body.push(chunk)
-    const { text } = JSON.parse(Buffer.concat(body).toString())
-    syntheses.push({ voice, text })
+    const { text, voice_settings } = JSON.parse(Buffer.concat(body).toString())
+    syntheses.push({
+      voice,
+      text,
+      ...(voice_settings?.speed !== undefined && { speed: voice_settings.speed }),
+    })
     await holds.get(text)
     if (!displayed.has(voice)) return json(404, { detail: { message: KEY } })
     res.writeHead(200, { 'content-type': 'audio/mpeg' })
@@ -76,9 +114,21 @@ export async function fakeProvider() {
   return {
     baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
     displayed,
+    labelled,
+    answered,
     lists,
     syntheses,
     deny: () => (allowKey = false),
+    // `shownAs` lets a test make the refusal name a permission this plugin does not know.
+    revoke: (permission: string, shownAs?: string) => revoked.set(permission, shownAs),
+    holdLists(key = KEY) {
+      const ready = Promise.withResolvers<void>()
+      listHold = { key, promise: ready.promise }
+      return () => {
+        listHold = undefined
+        ready.resolve()
+      }
+    },
     hold(text: string) {
       const ready = Promise.withResolvers<void>()
       holds.set(text, ready.promise)

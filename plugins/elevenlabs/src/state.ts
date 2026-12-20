@@ -6,6 +6,7 @@ import type { CallerAgent } from '../../shared/conversation-messages.js'
 interface Choice {
   voiceId: string
   name: string
+  speed?: number
 }
 interface SavedState {
   choices: Record<string, Choice>
@@ -37,10 +38,15 @@ export function voiceStore(home: string) {
     choices = next
     intro = introduction
   }
-  function owner(voiceId: string) {
-    for (const [slug, choice] of choices) {
-      if (choice.voiceId === voiceId) return { slug, name: choice.name }
-    }
+  /** The agents using a voice, not counting `except`. */
+  function users(voiceId: string, except?: string) {
+    return Array.from(choices, ([slug, choice]) => ({
+      slug,
+      name: choice.name,
+      voiceId: choice.voiceId,
+    }))
+      .filter((one) => one.voiceId === voiceId && one.slug !== except)
+      .map(({ slug, name }) => ({ slug, name }))
   }
   return {
     key: () => read(secret),
@@ -50,16 +56,34 @@ export function voiceStore(home: string) {
     setIntro: (next: SavedState['intro']) => save(choices, next),
     choice: (slug: string) => choices.get(slug),
     assignments: () => Array.from(choices, ([slug, choice]) => ({ slug, ...choice })),
-    owner,
+    users,
     remember(agent: CallerAgent) {
       const saved = choices.get(agent.slug)
       if (saved && saved.name !== agent.name)
         save(new Map(choices).set(agent.slug, { ...saved, name: agent.name }))
     },
-    choose(agent: CallerAgent, voiceId: string) {
-      const taken = owner(voiceId)
-      if (taken && taken.slug !== agent.slug) return taken
-      save(new Map(choices).set(agent.slug, { voiceId, name: agent.name }))
+    /**
+     * A voice no other agent uses comes first; when none is left, an agent may share one of the
+     * voices the fewest others use. Returns why it was refused, or nothing when it was saved.
+     */
+    choose(agent: CallerAgent, voiceId: string, accountVoices: string[], speed?: number) {
+      const before = choices.get(agent.slug)
+      const sharing = users(voiceId, agent.slug)
+      // An agent already on this voice adds no sharer by changing its speed.
+      if (sharing.length > 0 && before?.voiceId !== voiceId) {
+        const free = accountVoices.filter((id) => users(id, agent.slug).length === 0)
+        if (free.length > 0) return { sharing, fewest: 0 }
+        const fewest = Math.min(...accountVoices.map((id) => users(id, agent.slug).length))
+        if (sharing.length > fewest) return { sharing, fewest }
+      }
+      const kept = speed ?? (before?.voiceId === voiceId ? before.speed : undefined)
+      save(
+        new Map(choices).set(agent.slug, {
+          voiceId,
+          name: agent.name,
+          ...(kept !== undefined && { speed: kept }),
+        }),
+      )
     },
     remove(slug: string) {
       const next = new Map(choices)

@@ -30,6 +30,8 @@
               <button type="button" id="check-key">Check key</button>
             </div>
             <p id="key-result" role="status"></p>
+            <p id="key-balance" role="status"></p>
+            <p id="key-permissions"></p>
           </section>
           <section aria-labelledby="intro-heading">
             <h2 id="intro-heading">Spoken intro</h2>
@@ -49,11 +51,13 @@
           <section aria-labelledby="voices-heading">
             <h2 id="voices-heading">Agent voices</h2>
             <p id="no-voices">No agents have chosen a voice.</p>
+            <p id="hidden-assignments" hidden></p>
             <table id="assignments" hidden>
               <thead>
                 <tr>
                   <th scope="col">Agent</th>
-                  <th scope="col">Voice ID</th>
+                  <th scope="col">Voice</th>
+                  <th scope="col">Speed</th>
                   <th scope="col">Action</th>
                 </tr>
               </thead>
@@ -63,9 +67,9 @@
           <section aria-labelledby="try-heading">
             <h2 id="try-heading">Try a voice</h2>
             <form id="try-form">
-              <label for="voice-id">Voice ID</label>
-              <input id="voice-id" type="text" list="voice-ids" required />
-              <datalist id="voice-ids"></datalist>
+              <p id="voice-label">Voice</p>
+              <p id="voice-note"></p>
+              <ul id="voice-list" aria-labelledby="voice-label"></ul>
               <label for="try-text">Text to speak</label>
               <input id="try-text" type="text" required />
               <button id="try-voice">Play sample</button>

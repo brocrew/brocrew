@@ -1,6 +1,6 @@
 import type { Express } from 'express'
 import type { Logger } from '../../shared/logger.js'
-import { SpeechError } from './elevenlabs.js'
+import { MissingPermission, PERMISSIONS, SpeechError } from './elevenlabs.js'
 import type { speechService } from './speech.js'
 import type { voiceStore } from './state.js'
 
@@ -14,18 +14,132 @@ export function registerAdminRoutes(
   logger: Logger,
   version: string,
 ) {
-  let keyResult: 'works' | 'refused' | 'unavailable' | null = null
+  let keyResult: 'works' | 'refused' | 'unavailable' | 'missing' | null = null
+  let keyMissing = ''
+  let balance: { plan: string; used: number; limit: number } | null = null
+  let balanceNote: 'missing' | 'unavailable' | null = null
+  let balanceMissing = ''
+  // Checks the key against the voice list, then reads the balance: what Check key and Save show.
+  const checkKey = async (signal: AbortSignal) => {
+    keyResult = null
+    keyMissing = ''
+    balance = null
+    balanceNote = null
+    balanceMissing = ''
+    try {
+      await speech.check(signal)
+      keyResult = 'works'
+    } catch (error) {
+      keyResult =
+        error instanceof MissingPermission
+          ? 'missing'
+          : error instanceof SpeechError && error.message === 'ElevenLabs refused this key.'
+            ? 'refused'
+            : 'unavailable'
+      if (error instanceof MissingPermission) keyMissing = error.permission ?? ''
+      return
+    }
+    try {
+      balance = await speech.balance(signal)
+    } catch (error) {
+      balanceNote = error instanceof MissingPermission ? 'missing' : 'unavailable'
+      if (error instanceof MissingPermission) balanceMissing = error.permission ?? ''
+    }
+  }
   let previewResult = ''
+  // The account's voices for the page's list. One load per saved key runs in the background, so a
+  // slow list never holds up the settings read; a replaced key drops whatever the old one loads.
+  let epoch = 0
+  let voices: Array<{ id: string; name: string; detail: string }> | undefined
+  let voicesFailed = false
+  let voicesProblem = ''
+  let loading = false
+  const newKey = () => {
+    epoch++
+    voices = undefined
+    voicesFailed = false
+    voicesProblem = ''
+    loading = false
+  }
+  const loadVoices = () => {
+    if (!store.key() || voices || voicesFailed || loading) return
+    const mine = epoch
+    loading = true
+    speech
+      .list(undefined, undefined, AbortSignal.timeout(45_000))
+      .then(
+        (list) => {
+          if (mine === epoch)
+            voices = list.map(({ id, name, labels }) => ({
+              id,
+              name,
+              detail: Object.values(labels).join(' · '),
+            }))
+        },
+        (error) => {
+          if (mine !== epoch) return
+          voicesFailed = true
+          voicesProblem = error instanceof MissingPermission ? error.message : ''
+        },
+      )
+      .finally(() => {
+        if (mine === epoch) loading = false
+      })
+  }
+  // What one settings read can carry, in bytes: the host passes a page's answer in one 16 KiB frame.
+  const READ_BUDGET = 12_000
+  type VoicesState = 'none' | 'failed' | 'loading' | 'ready' | 'more'
+  const voicesView = (): {
+    voices: Array<{ id: string; name: string; detail: string }>
+    voicesState: VoicesState
+  } => {
+    if (!store.key()) return { voices: [], voicesState: 'none' }
+    if (voicesFailed) return { voices: [], voicesState: 'failed' }
+    if (!voices) return { voices: [], voicesState: 'loading' }
+    return {
+      voices: voices.map(({ id, name, detail }) => ({
+        id,
+        name: name.slice(0, 40),
+        detail: detail.slice(0, 40),
+      })),
+      voicesState: 'ready',
+    }
+  }
   app.get('/healthz', (_req, res) => res.json({ ok: true, version }))
   app.get('/v1/configuration', (_req, res) => {
     try {
-      res.json({
+      loadVoices()
+      const body = {
         keySaved: Boolean(store.key()),
         keyResult,
+        keyMissing,
+        voicesProblem,
+        balance,
+        balanceNote,
+        balanceMissing,
+        permissions: PERMISSIONS,
         intro: store.intro(),
-        assignments: store.assignments(),
+        assignments: store.assignments().map((one) => ({
+          ...one,
+          voiceName: voices?.find(({ id }) => id === one.voiceId)?.name.slice(0, 40),
+        })),
+        assignmentsHidden: 0,
+        ...voicesView(),
         previewResult,
-      })
+      }
+      // Leave out the last voices until the whole answer fits, and say so.
+      while (Buffer.byteLength(JSON.stringify(body)) > READ_BUDGET) {
+        if (body.voices.length > 0) {
+          body.voices.pop()
+          body.voicesState = 'more'
+        } else if (body.assignments.some((one) => one.voiceName !== undefined)) {
+          body.assignments = body.assignments.map((one) => ({ ...one, voiceName: undefined }))
+        } else if (body.assignments.length > 0) {
+          body.assignments.pop()
+          body.assignmentsHidden++
+        } else break
+      }
+      res.json(body)
     } catch {
       res.status(500).json({ error: 'unavailable' })
     }
@@ -42,25 +156,26 @@ export function registerAdminRoutes(
         case 'save-key':
           if (typeof key !== 'string' || !/^[!-~]+$/.test(key)) break
           store.setKey(key)
-          keyResult = null
+          newKey()
           previewResult = ''
-          return res.json({ applied: true })
-        case 'remove-key':
-          store.removeKey()
-          keyResult = null
-          previewResult = ''
+          // A saved key is checked at once, so a wrong one is told so here and now.
+          await checkKey(request.signal)
           return res.json({ applied: true })
         case 'check-key':
           if (!store.key()) break
-          try {
-            await speech.check(request.signal)
-            keyResult = 'works'
-          } catch (error) {
-            keyResult =
-              error instanceof SpeechError && error.message === 'ElevenLabs refused this key.'
-                ? 'refused'
-                : 'unavailable'
-          }
+          // Checking also loads the voice list again.
+          newKey()
+          await checkKey(request.signal)
+          return res.json({ applied: true })
+        case 'remove-key':
+          store.removeKey()
+          newKey()
+          keyResult = null
+          keyMissing = ''
+          balance = null
+          balanceNote = null
+          balanceMissing = ''
+          previewResult = ''
           return res.json({ applied: true })
         case 'save-intro':
           if (
