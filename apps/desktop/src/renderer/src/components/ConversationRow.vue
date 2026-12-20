@@ -91,6 +91,9 @@ const compactParts = computed(() =>
 const hasPrefix = computed(() => !!(s.value.profile?.trim() || providerWord.value))
 const hasWord = computed(() => !!s.value.word?.trim())
 const beforeAge = computed(() => hasPrefix.value || hasWord.value)
+const shortenProfileFirst = computed(
+  () => (s.value.profile?.length ?? 0) >= (s.value.word?.length ?? 0),
+)
 /** Whether anything is drawn before the tail, so the tail's first part needs no separator. */
 const hasBefore = computed(() => beforeAge.value || age.value !== null)
 const tailParts = computed(() =>
@@ -197,6 +200,7 @@ const tailParts = computed(() =>
           'rail-standing-with-age': s.activityAt !== undefined,
           'rail-standing-canonical': props.row.canonical,
           'rail-standing-worker': props.worker,
+          'rail-standing-shorten-profile': props.worker && shortenProfileFirst,
         }"
         :data-standing="s.standing"
         :aria-description="s.detail"
@@ -464,20 +468,22 @@ const tailParts = computed(() =>
 .rail-standing-with-age.rail-standing-worker .rail-standing-prefix {
   flex-grow: 0;
 }
-.rail-standing-worker .rail-standing-profile:not(.rail-standing-provider) {
-  flex: 0 1 auto;
+/* Shorten the longer label first, so a short name or state stays legible. */
+.rail-standing-shorten-profile .rail-standing-profile:not(.rail-standing-provider) {
+  flex: 0 100 auto;
   max-width: none;
 }
-.rail-standing-worker .rail-standing-word {
-  flex: 0 0 auto;
-  max-width: 50%;
+.rail-standing-shorten-profile .rail-standing-word {
+  flex: none;
+  max-width: 60%;
 }
-.rail-standing-worker :is(.rail-standing-age, .rail-standing-tail) {
+.rail-standing-worker .rail-standing-age {
   flex: none;
   min-width: 0;
 }
 .rail-standing-worker .rail-standing-tail {
-  max-width: 30%;
+  flex: 0 10 auto;
+  min-width: min(100%, calc(4ch + var(--space-5)));
 }
 .rail-standing-worker :is(.rail-standing-separator, .rail-standing-tail) {
   white-space: pre;
