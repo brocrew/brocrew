@@ -464,6 +464,14 @@ const tailParts = computed(() =>
 .rail-standing-with-age.rail-standing-worker .rail-standing-prefix {
   flex-grow: 0;
 }
+.rail-standing-worker .rail-standing-profile:not(.rail-standing-provider) {
+  flex: 0 1 auto;
+  max-width: none;
+}
+.rail-standing-worker .rail-standing-word {
+  flex: 0 0 auto;
+  max-width: 50%;
+}
 .rail-standing-worker :is(.rail-standing-age, .rail-standing-tail) {
   flex: none;
   min-width: 0;

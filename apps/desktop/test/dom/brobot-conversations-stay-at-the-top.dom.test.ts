@@ -455,7 +455,9 @@ it.each([252, 390])('joins the pooled worker status at %spx without empty parts'
   const line = m.q('rail-profile-recipe-1').closest('small')!
   const words = line.textContent?.replace(/\s+/g, ' ').trim()
   expect(words).toBe('Mira · idle · 10m ago · work')
-  const standing = m.q('rail-state-word-recipe-1').querySelector('.rail-standing-word-text')!
+  const word = m.q('rail-state-word-recipe-1')
+  expect(word.clientWidth + 1).toBeGreaterThanOrEqual(word.scrollWidth)
+  const standing = word.querySelector('.rail-standing-word-text')!
   const age = line.querySelector('time')!.parentElement!
   expect(age.getBoundingClientRect().left - standing.getBoundingClientRect().right).toBeLessThan(2)
   const tail = m.q('rail-place-recipe-1')
