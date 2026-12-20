@@ -16,7 +16,7 @@ import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { ToolWatchingRuntime } from './lib/provider-double'
-import { RecordingSink } from './lib/host-fixture'
+import { RecordingSink, latestToolset } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { callOn } from './helpers/call-tool'
 import { peopleOpener } from './helpers/person-opens-session'
@@ -456,11 +456,7 @@ describe('D-017 · a healthy record never claims it could not be read', () => {
     return sessionId
   }
 
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const theToolsetJustHandedOut = (): AgentToolset => latestToolset(handed)
 
   const listAgentsText = async (toolset: AgentToolset): Promise<string> => {
     const tool = toolset.tools.find((one) => one.name === 'list_agents')

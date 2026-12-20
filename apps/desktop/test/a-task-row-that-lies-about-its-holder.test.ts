@@ -19,6 +19,7 @@ import {
   closeHostFixtureFailFast,
   RecordingSink,
   numberedFixtureHostPaths,
+  latestToolset,
 } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
 
@@ -149,11 +150,7 @@ describe('648 · a task row that lies about its holder', () => {
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
   const personOpens = personOpener(() => ({ host, root, window }), 'auto')
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const theToolsetJustHandedOut = (): AgentToolset => latestToolset(handed)
   /** An identity exists only once a person has run a conversation as it — 341 criterion 12. */
   const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {
     const id = await personOpens(profileId)

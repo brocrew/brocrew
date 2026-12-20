@@ -8,6 +8,7 @@ import {
   neutralHostDeps,
   RecordingSink,
   numberedLaunches,
+  latestToolset,
 } from './lib/host-fixture'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -103,11 +104,7 @@ describe('676 M13 · a closed child’s torn assignment is missed by the plates 
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
 
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const theToolsetJustHandedOut = (): AgentToolset => latestToolset(handed)
 
   const call = async (
     toolset: AgentToolset,

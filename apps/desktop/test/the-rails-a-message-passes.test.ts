@@ -1,6 +1,6 @@
 import { giveANewWorkerItsFirstTask } from './lib/give-fixture'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
-import { RecordingSink } from './lib/host-fixture'
+import { RecordingSink, latestToolset } from './lib/host-fixture'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset, StartOptions } from '@brobot2/runtime'
@@ -97,11 +97,7 @@ describe('374 · the rails a message passes', () => {
     await host.close(id, window)
   }
 
-  const theToolsetJustHandedOut = (): AgentToolset => {
-    const last = handed.at(-1)
-    if (last === undefined) throw new Error('no toolset was handed to that launch')
-    return last
-  }
+  const theToolsetJustHandedOut = (): AgentToolset => latestToolset(handed)
 
   const restart = async (): Promise<void> => {
     await host.closeAll()
