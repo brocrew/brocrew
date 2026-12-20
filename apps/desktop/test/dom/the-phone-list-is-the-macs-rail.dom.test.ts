@@ -10,7 +10,7 @@ import type {
   ConversationIdentity,
   ConversationIdentityBatchInput,
 } from '../../src/shared/conversation-title'
-import type { ListingAnswer } from '../../src/shared/listing-published'
+import type { ListingAnswer, RecentConversation } from '../../src/shared/listing-published'
 import type { AgentIdentities, ResumableSessionInfo } from '../../src/shared/runtime-ipc'
 import { phoneStarredEntry } from '../helpers/phone-starred-entry'
 import { inertDesktop, inertRuntime } from '../lib/inert-window-api'
@@ -112,13 +112,21 @@ function drawn(root: Element) {
   }))
 }
 
-async function theMacsRail(rows: readonly ResumableSessionInfo[]) {
+/** The whole listing, or, with the quick first read given, a listing that is still being read. */
+const whole = (rows: readonly ResumableSessionInfo[], first?: readonly RecentConversation[]) =>
+  first === undefined ? listing(rows) : new Promise<never>(() => {})
+
+async function theMacsRail(
+  rows: readonly ResumableSessionInfo[],
+  first?: readonly RecentConversation[],
+) {
   vi.stubGlobal('api', {
     ...inertDesktop,
     runtime: {
       ...inertRuntime,
       providerCatalogue: async () => PROVIDER_DESCRIPTORS,
-      listConversations: async () => listing(rows),
+      listConversations: async () => whole(rows, first),
+      ...(first === undefined ? {} : { listRecentConversations: async () => first }),
     },
   })
   const StarredRail = defineComponent({
@@ -144,9 +152,17 @@ const answers: Record<string, (body: unknown) => unknown> = {
   readConversationIdentities: (body) => readIdentities(body as ConversationIdentityBatchInput),
 }
 
-async function thePhonesList(rows: readonly ResumableSessionInfo[]) {
+async function thePhonesList(
+  rows: readonly ResumableSessionInfo[],
+  first?: readonly RecentConversation[],
+) {
   aPhoneWhoseMacAlsoAnswers((body) => {
-    const answer = body.kind === 'listConversations' ? () => listing(rows) : answers[body.kind]
+    const answer =
+      body.kind === 'listConversations'
+        ? () => whole(rows, first)
+        : body.kind === 'listRecentConversations' && first !== undefined
+          ? () => first
+          : answers[body.kind]
     if (answer === undefined) return undefined
     return Promise.resolve(answer(body)).then((value) => Response.json({ value }))
   })
@@ -195,4 +211,19 @@ it('the phone does not say the Mac’s own window holds a row elsewhere', async 
   const holding = await thePhonesList(held)
   expect(holding.latest).not.toContain(OPEN_IN_ANOTHER_WINDOW)
   expect(holding.sections).toEqual((await thePhonesList(listed)).sections)
+})
+
+it('while the list is still read, the phone draws the rail’s quick first rows', async () => {
+  const first = listed.map((one) => ({
+    sessionId: one.sessionId,
+    profileId: one.profileId,
+    provider: one.provider,
+    cwd: one.cwd,
+    updatedAt: one.updatedAt,
+    running: one.running,
+    identity: null,
+  }))
+  const mac = await theMacsRail(listed, first)
+  expect(mac.find((one) => one.section === 'rail-section-recent')?.count).toBe('5 shown')
+  expect((await thePhonesList(listed, first)).sections).toEqual(mac)
 })
