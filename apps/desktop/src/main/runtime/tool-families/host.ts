@@ -1,4 +1,5 @@
 import type { AgentToolAnswer } from '@brobot2/runtime'
+import type { ListingAsked } from '../../../shared/listed-work'
 import type { ConversationStartChoice } from '../../../shared/runtime-ipc'
 import type { SpawnRefusal } from '../spawn-rails'
 import type { SendRecipientState } from '../../../shared/tool-outcome'
@@ -187,7 +188,11 @@ export interface AgentToolHost {
   ): Promise<ReplyOutcome>
   replyTaskChoice(caller: string): string | undefined
   maySaveMemory(sessionId: string): boolean
-  pieceBoard(sessionId: string): PieceBoard
+  listedBoard(
+    sessionId: string,
+    asked: ListingAsked,
+    kept: ReadonlySet<string>,
+  ): Promise<{ board: PieceBoard; endedNotListed: Readonly<Record<string, number>> }>
   answersHeldFor(sessionId: string): ReadonlySet<string>
   pieceRecord(sessionId: string, spelled: string, selection?: TaskRecordSelection): PieceRecord
   pieceIdForAddress(spelled: string): string | null

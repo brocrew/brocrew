@@ -107,7 +107,7 @@ export class WorkReads {
    * One conversation's board: its root, the pieces it holds, and the pieces given by it and by
    * those it stands for. Takes a session id, not a Caller: a board shows only its own work.
    */
-  pieceBoard(sessionId: string): PieceBoard {
+  pieceBoard(sessionId: string, given?: (unread: RowsUnread) => readonly PieceRow[]): PieceBoard {
     // Both halves share one wait memo and one unread tally, so a shared owner's ledgers are read
     // once.
     const unread = rowsUnreadOnce()
@@ -118,6 +118,7 @@ export class WorkReads {
       unread,
       () => this.sources.theIdsItStandsFor(sessionId),
       (pieces) => composeWhatEachPieceIsWaitingOn(pieces, waiting),
+      given,
     )
     const queued = gave.map((row) => this.sources.withItsPlaceInTheQueue(row))
     // rowsUnread is read after both halves, since the wait reads add to it.

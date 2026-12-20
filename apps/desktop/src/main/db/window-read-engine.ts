@@ -22,8 +22,9 @@ import { recentActivity } from './recent-activity'
 import { createSessionStore, type SessionStore } from './session-store'
 import { rowsUnreadOnce, type RowsUnread } from '../../shared/rows-unread'
 import { readTheForestFirst } from '../database/forest-first-read'
-import type { StatusLine } from '../../shared/task-contracts'
+import type { PieceRow, StatusLine } from '../../shared/task-contracts'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
+import { countedBy, howAPieceEnded, listedOf } from '../../shared/listed-work'
 import {
   windowReadQuery,
   judgesReadings,
@@ -730,6 +731,32 @@ export class WindowReadEngine {
               store.piecesGivenBy(giver, unread, 'open').map(withoutBrief),
             ),
           ),
+        }
+      } else if (query.kind === 'board-given') {
+        // Each giver's fold reads every ledger it gave to: here, and only what the board can show
+        // is sent back, the rest counted by the listing's own rule.
+        const kept = new Set(query.kept)
+        result = {
+          kind: 'board-given',
+          given: counted((unread) => {
+            const all = query.givers.flatMap((giver) => store.piecesGivenBy(giver, unread))
+            const open = (row: PieceRow) => TASK_IS_OPEN[row.state]
+            const isKept = (row: PieceRow) =>
+              row.answerReachedNobody === true || kept.has(row.piece)
+            const { ended, rest } = listedOf(all, query, {
+              open,
+              kept: isKept,
+              endedAt: (row) => row.endedAt,
+            })
+            const listed = new Set(ended)
+            return {
+              rows: all.filter((row) => open(row) || isKept(row) || listed.has(row)),
+              rest: countedBy(
+                rest.filter((row) => !open(row)),
+                howAPieceEnded,
+              ),
+            }
+          }),
         }
       } else if (query.kind === 'turn-block-candidates') {
         result = {

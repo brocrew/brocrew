@@ -23,6 +23,7 @@ import {
 } from '../reply-rails'
 import { type ToolName, agentToolInput } from './catalog'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
+import { countsTogether, howAPieceEnded } from '../../../shared/listed-work'
 import { WAITING_STANDS_FOR, theWaitIn } from '../../../shared/task-wait-vocabulary'
 import {
   type WhatToCallItUnder,
@@ -192,9 +193,6 @@ const rootPayload = (root: RootOnTheBoard): Readonly<Record<string, unknown>> =>
   root: true,
 })
 
-const howAPieceEnded = (piece: PieceRow): string =>
-  TASK_IS_OPEN[piece.state] ? 'open' : (piece.outcome ?? piece.state)
-
 /**
  * Why an ended piece the caller gave is still its to read; such a piece is listed whole in
  * every listing, since nothing else tells the giver to look.
@@ -237,7 +235,7 @@ export function createListTasksTool(
     | 'madeByItsProfile'
     | 'nameByItsWork'
     | 'nameByItsWorkUnder'
-    | 'pieceBoard'
+    | 'listedBoard'
     | 'pieceRecord'
     | 'pieceIdForAddress'
     | 'listConversationTasks'
@@ -459,7 +457,10 @@ export function createListTasksTool(
       ]
       if (named === undefined) {
         // `me` is minted by this toolset, not supplied, so the board needs no rails.
-        const everyPiece = host.pieceBoard(me)
+        const heldForMe = host.answersHeldFor(me)
+        // Ended work the listing does not show comes back only counted (card 1344, part 3).
+        const { board: everyPiece, endedNotListed } = await host.listedBoard(me, asked, heldForMe)
+        const endedUnlisted = Object.values(endedNotListed).reduce((all, one) => all + one, 0)
         // An open piece an archived conversation holds is put away with it: named in one
         // line, and not listed.
         const putAway = everyPiece.gave.filter(
@@ -472,7 +473,6 @@ export function createListTasksTool(
                 ...everyPiece,
                 gave: everyPiece.gave.filter((row) => !putAway.includes(row)),
               }
-        const heldForMe = host.answersHeldFor(me)
         const notRead = (row: PieceRow): AnswerNotRead | null => {
           if (TASK_IS_OPEN[row.state]) return null
           if (row.answerReachedNobody) return 'reached-nobody'
@@ -514,7 +514,7 @@ export function createListTasksTool(
         const root = asked.listing === 'ended' ? null : board.root
         const notListed = {
           you_hold: countedBy(hold.rest, howAPieceEnded),
-          you_gave: countedBy(gave.rest, howAPieceEnded),
+          you_gave: countsTogether(endedNotListed, countedBy(gave.rest, howAPieceEnded)),
         }
         const none = (
           any: boolean,
@@ -531,7 +531,7 @@ export function createListTasksTool(
           ...(hold.rest.length === 0
             ? []
             : [`of the work you hold, ${countsSaid(notListed.you_hold)}`]),
-          ...(gave.rest.length === 0
+          ...(gave.rest.length + endedUnlisted === 0
             ? []
             : [`of the work you gave, ${countsSaid(notListed.you_gave)}`]),
         ]
@@ -583,7 +583,7 @@ export function createListTasksTool(
                 putAway.length > 0 && asked.listing !== 'ended'
                 ? []
                 : [
-                    none(board.gave.length > 0, {
+                    none(board.gave.length + endedUnlisted > 0, {
                       none: 'you have not given anybody work',
                       open: 'no work you gave is open',
                       ended: 'no work you gave has ended',

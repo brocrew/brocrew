@@ -530,6 +530,7 @@ import {
   type ListingReadFloor,
 } from './host-split/answer-reads'
 import { openWindowReads } from '../database/open-window-reads'
+import type { ListingAsked } from '../../shared/listed-work'
 import { readWindowFact } from '../database/window-work-reading'
 import {
   asyncAgentCreationBook,
@@ -2721,8 +2722,33 @@ export class RuntimeHost implements LiveHost {
 
   // ── the pieces a conversation holds and gave, taking one back, and replies (393, S2 + S3) ───────
 
-  pieceBoard(sessionId: string): PieceBoard {
-    return this.workReads.pieceBoard(sessionId)
+  pieceBoard(sessionId: string, given?: (unread: RowsUnread) => readonly PieceRow[]): PieceBoard {
+    return this.workReads.pieceBoard(sessionId, given)
+  }
+
+  /**
+   * The board for `list_tasks`: with a window worker its given half is folded there, and only what
+   * the listing can show comes back, with `endedNotListed` counting the rest.
+   */
+  async listedBoard(
+    sessionId: string,
+    asked: ListingAsked,
+    kept: ReadonlySet<string>,
+  ): Promise<{ board: PieceBoard; endedNotListed: Readonly<Record<string, number>> }> {
+    const onMain = () => ({ board: this.pieceBoard(sessionId), endedNotListed: {} })
+    if (this.deps.windowReader === undefined) return onMain()
+    const givers = [...this.deliveryAndWindow.theIdsItStandsFor(sessionId)]
+    const given = await this.windowReads
+      .query({ kind: 'board-given', givers, ...asked, kept: [...kept] }, (result) => {
+        if (result.kind !== 'board-given') throw new WindowReadUnavailable()
+        return result.given
+      })
+      .catch(() => undefined)
+    if (given === undefined) return onMain()
+    return {
+      board: this.pieceBoard(sessionId, (unread) => readWindowFact(given, unread).rows),
+      endedNotListed: given.value.rest,
+    }
   }
 
   pieceRecord(sessionId: string, spelled: string, selection?: TaskRecordSelection): PieceRecord {
