@@ -1,4 +1,5 @@
 import type { AppNotice } from '../../../shared/app-notice'
+import { SESSIONS_THAT_ROUTED_ONE_OF } from '../routed-request-index'
 import type {
   QueuedMessageEvent,
   TranscriptEvent,
@@ -485,14 +486,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
 
   // A routing row that names no request keeps its conversation in: it may be one of these, and the
   // walk counts it unread.
-  const selectSessionsThatRoutedOneOf = db.prepare(
-    `SELECT DISTINCT session_id AS id FROM events
-      WHERE type = 'request_routed'
-        AND (NOT json_valid(payload)
-             OR json_type(payload, '$.requestId') IS NOT 'text'
-             OR json_extract(payload, '$.requestId') = ''
-             OR json_extract(payload, '$.requestId') IN (SELECT value FROM json_each(?)))`,
-  )
+  const selectSessionsThatRoutedOneOf = db.prepare(SESSIONS_THAT_ROUTED_ONE_OF)
 
   function walkRoutedRequests(unread?: RowsUnread, requests?: readonly string[]) {
     return walkLedgers(
