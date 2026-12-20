@@ -87,29 +87,41 @@ afterEach(async () => {
   fs.rmSync(home, { recursive: true, force: true })
 })
 
-it('uploads three documents in order through the custom control and still accepts a file input', async () => {
+it('uploads three documents in order through the custom control and still accepts a file input', async ({
+  onTestFailed,
+}) => {
+  let phase = 'open the fixture'
+  onTestFailed(() => {
+    console.error(`File chooser regression failed while trying to ${phase}.`)
+  })
   const tabId = await openFixture()
+  phase = 'read the custom upload ref'
   const ref = await uploadControl(tabId)
   for (const name of ['one.txt', 'two.txt', 'three.txt']) {
+    phase = `upload ${name} through the custom control`
     const paths = [fixture(name, name)]
     expect(JSON.parse(await call('upload_file', { tabId, ref, paths }))).toEqual({
       ok: true,
       files: 1,
     })
   }
+  phase = 'check the three uploaded documents'
   const names = await call('evaluate', {
     tabId,
     expression: 'Array.from(document.querySelectorAll("li"), item => item.textContent)',
   })
   expect(JSON.parse(names)).toEqual(['one.txt', 'two.txt', 'three.txt'])
+  phase = 'read the direct file input ref'
   const snapshot = await call('snapshot', { tabId })
   const directRef = /button "Direct upload" \[ref=(\w+)\]/.exec(snapshot)?.[1]
   expect(directRef, snapshot).toBeDefined()
+  phase = 'upload through the direct file input'
   const paths = [fixture('direct.txt', 'direct')]
   expect(JSON.parse(await call('upload_file', { tabId, ref: directRef, paths }))).toEqual({
     ok: true,
     files: 1,
   })
+  phase = 'check the direct upload'
   expect(await call('snapshot', { tabId })).toContain('direct.txt')
 }, 30_000)
 
