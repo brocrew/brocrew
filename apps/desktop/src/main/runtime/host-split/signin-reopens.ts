@@ -294,13 +294,16 @@ export class SignInReopens {
    * once a renewal has moved the login, every other idle conversation that began before it is
    * reopened now, not at its next send. One with a turn, held words, background work, a
    * scheduled job or “Allow for this conversation” approvals is left as it is: a reopen would end
-   * that work or those approvals, and it is recovered as before if its token fails first.
+   * that work or those approvals, and it is recovered as before if its token fails first. The reopen
+   * says nothing in the conversation, since it costs the person nothing; one that fails is counted
+   * in the log line and warned of, and the conversation is then as an ended one is.
    */
   async reopenTheIdleOnTheNewLogin(renewedBy: HostedSession, since: number): Promise<void> {
     // Only where a login change reaches every life: elsewhere only the lives on that sign-in move.
     if (providerDescriptor(renewedBy.provider).signIn.changeReaches !== 'every-life') return
     let reopened = 0
     let kept = 0
+    let failed = 0
     for (const { session } of [...this.host.slots().values()]) {
       if (
         session === null ||
@@ -315,10 +318,13 @@ export class SignInReopens {
         kept++
         continue
       }
-      reopened += (await this.reopenIfStillIdle(session)) ? 1 : 0
+      const outcome = await this.reopenIfStillIdle(session)
+      if (outcome === 'reopened') reopened++
+      else if (outcome === 'failed') failed++
     }
     console.info(
-      `runtime host: the ${renewedBy.provider} login was renewed; ${reopened} idle conversations reopened on it, ${kept} left as they were (busy, holding work or holding approvals)`,
+      `runtime host: the ${renewedBy.provider} login was renewed; ${reopened} idle conversations reopened on it, ${kept} left as they were (busy, holding work or holding approvals)` +
+        (failed === 0 ? '' : `, ${failed} could not be reopened`),
     )
   }
 
@@ -330,7 +336,8 @@ export class SignInReopens {
     )
   }
 
-  private async reopenIfStillIdle(session: HostedSession): Promise<boolean> {
+  /** A reopen the person is told nothing of: it has no reason said, so the conversation draws no line. */
+  private async reopenIfStillIdle(session: HostedSession): Promise<'reopened' | 'left' | 'failed'> {
     let done = false
     try {
       await this.host.signInReopens().run(async () => {
@@ -346,7 +353,7 @@ export class SignInReopens {
           this.host.close(session.id, THE_APP_ITSELF),
         )
         await this.host.timedReopen('runtime sign-in renewed resume', () =>
-          this.host.resumeSession(session.id, watching, null, 'the-sign-in-moved-on', 'not-read'),
+          this.host.resumeSession(session.id, watching, null, undefined, 'not-read'),
         )
         done = true
       })
@@ -354,8 +361,9 @@ export class SignInReopens {
       console.warn(
         `runtime host could not reopen ${session.id} on the renewed login: ${errorMessage(error)}`,
       )
+      return 'failed'
     }
-    return done
+    return done ? 'reopened' : 'left'
   }
 
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean {
