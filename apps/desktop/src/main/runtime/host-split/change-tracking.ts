@@ -47,6 +47,7 @@ import { type ScheduleLevelsAtTheLaunch } from './wakes-and-restarts'
 import { MAY_FREE_A_SERVICE } from './services-and-records'
 import { type SessionSlot } from './session-slot'
 import type { WorkCardReads } from './work-card-reads'
+import { askingAs } from '../../window-read-askers'
 
 type ChangeTrackingDeps = Pick<
   RuntimeHostDeps,
@@ -575,7 +576,9 @@ export class ChangeTracking {
     if (asked.length === 0 && keptOn.length === 0) return
     try {
       if (keptOn.length === 0) {
-        await this.host.readForWindow(() => publish(this.host.statesThatMoved(asked), []))
+        await askingAs('state publish', () =>
+          this.host.readForWindow(() => publish(this.host.statesThatMoved(asked), [])),
+        )
         return
       }
       await this.windowReads.query(

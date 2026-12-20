@@ -4,6 +4,7 @@ import { installRightClickMenu } from './app-menu'
 import { installAppNavigation } from './app-navigation'
 import { keepOutOfSight } from './launch-presentation'
 import { logWarn } from './logging/log'
+import { windowAsksSays } from './window-read-askers'
 import { PHONE_ACCESS_WINDOW_ARGUMENT } from '../shared/phone-access-setting'
 import type { desktopPhoneAccess } from './phone/desktop-phone-access'
 import { nativeTitleBarOptions } from './native-title-bar'
@@ -151,10 +152,14 @@ export function createAppWindows({ hidden, themes, host, phone }: AppWindowReade
       startWatchHealth({
         watch,
         log: intoTheStallLog,
-        andAlso: () =>
-          thePageReceipt === null
-            ? null
-            : pageHeardSays(thePageReceipt.takeHeard(), performance.now()),
+        andAlso: () => {
+          const page =
+            thePageReceipt === null
+              ? null
+              : pageHeardSays(thePageReceipt.takeHeard(), performance.now())
+          const asks = windowAsksSays()
+          return page === null ? asks : asks === null ? page : `${page}; ${asks}`
+        },
       })
       powerMonitor.on('lock-screen', () => {
         theScreenIsLocked = true

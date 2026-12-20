@@ -110,6 +110,7 @@ import { resourcesRoot } from './resources/resources'
 import { signInChangesIn } from './sign-in-changes'
 import { archivedConversationsIn } from './archived-file'
 import { pauseKeptIn } from './update-settings'
+import { askingAs } from './window-read-askers'
 
 /** What composeRuntimeHost reads from index.ts; getters for the bindings index.ts reassigns. */
 export interface RuntimeHostWiring {
@@ -540,7 +541,9 @@ export async function composeRuntimeHost(
     )
   wiring.acquiredHost?.(runtimeHost)
   knowledgeChanged = () => runtimeHost.agentKnowledgeChanged()
-  void runtimeHost.readForWindow(() => undefined, 'listing').catch(() => {})
+  void askingAs('first listing', () => runtimeHost.readForWindow(() => undefined, 'listing')).catch(
+    () => {},
+  )
   return runtimeHost
 }
 

@@ -22,6 +22,7 @@ import { libraryQueryFromCommand } from './ipc-conversation-commands'
 import { executeConnectionCommand } from './ipc-connection-commands'
 import { executeAgentGivenCommand } from './ipc-agent-given-commands'
 import { ANSWERED_DURING_A_QUIT, refusedDuringAQuit } from './ipc-doors'
+import { askingAs } from '../window-read-askers'
 
 export { runtimeCommandSchema } from './ipc-schemas'
 export { refusedDuringAQuit } from './ipc-doors'
@@ -659,11 +660,10 @@ export function registerRuntimeIpc(options: {
   ipc.handle(RUNTIME_COMMAND_CHANNEL, async (event, raw) => {
     if (aCommandsKind(raw) === 'teamProfileGraph' && event.sender.isDestroyed())
       throw new Error('Window closed.')
-    return executeRuntimeCommand(options.host, options.sinkFor(event), raw).catch(
-      (error: unknown) => {
-        throw withoutItsClassName(error)
-      },
-    )
+    const run = () => executeRuntimeCommand(options.host, options.sinkFor(event), raw)
+    return askingAs(aCommandsKind(raw), run).catch((error: unknown) => {
+      throw withoutItsClassName(error)
+    })
   })
 }
 
