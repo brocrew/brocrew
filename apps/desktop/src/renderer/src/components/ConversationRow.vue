@@ -92,7 +92,7 @@ const hasPrefix = computed(() => !!(s.value.profile?.trim() || providerWord.valu
 const hasWord = computed(() => !!s.value.word?.trim())
 const beforeAge = computed(() => hasPrefix.value || hasWord.value)
 const shortenProfileFirst = computed(
-  () => (s.value.profile?.length ?? 0) >= (s.value.word?.length ?? 0),
+  () => (s.value.profile?.length ?? 0) > (s.value.word?.length ?? 0),
 )
 /** Whether anything is drawn before the tail, so the tail's first part needs no separator. */
 const hasBefore = computed(() => beforeAge.value || age.value !== null)
@@ -475,7 +475,7 @@ const tailParts = computed(() =>
 }
 .rail-standing-shorten-profile .rail-standing-word {
   flex: none;
-  max-width: 60%;
+  max-width: 100%;
 }
 .rail-standing-worker .rail-standing-age {
   flex: none;
@@ -483,7 +483,10 @@ const tailParts = computed(() =>
 }
 .rail-standing-worker .rail-standing-tail {
   flex: 0 10 auto;
-  min-width: min(100%, calc(4ch + var(--space-5)));
+  min-width: 0;
+}
+.rail-standing-shorten-profile .rail-standing-tail {
+  flex-shrink: 0;
 }
 .rail-standing-worker :is(.rail-standing-separator, .rail-standing-tail) {
   white-space: pre;

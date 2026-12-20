@@ -104,6 +104,7 @@ export function conversationRowView(
       : null
   const worker = !!row.worker
   const workerTop = worker && !identity
+  const word = worker && !row.brobot ? workerState(row.word, row.named) : row.word
   return {
     id: row.sessionId,
     facets: row.facets,
@@ -117,12 +118,7 @@ export function conversationRowView(
     status: {
       profile: !row.brobot && (identity || (row.named && !worker)) ? (known ?? row.label) : null,
       provider: row.brobot || !identity ? (row.provider as Provider | null) : null,
-      word:
-        row.word && (row.brobot || !worker || identity)
-          ? worker && !row.brobot
-            ? workerState(row.word, row.named)
-            : row.word
-          : null,
+      word: row.brobot || !worker || identity ? word || null : null,
       detail: row.detail,
       standing: row.standing,
       needing: row.facets?.needing,
@@ -132,7 +128,7 @@ export function conversationRowView(
       hint: [
         !row.brobot && row.named ? row.label : null,
         row.provider ? providerLabel(row.provider as Provider) : null,
-        row.detail ?? row.word,
+        row.detail ?? word,
         !row.brobot && row.activityAt !== undefined ? agoWords(row.activityAt, minute) : null,
         row.elsewhere ? OPEN_IN_ANOTHER_WINDOW : null,
         row.place,

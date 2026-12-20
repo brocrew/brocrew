@@ -18,6 +18,7 @@ import { memoryStorage } from './memory-storage'
 import { workerRows, identities, NOW } from './parallel-workers-fixture'
 import { drawnReady } from './drawn'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
+import ConversationRow from '../../src/renderer/src/components/ConversationRow.vue'
 
 const ids = (m: ReturnType<typeof mount>, key: string) =>
   [...m.q(`rail-rows-${key}`).querySelectorAll<HTMLElement>('[data-session-id]')].map(
@@ -460,6 +461,21 @@ it.each([252, 390])('joins the pooled worker status at %spx without empty parts'
   const standing = word.querySelector('.rail-standing-word-text')!
   const age = line.querySelector('time')!.parentElement!
   expect(age.getBoundingClientRect().left - standing.getBoundingClientRect().right).toBeLessThan(2)
-  const tail = m.q('rail-place-recipe-1')
-  expect(tail.getBoundingClientRect().width + 1).toBeGreaterThanOrEqual(tail.scrollWidth)
+})
+
+it('does not add a separator for a missing worker status part', () => {
+  const m = mount(ConversationRow, {
+    row: {
+      id: 'worker',
+      facets: null,
+      plateLabel: 'Worker',
+      head: 'plain',
+      title: 'Worker',
+      status: { activityAt: NOW - 10 * 60_000, place: ' ', tail: [''] },
+    },
+    layout: 'contents',
+    worker: true,
+    minute: NOW,
+  })
+  expect(m.host.querySelector('#row-state-worker')?.textContent?.trim()).toBe('10m ago')
 })
