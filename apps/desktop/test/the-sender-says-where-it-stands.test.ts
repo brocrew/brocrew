@@ -122,7 +122,11 @@ describe('D-011 · the sender says where it stands', () => {
     // ⚑ The address is still there, in the direction line — ⚑ D-016 · commit 7 · R3: the piece the
     // giver owns, the root the given piece hangs under, where it was the giver's id.
     const owns = world.store.workThatNames(pm.id)
-    expect(owns).toEqual({ label: world.store.rootOf(pm.id)?.label, title: null, definitionOfDone: null })
+    expect(owns).toEqual({
+      label: world.store.rootOf(pm.id)?.label,
+      title: null,
+      definitionOfDone: null,
+    })
     expect(label.startsWith(`${String(owns?.label)}.`), label).toBe(true)
     // ⚑ W4.178 · a brief, so the line says nothing of a note: its piece line asks for an answer.
     expect(direction).toBe(

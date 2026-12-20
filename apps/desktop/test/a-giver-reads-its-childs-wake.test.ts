@@ -75,17 +75,19 @@ describe('F080 · a giver reads its child’s wake', () => {
           .prepare(`SELECT MAX(ordinal) AS max FROM events WHERE session_id = ?`)
           .get(sessionId) as { max: number | null }
       ).max ?? 0
-    world.db.prepare(
-      `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+    world.db
+      .prepare(
+        `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
        VALUES (?, ?, 0, ?, ?, ?, ?)`,
-    ).run(
-      `evt_f080_${sessionId}_${String(next + 1)}`,
-      sessionId,
-      next + 1,
-      event.type,
-      JSON.stringify(event),
-      1,
-    )
+      )
+      .run(
+        `evt_f080_${sessionId}_${String(next + 1)}`,
+        sessionId,
+        next + 1,
+        event.type,
+        JSON.stringify(event),
+        1,
+      )
   }
 
   const backgroundEnded = (n: number): TranscriptEvent =>

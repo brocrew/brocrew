@@ -154,8 +154,9 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
 
   const creatorColumn = (slug: string): unknown =>
     (
-      world.db.prepare('SELECT created_by AS value FROM agent_identity WHERE slug = ?').get(slug) as
-        { value: unknown } | undefined
+      world.db
+        .prepare('SELECT created_by AS value FROM agent_identity WHERE slug = ?')
+        .get(slug) as { value: unknown } | undefined
     )?.value ?? null
 
   /**
