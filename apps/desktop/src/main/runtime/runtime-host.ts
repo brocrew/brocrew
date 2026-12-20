@@ -4100,6 +4100,8 @@ export class RuntimeHost implements LiveHost {
       inUseUntil: slot.launch.settled,
       owned: (what, run) => this.withProviderLaunch(what, run),
     })
+    // A launch that renewed the login itself has no recovery behind it to move the idle ones.
+    if (launched.loginRenewed) this.signInReopening.theLoginWasRenewed(provider, this.now())
     return { ...launched, loginRenewed: renewedForIt || launched.loginRenewed }
   }
 

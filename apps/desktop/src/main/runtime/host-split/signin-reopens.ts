@@ -227,12 +227,7 @@ export class SignInReopens {
               : undefined,
           )
       })
-      if (renewedAt !== null)
-        void this.reopenTheIdleOnTheNewLogin(session, renewedAt).catch((error: unknown) =>
-          console.warn(
-            `runtime host could not move its idle conversations: ${errorMessage(error)}`,
-          ),
-        )
+      if (renewedAt !== null) this.theLoginWasRenewed(session.provider, renewedAt)
     } catch (error) {
       const raced = this.host.slots().get(session.id)
       if (raced !== undefined && raced.session === null && !onItsWayOut(raced)) {
@@ -288,6 +283,13 @@ export class SignInReopens {
     }
   }
 
+  /** Moves the idle conversations off the old login, away from whoever renewed it, which must not wait. */
+  theLoginWasRenewed(provider: Provider, since: number): void {
+    void this.reopenTheIdleOnTheNewLogin(provider, since).catch((error: unknown) =>
+      console.warn(`runtime host could not move its idle conversations: ${errorMessage(error)}`),
+    )
+  }
+
   /**
    * Card 1377: a Claude process keeps the token it started with, and a turn it starts itself (a
    * scheduled wake-up, a finished background command) goes out on it with no gate to catch it. So
@@ -298,17 +300,16 @@ export class SignInReopens {
    * says nothing in the conversation, since it costs the person nothing; one that fails is counted
    * in the log line and warned of, and the conversation is then as an ended one is.
    */
-  async reopenTheIdleOnTheNewLogin(renewedBy: HostedSession, since: number): Promise<void> {
+  async reopenTheIdleOnTheNewLogin(provider: Provider, since: number): Promise<void> {
     // Only where a login change reaches every life: elsewhere only the lives on that sign-in move.
-    if (providerDescriptor(renewedBy.provider).signIn.changeReaches !== 'every-life') return
+    if (providerDescriptor(provider).signIn.changeReaches !== 'every-life') return
     let reopened = 0
     let kept = 0
     let failed = 0
     for (const { session } of [...this.host.slots().values()]) {
       if (
         session === null ||
-        session === renewedBy ||
-        session.provider !== renewedBy.provider ||
+        session.provider !== provider ||
         session.lifeSince >= since ||
         !this.deps.door.reachedByTheProgramLogin(session.provider).has(session.connection.id)
       )
@@ -323,7 +324,7 @@ export class SignInReopens {
       else if (outcome === 'failed') failed++
     }
     console.info(
-      `runtime host: the ${renewedBy.provider} login was renewed; ${reopened} idle conversations reopened on it, ${kept} left as they were (busy, holding work or holding approvals)` +
+      `runtime host: the ${provider} login was renewed; ${reopened} idle conversations reopened on it, ${kept} left as they were (busy, holding work or holding approvals)` +
         (failed === 0 ? '' : `, ${failed} could not be reopened`),
     )
   }
