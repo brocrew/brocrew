@@ -25,6 +25,7 @@ import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocab
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import { sameModel } from '../../../shared/model-choice'
 import type { GiveWorkDoorsHost } from './give-work-doors-host'
+import { tellTheHandle } from './tell-the-handle'
 
 export class GiveWorkDoors {
   constructor(private readonly host: GiveWorkDoorsHost) {}
@@ -231,11 +232,9 @@ export class GiveWorkDoors {
       return
     }
     if (pair === null) return
-    void running.handle.setModel(pair.model).catch((error: unknown) => {
-      console.warn(`give_work: ${conversation} did not take the model: ${errorMessage(error)}`)
-    })
-    void running.handle.setReasoningEffort(pair.effort ?? undefined).catch((error: unknown) => {
-      console.warn(`give_work: ${conversation} did not take the effort: ${errorMessage(error)}`)
+    tellTheHandle(running.handle, conversation, {
+      model: pair.model,
+      effort: { value: pair.effort ?? undefined },
     })
     this.host.record(
       running,
