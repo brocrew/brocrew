@@ -5,6 +5,7 @@ import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import PhoneBrowser from '../../src/renderer/src/phone/PhoneBrowser.vue'
 import { provideConversationStars } from '../../src/renderer/src/composables/useConversationStars'
 import { OPEN_IN_ANOTHER_WINDOW } from '../../src/renderer/src/lib/taking-over'
+import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import type { AgentState } from '../../src/shared/agent-state-contracts'
 import type {
   ConversationIdentity,
@@ -17,6 +18,7 @@ import { inertDesktop, inertRuntime } from '../lib/inert-window-api'
 import { mount, unmountAll } from './harness'
 import { memoryStorage } from './memory-storage'
 import { aPhoneWhoseMacAlsoAnswers } from './phone-fake-mac'
+import { conv, forestOf, task } from './forest-fixture'
 
 const DAY = 86_400_000
 const now = Date.now()
@@ -95,6 +97,7 @@ beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()))
 afterEach(() => {
   unmountAll()
   vi.unstubAllGlobals()
+  screenFacts().update({ forest: null })
 })
 
 /** Each section as drawn: its headings and count, then each row's id and words, in order. */
@@ -229,23 +232,38 @@ it('while the list is still read, the phone draws the rail’s quick first rows'
   expect((await thePhonesList(listed, first)).sections).toEqual(mac)
 })
 
-it('the phone lists a worker’s other pieces from its row, as the rail does', async () => {
-  const others = [
-    { piece: 'fictional-newer', label: 'W8.3', title: 'Newer pass' },
-    { piece: 'fictional-older', label: 'W8.2', title: 'Older pass' },
-  ]
-  const withAWorker = [
-    ...listed,
-    row('helper', 'review-lead', 4, {
-      worker: { identity: 'aid:review-lead', giver: 'review', number: 2, bornAs: 'helper' },
-      named: { label: 'W8.4', title: 'Newest pass', more: 2, others },
-    }),
-  ]
+// A worker with three open pieces: the one that names it and two others, newest given first.
+const others = [
+  { piece: 'fictional-newer', label: 'W8.3', title: 'Newer pass' },
+  { piece: 'fictional-older', label: 'W8.2', title: 'Older pass' },
+]
+const withAWorker = [
+  ...listed,
+  row('helper', 'review-lead', 4, {
+    worker: { identity: 'aid:review-lead', giver: 'review', number: 2, bornAs: 'helper' },
+    named: { label: 'W8.4', title: 'Newest pass', more: 2, others },
+  }),
+]
+/** The same three pieces as a read of the who-called-whom tree names them. */
+const theTree = forestOf([
+  conv('review', null),
+  conv('helper', 'review'),
+  task('helper', 'fictional-newest', 'W8.4', 'Newest pass', 'review', 'working', { givenAt: 3 }),
+  task('helper', 'fictional-newer', 'W8.3', 'Newer pass', 'review', 'working', { givenAt: 2 }),
+  task('helper', 'fictional-older', 'W8.2', 'Older pass', 'review', 'working', { givenAt: 1 }),
+])
+
+it.each([
+  ['in a fresh window', null],
+  ['after the tree was read', theTree],
+])("the phone lists a worker's three pieces as the rail does, %s", async (_, forest) => {
   const helperOf = (sections: Awaited<ReturnType<typeof theMacsRail>>) =>
     sections.flatMap((one) => one.rows).find(([id]) => id === 'helper')?.[1] ?? ''
+  screenFacts().update({ forest })
   const mac = await theMacsRail(withAWorker)
   for (const piece of ['Newest pass', 'W8.3 · Newer pass', 'W8.2 · Older pass'])
     expect(helperOf(mac)).toContain(piece)
   expect(helperOf(mac)).not.toContain('more')
+  screenFacts().update({ forest })
   expect((await thePhonesList(withAWorker)).sections).toEqual(mac)
 })

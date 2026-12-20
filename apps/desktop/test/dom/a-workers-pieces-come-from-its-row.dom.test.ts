@@ -108,7 +108,7 @@ describe('Worker titles in a large conversation rail', () => {
     expect(railUpdated).toHaveBeenCalledTimes(5)
   })
 
-  it("lists a worker's other open pieces from its own row alone, in the row's order", async () => {
+  it("lists a worker's other open pieces from its own row, in the row's order", async () => {
     const rows = workerRows(3)
     const others = [
       { piece: 'fictional-newer', label: 'W91.3', title: 'Newer recipe' },
@@ -134,16 +134,6 @@ describe('Worker titles in a large conversation rail', () => {
     const listed = ['Recipe', 'W91.3 · Newer recipe', 'W91.4', 'W91.2 · Older recipe']
     expect(pieces()).toEqual(listed)
     expect(first.textContent).not.toContain('more')
-    // A tree read that names other work changes nothing: the row is what the rail lists.
-    const elsewhere: ForestTask = {
-      node: 'a-task',
-      under: { is: 'a-conversation', conversation: rows[0]!.sessionId },
-      givenBy: { is: 'the-person' },
-      work: { ...panelWork()[0]!, label: 'W91.9', title: 'From the tree', to: rows[0]!.sessionId },
-    }
-    screenFacts().update({ forest: forestOf([elsewhere]) })
-    await nextTick()
-    expect(pieces()).toEqual(listed)
     expect(finished.textContent).toContain('Menu')
     expect(finished.textContent).not.toContain('more')
   })
