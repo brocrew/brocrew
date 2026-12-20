@@ -88,8 +88,6 @@ export const checkpointRow = z
     newest: z.number().int().nonnegative().safe().nullable(),
     rows: z.number().int().nonnegative().safe(),
     answer: z.instanceof(Uint8Array),
-    /** Bytes of the existing answer at this key, if any, freed by the upsert. */
-    replacedBytes: z.number().int().nonnegative().safe().optional(),
   })
   .strict()
 /** One source for the row and the worker's reply schema: a field added here is accepted there. */
