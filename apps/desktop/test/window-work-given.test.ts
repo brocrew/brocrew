@@ -16,6 +16,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixture'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 import { RecordingSink } from './lib/host-fixture'
+import { withoutBrief } from './helpers/window-incident-cases'
 
 const cleanup: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -627,7 +628,7 @@ it('the worker answers what givers gave that is still open, as the store does, w
     ...f.store.piecesGivenBy('holder', undefined, 'open'),
   ]
   expect(open.length).toBeGreaterThan(0)
-  expect(result.pieces.value).toEqual(open.map(({ brief: _brief, ...row }) => row))
+  expect(result.pieces.value).toEqual(open.map(withoutBrief))
   expect(JSON.stringify(result)).not.toContain('Report the result')
 })
 
