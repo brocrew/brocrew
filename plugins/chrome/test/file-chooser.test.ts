@@ -121,7 +121,10 @@ it('intercepts a chooser opened by a plain click and gives upload instructions',
     const after = await call('snapshot', { tabId: id })
     expect(result.notes, after).toEqual([
       expect.stringMatching(
-        new RegExp(`nothing was chosen.*No system dialog was shown.*upload_file.*${ref}.*paths`, 'i'),
+        new RegExp(
+          `nothing was chosen.*No system dialog was shown.*upload_file.*${ref}.*paths`,
+          'i',
+        ),
       ),
     ])
     expect(await call('snapshot', { tabId: id })).not.toContain('listitem')
@@ -134,7 +137,9 @@ it('intercepts a chooser opened by a plain click and gives upload instructions',
   await expect
     .poll(async () => JSON.parse(await call('list_tabs', { profile: 'chooser' })))
     .toHaveLength(2)
-  const tabs = JSON.parse(await call('list_tabs', { profile: 'chooser' })) as Array<{ tabId: string }>
+  const tabs = JSON.parse(await call('list_tabs', { profile: 'chooser' })) as Array<{
+    tabId: string
+  }>
   const popup = tabs.find((tab) => tab.tabId !== tabId)!.tabId
   await call('wait_for', { tabId: popup, text: 'Add document' })
   await checkNote(popup)

@@ -209,7 +209,10 @@ export class TabRegistry {
         accept(chooser)
       } else {
         report()
-        void chooser.element().dispose().catch(() => undefined)
+        void chooser
+          .element()
+          .dispose()
+          .catch(() => undefined)
       }
     }
     const stop = () => {

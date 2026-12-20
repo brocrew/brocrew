@@ -70,7 +70,11 @@ async function uploadFiles(
     await selected.setFiles(files, { timeout: remaining(), signal: deps.signal })
   } finally {
     tab.fileChooser.accept = undefined
-    if (opened) void opened.element().dispose().catch(() => undefined)
+    if (opened)
+      void opened
+        .element()
+        .dispose()
+        .catch(() => undefined)
   }
 }
 
