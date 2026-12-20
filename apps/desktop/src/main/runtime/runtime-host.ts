@@ -1046,6 +1046,10 @@ export class RuntimeHost implements LiveHost {
       theProviderOfConversation: (conversation) =>
         this.giveWorkDoors.theProviderOfConversation(conversation),
       thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
+      theMoveOf: (conversation, connectionId) =>
+        this.giveWorkDoors.theMoveOf(conversation, connectionId),
+      theConnectionMovedTo: (conversation, connectionId, pair) =>
+        this.giveWorkDoors.theConnectionMovedTo(conversation, connectionId, pair),
       switchedFor: (conversation, choice) => this.giveWorkDoors.switchedFor(conversation, choice),
       switchedBack: (conversation, wrote, was) =>
         this.giveWorkDoors.switchedBack(conversation, wrote, was),

@@ -23,7 +23,7 @@ export interface GiveWorkDoorsHost {
   writeTheRecord<T>(sessionId: string, table: string, write: () => Promise<T>): Promise<T>
   recordMadeFiles: QuestionDelivery['recordMadeFiles']
   now(): number
-  deps(): Pick<RuntimeHostDeps, 'store' | 'resourcesRoot'>
+  deps(): Pick<RuntimeHostDeps, 'store' | 'resourcesRoot' | 'door'>
   keptFiles(): KeptFiles
   theServiceOf(
     conversation: string,

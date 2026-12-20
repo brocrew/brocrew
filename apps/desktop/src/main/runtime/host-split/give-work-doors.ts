@@ -1,5 +1,10 @@
 import type { Caller } from '../conversation-caller'
-import type { GiveOutcome, AStallAGiveNames, WhatItRunsOn } from '../spawn-rails'
+import type {
+  AMoveToAConnection,
+  GiveOutcome,
+  AStallAGiveNames,
+  WhatItRunsOn,
+} from '../spawn-rails'
 import {
   type PreparedSendFiles,
   keepTasklessSendFiles,
@@ -25,6 +30,7 @@ import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocab
 import type { ModelAndEffort } from '../../../shared/model-choice-contracts'
 import { sameModel } from '../../../shared/model-choice'
 import type { GiveWorkDoorsHost } from './give-work-doors-host'
+import { staysOnItsMachine } from '../host-connections'
 
 export class GiveWorkDoors {
   constructor(private readonly host: GiveWorkDoorsHost) {}
@@ -206,6 +212,33 @@ export class GiveWorkDoors {
     }
     const row = this.host.deps().store.findLive(conversation)
     return row?.model == null ? null : { model: row.model, effort: row.reasoningEffort }
+  }
+
+  /** What a give naming `connectionId` does for the conversation: what the person's picker would do. */
+  theMoveOf(conversation: string, connectionId: string): AMoveToAConnection {
+    const provider = this.theProviderOfConversation(conversation)
+    const recorded = this.host.deps().store.connectionOf(conversation)
+    if (provider === null || connectionId === recorded) return 'none'
+    const door = this.host.deps().door
+    const current =
+      this.host.slots().get(conversation)?.session?.connection ??
+      door.recorded().find((one) => one.id === recorded) ??
+      (recorded === null ? undefined : door.removed(provider, recorded))
+    return staysOnItsMachine(current, door.chosen(provider, connectionId))
+      ? 'allowed'
+      : { refused: 'That conversation stays on its machine.' }
+  }
+
+  /** The person's picker's move: the connection and pair are recorded, and the next turn runs on them. */
+  theConnectionMovedTo(conversation: string, connectionId: string, pair: ModelAndEffort): void {
+    const store = this.host.deps().store
+    const running = this.host.slots().get(conversation)?.session ?? null
+    const write = (): void => {
+      store.setModel(conversation, pair.model, connectionId)
+      store.setReasoningEffort(conversation, pair.effort)
+    }
+    if (running === null) write()
+    else this.host.record(running, write, 'provider_session')
   }
 
   switchedFor(conversation: string, choice: ModelAndEffort): WhatItRunsOn['how'] {

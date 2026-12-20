@@ -61,6 +61,13 @@ export interface GiveWorkHost {
   readonly connectionOf: (conversation: string) => string | null
   readonly theProviderOfConversation: (conversation: string) => Provider | null
   readonly thePairItRunsOn: (conversation: string) => ModelAndEffort | null
+  readonly theMoveOf: NonNullable<GiveFacts['theMoveOf']>
+  /** Records the connection and pair a started conversation moves to, as the picker's move does. */
+  readonly theConnectionMovedTo: (
+    conversation: string,
+    connectionId: string,
+    pair: ModelAndEffort,
+  ) => void
   readonly switchedFor: (conversation: string, choice: ModelAndEffort) => WhatItRunsOn['how']
   readonly switchedBack: (
     conversation: string,
@@ -226,12 +233,11 @@ export class GiveWork {
     const choice = chosen?.chosen ?? null
     const store = h.store()
     const continued = goes.to === 'a-new-conversation' ? null : goes.conversation
-    const connectionNotice = (conversation: string) => {
-      const recorded = h.connectionOf(conversation)
-      return asked.connectionId === undefined || asked.connectionId === recorded
+    let movedTo: string | null = null
+    const connectionNotice = () =>
+      movedTo === null
         ? {}
-        : { connectionNotice: `The conversation keeps ${recorded ?? 'its current connection'}.` }
-    }
+        : { connectionNotice: `The conversation moves to ${movedTo} from its next turn.` }
     const lastActiveAt =
       continued === null ? null : (store.recordedOne(continued)?.updatedAt ?? null)
     const number = store.numberUnder(under.piece)
@@ -266,7 +272,18 @@ export class GiveWork {
     const named = { model: asked.model !== undefined, effort: asked.effort !== undefined }
     const chooseForDelivery = (to: string): ModelAndEffort | null | undefined => {
       reached = to
-      if (goes.to === 'the-one-it-has' && choice !== null && applied.how !== 'switched') {
+      if (goes.to !== 'the-one-it-has' || applied.how === 'switched') return undefined
+      const requested = asked.connectionId
+      const moving =
+        requested !== undefined &&
+        !this.needsStartChoice(to) &&
+        h.theMoveOf(to, requested) === 'allowed'
+      const pair = choice ?? (moving ? h.thePairItRunsOn(to) : null)
+      if (moving && pair !== null) {
+        h.theConnectionMovedTo(to, requested, pair)
+        movedTo = requested
+        applied.how = 'switched'
+      } else if (choice !== null) {
         if (h.theProviderOfConversation(to) !== choosing?.provider) {
           applied.how = 'another-provider'
         } else if (this.needsStartChoice(to) && asked.connectionId !== undefined) {
@@ -336,7 +353,7 @@ export class GiveWork {
         grantReach: null,
         inputs,
         ...hasOverflow,
-        ...(continued === null ? {} : connectionNotice(service)),
+        ...(continued === null ? {} : connectionNotice()),
         queuedBehind: behind,
         ...(queueStalledAt === null ? {} : { queueStalledAt }),
       }
@@ -383,7 +400,7 @@ export class GiveWork {
         grantReach: goes.grant === null ? null : h.whatAGrantReaches(owner),
         inputs,
         ...hasOverflow,
-        ...connectionNotice(owner),
+        ...connectionNotice(),
         ...(stalled.length === 0 ? {} : { stalled }),
       }
     }
@@ -493,9 +510,12 @@ export class GiveWork {
       h.modelCatalogues().theListFor(provider, home, connectionId)
     const listFor = (provider: Provider) => {
       if (existing == null) return null
-      if (this.needsStartChoice(existing) && asked.connectionId !== undefined) {
+      if (asked.connectionId !== undefined) {
         try {
-          return readList(provider, h.connectionNamed(asked.connectionId, provider, provider).id)
+          const named = h.connectionNamed(asked.connectionId, provider, provider).id
+          if (this.needsStartChoice(existing) || h.theMoveOf(existing, named) === 'allowed') {
+            return readList(provider, named)
+          }
         } catch (error) {
           if (!(error instanceof ProviderConnectionUnavailable)) throw error
           return null
@@ -603,6 +623,7 @@ export class GiveWork {
       conversationAt: (address) => this.conversationAt(address),
       needsStartChoice: (conversation) => this.needsStartChoice(conversation),
       connectionNamed: h.connectionNamed,
+      theMoveOf: h.theMoveOf,
       recentWith: (profileSlug) => {
         const recent = h
           .store()

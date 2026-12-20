@@ -142,6 +142,8 @@ export interface GiveFacts {
     named: Provider | null,
     preferred: Provider | null,
   ) => ProviderConnection
+  /** What naming `connectionId` does for a started conversation ({@link AMoveToAConnection}). */
+  readonly theMoveOf?: (conversation: string, connectionId: string) => AMoveToAConnection
   /** Whether a give to `profileSlug` reaches a service, and how ({@link ServiceAtAGive}). */
   readonly serviceAt: (profileSlug: string) => ServiceAtAGive
   /** The provider the TARGET agent runs on, and what says so (`theProviderOfAnAgent`). */
@@ -158,6 +160,13 @@ export interface GiveFacts {
     connectionId?: string,
   ) => { ok: true; path: string } | { ok: false; reason: string }
 }
+
+/**
+ * What a give naming a connection does for a conversation that has started: `none` when it is the
+ * connection the conversation is on, `allowed` when the person's picker would move it there, and the
+ * picker's own reason when it would not.
+ */
+export type AMoveToAConnection = 'none' | 'allowed' | { readonly refused: string }
 
 interface AddressedConversation {
   readonly conversation: string
@@ -365,14 +374,27 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
       return { ok: true, provider: connection?.provider ?? null }
     } catch (error) {
       if (!(error instanceof ProviderConnectionUnavailable)) throw error
-      return {
-        ok: false,
-        refusal: {
-          ...refuse('malformed-request', { problems: [error.message] }),
-          reason: error.message,
-        },
-      }
+      return refusedConnection(error.message)
     }
+  }
+
+  const refusedConnection = (
+    reason: string,
+  ): { readonly ok: false; readonly refusal: SpawnRefusal } => ({
+    ok: false,
+    refusal: { ...refuse('malformed-request', { problems: [reason] }), reason },
+  })
+
+  /** A started conversation is moved to the connection a give names, or the give is refused. */
+  const keepsItsConnection = (
+    conversation: string,
+    ofAService: boolean,
+  ): { readonly ok: false; readonly refusal: SpawnRefusal } | null => {
+    if (asked.connectionId === undefined || facts.needsStartChoice?.(conversation)) return null
+    const move = facts.theMoveOf?.(conversation, asked.connectionId) ?? 'none'
+    if (move === 'none') return null
+    if (ofAService) return refusedConnection('That service keeps the connection it started on.')
+    return move === 'allowed' ? null : refusedConnection(move.refused)
   }
 
   const unnamedChoices = (continuing = false): SpawnRefusalDetail | null => {
@@ -417,6 +439,9 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     }
     const connection = firstConnection ?? resolveConnection(service.provider ?? giving.provider)
     if (!connection.ok) return connection
+    const stays =
+      service.conversation === null ? null : keepsItsConnection(service.conversation, true)
+    if (stays !== null) return stays
     if (
       first ||
       (service.conversation !== null && facts.needsStartChoice?.(service.conversation))
@@ -482,6 +507,8 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     }
     const connection = resolveConnection(at.provider ?? giving.provider)
     if (!connection.ok) return connection
+    const stays = keepsItsConnection(at.conversation, false)
+    if (stays !== null) return stays
     if (facts.needsStartChoice?.(at.conversation)) {
       const unnamed = unnamedChoices(true)
       if (unnamed !== null) return no('name-the-connection-and-model', unnamed)
