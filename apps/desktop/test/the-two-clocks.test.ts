@@ -187,7 +187,7 @@ describe('398 · 612 · the two clocks this app had, and the nothing that replac
       profile: workerProfile,
       provider,
       connectionId: `${provider}:sign-in`,
-      model: provider === 'claude' ? 'default' : 'fake-codex-a',
+      model: provider === 'claude' ? 'fake-claude-a' : 'fake-codex-a',
       title: 'The work',
       brief: 'the work this dispatch is about',
     })

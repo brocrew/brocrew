@@ -83,7 +83,8 @@ describe('what a new key’s untouched form shows is what it starts', () => {
 
   it('a give naming the key and a model uses that pair', async () => {
     // No sign-in here: a connection nobody names is the key.
-    await aHost((provider, id) => builtInConnection(provider, id ?? `${provider}:api-key`))
+    // The key's list is not read, so it judges no model: a list that holds the pair's model would.
+    await aHost((provider, id) => builtInConnection(provider, id ?? `${provider}:api-key`), true)
     // Picked while a sign-in was here, so written as it was then.
     const saved = { model: 'on-the-plan', effort: 'low' }
     store.aPersonPicked('codex', saved, 1)

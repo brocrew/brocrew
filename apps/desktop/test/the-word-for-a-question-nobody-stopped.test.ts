@@ -60,7 +60,7 @@ describe('397 · the word for a question nobody stopped', () => {
       ...newConversationGive(workerProfile, 'The work', 'the work this dispatch is about'),
       provider,
       connectionId: `${provider}:sign-in`,
-      model: provider === 'claude' ? 'default' : 'fake-codex-a',
+      model: provider === 'claude' ? 'fake-claude-a' : 'fake-codex-a',
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     const worker = given.agent as string

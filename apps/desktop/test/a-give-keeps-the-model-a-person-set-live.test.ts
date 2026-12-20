@@ -264,20 +264,25 @@ describe('a give applies named settings after a person choice', () => {
     )
   })
 
-  it('forwards an unlisted model and effort to the running provider', async () => {
+  it('refuses an unlisted model at give time and leaves the running provider as it was', async () => {
     const { pm, worker } = await aWorkerReadyForMore('both')
     const was = rowOf(worker)
-    const pair = { model: 'unlisted-model', effort: 'unlisted-effort' }
-    const answered = await giveMoreNaming(pm, worker, pair)
-    expect(structured(answered).runs_on).toEqual(pair)
-    expect(rowOf(worker)).toEqual({
-      model: pair.model,
-      reasoning_effort: pair.effort,
-      setLive: was.setLive,
+    const answered = await callOn(pm, 'give_work', {
+      to: worker,
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: 'worker',
+      title: 'and then',
+      brief: 'and then',
+      model: 'unlisted-model',
+      effort: 'unlisted-effort',
     })
+    expect(structured(answered)).toMatchObject({
+      outcome: 'refused',
+      rail: 'name-the-connection-and-model',
+    })
+    expect(rowOf(worker)).toEqual(was)
     expect(world.handles.at(-1)?.settings).toMatchObject({
-      model: { requested: pair.model },
-      reasoningEffort: { requested: pair.effort },
+      model: { requested: was.model },
     })
   })
 

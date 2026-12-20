@@ -457,7 +457,7 @@ describe('own notes tools bind to their caller and person controls stay in the w
           profile: 'lark',
           provider,
           connectionId: `${provider}:sign-in`,
-          model: provider === 'claude' ? 'default' : 'fake-codex-a',
+          model: provider === 'claude' ? 'fake-claude-a' : 'fake-codex-a',
           title: 'Check a change',
           brief: 'Keep the agreed scope.',
           definition_of_done: 'Scope recorded.',

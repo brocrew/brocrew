@@ -491,14 +491,12 @@ describe('one normal agent on both providers', () => {
     expect(world.store.providerOf('draft-reader')).toBe('claude')
   })
 
-  it('passes an unlisted model to the explicitly requested provider', async () => {
+  it('refuses a model the explicitly requested provider does not list', async () => {
     const host = world.aHost()
     const giver = await caller(host)
     const given = await world.gives(host, giver, 'draft-reader', on('codex', 'fake-claude-a'))
-    expect(given).toMatchObject({ ok: true })
-    if (!given.ok) throw new Error('give refused')
-    expect(world.store.recordedOne(given.owner)?.provider).toBe('codex')
-    expect(world.store.findLive(given.owner)?.model).toBe('fake-claude-a')
+    expect(given).toMatchObject({ ok: false, refusal: { rail: 'name-the-connection-and-model' } })
+    expect(world.startedAs).not.toContain('draft-reader')
   })
 
   it('keeps three concurrent new conversations separate across providers', async () => {
