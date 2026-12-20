@@ -616,13 +616,15 @@ const versionLine = computed(() =>
         <p v-for="line in shown.foot" :key="line" class="note" data-cy="input-tab-foot">
           {{ line }}
         </p>
-        <!-- The tools the conversation reports having, beside the ones its launch sent. -->
-        <SessionTools
-          v-if="shown.key === 'tools' && props.state?.tools"
-          :tools="props.state.tools"
-          in-tab
-        />
       </template>
+
+      <!-- The tools the conversation reports having: in the Tools tab beside the ones its launch
+           sent, and on its own while what it was given is still being read or could not be. -->
+      <SessionTools
+        v-if="props.state?.tools && (given === null || shown?.key === 'tools')"
+        :tools="props.state.tools"
+        in-tab
+      />
 
       <InstructionOverviewDisclosures
         v-if="tab === 0 && (props.instructions || given)"

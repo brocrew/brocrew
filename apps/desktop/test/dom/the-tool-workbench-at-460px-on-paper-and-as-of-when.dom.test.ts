@@ -129,12 +129,14 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
     return r
   }
 
+  const answered = async () => ({ ...givenAnswer(), sessionId: META.sessionId })
+
   /** The pane with the Agent panel open on its card, whose one button opens the popup. */
-  async function withTheCard(tools: ToolRegistry): Promise<Mounted> {
-    const answer = givenAnswer()
-    ;(window as { api?: unknown }).api = {
-      runtime: { whatThisAgentWasGiven: async () => ({ ...answer, sessionId: META.sessionId }) },
-    }
+  async function withTheCard(
+    tools: ToolRegistry,
+    whatThisAgentWasGiven: () => Promise<unknown> = answered,
+  ): Promise<Mounted> {
+    ;(window as { api?: unknown }).api = { runtime: { whatThisAgentWasGiven } }
     const m = mount(
       ConversationPane,
       paneProps({ record: withTools(tools), drawerOpen: true, drawerTab: 'open' }),
@@ -166,6 +168,24 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
     expect(m.q('tools-read-only').innerText.toLowerCase()).toContain('read-only')
     // The popup owns the closing: the sheet in its tab draws no ✕ of its own.
     expect(m.q('session-tools').querySelector('[data-cy="close-overlay"]')).toBeNull()
+  })
+
+  it('⛔ the tools stay reachable while what it was given is read, and when it cannot be', async () => {
+    await page.viewport(1200, 808)
+    const reads: [string, () => Promise<unknown>][] = [
+      ['pending', () => new Promise(() => {})],
+      ['failed', async () => Promise.reject(new Error('Fictional read failure.'))],
+    ]
+    for (const [state, read] of reads) {
+      const m = await withTheCard(CLAUDE, read)
+      m.q('card-open-inputs').click()
+      await expect.poll(() => m.all('session-tools').length, { message: state }).toBe(1)
+      expect(visible(m.q('session-tools')), state).toBe(true)
+      expect(m.host.querySelector('[data-position="tools"]'), state).toBeNull()
+      if (state === 'failed')
+        await expect.poll(() => m.q('input-popup-why').textContent).toContain('Try Read again.')
+      unmountAll()
+    }
   })
 
   it('⛔ no count anywhere on the card, whatever the conversation reported', async () => {
