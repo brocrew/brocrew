@@ -170,6 +170,7 @@ ready()`
       phone: undefined,
       DEFAULT_THEME_BACKGROUND: '#000',
       join,
+      existsSync,
       __dirname,
       recoveryWindow: { handOverToTheAppWindow: () => undefined, showAgain: () => undefined },
       startFailed: false,
