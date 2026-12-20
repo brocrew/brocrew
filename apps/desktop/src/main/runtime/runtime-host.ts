@@ -5553,7 +5553,7 @@ export class RuntimeHost implements LiveHost {
 
   /** Whether a change of the program's own login reaches what this life runs on. */
   private theProgramLoginReaches(session: HostedSession): boolean {
-    return this.deps.door.reachedByTheProgramLogin(session.provider).has(session.connection.id)
+    return this.providerCredentials.theProgramLoginReaches(session)
   }
 
   providerSetupCompleted(provider: Provider, kind: 'install' | 'signIn' = 'signIn'): void {
