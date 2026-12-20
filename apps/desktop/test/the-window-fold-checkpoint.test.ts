@@ -2,7 +2,7 @@ import { serialize } from 'node:v8'
 import { afterEach, expect, it, vi } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { sameWindowWriter } from '../src/main/database/window-stamps'
-import type { WindowReadResult } from '../src/main/database/window-read-protocol'
+import { windowReadResult, type WindowReadResult } from '../src/main/database/window-read-protocol'
 import type { SnapshotFoldAnswers } from '../src/main/db/ledger-fold-state'
 import {
   WINDOW_CHECKPOINT_BYTES_AT_ONCE,
@@ -277,6 +277,23 @@ it('a commit by another connection after the writer looked keeps nothing, so no 
   other.close()
   expect(f.store.keepWindowFoldCheckpoint('fictional-build', kept.rows, looked)).toBe(false)
   expect(f.db.prepare('SELECT count(*) AS n FROM window_fold_checkpoint').get()).toEqual({ n: 0 })
+})
+
+it('a checkpoint reply that replaces saved rows passes the reader’s reply check (1531)', () => {
+  const f = fixture()
+  keepTheCheckpoint(f, 'fictional-build')
+  // Another build's reader offers every row again, each replacing the one saved at its key.
+  const { engine } = anEngine(f.file, 'another-build')
+  const listing = engine.read({ kind: 'listing' }) as WindowReadResult & { cacheToken: string }
+  const reply = engine.read({
+    kind: 'checkpoint',
+    reuse: { token: listing.cacheToken, changed: [] },
+  })
+  if (reply.kind !== 'checkpoint') throw new Error('no checkpoint')
+  expect(
+    reply.rows.some((row) => ((row as { replacedBytes?: number }).replacedBytes ?? 0) > 0),
+  ).toBe(true)
+  expect(windowReadResult.safeParse(reply).success).toBe(true)
 })
 
 it('offers checkpoint rows again after the first attempt was not saved', () => {
