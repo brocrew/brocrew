@@ -203,25 +203,26 @@ export interface ClaudeOAuthToken {
  * extracted or returned.
  */
 export function parseClaudeOAuthToken(raw: string | null, now: number): ClaudeOAuthToken | null {
-  const oauth = claudeOAuthRecord(raw)
-  if (!oauth) return null
-  const accessToken = typeof oauth['accessToken'] === 'string' ? oauth['accessToken'] : ''
-  if (!accessToken) return null
-  const expiresAt = typeof oauth['expiresAt'] === 'number' ? oauth['expiresAt'] : null
-  if (expiresAt !== null && expiresAt <= now) return null // expired → unavailable
-  return { accessToken, expiresAt }
+  const login = claudeLoginNow(raw, now)
+  return login === null || login.ended
+    ? null // none, or expired → unavailable
+    : { accessToken: login.accessToken, expiresAt: login.expiresAt }
 }
 
-/** The login stored now, read once: its access token, and whether that token has ended. */
+/**
+ * The login stored now, read once: its access token, when that ends, and whether it has. The one
+ * place an access token and its end are classified.
+ */
 export function claudeLoginNow(
   raw: string | null,
   now: number,
-): { readonly accessToken: string; readonly ended: boolean } | null {
+): (ClaudeOAuthToken & { readonly ended: boolean }) | null {
   const oauth = claudeOAuthRecord(raw)
   const accessToken = oauth?.['accessToken']
   if (typeof accessToken !== 'string' || accessToken === '') return null
   const endsAt = oauth?.['expiresAt']
-  return { accessToken, ended: typeof endsAt === 'number' && endsAt <= now }
+  const expiresAt = typeof endsAt === 'number' ? endsAt : null
+  return { accessToken, expiresAt, ended: expiresAt !== null && expiresAt <= now }
 }
 
 function claudeOAuthRecord(raw: string | null): Record<string, unknown> | null {
@@ -406,19 +407,8 @@ function claudeLoginAbsence(
       raw === null ? existsSync(claudeCredentialsFilePath(env, home)) : !parsesAsJson(raw)
     if (unreadable) return 'unreadable'
   }
-  return loginHasExpired(raw, now) ? 'expired' : 'no-login'
-}
-
-/** A login with an access token whose time has passed: one Claude Code can renew. */
-function loginHasExpired(raw: string | null, now: number): boolean {
-  const oauth = claudeOAuthRecord(raw)
-  return (
-    oauth !== null &&
-    typeof oauth['accessToken'] === 'string' &&
-    oauth['accessToken'] !== '' &&
-    typeof oauth['expiresAt'] === 'number' &&
-    oauth['expiresAt'] <= now
-  )
+  // An access token whose time has passed is a login Claude Code can renew.
+  return claudeLoginNow(raw, now)?.ended === true ? 'expired' : 'no-login'
 }
 
 export const CLAUDE_LOGIN_RENEWED =
