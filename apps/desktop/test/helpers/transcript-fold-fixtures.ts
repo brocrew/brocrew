@@ -23,9 +23,20 @@ function permissionRequest(id = 'req_1'): RuntimeEvent {
   return { type: 'permission_request', id, kind: 'file', action: 'Write', detail: 'out.txt', scope }
 }
 
+function commandPermissionRequest(id: string): RuntimeEvent {
+  return {
+    type: 'permission_request',
+    id,
+    kind: 'command',
+    action: 'Bash',
+    detail: 'run: ls',
+    scope,
+  }
+}
+
 function feed(state: TranscriptState, ...events: RuntimeEvent[]): TranscriptState {
   for (const event of events) applyEvent(state, event)
   return state
 }
 
-export { feed, permissionRequest, ref }
+export { commandPermissionRequest, feed, permissionRequest, ref }

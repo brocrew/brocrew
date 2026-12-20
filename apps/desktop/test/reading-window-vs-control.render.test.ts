@@ -1,5 +1,6 @@
 import { createdSession } from './lib/created-session'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { commandPermissionRequest as permissionRequest } from './helpers/transcript-fold-fixtures'
 import { describe, expect, it } from 'vitest'
 import { h } from 'vue'
 import { ssrApp } from './helpers/ssr-app.render.fixture'
@@ -35,27 +36,6 @@ import {
  * out the same both times. Whether Vue keeps or rebuilds the instance, nothing is lost, because
  * nothing that matters is in the instance. The keying itself is asserted as `itemKey` next door.
  */
-
-const SCOPE = {
-  cwd: '/tmp/scratch',
-  paths: ['write /tmp/scratch/out.txt'],
-  networkHosts: [],
-  persistence: 'once' as const,
-  amendments: [],
-  availableDecisions: ['allow' as const, 'deny' as const],
-  underDisclosed: false,
-}
-
-function permissionRequest(id: string): TranscriptEvent {
-  return {
-    type: 'permission_request',
-    id,
-    kind: 'command',
-    action: 'Bash',
-    detail: 'run: ls',
-    scope: SCOPE,
-  }
-}
 
 function question(id: string): TranscriptEvent {
   return {

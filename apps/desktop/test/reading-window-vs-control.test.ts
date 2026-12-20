@@ -1,4 +1,5 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
+import { commandPermissionRequest as permissionRequest } from './helpers/transcript-fold-fixtures'
 import { describe, expect, it } from 'vitest'
 import { nextTick, reactive, watchEffect } from 'vue'
 import type { HistoryWindow, RuntimeEventMessage } from '../src/shared/runtime-ipc'
@@ -45,27 +46,6 @@ import { itemKey, markReopened, type PermissionItem } from '../src/renderer/src/
  */
 
 const SESSION = 'sess_control'
-
-const SCOPE = {
-  cwd: '/tmp/scratch',
-  paths: ['write /tmp/scratch/out.txt'],
-  networkHosts: [],
-  persistence: 'once' as const,
-  amendments: [],
-  availableDecisions: ['allow' as const, 'deny' as const],
-  underDisclosed: false,
-}
-
-function permissionRequest(id: string): TranscriptEvent {
-  return {
-    type: 'permission_request',
-    id,
-    kind: 'command',
-    action: 'Bash',
-    detail: 'run: ls',
-    scope: SCOPE,
-  }
-}
 
 function chatter(ordinal: number): TranscriptEvent {
   return { type: 'assistant_message', text: `reply ${ordinal}` }
