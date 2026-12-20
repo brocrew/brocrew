@@ -457,9 +457,18 @@ export function createListTasksTool(
       ]
       if (named === undefined) {
         // `me` is minted by this toolset, not supplied, so the board needs no rails.
-        const heldForMe = host.answersHeldFor(me)
+        let heldForMe = host.answersHeldFor(me)
         // Ended work the listing does not show comes back only counted (card 1344, part 3).
-        const { board: everyPiece, endedNotListed } = await host.listedBoard(me, asked, heldForMe)
+        let { board: everyPiece, endedNotListed } = await host.listedBoard(me, asked, heldForMe)
+        // An answer that became held for this caller while the board was read would be counted
+        // as ended: the board is read again with it, so it stays listed as held (card 1525).
+        for (let again = 0; again < 2; again++) {
+          const now = host.answersHeldFor(me)
+          const grew = [...now].some((piece) => !heldForMe.has(piece))
+          heldForMe = now
+          if (!grew) break
+          ;({ board: everyPiece, endedNotListed } = await host.listedBoard(me, asked, heldForMe))
+        }
         const endedUnlisted = Object.values(endedNotListed).reduce((all, one) => all + one, 0)
         // An open piece an archived conversation holds is put away with it: named in one
         // line, and not listed.
