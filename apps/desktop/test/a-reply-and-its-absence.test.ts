@@ -1,5 +1,6 @@
 import { callAddressedGive, giveWorkWithTitleAsBrief } from './lib/give-fixture'
 import { callOn } from './helpers/call-tool'
+import { finishPermissionTurn, permissionCardOn } from './helpers/permission-card-on'
 import { cleanupAndReportFailures } from './helpers/cleanup-failure-trace'
 import { waitFor } from './lib/f093-host'
 import { textOfTheKeptFile } from './lib/kept-file-named'
@@ -166,19 +167,7 @@ describe('393 · a reply, and its absence', () => {
   const ledger = (sessionId: string): TranscriptEvent[] =>
     store.events(sessionId).map((entry) => entry.event)
 
-  const cardOn = async (sessionId: string): Promise<string> => {
-    await waitFor(
-      () => ledger(sessionId).some((event) => event.type === 'permission_request'),
-      'the card the turn parks on',
-    )
-    const asked = ledger(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .at(-1)
-    if (asked === undefined || asked.type !== 'permission_request') {
-      throw new Error('no permission request on the ledger')
-    }
-    return asked.id
-  }
+  const cardOn = permissionCardOn(ledger)
 
   /** Answer the open card so the turn runs to its own terminal (`379`'s helper, unchanged). */
   /**
@@ -198,19 +187,8 @@ describe('393 · a reply, and its absence', () => {
     await host.close(sessionId, window)
   }
 
-  const letTheTurnFinish = async (sessionId: string): Promise<void> => {
-    const before = ledger(sessionId).filter((event) => event.type === 'turn').length
-    const id = await cardOn(sessionId)
-    if (!claimed.has(sessionId)) {
-      host.claimSession(sessionId, window)
-      claimed.add(sessionId)
-    }
-    await host.respondPermission(sessionId, id, { outcome: 'allow' }, window)
-    await waitFor(
-      () => ledger(sessionId).filter((event) => event.type === 'turn').length > before,
-      'the turn to reach its own terminal',
-    )
-  }
+  const letTheTurnFinish = (sessionId: string): Promise<void> =>
+    finishPermissionTurn(ledger, host, window, claimed, sessionId)
 
   /**
    * ⚑ **D-016 · a give, by the agent's profile** — to a sibling identity it starts that agent's

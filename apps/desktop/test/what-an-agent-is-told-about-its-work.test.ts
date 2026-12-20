@@ -33,7 +33,14 @@ describe('what an agent is told about its work', () => {
     clockStart: 7_000_000,
     runtime: ToolWatchingRuntime,
   })
-  const { personOpens, bringIdentityIntoBeing, theToolsetJustHandedOut, ledger } = world
+  const {
+    cardOn,
+    letTheTurnFinish,
+    personOpens,
+    bringIdentityIntoBeing,
+    theToolsetJustHandedOut,
+    ledger,
+  } = world
 
   /** What the provider was handed: the double republishes each send as `echo: <text>`. */
   const saidToProvider = (sessionId: string): string[] =>
@@ -79,33 +86,6 @@ describe('what an agent is told about its work', () => {
       workerTools: theToolsetJustHandedOut(),
       given,
     }
-  }
-
-  const cardOn = async (sessionId: string): Promise<string> => {
-    await waitFor(
-      () => ledger(sessionId).some((event) => event.type === 'permission_request'),
-      'the card the turn parks on',
-    )
-    const asked = ledger(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .at(-1)
-    if (asked === undefined || asked.type !== 'permission_request') {
-      throw new Error('no permission request on the ledger')
-    }
-    return asked.id
-  }
-
-  const letTheTurnFinish = async (sessionId: string): Promise<void> => {
-    const id = await cardOn(sessionId)
-    if (!world.claimed.has(sessionId)) {
-      world.host.claimSession(sessionId, world.window)
-      world.claimed.add(sessionId)
-    }
-    await world.host.respondPermission(sessionId, id, { outcome: 'allow' }, world.window)
-    await waitFor(
-      () => ledger(sessionId).some((event) => event.type === 'turn'),
-      'the turn to reach its own terminal',
-    )
   }
 
   describe('the turn a worker’s provider receives', () => {

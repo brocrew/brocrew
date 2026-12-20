@@ -1,6 +1,7 @@
 import { giveToConversation } from './lib/give-fixture'
 import { expectRecordedBriefBeforeFirstTurn, newestNamedHold } from './lib/recorded-send'
 import { callOn } from './helpers/call-tool'
+import { permissionCardOn } from './helpers/permission-card-on'
 import { waitFor } from './lib/f093-host'
 import { TASK_STATES } from '../src/shared/task-contracts'
 import type { TaskState } from '../src/shared/task-contracts'
@@ -257,21 +258,6 @@ describe('379 · a task you can see', () => {
     await waitFor(() => handle.status() === 'working', 'the conversation to be working')
   }
 
-  /** The card the FakeRuntime parks every turn on, once it has actually been asked for. */
-  const cardOn = async (sessionId: string): Promise<string> => {
-    await waitFor(
-      () => ledger(sessionId).some((event) => event.type === 'permission_request'),
-      'the card the turn parks on',
-    )
-    const asked = ledger(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .at(-1)
-    if (asked === undefined || asked.type !== 'permission_request') {
-      throw new Error('no permission request on the ledger')
-    }
-    return asked.id
-  }
-
   /**
    * Answer the open card so the turn runs to its own terminal.
    *
@@ -293,6 +279,9 @@ describe('379 · a task you can see', () => {
       'the turn to reach its own terminal',
     )
   }
+
+  /** The card the FakeRuntime parks every turn on, once it has actually been asked for. */
+  const cardOn = permissionCardOn(ledger)
 
   const stateOf = (sessionId: string, piece: string): TaskState | undefined =>
     store.piecesOwnedBy(sessionId).find((one) => one.piece === piece)?.state
