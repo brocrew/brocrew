@@ -82,7 +82,7 @@ function theTools(
   heldForMe: readonly string[] = [],
 ): AgentToolset {
   const given: Partial<AgentToolHost> = {
-    pieceBoard: () => board,
+    listedBoard: async () => ({ board, endedNotListed: {} }),
     answersHeldFor: () => new Set(heldForMe),
     questionsListedFor: () => ({ questions, rowsUnread: 0 }),
     agentCard: () => null,

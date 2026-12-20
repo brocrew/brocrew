@@ -1,6 +1,8 @@
 import { type AgentToolHost } from './host'
 import { LISTING_INPUT } from './catalog'
 
+export { countedBy, listedOf } from '../../../shared/listed-work'
+
 /**
  * **What `list_tasks` says when rows of its own record could not be read** (671 · R18).
  *
@@ -93,56 +95,11 @@ export function theListingAsked(
   }
 }
 
-/** How many rows go by each word, in the order the words are first met. */
-export function countedBy<Row>(
-  rows: readonly Row[],
-  word: (row: Row) => string,
-): Record<string, number> {
-  const counts: Record<string, number> = {}
-  for (const row of rows) counts[word(row)] = (counts[word(row)] ?? 0) + 1
-  return counts
-}
-
-/** Counts as a sentence says them, the largest first: `35 done, 2 withdrawn`. */
 export const countsSaid = (counts: Readonly<Record<string, number>>): string =>
   Object.entries(counts)
     .sort(([a, one], [b, other]) => other - one || a.localeCompare(b))
     .map(([word, count]) => `${String(count)} ${word}`)
     .join(', ')
-
-/**
- * What a listing shows of rows that are open or over: the open ones whole (unless only the ended
- * ones were asked for), any `kept` beside them in every listing — over, and still this caller's to
- * read, so never cut by the limit — then the other ended ones newest first up to the limit, and the
- * rest only counted.
- */
-export function listedOf<Row>(
-  rows: readonly Row[],
-  asked: { readonly listing: Listing; readonly limit: number },
-  is: {
-    readonly open: (row: Row) => boolean
-    /** Over, and listed whole all the same. */
-    readonly kept: (row: Row) => boolean
-    readonly endedAt: (row: Row) => number | null
-  },
-): {
-  readonly whole: readonly Row[]
-  readonly ended: readonly Row[]
-  readonly rest: readonly Row[]
-} {
-  const open = rows.filter(is.open)
-  const kept = rows.filter((row) => !is.open(row) && is.kept(row))
-  const keptOrOpen = new Set([...open, ...kept])
-  const over = rows
-    .filter((row) => !keptOrOpen.has(row))
-    .sort((a, b) => (is.endedAt(b) ?? 0) - (is.endedAt(a) ?? 0))
-  const ended = asked.listing === 'open' ? [] : over.slice(0, asked.limit)
-  return {
-    whole: asked.listing === 'ended' ? kept : [...open, ...kept],
-    ended,
-    rest: [...over.slice(ended.length), ...(asked.listing === 'ended' ? open : [])],
-  }
-}
 
 /**
  * **F033 · what a line calls a conversation, about one piece** — its root, else its own piece on

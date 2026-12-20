@@ -17,6 +17,8 @@ import { aLibraryHost, filesLibraryFixture } from './helpers/files-library-fixtu
 import { bundleAWorker } from './helpers/bundle-a-worker'
 import { RecordingSink } from './lib/host-fixture'
 import { withoutBrief } from './helpers/window-incident-cases'
+import { answerOn } from './helpers/call-tool'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
 
 const cleanup: (() => void | Promise<void>)[] = []
 afterEach(async () => {
@@ -28,15 +30,26 @@ function fixture() {
   const f = filesLibraryFixture()
   cleanup.push(() => f.close())
   for (const id of ['giver', 'holder']) f.owner(id)
+  give(f, 'given', 1, 'Fictional work')
+  return f
+}
+
+/** The giver gives the holder one more piece under its root, numbered `number`. */
+function give(
+  f: ReturnType<typeof filesLibraryFixture>,
+  piece: string,
+  number: number,
+  title: string,
+) {
   const root = f.store.ensurePersonalRoot('giver', 1)
   f.store.recordGive(
     {
-      piece: 'given',
+      piece,
       parent: root.piece,
-      number: 1,
+      number,
       owner: 'holder',
       givenBy: 'giver',
-      title: 'Fictional work',
+      title,
       brief: 'Report the result',
       folder: null,
       inputs: [],
@@ -44,16 +57,15 @@ function fixture() {
     f.store.nextOrdinal('holder'),
     {
       type: 'work_given',
-      piece: 'given',
-      label: `${root.label}.1`,
+      piece,
+      label: `${root.label}.${String(number)}`,
       parent: root.piece,
       givenBy: 'giver',
-      title: 'Fictional work',
+      title,
       brief: 'Report the result',
     },
-    2,
+    1 + number,
   )
-  return f
 }
 
 function hostWith(f: ReturnType<typeof fixture>, reader?: WindowStoreReader) {
@@ -659,4 +671,55 @@ it('without a window worker, the start notice reads what was given at once, as b
   const f = fixture()
   const { host } = hostWith(f)
   expect(host.openWorkGivenBy(['giver'])).toEqual(f.store.piecesGivenBy('giver', undefined, 'open'))
+})
+
+// Card 1344, part 3: with a window worker, list_tasks folds the given half there and gets back only
+// what its listing can show, with the rest counted. The board must read the same either way.
+it('list_tasks reads the same board with and without a window worker, for every listing', async () => {
+  const f = fixture()
+  for (const [piece, number] of [
+    ['second', 2],
+    ['third', 3],
+    ['fourth', 4],
+  ] as const) {
+    give(f, piece, number, `Fictional ${piece}`)
+  }
+  for (const [piece, outcome] of [
+    ['second', 'done'],
+    ['third', 'failed'],
+    ['fourth', 'done'],
+  ] as const) {
+    f.store.append(
+      'holder',
+      f.store.nextOrdinal('holder'),
+      { type: 'work_replied', piece, outcome, summary: 'Fictional summary', resources: [] },
+      10 + f.store.nextOrdinal('holder'),
+    )
+  }
+  const engine = new WindowReadEngine(f.file)
+  const asked: string[] = []
+  const withWorker = hostWith(f, {
+    read: async (input) => {
+      asked.push(input.kind)
+      return engine.read(input)
+    },
+    close: async () => engine.close(),
+  }).host
+  const onMain = hostWith(f).host
+  const listings = [
+    {},
+    { state: 'all', limit: 1 },
+    { state: 'ended', limit: 2 },
+    { state: 'all', limit: 0 },
+  ]
+  for (const args of listings) {
+    const expected = await answerOn(agentToolsFor(onMain, 'giver'), 'list_tasks', args)
+    const foldedOnMain = vi.spyOn(f.store, 'piecesGivenBy')
+    const answered = await answerOn(agentToolsFor(withWorker, 'giver'), 'list_tasks', args)
+    expect(foldedOnMain, JSON.stringify(args)).not.toHaveBeenCalled()
+    foldedOnMain.mockRestore()
+    expect(answered.text, JSON.stringify(args)).toBe(expected.text)
+    expect(answered.structured, JSON.stringify(args)).toEqual(expected.structured)
+  }
+  expect(asked.filter((kind) => kind === 'board-given')).toHaveLength(listings.length)
 })

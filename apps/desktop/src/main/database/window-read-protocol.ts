@@ -131,6 +131,16 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     .strict(),
   z
     .object({
+      kind: z.literal('board-given'),
+      givers: conversationIds.min(1),
+      listing: z.enum(['open', 'ended', 'all']),
+      limit: z.number().int().nonnegative().safe(),
+      kept: conversationIds,
+      reuse: foldReuse.optional(),
+    })
+    .strict(),
+  z
+    .object({
       kind: z.literal('turn-block-candidates'),
       sessionId: conversationId,
       after: z.string().nullable(),
@@ -245,6 +255,17 @@ interface WindowWorkGivenEdges {
 interface WindowPiecesGiven {
   readonly kind: 'pieces-given'
   readonly pieces: WindowFact<readonly Omit<PieceRow, 'brief'>[]>
+}
+/**
+ * What a `list_tasks` board can show of what its givers gave: every open piece, every ended one
+ * still the caller's to read, and the newest ended ones the listing asked for; the rest counted.
+ */
+interface WindowBoardGiven {
+  readonly kind: 'board-given'
+  readonly given: WindowFact<{
+    readonly rows: ReturnType<SessionStore['piecesGivenBy']>
+    readonly rest: Readonly<Record<string, number>>
+  }>
 }
 interface WindowTurnBlockCandidates {
   readonly kind: 'turn-block-candidates'
@@ -408,6 +429,7 @@ export type WindowReadResult =
   | WindowWorkGiven
   | WindowWorkGivenEdges
   | WindowPiecesGiven
+  | WindowBoardGiven
   | WindowTurnBlockCandidates
   | WindowLinkState
 
@@ -636,6 +658,7 @@ export const windowReadResult = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('work-given'), work: walk, deps: readDeps }).strict(),
   z.object({ kind: z.literal('work-given-edges'), work: walk, deps: readDeps }).strict(),
   z.object({ kind: z.literal('pieces-given'), pieces: z.unknown() }).strict(),
+  z.object({ kind: z.literal('board-given'), given: z.unknown() }).strict(),
   z
     .object({
       kind: z.literal('turn-block-candidates'),
