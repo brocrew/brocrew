@@ -1,3 +1,4 @@
+import { expect } from 'vitest'
 import { h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { ssrApp } from './ssr-app.render.fixture'
@@ -52,3 +53,31 @@ export function permissionAnswers(markup: string) {
     }
   })
 }
+
+/** The `title` of every element with this `data-cy`, decoded; `[]` when none is drawn. */
+export const titlesOf = (markup: string, cy: string): string[] =>
+  [...shown(markup).matchAll(new RegExp(`<[a-z]+\\b[^>]*data-cy="${escapeRegExp(cy)}"[^>]*>`, 'g'))]
+    .map((tag) => /\btitle="([^"]*)"/.exec(tag[0])?.[1])
+    .filter((title): title is string => title !== undefined)
+    .map(decode)
+
+/** How many times an element with this `data-cy` is drawn. */
+export const count = (markup: string, cy: string): number =>
+  shown(markup).split(`data-cy="${cy}"`).length - 1
+
+/**
+ * The composer foot's own markup, comments gone, where the key hint's `<strong>` can be read. The
+ * component's scoped-style attribute (`data-v-…`) is dropped from every tag, so a hint reads as
+ * `<strong>Esc</strong>` whatever the build hashes it to.
+ */
+export function footMarkupOf(html: string): string {
+  const body = /<p[^>]*data-cy="composer-hint"[^>]*>([\s\S]*?)<\/p>/.exec(shown(html))?.[1]
+  expect(body, 'no composer-hint was drawn').toBeDefined()
+  return body!.replace(/ data-v-[\w-]+(="[^"]*")?/g, '')
+}
+
+/** The composer foot, as a person reads it: tags gone, whitespace collapsed. */
+export const footOf = (html: string): string =>
+  decode(footMarkupOf(html).replace(/<[^>]+>/g, ''))
+    .replace(/\s+/g, ' ')
+    .trim()

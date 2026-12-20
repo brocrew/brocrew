@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { h } from 'vue'
-import { ssrApp } from './helpers/ssr-app.render.fixture'
-import { renderToString } from 'vue/server-renderer'
 import PromptComposer, {
   interruptKeyLabel,
   sendKeyLabel,
 } from '../src/renderer/src/components/PromptComposer.vue'
 import { stopJoinsThatAsk } from '../src/renderer/src/lib/stop-unanswered'
+import {
+  count,
+  footMarkupOf,
+  footOf,
+  render,
+  titlesOf,
+} from './helpers/rendered-markup.render.fixture'
 
 /**
  * *Stop and send* says what a press does: the turn is ASKED to stop, and the draft is sent once it
@@ -32,49 +36,6 @@ const PLAIN_STOP_TITLE = 'Stop — the turn is asked to stop (Esc)'
 const QUEUE_TITLE = `Let Codex finish, then send this (${SEND_KEY})`
 /** ⚑ **D-027** — with what waits, in one turn; it said *"…finish and take what is already waiting, then send this"*. */
 const QUEUE_BEHIND = `Let Codex finish, then send this with what is already waiting — a command goes alone (${SEND_KEY})`
-
-const render = (component: unknown, props: Record<string, unknown>): Promise<string> =>
-  renderToString(ssrApp({ render: () => h(component as never, props) }))
-
-/** ⚑ What a person reads — the templates carry their reasoning inline, as comments. */
-const shown = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
-
-const decode = (text: string): string =>
-  text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
-
-const escapeRegExp = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/** ⚑ The `title` of every element with this `data-cy`, decoded — `[]` when none is drawn. */
-const titlesOf = (markup: string, cy: string): string[] =>
-  [...shown(markup).matchAll(new RegExp(`<[a-z]+\\b[^>]*data-cy="${escapeRegExp(cy)}"[^>]*>`, 'g'))]
-    .map((tag) => /\btitle="([^"]*)"/.exec(tag[0])?.[1])
-    .filter((title): title is string => title !== undefined)
-    .map(decode)
-
-/** ⚑ How many times an element with this `data-cy` is drawn. */
-const count = (markup: string, cy: string): number =>
-  shown(markup).split(`data-cy="${cy}"`).length - 1
-
-/**
- * ⚑ The foot's own markup, comments gone — where the key hint's `<strong>` can be read. ⚠️ The
- * component's scoped-style attribute (`data-v-…`) is dropped from every tag.
- */
-function footMarkupOf(html: string): string {
-  const body = /<p[^>]*data-cy="composer-hint"[^>]*>([\s\S]*?)<\/p>/.exec(shown(html))?.[1]
-  expect(body, 'no composer-hint was drawn').toBeDefined()
-  return body!.replace(/ data-v-[\w-]+(="[^"]*")?/g, '')
-}
-
-/** ⚑ The foot, as a person reads it — tags gone, whitespace collapsed. */
-const footOf = (html: string): string =>
-  decode(footMarkupOf(html).replace(/<[^>]+>/g, ''))
-    .replace(/\s+/g, ' ')
-    .trim()
 
 const DRAFT = 'no, look at the migration first'
 
