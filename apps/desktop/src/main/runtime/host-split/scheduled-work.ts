@@ -39,6 +39,7 @@ interface ScheduleHost {
   resolve(name: string): string | null
   currentConversation(id: string): string
   name(id: string): string
+  named(id: string): string
   held(id: string): ScheduledWorkRow['held']
   canWrite(id: string): boolean
   changed(): void
@@ -264,11 +265,16 @@ export class ScheduledWork {
       reminderOccurrences,
     } = row
     const target = recipient === null ? null : this.host.currentConversation(recipient)
-    const from = { conversation: sender, title: this.host.name(sender) }
+    const conversation = (id: string) => ({
+      conversation: id,
+      title: this.host.name(id),
+      named: this.host.named(id),
+    })
+    const from = conversation(sender)
     const to =
       target === null
         ? { kind: 'person' as const }
-        : { kind: 'conversation' as const, conversation: target, title: this.host.name(target) }
+        : { kind: 'conversation' as const, ...conversation(target) }
     const held = row.nextDueAt === null ? null : this.held(row, target)
     return {
       id,

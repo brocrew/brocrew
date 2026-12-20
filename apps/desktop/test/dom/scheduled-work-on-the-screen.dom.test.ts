@@ -25,11 +25,11 @@ const NOW = Date.UTC(2026, 10, 20, 10, 0)
 const MIN = 60_000
 const at = (days: number, hour: number, minute = 0) => Date.UTC(2026, 10, 20 + days, hour, minute)
 
-const ADA = { conversation: 'sess_ada', title: 'Ada' }
-const BROBOT = { conversation: 'sess_bro', title: 'BroBot' }
+const ADA = { conversation: 'sess_ada', title: 'Ada', named: 'W2.1 · Atlas launch' }
+const BROBOT = { conversation: 'sess_bro', title: 'BroBot', named: 'W1 · Product' }
 const YOU = { kind: 'person' } as const
-const to = (conversation: string, title: string) =>
-  ({ kind: 'conversation', conversation, title }) as const
+const to = (conversation: string, title: string, named: string) =>
+  ({ kind: 'conversation', conversation, title, named }) as const
 
 function row(over: Partial<ScheduledWorkRow> & Pick<ScheduledWorkRow, 'id'>): ScheduledWorkRow {
   return {
@@ -71,7 +71,7 @@ const ROWS: ScheduledWorkRow[] = [
     id: 'brobot-to-bo',
     kind: 'work',
     from: BROBOT,
-    to: to('sess_bo', 'Bo'),
+    to: to('sess_bo', 'Bo', 'W3.1 · Weekly report'),
     title: 'Run the weekly report',
     everyHours: 2,
     nextDueAt: at(2, 14),
@@ -79,14 +79,14 @@ const ROWS: ScheduledWorkRow[] = [
   row({ id: 'ada-to-you', nextDueAt: at(1, 9), everyHours: 2 }),
   row({
     id: 'ada-to-ali',
-    to: to('sess_ali', 'Ali'),
+    to: to('sess_ali', 'Ali', 'W5.1 · Contact form'),
     title: 'Retest the contact form',
     nextDueAt: NOW - 90 * MIN,
     held: 'stopped',
   }),
   row({
     id: 'ada-to-ada',
-    to: to('sess_ada', 'Ada'),
+    to: to('sess_ada', 'Ada', 'W2.1 · Atlas launch'),
     title: 'Re-read the press kit notes',
     nextDueAt: at(1, 16),
   }),
@@ -252,12 +252,12 @@ describe('the Scheduled page', () => {
     const you = rowIn(m, 'upcoming', 'ada-to-you')
     expect(words(you, 'title')).toBe('Check the Atlas release notes')
     expect(words(you, 'meta')).toBe(dayAndClockFormat(at(1, 9)))
-    expect(words(you, 'line')).toBe('Ada → you · every 2 hours')
+    expect(words(you, 'line')).toBe('W2.1 · Atlas launch → you · every 2 hours')
     expect(words(you, 'badge')).toBeUndefined()
     const bo = rowIn(m, 'upcoming', 'brobot-to-bo')
     expect(words(bo, 'title')).toBe('Run the weekly report')
     expect(words(bo, 'badge')).toBe('Work')
-    expect(words(bo, 'line')).toBe('BroBot → Bo · every 2 hours')
+    expect(words(bo, 'line')).toBe('W1 · Product → W3.1 · Weekly report · every 2 hours')
     expect(words(rowIn(m, 'due', STANDUP_DUE), 'meta')).toBe(`due today ${clockTime(at(0, 6))}`)
     await showTab(m, 'delivered')
     const done = rowIn(m, 'delivered', 'brobot-to-you')
@@ -269,10 +269,12 @@ describe('the Scheduled page', () => {
     const m = await page(stub(ROWS))
     const held = rowIn(m, 'upcoming', 'ada-to-ali')
     expect(words(held, 'meta')).toBe(`held since today ${clockTime(NOW - 90 * MIN)}`)
-    expect(words(held, 'line')).toBe('Ada → Ali · Ali is stopped')
+    expect(words(held, 'line')).toBe('W2.1 · Atlas launch → W5.1 · Contact form · Ali is stopped')
     for (const section of ['due', 'upcoming']) {
       const id = section === 'due' ? STANDUP_DUE : 'daily-standup'
-      expect(words(rowIn(m, section, id), 'line')).toBe('Ada → you · every day 06:00')
+      expect(words(rowIn(m, section, id), 'line')).toBe(
+        'W2.1 · Atlas launch → you · every day 06:00',
+      )
     }
   })
 
@@ -361,8 +363,12 @@ describe('the Scheduled page', () => {
         row({ id: 'two-days', nextDueAt: at(1, 10), everyHours: 48 }),
       ]),
     )
-    expect(words(rowIn(m, 'upcoming', 'five-minutes'), 'line')).toBe('Ada → you · every 5 minutes')
-    expect(words(rowIn(m, 'upcoming', 'two-days'), 'line')).toBe('Ada → you · every 2 days')
+    expect(words(rowIn(m, 'upcoming', 'five-minutes'), 'line')).toBe(
+      'W2.1 · Atlas launch → you · every 5 minutes',
+    )
+    expect(words(rowIn(m, 'upcoming', 'two-days'), 'line')).toBe(
+      'W2.1 · Atlas launch → you · every 2 days',
+    )
   })
 
   it('names each conversation with the app’s conversation link, and a press opens it', async () => {
@@ -382,7 +388,7 @@ describe('the Scheduled page', () => {
     await settled()
     const bo = rowIn(m, 'upcoming', 'brobot-to-bo')
     const links = [...bo.querySelectorAll<HTMLButtonElement>('[data-cy="message-link"]')]
-    expect(links.map((link) => link.textContent)).toEqual(['BroBot', 'Bo'])
+    expect(links.map((link) => link.textContent)).toEqual(['W1 · Product', 'W3.1 · Weekly report'])
     expect(links.map((link) => link.closest('button.head'))).toEqual([null, null])
     const toYou = rowIn(m, 'upcoming', 'ada-to-you')
     expect(toYou.querySelectorAll('[data-cy="message-link"]')).toHaveLength(1)

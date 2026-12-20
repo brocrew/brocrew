@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { AgentToolAnswer, AgentToolDefinition } from '@brobot2/runtime'
 import type { Caller } from '../conversation-caller'
 import type { ScheduledWorkRow } from '../../../shared/scheduled-work-contract'
+import { scheduledRepeatWords } from '../../../shared/scheduled-work-words'
 import { DAILY_TIME } from '../scheduled-work-time'
 import { answer, refusalAnswer } from './answers'
 import { documentedToolEnum, TOOL_INPUT_ENUMS } from './catalog'
@@ -88,12 +89,7 @@ export function createScheduleWorkTool(
   }
 }
 
-const repeatsWords = (row: ScheduledWorkRow): string =>
-  row.dailyAt !== null
-    ? `daily at ${row.dailyAt}`
-    : row.everyHours !== null
-      ? `every ${row.everyHours} hours`
-      : 'once'
+const repeatsWords = (row: ScheduledWorkRow): string => scheduledRepeatWords(row) ?? 'once'
 
 export function createListSchedulesTool(
   host: Pick<AgentToolHost, 'schedulesOf' | 'addressOf'>,

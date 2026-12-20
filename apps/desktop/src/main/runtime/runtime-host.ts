@@ -2087,6 +2087,10 @@ export class RuntimeHost implements LiveHost {
     },
     currentConversation: (id) => this.deliveryAndWindow.theOneInItsPlace(id),
     name: (id) => this.whatToCallTheConversation(id),
+    named: (id) => {
+      const { address, title } = this.perAnswerReads.conversationForRead(id)
+      return `${address} · ${title}`
+    },
     held: (id) => {
       if (this.finalizeAndArchive.keptStopped(id)) return 'archived'
       if (this.deps.store.recordedOne(id) === null) return 'unavailable'

@@ -10,14 +10,19 @@ import type {
 
 scene('scheduled-hourly', (stage) => {
   const now = Date.now()
-  const from = { conversation: 'planner', title: 'Ada' }
+  const from = { conversation: 'planner', title: 'Ada', named: 'W2.1 · Planning' }
   const subjects: (Pick<ScheduledWorkRow, 'id' | 'kind' | 'to' | 'title'> &
     Partial<Pick<ScheduledWorkRow, 'dailyAt' | 'everyHours' | 'nextDueAt'>>)[] = [
     { id: 'person', kind: 'reminder', to: { kind: 'person' }, title: 'Check the figures' },
     {
       id: 'agent',
       kind: 'work',
-      to: { kind: 'conversation', conversation: 'receiver', title: 'Bo' },
+      to: {
+        kind: 'conversation',
+        conversation: 'receiver',
+        title: 'Bo',
+        named: 'W3.1 · Queue checks',
+      },
       title: 'Check the queue',
     },
     {
