@@ -1,5 +1,6 @@
 import type { Worker } from 'node:worker_threads'
 import {
+  takesAFoldToken,
   windowReadQuery,
   windowReadResult,
   type WindowReadQuery,
@@ -180,7 +181,13 @@ export class WindowWorkerReader implements WindowStoreReader {
       })
     })
     if (timing !== undefined)
-      this.reportTiming?.('enqueue', { id, kind: query.kind, atUs: timing.enqueuedUs })
+      this.reportTiming?.('enqueue', {
+        id,
+        kind: query.kind,
+        atUs: timing.enqueuedUs,
+        // Whether a read that may reuse kept folds was sent with its token (1514).
+        ...(takesAFoldToken(query) ? { token: query.reuse !== undefined } : {}),
+      })
     void result.catch(() => {})
     signal?.addEventListener('abort', abandoned, { once: true })
     const post = () => {
