@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'vitest'
+import { decode } from './helpers/rendered-markup.render.fixture'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import type { PermissionOutcome, RuntimeEvent } from '@brobot2/runtime'
@@ -394,14 +395,6 @@ export const renderHome = (row: AttentionRequest): Promise<string> =>
 
 /** ⚑ What a person reads — the templates carry their reasoning inline, as comments. */
 const shown = (markup: string): string => markup.replace(/<!--[\s\S]*?-->/g, '')
-
-const decode = (text: string): string =>
-  text
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, '&')
 
 /** ⚑ The text a person can read, tags removed and whitespace folded. */
 export const words = (markup: string): string =>
