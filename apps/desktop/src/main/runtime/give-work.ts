@@ -184,6 +184,26 @@ export class GiveWork {
     const { asked, under, goes } = admission
     const chosen = this.theChoiceOfAGive(asked, goes, choosing)
     if (chosen !== null && !chosen.ok) return { ok: false, refusal: chosen.refusal }
+    // A model its connection's list does not hold is refused here, with the lists, and not left to
+    // fail after the work is recorded. A list that could not be read judges nothing.
+    const theRequest = giveRequestSchema.safeParse(input)
+    const namedModel = theRequest.success ? theRequest.data.model : undefined
+    if (
+      choosing !== null &&
+      namedModel !== undefined &&
+      choosing.list.notAsked === null &&
+      choosing.list.rows.length > 0 &&
+      theListedRow(choosing.list.rows, namedModel) === undefined
+    ) {
+      return {
+        ok: false,
+        refusal: refuse('name-the-connection-and-model', {
+          missing: ['model'],
+          ...(goes.to === 'a-new-conversation' ? {} : { continuing: true as const }),
+          ...(await h.launchChoices()),
+        }),
+      }
+    }
     // The files it hands over are the last rail: kept before anything is written or sent, and kept
     // again with the give's rows.
     const kept = h.keptFor(admission.giver, [...(asked.resources ?? []), ...(asked.inputs ?? [])])

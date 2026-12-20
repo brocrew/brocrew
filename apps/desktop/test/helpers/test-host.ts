@@ -150,13 +150,17 @@ export class RuntimeHost extends ProductRuntimeHost {
       const connectionId = (asked['connectionId'] as string | undefined) ?? door.chosen(provider).id
       if (asked['model'] !== undefined) return super.giveWork({ ...asked, connectionId }, by)
       const list = await this.modelList(provider, DEFAULT_PROFILE_ID, connectionId)
+      // A pick the list no longer holds is not carried: a give naming it is refused.
+      const picked = list.lastPicked ?? list.startsOn
       const shown =
-        list.lastPicked ??
-        list.startsOn ??
-        (() => {
-          const row = list.models.find((one) => one.isDefault === true) ?? list.models[0]
-          return row === undefined ? null : { model: row.id, effort: null }
-        })()
+        picked !== null &&
+        picked !== undefined &&
+        list.models.some((one) => one.id === picked.model)
+          ? picked
+          : (() => {
+              const row = list.models.find((one) => one.isDefault === true) ?? list.models[0]
+              return row === undefined ? null : { model: row.id, effort: null }
+            })()
       return super.giveWork(
         { ...asked, connectionId, ...(shown === null ? {} : { model: shown.model }) },
         by,
