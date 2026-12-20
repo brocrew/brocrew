@@ -5,7 +5,8 @@ import { FakeProviderSessions } from '@brobot2/runtime/testing'
 import type { FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase } from '../src/main/db/connection'
-import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
+import type { SessionStore } from '../src/main/db/session-store'
+import { scratchHostState } from './helpers/scratch-host'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { type ToolName } from '../src/main/runtime/agent-tools'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
@@ -13,8 +14,6 @@ import {
   closeHostFixtureFailFast,
   waitFor,
   type TranscriptEvent,
-  fixtureFolder,
-  fixtureDatabase,
   RecordingSink,
   numberedFixtureHostPaths,
 } from './lib/host-fixture'
@@ -68,17 +67,12 @@ describe('724 · small true words, for the model and the lists', () => {
   }
 
   beforeEach(() => {
-    userData = fixtureFolder('brobot2-724-')
-    root = fixtureFolder('brobot2-724-root-')
-    db = fixtureDatabase(userData)
     clock = 7_240_000
-    store = createSessionStore(db, tick)
+    ;({ userData, root, db, store, issued, window } = scratchHostState('brobot2-724', tick))
     hosts = []
     handles = []
-    issued = new FakeProviderSessions()
     gate = anOpenGate()
     host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
