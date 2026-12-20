@@ -9,6 +9,14 @@ export function connectionSaid(
   return `${one.name} (${one.id}, ${PROVIDER_NAME[one.provider]}${needsAttention ? ', needs attention' : ''})`
 }
 
+/** A connection and the models its list holds: name (id): the ids, or none. */
+export function connectionModelsSaid(
+  one: Pick<ConnectionView, 'id' | 'name'>,
+  models: readonly { readonly id: string }[],
+): string {
+  return `${one.name} (${one.id}): ${models.map((row) => row.id).join(', ') || 'none'}`
+}
+
 export function connectionNeedsAttention({ status }: Pick<ConnectionView, 'status'>): boolean {
   return status.state === 'absent' || status.state === 'stale'
 }

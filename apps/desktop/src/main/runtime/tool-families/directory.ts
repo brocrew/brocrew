@@ -45,7 +45,11 @@ import { type readerFields } from './reader-inputs'
 import { refuseTool } from './refusals'
 import { usagePeriod } from '../../usage-readings/usage-period'
 import type { ConnectionView } from '../../../shared/connection-views'
-import { connectionNeedsAttention, theConnectionsSaid } from '../connections-said'
+import {
+  connectionModelsSaid,
+  connectionNeedsAttention,
+  theConnectionsSaid,
+} from '../connections-said'
 import { z } from 'zod'
 
 /** Exported: a test pins this clause by name. */
@@ -701,9 +705,7 @@ export function createListProfilesTool(
       }))
       const models = connections.map((one) => ({ one, rows: modelsOf(one) }))
       const modelsSaid = models.flatMap(({ one, rows }) =>
-        rows === undefined
-          ? []
-          : [`${one.name} (${one.id}): ${rows.map((row) => row.id).join(', ') || 'none'}`],
+        rows === undefined ? [] : [connectionModelsSaid(one, rows)],
       )
       const head = [
         EVERY_AGENT_THIS_APP_HOLDS,

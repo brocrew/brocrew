@@ -4,7 +4,7 @@ import type { ModelCatalogues } from '../../models/catalogues'
 import { PROVIDER_NAME, type ConversationStartChoice } from '../../../shared/runtime-ipc'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { missingStartChoices, refuse, type SpawnRefusal } from '../spawn-rails'
-import { connectionSaid } from '../connections-said'
+import { connectionModelsSaid, connectionSaid } from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { aModelTheListDoesNotHold } from '../../models/model-rails'
 
@@ -66,7 +66,7 @@ export class StartChoices {
         }
         const list = await this.host.modelCatalogues().listForRefusal(provider, id)
         if (list.notAsked === null) {
-          return { models: `${label}: ${list.rows.map((row) => row.id).join(', ') || 'none'}` }
+          return { models: connectionModelsSaid({ id, name }, list.rows) }
         }
         return {
           problem:
