@@ -306,7 +306,8 @@ interface WindowOpenRequests {
   readonly rowsUnread: number
   readonly ledgersSkipped: number
 }
-interface WindowActivity extends RecentActivityReading {
+/** The worker never reads skill imports; main adds them after the reply. */
+interface WindowActivity extends Omit<RecentActivityReading, 'skillImports'> {
   readonly kind: 'activity'
 }
 export type IncidentFact<T> = { readonly value: T } | null

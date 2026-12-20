@@ -305,6 +305,7 @@ it('every top-level field a reply type names is one the strict reply schema acce
     >
   }[Kind]
   expectTypeOf<Unaccepted>().toEqualTypeOf<never>()
+  expectTypeOf<Exclude<Kind, Parsed['kind']>>().toEqualTypeOf<never>()
 })
 
 it('offers checkpoint rows again after the first attempt was not saved', () => {
