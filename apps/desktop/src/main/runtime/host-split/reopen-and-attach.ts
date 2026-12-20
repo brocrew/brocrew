@@ -308,13 +308,37 @@ export class ReopenAndAttach {
           }),
     })
     this.host.takeQueuedCompaction(session, because === 'the-sign-in-was-renewed')
+    // A give or a pick can record the pair while this reopen is starting. The handle was opened on
+    // what was recorded before, so it is told what is recorded now, and that record is kept.
+    const recordedNow = this.host.deps.store.find(sessionId)
+    const modelNow =
+      row.model !== null && recordedNow?.model != null && recordedNow.model !== row.model
+        ? recordedNow.model
+        : null
+    const effortNow =
+      recordedNow !== null && resolveReasoningEffort(recordedNow) !== recordedEffort
+        ? { value: resolveReasoningEffort(recordedNow) }
+        : null
+    const notTaken = (what: string, error: unknown): void =>
+      console.warn(
+        `runtime host: ${sessionId} did not take the ${what} recorded meanwhile: ${errorMessage(error)}`,
+      )
+    if (modelNow !== null) {
+      session.handle.setModel(modelNow).catch((error: unknown) => notTaken('model', error))
+    }
+    if (effortNow !== null) {
+      session.handle
+        .setReasoningEffort(effortNow.value)
+        .catch((error: unknown) => notTaken('effort', error))
+    }
     this.host.record(
       session,
       () => {
         const store = this.host.deps.store
         store.reopened(sessionId, this.host.now())
         if (row.model === null) store.setModel(sessionId, model, connection.id)
-        if (effort !== (recordedEffort ?? null)) store.setReasoningEffort(sessionId, effort)
+        if (effortNow === null && effort !== (recordedEffort ?? null))
+          store.setReasoningEffort(sessionId, effort)
       },
       'provider_session',
     )

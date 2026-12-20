@@ -19,7 +19,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
-import { ProviderDouble, anOpenGate } from './lib/provider-double'
+import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { waitFor } from './lib/scripted-codex-host'
 import { homesUnder } from './helpers/scratch-host'
@@ -58,6 +58,7 @@ describe('a give applies named settings after a person choice', () => {
   let counter: number
   let clock: number
   let world: World
+  let gate: ResumeGate
   const window = new RecordingSink('webContents:1')
   const tick = (): number => clock++
   const homes = (): string => join(userData, 'provider-homes')
@@ -76,7 +77,7 @@ describe('a give applies named settings after a person choice', () => {
     }
     const handles = world.handles
     const issued = new FakeProviderSessions()
-    const gate = anOpenGate()
+    gate = anOpenGate()
     class ListedChoices extends ProviderDouble {
       override async resume(ref: SessionRef, options: ResumeOptions): Promise<FakeSessionHandle> {
         world.resumed.push({ provider: this.provider, options })
@@ -277,6 +278,44 @@ describe('a give applies named settings after a person choice', () => {
     expect(world.handles.at(-1)?.settings).toMatchObject({
       model: { requested: pair.model },
       reasoningEffort: { requested: pair.effort },
+    })
+  })
+
+  it('a give naming a model while the conversation is being reopened reaches the reopened conversation', async () => {
+    const { pm, worker } = await aWorkerReadyForMore(false)
+    await host.close(worker, window)
+    await waitFor(() => runningOf(worker) === 'not-running', 'the worker to be over')
+    let release: () => void = () => undefined
+    gate.held = new Promise<void>((resolve) => {
+      release = resolve
+    })
+    const entered = gate.entered
+    const turns = turnsIn(worker)
+    const compacted = await callOn(pm, 'compact_agent', {
+      agent: worker,
+      reason: 'the context is full',
+    })
+    expect(structured(compacted).outcome, compacted.text).toBe('ok')
+    await waitFor(() => gate.entered > entered, 'the worker to be reopened for the compaction')
+
+    const giving = callOn(pm, 'give_work', {
+      to: worker,
+      definition_of_done: 'The requested result and its checks are recorded.',
+      profile: 'worker',
+      title: 'and then',
+      brief: 'and then',
+      model: 'wide',
+      effort: 'high',
+    })
+    await waitFor(() => rowOf(worker).model === 'wide', 'the give to record its model')
+    gate.held = null
+    release()
+    const answered = await giving
+    expect(structured(answered).outcome, answered.text).toBe('ok')
+    await waitFor(() => turnsIn(worker) > turns, 'the new brief to finish its turn')
+    expect(world.handles.at(-1)?.settings).toMatchObject({
+      model: { requested: 'wide', effective: 'wide' },
+      reasoningEffort: { requested: 'high', effective: 'high' },
     })
   })
 
