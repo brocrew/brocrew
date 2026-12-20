@@ -1,17 +1,14 @@
 import { recordedMessageWakeFailure } from './lib/recorded-message-wake'
+import { scratchHostState } from './helpers/scratch-host'
 import { waitFor } from './helpers/test-timing'
 import { planProviderFailureNotice, recordFailedQuestionTurn } from './lib/question-wake'
 import { giveToSeededWorker } from './lib/give-fixture'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from './helpers/giver-notice-host'
 import { RuntimeHost as ProductRuntimeHost } from './helpers/test-host'
@@ -33,9 +30,6 @@ import { callAs } from './helpers/call-tool'
  * Losing a provider session does not move the recorded work. Replacement records from earlier
  * versions still describe the original holder and route later messages to its successor.
  */
-
-const here = dirname(fileURLToPath(import.meta.url))
-const migrationsFolder = join(here, '../src/main/db/migrations')
 
 describe('what a replacement carries, and what it leaves behind', () => {
   let userData: string
@@ -65,17 +59,11 @@ describe('what a replacement carries, and what it leaves behind', () => {
   }
 
   beforeEach(() => {
-    userData = mkdtempSync(join(tmpdir(), 'brobot2-replace-'))
-    root = mkdtempSync(join(tmpdir(), 'brobot2-replace-root-'))
-    db = openDatabase(join(userData, 'brobot2.sqlite'))
-    applyMigrations(db, migrationsFolder)
     clock = 7_100_000
-    store = createSessionStore(db, tick)
     counter = 0
     hosts = []
-    issued = new FakeProviderSessions()
+    ;({ userData, root, db, store, issued, window } = scratchHostState('brobot2-replace', tick))
     host = buildHost()
-    window = new RecordingSink('webContents:1')
   })
 
   afterEach(() => closeHostFixtureFailFast(hosts, db, userData, root))
