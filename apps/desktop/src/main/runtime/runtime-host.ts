@@ -6356,7 +6356,7 @@ export class RuntimeHost implements LiveHost {
       this,
       sessionId,
       this.agentBookAndModels.theListsAsLastRead(sessionId),
-      this.theConnectionsAgentsCanUse(),
+      () => this.theConnectionsAgentsCanUse(),
     )
   }
 

@@ -14,6 +14,7 @@ export interface AgentMcpLaunch {
 export async function openAgentMcpHttp(toolset: AgentToolset, dispatch: AgentMcpDispatch) {
   const clients = new Set<ReturnType<typeof createAgentMcpServer>['instance']>()
   const sessions = new Map<string, StreamableHTTPServerTransport>()
+  let catalogueRevision = toolset.catalogueRevision?.()
   let closed = false
   const http = createServer((request, response) => {
     void (async () => {
@@ -100,7 +101,17 @@ export async function openAgentMcpHttp(toolset: AgentToolset, dispatch: AgentMcp
       name: toolset.server,
       url: `http://127.0.0.1:${at.port}/mcp`,
     }
-    return { launch, close }
+    return {
+      launch,
+      close,
+      refreshCatalogue() {
+        if (closed || toolset.catalogueRevision === undefined) return
+        const revision = toolset.catalogueRevision()
+        if (revision === catalogueRevision) return
+        catalogueRevision = revision
+        for (const client of clients) client.sendToolListChanged()
+      },
+    }
   } catch (error) {
     await close()
     throw error

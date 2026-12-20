@@ -53,9 +53,7 @@ function aHost(codexIsSetUp = () => true) {
       list: () =>
         recorded()
           .filter(
-            (row) =>
-              !row.id.endsWith(':api-key') &&
-              (row.id !== 'codex:sign-in' || codexIsSetUp()),
+            (row) => !row.id.endsWith(':api-key') && (row.id !== 'codex:sign-in' || codexIsSetUp()),
           )
           .map((row) => ({
             id: row.id,

@@ -50,6 +50,8 @@ export interface AgentToolset {
   readonly server: string
   /** Sent as the MCP server's instructions on both providers. */
   readonly instructions?: string
+  /** Changes when live metadata in this toolset needs to be listed again. */
+  readonly catalogueRevision?: () => string
   /**
    * The host's proxy route to this toolset's endpoint on the app's machine. A provider that
    * checks each call itself gives its check: the endpoint asks the host before it runs a tool.

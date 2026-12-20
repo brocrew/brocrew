@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js'
 import type { Options } from '@anthropic-ai/claude-agent-sdk'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import type { AgentToolset } from '../src/agent-tools'
@@ -93,7 +94,7 @@ async function throughTheHost(
   ends.push(() => client.close())
   const transport = new StreamableHTTPClientTransport(new URL(config.url))
   await client.connect(transport)
-  return { app, handle, client, config, asks, events, options, turns, transport }
+  return { app, handle, client, config, asks, events, options, turns, transport, fq }
 }
 
 async function reattach(
@@ -132,6 +133,35 @@ function toolset(call: AgentToolset['tools'][number]['call']): AgentToolset {
     ],
   }
 }
+
+it.each(HOSTS)(
+  'notifies a connected client of changed tool metadata on the next send %s',
+  async (_where, local) => {
+    let description = 'First description.'
+    const tools = toolset(async () => ({ text: 'ok' }))
+    z.globalRegistry.add(tools.tools[0]!.input['text']!, {
+      get description() {
+        return description
+      },
+    })
+    const { handle, client, events, fq } = await throughTheHost(local, {
+      ...tools,
+      catalogueRevision: () => description,
+    })
+    const textField = async () => (await client.listTools()).tools[0]?.inputSchema.properties?.text
+    expect(await textField()).toMatchObject({ description })
+
+    const changed = vi.fn()
+    client.setNotificationHandler(ToolListChangedNotificationSchema, changed)
+    fq.emit({ type: 'result', subtype: 'success', is_error: false, terminal_reason: 'completed' })
+    await vi.waitFor(() => expect(events.some((one) => one.type === 'turn')).toBe(true))
+    description = 'Updated description.'
+    await handle.send('Work on the next turn.')
+
+    await vi.waitFor(() => expect(changed).toHaveBeenCalledTimes(1))
+    expect(await textField()).toMatchObject({ description })
+  },
+)
 
 it.each(HOSTS)(
   "an old thread's dynamic call is run on the app's machine at its host's asking, with no endpoint opened for it %s",

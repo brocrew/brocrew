@@ -78,7 +78,7 @@ it('give_work lists set-up connections and create_agent describes choices for se
       ],
     },
   }
-  const { tools } = agentToolsFor(host, sessionId, {}, host.theConnectionsAgentsCanUse())
+  const { tools } = agentToolsFor(host, sessionId, {}, () => host.theConnectionsAgentsCanUse())
   const give = tools.find((one) => one.name === 'give_work')?.input as Record<
     string,
     { readonly description?: string }
