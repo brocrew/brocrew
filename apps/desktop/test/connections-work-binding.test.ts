@@ -56,6 +56,25 @@ function boundState() {
   }
 }
 
+/** A conversation on `provider` whose first piece is done, so its next brief goes straight in. */
+async function aSettledConversation(provider: Provider) {
+  world.anAgent('fern', 'normal', provider)
+  world.anAgent('moss', 'nothing kept')
+  world.store.setDefaultApprovalMode('auto')
+  const host = connectedHost()
+  const caller = await openCaller(host)
+  const first = await world.gives(host, caller, 'fern', choice(provider))
+  expect(first.ok).toBe(true)
+  if (!first.ok) throw new Error(first.refusal.reason)
+  await vi.waitFor(() => expect(world.sent.filter((turn) => turn.as === 'fern')).toHaveLength(1))
+  await host.respondPermission(first.owner, 'turn_1_perm', { outcome: 'allow' }, world.window)
+  const finish = agentToolsFor(host, first.owner).tools.find(
+    (entry) => entry.name === 'reply_to_parent',
+  )!
+  await finish.call({ piece: first.label, outcome: 'done', summary: 'Done.' })
+  return { host, caller, first }
+}
+
 for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[]) {
   for (const different of [false, true]) {
     it(`${provider}: overlapping gives ${different ? 'different' : 'the same'} connections stay on explicitly separate new jobs`, async () => {
@@ -186,20 +205,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
   })
 
   it(`${provider}: a move that names no model carries the pair, and the new list must hold it`, async () => {
-    world.anAgent('fern', 'normal', provider)
-    world.anAgent('moss', 'nothing kept')
-    world.store.setDefaultApprovalMode('auto')
-    const host = connectedHost()
-    const caller = await openCaller(host)
-    const first = await world.gives(host, caller, 'fern', choice(provider))
-    expect(first.ok).toBe(true)
-    if (!first.ok) throw new Error(first.refusal.reason)
-    await vi.waitFor(() => expect(world.sent.filter((turn) => turn.as === 'fern')).toHaveLength(1))
-    await host.respondPermission(first.owner, 'turn_1_perm', { outcome: 'allow' }, world.window)
-    const finish = agentToolsFor(host, first.owner).tools.find(
-      (entry) => entry.name === 'reply_to_parent',
-    )!
-    await finish.call({ piece: first.label, outcome: 'done', summary: 'Done.' })
+    const { host, caller, first } = await aSettledConversation(provider)
 
     await host.close(first.owner, world.window)
     world.store.setModel(first.owner, 'carried-but-unlisted')
@@ -223,20 +229,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
   })
 
   it(`${provider}: a move whose brief could not be queued is undone`, async () => {
-    world.anAgent('fern', 'normal', provider)
-    world.anAgent('moss', 'nothing kept')
-    world.store.setDefaultApprovalMode('auto')
-    const host = connectedHost()
-    const caller = await openCaller(host)
-    const first = await world.gives(host, caller, 'fern', choice(provider))
-    expect(first.ok).toBe(true)
-    if (!first.ok) throw new Error(first.refusal.reason)
-    await vi.waitFor(() => expect(world.sent.filter((turn) => turn.as === 'fern')).toHaveLength(1))
-    await host.respondPermission(first.owner, 'turn_1_perm', { outcome: 'allow' }, world.window)
-    const finish = agentToolsFor(host, first.owner).tools.find(
-      (entry) => entry.name === 'reply_to_parent',
-    )!
-    await finish.call({ piece: first.label, outcome: 'done', summary: 'Done.' })
+    const { host, caller, first } = await aSettledConversation(provider)
 
     vi.spyOn(Reflect.get(host, 'queuedDeliveries'), 'queueAs').mockRejectedValueOnce(
       new Error('the brief could not be queued'),
