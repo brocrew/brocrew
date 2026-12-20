@@ -31,7 +31,7 @@ async function openFixture() {
     'chooser.html',
     `<!doctype html>
     <button onclick="document.querySelector('#picker').click()">Add document</button>
-    <input id="picker" type="file" hidden>
+    <input id="picker" type="file" hidden oncancel="document.body.dataset.chooserCanceled = 'yes'">
     <input id="direct" type="file" aria-label="Direct upload">
     <ul aria-label="Documents"></ul>
     <a href="chooser.html" target="_blank">Open upload popup</a>
@@ -157,6 +157,7 @@ it('leaves the native chooser available to a person between agent actions', asyn
   // Headless Chrome has no OS dialog. This click bypasses the agent tool and verifies
   // that no Playwright chooser subscription remains to suppress the native picker.
   await tab.page.getByRole('button', { name: 'Add document' }).click()
+  await tab.page.waitForFunction(() => document.body.dataset.chooserCanceled === 'yes')
   expect(tab.notes).toEqual([])
 }, 30_000)
 

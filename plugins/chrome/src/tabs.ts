@@ -91,6 +91,13 @@ export function bareUrl(raw: string): string {
 export interface TabRegistryOptions {
   start?: number
 }
+// Playwright 1.62 sends the first/last listener subscription without waiting for Chrome.
+// The same channel operation is awaitable and idempotent for this page dispatcher.
+type FileChooserSubscription = {
+  _channel: {
+    updateSubscription(params: { event: 'fileChooser'; enabled: boolean }): Promise<void>
+  }
+}
 export class TabRegistry {
   private next: number
   private readonly tabs = new Map<string, TabState>()
@@ -194,12 +201,14 @@ export class TabRegistry {
     const session = context.newCDPSession
       ? await untilAbort(context.newCDPSession(page), signal, detach)
       : undefined
+    const channel = session ? (page as unknown as FileChooserSubscription)._channel : undefined
+    const intercept = (enabled: boolean) =>
+      channel?.updateSubscription({ event: 'fileChooser', enabled })
     const target = ref ? `ref ${ref}` : "the upload control's ref"
     const note = `Nothing was chosen. No system dialog was shown. Use upload_file with ${target} and the file paths.`
     let reported = false
     const report = () => {
       if (reported || tab.fileChooser.accept) return
-      tab.notes.push(note)
       reported = true
     }
     const receive = (chooser: FileChooser) => {
@@ -215,15 +224,18 @@ export class TabRegistry {
           .catch(() => undefined)
       }
     }
-    const stop = () => {
-      page.off('filechooser', receive)
-      if (session) {
-        session.off('Page.fileChooserOpened', report)
-        detach(session)
+    const stop = async () => {
+      try {
+        // Await Chrome's transition before off() queues its duplicate unsubscribe.
+        await intercept(false)
+      } finally {
+        page.off('filechooser', receive)
+        if (session) {
+          session.off('Page.fileChooserOpened', report)
+          detach(session)
+        }
       }
     }
-    // Playwright enables interception for the first listener and disables it for the last.
-    page.on('filechooser', receive)
     try {
       // Chrome's event arrives before Playwright fetches the element for FileChooser.
       // Use it to report an unfilled chooser in the originating action's reply.
@@ -235,8 +247,11 @@ export class TabRegistry {
         )
       }
       signal.throwIfAborted()
+      const enabling = intercept(true)
+      page.on('filechooser', receive)
+      if (enabling) await untilAbort(enabling, signal)
     } catch (error) {
-      stop()
+      await stop()
       throw error
     }
     return { stop, note: () => (reported ? note : undefined) }
