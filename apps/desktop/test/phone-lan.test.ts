@@ -115,7 +115,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         transcriptReads += 1
         if (refuseLook) throw new Error('This fictional conversation is unavailable.')
         if (sessionId === otherId) return other
-        if (sessionId === starredId) return { ...other, sessionId: starredId }
+        if (sessionId === starredId) return { ...other, sessionId: starredId, profileId: 'keeper' }
         if (sessionId === approvalId) return approval
         if (!afterSleep) return opened
         return {
@@ -824,7 +824,8 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
 
         const reviewerRow = list.locator(`[data-cy="open-session-${reviewerId}"]`)
         expect(await reviewerRow.getAttribute('aria-label')).toBe('W5 · Illustration notes')
-        await reviewerRow.getByText('Illustration notes', { exact: true }).click()
+        // Its title reads as the Mac's rail row reads it: the work's label, then its title.
+        await reviewerRow.getByText('W5 · Illustration notes', { exact: true }).click()
         const reviewerReply = conversation.getByText('Reviewer fictional reply', { exact: true })
         await reviewerReply.waitFor()
         await phone.goBack()
