@@ -90,6 +90,14 @@ describe('a renewed login moves the idle conversations that hold the old one', (
     expect(calls).toEqual([])
   })
 
+  it('does nothing where a login change reaches only the lives on that sign-in', async () => {
+    const renewer = { ...aConversation('renewer'), provider: 'codex' } as HostedSession
+    const idle = { ...aConversation('idle'), provider: 'codex' } as HostedSession
+    const { reopens, calls } = aHost([renewer, idle])
+    await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
+    expect(calls).toEqual([])
+  })
+
   it('says once how many it reopened and how many it left', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     const renewer = aConversation('renewer')
