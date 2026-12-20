@@ -96,7 +96,7 @@ function releaseOwnedLock(path: string): void {
   removed(released)
 }
 
-function lstatOrNull(path: string): Stats | null {
+export function lstatOrNull(path: string): Stats | null {
   try {
     return lstatSync(path)
   } catch {
@@ -104,7 +104,7 @@ function lstatOrNull(path: string): Stats | null {
   }
 }
 
-function statOrNull(path: string): Stats | null {
+export function statOrNull(path: string): Stats | null {
   try {
     return statSync(path)
   } catch {

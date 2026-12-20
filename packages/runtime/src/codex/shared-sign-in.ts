@@ -11,14 +11,12 @@ import {
 } from 'node:fs'
 import { basename, dirname, join, relative, resolve } from 'node:path'
 import { writeAtomicallySync } from '../atomic-write'
-import { withProviderHomeLock } from '../internal/provider-home'
+import { lstatOrNull, statOrNull, withProviderHomeLock } from '../internal/provider-home'
 import {
   NoCodexSignInOnThisComputerError,
   codexAccountOf,
   codexRefreshedAt,
-  lstatOrNull,
   readOrNull,
-  statOrNull,
 } from './auth'
 
 /**

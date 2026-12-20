@@ -1,9 +1,9 @@
-import { type Stats, lstatSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { AuthUnavailableError, type AuthHealth } from '../internal/auth'
-import { exactLstatOrNull } from '../internal/provider-home'
+import { exactLstatOrNull, statOrNull } from '../internal/provider-home'
 import { nativeAccountTag } from './account-identity'
 import { isRecord } from '../wire-values'
 
@@ -166,20 +166,4 @@ export function codexRefreshedAt(text: string): number | null {
   const said = isRecord(json) ? json['last_refresh'] : undefined
   const at = typeof said === 'string' ? Date.parse(said) : Number.NaN
   return Number.isFinite(at) ? at : null
-}
-
-export function statOrNull(path: string): Stats | null {
-  try {
-    return statSync(path)
-  } catch {
-    return null
-  }
-}
-
-export function lstatOrNull(path: string): Stats | null {
-  try {
-    return lstatSync(path)
-  } catch {
-    return null
-  }
 }
