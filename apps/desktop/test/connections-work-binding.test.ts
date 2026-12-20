@@ -139,7 +139,7 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
     })
   }
 
-  it(`${provider}: an existing service is refused another connection and keeps its own`, async () => {
+  it(`${provider}: an existing service follows the picker: another connection here moves it`, async () => {
     keySaved = false
     world.anAgent('fern', 'service', provider)
     world.anAgent('moss', 'nothing kept')
@@ -152,17 +152,9 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
       expect(world.store.connectionOf(first.owner)).toBe(`${provider}:sign-in`),
     )
     keySaved = true
-    const before = boundState()
     const given = await world.gives(host, caller, 'fern', { connectionId: `${provider}:api-key` })
-    expect(given).toMatchObject({
-      ok: false,
-      refusal: {
-        rail: 'malformed-request',
-        reason: 'That service keeps the connection it started on.',
-      },
-    })
-    expect(boundState()).toEqual(before)
-    expect(world.store.connectionOf(first.owner)).toBe(`${provider}:sign-in`)
+    expect(given).toMatchObject({ ok: true, owner: first.owner })
+    expect(world.store.connectionOf(first.owner)).toBe(`${provider}:api-key`)
   })
 
   it(`${provider}: a give naming another connection on this computer moves a started conversation to it`, async () => {
@@ -191,6 +183,68 @@ for (const provider of ['claude', 'codex'] as const satisfies readonly Provider[
     await vi.waitFor(() => expect(world.sent.filter((turn) => turn.as === 'fern')).toHaveLength(2))
     expect(world.resumesAsked).toBeGreaterThan(0)
     expect(world.store.connectionOf(first.owner)).toBe(`${provider}:api-key`)
+  })
+
+  it(`${provider}: a move that names no model carries the pair, and the new list must hold it`, async () => {
+    world.anAgent('fern', 'normal', provider)
+    world.anAgent('moss', 'nothing kept')
+    world.store.setDefaultApprovalMode('auto')
+    const host = connectedHost()
+    const caller = await openCaller(host)
+    const first = await world.gives(host, caller, 'fern', choice(provider))
+    expect(first.ok).toBe(true)
+    if (!first.ok) throw new Error(first.refusal.reason)
+    await vi.waitFor(() => expect(world.sent.filter((turn) => turn.as === 'fern')).toHaveLength(1))
+    await host.respondPermission(first.owner, 'turn_1_perm', { outcome: 'allow' }, world.window)
+    const finish = agentToolsFor(host, first.owner).tools.find(
+      (entry) => entry.name === 'reply_to_parent',
+    )!
+    await finish.call({ piece: first.label, outcome: 'done', summary: 'Done.' })
+
+    await host.close(first.owner, world.window)
+    world.store.setModel(first.owner, 'carried-but-unlisted')
+    const before = boundState()
+    const refused = await world.gives(host, caller, 'fern', {
+      to: first.owner,
+      connectionId: `${provider}:api-key`,
+    })
+    expect(refused).toMatchObject({ ok: false, refusal: { rail: 'name-the-connection-and-model' } })
+    expect(boundState()).toEqual(before)
+    expect(world.store.connectionOf(first.owner)).toBe(`${provider}:sign-in`)
+
+    world.store.setModel(first.owner, `fake-${provider}-a`)
+    const moved = await world.gives(host, caller, 'fern', {
+      to: first.owner,
+      connectionId: `${provider}:api-key`,
+    })
+    expect(moved).toMatchObject({ ok: true, owner: first.owner })
+    expect(world.store.connectionOf(first.owner)).toBe(`${provider}:api-key`)
+    expect(world.store.whatItRunsOn(first.owner)?.model).toBe(`fake-${provider}-a`)
+  })
+
+  it(`${provider}: a move whose brief could not be queued is undone`, async () => {
+    world.anAgent('fern', 'normal', provider)
+    world.anAgent('moss', 'nothing kept')
+    world.store.setDefaultApprovalMode('auto')
+    const host = connectedHost()
+    const caller = await openCaller(host)
+    const first = await world.gives(host, caller, 'fern', choice(provider))
+    expect(first.ok).toBe(true)
+    if (!first.ok) throw new Error(first.refusal.reason)
+    await vi.waitFor(() => expect(world.sent.filter((turn) => turn.as === 'fern')).toHaveLength(1))
+    await host.respondPermission(first.owner, 'turn_1_perm', { outcome: 'allow' }, world.window)
+    const finish = agentToolsFor(host, first.owner).tools.find(
+      (entry) => entry.name === 'reply_to_parent',
+    )!
+    await finish.call({ piece: first.label, outcome: 'done', summary: 'Done.' })
+
+    vi.spyOn(Reflect.get(host, 'queuedDeliveries'), 'queueAs').mockRejectedValueOnce(
+      new Error('the brief could not be queued'),
+    )
+    await expect(
+      world.gives(host, caller, 'fern', { to: first.owner, ...choice(provider, 'api-key') }),
+    ).rejects.toThrow('the brief could not be queued')
+    expect(world.store.connectionOf(first.owner)).toBe(`${provider}:sign-in`)
   })
 
   it(`${provider}: a give naming a server for a conversation on this computer is refused with its reason`, async () => {
