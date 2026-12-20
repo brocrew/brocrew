@@ -214,6 +214,41 @@ it('a restart from the checkpoint keeps the stall evidence a cold read keeps', (
   expect(restarted.counted.rows).toBeLessThan(coldEngine.counted.rows)
 })
 
+it('a restart seeds the incidents read’s own folds too, and its first incidents answer is the cold one', () => {
+  const f = fixture()
+  const madeBy = 'fictional-build'
+  const incidentFolds = (engine: ReturnType<typeof anEngine>['engine']) => {
+    const answers = (engine as unknown as { answers: SnapshotFoldAnswers }).answers
+    return ['reconciliation', 'messages'].map((fold) =>
+      [...(answers.get(fold)?.keys() ?? [])].sort(),
+    )
+  }
+  const incidentsAfterListing = (engine: ReturnType<typeof anEngine>['engine']) => {
+    const listing = engine.read({ kind: 'listing' }) as WindowReadResult & { cacheToken: string }
+    const read = engine.read({
+      kind: 'incidents',
+      reuse: { token: listing.cacheToken, changed: [] },
+    })
+    if (read.kind !== 'incidents') throw new Error('no incidents')
+    return { token: listing.cacheToken, owners: read.owners }
+  }
+  const { engine } = anEngine(f.file, madeBy)
+  const { token } = incidentsAfterListing(engine)
+  const kept = engine.read({ kind: 'checkpoint', reuse: { token, changed: [] } })
+  if (kept.kind !== 'checkpoint') throw new Error('no checkpoint')
+  expect(f.store.keepWindowFoldCheckpoint(madeBy, kept.rows, seenAt(f.db))).toBe(true)
+  const folded = incidentFolds(engine)
+  expect(folded.every((owners) => owners.length > 0)).toBe(true)
+
+  const restarted = anEngine(f.file, madeBy).engine
+  restarted.read({ kind: 'listing' })
+  // Seeded at the restart's first read, before any incidents read made them.
+  expect(incidentFolds(restarted)).toEqual(folded)
+  expect(incidentsAfterListing(restarted).owners).toEqual(
+    incidentsAfterListing(anEngine(f.file).engine).owners,
+  )
+})
+
 it('keeping the checkpoint moves no window answer', () => {
   const f = fixture()
   const sample = windowWriterSampler(f.db, () => true)
