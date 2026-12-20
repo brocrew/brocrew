@@ -187,7 +187,7 @@ export interface AgentToolHost {
   ): Promise<ReplyOutcome>
   replyTaskChoice(caller: string): string | undefined
   maySaveMemory(sessionId: string): boolean
-  listedBoard(sessionId: string): Promise<PieceBoard>
+  pieceBoard(sessionId: string): PieceBoard
   answersHeldFor(sessionId: string): ReadonlySet<string>
   pieceRecord(sessionId: string, spelled: string, selection?: TaskRecordSelection): PieceRecord
   pieceIdForAddress(spelled: string): string | null

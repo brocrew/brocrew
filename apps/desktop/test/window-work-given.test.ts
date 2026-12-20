@@ -614,23 +614,24 @@ it('discards the whole prepared footer after two moving snapshots', async () => 
 })
 
 // Card 1344 follow-up: a giver's pieces fold every ledger it gave to, so the window worker folds
-// them for the start notice and for `list_tasks`, and the main thread does not.
-it('the worker answers what givers gave as the store does, open only when asked', () => {
+// what is still open for the start notice, and the main thread does not.
+it('the worker answers what givers gave that is still open, as the store does, without briefs', () => {
   const f = fixture()
   const engine = new WindowReadEngine(f.file)
   cleanup.push(() => engine.close())
-  for (const open of [true, false]) {
-    const result = engine.read({ kind: 'pieces-given', givers: ['giver', 'holder'], open })
-    expect(result.kind).toBe('pieces-given')
-    if (result.kind !== 'pieces-given') return
-    expect(result.pieces.value).toEqual([
-      ...f.store.piecesGivenBy('giver', undefined, open ? 'open' : undefined),
-      ...f.store.piecesGivenBy('holder', undefined, open ? 'open' : undefined),
-    ])
-  }
+  const result = engine.read({ kind: 'pieces-given', givers: ['giver', 'holder'] })
+  expect(result.kind).toBe('pieces-given')
+  if (result.kind !== 'pieces-given') return
+  const open = [
+    ...f.store.piecesGivenBy('giver', undefined, 'open'),
+    ...f.store.piecesGivenBy('holder', undefined, 'open'),
+  ]
+  expect(open.length).toBeGreaterThan(0)
+  expect(result.pieces.value).toEqual(open.map(({ brief: _brief, ...row }) => row))
+  expect(JSON.stringify(result)).not.toContain('Report the result')
 })
 
-it('with a window worker, the start notice and the list_tasks board fold no given work on main', async () => {
+it('with a window worker, the start notice folds no given work on main', async () => {
   const f = fixture()
   const engine = new WindowReadEngine(f.file)
   const asked: string[] = []
@@ -641,14 +642,16 @@ it('with a window worker, the start notice and the list_tasks board fold no give
     },
     close: async () => engine.close(),
   })
-  const board = host.pieceBoard('giver')
   const open = f.store.piecesGivenBy('giver', undefined, 'open')
   const foldedOnMain = vi.spyOn(f.store, 'piecesGivenBy')
 
-  expect(await host.openWorkGivenBy(['giver'])).toEqual(open)
-  expect(await host.listedBoard('giver')).toEqual(board)
+  const given = await host.openWorkGivenBy(['giver'])
+  expect(given.map(({ piece, state }) => ({ piece, state }))).toEqual(
+    open.map(({ piece, state }) => ({ piece, state })),
+  )
+  expect(() => given[0]!.brief).toThrow()
   expect(foldedOnMain).not.toHaveBeenCalled()
-  expect(asked.filter((kind) => kind === 'pieces-given')).toHaveLength(2)
+  expect(asked).toEqual(['pieces-given'])
 })
 
 it('without a window worker, the start notice reads what was given at once, as before', () => {

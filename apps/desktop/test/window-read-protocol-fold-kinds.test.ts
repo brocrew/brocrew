@@ -19,7 +19,7 @@ const askedOnly = [
   ['reconciliation-folds', { holders: [] }],
   ['work-given', { sessionId: 'fictional' }],
   ['work-given-edges', { sessionId: 'fictional' }],
-  ['pieces-given', { givers: ['fictional'], open: true }],
+  ['pieces-given', { givers: ['fictional'] }],
   ['files', { sessionId: 'fictional', givers: [] }],
   ['link-state', { nameNeeded: false, sessionId: 'fictional', represented: [] }],
 ] as const

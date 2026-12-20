@@ -7,6 +7,7 @@ import { RECENT_ACTIVITY_LINES, type RecentActivityReading } from '../../shared/
 import { FOREST_PAGE, FOREST_WINDOWS } from '../../shared/the-whole-forest'
 import type { ForestFirstRead } from './forest-first-read'
 import type { SessionStore } from '../db/session-store'
+import type { PieceRow } from '../../shared/task-contracts'
 import type { SkipNote } from '../../shared/rows-unread'
 import type { WindowFact, WindowWorkReading } from './window-work-reading'
 
@@ -125,7 +126,6 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
     .object({
       kind: z.literal('pieces-given'),
       givers: conversationIds.min(1),
-      open: z.boolean(),
       reuse: foldReuse.optional(),
     })
     .strict(),
@@ -238,10 +238,10 @@ interface WindowWorkGivenEdges {
   readonly work: ReturnType<SessionStore['workThisOneGaveOut']>
   readonly deps?: readonly string[]
 }
-/** What the givers gave, folded in the worker, with the rows each owner's fold skipped. */
+/** What the givers gave that is still open, folded in the worker, without briefs. */
 interface WindowPiecesGiven {
   readonly kind: 'pieces-given'
-  readonly pieces: WindowFact<ReturnType<SessionStore['piecesGivenBy']>>
+  readonly pieces: WindowFact<readonly Omit<PieceRow, 'brief'>[]>
 }
 interface WindowTurnBlockCandidates {
   readonly kind: 'turn-block-candidates'

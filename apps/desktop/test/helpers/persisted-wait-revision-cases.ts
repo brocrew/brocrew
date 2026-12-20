@@ -223,12 +223,16 @@ export function registerPersistedWaitCases({
     const engine = openReconciliationReader()
     let replies = deferred()
     let captured = deferred()
+    // A start's notice reads its open given work too (card 1344 follow-up): only the
+    // reconciliation reads are held and counted here.
     const read = vi.fn<WindowStoreReader['read']>(async (query) => {
       const result = engine.read(query)
+      if (query.kind !== 'reconciliation-folds') return result
       captured.resolve()
       await replies.promise
       return result
     })
+    const folds = () => read.mock.calls.filter(([query]) => query.kind === 'reconciliation-folds')
     replaceHost(build({ read, close: async () => engine.close() }))
     const reconciliation = host()['reconciliation']
     vi.spyOn(reconciliation, 'reconcileWork').mockImplementation(() => {})
@@ -244,8 +248,8 @@ export function registerPersistedWaitCases({
     try {
       for (let at = 1; at <= overtaken; at++) {
         await Promise.race([captured.promise, pass])
-        expect(read).toHaveBeenCalledTimes(at)
-        expect(read.mock.calls[at - 1]![0]).toMatchObject({
+        expect(folds()).toHaveLength(at)
+        expect(folds()[at - 1]![0]).toMatchObject({
           kind: 'reconciliation-folds',
           holders: [owner],
         })
@@ -259,7 +263,7 @@ export function registerPersistedWaitCases({
       replies.resolve()
       await pass
     }
-    expect(read).toHaveBeenCalledTimes(2)
+    expect(folds()).toHaveLength(2)
     // The holder its own write touched is read on the main thread, never from the overtaken reply.
     expect(pieces).toHaveBeenCalledOnce()
     const snapshot = pieces.mock.calls[0]![1]

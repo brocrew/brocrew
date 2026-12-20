@@ -2713,16 +2713,8 @@ export class RuntimeHost implements LiveHost {
 
   // ── the pieces a conversation holds and gave, taking one back, and replies (393, S2 + S3) ───────
 
-  pieceBoard(sessionId: string, given?: (unread: RowsUnread) => readonly PieceRow[]): PieceBoard {
-    return this.workReads.pieceBoard(sessionId, given)
-  }
-
-  /** The board for `list_tasks`, its given half folded in the window worker when there is one. */
-  async listedBoard(sessionId: string): Promise<PieceBoard> {
-    if (this.deps.windowReader === undefined) return this.pieceBoard(sessionId)
-    const givers = this.deliveryAndWindow.theIdsItStandsFor(sessionId)
-    const given = await this.piecesGivenInTheWorker(givers, false).catch(() => undefined)
-    return this.pieceBoard(sessionId, given && ((unread) => readWindowFact(given, unread)))
+  pieceBoard(sessionId: string): PieceBoard {
+    return this.workReads.pieceBoard(sessionId)
   }
 
   pieceRecord(sessionId: string, spelled: string, selection?: TaskRecordSelection): PieceRecord {
@@ -3477,20 +3469,27 @@ export class RuntimeHost implements LiveHost {
 
   /**
    * What `givers` gave that is still open. Each giver's fold reads every ledger it gave to, so with
-   * a window worker it is folded there; without one, here and at once.
+   * a window worker it is folded there, and comes back without briefs (reading one throws, as an
+   * incident read's does); without one, here and at once.
    */
   openWorkGivenBy(givers: readonly string[]): readonly PieceRow[] | Promise<readonly PieceRow[]> {
     const here = () =>
       givers.flatMap((giver) => this.deps.store.piecesGivenBy(giver, undefined, 'open'))
     if (this.deps.windowReader === undefined || givers.length === 0) return here()
-    return this.piecesGivenInTheWorker(givers, true).then((fact) => readWindowFact(fact), here)
-  }
-
-  private piecesGivenInTheWorker(givers: readonly string[], open: boolean) {
-    return this.windowReads.query({ kind: 'pieces-given', givers: [...givers], open }, (result) => {
-      if (result.kind !== 'pieces-given') throw new WindowReadUnavailable()
-      return result.pieces
-    })
+    const briefless = {
+      enumerable: false,
+      get: (): never => {
+        throw new WindowReadUnavailable()
+      },
+    }
+    return this.windowReads
+      .query({ kind: 'pieces-given', givers: [...givers] }, (result) => {
+        if (result.kind !== 'pieces-given') throw new WindowReadUnavailable()
+        return readWindowFact(result.pieces).map(
+          (row) => Object.defineProperty({ ...row }, 'brief', briefless) as PieceRow,
+        )
+      })
+      .catch(here)
   }
 
   async workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut>> {

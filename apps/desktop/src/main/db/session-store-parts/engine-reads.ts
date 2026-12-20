@@ -138,15 +138,10 @@ export function boardPieces<Shown>(
   unread: RowsUnread,
   givers: () => readonly string[],
   asWaiting: (pieces: readonly PieceRow[]) => readonly Shown[],
-  /** The givers' pieces already folded, as the window worker reads them. */
-  given?: (unread: RowsUnread) => readonly PieceRow[],
 ) {
   const root = store.rootOf(sessionId)
   const hold = asWaiting(store.piecesOwnedBy(sessionId, unread))
-  const gave =
-    given === undefined
-      ? givers().flatMap((giver) => asWaiting(store.piecesGivenBy(giver, unread)))
-      : asWaiting(given(unread))
+  const gave = givers().flatMap((giver) => asWaiting(store.piecesGivenBy(giver, unread)))
   return { root, hold, gave }
 }
 

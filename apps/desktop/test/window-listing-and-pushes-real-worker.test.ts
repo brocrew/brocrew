@@ -608,6 +608,8 @@ async function exercise(measureAtScale: boolean, signal: AbortSignal) {
       listing: 450,
       routes: 400,
       incidents: 900,
+      // Card 1344 follow-up: a start notice's open given work, without briefs.
+      'pieces-given': 400,
     }
     for (const one of readings) {
       expect(one.carriesBrief, one.kind).toBe(false)
