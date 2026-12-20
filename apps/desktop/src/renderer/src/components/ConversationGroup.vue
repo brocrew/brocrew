@@ -141,6 +141,7 @@ const emit = defineEmits<{
               :minute="railMinute"
               :id-prefix="section.rowIdPrefix"
               layout="contents"
+              :worker="!!row.worker"
               :cy="views.railCy(row)"
             >
               <template #lead>

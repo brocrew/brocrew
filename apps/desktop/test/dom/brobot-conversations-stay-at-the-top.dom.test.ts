@@ -18,6 +18,7 @@ import { memoryStorage } from './memory-storage'
 import { workerRows, identities, NOW } from './parallel-workers-fixture'
 import { drawnReady } from './drawn'
 import IconSprite from '../../src/renderer/src/components/IconSprite.vue'
+import ConversationRow from '../../src/renderer/src/components/ConversationRow.vue'
 
 const ids = (m: ReturnType<typeof mount>, key: string) =>
   [...m.q(`rail-rows-${key}`).querySelectorAll<HTMLElement>('[data-session-id]')].map(
@@ -440,3 +441,108 @@ for (const width of [251.68, 266.2]) {
     expect(m.selected).toEqual(['person-21'])
   })
 }
+
+it.each([252, 390])('joins the pooled worker status at %spx without empty parts', async (width) => {
+  const worker = {
+    ...workerRows(1)[0]!,
+    cwd: '/fictional/work',
+    state: { is: 'idle' as const },
+    running: 'not-running' as const,
+    status: 'idle' as const,
+    updatedAt: Date.now() - 10 * 60_000,
+  }
+  const m = await draw([worker])
+  m.host.style.width = `${width}px`
+  const line = m.q('rail-profile-recipe-1').closest('small')!
+  const words = line.textContent?.replace(/\s+/g, ' ').trim()
+  expect(words).toBe('Mira · idle · 10m ago · work')
+  const word = m.q('rail-state-word-recipe-1')
+  expect(word.clientWidth + 1).toBeGreaterThanOrEqual(word.scrollWidth)
+  const standing = word.querySelector('.rail-standing-word-text')!
+  const age = line.querySelector('time')!.parentElement!
+  expect(age.getBoundingClientRect().left - standing.getBoundingClientRect().right).toBeLessThan(2)
+})
+
+it('does not add a separator for a missing worker status part', () => {
+  const m = mount(ConversationRow, {
+    row: {
+      id: 'worker',
+      facets: null,
+      plateLabel: 'Worker',
+      head: 'plain',
+      title: 'Worker',
+      status: { activityAt: NOW - 10 * 60_000, place: ' ', tail: [''] },
+    },
+    layout: 'contents',
+    worker: true,
+    minute: NOW,
+  })
+  expect(m.host.querySelector('#row-state-worker')?.textContent?.trim()).toBe('10m ago')
+})
+
+it('keeps a short worker state visible beside a long directory name', () => {
+  const m = mount(
+    ConversationRow,
+    {
+      row: {
+        id: 'worker',
+        facets: null,
+        plateLabel: 'Worker',
+        head: 'plain',
+        canonical: true,
+        title: 'Worker',
+        status: {
+          profile: 'Fictional Dev',
+          word: 'idle',
+          activityAt: NOW - 10 * 60_000,
+          place: 'a-directory-with-a-name-that-does-not-fit-the-rail',
+        },
+      },
+      layout: 'contents',
+      worker: true,
+      minute: NOW,
+    },
+    { width: 147 },
+  )
+  const state = m.host.querySelector<HTMLElement>('.rail-standing-word')!
+  const word = state.querySelector<HTMLElement>('.rail-standing-word-text')!
+  expect(word.getBoundingClientRect().width).toBeLessThanOrEqual(
+    state.getBoundingClientRect().width + 0.05,
+  )
+  const place = m.host.querySelector<HTMLElement>('.rail-standing-tail')!
+  expect(place.scrollWidth).toBeGreaterThan(place.clientWidth)
+  expect(place.getBoundingClientRect().right).toBeLessThanOrEqual(
+    state.closest('small')!.getBoundingClientRect().right + 0.05,
+  )
+})
+
+it('fits the whole short directory when the worker name has to shorten', () => {
+  const m = mount(
+    ConversationRow,
+    {
+      row: {
+        id: 'worker',
+        facets: null,
+        plateLabel: 'Fictional Dev',
+        head: 'plain',
+        canonical: true,
+        title: 'Fictional worker piece',
+        status: {
+          profile: 'Fictional Dev',
+          word: 'idle',
+          activityAt: NOW - 10 * 60_000,
+          place: 'work',
+        },
+      },
+      layout: 'contents',
+      worker: true,
+      minute: NOW,
+    },
+    { width: 147 },
+  )
+  const place = m.host.querySelector<HTMLElement>('.rail-standing-tail')!
+  const text = place.querySelector<HTMLElement>('span')!
+  expect(text.getBoundingClientRect().right).toBeLessThanOrEqual(
+    place.getBoundingClientRect().right + 0.05,
+  )
+})

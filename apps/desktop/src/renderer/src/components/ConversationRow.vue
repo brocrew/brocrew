@@ -27,6 +27,7 @@ const props = withDefaults(
     idPrefix?: string
     /** `contents` lets the row's parts sit in the list's own grid. */
     layout?: 'own' | 'contents'
+    worker?: boolean
     cy?: ConversationRowCy
     /** Seconds the agent has been silent, from the owner's own counter, for the plate. */
     silentSeconds?: number
@@ -87,15 +88,20 @@ const compactParts = computed(() =>
     ...tail.value,
   ].filter((part) => !!part.text),
 )
-const hasPrefix = computed(() => !!(s.value.profile || providerWord.value))
+const hasPrefix = computed(() => !!(s.value.profile?.trim() || providerWord.value))
+const hasWord = computed(() => !!s.value.word?.trim())
+const beforeAge = computed(() => hasPrefix.value || hasWord.value)
+const shortenProfileFirst = computed(
+  () => (s.value.profile?.length ?? 0) > (s.value.word?.length ?? 0),
+)
 /** Whether anything is drawn before the tail, so the tail's first part needs no separator. */
-const hasBefore = computed(() => hasPrefix.value || !!s.value.word || age.value !== null)
+const hasBefore = computed(() => beforeAge.value || age.value !== null)
 const tailParts = computed(() =>
   [
     { key: 'elsewhere', text: s.value.elsewhere, cy: props.cy.elsewhere, hint: undefined },
     { key: 'place', text: s.value.place, cy: undefined, hint: undefined },
     ...tail.value,
-  ].filter((part) => !!part.text),
+  ].filter((part) => part.text?.trim()),
 )
 </script>
 
@@ -187,6 +193,8 @@ const tailParts = computed(() =>
         :class="{
           'rail-standing-with-age': s.activityAt !== undefined,
           'rail-standing-canonical': props.row.canonical,
+          'rail-standing-worker': props.worker,
+          'rail-standing-shorten-profile': props.worker && shortenProfileFirst,
         }"
         :data-standing="s.standing"
         :aria-description="s.detail"
@@ -195,7 +203,7 @@ const tailParts = computed(() =>
         :title="statusText"
         ><span class="rail-standing-prefix"
           ><span
-            v-if="s.profile"
+            v-if="s.profile?.trim()"
             class="rail-standing-profile"
             :data-cy="props.cy.profile"
             :title="s.profile"
@@ -206,10 +214,10 @@ const tailParts = computed(() =>
             :title="providerWord ?? undefined"
             :data-cy="props.cy.provider"
           >
-            <template v-if="s.profile"> · </template>
+            <template v-if="s.profile?.trim()"> · </template>
             <ProviderLabel :provider="s.provider!" /> </span
-          ><template v-if="s.word">
-            <template v-if="hasPrefix"> · </template>
+          ><template v-if="hasWord">
+            <span v-if="hasPrefix" class="rail-standing-separator"> · </span>
             <!-- In a card the inner span keeps the word to two lines, so it carries the name. -->
             <span
               class="rail-standing-word"
@@ -223,7 +231,7 @@ const tailParts = computed(() =>
             </span></template
           ></span
         ><span v-if="age !== null" class="rail-standing-age">
-          <span> · </span>
+          <span v-if="beforeAge" class="rail-standing-separator"> · </span>
           <time :title="`${age} · ${fullTime(s.activityAt!)}`">{{ age }}</time> </span
         ><span v-if="tailParts.length > 0" class="rail-standing-tail" :data-cy="props.cy.place"
           ><template v-for="(part, i) in tailParts" :key="part.key"
@@ -449,6 +457,37 @@ const tailParts = computed(() =>
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.rail-standing-with-age.rail-standing-worker .rail-standing-prefix {
+  display: contents;
+}
+.rail-standing-worker .rail-standing-word {
+  flex-grow: 0;
+}
+/* Shorten the longer label first, so a short name or state stays legible. */
+.rail-standing-shorten-profile .rail-standing-profile:not(.rail-standing-provider) {
+  flex: 0 100 auto;
+  max-width: none;
+}
+.rail-standing-shorten-profile .rail-standing-word {
+  flex: none;
+  max-width: calc(100% - 4em);
+}
+.rail-standing-worker .rail-standing-age {
+  flex: none;
+  min-width: 0;
+}
+.rail-standing-worker .rail-standing-tail {
+  flex: 0 10 auto;
+  min-width: 0;
+}
+.rail-standing-shorten-profile .rail-standing-tail {
+  flex: none;
+  /* A long folder must leave room for the state, age and start of the name. */
+  max-width: max(0px, calc(100% - 8em));
+}
+.rail-standing-worker :is(.rail-standing-separator, .rail-standing-tail) {
+  white-space: pre;
 }
 .rail-worker-top {
   display: grid;
