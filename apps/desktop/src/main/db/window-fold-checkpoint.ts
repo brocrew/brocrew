@@ -1,4 +1,5 @@
 import { deserialize, serialize } from 'node:v8'
+import { z } from 'zod'
 import type { AppDatabase } from './connection'
 import { buildIdentity } from '../build-identity'
 import { FOLD_TERM, FOLD_TYPE_LIST } from './fold-index'
@@ -79,16 +80,20 @@ export interface FoldHead {
  * the answer reaches twice (a piece row in the answer, the fold's rows and its open map) is written
  * once and read back shared, as the cold fold holds it.
  */
-export interface CheckpointRow {
-  readonly fold: string
-  readonly sessionId: string
-  readonly generation: number
-  readonly newest: number | null
-  readonly rows: number
-  readonly answer: Uint8Array
-  /** Bytes of the existing answer at this key, if any, freed by the upsert. */
-  readonly replacedBytes?: number
-}
+export const checkpointRow = z
+  .object({
+    fold: z.string().min(1),
+    sessionId: z.string().min(1),
+    generation: z.number().int().nonnegative().safe(),
+    newest: z.number().int().nonnegative().safe().nullable(),
+    rows: z.number().int().nonnegative().safe(),
+    answer: z.instanceof(Uint8Array),
+    /** Bytes of the existing answer at this key, if any, freed by the upsert. */
+    replacedBytes: z.number().int().nonnegative().safe().optional(),
+  })
+  .strict()
+/** One source for the row and the worker's reply schema: a field added here is accepted there. */
+export type CheckpointRow = Readonly<z.infer<typeof checkpointRow>>
 
 /**
  * This build's commit, or undefined for an uncommitted or dirty build; callers then skip the

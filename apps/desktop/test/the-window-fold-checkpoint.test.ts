@@ -1,5 +1,6 @@
 import { serialize } from 'node:v8'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, expectTypeOf, it, vi } from 'vitest'
+import type { z } from 'zod'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { sameWindowWriter } from '../src/main/database/window-stamps'
 import { windowReadResult, type WindowReadResult } from '../src/main/database/window-read-protocol'
@@ -292,6 +293,18 @@ it('a checkpoint reply that replaces saved rows passes the reader’s reply chec
   if (reply.kind !== 'checkpoint') throw new Error('no checkpoint')
   expect(reply.rows.some((row) => (row.replacedBytes ?? 0) > 0)).toBe(true)
   expect(windowReadResult.safeParse(reply).success).toBe(true)
+})
+
+it('every top-level field a reply type names is one the strict reply schema accepts (1556)', () => {
+  type Parsed = z.infer<typeof windowReadResult>
+  type Kind = WindowReadResult['kind']
+  type Unaccepted = {
+    [K in Kind]: Exclude<
+      keyof Extract<WindowReadResult, { kind: K }>,
+      keyof Extract<Parsed, { kind: K }>
+    >
+  }[Kind]
+  expectTypeOf<Unaccepted>().toEqualTypeOf<never>()
 })
 
 it('offers checkpoint rows again after the first attempt was not saved', () => {
