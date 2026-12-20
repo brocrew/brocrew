@@ -5,7 +5,8 @@ import { nextTick } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import type { SessionRecord } from '../../src/renderer/src/lib/session-record'
 import type { ToolRegistry } from '../../src/renderer/src/lib/transcript'
-import { mount, paneProps, permission, record, unmountAll, visible, type Mounted } from './harness'
+import { META, mount, paneProps, record, unmountAll, visible, type Mounted } from './harness'
+import { givenAnswer } from './what-this-agent-was-given.fixture'
 import {
   cleanUp,
   STATED_AT,
@@ -23,7 +24,10 @@ import {
  * shared fixture is `session-tools.fixture.ts`.
  */
 
-afterEach(cleanUp)
+afterEach(async () => {
+  await cleanUp()
+  delete (window as { api?: unknown }).api
+})
 
 /* ──────────────────────────────────────────────── §7 · the narrow layout, and the way back ────── */
 
@@ -112,11 +116,11 @@ describe('§8 · it is on paper because it is hosted, not because it says so', (
 /* ────────────────────────────────────────────────────────────────────── §9 · reaching the sheet ── */
 
 /**
- * 🔴 **The door — the half of `358` that answers *"I could not find them."***
+ * 🔴 **The door — the half of `358` that answers *"I could not find them."*** One button on the
+ * Agent panel, "Instructions, memory and tools", and the tools sheet in its Tools tab.
  *
- * ⚠️ **Mounted through `ConversationPane`, not through `SessionHeader` alone.** The pane owns the
- * `OverlayHost` and the `toolsFor` guard; a test that emitted the event on the header would prove
- * the button emits and nothing about what opens.
+ * ⚠️ **Mounted through `ConversationPane`**, which owns the popup and passes it the conversation's
+ * control, so the test reaches the sheet the way a person does.
  */
 describe('§9 · reaching the workbench from the conversation (358)', () => {
   const withTools = (tools: ToolRegistry, events: TranscriptEvent[] = []): SessionRecord => {
@@ -125,88 +129,53 @@ describe('§9 · reaching the workbench from the conversation (358)', () => {
     return r
   }
 
-  /** The pane with the Agent panel open on its card, where the tools button stands. */
-  async function withTheCard(
-    tools: ToolRegistry,
-    events: TranscriptEvent[] = [],
-  ): Promise<Mounted> {
+  /** The pane with the Agent panel open on its card, whose one button opens the popup. */
+  async function withTheCard(tools: ToolRegistry): Promise<Mounted> {
+    const answer = givenAnswer()
+    ;(window as { api?: unknown }).api = {
+      runtime: { whatThisAgentWasGiven: async () => ({ ...answer, sessionId: META.sessionId }) },
+    }
     const m = mount(
       ConversationPane,
-      paneProps({ record: withTools(tools, events), drawerOpen: true, drawerTab: 'open' }),
+      paneProps({ record: withTools(tools), drawerOpen: true, drawerTab: 'open' }),
       { width: 1200, height: 808 },
     )
     await nextTick()
     return m
   }
 
-  it('⛔ the button carries BroBot’s own count — not the published total — and opens the workbench', async () => {
+  it('⛔ one button opens the popup, and its Tools tab draws the tools sheet', async () => {
     await page.viewport(1200, 808)
     const m = await withTheCard(CLAUDE)
 
-    // The header offers it no longer: the Agent panel does, in words.
-    expect(m.q('session-header').querySelector('[data-cy="open-session-tools"]')).toBeNull()
-    const door = m.q('open-session-tools')
+    // One button on the card, and no other way in: no Tools button and no count beside it.
+    const door = m.q('card-open-inputs')
     expect(visible(door)).toBe(true)
-    expect(door.tagName).toBe('BUTTON')
-    expect(door.innerText.replace(/\s+/g, ' ').trim()).toBe('Tools 3')
-
-    // ⛔ **The count is BroBot's own — three in this fixture.** `PUBLISHED_37` carries 37 names, of
-    // which 32 are the provider's built-ins; a `37` here would count those as ours.
-    expect(m.q('session-tools-count').innerText).toBe('3')
-    const hover = m.q('open-session-tools').getAttribute('title') ?? ''
-    expect(hover).toContain('3 of 3 BroCrew tools')
-    // 🔴 **…and WHEN that was true** (444 relay 1). ⛔ The number in the chip stays bare — a
-    // timestamp in a 20px badge is not readable — so the bar's hover is the only place on this
-    // surface that can carry the moment, and a count with no moment is the whole defect.
-    expect(hover, 'the bar says how many and not of when').toContain(
-      String(new Date(STATED_AT).getFullYear()),
-    )
-    expect(hover).toContain('Last reported')
+    expect(door.innerText.replace(/\s+/g, ' ').trim()).toBe('Instructions, memory and tools')
+    expect(m.all('open-session-tools')).toHaveLength(0)
+    expect(m.all('session-tools-count')).toHaveLength(0)
     expect(m.all('session-tools')).toHaveLength(0)
 
-    m.q('open-session-tools').click()
-    await nextTick()
-    expect(m.all('session-tools')).toHaveLength(1)
+    door.click()
+    const toolsTab = () => m.host.querySelector<HTMLElement>('[data-position="tools"]')
+    await expect.poll(toolsTab).not.toBeNull()
+    toolsTab()!.click()
+    await expect.poll(() => m.all('session-tools').length).toBe(1)
     expect(visible(m.q('session-tools'))).toBe(true)
     expect(m.q('tools-title').innerText).toBe('Tools')
     expect(m.q('tools-read-only').innerText.toLowerCase()).toContain('read-only')
-
-    // …and the overlay's own ✕ closes it, which is the chrome `OverlayHost` promises.
-    m.q('close-overlay').click()
-    await nextTick()
-    expect(m.all('session-tools')).toHaveLength(0)
+    // The popup owns the closing: the sheet in its tab draws no ✕ of its own.
+    expect(m.q('session-tools').querySelector('[data-cy="close-overlay"]')).toBeNull()
   })
 
-  it('⛔ no button at all when nothing has been reported — absent, never `0`', async () => {
+  it('⛔ no count anywhere on the card, whatever the conversation reported', async () => {
     await page.viewport(1200, 808)
-    const m = await withTheCard(UNTOLD)
-    // The card is drawn, with its other door.
-    expect(visible(m.q('card-open-inputs'))).toBe(true)
-    expect(m.all('open-session-tools')).toHaveLength(0)
-    // ⚑ The pair: the very same mount DOES draw it when there is something to say.
-    const other = await withTheCard(CODEX)
-    expect(other.q('session-tools-count').innerText).toBe('3')
-  })
-
-  it('the count is quiet — it must not borrow the amber that means “you are blocked”', async () => {
-    await page.viewport(1200, 808)
-    // ⛔ **A card really waiting**: the attention badge is `v-if="props.waiting > 0"` and `waiting`
-    // is DERIVED by the pane, so a fixture without one makes the comparison unreachable.
-    const m = await withTheCard(CLAUDE, [
-      permission('req_1'),
-      { type: 'status', state: 'waiting_permission' } as TranscriptEvent,
-    ])
-
-    const badge = m.q('session-panel-badge')
-    expect(
-      visible(badge),
-      'the attention badge must be on screen or this test compares nothing',
-    ).toBe(true)
-    const count = getComputedStyle(m.q('session-tools-count')).color
-    expect(count, 'the tools count borrowed the attention badge’s ink').not.toBe(
-      getComputedStyle(badge).color,
-    )
-    expect(count, 'the count is drawn in something').not.toBe('')
+    for (const tools of [CLAUDE, CODEX, UNTOLD]) {
+      const m = await withTheCard(tools)
+      expect(visible(m.q('card-open-inputs'))).toBe(true)
+      expect(m.all('session-tools-count')).toHaveLength(0)
+      unmountAll()
+    }
   })
 })
 

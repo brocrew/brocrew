@@ -34,6 +34,7 @@ import WhatTheModelGot from './WhatTheModelGot.vue'
 import InstructionOverviewDisclosures from './InstructionOverviewDisclosures.vue'
 import LaunchInstructionEvidence from './LaunchInstructionEvidence.vue'
 import ListDialogShell from './ListDialogShell.vue'
+import SessionTools from './SessionTools.vue'
 
 /**
  * "What this agent receives": Overview, then one tab per position in the provider's request, in
@@ -615,6 +616,12 @@ const versionLine = computed(() =>
         <p v-for="line in shown.foot" :key="line" class="note" data-cy="input-tab-foot">
           {{ line }}
         </p>
+        <!-- The tools the conversation reports having, beside the ones its launch sent. -->
+        <SessionTools
+          v-if="shown.key === 'tools' && props.state?.tools"
+          :tools="props.state.tools"
+          in-tab
+        />
       </template>
 
       <InstructionOverviewDisclosures

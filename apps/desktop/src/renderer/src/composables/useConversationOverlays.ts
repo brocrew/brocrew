@@ -43,8 +43,6 @@ export function useConversationOverlays(
    * Carries the session id, as viewing does, so a sheet does not stay open over another
    * conversation.
    */
-  const toolsFor = ref<string | null>(null)
-  const toolsOpen = computed(() => toolsFor.value === props.record.sessionId)
 
   // Keep the reader attached to the conversation that opened it.
   const inputsFor = ref<string | null>(null)
@@ -281,8 +279,6 @@ export function useConversationOverlays(
   return {
     viewing,
     openFor,
-    toolsFor,
-    toolsOpen,
     inputsFor,
     inputsOpen,
     workflowFor,
