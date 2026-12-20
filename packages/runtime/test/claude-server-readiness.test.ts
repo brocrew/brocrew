@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
@@ -15,18 +15,56 @@ afterEach(() => rmSync(folder, { recursive: true, force: true }))
 
 const environment = () => ({ PATH: folder, HOME: folder })
 
-unixIt('is ready when the account’s PATH Claude runs, without checking its sign-in', async () => {
+/** A stand-in Claude that records each call and answers `auth status` with the given words. */
+const standIn = (status: string, statusExit = 0): void =>
   writeFileSync(
     join(folder, 'claude'),
-    '#!/bin/sh\nprintf "%s\\n" "$@" > "$HOME/arguments"\nprintf "stand-in Claude\\n"\n',
+    `#!/bin/sh\nprintf "%s\\n" "$*" >> "$HOME/calls"\nif [ "$1" = auth ]; then printf '%s\\n' '${status}'; exit ${statusExit}; fi\nprintf "stand-in Claude\\n"\n`,
     { mode: 0o755 },
   )
+
+unixIt('is ready when the account’s PATH Claude runs and says it is signed in', async () => {
+  standIn('{"loggedIn": true, "authMethod": "claude.ai"}')
+  expect(await claudeServerReadiness({ env: environment() })).toEqual({
+    state: 'ready',
+    reason: 'Claude is signed in.',
+  })
+  expect(readFileSync(join(folder, 'calls'), 'utf8')).toBe('--version\nauth status\n')
+  expect(readdirSync(folder).sort()).toEqual(['calls', 'claude'])
+})
+
+unixIt(
+  'says Claude is not signed in on the server, with the command to sign in there',
+  async () => {
+    standIn('{"loggedIn": false, "authMethod": "none"}', 1)
+    expect(await claudeServerReadiness({ env: environment() })).toEqual({
+      state: 'not-signed-in',
+      reason: 'Not signed in on the server.',
+      command: `${join(folder, 'claude')} auth login`,
+    })
+  },
+)
+
+unixIt('quotes the sign-in command’s program path for the server’s shell', async () => {
+  const spaced = join(folder, 'my tools')
+  mkdirSync(spaced)
+  writeFileSync(
+    join(spaced, 'claude'),
+    `#!/bin/sh\nif [ "$1" = auth ]; then printf '{"loggedIn": false}\\n'; fi\n`,
+    { mode: 0o755 },
+  )
+  expect(await claudeServerReadiness({ env: { PATH: spaced, HOME: folder } })).toMatchObject({
+    state: 'not-signed-in',
+    command: `'${join(spaced, 'claude')}' auth login`,
+  })
+})
+
+unixIt('stays ready when the server’s Claude cannot say whether it is signed in', async () => {
+  standIn('unknown command auth', 1)
   expect(await claudeServerReadiness({ env: environment() })).toEqual({
     state: 'ready',
     reason: 'Claude is installed.',
   })
-  expect(readFileSync(join(folder, 'arguments'), 'utf8')).toBe('--version\n')
-  expect(readdirSync(folder).sort()).toEqual(['arguments', 'claude'])
 })
 
 unixIt(
