@@ -21,6 +21,7 @@ import {
 import { serverKind, type ServerLink } from '../src/main/connections/server-link'
 import { ApiKeys } from '../src/main/connections/secrets'
 import { doorOverModules } from '../src/main/providers/index'
+import CLAUDE_CODE_TESTED from '../src/main/providers/claude/claude-code-tested.json'
 
 /**
  * A server is a provider's sign-in connection with one more fact, the SSH host. The host says what
@@ -169,8 +170,7 @@ describe('adding a server', () => {
 })
 
 describe('the door over a server connection', () => {
-  function door(link: ServerLink | undefined) {
-    const records = [sign, server]
+  function door(link: ServerLink | undefined, records = [sign, server]) {
     const access = Object.fromEntries(
       (['claude', 'codex'] as const).map((provider: Provider) => [
         provider,
@@ -253,6 +253,42 @@ describe('the door over a server connection', () => {
       expect(own).toMatchObject({ offered, auth })
       expect(asked).toEqual([{ host: 'build-box', connection: 'server-1', provider: 'codex' }])
     }
+  })
+
+  it('says the version of Claude on the server, and how it stands against the versions tested', async () => {
+    const onClaude: ProviderConnection = { ...server, id: 'server-claude', provider: 'claude' }
+    const cases: [ServerState, object][] = [
+      [
+        standing({ version: '2.1.200' }),
+        { state: 'usable', serverProgram: { version: '2.1.200', standing: 'older-than-tested' } },
+      ],
+      [
+        standing({ version: CLAUDE_CODE_TESTED.oldest }),
+        {
+          state: 'usable',
+          serverProgram: { version: CLAUDE_CODE_TESTED.oldest, standing: 'tested' },
+        },
+      ],
+      [
+        standing({
+          state: 'not-signed-in',
+          reason: 'Not signed in on the server.',
+          command: 'ssh -t build-box claude auth login',
+          version: '2.1.200',
+        }),
+        {
+          state: 'absent',
+          server: 'not-signed-in',
+          serverProgram: { version: '2.1.200', standing: 'older-than-tested' },
+        },
+      ],
+    ]
+    for (const [answer, auth] of cases) {
+      const own = await door(aLink(answer).link, [sign, onClaude]).ownStanding(onClaude.id)
+      expect(own?.auth).toMatchObject(auth)
+    }
+    const silent = await door(aLink(standing()).link, [sign, onClaude]).ownStanding(onClaude.id)
+    expect(silent?.auth).not.toHaveProperty('serverProgram')
   })
 
   it('says Disconnected once a server that answered loses its link, and recovers when it answers again', async () => {
