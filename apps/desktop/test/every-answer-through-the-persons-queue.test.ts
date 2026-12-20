@@ -36,7 +36,8 @@ import {
   permissionDecisionFor,
   permissionOffer,
 } from '../src/renderer/src/lib/permission-offer'
-import { createPersonsQueue, type PersonsQueueWorld } from '../src/renderer/src/lib/persons-queue'
+import { createPersonsQueue } from '../src/renderer/src/lib/persons-queue'
+import { personsQueueWorld } from './helpers/queue-fixtures'
 import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import { applyEvent } from '../src/renderer/src/lib/transcript'
 import {
@@ -292,13 +293,11 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
         : request.kind === 'question' && !isTravelledQuestion
           ? walked([onlyPersonFor(request, 'a-consent-with-nothing-to-answer')])
           : walked<PersonsDecision>([])
-    const world: PersonsQueueWorld = {
+    const world = personsQueueWorld({
       held: new Set([request.sessionId]),
       answerable: new Map([[request.key, request]]),
-      answeredFromHere: new Set(),
       now: clock,
-      lastLookAnswered: { questions: true, decisions: true },
-    }
+    })
     queue.supply(questions, decisions, world, {
       travel: () => {},
       settle: () => {},
@@ -492,13 +491,11 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
     )
 
     const throughQueue = createPersonsQueue()
-    const world: PersonsQueueWorld = {
+    const world = personsQueueWorld({
       held: new Set([request.sessionId]),
       answerable: new Map([[request.key, request]]),
-      answeredFromHere: new Set(),
       now: clock,
-      lastLookAnswered: { questions: true, decisions: true },
-    }
+    })
     throughQueue.supply(
       walked([]),
       walked([onlyPersonFor(request, 'a-permission-decision')]),

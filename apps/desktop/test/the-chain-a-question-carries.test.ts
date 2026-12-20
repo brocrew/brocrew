@@ -15,10 +15,12 @@ import {
   type PersonsQueueDid,
   type PersonsQueueHop,
   type PersonsQueueRow,
-  type PersonsQueueWorld,
 } from '../src/renderer/src/lib/persons-queue'
-import type { AttentionRequest } from '../src/renderer/src/lib/attention'
-import { askedOfTheParent, routedProviderQuestion } from './helpers/queue-fixtures'
+import {
+  askedOfTheParent,
+  personsQueueWorld,
+  routedProviderQuestion,
+} from './helpers/queue-fixtures'
 
 const NAME = (id: string): string => id.replace('sess_', '')
 
@@ -61,13 +63,7 @@ function onlyAPersons(
   }
 }
 
-const WORLD: PersonsQueueWorld = {
-  held: new Set<string>(),
-  answerable: new Map<string, AttentionRequest>(),
-  now: 91_000,
-  lastLookAnswered: { questions: true, decisions: true },
-  answeredFromHere: new Set<string>(),
-}
+const WORLD = personsQueueWorld()
 
 function walked<Row>(
   rows: readonly Row[] | null,

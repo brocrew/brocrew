@@ -18,7 +18,8 @@ import {
   outcomeAllows,
   permissionOffer,
 } from '../src/renderer/src/lib/permission-offer'
-import { personsQueueView, type PersonsQueueWorld } from '../src/renderer/src/lib/persons-queue'
+import { personsQueueView } from '../src/renderer/src/lib/persons-queue'
+import { personsQueueWorld } from './helpers/queue-fixtures'
 import { createSessionRecord } from '../src/renderer/src/lib/session-record'
 import {
   applyEvent,
@@ -138,13 +139,11 @@ function personsRowFor(request: AttentionRequest): {
     ledgers: 1,
     rowsUnread: 0,
   }
-  const world: PersonsQueueWorld = {
+  const world = personsQueueWorld({
     held: new Set([request.sessionId]),
     answerable: new Map([[request.key, request]]),
-    answeredFromHere: new Set<string>(),
     now: NOW,
-    lastLookAnswered: { questions: true, decisions: true },
-  }
+  })
   const view = personsQueueView(null, walked, world)
   const row = view?.rows.find((one) => one.key === KEY)
   if (row === undefined) throw new Error('the person’s queue drew no row')

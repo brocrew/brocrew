@@ -12,11 +12,10 @@ import {
   namesakesIn,
   personsQueueView,
   type PersonsQueueRow,
-  type PersonsQueueWorld,
 } from '../src/renderer/src/lib/persons-queue'
 import { decisionReading, readingSentence } from '../src/shared/questions'
 import { agentName, type AgentIdentity } from '../src/shared/runtime-ipc'
-import { routedProviderQuestion } from './helpers/queue-fixtures'
+import { personsQueueWorld, routedProviderQuestion } from './helpers/queue-fixtures'
 
 // Rows are built by the real fold (personsQueueView) over host-shaped doubles named by the real
 // agentName, so a namesake line is what the queue draws beside each row.
@@ -105,13 +104,7 @@ function passedUp(
   return routedProviderQuestion(request, NAME)
 }
 
-const WORLD: PersonsQueueWorld = {
-  held: new Set<string>(),
-  answerable: new Map(),
-  now: 600_000,
-  lastLookAnswered: { questions: true, decisions: true },
-  answeredFromHere: new Set<string>(),
-}
+const WORLD = personsQueueWorld({ now: 600_000 })
 
 const walked = <Row>(
   rows: readonly Row[],
