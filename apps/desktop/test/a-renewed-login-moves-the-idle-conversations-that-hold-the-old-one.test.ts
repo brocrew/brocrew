@@ -64,9 +64,8 @@ describe('a renewed login moves the idle conversations that hold the old one', (
   afterEach(() => vi.restoreAllMocks())
 
   it('closes and resumes an idle conversation that began before the renewal, saying nothing of it', async () => {
-    const renewer = aConversation('renewer')
-    const { reopens, calls } = aHost([renewer, aConversation('idle')])
-    await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
+    const { reopens, calls } = aHost([aConversation('idle')])
+    await reopens.reopenTheIdleOnTheNewLogin('claude', RENEWED_AT)
     // No reason: a reopen with one draws a line in the conversation, and this one is for nobody to see.
     expect(calls).toEqual(['close idle', 'resume idle with no reason said'])
   })
@@ -74,12 +73,11 @@ describe('a renewed login moves the idle conversations that hold the old one', (
   it('says in the log, and only there, which conversations it could not reopen', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const renewer = aConversation('renewer')
     const { reopens } = aHost(
-      [renewer, aConversation('fine'), aConversation('refused')],
+      [aConversation('fine'), aConversation('refused')],
       new Set(['refused']),
     )
-    await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
+    await reopens.reopenTheIdleOnTheNewLogin('claude', RENEWED_AT)
     expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
       'runtime host could not reopen refused on the renewed login: fictional resume refusal',
     ])
@@ -89,57 +87,48 @@ describe('a renewed login moves the idle conversations that hold the old one', (
   })
 
   it('leaves alone a conversation with a turn, background work or a scheduled job', async () => {
-    const renewer = aConversation('renewer')
     const { reopens, calls } = aHost([
-      renewer,
       aConversation('running', { status: 'running' }),
       aConversation('background', { background: { running: [{ id: 'bg' }], dropped: 0 } }),
       aConversation('scheduled', { scheduled: { jobs: [{ id: 'job' }], dropped: 0 } }),
     ])
-    await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
+    await reopens.reopenTheIdleOnTheNewLogin('claude', RENEWED_AT)
     expect(calls).toEqual([])
   })
 
   it('leaves alone a conversation holding “Allow for this conversation” approvals, which a reopen would end', async () => {
-    const renewer = aConversation('renewer')
     const { reopens, calls } = aHost([
-      renewer,
       aConversation('granted', { grantedForTheConversation: true }),
     ])
-    await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
+    await reopens.reopenTheIdleOnTheNewLogin('claude', RENEWED_AT)
     expect(calls).toEqual([])
   })
 
-  it('leaves alone a conversation that began after the renewal, one on a key, and the renewer', async () => {
-    const renewer = aConversation('renewer', { lifeSince: 100 })
+  it('leaves alone a conversation that began after the renewal, and one on a key', async () => {
     const { reopens, calls } = aHost([
-      renewer,
       aConversation('newer', { lifeSince: RENEWED_AT }),
       aConversation('on-a-key', { connection: 'claude:api-key' }),
     ])
-    await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
+    await reopens.reopenTheIdleOnTheNewLogin('claude', RENEWED_AT)
     expect(calls).toEqual([])
   })
 
   it('does nothing where a login change reaches only the lives on that sign-in', async () => {
-    const renewer = { ...aConversation('renewer'), provider: 'codex' } as HostedSession
     const idle = { ...aConversation('idle'), provider: 'codex' } as HostedSession
-    const { reopens, calls } = aHost([renewer, idle])
-    await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
+    const { reopens, calls } = aHost([idle])
+    await reopens.reopenTheIdleOnTheNewLogin('codex', RENEWED_AT)
     expect(calls).toEqual([])
   })
 
   it('says once how many it reopened and how many it left', async () => {
     const info = vi.spyOn(console, 'info').mockImplementation(() => {})
-    const renewer = aConversation('renewer')
     const { reopens } = aHost([
-      renewer,
       aConversation('one'),
       aConversation('two'),
       aConversation('busy', { status: 'running' }),
       aConversation('granted', { grantedForTheConversation: true }),
     ])
-    await reopens.reopenTheIdleOnTheNewLogin(renewer, RENEWED_AT)
+    await reopens.reopenTheIdleOnTheNewLogin('claude', RENEWED_AT)
     expect(info.mock.calls.map((call) => String(call[0]))).toEqual([
       'runtime host: the claude login was renewed; 2 idle conversations reopened on it, 2 left as they were (busy, holding work or holding approvals)',
     ])
