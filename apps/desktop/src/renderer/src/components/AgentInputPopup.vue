@@ -34,6 +34,7 @@ import WhatTheModelGot from './WhatTheModelGot.vue'
 import InstructionOverviewDisclosures from './InstructionOverviewDisclosures.vue'
 import LaunchInstructionEvidence from './LaunchInstructionEvidence.vue'
 import ListDialogShell from './ListDialogShell.vue'
+import SessionTools from './SessionTools.vue'
 
 /**
  * "What this agent receives": Overview, then one tab per position in the provider's request, in
@@ -616,6 +617,14 @@ const versionLine = computed(() =>
           {{ line }}
         </p>
       </template>
+
+      <!-- The tools the conversation reports having: in the Tools tab beside the ones its launch
+           sent, and on its own while what it was given is still being read or could not be. -->
+      <SessionTools
+        v-if="props.state?.tools && (given === null || shown?.key === 'tools')"
+        :tools="props.state.tools"
+        in-tab
+      />
 
       <InstructionOverviewDisclosures
         v-if="tab === 0 && (props.instructions || given)"

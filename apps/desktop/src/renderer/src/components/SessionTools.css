@@ -27,6 +27,14 @@
   width: min(940px, calc(100% - 2 * var(--lane-clear)));
 }
 
+/* Inside another sheet's tab it takes the tab's width and sits on its paper, not above it. */
+.tools-sheet.in-tab {
+  width: 100%;
+  max-height: none;
+  margin-top: var(--space-6);
+  box-shadow: none;
+}
+
 .glyph-icon {
   width: 16px;
   height: 16px;

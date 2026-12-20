@@ -35,7 +35,6 @@ import ChildWorkViewer from './ChildWorkViewer.vue'
 import ToolAnswerViewer from './ToolAnswerViewer.vue'
 import RunInput from './RunInput.vue'
 import OverlayHost, { useModalDepth } from './OverlayHost.vue'
-import SessionTools from './SessionTools.vue'
 import AgentInputPopup from './AgentInputPopup.vue'
 import { READ_WHAT_THE_MODEL_GOT } from '../lib/agent-inputs'
 import PromptComposer from './PromptComposer.vue'
@@ -57,7 +56,6 @@ import { useConversationSignIn } from '../composables/useConversationSignIn'
 import { useConversationOverlays } from '../composables/useConversationOverlays'
 import { useToolRowControls } from '../composables/useToolRowControls'
 import { useDrawerFit } from '../composables/useDrawerFit'
-import { usePanelTools } from '../composables/usePanelTools'
 import { useConversationCast } from '../composables/useConversationCast'
 import { usePaneAgentState } from '../composables/usePaneAgentState'
 import { useComposerFacts } from '../composables/useComposerFacts'
@@ -324,21 +322,9 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
 })
 
-const { toolCount, toolsTitle } = usePanelTools(() => control.value.tools)
-
 /** Getters, so the changing fields stay reactive. */
 const fromPane: PanelFromThePane = {
   canOpenInputs: true,
-  get tools() {
-    const count = toolCount.value
-    return count === null
-      ? undefined
-      : {
-          count,
-          title: toolsTitle.value,
-          open: () => (overlays.toolsFor = props.record.sessionId),
-        }
-  },
   get approvalSaving() {
     return props.record.busy
   },
@@ -862,15 +848,6 @@ const fromPane: PanelFromThePane = {
       :reveal="props.onRevealResource"
       :scope="props.record.sessionId"
     />
-
-    <!-- 🔴 **What tools this conversation has** (358), through the same host as the three viewers
-         above it. ⛔ **The CONTROL projection, not the fold on screen**: the inventory is a fact
-         about the session, and reading it off a transcript scrolled back into history would report
-         what was true then. That is the same split `SessionDrawer` makes between `state` and
-         `shown`, applied to a registry rather than to items. -->
-    <OverlayHost v-if="overlays.toolsOpen" label="Tools" @close="overlays.toolsFor = null">
-      <SessionTools :tools="control.tools" @close="overlays.toolsFor = null" />
-    </OverlayHost>
 
     <OverlayHost
       v-if="overlays.inputsOpen"

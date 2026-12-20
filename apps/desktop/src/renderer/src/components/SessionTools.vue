@@ -25,6 +25,8 @@ import type { ToolRegistry } from '../lib/transcript'
 const props = defineProps<{
   /** No provider prop: tool-name spelling arrives with the registry as data. */
   tools: ToolRegistry
+  /** Drawn inside a tab of another sheet, which owns the closing. */
+  inTab?: boolean
 }>()
 
 const emit = defineEmits<{ close: [] }>()
@@ -219,7 +221,11 @@ const emptiness = computed<string | null>(() => {
 </script>
 
 <template>
-  <section class="tools-sheet bb-knowledge-sheet" data-cy="session-tools">
+  <section
+    class="tools-sheet bb-knowledge-sheet"
+    :class="{ 'in-tab': props.inTab }"
+    data-cy="session-tools"
+  >
     <div class="sheet-header bb-knowledge-header">
       <div class="sheet-glyph bb-knowledge-glyph">
         <svg class="icon glyph-icon"><use href="#i-tool" /></svg>
@@ -237,7 +243,11 @@ const emptiness = computed<string | null>(() => {
         READING[reading.kind].label
       }}</span>
       <span class="read-only" data-cy="tools-read-only">read-only</span>
-      <CloseOverlayButton class="icon-button bb-knowledge-close" @click="emit('close')" />
+      <CloseOverlayButton
+        v-if="!props.inTab"
+        class="icon-button bb-knowledge-close"
+        @click="emit('close')"
+      />
     </div>
 
     <div class="sheet-body">
