@@ -119,6 +119,41 @@ describe('an agent lists and cancels its own schedules', () => {
     expect(read()).toEqual(before)
   })
 
+  it('lists a repeat in the words the person reads', async () => {
+    const me = await world.opens('scheduler')
+    await scheduleDaily(me)
+    await call(me, 'schedule_work', {
+      kind: 'reminder',
+      to: 'a-person',
+      title: 'Glance',
+      text: 'Glance',
+      every_hours: 5 / 60,
+    })
+    const said = (await call(me, 'list_schedules', {})).text.split('\n')
+    expect(said.find((line) => line.includes('Stand-up'))).toMatch(/ · every day 09:00$/)
+    expect(said.find((line) => line.includes('Glance'))).toMatch(/ · every 5 minutes$/)
+  })
+
+  it('names each conversation of a row by its address and title, as its header does', async () => {
+    const me = await world.opens('scheduler')
+    const sibling = await world.opens('scheduler')
+    await call(me, 'schedule_work', {
+      kind: 'work',
+      to: world.host.addressOf(sibling),
+      title: 'Check the queue',
+      text: 'Check the queue',
+      every_hours: 2,
+    })
+    const named = (conversation: string) => {
+      const identity = world.host.readConversationIdentity(conversation)!
+      return `${identity.address} · ${identity.title}`
+    }
+    const [row] = read()
+    expect(row!.from).toMatchObject({ conversation: me, named: named(me) })
+    expect(row!.to).toMatchObject({ conversation: sibling, named: named(sibling) })
+    expect(named(me)).not.toBe(named(sibling))
+  })
+
   it('refuses an unknown id and a schedule that was already cancelled', async () => {
     const me = await world.opens('scheduler')
     const id = await scheduleDaily(me)
