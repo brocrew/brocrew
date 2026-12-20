@@ -209,8 +209,6 @@ export function useRecoveredConversationList(
   })
 
   async function refreshListed(): Promise<void> {
-    const sessionsApi = sessions()
-    if (sessionsApi === null) return
     const cycle = listRecovery.begin()
     // Asked while a read runs: that read began before what was asked about, so the caller waits for
     // the read owed to it.
@@ -220,6 +218,8 @@ export function useRecoveredConversationList(
     const asked = ++readsAsked
     const providerReadAt = providerBlocks.value.beginRead()
     try {
+      const sessionsApi = sessions()
+      if (sessionsApi === null) return
       if (!recentAsked) {
         recentAsked = true
         void sessionsApi.listRecentConversations().then(
