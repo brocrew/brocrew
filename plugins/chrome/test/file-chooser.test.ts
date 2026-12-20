@@ -1,17 +1,20 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { chromium } from 'playwright-core'
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
+import { pathToFileURL } from 'node:url'
+import { chromium, type Browser, type BrowserContext } from 'playwright-core'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { createProfileStore } from '../src/profiles/store.js'
 import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
 import { TabRegistry } from '../src/tabs.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
 import { createWindowTasks } from '../src/windows.js'
+import { FakeBrowser } from './fakes.js'
 
 let home: string
-let browser: ChromeBrowser
+let chrome: Browser
+let context: BrowserContext
+let browser: FakeBrowser
 let tabs: TabRegistry
 let tools: ReturnType<typeof createAgentChromeTools>
 
@@ -48,9 +51,9 @@ async function openFixture() {
       }
     </script>`,
   )
-  const { tabId } = JSON.parse(await call('open_tab', { profile: 'chooser', url: file }))
-  await call('wait_for', { tabId, loadState: 'domcontentloaded', text: 'Add document' })
-  return tabId as string
+  const page = await context.newPage()
+  await page.goto(pathToFileURL(file).href)
+  return tabs.tabOf(page)!.id
 }
 
 async function uploadControl(tabId: string) {
@@ -60,17 +63,27 @@ async function uploadControl(tabId: string) {
   return ref!
 }
 
-beforeEach(() => {
+beforeAll(async () => {
+  chrome = await chromium.launch({ channel: 'chrome', headless: true })
+}, 30_000)
+
+beforeEach(async () => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'brocrew-file-chooser-'))
+  context = await chrome.newContext()
   const store = createProfileStore({ home })
   store.create('chooser', 'panel')
   store.setFlags('chooser', { enabled: true })
-  browser = new ChromeBrowser({
-    dirOf: store.dirOf,
-    launchContext: ({ profileDir }) =>
-      chromium.launchPersistentContext(profileDir, { channel: 'chrome', headless: true }),
+  // Window placement and persistent-profile startup have their own tests. Feed real
+  // pages and popups into the production registry while exercising the chooser tools.
+  browser = new FakeBrowser(store.dirOf)
+  await browser.ensure('chooser')
+  vi.spyOn(browser, 'usePage').mockResolvedValue(undefined)
+  vi.spyOn(browser, 'onPage').mockImplementation((_profile, listener) => {
+    context.on('page', listener)
+    return () => context.off('page', listener)
   })
   tabs = new TabRegistry()
+  tabs.watch('chooser', browser)
   tools = createAgentChromeTools({
     store,
     browser,
@@ -83,8 +96,12 @@ beforeEach(() => {
 })
 
 afterEach(async () => {
-  await browser.closeAll()
+  await context.close()
   fs.rmSync(home, { recursive: true, force: true })
+})
+
+afterAll(async () => {
+  await chrome?.close()
 })
 
 it('uploads three documents in order through the custom control and still accepts a file input', async ({
