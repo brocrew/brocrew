@@ -60,12 +60,18 @@ defineEmits<{ toggle: [] }>()
 .end {
   flex: none;
 }
+/* The line sits under the open button, and the end control stays centred on both. */
 .row.with-line {
-  flex-wrap: wrap;
-  row-gap: var(--space-1);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--space-8);
 }
 .row.with-line .head {
   padding-bottom: 0;
+}
+.row.with-line .end {
+  grid-row: 1 / span 2;
+  grid-column: 2;
 }
 .row > .line {
   padding-bottom: var(--space-5);
