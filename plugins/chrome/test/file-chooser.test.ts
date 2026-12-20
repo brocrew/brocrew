@@ -12,6 +12,7 @@ import { createWindowTasks } from '../src/windows.js'
 
 let home: string
 let browser: ChromeBrowser
+let tabs: TabRegistry
 let tools: ReturnType<typeof createAgentChromeTools>
 
 async function call(name: string, args: Record<string, unknown>) {
@@ -69,10 +70,11 @@ beforeEach(() => {
     launchContext: ({ profileDir }) =>
       chromium.launchPersistentContext(profileDir, { channel: 'chrome', headless: true }),
   })
+  tabs = new TabRegistry()
   tools = createAgentChromeTools({
     store,
     browser,
-    tabs: new TabRegistry(),
+    tabs,
     windows: createWindowTasks({ browser }),
     serializer: createKeyedSerializer(),
     downloadsRoot: path.join(home, 'downloads'),
@@ -136,4 +138,19 @@ it('intercepts a chooser opened by a plain click and gives upload instructions',
   const popup = tabs.find((tab) => tab.tabId !== tabId)!.tabId
   await call('wait_for', { tabId: popup, text: 'Add document' })
   await checkNote(popup)
+}, 30_000)
+
+it('leaves the native chooser available to a person between agent actions', async () => {
+  const tabId = await openFixture()
+  const tab = tabs.resolve(tabId, (profile) => browser.state(profile)?.generation ?? null)
+  expect(tab.page.listenerCount('filechooser')).toBe(0)
+
+  const ref = await uploadControl(tabId)
+  expect(JSON.parse(await call('click', { tabId, ref })).notes).toHaveLength(1)
+  expect(tab.page.listenerCount('filechooser')).toBe(0)
+
+  // Headless Chrome has no OS dialog. This click bypasses the agent tool and verifies
+  // that no Playwright chooser subscription remains to suppress the native picker.
+  await tab.page.getByRole('button', { name: 'Add document' }).click()
+  expect(tab.notes).toEqual([])
 }, 30_000)
