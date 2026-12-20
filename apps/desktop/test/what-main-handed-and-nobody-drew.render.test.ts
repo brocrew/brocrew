@@ -47,6 +47,7 @@ import {
 } from './lib/host-fixture'
 import { pollUntil } from './helpers/test-timing'
 import { callOn as callTool } from './helpers/call-tool'
+import { callNewConversationGive } from './lib/give-fixture'
 
 /**
  * Facts main hands the renderer that a person must see: a retracted notice's reason in the transcript,
@@ -185,14 +186,8 @@ class HostWorld {
     const leadTools = this.lastToolset()
     const children: string[] = []
     for (const kid of kids) {
-      const given = await callTool(leadTools, 'give_work', {
-        to: 'new',
-        conversation_title: `the ${kid} half of the work`,
-        definition_of_done: 'The requested result and its checks are recorded.',
-        profile: kid,
-        title: `the ${kid} half of the work`,
-        brief: `the ${kid} half of the work`,
-      })
+      const half = `the ${kid} half of the work`
+      const given = await callNewConversationGive(leadTools, kid, half, half)
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
       children.push(given.agent as string)
     }

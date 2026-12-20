@@ -1,6 +1,7 @@
 import { snapshotWindowReads } from '../helpers/snapshot-window-reads'
 import { waitFor } from './f093-host'
 import { callOn } from '../helpers/call-tool'
+import { callAddressedGive, callNewConversationGive } from './give-fixture'
 import {
   RecordingSink,
   closeHostFixtureFailFast,
@@ -274,14 +275,8 @@ export function restartWorld() {
     // projects, and `none` would refuse every message to its own children.
     const children: string[] = []
     for (const kid of kids) {
-      const given = await callOn(leadTools, 'give_work', {
-        to: 'new',
-        conversation_title: `the ${kid} half of the work`,
-        definition_of_done: 'The requested result and its checks are recorded.',
-        profile: kid,
-        title: `the ${kid} half of the work`,
-        brief: `the ${kid} half of the work`,
-      })
+      const half = `the ${kid} half of the work`
+      const given = await callNewConversationGive(leadTools, kid, half, half)
       expect(given.outcome, JSON.stringify(given)).toBe('ok')
       const child = given.agent as string
       const childTools = lastToolset()
@@ -312,13 +307,7 @@ export function restartWorld() {
    * very child — the lead's one conversation with it. ⚑ Returns the piece it opened.
    */
   const giveTo = async (tools: AgentToolset, child: string, text: string): Promise<string> => {
-    const given = await callOn(tools, 'give_work', {
-      to: child,
-      definition_of_done: 'The requested result and its checks are recorded.',
-      profile: profileOf(child),
-      title: text,
-      brief: text,
-    })
+    const given = await callAddressedGive(tools, child, profileOf(child), text)
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     expect(given.agent).toBe(child)
     return given.piece as string
