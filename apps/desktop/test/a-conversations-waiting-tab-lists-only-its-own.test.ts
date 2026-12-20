@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { ref } from 'vue'
-import { cardsInAll, conversationAndHelpers, waitingCards } from '../src/renderer/src/lib/owed-here'
+import {
+  conversationAndHelpers,
+  owedByList,
+  owedHere,
+  waitingCards,
+} from '../src/renderer/src/lib/owed-here'
 import type { AttentionRequest } from '../src/renderer/src/lib/attention'
 import type { PersonsQueue } from '../src/renderer/src/lib/persons-queue'
 import type { CastReading } from '../src/renderer/src/lib/working-together'
@@ -8,32 +13,46 @@ import type { CastReading } from '../src/renderer/src/lib/working-together'
 /**
  * A conversation's Waiting on you tab draws the main page's cards from that conversation and its
  * helpers only: every kind of card is kept or left out by the conversation it came from, and an
- * agent whose provider is still to be chosen, which belongs to no conversation, is left out.
+ * agent whose provider is still to be chosen, which belongs to no conversation, is left out. Its
+ * count is the main page's, for the same conversations: what they owe, not the cards kept on screen.
  */
 
 const ROWS = ['sess_here', 'sess_helper', 'sess_elsewhere']
 const rowsIn = (tag: string, extra: (sessionId: string) => object = () => ({})) =>
   ROWS.map((sessionId) => ({ key: `${tag}-${sessionId}`, sessionId, ...extra(sessionId) }))
 
-function queue(): PersonsQueue {
+/** Every kind of card, from each conversation; with `kept`, one more of each kind kept here. */
+function queue(kept = false): PersonsQueue {
   const questions = rowsIn('question')
+  const todos = rowsIn('todo')
+  const servers = rowsIn('server', (sessionId) => ({ requestId: `server-${sessionId}` }))
+  const incidents = rowsIn('incident')
+  const recoveries = rowsIn('recovery')
+  const stopped = rowsIn('stopped')
+  const more = <Row>(rows: Row[], tag: string, each: (row: Row) => Row): Row[] =>
+    kept ? [...rows, ...rows.map(each).map((row) => ({ ...row, key: `${tag}-kept` }))] : rows
   return {
     view: ref({ rows: questions }),
-    cardRows: ref(questions),
-    todoCards: ref(rowsIn('todo').map((row) => ({ row }))),
+    cardRows: ref(more(questions, 'question', (row) => row)),
+    workWaits: ref({ todos: { rows: todos }, incidents: { rows: incidents }, recoveries: { rows: recoveries } }),
+    todoCards: ref(more(todos, 'todo', (row) => row).map((row) => ({ row }))),
     asks: ref({ rows: rowsIn('ask', (sessionId) => ({ askId: `ask-${sessionId}` })) }),
-    serverRequests: ref({
-      rows: rowsIn('server', (sessionId) => ({ requestId: `server-${sessionId}` })),
-    }),
-    serverRequestsSettled: ref([]),
+    serverRequests: ref({ rows: servers }),
+    serverRequestsSettled: ref(
+      kept ? servers.map((row) => ({ row: { ...row, requestId: `${row.requestId}-kept` } })) : [],
+    ),
     workCards: ref({
-      incidents: rowsIn('incident').map((entry) => ({ entry })),
-      recoveries: rowsIn('recovery').map((entry) => ({ entry })),
+      incidents: more(incidents, 'incident', (row) => row).map((entry) => ({ entry })),
+      recoveries: more(recoveries, 'recovery', (row) => row).map((entry) => ({ entry })),
     }),
     stalled: ref({ rows: rowsIn('stalled') }),
-    stoppedCards: ref(rowsIn('stopped').map((row) => ({ row }))),
+    stopped: ref({ rows: stopped }),
+    stoppedCards: ref(more(stopped, 'stopped', (row) => row).map((row) => ({ row }))),
   } as unknown as PersonsQueue
 }
+
+const drawn = (cards: ReturnType<typeof waitingCards>): number =>
+  Object.values(cards).reduce((sum, list) => sum + list.length, 0)
 
 const live = ROWS.map(
   (sessionId) =>
@@ -49,8 +68,8 @@ describe('a conversation’s Waiting on you tab', () => {
     const everything = waitingCards(queue(), notChosen, live)
     const tab = waitingCards(queue(), notChosen, live, new Set(['sess_here', 'sess_helper']))
     // Premise: the whole page draws every card, from all three conversations, and the agent.
-    expect(cardsInAll(everything)).toBe(9 * 3 + 1)
-    expect(cardsInAll(tab)).toBe(9 * 2)
+    expect(drawn(everything)).toBe(9 * 3 + 1)
+    expect(drawn(tab)).toBe(9 * 2)
     for (const list of Object.values(tab))
       for (const card of list) {
         expect(card.from).not.toBe('not-chosen')
@@ -59,7 +78,24 @@ describe('a conversation’s Waiting on you tab', () => {
   })
 
   it('counts none when nothing comes from the conversation', () => {
-    expect(cardsInAll(waitingCards(queue(), notChosen, live, new Set(['sess_quiet'])))).toBe(0)
+    expect(drawn(waitingCards(queue(), notChosen, live, new Set(['sess_quiet'])))).toBe(0)
+    expect(owedHere(queue(), notChosen, live, new Set(['sess_quiet']))).toBe(0)
+  })
+
+  it('counts what the main page counts for its conversations, and no card kept on screen', () => {
+    const persons = queue(true)
+    const here = new Set(['sess_here', 'sess_helper'])
+    // Premise: the kept cards are drawn on the tab, one of each kind from each conversation.
+    expect(drawn(waitingCards(persons, notChosen, live, here))).toBe(9 * 2 + 6 * 2)
+    expect(owedHere(persons, notChosen, live, here)).toBe(9 * 2)
+    // Each conversation's tab counts its share of every pill the main page counts; together with
+    // the agent whose provider is to be chosen, the tabs make up the page.
+    const page = owedByList(persons, notChosen, live)
+    const tabs = ROWS.map((one) => owedByList(persons, notChosen, live, new Set([one])))
+    for (const list of ['questions', 'todo', 'approvals', 'work'] as const)
+      expect(tabs.reduce((sum, tab) => sum + tab[list], list === 'approvals' ? 1 : 0)).toBe(
+        page[list],
+      )
   })
 
   it('names the conversation, the ones it started and the ones it gave work to', () => {

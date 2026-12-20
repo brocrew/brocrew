@@ -12,39 +12,49 @@ import type { WaitingList } from './lists-behind'
  * What a person owes, split into the lists of Waiting on you: the rows of their own queue, the
  * instruction and server asks, the work waiting on their reply, the to-dos, all the work the work
  * list draws (incidents, recoveries, stalled and stopped pieces), the agents whose provider they
- * must choose, and `live`, this window's own cards.
+ * must choose, and `live`, this window's own cards. With `within`, only what those conversations
+ * owe, and no agent whose provider is still to be chosen, which belongs to no conversation.
  */
 export function owedByList(
   persons: PersonsQueue,
   identities: AgentIdentities | null,
   live: readonly AttentionRequest[] = [],
+  within?: ReadonlySet<string>,
 ): Readonly<Record<WaitingList, number>> {
+  const count = (rows: readonly { readonly sessionId: string }[] = []): number =>
+    within ? rows.filter((row) => within.has(row.sessionId)).length : rows.length
   const rows = persons.view.value?.rows ?? []
-  const approvals = rows.filter(isAnApproval).length
-  const livePermissions = live.filter((one) => one.kind === 'permission').length
+  const approvals = count(rows.filter(isAnApproval))
+  const livePermissions = count(live.filter((one) => one.kind === 'permission'))
   return {
-    questions: live.length - livePermissions + rows.length - approvals,
-    todo: persons.workWaits.value.todos.rows.length,
+    questions: count(live) - livePermissions + count(rows) - approvals,
+    todo: count(persons.workWaits.value.todos.rows),
     approvals:
       livePermissions +
       approvals +
-      (persons.asks.value?.rows.length ?? 0) +
-      (persons.serverRequests.value?.rows.length ?? 0) +
-      providersNotChosenIn(identities).length,
+      count(persons.asks.value?.rows) +
+      count(persons.serverRequests.value?.rows) +
+      (within ? 0 : providersNotChosenIn(identities).length),
     work:
-      persons.workWaits.value.incidents.rows.length +
-      persons.workWaits.value.recoveries.rows.length +
-      (persons.stalled.value?.rows.length ?? 0) +
-      (persons.stopped.value?.rows.length ?? 0),
+      count(persons.workWaits.value.incidents.rows) +
+      count(persons.workWaits.value.recoveries.rows) +
+      count(persons.stalled.value?.rows) +
+      count(persons.stopped.value?.rows),
   }
 }
 
 /**
- * Everything a person owes that is not one of this window's cards. The sidebar badge and the
- * Waiting on you page both count with {@link owedByList}, so the two numbers cannot drift apart.
+ * Everything a person owes, in all of Waiting on you or, with `within`, in a conversation's own
+ * tab. The sidebar badge, the page and the tab all count with {@link owedByList}, so the numbers
+ * cannot drift apart. Without `live`, none of this window's cards.
  */
-export function owedHere(persons: PersonsQueue, identities: AgentIdentities | null): number {
-  return Object.values(owedByList(persons, identities)).reduce((sum, n) => sum + n, 0)
+export function owedHere(
+  persons: PersonsQueue,
+  identities: AgentIdentities | null,
+  live: readonly AttentionRequest[] = [],
+  within?: ReadonlySet<string>,
+): number {
+  return Object.values(owedByList(persons, identities, live, within)).reduce((sum, n) => sum + n, 0)
 }
 
 /**
@@ -181,11 +191,6 @@ export function waitingCards(
         })),
     ],
   }
-}
-
-/** How many cards the lists hold together. */
-export function cardsInAll(cards: Readonly<Record<WaitingList, readonly unknown[]>>): number {
-  return Object.values(cards).reduce((sum, list) => sum + list.length, 0)
 }
 
 /**
