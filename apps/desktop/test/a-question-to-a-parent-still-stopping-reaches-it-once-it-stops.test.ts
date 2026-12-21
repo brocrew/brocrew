@@ -91,18 +91,20 @@ it('a question refused a start while its parent was still stopping starts the pa
   const stopping = deferred()
   gate.closeOfTheNextStart = stopping.promise
   const pm = await personOpens('pm')
-  const given = (await agentToolsFor(host, pm)
-    .tools.find((one) => one.name === 'give_work')!
-    .call({
-      to: 'new',
-      conversation_title: 'migrate the schema',
-      definition_of_done: 'The schema is migrated.',
-      profile: 'worker',
-      title: 'migrate the schema',
-      brief: 'migrate the schema',
-    })) as { structured: { outcome: string; agent: string } }
-  expect(given.structured.outcome).toBe('ok')
-  const worker = given.structured.agent
+  const given = (
+    await agentToolsFor(host, pm)
+      .tools.find((one) => one.name === 'give_work')!
+      .call({
+        to: 'new',
+        conversation_title: 'migrate the schema',
+        definition_of_done: 'The schema is migrated.',
+        profile: 'worker',
+        title: 'migrate the schema',
+        brief: 'migrate the schema',
+      })
+  ).structured as { outcome: string; agent: string }
+  expect(given.outcome).toBe('ok')
+  const worker = given.agent
   const piece = store
     .piecesOwnedBy(worker)
     .find((one) => one.giver === pm && TASK_IS_OPEN[one.state])
