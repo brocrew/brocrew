@@ -40,7 +40,8 @@ export async function assemblePluginRelease({ id, out, sourceCommit, targets, bu
     description: metadata.description,
     version,
     authors,
-    minAppVersion: '0.2.20',
+    // A plugin that needs a newer app than the default says so in its own metadata.
+    minAppVersion: metadata.minAppVersion ?? '0.2.20',
     sourceCommit,
     targets: downloads,
   }
@@ -62,6 +63,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         builder.buildWhatsAppPackage(built, commit, undefined, target),
     },
     google: { targets: builder.GOOGLE_RELEASE_TARGETS, build: builder.buildGooglePackage },
+    elevenlabs: { targets: builder.ELEVENLABS_TARGETS, build: builder.buildElevenLabsPackage },
   }[id]
   await assemblePluginRelease({
     id,
