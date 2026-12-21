@@ -364,9 +364,26 @@ const providerChecks = computed(() =>
     ),
   })),
 )
+/** The server the page starts on, when it could not be reached. */
+const unreachedServer = computed(() => {
+  const row = launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)
+  return onAServer.value && row?.auth?.state === 'unknown' && row.auth.server !== undefined
+    ? row.name
+    : null
+})
 const providerProblems = computed(() =>
   providerChecks.value.flatMap(({ provider, check }) =>
-    check.state === 'settled' && check.reason !== null ? [{ provider, reason: check.reason }] : [],
+    check.state === 'settled' && check.reason !== null
+      ? [
+          {
+            provider,
+            said:
+              provider === props.defaultProvider && unreachedServer.value !== null
+                ? `${unreachedServer.value} can't be reached.`
+                : `${providerName(provider) ?? 'This provider'} isn't signed in.`,
+          },
+        ]
+      : [],
   ),
 )
 const checkingProviders = computed(
@@ -620,7 +637,7 @@ watch(
               class="note"
               data-cy="provider-readiness-failure"
             >
-              {{ providerName(problem.provider) ?? 'This provider' }} isn't signed in.
+              {{ problem.said }}
             </p>
             <p v-if="checkingProviders" class="note">Checking providers…</p>
             <p v-if="noProviderFound && touch" class="note">Set up a provider on the Mac.</p>

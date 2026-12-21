@@ -190,3 +190,41 @@ it.each(['unknown auth', 'refused catalogue', 'rejected read', 'omitted reason']
     expect(start.mock.calls[0]?.[1]).toBe('Keep my draft.')
   },
 )
+
+it('says a server it starts on cannot be reached, offers no Send on the list it gave before, and names no sign-in', async () => {
+  const { gates, read, view, reads } = doorWithHeldReads()
+  await settle()
+  const unreached: AuthState = { state: 'unknown', reason: 'Disconnected.', server: 'disconnected' }
+  const answer = (provider: Provider): ProviderLaunchChoices =>
+    provider === 'codex'
+      ? {
+          ...providerLaunchChoices(list(provider, null), unreached),
+          defaultConnectionId: 'fir-box',
+          connections: [
+            {
+              id: 'fir-box',
+              provider,
+              name: 'Fir box',
+              authMethod: 'sign-in',
+              credentialSource: 'provider-sign-in',
+              sshHost: 'fir-box',
+              enabled: true,
+              kind: 'codex-server',
+              auth: unreached,
+            },
+          ],
+        }
+      : providerLaunchChoices(list(provider, { ok: false, reason: 'no-profile' }), unknown)
+  read.mockImplementation(async ({ provider }) => answer(provider))
+  for (const provider of providers) gates.get(provider)!.resolve(answer(provider))
+  await Promise.all(reads)
+  await settle()
+  expect(view.all('send-prompt')).toHaveLength(0)
+  expect(view.all('provider-readiness-failure').map((row) => row.textContent?.trim())).toEqual(
+    providers.map((provider) =>
+      provider === 'codex'
+        ? "Fir box can't be reached."
+        : `${PROVIDER_NAME[provider]} isn't signed in.`,
+    ),
+  )
+})
