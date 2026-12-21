@@ -140,7 +140,7 @@ describe('524 · a server the workspace has', () => {
       // created by BroBot that nobody has opened.
       await openAndClose('worker')
       expect(
-        host.agentIdentities().identities.find((one) => one.slug === 'worker')
+        (await host.agentIdentities()).identities.find((one) => one.slug === 'worker')
           ?.externalMcpServerIds,
         'the premise: this identity has been granted nothing',
       ).toEqual([])
@@ -187,7 +187,7 @@ describe('524 · a server the workspace has', () => {
 
       // ⚑ **The premise, asserted rather than assumed** — no provider named
       // (it keeps its creator's), no grant row, and nobody has opened it.
-      const row = host.agentIdentities().identities.find((one) => one.slug === 'archivist')
+      const row = (await host.agentIdentities()).identities.find((one) => one.slug === 'archivist')
       expect(row?.provider, 'it keeps the provider of the agent that created it').toBe(
         store.recordedOne(brobot)?.provider,
       )
@@ -229,7 +229,7 @@ describe('524 · a server the workspace has', () => {
       await openAndClose('worker')
       seedLegacyMcpGrant(db, 'worker', row.id)
       expect(
-        host.agentIdentities().identities.find((one) => one.slug === 'worker')
+        (await host.agentIdentities()).identities.find((one) => one.slug === 'worker')
           ?.externalMcpServerIds,
         'the premise: the grant row was not written',
       ).toEqual([row.id])
@@ -305,13 +305,14 @@ describe('524 · a server the workspace has', () => {
       await expect(
         executeRuntimeCommand(host, window, bad({ reach: 'everybody' })),
       ).rejects.toThrow(/reach/i)
-      expect(host.agentIdentities().externalMcpServers, 'a third word registered a server').toEqual(
-        [],
-      )
+      expect(
+        (await host.agentIdentities()).externalMcpServers,
+        'a third word registered a server',
+      ).toEqual([])
 
       // ⚠️ **…and the field is REQUIRED**, which is a second rule and is not the one above.
       await expect(executeRuntimeCommand(host, window, bad({}))).rejects.toThrow(/reach/i)
-      expect(host.agentIdentities().externalMcpServers).toEqual([])
+      expect((await host.agentIdentities()).externalMcpServers).toEqual([])
 
       // ⚑ **The pairing, one fact over allowed**: the same payload with a word the enum names
       // registers, so the refusal above is about the vocabulary and not about the door.
@@ -321,7 +322,7 @@ describe('524 · a server the workspace has', () => {
         url: server.url,
         reach: 'everyone',
       })
-      expect(host.agentIdentities().externalMcpServers.map((one) => one.reach)).toEqual([
+      expect((await host.agentIdentities()).externalMcpServers.map((one) => one.reach)).toEqual([
         'everyone',
       ])
     })

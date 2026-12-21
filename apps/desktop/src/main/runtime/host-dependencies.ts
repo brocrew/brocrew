@@ -90,6 +90,8 @@ export interface RuntimeHostDeps {
    * a home on that provider. Absent: the default profile alone.
    */
   listProfiles?(provider?: Provider): string[]
+  /** The same profiles, read with the disk work off the main thread. Absent: `listProfiles`. */
+  readProfiles?(): Promise<string[]>
   /**
    * Not guessed, because memory paths are checked against it. Absent: no memory
    * entry can be changed.

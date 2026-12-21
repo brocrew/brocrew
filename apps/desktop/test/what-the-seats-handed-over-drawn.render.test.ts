@@ -222,7 +222,7 @@ describe('every identity a person reads is named, never by slug', () => {
       const said = await (
         await storeOverTheHost()
       ).create({ slug: 'scribe', displayName: null, provider: null })
-      const row = host.agentIdentities().identities.find((one) => one.slug === 'scribe')
+      const row = (await host.agentIdentities()).identities.find((one) => one.slug === 'scribe')
       expect(row?.displayName).toBeTruthy()
       expect(row?.displayName).not.toBe('scribe')
       expect(said).toBe(`${row?.displayName ?? '?'} created. Reopen Team to refresh.`)
@@ -234,7 +234,7 @@ describe('every identity a person reads is named, never by slug', () => {
         await storeOverTheHost()
       ).create({ slug: 'scribe', displayName: 'Quill', provider: null })
       expect(
-        host.agentIdentities().identities.find((one) => one.slug === 'scribe')?.displayName,
+        (await host.agentIdentities()).identities.find((one) => one.slug === 'scribe')?.displayName,
       ).toBe('Quill')
       expect(said).toBe('Quill created. Reopen Team to refresh.')
       expect(said).not.toContain(rereadFailedSays)

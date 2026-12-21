@@ -58,7 +58,8 @@ interface AgentKnowledgeHost {
   closing(): boolean
   profileExecution(): ProfileExecutionRead
   profileExecutionConflicts(): readonly string[]
-  profiles(): string[]
+  /** The profile folders, read with the disk work off the main thread. */
+  profilesRead(): Promise<string[]>
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   retireTheEntryOf(identity: string): ProfileExecution | null
   settleTheRetiredEntryOf(identity: string, was: ProfileExecution): void
@@ -130,20 +131,26 @@ export class AgentKnowledge {
       : {}
   }
 
-  agentIdentities(): AgentIdentities {
+  /**
+   * The rows as they are when asked; only the profile folders are read after, with the disk work off
+   * the main thread (1323).
+   */
+  async agentIdentities(): Promise<AgentIdentities> {
     const identities = this.deps.store.agentIdentities()
     const withRows = new Set(identities.map((identity) => identity.slug))
-    return {
-      identities,
-      use: this.identityUseNow(identities),
-      foldersWithoutARow: this.host
-        .profiles()
-        .filter((folder) => !withRows.has(foldProfileName(folder)))
-        .sort(),
+    const use = this.identityUseNow(identities)
+    const rest = {
       ...this.theServicesAmong(identities),
       defaultApprovalMode: this.deps.store.defaultApprovalMode(),
       defaultApprovalModeChosen: this.deps.store.defaultApprovalModeChosen(),
       externalMcpServers: this.deps.store.externalMcpServers(),
+    }
+    const folders = await this.host.profilesRead()
+    return {
+      identities,
+      use,
+      foldersWithoutARow: folders.filter((folder) => !withRows.has(foldProfileName(folder))).sort(),
+      ...rest,
     }
   }
 

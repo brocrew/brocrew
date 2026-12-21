@@ -71,19 +71,21 @@ describe('534 · a conversation that is born while he is looking at the rail', (
   /** Every announcement this host made, in order. */
   let said: RuntimeChangeMessage[]
   /** What the host answered at the INSTANT of each announcement — §2's whole subject. */
-  let answeredWhenSaid: ThreeAnswers[]
+  let answeredWhenSaid: Promise<ThreeAnswers>[]
   /** ⛔ §5's planted fault: while this is true, the dep drops what it is handed. */
   let swallowing: boolean
 
-  const answers = (): ThreeAnswers => ({
-    conversations: [...host.resumableSessions(), ...host.unresumableSessions()]
+  /** Every read starts when called; only the profile folders are read after (1323). */
+  const answers = async (): Promise<ThreeAnswers> => {
+    const roster = host.agentIdentities()
+    const conversations = [...host.resumableSessions(), ...host.unresumableSessions()]
       .map((row) => `${row.sessionId}:${row.status}:${row.running}`)
-      .sort(),
-    identities: host
-      .agentIdentities()
-      .identities.map((identity) => identity.slug)
-      .sort(),
-  })
+      .sort()
+    return {
+      conversations,
+      identities: (await roster).identities.map((identity) => identity.slug).sort(),
+    }
+  }
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-534-'))
@@ -160,7 +162,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
   describe('§1 · a conversation nobody asked for arrives without a navigation', () => {
     it('🔴 an agent spawning a conversation makes this app say so, and the row is already there', async () => {
       // ⚑ The window is up and has looked once, which is `SideRail.refreshClosed`'s `onMounted`.
-      const before = answers()
+      const before = await answers()
       expect(before.conversations, 'a fresh install has run nothing').toEqual([])
 
       const child = await spawned()
@@ -169,7 +171,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       // supplied, so nothing on `runtime:event` was sent for this conversation at all.
       expect(subjectsSaid()).toContain('conversations')
       // 🔴 **And the row is on the list at the instant it was said** — see {@link answeredWhenSaid}.
-      const atThatMoment = answeredWhenSaid[subjectsSaid().indexOf('conversations')]
+      const atThatMoment = await answeredWhenSaid[subjectsSaid().indexOf('conversations')]
       expect(atThatMoment?.conversations.some((row) => row.startsWith(`${child}:`))).toBe(true)
     })
 
@@ -223,8 +225,8 @@ describe('534 · a conversation that is born while he is looking at the rail', (
   describe('§2 · an announcement lands after the write it is about', () => {
     it('🔴 what the host answers at the instant it speaks is what it answers when the act returns', async () => {
       const child = await spawned()
-      const settled = answers()
-      const spoke = answeredWhenSaid.at(-1)
+      const settled = await answers()
+      const spoke = await answeredWhenSaid.at(-1)
       expect(spoke).toEqual(settled)
 
       // ⛔ **The pair that makes it a measurement** (`a-positive-assertion-must-differ-from-the-default`).
@@ -244,13 +246,13 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       // ⚠️ **Two announcements: the slot goes `closing` and then it is deleted.** The rail may learn
       // twice; what it may never learn is a RUNNING word for a conversation that is on its way out.
       expect(subjectsSaid().length).toBeGreaterThanOrEqual(1)
-      const last = answeredWhenSaid.at(-1)
+      const last = await answeredWhenSaid.at(-1)
       expect(last?.conversations).toContain(`${child}:ended:not-running`)
       // 🔴 **And not one announcement in this act described it as running.** This is the half
       // `151`'s retired watch could not hold: it fired on the ENDING EVENT, ahead of the teardown,
       // so the re-read it provoked could take `unwatched` for a conversation that was already over
       // and leave it under *Not open in this window* with nothing left to correct it.
-      const running = answeredWhenSaid.flatMap((snap) =>
+      const running = (await Promise.all(answeredWhenSaid)).flatMap((snap) =>
         snap.conversations.filter(
           (row) =>
             row.startsWith(`${child}:`) &&
@@ -260,7 +262,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       expect(running).toEqual([])
       // ⚑ **The pair, so the emptiness above is a measurement**: that is exactly the string the
       // same row produced one act earlier, while it really was running.
-      expect(answers().conversations).not.toContain(`${child}:idle:unwatched`)
+      expect((await answers()).conversations).not.toContain(`${child}:idle:unwatched`)
     })
   })
 
@@ -276,13 +278,13 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       said = []
       host.claimSession(child, window1)
       expect(subjectsSaid()).toEqual(['conversations'])
-      expect(answeredWhenSaid.at(-1)?.conversations).toContain(`${child}:idle:in-a-window`)
+      expect((await answeredWhenSaid.at(-1))?.conversations).toContain(`${child}:idle:in-a-window`)
 
       said = []
       answeredWhenSaid = []
       host.releaseSession(child, window1)
       expect(subjectsSaid()).toEqual(['conversations'])
-      expect(answeredWhenSaid.at(-1)?.conversations).toContain(`${child}:idle:unwatched`)
+      expect((await answeredWhenSaid.at(-1))?.conversations).toContain(`${child}:idle:unwatched`)
     })
 
     it('⛔ an ATTACH announces nothing, because an attach moves no owner', async () => {
@@ -331,7 +333,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
         'the identity was not created, so nothing below measures anything',
       ).toMatchObject({ ok: true })
       expect(subjectsSaid()).toEqual(['agents'])
-      expect(answeredWhenSaid.at(-1)?.identities).toContain('archivist')
+      expect((await answeredWhenSaid.at(-1))?.identities).toContain('archivist')
     })
 
     it('⛔ a refused creation announces nothing, at either door', async () => {
@@ -367,7 +369,7 @@ describe('534 · a conversation that is born while he is looking at the rail', (
       answeredWhenSaid = []
       await spawned('freeze-clock-builder')
       expect(subjectsSaid()).toEqual(['conversations', 'agents'])
-      expect(answeredWhenSaid.at(-1)?.identities).toContain('freeze-clock-builder')
+      expect((await answeredWhenSaid.at(-1))?.identities).toContain('freeze-clock-builder')
     })
   })
 
@@ -384,10 +386,10 @@ describe('534 · a conversation that is born while he is looking at the rail', (
     const around = async (
       act: () => unknown | Promise<unknown>,
     ): Promise<{ moved: boolean; announced: boolean }> => {
-      const before = answers()
+      const before = await answers()
       said = []
       await act()
-      const after = answers()
+      const after = await answers()
       return {
         moved: JSON.stringify(before) !== JSON.stringify(after),
         announced: said.length > 0,
@@ -466,10 +468,10 @@ describe('534 · a conversation that is born while he is looking at the rail', (
           moved: boolean
           announced: boolean
         }> => {
-          const before = answers()
+          const before = await answers()
           said = []
           await act()
-          const after = answers()
+          const after = await answers()
           return {
             moved: JSON.stringify(before) !== JSON.stringify(after),
             announced: said.length > 0,

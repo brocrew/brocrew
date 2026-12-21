@@ -67,7 +67,7 @@ describe('Service lifecycle', () => {
         ...serviceChoice,
       })) as AgentIdentity
       expect(world.kept(made.id)).toMatchObject({ kind: 'service' })
-      expect(host.agentIdentities().services).toEqual(['browser-driver'])
+      expect((await host.agentIdentities()).services).toEqual(['browser-driver'])
     })
 
     it('puts the Service choice on the wire from the window’s store', async () => {
@@ -186,7 +186,7 @@ describe('Service lifecycle', () => {
       expect(normal.structured).toMatchObject({ outcome: 'ok' })
       expect(normal.structured).not.toHaveProperty('conversation')
       expect(normal.text).toContain('It is not running and has been sent nothing.')
-      expect(host.agentIdentities().services).toEqual(['browser-driver', 'fetcher'])
+      expect((await host.agentIdentities()).services).toEqual(['browser-driver', 'fetcher'])
       const listed = await call(host, caller, 'list_profiles', {})
       const profiles = listed.structured['profiles'] as { profile: string; kind?: string }[]
       expect(profiles.find((one) => one.profile === 'fetcher')?.kind).toBe('service')
@@ -845,7 +845,7 @@ describe('Service lifecycle', () => {
           }),
         ])
       })
-      expect(after.agentIdentities()).not.toHaveProperty('servicesOn')
+      expect(await after.agentIdentities()).not.toHaveProperty('servicesOn')
       expect(
         world
           .ledger(service)

@@ -136,14 +136,14 @@ describe('558 · every identity he has', () => {
     return launching
   }
 
-  const useOf = (slug: string): IdentityUse => {
-    const one = host.agentIdentities().use.find((each) => each.slug === slug)
+  const useOf = async (slug: string): Promise<IdentityUse> => {
+    const one = (await host.agentIdentities()).use.find((each) => each.slug === slug)
     if (one === undefined) throw new Error(`no identity called ${slug}`)
     return one
   }
 
-  const identityOf = (slug: string): AgentIdentity => {
-    const one = host.agentIdentities().identities.find((each) => each.slug === slug)
+  const identityOf = async (slug: string): Promise<AgentIdentity> => {
+    const one = (await host.agentIdentities()).identities.find((each) => each.slug === slug)
     if (one === undefined) throw new Error(`no identity called ${slug}`)
     return one
   }
@@ -190,21 +190,21 @@ describe('558 · every identity he has', () => {
         displayName: null,
         provider: null,
       })
-      const assigned = identityOf(PROJECT_MANAGER_PROFILE_ID).displayName
+      const assigned = (await identityOf(PROJECT_MANAGER_PROFILE_ID)).displayName
       expect(assigned).not.toBeNull()
 
       // ⚑ And a blank string is the same answer, which is what makes *the box was left empty* and
       // *no name was sent* one value — **and it gets a DIFFERENT name**, which is uniqueness at
       // assignment measured rather than described.
       await host.createAgent({ slug: 'blank', displayName: '   ', provider: null })
-      const second = identityOf('blank').displayName
+      const second = (await identityOf('blank')).displayName
       expect(second).not.toBeNull()
       expect(second).not.toBe(assigned)
 
       // ⛔ **The control: a name somebody TYPED is not replaced**, so the two above are a decision
       // about an absence rather than a door that ignores its argument.
       await host.createAgent({ slug: 'named', displayName: 'The Boss', provider: null })
-      expect(identityOf('named').displayName).toBe('The Boss')
+      expect((await identityOf('named')).displayName).toBe('The Boss')
     })
   })
 
@@ -225,7 +225,7 @@ describe('558 · every identity he has', () => {
       // ⚠️ **`default` is absent, and that is the app being honest**: nothing has run as BroBot in
       // this database, so no launch has minted its row. ⛔ The two the fixture planted are both
       // here, in the statement's own `ORDER BY slug`.
-      expect(host.agentIdentities().identities.map((one) => one.slug)).toEqual([
+      expect((await host.agentIdentities()).identities.map((one) => one.slug)).toEqual([
         'has-run',
         'never-run',
       ])
@@ -254,7 +254,7 @@ describe('558 · every identity he has', () => {
      */
     it('🔴 the read tells an identity nothing has ever run from one that is running', async () => {
       await oneOfEach()
-      const roster = host.agentIdentities()
+      const roster = await host.agentIdentities()
       // 🔴 **584 · the app named both of them, and it named them APART** (`HO-078` §5.2's
       // *uniqueness enforced at assignment*). ⛔ This is the premise for blanking the column below:
       // the handle is a per-row fact now, like the id and the slug, rather than a fact about use.
@@ -300,7 +300,7 @@ describe('558 · every identity he has', () => {
     /** ⛔ **What the two facts actually say**, named rather than left to the comparison above. */
     it('⚑ it says how many conversations — and zero is a real answer', async () => {
       await oneOfEach()
-      expect(useOf('never-run')).toEqual({
+      expect(await useOf('never-run')).toEqual({
         slug: 'never-run',
         conversations: 0,
         thisAppMintsIt: false,
@@ -310,7 +310,7 @@ describe('558 · every identity he has', () => {
       })
       // ⚠️ **`isLaunching` is TRUE here, and it is not noise**: the fixture left this conversation
       // open, and a slot this host still holds is a referent no row could express.
-      expect(useOf('has-run')).toEqual({
+      expect(await useOf('has-run')).toEqual({
         slug: 'has-run',
         conversations: 1,
         thisAppMintsIt: false,
@@ -326,7 +326,7 @@ describe('558 · every identity he has', () => {
       const first = await personOpens('twice')
       await host.close(first, window)
       await personOpens('twice')
-      expect(useOf('twice').conversations).toBe(2)
+      expect((await useOf('twice')).conversations).toBe(2)
     })
 
     /**
@@ -360,7 +360,7 @@ describe('558 · every identity he has', () => {
      */
     it('⛔ every identity has exactly one entry beside it, and no entry names a row that is gone', async () => {
       await oneOfEach()
-      const roster = host.agentIdentities()
+      const roster = await host.agentIdentities()
       expect(roster.use.map((one) => one.slug).sort()).toEqual(
         roster.identities.map((one) => one.slug).sort(),
       )
@@ -397,7 +397,7 @@ describe('558 · every identity he has', () => {
         tick(),
       )!
       expect(change).not.toBeNull()
-      const use = useOf('lark')
+      const use = await useOf('lark')
       expect(Reflect.get(use, 'hasUnfinishedMethodChange')).toBe(true)
       expect(whatHoldsIt(use)).toEqual(['unfinished-method-change'])
       expect(host.removeAgent('lark')).toEqual({
@@ -415,7 +415,7 @@ describe('558 · every identity he has', () => {
           { who: 'a-person' },
         ),
       ).toBe(true)
-      expect(whatHoldsIt(useOf('lark'))).toEqual([])
+      expect(whatHoldsIt(await useOf('lark'))).toEqual([])
       expect(host.removeAgent('lark')).toEqual({ ok: true, slug: 'lark' })
     })
 
@@ -465,9 +465,11 @@ describe('558 · every identity he has', () => {
     /** ⚑ THE CONTROL: an identity nothing holds goes, and the row really leaves the table. */
     it('⚑ an identity nothing has ever run is removed, and the row goes', async () => {
       await host.createAgent({ slug: 'never-run', displayName: null, provider: null })
-      expect(nothingHoldsIt(useOf('never-run'))).toBe(true)
+      expect(nothingHoldsIt(await useOf('never-run'))).toBe(true)
       expect(host.removeAgent('never-run')).toEqual({ ok: true, slug: 'never-run' })
-      expect(host.agentIdentities().identities.map((one) => one.slug)).not.toContain('never-run')
+      expect((await host.agentIdentities()).identities.map((one) => one.slug)).not.toContain(
+        'never-run',
+      )
       expect(db.prepare('SELECT id FROM agent_identity WHERE slug = ?').get('never-run')).toBe(
         undefined,
       )
@@ -500,7 +502,7 @@ describe('558 · every identity he has', () => {
       })
       // ⚠️ **And the row is still there**, which is the half a refusal that returned cleanly could
       // otherwise hide.
-      expect(host.agentIdentities().identities.map((one) => one.slug)).toContain('has-run')
+      expect((await host.agentIdentities()).identities.map((one) => one.slug)).toContain('has-run')
     })
 
     /**
@@ -527,10 +529,12 @@ describe('558 · every identity he has', () => {
       // ⚑ The premise, and it is the measurement the refusal rests on: nothing has minted anything
       // yet, and a launch as `default` writes BroBot's own row without anybody creating it — which
       // is what a removal would be undone by.
-      expect(host.agentIdentities().identities.map((one) => one.slug)).toEqual([])
+      expect((await host.agentIdentities()).identities.map((one) => one.slug)).toEqual([])
       await personOpens(DEFAULT_PROFILE_ID)
-      expect(host.agentIdentities().identities.map((one) => one.slug)).toContain(DEFAULT_PROFILE_ID)
-      expect(useOf(DEFAULT_PROFILE_ID).thisAppMintsIt).toBe(true)
+      expect((await host.agentIdentities()).identities.map((one) => one.slug)).toContain(
+        DEFAULT_PROFILE_ID,
+      )
+      expect((await useOf(DEFAULT_PROFILE_ID)).thisAppMintsIt).toBe(true)
       const refused = host.removeAgent(DEFAULT_PROFILE_ID)
       expect(refused.ok).toBe(false)
       expect(refused.ok === false && refused.rail === 'it-is-still-held' && refused.held).toContain(
@@ -543,7 +547,7 @@ describe('558 · every identity he has', () => {
       // own answer with its history taken away — `a-comparison-tested-where-both-sides-agree`.
       expect(
         whatHoldsIt({
-          ...useOf(DEFAULT_PROFILE_ID),
+          ...(await useOf(DEFAULT_PROFILE_ID)),
           conversations: 0,
           isLaunching: false,
         }),
@@ -557,7 +561,7 @@ describe('558 · every identity he has', () => {
         displayName: null,
         provider: null,
       })
-      expect(useOf(PROJECT_MANAGER_PROFILE_ID).thisAppMintsIt).toBe(false)
+      expect((await useOf(PROJECT_MANAGER_PROFILE_ID)).thisAppMintsIt).toBe(false)
       expect(host.removeAgent(PROJECT_MANAGER_PROFILE_ID)).toEqual({
         ok: true,
         slug: PROJECT_MANAGER_PROFILE_ID,
@@ -579,7 +583,7 @@ describe('558 · every identity he has', () => {
     it('🔴 an identity a launch is in flight for is refused, before any row exists', async () => {
       await host.createAgent({ slug: 'starting', displayName: null, provider: null })
       // ⚑ The premise: nothing in the database points at it, so every other reason is false.
-      expect(useOf('starting')).toMatchObject({
+      expect(await useOf('starting')).toMatchObject({
         conversations: 0,
         thisAppMintsIt: false,
         isLaunching: false,
@@ -590,7 +594,7 @@ describe('558 · every identity he has', () => {
       // folded neither side would let this removal through (238).
       const launching = launchAtGate('Starting')
       await waitFor(() => gate?.held === 1, 'the launch to reach the gate')
-      expect(useOf('starting').isLaunching).toBe(true)
+      expect((await useOf('starting')).isLaunching).toBe(true)
       expect(host.removeAgent('starting')).toEqual({
         ok: false,
         rail: 'it-is-still-held',
@@ -627,18 +631,18 @@ describe('558 · every identity he has', () => {
       const NOT_ON_MAIN = ['slug', 'isStarting']
       const withoutTheStart = (use: IdentityUse): Record<string, unknown> =>
         Object.fromEntries(Object.entries(use).filter(([key]) => !NOT_ON_MAIN.includes(key)))
-      expect(withoutTheStart(useOf('both'))).toEqual(withoutTheStart(useOf('running')))
-      expect(useOf('both')).toMatchObject({ isLaunching: true })
+      expect(withoutTheStart(await useOf('both'))).toEqual(withoutTheStart(await useOf('running')))
+      expect(await useOf('both')).toMatchObject({ isLaunching: true })
 
       // 🔴 **The subject**: the one starting a conversation says so.
-      expect(useOf('both')).toMatchObject({ isStarting: true })
+      expect(await useOf('both')).toMatchObject({ isStarting: true })
       // ⚑ **The control — running only**: launching, and starting nothing.
-      expect(useOf('running')).toMatchObject({
+      expect(await useOf('running')).toMatchObject({
         isLaunching: true,
         isStarting: false,
       })
       // ⚑ **The control — starting only**: no row says anything yet, and this does.
-      expect(useOf('starting')).toMatchObject({
+      expect(await useOf('starting')).toMatchObject({
         conversations: 0,
         isLaunching: true,
         isStarting: true,
@@ -648,8 +652,8 @@ describe('558 · every identity he has', () => {
       await intoBoth
       await fresh
       // ⚑ **Registered, nothing is starting.**
-      expect(useOf('both')).toMatchObject({ isStarting: false })
-      expect(useOf('starting')).toMatchObject({
+      expect(await useOf('both')).toMatchObject({ isStarting: false })
+      expect(await useOf('starting')).toMatchObject({
         isLaunching: true,
         isStarting: false,
       })
@@ -665,10 +669,10 @@ describe('558 · every identity he has', () => {
       gate = new FakeLaunchGate()
       const launching = launchAtGate('leaving')
       await waitFor(() => gate?.held === 1, 'the launch to reach the gate')
-      expect(useOf('leaving')).toMatchObject({ isLaunching: true, isStarting: true })
+      expect(await useOf('leaving')).toMatchObject({ isLaunching: true, isStarting: true })
 
       const closing = host.close(`sess_${String(counter)}`, window)
-      expect(useOf('leaving')).toMatchObject({
+      expect(await useOf('leaving')).toMatchObject({
         isLaunching: true,
         isStarting: false,
       })
@@ -712,7 +716,7 @@ describe('558 · every identity he has', () => {
       // ⚑ The creation above announced; this test is about what the REMOVAL announces.
       said.length = 0
       // ⚑ The premise: this host can see the identity, so the refusal below is about the WRITE.
-      expect(deaf.agentIdentities().identities.map((one) => one.slug)).toContain('free')
+      expect((await deaf.agentIdentities()).identities.map((one) => one.slug)).toContain('free')
       expect(deaf.removeAgent('free')).toEqual({ ok: false, rail: 'no-such-agent' })
       // ⛔ **And it announced nothing**, because nothing moved.
       expect(said.filter((one) => one.what === 'agents')).toEqual([])
@@ -731,14 +735,14 @@ describe('558 · every identity he has', () => {
 
       // ⚑ The premise: the roster carries at least one of each answer, so the loop below is not a
       // walk over rows that all say the same thing.
-      const roster = host.agentIdentities().use
+      const roster = (await host.agentIdentities()).use
       expect(roster.filter((one) => nothingHoldsIt(one)).length).toBeGreaterThan(0)
       expect(roster.filter((one) => !nothingHoldsIt(one)).length).toBeGreaterThan(0)
 
       // ⛔ **Re-read per turn** — the roster is a fold over the WHOLE population, which is exactly
       // why `agent-store.ts` re-reads rather than splicing one row out.
       for (const slug of roster.map((one) => one.slug)) {
-        const now = host.agentIdentities().use.find((one) => one.slug === slug)
+        const now = (await host.agentIdentities()).use.find((one) => one.slug === slug)
         if (now === undefined) continue
         const use = now
         const predicted = whatHoldsIt(use)
@@ -793,13 +797,15 @@ describe('558 · every identity he has', () => {
          VALUES ('ems:notes', 'notes', 'http://127.0.0.1:4310/mcp', 1, 'restricted')`,
       ).run()
       seedLegacyMcpGrant(db, 'free', 'ems:notes')
-      expect(identityOf('free').externalMcpServerIds).toEqual(['ems:notes'])
+      expect((await identityOf('free')).externalMcpServerIds).toEqual(['ems:notes'])
       expect(host.removeAgent('free')).toEqual({ ok: true, slug: 'free' })
       expect(db.prepare('SELECT count(*) AS n FROM external_mcp_server_grant').get()).toEqual({
         n: 0,
       })
       // ⚠️ The server itself stays: removing an identity is not removing a registration.
-      expect(host.agentIdentities().externalMcpServers.map((one) => one.id)).toEqual(['ems:notes'])
+      expect((await host.agentIdentities()).externalMcpServers.map((one) => one.id)).toEqual([
+        'ems:notes',
+      ])
     })
   })
 
@@ -810,9 +816,9 @@ describe('558 · every identity he has', () => {
   describe('§4 · the rename', () => {
     it('🔴 a name written at creation can be corrected, which is what `538` said was impossible', async () => {
       await host.createAgent({ slug: 'worker', displayName: 'Wrkr', provider: null })
-      expect(identityOf('worker').displayName).toBe('Wrkr')
+      expect((await identityOf('worker')).displayName).toBe('Wrkr')
       expect((await host.setAgentDisplayName('worker', 'Worker'))?.displayName).toBe('Worker')
-      expect(identityOf('worker').displayName).toBe('Worker')
+      expect((await identityOf('worker')).displayName).toBe('Worker')
     })
 
     /**
@@ -836,11 +842,11 @@ describe('558 · every identity he has', () => {
       // ⛔ **BroBot's own row, minted by the launch and deliberately nameless** — so what a person
       // corrects here is the app's decision to say nothing.
       await personOpens(DEFAULT_PROFILE_ID)
-      expect(identityOf(DEFAULT_PROFILE_ID).displayName).toBeNull()
+      expect((await identityOf(DEFAULT_PROFILE_ID)).displayName).toBeNull()
       expect((await host.setAgentDisplayName(DEFAULT_PROFILE_ID, 'Planner'))?.displayName).toBe(
         'Planner',
       )
-      expect(identityOf(DEFAULT_PROFILE_ID).displayName).toBe('Planner')
+      expect((await identityOf(DEFAULT_PROFILE_ID)).displayName).toBe('Planner')
 
       // ⚑ **The other arm: a name the app ASSIGNED, which nobody typed either.** A launch as a slug
       // this app ships nothing for mints the row and hands it the first free pool member — and the
@@ -848,11 +854,11 @@ describe('558 · every identity he has', () => {
       await personOpens(PROJECT_MANAGER_PROFILE_ID)
       // ⚠️ **Read rather than spelled**: the pool's order is `HUMAN_NAMES`' and this file is not the
       // place that pins it — `seed-one-name-the-rest.test.ts` §3 is.
-      expect(identityOf(PROJECT_MANAGER_PROFILE_ID).displayName).not.toBeNull()
+      expect((await identityOf(PROJECT_MANAGER_PROFILE_ID)).displayName).not.toBeNull()
       expect(
         (await host.setAgentDisplayName(PROJECT_MANAGER_PROFILE_ID, 'Scheduler'))?.displayName,
       ).toBe('Scheduler')
-      expect(identityOf(PROJECT_MANAGER_PROFILE_ID).displayName).toBe('Scheduler')
+      expect((await identityOf(PROJECT_MANAGER_PROFILE_ID)).displayName).toBe('Scheduler')
     })
 
     /**
@@ -866,11 +872,11 @@ describe('558 · every identity he has', () => {
       // §2's: the app assigns at creation and a restart never overwrites what a person decided.
       await personOpens(PROJECT_MANAGER_PROFILE_ID)
       // ⚑ The premise: this app really did name it, so there is something to have been written back.
-      expect(identityOf(PROJECT_MANAGER_PROFILE_ID).displayName).not.toBeNull()
+      expect((await identityOf(PROJECT_MANAGER_PROFILE_ID)).displayName).not.toBeNull()
       await host.setAgentDisplayName(PROJECT_MANAGER_PROFILE_ID, 'Planner')
       const second = await personOpens(PROJECT_MANAGER_PROFILE_ID)
       await host.close(second, window)
-      expect(identityOf(PROJECT_MANAGER_PROFILE_ID).displayName).toBe('Planner')
+      expect((await identityOf(PROJECT_MANAGER_PROFILE_ID)).displayName).toBe('Planner')
     })
 
     /** ⚠️ `null` is *nobody has named this identity*, and a blank string is the same answer. */
@@ -884,7 +890,7 @@ describe('558 · every identity he has', () => {
     /** ⛔ Criterion 12: a slug with no row is not renamed into existence. */
     it('⛔ a name with no row answers null rather than creating one', async () => {
       expect(await host.setAgentDisplayName('nobody-minted-this', 'Somebody')).toBeNull()
-      expect(host.agentIdentities().identities.map((one) => one.slug)).not.toContain(
+      expect((await host.agentIdentities()).identities.map((one) => one.slug)).not.toContain(
         'nobody-minted-this',
       )
     })

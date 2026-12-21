@@ -144,7 +144,7 @@ describe('what each agent is doing', () => {
     const sessionId = await open('Cedar', sink)
     await aTurnBegins(sessionId, sink)
 
-    const source = host.agentIdentities()
+    const source = await host.agentIdentities()
     const beingDone = host.whatIsBeingDone()
     expect(recordedRow(sessionId)).toMatchObject({ sessionId, status: 'working' })
     expect(byConversation(beingDone).get(sessionId)?.status).toBe('working')
@@ -377,7 +377,7 @@ describe('what each agent is doing', () => {
           () => recordedRow(one)?.running === 'not-running',
           'the slot to enter its teardown',
         )
-        const source = host.agentIdentities()
+        const source = await host.agentIdentities()
         const beingDone = host.whatIsBeingDone()
         expect(byConversation(beingDone).has(one)).toBe(false)
         expect(source.use.find((use) => use.slug === 'cedar')?.isStarting).toBe(false)

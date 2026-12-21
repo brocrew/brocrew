@@ -155,7 +155,8 @@ describe('538 · a name the app mints for itself', () => {
         { display_name: string | null } | undefined
     )?.display_name
 
-  const roster = (): readonly AgentIdentity[] => host.agentIdentities().identities
+  const roster = async (): Promise<readonly AgentIdentity[]> =>
+    (await host.agentIdentities()).identities
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // §1 · the property, through the door a first install actually goes through
@@ -185,7 +186,7 @@ describe('538 · a name the app mints for itself', () => {
       expect(nameColumn('archivist')).toBe(FIRST_NAME)
       // 🔴 …and the app's ONE naming function reads it back, which is the half a column cannot
       // state: `agentName` is what every identity surface asks since `449`/`537`.
-      expect(agentName('archivist', roster())).toBe(FIRST_NAME)
+      expect(agentName('archivist', await roster())).toBe(FIRST_NAME)
     })
 
     /**
@@ -209,7 +210,7 @@ describe('538 · a name the app mints for itself', () => {
     it('⛔ BroBot is minted NAMELESS by the same door, which is what makes the rest a measurement', async () => {
       await personOpens(DEFAULT_PROFILE_ID)
       expect(nameColumn(DEFAULT_PROFILE_ID)).toBeNull()
-      expect(agentName(DEFAULT_PROFILE_ID, roster())).toBe(DEFAULT_PROFILE_LABEL)
+      expect(agentName(DEFAULT_PROFILE_ID, await roster())).toBe(DEFAULT_PROFILE_LABEL)
       // 🔴 **And it is the ONLY row** — `HO-078` §1's whole ruling, asserted at the door a fresh
       // install actually walks. ⚠️ Before `584` this launch minted `project-manager` beside it,
       // as the target of a start grant this app seeded for BroBot.
@@ -302,7 +303,7 @@ describe('538 · a name the app mints for itself', () => {
       )
       await personOpens(PROJECT_MANAGER_PROFILE_ID)
       expect(nameColumn(PROJECT_MANAGER_PROFILE_ID)).toBe('The Boss')
-      expect(agentName(PROJECT_MANAGER_PROFILE_ID, roster())).toBe('The Boss')
+      expect(agentName(PROJECT_MANAGER_PROFILE_ID, await roster())).toBe('The Boss')
     })
   })
 
@@ -333,13 +334,13 @@ describe('538 · a name the app mints for itself', () => {
       expect(nameColumn(DEFAULT_PROFILE_ID)).toBeNull()
       // ⛔ **The pair.** Both readings answer the same word — which is what *invisible at every
       // surface* means, said as a measurement.
-      expect(agentName(DEFAULT_PROFILE_ID, roster())).toBe(DEFAULT_PROFILE_LABEL)
+      expect(agentName(DEFAULT_PROFILE_ID, await roster())).toBe(DEFAULT_PROFILE_LABEL)
       expect(agentName(DEFAULT_PROFILE_ID, null)).toBe(DEFAULT_PROFILE_LABEL)
       // ⚑ **And the divergence that proves the pair is a measurement**: an identity this app
       // NAMED reads its name with a roster and its slug without one, which is the question
       // `default` cannot be asked because it has a second answer built into the older function.
       await personOpens('archivist')
-      expect(agentName('archivist', roster())).toBe(FIRST_NAME)
+      expect(agentName('archivist', await roster())).toBe(FIRST_NAME)
       expect(agentName('archivist', null)).toBe('archivist')
     })
 

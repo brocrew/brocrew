@@ -64,6 +64,7 @@ import {
   listProfileIds,
   listProviderHomes,
   providerHomesRoot,
+  readProfileIds,
   savedMethodsFolder,
 } from './profiles'
 import {
@@ -427,9 +428,11 @@ export async function composeRuntimeHost(
     readTextPack: () => readTextPack(process.env, app.isPackaged, shippedVersion),
     recordStartAttempt: (line) => logInfo('launch', line.stage, { ...line }),
     ...providerHomePaths,
-    // Read from disk on the main thread by the agents command, so it is told apart in the stall table.
+    // Timed so a read on the main thread is told apart in the stall table. The agents command reads
+    // with the disk work off it; only the part before the first wait is timed there.
     listProfiles: (provider) =>
       mainThreadWork.timed('profile folders', () => listProfileIds(userData, provider)),
+    readProfiles: () => mainThreadWork.timed('profile folders', () => readProfileIds(userData)),
     programFound: providerProgramPathsFromModules(providerModules),
     providerVersions: providerVersionsFromModules(providerModules),
     providerVersion: providerVersionFromModules(providerModules),

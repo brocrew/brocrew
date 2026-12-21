@@ -214,16 +214,16 @@ describe('433 §A · the provider a person can change', () => {
     it('⚑ what a launch as this identity would run on follows the column, through one function', async () => {
       await personOpens(DEFAULT_PROFILE_ID)
       await aProjectManagerSomebodyCreated()
-      const roster = (): {
+      const roster = async (): Promise<{
         identities: AgentIdentity[]
         foldersWithoutARow: string[]
         use: readonly IdentityUse[]
         defaultApprovalMode: 'ask' | 'auto'
         externalMcpServers: readonly ExternalMcpServerRow[]
-      } => host.agentIdentities() as never
-      expect(providerForALaunch(roster(), PROJECT_MANAGER_PROFILE_ID, 'codex')).toBe('codex')
+      }> => (await host.agentIdentities()) as never
+      expect(providerForALaunch(await roster(), PROJECT_MANAGER_PROFILE_ID, 'codex')).toBe('codex')
       await chooseFor(PROJECT_MANAGER_PROFILE_ID, 'claude')
-      expect(providerForALaunch(roster(), PROJECT_MANAGER_PROFILE_ID, 'codex')).toBe('claude')
+      expect(providerForALaunch(await roster(), PROJECT_MANAGER_PROFILE_ID, 'codex')).toBe('claude')
     })
   })
 

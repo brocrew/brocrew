@@ -98,14 +98,14 @@ describe('355 · the identity roster and the person’s approval default', () =>
     /** ⛔ …and READING may not create one either (§4 of the dispatch). */
     it('⛔ listing the identities creates no row for a folder that has none', async () => {
       folders = ['ghost-folder']
-      const list = host.agentIdentities()
+      const list = await host.agentIdentities()
       expect(list.identities).toEqual([])
       expect(list.foldersWithoutARow).toEqual(['ghost-folder'])
       expect(store.agentIdentityOf('ghost-folder')).toBe(null)
       // ⚑ The positive: a folder WITH a row is not reported as an orphan, so the list above is the
       // difference between the two and not simply every folder.
       await bringIdentityIntoBeing('pm')
-      const second = host.agentIdentities()
+      const second = await host.agentIdentities()
       expect(second.identities.map((one) => one.slug)).toEqual(['pm'])
       expect(second.foldersWithoutARow).toEqual(['ghost-folder'])
     })
@@ -128,7 +128,7 @@ describe('355 · the identity roster and the person’s approval default', () =>
   describe('§3 · the identities a surface may draw', () => {
     it('⚑ carries the id, slug and creation time', async () => {
       await bringIdentityIntoBeing('pm')
-      const list: AgentIdentities = host.agentIdentities()
+      const list: AgentIdentities = await host.agentIdentities()
       const pm = list.identities[0]
       expect(pm?.id).toBe('aid:pm')
       expect(pm?.slug).toBe('pm')
@@ -143,10 +143,22 @@ describe('355 · the identity roster and the person’s approval default', () =>
     it('⛔ folds the folder before calling it an orphan', async () => {
       await bringIdentityIntoBeing('Worker')
       folders = ['Worker']
-      expect(host.agentIdentities().foldersWithoutARow).toEqual([])
+      expect((await host.agentIdentities()).foldersWithoutARow).toEqual([])
       // ⚑ The pair: a folder that really has no row still is one.
       folders = ['Worker', 'nobody']
-      expect(host.agentIdentities().foldersWithoutARow).toEqual(['nobody'])
+      expect((await host.agentIdentities()).foldersWithoutARow).toEqual(['nobody'])
+    })
+
+    /** 1323 · the folders read with the disk work off the main thread change nothing in the answer. */
+    it('answers the same, and fails the same, when the folders are read off the main thread', async () => {
+      await bringIdentityIntoBeing('Worker')
+      folders = ['Worker', 'nobody']
+      const offMain = new RuntimeHost(depsOver({ readProfiles: () => Promise.resolve(folders) }))
+      expect(await offMain.agentIdentities()).toEqual(await host.agentIdentities())
+      const unreadable = new Error('EACCES: permission denied')
+      const failing = new RuntimeHost(depsOver({ readProfiles: () => Promise.reject(unreadable) }))
+      await expect(failing.agentIdentities()).rejects.toBe(unreadable)
+      await Promise.all([offMain.closeAll(), failing.closeAll()])
     })
   })
 })

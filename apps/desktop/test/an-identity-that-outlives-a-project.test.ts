@@ -107,7 +107,7 @@ describe('an identity that outlives a project', () => {
       expect(db.prepare('SELECT count(*) AS n FROM agent_identity').get()).toEqual({ n: 0 })
     })
 
-    it('a directory with no identity row is still named as an orphan, and creates nothing', () => {
+    it('a directory with no identity row is still named as an orphan, and creates nothing', async () => {
       folders = ['default', 'Explorer', 'ghost']
       store.create({
         id: 'sess_a',
@@ -116,7 +116,7 @@ describe('an identity that outlives a project', () => {
         approvalMode: 'ask',
         profileId: 'Explorer',
       })
-      const list = host.agentIdentities()
+      const list = await host.agentIdentities()
       expect(list.foldersWithoutARow).toEqual(['default', 'ghost'])
       expect(db.prepare('SELECT count(*) AS n FROM agent_identity').get()).toEqual({ n: 1 })
     })
