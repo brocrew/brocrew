@@ -81,7 +81,7 @@ type WindowLooksAndClaimsDeps = {
     | 'theOpenTurn'
     | 'howATurnEnded'
   >
-} & Pick<RuntimeHostDeps, 'readInstructions' | 'readProviderConfig'>
+} & Pick<RuntimeHostDeps, 'readInstructions' | 'readProviderConfig' | 'mainThreadWork'>
 
 /** A window's look at a conversation, a claim of one nobody holds, and its hand-back. */
 export class WindowLooksAndClaims {
@@ -130,18 +130,19 @@ export class WindowLooksAndClaims {
           await this.host.settledWithin(session.pump, this.host.closeDrainTimeoutMs())
           await this.host.settleTeardown(sessionId)
         } else {
-          const handed = mayControl(slot, sink)
-            ? this.host.attachHeldSession(sessionId, sink, 'attach')
-            : claim
-              ? this.host.attachHeldSession(sessionId, sink, 'claim')
-              : null
+          const how = mayControl(slot, sink) ? 'attach' : claim ? 'claim' : null
+          // 1572 · each part of a look is named in the stall table.
+          const handed =
+            how === null
+              ? null
+              : this.timed('look attach', () => this.host.attachHeldSession(sessionId, sink, how))
           if (handed !== null) {
             this.stopThisLook(sessionId, thisLook)
             return handed
           }
         }
       }
-      const recorded = this.host.recordedHandover(sessionId, sink)
+      const recorded = this.timed('look record', () => this.host.recordedHandover(sessionId, sink))
       delete thisLook.before
       return recorded
     } catch (error) {
@@ -150,6 +151,11 @@ export class WindowLooksAndClaims {
     } finally {
       if (waiting !== null) this.host.ownedWaits().delete(waiting)
     }
+  }
+
+  private timed<T>(what: string, work: () => T): T {
+    const timing = this.deps.mainThreadWork
+    return timing === undefined ? work() : timing.timed(what, work)
   }
 
   private startLooking(sessionId: string, sink: RuntimeEventSink): OneLook {
@@ -238,13 +244,15 @@ export class WindowLooksAndClaims {
     const described = describeApprovalMode(row.provider, approvalMode)
     const instructions =
       homeHere !== null && this.host.composesInItsOwnHome(providerHome)
-        ? this.deps.readInstructions?.(
-            row.provider,
-            row.cwd,
-            providerHome,
-            this.host.instructionContext(row.profileId, row.cwd, parent, sessionId),
-            undefined,
-            'a-look',
+        ? this.timed('look instructions', () =>
+            this.deps.readInstructions?.(
+              row.provider,
+              row.cwd,
+              providerHome,
+              this.host.instructionContext(row.profileId, row.cwd, parent, sessionId),
+              undefined,
+              'a-look',
+            ),
           )
         : undefined
     const ranAsNobody = row.restoredFromBundle ? 'bundle' : row.foundInUserHome ? 'user-home' : null
