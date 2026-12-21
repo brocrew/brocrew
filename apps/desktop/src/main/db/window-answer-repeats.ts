@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+
 /**
  * 1516 · The listing, routes and incidents answers run to 14–28 MB, and copying one from the window
  * reader worker to main took 250–340 ms, though only a handful of their ~50,000 rows change between
@@ -26,8 +28,11 @@ const byPair = (row: Row): string => {
   return `${owner}\u0000${piece}`
 }
 
+const byRequestId = (row: Row): string => (row as { requestId: string }).requestId
+
 const workRows = (at: readonly string[]): Rows[] => [
   { path: [...at, 'routes'], key: bySessionId },
+  { path: [...at, 'questions', 'endings'], key: byRequestId },
   { path: [...at, 'work', 'owners'], key: byId },
   { path: [...at, 'work', 'namesUnder'], key: byPair },
   { path: [...at, 'work', 'raised'], key: byFirst },
@@ -67,34 +72,6 @@ function withRowsAt(answer: unknown, path: readonly string[], rows: readonly Row
   return { ...container, [step]: withRowsAt(container[step], rest, rows) }
 }
 
-function isPlain(value: object): boolean {
-  const prototype: unknown = Object.getPrototypeOf(value)
-  return prototype === Object.prototype || prototype === null
-}
-
-/** Equal as the copy to main would carry them: the same plain values all the way down. */
-export function sameValue(left: unknown, right: unknown): boolean {
-  if (left === right) return true
-  if (typeof left !== 'object' || typeof right !== 'object' || left === null || right === null)
-    return false
-  if (Array.isArray(left)) {
-    if (!Array.isArray(right) || left.length !== right.length) return false
-    for (let i = 0; i < left.length; i++) if (!sameValue(left[i], right[i])) return false
-    return true
-  }
-  if (Array.isArray(right)) return false
-  // A Map, Set, Date or class instance has no own keys to compare: counted as changed, always.
-  if (!isPlain(left) || !isPlain(right)) return false
-  const keys = Object.keys(left)
-  if (keys.length !== Object.keys(right).length) return false
-  for (const key of keys) {
-    if (!Object.hasOwn(right, key)) return false
-    if (!sameValue((left as Record<string, unknown>)[key], (right as Record<string, unknown>)[key]))
-      return false
-  }
-  return true
-}
-
 /**
  * What the worker posts beside an answer of a kind in {@link ROWS}: its number among that kind's
  * answers, and the rows main is to take from the one numbered just before it.
@@ -129,7 +106,7 @@ export class PostedAnswers {
       const posted: Row[] = []
       rows.forEach((row, index) => {
         const was = where.get(key(row))
-        if (was === undefined || !sameValue(row, before[was])) {
+        if (was === undefined || !isDeepStrictEqual(row, before[was])) {
           posted.push(row)
           return
         }
