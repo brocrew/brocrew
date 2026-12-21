@@ -46,7 +46,13 @@ const INDEXES = [
 ]
 
 /** Indexes an earlier build made that no read uses now; each costs a write on every row it holds. */
-const RETIRED_INDEXES = ['events_wait_cover_idx']
+const RETIRED_INDEXES = [
+  'events_wait_cover_idx',
+  // They held keys their reads never take.
+  'events_pieces_cover_idx',
+  'events_routed_cover_idx',
+  'events_questions_cover_idx',
+]
 
 const secondsSince = (began: number): string => ((performance.now() - began) / 1000).toFixed(1)
 const pagesInUse = (db: AppDatabase): number =>
