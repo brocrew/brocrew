@@ -94,3 +94,15 @@ it('an event wait looks once more when its limit runs out, so a missed wake-up i
   await vi.advanceTimersByTimeAsync(1_000)
   await expect(waiting).resolves.toBeUndefined()
 })
+
+it('an event wait whose predicate throws at its limit rejects with that error, not an uncaught one', async () => {
+  const { waitFor } = waitsOnEvents(1_000)
+  let looks = 0
+  const waiting = waitFor(() => {
+    if (++looks > 1) throw new Error('the predicate broke')
+    return false
+  }, 'the thing')
+  const outcome = expect(waiting).rejects.toThrow('the predicate broke')
+  await vi.advanceTimersByTimeAsync(1_000)
+  await outcome
+})

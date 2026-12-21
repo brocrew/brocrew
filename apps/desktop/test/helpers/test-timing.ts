@@ -82,8 +82,12 @@ export function waitsOnEvents(neverCameAfterMs = 30_000): {
         const giveUp = setTimeout(() => {
           stop()
           // One last look, as `pollUntil` takes: a wake-up that was missed is not a time-out.
-          if (predicate()) resolve()
-          else reject(new Error(`timed out waiting for ${what}`))
+          try {
+            if (predicate()) resolve()
+            else reject(new Error(`timed out waiting for ${what}`))
+          } catch (error) {
+            reject(error)
+          }
         }, neverCameAfterMs)
         wakers.add(wake)
       }),
