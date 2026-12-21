@@ -227,12 +227,12 @@ export function doorOverModules(
       })
       if (standing === null || connection?.sshHost == null) return standing
       serverChecks.set(connectionId, standing)
-      void standing
-        .then(
-          (said) => serverAnswers.set(connectionId, said),
-          () => undefined,
-        )
-        .finally(() => serverChecks.delete(connectionId))
+      // Settled in the check's own first step, so a caller that awaited it next asks afresh.
+      const settled = () => serverChecks.delete(connectionId)
+      void standing.then((said) => {
+        serverAnswers.set(connectionId, said)
+        settled()
+      }, settled)
       return standing
     },
     lastServerStanding: (connectionId) => serverAnswers.get(connectionId),
