@@ -683,6 +683,8 @@ export function useRuntimeScreenReadings({
     stopProviderFacts = runtime().onProvidersChanged((message) => {
       if (message.what === 'login' || message.what === 'key')
         authChangedFor(DEFAULT_PROFILE_ID, message.provider)
+      // A last pick, a hand-added model or a new version: that provider's lists are read again.
+      if (message.what === 'models') void modelLists.reread(message.provider)
     })
     stopHearingIdentityEvents = runtime().onEvent(savedTitles.heardEvent)
     stopHearingStates = listenProviderStates(runtime(), store, (message) => {
@@ -721,12 +723,10 @@ export function useRuntimeScreenReadings({
         // File rows show each piece's current title, so a retitle re-reads them.
         void readTheFiles()
       },
-      // Model lists too: a last pick, a default or a hand-added model may have moved.
       agents: () => {
         // The listing carries each conversation's title, which may be its agent's name.
         void rail.value?.refreshResumable()
         refreshAgents()
-        void modelLists.reread()
         // File rows name the agent that added each one, so a rename re-reads them.
         void readTheFiles()
         lookAfterAQueueNotice()

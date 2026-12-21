@@ -426,10 +426,7 @@ function connect(): void {
       if (message.what === 'persons' || message.what === 'conversations') void refresh()
       if (message.what === 'conversations' || message.what === 'starred-conversations')
         void refreshStars()
-      if (message.what === 'agents') {
-        void refreshIdentities()
-        void modelLists.reread()
-      }
+      if (message.what === 'agents') void refreshIdentities()
     },
     states: (message) => {
       conversationStore.value?.hearProviderStates(message)

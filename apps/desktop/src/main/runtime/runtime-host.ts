@@ -89,7 +89,7 @@ import { LocationAccess } from './host-split/location-access'
 import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
 import { ConversationIdle } from './conversation-idle'
-import { ModelCatalogues } from '../models/catalogues'
+import { catalogueMoves, ModelCatalogues } from '../models/catalogues'
 import type { ALaunch, PickAsked } from '../models/model-picks'
 import { ModelProbe } from './host-split/model-probe'
 import { catalogueConnections, recordedServerLaunch } from './host-connections'
@@ -1251,7 +1251,7 @@ export class RuntimeHost implements LiveHost {
       () => this.launches.closed,
       (conversation) => this.giveWorkDoors.theProviderOfConversation(conversation),
       () => this.now(),
-      () => this.theWorldMoved('agents'),
+      catalogueMoves(this.theWorldMoved.bind(this), this.providersMoved.bind(this)),
       errorMessage,
       async (provider, connectionId) => {
         const connection = this.deps.door.chosen(provider, connectionId)

@@ -135,8 +135,11 @@ export type ProviderResources = {
  * {@link RuntimeBridge.checkProviderAuth}, {@link RuntimeBridge.providerUsage}.
  */
 export interface ProvidersChangedMessage {
-  /** `key`: whether the saved key's account can pay moved ({@link ApiKeyStatus.refusedForBilling}). */
-  readonly what: 'login' | 'usage' | 'key' | 'connections'
+  /**
+   * `key`: whether the saved key's account can pay moved ({@link ApiKeyStatus.refusedForBilling}).
+   * `models`: what the provider's model lists show moved: a last pick, a hand-added model, a version.
+   */
+  readonly what: 'login' | 'usage' | 'key' | 'connections' | 'models'
   readonly provider: Provider
 }
 

@@ -189,7 +189,8 @@ export class ModelPicks {
   constructor(
     private readonly catalogues: PickCatalogues,
     private readonly now: () => number,
-    private readonly agentsMoved: () => void,
+    /** The provider whose lists a kept pick moved. */
+    private readonly modelsMoved: (provider: Provider) => void,
     private readonly errorMessage: (error: unknown) => string,
   ) {}
 
@@ -271,7 +272,7 @@ export class ModelPicks {
     if (list.notAsked !== null) return alone('the-list-could-not-be-read')
     const listed = this.asTheListSpellsIt(list, pair)
     if (listed === null) return alone('the-list-does-not-hold-it')
-    await this.keep(this.catalogues.pickedOn(provider, connectionId), listed)
+    await this.keep(this.catalogues.pickedOn(provider, connectionId), listed, provider)
     return { theLastPick: true }
   }
 
@@ -301,7 +302,7 @@ export class ModelPicks {
       // A pick made while the list was read is the later one, and stands.
       if (this.newestLaunchPick.get(on) !== thisPick || list.notAsked !== null) return
       const listed = this.asTheListSpellsIt(list, pair)
-      if (listed !== null) await this.keep(on, listed)
+      if (listed !== null) await this.keep(on, listed, provider)
     } catch (error) {
       console.warn(`the last pick on ${provider} was not recorded: ${this.errorMessage(error)}`)
     }
@@ -314,8 +315,8 @@ export class ModelPicks {
     return { ...pair, model: theListsSpelling(row, pair.model) }
   }
 
-  private async keep(on: string, pair: ModelAndEffort): Promise<void> {
+  private async keep(on: string, pair: ModelAndEffort, provider: Provider): Promise<void> {
     await this.catalogues.writes.recordLastPick(on, pair, this.now())
-    this.agentsMoved()
+    this.modelsMoved(provider)
   }
 }

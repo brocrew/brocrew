@@ -49,6 +49,15 @@ export interface CatalogueConnections {
   revision(provider: Provider, connectionId: string | undefined): number
 }
 
+/** What a catalogue change says: with no provider, the agents moved; else that provider's models. */
+export const catalogueMoves =
+  (
+    agents: (what: 'agents') => void,
+    models: (moved: { readonly what: 'models'; readonly provider: Provider }) => void,
+  ) =>
+  (provider?: Provider): void =>
+    provider === undefined ? agents('agents') : models({ what: 'models', provider })
+
 /**
  * Agents' model defaults, last picks and hand-added models, over one shared catalogue cache per
  * provider connection.
@@ -79,7 +88,8 @@ export class ModelCatalogues {
     private readonly isClosing: () => boolean,
     private readonly theProviderOfConversation: (conversation: string) => Provider | null,
     private readonly now: () => number,
-    private readonly agentsMoved: () => void,
+    /** No provider: the agents moved. A provider: what its model lists show moved. */
+    private readonly moved: (provider?: Provider) => void,
     private readonly errorMessage: (error: unknown) => string,
     private readonly readVersionBeforeModels?: (
       provider: Provider,
@@ -89,7 +99,7 @@ export class ModelCatalogues {
   ) {
     this.store = store
     this.writes = createCatalogueWrites(store)
-    this.picks = new ModelPicks(this, now, agentsMoved, errorMessage)
+    this.picks = new ModelPicks(this, now, moved, errorMessage)
   }
 
   /**
@@ -103,7 +113,7 @@ export class ModelCatalogues {
   ): Promise<AgentProviderSet | null> {
     const result = await this.writes.setAgentProvider(profileSlug, provider)
     if (result === null) return null
-    this.agentsMoved()
+    this.moved()
     return result.identity
   }
 
@@ -138,14 +148,14 @@ export class ModelCatalogues {
    */
   async addHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
     const added = await this.writes.addHandAddedModel(provider, model.trim(), this.now())
-    this.agentsMoved()
+    this.moved(provider)
     return added
   }
 
   /** Only hand-added models are stored; a provider's own model comes back at its next answer. */
   async deleteHandAddedModel(provider: Provider, model: string): Promise<readonly string[]> {
     const left = await this.writes.deleteHandAddedModel(provider, model, this.now())
-    this.agentsMoved()
+    this.moved(provider)
     return left
   }
 
@@ -439,7 +449,7 @@ export class ModelCatalogues {
       this.modelVersions.set(key, state)
       hadModels = this.modelProbes.delete(key) || hadModels
     }
-    if (hadModels) this.agentsMoved()
+    if (hadModels) this.moved(provider)
   }
 
   /** A built-in's change also moves the list read where no connection was resolved. */
