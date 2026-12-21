@@ -23,7 +23,7 @@ import {
 } from '@brobot2/shared/remote-server'
 import { buildAgentHost } from '../../../scripts/build-agent-host.mjs'
 import { checkAgentHost, agentHostModels, agentHostFrom } from '../src/main/remote-server/check'
-import { installAgentHost, NODE_VERSION } from '../src/main/remote-server/install'
+import { installAgentHost, NODE_VERSION, removeAgentHost } from '../src/main/remote-server/install'
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ServerLink } from '../src/main/connections/server-link'
 import { aDoorOverServers } from './helpers/a-door'
@@ -59,8 +59,8 @@ if [ "$host" = lan-box ]; then
 fi
 [ -f "${root}/noise" ] && echo "Welcome to the server"
 echo "$*" >> "${root}/ssh.log"
-# The server is slow to answer while the test holds it.
-while [ -f "${root}/hold" ]; do sleep 0.02; done
+# The server program is slow to answer while the test holds it.
+case "$*" in *bridge*) while [ -f "${root}/hold" ]; do sleep 0.02; done ;; esac
 # The link dies under this ssh: it is killed, as a dropped connection kills it.
 [ -f "${root}/link-dies" ] && kill -9 $$
 # The link dies part-way through the program being copied: the server reads a cut-short stream that
@@ -71,7 +71,12 @@ if [ -f "${root}/cut-short" ]; then
     HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*" < "${root}/partial"; exit ;;
   esac
 fi
-HOME="${root}/h" PATH="${root}/bin:$PATH" exec sh -c "$*"
+# What runs on the server runs on after this ssh is killed, as on a real server. Its input is
+# handed on through another descriptor: dash gives a background command /dev/null for input first.
+exec 3<&0
+( HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*"; code=$?; echo "$code $*" >> "${root}/done.log"; exit $code ) <&3 3<&- &
+trap 'exit 143' TERM
+wait $!
 `
 
 /** The server's own \`uname\`: Linux, unless the test names another system or none. */
@@ -92,6 +97,20 @@ pid="${root}/pid-$unit"
 if [ "$verb" = is-active ]; then
   [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; exit
 fi
+# A setup is held part-way while the test says so.
+if [ "$verb" = enable ]; then
+  while [ -f "${root}/hold-enable" ]; do sleep 0.02; done
+  : > "${root}/enabled-$unit"
+  # Its word after the work meets the Mac's ssh gone, which ends it, as on a real server.
+  [ -f "${root}/enable-dies" ] && kill -PIPE $$
+fi
+if [ "$verb" = disable ]; then
+  rm -f "${root}/enabled-$unit"
+  # As systemd's stop, it returns once the program has ended.
+  if [ "$3" = --now ] && [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null; then
+    while kill -0 "$(cat "$pid")" 2>/dev/null; do sleep 0.02; done
+  fi
+fi
 if [ "$verb" = restart ] && [ ! -f "${root}/no-start" ]; then
   [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
   line=$(sed -n 's/^ExecStart=//p' "$HOME/.config/systemd/user/$unit.service")
@@ -106,6 +125,18 @@ function stopUnit(unit: string): boolean {
   } catch {
     return false
   }
+}
+/** Whether a unit's program is running and whether it starts at boot, on the stand-in server. */
+function unitOf(connection: string): { running: boolean; enabled: boolean } {
+  const unit = serviceName(connection)
+  let running = false
+  try {
+    process.kill(Number(readFileSync(join(server, `pid-${unit}`), 'utf8')), 0)
+    running = true
+  } catch {
+    // none is running
+  }
+  return { running, enabled: existsSync(join(server, `enabled-${unit}`)) }
 }
 
 function aServer(): void {
@@ -327,8 +358,8 @@ describe.skipIf(process.platform === 'win32')(
       expect((await fresh).state).toBe('ready')
     })
 
-    it('never installs or starts a removed connection again, though another is added on its server at once', async () => {
-      say('linger', 'yes')
+    /** The app's door over connections on the stand-in server, which a test removes from. */
+    function aDoorOnTheBox(first: readonly [string, Provider][]) {
       const onTheBox = (id: string, provider: Provider): ProviderConnection => ({
         id,
         provider,
@@ -338,10 +369,11 @@ describe.skipIf(process.platform === 'win32')(
         sshHost: 'build-box',
         enabled: true,
       })
-      const records = [onTheBox(CONNECTION, 'claude')]
+      const records = first.map(([id, provider]) => onTheBox(id, provider))
       const link: ServerLink = {
         check: (of, signal) => checkAgentHost(of, program, options({ signal })),
         models: (of, signal) => agentHostModels(of, options({ signal })),
+        remove: (of) => removeAgentHost(of.host, of.connection, options().ssh),
         runtime: () => {
           throw new Error('No turn runs in this test')
         },
@@ -354,6 +386,13 @@ describe.skipIf(process.platform === 'win32')(
           )
         },
       })
+      return { door, add: (id: string, provider: Provider) => records.push(onTheBox(id, provider)) }
+    }
+    const setUpsDone = () => calls('done.log', 'server.mjs.XXXXXX')
+
+    it('never installs or starts a removed connection again, though another is added on its server at once', async () => {
+      say('linger', 'yes')
+      const { door, add } = aDoorOnTheBox([[CONNECTION, 'claude']])
       expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
       const enabled = `--user enable ${serviceName(CONNECTION)}`
       expect(calls('systemctl.log', enabled)).toBe(1)
@@ -364,9 +403,9 @@ describe.skipIf(process.platform === 'win32')(
       const late = door.ownStanding(CONNECTION)
       await vi.waitFor(() => expect(calls('ssh.log', 'bridge')).toBe(asked + 1))
       await door.connections.remove(CONNECTION, 'claude')
-      // Its program is stopped on the server, and Codex is added on the same server at once.
-      expect(stopUnit(serviceName(CONNECTION))).toBe(true)
-      records.push(onTheBox('c2', 'codex'))
+      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+      // Codex is added on the same server at once.
+      add('c2', 'codex')
       const added = door.ownStanding('c2')
       rmSync(join(server, 'hold'))
       await late
@@ -374,7 +413,40 @@ describe.skipIf(process.platform === 'win32')(
       expect((await added)?.offered).toBe(true)
       expect(calls('systemctl.log', `--user enable ${serviceName('c2')}`)).toBe(1)
       expect(calls('systemctl.log', enabled)).toBe(1)
+      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+      expect(unitOf('c2')).toEqual({ running: true, enabled: true })
     })
+
+    it.each(['runs to its end', 'is ended by its ssh being gone'] as const)(
+      'leaves nothing of a connection removed while its first setup runs on the server, which %s, and no other service is touched',
+      async (setUp) => {
+        say('linger', 'yes')
+        const { door } = aDoorOnTheBox([
+          ['c2', 'codex'],
+          [CONNECTION, 'claude'],
+        ])
+        expect((await door.ownStanding('c2'))?.offered).toBe(true)
+        // The first setup is under way on the server when the connection is removed.
+        say('hold-enable', '')
+        if (setUp === 'is ended by its ssh being gone') say('enable-dies', '')
+        const first = door.ownStanding(CONNECTION)
+        await vi.waitFor(() =>
+          expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(1),
+        )
+        const before = setUpsDone()
+        await door.connections.remove(CONNECTION, 'claude')
+        await first
+        rmSync(join(server, 'hold-enable'))
+        await vi.waitFor(() => expect(setUpsDone()).toBe(before + 1), { timeout: 10_000 })
+
+        expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+        expect(
+          existsSync(join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`)),
+        ).toBe(false)
+        expect(unitOf('c2')).toEqual({ running: true, enabled: true })
+        expect(calls('systemctl.log', `disable --now ${serviceName('c2')}`)).toBe(0)
+      },
+    )
 
     it('restarts nothing when the same program is installed again on a running service', async () => {
       // As a copy still running on the server after its ssh was cut, behind a later install.

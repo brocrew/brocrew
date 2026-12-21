@@ -27,13 +27,25 @@ fi`
  * Puts the program (read from stdin) in place, as a user service that starts at boot. A dropped
  * link ends the stream rather than failing it, so a program that arrives short is not put in place.
  * Each copy has its own file until it is complete, so a copy still running on the server after its
- * ssh was cut never shares a file with the next one.
+ * ssh was cut never shares a file with the next one. A copy still running there when its connection
+ * is removed leaves nothing enabled or running: {@link removeAgentHost} marks the folder before it
+ * stops the service, and the copy looks for that mark whenever it ends, however it ends. Its ssh being
+ * gone usually ends it at its next word, so that look writes nothing.
  */
 function putAgentHost(connection: string, startWait: number, size: number): string {
   const dir = agentHostFolder('$HOME', connection)
   const service = serviceName(connection)
   return `set -eu
 dir="${dir}"
+undo() {
+  [ ! -e "$dir/removed" ] || {
+    systemctl --user disable --now ${service}
+    rm -f "$HOME/.config/systemd/user/${service}.service"
+  } >/dev/null 2>&1
+}
+trap undo EXIT
+trap "exit 1" HUP PIPE TERM
+[ ! -e "$dir/removed" ] || { echo "This connection was removed." >&2; exit 1; }
 mkdir -p "$dir" "$HOME/.config/systemd/user"
 new=$(mktemp "$dir/server.mjs.XXXXXX")
 cat > "$new"
@@ -57,6 +69,7 @@ systemctl --user daemon-reload
 systemctl --user enable ${service}
 rm -f "$dir/server.sock"
 systemctl --user restart ${service}
+[ ! -e "$dir/removed" ] || { echo "This connection was removed." >&2; exit 1; }
 waited=0
 while [ ! -S "$dir/server.sock" ]; do
   waited=$((waited + 1))
@@ -92,4 +105,30 @@ export async function installAgentHost(
     },
   )
   if (put.code !== 0) throw new Error(`Install failed: ${lastLineOf(put.stderr)}`)
+}
+
+/**
+ * Stops and disables this connection's own service and removes its unit, leaving every other
+ * service alone. The folder keeps a mark, so a setup of it still running on the server undoes
+ * itself.
+ */
+function removeItsService(connection: string): string {
+  const service = serviceName(connection)
+  return `set -u
+dir="${agentHostFolder('$HOME', connection)}"
+mkdir -p "$dir" && : > "$dir/removed"
+systemctl --user disable --now ${service} 2>/dev/null
+rm -f "$HOME/.config/systemd/user/${service}.service"
+systemctl --user daemon-reload`
+}
+
+/** Leaves nothing of a removed connection running or enabled on its server. */
+export async function removeAgentHost(
+  host: string,
+  connection: string,
+  seams: SshSeams,
+): Promise<void> {
+  const removed = await runSsh(host, inSh(removeItsService(connection)), seams)
+  if (removed.code !== 0)
+    throw new Error(`Removal on the server failed: ${lastLineOf(removed.stderr)}`)
 }

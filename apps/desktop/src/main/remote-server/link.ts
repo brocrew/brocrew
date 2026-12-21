@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { checkAgentHost, agentHostModels, agentHostFrom } from './check'
 import { handedOnTheServer, serverFiles } from './files'
+import { removeAgentHost } from './install'
 import { aServerLostBy, createRemoteRuntime } from '@brobot2/runtime/remote'
 import type { WirePrepareRequest, WirePrepareAnswer } from '../prepare-agent'
 import { agentHostBridge } from './session-link'
@@ -57,5 +58,6 @@ export function agentHostLinkOver(
       // Copying a file there names no folder of the conversation's.
       handedOnTheServer(serverFiles({ host: of.host, connection: of.connection, cwd: '/' })),
     models: (of: Target, signal?: AbortSignal) => agentHostModels(of, { signal }),
+    remove: (of: Target) => removeAgentHost(of.host, of.connection, {}),
   }
 }
