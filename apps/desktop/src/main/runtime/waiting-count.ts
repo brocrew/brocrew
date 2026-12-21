@@ -1,16 +1,30 @@
+/** The wait after the last move of a burst before it is read. */
+const QUIET_MS = 250
+/** A burst is read no later than this after its first move, so moves that never stop are still read. */
+const LONGEST_WAIT_MS = 1_000
+
 /**
  * 731 · **How much waits on the person, kept in the main process** — one number with one owner, read
  * by the Dock and by every window, with or without a window open.
  *
  * ⚑ The host composes it ({@link RuntimeHost.waitingOnAPerson}) from what it already holds; this class
  * only says *when*: a move of the person's queue marks it, and one read per turn of the loop tells
- * the composition root if the number changed. ⛔ It never reads on a clock, and it keeps no
- * second copy: the number is what the last read said.
+ * the composition root if the number changed. ⛔ It never reads on a clock, only for a move, and it
+ * keeps no second copy: the number is what the last read said.
+ *
+ * A read of what waits is a whole incidents read in the window worker, which answers one heavy read
+ * at a time, and a new conversation moves the queue three or four times in under a second. So a
+ * move after a quiet spell is read at once, and moves that follow within a read, or right after
+ * one, are read once when they have gone quiet.
  */
 export class WaitingCount {
   private last: number | null = null
   private lastUnread = 0
   private armed: ReturnType<typeof setImmediate> | null = null
+  /** The read a burst of moves waits for, and when that burst began. */
+  private quiet: ReturnType<typeof setTimeout> | null = null
+  private burstBeganAt = 0
+  private lastReadAt = Number.NEGATIVE_INFINITY
   private closed = false
   /** A read served by the window worker is in flight; a move meanwhile reads once more after it. */
   private reading = false
@@ -30,11 +44,30 @@ export class WaitingCount {
   /** The person's queue (or what it is read from) moved: read once the loop has finished. */
   mayHaveMoved(): void {
     this.retried = false
-    if (this.closed || !this.started || this.armed !== null) return
+    if (this.closed || !this.started) return
+    if (this.reading || this.quiet !== null || Date.now() - this.lastReadAt < QUIET_MS) {
+      this.readWhenQuiet()
+      return
+    }
+    if (this.armed !== null) return
     this.armed = setImmediate(() => {
       this.armed = null
       this.tell()
     })
+  }
+
+  private readWhenQuiet(): void {
+    const now = Date.now()
+    if (this.quiet === null) this.burstBeganAt = now
+    else clearTimeout(this.quiet)
+    const wait = Math.min(QUIET_MS, this.burstBeganAt + LONGEST_WAIT_MS - now)
+    this.quiet = setTimeout(
+      () => {
+        this.quiet = null
+        this.tell()
+      },
+      Math.max(0, wait),
+    )
   }
 
   /** The number now, read once, and told if it, or the rows it could not read, are not as last told. */
@@ -52,7 +85,10 @@ export class WaitingCount {
       console.warn(`runtime host could not count what waits on a person: ${String(error)}`)
       return this.last
     }
-    if (typeof read === 'number') return this.settle(read)
+    if (typeof read === 'number') {
+      this.lastReadAt = Date.now()
+      return this.settle(read)
+    }
     // Card 359 · served by the window worker: the number is told when the read settles, and the
     // last one stands meanwhile. A failed read keeps it and tries once more, never in a loop.
     this.reading = true
@@ -70,6 +106,7 @@ export class WaitingCount {
       )
       .finally(() => {
         this.reading = false
+        this.lastReadAt = Date.now()
         if (!this.readAgain || this.closed) return
         this.readAgain = false
         this.tell()
@@ -90,7 +127,9 @@ export class WaitingCount {
   close(): void {
     this.closed = true
     if (this.armed !== null) clearImmediate(this.armed)
+    if (this.quiet !== null) clearTimeout(this.quiet)
     this.armed = null
+    this.quiet = null
   }
 }
 

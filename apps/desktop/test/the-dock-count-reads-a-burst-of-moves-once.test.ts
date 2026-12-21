@@ -24,7 +24,7 @@ describe('the Dock count reads a burst of moves once', () => {
     const read = aSlowRead()
     const count = new WaitingCount(read, vi.fn())
     count.tell()
-    await vi.advanceTimersByTimeAsync(READ_MS + 10)
+    await vi.advanceTimersByTimeAsync(READ_MS + 1_000)
     count.mayHaveMoved()
     await vi.advanceTimersByTimeAsync(0)
     expect(read).toHaveBeenCalledTimes(2)
