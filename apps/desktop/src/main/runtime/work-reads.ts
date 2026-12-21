@@ -99,6 +99,10 @@ interface WorkReadSources {
   readonly runningStateOf: (sessionId: string) => RunningState
   readonly markedForAPerson: (edges: LedgerWalk<WorkEdge>) => LedgerWalk<WorkEdge>
   readonly lastReportedOf: (conversations: Iterable<string>) => Record<string, LastReported>
+  /** Their open given work: read in the window worker when there is one, else here at once. */
+  readonly openWorkGivenBy: (
+    givers: readonly string[],
+  ) => readonly PieceRow[] | Promise<readonly PieceRow[]>
 }
 
 export class WorkReads {
@@ -261,8 +265,14 @@ export class WorkReads {
     })
   }
 
-  /** Compose the window's outgoing-work snapshot with the live relationship facts. */
-  whoCalledWhom(sessionId: string, workGivenOut: LedgerWalk<WorkEdge>): WhoCalledWhom {
+  /**
+   * Compose the window's outgoing-work snapshot with the live relationship facts. The walk under
+   * its open work and the time it was read are added by the caller, after that walk.
+   */
+  whoCalledWhom(
+    sessionId: string,
+    workGivenOut: LedgerWalk<WorkEdge>,
+  ): Omit<WhoCalledWhom, 'underItsOpenWork' | 'readAt'> {
     // From the store, not the live slot.
     const parentOf = this.sources.store.parentOf(sessionId)
     const parent = parentOf === null ? null : this.sources.spawnEdge(parentOf)
@@ -294,22 +304,20 @@ export class WorkReads {
       // The walk's own counts are passed through: they say what was read, not what was found.
       workGivenOut: this.sources.markedForAPerson(workGivenOut),
       workTakenIn: this.sources.markedForAPerson(workTakenIn),
-      underItsOpenWork: this.underItsOpenWork(sessionId, workGivenOut),
       lastReported: this.sources.lastReportedOf(named),
-      // Stamped last, after every read.
-      readAt: Date.now(),
     }
   }
 
   /**
    * 1477 · The conversations started for an open piece under this one's work, all the way down.
-   * Starts from the snapshot's own outgoing work, then reads each such conversation's.
+   * Starts from the snapshot's own outgoing work, then reads each level's open given work at once:
+   * each giver's fold reads every ledger it gave to, so with a window worker it is folded there.
    */
-  private underItsOpenWork(sessionId: string, given: LedgerWalk<WorkEdge>): string[] {
+  async underItsOpenWork(sessionId: string, given: LedgerWalk<WorkEdge>): Promise<string[]> {
     const store = this.sources.store
     const seen = new Set([sessionId])
     const found: string[] = []
-    let open = given.rows
+    let open: readonly { readonly piece: string; readonly owner: string }[] = given.rows
       .filter((edge) => TASK_IS_OPEN[edge.state])
       .map((edge) => ({ piece: edge.piece, owner: edge.to }))
     while (open.length > 0) {
@@ -320,7 +328,7 @@ export class WorkReads {
         found.push(owner)
         next.push(owner)
       }
-      open = next.flatMap((one) => store.piecesGivenBy(one, undefined, 'open'))
+      open = await this.sources.openWorkGivenBy(next)
     }
     return found
   }
