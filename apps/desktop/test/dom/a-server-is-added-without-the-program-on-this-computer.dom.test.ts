@@ -14,10 +14,7 @@ const notHere = { missing: true, signInAuth: null, installName: 'Claude Code' }
 function connections(listed: readonly ConnectionView[]): void {
   providersBridge()
   Object.assign(window.api.runtime, {
-    connectionKinds: async () => [
-      ...connectionKindFixtures('claude'),
-      serverKindFixture('claude', true),
-    ],
+    connectionKinds: async () => [...connectionKindFixtures('claude'), serverKindFixture('claude')],
     connectionViews: async () => listed,
     onProvidersChanged: () => () => {},
   })

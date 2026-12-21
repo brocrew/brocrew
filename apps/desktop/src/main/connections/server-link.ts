@@ -32,7 +32,7 @@ export function serverKind(provider: Provider): ConnectionKind<never> {
     provider,
     label: 'Remote server',
     fields: [
-      { name: 'host', label: 'Server', secret: false, placeholder: 'build-box or you@host' },
+      { name: 'host', label: 'Linux server', secret: false, placeholder: 'build-box or you@host' },
     ],
     note: 'First run `ssh <server>` once in Terminal.',
     help: { label: 'Help', url: REMOTE_SERVER_HELP_URL },

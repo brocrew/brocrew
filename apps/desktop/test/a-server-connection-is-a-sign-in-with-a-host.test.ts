@@ -18,6 +18,7 @@ import {
   theWorkFoldersFor,
 } from '../src/main/runtime/host-split/folder-grants'
 import { serverKind, type ServerLink } from '../src/main/connections/server-link'
+import { serverKindFixture } from '../look/fixtures/connection-reads'
 import { ApiKeys } from '../src/main/connections/secrets'
 import CLAUDE_CODE_TESTED from '../src/main/providers/claude/claude-code-tested.json'
 
@@ -88,7 +89,7 @@ async function aFace() {
         prepare: async () => ({}),
       },
     },
-    { kind: serverKind('codex'), offered: false },
+    { kind: serverKind('codex') },
   ]
   const face = createConnections({ db: world.db, apiKeys, kinds })
   return { face, world }
@@ -127,26 +128,15 @@ describe('adding a server', () => {
     expect(f.kinds('codex')[0]!.actions).toContain('sign-in')
   })
 
-  it('draws from a kind of its own, sent but not offered to add until that is switched on', async () => {
+  it('draws from a kind of its own, offered to add as a Linux server', async () => {
     const f = await face()
-    expect(f.kinds('codex').map((one) => [one.id, one.offered])).toEqual([
-      ['codex-subscription', undefined],
-      ['codex-api-key', undefined],
-      ['codex-server', false],
+    expect(f.kinds('codex').map((one) => one.id)).toEqual([
+      'codex-subscription',
+      'codex-api-key',
+      'codex-server',
     ])
     const [kind] = kindViews([{ kind: serverKind('codex') }], 'codex')
-    expect(kind).toEqual({
-      id: 'codex-server',
-      label: 'Remote server',
-      fields: [
-        { name: 'host', label: 'Server', secret: false, placeholder: 'build-box or you@host' },
-      ],
-      note: 'First run `ssh <server>` once in Terminal.',
-      help: { label: 'Help', url: 'https://brocrew.app/help/remote-server' },
-      signIn: false,
-      actions: ['check', 'rename', 'remove'],
-      attention: { absent: 'Needs attention', stale: 'Needs attention' },
-    })
+    expect(kind).toEqual(serverKindFixture('codex'))
   })
 
   it('says what to fix when the host is blank or the name is taken', async () => {

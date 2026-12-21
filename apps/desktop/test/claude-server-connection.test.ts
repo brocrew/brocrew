@@ -68,7 +68,7 @@ it('adds, checks and launches a Claude server without using the Mac login or sav
   expect(added).toMatchObject({ provider: 'claude', kind: 'claude-server', host: 'build-box' })
   expect(door.connections.list('claude')).toContainEqual(added)
   expect(door.connections.kinds('claude').find((one) => one.id === 'claude-server')).toMatchObject({
-    offered: false,
+    label: 'Remote server',
     signIn: false,
     actions: ['check', 'rename', 'remove'],
   })
