@@ -47,6 +47,7 @@ export async function startWhatsApp(
       registerAdminRoutes(app, { bridge: deps.bridge, settings, logger, version: VERSION }),
   })
   const subscriptions = watchGroupMessages({
+    home: config.home,
     bridge: deps.bridge,
     settings,
     logger,

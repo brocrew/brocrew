@@ -257,9 +257,9 @@ func newAPI(cfg config, s *session, unlinked func()) http.Handler {
 		defer cancel()
 		var err error
 		if hasFile {
-			err = s.sendMedia(ctx, jid, att, request.Text)
+			err = s.sendMedia(ctx, jid, att, request.Text, request.Origin)
 		} else {
-			err = s.sendText(ctx, jid, request.Text)
+			err = s.sendText(ctx, jid, request.Text, request.Origin)
 		}
 		writeSendResult(w, att, err)
 	})

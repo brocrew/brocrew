@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { agentMessageOrigin, callerOrigin } from '../agent-origin.js'
 import path from 'node:path'
 import { BridgeNotRunning, BridgeUnavailable, type Bridge, type BridgeGroup } from '../bridge.js'
 import type { WhatsAppConfig } from '../config.js'
@@ -65,16 +66,17 @@ const json = (value: unknown): ToolResult => ({
 })
 
 function shownMessage(row: MessageRow) {
+  const agent = row.sentByAgent || agentMessageOrigin(row.id)
   return {
     id: row.id,
     chat: row.chat,
     chatName: row.chatName,
     time: when(row.time),
     from: row.fromMe
-      ? row.sentByAgent
+      ? agent
         ? 'Me (via an agent)'
         : 'Me'
-      : row.senderName || row.sender.split('@')[0],
+      : `${row.senderName || row.sender.split('@')[0]}${agent ? ' (via an agent)' : ''}`,
     text: row.text,
     ...(row.media ? { media: row.media } : {}),
     ...(row.fileName ? { file: row.fileName } : {}),
@@ -453,7 +455,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         required: ['group'],
         files: ['file'],
       },
-      async run(a) {
+      async run(a, _signal, caller) {
         const text = (a.text as string | undefined) ?? ''
         const file = a.file as string | undefined
         if (file === undefined && text.trim() === '')
@@ -469,6 +471,7 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
             {
               group: group.jid,
               text: sent,
+              ...(caller ? { origin: callerOrigin(config.home, caller) } : {}),
               ...(attached
                 ? { file: { path: attached.path, name: attached.name, size: attached.size } }
                 : {}),

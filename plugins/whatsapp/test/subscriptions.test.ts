@@ -36,7 +36,13 @@ function fixture() {
     close() {},
   }
   const start = (store = settings) => {
-    const manager = watchGroupMessages({ bridge, settings: store, logger: silentLogger, messages })
+    const manager = watchGroupMessages({
+      home,
+      bridge,
+      settings: store,
+      logger: silentLogger,
+      messages,
+    })
     cleanup.push(() => manager.close())
     return manager
   }

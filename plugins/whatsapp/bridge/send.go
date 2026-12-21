@@ -31,9 +31,10 @@ type sendFile struct {
 }
 
 type sendRequest struct {
-	Group string    `json:"group"`
-	Text  string    `json:"text"`
-	File  *sendFile `json:"file,omitempty"`
+	Group  string    `json:"group"`
+	Text   string    `json:"text"`
+	File   *sendFile `json:"file,omitempty"`
+	Origin string    `json:"origin,omitempty"`
 }
 
 type sendResult struct {
@@ -189,20 +190,20 @@ func buildMediaMessages(att attachment, caption string, resp whatsmeow.UploadRes
 	}}}
 }
 
-func (s *session) sendText(ctx context.Context, jid types.JID, text string) error {
+func (s *session) sendText(ctx context.Context, jid types.JID, text, origin string) error {
 	client := s.currentClient()
 	if client == nil || !client.IsConnected() || !client.IsLoggedIn() || jid.Server != types.GroupServer {
 		return errGroupUnavailable
 	}
 	message := &waE2E.Message{Conversation: proto.String(text)}
-	sent, err := client.SendMessage(ctx, jid, message)
+	sent, err := sendAgentMessage(ctx, client, jid, message, origin)
 	if err == nil {
 		s.recordOwnSend(client, jid, sent, message, attachment{})
 	}
 	return err
 }
 
-func (s *session) sendMedia(ctx context.Context, jid types.JID, att attachment, caption string) error {
+func (s *session) sendMedia(ctx context.Context, jid types.JID, att attachment, caption, origin string) error {
 	client := s.currentClient()
 	if client == nil || !client.IsConnected() || !client.IsLoggedIn() || jid.Server != types.GroupServer {
 		return errGroupUnavailable
@@ -212,7 +213,7 @@ func (s *session) sendMedia(ctx context.Context, jid types.JID, att attachment, 
 		return err
 	}
 	return sendMediaMessages(buildMediaMessages(att, caption, resp), func(message *waE2E.Message) error {
-		sent, err := client.SendMessage(ctx, jid, message)
+		sent, err := sendAgentMessage(ctx, client, jid, message, origin)
 		if err == nil {
 			s.recordOwnSend(client, jid, sent, message, att)
 		}

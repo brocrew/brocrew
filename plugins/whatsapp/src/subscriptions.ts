@@ -2,6 +2,7 @@ import type { Bridge } from './bridge.js'
 import { canReadChat, type SettingsStore } from './settings.js'
 import type { Logger } from './logger.js'
 import { conversationMessages } from '../../shared/conversation-messages.js'
+import { agentMessageOrigin, callerOrigin } from './agent-origin.js'
 
 interface MessageEvent {
   cursor: number
@@ -12,6 +13,7 @@ interface MessageEvent {
 
 /** The plugin owns both delivery progress and the events that resume pending delivery. */
 export function watchGroupMessages(options: {
+  home: string
   bridge: Bridge
   settings: SettingsStore
   logger: Logger
@@ -41,13 +43,15 @@ export function watchGroupMessages(options: {
           const page = reply.body as { messages: MessageEvent[] }
           for (const event of page.messages) {
             if (!active(subscription.id, subscription.group)) break
-            await messages.send({
-              workspace: subscription.workspace,
-              conversation: subscription.conversation,
-              label: subscription.label,
-              id: `${subscription.id}:${event.cursor}`,
-              text: `New message in ${event.name || event.chat} (${event.chat}). Message ID: ${event.id}. Read it with read_messages.`,
-            })
+            const origin = agentMessageOrigin(event.id)
+            if (!origin || origin !== callerOrigin(options.home, subscription))
+              await messages.send({
+                workspace: subscription.workspace,
+                conversation: subscription.conversation,
+                label: subscription.label,
+                id: `${subscription.id}:${event.cursor}`,
+                text: `New message${origin ? ' from an agent' : ''} in ${event.name || event.chat} (${event.chat}). Message ID: ${event.id}. Read it with read_messages.`,
+              })
             settings.advanceSubscription(subscription.id, event.cursor)
             cursor = event.cursor
           }
