@@ -1,7 +1,7 @@
 export { createRemoteRuntime, type RemoteRuntime } from './remote/runtime'
 export {
   aServerLostBy,
-  aServerWasNotReached,
+  aServerNotReached,
   RemoteSessionDisconnected,
   ServerNotReached,
 } from './remote/errors'

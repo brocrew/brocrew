@@ -3,6 +3,9 @@ import { encodeLine, LineReader, type AgentHostReply, type AgentHostRequest } fr
 
 export type RemoteOperation = (args: unknown, link: RemoteLink) => unknown
 
+/** What a link that closed without a reason of its own says. */
+export const LINK_INTERRUPTED = 'The server link was interrupted.'
+
 export class RemoteCallError extends Error {
   constructor(
     message: string,
@@ -96,7 +99,7 @@ export class RemoteLink {
     if (!this.failure) this.output.write(encodeLine({ id: ++this.nextId, op, args }))
   }
 
-  close(error = new Error('The server link was interrupted.')): void {
+  close(error = new Error(LINK_INTERRUPTED)): void {
     if (this.failure) return
     this.failure = error
     for (const waiting of this.pending.values()) waiting.reject(error)

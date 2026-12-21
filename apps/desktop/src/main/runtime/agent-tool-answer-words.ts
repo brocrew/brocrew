@@ -262,6 +262,10 @@ const DETAIL_SAID: Readonly<Record<string, DetailSaid>> = {
   'agent-could-not-be-started': theErrorAndItsProvider,
   'that-conversation-could-not-be-resumed': theErrorAndItsProvider,
   'agent-cannot-take-a-message': thisAppSaid,
+  'that-server-cannot-be-reached': (detail) => {
+    const said = aText(detail['linkSaid'])
+    return said === undefined ? [] : [`Its link said: “${said}”`]
+  },
   'that-piece-was-already-answered': (detail, context) => {
     const label = aText(detail['label'])
     if (label === undefined) return []
