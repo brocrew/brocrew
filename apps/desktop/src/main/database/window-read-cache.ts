@@ -24,7 +24,6 @@ import {
   type WindowReadQuery,
   type WindowReadResult,
   type WindowReconciliationFolds,
-  type WindowRoutes,
   type WindowStoreReader,
 } from './window-read-protocol'
 import { sameForTheQueue, sameWindowWriter } from './window-stamps'
@@ -65,46 +64,6 @@ interface WindowReadHost {
   ): Promise<boolean>
 }
 
-function completeRouting(
-  result: WindowReadResult,
-  kept: WindowRoutes | undefined,
-): WindowReadResult | undefined {
-  const update =
-    result.kind === 'incidents'
-      ? result.routing
-      : result.kind === 'publication'
-        ? result.states
-        : result.kind === 'routes'
-          ? result
-          : null
-  const delta = update?.routingDelta
-  if (update === null || delta === undefined) return result
-  if (kept?.snapshot !== delta.base) return undefined
-  const rows = new Map(kept.routes.map((row) => [row.sessionId, row]))
-  for (const row of update.routes) rows.set(row.sessionId, row)
-  const routes = []
-  for (const id of delta.order) {
-    const row = rows.get(id)
-    if (row === undefined) return undefined
-    routes.push(row)
-  }
-  if (kept.work === undefined || update.work === undefined) return undefined
-  const questions = new Map(kept.work.raised)
-  for (const [id, fact] of update.work.raised) questions.set(id, fact)
-  const raised = []
-  for (const { id } of update.work.owners) {
-    const fact = questions.get(id)
-    if (fact === undefined) return undefined
-    raised.push([id, fact] as const)
-  }
-  const { routingDelta, ...snapshot } = update
-  void routingDelta
-  const complete = { ...snapshot, routes, work: { ...update.work, raised } }
-  if (result.kind === 'incidents') return { ...result, routing: complete }
-  if (result.kind === 'publication') return { ...result, states: complete }
-  return complete
-}
-
 /**
  * Routes, listing and incidents each share one read in flight and keep their last answer under
  * the writer stamp it was read at, reused only while the writer has not moved.
@@ -136,9 +95,10 @@ class WindowReadCache {
       readonly stamp: WindowWriterStamp
       readonly read: Promise<WindowReadResult>
       readonly floor?: ListingReadFloor
-      readonly routingBase?: WindowRoutes
       /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
       readonly reused: boolean
+      /** Whether it was also asked to reuse the rows of an earlier routing snapshot. */
+      readonly reusedRouting: boolean
     }
   } = {}
   /** The settled answer kept for each of routes, listing and incidents, and the stamp it holds at. */
@@ -329,11 +289,11 @@ class WindowReadCache {
       let origin = before
       let floor: ListingReadFloor | undefined
       let reused: boolean
-      let dispatchedRoutingBase = previousRouting
       if (reusable) {
         let shared = this.windowPending[kind]
-        // A retry must be able to compose a complete reply even if the writer moves again.
-        if (shared === undefined || (attempt === 1 && shared.routingBase !== undefined)) {
+        // A retry asks again rather than join a read that reused a routing snapshot, which may have
+        // been read before the write that overtook the first attempt.
+        if (shared === undefined || (attempt === 1 && shared.reusedRouting)) {
           const floor =
             query.kind === 'listing'
               ? {
@@ -348,8 +308,7 @@ class WindowReadCache {
             floor,
             read: reader.read(asked),
             reused: 'reuse' in asked,
-            routingBase:
-              'reuse' in asked && asked.reuse?.routing !== undefined ? previousRouting : undefined,
+            reusedRouting: 'reuse' in asked && asked.reuse?.routing !== undefined,
           }
           this.windowPending[kind] = shared
           noteWindowAsk(kind, 'read')
@@ -373,7 +332,6 @@ class WindowReadCache {
         origin = shared.stamp
         floor = shared.floor
         reused = shared.reused
-        dispatchedRoutingBase = shared.routingBase
       } else {
         const asked = requested()
         reused = 'reuse' in asked
@@ -437,12 +395,6 @@ class WindowReadCache {
       // Keep the original stamp for readers that still compare the broader revision.
       const answers =
         current || (readsQueue && oneWriter && !rewritten && sameForTheQueue(origin, after))
-      if (folded?.kind === 'routes' && folded.routingDelta !== undefined) {
-        // The patch covers the stamped change set. A changed answer must be retried in full.
-        const completed = answers ? completeRouting(result, dispatchedRoutingBase) : undefined
-        if (completed === undefined) continue
-        result = completed
-      }
       if (query.kind === 'listing' && oneWriter) {
         if (rewritten) continue
         this.windowKept.listing = { stamp: origin, result, floor }

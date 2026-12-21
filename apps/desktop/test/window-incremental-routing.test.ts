@@ -26,7 +26,6 @@ function routesIn(result: WindowReadResult): WindowRoutes {
 }
 
 function compareFacts(actual: WindowRoutes, expected: WindowRoutes) {
-  expect(actual.routingDelta).toBeUndefined()
   expect(actual.routes).toEqual(expected.routes)
   expect(actual.work).toEqual(expected.work)
   expect(actual.questions).toEqual(expected.questions)
@@ -40,9 +39,31 @@ it('advances complete routing answers through successive incident and publicatio
   const cold = new WindowReadEngine(file)
   const append = (id: string, event: TranscriptEvent) =>
     world.store.append(id, world.store.nextOrdinal(id), event, world.clock++)
+  /** Each worker read: what it was asked, and its answer before postMessage would copy it. */
+  const reads: { query: WindowReadQuery; raw: WindowReadResult }[] = []
+  /** Each routing snapshot's rows as the worker answered them. */
+  const snapshots = new Map<string, readonly unknown[]>()
+  const readRaw = (query: WindowReadQuery) => {
+    const raw = worker.read(query)
+    reads.push({ query, raw })
+    if (raw.kind === 'routes' || raw.kind === 'incidents' || raw.kind === 'publication') {
+      const { snapshot, routes } = routesIn(raw)
+      if (snapshot !== undefined) snapshots.set(snapshot, routes)
+    }
+    return raw
+  }
+  /** The conversations whose routes a read read again, or null when it kept none from a snapshot. */
+  const readAgain = ({ query, raw }: (typeof reads)[number]): string[] | null => {
+    const asked = 'reuse' in query ? query.reuse : undefined
+    const snapshot = (asked as { routing?: { snapshot: string } } | undefined)?.routing?.snapshot
+    const base = snapshot === undefined ? undefined : snapshots.get(snapshot)
+    const rows = routesIn(raw).routes
+    if (base === undefined || !rows.some((row) => base.includes(row))) return null
+    return rows.filter((row) => !base.includes(row)).map(({ sessionId }) => sessionId)
+  }
   const read = vi.fn(
     async (query: WindowReadQuery) =>
-      windowReadResult.parse(structuredClone(worker.read(query))) as WindowReadResult,
+      windowReadResult.parse(structuredClone(readRaw(query))) as WindowReadResult,
   )
   let wallTime = 1_000
   const stamp = windowWriterSampler(
@@ -82,12 +103,7 @@ it('advances complete routing answers through successive incident and publicatio
   async function check(query: WindowReadQuery, sent: readonly string[] | null) {
     const actual = await cache.query(query, routesIn)
     compareFacts(actual, routesIn(cold.read(query)))
-    const raw = routesIn(await read.mock.results.at(-1)!.value)
-    if (sent === null) expect(raw.routingDelta).toBeUndefined()
-    else {
-      expect(raw.routingDelta).toBeDefined()
-      expect(raw.routes.map(({ sessionId }) => sessionId)).toEqual(sent)
-    }
+    expect(readAgain(reads.at(-1)!)).toEqual(sent)
     return actual
   }
   async function checkListing() {
@@ -99,10 +115,6 @@ it('advances complete routing answers through successive incident and publicatio
     expect(actual.routes).toEqual(expected.routes)
     expect(actual.work).toEqual(expected.work)
     expect(actual.startedHereCounts).toEqual(expected.startedHereCounts)
-    expect(actual).not.toHaveProperty('routingDelta')
-    const raw: WindowReadResult = await read.mock.results.at(-1)!.value
-    if (raw.kind !== 'listing') throw new Error('Expected a listing reply')
-    expect(raw).not.toHaveProperty('routingDelta')
   }
   try {
     for (const id of ids)
@@ -140,7 +152,7 @@ it('advances complete routing answers through successive incident and publicatio
     raise('an-asker', 'for-listing', null)
     const listingMayReply = deferredRelease()
     read.mockImplementationOnce(async (query) => {
-      const patch = windowReadResult.parse(structuredClone(worker.read(query))) as WindowReadResult
+      const patch = windowReadResult.parse(structuredClone(readRaw(query))) as WindowReadResult
       await listingMayReply.promise
       return patch
     })
@@ -154,8 +166,7 @@ it('advances complete routing answers through successive incident and publicatio
     wallTime += 5
     append('an-asker', { type: 'request_resolved', id: 'for-listing' })
     read.mockImplementationOnce(async (query) => {
-      const patch = worker.read(query)
-      expect(patch).not.toHaveProperty('routingDelta')
+      const patch = readRaw(query)
       raise('another-asker', 'while-listing', null)
       return patch
     })
@@ -185,19 +196,19 @@ it('advances complete routing answers through successive incident and publicatio
 
     raise('another-asker', 'in-flight', null)
     read.mockImplementationOnce(async (query) => {
-      const result = worker.read(query)
+      const result = readRaw(query)
       append('an-asker', { type: 'question_withdrawn', requestId: 'first' })
       return result
     })
     await check(incidents, null)
-    const overtaken = routesIn(await read.mock.results.at(-2)!.value)
-    expect(overtaken.routingDelta).toBeDefined()
+    // The overtaken read kept rows from the snapshot; its retry read every conversation again.
+    expect(readAgain(reads.at(-2)!)).not.toBeNull()
 
     raise('an-asker', 'first-overlap', null)
     let overlapping: Promise<WindowRoutes> | undefined
     read.mockImplementationOnce(async (query) => {
-      const firstPatch = worker.read(query)
-      expect(routesIn(firstPatch).routingDelta).toBeDefined()
+      const firstPatch = readRaw(query)
+      expect(readAgain(reads.at(-1)!)).not.toBeNull()
       append('an-asker', { type: 'request_resolved', id: 'first-overlap' })
       checkCommitted.mockImplementationOnce(() => {
         read.mockImplementationOnce(async (other) => {
@@ -234,10 +245,9 @@ it('advances complete routing answers through successive incident and publicatio
         routing: { snapshot, touched: ['another-asker'] },
       }
       // These reads advance the worker before main can accept either new snapshot.
-      worker.read({ kind: 'routes', reuse })
-      const queuedIncidents = routesIn(worker.read({ kind: 'incidents', reuse }))
-      expect(queuedIncidents.routingDelta?.base).toBe(snapshot)
-      expect(queuedIncidents.routes.map(({ sessionId }) => sessionId)).toEqual(['another-asker'])
+      readRaw({ kind: 'routes', reuse })
+      readRaw({ kind: 'incidents', reuse })
+      expect(readAgain(reads.at(-1)!)).toEqual(['another-asker'])
       await check({ kind: 'routes' }, ['another-asker'])
       compareFacts(
         routesIn(worker.read({ kind: 'routes', reuse })),

@@ -4,8 +4,10 @@ import { isDeepStrictEqual } from 'node:util'
  * 1516 · The listing, routes and incidents answers run to 14–28 MB, and copying one from the window
  * reader worker to main took 250–340 ms, though only a handful of their ~50,000 rows change between
  * two reads. So a row the worker posted last time for that kind, and has not changed, is not posted
- * again: the worker names it by where it was in the last answer, and main puts the row it already
- * holds back in its place before anything reads the answer.
+ * again: the worker names it by where it was in the last answer, and main, once it has validated the
+ * rows posted, puts the row it already holds back in its place before anything reads the answer.
+ * This is the only way an answer leaves rows out (1586): the routing snapshot a read reuses only
+ * spares the worker reading again what nothing touched.
  *
  * Both ends keep one answer per kind, and every answer posted is received, in order, on one port,
  * so the two stay in step for the life of one worker.
@@ -64,6 +66,7 @@ const ROWS: Readonly<Record<string, readonly Rows[]>> = {
   listing: workRows([]),
   routes: workRows([]),
   incidents: [{ path: ['owners'], key: bySessionId }, ...workRows(['routing'])],
+  publication: workRows(['states']),
 }
 
 /**
@@ -162,7 +165,7 @@ export class ReceivedAnswers {
    * The whole answer the worker read, or `undefined` when the rows it names are not the ones held
    * here: the answer before it was not the last one taken in.
    */
-  restore(answer: unknown, seq: unknown, repeats: unknown): unknown {
+  restore<T>(answer: T, seq: unknown, repeats: unknown): T | undefined {
     if (repeats === undefined) return answer
     const kind = (answer as Partial<Answer> | null)?.kind
     const lists = typeof kind === 'string' ? ROWS[kind] : undefined
@@ -200,7 +203,7 @@ export class ReceivedAnswers {
         filled[at] = rows[next++]
       }
       if (next !== rows.length) return undefined
-      whole = withRowsAt(whole, list.path, filled)
+      whole = withRowsAt(whole, list.path, filled) as T
     }
     return whole
   }

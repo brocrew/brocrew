@@ -95,6 +95,63 @@ describe('only changed rows cross to main', () => {
     expect(post(other).whole).toEqual(other)
   })
 
+  // 1586 · a publication's states are the routing snapshot too, and leave out rows the same way.
+  it('publications send their states the same way, and one with no states goes whole', () => {
+    const post = wire()
+    const publication = (titles: Record<string, string>) => ({
+      kind: 'publication' as const,
+      states: { ...listing(titles), kind: 'routes' as const },
+      files: [],
+      failedFiles: [],
+      roster: null,
+    })
+    const titles = Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`s${String(i)}`, 't']))
+    const first = post(publication(titles))
+    const again = post(publication({ ...titles, s3: 'renamed' }))
+    expect(again.whole).toEqual(publication({ ...titles, s3: 'renamed' }))
+    expect(again.bytes).toBeLessThan(first.bytes / 5)
+    const none = { ...publication({}), states: null }
+    expect(post(none).whole).toEqual(none)
+  })
+
+  it('main validates only the rows posted: a row put back is the one it already holds', async () => {
+    const worker = new ReadWorker()
+    const reader = new WindowWorkerReader(worker)
+    worker.emit('message', { type: 'ready' })
+    const row = (sessionId: string, requests = 0) => ({
+      sessionId,
+      requests: Array.from({ length: requests }, (_, i) => ({ id: String(i) })),
+      skipped: [],
+    })
+    const posted = new PostedAnswers()
+    const answer = async (routes: ReturnType<typeof row>[]) => {
+      const asked = reader.read({ kind: 'routes' })
+      await new Promise((resolve) => setImmediate(resolve))
+      const { id } = worker.sent.at(-1) as { id: number }
+      const whole = { ...routesResult, routes }
+      const sent = posted.shrink(whole)
+      posted.posted(whole, sent.seq)
+      worker.emit('message', {
+        type: 'read',
+        id,
+        ...structuredClone({ result: sent.answer, seq: sent.seq, repeats: sent.repeats }),
+      })
+      return (await asked) as unknown as typeof whole
+    }
+    try {
+      const first = await answer([row('a'), row('b')])
+      const second = await answer([row('a'), row('b', 2), row('c')])
+      expect(second.routes).toEqual([row('a'), row('b', 2), row('c')])
+      expect(second.routes[0]).toBe(first.routes[0])
+      expect(second.routes[1]).not.toBe(first.routes[1])
+      // A posted row that is not a valid row fails the reader, as a whole answer would.
+      const third = answer([row('a'), { sessionId: '', requests: [], skipped: [] }])
+      await expect(third).rejects.toMatchObject({ why: 'unavailable' })
+    } finally {
+      worker.emit('exit', 0)
+    }
+  })
+
   it('refuses to put an answer back when the one before it was not the last taken in', () => {
     const posted = new PostedAnswers()
     const received = new ReceivedAnswers()
