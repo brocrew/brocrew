@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -416,13 +416,16 @@ it('keeps 36 hours of a busy day with Debug on, even just after it rotates', asy
   const file = join(root, 'logs', 'brocrew.log')
   openLog(file, { debug: true, console: false, sync: true })
   const filler = 'x'.repeat(70_200)
+  // The oldest line kept opens the older copy, or the file itself before the first rotation.
   const oldestHourKept = async () => {
-    const names = await readdir(join(root, 'logs'))
-    const kept = (await Promise.all(names.map((name) => text(join(root, 'logs', name))))).join('')
-    return Math.min(...[...kept.matchAll(/hour (\d+) /g)].map((found) => Number(found[1])))
+    const handle = await open(join(root, 'logs', 'brocrew.old.log')).catch(() => open(file))
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(200), 0, 200, 0)
+    await handle.close()
+    return Number(/hour (\d+) /.exec(buffer.toString('utf8', 0, bytesRead))![1])
   }
+  // The first rotation drops nothing; old hours go only from the second, so run past it.
   let shortest = Infinity
-  for (let hour = 0; hour < 48; hour++) {
+  for (let hour = 0; hour < 80; hour++) {
     for (let line = 0; line < 10; line++) logDebug('busy', `hour ${hour} ${filler}`)
     if (hour >= 36) shortest = Math.min(shortest, hour - (await oldestHourKept()))
   }
