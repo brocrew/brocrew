@@ -10,6 +10,7 @@ import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
 import { TabRegistry } from '../src/tabs.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
 import { createWindowTasks } from '../src/windows.js'
+import { removeTempHome } from './remove-temp-home.js'
 
 let home: string
 let browser: ChromeBrowser
@@ -90,9 +91,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await browser.closeAll()
-  // On Windows a just-closed Chrome or a scanner can hold a file for a moment: retry a refused
-  // removal for about four seconds, as the other Windows Chrome test does, then fail as before.
-  fs.rmSync(home, { recursive: true, force: true, maxRetries: 8, retryDelay: 100 })
+  await removeTempHome(home)
 })
 
 it('uploads three documents in order through the custom control and still accepts a file input', async ({
