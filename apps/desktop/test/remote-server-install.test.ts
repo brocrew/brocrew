@@ -71,8 +71,10 @@ if [ -f "${root}/cut-short" ]; then
     HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*" < "${root}/partial"; exit ;;
   esac
 fi
-# What runs on the server runs on after this ssh is killed, as on a real server.
-( HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*"; code=$?; echo "$code $*" >> "${root}/done.log"; exit $code ) <&0 &
+# What runs on the server runs on after this ssh is killed, as on a real server. Its input is
+# handed on through another descriptor: dash gives a background command /dev/null for input first.
+exec 3<&0
+( HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*"; code=$?; echo "$code $*" >> "${root}/done.log"; exit $code ) <&3 3<&- &
 trap 'exit 143' TERM
 wait $!
 `
