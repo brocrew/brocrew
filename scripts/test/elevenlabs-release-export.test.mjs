@@ -39,7 +39,7 @@ it('exports the plugin source and its shared helpers with no key, history or app
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory()) walk(full)
-      else names.push(path.relative(exported, full))
+      else names.push(path.relative(exported, full).split(path.sep).join('/'))
     }
   }
   walk(exported)
