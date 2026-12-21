@@ -89,6 +89,8 @@ fi
 if [ "$verb" = enable ]; then
   while [ -f "${root}/hold-enable" ]; do sleep 0.02; done
   : > "${root}/enabled-$unit"
+  # Its word after the work meets the Mac's ssh gone, which ends it, as on a real server.
+  [ -f "${root}/enable-dies" ] && kill -PIPE $$
 fi
 if [ "$verb" = disable ]; then
   rm -f "${root}/enabled-$unit"
@@ -385,32 +387,36 @@ describe.skipIf(process.platform === 'win32')(
       expect(unitOf('c2')).toEqual({ running: true, enabled: true })
     })
 
-    it('leaves nothing of a connection removed while its first setup runs on the server, and no other service is touched', async () => {
-      say('linger', 'yes')
-      const { door } = aDoorOnTheBox([
-        ['c2', 'codex'],
-        [CONNECTION, 'claude'],
-      ])
-      expect((await door.ownStanding('c2'))?.offered).toBe(true)
-      // The first setup is under way on the server when the connection is removed.
-      say('hold-enable', '')
-      const first = door.ownStanding(CONNECTION)
-      await vi.waitFor(() =>
-        expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(1),
-      )
-      const before = setUpsDone()
-      await door.connections.remove(CONNECTION, 'claude')
-      await first
-      rmSync(join(server, 'hold-enable'))
-      await vi.waitFor(() => expect(setUpsDone()).toBe(before + 1), { timeout: 10_000 })
+    it.each(['runs to its end', 'is ended by its ssh being gone'] as const)(
+      'leaves nothing of a connection removed while its first setup runs on the server, which %s, and no other service is touched',
+      async (setUp) => {
+        say('linger', 'yes')
+        const { door } = aDoorOnTheBox([
+          ['c2', 'codex'],
+          [CONNECTION, 'claude'],
+        ])
+        expect((await door.ownStanding('c2'))?.offered).toBe(true)
+        // The first setup is under way on the server when the connection is removed.
+        say('hold-enable', '')
+        if (setUp === 'is ended by its ssh being gone') say('enable-dies', '')
+        const first = door.ownStanding(CONNECTION)
+        await vi.waitFor(() =>
+          expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(1),
+        )
+        const before = setUpsDone()
+        await door.connections.remove(CONNECTION, 'claude')
+        await first
+        rmSync(join(server, 'hold-enable'))
+        await vi.waitFor(() => expect(setUpsDone()).toBe(before + 1), { timeout: 10_000 })
 
-      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
-      expect(
-        existsSync(join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`)),
-      ).toBe(false)
-      expect(unitOf('c2')).toEqual({ running: true, enabled: true })
-      expect(calls('systemctl.log', `disable --now ${serviceName('c2')}`)).toBe(0)
-    })
+        expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+        expect(
+          existsSync(join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`)),
+        ).toBe(false)
+        expect(unitOf('c2')).toEqual({ running: true, enabled: true })
+        expect(calls('systemctl.log', `disable --now ${serviceName('c2')}`)).toBe(0)
+      },
+    )
 
     it('restarts nothing when the same program is installed again on a running service', async () => {
       // As a copy still running on the server after its ssh was cut, behind a later install.
