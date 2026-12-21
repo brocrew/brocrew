@@ -12,6 +12,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type CallerIdentity } from './helpers/test-host'
 import { agentCallerId, agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { answerOn } from './helpers/call-tool'
 import { pollUntil } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
@@ -108,11 +109,8 @@ describe('681 · a starting child is already in its project', () => {
 
   const toolsOf = (sessionId: string) => {
     const set = agentToolsFor(host, sessionId)
-    return async (name: ToolName, args: Record<string, unknown>): Promise<AgentToolAnswer> => {
-      const tool = set.tools.find((one) => one.name === name)
-      if (tool === undefined) throw new Error(`no such tool: ${name}`)
-      return tool.call(args)
-    }
+    return (name: ToolName, args: Record<string, unknown>): Promise<AgentToolAnswer> =>
+      answerOn(set, name, args)
   }
   const payload = (answer: AgentToolAnswer): Record<string, unknown> =>
     answer.structured as Record<string, unknown>
