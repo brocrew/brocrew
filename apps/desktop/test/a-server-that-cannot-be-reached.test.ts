@@ -2,45 +2,59 @@ import type { AgentToolAnswer } from '@brobot2/runtime'
 import { expect, it, vi } from 'vitest'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { RecordingSink } from './lib/host-fixture'
 import { create, fixture } from './lib/a-server-conversation'
-
-/** A conversation calls one of its tools, as its provider would. */
-function toolsOf(app: RuntimeHost, conversation: string) {
-  const set = agentToolsFor(app, conversation)
-  return async (name: ToolName, args: Record<string, unknown>): Promise<AgentToolAnswer> => {
-    const tool = set.tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    return tool.call(args)
-  }
-}
 
 const UNREACHABLE = 'the server that conversation runs on cannot be reached just now'
 const NOT_STARTED = 'This conversation did not start: its server cannot be reached just now.'
 const SAID_NOT_STARTED = 'it could not start: its server cannot be reached just now.'
 
-async function stateOf(app: RuntimeHost, sink: RecordingSink, sessionId: string, check = false) {
-  const looked = (await executeRuntimeCommand(app, sink, {
-    kind: 'look',
-    sessionId,
-    ...(check ? { checkStatus: true } : {}),
-  })) as { liveness?: { state?: string } }
-  return looked.liveness?.state
+interface OnAServer {
+  readonly connectionId: string
+  /** A second conversation on the server, for the asker to reach. */
+  readonly there: string
+  readonly nextLink: ReturnType<typeof fixture>['nextLink']
+  /** The asker, also on that server, calls one of its tools, as its provider would. */
+  readonly call: (name: ToolName, args: Record<string, unknown>) => Promise<AgentToolAnswer>
+  /** Where the conversation there stands, after a status check when asked for one. */
+  readonly stateOf: (check?: boolean) => Promise<string | undefined>
 }
 
-it('a message to a conversation whose server went down says so, and goes once the server is back', async () => {
+async function onAServer(run: (on: OnAServer) => Promise<void>): Promise<void> {
   const { host, world, connection, nextLink, close } = fixture('normal')
   const app = host()
   const sink = new RecordingSink('fictional-window')
   try {
     const asker = await create(app, sink, connection.id)
     const there = await create(app, sink, connection.id)
-    const call = toolsOf(app, asker)
+    const tools = agentToolsFor(app, asker).tools
+    await run({
+      connectionId: connection.id,
+      there,
+      nextLink,
+      call: (name, args) => tools.find((one) => one.name === name)!.call(args),
+      stateOf: async (check = false) => {
+        const looked = (await executeRuntimeCommand(app, sink, {
+          kind: 'look',
+          sessionId: there,
+          ...(check ? { checkStatus: true } : {}),
+        })) as { liveness?: { state?: string } }
+        return looked.liveness?.state
+      },
+    })
+  } finally {
+    await app.recordOpenForQuit()
+    await app.closeAll()
+    close()
+    await world.cleanUp()
+  }
+}
 
+it('a message to a conversation whose server went down says so, and goes once the server is back', () =>
+  onAServer(async ({ there, nextLink, call, stateOf }) => {
     // The server restarts: its link drops, and the conversations it ran are gone with it.
     nextLink(true).close()
-    await vi.waitFor(async () => expect(await stateOf(app, sink, there)).toBe('disconnected'))
+    await vi.waitFor(async () => expect(await stateOf()).toBe('disconnected'))
 
     const refused = await call('message_agent', { agent: there, text: 'What time is it there?' })
     expect(refused.structured).toMatchObject({
@@ -53,30 +67,16 @@ it('a message to a conversation whose server went down says so, and goes once th
 
     // Back up: the check the app repeats every 30 seconds finds it, and the same call goes.
     nextLink(true)
-    await vi.waitFor(async () =>
-      expect(await stateOf(app, sink, there, true)).not.toBe('disconnected'),
-    )
+    await vi.waitFor(async () => expect(await stateOf(true)).not.toBe('disconnected'))
     const sent = await call('message_agent', { agent: there, text: 'What time is it there?' })
     expect(sent.structured).toMatchObject({ outcome: 'ok' })
-  } finally {
-    await app.recordOpenForQuit()
-    await app.closeAll()
-    close()
-    await world.cleanUp()
-  }
-})
+  }))
 
-it('a message that has to start a conversation again on a server that is down is kept, and says the server cannot be reached', async () => {
-  const { host, world, connection, nextLink, close } = fixture('normal')
-  const app = host()
-  const sink = new RecordingSink('fictional-window')
-  try {
-    const asker = await create(app, sink, connection.id)
-    const there = await create(app, sink, connection.id)
-    const call = toolsOf(app, asker)
+it('a message that has to start a conversation again on a server that is down is kept, and says the server cannot be reached', () =>
+  onAServer(async ({ there, nextLink, call, stateOf }) => {
     // The server restarted while nobody looked; the check finds the conversation gone there.
     nextLink(true)
-    await vi.waitFor(async () => expect(await stateOf(app, sink, there, true)).toBe('ended'))
+    await vi.waitFor(async () => expect(await stateOf(true)).toBe('ended'))
 
     // Then it goes down: starting the conversation again cannot reach it.
     nextLink(true).close()
@@ -88,21 +88,10 @@ it('a message that has to start a conversation again on a server that is down is
     })
     expect(kept.text).toContain(SAID_NOT_STARTED)
     expect(kept.text).toContain('send a message to W2')
-  } finally {
-    await app.recordOpenForQuit()
-    await app.closeAll()
-    close()
-    await world.cleanUp()
-  }
-})
+  }))
 
-it('a give that starts a new conversation on a server that is down says the server cannot be reached', async () => {
-  const { host, world, connection, nextLink, close } = fixture('normal')
-  const app = host()
-  const sink = new RecordingSink('fictional-window')
-  try {
-    const asker = await create(app, sink, connection.id)
-    const call = toolsOf(app, asker)
+it('a give that starts a new conversation on a server that is down says the server cannot be reached', () =>
+  onAServer(async ({ connectionId, nextLink, call }) => {
     nextLink(true).close()
 
     const given = await call('give_work', {
@@ -112,7 +101,7 @@ it('a give that starts a new conversation on a server that is down says the serv
       title: 'Report the time there',
       brief: 'Run date and say what it prints.',
       definition_of_done: 'The time is reported.',
-      connectionId: connection.id,
+      connectionId,
       model: 'fake-codex-a',
     })
     // The work is kept in the one conversation it made, and the giver is told to use that one.
@@ -122,10 +111,4 @@ it('a give that starts a new conversation on a server that is down says the serv
     })
     expect(given.text).toContain(SAID_NOT_STARTED)
     expect(given.text).toContain('send a message to this address')
-  } finally {
-    await app.recordOpenForQuit()
-    await app.closeAll()
-    close()
-    await world.cleanUp()
-  }
-})
+  }))
