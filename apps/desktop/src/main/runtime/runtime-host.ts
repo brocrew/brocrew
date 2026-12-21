@@ -268,6 +268,7 @@ import type {
   SessionRef,
 } from '@brobot2/runtime'
 import { TurnInProgress, type AgentToolset, type AgentToolAnswer } from '@brobot2/runtime'
+import { ServerNotReached } from '@brobot2/runtime/remote'
 import {
   onAServer,
   providerDescriptor,
@@ -6957,7 +6958,7 @@ export class RuntimeHost implements LiveHost {
     choice?: ConversationStartChoice,
   ): Promise<ResumedSession> {
     if (this.serverConversations.needsStatus(sessionId))
-      return Promise.reject(new Error('Check status before reopening.'))
+      return Promise.reject(new ServerNotReached('Check status before reopening.'))
     return this.resuming.resumeSession(
       sessionId,
       sink,

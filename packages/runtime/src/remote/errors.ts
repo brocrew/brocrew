@@ -14,6 +14,26 @@ export class RemoteSessionDisconnected extends Error {
   }
 }
 
+/** The server a launch or a send needed could not be reached: the link to it was lost. */
+export class ServerNotReached extends Error {
+  constructor(message: string, options?: { readonly cause?: unknown }) {
+    super(message, options)
+    this.name = 'ServerNotReached'
+  }
+}
+
+/** Whether this failure, or one it wraps, is a server that could not be reached. */
+export function aServerWasNotReached(error: unknown): boolean {
+  const seen = new Set<unknown>()
+  let at: unknown = error
+  while (at !== null && typeof at === 'object' && !seen.has(at) && seen.size < 16) {
+    if (at instanceof ServerNotReached || at instanceof RemoteSessionDisconnected) return true
+    seen.add(at)
+    at = (at as { cause?: unknown }).cause
+  }
+  return false
+}
+
 /** The errno facts and causes the app reads, kept only when the host is on the app's machine. */
 const ERRNO_FIELDS = ['code', 'syscall', 'path'] as const
 const DEEPEST_CAUSE = 16

@@ -18,6 +18,7 @@ import {
 import { ItsSignInMovedOn } from './sign-ins'
 import { REOPEN_LOOP_GUARD_MS } from './reopens'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
+import { ServerNotReached } from '@brobot2/runtime/remote'
 import type { SessionSlot } from './session-slot'
 
 /** What TurnGate reaches in RuntimeHost, each read only when called. */
@@ -64,7 +65,7 @@ export class TurnGate {
    */
   assertAcceptsMessages(session: HostedSession, verb: 'send' | 'queue'): void {
     if (session.liveness.current.state === 'disconnected')
-      throw new Error('Check status before sending.')
+      throw new ServerNotReached('Check status before sending.')
     if (
       session.closing !== null ||
       session.finalizing !== null ||

@@ -14,7 +14,12 @@ import {
 } from '../agent-tool-answer-words'
 import { type Caller } from '../conversation-caller'
 import { HELD_FORMS_WITH_EXTENSIONS_SAID } from '../../../shared/documents'
-import { type NewAgent, PATH_SEGMENT_RULE, isPathSegment } from '../../../shared/runtime-ipc'
+import {
+  DEFAULT_PROFILE_ID,
+  type NewAgent,
+  PATH_SEGMENT_RULE,
+  isPathSegment,
+} from '../../../shared/runtime-ipc'
 import { OWN_INSTRUCTIONS_CHARS } from '../../../shared/own-instructions'
 import { PIECE_TITLE_CHARS } from '../../../shared/piece-called'
 import { ProviderConnectionUnavailable, type Provider, providerSchema } from '@brobot2/shared'
@@ -109,7 +114,7 @@ export function createGiveWorkTool(
         .string()
         .optional()
         .describe(
-          'Where the task goes: "new" for a new conversation of that profile, or a conversation by any of its task labels (W4.1621). For a service, you can omit to and name its profile alone. A label names that task’s conversation: the work becomes a new task there, and the labelled task keeps its outcome.',
+          `Where the task goes: "new" for a new conversation of that profile, or a conversation by any of its task labels (W4.1621). For a service, you can omit to and name its profile alone. A label names that task’s conversation: the work becomes a new task there, and the labelled task keeps its outcome. A new conversation of ${DEFAULT_PROFILE_ID} is a new top-level conversation in the person’s list.`,
         ),
       conversation_title: z
         .string()

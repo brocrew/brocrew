@@ -53,6 +53,8 @@ export const TOOL_PERMANENCE: Readonly<Record<ToolRefusal, RailPermanence>> = {
   'that-conversation-could-not-be-resumed': 'until-a-person-changes-it',
   // Clears once the machine frees a descriptor, process slot or memory.
   'that-conversation-could-not-be-woken-just-now': 'while-this-holds',
+  // Clears once the server is back, as after a restart.
+  'that-server-cannot-be-reached': 'while-this-holds',
   'no-piece-by-that-name': 'permanent',
   'that-piece-has-ended': 'permanent',
   'that-piece-was-already-closed': 'permanent',
@@ -87,6 +89,7 @@ const TOOL_REMEDY: Readonly<Record<ToolRefusal, RefusalRemedy | null>> = {
   'that-conversation-is-still-stopping': 'make-the-same-call-when-this-settles',
   'that-conversation-could-not-be-resumed': null,
   'that-conversation-could-not-be-woken-just-now': 'make-the-same-call-when-this-settles',
+  'that-server-cannot-be-reached': 'make-the-same-call-when-this-settles',
   'no-piece-by-that-name': null,
   'that-piece-has-ended': null,
   'that-piece-was-already-closed': null,
@@ -172,6 +175,9 @@ export const TOOL_SENTENCES: Readonly<Record<ToolRefusal, string>> = {
     'that conversation could not be started again, so nothing was sent. Sending again will not help until a person has looked: its provider may need signing in again, or could not be started.',
   'that-conversation-could-not-be-woken-just-now':
     'that conversation could not be started just now, so nothing was sent. Make the same call again in a moment: its provider could not be started because this machine ran short of open files, processes or memory, which usually clears by itself.',
+  // Said by message_agent and give_work, to a conversation there or a new one.
+  'that-server-cannot-be-reached':
+    'the server that conversation runs on cannot be reached just now, so nothing was done. It may be restarting: make the same call again in a minute or two. A new conversation there cannot start until it is back either.',
   'no-piece-by-that-name':
     'no piece by that name is available to this call, so nothing was done. Check its label or id with search_work or list_tasks.',
   // Fallback for anEndedPieceSaid, used for a state it does not name.

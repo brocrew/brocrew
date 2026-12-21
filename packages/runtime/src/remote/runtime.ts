@@ -36,7 +36,12 @@ import {
 } from './tools'
 import { offerForwarding, type ForwardedServer, type PluginCallFiles } from './forward'
 import type { ManagedPluginMcpServer } from '../managed-plugin-mcp'
-import { localFailure, RemoteSessionDisconnected, type FailureTypes } from './errors'
+import {
+  localFailure,
+  RemoteSessionDisconnected,
+  ServerNotReached,
+  type FailureTypes,
+} from './errors'
 
 /** These cross their own way: the signal as a cancel, the tools as the relay, callbacks as asks. */
 const NOT_DATA = new Set<string>(['signal', 'agentTools', 'replaces', ...launchCallbacks])
@@ -634,6 +639,8 @@ export function createRemoteRuntime(
         tools.dispose()
       }
       if (fate.threw !== undefined) throw fate.threw.error
+      if (!onTheAppsMachine && link.lost(error))
+        throw new ServerNotReached((error as Error).message, { cause: error })
       throw failure(error)
     } finally {
       for (const remove of answers.forTheLaunch) remove()
