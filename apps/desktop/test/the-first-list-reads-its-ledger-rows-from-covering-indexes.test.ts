@@ -3,9 +3,15 @@ import { expect, it, onTestFinished } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
 import { createRoutingParentIndex } from '../src/main/db/routing-parent-index'
 import {
+  PIECE_ROW_PAYLOAD,
+  PIECE_ROW_TERM,
   PIECES_COVER_INDEX,
+  QUESTION_ROW_PAYLOAD,
   QUESTIONS_COVER_INDEX,
+  QUESTIONS_COVER_TERM,
   ROUTED_COVER_INDEX,
+  ROUTED_COVER_TERM,
+  ROUTED_ROW_PAYLOAD,
 } from '../src/main/db/fold-cover-indexes'
 import { eventTrimWriter } from '../src/main/db/event-retention'
 import { ROUTED_REQUEST_EVENT_TYPES } from '../src/shared/routed-request-events'
@@ -53,7 +59,7 @@ function aWorld(name: string) {
   add(
     'holder',
     'message_queued',
-    '{"type":"message_queued","messageId":"m1","text":"held","sent":"x"}',
+    '{"type":"message_queued","messageId":"m1","text":"held","sent":"x","attachments":[{"path":"/fictional","kind":"file"}]}',
   )
   add('holder', 'turn', '{"type":"turn","state":"completed","given":"y"}')
   add('holder', 'status', '{"type":"status","state":"idle"}')
@@ -83,6 +89,19 @@ function aWorld(name: string) {
     'user_input_request',
     `{"type":"user_input_request","id":"u1","prompt":"which?","questions":${questions}}`,
   )
+  // A question about a piece stored as null, which a take-back naming no piece leaves open: read
+  // as absent, it would end with it.
+  add(
+    'giver',
+    'question_asked',
+    `{"type":"question_asked","requestId":"q5","piece":null,"label":"L","prompt":"long words","questions":${questions}}`,
+  )
+  add(
+    'giver',
+    'request_routed',
+    '{"type":"request_routed","requestId":"q5","to":"the-parent","parent":"holder","originalOpening":{"conversation":"giver","ordinal":1}}',
+  )
+  add('giver', 'work_taken_back', '{"type":"work_taken_back","by":"giver"}')
   return { db, statements, store: () => createSessionStore(db, () => 1), prepare }
 }
 
@@ -94,7 +113,8 @@ it('says the same from the covering indexes as from the table', () => {
   const raised = before.questionsRaisedIn('giver')
   expect(pieces.map((one) => one.piece)).toContain('piece-1')
   expect(routed.length).toBeGreaterThan(0)
-  expect([...raised.keys()].sort()).toEqual(['q4', 'u1'])
+  expect([...raised.keys()].sort()).toEqual(['q4', 'q5', 'u1'])
+  expect(routed.find((one) => one.requestId === 'q5')?.state).toBe('open')
   expect(statements.some((sql) => sql.includes(PIECES_COVER_INDEX.name))).toBe(false)
 
   createRoutingParentIndex(db)
@@ -165,24 +185,69 @@ it('says each index it builds with its seconds and size, and nothing once they a
   expect(said).toHaveLength(names.length)
 })
 
-it('drops the wait index an earlier build made, and reads the same without it', () => {
+it('drops the indexes earlier builds made, and reads the same without them', () => {
   const { db, store } = aWorld('covering-indexes-retired-')
-  // As a build made it before the raised questions got an index of their own.
-  const waitTypes = ROUTED_REQUEST_EVENT_TYPES.filter(
+  // As earlier builds made them, whole payloads and all.
+  const routedTypes = ROUTED_REQUEST_EVENT_TYPES.filter(
     (type) => type !== 'status' && type !== 'launched',
   )
-  db.exec(`CREATE INDEX events_wait_cover_idx
-             ON events(session_id, generation, ordinal, type, created_at, payload)
-             WHERE type IN (${[...waitTypes, 'user_input_request'].map((type) => `'${type}'`).join(', ')})`)
+  const listed = (types: readonly string[]) => types.map((type) => `'${type}'`).join(', ')
+  const retired = {
+    events_wait_cover_idx: `events(session_id, generation, ordinal, type, created_at, payload)
+      WHERE type IN (${listed([...routedTypes, 'user_input_request'])})`,
+    events_routed_cover_idx: `events(session_id, generation, ordinal, type, created_at, payload)
+      WHERE type IN (${listed(routedTypes)})`,
+    events_questions_cover_idx: `events(type, session_id, generation, ordinal, payload)
+      WHERE type IN ('user_input_request', 'question_asked')`,
+    events_pieces_cover_idx: `events(session_id, generation, ordinal, type, created_at,
+      (CASE WHEN json_valid(payload) THEN json_remove(payload, '$.sent', '$.given') ELSE payload END))
+      WHERE type IN ('work_given', 'turn', 'status')`,
+  }
+  for (const [name, on] of Object.entries(retired)) db.exec(`CREATE INDEX ${name} ON ${on}`)
   const wanted = readsOf(store())
   const said: string[] = []
   createRoutingParentIndex(db, undefined, (line) => said.push(line))
-  expect(
-    db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'events_wait_cover_idx'`).get(),
-  ).toBeUndefined()
-  expect(said[0]).toMatch(/^dropped the index events_wait_cover_idx, .* in \d+\.\d s$/)
+  for (const name of Object.keys(retired)) {
+    expect(db.prepare(`SELECT 1 FROM sqlite_master WHERE name = ?`).get(name)).toBeUndefined()
+    expect(said).toContainEqual(
+      expect.stringMatching(new RegExp(`^dropped the index ${name}, .* in \\d+\\.\\d s$`)),
+    )
+  }
   expect(readsOf(store())).toEqual(wanted)
   expect(db.pragma('integrity_check', { simple: true })).toBe('ok')
+})
+
+it('holds in each index only the keys its read takes, nulls kept and absent keys absent', () => {
+  const { db } = aWorld('covering-indexes-keys-')
+  createRoutingParentIndex(db)
+  const held = (expression: string, index: string, term: string) =>
+    Object.fromEntries(
+      (
+        db
+          .prepare(
+            `SELECT json_extract(payload, '$.requestId') AS id, ${expression} AS kept
+               FROM events INDEXED BY ${index}
+              WHERE session_id = 'giver' AND generation = 0 AND ordinal >= 0 AND ${term}
+                AND type = 'question_asked'`,
+          )
+          .all() as { id: string; kept: string }[]
+      ).map(({ id, kept }) => [id, JSON.parse(kept)]),
+    )
+  expect(held(ROUTED_ROW_PAYLOAD, ROUTED_COVER_INDEX.name, ROUTED_COVER_TERM)).toEqual({
+    q4: { type: 'question_asked', requestId: 'q4' },
+    q5: { type: 'question_asked', requestId: 'q5', piece: null },
+  })
+  const questions = held(QUESTION_ROW_PAYLOAD, QUESTIONS_COVER_INDEX.name, QUESTIONS_COVER_TERM)
+  expect(Object.keys(questions.q5).sort()).toEqual(['piece', 'prompt', 'questions', 'requestId'])
+  const queued = db
+    .prepare(
+      `SELECT ${PIECE_ROW_PAYLOAD} AS kept FROM events INDEXED BY ${PIECES_COVER_INDEX.name}
+        WHERE session_id = 'holder' AND generation = 0 AND ordinal >= 0 AND ${PIECE_ROW_TERM}
+          AND type = 'message_queued'`,
+    )
+    .pluck()
+    .get() as string
+  expect(JSON.parse(queued)).toEqual({ type: 'message_queued', messageId: 'm1' })
 })
 
 it('trims covered rows with the indexes built, and the database stays whole', () => {
@@ -197,10 +262,7 @@ it('trims covered rows with the indexes built, and the database stays whole', ()
   // question with its answer, and a question raised.
   const trimmed = {
     holder: idsOf('holder', `(payload = '{torn' OR type IN ('message_queued', 'turn'))`),
-    giver: idsOf(
-      'giver',
-      `(type = 'question_asked' OR json_extract(payload, '$.requestId') = 'q1')`,
-    ),
+    giver: idsOf('giver', `json_extract(payload, '$.requestId') IN ('q1', 'q4')`),
   }
   expect(trimmed.holder).toHaveLength(3)
   expect(trimmed.giver).toHaveLength(3)
@@ -209,7 +271,7 @@ it('trims covered rows with the indexes built, and the database stays whole', ()
     expect(trim({ session, active: 0, ids, before: 10 }).changed).toBe(ids.length)
   expect(db.pragma('integrity_check', { simple: true })).toBe('ok')
   const fromIndexes = readsOf(store())
-  expect([...(fromIndexes[2] as Map<string, unknown>).keys()]).toEqual(['u1'])
+  expect([...(fromIndexes[2] as Map<string, unknown>).keys()].sort()).toEqual(['q5', 'u1'])
   for (const { name } of COVER_INDEXES) db.exec(`DROP INDEX ${name}`)
   expect(readsOf(store())).toEqual(fromIndexes)
 })
