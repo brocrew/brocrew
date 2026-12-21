@@ -84,7 +84,7 @@ it('adds, checks and launches a Claude server without using the Mac login or sav
     { id: 'server-model', label: 'Server model' },
   ])
   const target = { provider: 'claude', connection: added.id, host: 'build-box' }
-  expect(link.check).toHaveBeenCalledExactlyOnceWith(target)
+  expect(link.check).toHaveBeenCalledExactlyOnceWith(target, expect.any(AbortSignal))
   expect(link.runtime).toHaveBeenCalledExactlyOnceWith(target)
   expect(link.models).toHaveBeenCalledExactlyOnceWith(target, undefined)
   expect(checkLogin).not.toHaveBeenCalled()

@@ -35,6 +35,8 @@ export function ownStandingOf(
       provider: Provider,
       version: string,
     ) => ProviderProgramStanding | undefined
+    /** Ends a server's check before it answers. */
+    readonly signal?: AbortSignal
   },
 ): Promise<OwnStanding> | null {
   if (connection?.sshHost != null)
@@ -43,6 +45,7 @@ export function ownStandingOf(
       servers?.link,
       servers?.reached,
       servers?.programStanding,
+      servers?.signal,
     )
   if (connection?.authMethod !== 'api-key') return null
   return standingOfItsKey(connection.provider, connection.id, keys, refusals)
@@ -75,12 +78,13 @@ async function serverStandingOf(
   link: ServerLink | undefined,
   reached: Set<string> = new Set(),
   programStanding?: (provider: Provider, version: string) => ProviderProgramStanding | undefined,
+  signal?: AbortSignal,
 ): Promise<OwnStanding> {
   // A check that fails outright answers as one that cannot connect, with what it said.
   const answer: ServerState =
     link === undefined
       ? { state: 'cannot-connect', reason: 'This build cannot reach servers.' }
-      : await link.check(of).catch((error: unknown): ServerState => ({
+      : await link.check(of, signal).catch((error: unknown): ServerState => ({
           state: 'cannot-connect',
           reason: errorMessage(error),
         }))
