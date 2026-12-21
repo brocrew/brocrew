@@ -1,5 +1,4 @@
 import { RecordingSink, fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
-import { pollUntil } from './helpers/test-timing'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -29,8 +28,36 @@ import { RuntimeHost } from './helpers/test-host'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
-const waitFor = (predicate: () => boolean, what: string, timeoutMs = 2000) =>
-  pollUntil(predicate, what, { timeoutMs, intervalMs: 5 })
+/**
+ * Whoever waits is woken when the sink records an event or the watch looks, and looks at its
+ * predicate then, so the wait ends when the thing happens. A deadline counted on the clock does not:
+ * a runner that stalls the process for the length of the deadline (a hosted Windows one did, card
+ * 1576) ends the wait before the wait looks again, with the event already there. The long time
+ * allowed is only for a test whose event never comes; the test's own timeout is longer still.
+ */
+const wakers = new Set<() => void>()
+const somethingHappened = (): void => {
+  for (const wake of [...wakers]) wake()
+}
+const NEVER_CAME_AFTER_MS = 30_000
+const waitFor = (predicate: () => boolean, what: string): Promise<void> =>
+  new Promise((resolve, reject) => {
+    if (predicate()) return resolve()
+    const stop = (): void => {
+      wakers.delete(wake)
+      clearTimeout(giveUp)
+    }
+    const wake = (): void => {
+      if (!predicate()) return
+      stop()
+      resolve()
+    }
+    const giveUp = setTimeout(() => {
+      stop()
+      reject(new Error(`timed out waiting for ${what}`))
+    }, NEVER_CAME_AFTER_MS)
+    wakers.add(wake)
+  })
 
 /**
  * A stand-in for the adapter's own credential watch, with the same two properties that matter: it
@@ -51,6 +78,7 @@ class Watch {
 
   async check(): Promise<boolean> {
     this.looks++
+    somethingHappened()
     if (this.moved) this.latched = true
     return this.latched
   }
@@ -140,6 +168,11 @@ describe('147 — a turn is not taken on a sign-in that has been replaced', () =
       }),
     })
     sink = new RecordingSink('webContents:1')
+    const record = sink.send.bind(sink)
+    sink.send = (message) => {
+      record(message)
+      somethingHappened()
+    }
   })
 
   afterEach(async () => {
