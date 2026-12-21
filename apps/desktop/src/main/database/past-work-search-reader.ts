@@ -10,19 +10,17 @@ type PastWorkRead =
   | { type: 'search'; source: PastWorkSource; caller: string; words: string }
   | { type: 'transcript'; session: string; query: TranscriptRead }
 
+type Answer = PastWorkSearchResult | TranscriptSnapshot
+
 const unavailable = { ok: false, reason: 'unavailable' } as const
 
 /** Past-work searches and transcript reads share one worker and are answered in the order asked. */
 export class PastWorkSearchReader {
-  private readonly lifetime: ReaderWorkerLifetime<
-    PastWorkRead,
-    null,
-    PastWorkSearchResult | TranscriptSnapshot
-  >
+  private readonly lifetime: ReaderWorkerLifetime<PastWorkRead, null, Answer>
   private searches = 0
 
   constructor(start: () => ReaderWorker) {
-    this.lifetime = new ReaderWorkerLifetime(
+    this.lifetime = new ReaderWorkerLifetime<PastWorkRead, null, Answer>(
       start,
       Date.now,
       // A backstop for a worker that hangs without exiting: far above any search; its exit or error
