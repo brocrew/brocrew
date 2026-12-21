@@ -63,11 +63,14 @@ function fixture(connection: ProviderConnection) {
       defaultEffort: 'low',
     },
   ])
+  const ready = {
+    offered: true,
+    auth: { state: 'usable' as const, login: 'account' as const, expiresAt: null },
+  }
   const door = aDoor(() => world.folder, records, {
-    ownStanding: async () => ({
-      offered: true,
-      auth: { state: 'usable' as const, login: 'account' as const, expiresAt: null },
-    }),
+    ownStanding: async () => ready,
+    // Each server answered ready when it was last checked.
+    lastServerStanding: () => ready,
     launch: async () => {
       const runtime = new FakeRuntime('codex')
       runtime.listModels = modelReads
