@@ -197,6 +197,7 @@ async function runReload(root) {
         'electron-builder.yml',
         '--publish',
         'never',
+        `-c.extraMetadata.version=${observed.appVersion}`,
       ],
       root,
       records,

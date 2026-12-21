@@ -20,7 +20,17 @@ export function below(root, child) {
     !relative.startsWith(`..${path.sep}`)
   )
 }
-// The tested commit is the app under test, built with its own version, on a hosted runner.
+// The version of the newest published release, from its tag (`vX.Y.Z`), which the workflow reads
+// once per run from GitHub's latest release, as release.yml finds its predecessor. The app under
+// test is built with it, as a release build stamps its tag's version, so the public list's app
+// floors are judged as a current app meets them.
+export function releaseVersion(tag) {
+  const match = /^v(\d+\.\d+\.\d+)$/.exec(tag ?? '')
+  demand(match)
+  return match[1]
+}
+// The tested commit is the app under test, built as the newest published release, on a hosted
+// runner.
 export function hosted(env = process.env, platform = process.platform, arch = process.arch) {
   demand(env.GITHUB_ACTIONS === 'true' && env.RUNNER_ENVIRONMENT === 'github-hosted')
   demand(

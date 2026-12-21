@@ -1,6 +1,6 @@
-# BroCrew's one hosted plugin check: the app as built from the tested commit, with its own version,
-# installs, configures and removes Chrome and WhatsApp from the public plugin list as published
-# today. Windows also runs the controlled main-app reload journey. Windows runs on every main push
+# BroCrew's one hosted plugin check: the app as built from the tested commit, versioned as the newest
+# published release, installs, configures and removes Chrome and WhatsApp from the public plugin
+# list as published today. Windows also runs the controlled main-app reload journey. Windows runs on every main push
 # that touches the plugin area and when dispatched before a plugin release; Mac, on a paid hosted
 # runner, runs only when dispatched. scripts/gates/plugin-v2/README.md has the details.
 name: Plugin review
@@ -47,6 +47,14 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
+      - name: Read the newest published release once for this run
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName)"
+          echo "Newest published release: $tag"
+          echo "PLUGIN_REVIEW_RELEASE=$tag" >> "$GITHUB_ENV"
       - name: Plugin review source controls
         timeout-minutes: 2
         run: node --test --test-reporter=tap --test-concurrency=1 scripts/gates/plugin-v2/controls.test.mjs scripts/gates/plugin-v2/native-dependency.test.mjs scripts/gates/plugin-v2/reload-controls.test.mjs scripts/gates/plugin-v2/source-binding.test.mjs
