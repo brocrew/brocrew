@@ -1,4 +1,5 @@
 import type { CodexIncoming, CodexTransport } from '@brobot2/runtime/codex'
+import { CodexRequestRefused } from '../../../../packages/runtime/src/codex/codex-transport'
 import { CODEX_PROTOCOL_VERSION } from '../../../../packages/runtime/src/codex/protocol-version'
 import {
   completedTurn,
@@ -63,11 +64,26 @@ export class ScriptedCodex implements CodexTransport {
   compactionMayFinish: Promise<void> | null = null
   ordinaryTurnMayStart: Promise<void> | null = null
   pluginDiscovery: Promise<unknown> = Promise.resolve(ready())
+  /** The models `model/list` answers, the first marked default. */
+  models: readonly string[] = ['m']
+  /** A model whose `turn/start` this app-server refuses, as Codex refuses one it cannot run. */
+  refusesModel: string | null = null
   readonly requests: { method: string; params: Record<string, unknown> }[] = []
-  constructor(readonly home: string) {}
+  constructor(
+    readonly home: string,
+    private readonly thread = 'th_1',
+  ) {}
   request(method: string, params?: unknown): Promise<unknown> {
     const given = (params ?? {}) as Record<string, unknown>
     this.requests.push({ method, params: given })
+    if (method === 'turn/start' && given['model'] === this.refusesModel) {
+      return Promise.reject(
+        new CodexRequestRefused(method, {
+          code: -32600,
+          message: `The model ${String(given['model'])} is not available.`,
+        }),
+      )
+    }
     if (method === 'mcpServerStatus/list') return this.pluginDiscovery
     if (method === 'initialize') {
       return Promise.resolve({
@@ -82,7 +98,7 @@ export class ScriptedCodex implements CodexTransport {
       const unattended = given['approvalPolicy'] === 'never'
       return Promise.resolve(
         threadStartResponse(
-          'th_1',
+          this.thread,
           cwd,
           unattended ? { approvalPolicy: 'never', sandbox: { type: 'dangerFullAccess' } } : {},
         ) as unknown as Record<string, unknown>,
@@ -110,17 +126,15 @@ export class ScriptedCodex implements CodexTransport {
       // 058 measured on 0.146.0 (`codex-runtime.ts`' `listModels`). ⚠️ The probe's app-server is
       // built BEFORE the session's, so `transports.at(-1)` is still the conversation's own.
       return Promise.resolve({
-        data: [
-          {
-            id: 'm',
-            model: 'm',
-            displayName: 'm',
-            hidden: false,
-            isDefault: true,
-            supportedReasoningEfforts: [{ reasoningEffort: 'medium', description: 'medium' }],
-            defaultReasoningEffort: 'medium',
-          },
-        ],
+        data: this.models.map((model, at) => ({
+          id: model,
+          model,
+          displayName: model,
+          hidden: false,
+          isDefault: at === 0,
+          supportedReasoningEfforts: [{ reasoningEffort: 'medium', description: 'medium' }],
+          defaultReasoningEffort: 'medium',
+        })),
         nextCursor: null,
       })
     }
@@ -130,33 +144,33 @@ export class ScriptedCodex implements CodexTransport {
     this.queue.push({ kind: 'notification', method, params })
   }
   private anOrdinaryTurn(id: string): void {
-    this.push('turn/started', turnStartedNotification('th_1', id))
+    this.push('turn/started', turnStartedNotification(this.thread, id))
     this.push('item/completed', {
-      threadId: 'th_1',
+      threadId: this.thread,
       turnId: id,
       item: { type: 'agentMessage', id: `m_${id}`, text: 'ok' },
       completedAtMs: 1,
     })
-    this.push('turn/completed', turnCompletedNotification('th_1', completedTurn(id)))
+    this.push('turn/completed', turnCompletedNotification(this.thread, completedTurn(id)))
   }
   private aCompaction(id: string): void {
-    this.push('turn/started', turnStartedNotification('th_1', id))
+    this.push('turn/started', turnStartedNotification(this.thread, id))
     if (this.compactionInterrupted) {
       this.push(
         'turn/completed',
-        turnCompletedNotification('th_1', completedTurn(id, { status: 'interrupted' })),
+        turnCompletedNotification(this.thread, completedTurn(id, { status: 'interrupted' })),
       )
       return
     }
     const item = { type: 'contextCompaction', id: `cc_${id}` }
-    this.push('item/started', { threadId: 'th_1', turnId: id, item, startedAtMs: 1 })
-    this.push('item/completed', { threadId: 'th_1', turnId: id, item, completedAtMs: 2 })
+    this.push('item/started', { threadId: this.thread, turnId: id, item, startedAtMs: 1 })
+    this.push('item/completed', { threadId: this.thread, turnId: id, item, completedAtMs: 2 })
     this.push('warning', {
       threadId: null,
       message:
         'Heads up: Long threads and multiple compactions can cause the model to be less accurate. Start a new thread when possible to keep threads small and targeted.',
     })
-    this.push('turn/completed', turnCompletedNotification('th_1', completedTurn(id)))
+    this.push('turn/completed', turnCompletedNotification(this.thread, completedTurn(id)))
   }
   notify(): void {}
   respond(): void {}
