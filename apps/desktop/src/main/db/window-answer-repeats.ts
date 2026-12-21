@@ -44,7 +44,7 @@ const ROWS: Readonly<Record<string, readonly Rows[]>> = {
  * as triples (place now, place in the last answer, how many). The rows posted fill the other places,
  * in order.
  */
-export type Repeats = readonly {
+type Repeats = readonly {
   readonly list: number
   readonly length: number
   readonly runs: Uint32Array
@@ -67,6 +67,11 @@ function withRowsAt(answer: unknown, path: readonly string[], rows: readonly Row
   return { ...container, [step]: withRowsAt(container[step], rest, rows) }
 }
 
+function isPlain(value: object): boolean {
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
 /** Equal as the copy to main would carry them: the same plain values all the way down. */
 export function sameValue(left: unknown, right: unknown): boolean {
   if (left === right) return true
@@ -78,6 +83,8 @@ export function sameValue(left: unknown, right: unknown): boolean {
     return true
   }
   if (Array.isArray(right)) return false
+  // A Map, Set, Date or class instance has no own keys to compare: counted as changed, always.
+  if (!isPlain(left) || !isPlain(right)) return false
   const keys = Object.keys(left)
   if (keys.length !== Object.keys(right).length) return false
   for (const key of keys) {
