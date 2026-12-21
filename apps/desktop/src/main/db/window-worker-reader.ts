@@ -270,15 +270,18 @@ export class WindowWorkerReader implements WindowStoreReader {
       return
     }
     const receivedUs = this.reportTiming === undefined ? undefined : monotonicUs()
-    // Every answer is taken in, even one nobody waits for any more: the next may name its rows.
+    const pending = this.pending.get(message.id)
+    // A numbered answer is taken in even when nobody waits for it any more: the next may name its
+    // rows (1516).
     const parsed =
-      message.type === 'read' && !this.failed
+      message.type === 'read' &&
+      !this.failed &&
+      (pending !== undefined || message.seq !== undefined)
         ? windowReadResult.safeParse(
             this.received.restore(message.result, message.seq, message.repeats),
           )
         : undefined
     if (parsed?.success === true) this.received.received(parsed.data, message.seq)
-    const pending = this.pending.get(message.id)
     if (pending === undefined || this.failed) {
       // An answer that could not be put back leaves the next ones unreadable: start again.
       if (parsed?.success === false) this.fail()

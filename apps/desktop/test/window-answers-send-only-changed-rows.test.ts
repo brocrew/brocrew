@@ -6,6 +6,8 @@ import {
   sameValue,
   type Posting,
 } from '../src/main/db/window-answer-repeats'
+import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
+import { ReadWorker, routesResult } from './helpers/window-read-worker-double'
 
 /**
  * 1516 · a listing, routes or incidents answer posts only the rows main does not already hold, and
@@ -74,6 +76,13 @@ describe('only changed rows cross to main', () => {
     expect(again.bytes).toBeLessThan(once.bytes / 10)
   })
 
+  it('counts a Map, a Set or a Date as changed, whatever it holds', () => {
+    expect(sameValue(new Map([['a', 1]]), new Map())).toBe(false)
+    expect(sameValue(new Set([1]), new Set([2]))).toBe(false)
+    expect(sameValue(new Date(1), new Date(2))).toBe(false)
+    expect(sameValue({ a: [1, { b: null }] }, { a: [1, { b: null }] })).toBe(true)
+  })
+
   it('a row added, removed or moved is still read right', () => {
     const post = wire()
     post(listing({ a: '1', b: '2', c: '3' }))
@@ -111,5 +120,36 @@ describe('only changed rows cross to main', () => {
     const next = posted.shrink(listing({ a: '1', b: '3' }))
     expect(next.repeats).toBeDefined()
     expect(received.restore(next.answer, next.seq, next.repeats)).toBeUndefined()
+  })
+
+  it('takes in an answer nobody waits for, so the next one can name its rows', async () => {
+    const worker = new ReadWorker()
+    const reader = new WindowWorkerReader(worker)
+    worker.emit('message', { type: 'ready' })
+    const row = (sessionId: string) => ({ sessionId, requests: [], skipped: [] })
+    const first = { ...routesResult, routes: [row('a'), row('b')] }
+    const second = { ...routesResult, routes: [row('a'), row('b'), row('c')] }
+    const posted = new PostedAnswers()
+    const one = posted.shrink(first)
+    posted.posted(first, one.seq)
+    const two = posted.shrink(second)
+    expect(two.repeats).toBeDefined()
+    try {
+      const asked = reader.read({ kind: 'routes' })
+      await new Promise((resolve) => setImmediate(resolve))
+      const { id } = worker.sent.at(-1) as { id: number }
+      // An answer for a read this reader no longer waits on, then the one it does wait on.
+      worker.emit('message', { type: 'read', id: id + 1, result: one.answer, seq: one.seq })
+      worker.emit('message', {
+        type: 'read',
+        id,
+        result: structuredClone(two.answer),
+        seq: two.seq,
+        repeats: structuredClone(two.repeats),
+      })
+      await expect(asked).resolves.toEqual(second)
+    } finally {
+      worker.emit('exit', 0)
+    }
   })
 })
