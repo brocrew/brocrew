@@ -454,9 +454,13 @@ describe('agent exchanges fold inline', () => {
       ]) {
         unmountAll()
         const m = pane(events as TranscriptEvent[])
-        // Every form starts closed, and the line carries the outcome and the mark.
+        // Every form starts closed, and the line carries the outcome, in its badge's colour, and
+        // the mark.
         expect(m.q('exchange-toggle').getAttribute('aria-expanded')).toBe('false')
-        expect(m.q('exchange-state').textContent).toContain(outcome)
+        expect(m.q('exchange-outcome').textContent).toBe(outcome)
+        expect(m.q('exchange-outcome').style.color).toBe(
+          outcome === 'done' ? 'var(--success)' : 'var(--danger)',
+        )
         expect(m.q('exchange-attention').textContent?.trim()).toBe('a person has to act')
         if (events[0]!.type === 'message_queued') {
           expect(m.q('exchange-state').textContent).toContain('held')
@@ -499,7 +503,8 @@ describe('agent exchanges fold inline', () => {
       work,
     } as TranscriptEvent)
     await nextTick()
-    expect(m.all('exchange-state')[1]!.textContent).toContain('blocked · held')
+    expect(m.all('exchange-state')[1]!.textContent).toContain('held')
+    expect(m.q('exchange-outcome').textContent).toBe('blocked')
     expect(m.q('exchange-attention').textContent?.trim()).toBe('a person has to act')
     applyEvent(r.transcript, {
       type: 'message_unqueued',
@@ -513,7 +518,7 @@ describe('agent exchanges fold inline', () => {
       work,
     } as TranscriptEvent)
     await nextTick()
-    expect(m.all('exchange-state')[1]!.textContent).toBe('blocked')
+    expect(m.q('exchange-outcome').textContent).toBe('blocked')
     expect(m.q('exchange-attention').textContent?.trim()).toBe('a person has to act')
   })
   it('only bounded navigation ids become links; malformed targets never change relay authorship', async () => {

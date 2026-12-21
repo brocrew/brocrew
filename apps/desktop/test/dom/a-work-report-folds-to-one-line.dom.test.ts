@@ -141,7 +141,9 @@ describe('a report a person has to act on folds too, and its line keeps the mark
     line.parentElement!.append(probe)
     expect(ink).toBe(getComputedStyle(probe).color)
     probe.remove()
-    expect(ink).not.toBe(getComputedStyle(m.q('exchange-state')).color)
+    // The outcome word beside it wears the outcome badge's colour.
+    expect(words(m.q('exchange-outcome'))).toBe('done')
+    expect(m.q('exchange-outcome').style.color).toBe('var(--success)')
     m.q('exchange-toggle').click()
     await nextTick()
     expect(visible(m.q('work-report-mark'))).toBe(true)

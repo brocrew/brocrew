@@ -33,6 +33,8 @@ import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { plainChatPreview } from '../lib/markdown'
 import type { WorkIsWith } from '../lib/where-the-work-is'
+import type { TaskOutcome } from '../../../shared/task-contracts'
+import { TASK_OUTCOME_LOOK } from './StateBadge.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -45,6 +47,8 @@ const props = withDefaults(
       label?: string | null
       text: string
       at?: number
+      /** How the task turned out, in the outcome badge's colour. */
+      outcome?: TaskOutcome | null
       state?: string | null
       stateDetail?: string
       /** Words a person has to act on, drawn after the state in the attention colours. */
@@ -131,6 +135,13 @@ const heading = computed(() => {
             >{{ preview }}</span
           >
         </button>
+        <span
+          v-if="exchange.outcome"
+          class="exchange-outcome"
+          data-cy="exchange-outcome"
+          :style="{ color: `var(${TASK_OUTCOME_LOOK[exchange.outcome].token})` }"
+          >{{ exchange.outcome }}</span
+        >
         <span
           v-if="exchange.state"
           class="exchange-state"
@@ -288,6 +299,11 @@ const heading = computed(() => {
   height: 11px;
   margin-inline-end: var(--space-2);
   vertical-align: -1px;
+}
+.exchange-outcome {
+  flex: none;
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
 }
 .exchange-state.explained {
   max-width: 100%;

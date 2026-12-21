@@ -68,6 +68,7 @@ const exchange = computed(() => {
     text: words,
     at: props.item.at,
     where: where.value,
+    outcome: reading.value.outcome,
     state: workSummary(reading.value),
     attention: reading.value.mark,
   }
