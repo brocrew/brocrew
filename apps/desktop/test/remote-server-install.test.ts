@@ -24,6 +24,9 @@ import {
 import { buildAgentHost } from '../../../scripts/build-agent-host.mjs'
 import { checkAgentHost, agentHostModels, agentHostFrom } from '../src/main/remote-server/check'
 import { installAgentHost, NODE_VERSION } from '../src/main/remote-server/install'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
+import type { ServerLink } from '../src/main/connections/server-link'
+import { aDoorOverServers } from './helpers/a-door'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const childProcess = await importOriginal<typeof import('node:child_process')>()
@@ -56,6 +59,8 @@ if [ "$host" = lan-box ]; then
 fi
 [ -f "${root}/noise" ] && echo "Welcome to the server"
 echo "$*" >> "${root}/ssh.log"
+# The server is slow to answer while the test holds it.
+while [ -f "${root}/hold" ]; do sleep 0.02; done
 # The link dies under this ssh: it is killed, as a dropped connection kills it.
 [ -f "${root}/link-dies" ] && kill -9 $$
 # The link dies part-way through the program being copied: the server reads a cut-short stream that
@@ -71,16 +76,27 @@ HOME="${root}/h" PATH="${root}/bin:$PATH" exec sh -c "$*"
 
 const SYSTEMCTL = (root: string) => `#!/bin/sh
 echo "systemctl $*" >> "${root}/systemctl.log"
-verb="$2"; unit="$3"
+verb="$2"; for unit; do :; done
+# Each unit runs its own program, as on a server.
+pid="${root}/pid-$unit"
 if [ "$verb" = is-active ]; then
-  [ -f "${root}/pid" ] && kill -0 "$(cat "${root}/pid")" 2>/dev/null; exit
+  [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; exit
 fi
 if [ "$verb" = restart ] && [ ! -f "${root}/no-start" ]; then
-  [ -f "${root}/pid" ] && kill "$(cat "${root}/pid")" 2>/dev/null
+  [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
   line=$(sed -n 's/^ExecStart=//p' "$HOME/.config/systemd/user/$unit.service")
-  nohup sh -c "echo \\$\\$ > '${root}/pid'; exec $line" >/dev/null 2>&1 &
+  nohup sh -c "echo \\$\\$ > '$pid'; exec $line" >/dev/null 2>&1 &
 fi
 `
+/** Stops the program a unit runs, as `systemctl stop` would; true when one was running. */
+function stopUnit(unit: string): boolean {
+  try {
+    process.kill(Number(readFileSync(join(server, `pid-${unit}`), 'utf8')))
+    return true
+  } catch {
+    return false
+  }
+}
 
 function aServer(): void {
   server = mkdtempSync(join(tmpdir(), 'r-'))
@@ -118,11 +134,8 @@ afterAll(() => rmSync(work, { recursive: true, force: true }))
 
 beforeEach(aServer)
 afterEach(() => {
-  try {
-    process.kill(Number(readFileSync(join(server, 'pid'), 'utf8')))
-  } catch {
-    // nothing was started
-  }
+  for (const file of readdirSync(server))
+    if (file.startsWith('pid-')) stopUnit(file.slice('pid-'.length))
   rmSync(server, { recursive: true, force: true })
 })
 
@@ -287,6 +300,55 @@ describe.skipIf(process.platform === 'win32')(
       const fresh = checkAgentHost(TARGET, program, options())
       await expect(gone).rejects.toThrow('closed by the person')
       expect((await fresh).state).toBe('ready')
+    })
+
+    it('never installs or starts a removed connection again, though another is added on its server at once', async () => {
+      say('linger', 'yes')
+      const onTheBox = (id: string, provider: Provider): ProviderConnection => ({
+        id,
+        provider,
+        name: id,
+        authMethod: 'sign-in',
+        credentialSource: 'provider-sign-in',
+        sshHost: 'build-box',
+        enabled: true,
+      })
+      const records = [onTheBox(CONNECTION, 'claude')]
+      const link: ServerLink = {
+        check: (of, signal) => checkAgentHost(of, program, options({ signal })),
+        models: (of, signal) => agentHostModels(of, options({ signal })),
+        runtime: () => {
+          throw new Error('No turn runs in this test')
+        },
+      }
+      const door = aDoorOverServers(link, records, undefined, {
+        remove: async (id) => {
+          records.splice(
+            records.findIndex((one) => one.id === id),
+            1,
+          )
+        },
+      })
+      expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
+      const enabled = `--user enable ${serviceName(CONNECTION)}`
+      expect(calls('systemctl.log', enabled)).toBe(1)
+
+      // Providers asks the server again, and the server is slow to answer.
+      say('hold', '')
+      const asked = calls('ssh.log', 'bridge')
+      const late = door.ownStanding(CONNECTION)
+      await vi.waitFor(() => expect(calls('ssh.log', 'bridge')).toBe(asked + 1))
+      await door.connections.remove(CONNECTION, 'claude')
+      // Its program is stopped on the server, and Codex is added on the same server at once.
+      expect(stopUnit(serviceName(CONNECTION))).toBe(true)
+      records.push(onTheBox('c2', 'codex'))
+      const added = door.ownStanding('c2')
+      rmSync(join(server, 'hold'))
+      await late
+
+      expect((await added)?.offered).toBe(true)
+      expect(calls('systemctl.log', `--user enable ${serviceName('c2')}`)).toBe(1)
+      expect(calls('systemctl.log', enabled)).toBe(1)
     })
 
     it('restarts nothing when the same program is installed again on a running service', async () => {

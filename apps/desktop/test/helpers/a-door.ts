@@ -226,6 +226,7 @@ export function aDoorOverServers(
   link: ServerLink | undefined,
   records: readonly ProviderConnection[],
   root: () => string = () => '',
+  connections: Partial<DoorOfTheHost['connections']> = {},
 ): DoorOfTheHost {
   const access = Object.fromEntries(
     (['claude', 'codex'] as const).map((provider: Provider) => [
@@ -242,7 +243,7 @@ export function aDoorOverServers(
   const base = aDoor(root, records)
   return doorOverModules(
     access as never,
-    { ...base.connections, keys: base.keys },
+    { ...base.connections, ...connections, keys: base.keys },
     () => undefined,
     () => 0,
     { status: (provider) => ({ provider, set: false, setAt: null, inUse: false }) },
