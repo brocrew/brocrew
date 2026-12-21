@@ -96,7 +96,10 @@ if [ "$verb" = enable ]; then
 fi
 if [ "$verb" = disable ]; then
   rm -f "${root}/enabled-$unit"
-  [ "$3" = --now ] && [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
+  # As systemd's stop, it returns once the program has ended.
+  if [ "$3" = --now ] && [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null; then
+    while kill -0 "$(cat "$pid")" 2>/dev/null; do sleep 0.02; done
+  fi
 fi
 if [ "$verb" = restart ] && [ ! -f "${root}/no-start" ]; then
   [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
