@@ -84,3 +84,25 @@ it('waits on an asynchronous predicate, and reads a lazy message only when it gi
   await outcome
   expect(asked).toHaveBeenCalledTimes(1)
 })
+
+it('an event wait looks once more when its limit runs out, so a missed wake-up is not a time-out', async () => {
+  const { waitFor } = waitsOnEvents(1_000)
+  let there = false
+  const waiting = waitFor(() => there, 'the thing')
+  // The thing happens, but nothing says so: no one calls somethingHappened().
+  there = true
+  await vi.advanceTimersByTimeAsync(1_000)
+  await expect(waiting).resolves.toBeUndefined()
+})
+
+it('an event wait whose predicate throws at its limit rejects with that error, not an uncaught one', async () => {
+  const { waitFor } = waitsOnEvents(1_000)
+  let looks = 0
+  const waiting = waitFor(() => {
+    if (++looks > 1) throw new Error('the predicate broke')
+    return false
+  }, 'the thing')
+  const outcome = expect(waiting).rejects.toThrow('the predicate broke')
+  await vi.advanceTimersByTimeAsync(1_000)
+  await outcome
+})
