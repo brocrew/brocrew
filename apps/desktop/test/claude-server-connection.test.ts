@@ -67,11 +67,10 @@ it('adds, checks and launches a Claude server without using the Mac login or sav
   })
   expect(added).toMatchObject({ provider: 'claude', kind: 'claude-server', host: 'build-box' })
   expect(door.connections.list('claude')).toContainEqual(added)
-  expect(door.connections.kinds('claude').find((one) => one.id === 'claude-server')).toMatchObject({
-    offered: false,
-    signIn: false,
-    actions: ['check', 'rename', 'remove'],
-  })
+  const kind = door.connections.kinds('claude').find((one) => one.id === 'claude-server')
+  expect(kind).toMatchObject({ signIn: false, actions: ['check', 'rename', 'remove'] })
+  // Offered to add, like the other kinds: the registration marks it hidden no longer.
+  expect(kind).not.toHaveProperty('offered')
   expect(door.reachedByTheProgramLogin('claude').has(added.id)).toBe(false)
   expect(await door.ownStanding(added.id)).toMatchObject({
     offered: true,
