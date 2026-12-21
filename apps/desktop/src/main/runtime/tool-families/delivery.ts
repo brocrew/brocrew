@@ -9,7 +9,7 @@ import { type TakeBackRefused } from '../host-split/host-command-contracts'
 import { ASKED_TO_STOP, type WhereAnAskLanded } from '../../../shared/how-work-stopped'
 import { AStartThatDidNotHappen, SessionStillStarting, unavailableOf } from '../session-unavailable'
 import { type AgentToolAnswer } from '@brobot2/runtime'
-import { aServerWasNotReached } from '@brobot2/runtime/remote'
+import { aServerNotReached } from '@brobot2/runtime/remote'
 import { PROVIDER_DESCRIPTORS, type Provider, providerDescriptor } from '@brobot2/shared'
 import { type ReplyOutcome, theStoppedWork } from '../reply-rails'
 import { TOOL_SENTENCES, refuseTool } from './refusals'
@@ -331,8 +331,14 @@ export function whatADeliveryMet(
     )
     return refusalAnswer(aWakeRefused(unwoken, agent))
   }
-  if (aServerWasNotReached(error)) {
-    return refusalAnswer(refuseTool('that-server-cannot-be-reached', { agent }))
+  const unreached = aServerNotReached(error)
+  if (unreached !== null) {
+    return refusalAnswer(
+      refuseTool('that-server-cannot-be-reached', {
+        agent,
+        ...(unreached.said === null ? {} : { linkSaid: unreached.said }),
+      }),
+    )
   }
   const said = error instanceof Error ? error.message : String(error)
   // A reservation still starting clears with nobody acting; one being closed never starts.

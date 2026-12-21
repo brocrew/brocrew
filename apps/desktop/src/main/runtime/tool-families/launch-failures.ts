@@ -8,10 +8,19 @@ import {
   startRefusalOf,
   transientSetupFailureOf,
 } from '@brobot2/runtime'
-import { aServerWasNotReached } from '@brobot2/runtime/remote'
+import { aServerNotReached } from '@brobot2/runtime/remote'
 import { type Provider, SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { type ToolRefusal, type ToolRefusalPayload, refuseTool } from './refusals'
 import { unavailableOf } from '../session-unavailable'
+
+/** A start its server could not be reached for, with what the link said when it said why. */
+function theServerWasNotReached(said: string | null) {
+  return {
+    rail: 'that-server-cannot-be-reached' as const,
+    because: 'its-server-was-not-reached',
+    ...(said === null ? {} : { linkSaid: said }),
+  }
+}
 
 export function aLaunchThatDidNotStart(error: unknown): {
   readonly rail:
@@ -25,11 +34,12 @@ export function aLaunchThatDidNotStart(error: unknown): {
     'program' | 'folder' | 'provider-refused' | 'sign-in' | 'no-sign-in-to-copy' | 'settings'
   /** The provider's own reason (StartRefused.said); absent when it gave none. */
   readonly providerSaid?: string
+  /** What a server's link said as it closed. */
+  readonly linkSaid?: string
   readonly provider?: Provider
 } | null {
-  if (aServerWasNotReached(error)) {
-    return { rail: 'that-server-cannot-be-reached', because: 'its-server-was-not-reached' }
-  }
+  const unreached = aServerNotReached(error)
+  if (unreached !== null) return theServerWasNotReached(unreached.said)
   if (error instanceof AuthUnavailableError) {
     const native = providerAuthPolicies[error.provider]?.launchRefusal(error)
     // A computer with no Codex sign-in for a profile to copy is said apart: there is none to renew.
@@ -112,11 +122,12 @@ export function aWakeThatDidNotHappen(error: unknown): {
     | 'no-sign-in-to-copy'
     | 'settings'
   readonly providerSaid?: string
+  /** What a server's link said as it closed. */
+  readonly linkSaid?: string
   readonly provider?: Provider
 } | null {
-  if (aServerWasNotReached(error)) {
-    return { rail: 'that-server-cannot-be-reached', because: 'its-server-was-not-reached' }
-  }
+  const unreached = aServerNotReached(error)
+  if (unreached !== null) return theServerWasNotReached(unreached.said)
   // First: the launch classifier at the end would give a shortage the launch's word.
   const shortage = transientSetupFailureOf(error)
   if (shortage !== null) {
@@ -248,7 +259,10 @@ export function aLaunchRefused(
       reason: aStartItsLoginOrSettingsRefused(failed.what, failed.provider, 'give'),
     }
   }
-  const refused = refuseTool(failed.rail, detail)
+  const refused = refuseTool(
+    failed.rail,
+    failed.linkSaid === undefined ? detail : { ...detail, linkSaid: failed.linkSaid },
+  )
   return failed.what === 'folder' ? { ...refused, reason: A_FOLDER_COULD_NOT_BE_MADE } : refused
 }
 
@@ -280,7 +294,11 @@ export function aWakeRefused(
       reason: aStartItsLoginOrSettingsRefused(unwoken.what, unwoken.provider, 'wake'),
     }
   }
-  const refused = refuseTool(unwoken.rail, { agent, because: unwoken.because })
+  const refused = refuseTool(unwoken.rail, {
+    agent,
+    because: unwoken.because,
+    ...(unwoken.linkSaid === undefined ? {} : { linkSaid: unwoken.linkSaid }),
+  })
   if (unwoken.what === 'program') return { ...refused, reason: A_WAKE_WHOSE_PROGRAM_COULD_NOT_RUN }
   if (unwoken.what === 'folder')
     return { ...refused, reason: A_WAKE_WHOSE_FOLDER_COULD_NOT_BE_MADE }

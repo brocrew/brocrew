@@ -16,23 +16,28 @@ export class RemoteSessionDisconnected extends Error {
 
 /** The server a launch or a send needed could not be reached: the link to it was lost. */
 export class ServerNotReached extends Error {
-  constructor(message: string, options?: { readonly cause?: unknown }) {
+  /** What the link said as it closed; null when this failure did not come from the link. */
+  readonly said: string | null
+  constructor(message: string, options?: { readonly cause?: unknown; readonly said?: string }) {
     super(message, options)
     this.name = 'ServerNotReached'
+    this.said = options?.said ?? null
   }
 }
 
 /** A call that failed because its link to a server was lost, as a server not reached; else null. */
 export function aServerLostBy(link: RemoteLink, error: unknown): ServerNotReached | null {
-  return link.lost(error) ? new ServerNotReached((error as Error).message, { cause: error }) : null
+  if (!link.lost(error)) return null
+  const { message } = error as Error
+  return new ServerNotReached(message, { cause: error, said: message })
 }
 
-/** Whether this failure, or one it wraps, is a server that could not be reached. */
-export function aServerWasNotReached(error: unknown): boolean {
-  return (
-    onItsChain(error, ServerNotReached) !== null ||
-    onItsChain(error, RemoteSessionDisconnected) !== null
-  )
+/** A server this failure, or one it wraps, could not reach, with what its link said; else null. */
+export function aServerNotReached(error: unknown): { readonly said: string | null } | null {
+  const unreached = onItsChain(error, ServerNotReached)
+  if (unreached !== null) return { said: unreached.said }
+  const lost = onItsChain(error, RemoteSessionDisconnected)
+  return lost === null ? null : { said: lost.message }
 }
 
 /** The errno facts and causes the app reads, kept only when the host is on the app's machine. */

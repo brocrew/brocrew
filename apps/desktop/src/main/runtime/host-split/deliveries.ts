@@ -278,7 +278,8 @@ function whyItWasNotDelivered(error: unknown): string {
   }
   const unwoken = aWakeThatDidNotHappen(cause)
   if (unwoken?.rail === 'that-server-cannot-be-reached') {
-    return 'This conversation did not start: its server cannot be reached just now.'
+    const said = unwoken.linkSaid === undefined ? '' : ` Its link said: “${unwoken.linkSaid}”`
+    return `This conversation did not start: its server cannot be reached just now.${said}`
   }
   if (unwoken?.rail === 'that-conversation-could-not-be-woken-just-now') {
     return describeUnavailable('machine-ran-short', { reopening: true, shortage: unwoken.because })
