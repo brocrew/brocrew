@@ -24,6 +24,32 @@ export function openReadOnlyDatabase(file: string, timeoutMs: number): AppDataba
   return new Database(file, { readonly: true, fileMustExist: true, timeout: timeoutMs })
 }
 
+/**
+ * A worker's read-only reader of the live workspace. It rarely meets a lock under WAL; when it does
+ * it answers busy or unavailable after 1 s and is asked again, rather than holding a worker behind
+ * the writer. `notWal` is the failure when the file is not in WAL mode; `more` sets up the rest. A
+ * throw while it is set up closes it.
+ */
+export function openWorkerReader(
+  file: string,
+  role: Parameters<typeof observeDatabaseMemory>[1],
+  notWal?: () => Error,
+  more?: (db: AppDatabase) => void,
+): AppDatabase {
+  const db = openReadOnlyDatabase(file, 1000)
+  try {
+    db.pragma('query_only = ON')
+    db.pragma('cache_size = -4096')
+    observeDatabaseMemory(db, role)
+    if (notWal && db.pragma('journal_mode', { simple: true }) !== 'wal') throw notWal()
+    more?.(db)
+  } catch (error) {
+    db.close()
+    throw error
+  }
+  return db
+}
+
 export function openDatabase(
   file: string,
   options?: { readonly fileMustExist: boolean },

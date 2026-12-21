@@ -105,6 +105,18 @@ interface WorkReadSources {
   ) => readonly PieceRow[] | Promise<readonly PieceRow[]>
 }
 
+/** `read`, memoised for one answer: each call holds its own cache, so a new answer reads again. */
+export function oncePerAnswer<T>(read: (id: string) => T): (id: string) => T {
+  const held = new Map<string, T>()
+  return (id) => {
+    const known = held.get(id)
+    if (known !== undefined) return known
+    const value = read(id)
+    held.set(id, value)
+    return value
+  }
+}
+
 export class WorkReads {
   constructor(private readonly sources: WorkReadSources) {}
 
@@ -757,55 +769,37 @@ export class WorkReads {
     ledger: (id: string) => StateLedger,
     workOut: WorkOutOf<StateWork>,
   ): (id: string) => WhatAConversationIsWaitingOn {
-    const held = new Map<string, WhatAConversationIsWaitingOn>()
     const read = (id: string): WhatAConversationIsWaitingOn => {
       // Share one routing read between the open-question and person-wait projections.
       const { routings, raised } = ledger(id)
-      const outstanding: WhatAConversationIsWaitingOn = {
+      return {
         answers: new Set(openQuestionsByWork(routings, raised).keys()),
         aPerson: aPersonOwesAnAnswerIn(routings),
         // Open child pieces belong to the work each conversation gave, not its owned work.
         childrenOpen: new Set(workOut(id).map((one) => one.parent)),
       }
-      return outstanding
     }
-    return (id: string): WhatAConversationIsWaitingOn => {
-      const mine = held.get(id)
-      if (mine !== undefined) return mine
-      // With a tally, a read that throws is skipped and reads as NOTHING_IT_WAITS_ON.
-      const outstanding = readOrSkip(id, unread?.in(id), NOTHING_IT_WAITS_ON, () => read(id))
-      held.set(id, outstanding)
-      return outstanding
-    }
+    // With a tally, a read that throws is skipped and reads as NOTHING_IT_WAITS_ON.
+    return oncePerAnswer((id) =>
+      readOrSkip(id, unread?.in(id), NOTHING_IT_WAITS_ON, () => read(id)),
+    )
   }
 
   /** Keep the two ledger reads together for one answer, never as host state. */
   oneLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => ItsLedger {
-    const held = new Map<string, ItsLedger>()
-    return (id: string): ItsLedger => {
-      const mine = held.get(id)
-      if (mine !== undefined) return mine
-      const read: ItsLedger = {
-        routings: this.sources.currentStore().routedRequestsOf(id, unread),
-        raised: this.sources.currentStore().questionsRaisedIn(id, unread),
-      }
-      held.set(id, read)
-      return read
-    }
+    return oncePerAnswer((id): ItsLedger => ({
+      routings: this.sources.currentStore().routedRequestsOf(id, unread),
+      raised: this.sources.currentStore().questionsRaisedIn(id, unread),
+    }))
   }
 
   /** Read open given work once per identity chain and answer, oldest give first. */
   oneWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf {
-    const held = new Map<string, readonly PieceRow[]>()
-    return (id) => {
-      const mine = held.get(id)
-      if (mine !== undefined) return mine
-      const read = openGivenWork(this.sources.idsForTurnRead(id), (one) =>
+    return oncePerAnswer((id) =>
+      openGivenWork(this.sources.idsForTurnRead(id), (one) =>
         this.sources.currentStore().piecesGivenBy(one, unread, 'open'),
-      )
-      held.set(id, read)
-      return read
-    }
+      ),
+    )
   }
 }
 

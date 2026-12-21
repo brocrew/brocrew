@@ -1,5 +1,4 @@
-import { observeDatabaseMemory } from '../database-memory'
-import Database from 'better-sqlite3'
+import { openWorkerReader, type AppDatabase } from './connection'
 import { randomUUID } from 'node:crypto'
 import { serialize } from 'node:v8'
 import { formOfName } from '../../shared/documents'
@@ -107,7 +106,7 @@ const object = (payload: string): Record<string, unknown> => {
 
 /** Reads file pages from an immutable SQLite snapshot. */
 export class FilesLibraryEngine {
-  private readonly db: Database.Database
+  private readonly db: AppDatabase
   private files: FileSnapshot | undefined
   private tasks: TaskSnapshot | undefined
   private visited = 0
@@ -125,24 +124,18 @@ export class FilesLibraryEngine {
     private readonly now: () => number = Date.now,
     private readonly trace?: (sql: string, bindings: readonly unknown[]) => void,
   ) {
-    // A read-only reader rarely meets a lock under WAL; when it does it answers busy or unavailable
-    // after 1 s and is asked again, rather than holding a worker behind the writer.
-    this.db = new Database(file, { readonly: true, fileMustExist: true, timeout: 1000 })
-    try {
-      this.db.pragma('query_only = ON')
-      this.db.pragma('cache_size = -4096')
-      this.db.function(
-        'library_keep_readable',
-        { deterministic: true },
-        (id: unknown, bytes: number, createdAt: number) =>
-          readableKeep(String(id), bytes, createdAt) ? 1 : 0,
-      )
-      observeDatabaseMemory(this.db, 'files-library')
-      if (this.db.pragma('journal_mode', { simple: true }) !== 'wal') throw new Failed('worker')
-    } catch (error) {
-      this.db.close()
-      throw error
-    }
+    this.db = openWorkerReader(
+      file,
+      'files-library',
+      () => new Failed('worker'),
+      (db) =>
+        db.function(
+          'library_keep_readable',
+          { deterministic: true },
+          (id: unknown, bytes: number, createdAt: number) =>
+            readableKeep(String(id), bytes, createdAt) ? 1 : 0,
+        ),
+    )
   }
 
   read(

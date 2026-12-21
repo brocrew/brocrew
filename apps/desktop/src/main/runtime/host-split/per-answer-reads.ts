@@ -37,21 +37,9 @@ import { renameConversation } from '../rename-conversation'
 import type { SessionSlot } from './session-slot'
 import type { WindowRoutingReads } from '../../database/index'
 import type { SessionStore } from '../../db/session-store'
-import type { WorkReads } from '../work-reads'
+import { oncePerAnswer, type WorkReads } from '../work-reads'
 
 type PerAnswerReadsDeps = { readonly store: SessionStore }
-
-/** `read`, memoised for one answer: each call holds its own cache, so a new answer reads again. */
-function oncePerAnswer<T>(read: (id: string) => T): (id: string) => T {
-  const held = new Map<string, T>()
-  return (id) => {
-    const known = held.get(id)
-    if (known !== undefined) return known
-    const value = read(id)
-    held.set(id, value)
-    return value
-  }
-}
 
 /** What PerAnswerReads reaches in RuntimeHost, each read only when called. */
 interface PerAnswerReadsHost {

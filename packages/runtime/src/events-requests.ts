@@ -31,6 +31,18 @@ function isHighSurrogate(code: number): boolean {
   return code >= 0xd800 && code <= 0xdbff
 }
 
+/**
+ * An MCP server, not the agent, is asking the person. A surface uses it to say who is asking and
+ * what each button does; the question channel refuses it. `server` is the name the provider sent.
+ */
+const mcpServerAsks = z
+  .object({
+    server: z.string(),
+    /** The page a server's `url` request asks the person to open, as sent. */
+    url: z.string().optional(),
+  })
+  .optional()
+
 export const permissionRequestSchema = z.object({
   type: z.literal('permission_request'),
   id: z.string(),
@@ -84,17 +96,7 @@ export const permissionRequestSchema = z.object({
     .optional(),
   /** Cancel on this card refuses the request without stopping the turn. Present only as `true`. */
   cancelStopsNothing: z.literal(true).optional(),
-  /**
-   * An MCP server, not the agent, is asking the person. A surface uses it to say who is asking and
-   * what each button does; the question channel refuses it. `server` is the name the provider sent.
-   */
-  mcpServerAsks: z
-    .object({
-      server: z.string(),
-      /** The page a server's `url` request asks the person to open, as sent. */
-      url: z.string().optional(),
-    })
-    .optional(),
+  mcpServerAsks,
 })
 
 /**
@@ -115,17 +117,7 @@ export const userInputRequestSchema = z.object({
   consent: z.enum(PLAN_CONSENTS).optional(),
   /** Codex's own flag, data only: Codex waits for the answer either way. */
   isBlocking: z.boolean().optional(),
-  /**
-   * An MCP server, not the agent, is asking the person. A surface uses it to say who is asking and
-   * what each button does; the question channel refuses it. `server` is the name the provider sent.
-   */
-  mcpServerAsks: z
-    .object({
-      server: z.string(),
-      /** The page a server's `url` request asks the person to open, as sent. */
-      url: z.string().optional(),
-    })
-    .optional(),
+  mcpServerAsks,
 })
 
 /**

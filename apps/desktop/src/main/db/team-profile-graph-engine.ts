@@ -1,4 +1,4 @@
-import { observeDatabaseMemory } from '../database-memory'
+import { openWorkerReader } from './connection'
 import type { Provider } from '@brobot2/shared'
 import Database from 'better-sqlite3'
 import { providerSchema } from '@brobot2/shared'
@@ -106,18 +106,7 @@ export class TeamProfileGraphEngine {
     private readonly monotonic: () => number = () => performance.now(),
     private readonly trace?: (sql: string, bindings: readonly unknown[]) => void,
   ) {
-    // A read-only reader rarely meets a lock under WAL; when it does it answers busy or unavailable
-    // after 1 s and is asked again, rather than holding a worker behind the writer.
-    this.db = new Database(file, { readonly: true, fileMustExist: true, timeout: 1000 })
-    try {
-      this.db.pragma('query_only=ON')
-      this.db.pragma('cache_size=-4096')
-      observeDatabaseMemory(this.db, 'team-profile-graph')
-      if (this.db.pragma('journal_mode', { simple: true }) !== 'wal') throw new Failed('worker')
-    } catch (error) {
-      this.db.close()
-      throw error
-    }
+    this.db = openWorkerReader(file, 'team-profile-graph', () => new Failed('worker'))
   }
   expiresIn(): number {
     return Math.max(0, (this.reading?.deadline ?? this.monotonic()) - this.monotonic())
