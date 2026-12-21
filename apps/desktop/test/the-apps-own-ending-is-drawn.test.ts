@@ -22,6 +22,7 @@ import {
   neutralHostDeps,
   RecordingSink as AWindow,
 } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * # 🔴 725 · Draw 3 — R71: an ending THIS APP wrote is drawn as the app's word
@@ -133,12 +134,8 @@ describe('§1 · R71 — the `turn …` notice says whose word an ending is, whe
 
 /* ================================================================ §2 · the host path */
 
-async function until(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+function until(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { attempts: 400, intervalMs: 10 })
 }
 
 describe('§2 · R71 over the real host — the mark the machine wrote is the one the fold reads', () => {

@@ -30,6 +30,7 @@ import {
   neutralHostDeps,
   fixtureLaunches,
 } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * 🔴 **D-016c · a stop changes nothing about a piece — the four places it is decided**
@@ -543,13 +544,8 @@ describe('§3 · the host — a stop changes nothing about a piece or about the 
     })
   })
 
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (predicate: () => boolean, what: string): Promise<void> =>
+    pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
   const callOn = async (
     toolset: AgentToolset | undefined,
     name: ToolName,

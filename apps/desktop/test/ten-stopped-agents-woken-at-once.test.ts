@@ -15,18 +15,15 @@ import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { MainThreadWork, startStallWatch, timedMethods } from '../src/main/stall-watch'
 import type { Provider } from '../src/shared/runtime-ipc'
 import { RecordingSink as Window, numberedFixtureHostPaths } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 const HELPERS = 10
 const ROWS = 2_000
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 2000; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { attempts: 2000, intervalMs: 10 })
 }
 
 /**

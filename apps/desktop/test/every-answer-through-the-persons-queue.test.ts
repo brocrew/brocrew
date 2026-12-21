@@ -56,6 +56,7 @@ import {
   type CreatedSession,
   type RuntimeCommand,
 } from '../src/shared/runtime-ipc'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * 🔴 476's instrument: what every compact answer promises, what crosses, and what actually lands.
@@ -81,12 +82,8 @@ import {
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 300; attempt += 1) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { attempts: 300, intervalMs: 5 })
 }
 
 /** Keeps the fake handles and app tools so the assertion can observe the other side of the host. */

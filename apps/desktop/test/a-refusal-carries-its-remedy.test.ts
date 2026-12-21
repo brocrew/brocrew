@@ -72,6 +72,7 @@ import {
   type RefusalRemedy,
 } from '../src/shared/refusals'
 import { applyEvent, createTranscript, type NoticeItem } from '../src/renderer/src/lib/transcript'
+import { pollUntil } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -273,13 +274,8 @@ describe('425 · a refusal carries its remedy', () => {
   }
 
   /** ⛔ Bounded, and it waits on the THING. */
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (predicate: () => boolean, what: string): Promise<void> =>
+    pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
 
   /** An identity exists only once a person has run a conversation as it — 341 criterion 12. */
   const bringIdentityIntoBeing = async (profileId: string): Promise<void> => {

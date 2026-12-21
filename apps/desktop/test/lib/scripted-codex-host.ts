@@ -26,6 +26,7 @@ import { RuntimeHost, type RuntimeEventSink } from '../helpers/test-host'
 import { resolveSessionCwd } from '../../src/main/runtime/scratch-cwd'
 import type { RuntimeEventMessage, SessionLivenessMessage } from '../../src/shared/runtime-ipc'
 import { withoutWhatThisAppAdds } from './what-this-app-adds'
+import { pollUntil } from '../helpers/test-timing'
 
 /**
  * ⚑ **709 · a real host over the REAL `CodexRuntime`, with an app-server scripted like one** —
@@ -278,12 +279,8 @@ export class ScriptedAppServer implements CodexTransport {
   }
 }
 
-export async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+export function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
 }
 
 /**

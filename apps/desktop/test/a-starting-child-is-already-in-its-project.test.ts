@@ -12,6 +12,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, type CallerIdentity } from './helpers/test-host'
 import { agentCallerId, agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { pollUntil } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -117,13 +118,8 @@ describe('681 · a starting child is already in its project', () => {
     answer.structured as Record<string, unknown>
 
   /** ⛔ Bounded, and it waits on the THING. */
-  const until = async (check: () => boolean, what: string): Promise<void> => {
-    for (let n = 0; n < 400; n += 1) {
-      if (check()) return
-      await new Promise((resolve) => setTimeout(resolve, 2))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const until = (check: () => boolean, what: string): Promise<void> =>
+    pollUntil(check, what, { attempts: 400, intervalMs: 2 })
 
   /**
    * 🔴 **A parent**, with the two identities its children start as. (D-016: it stood in project
