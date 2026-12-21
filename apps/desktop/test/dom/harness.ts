@@ -476,7 +476,7 @@ export const META: CreatedSession = createdSession({
  */
 /**
  * Open every closed work-report card in a mount, as a person pressing its line would, so a test
- * can read the body. A report starts closed unless a person has to act on it.
+ * can read the body. A report starts closed.
  */
 export async function openWorkReports(m: Pick<Mounted, 'all'>): Promise<void> {
   for (const card of m.all('work-report')) {
