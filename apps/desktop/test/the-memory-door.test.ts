@@ -500,7 +500,8 @@ describe('durable memory operations through the person window doors', () => {
     ).not.toBeNull()
     expect(host.agentMemory('lark').needsChecking).toBe(true)
     expect(
-      host.agentIdentities().use.find((one) => one.slug === 'lark')?.hasUnfinishedMemoryChange,
+      (await host.agentIdentities()).use.find((one) => one.slug === 'lark')
+        ?.hasUnfinishedMemoryChange,
     ).toBe(true)
     expect(host.removeAgent('lark')).toMatchObject({
       ok: false,
@@ -552,7 +553,9 @@ describe('durable memory operations through the person window doors', () => {
         rail: 'it-is-still-held',
         held: ['unfinished-memory-change'],
       })
-      expect(racing.agentIdentities().identities.some((one) => one.slug === 'lark')).toBe(true)
+      expect((await racing.agentIdentities()).identities.some((one) => one.slug === 'lark')).toBe(
+        true,
+      )
       expect(readFileSync(note, 'utf8')).toBe(THE_FALSE_NOTE)
     } finally {
       await racing.closeAll()
@@ -595,7 +598,7 @@ describe('durable memory operations through the person window doors', () => {
       )
       await waiting
       expect(
-        quitting.agentIdentities().use.find((one) => one.slug === 'lark')?.isChangingMemory,
+        (await quitting.agentIdentities()).use.find((one) => one.slug === 'lark')?.isChangingMemory,
       ).toBe(true)
       await quitting.closeAll()
       const before = reads.mock.calls.length

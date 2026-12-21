@@ -1,4 +1,5 @@
 import { existsSync, lstatSync, readdirSync } from 'node:fs'
+import { access, lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { providerSchema, type Provider } from '@brobot2/shared'
 import {
@@ -102,31 +103,89 @@ function subdirectories(dir: string): string[] {
  * recorded sessions still resume.
  */
 export function listProfileIds(userData: string, provider?: Provider): string[] {
-  const root = join(providerHomesRoot(userData), HOME_FOLDER)
-  // One look at each profile's own provider folder, not a listing of the profile: this runs on the
-  // main thread, once per profile, every time the agent list is read.
-  const kinds = provider === undefined ? providerSchema.options : [provider]
+  const { root, kinds } = whereProfilesAre(userData, provider)
+  // One look at each profile's own provider folder, not a listing of the profile.
   const found = existsSync(root)
     ? subdirectories(root).filter(
         (profileId) =>
-          profileId !== DEFAULT_PROFILE_ID &&
-          isPathSegmentShape(profileId) &&
+          mayBeAProfile(profileId) &&
           kinds.some((kind) => isADirectory(join(root, profileId, kind))),
       )
     : []
-  // Code-unit order, so it does not vary with the ICU build.
+  return inProfileOrder(found)
+}
+
+/**
+ * {@link listProfileIds}' answer, read with the disk work off the main thread (1323): the agent list
+ * reads it each time, and a slow disk froze the window for over a second. The same looks, the same
+ * failure on a folder the app cannot read (the first in profile order), the same order.
+ */
+export async function readProfileIds(userData: string, provider?: Provider): Promise<string[]> {
+  const { root, kinds } = whereProfilesAre(userData, provider)
+  if (!(await isThere(root))) return inProfileOrder([])
+  const names = (await readdir(root, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory() && mayBeAProfile(entry.name))
+    .map((entry) => entry.name)
+  const looks = await Promise.allSettled(
+    names.map(async (profileId) => {
+      // One kind after another, as `some` stops at the first home.
+      for (const kind of kinds)
+        if (await isADirectoryOffMain(join(root, profileId, kind))) return true
+      return false
+    }),
+  )
+  const found = names.filter((_, index) => {
+    const look = looks[index]!
+    if (look.status === 'rejected') throw look.reason
+    return look.value
+  })
+  return inProfileOrder(found)
+}
+
+function whereProfilesAre(
+  userData: string,
+  provider?: Provider,
+): { root: string; kinds: readonly Provider[] } {
+  return {
+    root: join(providerHomesRoot(userData), HOME_FOLDER),
+    kinds: provider === undefined ? providerSchema.options : [provider],
+  }
+}
+
+function mayBeAProfile(profileId: string): boolean {
+  return profileId !== DEFAULT_PROFILE_ID && isPathSegmentShape(profileId)
+}
+
+/** The default first, then code-unit order, so it does not vary with the ICU build. */
+function inProfileOrder(found: string[]): string[] {
   return [DEFAULT_PROFILE_ID, ...found.sort()]
 }
 
-/** A folder that is not there is not a home; one the app cannot read fails the list, as a listing did. */
+/** As `existsSync`: any failure to look is "not there". */
+async function isThere(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false,
+  )
+}
+
 function isADirectory(path: string): boolean {
   try {
     return lstatSync(path).isDirectory()
   } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code
-    if (code === 'ENOENT' || code === 'ENOTDIR') return false
-    throw error
+    return notAHome(error)
   }
+}
+
+async function isADirectoryOffMain(path: string): Promise<boolean> {
+  return lstat(path).then((stats) => stats.isDirectory(), notAHome)
+}
+
+/** A folder that is not there is not a home; one the app cannot read fails the list, as a listing did. */
+function notAHome(error: unknown): false {
+  const code = (error as NodeJS.ErrnoException).code
+  if (code === 'ENOENT' || code === 'ENOTDIR') return false
+  throw error
 }
 
 /**

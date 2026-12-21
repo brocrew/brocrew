@@ -283,16 +283,16 @@ describe('deleting a conversation', () => {
     const announce = vi.fn()
     host = world.buildHost(false, { announce })
     const conversation = await world.open(host, 'claude', 'pm')
-    const recorded = () =>
-      host.agentIdentities().use.find((use) => use.slug === 'pm')?.conversations
-    expect(recorded()).toBe(1)
+    const recorded = async () =>
+      (await host.agentIdentities()).use.find((use) => use.slug === 'pm')?.conversations
+    expect(await recorded()).toBe(1)
     announce.mockClear()
 
     expect(await host.deleteConversation(conversation, ['records'], world.window)).toMatchObject({
       done: true,
       recordsKept: null,
     })
-    expect(recorded()).toBe(0)
+    expect(await recorded()).toBe(0)
     expect(announce).toHaveBeenCalledWith(expect.objectContaining({ what: 'conversations' }))
     expect(announce).toHaveBeenCalledWith(expect.objectContaining({ what: 'work' }))
   })

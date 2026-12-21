@@ -98,11 +98,12 @@ describe('one local server, one identity', () => {
   }))
 
   /** ⚑ The grant one identity holds, as the SHEET reads it back. */
-  const grantedTo = (slug: string): readonly string[] =>
-    host.agentIdentities().identities.find((one) => one.slug === slug)?.externalMcpServerIds ?? []
+  const grantedTo = async (slug: string): Promise<readonly string[]> =>
+    (await host.agentIdentities()).identities.find((one) => one.slug === slug)
+      ?.externalMcpServerIds ?? []
 
-  const registeredNames = (): string[] =>
-    host.agentIdentities().externalMcpServers.map((one) => one.name)
+  const registeredNames = async (): Promise<string[]> =>
+    (await host.agentIdentities()).externalMcpServers.map((one) => one.name)
 
   /**
    * 🔴 **524 · every registration in THIS file is `'restricted'`, and that is what the file now is**
@@ -134,7 +135,7 @@ describe('one local server, one identity', () => {
       const server = await localMcpServer(['search_issues', ours, ours.toUpperCase()])
       const row = await registerRestricted({ name: 'jira', url: server.url })
       expect(row).toMatchObject({ name: 'jira', url: server.url })
-      expect(registeredNames()).toEqual(['jira'])
+      expect(await registeredNames()).toEqual(['jira'])
     })
 
     it('⛔ `brobot` is reserved, and a name one letter over is admitted in the same sample', async () => {
@@ -190,7 +191,7 @@ describe('one local server, one identity', () => {
       await expect(registerRestricted({ name: 'creds', url: address.href })).rejects.toThrow(
         /Couldn't reach the server/,
       )
-      expect(registeredNames()).toEqual([])
+      expect(await registeredNames()).toEqual([])
     })
 
     it('⚠️ a server that could not be asked is NOT PERFORMED, and nothing is registered', async () => {
@@ -199,7 +200,7 @@ describe('one local server, one identity', () => {
       ).rejects.toThrow(
         "Couldn't reach the server at http://127.0.0.1:9/mcp. Check that it's running and try again.",
       )
-      expect(registeredNames()).toEqual([])
+      expect(await registeredNames()).toEqual([])
     })
 
     it('⛔ a name already registered is refused by NAME, and the first row is untouched', async () => {
@@ -209,7 +210,9 @@ describe('one local server, one identity', () => {
       await expect(registerRestricted({ name: 'jira', url: second.url })).rejects.toThrow(
         /already a server called jira/,
       )
-      expect(host.agentIdentities().externalMcpServers.map((one) => one.url)).toEqual([first.url])
+      expect((await host.agentIdentities()).externalMcpServers.map((one) => one.url)).toEqual([
+        first.url,
+      ])
     })
   })
 
@@ -230,8 +233,8 @@ describe('one local server, one identity', () => {
 
       // 3 · ⛔ **and grants it to ONE identity**, which is the word the PO changed.
       seedLegacyMcpGrant(db, 'worker', row.id)
-      expect(grantedTo('worker')).toEqual([row.id])
-      expect(grantedTo(DEFAULT_PROFILE_ID)).toEqual([])
+      expect(await grantedTo('worker')).toEqual([row.id])
+      expect(await grantedTo(DEFAULT_PROFILE_ID)).toEqual([])
 
       // 4 · 🔴 the launch the person then makes carries it…
       await personOpens('worker')
@@ -300,7 +303,7 @@ describe('one local server, one identity', () => {
       // identity and an identity's provider is a mutable default, so nothing about a launch may
       // rewrite the row. ⛔ Kept rather than deleted with its framing — never remove an assertion
       // because the sentence above it went stale (rule 26).
-      expect(grantedTo('worker')).toEqual([row.id])
+      expect(await grantedTo('worker')).toEqual([row.id])
 
       // ⚑ **The same identity on the other provider gets the same servers**, which is what makes
       // the line above a fact about the GRANT rather than about one adapter.
@@ -358,8 +361,8 @@ describe('one local server, one identity', () => {
       const row = await registerRestricted({ name: 'jira', url: server.url })
 
       // ⛔ **Registration writes no legacy grant** — HO-040 §4.2's split, measured.
-      expect(registeredNames()).toEqual(['jira'])
-      for (const identity of host.agentIdentities().identities) {
+      expect(await registeredNames()).toEqual(['jira'])
+      for (const identity of (await host.agentIdentities()).identities) {
         expect(identity.externalMcpServerIds, identity.slug).toEqual([])
       }
       await personOpens('worker')
@@ -379,11 +382,11 @@ describe('one local server, one identity', () => {
       expect(lastLaunch().externalMcp?.servers).toHaveLength(1)
 
       expect(await host.removeExternalMcpServer(row.id)).toBe(true)
-      expect(registeredNames()).toEqual([])
+      expect(await registeredNames()).toEqual([])
       // 🔴 **The cascade, read back from the identity rather than from the schema.** A grant naming
       // a row that is gone would be a tick-box with nothing behind it and a launch resolving half a
       // server.
-      expect(grantedTo('worker')).toEqual([])
+      expect(await grantedTo('worker')).toEqual([])
       await personOpens('worker')
       expect(lastLaunch().hasField).toBe(false)
 
@@ -408,8 +411,8 @@ describe('one local server, one identity', () => {
       store = createSessionStore(db, tick)
       host = buildHost()
 
-      expect(registeredNames()).toEqual(['jira'])
-      expect(grantedTo('worker')).toEqual([row.id])
+      expect(await registeredNames()).toEqual(['jira'])
+      expect(await grantedTo('worker')).toEqual([row.id])
       await personOpens('worker')
       expect(lastLaunch().externalMcp?.servers).toEqual([{ name: 'jira', url: server.url }])
     })
@@ -443,13 +446,13 @@ describe('one local server, one identity', () => {
         reach: 'restricted' as const,
       }
       const row = (await executeRuntimeCommand(host, window, add)) as { id: string }
-      expect(registeredNames()).toEqual(['jira'])
+      expect(await registeredNames()).toEqual(['jira'])
 
       const remove = { kind: 'removeExternalMcpServer' as const, serverId: row.id }
       await expect(executeRuntimeCommand(host, new Anonymous('mcp:someone'), remove)).resolves.toBe(
         true,
       )
-      expect(registeredNames()).toEqual([])
+      expect(await registeredNames()).toEqual([])
       expect(await executeRuntimeCommand(host, window, remove)).toBe(false)
     })
   })

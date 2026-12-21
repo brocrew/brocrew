@@ -448,7 +448,9 @@ describe('419 · creating an agent, and the provider it runs on', () => {
     it('⚠️ a LAUNCH writes nothing into the column — its conversation says what the agent runs on', async () => {
       await host.close(await personOpens('explorer', 'claude'), window)
       expect(identityRow('explorer')?.['provider']).toBeNull()
-      expect(host.agentIdentities().use.find((one) => one.slug === 'explorer')?.runsOn).toEqual({
+      expect(
+        (await host.agentIdentities()).use.find((one) => one.slug === 'explorer')?.runsOn,
+      ).toEqual({
         provider: 'claude',
         from: 'its-conversations',
       })

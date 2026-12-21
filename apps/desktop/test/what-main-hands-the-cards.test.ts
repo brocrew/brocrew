@@ -479,7 +479,7 @@ describe('671 · what main hands the cards', () => {
 
       const list = (input: LibraryQuery) =>
         executeRuntimeCommand(world.host, world.window, { kind: 'listLibrary', ...input })
-      const dev = world.host.agentIdentities().identities.find(({ slug }) => slug === 'dev')
+      const dev = (await world.host.agentIdentities()).identities.find(({ slug }) => slug === 'dev')
       if (dev === undefined) throw new Error('Dev is missing from the roster')
       const filters = { profileId: dev.slug }
       expect(page.entries[0]?.recordId).toBe(restored)
@@ -525,7 +525,7 @@ describe('671 · what main hands the cards', () => {
       // ⚑ **THE CONTROLS**: a name a person chose is returned as typed, and the default identity
       // is still named by its label.
       const named: AgentIdentity = {
-        ...world.host.agentIdentities().identities[0]!,
+        ...(await world.host.agentIdentities()).identities[0]!,
         slug: 'dev',
         displayName: 'Ada',
       }

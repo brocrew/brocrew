@@ -6457,7 +6457,7 @@ export class RuntimeHost implements LiveHost {
     closing: () => this.closing,
     profileExecution: () => this.roster.read,
     profileExecutionConflicts: () => this.roster.conflicts,
-    profiles: () => this.profiles(),
+    profilesRead: () => this.deps.readProfiles?.() ?? Promise.resolve(this.profiles()),
     theWorldMoved: (what) => this.theWorldMoved(what),
     retireTheEntryOf: (identity) => this.serviceStarts.retireTheEntryOf(identity),
     settleTheRetiredEntryOf: (identity, was) =>
@@ -6476,7 +6476,7 @@ export class RuntimeHost implements LiveHost {
     return this.deps.skillsForAPerson(request)
   }
 
-  agentIdentities(): AgentIdentities {
+  agentIdentities(): Promise<AgentIdentities> {
     return this.agentKnowledge.agentIdentities()
   }
 

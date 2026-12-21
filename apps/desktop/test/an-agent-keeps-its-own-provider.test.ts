@@ -199,14 +199,17 @@ describe('through the host: a give never changes an agent’s provider', () => {
     }
   }
 
-  const runsOnInTheRoster = (slug: string): unknown =>
-    host.agentIdentities().use.find((one) => one.slug === slug)?.runsOn
+  const runsOnInTheRoster = async (slug: string): Promise<unknown> =>
+    (await host.agentIdentities()).use.find((one) => one.slug === slug)?.runsOn
 
   describe('an agent nobody saved a provider for takes it from its own conversations', () => {
     it('a Codex giver starts a Claude-only agent on Claude, and nothing of Codex is started for it', async () => {
       await anAgentThatRanOn('ana', ['claude', 'claude'])
       expect(store.providerOf('ana')).toBeNull()
-      expect(runsOnInTheRoster('ana')).toEqual({ provider: 'claude', from: 'its-conversations' })
+      expect(await runsOnInTheRoster('ana')).toEqual({
+        provider: 'claude',
+        from: 'its-conversations',
+      })
       const giver = await aGiverOn('codex')
       started.length = 0
 
@@ -238,7 +241,10 @@ describe('through the host: a give never changes an agent’s provider', () => {
       await host.close(never, window)
       db.prepare('UPDATE provider_session SET external_ref = NULL WHERE id = ?').run(never)
       db.prepare("UPDATE agent_identity SET provider = NULL WHERE slug = 'ana'").run()
-      expect(runsOnInTheRoster('ana')).toEqual({ provider: 'claude', from: 'its-conversations' })
+      expect(await runsOnInTheRoster('ana')).toEqual({
+        provider: 'claude',
+        from: 'its-conversations',
+      })
 
       const given = await give(await aGiverOn('codex'), 'ana', on('claude'))
 
@@ -347,7 +353,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
   describe('an agent whose conversations ran on both has no inferred provider', () => {
     it('refuses an unnamed start with the choices and writes nothing', async () => {
       await anAgentThatRanOn('ana', ['claude', 'claude', 'codex'])
-      expect(runsOnInTheRoster('ana')).toEqual({
+      expect(await runsOnInTheRoster('ana')).toEqual({
         provider: null,
         from: 'its-conversations-differ',
         startedOn: { claude: 2, codex: 1 },
@@ -401,7 +407,7 @@ describe('through the host: a give never changes an agent’s provider', () => {
   describe('an agent nothing has run takes its provider at its first start, and keeps it', () => {
     it('uses the first giver’s provider, and saves it for later gives', async () => {
       await host.createAgent({ slug: 'eve', displayName: null, provider: null })
-      expect(runsOnInTheRoster('eve')).toEqual({ provider: null, from: 'nothing-yet' })
+      expect(await runsOnInTheRoster('eve')).toEqual({ provider: null, from: 'nothing-yet' })
 
       const first = await give(await aGiverOn('codex'), 'eve', on('codex'))
       expect(providerOfSession(String(first['agent']))).toBe('codex')
@@ -482,7 +488,10 @@ describe('through the host: a give never changes an agent’s provider', () => {
     it('a saved value this app cannot read is no provider, and a give’s start replaces it', async () => {
       await anAgentThatRanOn('ana', ['claude'])
       db.prepare("UPDATE agent_identity SET provider = 'gemini' WHERE slug = 'ana'").run()
-      expect(runsOnInTheRoster('ana')).toEqual({ provider: 'claude', from: 'its-conversations' })
+      expect(await runsOnInTheRoster('ana')).toEqual({
+        provider: 'claude',
+        from: 'its-conversations',
+      })
 
       await give(await aGiverOn('codex'), 'ana', on('claude'))
 

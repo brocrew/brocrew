@@ -75,7 +75,7 @@ beforeEach(() => {
   if (registered === undefined) throw new Error('The real IPC handler was not registered')
   mainLog = vi.spyOn(console, 'error').mockImplementation(() => {})
   const bridge = {
-    agentIdentities: async () => host.agentIdentities(),
+    agentIdentities: async () => await host.agentIdentities(),
     registerExternalMcpServer: async (input: {
       name: string
       url: string
@@ -245,7 +245,7 @@ it.each([
   async (reply, words) => {
     const url = await fictionalServer(reply)
     expect(await register(url)).toBe(words(url))
-    expect(host.agentIdentities().externalMcpServers).toEqual([])
+    expect((await host.agentIdentities()).externalMcpServers).toEqual([])
     expect(methods.every((method) => method === 'initialize')).toBe(true)
   },
   25000,
@@ -254,7 +254,7 @@ it.each([
 it('a refused address is reported without asking any server', async () => {
   expect(await register('file:///fictional/mcp')).toContain('not an http address')
   expect(methods).toEqual([])
-  expect(host.agentIdentities().externalMcpServers).toEqual([])
+  expect((await host.agentIdentities()).externalMcpServers).toEqual([])
 })
 
 it('duplicate server names are refused and matching tool names can register', async () => {
@@ -265,7 +265,7 @@ it('duplicate server names are refused and matching tool names can register', as
   )
   const collision = await fictionalServer('collision')
   expect(await register(collision, 'other')).toBeNull()
-  expect(host.agentIdentities().externalMcpServers.map((server) => server.name)).toEqual([
+  expect((await host.agentIdentities()).externalMcpServers.map((server) => server.name)).toEqual([
     'fictional',
     'other',
   ])
@@ -294,7 +294,7 @@ it.each(['http', 'refused'] as const)(
       expect(rendered).not.toContain('fictional internal detail must not reach the window')
       expect(rendered).not.toContain('fictional MCP refusal')
     }
-    expect(host.agentIdentities().externalMcpServers).toEqual([])
+    expect((await host.agentIdentities()).externalMcpServers).toEqual([])
   },
 )
 
@@ -307,7 +307,7 @@ it.each(['broken-sse-init', 'broken-sse-tools', 'bad-sse-envelope'] as const)(
       `Couldn't read the server's MCP reply at ${url}. Nothing was registered.`,
     )
     expect(performance.now() - started).toBeLessThan(EXTERNAL_MCP_DISCOVERY_MS / 2)
-    expect(host.agentIdentities().externalMcpServers).toEqual([])
+    expect((await host.agentIdentities()).externalMcpServers).toEqual([])
     expect(methods).not.toContain('tools/call')
   },
 )
@@ -317,7 +317,7 @@ it('a failed optional GET stream does not reject valid POST discovery replies', 
   expect(await register(url)).toBeNull()
   expect(optionalGets).toBeGreaterThan(0)
   expect(methods).toEqual(['initialize', 'notifications/initialized', 'tools/list'])
-  expect(host.agentIdentities().externalMcpServers).toHaveLength(1)
+  expect((await host.agentIdentities()).externalMcpServers).toHaveLength(1)
 })
 
 it.each(['http', 'refused'] as const)(

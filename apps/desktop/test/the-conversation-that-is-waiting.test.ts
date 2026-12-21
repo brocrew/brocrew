@@ -243,7 +243,7 @@ describe('621 · the conversation that is waiting', () => {
       expect(shelf?.find((row) => row.conversation === pm)?.standing).toBe('elsewhere')
       const beingDone = world.host.whatIsBeingDone()
       const team = teamRoster({
-        source: world.host.agentIdentities(),
+        source: await world.host.agentIdentities(),
         beingDone,
         listed,
         now: beingDone.readAt,
