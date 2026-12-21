@@ -63,3 +63,43 @@ it('names the host and the kind of a server connection, and of no other', async 
   expect(mine).toMatchObject({ kind: 'codex-subscription' })
   expect(mine?.sshHost).toBeUndefined()
 })
+
+it('answers for this Mac’s connection while a server’s first setup runs, and reads again once it ends', async () => {
+  let setupEnds: () => void = () => undefined
+  const setup = new Promise<{
+    offered: boolean
+    auth: { state: 'usable'; login: 'account'; expiresAt: null }
+  }>((resolve) => {
+    setupEnds = () =>
+      resolve({ offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } })
+  })
+  const moved: unknown[] = []
+  await host.closeAll()
+  const door = aDoor(() => userData, [aSignInRecord('codex'), server])
+  host = new RuntimeHost({
+    ...neutralHostDeps(() => userData),
+    door: {
+      ...door,
+      ownStanding: (id) => (id === server.id ? setup : door.ownStanding(id)),
+      settingUp: (id) => id === server.id,
+    },
+    store: createSessionStore(db),
+    providerHomePath: () => userData,
+    newSessionId: () => 'sess_one',
+    resolveCwd: () => userData,
+    readInstructions: () => ({ instructions: { injected: [] } as never, systemHint: undefined }),
+    readProviderConfig: fixtureProviderConfig,
+    providersMoved: (message) => moved.push(message),
+  })
+  const mine = aSignInRecord('codex').id
+  const choices = await Promise.race([
+    host.providerLaunchChoices('codex', 'brobot', mine),
+    new Promise<'still waiting'>((resolve) => setTimeout(() => resolve('still waiting'), 2_000)),
+  ])
+  expect(choices).not.toBe('still waiting')
+  if (choices === 'still waiting') return
+  expect(choices.connections?.map((one) => one.id)).toEqual([mine])
+  expect(moved).toEqual([])
+  setupEnds()
+  await expect.poll(() => moved).toContainEqual({ what: 'models', provider: 'codex' })
+})
