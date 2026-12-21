@@ -86,3 +86,29 @@ export async function installAgentHost(
   )
   if (put.code !== 0) throw new Error(`Install failed: ${lastLineOf(put.stderr)}`)
 }
+
+/**
+ * Stops and disables this connection's own service and removes its unit, leaving every other
+ * service alone. The folder keeps a mark, so a setup of it still running on the server undoes
+ * itself.
+ */
+function removeItsService(connection: string): string {
+  const service = serviceName(connection)
+  return `set -u
+dir="${agentHostFolder('$HOME', connection)}"
+mkdir -p "$dir" && : > "$dir/removed"
+systemctl --user disable --now ${service} 2>/dev/null
+rm -f "$HOME/.config/systemd/user/${service}.service"
+systemctl --user daemon-reload`
+}
+
+/** Leaves nothing of a removed connection running or enabled on its server. */
+export async function removeAgentHost(
+  host: string,
+  connection: string,
+  seams: SshSeams,
+): Promise<void> {
+  const removed = await runSsh(host, inSh(removeItsService(connection)), seams)
+  if (removed.code !== 0)
+    throw new Error(`Removal on the server failed: ${lastLineOf(removed.stderr)}`)
+}

@@ -7,6 +7,8 @@ import type { ConnectionKind } from './kind'
 export interface ServerLink {
   /** Sets up the agent host where it is missing, then asks it. Answers `cannot-connect` when it cannot. */
   check(of: ServerTarget, signal?: AbortSignal): Promise<ServerState>
+  /** Stops and disables the removed connection's own service there; touches no other. */
+  remove?(of: ServerTarget): Promise<void>
   /** The models the provider's program on that server offers. Installs nothing. */
   models(of: ServerTarget, signal?: AbortSignal): Promise<ModelChoice[]>
   runtime(of: ServerTarget): AgentRuntime
