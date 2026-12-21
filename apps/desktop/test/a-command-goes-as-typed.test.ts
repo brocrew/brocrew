@@ -40,7 +40,7 @@ import {
 } from './lib/host-fixture'
 import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
-import { pollUntil } from './helpers/test-timing'
+import { anUnblockingWait } from './helpers/permission-card-on'
 
 /**
  * 🔴 **708 · `R42` — a person's command goes to the provider exactly as typed.**
@@ -151,37 +151,8 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
     return handle
   }
 
-  const pendingCardOn = (sessionId: string): string | null => {
-    const answered = new Set(
-      ledger(sessionId).flatMap((event) =>
-        event.type === 'user_decision' ? [event.requestId] : [],
-      ),
-    )
-    const open = ledger(sessionId).flatMap((event) =>
-      event.type === 'permission_request' && !answered.has(event.id) ? [event.id] : [],
-    )
-    return open.at(-1) ?? null
-  }
-
   /** ⛔ Answer whatever a conversation is parked on until `until` holds — `413`'s helper. */
-  const unblockUntil = (sessionId: string, until: () => boolean, what: string): Promise<void> =>
-    pollUntil(
-      async () => {
-        if (until()) return true
-        const card = pendingCardOn(sessionId)
-        if (card !== null) {
-          try {
-            await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
-          } catch {
-            host.claimSession(sessionId, window)
-            await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
-          }
-        }
-        return false
-      },
-      what,
-      { attempts: 400, intervalMs: 10 },
-    )
+  const unblockUntil = anUnblockingWait(() => ({ ledger, host, window }))
 
   /**
    * ⚑ **A project manager and the worker it gave a piece to** — `607`'s pair: the one relationship

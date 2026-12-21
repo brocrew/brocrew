@@ -26,7 +26,7 @@ import { waitFor } from './f093-host'
 import { newConversationGive } from './give-fixture'
 import type { ToolWatchingRuntime } from './provider-double'
 import type { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
-import { pollUntil } from '../helpers/test-timing'
+import { anUnblockingWait } from '../helpers/permission-card-on'
 
 /** What a test reads off its world; every field is filled again before each test. */
 export interface ToolWatchingWorld {
@@ -285,39 +285,7 @@ export function aToolWatchingWorld(options: {
         event: entry.event as Extract<TranscriptEvent, { type: Type }>,
       }))
 
-  const pendingCardOn = (sessionId: string): string | null => {
-    const events = world.ledger(sessionId)
-    const answered = new Set(
-      events.filter((event) => event.type === 'user_decision').map((event) => event.requestId),
-    )
-    const pending = events
-      .filter((event) => event.type === 'permission_request')
-      .filter((event) => !answered.has(event.id))
-      .at(-1)
-    return pending?.id ?? null
-  }
-
-  const answerCard = async (sessionId: string, card: string): Promise<void> => {
-    const decision = { outcome: 'allow' } as const
-    try {
-      await world.host.respondPermission(sessionId, card, decision, world.window)
-    } catch {
-      world.host.claimSession(sessionId, world.window)
-      await world.host.respondPermission(sessionId, card, decision, world.window)
-    }
-  }
-
-  world.unblockUntil = (sessionId, until, what) =>
-    pollUntil(
-      async () => {
-        if (until()) return true
-        const card = pendingCardOn(sessionId)
-        if (card !== null) await answerCard(sessionId, card)
-        return false
-      },
-      what,
-      { attempts: 400, intervalMs: 10 },
-    )
+  world.unblockUntil = anUnblockingWait(() => world)
 
   world.toolsOf = (sessionId) => {
     const set = agentToolsFor(world.host, sessionId)
