@@ -50,6 +50,7 @@ import type {
   RaisedQuestionRow,
   TurnEndReason,
 } from './session-store-rows'
+import { prepareQuestionsRaised } from './questions-raised-read'
 import { readOrSkip, theFoldIndexHolds } from './store-helpers'
 
 interface TurnReadsPartDeps {
@@ -281,48 +282,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         AND ordinal > @after
       ORDER BY ordinal`,
   )
-  const selectQuestionsRaisedFrom = (rows: string) =>
-    `${WORKER_KEEPS_ITS_HINT}SELECT COALESCE(json_extract(payload, '$.id'), json_extract(payload, '$.requestId')) AS id,
-            -- The kind of the field the id above was read from.
-            CASE WHEN json_extract(payload, '$.id') IS NOT NULL THEN json_type(payload, '$.id')
-                 ELSE json_type(payload, '$.requestId') END AS idIs,
-            json_type(payload, '$.prompt') AS promptIs,
-            json_type(payload, '$.questions') AS questionsIs,
-            json_type(payload, '$.piece') AS pieceIs,
-            json_type(payload, '$.passedUpFrom') AS passedUpFromIs,
-            json_type(payload, '$.context') AS contextIs,
-            type AS type,
-            json_extract(payload, '$.prompt') AS prompt,
-            json_extract(payload, '$.questions') AS questions,
-            json_extract(payload, '$.piece') AS piece,
-            -- 611 · the two fields a PASSED-UP question carries (HO-088 3.2). SQL NULL for every
-            -- row that is not one, which is every row written before 611 and every question an
-            -- agent raised itself -- the same absence piece already answers with.
-            -- (No backticks in this template literal: it is one, and a backtick ends it.)
-            json_extract(payload, '$.passedUpFrom') AS passedUpFrom,
-            json_extract(payload, '$.context') AS context,
-            json_extract(payload, '$.move') AS move,
-            json_extract(payload, '$.action') AS action,
-            json_extract(payload, '$.files') AS files,
-            -- 671 · R18: which rows were torn, and where, so the reader COUNTS them.
-            ordinal AS ordinal,
-            readable AS readable
-       FROM (SELECT ordinal, type, json_valid(payload) AS readable,
-                    CASE WHEN json_valid(payload) THEN payload ELSE '{}' END AS payload
-               FROM ${rows})
-      ORDER BY ordinal`
-  // From the covering index when the database has one (card 1573); otherwise through the kind index.
-  const selectQuestionsRaised = db.prepare(
-    selectQuestionsRaisedFrom(
-      anIndexExists(db, WAIT_COVER_INDEX.name)
-        ? `events INDEXED BY ${WAIT_COVER_INDEX.name}
-      WHERE session_id = ? AND generation = ? AND ${WAIT_COVER_TERM}
-        AND type IN ('user_input_request', 'question_asked') AND ordinal > ?`
-        : `events INDEXED BY events_kind_owner_idx
-      WHERE ${FOLD_TERM} AND session_id = ? AND generation = ?
-        AND type IN ('user_input_request', 'question_asked') AND ordinal > ?`,
-    ),
-  )
+  const selectQuestionsRaised = prepareQuestionsRaised(db)
   // Whether a question row was written after a kept fold of the questions.
   const selectQuestionsRaisedMoved = db.prepare(
     `SELECT 1 FROM events INDEXED BY events_kind_owner_idx
