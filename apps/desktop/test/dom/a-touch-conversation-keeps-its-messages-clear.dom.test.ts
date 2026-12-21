@@ -3,7 +3,7 @@ import { defineComponent, h, nextTick, ref } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import PromptComposer from '../../src/renderer/src/components/PromptComposer.vue'
 import { drawnReady } from './drawn'
-import { mount, paneProps, record, unmountAll, visible } from './harness'
+import { expandAgentCards, mount, paneProps, record, unmountAll, visible } from './harness'
 import { scrollLines } from './scroll-lines'
 
 afterEach(unmountAll)
@@ -22,6 +22,7 @@ it('draws readable touch messages without an avatar column', async () => {
     notice: 'a-decision-a-person-made',
   })
   const pane = mount(ConversationPane, paneProps({ record: held, touch: true }), { width: 390 })
+  await expandAgentCards(pane)
   const stream = getComputedStyle(pane.q('transcript'))
   expect(stream.paddingInlineStart).toBe('8px')
   expect(stream.paddingInlineEnd).toBe('8px')

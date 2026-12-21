@@ -106,8 +106,8 @@ const theGoAhead = (): TranscriptEvent =>
 describe('624 §1 · the carrier says who wrote it', () => {
   it('🔴 SENT · the app is named, and the person’s own turn is still the person’s', async () => {
     const markup = await pane([theirTurn(), theCarrier()])
-    expect(textsOf(markup, 'app-notice-sender')).toEqual([THE_APP_IS_THE_AUTHOR])
-    expect(textsOf(markup, 'app-notice-mark')).toEqual([APP_NOTICE_MARK])
+    // ⚑ Folded to one line, which names the app and what it is reporting.
+    expect(visible(markup)).toContain(`${THE_APP_IS_THE_AUTHOR} · ${APP_NOTICE_MARK}`)
     // ⛔ **The words really are on screen**, or the heading above is a heading over nothing.
     expect(visible(markup)).toContain('A person decided on the project you proposed')
     // 🔴 **And the reader's own bubble is untouched**, which is what makes the heading a

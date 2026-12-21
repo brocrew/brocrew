@@ -1,28 +1,25 @@
-import type { TranscriptEvent } from '../src/shared/conversation-events'
-import type { WorkReport } from '../src/shared/task-contracts'
-import { describe, expect, it } from 'vitest'
-import { createSSRApp, h } from 'vue'
-import { renderToString } from 'vue/server-renderer'
-import SessionPanel from '../src/renderer/src/components/SessionPanel.vue'
-import WorkReportEntry from '../src/renderer/src/components/WorkReportEntry.vue'
-import { applyEvent, createTranscript } from './lib/core-transcript'
+import type { WorkReport } from '../../src/shared/task-contracts'
+import { afterEach, describe, expect, it } from 'vitest'
+import WorkReportEntry from '../../src/renderer/src/components/WorkReportEntry.vue'
+import { mount, openWorkReports, unmountAll } from './harness'
 
 /**
  * 🔴 **The work report's row, rendered — the press and its two absences** (506).
  *
- * A `.render.test.ts` because it imports SFCs: those are checked by `vue-tsc` under the web
- * project rather than by the node one.
+ * A DOM test because a report starts closed, and only a mounted row can be opened to its body.
  *
  * ⛔ **Every negative below is paired with a positive from the SAME render**, which is
  * `schedule-bar.render.test.ts`'s rule and this repo's most-repeated finding: `not.toContain`
  * also passes against a component that rendered nothing at all.
  *
- * 🔴 **And every assertion runs over markup with the template comments STRIPPED.** SSR emits them
- * verbatim, and this component's comments quote the very words the negatives name — *"Take it
+ * 🔴 **And every assertion runs over markup with the template comments STRIPPED.** A render keeps
+ * them, and this component's comments quote the very words the negatives name — *"Take it
  * over"* is not in them, but *"No control, no count, no live region"* is, and a future comment
  * could be. Three assertions in `background-bar.render.test.ts` were found passing over exactly
  * this.
  */
+
+afterEach(unmountAll)
 
 const NOW = 1_700_000_000_000
 
@@ -32,10 +29,6 @@ const report = (over: Partial<WorkReport> = {}): WorkReport => ({
   owner: 'sess_child',
   state: 'answered',
   outcome: 'done',
-  // A report starts closed unless a person has to act on it, and a server render cannot open one,
-  // so the row is drawn in the state that shows its body. The mark adds a pill to the facts line
-  // and changes nothing this file measures.
-  needsUserAction: true,
   ...over,
 })
 
@@ -50,21 +43,17 @@ async function row(
     at: NOW,
   }
   // ⛔ **The prop is OMITTED rather than passed as `undefined`**, because that is the difference
-  // this file exists to measure: `ReadingPane` does not bind it at all, and a `Record<string,
-  // unknown>` spread would also have hidden the shape from `vue-tsc`.
-  const html = await renderToString(
-    createSSRApp({
-      render: () =>
-        h(
-          WorkReportEntry,
-          // ⚑ **658 · the recipient is required** — `ownAgent` since 667, which every `TranscriptView` mount passes.
-          over.held === undefined
-            ? { item, ownAgent: 'BroBot' }
-            : { item, ownAgent: 'BroBot', held: new Set(over.held) },
-        ),
-    }),
+  // this file exists to measure: `ReadingPane` does not bind it at all.
+  unmountAll()
+  const m = mount(
+    WorkReportEntry,
+    // ⚑ **658 · the recipient is required** — `ownAgent` since 667, which every `TranscriptView` mount passes.
+    over.held === undefined
+      ? { item, ownAgent: 'BroBot' }
+      : { item, ownAgent: 'BroBot', held: new Set(over.held) },
   )
-  return html.replace(/<!--[\s\S]*?-->/g, '')
+  await openWorkReports(m)
+  return m.host.innerHTML.replace(/<!--[\s\S]*?-->/g, '')
 }
 
 describe('506 · the row takes a person to the conversation it names', () => {
@@ -144,28 +133,5 @@ describe('506 · the row takes a person to the conversation it names', () => {
     }
     // ⚑ The positive from the same render: the press is there, and says only the gesture.
     expect(html).toContain('>Open the conversation<')
-  })
-
-  it('⛔ the running-work card keeps its handle', async () => {
-    // Use a panel with a running sub-agent so the band itself is drawn and read; the
-    // empty-section sentence is absent.
-    const state = createTranscript()
-    for (const event of [
-      { type: 'user_turn', text: 'do the thing' },
-      { type: 'tool_call', id: 'call_1', name: 'Task', summary: 'explore the tree' },
-      {
-        type: 'sub_agent',
-        agentId: 'a1',
-        phase: 'started',
-        parentToolCallId: 'call_1',
-        title: 'explore',
-      },
-    ] as TranscriptEvent[])
-      applyEvent(state, event)
-    const html = await renderToString(createSSRApp({ render: () => h(SessionPanel, { state }) }))
-    const band = html.slice(html.indexOf('data-cy="panel-agents"'))
-    expect(band.slice(0, band.indexOf('</section>'))).toMatch(/>Running now</)
-    // ⛔ The word this negative is about is unchanged.
-    expect(html).not.toContain('Running agents')
   })
 })

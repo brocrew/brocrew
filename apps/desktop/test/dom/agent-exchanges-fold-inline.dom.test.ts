@@ -454,11 +454,8 @@ describe('agent exchanges fold inline', () => {
       ]) {
         unmountAll()
         const m = pane(events as TranscriptEvent[])
-        // A delivered reply a person has to act on starts open; the held and outgoing forms stay
-        // closed. Either way the line carries the outcome and the mark.
-        expect(m.q('exchange-toggle').getAttribute('aria-expanded')).toBe(
-          events[0]!.type === 'user_turn' ? 'true' : 'false',
-        )
+        // Every form starts closed, and the line carries the outcome and the mark.
+        expect(m.q('exchange-toggle').getAttribute('aria-expanded')).toBe('false')
         expect(m.q('exchange-state').textContent).toContain(outcome)
         expect(m.q('exchange-state').textContent).toContain('a person has to act')
         if (events[0]!.type === 'message_queued') {

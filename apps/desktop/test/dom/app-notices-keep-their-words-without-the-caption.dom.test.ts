@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick, reactive } from 'vue'
 import AppMessageEntry from '../../src/renderer/src/components/AppMessageEntry.vue'
 import { APP_NOTICES } from '../../src/shared/app-notice'
-import { mount, unmountAll } from './harness'
+import { expandAgentCards, mount, unmountAll } from './harness'
 
 afterEach(unmountAll)
 
@@ -17,9 +17,10 @@ const item = (notice: string) => ({
 
 describe('App notices keep their words without the explanatory caption', () => {
   it.each([...APP_NOTICES, 'unknown-historical-notice'])(
-    '%s: no caption, full header and message retained',
-    (notice) => {
+    '%s: no caption, full header and message retained once opened',
+    async (notice) => {
       const m = mount(AppMessageEntry, { item: item(notice) })
+      await expandAgentCards(m)
       expect(m.all('app-notice-why')).toHaveLength(0)
       expect(m.host.textContent).not.toContain('This app put these words')
       expect(m.q('app-notice-message').textContent?.trim()).toBe(text)
@@ -41,6 +42,7 @@ describe('App notices keep their words without the explanatory caption', () => {
   it('does not restore a caption when the notice kind changes on the same entry', async () => {
     const one = reactive(item('an-answer-to-a-question'))
     const m = mount(AppMessageEntry, { item: one })
+    await expandAgentCards(m)
     one.notice = 'a-piece-taken-back'
     await nextTick()
     expect(m.all('app-notice-why')).toHaveLength(0)

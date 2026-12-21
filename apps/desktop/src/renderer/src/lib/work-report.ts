@@ -89,15 +89,6 @@ function undrivenReason(cause: WorkReport['stalledBecause']): string | null {
   return Object.hasOwn(UNDRIVEN_SENTENCES, cause) ? undrivenSentence(cause) : null
 }
 
-/** WorkReportEntry opens such a report rather than folding it. */
-export function needsThePerson(report: Pick<WorkWords, 'state' | 'needsUserAction'>): boolean {
-  return (
-    personsPart(report) === 'must-act' ||
-    report.state === 'waiting-on-a-person' ||
-    report.state === 'waiting-on-an-answer'
-  )
-}
-
 /** The outcome and required action remain visible while a report is folded. */
 export function workSummary(reading: WorkReading): string {
   return [reading.outcome ?? reading.word, reading.mark].filter(Boolean).join(' · ')

@@ -4,7 +4,7 @@ import { computed } from 'vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import type { TranscriptItem, WorkReportItem } from '../lib/transcript'
-import { WORK_REPORT_MARK, needsThePerson, workReading, workSummary } from '../lib/work-report'
+import { WORK_REPORT_MARK, workReading, workSummary } from '../lib/work-report'
 import { theResourcesAReportNames, openTheDocumentSaid } from '../lib/the-document-a-report-names'
 import { workIsWith } from '../lib/where-the-work-is'
 import WorkFacts from './WorkFacts.vue'
@@ -69,7 +69,6 @@ const exchange = computed(() => {
     at: props.item.at,
     where: where.value,
     state: workSummary(reading.value),
-    open: needsThePerson(props.item.report),
   }
   return outside.value
     ? {

@@ -52,8 +52,6 @@ const props = withDefaults(
       questionTarget?: { sessionId: string; requestId: string }
       /** The whole heading, for a card that is not words from one party to another. */
       heading?: string
-      /** Start opened, for a card that holds something a person has to act on. */
-      open?: boolean
       hidePreviewWhenExpanded?: boolean
     }
     /**
@@ -69,8 +67,8 @@ const props = withDefaults(
 )
 const emit = defineEmits<{ openConversation: [sessionId: string]; focusItem: [itemId: string] }>()
 // A fold keeps its state while this card stays mounted.
-const expanded = ref(props.exchange?.open === true)
-const revealed = ref(expanded.value)
+const expanded = ref(false)
+const revealed = ref(false)
 function toggle(): void {
   expanded.value = !expanded.value
   if (expanded.value) revealed.value = true

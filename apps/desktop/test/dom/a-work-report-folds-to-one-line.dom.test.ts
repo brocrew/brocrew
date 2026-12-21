@@ -116,8 +116,8 @@ describe('the app’s work report folds to one line', () => {
   })
 })
 
-describe('a report a person has to act on starts open', () => {
-  it('the “a person has to act” mark is in view without a press', () => {
+describe('a report a person has to act on folds too, and its line keeps the mark', () => {
+  it('the “a person has to act” mark is on the closed line, and in view after a press', async () => {
     const m = pane([
       reported(
         {
@@ -131,17 +131,16 @@ describe('a report a person has to act on starts open', () => {
         'W7.42 · Pick a menu was answered: done.',
       ),
     ])
-    expect(m.q('exchange-toggle').getAttribute('aria-expanded')).toBe('true')
+    expect(m.q('exchange-toggle').getAttribute('aria-expanded')).toBe('false')
+    expect(words(m.q('exchange-state'))).toContain('a person has to act')
+    m.q('exchange-toggle').click()
+    await nextTick()
     expect(visible(m.q('work-report-mark'))).toBe(true)
     expect(words(m.q('work-report-mark'))).toBe('a person has to act')
   })
 
-  it('so is work waiting on a person or on an answer, and a plain answered report is not', () => {
-    for (const [state, open] of [
-      ['waiting-on-a-person', 'true'],
-      ['waiting-on-an-answer', 'true'],
-      ['answered', 'false'],
-    ] as const) {
+  it('so does work waiting on a person or on an answer, like a plain answered report', () => {
+    for (const state of ['waiting-on-a-person', 'waiting-on-an-answer', 'answered'] as const) {
       unmountAll()
       const m = pane([
         reported({
@@ -152,8 +151,8 @@ describe('a report a person has to act on starts open', () => {
           outcome: state === 'answered' ? 'done' : undefined,
         }),
       ])
-      expect(m.q('exchange-toggle').getAttribute('aria-expanded'), state).toBe(open)
-      expect(m.all('work-report-message'), state).toHaveLength(open === 'true' ? 1 : 0)
+      expect(m.q('exchange-toggle').getAttribute('aria-expanded'), state).toBe('false')
+      expect(m.all('work-report-message'), state).toHaveLength(0)
     }
   })
 })
