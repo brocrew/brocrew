@@ -126,9 +126,7 @@ describe('agent store ownership', () => {
   it('shows a list read before a newer failed read, with that failure', async () => {
     const { store, read } = world()
     const answers: { ok: (list: AgentIdentities) => void; no: (error: Error) => void }[] = []
-    read.mockImplementation(
-      () => new Promise((ok, no) => answers.push({ ok, no })),
-    )
+    read.mockImplementation(() => new Promise((ok, no) => answers.push({ ok, no })))
     const older = store.load()
     const newer = store.load()
     answers[1]!.no(new Error('folders unavailable'))
