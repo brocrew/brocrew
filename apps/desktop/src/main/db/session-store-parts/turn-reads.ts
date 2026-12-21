@@ -17,6 +17,7 @@ import type { PieceRow } from '../../../shared/task-contracts'
 import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
 import { committedChangesOf, committedRowOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
+import { anIndexExists, ROUTED_COVER_INDEX, ROUTED_COVER_TERM } from '../fold-cover-indexes'
 import { FOLD_TERM } from '../fold-index'
 import { A_ROUTED_ROW_THE_FOLD_ACTS_ON } from '../routed-status-index'
 import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
@@ -252,6 +253,15 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   const selectRoutedRequestPayload = db.prepare(
     `SELECT payload, created_at FROM events WHERE rowid = ?`,
   )
+  // A row's payload from the covering index, in the walk of its ledger, not a random table read
+  // (card 1573). A status row is not in it: its own index finds it, and few reach this far.
+  const selectRoutedRequestPayloadFromItsIndex = anIndexExists(db, ROUTED_COVER_INDEX.name)
+    ? db.prepare(
+        `${WORKER_KEEPS_ITS_HINT}SELECT payload, created_at FROM events
+          INDEXED BY ${ROUTED_COVER_INDEX.name}
+          WHERE session_id = ? AND generation = ? AND ordinal = ? AND ${ROUTED_COVER_TERM}`,
+      )
+    : undefined
   // The rows of those types written after a kept fold of them, to carry it forward.
   const selectRoutedRequestEventsAfter = db.prepare(
     `SELECT ordinal, type, json_valid(payload) AS readable,
@@ -561,8 +571,11 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
               yield { ordinal, payload: LAUNCHED_WITHOUT_ITS_PAYLOAD, created_at: 0 }
               continue
             }
-            const read = selectRoutedRequestPayload.get(row) as
-              Pick<EventRow, 'payload' | 'created_at'> | undefined
+            const read = (
+              type === 'status' || selectRoutedRequestPayloadFromItsIndex === undefined
+                ? selectRoutedRequestPayload.get(row)
+                : selectRoutedRequestPayloadFromItsIndex.get(sessionId, generation, ordinal)
+            ) as Pick<EventRow, 'payload' | 'created_at'> | undefined
             if (read !== undefined) yield { ordinal, ...read }
           }
         }
