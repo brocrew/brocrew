@@ -1,7 +1,7 @@
 import type { WorkReport } from '../../src/shared/task-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
-import WorkReportEntry from '../../src/renderer/src/components/WorkReportEntry.vue'
-import { mount, openWorkReports, unmountAll } from './harness'
+import { unmountAll } from './harness'
+import { answeredReport as report, openedReportRow } from './opened-work-report'
 
 /**
  * 🔴 **The work report's row, rendered — the press and its two absences** (506).
@@ -21,40 +21,15 @@ import { mount, openWorkReports, unmountAll } from './harness'
 
 afterEach(unmountAll)
 
-const NOW = 1_700_000_000_000
-
-const report = (over: Partial<WorkReport> = {}): WorkReport => ({
-  piece: 'work_1',
-  label: 'W1.5',
-  owner: 'sess_child',
-  state: 'answered',
-  outcome: 'done',
-  ...over,
-})
-
-async function row(
+const row = (
   over: { report?: WorkReport; text?: string; held?: readonly string[] } = {},
-): Promise<string> {
-  const item = {
-    kind: 'workReport' as const,
-    id: 'work-1',
-    text: over.text ?? 'W1.5 (work_1) was answered by sess_child: done.',
-    report: over.report ?? report(),
-    at: NOW,
-  }
-  // ⛔ **The prop is OMITTED rather than passed as `undefined`**, because that is the difference
-  // this file exists to measure: `ReadingPane` does not bind it at all.
-  unmountAll()
-  const m = mount(
-    WorkReportEntry,
-    // ⚑ **658 · the recipient is required** — `ownAgent` since 667, which every `TranscriptView` mount passes.
-    over.held === undefined
-      ? { item, ownAgent: 'BroBot' }
-      : { item, ownAgent: 'BroBot', held: new Set(over.held) },
+): Promise<string> =>
+  openedReportRow(
+    over.text ?? 'W1.5 (work_1) was answered by sess_child: done.',
+    over.report ?? report(),
+    // ⚠️ `ReadingPane` does not bind `held` at all.
+    over.held === undefined ? {} : { held: new Set(over.held) },
   )
-  await openWorkReports(m)
-  return m.host.innerHTML.replace(/<!--[\s\S]*?-->/g, '')
-}
 
 describe('506 · the row takes a person to the conversation it names', () => {
   it('🔴 a conversation this window holds · *Open the conversation*, and no adoption is claimed', async () => {

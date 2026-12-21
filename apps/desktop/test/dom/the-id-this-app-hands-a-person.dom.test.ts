@@ -1,9 +1,9 @@
 import type { WorkReport } from '../../src/shared/task-contracts'
 import { afterEach, describe, expect, it } from 'vitest'
 import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
-import WorkReportEntry from '../../src/renderer/src/components/WorkReportEntry.vue'
 import { OPEN_THE_DOCUMENT } from '../../src/renderer/src/lib/the-document-a-report-names'
-import { mount, openWorkReports, unmountAll } from './harness'
+import { unmountAll } from './harness'
+import { answeredReport as report, openedMarkup, openedReportRow } from './opened-work-report'
 
 /**
  * 🔴 **510 · the press that opens the document** — mounted, because a report starts closed and
@@ -26,40 +26,16 @@ const NOW = 1_700_000_000_000
 /** ⚑ A resource id as `keepResource` mints one — `res_<32 hex>` (D-016). */
 const DOCUMENT = 'res_4c2f0e1a111142228333444455556666'
 
-const report = (over: Partial<WorkReport> = {}): WorkReport => ({
-  piece: 'work_1',
-  label: 'W1.5',
-  owner: 'sess_child',
-  state: 'answered',
-  outcome: 'done',
-  ...over,
-})
-
-async function row(
+const row = (
   over: { report?: WorkReport; text?: string; canOpenDocument?: boolean } = {},
-): Promise<string> {
-  const item = {
-    kind: 'workReport' as const,
-    id: 'work-1',
-    text:
-      over.text ??
+): Promise<string> =>
+  openedReportRow(
+    over.text ??
       `W1.5 · the answer was answered by sess_child: done.\n\nIts resources: ${DOCUMENT} (response.md). Read one with read_document.`,
-    report: over.report ?? report({ resources: [DOCUMENT] }),
-    at: NOW,
-  }
-  // ⛔ **The prop is OMITTED rather than passed as `undefined`** where the surface has no reader,
-  // because that is the difference this file measures.
-  unmountAll()
-  const m = mount(
-    WorkReportEntry,
-    // ⚑ **658 · the recipient is required** — `ownAgent` since 667, which every `TranscriptView` mount passes.
-    over.canOpenDocument === undefined
-      ? { item, ownAgent: 'BroBot' }
-      : { item, ownAgent: 'BroBot', canOpenDocument: over.canOpenDocument },
+    over.report ?? report({ resources: [DOCUMENT] }),
+    // ⚠️ Left out where the surface has no reader.
+    over.canOpenDocument === undefined ? {} : { canOpenDocument: over.canOpenDocument },
   )
-  await openWorkReports(m)
-  return m.host.innerHTML.replace(/<!--[\s\S]*?-->/g, '')
-}
 
 describe('510 · the row opens the document it names', () => {
   // ─────────────────────────────────────────────────────────────────────────────────────────
@@ -143,12 +119,8 @@ describe('510 · the row opens the document it names', () => {
       report: report({ resources: [DOCUMENT] }),
       at: NOW,
     }
-    const through = async (props: Record<string, unknown>): Promise<string> => {
-      unmountAll()
-      const m = mount(TranscriptView, { items: [item], ...props })
-      await openWorkReports(m)
-      return m.host.innerHTML.replace(/<!--[\s\S]*?-->/g, '')
-    }
+    const through = (props: Record<string, unknown>): Promise<string> =>
+      openedMarkup(TranscriptView, { items: [item], ...props })
 
     // ⚠️ The prop OMITTED — `ChildWorkViewer`'s mount, and the default it relies on.
     const byDefault = await through({})
