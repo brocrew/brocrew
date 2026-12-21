@@ -334,6 +334,10 @@ const fromPane: PanelFromThePane = {
   get recorded() {
     return props.record.phase === 'recorded'
   },
+  /** A record that is still opening has not had its first reading: it holds no jobs yet. */
+  get jobsRead() {
+    return props.record.phase !== 'opening'
+  },
   get pickModel() {
     return props.pickModel
   },

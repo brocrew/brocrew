@@ -22,8 +22,10 @@ const props = withDefaults(
     onOpenRun?: OpenPanelRun
     canNavigate?: (itemId: string) => boolean
     showSchedule?: boolean
+    /** `false` while the conversation's jobs have not been read: an empty list then is not zero. */
+    read?: boolean
   }>(),
-  { showSchedule: true },
+  { showSchedule: true, read: true },
 )
 const emit = defineEmits<{ navigate: [itemId: string] }>()
 const runs = computed(() => panelRuns(props.state))
@@ -39,7 +41,9 @@ const held = computed(
  * What the person last chose, kept on this computer: `'true'` is shut and `'false'` is open. Until
  * they choose, Jobs is open while it holds something and closed at zero. A choice holds while jobs
  * run and ends when Jobs holds nothing, whichever build saved it, and the card may not have been
- * there to see it end: it is also looked at when the card is drawn. It is then kept as `'auto'`,
+ * there to see it end: it is also looked at when the card is drawn. Nothing is held until the
+ * conversation's jobs have been read: a conversation still opening shows none, and that ends no
+ * choice. It is then kept as `'auto'`,
  * which reads back as no choice. It is kept under its own key: what the earlier fold left under
  * `brobot2.cardRunningNowFolded` was never a choice made against this rule, so it counts for
  * nothing.
@@ -52,9 +56,9 @@ const fold = usePersistentChoice<Fold>(
 )
 const shown = computed(() => (fold.value === 'auto' ? held.value > 0 : fold.value === 'false'))
 watch(
-  held,
-  (now) => {
-    if (now === 0) fold.value = 'auto'
+  [held, () => props.read],
+  ([now, read]) => {
+    if (now === 0 && read) fold.value = 'auto'
   },
   { immediate: true },
 )
