@@ -68,8 +68,9 @@ async function send(sender: ReturnType<typeof app>, receivers = [sender]) {
   return id
 }
 
-it('skips only the sending conversation and labels the other subscriber, with prefix off', async () => {
+it.each([false, true])('skips only the sending conversation and labels the other subscriber, prefix %s', async (prefix) => {
   const one = app()
+  one.settings.setPrefix(prefix)
   one.settings.subscribeGroup(ROWING.jid, caller, 3)
   one.settings.subscribeGroup(ROWING.jid, other, 3)
   one.start()
@@ -78,7 +79,7 @@ it('skips only the sending conversation and labels the other subscriber, with pr
   expect(one.sent.map((note) => note.conversation)).toEqual(['two'])
   expect(one.sent[0].text).toContain('from an agent')
   expect(one.sent[0].text).toContain(id)
-  expect(one.bridge.sends()[0].text).toBe('Boats are booked')
+  expect(one.bridge.sends()[0].text).toBe(`${prefix ? '🤖 ' : ''}Boats are booked`)
 })
 
 it('recognizes another app after restart, even when its workspace and conversation IDs match', async () => {
@@ -97,6 +98,38 @@ it('recognizes another app after restart, even when its workspace and conversati
   const read = await preview.call('read_messages', { chat: ROWING.jid })
   const rows = JSON.parse((read.content[0] as { text: string }).text).messages
   expect(rows.find((row: { id: string }) => row.id === id).from).toBe('Me (via an agent)')
+})
+
+it('keeps the caller identity across unsubscribe and resubscribe during a slow send', async () => {
+  const one = app()
+  one.settings.subscribeGroup(ROWING.jid, caller, 3)
+  let release!: () => void
+  one.bridge.sendHeld = new Promise<void>((resolve) => { release = resolve })
+  const pending = send(one)
+  await vi.waitFor(() => expect(one.bridge.sends()).toHaveLength(1))
+  one.settings.unsubscribeGroup(ROWING.jid, caller)
+  one.settings.subscribeGroup(ROWING.jid, caller, 3)
+  release()
+  await pending
+  const watcher = one.start()
+  await vi.waitFor(() => expect(one.settings.subscriptions()[0].cursor).toBe(4))
+  expect(one.sent).toEqual([])
+  await watcher.close()
+  one.start(createSettingsStore(one.home))
+  one.bridge.receive({ ...one.bridge.messages[0], id: 'PHONE0002', fromMe: true })
+  await vi.waitFor(() => expect(one.sent).toHaveLength(1))
+  expect(one.sent[0].text).toContain('PHONE0002')
+})
+
+it('labels an agent send without caller metadata without suppressing any subscriber', async () => {
+  const one = app()
+  one.settings.subscribeGroup(ROWING.jid, caller, 3)
+  one.start()
+  const tool = createWhatsAppTools(one).find((one) => one.definition.name === 'send_to_group')!
+  await tool.execute({ group: ROWING.jid, text: 'Boats are booked' }, new AbortController().signal)
+  one.bridge.receive({ ...one.bridge.messages[0], id: `3EB0BC01${'0'.repeat(32)}${'1'.repeat(18)}`, fromMe: true })
+  await vi.waitFor(() => expect(one.sent).toHaveLength(1))
+  expect(one.sent[0].text).toContain('from an agent')
 })
 
 it('still notifies both subscribers for the person\'s phone messages', async () => {
