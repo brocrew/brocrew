@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { exportChromePlugin } from '../export-chrome-plugin.mjs'
+import { exportElevenLabsPlugin } from '../export-elevenlabs-plugin.mjs'
 import { exportGooglePlugin } from '../export-google-plugin.mjs'
 import { exportWhatsAppPlugin } from '../export-whatsapp-plugin.mjs'
 
@@ -16,6 +17,7 @@ for (const [plugin, exportPlugin] of [
   ['chrome', exportChromePlugin],
   ['whatsapp', exportWhatsAppPlugin],
   ['google', exportGooglePlugin],
+  ['elevenlabs', exportElevenLabsPlugin],
 ]) {
   it(`${plugin} manual dispatch builds artifacts without release or tag authority`, () => {
     const folder = mkdtempSync(join(tmpdir(), 'fictional-build-only-'))
@@ -24,9 +26,9 @@ for (const [plugin, exportPlugin] of [
     const workflow = readFileSync(join(folder, 'source/.github/workflows/release.yml'), 'utf8')
     const [release, dryRun] = workflow.split('\n  build-only:\n')
     expect(dryRun).toBeTruthy()
-    // Google is plain JavaScript: only Node builds it.
+    // Google and ElevenLabs are plain JavaScript: only Node builds them.
     const built =
-      plugin === 'google'
+      plugin === 'google' || plugin === 'elevenlabs'
         ? /setup-node@v7[\s\S]*?npm run build -- artifact/
         : /actions\/setup-go@v6[\s\S]*?go-version: '1\.27\.2'[\s\S]*?npm run build -- artifact/
     for (const job of [release, dryRun]) expect(job).toMatch(built)

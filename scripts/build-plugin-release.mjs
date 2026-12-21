@@ -62,6 +62,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
         builder.buildWhatsAppPackage(built, commit, undefined, target),
     },
     google: { targets: builder.GOOGLE_RELEASE_TARGETS, build: builder.buildGooglePackage },
+    elevenlabs: { targets: builder.ELEVENLABS_TARGETS, build: builder.buildElevenLabsPackage },
   }[id]
   await assemblePluginRelease({
     id,

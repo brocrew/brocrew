@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 
-const ids = new Set(['chrome', 'whatsapp', 'google'])
+const ids = new Set(['chrome', 'whatsapp', 'google', 'elevenlabs'])
 const git = (root, args, encoding = 'utf8') =>
   execFileSync('git', ['-C', root, ...args], { encoding, maxBuffer: 64 * 1024 * 1024 }).trimEnd()
 const pluginId = (id) => {

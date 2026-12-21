@@ -28,6 +28,12 @@ function copyNotices(destination, packages) {
   )
 }
 
+/** Pure JavaScript: one archive per system, the same files in each. */
+export const ELEVENLABS_TARGETS = Object.freeze([
+  Object.freeze({ os: 'darwin', cpu: 'arm64' }),
+  Object.freeze({ os: 'win32', cpu: 'x64' }),
+])
+
 export async function buildElevenLabsPackage(destination, sourceCommit, target) {
   if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(sourceCommit ?? ''))
     throw new Error('Supply the frozen source commit')
