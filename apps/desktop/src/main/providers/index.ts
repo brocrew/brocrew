@@ -177,8 +177,12 @@ export function doorOverModules(
   servers?: ServerLink,
 ): DoorOfTheHost {
   const reachedServers = new Set<string>()
-  // One check of a server at a time: a second ask joins the one running.
-  const serverChecks = new Map<string, Promise<OwnStanding>>()
+  // One check of a server at a time: a second ask joins the one running. Removing the connection
+  // stops it, so nothing the check would install or start on the server follows the removal.
+  const serverChecks = new Map<
+    string,
+    { readonly standing: Promise<OwnStanding>; readonly stop: AbortController }
+  >()
   const serverAnswers = new Map<string, OwnStanding>()
   const bound = (provider: Provider) => {
     const connections = access[provider].connections
@@ -209,24 +213,29 @@ export function doorOverModules(
       },
       kinds,
       update,
-      remove,
+      remove: async (id, provider) => {
+        await remove(id, provider)
+        serverChecks.get(id)?.stop.abort()
+      },
       addServer,
     },
     keys: keyCommands,
     ownStanding: (connectionId) => {
       const running = serverChecks.get(connectionId)
-      if (running !== undefined) return running
+      if (running !== undefined) return running.standing
       const connection =
         recorded().find((one) => one.id === connectionId) ??
         SUPPORTED_PROVIDERS.map((provider) => removed(provider, connectionId)).find(Boolean)
+      const stop = new AbortController()
       const standing = ownStandingOf(connection, keys, keyCommands.refusals, {
         link: servers,
         reached: reachedServers,
         programStanding: (provider, version) =>
           providerDefinitions[provider].programStanding?.(version),
+        signal: stop.signal,
       })
       if (standing === null || connection?.sshHost == null) return standing
-      serverChecks.set(connectionId, standing)
+      serverChecks.set(connectionId, { standing, stop })
       // Settled in the check's own first step, so a caller that awaited it next asks afresh.
       const settled = () => serverChecks.delete(connectionId)
       void standing.then((said) => {
