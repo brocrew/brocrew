@@ -1,0 +1,902 @@
+From 603e99d0b50b9b66b22bdc93fcc297dec47b9020 Mon Sep 17 00:00:00 2001
+From: BroCrew <343827643+brocrew@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 08:17:00 +0000
+Subject: [PATCH 1/7] Test agent replies without generated navigation links
+
+---
+ ...tools-return-stable-navigation-links.test.ts | 17 +++++++++++++++++
+ 1 file changed, 17 insertions(+)
+
+diff --git a/apps/desktop/test/tools-return-stable-navigation-links.test.ts b/apps/desktop/test/tools-return-stable-navigation-links.test.ts
+index fbad46f82..2aa8c1556 100644
+--- a/apps/desktop/test/tools-return-stable-navigation-links.test.ts
++++ b/apps/desktop/test/tools-return-stable-navigation-links.test.ts
+@@ -164,6 +164,23 @@ describe('tool results carry stable navigation targets', () => {
+     })
+   }
+ 
++  it('keeps task addresses without appending generated links', async () => {
++    const result = await call('list_tasks', { piece })
++    expect(result.text).toContain(label)
++    expect(result.text).toContain(title)
++    expect(result.text).not.toContain('brocrew://')
++  })
++
++  it('keeps authored web, app and resource links in the reply text', async () => {
++    const authored = '[Guide](https://example.test/guide) [Earlier notes](brocrew://piece/fictional_notes) [Report](res_fictional_report)'
++    const path = join(world.folder, 'linked-notes.md')
++    writeFileSync(path, authored)
++    const kept = await call('update_work', { piece, resources: [path] })
++    const resource = (kept.structured?.['resources'] as string[])[0]
++    const result = await call('read_document', { resource })
++    expect(result.text).toContain(authored)
++  })
++
+   it('profiles name stable identities even after the agent is renamed', async () => {
+     const before = await call('list_profiles')
+     proves(before, agentLink())
+-- 
+2.54.0 (Apple Git-157)
+
+
+From c4a17ea84e7817620a1713cfbc16c6e5d5890241 Mon Sep 17 00:00:00 2001
+From: BroCrew <343827643+brocrew@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 08:18:41 +0000
+Subject: [PATCH 2/7] Stop appending generated navigation links to agent tool
+ replies
+
+---
+ apps/desktop/src/main/runtime/agent-tools.ts  |  23 +--
+ .../src/main/runtime/tool-navigation-links.ts | 155 ------------------
+ apps/desktop/src/shared/links.ts              |   2 -
+ ...it-was-handed-exactly-as-they-were.test.ts |   9 +-
+ ...ays-in-words-what-its-payload-held.test.ts |   4 +-
+ apps/desktop/test/links.test.ts               |   6 -
+ .../test/personal-work-admission.test.ts      |   4 +-
+ .../test/the-roster-that-names-nobody.test.ts |   7 +-
+ ...ols-return-stable-navigation-links.test.ts |  58 ++-----
+ 9 files changed, 23 insertions(+), 245 deletions(-)
+ delete mode 100644 apps/desktop/src/main/runtime/tool-navigation-links.ts
+
+diff --git a/apps/desktop/src/main/runtime/agent-tools.ts b/apps/desktop/src/main/runtime/agent-tools.ts
+index 9f5ec7503..e358fefeb 100644
+--- a/apps/desktop/src/main/runtime/agent-tools.ts
++++ b/apps/desktop/src/main/runtime/agent-tools.ts
+@@ -6,8 +6,6 @@ import { type AgentToolAnswer, type AgentToolDefinition, type AgentToolset } fro
+ import { type AgentToolHost } from './tool-families/host'
+ import { type Caller, agentCallerId } from './conversation-caller'
+ import { type ListsAsLastRead, theEffortsSaid, theModelsSaid } from '../connections/model-rails'
+-import { NAVIGATION_LINKS_DESCRIPTION } from '../../shared/links'
+-import { NAVIGATION_TOOL_NAMES, withNavigationLinks } from './tool-navigation-links'
+ import { aLaunchRefused, aLaunchThatDidNotStart } from './tool-families/launch-failures'
+ import { answerInWords } from './agent-tool-answer-words'
+ import { createAnswerQuestionTool, createListQuestionsTool } from './tool-families/questions'
+@@ -177,27 +175,8 @@ export function agentToolsFor(
+       })
+       const refused = refusalIn(one.name, answered.structured, said.text)
+       if (refused !== null) host.noteRefusal(me, one.name, refused)
+-      return withNavigationLinks(
+-        one.name,
+-        said,
+-        {
+-          conversationName: (id) => host.nameByItsWork(id),
+-          conversationVisible: (id) => host.agentCard(id, by, me) !== null,
+-          conversationProfile: (id) => host.navigationProfileForConversation?.(id) ?? null,
+-          identity: (profile) => host.navigationIdentity?.(profile) ?? null,
+-          piece: (spelled) => {
+-            const read = host.pieceRecord(me, spelled, { exchange: false, limit: 0 })
+-            if (read.is === 'no-piece-by-that-name') return null
+-            const row = read.is === 'a-root' ? read.root : read.piece
+-            return { id: row.piece, label: row.label, title: row.title }
+-          },
+-        },
+-        args,
+-      )
++      return said
+     },
+-    description: NAVIGATION_TOOL_NAMES.has(one.name)
+-      ? `${one.description} ${NAVIGATION_LINKS_DESCRIPTION}`
+-      : one.description,
+   })
+ 
+   return {
+diff --git a/apps/desktop/src/main/runtime/tool-navigation-links.ts b/apps/desktop/src/main/runtime/tool-navigation-links.ts
+deleted file mode 100644
+index 5ba6507a1..000000000
+--- a/apps/desktop/src/main/runtime/tool-navigation-links.ts
++++ /dev/null
+@@ -1,155 +0,0 @@
+-import type { AgentToolAnswer } from '@brobot2/runtime'
+-import { agentLink, conversationLink, pieceLink } from '../../shared/links'
+-
+-export const NAVIGATION_TOOL_NAMES: ReadonlySet<string> = new Set([
+-  'give_work',
+-  'list_tasks',
+-  'search_work',
+-  'list_profiles',
+-  'list_agents',
+-  'get_agent_status',
+-  'find_files',
+-  'take_on_work',
+-  'ask_question',
+-])
+-
+-interface NavigationNames {
+-  readonly conversationName: (id: string) => string
+-  readonly conversationVisible: (id: string) => boolean
+-  readonly conversationProfile: (id: string) => string | null
+-  readonly piece: (
+-    spelled: string,
+-  ) => { readonly id: string; readonly label: string; readonly title: string | null } | null
+-  readonly identity: (profile: string) => { readonly id: string; readonly name: string } | null
+-}
+-
+-const object = (value: unknown): Readonly<Record<string, unknown>> | null =>
+-  value !== null && typeof value === 'object' && !Array.isArray(value)
+-    ? (value as Readonly<Record<string, unknown>>)
+-    : null
+-const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
+-
+-// These containers hold app-composed metadata, never a brief, message or document body.
+-const CONTAINERS = new Set([
+-  'agents',
+-  'archived',
+-  'profiles',
+-  'conversations',
+-  'pieces',
+-  'files',
+-  'root',
+-  'you_hold',
+-  'you_gave',
+-  'children',
+-  'hits',
+-  'matched_tasks',
+-  'tasks',
+-  'piece',
+-  'agent',
+-  'owner',
+-  'giver',
+-  'started_by',
+-  'given_by',
+-  'replaced_by',
+-  'added_by',
+-  'inItsPlace',
+-  'named',
+-  'whose',
+-  'parent',
+-  'held',
+-  'last_exchange',
+-  'received',
+-  'from',
+-  'came_with',
+-  'last_turn_took',
+-  'open_questions',
+-  'request',
+-])
+-const CONVERSATION_FIELDS = [
+-  'agent',
+-  'owner',
+-  'giver',
+-  'parent',
+-  'spawnedBy',
+-  'conversation',
+-  'replaced_by',
+-  'went_to',
+-  'carrying_words_of',
+-  'asked_by',
+-  'askedBy',
+-] as const
+-
+-/** Adds ready-to-copy links after the unchanged answer; it never writes a work record. */
+-export function withNavigationLinks(
+-  tool: string,
+-  answered: AgentToolAnswer,
+-  names: NavigationNames,
+-  args: Readonly<Record<string, unknown>> = {},
+-): AgentToolAnswer {
+-  if (!NAVIGATION_TOOL_NAMES.has(tool) || answered.structured === undefined) return answered
+-  // The move answer and its receipt are composed together by the move owner.
+-  if (tool === 'ask_question') return answered
+-  const refused = answered.structured['outcome'] === 'refused'
+-  const links = new Map<string, string>()
+-  const add = (kind: 'conversation' | 'agent', id: string, title: string): void => {
+-    const key = `${kind}:${id}`
+-    if (!links.has(key))
+-      links.set(key, kind === 'conversation' ? conversationLink(id, title) : agentLink(id, title))
+-  }
+-  const addPiece = (id: string, label: string, title: string | null): void => {
+-    const key = `piece:${id}`
+-    if (!links.has(key)) links.set(key, pieceLink(id, label, title ?? ''))
+-  }
+-  const identities = new Map<string, ReturnType<NavigationNames['identity']>>()
+-  const profile = (slug: string): void => {
+-    const identity = identities.has(slug) ? (identities.get(slug) ?? null) : names.identity(slug)
+-    identities.set(slug, identity)
+-    if (identity !== null) add('agent', identity.id, identity.name)
+-  }
+-  const walk = (value: unknown, top = false): void => {
+-    if (Array.isArray(value)) {
+-      value.forEach((one) => walk(one))
+-      return
+-    }
+-    const row = object(value)
+-    if (row === null) return
+-    const id = text(row['piece'])
+-    const label = text(row['label'])
+-    const title =
+-      text(row['piece_title']) ??
+-      text(row['title']) ??
+-      (top && tool === 'give_work' ? text(args['title']) : null)
+-    if (id !== null && (refused || label === null) && !links.has(`piece:${id}`)) {
+-      const known = names.piece(id)
+-      if (known !== null) addPiece(known.id, known.label, known.title)
+-    } else if (id !== null && label !== null) addPiece(id, label, title)
+-    for (const field of CONVERSATION_FIELDS) {
+-      if (field === 'went_to' && tool !== 'give_work') continue
+-      const conversation = text(row[field])
+-      if (
+-        conversation !== null &&
+-        !links.has(`conversation:${conversation}`) &&
+-        (!refused || names.conversationVisible(conversation))
+-      ) {
+-        add('conversation', conversation, names.conversationName(conversation))
+-        const slug = names.conversationProfile(conversation)
+-        if (slug !== null) profile(slug)
+-      }
+-    }
+-    const slug = text(row['profile']) ?? text(row['profileId'])
+-    if (slug !== null) profile(slug)
+-    for (const [key, child] of Object.entries(row)) if (CONTAINERS.has(key)) walk(child)
+-  }
+-  walk(refused ? answered.structured['detail'] : answered.structured, true)
+-  const labels = ['stalled', 'held_by_archived'].flatMap((field) => {
+-    const values = answered.structured?.[field]
+-    return Array.isArray(values) ? values : []
+-  })
+-  for (const spelled of [refused ? undefined : answered.structured['under'], ...labels]) {
+-    if (typeof spelled !== 'string') continue
+-    const row = names.piece(spelled)
+-    if (row !== null) addPiece(row.id, row.label, row.title)
+-  }
+-  if (links.size === 0) return answered
+-  return { ...answered, text: `${answered.text}\n${[...links.values()].join('\n')}` }
+-}
+diff --git a/apps/desktop/src/shared/links.ts b/apps/desktop/src/shared/links.ts
+index 79fd43985..693537e8d 100644
+--- a/apps/desktop/src/shared/links.ts
++++ b/apps/desktop/src/shared/links.ts
+@@ -1,6 +1,4 @@
+ export const LINK_TITLE_CHARS = 120
+-export const NAVIGATION_LINKS_DESCRIPTION =
+-  'Use the returned navigation links; clicking them does not move work.'
+ 
+ export function linkTargetId(id: string): string {
+   return encodeURIComponent(id).replace(
+diff --git a/apps/desktop/test/a-reply-keeps-the-files-it-was-handed-exactly-as-they-were.test.ts b/apps/desktop/test/a-reply-keeps-the-files-it-was-handed-exactly-as-they-were.test.ts
+index e561cd54d..f32ea9830 100644
+--- a/apps/desktop/test/a-reply-keeps-the-files-it-was-handed-exactly-as-they-were.test.ts
++++ b/apps/desktop/test/a-reply-keeps-the-files-it-was-handed-exactly-as-they-were.test.ts
+@@ -2,7 +2,6 @@ import { personOpener } from './helpers/person-opens-session'
+ import { callOn } from './helpers/call-agent-tool'
+ import type { TranscriptEvent } from '../src/shared/conversation-events'
+ import { navigationReply } from './helpers/navigation-reply'
+-import { conversationLink, agentLink, pieceLink } from '../src/shared/links'
+ import { createHash } from 'node:crypto'
+ import {
+   existsSync,
+@@ -678,13 +677,7 @@ describe('D-016b · a reply keeps the files it was handed exactly as they were',
+           : [hit, transcriptHint, facts, 'Results may change when work is edited.']
+         const reply = navigationReply(answer.text)
+         expect(reply.prose).toBe(paragraphs.join('\n\n'))
+-        const identity = store.agentIdentities().find((one) => one.slug === 'worker-1')
+-        if (identity === undefined) throw new Error('fictional worker identity missing')
+-        expect(reply.links).toEqual([
+-          conversationLink(worker, 'conversation W2.1 · the work'),
+-          agentLink(identity.id, 'Ada'),
+-          pieceLink('work_fictional', 'W9.1', 'Matched'),
+-        ])
++        expect(reply.links).toEqual([])
+         expect(answer.text).not.toContain('PRIVATE_QUERY_CANARY')
+         expect(db.prepare('SELECT total_changes() AS count').get()).toEqual(before)
+       }
+diff --git a/apps/desktop/test/a-successful-answer-says-in-words-what-its-payload-held.test.ts b/apps/desktop/test/a-successful-answer-says-in-words-what-its-payload-held.test.ts
+index a7182dcb3..f1b10d6d4 100644
+--- a/apps/desktop/test/a-successful-answer-says-in-words-what-its-payload-held.test.ts
++++ b/apps/desktop/test/a-successful-answer-says-in-words-what-its-payload-held.test.ts
+@@ -504,9 +504,7 @@ describe('a successful answer says in words what its payload held', () => {
+         `Task ${label} ${action} worker in a new conversation ${label} · Inventory project. Context: no current reading.`,
+       )
+       expect(given.text.split('\n')[0]).not.toContain('Survey the kept files')
+-      expect(given.text).toContain(
+-        `[${label} · Survey the kept files](brocrew://piece/${String(given.structured?.['piece'])})`,
+-      )
++      expect(given.text).not.toContain('brocrew://')
+     })
+ 
+     it.each([
+diff --git a/apps/desktop/test/links.test.ts b/apps/desktop/test/links.test.ts
+index 77ae78ab3..36ef11fd2 100644
+--- a/apps/desktop/test/links.test.ts
++++ b/apps/desktop/test/links.test.ts
+@@ -25,12 +25,6 @@ describe('host-owned navigation links', () => {
+     expect(pieceLink(id, 'W1', 'Plan')).toBe(`[W1 · Plan](brocrew://piece/${encoded})`)
+   })
+ 
+-  it('exports the approved navigation description', () => {
+-    expect(links.NAVIGATION_LINKS_DESCRIPTION).toBe(
+-      'Use the returned navigation links; clicking them does not move work.',
+-    )
+-  })
+-
+   it('keeps the link on a receipt whose destination ID contains a closing parenthesis', () => {
+     const destinationLink = conversationLink('session)', 'Plan')
+     expect(destinationLink).toBe('[Plan](brocrew://conversation/session%29)')
+diff --git a/apps/desktop/test/personal-work-admission.test.ts b/apps/desktop/test/personal-work-admission.test.ts
+index 975adf431..80ed07409 100644
+--- a/apps/desktop/test/personal-work-admission.test.ts
++++ b/apps/desktop/test/personal-work-admission.test.ts
+@@ -35,7 +35,7 @@ describe('personal work requires its own recorded request', () => {
+     if (!given.ok) throw new Error('fictional give failed')
+     const tool = agentToolsFor(host, given.owner).tools.find((one) => one.name === 'take_on_work')!
+     expect(tool.description).toBe(
+-      "Only for a request a person typed in your own conversation. For work an agent gave you, keep working on that piece; don't call this. Give a short brief and definition_of_done. The piece goes under your current work; name piece if that is unclear. A recorded agent giver is told. Leave work the person gave to the person, or ask them before closing or withdrawing it. Finish with reply_to_parent, then tell the person here. Use the returned navigation links; clicking them does not move work.",
++      "Only for a request a person typed in your own conversation. For work an agent gave you, keep working on that piece; don't call this. Give a short brief and definition_of_done. The piece goes under your current work; name piece if that is unclear. A recorded agent giver is told. Leave work the person gave to the person, or ask them before closing or withdrawing it. Finish with reply_to_parent, then tell the person here.",
+     )
+   })
+ 
+@@ -143,7 +143,7 @@ describe('personal work requires its own recorded request', () => {
+     expect(row.giver).toBeNull()
+     expect(row.definitionOfDone).toBe(request.definition_of_done)
+     expect(yes.text).toBe(
+-      `Took on ${row.label} under ${world.store.rootOf(caller)!.label} for the person.\n[${row.label} · New personal work](brocrew://piece/${row.piece})\n[${world.store.rootOf(caller)!.label} · ](brocrew://piece/${world.store.rootOf(caller)!.piece})`,
++      `Took on ${row.label} under ${world.store.rootOf(caller)!.label} for the person.`,
+     )
+   })
+ 
+diff --git a/apps/desktop/test/the-roster-that-names-nobody.test.ts b/apps/desktop/test/the-roster-that-names-nobody.test.ts
+index b128700bf..c8485e8c3 100644
+--- a/apps/desktop/test/the-roster-that-names-nobody.test.ts
++++ b/apps/desktop/test/the-roster-that-names-nobody.test.ts
+@@ -1,6 +1,5 @@
+ import type { TranscriptEvent } from '../src/shared/conversation-events'
+ import { navigationReply, expectIdsOnlyInLinkTargets } from './helpers/navigation-reply'
+-import { conversationLink, agentLink, pieceLink } from '../src/shared/links'
+ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+ import { tmpdir } from 'node:os'
+ import { dirname, join } from 'node:path'
+@@ -271,11 +270,7 @@ describe('610 · the roster that names nobody', () => {
+     if (root === null || identity === undefined) throw new Error('fictional roster records missing')
+     const reply = navigationReply(text)
+     expect(reply.prose).toBe(prose)
+-    expect(reply.links).toEqual([
+-      conversationLink(session, `conversation ${root.label} · ${title}`),
+-      agentLink(identity.id, identity.displayName ?? slug),
+-      pieceLink(root.piece, root.label, root.title ?? ''),
+-    ])
++    expect(reply.links).toEqual([])
+     expectIdsOnlyInLinkTargets(text, [session, root.piece, identity.id])
+   }
+ 
+diff --git a/apps/desktop/test/tools-return-stable-navigation-links.test.ts b/apps/desktop/test/tools-return-stable-navigation-links.test.ts
+index 2aa8c1556..6b1e6ddf8 100644
+--- a/apps/desktop/test/tools-return-stable-navigation-links.test.ts
++++ b/apps/desktop/test/tools-return-stable-navigation-links.test.ts
+@@ -8,11 +8,10 @@ import {
+   agentLink as formattedAgentLink,
+   conversationLink,
+   pieceLink as formattedPieceLink,
+-  NAVIGATION_LINKS_DESCRIPTION,
+ } from '../src/shared/links'
+ import { aServiceWorld, type AServiceWorld } from './helpers/a-service-world'
+ 
+-describe('tool results carry stable navigation targets', () => {
++describe('agent tool replies keep their text without generated navigation links', () => {
+   let world: AServiceWorld
+   let host: ReturnType<AServiceWorld['aHost']>
+   let caller: string
+@@ -52,13 +51,6 @@ describe('tool results carry stable navigation targets', () => {
+     expect(result.structured?.['outcome'], result.text).not.toBe('refused')
+     return result
+   }
+-  const pieceLink = () =>
+-    `[${label} · Read \\] the notes\\)](brocrew://piece/${encodeURIComponent(piece)})`
+-  const agentLink = () => `[Ada \\] Newton\\)](brocrew://agent/${encodeURIComponent(identity)})`
+-  const proves = (result: AgentToolAnswer, expected: string): void => {
+-    expect(result.text).toContain(expected)
+-  }
+-
+   for (const name of [
+     'list_tasks',
+     'list_agents',
+@@ -69,15 +61,13 @@ describe('tool results carry stable navigation targets', () => {
+     'give_work',
+     'take_on_work',
+   ] as const) {
+-    it(`${name} returns a copyable link without changing the work record`, async () => {
++    it(`${name} keeps its reply without generated links or changes to the work record`, async () => {
+       let result: AgentToolAnswer
+-      let expected = pieceLink()
+       if (name === 'list_tasks') result = await call(name, { piece })
+       else if (name === 'list_agents') result = await call(name)
+       else if (name === 'get_agent_status') result = await call(name, { agent: worker })
+       else if (name === 'list_profiles') {
+         result = await call(name)
+-        expected = agentLink()
+       } else if (name === 'search_work') {
+         vi.spyOn(host, 'searchWork').mockResolvedValue({
+           ok: true,
+@@ -132,9 +122,6 @@ describe('tool results carry stable navigation targets', () => {
+           brief: 'Read the notes.',
+           definition_of_done: 'Notes are read.',
+         })
+-        const nextPiece = String(result.structured?.['piece'])
+-        const nextLabel = String(result.structured?.['label'])
+-        expected = `[${nextLabel} · Read \\] the notes\\)](brocrew://piece/${encodeURIComponent(nextPiece)})`
+       } else {
+         await host.send(caller, 'Please collect the notes.', world.window)
+         result = await call(name, {
+@@ -142,22 +129,8 @@ describe('tool results carry stable navigation targets', () => {
+           brief: 'Collect the notes.',
+           definition_of_done: 'Notes are collected.',
+         })
+-        expected = `[${String(result.structured?.['label'])} · Read \\] the notes\\)](brocrew://piece/${encodeURIComponent(String(result.structured?.['piece']))})`
+-        const root = host.pieceBoard(caller).root
+-        if (root === null) throw new Error('fictional root missing')
+-        expect(result.text).toContain(`](brocrew://piece/${encodeURIComponent(root.piece)})`)
+-      }
+-      proves(result, expected)
+-      if (
+-        name === 'list_tasks' ||
+-        name === 'list_agents' ||
+-        name === 'get_agent_status' ||
+-        name === 'give_work' ||
+-        name === 'search_work'
+-      ) {
+-        proves(result, agentLink())
+-        expect(result.text).toContain(`](brocrew://conversation/${encodeURIComponent(worker)})`)
+       }
++      expect(result.text).not.toContain('brocrew://')
+       expect(JSON.stringify([...world.ledger(caller), ...world.ledger(worker)])).not.toContain(
+         'brocrew://',
+       )
+@@ -172,28 +145,31 @@ describe('tool results carry stable navigation targets', () => {
+   })
+ 
+   it('keeps authored web, app and resource links in the reply text', async () => {
+-    const authored = '[Guide](https://example.test/guide) [Earlier notes](brocrew://piece/fictional_notes) [Report](res_fictional_report)'
++    const authored =
++      '[Guide](https://example.test/guide) [Earlier notes](brocrew://piece/fictional_notes) [Report](res_fictional_report)'
+     const path = join(world.folder, 'linked-notes.md')
+     writeFileSync(path, authored)
+     const kept = await call('update_work', { piece, resources: [path] })
+-    const resource = (kept.structured?.['resources'] as string[])[0]
++    const resource = (kept.structured?.['resources'] as { resource: string }[])[0]!.resource
+     const result = await call('read_document', { resource })
+     expect(result.text).toContain(authored)
++    await call('update_work', { piece, title: authored })
++    expect((await call('list_tasks', { piece })).text).toContain(authored)
+   })
+ 
+   it('profiles name stable identities even after the agent is renamed', async () => {
+     const before = await call('list_profiles')
+-    proves(before, agentLink())
++    expect(before.text).toContain('Ada ] Newton)')
++    expect(before.text).not.toContain('brocrew://')
+     world.db
+       .prepare('UPDATE agent_identity SET display_name = ? WHERE id = ?')
+       .run('Renamed', identity)
+-    proves(
+-      await call('list_profiles', { profile: 'helper' }),
+-      `[Renamed](brocrew://agent/${encodeURIComponent(identity)})`,
+-    )
++    const after = await call('list_profiles', { profile: 'helper' })
++    expect(after.text).toContain('Renamed')
++    expect(after.text).not.toContain('brocrew://')
+   })
+ 
+-  it('all navigation descriptions and the move offer distinguish opening from moving', () => {
++  it('tool descriptions omit navigation advertising while the person can still move a request', () => {
+     const tools = agentToolsFor(host, caller).tools
+     for (const name of [
+       'give_work',
+@@ -207,7 +183,7 @@ describe('tool results carry stable navigation targets', () => {
+       'ask_question',
+     ]) {
+       const tool = tools.find((one) => one.name === name)
+-      expect(tool?.description).toContain(NAVIGATION_LINKS_DESCRIPTION)
++      expect(tool?.description).not.toContain('Use the returned navigation links')
+     }
+     const offer = tools.find((one) => one.name === 'ask_question')?.input['move_to']
+     expect(offer === undefined ? undefined : z.globalRegistry.get(offer)?.description).toContain(
+@@ -230,7 +206,7 @@ describe('tool results carry stable navigation targets', () => {
+     )
+   })
+ 
+-  it('a refusal naming an existing agent has its link only in the returned answer', async () => {
++  it('a refusal naming an existing agent has no generated links', async () => {
+     const tool = agentToolsFor(host, caller).tools.find((one) => one.name === 'give_work')!
+     const result = await tool.call({
+       profile: 'helper',
+@@ -239,7 +215,7 @@ describe('tool results carry stable navigation targets', () => {
+       definition_of_done: 'Notes read.',
+     })
+     expect(result.structured).toMatchObject({ outcome: 'refused', rail: 'name-the-conversation' })
+-    proves(result, agentLink())
++    expect(result.text).not.toContain('brocrew://')
+     expect(JSON.stringify(world.ledger(caller))).not.toContain('brocrew://')
+   })
+ 
+-- 
+2.54.0 (Apple Git-157)
+
+
+From f190c1e8cef6497c7d181f982390ebd7d0abb4a5 Mon Sep 17 00:00:00 2001
+From: BroCrew <343827643+brocrew@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 08:20:03 +0000
+Subject: [PATCH 3/7] Align remaining reply assertions with suffix removal
+
+---
+ ...sful-answer-says-in-words-what-its-payload-held.test.ts | 4 +---
+ apps/desktop/test/the-roster-that-names-nobody.test.ts     | 7 -------
+ 2 files changed, 1 insertion(+), 10 deletions(-)
+
+diff --git a/apps/desktop/test/a-successful-answer-says-in-words-what-its-payload-held.test.ts b/apps/desktop/test/a-successful-answer-says-in-words-what-its-payload-held.test.ts
+index f1b10d6d4..8b5e8414b 100644
+--- a/apps/desktop/test/a-successful-answer-says-in-words-what-its-payload-held.test.ts
++++ b/apps/desktop/test/a-successful-answer-says-in-words-what-its-payload-held.test.ts
+@@ -577,9 +577,7 @@ describe('a successful answer says in words what its payload held', () => {
+       expect(taken.text.split('\n')[0]).toBe(
+         `Took on ${taken.structured?.['label'] as string} under ${taken.structured?.['under'] as string} for the person.`,
+       )
+-      expect(taken.text).toContain(
+-        `[${String(taken.structured?.['label'])} · A request with a memorable title](brocrew://piece/${String(taken.structured?.['piece'])})`,
+-      )
++      expect(taken.text).not.toContain('brocrew://')
+     })
+ 
+     it('create_agent says the name this app chose, not the slug it was sent', async () => {
+diff --git a/apps/desktop/test/the-roster-that-names-nobody.test.ts b/apps/desktop/test/the-roster-that-names-nobody.test.ts
+index c8485e8c3..3581357cc 100644
+--- a/apps/desktop/test/the-roster-that-names-nobody.test.ts
++++ b/apps/desktop/test/the-roster-that-names-nobody.test.ts
+@@ -262,7 +262,6 @@ describe('610 · the roster that names nobody', () => {
+     text: string,
+     prose: string,
+     session: string,
+-    title: string,
+     slug: string,
+   ): void {
+     const root = store.rootOf(session)
+@@ -290,7 +289,6 @@ describe('610 · the roster that names nobody', () => {
+         listed.text,
+         `conversation W1 · Ada · Ada (ada) · Claude · idle${runsOn}${lastActive(ada)} · holds W1`,
+         ada,
+-        'Ada',
+         'ada',
+       )
+       expect((listed.structured.agents as AgentCard[])[0]?.whose).toEqual({
+@@ -320,7 +318,6 @@ describe('610 · the roster that names nobody', () => {
+         `conversation W1 · worker · worker · Claude · idle${runsOn}${lastActive(worker)} · holds W1`,
+         worker,
+         'worker',
+-        'worker',
+       )
+ 
+       // ⚑ **The paired positive, one fact over** — `profileText`'s rule is that a display name
+@@ -330,7 +327,6 @@ describe('610 · the roster that names nobody', () => {
+         (await ask(worker, 'list_agents')).text,
+         `conversation W1 · Ada · Ada (worker) · Claude · idle${runsOn}${lastActive(worker)} · holds W1`,
+         worker,
+-        'Ada',
+         'worker',
+       )
+     })
+@@ -346,7 +342,6 @@ describe('610 · the roster that names nobody', () => {
+         (await ask(dev, 'list_agents')).text,
+         `conversation W1 · Ada · Ada (Dev) · Claude · idle${runsOn}${lastActive(dev)} · holds W1`,
+         dev,
+-        'Ada',
+         'dev',
+       )
+     })
+@@ -357,7 +352,6 @@ describe('610 · the roster that names nobody', () => {
+         (await ask(brobot, 'list_agents')).text,
+         `conversation W1 · ${DEFAULT_PROFILE_LABEL} · ${DEFAULT_PROFILE_LABEL} (${DEFAULT_PROFILE_ID}) · Claude · idle${runsOn}${lastActive(brobot)} · holds W1`,
+         brobot,
+-        DEFAULT_PROFILE_LABEL,
+         'brobot',
+       )
+     })
+@@ -484,7 +478,6 @@ describe('610 · the roster that names nobody', () => {
+         asked.text,
+         `conversation W1 · Ada · Ada (ada) · Claude · idle${runsOn}${lastActive(ada)} · holds W1`,
+         ada,
+-        'Ada',
+         'ada',
+       )
+       expect((asked.structured.agent as AgentCard).whose).toEqual({
+-- 
+2.54.0 (Apple Git-157)
+
+
+From 9346da050211b3015f5e1bd9ad6fb87a6263be32 Mon Sep 17 00:00:00 2001
+From: BroCrew <343827643+brocrew@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 08:24:13 +0000
+Subject: [PATCH 4/7] Keep past-work tool replies in plain text and remove
+ unused navigation methods
+
+---
+ apps/desktop/src/main/runtime/runtime-host.ts     | 15 ---------------
+ .../src/main/runtime/tool-families/host.ts        |  2 --
+ apps/desktop/src/shared/past-work-search.ts       |  6 +++---
+ .../desktop/test/profile-past-work-search.test.ts |  7 +++++--
+ 4 files changed, 8 insertions(+), 22 deletions(-)
+
+diff --git a/apps/desktop/src/main/runtime/runtime-host.ts b/apps/desktop/src/main/runtime/runtime-host.ts
+index 60c25efba..32b979756 100644
+--- a/apps/desktop/src/main/runtime/runtime-host.ts
++++ b/apps/desktop/src/main/runtime/runtime-host.ts
+@@ -8088,21 +8088,6 @@ export class RuntimeHost implements LiveHost {
+     return admitted ? owner : address
+   }
+ 
+-  /** The recorded profile of an already named conversation, without opening it. */
+-  navigationProfileForConversation(conversation: string): string | null {
+-    return this.deps.store.identityOf(conversation)?.profileSlug ?? null
+-  }
+-
+-  /** The stable identity behind an already named profile; reading creates nothing. */
+-  navigationIdentity(profile: string): { readonly id: string; readonly name: string } | null {
+-    const identity = this.deps.store
+-      .agentIdentities()
+-      .find((one) => one.slug === foldProfileName(profile))
+-    return identity === undefined
+-      ? null
+-      : { id: identity.id, name: identity.displayName ?? identity.slug }
+-  }
+-
+   /**
+    * 🔴 **Which IDENTITIES this caller may be told about** (488, HO-020's `list_profiles`,
+    * HO-031 §2.3) — the population {@link RuntimeHost.agentsVisibleTo} cannot reach.
+diff --git a/apps/desktop/src/main/runtime/tool-families/host.ts b/apps/desktop/src/main/runtime/tool-families/host.ts
+index b413304d6..f7155ac4b 100644
+--- a/apps/desktop/src/main/runtime/tool-families/host.ts
++++ b/apps/desktop/src/main/runtime/tool-families/host.ts
+@@ -166,8 +166,6 @@ export interface AgentToolHost {
+   tookItsPlace(sessionId: string): string | null
+   whyWhatIsHeldWaits(sessionId: string, itsStopIsSaid?: boolean): string | null
+   profilesVisibleTo(after?: string): ProfileReading
+-  navigationIdentity?(profile: string): { readonly id: string; readonly name: string } | null
+-  navigationProfileForConversation?(conversation: string): string | null
+   agentRecord(profile: string, by: Caller, me: string | null): AgentRecordReading
+   replyToParent(
+     input: {
+diff --git a/apps/desktop/src/shared/past-work-search.ts b/apps/desktop/src/shared/past-work-search.ts
+index 8374c6728..b145ef50a 100644
+--- a/apps/desktop/src/shared/past-work-search.ts
++++ b/apps/desktop/src/shared/past-work-search.ts
+@@ -1,5 +1,5 @@
+ import { z } from 'zod'
+-import { conversationLink } from './links'
++import { pieceLine } from './piece-called'
+ import { refusalReason } from './refusals'
+ import { workSearchRefusal } from './work-search-words'
+ 
+@@ -293,7 +293,7 @@ export function pastWorkSearchInWords(
+   const rows = result.hits.map((hit) => {
+     const archive = hit.archived ? ' · archived' : ''
+     const state = hit.state === '' ? '' : ` · ${hit.state}`
+-    const lines = [`${conversationLink(hit.conversation, hit.line)}${state}${archive}`]
++    const lines = [`${hit.line}${state}${archive}`]
+     lines.push(
+       hit.matched_field === 'work title or brief'
+         ? 'Matched a work title or brief.'
+@@ -303,7 +303,7 @@ export function pastWorkSearchInWords(
+       const reference = hit.turn.id ?? `event ${hit.turn.ordinal}`
+       lines.push(`Recorded ${hit.turn.at} · ${reference}`)
+     }
+-    if (hit.piece !== null) lines.push(hit.link)
++    if (hit.piece !== null) lines.push(pieceLine(hit.label, hit.title))
+     return lines.join('\n')
+   })
+   if (
+diff --git a/apps/desktop/test/profile-past-work-search.test.ts b/apps/desktop/test/profile-past-work-search.test.ts
+index 33b324b92..e101ba366 100644
+--- a/apps/desktop/test/profile-past-work-search.test.ts
++++ b/apps/desktop/test/profile-past-work-search.test.ts
+@@ -583,7 +583,7 @@ it('returns five distinct results and caps indexed message text', () => {
+ it('exposes the real tool with archived results and rejects widened scope or malformed queries', async () => {
+   const w = world()
+   w.create('fictional-caller')
+-  w.create('fictional-target', 'fictional-other-profile')
++  const target = w.create('fictional-target', 'fictional-other-profile')
+   w.append('fictional-target', { type: 'assistant_message', text: 'archivequartz' })
+   w.append(
+     'fictional-target',
+@@ -639,7 +639,9 @@ it('exposes the real tool with archived results and rejects widened scope or mal
+     hits: [expect.objectContaining({ archived: true })],
+   })
+   expect(answer.text).toContain('archived')
+-  expect(answer.text).toContain('brocrew://conversation/')
++  expect(answer.text).not.toContain('brocrew://')
++  expect(answer.text).toContain('conversation ')
++  expect(answer.text).toContain(target.label)
+   expect(answer.text).toContain('Recorded 2027-01-15T08:00:00.000Z')
+   expect(answer.text).not.toContain('last active')
+   const transcript = await tool.call({ words: 'archivequartz', in: 'transcripts' })
+@@ -654,6 +656,7 @@ it('exposes the real tool with archived results and rejects widened scope or mal
+     ],
+   })
+   expect(transcript.text).toContain('Recorded 2027-01-15T08:00:00.000Z')
++  expect(transcript.text).not.toContain('brocrew://')
+   const dated = await tool.call({ words: 'archivequartz', from: '2027-01-15', to: '2027-01-15' })
+   expect(dated.structured).toMatchObject({
+     outcome: 'ok',
+-- 
+2.54.0 (Apple Git-157)
+
+
+From 08776e0a6e3f96bbb234f6991457545c692eeadc Mon Sep 17 00:00:00 2001
+From: BroCrew <343827643+brocrew@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 08:27:38 +0000
+Subject: [PATCH 5/7] Preserve matched work titles and remove obsolete
+ navigation stubs
+
+---
+ apps/desktop/src/shared/past-work-search.ts           | 5 ++++-
+ apps/desktop/test/a-list-returns-what-is-open.test.ts | 2 --
+ apps/desktop/test/profile-past-work-search.test.ts    | 3 +++
+ 3 files changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/apps/desktop/src/shared/past-work-search.ts b/apps/desktop/src/shared/past-work-search.ts
+index b145ef50a..4386b5c1e 100644
+--- a/apps/desktop/src/shared/past-work-search.ts
++++ b/apps/desktop/src/shared/past-work-search.ts
+@@ -303,7 +303,10 @@ export function pastWorkSearchInWords(
+       const reference = hit.turn.id ?? `event ${hit.turn.ordinal}`
+       lines.push(`Recorded ${hit.turn.at} · ${reference}`)
+     }
+-    if (hit.piece !== null) lines.push(pieceLine(hit.label, hit.title))
++    if (hit.piece !== null)
++      lines.push(
++        pieceLine(hit.label, hit.matched_field === 'work title or brief' ? hit.snippet : hit.title),
++      )
+     return lines.join('\n')
+   })
+   if (
+diff --git a/apps/desktop/test/a-list-returns-what-is-open.test.ts b/apps/desktop/test/a-list-returns-what-is-open.test.ts
+index 359d82b45..a5ffcd6a2 100644
+--- a/apps/desktop/test/a-list-returns-what-is-open.test.ts
++++ b/apps/desktop/test/a-list-returns-what-is-open.test.ts
+@@ -92,8 +92,6 @@ function theTools(
+       if (id !== HELPER && id !== ME) throw new Error(`named an unexpected conversation: ${id}`)
+       return 'Ada'
+     },
+-    navigationProfileForConversation: () => null,
+-    navigationIdentity: () => null,
+     whatToCallTheConversation: (conversation: string) => {
+       if (conversation !== HELPER) throw new Error(`named an unexpected holder: ${conversation}`)
+       return 'Ada'
+diff --git a/apps/desktop/test/profile-past-work-search.test.ts b/apps/desktop/test/profile-past-work-search.test.ts
+index e101ba366..b10ae1974 100644
+--- a/apps/desktop/test/profile-past-work-search.test.ts
++++ b/apps/desktop/test/profile-past-work-search.test.ts
+@@ -757,6 +757,9 @@ it('returns work titles and briefs alongside a bounded transcript read', async (
+   for (const phrase of [title, brief]) {
+     const page = await search.searchPastWork(caller, phrase)
+     expect(pastWorkSearchResult.safeParse(page).success).toBe(true)
++    if (!page.ok) throw new Error('fictional search failed')
++    expect(pastWorkSearchInWords(page, false)).toContain(`${label} · ${title}`)
++    expect(pastWorkSearchInWords(page, false)).not.toContain('brocrew://')
+     expect(page).toMatchObject({
+       ok: true,
+       hits: [
+-- 
+2.54.0 (Apple Git-157)
+
+
+From 9944c5ee4834fd7d68a32fb55ef97dc4f532142a Mon Sep 17 00:00:00 2001
+From: BroCrew <343827643+brocrew@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 08:30:13 +0000
+Subject: [PATCH 6/7] Keep matched work titles distinct from conversation
+ titles
+
+---
+ apps/desktop/src/main/runtime/work-search.ts  |  2 +-
+ apps/desktop/src/shared/past-work-search.ts   |  5 +----
+ .../test/profile-past-work-search.test.ts     | 19 +++++++++++++++++++
+ 3 files changed, 21 insertions(+), 5 deletions(-)
+
+diff --git a/apps/desktop/src/main/runtime/work-search.ts b/apps/desktop/src/main/runtime/work-search.ts
+index 06c20b814..9f1397a88 100644
+--- a/apps/desktop/src/main/runtime/work-search.ts
++++ b/apps/desktop/src/main/runtime/work-search.ts
+@@ -91,7 +91,7 @@ export class WorkSearch {
+               task === undefined
+                 ? conversationLink(hit.conversation, hit.address)
+                 : pieceLink(task.piece, task.label, task.title ?? ''),
+-            title: hit.title,
++            title: task === undefined ? hit.title : task.title,
+             state: task?.state ?? '',
+             last_active: new Date(hit.last_active_at).toISOString(),
+             archived: this.archived.has(hit.conversation),
+diff --git a/apps/desktop/src/shared/past-work-search.ts b/apps/desktop/src/shared/past-work-search.ts
+index 4386b5c1e..b145ef50a 100644
+--- a/apps/desktop/src/shared/past-work-search.ts
++++ b/apps/desktop/src/shared/past-work-search.ts
+@@ -303,10 +303,7 @@ export function pastWorkSearchInWords(
+       const reference = hit.turn.id ?? `event ${hit.turn.ordinal}`
+       lines.push(`Recorded ${hit.turn.at} · ${reference}`)
+     }
+-    if (hit.piece !== null)
+-      lines.push(
+-        pieceLine(hit.label, hit.matched_field === 'work title or brief' ? hit.snippet : hit.title),
+-      )
++    if (hit.piece !== null) lines.push(pieceLine(hit.label, hit.title))
+     return lines.join('\n')
+   })
+   if (
+diff --git a/apps/desktop/test/profile-past-work-search.test.ts b/apps/desktop/test/profile-past-work-search.test.ts
+index b10ae1974..25e5b5c01 100644
+--- a/apps/desktop/test/profile-past-work-search.test.ts
++++ b/apps/desktop/test/profile-past-work-search.test.ts
+@@ -792,6 +792,25 @@ it('returns work titles and briefs alongside a bounded transcript read', async (
+     caller,
+     title,
+   )
++  const read = await engine.read(caller, { words: brief })
++  if (!read.ok) throw new Error('fictional work search failed')
++  vi.spyOn(engine, 'read').mockResolvedValue({
++    ...read,
++    page: {
++      ...read.page,
++      hits: read.page.hits.map((hit) => ({
++        ...hit,
++        title: 'Conversation title',
++        matched_tasks: hit.matched_tasks.map((task) => ({ ...task, title: null })),
++      })),
++    },
++  })
++  const untitled = await search.searchPastWork(caller, brief)
++  if (!untitled.ok) throw new Error('fictional past-work search failed')
++  expect(untitled.hits[0]).toMatchObject({ piece, label, title: null })
++  const untitledText = pastWorkSearchInWords(untitled, false)
++  expect(untitledText.split('\n')).toContain(label)
++  expect(untitledText).not.toContain(`${label} · Conversation title`)
+ })
+ 
+ it.each([0, 1])('previews transcripts even when work is incomplete (%i)', async (skipped) => {
+-- 
+2.54.0 (Apple Git-157)
+
+
+From da976ada7cc5824102da7d85ed37371041346b62 Mon Sep 17 00:00:00 2001
+From: BroCrew <343827643+brocrew@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 08:33:04 +0000
+Subject: [PATCH 7/7] Format roster reply test helper
+
+---
+ apps/desktop/test/the-roster-that-names-nobody.test.ts | 7 +------
+ 1 file changed, 1 insertion(+), 6 deletions(-)
+
+diff --git a/apps/desktop/test/the-roster-that-names-nobody.test.ts b/apps/desktop/test/the-roster-that-names-nobody.test.ts
+index 3581357cc..f29ad41f3 100644
+--- a/apps/desktop/test/the-roster-that-names-nobody.test.ts
++++ b/apps/desktop/test/the-roster-that-names-nobody.test.ts
+@@ -258,12 +258,7 @@ describe('610 · the roster that names nobody', () => {
+    */
+   const runsOn = ' · on “default” at medium effort (requested)'
+ 
+-  function expectRosterText(
+-    text: string,
+-    prose: string,
+-    session: string,
+-    slug: string,
+-  ): void {
++  function expectRosterText(text: string, prose: string, session: string, slug: string): void {
+     const root = store.rootOf(session)
+     const identity = store.agentIdentities().find((one) => one.slug === slug)
+     if (root === null || identity === undefined) throw new Error('fictional roster records missing')
+-- 
+2.54.0 (Apple Git-157)
+
