@@ -181,6 +181,7 @@ describe('Shared dialog and system-entry frames', () => {
       expect(getComputedStyle(element(m.host, '.msg-meta strong')).fontWeight).not.toBe('400')
       expect(m.q('continuation-mark').textContent).toBe('sent for you')
       expect(m.all('continuation-why')).toHaveLength(1)
+      expect(m.q(`${cy}-message`).contains(element(m.host, '.time'))).toBe(false)
     } else {
       // A notice opens flat in its card, whose line already names the app.
       expect(element(m.host, '.exchange-heading').textContent).toBe(
@@ -191,7 +192,6 @@ describe('Shared dialog and system-entry frames', () => {
     const body = m.q(`${cy}-message`)
     expect(body.textContent?.trim()).toBe(text)
     expect(getComputedStyle(body).whiteSpace).toBe('pre-wrap')
-    expect(body.contains(m.host.querySelector('.time'))).toBe(false)
     m.q('model-got-switch').click()
     await nextTick()
     expect(m.q('what-the-model-got')).toBeDefined()

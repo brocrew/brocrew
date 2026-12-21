@@ -32,9 +32,9 @@ import StateBadge from './StateBadge.vue'
  *  - **The state word** when there is no outcome to draw, which is every report that is not a
  *    reply. ⚠️ Never *"nothing needed"*: an absent claim on a report that is not `answered` means
  *    *nobody has said* — see `personsPart`.
- *  - **The mark**, present only when an agent said a person must act, in the attention colours
- *    (`styles/attention-mark.css`), the same as on the folded card's line: it is the one thing on
- *    the row that needs the person.
+ *  - **The mark**, present only when an agent said a person must act, in the app's amber chip
+ *    (`bb-chip--waiting`), the same as on the folded card's line: it is the one thing on the row
+ *    that needs the person.
  *
  * ⛔ **No control, no count, no live region.** Nothing here summons anybody: it is a record of
  * what an agent said, and the difference between the two rows HO-019 §2 names is whether this line
@@ -57,14 +57,17 @@ defineProps<{
     </span>
     <!-- ⚑ **The cause when there is one, the state word otherwise** — see `WorkReading.word`. -->
     <span v-else class="wr-word" data-cy="work-report-word">{{ reading.word }}</span>
-    <span v-if="reading.mark" class="attention-mark" data-cy="work-report-mark">
+    <span
+      v-if="reading.mark"
+      class="wr-mark bb-chip bb-chip--pill bb-chip--waiting"
+      data-cy="work-report-mark"
+    >
       <svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
       {{ reading.mark }}
     </span>
   </p>
 </template>
 
-<style scoped src="../styles/attention-mark.css"></style>
 <style scoped>
 .wr-outcome {
   display: inline-flex;
@@ -97,5 +100,19 @@ defineProps<{
   font-size: var(--type-caption);
   font-weight: var(--fw-bold);
   white-space: nowrap;
+}
+
+/* The app's amber chip, at the outcome badge's 20px so the two share one line. */
+.wr-mark {
+  height: 20px;
+  padding-block: 0;
+  font-weight: var(--fw-bold);
+  white-space: nowrap;
+}
+
+.wr-mark .icon {
+  width: 11px;
+  height: 11px;
+  flex: 0 0 auto;
 }
 </style>

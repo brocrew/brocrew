@@ -134,10 +134,10 @@ describe('a report a person has to act on folds too, and its line keeps the mark
     expect(m.q('exchange-toggle').getAttribute('aria-expanded')).toBe('false')
     const line = m.q('exchange-attention')
     expect(words(line)).toBe('a person has to act')
-    // In the attention ink, the warning line's amber, not the state's grey.
+    // In the app's amber chip ink, not the state's grey.
     const ink = getComputedStyle(line).color
     const probe = document.createElement('span')
-    probe.style.color = 'var(--waiting)'
+    probe.style.color = 'var(--waiting-text)'
     line.parentElement!.append(probe)
     expect(ink).toBe(getComputedStyle(probe).color)
     probe.remove()
@@ -151,6 +151,33 @@ describe('a report a person has to act on folds too, and its line keeps the mark
     expect(getComputedStyle(m.q('work-report-mark')).backgroundColor).toBe(
       getComputedStyle(line).backgroundColor,
     )
+  })
+
+  it('on a phone the line keeps room to open it, and the mark shrinks rather than the toggle', () => {
+    const m = mount(
+      ConversationPane,
+      paneProps({
+        record: record([
+          reported(
+            {
+              piece: 'work_44',
+              label: 'W7.44',
+              owner: 'sess_mai',
+              state: 'answered',
+              outcome: 'blocked',
+              needsUserAction: true,
+            },
+            'W7.44 · Pay the bakery was answered: blocked.',
+          ),
+        ]),
+        held: ['sess_mai'],
+        touch: true,
+      }),
+      { width: 390, height: 800 },
+    )
+    expect(m.all('exchange-where')).toHaveLength(1)
+    expect(m.q('exchange-toggle').getBoundingClientRect().width).toBeGreaterThan(80)
+    expect(visible(m.q('exchange-attention'))).toBe(true)
   })
 
   it('so does work waiting on a person or on an answer, like a plain answered report', () => {

@@ -140,10 +140,14 @@ const heading = computed(() => {
           :aria-description="exchange.stateDetail"
           >{{ exchange.state }}</span
         >
-        <span v-if="exchange.attention" class="attention-mark" data-cy="exchange-attention">
-          <svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
-          {{ exchange.attention }}
-        </span>
+        <span
+          v-if="exchange.attention"
+          class="exchange-attention bb-chip bb-chip--pill bb-chip--waiting"
+          data-cy="exchange-attention"
+          :title="exchange.attention"
+          ><svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
+          {{ exchange.attention }}</span
+        >
         <span class="exchange-time" :title="fullTime(exchange.at)">{{
           clockTime(exchange.at)
         }}</span>
@@ -265,6 +269,26 @@ const heading = computed(() => {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The app's amber chip, at the line's 20px pill height, shrinking with the state so a narrow line
+   keeps its toggle. */
+.exchange-attention {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 25%;
+  height: 20px;
+  flex: 0 1 auto;
+  padding-block: 0;
+  font-weight: var(--fw-bold);
+  line-height: calc(20px - 2 * var(--border-width));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exchange-attention .icon {
+  width: 11px;
+  height: 11px;
+  margin-inline-end: var(--space-2);
+  vertical-align: -1px;
+}
 .exchange-state.explained {
   max-width: 100%;
   flex-basis: 100%;
@@ -299,4 +323,3 @@ const heading = computed(() => {
 </style>
 
 <style scoped src="../styles/disclosure-chevron.css"></style>
-<style scoped src="../styles/attention-mark.css"></style>
