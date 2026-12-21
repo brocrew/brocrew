@@ -18,7 +18,6 @@ import { createToolServer } from './toolServer.js'
 import { createGoogleTools } from './tools.js'
 
 export const VERSION = releaseMetadata.version
-const HOST = '127.0.0.1'
 
 export interface AppDeps {
   /** Tests stand in for Google, the browser and the clock; the real plugin passes none of these. */
@@ -69,16 +68,14 @@ export async function startGoogle(
   })
   const tools = createGoogleTools({ config, google, endpoints })
   const receipts = new CallReceipts()
-  const app = createMcpExpressApp({ host: HOST, allowedHosts: ['localhost', HOST, '[::1]'] })
-  app.use(createAuthMiddleware(config.token, config.adminToken, logger))
   const server = await startMcpHttp({
-    app,
+    createApp: (hosts) =>
+      createMcpExpressApp(hosts).use(createAuthMiddleware(config.token, config.adminToken, logger)),
     port: config.port,
-    host: HOST,
     createTransport: (settings) => new StreamableHTTPServerTransport(settings),
     connect: (transport) => createToolServer('google', VERSION, tools, receipts).connect(transport),
     isInitializeRequest,
-    setupRoutes: () =>
+    setupRoutes: (app) =>
       registerAdminRoutes(app, {
         accounts,
         google,
@@ -88,7 +85,10 @@ export async function startGoogle(
         configured: client.id !== '',
       }),
   })
-  logger.info('listening', { host: HOST, port: (server.httpServer.address() as AddressInfo).port })
+  logger.info('listening', {
+    host: '127.0.0.1',
+    port: (server.httpServer.address() as AddressInfo).port,
+  })
   return {
     httpServer: server.httpServer,
     close: async () => {

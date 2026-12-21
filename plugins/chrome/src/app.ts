@@ -1,7 +1,10 @@
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
-import { startHttpMcpServer, resolveBindHost } from './shared/httpMcpServer.js'
-import type { RunningHttpMcpServer } from './shared/httpMcpServer.js'
+import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
+import type { Server as HttpServer } from 'node:http'
+import { startMcpHttp } from '../../shared/mcp-http.js'
 import { createToolServer } from './shared/toolServer.js'
 import { ConfigError } from './config.js'
 import type { AgentChromeConfig } from './config.js'
@@ -28,7 +31,6 @@ import { CallReceipts } from '../../shared/call-receipts.js'
 import { retryAsync } from '../../shared/atomic-file.js'
 import releaseMetadata from '../manifest-template.json' with { type: 'json' }
 export const VERSION = releaseMetadata.version
-const ALLOWED_HOSTS = ['localhost', '127.0.0.1', '[::1]']
 const LOOPBACK = new Set(['127.0.0.1', 'localhost', '::1'])
 export interface AppDeps {
   browser: ProfileBrowser
@@ -40,7 +42,7 @@ export interface AppDeps {
   windows?: WindowTasks
 }
 export interface RunningAgentChrome {
-  httpServer: RunningHttpMcpServer['httpServer']
+  httpServer: HttpServer
   store: ProfileStore
   tabs: TabRegistry
   windows: WindowTasks
@@ -51,7 +53,8 @@ export async function startAgentChrome(
   deps: AppDeps,
 ): Promise<RunningAgentChrome> {
   const logger = deps.logger ?? createLogger('agent-chrome')
-  if (!LOOPBACK.has(resolveBindHost('127.0.0.1')))
+  const host = process.env.MCP_BIND_HOST?.trim() || '127.0.0.1'
+  if (!LOOPBACK.has(host))
     throw new ConfigError('agent-chrome listens on loopback only; unset MCP_BIND_HOST')
   const store =
     deps.store ??
@@ -100,19 +103,22 @@ export async function startAgentChrome(
     logger.warn('call journal unavailable')
   }
   const receipts = new CallReceipts()
-  const server = await startHttpMcpServer({
+  const server = await startMcpHttp({
+    createApp: (hosts) =>
+      createMcpExpressApp(hosts).use(createAuthMiddleware(config.token, config.adminToken, logger)),
     port: config.port,
-    host: '127.0.0.1',
-    allowedHosts: ALLOWED_HOSTS,
-    middleware: [createAuthMiddleware(config.token, config.adminToken, logger)],
-    createServer: () =>
+    host,
+    createTransport: (settings) => new StreamableHTTPServerTransport(settings),
+    connect: (transport) =>
       createToolServer({
         name: 'agent-chrome',
         version: VERSION,
         tools,
         receipts,
         observe: journal?.begin,
-      }),
+      }).connect(transport),
+    isInitializeRequest,
+    onRequestError: (error) => console.error('Error handling MCP request:', error),
     setupRoutes: (app) =>
       registerAdminRoutes(app, {
         store,

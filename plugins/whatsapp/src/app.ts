@@ -1,8 +1,11 @@
 import { watchGroupMessages } from './subscriptions.js'
 import type { conversationMessages } from '../../shared/conversation-messages.js'
 import type { AddressInfo } from 'node:net'
-import { startHttpMcpServer } from './shared/httpMcpServer.js'
-import type { RunningHttpMcpServer } from './shared/httpMcpServer.js'
+import type { Server as HttpServer } from 'node:http'
+import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
+import { startMcpHttp } from '../../shared/mcp-http.js'
 import { createToolServer } from './shared/toolServer.js'
 import type { Bridge } from './bridge.js'
 import type { WhatsAppConfig } from './config.js'
@@ -23,7 +26,7 @@ export interface AppDeps {
   logger?: Logger
 }
 export interface RunningWhatsApp {
-  httpServer: RunningHttpMcpServer['httpServer']
+  httpServer: HttpServer
   settings: SettingsStore
   close(): Promise<void>
 }
@@ -39,10 +42,14 @@ export async function startWhatsApp(
     settings,
   })
   const receipts = new CallReceipts()
-  const server = await startHttpMcpServer({
+  const server = await startMcpHttp({
+    createApp: (hosts) =>
+      createMcpExpressApp(hosts).use(createAuthMiddleware(config.token, config.adminToken, logger)),
     port: config.port,
-    middleware: [createAuthMiddleware(config.token, config.adminToken, logger)],
-    createServer: () => createToolServer({ name: 'whatsapp', version: VERSION, tools, receipts }),
+    createTransport: (settings) => new StreamableHTTPServerTransport(settings),
+    connect: (transport) =>
+      createToolServer({ name: 'whatsapp', version: VERSION, tools, receipts }).connect(transport),
+    isInitializeRequest,
     setupRoutes: (app) =>
       registerAdminRoutes(app, { bridge: deps.bridge, settings, logger, version: VERSION }),
   })

@@ -3,7 +3,10 @@ import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { expect, it } from 'vitest'
-import { startHttpMcpServer } from '../src/shared/httpMcpServer.js'
+import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
+import { startMcpHttp } from '../../shared/mcp-http.js'
 import { createToolServer } from '../src/shared/toolServer.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
 import { harness } from './fakes.js'
@@ -38,14 +41,17 @@ it('returns a usable tab receipt over MCP with the fictional page response still
     }
     return page
   }
-  const server = await startHttpMcpServer({
+  const server = await startMcpHttp({
+    createApp: createMcpExpressApp,
     port: 0,
-    createServer: () =>
+    createTransport: (settings) => new StreamableHTTPServerTransport(settings),
+    connect: (transport) =>
       createToolServer({
         name: 'fictional-tabs',
         version: '1',
         tools: createAgentChromeTools(h.deps),
-      }),
+      }).connect(transport),
+    isInitializeRequest,
   })
   const endpoint = new URL(
     `http://127.0.0.1:${(server.httpServer.address() as { port: number }).port}/mcp`,

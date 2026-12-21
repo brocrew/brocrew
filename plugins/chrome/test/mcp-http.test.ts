@@ -4,7 +4,10 @@ import { once } from 'node:events'
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
-import { startHttpMcpServer } from '../src/shared/httpMcpServer.js'
+import { createMcpExpressApp } from '@modelcontextprotocol/sdk/server/express.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
+import { startMcpHttp } from '../../shared/mcp-http.js'
 import { createToolServer } from '../src/shared/toolServer.js'
 import {
   CallReceipts,
@@ -12,6 +15,16 @@ import {
   CALL_RECEIPT_META,
   CALL_RECEIPT_TOOL,
 } from '../../shared/call-receipts.js'
+
+const listen = (createServer: () => Server, port = 0) =>
+  startMcpHttp({
+    createApp: createMcpExpressApp,
+    port,
+    createTransport: (settings) => new StreamableHTTPServerTransport(settings),
+    connect: (transport) => createServer().connect(transport),
+    isInitializeRequest,
+    ssePingIntervalMs: 0,
+  })
 
 function observeCall(events: string[], onAbort?: () => void) {
   return (tool: string, _args: unknown, signal: AbortSignal) => {
@@ -45,28 +58,25 @@ function observeCall(events: string[], onAbort?: () => void) {
 it('cancels the active HTTP request when its MCP caller leaves', async () => {
   const entered = Promise.withResolvers<AbortSignal>(),
     cancelled = Promise.withResolvers<boolean>()
-  const running = await startHttpMcpServer({
-    port: 0,
-    ssePingIntervalMs: 0,
-    createServer: () =>
-      createToolServer({
-        name: 'test',
-        version: '1',
-        tools: [
-          {
-            definition: { name: 'hold', inputSchema: { type: 'object' } },
-            async execute(_args, { signal }) {
-              entered.resolve(signal!)
-              await new Promise((resolve) =>
-                signal!.addEventListener('abort', resolve, { once: true }),
-              )
-              cancelled.resolve(signal!.aborted)
-              return { content: [] }
-            },
+  const running = await listen(() =>
+    createToolServer({
+      name: 'test',
+      version: '1',
+      tools: [
+        {
+          definition: { name: 'hold', inputSchema: { type: 'object' } },
+          async execute(_args, { signal }) {
+            entered.resolve(signal!)
+            await new Promise((resolve) =>
+              signal!.addEventListener('abort', resolve, { once: true }),
+            )
+            cancelled.resolve(signal!.aborted)
+            return { content: [] }
           },
-        ],
-      }),
-  })
+        },
+      ],
+    }),
+  )
   const url = new URL(
     `http://127.0.0.1:${(running.httpServer.address() as { port: number }).port}/mcp`,
   )
@@ -114,30 +124,27 @@ it('answers a private completion query only after a cancelled tool callback ends
   const entered = Promise.withResolvers<void>()
   const ended = Promise.withResolvers<void>()
   const journalAborted = Promise.withResolvers<void>()
-  const running = await startHttpMcpServer({
-    port: 0,
-    ssePingIntervalMs: 0,
-    createServer: () =>
-      createToolServer({
-        name: 'test',
-        version: '1',
-        receipts,
-        observe: observeCall(events, () => journalAborted.resolve()),
-        tools: [
-          {
-            definition: { name: 'hold', inputSchema: { type: 'object' } },
-            async execute(_args, { signal }) {
-              entered.resolve()
-              await new Promise<void>((resolve) =>
-                signal!.addEventListener('abort', () => resolve(), { once: true }),
-              )
-              await ended.promise
-              return { content: [] }
-            },
+  const running = await listen(() =>
+    createToolServer({
+      name: 'test',
+      version: '1',
+      receipts,
+      observe: observeCall(events, () => journalAborted.resolve()),
+      tools: [
+        {
+          definition: { name: 'hold', inputSchema: { type: 'object' } },
+          async execute(_args, { signal }) {
+            entered.resolve()
+            await new Promise<void>((resolve) =>
+              signal!.addEventListener('abort', () => resolve(), { once: true }),
+            )
+            await ended.promise
+            return { content: [] }
           },
-        ],
-      }),
-  })
+        },
+      ],
+    }),
+  )
   const url = new URL(
     `http://127.0.0.1:${(running.httpServer.address() as { port: number }).port}/mcp`,
   )
@@ -267,10 +274,10 @@ it('preserves the real bind error when the HTTP port is already occupied', async
   await once(occupied, 'listening')
   try {
     await expect(
-      startHttpMcpServer({
-        port: (occupied.address() as { port: number }).port,
-        createServer: () => new Server({ name: 'fictional-bind-error', version: '1' }),
-      }),
+      listen(
+        () => new Server({ name: 'fictional-bind-error', version: '1' }),
+        (occupied.address() as { port: number }).port,
+      ),
     ).rejects.toMatchObject({ code: 'EADDRINUSE' })
   } finally {
     await new Promise<void>((resolve, reject) =>
