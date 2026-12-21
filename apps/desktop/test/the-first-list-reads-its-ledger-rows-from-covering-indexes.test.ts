@@ -2,7 +2,11 @@ import { rmSync } from 'node:fs'
 import { expect, it, onTestFinished } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
 import { createRoutingParentIndex } from '../src/main/db/routing-parent-index'
-import { PIECES_COVER_INDEX, WAIT_COVER_INDEX } from '../src/main/db/fold-cover-indexes'
+import {
+  PIECES_COVER_INDEX,
+  QUESTIONS_COVER_INDEX,
+  ROUTED_COVER_INDEX,
+} from '../src/main/db/fold-cover-indexes'
 import { fixtureDatabase, fixtureFolder } from './lib/host-fixture'
 
 /**
@@ -92,7 +96,7 @@ it('says the same from the covering indexes as from the table', () => {
   expect(statements.some((sql) => sql.includes(PIECES_COVER_INDEX.name))).toBe(false)
 
   createRoutingParentIndex(db)
-  for (const { name } of [PIECES_COVER_INDEX, WAIT_COVER_INDEX])
+  for (const { name } of [PIECES_COVER_INDEX, ROUTED_COVER_INDEX, QUESTIONS_COVER_INDEX])
     expect(db.prepare(`SELECT 1 FROM sqlite_master WHERE name = ?`).get(name)).toBeDefined()
   statements.length = 0
   const after = store()
@@ -110,11 +114,8 @@ it('says the same from the covering indexes as from the table', () => {
   const readThrough = (index: string) =>
     statements.find((sql) => sql.includes(`INDEXED BY ${index}`) && !sql.startsWith('CREATE'))
   const piecesRead = readThrough(PIECES_COVER_INDEX.name)
-  const waitReads = statements.filter(
-    (sql) => sql.includes(`INDEXED BY ${WAIT_COVER_INDEX.name}`) && !sql.startsWith('CREATE'),
-  )
-  const routedRead = waitReads.find((sql) => sql.includes('LIMIT 256'))
-  const raisedRead = waitReads.find((sql) => sql.includes('json_type(payload'))
+  const routedRead = readThrough(ROUTED_COVER_INDEX.name)
+  const raisedRead = readThrough(QUESTIONS_COVER_INDEX.name)
   expect(piecesRead).toBeDefined()
   expect(routedRead).toBeDefined()
   expect(raisedRead).toBeDefined()
@@ -123,11 +124,12 @@ it('says the same from the covering indexes as from the table', () => {
       new RegExp(`^SEARCH events USING COVERING INDEX ${PIECES_COVER_INDEX.name} `),
     ),
   )
-  const walksItsIndex = expect.stringMatching(
-    new RegExp(`^SEARCH events USING COVERING INDEX ${WAIT_COVER_INDEX.name} `),
+  const walks = (index: string) =>
+    expect.stringMatching(new RegExp(`^SEARCH events USING COVERING INDEX ${index} `))
+  expect(planOf(routedRead!, ['giver', 0, 5008])).toContainEqual(walks(ROUTED_COVER_INDEX.name))
+  expect(planOf(raisedRead!, ['giver', 0, Number.NEGATIVE_INFINITY])).toContainEqual(
+    walks(QUESTIONS_COVER_INDEX.name),
   )
-  expect(planOf(routedRead!, ['giver', 0, 5008])).toContainEqual(walksItsIndex)
-  expect(planOf(raisedRead!, ['giver', 0, Number.NEGATIVE_INFINITY])).toContainEqual(walksItsIndex)
 })
 
 it('answers a ledger written after the indexes were built from them too', () => {
@@ -150,21 +152,21 @@ it('loses nothing when an open is cut short, and the next open builds what is mi
   const exec = db.exec.bind(db)
   let cut = true
   ;(db as unknown as { exec: typeof db.exec }).exec = ((sql: string) => {
-    if (cut && sql.includes(WAIT_COVER_INDEX.name)) throw new Error('the open was cut short')
+    if (cut && sql.includes(ROUTED_COVER_INDEX.name)) throw new Error('the open was cut short')
     return exec(sql)
   }) as typeof db.exec
   const told: string[] = []
   createRoutingParentIndex(db, (line) => told.push(line))
   expect(told).toHaveLength(1)
-  expect(told[0]).toContain(WAIT_COVER_INDEX.name)
+  expect(told[0]).toContain(ROUTED_COVER_INDEX.name)
   expect(built(PIECES_COVER_INDEX.name)).toBe(true)
-  expect(built(WAIT_COVER_INDEX.name)).toBe(false)
+  expect(built(ROUTED_COVER_INDEX.name)).toBe(false)
   // Reading goes on without the index that is missing.
   expect(store().routedRequestsOf('giver')).toEqual(wanted)
 
   cut = false
   createRoutingParentIndex(db, (line) => told.push(line))
   expect(told).toHaveLength(1)
-  expect(built(WAIT_COVER_INDEX.name)).toBe(true)
+  expect(built(ROUTED_COVER_INDEX.name)).toBe(true)
   expect(store().routedRequestsOf('giver')).toEqual(wanted)
 })
