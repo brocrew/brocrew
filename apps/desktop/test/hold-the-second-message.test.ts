@@ -21,6 +21,7 @@ import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { pieceCalled, pieceNumbersOf } from '../src/shared/piece-called'
 import { whatThisAppAdded, withoutWhatThisAppAdds } from './lib/what-this-app-adds'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * # 🔴 657 · hold the second message instead of refusing it
@@ -212,13 +213,8 @@ describe('657 · hold the second message instead of refusing it', () => {
     answer.structured as Record<string, unknown>
 
   /** ⛔ Bounded, and it waits on the THING. */
-  const until = async (check: () => boolean | Promise<boolean>, what: string): Promise<void> => {
-    for (let n = 0; n < 400; n += 1) {
-      if (await check()) return
-      await new Promise((resolve) => setTimeout(resolve, 2))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const until = (check: () => boolean | Promise<boolean>, what: string): Promise<void> =>
+    pollUntil(check, what, { attempts: 400, intervalMs: 2 })
 
   const eventsOf = (sessionId: string): { type: string; [key: string]: unknown }[] =>
     store.events(sessionId).map((one) => one.event as { type: string; [key: string]: unknown })

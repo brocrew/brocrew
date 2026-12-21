@@ -20,6 +20,7 @@ import {
 } from '../src/main/runtime/agent-tools'
 import { SessionStillStarting } from '../src/main/runtime/session-unavailable'
 import { DEFAULT_PROFILE_ID, theMessagesOf } from '../src/shared/runtime-ipc'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * # 🔴 650 · a refusal that clears on its own
@@ -166,13 +167,8 @@ describe('650 · a refusal that clears on its own', () => {
     ])
 
   /** ⛔ **Bounded, and it waits on the THING** — a card's state, never a guessed duration. */
-  const until = async (check: () => boolean | Promise<boolean>, what: string): Promise<void> => {
-    for (let n = 0; n < 400; n += 1) {
-      if (await check()) return
-      await new Promise((resolve) => setTimeout(resolve, 2))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const until = (check: () => boolean | Promise<boolean>, what: string): Promise<void> =>
+    pollUntil(check, what, { attempts: 400, intervalMs: 2 })
 
   const cardsOf = async (
     call: ReturnType<typeof toolsOf>,

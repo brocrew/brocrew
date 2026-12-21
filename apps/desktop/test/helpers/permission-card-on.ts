@@ -3,6 +3,54 @@ import type { PieceRow } from '../../src/shared/task-contracts'
 import type { RuntimeHost, RuntimeEventSink } from './test-host'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { waitFor } from '../lib/host-fixture'
+import { pollUntil } from './test-timing'
+
+/** The newest permission card a conversation has not answered yet, if there is one. */
+export function openCardOn(
+  ledger: (sessionId: string) => TranscriptEvent[],
+  sessionId: string,
+): string | null {
+  const events = ledger(sessionId)
+  const answered = new Set(
+    events.flatMap((event) => (event.type === 'user_decision' ? [event.requestId] : [])),
+  )
+  const open = events.flatMap((event) =>
+    event.type === 'permission_request' && !answered.has(event.id) ? [event.id] : [],
+  )
+  return open.at(-1) ?? null
+}
+
+/**
+ * Waits until `until` holds, answering whatever card the conversation is parked on at each look,
+ * claiming the conversation first if that is refused. Bounded: 400 looks of 10 ms.
+ */
+export const anUnblockingWait =
+  (
+    current: () => {
+      ledger: (sessionId: string) => TranscriptEvent[]
+      host: Pick<RuntimeHost, 'claimSession' | 'respondPermission'>
+      window: RuntimeEventSink
+    },
+  ) =>
+  (sessionId: string, until: () => boolean, what: string): Promise<void> =>
+    pollUntil(
+      async () => {
+        if (until()) return true
+        const { ledger, host, window } = current()
+        const card = openCardOn(ledger, sessionId)
+        if (card !== null) {
+          try {
+            await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
+          } catch {
+            host.claimSession(sessionId, window)
+            await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
+          }
+        }
+        return false
+      },
+      what,
+      { attempts: 400, intervalMs: 10 },
+    )
 
 /** The newest permission card, once the ledger holds more than `after` of them. */
 export const permissionCardOn =

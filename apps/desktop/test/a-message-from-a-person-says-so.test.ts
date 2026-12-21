@@ -24,6 +24,7 @@ import { neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
 import { StartHandleKeepingRuntime as ProviderDouble } from './helpers/handle-keeping-runtime'
+import { anUnblockingWait, openCardOn } from './helpers/permission-card-on'
 
 /**
  * 🔴 **607 · a message from a person says so** — `HO-088` §4, the half `414` left to silence.
@@ -123,40 +124,10 @@ describe('607 · a message from a person says so', () => {
       .map((event) => withoutWhatThisAppAdds(event.text.replace(/^echo: /, '')))
       .slice(heardBefore.get(sessionId) ?? 0)
 
-  const pendingCardOn = (sessionId: string): string | null => {
-    const answered = new Set(
-      ledger(sessionId)
-        .filter((event) => event.type === 'user_decision')
-        .map((event) => (event.type === 'user_decision' ? event.requestId : '')),
-    )
-    const open = ledger(sessionId)
-      .filter((event) => event.type === 'permission_request')
-      .map((event) => (event.type === 'permission_request' ? event.id : ''))
-      .filter((id) => !answered.has(id))
-    return open.at(-1) ?? null
-  }
+  const pendingCardOn = (sessionId: string): string | null => openCardOn(ledger, sessionId)
 
   /** ⛔ Answer whatever this conversation is parked on until `until` holds — `413`'s helper. */
-  const unblockUntil = async (
-    sessionId: string,
-    until: () => boolean,
-    what: string,
-  ): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (until()) return
-      const card = pendingCardOn(sessionId)
-      if (card !== null) {
-        try {
-          await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
-        } catch {
-          host.claimSession(sessionId, window)
-          await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
-        }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const unblockUntil = anUnblockingWait(() => ({ ledger, host, window }))
 
   const receiptsIn = (sessionId: string): TranscriptEvent[] =>
     ledger(sessionId).filter((event) => event.type === 'message_sent')

@@ -18,6 +18,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
 import { claudeAuth } from '../src/main/connections/claude/by-connection'
 import { claudeLoginRenewer } from '../../../packages/runtime/src/claude/login-renewal'
+import { pollUntil } from './helpers/test-timing'
 
 // Queued compaction across a sign-in repair reopen and a preamble a provider turn interrupts.
 // Real host, ledger and Claude adapter over scripted SDK frames and a synthetic machine login.
@@ -238,16 +239,8 @@ describe('a queued compaction keeps its place across repair reopens and interrup
     rmSync(dir, { recursive: true, force: true })
   })
 
-  const waitFor = async (
-    predicate: () => boolean,
-    what: string | (() => string),
-  ): Promise<void> => {
-    for (let attempt = 0; attempt < 600; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${typeof what === 'string' ? what : what()}`)
-  }
+  const waitFor = (predicate: () => boolean, what: string | (() => string)): Promise<void> =>
+    pollUntil(predicate, what, { attempts: 600, intervalMs: 5 })
 
   const eventsOf = (sessionId: string): TranscriptEvent[] =>
     ledger.events(sessionId).map((entry) => entry.event)
