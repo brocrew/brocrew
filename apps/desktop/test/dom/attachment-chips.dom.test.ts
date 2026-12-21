@@ -113,9 +113,10 @@ it('reports missing files and clipboard failure beside the attachments', async (
   vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('clipboard unavailable'))
   view.all('attachment-copy')[0]!.click()
   await settle()
-  // The Copy control says it didn't copy beside itself, as it does everywhere.
-  const chip = view.all('attachment-copy')[0]!.parentElement!
-  expect(chip.querySelector('[role="status"]')!.textContent).toContain("didn't copy")
+  // An icon Copy control keeps its size: an alert, with what to do in its tooltip.
+  const copy = view.all('attachment-copy')[0]!
+  expect(copy.querySelector('use')!.getAttribute('href')).toBe('#i-alert')
+  expect(copy.getAttribute('title')).toContain("didn't copy")
 })
 
 it('wraps chips in a narrow column and keeps long names within it', () => {
