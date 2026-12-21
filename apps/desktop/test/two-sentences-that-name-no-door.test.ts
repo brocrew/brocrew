@@ -8,13 +8,10 @@ import { THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 
 import type { AgentToolAnswer, AgentToolset } from '@brobot2/runtime'
+import { pollUntil } from './helpers/test-timing'
 
-async function waitFor(predicate: () => Promise<boolean>, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 400; attempt++) {
-    if (await predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+function waitFor(predicate: () => Promise<boolean>, what: string): Promise<void> {
+  return pollUntil(predicate, what, { attempts: 400, intervalMs: 10 })
 }
 
 describe('two sentences that name a door', () => {

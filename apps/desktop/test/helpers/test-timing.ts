@@ -11,28 +11,29 @@ export interface PollOptions {
  * Looks at the predicate until it holds, then gives up with `timed out waiting for <what>`. It
  * looks once more before giving up: a stall (a loaded runner) can carry the clock past the limit
  * while the thing waited for has already happened, and a wait that gives up then reports a failure
- * the predicate would not have.
+ * the predicate would not have. The predicate may be asynchronous, and `what` may be a function
+ * read only on failure (a trace worth building only then).
  */
 export async function pollUntil(
-  predicate: () => boolean,
-  what: string,
+  predicate: () => boolean | Promise<boolean>,
+  what: string | (() => string),
   { intervalMs = 10, attempts = 400, timeoutMs }: PollOptions = {},
 ): Promise<void> {
   const pause = () => new Promise((resolve) => setTimeout(resolve, intervalMs))
   if (timeoutMs === undefined) {
     for (let attempt = 0; attempt < attempts; attempt++) {
-      if (predicate()) return
+      if (await predicate()) return
       await pause()
     }
   } else {
     const deadline = Date.now() + timeoutMs
     while (Date.now() < deadline) {
-      if (predicate()) return
+      if (await predicate()) return
       await pause()
     }
   }
-  if (predicate()) return
-  throw new Error(`timed out waiting for ${what}`)
+  if (await predicate()) return
+  throw new Error(`timed out waiting for ${typeof what === 'string' ? what : what()}`)
 }
 
 /** Waits until the predicate holds, polling every 10 ms for up to 4 seconds. */

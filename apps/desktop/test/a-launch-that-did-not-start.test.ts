@@ -17,6 +17,7 @@ import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { SessionUnavailable, unavailableOf } from '../src/main/runtime/session-unavailable'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * # 🔴 657 · a launch that did not start (`650` F2)
@@ -162,13 +163,8 @@ describe('657 · a launch that did not start', () => {
   }
 
   /** ⛔ Bounded, and it waits on the THING. */
-  const until = async (check: () => boolean | Promise<boolean>, what: string): Promise<void> => {
-    for (let n = 0; n < 400; n += 1) {
-      if (await check()) return
-      await new Promise((resolve) => setTimeout(resolve, 2))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const until = (check: () => boolean | Promise<boolean>, what: string): Promise<void> =>
+    pollUntil(check, what, { attempts: 400, intervalMs: 2 })
 
   it('keeps a task through a launch timeout and starts it later at the same address', async () => {
     host = buildHost(40)

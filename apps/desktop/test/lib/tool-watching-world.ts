@@ -26,6 +26,7 @@ import { waitFor } from './f093-host'
 import { newConversationGive } from './give-fixture'
 import type { ToolWatchingRuntime } from './provider-double'
 import type { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
+import { pollUntil } from '../helpers/test-timing'
 
 /** What a test reads off its world; every field is filled again before each test. */
 export interface ToolWatchingWorld {
@@ -306,15 +307,17 @@ export function aToolWatchingWorld(options: {
     }
   }
 
-  world.unblockUntil = async (sessionId, until, what) => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (until()) return
-      const card = pendingCardOn(sessionId)
-      if (card !== null) await answerCard(sessionId, card)
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  world.unblockUntil = (sessionId, until, what) =>
+    pollUntil(
+      async () => {
+        if (until()) return true
+        const card = pendingCardOn(sessionId)
+        if (card !== null) await answerCard(sessionId, card)
+        return false
+      },
+      what,
+      { attempts: 400, intervalMs: 10 },
+    )
 
   world.toolsOf = (sessionId) => {
     const set = agentToolsFor(world.host, sessionId)

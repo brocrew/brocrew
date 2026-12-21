@@ -9,6 +9,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { agentName } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
+import { pollUntil } from './helpers/test-timing'
 
 /** `FakeRuntime` with the toolset each launch was handed captured, so a test can act as that agent. */
 type WordsInARow = TranscriptEvent & { type: 'user_turn' | 'message_queued'; text: string }
@@ -77,14 +78,18 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
    * turn parked on its card holds what comes after it. ⛔ Bounded: 600 rounds of 10 ms at most.
    */
   const driveUntilHeard = async (sessionId: string, words: string): Promise<string> => {
-    for (let round = 0; round < 600; round += 1) {
-      const turn = heardBy(sessionId).find((one) => one.includes(words))
-      if (turn !== undefined) return turn
-      const card = theOpenCard(sessionId)
-      if (card !== null) await answerTheCard(sessionId, card)
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for "${words}" to reach ${sessionId}`)
+    const heard = () => heardBy(sessionId).find((one) => one.includes(words))
+    await pollUntil(
+      async () => {
+        if (heard() !== undefined) return true
+        const card = theOpenCard(sessionId)
+        if (card !== null) await answerTheCard(sessionId, card)
+        return false
+      },
+      `"${words}" to reach ${sessionId}`,
+      { attempts: 600, intervalMs: 10 },
+    )
+    return heard()!
   }
 
   /**

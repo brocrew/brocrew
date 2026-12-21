@@ -40,6 +40,7 @@ import {
 } from './lib/host-fixture'
 import { ProviderDouble } from './lib/provider-double'
 import { callOn } from './helpers/call-tool'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * 🔴 **708 · `R42` — a person's command goes to the provider exactly as typed.**
@@ -163,22 +164,24 @@ describe('708 · R42 — a person’s command goes to the provider exactly as ty
   }
 
   /** ⛔ Answer whatever a conversation is parked on until `until` holds — `413`'s helper. */
-  const unblockUntil = async (sessionId: string, until: () => boolean, what: string) => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (until()) return
-      const card = pendingCardOn(sessionId)
-      if (card !== null) {
-        try {
-          await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
-        } catch {
-          host.claimSession(sessionId, window)
-          await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
+  const unblockUntil = (sessionId: string, until: () => boolean, what: string): Promise<void> =>
+    pollUntil(
+      async () => {
+        if (until()) return true
+        const card = pendingCardOn(sessionId)
+        if (card !== null) {
+          try {
+            await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
+          } catch {
+            host.claimSession(sessionId, window)
+            await host.respondPermission(sessionId, card, { outcome: 'allow' }, window)
+          }
         }
-      }
-      await new Promise((resolve) => setTimeout(resolve, 10))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+        return false
+      },
+      what,
+      { attempts: 400, intervalMs: 10 },
+    )
 
   /**
    * ⚑ **A project manager and the worker it gave a piece to** — `607`'s pair: the one relationship

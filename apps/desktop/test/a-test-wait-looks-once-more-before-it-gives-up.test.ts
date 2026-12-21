@@ -69,3 +69,18 @@ it('an event wait ends at once when the thing is already there, and names what n
   await vi.advanceTimersByTimeAsync(1_000)
   await outcome
 })
+
+it('waits on an asynchronous predicate, and reads a lazy message only when it gives up', async () => {
+  let looks = 0
+  const asked = vi.fn(() => 'the late thing')
+  const arrives = pollUntil(async () => ++looks === 3, asked, { intervalMs: 10, attempts: 5 })
+  await vi.advanceTimersByTimeAsync(30)
+  await expect(arrives).resolves.toBeUndefined()
+  expect(asked).not.toHaveBeenCalled()
+
+  const never = pollUntil(async () => false, asked, { intervalMs: 10, attempts: 2 })
+  const outcome = expect(never).rejects.toThrow('timed out waiting for the late thing')
+  await vi.advanceTimersByTimeAsync(30)
+  await outcome
+  expect(asked).toHaveBeenCalledTimes(1)
+})

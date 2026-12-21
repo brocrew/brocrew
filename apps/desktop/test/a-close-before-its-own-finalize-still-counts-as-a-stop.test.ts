@@ -13,6 +13,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { THE_APP_ITSELF } from '../src/main/runtime/conversation-caller'
 import { RuntimeHost } from './helpers/test-host'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * # ⚑ D-017 · R1 — a Close counts as a stop from the instant it begins, not from its finalize
@@ -163,13 +164,8 @@ describe('M55 · a Close counts as a stop before its own finalize', () => {
     rmSync(work, { recursive: true, force: true })
   })
 
-  const until = async (check: () => boolean | Promise<boolean>, what: string): Promise<void> => {
-    for (let n = 0; n < 400; n += 1) {
-      if (await check()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const until = (check: () => boolean | Promise<boolean>, what: string): Promise<void> =>
+    pollUntil(check, what, { attempts: 400, intervalMs: 5 })
 
   const eventsOf = (sessionId: string): { type: string; [key: string]: unknown }[] =>
     store.events(sessionId).map((one) => one.event as { type: string; [key: string]: unknown })
