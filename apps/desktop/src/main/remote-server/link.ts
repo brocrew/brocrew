@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { checkAgentHost, agentHostModels, agentHostFrom } from './check'
 import { handedOnTheServer, serverFiles } from './files'
-import { createRemoteRuntime } from '@brobot2/runtime/remote'
+import { aServerLostBy, createRemoteRuntime } from '@brobot2/runtime/remote'
 import type { WirePrepareRequest, WirePrepareAnswer } from '../prepare-agent'
 import { agentHostBridge } from './session-link'
 import type { ServerTarget } from '@brobot2/shared'
@@ -31,7 +31,12 @@ export function agentHostLinkOver(
       }
     },
     prepare: async (of: Target, request: WirePrepareRequest) => {
-      return agentHostBridge(of).ask<WirePrepareAnswer>('prepare', request)
+      const bridge = agentHostBridge(of)
+      try {
+        return await bridge.ask<WirePrepareAnswer>('prepare', request)
+      } catch (error) {
+        throw aServerLostBy(bridge, error) ?? error
+      }
     },
     runtime: (of: Target, onStarted?: (facts: unknown) => void) =>
       createRemoteRuntime(of.provider, agentHostBridge(of), {
