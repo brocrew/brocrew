@@ -410,6 +410,25 @@ it('rotates a full file to one older copy, so the two never pass twice the cap',
   for (const name of names) expect((await stat(join(root, 'logs', name))).size).toBeLessThan(2400)
 })
 
+it('keeps 36 hours of a busy day with Debug on, even just after it rotates', async () => {
+  // A busy 0.2.79 walk wrote 702 KB an hour with Debug on; each hour here is ten 70.2 KB lines.
+  const root = await folder()
+  const file = join(root, 'logs', 'brocrew.log')
+  openLog(file, { debug: true, console: false, sync: true })
+  const filler = 'x'.repeat(70_200)
+  const oldestHourKept = async () => {
+    const names = await readdir(join(root, 'logs'))
+    const kept = (await Promise.all(names.map((name) => text(join(root, 'logs', name))))).join('')
+    return Math.min(...[...kept.matchAll(/hour (\d+) /g)].map((found) => Number(found[1])))
+  }
+  let shortest = Infinity
+  for (let hour = 0; hour < 48; hour++) {
+    for (let line = 0; line < 10; line++) logDebug('busy', `hour ${hour} ${filler}`)
+    if (hour >= 36) shortest = Math.min(shortest, hour - (await oldestHourKept()))
+  }
+  expect(shortest).toBeGreaterThanOrEqual(36)
+}, 60_000)
+
 it('keeps the Debug mode choice in the data folder, and reads a missing or broken one as off', async () => {
   const root = await folder()
   expect(await readDebugChoice(root)).toBe(false)
