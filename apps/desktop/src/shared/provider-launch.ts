@@ -38,19 +38,21 @@ export function launchStanding(
   program?: Pick<ProviderProgram, 'standing'> | null,
 ): Pick<ProviderLaunchChoices, 'ready' | 'reason'> {
   const setupRequired = notAsked?.reason === 'refused' && notAsked.setupRequired === true
+  // A server that could not be reached cannot start, whatever list it gave before.
+  const unreached = auth.state === 'unknown' && auth.server !== undefined
   const ready =
     program?.standing === 'missing' ||
     auth.state === 'absent' ||
     auth.state === 'stale' ||
     setupRequired
       ? false
-      : auth.state === 'usable' || notAsked === null
+      : !unreached && (auth.state === 'usable' || notAsked === null)
         ? true
         : null
   const reason =
     ready === true
       ? undefined
-      : auth.state === 'absent' || auth.state === 'stale'
+      : auth.state === 'absent' || auth.state === 'stale' || unreached
         ? auth.reason
         : notAsked?.reason === 'refused'
           ? notAsked.detail
