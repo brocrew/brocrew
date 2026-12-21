@@ -110,6 +110,7 @@ export async function servePersonPluginControl(options: {
   read(
     pluginId: string,
     connection: Awaited<ReturnType<PluginLifecycleController['screen']>['connection']>,
+    workspaceId: string,
   ): Promise<unknown>
 }) {
   if (!Hex.safeParse(options.key).success) throw new PluginSupervisorError('unavailable')
@@ -462,7 +463,11 @@ export async function servePersonPluginControl(options: {
               request.installId,
               session.ledgerV2 === true,
             )
-            const snapshot = await options.read(request.pluginId, await screen.connection)
+            const snapshot = await options.read(
+              request.pluginId,
+              await screen.connection,
+              screen.workspaceId,
+            )
             // Check again after the async read: an uninstall or profile change may have happened.
             if (!options.controller.admitted(handle, request.pluginId, request.installId))
               throw new PluginSupervisorError('unavailable')

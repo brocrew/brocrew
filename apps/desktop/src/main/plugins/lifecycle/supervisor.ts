@@ -16,7 +16,7 @@ export async function createSupervisorLifecycle(options: {
   host: ReturnType<typeof createPluginNodeHost>
   lifecycle: Omit<LifecycleOptions, 'runtime'>
   personKey: string
-  read(pluginId: string, connection: PluginNodeReady): Promise<unknown>
+  read(pluginId: string, connection: PluginNodeReady, workspaceId: string): Promise<unknown>
 }) {
   const host = createSupervisedPluginHost(options.owner, options.host)
   const consumer: { agents?: ReturnType<typeof createLifecycleAgentBridge> } = {}
