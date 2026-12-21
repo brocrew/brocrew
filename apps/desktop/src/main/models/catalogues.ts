@@ -438,6 +438,11 @@ export class ModelCatalogues {
     for (const key of this.keysOf(provider, connectionId)) this.modelProbes.delete(key)
   }
 
+  /** Which connections a provider's lists offer moved, as when a server's first setup ends. */
+  listsMoved(provider: Provider): void {
+    this.moved(provider)
+  }
+
   /** With no connection named, the version is the bundled program's, which both built-ins run. */
   setProviderVersion(provider: Provider, version: string | null, connectionId?: string): void {
     if (version === null) return

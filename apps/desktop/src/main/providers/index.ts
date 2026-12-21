@@ -107,6 +107,8 @@ export type HostDoor = {
    * Standing for a key or server connection; `null` where the program's own check answers instead.
    */
   ownStanding(connectionId: string): Promise<OwnStanding> | null
+  /** A server's first check is still setting it up, which can take minutes. */
+  settingUp(connectionId: string): boolean
   /** What a conversation from before connections were recorded ran on. */
   unrecorded(provider: Provider): Unrecorded
   readonly keys: ConnectionKeys
@@ -122,6 +124,7 @@ export type DoorOfTheHost = Pick<
   | 'programLogin'
   | 'reachedByTheProgramLogin'
   | 'ownStanding'
+  | 'settingUp'
   | 'unrecorded'
   | 'keys'
 > & {
@@ -174,6 +177,8 @@ export function doorOverModules(
   servers?: ServerLink,
 ): DoorOfTheHost {
   const reachedServers = new Set<string>()
+  // One check of a server at a time: a second ask joins the one running.
+  const serverChecks = new Map<string, Promise<OwnStanding>>()
   const bound = (provider: Provider) => {
     const connections = access[provider].connections
     if (!connections) throw new Error('Provider connection services were not bound')
@@ -207,19 +212,25 @@ export function doorOverModules(
       addServer,
     },
     keys: keyCommands,
-    ownStanding: (connectionId) =>
-      ownStandingOf(
+    ownStanding: (connectionId) => {
+      const running = serverChecks.get(connectionId)
+      if (running !== undefined) return running
+      const connection =
         recorded().find((one) => one.id === connectionId) ??
-          SUPPORTED_PROVIDERS.map((provider) => removed(provider, connectionId)).find(Boolean),
-        keys,
-        keyCommands.refusals,
-        {
-          link: servers,
-          reached: reachedServers,
-          programStanding: (provider, version) =>
-            providerDefinitions[provider].programStanding?.(version),
-        },
-      ),
+        SUPPORTED_PROVIDERS.map((provider) => removed(provider, connectionId)).find(Boolean)
+      const standing = ownStandingOf(connection, keys, keyCommands.refusals, {
+        link: servers,
+        reached: reachedServers,
+        programStanding: (provider, version) =>
+          providerDefinitions[provider].programStanding?.(version),
+      })
+      if (standing === null || connection?.sshHost == null) return standing
+      serverChecks.set(connectionId, standing)
+      void standing.finally(() => serverChecks.delete(connectionId)).catch(() => undefined)
+      return standing
+    },
+    settingUp: (connectionId) =>
+      serverChecks.has(connectionId) && !reachedServers.has(connectionId),
     reachedByTheProgramLogin: (provider) => reachedByTheProgramLogin(bound(provider).list()),
     chosen: (provider, connectionId) => {
       if (connectionId === null) throw new ProviderConnectionUnavailable()
