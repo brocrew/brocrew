@@ -1,4 +1,4 @@
-import { RemoteCallError } from '@brobot2/shared/remote-link'
+import { RemoteCallError, type RemoteLink } from '@brobot2/shared/remote-link'
 import { AnswerRefused, type AnswerRefusal } from '../answer-refused'
 import { AuthUnavailableError } from '../internal/auth'
 import { onItsChain, ResumeError, StartFailed, StartRefused, type AgentRuntime } from '../runtime'
@@ -20,6 +20,11 @@ export class ServerNotReached extends Error {
     super(message, options)
     this.name = 'ServerNotReached'
   }
+}
+
+/** A call that failed because its link to a server was lost, as a server not reached; else null. */
+export function aServerLostBy(link: RemoteLink, error: unknown): ServerNotReached | null {
+  return link.lost(error) ? new ServerNotReached((error as Error).message, { cause: error }) : null
 }
 
 /** Whether this failure, or one it wraps, is a server that could not be reached. */
