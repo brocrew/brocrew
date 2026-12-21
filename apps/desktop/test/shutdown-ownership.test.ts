@@ -1,7 +1,7 @@
 import { hostsOverAScratchDatabase, providerConfigOf } from './lib/hosts-over-a-scratch-database'
 import { RecordingSink } from './lib/host-fixture'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { deferred } from './helpers/test-timing'
+import { deferred, pollUntil } from './helpers/test-timing'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -32,13 +32,8 @@ import type { UserHomeSession } from '../src/main/adopt/user-homes'
  * store can hold an opinion about.
  */
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { intervalMs: 5, timeoutMs: 2_000 })
 }
 
 describe('the archive coordinator (062)', () => {

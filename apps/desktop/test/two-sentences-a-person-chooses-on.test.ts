@@ -25,6 +25,7 @@ import {
 } from '../src/renderer/src/lib/user-input-offer'
 import type { UserInputQuestion } from '../src/shared/runtime-ipc'
 import { Wire } from './lib/scripted-codex-host'
+import { pollUntil } from './helpers/test-timing'
 
 /** The SDK `Query` stand-in: scripted messages in, `interrupt()` counted. */
 class FakeQuery implements ClaudeQuery {
@@ -102,12 +103,8 @@ class FakeTransport implements CodexTransport {
   exited: Promise<void> | undefined
 }
 
-async function waitUntil(pred: () => boolean, label: string, timeoutMs = 3000): Promise<void> {
-  const start = Date.now()
-  while (!pred()) {
-    if (Date.now() - start > timeoutMs) throw new Error(`timed out waiting for ${label}`)
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
+function waitUntil(pred: () => boolean, label: string): Promise<void> {
+  return pollUntil(pred, label, { intervalMs: 5, timeoutMs: 3000 })
 }
 
 function collect(

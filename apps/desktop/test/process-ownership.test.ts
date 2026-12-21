@@ -1,5 +1,5 @@
 import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
-import { deferred } from './helpers/test-timing'
+import { deferred, pollUntil } from './helpers/test-timing'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -56,13 +56,8 @@ const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/m
  */
 const NOT_CONFIRMED_STOPPED = 'has not finished putting away its last session'
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { intervalMs: 5, timeoutMs: 2_000 })
 }
 
 /** A Codex session that has its provider ref and has been closed, so the host holds no slot for it. */

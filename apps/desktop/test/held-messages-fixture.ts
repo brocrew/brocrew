@@ -22,6 +22,7 @@ import { sinkOwnerId } from '../src/main/runtime/window-caller'
 import { theMessagesOf } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { RecordingSink as WindowSink } from './lib/host-fixture'
+import { pollUntil } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -80,13 +81,8 @@ class TheProvider extends ProviderDouble {
   }
 }
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 4_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { intervalMs: 5, timeoutMs: 4_000 })
 }
 
 /** ⚑ A real macrotask pause, so a negative is measured after whatever was queued has run. */
