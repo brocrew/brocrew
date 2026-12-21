@@ -2,6 +2,7 @@ import { type RuntimeEventSink } from '../conversation-caller'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import type { ListingReadFloor } from '../../database/index'
+import type { WorkOutOf } from '../work-records'
 
 /**
  * `own`, whose notes also reach `answer`: a read that decides from what it alone could not read,
@@ -36,6 +37,8 @@ interface CardReads {
   /** Rows of the asks against agents' rules the read could not take: a reading that skipped any is short. */
   readonly asksUnread: number
   readonly nameOf?: (conversation: string) => string
+  /** What each card's conversation gave that is still open, read once for the whole answer. */
+  readonly given?: WorkOutOf
 }
 
 interface OneLook {

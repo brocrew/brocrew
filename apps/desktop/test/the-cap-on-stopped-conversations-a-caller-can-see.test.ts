@@ -81,7 +81,7 @@ describe('the conversations a caller can list', () => {
 
     // ⚑ The reader `list_agents` IS, asked directly, agrees with the tool's own answer — order and
     // count alike.
-    const visible = host.agentsVisibleTo({ ownerId: agentCallerId(brobot) }, brobot)
+    const visible = await host.agentsVisibleTo({ ownerId: agentCallerId(brobot) }, brobot)
     expect(visible.agents.map((card) => card.agent)).toEqual(ids)
     expect(visible.notListed).toBe(2)
   })

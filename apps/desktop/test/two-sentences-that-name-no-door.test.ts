@@ -79,7 +79,7 @@ describe('two sentences that name a door', () => {
       await world.host.close(brobot, world.window)
       expect(await idsListedBy(tools)).toEqual([brobot])
 
-      world.host.agentsVisibleTo = () => ({ agents: [], notListed: 0 })
+      world.host.agentsVisibleTo = () => Promise.resolve({ agents: [], notListed: 0 })
       const alone = await askFor(tools, 'list_agents', {})
       expect((alone.structured as { count: number }).count).toBe(0)
       expect(alone.text).toContain('list_profiles names every agent this app holds')

@@ -634,9 +634,9 @@ describe('347 · the five tools', () => {
       // ⚑ **Reserved, not registered — and already named.** ⚑ **D-017 · R11** — a launch in
       // flight is `active`, and it is the only one here (the parent has no turn, and the closed
       // `default` conversation is idle).
-      const starting = host
-        .agentsVisibleTo({ ownerId: window.ownerId }, null)
-        .agents.filter((one) => one.state.is === 'active')
+      const starting = (
+        await host.agentsVisibleTo({ ownerId: window.ownerId }, null)
+      ).agents.filter((one) => one.state.is === 'active')
       expect(starting).toHaveLength(1)
       expect(starting[0]?.whose).toEqual({
         is: 'an-identity-this-app-holds',

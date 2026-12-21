@@ -84,9 +84,9 @@ describe('provider choices in the public tools', () => {
     const pending = world.gives(host, giver, 'draft-reader', { provider: 'codex' })
     try {
       await vi.waitFor(() => expect(world.startedAs).toContain('draft-reader'))
-      const card = host
-        .agentsVisibleTo({ ownerId: agentCallerId(giver) }, giver)
-        .agents.find((agent) => agent.agent !== giver)
+      const card = (
+        await host.agentsVisibleTo({ ownerId: agentCallerId(giver) }, giver)
+      ).agents.find((agent) => agent.agent !== giver)
       expect(card?.state.is).toBe('active')
       expect(world.store.recordedOne(card!.agent)).toMatchObject({
         provider: 'codex',

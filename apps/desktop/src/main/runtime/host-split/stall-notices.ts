@@ -17,7 +17,6 @@ import {
 } from '../../../shared/stalled-work'
 import { aPersonsOwn } from './whose-words'
 import type { StateLedger, WorkOutOf } from '../work-records'
-import { openGivenWork } from '../../database/index'
 import { undrivenWorkText, theAskNamed, workUndriven } from '../reply-rails'
 import { THE_APP_ITSELF, type RuntimeEventSink, type Caller } from '../conversation-caller'
 import type { SessionSlot } from './session-slot'
@@ -72,6 +71,8 @@ interface StallNoticesHost {
   theIdsItStandsFor(sessionId: string): readonly string[]
   /** Their open given work: read in the window worker when there is one, else here at once. */
   openWorkGivenBy(givers: readonly string[]): readonly PieceRow[] | Promise<readonly PieceRow[]>
+  /** What each of these gave that is still open, from one read in the window worker if any. */
+  openWorkOfEach(conversations: readonly string[]): Promise<WorkOutOf>
   theOneInItsPlace(sessionId: string): string
   theResetItWaitsFor(provider: Provider, account: string | null): number | null
   theWorldMoved(what: RuntimeChangeMessage['what']): void
@@ -357,17 +358,10 @@ export class StallNotices {
         void given
           .then(async (pieces) => {
             // What each holder waits on counts its own open given work: read there too.
-            const holders = new Set(
-              pieces.flatMap((piece) => this.host.theIdsItStandsFor(piece.owner)),
-            )
-            const theirs = await this.host.openWorkGivenBy([...holders])
+            const workOut = await this.host.openWorkOfEach(pieces.map((piece) => piece.owner))
             // Read off the main thread: told only while this session is still the one running.
             if (this.host.slots().get(session.id)?.session !== session) return
-            this.tellAboutThe(pieces, (id) =>
-              openGivenWork(this.host.theIdsItStandsFor(id), (one) =>
-                theirs.filter((piece) => piece.giver === one),
-              ),
-            )
+            this.tellAboutThe(pieces, workOut)
           })
           .catch(this.couldNotTell(session))
     } catch (error) {

@@ -41,6 +41,7 @@ import type { ItsProvider } from '../../../shared/agent-roster'
 import type { Provider } from '@brobot2/shared'
 import type { Startable } from './deliveries'
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
+import type { WorkOutOf } from '../work-records'
 
 /** What AgentDirectoryReads reaches in RuntimeHost, each read only when called. */
 interface AgentDirectoryReadsHost {
@@ -60,6 +61,8 @@ interface AgentDirectoryReadsHost {
   itsProvider(profileSlug: string): ItsProvider
   mayInterrupt(sessionId: string): boolean
   now(): number
+  /** What each of these gave that is still open, from one read in the window worker if any. */
+  openWorkOfEach(conversations: readonly string[]): Promise<WorkOutOf>
   profileExecution(): ProfileExecutionRead
   profileExecutionConflicts(): readonly string[]
   profileOf(conversation: string): string | null
@@ -123,17 +126,21 @@ export class AgentDirectoryReads {
     }
   }
 
-  agentsVisibleTo(_by: Caller, _me: string | null, input: DirectoryPageInput = {}): AgentsListed {
-    const { rows, ...continuation } = this.conversationDirectoryPage(input, false)
-    return { agents: rows.map((row) => row.card), ...continuation }
-  }
-
-  archivedVisibleTo(
+  async agentsVisibleTo(
     _by: Caller,
     _me: string | null,
     input: DirectoryPageInput = {},
-  ): ArchivedListed {
-    const { rows, ...continuation } = this.conversationDirectoryPage(input, true)
+  ): Promise<AgentsListed> {
+    const { rows, ...continuation } = await this.conversationDirectoryPage(input, false)
+    return { agents: rows.map((row) => row.card), ...continuation }
+  }
+
+  async archivedVisibleTo(
+    _by: Caller,
+    _me: string | null,
+    input: DirectoryPageInput = {},
+  ): Promise<ArchivedListed> {
+    const { rows, ...continuation } = await this.conversationDirectoryPage(input, true)
     return {
       archived: rows.flatMap(({ card, archivedAt }) =>
         archivedAt === null ? [] : [{ card, archivedAt }],
@@ -147,9 +154,12 @@ export class AgentDirectoryReads {
     return this.host.archived().archivedAt(this.host.theOneInItsPlace(id))
   }
 
-  private conversationDirectoryPage(input: DirectoryPageInput, archived: boolean) {
-    const reads = this.host.cardReads()
-    return conversationDirectoryPage(input, archived, {
+  /**
+   * The page's conversations first, then what each gave that is still open in one read, then
+   * their cards: a giver's open work folds every ledger it gave to, so it is not read per card.
+   */
+  private async conversationDirectoryPage(input: DirectoryPageInput, archived: boolean) {
+    const { rows, ...continuation } = conversationDirectoryPage(input, archived, {
       store: this.deps.store,
       slots: this.host.slots().values(),
       now: this.host.now(),
@@ -157,13 +167,25 @@ export class AgentDirectoryReads {
       visible: (row) =>
         this.host.slots().has(row.sessionId) ||
         (!this.host.replacedBy().has(row.sessionId) && aRowADeliveryCanStart(row)),
-      card: (id) => {
-        const slot = this.host.slots().get(id)
-        if (slot !== undefined) return this.host.cardFor(slot, reads)
-        const stopped = this.host.startable(id)
-        return stopped === null ? null : this.host.stoppedCard(stopped, reads)
-      },
+      card: (id) =>
+        this.host.slots().has(id) || this.host.startable(id) !== null ? { agent: id } : null,
     })
+    const given = await this.host.openWorkOfEach(rows.map((row) => row.card.agent))
+    const reads = { ...this.host.cardReads(), given }
+    return {
+      rows: rows.flatMap(({ card: listed, archivedAt }) => {
+        const slot = this.host.slots().get(listed.agent)
+        const stopped = slot === undefined ? this.host.startable(listed.agent) : null
+        const card =
+          slot !== undefined
+            ? this.host.cardFor(slot, reads)
+            : stopped === null
+              ? null
+              : this.host.stoppedCard(stopped, reads)
+        return card === null ? [] : [{ card: { ...listed, ...card }, archivedAt }]
+      }),
+      ...continuation,
+    }
   }
 
   /** What opened the last ended turn, if its ledger has one. */

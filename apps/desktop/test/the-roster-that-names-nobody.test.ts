@@ -175,7 +175,7 @@ describe('610 · the roster that names nobody', () => {
       // resume reserves anything. ⚑ A reserved slot reads `active` (R11: *a start is on its way
       // in*) and the stopped one it replaces reads `idle`, so the wait is on that one fact.
       for (let n = 0; n < 200; n += 1) {
-        const cards = host.agentsVisibleTo({ ownerId: window.ownerId }, null).agents
+        const cards = (await host.agentsVisibleTo({ ownerId: window.ownerId }, null)).agents
         if (cards.some((card) => card.agent === sessionId && card.state.is === 'active')) {
           await look(cards)
           return
@@ -462,7 +462,7 @@ describe('610 · the roster that names nobody', () => {
     it('🔴 no door hands back a card without an answer to *who is this*', async () => {
       const ada = await personOpens('ada')
       const everyCard: AgentCard[] = [
-        ...host.agentsVisibleTo({ ownerId: window.ownerId }, null).agents,
+        ...(await host.agentsVisibleTo({ ownerId: window.ownerId }, null)).agents,
         ...(host.agentCard(ada, { ownerId: window.ownerId }, null) === null
           ? []
           : [host.agentCard(ada, { ownerId: window.ownerId }, null) as AgentCard]),

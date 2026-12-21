@@ -180,6 +180,7 @@ import type {
   TaskRecordSelection,
   MadeByItsProfile,
   WhatAPieceIsToIt,
+  WorkOutOf,
 } from './work-records'
 export type {
   PieceBoard,
@@ -532,7 +533,7 @@ import {
 } from './host-split/answer-reads'
 import { openWindowReads } from '../database/open-window-reads'
 import type { ListingAsked } from '../../shared/listed-work'
-import { readWindowFact } from '../database/window-work-reading'
+import { openGivenWork, readWindowFact } from '../database/window-work-reading'
 import {
   asyncAgentCreationBook,
   asyncAgentRulesBook,
@@ -2583,6 +2584,7 @@ export class RuntimeHost implements LiveHost {
     itsProvider: (profileSlug) => this.giveWorkDoors.itsProvider(profileSlug),
     mayInterrupt: (sessionId) => this.mayInterrupt(sessionId),
     now: () => this.now(),
+    openWorkOfEach: (conversations) => this.openWorkOfEach(conversations),
     profileOf: (conversation) => this.profileOf(conversation),
     providerUsage: () => this.providerUsage(),
     readQuestionFailure: (holder, asker) => this.reconciliation.readQuestionFailure(holder, asker),
@@ -2600,7 +2602,11 @@ export class RuntimeHost implements LiveHost {
     workThatNames: (conversation, unread) => this.serviceStarts.workThatNames(conversation, unread),
   })
 
-  agentsVisibleTo(_by: Caller, _me: string | null, input: DirectoryPageInput = {}): AgentsListed {
+  agentsVisibleTo(
+    _by: Caller,
+    _me: string | null,
+    input: DirectoryPageInput = {},
+  ): Promise<AgentsListed> {
     return this.agentDirectoryReads.agentsVisibleTo(_by, _me, input)
   }
 
@@ -2608,7 +2614,7 @@ export class RuntimeHost implements LiveHost {
     _by: Caller,
     _me: string | null,
     input: DirectoryPageInput = {},
-  ): ArchivedListed {
+  ): Promise<ArchivedListed> {
     return this.agentDirectoryReads.archivedVisibleTo(_by, _me, input)
   }
 
@@ -3184,6 +3190,7 @@ export class RuntimeHost implements LiveHost {
     theExchangeShownWith: (piece) => this.serviceStarts.theExchangeShownWith(piece),
     theIdsItStandsFor: (sessionId) => this.deliveryAndWindow.theIdsItStandsFor(sessionId),
     openWorkGivenBy: (givers) => this.openWorkGivenBy(givers),
+    openWorkOfEach: (conversations) => this.openWorkOfEach(conversations),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     theResetItWaitsFor: (provider, account) => this.limitHold.theResetItWaitsFor(provider, account),
     theWorldMoved: (what) => this.theWorldMoved(what),
@@ -3533,6 +3540,16 @@ export class RuntimeHost implements LiveHost {
         )
       })
       .catch(here)
+  }
+
+  /**
+   * What each of `conversations` gave that is still open, as a wait read takes it: one read of
+   * every id each stands for, in the window worker when there is one.
+   */
+  async openWorkOfEach(conversations: readonly string[]): Promise<WorkOutOf> {
+    const ids = (id: string) => this.deliveryAndWindow.theIdsItStandsFor(id)
+    const given = await this.openWorkGivenBy([...new Set(conversations.flatMap(ids))])
+    return (id) => openGivenWork(ids(id), (one) => given.filter((piece) => piece.giver === one))
   }
 
   async workGivenBy(sessionId: string): Promise<LedgerWalk<WorkGivenOut>> {

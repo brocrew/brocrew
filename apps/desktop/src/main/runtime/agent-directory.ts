@@ -175,7 +175,8 @@ interface DirectoryReads {
   readonly now: number
   visible(row: RecordedSession): boolean
   archivedAt(id: string): number | null
-  card(id: string): AgentCard | null
+  /** A listed conversation, by the id its card will carry, or null when it has no card. */
+  card(id: string): { readonly agent: string } | null
 }
 
 export function conversationDirectoryPage(

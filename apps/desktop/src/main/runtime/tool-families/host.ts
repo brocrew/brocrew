@@ -152,8 +152,12 @@ export interface AgentToolHost {
     says: AgentMessageKind,
     facts?: FactsAQueueCarries,
   ): Promise<MessageNowOutcome>
-  agentsVisibleTo(by: Caller, me: string | null, input?: DirectoryPageInput): AgentsListed
-  archivedVisibleTo(by: Caller, me: string | null, input?: DirectoryPageInput): ArchivedListed
+  agentsVisibleTo(by: Caller, me: string | null, input?: DirectoryPageInput): Promise<AgentsListed>
+  archivedVisibleTo(
+    by: Caller,
+    me: string | null,
+    input?: DirectoryPageInput,
+  ): Promise<ArchivedListed>
   whenItWasArchived(id: string): number | null
   agentCard(id: string, by: Caller, me: string | null): AgentCard | null
   agentStatus(id: string, by: Caller, me: string): AgentStatusRead | null

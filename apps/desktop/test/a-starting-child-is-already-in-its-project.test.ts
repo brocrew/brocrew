@@ -165,7 +165,7 @@ describe('681 · a starting child is already in its project', () => {
   const aStartingChild = async (parent: string): Promise<Child> => {
     const held = holdTheNextLaunch()
     const before = new Set(
-      host.agentsVisibleTo(speakingAs(parent), parent).agents.map((one) => one.agent),
+      (await host.agentsVisibleTo(speakingAs(parent), parent)).agents.map((one) => one.agent),
     )
     const spawning = host
       .giveWork(

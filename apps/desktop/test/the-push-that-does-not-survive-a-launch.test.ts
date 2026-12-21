@@ -317,7 +317,7 @@ describe('404 · the push that does not survive a launch', () => {
       // conversation within reach, stopped ones included, so the child is listed and not running.
       expect(next.sessionIds).toEqual([pm])
       expect(
-        next.agentsVisibleTo({ ownerId: `agent:${pm}` }, pm).agents.map((one) => one.agent),
+        (await next.agentsVisibleTo({ ownerId: `agent:${pm}` }, pm)).agents.map((one) => one.agent),
       ).toContain(worker)
       // ⛔ **The sink saw nothing AFTER the window went**, which is what makes the line above
       // evidence of a push rather than of a window that happened to be open.
