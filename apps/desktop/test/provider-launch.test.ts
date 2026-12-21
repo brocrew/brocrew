@@ -85,14 +85,21 @@ describe('core provider launch choices', () => {
 
   it('does not start on a server that could not be reached, whatever list it gave before, and says why', () => {
     const refused = list({
-      notAsked: { ok: false, reason: 'refused', detail: 'ssh: connect to host build-box: timed out' },
+      notAsked: {
+        ok: false,
+        reason: 'refused',
+        detail: 'ssh: connect to host build-box: timed out',
+      },
     })
     for (const auth of [
       { state: 'unknown', reason: 'Connection refused.', server: 'cannot-connect' },
       { state: 'unknown', reason: 'Disconnected.', server: 'disconnected' },
     ] as const) {
       for (const read of [list(), refused])
-        expect(providerLaunchChoices(read, auth)).toMatchObject({ ready: null, reason: auth.reason })
+        expect(providerLaunchChoices(read, auth)).toMatchObject({
+          ready: null,
+          reason: auth.reason,
+        })
     }
   })
 

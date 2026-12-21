@@ -222,7 +222,9 @@ it('says a server it starts on cannot be reached, offers no Send on the list it 
   expect(view.all('send-prompt')).toHaveLength(0)
   expect(view.all('provider-readiness-failure').map((row) => row.textContent?.trim())).toEqual(
     providers.map((provider) =>
-      provider === 'codex' ? "Fir box can't be reached." : `${PROVIDER_NAME[provider]} isn't signed in.`,
+      provider === 'codex'
+        ? "Fir box can't be reached."
+        : `${PROVIDER_NAME[provider]} isn't signed in.`,
     ),
   )
 })
