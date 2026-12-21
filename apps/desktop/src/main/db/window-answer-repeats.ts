@@ -14,6 +14,28 @@ import { isDeepStrictEqual } from 'node:util'
 type Row = unknown
 type Answer = { readonly kind: string }
 
+/**
+ * 1579 · What each end keeps is handed back into later answers: the worker compares its next rows
+ * with it, and main puts its rows back. So a kept row edited in place would never be posted again,
+ * and the window would stay wrong until that row changed some other way. Test builds freeze what
+ * both ends keep, so such an edit throws where it is made.
+ */
+const FREEZE_KEPT = process.env.VITEST === 'true'
+const frozen = new WeakSet<object>()
+
+function freezeWhole(value: unknown): void {
+  if (value === null || typeof value !== 'object' || frozen.has(value)) return
+  frozen.add(value)
+  if (ArrayBuffer.isView(value)) return
+  for (const inner of Object.values(value)) freezeWhole(inner)
+  Object.freeze(value)
+}
+
+function keep(answer: unknown): unknown {
+  if (FREEZE_KEPT) freezeWhole(answer)
+  return answer
+}
+
 /** One list of rows in an answer: where it is, and what says it is the same row. */
 interface Rows {
   readonly path: readonly string[]
@@ -128,7 +150,7 @@ export class PostedAnswers {
 
   /** Called once the posting is sent, with the whole answer it stands for. */
   posted(answer: Answer, seq: number | undefined): void {
-    if (seq !== undefined) this.last.set(answer.kind, { answer, seq })
+    if (seq !== undefined) this.last.set(answer.kind, { answer: keep(answer), seq })
   }
 }
 
@@ -186,6 +208,6 @@ export class ReceivedAnswers {
   /** Called with each answer main took in, whoever asked for it, and the number it came with. */
   received(answer: Answer, seq: unknown): void {
     if (ROWS[answer.kind] !== undefined && typeof seq === 'number')
-      this.last.set(answer.kind, { answer, seq })
+      this.last.set(answer.kind, { answer: keep(answer), seq })
   }
 }

@@ -91,4 +91,30 @@ describe('agent store ownership', () => {
       stop()
     }
   })
+
+  // 1579 · main reads the profile folders off its thread, so two reads can finish in reverse order.
+  it('keeps the newer list when the bridge answers two loads in reverse order', async () => {
+    const { store, read, approval } = world()
+    const answers: ((list: AgentIdentities) => void)[] = []
+    read.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const older = { ...roster(), foldersWithoutARow: ['older'] }
+    const newer = { ...roster(), foldersWithoutARow: ['newer'] }
+
+    const first = store.load()
+    const second = store.load()
+    answers[1]!(newer)
+    await second
+    answers[0]!(older)
+    await first
+    expect(toRaw(store.identities.value)).toBe(newer)
+
+    // A read asked before a local write does not undo it either.
+    const stale = store.load()
+    approval.mockResolvedValueOnce({ defaultApprovalMode: 'auto' })
+    expect(await store.setApprovalDefault('auto')).toBeNull()
+    answers[2]!(older)
+    await stale
+    expect(store.identities.value?.defaultApprovalMode).toBe('auto')
+    expect(store.identities.value?.foldersWithoutARow).toEqual(['newer'])
+  })
 })
