@@ -132,7 +132,7 @@ describe('only changed rows cross to main', () => {
       const sent = posted.shrink(whole)
       posted.posted(whole, sent.seq)
       worker.emit('message', { type: 'read', id, ...structuredClone({ result: sent.answer, seq: sent.seq, repeats: sent.repeats }) })
-      return (await asked) as typeof whole
+      return (await asked) as unknown as typeof whole
     }
     try {
       const first = await answer([row('a'), row('b')])
