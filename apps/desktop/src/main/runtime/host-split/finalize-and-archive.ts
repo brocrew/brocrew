@@ -203,6 +203,7 @@ export class FinalizeAndArchive {
           session.diedOnAStaleSignIn !== true
         ) {
           const start = (): Promise<void> => this.startForWhatItHeld(session)
+          if (start !== undefined) return // control: no start for words held at the stop
           return this.host.signInRestarts().has(session)
             ? this.host.signInReopens().run(start)
             : start()
