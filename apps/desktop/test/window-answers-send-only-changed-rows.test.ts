@@ -183,6 +183,12 @@ describe('a gap in the numbered answers starts the reader again', () => {
     (worker.sent as { id: number; query?: { kind: string } }[])
       .filter((one) => one.query?.kind === kind)
       .at(-1)!.id
+  /** What a worker numbering with `posting` posts for `answer`, copied as postMessage copies it. */
+  const wireOf = (posting: PostedAnswers, answer: ReturnType<typeof routes>) => {
+    const sent = posting.shrink(answer)
+    posting.posted(answer, sent.seq)
+    return structuredClone({ result: sent.answer, seq: sent.seq, repeats: sent.repeats })
+  }
 
   it.each(['the read it answers', 'a read nobody waits for'])(
     'fails every read in flight when the gap comes on %s, and the next reader takes a whole answer numbered 1',
@@ -194,17 +200,17 @@ describe('a gap in the numbered answers starts the reader again', () => {
         return new WindowWorkerReader(worker)
       })
       const posting = new PostedAnswers()
-      const post = (answer: ReturnType<typeof routes>) => {
-        const sent = posting.shrink(answer)
-        posting.posted(answer, sent.seq)
-        return structuredClone({ result: sent.answer, seq: sent.seq, repeats: sent.repeats })
-      }
+      const post = (answer: ReturnType<typeof routes>) => wireOf(posting, answer)
 
       const first = lifetime.read({ kind: 'routes' })
       const worker = workers[0]!
       worker.emit('message', { type: 'ready' })
       await settle()
-      worker.emit('message', { type: 'read', id: idOf(worker, 'routes'), ...post(routes('a', 'b')) })
+      worker.emit('message', {
+        type: 'read',
+        id: idOf(worker, 'routes'),
+        ...post(routes('a', 'b')),
+      })
       await expect(first).resolves.toEqual(routes('a', 'b'))
 
       const heavy = lifetime.read({ kind: 'routes' })
@@ -230,18 +236,18 @@ describe('a gap in the numbered answers starts the reader again', () => {
       next.emit('message', { type: 'ready' })
       await settle()
       const fresh = new PostedAnswers()
-      const whole = fresh.shrink(routes('a', 'b', 'c', 'd'))
-      fresh.posted(routes('a', 'b', 'c', 'd'), whole.seq)
-      expect(whole).toEqual({ answer: routes('a', 'b', 'c', 'd'), seq: 1 })
-      next.emit('message', { type: 'read', id: idOf(next, 'routes'), ...structuredClone(whole) })
+      const whole = wireOf(fresh, routes('a', 'b', 'c', 'd'))
+      expect(whole.seq).toBe(1)
+      expect(whole.repeats).toBeUndefined()
+      next.emit('message', { type: 'read', id: idOf(next, 'routes'), ...whole })
       await expect(again).resolves.toEqual(routes('a', 'b', 'c', 'd'))
 
       // And the one after it names rows of that answer, which the new reader puts back.
       const after = lifetime.read({ kind: 'routes' })
       await settle()
-      const named = fresh.shrink(routes('a', 'b', 'c', 'd', 'e'))
+      const named = wireOf(fresh, routes('a', 'b', 'c', 'd', 'e'))
       expect(named.repeats).toBeDefined()
-      next.emit('message', { type: 'read', id: idOf(next, 'routes'), ...structuredClone(named) })
+      next.emit('message', { type: 'read', id: idOf(next, 'routes'), ...named })
       await expect(after).resolves.toEqual(routes('a', 'b', 'c', 'd', 'e'))
       next.emit('exit', 0)
     },
