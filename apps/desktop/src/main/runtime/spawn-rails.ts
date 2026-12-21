@@ -10,7 +10,7 @@ import {
 } from '@brobot2/shared'
 import type { ApprovalMode } from '@brobot2/runtime'
 import { foldProfileName } from '../../shared/runtime-ipc'
-import { isTheDefaultProfile } from '../../shared/profile-name'
+import { DEFAULT_PROFILE_ID, isTheDefaultProfile } from '../../shared/profile-name'
 import { theProviderForAnAgentStart, type ItsProvider } from '../../shared/agent-roster'
 import { aConversationTitle } from '../../shared/conversation-title'
 
@@ -323,6 +323,18 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
     return no('malformed-request', workRequestRefused(parsed.error.issues, request, takes))
   }
   const asked = parsed.data
+  if (asked.top_level === true && (asked.to !== 'new' || !isTheDefaultProfile(asked.profile))) {
+    const issue = {
+      code: 'custom' as const,
+      path: ['top_level'],
+      message: `only with to: "new" and profile ${DEFAULT_PROFILE_ID}`,
+      input: true,
+    }
+    return no(
+      'malformed-request',
+      workRequestRefused([issue], request, Object.keys(giveRequestSchema.shape)),
+    )
+  }
   const giving = facts.giver()
 
   // Only the caller's own pieces: a piece never changes owner.
@@ -556,9 +568,9 @@ export function admitGive(request: unknown, by: CallerIdentity, facts: GiveFacts
 
   const start: AdmittedSpawn = {
     giverSessionId: giving.sessionId,
-    // The default profile's conversations stand at the top level, with a root of their own; the
-    // task still names this giver.
-    parentSessionId: isTheDefaultProfile(asked.profile) ? null : giving.sessionId,
+    // A lasting area's conversation stands at the top level, with a root of its own; the task
+    // still names this giver.
+    parentSessionId: asked.top_level === true ? null : giving.sessionId,
     profileId: asked.profile,
     provider,
     cwd,

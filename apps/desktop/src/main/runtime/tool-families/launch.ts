@@ -75,6 +75,8 @@ interface GiveWorkArguments {
   /** The model that conversation runs on, from this piece on. */
   readonly model?: string
   readonly effort?: string
+  /** A new conversation of the default profile for a lasting area, at the top level. */
+  readonly top_level?: boolean
 }
 
 export function createGiveWorkTool(
@@ -114,7 +116,7 @@ export function createGiveWorkTool(
         .string()
         .optional()
         .describe(
-          `Where the task goes: "new" for a new conversation of that profile, or a conversation by any of its task labels (W4.1621). For a service, you can omit to and name its profile alone. A label names that task’s conversation: the work becomes a new task there, and the labelled task keeps its outcome. A new conversation of ${DEFAULT_PROFILE_ID} is a new top-level conversation in the person’s list.`,
+          `Where the task goes: "new" for a new conversation of that profile, or a conversation by any of its task labels (W4.1621). For a service, you can omit to and name its profile alone. A label names that task’s conversation: the work becomes a new task there, and the labelled task keeps its outcome.`,
         ),
       conversation_title: z
         .string()
@@ -158,6 +160,12 @@ export function createGiveWorkTool(
         .describe(
           'The reasoning effort to ask the provider for. Leave it out to keep its effort when the model offers it, else the model\u2019s own default.' +
             theEfforts,
+        ),
+      top_level: z
+        .boolean()
+        .optional()
+        .describe(
+          `true starts a new ${DEFAULT_PROFILE_ID} conversation at the top level, only for a lasting area or role, never a temporary job.`,
         ),
     } satisfies Readonly<Record<keyof GiveWorkArguments, z.ZodType>>),
     call: (args) =>

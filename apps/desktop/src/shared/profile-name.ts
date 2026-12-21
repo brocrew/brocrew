@@ -104,7 +104,7 @@ export function foldProfileName(name: string): string {
  */
 export const DEFAULT_PROFILE_ID = 'brobot'
 
-/** Whether a profile name, in any spelling, is the default profile: its conversations stand at the top level. */
+/** Whether a profile name, in any spelling, is the default profile. */
 export function isTheDefaultProfile(name: string): boolean {
   return foldProfileName(name) === DEFAULT_PROFILE_ID
 }
