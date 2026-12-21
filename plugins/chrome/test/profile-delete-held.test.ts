@@ -1,6 +1,6 @@
+import { afterEach, expect, it, vi } from 'vitest'
 import fs from 'node:fs'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
 import { harness, removeHarness } from './fakes.js'
 import { personProfile } from './person-profile-fixture.js'
 
