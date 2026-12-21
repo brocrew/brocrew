@@ -146,13 +146,18 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
     throw new Error(JSON.stringify(reply))
   }
 
-  function access(mode: 'read' | 'contacts' | 'write', chat?: string) {
-    const { read, writable } = settings.get()
+  function access(
+    mode: 'read' | 'contacts' | 'write',
+    workspace: string | undefined,
+    chat?: string,
+  ) {
+    const current = settings.get(workspace)
+    const { read, writable } = current
     if (
       mode !== 'write' &&
       !read &&
       (mode === 'contacts' ||
-        (chat === undefined ? writable.length === 0 : !canReadChat(settings.get(), chat)))
+        (chat === undefined ? writable.length === 0 : !canReadChat(current, chat)))
     )
       throw refuse('read-off')
     if (unlinked()) throw refuse('not-linked')
@@ -165,8 +170,8 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
     }
   }
 
-  function groupNamed(asked: string): BridgeGroup {
-    const { groups } = access('write')
+  function groupNamed(asked: string, workspace?: string): BridgeGroup {
+    const { groups } = access('write', workspace)
     if (asked.endsWith('@g.us')) {
       const found = groups.find((group) => group.jid === asked)
       if (!found) throw refuse('cannot-write')
@@ -211,27 +216,17 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
       async run(a, signal, caller) {
         if (!caller) throw new PublicToolError('Subscribe from an app conversation.')
         const group = a.group as string
-        access('read', group)
+        access('read', caller.workspace, group)
         let cancelled = false
         const stop = settings.onChange((cancellation) => {
-          if (cancellation === undefined) return
-          if (cancellation === 'all') cancelled = true
-          else if (cancellation === 'unreadable') {
-            if (!canReadChat(settings.get(), group)) cancelled = true
-          } else if (
-            cancellation.group === group &&
-            (!cancellation.caller ||
-              (cancellation.caller.workspace === caller.workspace &&
-                cancellation.caller.conversation === caller.conversation))
-          )
-            cancelled = true
+          if (cancellation?.(group, caller)) cancelled = true
         })
         try {
           const head = (await ask('/message-events', { chat: group, head: true }, { signal })) as {
             cursor: number
           }
           if (cancelled) return json({ subscribed: false, group })
-          access('read', group)
+          access('read', caller.workspace, group)
           settings.subscribeGroup(group, caller, head.cursor)
           return json({ subscribed: true, group })
         } finally {
@@ -269,8 +264,8 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
           page,
         },
       },
-      async run(a, signal) {
-        const { chats } = access('read')
+      async run(a, signal, caller) {
+        const { chats } = access('read', caller?.workspace)
         const body = (await ask('/chats', { ...a, chats }, { signal })) as {
           chats?: ChatRow[]
         }
@@ -306,8 +301,8 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         },
         required: ['chat'],
       },
-      async run(a, signal) {
-        access('read', a.chat as string)
+      async run(a, signal, caller) {
+        access('read', caller?.workspace, a.chat as string)
         const body = (await ask(
           '/messages',
           {
@@ -339,8 +334,8 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         },
         required: ['query'],
       },
-      async run(a, signal) {
-        const { chats } = access('read', a.chat as string | undefined)
+      async run(a, signal, caller) {
+        const { chats } = access('read', caller?.workspace, a.chat as string | undefined)
         const body = (await ask('/messages', { ...a, chats }, { signal })) as {
           messages?: MessageRow[]
         }
@@ -361,8 +356,8 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         },
         required: ['query'],
       },
-      async run(a, signal) {
-        access('contacts')
+      async run(a, signal, caller) {
+        access('contacts', caller?.workspace)
         const body = (await ask('/contacts', { query: a.query }, { signal })) as {
           contacts?: Array<{ jid: string; name: string }>
         }
@@ -386,8 +381,8 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         },
         required: ['chat', 'message'],
       },
-      async run(a) {
-        access('read', a.chat as string)
+      async run(a, _signal, caller) {
+        access('read', caller?.workspace, a.chat as string)
         const out = path.join(
           config.downloads,
           `${randomBytes(8).toString('hex')}_${a.message as string}.jpg`,
@@ -425,8 +420,8 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
           'The groups whose "Can write" is on: their names and ids. Works even when reading is off.',
         props: {},
       },
-      async run() {
-        const { groups } = access('write')
+      async run(_args, _signal, caller) {
+        const { groups } = access('write', caller?.workspace)
         return json({ groups: groups.map((group) => ({ id: group.jid, name: group.name })) })
       },
     },
@@ -460,10 +455,10 @@ export function createWhatsAppTools(deps: ToolDeps): ToolHandler[] {
         const file = a.file as string | undefined
         if (file === undefined && text.trim() === '')
           throw new PublicToolError('invalid arguments: "text" is required')
-        const group = groupNamed(a.group as string)
+        const group = groupNamed(a.group as string, caller?.workspace)
         const attached = file === undefined ? undefined : attachment(file)
         // File preparation can outlast a change to the selected group's permission.
-        groupNamed(group.jid)
+        groupNamed(group.jid, caller?.workspace)
         const sent = settings.get().prefix ? (text.trim() === '' ? MARK : `${MARK} ${text}`) : text
         const reply = await bridge
           .call(

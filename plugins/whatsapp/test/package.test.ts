@@ -258,8 +258,13 @@ describe('WhatsApp package', () => {
     const { config, settings } = await boot({ read: true, writable: [ALLOTMENT.jid] })
     expect(fs.statSync(path.join(config.home, 'settings.json')).mode & 0o777).toBe(0o600)
     expect(createSettingsStore(config.home).get()).toEqual(settings.get())
+    const workspace = 'fictional-workspace'
+    settings.setRead(false, workspace)
+    settings.setWritable(ROWING.jid, true, workspace)
     settings.forgetGroups()
-    expect(createSettingsStore(config.home).get().writable).toEqual([])
+    const reopened = createSettingsStore(config.home)
+    expect(reopened.get()).toMatchObject({ read: true, writable: [] })
+    expect(reopened.get(workspace)).toMatchObject({ read: false, writable: [] })
     fs.writeFileSync(path.join(config.home, 'settings.json'), '{"read":"yes"}')
     expect(createSettingsStore(config.home).get()).toEqual({
       read: false,
@@ -953,6 +958,11 @@ it('uses the same workspace permissions for Configure, tools and subscriptions',
     { type: 'text', text: refused(REFUSALS['cannot-write']) },
   ])
   expect((await send(second)).isError).toBeFalsy()
+
+  await configure(second, { action: 'set-read', enabled: true })
+  await configure(undefined, { action: 'set-group-write', group: ROWING.jid, enabled: false })
+  expect(await configure()).toMatchObject({ groups: group(false, [second]) })
+  expect(await configure(second)).toMatchObject({ groups: group(true, [second]) })
   const reopened = createSettingsStore(config.home)
   expect(reopened.get(first)).toMatchObject({ read: false, writable: [] })
   expect(reopened.get(second)).toMatchObject({ read: true, writable: [ROWING.jid] })
