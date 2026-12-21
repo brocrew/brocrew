@@ -1,4 +1,3 @@
-import path from 'node:path'
 import type { Page } from 'playwright-core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { harness, removeHarness } from './fakes.js'

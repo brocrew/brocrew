@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAgentChromeTools } from '../src/tools/index.js'
 import { harness, removeHarness } from './fakes.js'

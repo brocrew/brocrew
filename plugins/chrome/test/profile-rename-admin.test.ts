@@ -1,5 +1,5 @@
 import fs from 'node:fs'
-import { join, dirname } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { harness, removeHarness } from './fakes.js'
 import { personProfile } from './person-profile-fixture.js'

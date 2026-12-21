@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { FakeDownload, harness, removeHarness } from './fakes.js'
 

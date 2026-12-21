@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { FakePage, harness, removeHarness } from './fakes.js'
 

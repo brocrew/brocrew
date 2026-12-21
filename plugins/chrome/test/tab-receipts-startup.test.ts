@@ -1,5 +1,4 @@
 import { EventEmitter } from 'node:events'
-import path from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'

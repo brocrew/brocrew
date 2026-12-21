@@ -1,4 +1,3 @@
-import path from 'node:path'
 import { afterEach } from 'vitest'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
