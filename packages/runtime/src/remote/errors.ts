@@ -1,4 +1,4 @@
-import { RemoteCallError, type RemoteLink } from '@brobot2/shared/remote-link'
+import { LINK_INTERRUPTED, RemoteCallError, type RemoteLink } from '@brobot2/shared/remote-link'
 import { AnswerRefused, type AnswerRefusal } from '../answer-refused'
 import { AuthUnavailableError } from '../internal/auth'
 import { onItsChain, ResumeError, StartFailed, StartRefused, type AgentRuntime } from '../runtime'
@@ -29,7 +29,12 @@ export class ServerNotReached extends Error {
 export function aServerLostBy(link: RemoteLink, error: unknown): ServerNotReached | null {
   if (!link.lost(error)) return null
   const { message } = error as Error
-  return new ServerNotReached(message, { cause: error, said: message })
+  return new ServerNotReached(message, { cause: error, ...linkSaid(message) })
+}
+
+/** What the link said as it closed, when it gave a reason of its own. */
+function linkSaid(message: string): { readonly said?: string } {
+  return message === LINK_INTERRUPTED ? {} : { said: message }
 }
 
 /** A server this failure, or one it wraps, could not reach, with what its link said; else null. */
@@ -37,7 +42,7 @@ export function aServerNotReached(error: unknown): { readonly said: string | nul
   const unreached = onItsChain(error, ServerNotReached)
   if (unreached !== null) return { said: unreached.said }
   const lost = onItsChain(error, RemoteSessionDisconnected)
-  return lost === null ? null : { said: lost.message }
+  return lost === null ? null : { said: linkSaid(lost.message).said ?? null }
 }
 
 /** The errno facts and causes the app reads, kept only when the host is on the app's machine. */

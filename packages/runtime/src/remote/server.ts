@@ -1,5 +1,9 @@
 import type { Provider } from '@brobot2/shared'
-import type { RemoteLink, RemoteOperation } from '@brobot2/shared/remote-link'
+import {
+  LINK_INTERRUPTED,
+  type RemoteLink,
+  type RemoteOperation,
+} from '@brobot2/shared/remote-link'
 import type { AgentToolAnswer, AgentToolset, HostedToolCheck } from '../agent-tools'
 import type { RuntimeEvent } from '../events'
 import type {
@@ -248,8 +252,7 @@ export function turnOperations(deps: {
       const attached = (key: string) => {
         const session = sessions.get(key)
         if (!session?.handle) throw new Error('The server conversation is gone.')
-        if (session.bridge.current?.link !== link)
-          throw new Error('The server link was interrupted.')
+        if (session.bridge.current?.link !== link) throw new Error(LINK_INTERRUPTED)
         return { session, handle: session.handle }
       }
       const launch = async (raw: unknown, resume: boolean) => {
