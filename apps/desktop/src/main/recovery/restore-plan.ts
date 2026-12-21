@@ -45,6 +45,7 @@ import {
 import { APP_STATE_FILES } from './state-files'
 import { stateContentAt as contentAt } from './trees'
 import { SKILL_TREES, SKILLS_CONVERSION_FILE } from '../skills/shared-paths'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /** A restore or return that stopped. The message is a sentence a person can read. */
 export class RestoreStopped extends Error {
@@ -145,10 +146,6 @@ export function refuse(sentence: string): never {
   throw new Refusal(sentence)
 }
 
-export function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 export function stopped(during: RestoreKind, error: unknown, journalLeft: boolean): RestoreStopped {
   if (error instanceof RestoreStopped) return error
   if (
@@ -159,8 +156,8 @@ export function stopped(during: RestoreKind, error: unknown, journalLeft: boolea
     return new RestoreStopped(error.message, during, journalLeft, false, { cause: error })
   }
   const message = journalLeft
-    ? `The ${during} stopped part way through, and BroCrew finishes or undoes it before this data is opened: ${messageOf(error)}`
-    : `The ${during} stopped before it changed this workspace's data: ${messageOf(error)}`
+    ? `The ${during} stopped part way through, and BroCrew finishes or undoes it before this data is opened: ${errorMessage(error)}`
+    : `The ${during} stopped before it changed this workspace's data: ${errorMessage(error)}`
   return new RestoreStopped(message, during, journalLeft, true, { cause: error })
 }
 
@@ -208,7 +205,7 @@ async function recordOnDisk<T>(
     return {
       kind: 'unreadable',
       canRetry: true,
-      detail: `BroCrew could not read its ${what}: ${messageOf(error)}`,
+      detail: `BroCrew could not read its ${what}: ${errorMessage(error)}`,
     }
   }
   if (text === null) return { kind: 'absent' }

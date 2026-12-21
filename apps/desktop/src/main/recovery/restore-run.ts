@@ -56,7 +56,6 @@ import {
   holds,
   type Hooks,
   leavingOrder,
-  messageOf,
   ownedFolder,
   pathOf,
   type Place,
@@ -64,6 +63,7 @@ import {
   refuse,
   type Where,
 } from './restore-plan'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 export interface Run {
   readonly userData: string
@@ -190,7 +190,7 @@ class MoveFailed extends Error {
     readonly to: string,
     readonly failure: unknown,
   ) {
-    super(`BroCrew could not move ${live}: ${messageOf(failure)}`, { cause: failure })
+    super(`BroCrew could not move ${live}: ${errorMessage(failure)}`, { cause: failure })
     this.name = 'MoveFailed'
   }
 }
@@ -224,7 +224,7 @@ function cannotPutBack(run: Run, failed: MoveFailed, undoing: unknown): CannotPu
       ? `${dirname(failed.to)} is on another disk than ${dirname(failed.from)}, and a file cannot move between disks without being copied`
       : `${dirname(failed.to)} is gone`
   const stoppedBy =
-    undoing === undefined ? '' : `The ${run.journal.kind} stopped: ${messageOf(undoing)}. `
+    undoing === undefined ? '' : `The ${run.journal.kind} stopped: ${errorMessage(undoing)}. `
   return new CannotPutBack(
     `${stoppedBy}BroCrew could not put ${failed.live} back where it was, because ${why} ` +
       `(${errorCode(failed.failure) ?? 'no code'}). Trying again as things stand cannot change ` +
@@ -276,7 +276,7 @@ export async function forward(run: Run): Promise<Outcome> {
     const what = run.journal.kind === 'restore' ? 'newer data' : 'restored copy'
     return {
       kind: 'rolled-back',
-      detail: `${messageOf(error)}. BroCrew put the ${what} back as it was.`,
+      detail: `${errorMessage(error)}. BroCrew put the ${what} back as it was.`,
     }
   }
   run.hooks.afterStep('moving')

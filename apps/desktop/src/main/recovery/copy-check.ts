@@ -6,6 +6,7 @@ import type {
   LiveJournalStep,
   SwitchLiveJournal,
 } from '../database/sqlite/evidence/recovery'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /** What the check of a copy found. */
 export type CopyCheck =
@@ -30,9 +31,6 @@ export interface CopyCheckRequest {
   readonly holdMs?: number
 }
 
-const messageOf = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
-
 export function checkTheCopy(copy: string, holdMs = 0, readonly = false): CopyCheck {
   if (holdMs > 0) {
     // Holds this thread, as a long check would.
@@ -46,7 +44,7 @@ export function checkTheCopy(copy: string, holdMs = 0, readonly = false): CopyCh
     db = new Database(copy, { fileMustExist: true, readonly })
     observeDatabaseMemory(db, 'recovery-check')
   } catch (error) {
-    return { kind: 'failed', message: messageOf(error) }
+    return { kind: 'failed', message: errorMessage(error) }
   }
   try {
     if (!readonly) {
@@ -62,11 +60,11 @@ export function checkTheCopy(copy: string, holdMs = 0, readonly = false): CopyCh
     try {
       check = String(db.pragma('integrity_check', { simple: true }))
     } catch (error) {
-      check = messageOf(error)
+      check = errorMessage(error)
     }
     return check === 'ok' ? { kind: 'ok' } : { kind: 'damaged', check }
   } catch (error) {
-    return { kind: 'failed', message: messageOf(error) }
+    return { kind: 'failed', message: errorMessage(error) }
   } finally {
     db.close()
   }
@@ -131,7 +129,7 @@ export function verifyInAWorker(
       try {
         worker = start(request)
       } catch (error) {
-        resolve(failed(`${name} could not start: ${messageOf(error)}`, false))
+        resolve(failed(`${name} could not start: ${errorMessage(error)}`, false))
         return
       }
       let answer: T | undefined
@@ -139,7 +137,7 @@ export function verifyInAWorker(
         if (answer === undefined && !stopped && isAnswer(message)) answer = message
       })
       worker.on('error', (error) => {
-        answer ??= failed(`${name} stopped: ${messageOf(error)}`, false)
+        answer ??= failed(`${name} stopped: ${errorMessage(error)}`, false)
       })
       live.set(
         worker,

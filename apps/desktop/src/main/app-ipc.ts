@@ -1,6 +1,7 @@
 import { ipcMain as raw } from 'electron'
 import type { IpcMain, IpcMainEvent } from 'electron'
-import { errorText, logDebug, logError } from './logging/log'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import { logDebug, logError } from './logging/log'
 
 let calls = 0
 function logTheCall(channel: string, first: unknown, invoke: () => unknown): unknown {
@@ -13,7 +14,7 @@ function logTheCall(channel: string, first: unknown, invoke: () => unknown): unk
       : {}
   const facts = () => ({ call, ...kind, ms: Math.round(performance.now() - began) })
   const failed = (error: unknown) =>
-    logError('ipc', channel, { ...facts(), error: errorText(error) })
+    logError('ipc', channel, { ...facts(), error: errorMessage(error) })
   try {
     const result = invoke()
     void Promise.resolve(result).then(() => logDebug('ipc', channel, facts()), failed)

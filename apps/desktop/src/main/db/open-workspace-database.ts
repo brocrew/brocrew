@@ -14,6 +14,7 @@ import {
   UnreadableDatabaseError,
 } from './newer-database'
 import { createRoutingParentIndex } from './routing-parent-index'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 export class MigrationFailed extends Error {}
 
@@ -101,16 +102,15 @@ export type OpenFailure =
   | { readonly kind: 'other'; readonly message: string }
 
 export function describeOpenFailure(error: unknown, file: string): OpenFailure {
-  const said = (value: unknown) => (value instanceof Error ? value.message : String(value))
   if (error instanceof MigrationFailed)
-    return { kind: 'migration', message: error.message, cause: said(error.cause) }
+    return { kind: 'migration', message: error.message, cause: errorMessage(error.cause) }
   if (error instanceof NewerDatabaseError)
     return { kind: 'newer', folder: error.folder, fit: error.fit }
   if (error instanceof UnreadableDatabaseError)
     return { kind: 'unreadable', folder: error.folder, detail: error.detail }
   if (error instanceof WorkspaceUnavailable)
-    return { kind: 'unavailable', file, cause: said(error.cause) }
-  return { kind: 'other', message: said(error) }
+    return { kind: 'unavailable', file, cause: errorMessage(error.cause) }
+  return { kind: 'other', message: errorMessage(error) }
 }
 
 export function openFailureFrom(failure: OpenFailure): Error {

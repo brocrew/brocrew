@@ -4,6 +4,7 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import { stageAtomicWriteSync, type AtomicWriteStage } from '../atomic-write'
+import { errorMessage } from '../wire-values'
 
 /**
  * Codex also writes config.toml, so memory keys are merged line by line: re-serializing
@@ -167,7 +168,10 @@ export function mergeCodexMemoryConfig(existing: string | null): CodexMemoryMerg
     before = parseToml(original)
   } catch (error) {
     // Leave an unparseable configuration for Codex to report without rewriting it.
-    return { kind: 'refused', why: `the existing config.toml does not parse: ${errorText(error)}` }
+    return {
+      kind: 'refused',
+      why: `the existing config.toml does not parse: ${errorMessage(error)}`,
+    }
   }
 
   // A non-table `features` or `memories` cannot be merged into and must not be replaced.
@@ -245,7 +249,10 @@ function verify(original: string, before: unknown, text: string): CodexMemoryMer
   try {
     after = parseToml(text)
   } catch (error) {
-    return { kind: 'refused', why: `the merged config.toml would not parse: ${errorText(error)}` }
+    return {
+      kind: 'refused',
+      why: `the merged config.toml would not parse: ${errorMessage(error)}`,
+    }
   }
   for (const setting of CODEX_MEMORY_SETTINGS) {
     if (currentValue(after, setting) !== setting.value) {
@@ -269,10 +276,6 @@ function verify(original: string, before: unknown, text: string): CodexMemoryMer
   }
   // Byte-identical output is not a merge; publishing it would churn the file's mtime and inode.
   return text === original ? { kind: 'unchanged' } : { kind: 'merged', text }
-}
-
-function errorText(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 type CodexMemoryConfigOutcome =
@@ -310,7 +313,11 @@ export function ensureCodexMemoryConfig(
   } catch (error) {
     if (!isAbsent(error)) {
       // Unreadable is not absent; writing a fresh file over it would be a whole-file rewrite.
-      return { outcome: 'refused', path, why: `config.toml is not readable: ${errorText(error)}` }
+      return {
+        outcome: 'refused',
+        path,
+        why: `config.toml is not readable: ${errorMessage(error)}`,
+      }
     }
     existing = null
   }
@@ -338,7 +345,7 @@ function publish(
   try {
     stage = stageAtomicWriteSync(path, text, mode)
   } catch (error) {
-    return { outcome: 'failed', path, why: `could not write the merge: ${errorText(error)}` }
+    return { outcome: 'failed', path, why: `could not write the merge: ${errorMessage(error)}` }
   }
   const discard = (outcome: 'raced' | 'failed', why: string): CodexMemoryConfigResult => {
     try {
@@ -356,7 +363,7 @@ function publish(
       now = readFileSync(path, 'utf8')
     } catch (error) {
       if (!isAbsent(error)) {
-        return discard('failed', `config.toml stopped being readable: ${errorText(error)}`)
+        return discard('failed', `config.toml stopped being readable: ${errorMessage(error)}`)
       }
       now = null
     }
@@ -369,7 +376,7 @@ function publish(
     try {
       stage.commit()
     } catch (error) {
-      return discard('failed', `could not publish the merge: ${errorText(error)}`)
+      return discard('failed', `could not publish the merge: ${errorMessage(error)}`)
     }
     return { outcome: 'written', path }
   } finally {

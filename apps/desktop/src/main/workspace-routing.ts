@@ -13,6 +13,7 @@ import {
   withinWorkspace as within,
   WorkspaceRoutingError,
 } from './workspace-routing-store'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 export { WORKSPACE_LIST_REFUSAL, WORKSPACE_POLICY_FILE } from './workspace-routing-store'
 
 export const PACKAGED_WORKSPACE_LIST = 'packaged-workspaces.json'
@@ -27,7 +28,7 @@ export function workspaceLaunchMessage(error: unknown): string {
     console.error(error)
     return "BroCrew couldn't read its list of workspaces. Try again."
   }
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 interface Entry {
   path: string
