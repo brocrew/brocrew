@@ -209,9 +209,9 @@ describe('406 · the work report, on a real screen', () => {
       expect(scope.getPropertyValue('--waiting').trim()).not.toBe(
         getComputedStyle(document.documentElement).getPropertyValue('--waiting').trim(),
       )
-      // The mark's ink is the chip's amber text.
-      const ink = parseColor(scope.getPropertyValue('--waiting-text').trim())
-      expect(ink, '--waiting-text resolves in this scope').not.toBeNull()
+      // The mark's ink is the chip's amber label text.
+      const ink = parseColor(scope.getPropertyValue('--waiting-text-label').trim())
+      expect(ink, '--waiting-text-label resolves in this scope').not.toBeNull()
       expect(channelGap(paintsOf(mark).ink, ink!)).toBeLessThanOrEqual(8)
       // ⛔ **The stall's word pill is a fact about where the work is, not a call to act**, so it
       // keeps the neutral grammar.

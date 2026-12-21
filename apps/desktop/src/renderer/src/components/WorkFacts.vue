@@ -106,6 +106,8 @@ defineProps<{
 .wr-mark {
   height: 20px;
   padding-block: 0;
+  /* The chip's label ink, which reads at 4.5:1 on its tint over a card. */
+  color: var(--waiting-text-label);
   font-weight: var(--fw-bold);
   white-space: nowrap;
 }

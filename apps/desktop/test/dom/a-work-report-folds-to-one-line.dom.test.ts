@@ -137,7 +137,7 @@ describe('a report a person has to act on folds too, and its line keeps the mark
     // In the app's amber chip ink, not the state's grey.
     const ink = getComputedStyle(line).color
     const probe = document.createElement('span')
-    probe.style.color = 'var(--waiting-text)'
+    probe.style.color = 'var(--waiting-text-label)'
     line.parentElement!.append(probe)
     expect(ink).toBe(getComputedStyle(probe).color)
     probe.remove()
@@ -155,7 +155,8 @@ describe('a report a person has to act on folds too, and its line keeps the mark
     )
   })
 
-  it('on a phone the line keeps room to open it, and the mark shrinks rather than the toggle', () => {
+  it.each([true, false])('on a phone (touch %s) the line keeps room to open it', (touch) => {
+    unmountAll()
     const m = mount(
       ConversationPane,
       paneProps({
@@ -173,13 +174,16 @@ describe('a report a person has to act on folds too, and its line keeps the mark
           ),
         ]),
         held: ['sess_mai'],
-        touch: true,
+        touch,
       }),
       { width: 390, height: 800 },
     )
     expect(m.all('exchange-where')).toHaveLength(1)
     expect(m.q('exchange-toggle').getBoundingClientRect().width).toBeGreaterThan(80)
+    // The chip keeps its glyph in the attention colours; its words stay for a screen reader.
     expect(visible(m.q('exchange-attention'))).toBe(true)
+    expect(m.q('exchange-attention').textContent?.trim()).toBe('a person has to act')
+    expect(visible(m.q('exchange-outcome'))).toBe(true)
   })
 
   it('so does work waiting on a person or on an answer, like a plain answered report', () => {

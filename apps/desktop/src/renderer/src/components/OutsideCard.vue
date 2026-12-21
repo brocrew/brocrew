@@ -156,8 +156,8 @@ const heading = computed(() => {
           class="exchange-attention bb-chip bb-chip--pill bb-chip--waiting"
           data-cy="exchange-attention"
           :title="exchange.attention"
-          ><svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
-          {{ exchange.attention }}</span
+          ><svg class="icon" aria-hidden="true"><use href="#i-user" /></svg
+          ><span class="attention-words">{{ exchange.attention }}</span></span
         >
         <span class="exchange-time" :title="fullTime(exchange.at)">{{
           clockTime(exchange.at)
@@ -207,6 +207,7 @@ const heading = computed(() => {
    the medium radius, a washed surface. ⛔ Not by its class: a scoped class from another component
    matches nothing here. */
 .outside {
+  container: exchange-line / inline-size;
   padding: var(--space-5) var(--space-6);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
@@ -289,6 +290,8 @@ const heading = computed(() => {
   height: 20px;
   flex: 0 1 auto;
   padding-block: 0;
+  /* The chip's label ink, which reads at 4.5:1 on its tint over a card. */
+  color: var(--waiting-text-label);
   font-weight: var(--fw-bold);
   line-height: calc(20px - 2 * var(--border-width));
   text-overflow: ellipsis;
@@ -299,6 +302,21 @@ const heading = computed(() => {
   height: 11px;
   margin-inline-end: var(--space-2);
   vertical-align: -1px;
+}
+/* On a narrow line the chip keeps only its person glyph, so the toggle keeps room to be pressed.
+   The words stay for a screen reader and on hover. */
+@container exchange-line (max-width: 520px) {
+  .exchange-attention .icon {
+    margin-inline-end: 0;
+  }
+  .attention-words {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 .exchange-outcome {
   flex: none;
