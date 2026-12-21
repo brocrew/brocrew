@@ -780,17 +780,17 @@ export class WorkReads {
       }
     }
     // With a tally, a read that throws is skipped and reads as NOTHING_IT_WAITS_ON.
-    return oncePerAnswer((id) => readOrSkip(id, unread?.in(id), NOTHING_IT_WAITS_ON, () => read(id)))
+    return oncePerAnswer((id) =>
+      readOrSkip(id, unread?.in(id), NOTHING_IT_WAITS_ON, () => read(id)),
+    )
   }
 
   /** Keep the two ledger reads together for one answer, never as host state. */
   oneLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => ItsLedger {
-    return oncePerAnswer(
-      (id): ItsLedger => ({
-        routings: this.sources.currentStore().routedRequestsOf(id, unread),
-        raised: this.sources.currentStore().questionsRaisedIn(id, unread),
-      }),
-    )
+    return oncePerAnswer((id): ItsLedger => ({
+      routings: this.sources.currentStore().routedRequestsOf(id, unread),
+      raised: this.sources.currentStore().questionsRaisedIn(id, unread),
+    }))
   }
 
   /** Read open given work once per identity chain and answer, oldest give first. */
