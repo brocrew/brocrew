@@ -186,3 +186,29 @@ describe('what a launch keeps as the last pick', () => {
     expect(whatALaunchKeeps(false, agent({ asAService: true, ...named }))).toBeNull()
   })
 })
+
+describe('a last pick kept is said as its provider’s models moving', () => {
+  it('names the provider whose last pick moved, and nothing about the agents', async () => {
+    const opus: ModelChoice = { id: 'opus', label: 'opus', efforts: [] }
+    const recorded: string[] = []
+    const moved: string[] = []
+    const catalogues = {
+      pickedOn: (provider: string, connectionId?: string) => connectionId ?? `${provider}:sign-in`,
+      theListFor: async () => ({ rows: [opus], notAsked: null }),
+      writes: {
+        recordLastPick: async (on: string) => {
+          recorded.push(on)
+        },
+      },
+    } as unknown as PickCatalogues
+    const picks = new ModelPicks(
+      catalogues,
+      () => 0,
+      (provider) => moved.push(provider),
+      String,
+    )
+    await picks.aPersonLaunchedOn('claude', 'default', { model: 'opus', effort: null })
+    expect(recorded).toEqual(['claude:sign-in'])
+    expect(moved).toEqual(['claude'])
+  })
+})
