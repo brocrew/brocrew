@@ -105,7 +105,7 @@ it('falls back to an image glyph when a thumbnail cannot load, without losing Op
   expect(view.all('attachment-copy')).toHaveLength(3)
 })
 
-it('reports missing files and clipboard failure beside the attachments', async () => {
+it('reports missing files beside the attachments and a clipboard failure on its control', async () => {
   const { view } = bubble(files, true)
   view.all('attachment-open')[1]!.click()
   await settle()

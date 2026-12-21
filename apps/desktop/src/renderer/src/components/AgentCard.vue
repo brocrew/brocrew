@@ -467,7 +467,7 @@ const fileManager = fileManagerHere()
               icon
               :text="workspace.path.value"
               label="Copy the workspace path"
-              :refused="`Couldn’t copy it. The folder is ${workspace.path.value}`"
+              refused="Couldn’t copy it. Open Workspace to see the path and select it."
               class="workspace-control"
               data-cy="card-workspace-copy"
             />
