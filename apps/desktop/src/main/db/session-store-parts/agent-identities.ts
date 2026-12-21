@@ -33,7 +33,14 @@ import type { ActedBy } from '../../../shared/who-did-it'
 import { workerRegistrationOf } from '../../worker-registration'
 import { createAgentKnowledgeHistory } from '../agent-knowledge-history'
 import type { AppDatabase, AppStatement } from '../connection'
+import {
+  anIndexExists,
+  PIECE_ROW_PAYLOAD,
+  PIECE_ROW_TERM,
+  PIECES_COVER_INDEX,
+} from '../fold-cover-indexes'
 import { FOLD_TERM } from '../fold-index'
+import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
 import { agentIdentityRowId, foldProfileName, readIdentityCreator } from '../../../shared/identity'
 import { readInstructionAskers } from '../instruction-askers-read'
 import { createMemoryRecoveryStore } from '../memory-recovery'
@@ -342,24 +349,20 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
       ORDER BY ordinal DESC LIMIT ?`,
   )
   theFoldIndexHolds(selectNewestTurnsOpened)
+  // From its covering index when the database has one, so the fold reads its ledger in one walk
+  // and not one random table row at a time (card 1573); otherwise through the fold index.
   const selectPieceEvents = db.prepare(
-    `SELECT ordinal,
-            CASE WHEN json_valid(payload) THEN
-                   CASE WHEN type IN ('message_queued', 'message_unqueued')
-                             AND json_extract(payload, '$.type') = type
-                        THEN json_remove(payload, '$.sent', '$.given', '$.text')
-                        ELSE json_remove(payload, '$.sent', '$.given') END
-                 ELSE payload END AS payload,
-            created_at FROM events
-        INDEXED BY events_fold_idx
-      WHERE ${FOLD_TERM} AND session_id = ? AND generation = ?
-        AND type IN ('work_given', 'work_replied', 'work_taken_back', 'work_retitled',
-                     'work_status_set', 'work_rebriefed', 'work_closed', 'message_unqueued',
-                     'user_decision', 'reopened', 'reply_undelivered', 'message_queued',
-                     'replaced_by', 'work_restarted', 'request_routed', 'request_stranded',
-                     'turn', 'status', 'work_interrupted', 'background_work', 'scheduled_work')
-        AND ordinal >= ? AND ordinal < ?
-      ORDER BY ordinal`,
+    anIndexExists(db, PIECES_COVER_INDEX.name)
+      ? `${WORKER_KEEPS_ITS_HINT}SELECT ordinal, ${PIECE_ROW_PAYLOAD} AS payload, created_at FROM events
+          INDEXED BY ${PIECES_COVER_INDEX.name}
+        WHERE session_id = ? AND generation = ? AND ${PIECE_ROW_TERM}
+          AND ordinal >= ? AND ordinal < ?
+        ORDER BY ordinal`
+      : `SELECT ordinal, ${PIECE_ROW_PAYLOAD} AS payload, created_at FROM events
+          INDEXED BY events_fold_idx
+        WHERE ${FOLD_TERM} AND session_id = ? AND generation = ? AND ${PIECE_ROW_TERM}
+          AND ordinal >= ? AND ordinal < ?
+        ORDER BY ordinal`,
   )
   // The same ledger's turns, as the pieces fold reads them beside selectPieceEvents: a turn's own
   // row can be megabytes, so this reads only what the fold keeps, from TURN_FOLD_INDEX.

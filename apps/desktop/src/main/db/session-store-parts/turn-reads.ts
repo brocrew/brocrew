@@ -17,6 +17,12 @@ import type { PieceRow } from '../../../shared/task-contracts'
 import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
 import { committedChangesOf, committedRowOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
+import {
+  anIndexExists,
+  ROUTED_ROW_TERM,
+  WAIT_COVER_INDEX,
+  WAIT_COVER_TERM,
+} from '../fold-cover-indexes'
 import { FOLD_TERM } from '../fold-index'
 import { A_ROUTED_ROW_THE_FOLD_ACTS_ON } from '../routed-status-index'
 import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
@@ -44,6 +50,7 @@ import type {
   RaisedQuestionRow,
   TurnEndReason,
 } from './session-store-rows'
+import { prepareQuestionsRaised } from './questions-raised-read'
 import { readOrSkip, theFoldIndexHolds } from './store-helpers'
 
 interface TurnReadsPartDeps {
@@ -252,6 +259,18 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   const selectRoutedRequestPayload = db.prepare(
     `SELECT payload, created_at FROM events WHERE rowid = ?`,
   )
+  // The routed rows' payloads from the covering index, a few hundred at a time in the walk of the
+  // ledger, not one random table read for each (card 1573). A status row is not in it: its own
+  // index finds it, and few reach this far.
+  const selectRoutedRequestPayloads = anIndexExists(db, WAIT_COVER_INDEX.name)
+    ? db.prepare(
+        `${WORKER_KEEPS_ITS_HINT}SELECT ordinal, payload, created_at FROM events
+          INDEXED BY ${WAIT_COVER_INDEX.name}
+          WHERE session_id = ? AND generation = ? AND ordinal >= ?
+            AND ${WAIT_COVER_TERM} AND ${ROUTED_ROW_TERM}
+          ORDER BY ordinal LIMIT 256`,
+      )
+    : undefined
   // The rows of those types written after a kept fold of them, to carry it forward.
   const selectRoutedRequestEventsAfter = db.prepare(
     `SELECT ordinal, type, json_valid(payload) AS readable,
@@ -263,41 +282,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         AND ordinal > @after
       ORDER BY ordinal`,
   )
-  const selectQuestionsRaised = db.prepare(
-    `${WORKER_KEEPS_ITS_HINT}SELECT COALESCE(json_extract(payload, '$.id'), json_extract(payload, '$.requestId')) AS id,
-            -- The kind of the field the id above was read from.
-            CASE WHEN json_extract(payload, '$.id') IS NOT NULL THEN json_type(payload, '$.id')
-                 ELSE json_type(payload, '$.requestId') END AS idIs,
-            json_type(payload, '$.prompt') AS promptIs,
-            json_type(payload, '$.questions') AS questionsIs,
-            json_type(payload, '$.piece') AS pieceIs,
-            json_type(payload, '$.passedUpFrom') AS passedUpFromIs,
-            json_type(payload, '$.context') AS contextIs,
-            type AS type,
-            json_extract(payload, '$.prompt') AS prompt,
-            json_extract(payload, '$.questions') AS questions,
-            json_extract(payload, '$.piece') AS piece,
-            -- 611 · the two fields a PASSED-UP question carries (HO-088 3.2). SQL NULL for every
-            -- row that is not one, which is every row written before 611 and every question an
-            -- agent raised itself -- the same absence piece already answers with.
-            -- (No backticks in this template literal: it is one, and a backtick ends it.)
-            json_extract(payload, '$.passedUpFrom') AS passedUpFrom,
-            json_extract(payload, '$.context') AS context,
-            json_extract(payload, '$.move') AS move,
-            json_extract(payload, '$.action') AS action,
-            json_extract(payload, '$.files') AS files,
-            -- 671 · R18: which rows were torn, and where, so the reader COUNTS them.
-            ordinal AS ordinal,
-            readable AS readable
-       FROM (SELECT ordinal, type, json_valid(payload) AS readable,
-                    CASE WHEN json_valid(payload) THEN payload ELSE '{}' END AS payload
-               FROM events
-        INDEXED BY events_kind_owner_idx
-      WHERE ${FOLD_TERM} AND session_id = ? AND generation = ?
-        AND type IN ('user_input_request', 'question_asked')
-        AND ordinal > ?)
-      ORDER BY ordinal`,
-  )
+  const selectQuestionsRaised = prepareQuestionsRaised(db)
   // Whether a question row was written after a kept fold of the questions.
   const selectQuestionsRaisedMoved = db.prepare(
     `SELECT 1 FROM events INDEXED BY events_kind_owner_idx
@@ -553,6 +538,16 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
           session: sessionId,
           generation,
         }) as Iterable<{ readonly row: number; readonly ordinal: number; readonly type: string }>
+        let batch: readonly EventRow[] = []
+        let next = 0
+        const coveredPayload = (ordinal: number): EventRow | undefined => {
+          while (next < batch.length && batch[next]!.ordinal < ordinal) next++
+          if (batch[next]?.ordinal !== ordinal) {
+            batch = selectRoutedRequestPayloads!.all(sessionId, generation, ordinal) as EventRow[]
+            next = 0
+          }
+          return batch[next]?.ordinal === ordinal ? batch[next] : undefined
+        }
         function* rows(): Generator<EventRow> {
           for (const { row, ordinal, type } of keys) {
             // The fold only needs to know a launch happened, and its payload is the text the
@@ -561,8 +556,11 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
               yield { ordinal, payload: LAUNCHED_WITHOUT_ITS_PAYLOAD, created_at: 0 }
               continue
             }
-            const read = selectRoutedRequestPayload.get(row) as
-              Pick<EventRow, 'payload' | 'created_at'> | undefined
+            const read = (
+              type === 'status' || selectRoutedRequestPayloads === undefined
+                ? selectRoutedRequestPayload.get(row)
+                : coveredPayload(ordinal)
+            ) as Pick<EventRow, 'payload' | 'created_at'> | undefined
             if (read !== undefined) yield { ordinal, ...read }
           }
         }
