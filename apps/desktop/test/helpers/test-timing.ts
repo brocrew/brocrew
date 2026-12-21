@@ -7,7 +7,12 @@ export interface PollOptions {
   timeoutMs?: number
 }
 
-/** Looks at the predicate until it holds, then gives up with `timed out waiting for <what>`. */
+/**
+ * Looks at the predicate until it holds, then gives up with `timed out waiting for <what>`. It
+ * looks once more before giving up: a stall (a loaded runner) can carry the clock past the limit
+ * while the thing waited for has already happened, and a wait that gives up then reports a failure
+ * the predicate would not have.
+ */
 export async function pollUntil(
   predicate: () => boolean,
   what: string,
@@ -26,6 +31,7 @@ export async function pollUntil(
       await pause()
     }
   }
+  if (predicate()) return
   throw new Error(`timed out waiting for ${what}`)
 }
 
@@ -41,6 +47,44 @@ export function waitWithin(
   timeoutMs = 3_000,
 ): Promise<void> {
   return pollUntil(predicate, what, { intervalMs: 5, timeoutMs })
+}
+
+/**
+ * A wait that ends when the thing happens, not when a clock says time is up. Whoever waits is woken
+ * by `somethingHappened()`, which the test calls where its world records something (a sink, a
+ * ledger append, a launch), and looks at its predicate then. A deadline counted on the clock does
+ * not: a runner that stalls the process for the length of the deadline ends the wait before it
+ * looks again, with the event already there (cards 1576, 1584). The long time allowed is only for
+ * an event that never comes, and then the message names what was awaited.
+ */
+export function waitsOnEvents(neverCameAfterMs = 30_000): {
+  waitFor: (predicate: () => boolean, what: string) => Promise<void>
+  somethingHappened: () => void
+} {
+  const wakers = new Set<() => void>()
+  return {
+    somethingHappened: () => {
+      for (const wake of [...wakers]) wake()
+    },
+    waitFor: (predicate, what) =>
+      new Promise((resolve, reject) => {
+        if (predicate()) return resolve()
+        const stop = (): void => {
+          wakers.delete(wake)
+          clearTimeout(giveUp)
+        }
+        const wake = (): void => {
+          if (!predicate()) return
+          stop()
+          resolve()
+        }
+        const giveUp = setTimeout(() => {
+          stop()
+          reject(new Error(`timed out waiting for ${what}`))
+        }, neverCameAfterMs)
+        wakers.add(wake)
+      }),
+  }
 }
 
 /** Each round lets five immediates run, then waits `delayMs` on a timer. */
