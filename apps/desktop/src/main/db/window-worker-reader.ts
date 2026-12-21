@@ -37,14 +37,18 @@ type Pending = {
 /**
  * The reads that take the worker a good part of a second: the rest take tens of milliseconds. The
  * worker runs what it is sent in order, so one of these kept waiting here, while another is in the
- * worker, lets a small read sent meanwhile go ahead of it.
+ * worker, lets a small read sent meanwhile go ahead of it. The number says which of the kept back
+ * ones goes next: the window's list, which its commands wait for, before the others.
  */
-const HEAVY_WINDOW_READS: ReadonlySet<WindowReadQuery['kind']> = new Set([
-  'incidents',
-  'listing',
-  'open-requests',
-  'routes',
+const HEAVY_WINDOW_READS: ReadonlyMap<WindowReadQuery['kind'], number> = new Map([
+  ['listing', 0],
+  ['routes', 1],
+  ['open-requests', 1],
+  ['incidents', 2],
 ])
+
+/** A heavy read kept back this long goes next whatever its kind, so a busy window cannot starve it. */
+const KEPT_BACK_AT_MOST_US = 1_000_000
 
 /** The worker operations used by the reader; subscribing does not use the fluent return value. */
 export interface WindowReadWorker {
@@ -66,7 +70,12 @@ export class WindowWorkerReader implements WindowStoreReader {
   /** The heavy reads sent to the worker and not yet answered. */
   private readonly heavyInWorker = new Set<number>()
   /** Heavy reads kept back while one is in the worker, in the order they were asked. */
-  private readonly heavyKeptBack: { readonly id: number; readonly post: () => void }[] = []
+  private readonly heavyKeptBack: {
+    readonly id: number
+    readonly kind: WindowReadQuery['kind']
+    readonly keptUs: number
+    readonly post: () => void
+  }[] = []
   private nextId = 0
   private closed = false
   private failed = false
@@ -211,7 +220,7 @@ export class WindowWorkerReader implements WindowStoreReader {
         if (this.closed || this.failed)
           throw new WindowReadUnavailable('unavailable', undefined, this.failureCause)
         if (HEAVY_WINDOW_READS.has(query.kind) && this.heavyInWorker.size > 0)
-          this.heavyKeptBack.push({ id, post })
+          this.heavyKeptBack.push({ id, kind: query.kind, keptUs: monotonicUs(), post })
         else post()
       })
       .catch((error: unknown) => {
@@ -312,12 +321,13 @@ export class WindowWorkerReader implements WindowStoreReader {
 
   /**
    * A heavy read was answered: the next one kept back goes to the worker, after every small read
-   * sent meanwhile and before any asked later, so it waits for one heavy read and no more.
+   * sent meanwhile. The list goes first, then the routes, then the incidents, each in the order
+   * asked; one kept back for a second goes before them, oldest first.
    */
   private heavyAnswered(id: number): void {
     this.heavyInWorker.delete(id)
     while (this.heavyInWorker.size === 0) {
-      const next = this.heavyKeptBack.shift()
+      const next = this.heavyKeptBack.splice(this.nextKeptBack(), 1)[0]
       if (next === undefined) return
       if (!this.pending.has(next.id) || this.closed || this.failed) continue
       try {
@@ -327,6 +337,16 @@ export class WindowWorkerReader implements WindowStoreReader {
         return
       }
     }
+  }
+
+  private nextKeptBack(): number {
+    const now = monotonicUs()
+    const rank = (one: { kind: WindowReadQuery['kind']; keptUs: number }): number =>
+      now - one.keptUs >= KEPT_BACK_AT_MOST_US ? -1 : (HEAVY_WINDOW_READS.get(one.kind) ?? 0)
+    let best = 0
+    for (let at = 1; at < this.heavyKeptBack.length; at++)
+      if (rank(this.heavyKeptBack[at]!) < rank(this.heavyKeptBack[best]!)) best = at
+    return best
   }
 
   private fail(cause?: string): void {
