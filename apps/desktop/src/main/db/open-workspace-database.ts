@@ -31,6 +31,8 @@ export interface WorkspaceDatabaseOpening {
   readonly migrate?: (apply: () => void) => void
   /** Where a note about an open that went on without something goes; the console by default. */
   readonly warn?: (line: string) => void
+  /** Where each index the open built or dropped is said, with the time it took. */
+  readonly indexed?: (line: string) => void
 }
 
 /**
@@ -86,7 +88,7 @@ export function openWorkspaceDatabase(opening: WorkspaceDatabaseOpening): AppDat
     )
   }
   // After `migrate` returns, so its caller can show that the data is updating while these build.
-  createRoutingParentIndex(database, opening.warn)
+  createRoutingParentIndex(database, opening.warn, opening.indexed)
   return database
 }
 

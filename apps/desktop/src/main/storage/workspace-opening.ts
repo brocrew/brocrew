@@ -1,11 +1,12 @@
 import type { Worker } from 'node:worker_threads'
+import { logInfo } from '../logging/log'
 import {
   openFailureFrom,
   type OpenFailure,
   type WorkspaceDatabaseOpening,
 } from '../db/open-workspace-database'
 
-type Opening = Omit<WorkspaceDatabaseOpening, 'openFailed' | 'migrate' | 'warn'>
+type Opening = Omit<WorkspaceDatabaseOpening, 'openFailed' | 'migrate' | 'warn' | 'indexed'>
 
 /**
  * The start's database open, run on the storage worker: open, refuse a newer database, migrate and
@@ -39,6 +40,7 @@ export function workspaceOpening(start: (request: { kind: 'open'; opening: Openi
             migrated = true
             migration.ended()
           } else if ('warning' in message) console.warn(message.warning)
+          else if ('indexed' in message) logInfo('database', message.indexed)
           else answer = message
         })
         current.once('error', (error) => {

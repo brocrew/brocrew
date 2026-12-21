@@ -43,6 +43,9 @@ export const PIECE_ROW_PAYLOAD = `CASE WHEN json_valid(payload) THEN
  * the pieces fold, the routed fold and the raised-questions read read, in ledger order, so a fold
  * reads its ledger in one walk. Built at open with the others; a read uses one only when it exists, and says the same
  * either way.
+ *
+ * SQLite works out this index's payload again to delete or change a row, so a SQLite upgrade that
+ * changes what `json_remove` returns needs it under a new name, built afresh.
  */
 export const PIECES_COVER_INDEX = {
   name: 'events_pieces_cover_idx',
