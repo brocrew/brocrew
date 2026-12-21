@@ -63,11 +63,7 @@ function aWorld(name: string) {
     'request_routed',
     '{"type":"request_routed","requestId":"q2","to":"the-parent","parent":"holder"}',
   )
-  add(
-    'giver',
-    'user_decision',
-    '{"type":"user_decision","requestId":"q1","outcome":"answered"}',
-  )
+  add('giver', 'user_decision', '{"type":"user_decision","requestId":"q1","outcome":"answered"}')
   add('giver', 'request_resolved', '{"type":"request_resolved","id":"q2"}')
   add('giver', 'status', '{"type":"status","state":"ended"}')
   return { db, statements, store: () => createSessionStore(db, () => 1), prepare }
