@@ -4,7 +4,10 @@ import { deferredRelease } from './helpers/test-timing'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 
-afterEach(() => vi.useRealTimers())
+afterEach(() => {
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+})
 
 async function disconnected() {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
@@ -17,6 +20,7 @@ async function disconnected() {
   const handle = await made.start.mock.results[0]!.value
   const sent = vi.spyOn(handle, 'send')
   const timerBaseline = vi.getTimerCount()
+  const warned = vi.spyOn(console, 'warn')
   made.client.close()
   await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
   const done = async () => {
@@ -26,7 +30,7 @@ async function disconnected() {
     made.close()
     await made.world.cleanUp()
   }
-  return { ...made, app, sink, id, sent, timerBaseline, done }
+  return { ...made, app, sink, id, sent, timerBaseline, warned, done }
 }
 
 it('reconnects on the next 30-second check after the network returns, without an open window or another send', async () => {
@@ -94,6 +98,18 @@ it('does not stack retries or take the window owner while a person checks during
     expect(vi.getTimerCount()).toBe(f.timerBaseline)
   } finally {
     reply.release()
+    await f.done()
+  }
+})
+
+it('says in the log which conversation lost its link to the server, and why', async () => {
+  const f = await disconnected()
+  try {
+    const said = f.warned.mock.calls.map((call) => call.join(' '))
+    expect(
+      said.filter((line) => line.includes(f.id) && line.includes('lost its link')),
+    ).toHaveLength(1)
+  } finally {
     await f.done()
   }
 })
