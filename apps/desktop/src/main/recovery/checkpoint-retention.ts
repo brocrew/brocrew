@@ -32,6 +32,7 @@ import {
   wholeness,
   type WorkspaceIdOnDisk,
 } from './checkpoint-found'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 const KEEP_NEWEST = 1
 
@@ -74,7 +75,7 @@ export async function prune(
     folders = await foldersInBackups(userData, fs)
     workspace = await readWorkspaceId(userData, fs)
   } catch (error) {
-    return notThisTime(messageOf(error))
+    return notThisTime(errorMessage(error))
   }
   if (await hasPendingCapture(userData, folders, fs))
     return notThisTime('A recovery copy is waiting to finish.')
@@ -89,7 +90,7 @@ export async function prune(
   try {
     await readRetentionReceipt(userData, fs)
   } catch (error) {
-    return notThisTime(messageOf(error))
+    return notThisTime(errorMessage(error))
   }
   const whole: Checkpoint[] = []
   for (const checkpoint of workspace.kind === 'id' ? ofThisWorkspace(workspace.id, folders) : []) {
@@ -136,7 +137,7 @@ export async function prune(
   try {
     removed = await sweepDeletions(userData, fs)
   } catch (error) {
-    return notThisTime(messageOf(error))
+    return notThisTime(errorMessage(error))
   }
   if (options.beforeDelete) {
     let bytes = 0
@@ -154,8 +155,8 @@ export async function prune(
       await removeCheckpointCopy(userData, folder, fs)
       removed.push(manifest.id)
     } catch (error) {
-      if (options.replacing) return notThisTime(messageOf(error))
-      warn(`BroCrew could not remove the old recovery copy in ${folder}: ${messageOf(error)}`)
+      if (options.replacing) return notThisTime(errorMessage(error))
+      warn(`BroCrew could not remove the old recovery copy in ${folder}: ${errorMessage(error)}`)
       return removed
     }
   }
@@ -203,10 +204,6 @@ function newerAppVersion(candidate: string, current: string): boolean {
     return left > right
   }
   return false
-}
-
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
 }
 
 const RETENTION_FILE = 'retention.json'

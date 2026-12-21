@@ -9,6 +9,7 @@ import {
 } from '../agent-tools'
 import { servedInput } from '../agent-mcp-server'
 import { openAgentMcpHttp } from '../agent-mcp-http'
+import { errorMessage } from '../wire-values'
 
 export interface RemoteTools {
   readonly server: string
@@ -43,8 +44,6 @@ export interface CheckedAtTheHost {
   readonly error?: string
 }
 
-const saidOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
-
 /**
  * The check a provider handed its host, asked over the link before a tool runs on this machine and
  * told what the tool answered. A link lost meanwhile answers the call as interrupted.
@@ -72,7 +71,7 @@ export function checkAtTheHost(link: RemoteLink, key: string): HostedToolCheck {
           ? { error: TOOL_INTERRUPTED.message }
           : await run().then(
               (answer) => ({ answer }),
-              (error: unknown) => ({ error: saidOf(error) }),
+              (error: unknown) => ({ error: errorMessage(error) }),
             )
         told = await link.ask<CheckedAtTheHost>('turn.ran', { key, id, ...ran })
       }

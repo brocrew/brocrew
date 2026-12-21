@@ -174,9 +174,6 @@ export function sayAtOnce(line: string): void {
   }
 }
 
-export const errorText = (error: unknown): string =>
-  error instanceof Error ? error.message : String(error)
-
 export const appLogFile = (userData: string): string => join(userData, 'logs', 'brocrew.log')
 export const serviceLogFile = (pluginRoot: string): string => join(pluginRoot, 'service.log')
 

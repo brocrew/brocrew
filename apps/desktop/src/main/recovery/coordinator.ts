@@ -60,6 +60,7 @@ import {
 import type { VerifyCopy } from './copy-check'
 import type { SwitchLiveJournal } from '../database/sqlite/evidence/recovery'
 import { finishReplacement, prepareCheckpointReplacement } from './replace-checkpoint'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 
 /** Whether this process is the only app on the data folder, as the launch's one-app check found. */
 export type Ownership = HostGateVerdict
@@ -120,7 +121,7 @@ export async function inspect(deps: CoordinatorDeps): Promise<StartupVerdict> {
     return failed(
       'database-unreadable',
       true,
-      `BroCrew could not check this workspace's data: ${messageOf(error)}`,
+      `BroCrew could not check this workspace's data: ${errorMessage(error)}`,
     )
   }
 }
@@ -353,10 +354,6 @@ function unreadableRecord(
   return failed('recovery-unreadable', found.canRetry, found.detail)
 }
 
-function messageOf(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
-}
-
 /** The ownership verdict, asked for once; a check that fails is not a 'sole'. */
 function askedOnce(ownership: () => Promise<Ownership>): () => Promise<Ownership> {
   let asked: Promise<Ownership> | null = null
@@ -537,7 +534,7 @@ async function decide(
       : failed(
           'checkpoint-failed',
           true,
-          `BroCrew could not make a recovery copy of this workspace's data: ${messageOf(error)}`,
+          `BroCrew could not make a recovery copy of this workspace's data: ${errorMessage(error)}`,
         )
   }
   return { kind: 'open', checkpoint: 'made' }
@@ -601,7 +598,7 @@ async function settleAtStart(
   } catch (error) {
     return error instanceof RestoreStopped
       ? restoreFailed(error.during, error.message, error.canRetry)
-      : restoreFailed(kind, messageOf(error))
+      : restoreFailed(kind, errorMessage(error))
   }
   return afterRecovery(recovered)
 }
@@ -763,7 +760,7 @@ async function afterAStop(
     }
   }
   if (stopped === null || !stopped.journalLeft || stopped.cause instanceof CannotPutBack) {
-    return restoreFailed(during, messageOf(error), stopped?.canRetry ?? true)
+    return restoreFailed(during, errorMessage(error), stopped?.canRetry ?? true)
   }
   let recovered: Recovered
   try {
