@@ -2,13 +2,12 @@ import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   compatibilityConnectionId,
-  type Provider,
   type ProviderConnection,
   type ServerTarget,
 } from '@brobot2/shared'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { aServiceWorld } from './helpers/a-service-world'
-import { aDoor } from './helpers/a-door'
+import { aDoor, aDoorOverServers } from './helpers/a-door'
 import { withAgentLaunch, type AgentToLaunch, type ServerPreparer } from '../src/main/agent-launch'
 import type { AgentFolderOps } from '../src/main/prepare-agent'
 import { createConnections } from '../src/main/connections/index'
@@ -20,7 +19,6 @@ import {
 } from '../src/main/runtime/host-split/folder-grants'
 import { serverKind, type ServerLink } from '../src/main/connections/server-link'
 import { ApiKeys } from '../src/main/connections/secrets'
-import { doorOverModules } from '../src/main/providers/index'
 import CLAUDE_CODE_TESTED from '../src/main/providers/claude/claude-code-tested.json'
 
 /**
@@ -170,29 +168,8 @@ describe('adding a server', () => {
 })
 
 describe('the door over a server connection', () => {
-  function door(link: ServerLink | undefined, records = [sign, server]) {
-    const access = Object.fromEntries(
-      (['claude', 'codex'] as const).map((provider: Provider) => [
-        provider,
-        {
-          auth: {},
-          connections: {
-            list: () => records.filter((one) => one.provider === provider),
-            resolve: (id?: string | null) => records.find((one) => one.id === id)!,
-          },
-        },
-      ]),
-    )
-    const base = aDoor(() => '', records)
-    return doorOverModules(
-      access as never,
-      { ...base.connections, keys: base.keys },
-      () => undefined,
-      () => 0,
-      { status: () => ({ provider: 'codex', set: false, setAt: null, inUse: false }) },
-      link,
-    )
-  }
+  const door = (link: ServerLink | undefined, records = [sign, server]) =>
+    aDoorOverServers(link, records)
 
   it('is not reached by the Mac’s own sign-in, which only the built-in row runs on', () => {
     const d = door(undefined)
