@@ -5,9 +5,10 @@ import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 
 /**
- * A new BroBot conversation stands at the top level with a root of its own, yet the work it gives
- * or takes on with no piece named still goes under the task it was given, before and after a
- * restart, and under its own root only while it holds no task.
+ * A BroBot conversation a person starts, or one given a lasting area with top_level, stands at the
+ * top level with a root of its own. One given other work hangs under its giver, as any agent's does,
+ * and the work it gives or takes on with no piece named goes under the task it was given, before
+ * and after a restart.
  */
 
 const request = {
@@ -42,8 +43,8 @@ describe('a top-level BroBot gives under the task it holds', () => {
     const given = await world.gives(host, giver, DEFAULT_PROFILE_ID)
     if (!given.ok) throw new Error('fictional give failed')
     const brobot = given.owner
-    expect(world.store.parentOf(brobot)).toBeNull()
-    expect(world.store.rootOf(brobot)).not.toBeNull()
+    expect(world.store.parentOf(brobot)).toBe(giver)
+    expect(world.store.rootOf(brobot)).toBeNull()
     expect(world.store.workById(given.piece)?.givenBy).toBe(giver)
 
     const first = await call(host, brobot, 'give_work', request)
@@ -68,6 +69,24 @@ describe('a top-level BroBot gives under the task it holds', () => {
       definition_of_done: request.definition_of_done,
     })
     expect(taken.structured).toMatchObject({ outcome: 'ok', under: given.label })
+  })
+
+  it('starts a lasting area’s conversation at the top level only when the give asks for it', async () => {
+    const giver = await world.aPersonOpens(host, DEFAULT_PROFILE_ID)
+    const area = await world.gives(host, giver, DEFAULT_PROFILE_ID, { top_level: true })
+    if (!area.ok) throw new Error('fictional give failed')
+    expect(world.store.parentOf(area.owner)).toBeNull()
+    expect(world.store.rootOf(area.owner)).not.toBeNull()
+    expect(world.store.workById(area.piece)?.givenBy).toBe(giver)
+
+    const refused = await world.gives(host, giver, 'third', { top_level: true })
+    expect(refused).toMatchObject({
+      ok: false,
+      refusal: {
+        rail: 'malformed-request',
+        detail: { problems: [expect.stringContaining('top_level')] },
+      },
+    })
   })
 
   it('still hangs a person’s request under its own root while it holds no task', async () => {
