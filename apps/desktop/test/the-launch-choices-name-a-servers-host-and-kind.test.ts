@@ -3,15 +3,15 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { Provider, ProviderConnection, ServerTarget } from '@brobot2/shared'
+import type { ProviderConnection, ServerTarget } from '@brobot2/shared'
 import type { ServerState } from '@brobot2/shared/remote-server'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import type { ServerLink } from '../src/main/connections/server-link'
-import { doorOverModules } from '../src/main/providers/index'
-import { aDoor, aSignInRecord } from './helpers/a-door'
+import type { HostDoor } from '../src/main/providers/index'
+import { aDoor, aDoorOverServers, aSignInRecord } from './helpers/a-door'
 import { RuntimeHost } from './helpers/test-host'
 import { fixtureProviderConfig, neutralHostDeps } from './lib/host-fixture'
 
@@ -37,20 +37,26 @@ let userData: string
 let db: AppDatabase
 let host: RuntimeHost
 
-beforeEach(() => {
-  userData = mkdtempSync(join(tmpdir(), 'brobot2-launch-choices-'))
-  db = openDatabase(join(userData, 'app.db'))
-  applyMigrations(db, migrationsFolder)
-  host = new RuntimeHost({
+/** A host over this door, which says each move of what the lists offer into `moved`. */
+function aHost(door: HostDoor, moved: unknown[] = []): RuntimeHost {
+  return new RuntimeHost({
     ...neutralHostDeps(() => userData),
-    door: aDoor(() => userData, [aSignInRecord('codex'), server]),
+    door,
     store: createSessionStore(db),
     providerHomePath: () => userData,
     newSessionId: () => 'sess_one',
     resolveCwd: () => userData,
     readInstructions: () => ({ instructions: { injected: [] } as never, systemHint: undefined }),
     readProviderConfig: fixtureProviderConfig,
+    providersMoved: (message) => moved.push(message),
   })
+}
+
+beforeEach(() => {
+  userData = mkdtempSync(join(tmpdir(), 'brobot2-launch-choices-'))
+  db = openDatabase(join(userData, 'app.db'))
+  applyMigrations(db, migrationsFolder)
+  host = aHost(aDoor(() => userData, [aSignInRecord('codex'), server]))
 })
 
 afterEach(async () => {
@@ -83,21 +89,14 @@ async function aServerStillBeingChecked(held?: { offered: boolean; auth: typeof 
   const moved: unknown[] = []
   await host.closeAll()
   const door = aDoor(() => userData, [aSignInRecord('codex'), server])
-  host = new RuntimeHost({
-    ...neutralHostDeps(() => userData),
-    door: {
+  host = aHost(
+    {
       ...door,
       ownStanding: (id) => (id === server.id ? check : door.ownStanding(id)),
       lastServerStanding: (id) => (id === server.id ? held : undefined),
     },
-    store: createSessionStore(db),
-    providerHomePath: () => userData,
-    newSessionId: () => 'sess_one',
-    resolveCwd: () => userData,
-    readInstructions: () => ({ instructions: { injected: [] } as never, systemHint: undefined }),
-    readProviderConfig: fixtureProviderConfig,
-    providersMoved: (message) => moved.push(message),
-  })
+    moved,
+  )
   const mine = aSignInRecord('codex').id
   const choices = await Promise.race([
     host.providerLaunchChoices('codex', 'brobot', mine),
@@ -140,46 +139,20 @@ async function aHostOverTheRealDoor() {
     },
     models: async () => [{ id: 'gpt-fictional', label: 'Fictional' }] as never,
   }
-  const access = Object.fromEntries(
-    (['claude', 'codex'] as const).map((provider: Provider) => [
-      provider,
-      {
-        auth: {},
-        connections: {
-          list: () => records.filter((one) => one.provider === provider),
-          resolve: (id?: string | null) => records.find((one) => one.id === id)!,
-        },
-      },
-    ]),
-  )
   const base = aDoor(() => userData, records)
-  const real = doorOverModules(
-    access as never,
-    { ...base.connections, keys: base.keys },
-    () => undefined,
-    () => 0,
-    { status: () => ({ provider: 'codex', set: false, setAt: null, inUse: false }) },
-    link,
-  )
+  const real = aDoorOverServers(link, records, () => userData)
   const moved: unknown[] = []
   await host.closeAll()
-  host = new RuntimeHost({
-    ...neutralHostDeps(() => userData),
-    door: {
+  host = aHost(
+    {
       ...base,
       ownStanding: real.ownStanding,
       lastServerStanding: real.lastServerStanding,
-      launch: (id, profileId, owned) =>
-        id === server.id ? real.launch(id, profileId, owned) : base.launch(id, profileId, owned),
+      launch: (id, profileId) =>
+        id === server.id ? real.launch(id, profileId) : base.launch(id, profileId),
     },
-    store: createSessionStore(db),
-    providerHomePath: () => userData,
-    newSessionId: () => 'sess_one',
-    resolveCwd: () => userData,
-    readInstructions: () => ({ instructions: { injected: [] } as never, systemHint: undefined }),
-    readProviderConfig: fixtureProviderConfig,
-    providersMoved: (message) => moved.push(message),
-  })
+    moved,
+  )
   const mine = aSignInRecord('codex').id
   const listed = async (id: string) =>
     (await host.providerLaunchChoices('codex', 'brobot', id)).connections?.map((one) => one.id)

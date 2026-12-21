@@ -17,7 +17,9 @@ import {
   type ProviderConnection,
 } from '@brobot2/shared'
 import type { UpdateProviderConnectionInput } from '../../src/shared/provider-connection-edit'
+import type { ServerLink } from '../../src/main/connections/server-link'
 import {
+  doorOverModules,
   preparedOnARenewedLogin,
   programLoginOver,
   type DoorOfTheHost,
@@ -214,6 +216,38 @@ export function aDoor(
     ...overrides,
   }
   return door
+}
+
+/**
+ * The product's door over the records a test names and a fake link to their servers, with no
+ * provider's own sign-in behind it: what a server connection says comes from the link alone.
+ */
+export function aDoorOverServers(
+  link: ServerLink | undefined,
+  records: readonly ProviderConnection[],
+  root: () => string = () => '',
+): DoorOfTheHost {
+  const access = Object.fromEntries(
+    (['claude', 'codex'] as const).map((provider: Provider) => [
+      provider,
+      {
+        auth: {},
+        connections: {
+          list: () => records.filter((one) => one.provider === provider),
+          resolve: (id?: string | null) => records.find((one) => one.id === id)!,
+        },
+      },
+    ]),
+  )
+  const base = aDoor(root, records)
+  return doorOverModules(
+    access as never,
+    { ...base.connections, keys: base.keys },
+    () => undefined,
+    () => 0,
+    { status: (provider) => ({ provider, set: false, setAt: null, inUse: false }) },
+    link,
+  )
 }
 
 /**
