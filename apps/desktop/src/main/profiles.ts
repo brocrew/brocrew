@@ -118,11 +118,14 @@ export function listProfileIds(userData: string, provider?: Provider): string[] 
   return [DEFAULT_PROFILE_ID, ...found.sort()]
 }
 
+/** A folder that is not there is not a home; one the app cannot read fails the list, as a listing did. */
 function isADirectory(path: string): boolean {
   try {
     return lstatSync(path).isDirectory()
-  } catch {
-    return false
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false
+    throw error
   }
 }
 
