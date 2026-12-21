@@ -7,6 +7,8 @@ import {
   QUESTIONS_COVER_INDEX,
   ROUTED_COVER_INDEX,
 } from '../src/main/db/fold-cover-indexes'
+import { eventTrimWriter } from '../src/main/db/event-retention'
+import { ROUTED_REQUEST_EVENT_TYPES } from '../src/shared/routed-request-events'
 import { fixtureDatabase, fixtureFolder } from './lib/host-fixture'
 
 /**
@@ -142,6 +144,108 @@ it('answers a ledger written after the indexes were built from them too', () => 
      VALUES ('evt-late', 'giver', 0, 9000, 'request_routed', '{"type":"request_routed","requestId":"q3","to":"the-parent","parent":"holder"}', 3)`,
   ).run()
   expect(store().routedRequestsOf('giver').length).toBe(answered.length + 1)
+})
+
+const COVER_INDEXES = [PIECES_COVER_INDEX, ROUTED_COVER_INDEX, QUESTIONS_COVER_INDEX]
+const readsOf = (store: ReturnType<typeof createSessionStore>) => [
+  store.piecesOwnedBy('holder'),
+  store.routedRequestsOf('giver'),
+  store.questionsRaisedIn('giver'),
+]
+
+it('says each index it builds with its seconds and size, and nothing once they are built', () => {
+  const { db } = aWorld('covering-indexes-said-')
+  const said: string[] = []
+  createRoutingParentIndex(db, undefined, (line) => said.push(line))
+  for (const line of said) expect(line).toMatch(/^built the index \w+ in \d+\.\d s, \d+ MB$/)
+  const names = said.map((line) => line.split(' ')[3])
+  expect(new Set(names).size).toBe(names.length)
+  for (const { name } of COVER_INDEXES) expect(names).toContain(name)
+  createRoutingParentIndex(db, undefined, (line) => said.push(line))
+  expect(said).toHaveLength(names.length)
+})
+
+it('drops the wait index an earlier build made, and reads the same without it', () => {
+  const { db, store } = aWorld('covering-indexes-retired-')
+  // As a build made it before the raised questions got an index of their own.
+  const waitTypes = ROUTED_REQUEST_EVENT_TYPES.filter(
+    (type) => type !== 'status' && type !== 'launched',
+  )
+  db.exec(`CREATE INDEX events_wait_cover_idx
+             ON events(session_id, generation, ordinal, type, created_at, payload)
+             WHERE type IN (${[...waitTypes, 'user_input_request'].map((type) => `'${type}'`).join(', ')})`)
+  const wanted = readsOf(store())
+  const said: string[] = []
+  createRoutingParentIndex(db, undefined, (line) => said.push(line))
+  expect(
+    db.prepare(`SELECT 1 FROM sqlite_master WHERE name = 'events_wait_cover_idx'`).get(),
+  ).toBeUndefined()
+  expect(said[0]).toMatch(/^dropped the index events_wait_cover_idx, .* in \d+\.\d s$/)
+  expect(readsOf(store())).toEqual(wanted)
+  expect(db.pragma('integrity_check', { simple: true })).toBe('ok')
+})
+
+it('trims covered rows with the indexes built, and the database stays whole', () => {
+  const { db, store } = aWorld('covering-indexes-trimmed-')
+  createRoutingParentIndex(db)
+  const idsOf = (session: string, where: string) =>
+    db
+      .prepare(`SELECT id FROM events WHERE session_id = ? AND ${where}`)
+      .pluck()
+      .all(session) as string[]
+  // The torn row, a queued message whose words the pieces index leaves out, and a turn; a routed
+  // question with its answer, and a question raised.
+  const trimmed = {
+    holder: idsOf('holder', `(payload = '{torn' OR type IN ('message_queued', 'turn'))`),
+    giver: idsOf(
+      'giver',
+      `(type = 'question_asked' OR json_extract(payload, '$.requestId') = 'q1')`,
+    ),
+  }
+  expect(trimmed.holder).toHaveLength(3)
+  expect(trimmed.giver).toHaveLength(3)
+  const trim = eventTrimWriter(db)
+  for (const [session, ids] of Object.entries(trimmed))
+    expect(trim({ session, active: 0, ids, before: 10 }).changed).toBe(ids.length)
+  expect(db.pragma('integrity_check', { simple: true })).toBe('ok')
+  const fromIndexes = readsOf(store())
+  expect([...(fromIndexes[2] as Map<string, unknown>).keys()]).toEqual(['u1'])
+  for (const { name } of COVER_INDEXES) db.exec(`DROP INDEX ${name}`)
+  expect(readsOf(store())).toEqual(fromIndexes)
+})
+
+it('reads more routed rows than one batch holds, in order, with the index as without it', () => {
+  const { db, store } = aWorld('covering-indexes-many-routed-')
+  const insert = db.prepare(
+    `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+     VALUES (?, 'giver', 0, ?, ?, ?, 3)`,
+  )
+  let ordinal = 10_000
+  const add = (type: string, payload: object = {}) =>
+    insert.run(`many-${ordinal}`, ++ordinal, type, JSON.stringify({ type, ...payload }))
+  add('launched')
+  for (let n = 0; n < 600; n++) {
+    add('request_routed', { requestId: `r${n}`, to: 'the-parent', parent: 'holder' })
+    if (n % 7 === 0) add('user_decision', { requestId: `r${n}`, outcome: 'answered' })
+    if (n % 50 === 0) add('status', { state: 'working' })
+    // An ending between batches leaves what is still open abandoned, and only that.
+    if (n === 300) {
+      add('status', { state: 'ended' })
+      add('launched')
+    }
+  }
+  const fromTable = store().routedRequestsOf('giver')
+  createRoutingParentIndex(db)
+  const fromIndex = store().routedRequestsOf('giver')
+  expect(fromIndex.length).toBeGreaterThan(600)
+  expect(fromIndex).toEqual(fromTable)
+  const stateOf = (id: string) => fromIndex.find((one) => one.requestId === id)?.state
+  expect([stateOf('r1'), stateOf('r7'), stateOf('r599'), stateOf('r595')]).toEqual([
+    'abandoned',
+    'answered',
+    'open',
+    'answered',
+  ])
 })
 
 it('loses nothing when an open is cut short, and the next open builds what is missing', () => {
