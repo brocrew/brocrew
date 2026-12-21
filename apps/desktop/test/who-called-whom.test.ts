@@ -772,5 +772,25 @@ describe('543 · who called whom', () => {
       expect(read.underItsOpenWork).toEqual([helper, below])
       expect(foldedOnMain).not.toHaveBeenCalled()
     })
+
+    it('list_agents reads what each listed conversation gave in the window worker, not on main', async () => {
+      const w3 = conversation('sess_w3', 'organiser')
+      const helper = conversation('sess_helper', 'worker', { parent: w3 })
+      giveWork(w3, helper, 'work_open')
+      const below = conversation('sess_below', 'worker', { parent: helper })
+      giveWork(helper, below, 'work_below', { under: store.firstTaskOf(helper)! })
+      const by = { ownerId: 'window' }
+      // One card at a time is still composed on main: the same cards, read the old way.
+      const onMain = [w3, helper, below].map((id) => host.agentCard(id, by, null))
+      const foldedOnMain = vi.spyOn(store, 'piecesGivenBy')
+
+      const { agents } = await host.agentsVisibleTo(by, null)
+      expect(foldedOnMain).not.toHaveBeenCalled()
+      const listed = (id: string) => agents.find((card) => card.agent === id)
+      expect([w3, helper, below].map(listed)).toEqual(onMain)
+      expect(onMain.every((card) => card !== null)).toBe(true)
+      // The given work read in the worker is what the card says its conversation waits on.
+      expect(listed(w3)?.state.is).toBe('waiting-on-a-worker')
+    })
   })
 })
