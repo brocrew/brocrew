@@ -64,14 +64,13 @@ it('names the host and the kind of a server connection, and of no other', async 
   expect(mine?.sshHost).toBeUndefined()
 })
 
-it('answers for this Mac’s connection while a server’s first setup runs, and reads again once it ends', async () => {
-  let setupEnds: () => void = () => undefined
-  const setup = new Promise<{
-    offered: boolean
-    auth: { state: 'usable'; login: 'account'; expiresAt: null }
-  }>((resolve) => {
-    setupEnds = () =>
-      resolve({ offered: true, auth: { state: 'usable', login: 'account', expiresAt: null } })
+const READY = { state: 'usable', login: 'account', expiresAt: null } as const
+
+/** A host whose server check runs until the test ends it, with what the door last heard of it. */
+async function aServerStillBeingChecked(held?: { offered: boolean; auth: typeof READY }) {
+  let checkEnds: () => void = () => undefined
+  const check = new Promise<{ offered: boolean; auth: typeof READY }>((resolve) => {
+    checkEnds = () => resolve({ offered: true, auth: READY })
   })
   const moved: unknown[] = []
   await host.closeAll()
@@ -80,8 +79,8 @@ it('answers for this Mac’s connection while a server’s first setup runs, and
     ...neutralHostDeps(() => userData),
     door: {
       ...door,
-      ownStanding: (id) => (id === server.id ? setup : door.ownStanding(id)),
-      settingUp: (id) => id === server.id,
+      ownStanding: (id) => (id === server.id ? check : door.ownStanding(id)),
+      lastServerStanding: (id) => (id === server.id ? held : undefined),
     },
     store: createSessionStore(db),
     providerHomePath: () => userData,
@@ -96,10 +95,23 @@ it('answers for this Mac’s connection while a server’s first setup runs, and
     host.providerLaunchChoices('codex', 'brobot', mine),
     new Promise<'still waiting'>((resolve) => setTimeout(() => resolve('still waiting'), 2_000)),
   ])
+  return { choices, mine, moved, checkEnds }
+}
+
+it('answers for this Mac’s connection on a fresh start, whose read is the server’s first check, and reads again once it ends', async () => {
+  const { choices, mine, moved, checkEnds } = await aServerStillBeingChecked()
   expect(choices).not.toBe('still waiting')
   if (choices === 'still waiting') return
   expect(choices.connections?.map((one) => one.id)).toEqual([mine])
   expect(moved).toEqual([])
-  setupEnds()
+  checkEnds()
   await expect.poll(() => moved).toContainEqual({ what: 'models', provider: 'codex' })
+})
+
+it('lists a server as it last answered while its next check runs, without waiting on it', async () => {
+  const { choices, mine } = await aServerStillBeingChecked({ offered: true, auth: READY })
+  expect(choices).not.toBe('still waiting')
+  if (choices === 'still waiting') return
+  expect(choices.connections?.map((one) => one.id)).toEqual([mine, server.id])
+  expect(choices.connections?.find((one) => one.id === server.id)?.auth?.state).toBe('usable')
 })
