@@ -4,11 +4,11 @@ import { agentName, DEFAULT_PROFILE_ID, foldProfileName } from '../../../shared/
 import { pieceNumbersOf } from '../../../shared/piece-called'
 
 /**
- * # ⚑ The rail's two sections — BroBot's conversations, then every other agent's
+ * # ⚑ The rail's two sections — BroBot's top-level conversations, then every other
  *
- * Split conversations into collapsible BroBot and other-agent sections, preserving list order within each and placing BroBot first.
+ * Split conversations into collapsible BroBot and other sections, preserving list order within each and placing BroBot first.
  *
- * ⚑ **One list, cut in two by one fact**: whether BroBot runs the conversation. Each section keeps
+ * ⚑ **One list, cut in two**: whether BroBot runs the conversation at the top level. Each section keeps
  * the one list's order (newest first) and its rows; this file decides which section a row is in,
  * once per row, and the rail carries the answer on the row.
  */
