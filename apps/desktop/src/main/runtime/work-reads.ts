@@ -10,7 +10,7 @@ import {
   type WhoWaitsOnIt,
 } from './what-this-app-adds-to-a-turn'
 import { TURN_HELPER_OWNERS, TURN_HELPER_PIECES } from './turn-block-changes'
-import { boardPieces, ledgersSkippedOf, readOrSkip } from '../db/session-store'
+import { boardPieces, ledgersSkippedOf, oncePerAnswer, readOrSkip } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type { SessionStore, WorkRow } from '../db/session-store'
 import type { RowsUnread } from '../../shared/rows-unread'
@@ -103,18 +103,6 @@ interface WorkReadSources {
   readonly openWorkGivenBy: (
     givers: readonly string[],
   ) => readonly PieceRow[] | Promise<readonly PieceRow[]>
-}
-
-/** `read`, memoised for one answer: each call holds its own cache, so a new answer reads again. */
-export function oncePerAnswer<T>(read: (id: string) => T): (id: string) => T {
-  const held = new Map<string, T>()
-  return (id) => {
-    const known = held.get(id)
-    if (known !== undefined) return known
-    const value = read(id)
-    held.set(id, value)
-    return value
-  }
 }
 
 export class WorkReads {

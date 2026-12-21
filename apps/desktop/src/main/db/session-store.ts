@@ -82,6 +82,7 @@ export {
   eachOrSkipped,
   ledgersSkippedOf,
   mergeDescent,
+  oncePerAnswer,
   readOrSkip,
   skipTheLedger,
   underWhat,
