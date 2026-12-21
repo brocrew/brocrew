@@ -45,6 +45,7 @@ const glyph = { copied: '#i-check', refused: '#i-alert' } as const
   </button>
   <button v-else type="button" v-bind="$attrs" @click="copy">{{ label ?? 'Copy link' }}</button>
   <span v-if="said && !icon" class="said" role="status">{{ said }}</span>
+  <span v-else-if="said" class="bb-only-for-a-reader" role="status">{{ said }}</span>
 </template>
 
 <style scoped>
