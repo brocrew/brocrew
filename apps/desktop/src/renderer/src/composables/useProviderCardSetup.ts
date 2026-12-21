@@ -1,5 +1,4 @@
 import { computed, nextTick, ref, watch, type Ref } from 'vue'
-import { copyText } from '../lib/copy-text'
 import type {
   CapabilityStatus,
   Provider,
@@ -35,7 +34,6 @@ export function useProviderCardSetup(
   const { signInAuth, authBusy, nativeSetup, nativeSignIn, signIn, signInHere, checkAgain } = card
   const settingUp = ref(false)
   const setupExternal = ref(false)
-  const setupCopySays = ref<string | null>(null)
   const setupCheckFailure = ref<string | null>(null)
   const setupStep = ref<1 | 2>(1)
   const setupChecking = ref(false)
@@ -69,7 +67,6 @@ export function useProviderCardSetup(
   function beginSetup(): void {
     setupStep.value = 1
     setupExternal.value = false
-    setupCopySays.value = null
     setupCheckFailure.value = null
     settingUp.value = true
     void nextTick(() =>
@@ -95,12 +92,6 @@ export function useProviderCardSetup(
     } else if (signIn.value.state === 'available') {
       if ((await signInHere()) && setupReady.value) settingUp.value = false
     } else setupExternal.value = true
-  }
-  async function copySetupCommand(): Promise<void> {
-    if (!props.setup) return
-    setupCopySays.value = (await copyText(props.setup.signInCommand))
-      ? 'Copied.'
-      : 'Could not copy. Select the command and copy it yourself.'
   }
   function closeSetup(): void {
     if (setupBusy.value) return
@@ -131,7 +122,6 @@ export function useProviderCardSetup(
   return {
     settingUp,
     setupExternal,
-    setupCopySays,
     setupCheckFailure,
     setupStep,
     setupChecking,
@@ -139,7 +129,6 @@ export function useProviderCardSetup(
     canSetUpSignIn,
     beginSetup,
     setupSignIn,
-    copySetupCommand,
     closeSetup,
     checkSetup,
   }

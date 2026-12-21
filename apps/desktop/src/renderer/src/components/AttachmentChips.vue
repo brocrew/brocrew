@@ -5,8 +5,8 @@ export const MISSING_ON_RESTORE = 'File missing. Remove it to send.'
 <script setup lang="ts">
 import type { HandedPath } from '../../../shared/attachment-contracts'
 
-import { computed, onUnmounted, reactive, ref } from 'vue'
-import { copyText } from '../lib/copy-text'
+import { computed, reactive, ref } from 'vue'
+import CopyButton from './CopyButton.vue'
 
 import { assetUrl } from '../../../shared/asset-url'
 import { pathTail } from '../../../shared/path-tail'
@@ -24,9 +24,6 @@ const fallback = useClientMessagePaths(() => props.paths?.sessionId ?? null)
 const opener = computed(() => props.paths ?? fallback.value)
 const failedImages = reactive(new Set<string>())
 const failure = ref<string | null>(null)
-const copied = ref<string | null>(null)
-let reset: ReturnType<typeof setTimeout> | undefined
-onUnmounted(() => clearTimeout(reset))
 
 const entries = computed(() =>
   props.attachments.map((value) => {
@@ -65,19 +62,6 @@ async function open(handed: Entry): Promise<void> {
   failure.value = opener.value
     ? await opener.value.press(handed.path, handed.kind === 'directory' ? 'folder' : 'file')
     : 'This window can’t open attachments.'
-}
-
-async function copy(handed: Entry): Promise<void> {
-  failure.value = null
-  if (!(await copyText(handed.path))) {
-    failure.value = "That path didn't copy. Try copying it again."
-    return
-  }
-  copied.value = handed.path
-  clearTimeout(reset)
-  reset = setTimeout(() => {
-    copied.value = null
-  }, 1600)
 }
 </script>
 
@@ -171,19 +155,15 @@ async function copy(handed: Entry): Promise<void> {
         >
           ×
         </button>
-        <button
+        <CopyButton
           v-if="!presentation"
-          type="button"
+          icon
+          :text="handed.path"
+          :label="`Copy path for ${name(handed)}`"
+          refused="That path didn't copy. Try copying it again."
           class="copy"
           data-cy="attachment-copy"
-          :title="copied === handed.path ? 'Copied' : 'Copy path'"
-          :aria-label="copied === handed.path ? 'Copied' : `Copy path for ${name(handed)}`"
-          @click="copy(handed)"
-        >
-          <svg class="icon" aria-hidden="true">
-            <use :href="copied === handed.path ? '#i-check' : '#i-copy'" />
-          </svg>
-        </button>
+        />
       </li>
     </ul>
     <p v-if="failure" class="message-path-failure" role="status" data-cy="attachment-failure">
@@ -222,7 +202,7 @@ async function copy(handed: Entry): Promise<void> {
   overflow: hidden;
 }
 .open,
-.copy {
+:deep(.copy) {
   display: flex;
   align-items: center;
   border: 0;
@@ -236,18 +216,18 @@ async function copy(handed: Entry): Promise<void> {
   gap: var(--space-3);
   text-align: left;
 }
-.copy {
+:deep(.copy) {
   flex: 0 0 auto;
   align-self: stretch;
   color: var(--muted);
 }
 .open:hover,
-.copy:hover {
+:deep(.copy:hover) {
   background: var(--accent-fill);
   color: var(--accent-text);
 }
 .open:focus-visible,
-.copy:focus-visible {
+:deep(.copy:focus-visible) {
   outline: var(--focus-ring-width) solid var(--accent);
   outline-offset: calc(-1 * var(--focus-ring-width));
 }
@@ -299,7 +279,7 @@ async function copy(handed: Entry): Promise<void> {
 }
 
 .attachments:is(.staged, .queued, .delivered) .open,
-.staged .copy {
+.staged :deep(.copy) {
   padding: 0 var(--space-2);
   line-height: 1.15;
 }

@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { copyText } from '../lib/copy-text'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useClientProviders } from '../client-provider/injection'
 import type { ProviderAccess } from '../lib/provider-access'
 import { readableError } from '../lib/session-record'
+import CopyButton from './CopyButton.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import ServerCheckButton from './ServerCheckButton.vue'
 
@@ -52,14 +52,6 @@ const command = computed(() => {
 /** What the server said is drawn above the models; Check again goes with it, so it is in view. */
 const saysSomething = computed(() => Boolean(line.value || failed.value || command.value))
 
-const copySays = ref<string | null>(null)
-async function copy(): Promise<void> {
-  if (command.value === undefined) return
-  copySays.value = (await copyText(command.value))
-    ? 'Copied.'
-    : 'Could not copy. Select the command and copy it yourself.'
-}
-
 const confirming = ref(false)
 const removing = ref(false)
 /** Why the last remove failed, in the words the app was given. */
@@ -96,16 +88,20 @@ async function remove(): Promise<void> {
         <code data-cy="server-command">{{ command }}</code>
       </div>
       <div v-if="command || !settingUp" class="actions">
-        <button v-if="command" type="button" data-cy="server-copy" @click="copy">
-          Copy command
-        </button>
+        <CopyButton
+          v-if="command"
+          :text="command"
+          label="Copy command"
+          copied="Copied."
+          refused="Could not copy. Select the command and copy it yourself."
+          data-cy="server-copy"
+        />
         <ServerCheckButton
           v-if="!settingUp && offers('check')"
           :checking="checking"
           @check="props.access.check(true)"
         />
       </div>
-      <p v-if="copySays" class="line quiet" role="status">{{ copySays }}</p>
     </div>
   </section>
   <section v-else class="connection-details" data-cy="server-connection">

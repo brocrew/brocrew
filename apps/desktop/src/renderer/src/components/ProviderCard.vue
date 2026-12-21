@@ -27,6 +27,7 @@ import { usageTitle } from '../lib/usage-limit'
 import { useModelLists } from '../composables/useModelLists'
 import type { ProviderSetupSays } from '../lib/provider-setup'
 import { useProviderKey } from '../composables/useProviderKey'
+import CopyButton from './CopyButton.vue'
 import SignInPanel from './SignInPanel.vue'
 import { createProviderAccess, type ProviderAccess } from '../lib/provider-access'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
@@ -386,7 +387,6 @@ const cardRoot = ref<HTMLElement | null>(null)
 const {
   settingUp,
   setupExternal,
-  setupCopySays,
   setupCheckFailure,
   setupStep,
   setupChecking,
@@ -394,7 +394,6 @@ const {
   canSetUpSignIn,
   beginSetup,
   setupSignIn,
-  copySetupCommand,
   closeSetup,
   checkSetup,
 } = useProviderCardSetup(props, cardRoot, {
@@ -761,15 +760,14 @@ defineExpose({ beginSetup })
                 {{ props.setup.signInInstructions }}
               </p>
               <code data-cy="setup-command">{{ props.setup.signInCommand }}</code>
-              <button
-                type="button"
+              <CopyButton
+                :text="props.setup.signInCommand"
+                label="Copy command"
+                copied="Copied."
+                refused="Could not copy. Select the command and copy it yourself."
                 class="bb-button"
                 data-cy="setup-copy"
-                @click="copySetupCommand"
-              >
-                Copy command
-              </button>
-              <p v-if="setupCopySays" class="line quiet" role="status">{{ setupCopySays }}</p>
+              />
             </div>
             <template v-if="signIn.state !== 'available' && !props.setup">
               <p class="line quiet">Sign-in unavailable.</p>

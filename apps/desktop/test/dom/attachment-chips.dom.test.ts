@@ -105,7 +105,7 @@ it('falls back to an image glyph when a thumbnail cannot load, without losing Op
   expect(view.all('attachment-copy')).toHaveLength(3)
 })
 
-it('reports missing files and clipboard failure beside the attachments', async () => {
+it('reports missing files beside the attachments and a clipboard failure on its control', async () => {
   const { view } = bubble(files, true)
   view.all('attachment-open')[1]!.click()
   await settle()
@@ -113,7 +113,10 @@ it('reports missing files and clipboard failure beside the attachments', async (
   vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('clipboard unavailable'))
   view.all('attachment-copy')[0]!.click()
   await settle()
-  expect(view.q('attachment-failure').textContent).toContain("didn't copy")
+  // An icon Copy control keeps its size: an alert, with what to do in its tooltip.
+  const copy = view.all('attachment-copy')[0]!
+  expect(copy.querySelector('use')!.getAttribute('href')).toBe('#i-alert')
+  expect(copy.getAttribute('title')).toContain("didn't copy")
 })
 
 it('wraps chips in a narrow column and keeps long names within it', () => {

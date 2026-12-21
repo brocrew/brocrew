@@ -2,7 +2,7 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import type { PhoneAccessState } from '../../../shared/phone-access-setting'
 import { useClientApi } from '../client-provider/injection'
-import CopyLinkButton from './CopyLinkButton.vue'
+import CopyButton from './CopyButton.vue'
 
 const phone = useClientApi().desktop.phoneAccess
 const state = ref<PhoneAccessState>({ on: false })
@@ -46,9 +46,9 @@ async function press(): Promise<void> {
       />
     </div>
     <div class="phone-access-buttons">
-      <CopyLinkButton
+      <CopyButton
         v-if="state.on"
-        :link="state.link"
+        :text="state.link"
         refused="Couldn't copy the link."
         data-cy="phone-access-copy"
       />

@@ -82,6 +82,7 @@ import {
 import ModelPicker from './ModelPicker.vue'
 import { conversationModelFace } from '../lib/model-picker-section'
 import AgentBookButton from './AgentBookButton.vue'
+import CopyButton from './CopyButton.vue'
 import CardApproval from './CardApproval.vue'
 import AgentState from './AgentState.vue'
 import RunningNowCard from './RunningNowCard.vue'
@@ -243,15 +244,8 @@ const showAllTasks = computed(() =>
     ? props.agent !== undefined && (allTasks.value === null || allTasks.value > 0)
     : (allTasks.value ?? 0) > (hasOpenTask.value ? 1 : 0),
 )
-/** ⚑ A copied path says so for a moment on the Copy control itself. */
-const copied = ref(false)
 /** ⚑ "Workspace ⌄" shows the folder's path under the two buttons. */
 const pathShown = ref(false)
-async function copyPath(): Promise<void> {
-  if (props.agent === undefined) return
-  copied.value = await props.agent.copyPath()
-  if (copied.value) setTimeout(() => (copied.value = false), 1600)
-}
 
 // Current reasons keep the listed jobs visible even when automatic starts leave the state idle.
 const scheduleShown = computed(
@@ -468,18 +462,15 @@ const fileManager = fileManagerHere()
             >
               <svg class="icon" aria-hidden="true"><use href="#i-folder" /></svg>
             </button>
-            <button
-              type="button"
+            <CopyButton
+              v-if="workspace.path.value !== null"
+              icon
+              :text="workspace.path.value"
+              label="Copy the workspace path"
+              refused="Couldn’t copy it. Open Workspace to see the path and select it."
               class="workspace-control"
-              :title="copied ? 'Copied' : 'Copy the workspace path'"
-              :aria-label="copied ? 'Copied' : 'Copy the workspace path'"
               data-cy="card-workspace-copy"
-              @click="void copyPath()"
-            >
-              <svg class="icon" aria-hidden="true">
-                <use :href="copied ? '#i-check' : '#i-copy'" />
-              </svg>
-            </button>
+            />
           </span>
           <span v-if="pathShown" class="workspace-path" data-cy="card-workspace-path">{{
             workspace.path.value
