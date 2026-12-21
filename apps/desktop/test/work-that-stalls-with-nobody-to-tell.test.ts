@@ -291,9 +291,9 @@ describe('557 · work that stalls with nobody left to tell', () => {
       }
 
       expect(
-        world.host
-          .agentsVisibleTo({ ownerId: `agent:${giver}` }, giver)
-          .agents.map((one) => one.agent),
+        (await world.host.agentsVisibleTo({ ownerId: `agent:${giver}` }, giver)).agents.map(
+          (one) => one.agent,
+        ),
       ).toContain(giver)
       expect(world.store.workReportedTo(giver).size).toBe(0)
       expect(idsNamedToAPerson()).toEqual(['work_planted'])

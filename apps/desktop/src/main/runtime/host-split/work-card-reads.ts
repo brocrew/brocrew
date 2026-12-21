@@ -477,7 +477,7 @@ export class WorkCardReads {
   ): AgentCard {
     const unread = rowsUnreadOnce()
     const ledger = this.host.oneLedgerReadPerAnswer(unread)
-    const workOut = this.host.oneWorkOutReadPerAnswer(rowsUnreadOnce())
+    const workOut = reads.given ?? this.host.oneWorkOutReadPerAnswer(rowsUnreadOnce())
     return {
       agent: id,
       ...this.host.workerFields(id),

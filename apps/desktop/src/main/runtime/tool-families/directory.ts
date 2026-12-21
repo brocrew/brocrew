@@ -469,7 +469,7 @@ export function createListAgentsTool(
           (next === undefined ? empty : 'No matching conversations on this page.')) +
         more(notListed, next)
       if (archivedOnly) {
-        const { archived, notListed, readAt, next } = host.archivedVisibleTo(by, me, input)
+        const { archived, notListed, readAt, next } = await host.archivedVisibleTo(by, me, input)
         const rows = archived.map((one) => ({
           ...one,
           called: host.nameByItsWork(one.card.agent),
@@ -500,7 +500,7 @@ export function createListAgentsTool(
           render(shortCardText),
         )
       }
-      const { agents, notListed, next } = host.agentsVisibleTo(by, me, input)
+      const { agents, notListed, next } = await host.agentsVisibleTo(by, me, input)
       const rows = agents.map((card) => ({ card, called: host.nameByItsWork(card.agent) }))
       const render = (text: (card: AgentCard, called: string) => string) =>
         listed(

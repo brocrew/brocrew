@@ -267,9 +267,8 @@ describe('642 · who can I talk to', () => {
     // BroBot's message starts them too, and it reaches them (a caller may see exactly what it may
     // send to). ⚠️ Asked of `agentsVisibleTo` — the reader `list_agents` IS — because this file's
     // provider double keeps the toolsets of starts only, and the reopened BroBot's is a resume's.
-    const visible = host
-      .agentsVisibleTo(speakingAs(brobot), brobot)
-      .agents.map((card) => card.agent)
+    const visible = (await host.agentsVisibleTo(speakingAs(brobot), brobot)).agents
+      .map((card) => card.agent)
       .sort()
     expect(visible).toEqual([seeded, brobot, child, other].sort())
     for (const stopped of [child, other, seeded]) {
@@ -501,9 +500,8 @@ describe('642 · who can I talk to', () => {
       // ⚑ **D-017 · R2 — neither is a child that left**: a message starts both, so both are cards
       // on the one list (R12), `idle` (R11).
       expect(
-        host
-          .agentsVisibleTo(speakingAs(parent), parent)
-          .agents.map((card) => card.agent)
+        (await host.agentsVisibleTo(speakingAs(parent), parent)).agents
+          .map((card) => card.agent)
           .filter((id) => id === child || id === closed)
           .sort(),
       ).toEqual([child, closed].sort())
@@ -561,7 +559,8 @@ describe('642 · who can I talk to', () => {
         ...real,
         agent: `sess_old_${String(i)}`,
       }))
-      host.agentsVisibleTo = () => ({ agents: many, notListed: 5, next: 'next-page' })
+      host.agentsVisibleTo = () =>
+        Promise.resolve({ agents: many, notListed: 5, next: 'next-page' })
       const page = await listed(tools)
       expect(page.agents).toHaveLength(CONVERSATIONS_LISTED)
       expect(page.notListed).toBe(5)
