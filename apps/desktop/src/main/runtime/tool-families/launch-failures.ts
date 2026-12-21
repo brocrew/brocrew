@@ -11,7 +11,7 @@ import {
 import { aServerNotReached } from '@brobot2/runtime/remote'
 import { type Provider, SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { type ToolRefusal, type ToolRefusalPayload, refuseTool } from './refusals'
-import { unavailableOf } from '../session-unavailable'
+import { unavailableOn } from '../session-unavailable'
 
 /** A start its server could not be reached for, with what the link said when it said why. */
 function theServerWasNotReached(said: string | null) {
@@ -83,9 +83,7 @@ export function aLaunchThatDidNotStart(error: unknown): {
       what: 'program',
     }
   }
-  const reason =
-    unavailableOf(error) ??
-    (error instanceof Error ? unavailableOf((error as { cause?: unknown }).cause) : null)
+  const reason = unavailableOn(error)
   if (reason === 'took-too-long') return { rail: 'agent-took-too-long-to-start', because: reason }
   if (
     reason === 'cancelled' ||
@@ -157,9 +155,7 @@ export function aWakeThatDidNotHappen(error: unknown): {
       because: 'the-provider-could-not-resume-it',
     }
   }
-  const reason =
-    unavailableOf(error) ??
-    (error instanceof Error ? unavailableOf((error as { cause?: unknown }).cause) : null)
+  const reason = unavailableOn(error)
   if (reason === 'cannot-be-reopened' || reason === 'never-started') {
     return { rail: 'that-conversation-could-not-be-resumed', because: reason }
   }

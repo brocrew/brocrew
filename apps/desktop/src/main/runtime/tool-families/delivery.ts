@@ -7,7 +7,7 @@ import {
 } from '../message-records'
 import { type TakeBackRefused } from '../host-split/host-command-contracts'
 import { ASKED_TO_STOP, type WhereAnAskLanded } from '../../../shared/how-work-stopped'
-import { AStartThatDidNotHappen, SessionStillStarting, unavailableOf } from '../session-unavailable'
+import { AStartThatDidNotHappen, SessionStillStarting, unavailableOn } from '../session-unavailable'
 import { type AgentToolAnswer } from '@brobot2/runtime'
 import { aServerNotReached } from '@brobot2/runtime/remote'
 import { PROVIDER_DESCRIPTORS, type Provider, providerDescriptor } from '@brobot2/shared'
@@ -311,9 +311,7 @@ export function whatADeliveryMet(
   if (error instanceof AStartThatDidNotHappen) {
     // not-recorded: the launch it waited on failed before the conversation was recorded.
     const { cause } = error
-    const unavailable =
-      unavailableOf(cause) ??
-      (cause instanceof Error ? unavailableOf((cause as { cause?: unknown }).cause) : null)
+    const unavailable = unavailableOn(cause)
     if (unavailable === 'not-recorded') {
       // A retried message_agent meets no-such-agent; a retried give starts a new conversation.
       return refusalAnswer(
