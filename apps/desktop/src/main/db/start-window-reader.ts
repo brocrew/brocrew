@@ -8,7 +8,7 @@ import { checkpointMaker } from './window-fold-checkpoint'
 /**
  * A read's timing lines are written only when it took this long, enqueue to release (card 1353).
  */
-export const A_SLOW_WINDOW_READ_US = 1_000_000
+export const A_SLOW_WINDOW_READ_US = 0
 /**
  * Holds each read's timing lines until its release, and writes them only for a slow or cancelled
  * read: every read wrote five lines, about 15,000 an hour, which kept the log to 3.5 hours. A
