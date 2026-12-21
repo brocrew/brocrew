@@ -58,9 +58,9 @@ it.skipIf(!process.env.CI)(
       )
       const indexOpens = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
       reader = new PastWorkSearchReader(
-        (source) =>
+        () =>
           new Worker(bundle, {
-            workerData: { file: source, indexOpens: indexOpens.buffer },
+            workerData: { file, indexOpens: indexOpens.buffer },
             resourceLimits: { maxOldGenerationSizeMb: 128, maxYoungGenerationSizeMb: 16 },
           }),
       )

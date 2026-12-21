@@ -1,6 +1,20 @@
 import type { MessagePort } from 'node:worker_threads'
-import type { ZodType } from 'zod'
+import { z, type ZodType } from 'zod'
 import { readerWorkCallbacks } from './reader-work-callbacks'
+
+/** The one message ReaderWorkerLifetime sends for a read, with the reader's own request and context. */
+export function readMessage<Request extends ZodType, Context extends ZodType>(
+  request: Request,
+  context: Context,
+) {
+  return z.strictObject({
+    type: z.literal('read'),
+    id: z.number().int().positive().safe(),
+    request,
+    context,
+    cancellation: z.instanceof(SharedArrayBuffer).refine((buffer) => buffer.byteLength === 4),
+  })
+}
 
 /** Dispatch reader work while each engine keeps its own result and lifetime rules. */
 export function listenForReaderWork<

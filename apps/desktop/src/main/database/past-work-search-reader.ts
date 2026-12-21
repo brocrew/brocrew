@@ -1,160 +1,65 @@
-import type { Worker } from 'node:worker_threads'
 import type { TranscriptRead, TranscriptSnapshot } from '../../shared/last-exchange'
 import {
   pastWorkSearchResult,
   type PastWorkSearchResult,
   type PastWorkSource,
 } from '../../shared/past-work-search'
+import { ReaderWorkerLifetime, type ReaderWorker } from '../db/reader-worker-lifetime'
 
+type PastWorkRead =
+  | { type: 'search'; source: PastWorkSource; caller: string; words: string }
+  | { type: 'transcript'; session: string; query: TranscriptRead }
+
+type Answer = PastWorkSearchResult | TranscriptSnapshot
+
+const unavailable = { ok: false, reason: 'unavailable' } as const
+
+/** Past-work searches and transcript reads share one worker and are answered in the order asked. */
 export class PastWorkSearchReader {
-  private readonly closing = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
-  private worker: Worker | undefined
-  private timer: ReturnType<typeof setTimeout> | undefined
-  private exited: Promise<void> = Promise.resolve()
-  private retiring: Promise<void> = Promise.resolve()
-  private closeError: { error: unknown } | undefined
-  private closed = false
-  private queued = 0
-  private serial = 0
-  private tail: Promise<unknown> = Promise.resolve()
+  private readonly lifetime: ReaderWorkerLifetime<PastWorkRead, null, Answer>
+  private searches = 0
 
-  constructor(private readonly start: (file: string, closing: SharedArrayBuffer) => Worker) {}
-
-  read(source: PastWorkSource, caller: string, words: string): Promise<PastWorkSearchResult> {
-    if (this.closed || this.queued >= 8)
-      return Promise.resolve({ ok: false, reason: 'unavailable' })
-    this.queued++
-    return this.enqueue(() =>
-      this.run(
-        source.file,
-        { source, caller, words },
-        (result) => {
+  constructor(start: () => ReaderWorker) {
+    this.lifetime = new ReaderWorkerLifetime<PastWorkRead, null, Answer>(
+      start,
+      Date.now,
+      // A backstop for a worker that hangs without exiting: far above any search; its exit or error
+      // ends the search sooner. A transcript read has none.
+      (read) => (read.type === 'search' ? 180_000 : undefined),
+      {
+        bounds: { restarts: Infinity, restartWindowMs: 0 },
+        unavailable: () => unavailable,
+        replaces: () => false,
+        accept: (result, read) => {
+          if (read.type === 'transcript')
+            return typeof result === 'object' && result !== null && 'lastExchange' in result
+              ? (result as TranscriptSnapshot)
+              : undefined
           const parsed = pastWorkSearchResult.safeParse(result)
           return parsed.success ? parsed.data : undefined
         },
-        // A backstop for a worker that hangs without exiting: far above any search; its exit or
-        // error ends the search sooner.
-        180_000,
-      ),
-    )
-      .catch(() => ({ ok: false, reason: 'unavailable' }) as const)
-      .finally(() => {
-        this.queued--
-      })
-  }
-
-  readTranscript(
-    file: string,
-    session: string,
-    query: TranscriptRead,
-  ): Promise<TranscriptSnapshot> {
-    return this.enqueue(() =>
-      this.run(file, { type: 'transcript', file, session, query }, (result) =>
-        typeof result === 'object' && result !== null && 'lastExchange' in result
-          ? (result as TranscriptSnapshot)
-          : undefined,
-      ),
+      },
     )
   }
 
-  private enqueue<T>(job: () => Promise<T>): Promise<T> {
-    const result = this.tail.then(job)
-    this.tail = result.catch(() => undefined)
+  async read(source: PastWorkSource, caller: string, words: string): Promise<PastWorkSearchResult> {
+    if (this.searches >= 8) return unavailable
+    this.searches++
+    try {
+      const result = await this.lifetime.read({ type: 'search', source, caller, words }, null)
+      return 'ok' in result ? result : unavailable
+    } finally {
+      this.searches--
+    }
+  }
+
+  async readTranscript(session: string, query: TranscriptRead): Promise<TranscriptSnapshot> {
+    const result = await this.lifetime.read({ type: 'transcript', session, query }, null)
+    if ('ok' in result) throw new Error('The workspace reader did not answer.')
     return result
   }
 
-  private async run<T>(
-    file: string,
-    request: Readonly<Record<string, unknown>>,
-    accept: (result: unknown) => T | undefined,
-    deadlineMs?: number,
-  ): Promise<T> {
-    await this.retiring
-    if (this.closed) throw new Error('The workspace reader is closed.')
-    if (this.worker === undefined) {
-      const opened = this.start(file, this.closing.buffer)
-      this.worker = opened
-      this.exited = new Promise<void>((resolve) => opened.once('exit', () => resolve()))
-      opened.on('error', () => {
-        this.retiring = this.exited
-        this.requestClose(opened)
-      })
-      opened.once('exit', () => {
-        if (this.worker === opened) this.worker = undefined
-      })
-    }
-    const worker = this.worker
-    const id = ++this.serial
-    return await new Promise((resolve, reject) => {
-      let finished = false
-      const finish = (result?: T) => {
-        if (finished) return
-        finished = true
-        clearTimeout(this.timer)
-        worker.off('message', message)
-        worker.off('error', failed)
-        worker.off('exit', exited)
-        if (result === undefined) reject(new Error('The workspace reader did not answer.'))
-        else resolve(result)
-      }
-      const exited = () => {
-        if (this.worker === worker) this.worker = undefined
-        finish()
-      }
-      const failed = () => {
-        this.retiring = this.exited
-        finish()
-        this.requestClose(worker)
-      }
-      const message = (value: unknown) => {
-        if (
-          typeof value !== 'object' ||
-          value === null ||
-          !('id' in value) ||
-          value.id !== id ||
-          !('result' in value)
-        ) {
-          failed()
-          return
-        }
-        const result = accept(value.result)
-        if (result === undefined) {
-          failed()
-          return
-        }
-        finish(result)
-      }
-      if (deadlineMs !== undefined) this.timer = setTimeout(failed, deadlineMs)
-      worker.on('message', message)
-      worker.once('error', failed)
-      worker.once('exit', exited)
-      try {
-        worker.postMessage({ id, ...request })
-      } catch {
-        failed()
-      }
-    })
-  }
-
-  async close(): Promise<void> {
-    this.closed = true
-    Atomics.store(this.closing, 0, 1)
-    const worker = this.worker
-    if (worker !== undefined) {
-      clearTimeout(this.timer)
-      this.requestClose(worker)
-      await this.exited
-      if (this.worker === worker) this.worker = undefined
-    }
-    await this.tail
-    if (this.closeError) throw this.closeError.error
-  }
-
-  private requestClose(worker: Worker): void {
-    try {
-      worker.postMessage({ type: 'close' })
-    } catch (error) {
-      this.closeError = { error }
-    }
+  close(): Promise<void> {
+    return this.lifetime.close()
   }
 }
