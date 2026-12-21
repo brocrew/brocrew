@@ -126,3 +126,30 @@ it('answers a ledger written after the indexes were built from them too', () => 
   ).run()
   expect(store().routedRequestsOf('giver').length).toBe(answered.length + 1)
 })
+
+it('loses nothing when an open is cut short, and the next open builds what is missing', () => {
+  const { db, store } = aWorld('covering-indexes-cut-short-')
+  const wanted = store().routedRequestsOf('giver')
+  const built = (name: string) =>
+    db.prepare(`SELECT 1 FROM sqlite_master WHERE name = ?`).get(name) !== undefined
+  const exec = db.exec.bind(db)
+  let cut = true
+  ;(db as unknown as { exec: typeof db.exec }).exec = ((sql: string) => {
+    if (cut && sql.includes(ROUTED_COVER_INDEX.name)) throw new Error('the open was cut short')
+    return exec(sql)
+  }) as typeof db.exec
+  const told: string[] = []
+  createRoutingParentIndex(db, (line) => told.push(line))
+  expect(told).toHaveLength(1)
+  expect(told[0]).toContain(ROUTED_COVER_INDEX.name)
+  expect(built(PIECES_COVER_INDEX.name)).toBe(true)
+  expect(built(ROUTED_COVER_INDEX.name)).toBe(false)
+  // Reading goes on without the index that is missing.
+  expect(store().routedRequestsOf('giver')).toEqual(wanted)
+
+  cut = false
+  createRoutingParentIndex(db, (line) => told.push(line))
+  expect(told).toHaveLength(1)
+  expect(built(ROUTED_COVER_INDEX.name)).toBe(true)
+  expect(store().routedRequestsOf('giver')).toEqual(wanted)
+})
