@@ -1,9 +1,7 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
-import { withCallReceipt, CALL_RECEIPT_CAPABILITY } from '../../shared/call-receipts.js'
 import type { CallReceipts } from '../../shared/call-receipts.js'
-import { currentRequestSignal } from '../../shared/request-signal.js'
-import { dispatchTool } from '../../shared/tool-dispatch.js'
+import { dispatchTool, toolServerCore } from '../../shared/tool-dispatch.js'
 import type { ToolDefinition } from '../../shared/tool-dispatch.js'
 
 export type ToolResult = { isError?: boolean; content: Array<{ type: 'text'; text: string }> }
@@ -19,21 +17,11 @@ export function createToolServer(
   tools: ToolHandler[],
   receipts: CallReceipts,
 ): Server {
-  const server = new Server(
-    { name, version },
-    { capabilities: { tools: {}, experimental: { [CALL_RECEIPT_CAPABILITY]: {} } } },
+  const core = toolServerCore(tools, receipts, (params, signal) =>
+    dispatchTool(tools, params.name, params.arguments, (tool, args) => tool.execute(args, signal)),
   )
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: tools.map((t) => t.definition),
-  }))
-  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
-    const gone = currentRequestSignal()
-    const signal = gone ? AbortSignal.any([extra.signal, gone]) : extra.signal
-    return withCallReceipt(receipts, request.params, signal, (own) =>
-      dispatchTool(tools, request.params.name, request.params.arguments, (tool, args) =>
-        tool.execute(args, own),
-      ),
-    )
-  })
+  const server = new Server({ name, version }, { capabilities: core.capabilities })
+  server.setRequestHandler(ListToolsRequestSchema, core.listTools)
+  server.setRequestHandler(CallToolRequestSchema, core.callTool)
   return server
 }

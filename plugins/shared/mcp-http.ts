@@ -32,23 +32,23 @@ export function canPing(
     String(res.getHeader('content-type') ?? '').includes('text/event-stream')
   )
 }
-export async function startMcpHttp<T extends Transport>(options: {
-  app: App
+/** Each plugin's MCP endpoint, on loopback for the app only; plugins pass their own SDK's parts. */
+export async function startMcpHttp<T extends Transport, A extends App>(options: {
+  createApp(settings: { host: string; allowedHosts: string[] }): A
   port: number
-  host: string
+  host?: string
   createTransport(options: {
     sessionIdGenerator: () => string
     onsessioninitialized: (sid: string) => void
   }): T
   connect(transport: T): Promise<void>
   isInitializeRequest(body: unknown): boolean
-  setupRoutes?: () => void
-  onListening?: () => void
+  setupRoutes?: (app: A) => void
   onRequestError?: (error: unknown) => void
   ssePingIntervalMs?: number
-  registerSignalHandlers?: boolean
 }) {
-  const { app, port, host, setupRoutes, onListening, registerSignalHandlers = false } = options
+  const { port, host = '127.0.0.1' } = options
+  const app = options.createApp({ host, allowedHosts: ['localhost', '127.0.0.1', '[::1]'] })
   const sessions = mcpSessions<T>()
   const { transports } = sessions
   app.post('/mcp', async (req: Request, res: Response) => {
@@ -128,26 +128,15 @@ export async function startMcpHttp<T extends Transport>(options: {
     }
     await transports[sessionId].handleRequest(req, res)
   })
-  setupRoutes?.()
+  options.setupRoutes?.(app)
   const httpServer = await new Promise<HttpServer>((resolve, reject) => {
     const server = app.listen(port, host, (error) => (error ? reject(error) : resolve(server)))
     server.once('error', reject)
   })
-  onListening?.()
-  const closeAllTransports = () => sessions.close()
-  if (registerSignalHandlers) {
-    const shutdown = async () => {
-      await closeAllTransports()
-      httpServer.close()
-      process.exit(0)
-    }
-    process.on('SIGINT', shutdown)
-    process.on('SIGTERM', shutdown)
-  }
   return {
     httpServer,
     async close() {
-      await closeAllTransports()
+      await sessions.close()
       await new Promise<void>((resolve, reject) => {
         httpServer.close((err) => (err ? reject(err) : resolve()))
       })

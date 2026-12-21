@@ -1,16 +1,11 @@
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js'
 import { argsValidator } from '../../shared/argument-validation.js'
-import {
-  CALL_RECEIPT_CAPABILITY,
-  withCallReceipt,
-  type CallReceipts,
-} from '../../shared/call-receipts.js'
+import type { CallReceipts } from '../../shared/call-receipts.js'
 import { callerAgent, type CallerAgent } from '../../shared/conversation-messages.js'
-import { currentRequestSignal } from '../../shared/request-signal.js'
 import { numberArgError, stringArgError } from '../../shared/scalar-arguments.js'
 import { stringProperty } from '../../shared/schema-property.js'
-import { dispatchTool, type ToolDefinition } from '../../shared/tool-dispatch.js'
+import { dispatchTool, toolServerCore, type ToolDefinition } from '../../shared/tool-dispatch.js'
 import { SpeechError } from './elevenlabs.js'
 import { SPEED, type speechService } from './speech.js'
 import type { voiceStore } from './state.js'
@@ -88,43 +83,32 @@ export function createToolServer(
         speech.speak(agent, args.text as string, signal),
     },
   ]
-  const server = new Server(
-    { name: 'elevenlabs', version },
-    { capabilities: { tools: {}, experimental: { [CALL_RECEIPT_CAPABILITY]: {} } } },
+  const core = toolServerCore(tools, receipts, (params, own) =>
+    dispatchTool(tools, params.name, params.arguments, async (tool, args) => {
+      const caller = callerAgent(params._meta)
+      if (!caller)
+        return content(
+          'The app did not identify the calling agent. Open the tool from an agent conversation on a compatible app.',
+          true,
+        )
+      const agent = { ...caller, name: caller.name || caller.slug }
+      try {
+        store.remember(agent)
+        const invalid = validate(tool.definition.inputSchema, args)
+        if (invalid.length) return content(invalid.join('\n'), true)
+        return content(JSON.stringify(await tool.run(agent, args, own)))
+      } catch (error) {
+        return content(
+          error instanceof SpeechError
+            ? error.message
+            : 'ElevenLabs speech is unavailable. Try again.',
+          true,
+        )
+      }
+    }),
   )
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: tools.map(({ definition }) => definition),
-  }))
-  server.setRequestHandler(CallToolRequestSchema, ({ params }, { signal }) => {
-    const gone = currentRequestSignal()
-    return withCallReceipt(
-      receipts,
-      params,
-      gone ? AbortSignal.any([signal, gone]) : signal,
-      async (own) =>
-        dispatchTool(tools, params.name, params.arguments, async (tool, args) => {
-          const caller = callerAgent(params._meta)
-          if (!caller)
-            return content(
-              'The app did not identify the calling agent. Open the tool from an agent conversation on a compatible app.',
-              true,
-            )
-          const agent = { ...caller, name: caller.name || caller.slug }
-          try {
-            store.remember(agent)
-            const invalid = validate(tool.definition.inputSchema, args)
-            if (invalid.length) return content(invalid.join('\n'), true)
-            return content(JSON.stringify(await tool.run(agent, args, own)))
-          } catch (error) {
-            return content(
-              error instanceof SpeechError
-                ? error.message
-                : 'ElevenLabs speech is unavailable. Try again.',
-              true,
-            )
-          }
-        }),
-    )
-  })
+  const server = new Server({ name: 'elevenlabs', version }, { capabilities: core.capabilities })
+  server.setRequestHandler(ListToolsRequestSchema, core.listTools)
+  server.setRequestHandler(CallToolRequestSchema, core.callTool)
   return server
 }
