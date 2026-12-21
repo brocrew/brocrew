@@ -18,7 +18,7 @@ import type {
   ScheduledWorkRow,
 } from '../../src/shared/scheduled-work-contract'
 import { listingOf } from '../lib/listing-of'
-import { mount, unmountAll, type Mounted } from './harness'
+import { expandAgentCards, mount, unmountAll, type Mounted } from './harness'
 
 // The Mac's clock is UTC here, and "now" is a fixed 20 Nov 2026 at 10:00.
 const NOW = Date.UTC(2026, 10, 20, 10, 0)
@@ -482,11 +482,12 @@ describe('a reminder for the person comes due', () => {
 })
 
 describe('a scheduled reminder in a conversation', () => {
-  it('is a dated notice marked Scheduled reminder, with its words', () => {
+  it('is a dated notice marked Scheduled reminder, with its words', async () => {
     const text = 'Check the Atlas release notes\nRead them before the launch call.'
     const m = mount(AppMessageEntry, {
       item: { kind: 'appNotice', id: 'n1', notice: 'a-scheduled-reminder', text, at: NOW },
     })
+    await expandAgentCards(m)
     expect(m.q('app-notice-sender').textContent!.trim()).toBe('This app')
     expect(m.q('app-notice-mark').textContent!.trim()).toBe('Scheduled reminder')
     expect(m.q('app-notice-message').textContent!.trim()).toBe(text)

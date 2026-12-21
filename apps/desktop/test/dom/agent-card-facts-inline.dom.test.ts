@@ -5,7 +5,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import { applyEvent } from '../../src/renderer/src/lib/transcript'
 import type { KeptFile, ResourceReading } from '../../src/shared/runtime-ipc'
 import { screenFacts } from '../../src/renderer/src/composables/useWhoCalledWhom'
-import { mount, paneProps, record, unmountAll, visible } from './harness'
+import { expandAgentCards, mount, paneProps, record, unmountAll, visible } from './harness'
 import { EXCHANGE_IDS } from './agent-exchanges.fixture'
 import {
   EXCHANGE_INVENTORY,
@@ -281,10 +281,11 @@ describe('durable card facts in the conversation', () => {
     await nextTick()
     expect(normalized(m.q('exchange-body').textContent)).toContain('The full notice ends here.')
   })
-  it('historical app notices keep the full reading and do not invent an answer from prose', () => {
+  it('historical app notices keep the full reading and do not invent an answer from prose', async () => {
     const old = answerNotice()
     delete (old as { answeredQuestion?: unknown }).answeredQuestion
     const { m } = pane([old])
+    await expandAgentCards(m)
     expect(m.all('answered-question')).toHaveLength(0)
     expect(m.q('app-notice-message').textContent?.trim()).toBe(ANSWER_NOTICE)
     expect(m.all('app-notice-why')).toHaveLength(0)

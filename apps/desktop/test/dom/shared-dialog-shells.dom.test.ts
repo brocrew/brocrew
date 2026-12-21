@@ -5,7 +5,7 @@ import SheetShell from '../../src/renderer/src/components/SheetShell.vue'
 import AllFilesDialog from '../../src/renderer/src/components/AllFilesDialog.vue'
 import AllTasksDialog from '../../src/renderer/src/components/AllTasksDialog.vue'
 import AppMessageEntry from '../../src/renderer/src/components/AppMessageEntry.vue'
-import { mount, windowCleanup } from './harness'
+import { expandAgentCards, mount, windowCleanup } from './harness'
 
 afterEach(windowCleanup())
 
@@ -175,6 +175,7 @@ describe('Shared dialog and system-entry frames', () => {
           at: 1800000,
         },
       })
+      await expandAgentCards(m)
       expect(m.q(cy).tagName).toBe('ARTICLE')
       expect(getComputedStyle(element(m.host, '.msg-avatar')).borderTopStyle).toBe('dashed')
       expect(getComputedStyle(element(m.host, '.msg-meta strong')).fontWeight).not.toBe('400')

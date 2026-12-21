@@ -66,7 +66,7 @@ describe("the conversation's own reading size (2760914e)", () => {
     expect(style.lineHeight).toBe('24px')
   })
 
-  it('App notice text reads at 15px with a 24px line height', () => {
+  it('App notice text reads at 15px with a 24px line height', async () => {
     const m = mount(
       AppMessageEntry,
       {
@@ -80,6 +80,7 @@ describe("the conversation's own reading size (2760914e)", () => {
       },
       { width: 900 },
     )
+    await expandAgentCards(m)
     const style = getComputedStyle(m.q('app-notice-message'))
     expect(style.fontSize).toBe('15px')
     expect(style.lineHeight).toBe('24px')

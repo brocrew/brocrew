@@ -89,7 +89,7 @@ const holdState = computed(() =>
     <p v-if="answer.clipped && providerHold" class="bb-caption" data-cy="answer-body-cut">
       {{ BODY_WAS_CUT }}
     </p>
-    <AppMessageEntry v-if="item.kind === 'appNotice'" :item="item" />
+    <AppMessageEntry v-if="item.kind === 'appNotice'" :item="item" within-answer />
     <RelayedEntry
       v-else-if="item.kind === 'relayed'"
       :item="item"

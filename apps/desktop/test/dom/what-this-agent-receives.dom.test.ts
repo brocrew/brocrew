@@ -17,7 +17,15 @@ import type {
   WhatThisAgentWasGiven,
   WhatTheModelGot,
 } from '../../src/shared/what-this-agent-was-given'
-import { META, mount, record, unmountAll, type Mounted, openWorkReports } from './harness'
+import {
+  META,
+  expandAgentCards,
+  mount,
+  record,
+  unmountAll,
+  type Mounted,
+  openWorkReports,
+} from './harness'
 import { givenAnswer, modelGotAnswer } from './what-this-agent-was-given.fixture'
 import { answerTheCatalogue } from './answered-catalogue'
 
@@ -465,6 +473,7 @@ describe('F144 · every row the model received opens with what the model got', (
       },
       { width: 700 },
     )
+    await expandAgentCards(notice)
     await press(notice, 'model-got-switch')
     expect(notice.q('what-the-model-got-sent').textContent).toBe(item.sent)
     unmountAll()

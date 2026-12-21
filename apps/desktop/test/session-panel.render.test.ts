@@ -7,7 +7,7 @@ import { renderToString } from 'vue/server-renderer'
 import SessionPanel from '../src/renderer/src/components/SessionPanel.vue'
 import { sessionPanel } from '../src/renderer/src/lib/session-panel'
 import { formatTokens, groupTokens } from '../src/renderer/src/lib/context-meter'
-import { createTranscript, type TranscriptState } from './lib/core-transcript'
+import { applyEvent, createTranscript, type TranscriptState } from './lib/core-transcript'
 import { busySession, feed } from './lib/a-busy-session'
 
 /**
@@ -341,5 +341,30 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
     // both views, because the item it would jump to is drawn in neither.
     expect(sessionPanel(superseded).agents).toHaveLength(1)
     expect(await render(superseded)).toMatch(/data-cy="panel-row"[^>]*aria-disabled="true"/)
+  })
+})
+
+describe('the running-work band', () => {
+  it('⛔ the running-work card keeps its handle', async () => {
+    // Use a panel with a running sub-agent so the band itself is drawn and read; the
+    // empty-section sentence is absent.
+    const state = createTranscript()
+    for (const event of [
+      { type: 'user_turn', text: 'do the thing' },
+      { type: 'tool_call', id: 'call_1', name: 'Task', summary: 'explore the tree' },
+      {
+        type: 'sub_agent',
+        agentId: 'a1',
+        phase: 'started',
+        parentToolCallId: 'call_1',
+        title: 'explore',
+      },
+    ] as TranscriptEvent[])
+      applyEvent(state, event)
+    const html = await renderToString(createSSRApp({ render: () => h(SessionPanel, { state }) }))
+    const band = html.slice(html.indexOf('data-cy="panel-agents"'))
+    expect(band.slice(0, band.indexOf('</section>'))).toMatch(/>Running now</)
+    // ⛔ The word this negative is about is unchanged.
+    expect(html).not.toContain('Running agents')
   })
 })
