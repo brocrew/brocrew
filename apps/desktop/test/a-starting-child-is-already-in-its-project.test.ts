@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { FakeLaunchGate, FakeProviderSessions, FakeRuntime } from '@brobot2/runtime/testing'
-import type { AgentToolAnswer } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
@@ -13,6 +12,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost, type CallerIdentity } from './helpers/test-host'
 import { agentCallerId, agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { pollUntil } from './helpers/test-timing'
+import { callOn } from './helpers/call-tool'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -106,16 +106,11 @@ describe('681 · a starting child is already in its project', () => {
 
   const speakingAs = (sessionId: string): CallerIdentity => ({ ownerId: agentCallerId(sessionId) })
 
-  const toolsOf = (sessionId: string) => {
-    const set = agentToolsFor(host, sessionId)
-    return async (name: ToolName, args: Record<string, unknown>): Promise<AgentToolAnswer> => {
-      const tool = set.tools.find((one) => one.name === name)
-      if (tool === undefined) throw new Error(`no such tool: ${name}`)
-      return tool.call(args)
-    }
-  }
-  const payload = (answer: AgentToolAnswer): Record<string, unknown> =>
-    answer.structured as Record<string, unknown>
+  /** What a tool called as this conversation structured in its answer. */
+  const toolsOf =
+    (sessionId: string) =>
+    (name: ToolName, args: Record<string, unknown>): Promise<Record<string, unknown>> =>
+      callOn(agentToolsFor(host, sessionId), name, args)
 
   /** ⛔ Bounded, and it waits on the THING. */
   const until = (check: () => boolean, what: string): Promise<void> =>
@@ -184,7 +179,7 @@ describe('681 · a starting child is already in its project', () => {
       )
     await until(() => held.held > 0, 'the launch to reach its gate')
     gate = null
-    const cards = payload(await toolsOf(parent)('list_agents', {})) as {
+    const cards = (await toolsOf(parent)('list_agents', {})) as {
       agents: { agent: string; state: string }[]
     }
     const starting = cards.agents.filter((one) => !before.has(one.agent))
@@ -227,9 +222,7 @@ describe('681 · a starting child is already in its project', () => {
     it('🔴 a starting child is answered NOT STARTED — a retry — never a boundary', async () => {
       const parent = await aParent()
       const child = await aStartingChild(parent)
-      const said = payload(
-        await toolsOf(parent)('interrupt_agent', { agent: child.id, reason: 'x' }),
-      )
+      const said = await toolsOf(parent)('interrupt_agent', { agent: child.id, reason: 'x' })
       // 🔴 **RED on `main`**: a permanent project refusal.
       expect(said).toMatchObject({
         outcome: 'refused',
@@ -250,18 +243,14 @@ describe('681 · a starting child is already in its project', () => {
       const grandchild = await aStartingChild(child)
       const call = toolsOf(lead)
       // 🔴 **RED on `main`**: `no-such-agent`.
-      const toStarting = payload(
-        await call('interrupt_agent', { agent: grandchild.id, reason: 'x' }),
-      )
+      const toStarting = await call('interrupt_agent', { agent: grandchild.id, reason: 'x' })
       expect({ rail: toStarting.rail }).toEqual({
         rail: 'that-conversation-has-not-started',
       })
       // ⚑ **The control, one fact over — the same grandchild once it runs** is reached.
       grandchild.held.release()
       await grandchild.spawning
-      const toRunning = payload(
-        await call('interrupt_agent', { agent: grandchild.id, reason: 'x' }),
-      )
+      const toRunning = await call('interrupt_agent', { agent: grandchild.id, reason: 'x' })
       expect(toRunning.rail).not.toBe('no-such-agent')
       expect(toRunning.rail).not.toBe('that-conversation-has-not-started')
     })
@@ -294,10 +283,10 @@ describe('681 · a starting child is already in its project', () => {
       const stillPending = new Promise<string>((resolve) => {
         setTimeout(() => resolve('still pending'), 100)
       })
-      expect(await Promise.race([waiting.then(payload), stillPending])).toBe('still pending')
+      expect(await Promise.race([waiting, stillPending])).toBe('still pending')
       child.held.release()
       await child.spawning
-      expect(payload(await waiting)).toMatchObject({ outcome: 'ok', agent: child.id })
+      expect(await waiting).toMatchObject({ outcome: 'ok', agent: child.id })
     })
   })
 
