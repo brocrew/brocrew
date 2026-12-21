@@ -1,6 +1,5 @@
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 import { computed, ref, watch, type ComputedRef, type Ref } from 'vue'
-import { copyText } from '../lib/copy-text'
 
 import type { WorkThatNamesIt } from '../../../shared/piece-called'
 import type {
@@ -56,10 +55,8 @@ export interface AgentPanelActs {
   readonly filesDialogOpen: Ref<boolean>
   /** ⚑ W4.208 · the Context popup, opened from the context figure. */
   readonly contextDialogOpen: Ref<boolean>
-  /** What the last folder act said — a refusal or a copy that failed — or null. */
+  /** What the last folder act said, a refusal, or null. */
   readonly folderSaid: Ref<string | null>
-  /** Copy the folder's path to the clipboard. Resolves `true` when it was copied. */
-  copyPath(): Promise<boolean>
   /** Whether Open folder can be offered: there is a folder and a door to show it. */
   readonly mayOpenFolder: ComputedRef<boolean>
   /** Show the folder in Finder. */
@@ -131,15 +128,6 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     () => sources.revealPath !== undefined && panel.value.workspace.path.value !== null,
   )
 
-  async function copyPath(): Promise<boolean> {
-    const path = panel.value.workspace.path.value
-    folderSaid.value = null
-    if (path === null) return false
-    if (await copyText(path)) return true
-    folderSaid.value = `Couldn’t copy it. The folder is ${path}`
-    return false
-  }
-
   async function openFolder(): Promise<void> {
     folderSaid.value = null
     if (!mayOpenFolder.value || sources.revealPath === undefined) return
@@ -161,7 +149,6 @@ export function useAgentPanel(sources: AgentPanelSources): AgentPanelActs {
     filesDialogOpen,
     contextDialogOpen,
     folderSaid,
-    copyPath,
     mayOpenFolder,
     openFolder,
     openConversation: (conversation) => sources.openConversation?.(conversation),

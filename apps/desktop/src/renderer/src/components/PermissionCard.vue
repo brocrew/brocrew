@@ -36,7 +36,7 @@ import type { PermissionItem, PermissionOutcome, TranscriptItem } from '../lib/t
 import { escaped } from '../lib/named-in-a-reply'
 import { usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 import AnswerElsewhere from './AnswerElsewhere.vue'
-import CopyLinkButton from './CopyLinkButton.vue'
+import CopyButton from './CopyButton.vue'
 import PathsInText from './PathsInText.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
@@ -436,8 +436,8 @@ function decide(outcome: PermissionOutcome): void {
         class="request-summary server-link"
         data-cy="permission-server-link"
       >
-        <CopyLinkButton
-          :link="serverLink"
+        <CopyButton
+          :text="serverLink"
           copied="Copied. Open it in your browser, then answer here."
           refused="Couldn’t copy it. Select the link in the text below instead."
           data-cy="permission-copy-link"

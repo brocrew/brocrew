@@ -113,7 +113,9 @@ it('reports missing files and clipboard failure beside the attachments', async (
   vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValue(new Error('clipboard unavailable'))
   view.all('attachment-copy')[0]!.click()
   await settle()
-  expect(view.q('attachment-failure').textContent).toContain("didn't copy")
+  // The Copy control says it didn't copy beside itself, as it does everywhere.
+  const chip = view.all('attachment-copy')[0]!.parentElement!
+  expect(chip.querySelector('[role="status"]')!.textContent).toContain("didn't copy")
 })
 
 it('wraps chips in a narrow column and keeps long names within it', () => {

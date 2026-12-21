@@ -121,7 +121,7 @@
   grid-template-columns: 1fr 1fr;
 }
 
-.workspace-control {
+:deep(.workspace-control) {
   display: grid;
   height: 31px;
   padding: 0;
@@ -132,20 +132,20 @@
   place-items: center;
 }
 
-.workspace-control + .workspace-control {
+:deep(.workspace-control + .workspace-control) {
   border-left: var(--border-width) solid var(--line);
 }
 
-.workspace-control:hover:not(:disabled) {
+:deep(.workspace-control:hover:not(:disabled)) {
   background: var(--accent-mix-12);
 }
 
-.workspace-control:disabled {
+:deep(.workspace-control:disabled) {
   color: var(--faint);
   cursor: default;
 }
 
-.workspace-control .icon {
+:deep(.workspace-control .icon) {
   width: 15px;
   height: 15px;
 }
