@@ -39,9 +39,9 @@ export const PIECE_ROW_PAYLOAD = `CASE WHEN json_valid(payload) THEN
 
 /**
  * What a cold first list spends its time on is one random read of the events table for each ledger
- * row it folds, about 850,000 on a Default-scale workspace (card 1573). These two indexes hold the
- * rows the pieces fold and the two wait reads read, in ledger order, so a fold reads its ledger in
- * one walk. Built at open with the others; a read uses one only when it exists, and says the same
+ * row it folds, about 850,000 on a Default-scale workspace (card 1573). These indexes hold the rows
+ * the pieces fold, the routed fold and the raised-questions read read, in ledger order, so a fold
+ * reads its ledger in one walk. Built at open with the others; a read uses one only when it exists, and says the same
  * either way.
  */
 export const PIECES_COVER_INDEX = {
@@ -51,19 +51,28 @@ export const PIECES_COVER_INDEX = {
 } as const
 
 /**
- * The rows the two wait reads fold: the routed requests (`launched` is read without its payload and
- * a status row is found by its own index) and the questions raised. With the pieces index, they
- * are what a cold first list reads at random, and the rows a conversation's wait reads select.
+ * The routed requests the routed fold reads whole (`launched` is read without its payload, and a
+ * status row is found by its own index).
  */
 const ROUTED_ROW_TYPES = ROUTED_REQUEST_EVENT_TYPES.filter(
   (type) => type !== 'status' && type !== 'launched',
 )
-export const ROUTED_ROW_TERM = `type IN (${listed(ROUTED_ROW_TYPES)})`
-export const WAIT_COVER_TERM = `type IN (${listed([...ROUTED_ROW_TYPES, 'user_input_request'])})`
-export const WAIT_COVER_INDEX = {
-  name: 'events_wait_cover_idx',
+export const ROUTED_COVER_TERM = `type IN (${listed(ROUTED_ROW_TYPES)})`
+export const ROUTED_COVER_INDEX = {
+  name: 'events_routed_cover_idx',
   on: `events(session_id, generation, ordinal, type, created_at, payload)
-         WHERE ${WAIT_COVER_TERM}`,
+         WHERE ${ROUTED_COVER_TERM}`,
+} as const
+
+/**
+ * The questions raised, apart from the routed rows: a read that walked the routed index to find
+ * them would read every routed row of the ledger for each question (card 1573). Leads with the
+ * type, so the read seeks the two types and nothing else.
+ */
+export const QUESTIONS_COVER_TERM = `type IN ('user_input_request', 'question_asked')`
+export const QUESTIONS_COVER_INDEX = {
+  name: 'events_questions_cover_idx',
+  on: `events(type, session_id, generation, ordinal, payload) WHERE ${QUESTIONS_COVER_TERM}`,
 } as const
 
 /** Whether the database has this index now; a statement naming it is prepared only then. */

@@ -1,5 +1,5 @@
 import type { AppDatabase, AppStatement } from '../connection'
-import { anIndexExists, WAIT_COVER_INDEX, WAIT_COVER_TERM } from '../fold-cover-indexes'
+import { anIndexExists, QUESTIONS_COVER_INDEX, QUESTIONS_COVER_TERM } from '../fold-cover-indexes'
 import { FOLD_TERM } from '../fold-index'
 import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
 
@@ -10,8 +10,8 @@ import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
  * through the kind index, as before.
  */
 export function prepareQuestionsRaised(db: AppDatabase): AppStatement {
-  const reading = anIndexExists(db, WAIT_COVER_INDEX.name)
-    ? { index: WAIT_COVER_INDEX.name, term: WAIT_COVER_TERM }
+  const reading = anIndexExists(db, QUESTIONS_COVER_INDEX.name)
+    ? { index: QUESTIONS_COVER_INDEX.name, term: QUESTIONS_COVER_TERM }
     : { index: 'events_kind_owner_idx', term: FOLD_TERM }
   const selectQuestionsRaised = db.prepare(
     `${WORKER_KEEPS_ITS_HINT}SELECT COALESCE(json_extract(payload, '$.id'), json_extract(payload, '$.requestId')) AS id,
