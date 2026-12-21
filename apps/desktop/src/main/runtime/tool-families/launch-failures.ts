@@ -8,6 +8,7 @@ import {
   startRefusalOf,
   transientSetupFailureOf,
 } from '@brobot2/runtime'
+import { aServerWasNotReached } from '@brobot2/runtime/remote'
 import { type Provider, SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { type ToolRefusal, type ToolRefusalPayload, refuseTool } from './refusals'
 import { unavailableOf } from '../session-unavailable'
@@ -18,6 +19,7 @@ export function aLaunchThatDidNotStart(error: unknown): {
     | 'agent-took-too-long-to-start'
     | 'agent-could-not-start-just-now'
     | 'agent-could-not-be-started'
+    | 'that-server-cannot-be-reached'
   readonly because: string
   readonly what?:
     'program' | 'folder' | 'provider-refused' | 'sign-in' | 'no-sign-in-to-copy' | 'settings'
@@ -25,6 +27,9 @@ export function aLaunchThatDidNotStart(error: unknown): {
   readonly providerSaid?: string
   readonly provider?: Provider
 } | null {
+  if (aServerWasNotReached(error)) {
+    return { rail: 'that-server-cannot-be-reached', because: 'its-server-was-not-reached' }
+  }
   if (error instanceof AuthUnavailableError) {
     const native = providerAuthPolicies[error.provider]?.launchRefusal(error)
     // A computer with no Codex sign-in for a profile to copy is said apart: there is none to renew.
@@ -109,6 +114,9 @@ export function aWakeThatDidNotHappen(error: unknown): {
   readonly providerSaid?: string
   readonly provider?: Provider
 } | null {
+  if (aServerWasNotReached(error)) {
+    return { rail: 'that-server-cannot-be-reached', because: 'its-server-was-not-reached' }
+  }
   // First: the launch classifier at the end would give a shortage the launch's word.
   const shortage = transientSetupFailureOf(error)
   if (shortage !== null) {

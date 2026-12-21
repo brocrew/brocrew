@@ -1,7 +1,7 @@
 import { RemoteCallError } from '@brobot2/shared/remote-link'
 import { AnswerRefused, type AnswerRefusal } from '../answer-refused'
 import { AuthUnavailableError } from '../internal/auth'
-import { ResumeError, StartFailed, StartRefused, type AgentRuntime } from '../runtime'
+import { onItsChain, ResumeError, StartFailed, StartRefused, type AgentRuntime } from '../runtime'
 import { TurnInProgress } from '../turn-in-progress'
 import type { Provider } from '@brobot2/shared'
 import type { SessionRef } from '../session-ref'
@@ -12,6 +12,22 @@ export class RemoteSessionDisconnected extends Error {
     super(cause.message, { cause })
     this.name = 'RemoteSessionDisconnected'
   }
+}
+
+/** The server a launch or a send needed could not be reached: the link to it was lost. */
+export class ServerNotReached extends Error {
+  constructor(message: string, options?: { readonly cause?: unknown }) {
+    super(message, options)
+    this.name = 'ServerNotReached'
+  }
+}
+
+/** Whether this failure, or one it wraps, is a server that could not be reached. */
+export function aServerWasNotReached(error: unknown): boolean {
+  return (
+    onItsChain(error, ServerNotReached) !== null ||
+    onItsChain(error, RemoteSessionDisconnected) !== null
+  )
 }
 
 /** The errno facts and causes the app reads, kept only when the host is on the app's machine. */

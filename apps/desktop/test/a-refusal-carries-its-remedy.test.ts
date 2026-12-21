@@ -423,6 +423,7 @@ describe('425 · a refusal carries its remedy', () => {
           // ⚑ **663 · the thirteenth**: a wake names the SAME id, so its retry can meet the launch it
           // gave up on — a stop in flight, cleared with nobody acting.
           'TOOL_REFUSALS · that-conversation-is-still-stopping',
+          'TOOL_REFUSALS · that-server-cannot-be-reached',
           'TOOL_REFUSALS · that-work-is-being-sent',
           'TOOL_REFUSALS · work-record-unavailable',
           'TOOL_REFUSALS · the-start-it-waited-on-did-not-happen',
@@ -438,7 +439,7 @@ describe('425 · a refusal carries its remedy', () => {
       // Card 525: four fewer, the copy words, with the copy ending they refused.
       // ⚑ **Card 1156 · three fewer, so sixteen.** The size, empty-file and not-text rails went with
       // the refusals they served.
-      expect(carrying).toHaveLength(16)
+      expect(carrying).toHaveLength(17)
     })
 
     it('🔴 the named rails with no remedy are independently not retryable', () => {
@@ -530,11 +531,10 @@ describe('425 · a refusal carries its remedy', () => {
       // names the stall.
       // ⚑ Four more — a piece that cannot end with the copies of its questions, two words at two
       // vocabularies.
-      // ⚑ Card 524: one fewer, `that-piece-is-still-queued`, which nothing produced.
-      // ⚑ Card 525: four fewer, the copy words, with the copy ending they refused.
+      // ⚑ Cards 524 and 525: five fewer, words nothing produced; card 1587: one more, the server.
       const retryable = everyRail().filter((one) => one.permanence === 'while-this-holds')
       // ⚑ Two fewer — a long summary and a long answer are kept as files, never refused.
-      expect(retryable).toHaveLength(16)
+      expect(retryable).toHaveLength(17)
       expect(retryable.filter((one) => one.remedy === null)).toEqual([])
     })
 
@@ -777,6 +777,7 @@ describe('425 · a refusal carries its remedy', () => {
           'TOOL_REFUSALS · that-conversation-has-not-started',
           // ⚑ **663 · the same act on the other side of a run** — the same call once the stop has landed.
           'TOOL_REFUSALS · that-conversation-is-still-stopping',
+          'TOOL_REFUSALS · that-server-cannot-be-reached',
           'TOOL_REFUSALS · that-work-is-being-sent',
           'TOOL_REFUSALS · work-record-unavailable',
           // ⚑ **D-016** — a give held behind a start that did not happen: the same give, once it has.
@@ -902,9 +903,8 @@ describe('425 · a refusal carries its remedy', () => {
       // `the-conversation-that-asked-has-gone` left with the forced question route.
       // R-07 removes `resource-bytes-changed`, which nothing produced. Two more go with card 102:
       // `summary-too-long` and `answer-too-long`, because long words are kept as files.
-      // Card 524 · −11 and card 1156 · −1: the words nothing produced.
-      // Card 525 · −4: the copy words, with the copy ending they refused.
-      expect(walked).toHaveLength(76)
+      // Cards 524, 1156 and 525 · −16: words nothing produced; card 1587 · +1: the server.
+      expect(walked).toHaveLength(77)
       expect(everyRail().some((one) => one.rail === 'not-a-conversation-below-you')).toBe(false)
       expect(walked).toEqual(everyRail().map((one) => `${one.vocabulary} · ${one.rail}`))
     })

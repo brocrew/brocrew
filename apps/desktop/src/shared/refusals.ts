@@ -143,6 +143,9 @@ export const TOOL_REFUSALS = [
   // A wake met a temporary descriptor, process-slot or memory shortage in the error cause chain.
   // Classification uses errno, not provider text; retry may succeed when resources return.
   'that-conversation-could-not-be-woken-just-now',
+  // The server the conversation runs on, or would start on, could not be reached: its link was
+  // lost. It clears when the server is back, with nobody here acting.
+  'that-server-cannot-be-reached',
   // No piece available to the call matches this name.
   'no-piece-by-that-name',
   // The piece ended, so status, brief, close and kept-file changes are refused. Its title may change.
