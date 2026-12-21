@@ -7,7 +7,16 @@ import { stageSource } from './staging.mjs'
 import { esbuildInvocation } from './tool-entry.mjs'
 import { readDependency } from './native-dependency.mjs'
 import { prepareNative, bundleServiceStopper } from './service-stopper.mjs'
-import { demand, hosted, hash, readFile, below, receipt, networkReceipt } from './contract.mjs'
+import {
+  demand,
+  hosted,
+  hash,
+  readFile,
+  below,
+  receipt,
+  networkReceipt,
+  releasedAppVersion,
+} from './contract.mjs'
 import { command, privateRoot, cleanup, cancellation } from './processes.mjs'
 import { project } from './projection.mjs'
 import { journey } from './journey.mjs'
@@ -39,7 +48,7 @@ export async function observe(records, root) {
   return {
     ...selected,
     schema: 3,
-    appVersion: readJSON(path.join(repository, 'apps/desktop/package.json')).version,
+    appVersion: releasedAppVersion(await git('tag', '--list', 'v*')),
     routeCommit: commit,
     ref: process.env.GITHUB_REF,
     repository: process.env.GITHUB_REPOSITORY,
@@ -278,6 +287,7 @@ async function run(root) {
       'electron-builder.yml',
       '--publish',
       'never',
+      `-c.extraMetadata.version=${a.appVersion}`,
     ]
     if (process.platform === 'darwin')
       args.push('-c.mac.identity=-', '-c.mac.signIgnore=/Contents/Resources/plugin-node/node$')

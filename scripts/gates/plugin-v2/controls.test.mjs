@@ -21,7 +21,14 @@ import { pressInPlugins } from '../plugin-packaged/cdp.mjs'
 import { stageSource } from './staging.mjs'
 import { esbuildInvocation, nativeEsbuildTarget } from './tool-entry.mjs'
 import { fileURLToPath } from 'node:url'
-import { hash, hosted, networkReceipt, receipt, serviceReceipt } from './contract.mjs'
+import {
+  hash,
+  hosted,
+  networkReceipt,
+  receipt,
+  releasedAppVersion,
+  serviceReceipt,
+} from './contract.mjs'
 import { project } from './projection.mjs'
 import { JOURNEY_PLUGINS, TARGET_PLUGINS, pluginSetFailure } from './expected-plugins.mjs'
 import { verifyOperation } from './verify-operation.mjs'
@@ -540,25 +547,26 @@ test('Windows runs on plugin-area main pushes and dispatch; Mac only on dispatch
   for (const name of ['macos.yml', 'windows.yml'])
     assert.ok(!fs.readFileSync(path.join(workflows, name), 'utf8').includes('plugin-v2'))
 })
-test('the actual staging body checks out the tested source with its own version', async () => {
+test('the app is versioned as the newest published release, by number, final tags only', () => {
+  const tags = ['v0.2.9', 'v0.2.71', 'v0.2.71-mac-signing-check.recovery', 'v0.2.12-candidate.2']
+  assert.equal(releasedAppVersion(tags.join('\n')), '0.2.71')
+  assert.equal(releasedAppVersion('v0.2.80-candidate.1\r\nv0.2.79\r\n'), '0.2.79')
+  assert.equal(releasedAppVersion('v0.10.0\nv0.9.99'), '0.10.0')
+  assert.throws(() => releasedAppVersion('v0.2.71-mac-signing-check.recovery\n'))
+  assert.throws(() => releasedAppVersion(''))
+})
+test('the actual staging body checks out the tested source as the newest published release', async () => {
   const temp = fs.realpathSync.native(
     fs.mkdtempSync(path.join(os.tmpdir(), 'plugin-v2-stage-controls-')),
   )
   try {
     const source = path.join(temp, 'source')
-    fs.mkdirSync(path.join(source, 'apps/desktop'), { recursive: true })
-    fs.copyFileSync(
-      path.join(repo, 'apps/desktop/package.json'),
-      path.join(source, 'apps/desktop/package.json'),
-    )
-    const testedVersion = JSON.parse(
-      fs.readFileSync(path.join(source, 'apps/desktop/package.json')),
-    ).version
+    fs.mkdirSync(source, { recursive: true })
     let head = 'a'.repeat(40),
-      sourceVersion = testedVersion,
+      tags = 'v0.2.9\nv0.2.71\nv0.2.71-mac-signing-check.recovery\n',
       protection = 0,
       cleaned = 0
-    const observed = { appVersion: testedVersion, routeCommit: 'a'.repeat(40) }
+    const observed = { appVersion: '0.2.71', routeCommit: 'a'.repeat(40) }
     const boundaries = {
       temp,
       repository: source,
@@ -574,11 +582,12 @@ test('the actual staging body checks out the tested source with its own version'
         }
         if (args.includes('checkout')) {
           assert.equal(args.at(-1), observed.routeCommit)
-          fs.writeFileSync(
-            path.join(options.cwd, 'apps/desktop/package.json'),
-            JSON.stringify({ version: sourceVersion }),
-          )
           return ''
+        }
+        if (args[0] === 'tag') {
+          assert.deepEqual(args, ['tag', '--list', 'v*'])
+          assert.ok(options.cwd.endsWith('repo'))
+          return tags
         }
         assert.deepEqual(args, ['rev-parse', 'HEAD'])
         return head
@@ -596,7 +605,7 @@ test('the actual staging body checks out the tested source with its own version'
     await assert.rejects(() => stageSource(boundaries))
     assert.equal(cleaned, 1)
     head = 'a'.repeat(40)
-    sourceVersion = '0.0.0'
+    tags = 'v0.2.9\nv0.2.72\n'
     await assert.rejects(() => stageSource(boundaries))
     assert.equal(cleaned, 2)
   } finally {

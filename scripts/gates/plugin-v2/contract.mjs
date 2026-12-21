@@ -20,7 +20,20 @@ export function below(root, child) {
     !relative.startsWith(`..${path.sep}`)
   )
 }
-// The tested commit is the app under test, built with its own version, on a hosted runner.
+// The newest published release among `tags` (one per line): `vX.Y.Z` only, highest by number.
+// The app under test is built with this version, as a release build stamps its tag's version, so
+// the public list's app floors are judged as a current app meets them.
+export function releasedAppVersion(tags) {
+  const versions = tags.split(/\r?\n/).flatMap((tag) => {
+    const match = /^v(\d+)\.(\d+)\.(\d+)$/.exec(tag.trim())
+    return match ? [match.slice(1).map(Number)] : []
+  })
+  demand(versions.length > 0)
+  versions.sort((a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2])
+  return versions.at(-1).join('.')
+}
+// The tested commit is the app under test, built as the newest published release, on a hosted
+// runner.
 export function hosted(env = process.env, platform = process.platform, arch = process.arch) {
   demand(env.GITHUB_ACTIONS === 'true' && env.RUNNER_ENVIRONMENT === 'github-hosted')
   demand(

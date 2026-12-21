@@ -1,6 +1,6 @@
-# BroCrew's one hosted plugin check: the app as built from the tested commit, with its own version,
-# installs, configures and removes Chrome and WhatsApp from the public plugin list as published
-# today. Windows also runs the controlled main-app reload journey. Windows runs on every main push
+# BroCrew's one hosted plugin check: the app as built from the tested commit, versioned as the newest
+# published release, installs, configures and removes Chrome and WhatsApp from the public plugin
+# list as published today. Windows also runs the controlled main-app reload journey. Windows runs on every main push
 # that touches the plugin area and when dispatched before a plugin release; Mac, on a paid hosted
 # runner, runs only when dispatched. scripts/gates/plugin-v2/README.md has the details.
 name: Plugin review
