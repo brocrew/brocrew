@@ -11,7 +11,7 @@ import type { AppNoticeItem, ContinuationItem, TranscriptItem } from '../lib/tra
 
 const props = defineProps<{
   item: (AppNoticeItem | ContinuationItem) & Pick<TranscriptItem, 'at' | 'ordinal'>
-  /** Inside an answer's card, which already folds it. */
+  /** Inside an answer's card, which already folds it and says who wrote it. */
   withinAnswer?: boolean
 }>()
 
@@ -20,59 +20,57 @@ const rowHook = computed(() => (goAhead.value ? 'continuation' : 'app-notice'))
 const mark = computed(() =>
   props.item.kind === 'appNotice' ? noticeMark(props.item.notice) : 'sent for you',
 )
-/** An app notice folds to one line in the card answers and work reports use. */
-const folds = computed(() => !goAhead.value && !props.withinAnswer)
+/**
+ * The go-ahead is BroBot's own row. An app notice folds to one line in the card answers and work
+ * reports use, whose line names the app, so it opens to its words alone, as a work report does.
+ */
+const wrapper = computed(() =>
+  goAhead.value
+    ? { component: SystemTranscriptEntryFrame, props: { 'data-cy': 'continuation' } }
+    : props.withinAnswer
+      ? { component: 'div', props: { 'data-cy': 'app-notice' } }
+      : {
+          component: OutsideCard,
+          props: {
+            'data-cy': 'app-notice',
+            shifted: false,
+            exchange: {
+              heading: `${THE_APP_IS_THE_AUTHOR} · ${mark.value}`,
+              text: props.item.text,
+              at: props.item.at,
+            },
+          },
+        },
+)
 </script>
 
 <template>
-  <component
-    :is="folds ? OutsideCard : 'div'"
-    v-bind="
-      folds
-        ? {
-            shifted: false,
-            exchange: {
-              heading: `${THE_APP_IS_THE_AUTHOR} · ${mark}`,
-              text: item.text,
-              at: item.at,
-            },
-          }
-        : {}
-    "
-  >
-    <SystemTranscriptEntryFrame :data-cy="rowHook">
-      <template #meta>
-        <strong :data-cy="`${rowHook}-sender`">
-          {{ goAhead ? GO_AHEAD_SENDER : THE_APP_IS_THE_AUTHOR }}
-        </strong>
-        <span
-          :class="[goAhead ? 'on-your-behalf' : 'about', 'system-entry-mark']"
-          :data-cy="`${rowHook}-mark`"
-        >
-          {{ mark }}
-        </span>
-        <span class="time">{{ clockTime(item.at) }}</span>
-      </template>
-      <div
-        class="msg-body"
-        :data-cy="`${rowHook}-message`"
-        :data-at="clockTime(item.at)"
-        :title="fullTime(item.at)"
-      >
-        {{ item.text }}
-      </div>
-      <ModelGotSwitch
-        :words="item.text"
-        :sent="goAhead ? (item.sent ?? item.text) : item.sent"
-        :together="item.sentWithOthers === true"
-        :go-ahead="goAhead"
-        :ordinal="item.ordinal"
-      />
-      <p v-if="goAhead" class="why" data-cy="continuation-why">{{ GO_AHEAD_AUTHORSHIP }}</p>
-    </SystemTranscriptEntryFrame>
+  <component :is="wrapper.component" v-bind="wrapper.props">
+    <template v-if="goAhead" #meta>
+      <strong data-cy="continuation-sender">{{ GO_AHEAD_SENDER }}</strong>
+      <span class="on-your-behalf system-entry-mark" data-cy="continuation-mark">{{ mark }}</span>
+      <span class="time">{{ clockTime(item.at) }}</span>
+    </template>
+    <div
+      class="msg-body"
+      :data-cy="`${rowHook}-message`"
+      :data-at="clockTime(item.at)"
+      :title="fullTime(item.at)"
+    >
+      {{ item.text }}
+    </div>
+    <ModelGotSwitch
+      :words="item.text"
+      :sent="goAhead ? (item.sent ?? item.text) : item.sent"
+      :together="item.sentWithOthers === true"
+      :go-ahead="goAhead"
+      :ordinal="item.ordinal"
+    />
+    <p v-if="goAhead" class="why" data-cy="continuation-why">{{ GO_AHEAD_AUTHORSHIP }}</p>
   </component>
 </template>
 
+<style scoped src="./transcript-entry-presentation.css"></style>
 <style scoped>
 .why {
   margin: var(--space-2) 0 0;

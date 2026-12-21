@@ -47,6 +47,8 @@ const props = withDefaults(
       at?: number
       state?: string | null
       stateDetail?: string
+      /** Words a person has to act on, drawn after the state in the attention colours. */
+      attention?: string | null
       where?: WorkIsWith | null
       question?: string
       questionTarget?: { sessionId: string; requestId: string }
@@ -138,6 +140,10 @@ const heading = computed(() => {
           :aria-description="exchange.stateDetail"
           >{{ exchange.state }}</span
         >
+        <span v-if="exchange.attention" class="attention-mark" data-cy="exchange-attention">
+          <svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
+          {{ exchange.attention }}
+        </span>
         <span class="exchange-time" :title="fullTime(exchange.at)">{{
           clockTime(exchange.at)
         }}</span>
@@ -293,3 +299,4 @@ const heading = computed(() => {
 </style>
 
 <style scoped src="../styles/disclosure-chevron.css"></style>
+<style scoped src="../styles/attention-mark.css"></style>

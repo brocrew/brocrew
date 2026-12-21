@@ -1,0 +1,23 @@
+/* A word a person has to act on, in the app's attention colours: the warning line's amber tint,
+   edge and ink. The same 20px pill height as `StateBadge`, so the two share a line. */
+.attention-mark {
+  display: inline-flex;
+  height: 20px;
+  flex: none;
+  align-items: center;
+  padding: 0 var(--space-4);
+  border: var(--border-width) solid var(--waiting-card-border);
+  border-radius: var(--radius-pill);
+  background: var(--waiting-bg);
+  color: var(--waiting);
+  font-size: var(--type-caption);
+  font-weight: var(--fw-bold);
+  gap: var(--space-3);
+  white-space: nowrap;
+}
+
+.attention-mark .icon {
+  width: 11px;
+  height: 11px;
+  flex: 0 0 auto;
+}

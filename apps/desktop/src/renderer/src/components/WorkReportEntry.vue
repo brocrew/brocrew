@@ -69,6 +69,7 @@ const exchange = computed(() => {
     at: props.item.at,
     where: where.value,
     state: workSummary(reading.value),
+    attention: reading.value.mark,
   }
   return outside.value
     ? {

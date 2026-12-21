@@ -27,7 +27,9 @@ it('draws readable touch messages without an avatar column', async () => {
   expect(stream.paddingInlineStart).toBe('8px')
   expect(stream.paddingInlineEnd).toBe('8px')
 
-  const hooks = ['user-message', 'assistant-message', 'queued-message', 'app-notice-message']
+  // The app notice opens flat in its card, with no avatar column to hide.
+  expect(getComputedStyle(pane.q('app-notice-message')).fontSize).toBe('15px')
+  const hooks = ['user-message', 'assistant-message', 'queued-message']
   for (const hook of hooks) {
     const body = pane.q(hook)
     const message = body.closest('.msg')!

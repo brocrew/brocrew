@@ -11,8 +11,8 @@ import { mount, paneProps, record, unmountAll, visible, type Mounted } from './h
 /**
  * The app's report about work this conversation gave out is a card that starts closed, like the
  * message cards around it: one line with the piece, its state and the way to the conversation, and
- * the full report behind the line. A report that holds something a person has to act on starts
- * open, so that is never behind a press.
+ * the full report behind the line. A report a person has to act on starts closed too, and its line
+ * says so in the attention colours.
  */
 
 afterEach(unmountAll)
@@ -132,11 +132,25 @@ describe('a report a person has to act on folds too, and its line keeps the mark
       ),
     ])
     expect(m.q('exchange-toggle').getAttribute('aria-expanded')).toBe('false')
-    expect(words(m.q('exchange-state'))).toContain('a person has to act')
+    const line = m.q('exchange-attention')
+    expect(words(line)).toBe('a person has to act')
+    // In the attention ink, the warning line's amber, not the state's grey.
+    const ink = getComputedStyle(line).color
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--waiting)'
+    line.parentElement!.append(probe)
+    expect(ink).toBe(getComputedStyle(probe).color)
+    probe.remove()
+    expect(ink).not.toBe(getComputedStyle(m.q('exchange-state')).color)
     m.q('exchange-toggle').click()
     await nextTick()
     expect(visible(m.q('work-report-mark'))).toBe(true)
     expect(words(m.q('work-report-mark'))).toBe('a person has to act')
+    // The opened mark wears the same attention style as the line.
+    expect(getComputedStyle(m.q('work-report-mark')).color).toBe(ink)
+    expect(getComputedStyle(m.q('work-report-mark')).backgroundColor).toBe(
+      getComputedStyle(line).backgroundColor,
+    )
   })
 
   it('so does work waiting on a person or on an answer, like a plain answered report', () => {

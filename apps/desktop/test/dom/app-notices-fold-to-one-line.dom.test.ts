@@ -49,5 +49,11 @@ describe('app notices fold to one line', () => {
     const bodies = m.all('app-notice-message')
     expect(bodies).toHaveLength(3)
     bodies.forEach((body, i) => expect(cards[i]!.contains(body)).toBe(true))
+    // Opened, a notice is its words alone, flat like an opened work report: the card's line
+    // already names the app, so no avatar or second header inside it.
+    for (const card of cards) {
+      expect(card.querySelector('[data-cy="exchange-body"] .msg-avatar')).toBeNull()
+      expect(card.querySelector('[data-cy="exchange-body"] .msg-meta')).toBeNull()
+    }
   })
 })

@@ -285,6 +285,7 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
             ]
               .filter(Boolean)
               .join(' · '),
+            attention: reading?.mark,
             stateDetail: providerHold?.detail,
             where: workIsWith(
               { owner: item.relayedFrom ?? item.report?.owner },

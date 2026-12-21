@@ -89,7 +89,7 @@ function undrivenReason(cause: WorkReport['stalledBecause']): string | null {
   return Object.hasOwn(UNDRIVEN_SENTENCES, cause) ? undrivenSentence(cause) : null
 }
 
-/** The outcome and required action remain visible while a report is folded. */
+/** The outcome, or the state word, on a folded report's line; its mark goes beside it. */
 export function workSummary(reading: WorkReading): string {
-  return [reading.outcome ?? reading.word, reading.mark].filter(Boolean).join(' · ')
+  return reading.outcome ?? reading.word
 }
