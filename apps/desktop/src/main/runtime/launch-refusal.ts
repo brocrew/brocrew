@@ -7,7 +7,7 @@ import {
 import type { LaunchRefusal } from '../../shared/runtime-ipc'
 import { SUPPORTED_PROVIDERS } from '@brobot2/shared'
 import { providerAuthPolicies } from '../providers/index'
-import { unavailableOf } from './session-unavailable'
+import { unavailableOn } from './session-unavailable'
 
 /**
  * 🔴 **716 · `710` F-7 — the word for a start main refused, or `null` for a failure it does not
@@ -30,9 +30,7 @@ export function whyALaunchWasRefused(error: unknown): LaunchRefusal | null {
   if (native.includes('profile')) return 'launch'
   if (error instanceof AuthUnavailableError) return 'sign-in'
   if (native.includes('program')) return 'program'
-  const reason =
-    unavailableOf(error) ??
-    (error instanceof Error ? unavailableOf((error as { cause?: unknown }).cause) : null)
+  const reason = unavailableOn(error)
   if (reason === 'machine-ran-short') return 'machine'
   if (reason === 'its-folder-could-not-be-made') return 'folder'
   if (reason === 'cancelled') return 'cancelled'

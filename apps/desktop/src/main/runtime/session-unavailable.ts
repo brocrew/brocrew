@@ -239,6 +239,11 @@ export function unavailableOf(error: unknown): Unavailable | null {
   return error instanceof SessionUnavailable ? error.unavailable : null
 }
 
+/** What a failure says is unavailable, on itself or else on its direct cause. */
+export function unavailableOn(error: unknown): Unavailable | null {
+  return unavailableOf(error) ?? (error instanceof Error ? unavailableOf(error.cause) : null)
+}
+
 /**
  * A start that failed for a delivery, as the one shared fact a send reports: a provider session that
  * is gone, read down the cause chain, or any other failure with the reason its caller words.
