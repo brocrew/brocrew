@@ -2,14 +2,14 @@ import { rmSync } from 'node:fs'
 import { expect, it, onTestFinished } from 'vitest'
 import { createSessionStore } from '../src/main/db/session-store'
 import { createRoutingParentIndex } from '../src/main/db/routing-parent-index'
-import { PIECES_COVER_INDEX, ROUTED_COVER_INDEX } from '../src/main/db/fold-cover-indexes'
+import { PIECES_COVER_INDEX, WAIT_COVER_INDEX } from '../src/main/db/fold-cover-indexes'
 import { fixtureDatabase, fixtureFolder } from './lib/host-fixture'
 
 /**
  * Card 1573: the first list after launch folds every conversation cold, and what it spends its time
  * on is one random read of the events table for each ledger row, about 850,000 of them on a
- * Default-scale workspace. The pieces fold and the routed fold read those rows from covering
- * indexes instead, in one walk, and say the same with them as without.
+ * Default-scale workspace. The pieces fold, the routed fold and the raised-questions read take those
+ * rows from covering indexes instead, in one walk, and say the same with them as without.
  */
 function aWorld(name: string) {
   const folder = fixtureFolder(name)
@@ -66,6 +66,17 @@ function aWorld(name: string) {
   add('giver', 'user_decision', '{"type":"user_decision","requestId":"q1","outcome":"answered"}')
   add('giver', 'request_resolved', '{"type":"request_resolved","id":"q2"}')
   add('giver', 'status', '{"type":"status","state":"ended"}')
+  const questions = '[{"id":"a","prompt":"which?","options":[{"label":"yes"}]}]'
+  add(
+    'giver',
+    'question_asked',
+    `{"type":"question_asked","requestId":"q4","prompt":"which?","questions":${questions}}`,
+  )
+  add(
+    'giver',
+    'user_input_request',
+    `{"type":"user_input_request","id":"u1","prompt":"which?","questions":${questions}}`,
+  )
   return { db, statements, store: () => createSessionStore(db, () => 1), prepare }
 }
 
@@ -74,17 +85,20 @@ it('says the same from the covering indexes as from the table', () => {
   const before = store()
   const pieces = before.piecesOwnedBy('holder')
   const routed = before.routedRequestsOf('giver')
+  const raised = before.questionsRaisedIn('giver')
   expect(pieces.map((one) => one.piece)).toContain('piece-1')
   expect(routed.length).toBeGreaterThan(0)
+  expect([...raised.keys()].sort()).toEqual(['q4', 'u1'])
   expect(statements.some((sql) => sql.includes(PIECES_COVER_INDEX.name))).toBe(false)
 
   createRoutingParentIndex(db)
-  for (const { name } of [PIECES_COVER_INDEX, ROUTED_COVER_INDEX])
+  for (const { name } of [PIECES_COVER_INDEX, WAIT_COVER_INDEX])
     expect(db.prepare(`SELECT 1 FROM sqlite_master WHERE name = ?`).get(name)).toBeDefined()
   statements.length = 0
   const after = store()
   expect(after.piecesOwnedBy('holder')).toEqual(pieces)
   expect(after.routedRequestsOf('giver')).toEqual(routed)
+  expect(after.questionsRaisedIn('giver')).toEqual(raised)
 
   // With statistics, as a real workspace has them, each read still walks its own index and reads no
   // table row.
@@ -96,19 +110,24 @@ it('says the same from the covering indexes as from the table', () => {
   const readThrough = (index: string) =>
     statements.find((sql) => sql.includes(`INDEXED BY ${index}`) && !sql.startsWith('CREATE'))
   const piecesRead = readThrough(PIECES_COVER_INDEX.name)
-  const routedRead = readThrough(ROUTED_COVER_INDEX.name)
+  const waitReads = statements.filter(
+    (sql) => sql.includes(`INDEXED BY ${WAIT_COVER_INDEX.name}`) && !sql.startsWith('CREATE'),
+  )
+  const routedRead = waitReads.find((sql) => sql.includes('LIMIT 256'))
+  const raisedRead = waitReads.find((sql) => sql.includes('json_type(payload'))
   expect(piecesRead).toBeDefined()
   expect(routedRead).toBeDefined()
+  expect(raisedRead).toBeDefined()
   expect(planOf(piecesRead!, ['holder', 0, 0, 1e9])).toContainEqual(
     expect.stringMatching(
       new RegExp(`^SEARCH events USING COVERING INDEX ${PIECES_COVER_INDEX.name} `),
     ),
   )
-  expect(planOf(routedRead!, ['giver', 0, 5008])).toContainEqual(
-    expect.stringMatching(
-      new RegExp(`^SEARCH events USING COVERING INDEX ${ROUTED_COVER_INDEX.name} `),
-    ),
+  const walksItsIndex = expect.stringMatching(
+    new RegExp(`^SEARCH events USING COVERING INDEX ${WAIT_COVER_INDEX.name} `),
   )
+  expect(planOf(routedRead!, ['giver', 0, 5008])).toContainEqual(walksItsIndex)
+  expect(planOf(raisedRead!, ['giver', 0, Number.NEGATIVE_INFINITY])).toContainEqual(walksItsIndex)
 })
 
 it('answers a ledger written after the indexes were built from them too', () => {
@@ -131,21 +150,21 @@ it('loses nothing when an open is cut short, and the next open builds what is mi
   const exec = db.exec.bind(db)
   let cut = true
   ;(db as unknown as { exec: typeof db.exec }).exec = ((sql: string) => {
-    if (cut && sql.includes(ROUTED_COVER_INDEX.name)) throw new Error('the open was cut short')
+    if (cut && sql.includes(WAIT_COVER_INDEX.name)) throw new Error('the open was cut short')
     return exec(sql)
   }) as typeof db.exec
   const told: string[] = []
   createRoutingParentIndex(db, (line) => told.push(line))
   expect(told).toHaveLength(1)
-  expect(told[0]).toContain(ROUTED_COVER_INDEX.name)
+  expect(told[0]).toContain(WAIT_COVER_INDEX.name)
   expect(built(PIECES_COVER_INDEX.name)).toBe(true)
-  expect(built(ROUTED_COVER_INDEX.name)).toBe(false)
+  expect(built(WAIT_COVER_INDEX.name)).toBe(false)
   // Reading goes on without the index that is missing.
   expect(store().routedRequestsOf('giver')).toEqual(wanted)
 
   cut = false
   createRoutingParentIndex(db, (line) => told.push(line))
   expect(told).toHaveLength(1)
-  expect(built(ROUTED_COVER_INDEX.name)).toBe(true)
+  expect(built(WAIT_COVER_INDEX.name)).toBe(true)
   expect(store().routedRequestsOf('giver')).toEqual(wanted)
 })
