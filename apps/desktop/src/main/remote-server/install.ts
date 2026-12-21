@@ -27,13 +27,16 @@ fi`
  * Puts the program (read from stdin) in place, as a user service that starts at boot. A dropped
  * link ends the stream rather than failing it, so a program that arrives short is not put in place.
  * Each copy has its own file until it is complete, so a copy still running on the server after its
- * ssh was cut never shares a file with the next one.
+ * ssh was cut never shares a file with the next one. A copy still running there when its connection
+ * is removed leaves nothing enabled or running: {@link removeAgentHost} marks the folder before it
+ * stops the service, and the copy looks for that mark after it starts the service.
  */
 function putAgentHost(connection: string, startWait: number, size: number): string {
   const dir = agentHostFolder('$HOME', connection)
   const service = serviceName(connection)
   return `set -eu
 dir="${dir}"
+[ ! -e "$dir/removed" ] || { echo "This connection was removed." >&2; exit 1; }
 mkdir -p "$dir" "$HOME/.config/systemd/user"
 new=$(mktemp "$dir/server.mjs.XXXXXX")
 cat > "$new"
@@ -57,6 +60,11 @@ systemctl --user daemon-reload
 systemctl --user enable ${service}
 rm -f "$dir/server.sock"
 systemctl --user restart ${service}
+if [ -e "$dir/removed" ]; then
+  systemctl --user disable --now ${service}
+  rm -f "$HOME/.config/systemd/user/${service}.service"
+  echo "This connection was removed." >&2; exit 1
+fi
 waited=0
 while [ ! -S "$dir/server.sock" ]; do
   waited=$((waited + 1))

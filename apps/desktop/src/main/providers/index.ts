@@ -1,6 +1,7 @@
 /// <reference types="electron-vite/node" />
 
 import type { AgentRuntime } from '@brobot2/runtime'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import { theAppsHost } from '@brobot2/runtime/host'
 import { withWorkerMemory } from '../worker-memory'
 import { CLAUDE_LAUNCH_SETTING_KEYS } from '@brobot2/runtime/claude'
@@ -214,8 +215,18 @@ export function doorOverModules(
       kinds,
       update,
       remove: async (id, provider) => {
-        await remove(id, provider)
         serverChecks.get(id)?.stop.abort()
+        const onItsServer = recorded().find((one) => one.id === id && one.sshHost != null)
+        await remove(id, provider)
+        if (onItsServer === undefined || servers?.remove === undefined) return
+        const of = { host: onItsServer.sshHost!, connection: id, provider: onItsServer.provider }
+        await servers
+          .remove(of)
+          .catch((error: unknown) =>
+            console.warn(
+              `connection ${id} is removed, but its service on ${of.host} may still be there: ${errorMessage(error)}`,
+            ),
+          )
       },
       addServer,
     },
