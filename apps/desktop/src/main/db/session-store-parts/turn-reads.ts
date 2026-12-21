@@ -17,7 +17,12 @@ import type { PieceRow } from '../../../shared/task-contracts'
 import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
 import { committedChangesOf, committedRowOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
-import { anIndexExists, ROUTED_COVER_INDEX, ROUTED_COVER_TERM } from '../fold-cover-indexes'
+import {
+  anIndexExists,
+  ROUTED_COVER_INDEX,
+  ROUTED_COVER_TERM,
+  ROUTED_ROW_PAYLOAD,
+} from '../fold-cover-indexes'
 import { FOLD_TERM } from '../fold-index'
 import { A_ROUTED_ROW_THE_FOLD_ACTS_ON } from '../routed-status-index'
 import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
@@ -254,12 +259,12 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   const selectRoutedRequestPayload = db.prepare(
     `SELECT payload, created_at FROM events WHERE rowid = ?`,
   )
-  // The routed rows' payloads from the covering index, a few hundred at a time in the walk of the
-  // ledger, not one random table read for each (card 1573). A status row is not in it: its own
-  // index finds it, and few reach this far.
+  // The routed rows from the covering index, with the keys the fold reads, a few hundred at a time
+  // in the walk of the ledger, not one random table read for each (card 1573). A status row is not
+  // in it: its own index finds it, and few reach this far.
   const selectRoutedRequestPayloads = anIndexExists(db, ROUTED_COVER_INDEX.name)
     ? db.prepare(
-        `${WORKER_KEEPS_ITS_HINT}SELECT ordinal, payload, created_at FROM events
+        `${WORKER_KEEPS_ITS_HINT}SELECT ordinal, ${ROUTED_ROW_PAYLOAD} AS payload, created_at FROM events
           INDEXED BY ${ROUTED_COVER_INDEX.name}
           WHERE session_id = ? AND generation = ? AND ordinal >= ? AND ${ROUTED_COVER_TERM}
           ORDER BY ordinal LIMIT 256`,

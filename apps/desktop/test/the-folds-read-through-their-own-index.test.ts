@@ -98,7 +98,7 @@ describe('F071 · the ledger folds read through their own index', () => {
       expect(workers[0]).toContain("type = 'replaced_by'")
       expect(workers[0]).toContain('AND session_id = ?')
       expect(workers[0]).toContain('ORDER BY generation DESC, ordinal DESC LIMIT 2')
-      const moves = reads.filter((sql) => sql.includes("json_type(payload, '$.move')"))
+      const moves = reads.filter((sql) => sql.includes("THEN json_type(payload, '$.move') END"))
       expect(moves).toHaveLength(1)
       expect(moves[0]).toContain("type = 'question_asked'")
       expect(moves[0]).toContain('ORDER BY ordinal DESC LIMIT 1')

@@ -193,7 +193,7 @@ it('each index the worker builds is logged on main with its seconds and size, on
     const lines = await built()
     expect(lines).toContainEqual(
       expect.stringMatching(
-        /\[info\] +\(database\) built the index events_pieces_cover_idx in \d+\.\d s, \d+ MB$/,
+        /\[info\] +\(database\) built the index events_pieces_keys_idx in \d+\.\d s, \d+ MB$/,
       ),
     )
     expect(lines.filter((line) => line.includes('events_request_parent_idx '))).toHaveLength(1)

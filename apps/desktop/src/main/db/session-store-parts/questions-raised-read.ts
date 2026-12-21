@@ -1,13 +1,18 @@
 import type { AppDatabase, AppStatement } from '../connection'
-import { anIndexExists, QUESTIONS_COVER_INDEX, QUESTIONS_COVER_TERM } from '../fold-cover-indexes'
+import {
+  anIndexExists,
+  QUESTION_ROW_PAYLOAD,
+  QUESTIONS_COVER_INDEX,
+  QUESTIONS_COVER_TERM,
+} from '../fold-cover-indexes'
 import { FOLD_TERM } from '../fold-index'
 import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
 
 /**
  * The questions raised in a ledger: the provider's `user_input_request` rows and this app's
- * `question_asked` rows. Read from the covering index when the database has one, so a cold first
- * list walks them in one pass and not one random table row at a time (card 1573); otherwise
- * through the kind index, as before.
+ * `question_asked` rows, with only the keys read below. Read from the covering index when the
+ * database has one, so a cold first list walks them in one pass and not one random table row at a
+ * time (card 1573); otherwise through the kind index, as before.
  */
 export function prepareQuestionsRaised(db: AppDatabase): AppStatement {
   const reading = anIndexExists(db, QUESTIONS_COVER_INDEX.name)
@@ -39,8 +44,9 @@ export function prepareQuestionsRaised(db: AppDatabase): AppStatement {
             -- 671 · R18: which rows were torn, and where, so the reader COUNTS them.
             ordinal AS ordinal,
             readable AS readable
-       FROM (SELECT ordinal, type, json_valid(payload) AS readable,
-                    CASE WHEN json_valid(payload) THEN payload ELSE '{}' END AS payload
+       FROM (SELECT ordinal, type, json_valid(${QUESTION_ROW_PAYLOAD}) AS readable,
+                    CASE WHEN json_valid(${QUESTION_ROW_PAYLOAD}) THEN ${QUESTION_ROW_PAYLOAD}
+                         ELSE '{}' END AS payload
                FROM events
         INDEXED BY ${reading.index}
       WHERE ${reading.term} AND session_id = ? AND generation = ?

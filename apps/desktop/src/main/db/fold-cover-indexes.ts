@@ -29,12 +29,50 @@ const PIECE_ROW_TYPES = [
 ] as const
 export const PIECE_ROW_TERM = `type IN (${listed(PIECE_ROW_TYPES)})`
 
-/** A piece row as the fold takes it: the words it sent and gave are left out of what it reads. */
+const paths = (keys: readonly string[]): string => keys.map((key) => `'$.${key}'`).join(', ')
+const WORDS = ['sent', 'given']
+/** Of a held message, what the pieces fold never reads: its words and how it was delivered. */
+const HELD_MESSAGE_UNREAD = [
+  ...WORDS,
+  'text',
+  'attachments',
+  'movedFrom',
+  'relayedFromProfile',
+  'answeredQuestion',
+  'unansweredQuestion',
+  'asks',
+  'about',
+  'providerFailureHolder',
+  'retryAfterUsageRefusal',
+  'messageAct',
+  'pressed',
+  'forItsNextStart',
+  'sendInProgress',
+  'detail',
+]
+/** Of the other piece rows, the keys the pieces fold never reads, by type. */
+const PIECE_ROW_UNREAD: Readonly<Record<string, readonly string[]>> = {
+  turn: ['turnId', 'endedCommands'],
+  background_work: ['progress', 'dropped', 'source'],
+  scheduled_work: ['receipt', 'reset', 'dropped', 'source'],
+  request_routed: ['originalOpening'],
+  user_decision: ['movedTo'],
+  reopened: ['itsCopyWasReplaced', 'broughtBack'],
+  work_interrupted: ['agentProfile'],
+}
+
+/** A piece row as the fold takes it: the keys it never reads are left out. */
 export const PIECE_ROW_PAYLOAD = `CASE WHEN json_valid(payload) THEN
                    CASE WHEN type IN ('message_queued', 'message_unqueued')
                              AND json_extract(payload, '$.type') = type
-                        THEN json_remove(payload, '$.sent', '$.given', '$.text')
-                        ELSE json_remove(payload, '$.sent', '$.given') END
+                        THEN json_remove(payload, ${paths(HELD_MESSAGE_UNREAD)})
+                        ${Object.entries(PIECE_ROW_UNREAD)
+                          .map(
+                            ([type, keys]) =>
+                              `WHEN type = '${type}' THEN json_remove(payload, ${paths([...WORDS, ...keys])})`,
+                          )
+                          .join('\n                        ')}
+                        ELSE json_remove(payload, ${paths(WORDS)}) END
                  ELSE payload END`
 
 /**
@@ -48,34 +86,76 @@ export const PIECE_ROW_PAYLOAD = `CASE WHEN json_valid(payload) THEN
  * changes what `json_remove` returns needs it under a new name, built afresh.
  */
 export const PIECES_COVER_INDEX = {
-  name: 'events_pieces_cover_idx',
+  name: 'events_pieces_keys_idx',
   on: `events(session_id, generation, ordinal, type, created_at, (${PIECE_ROW_PAYLOAD}))
          WHERE ${PIECE_ROW_TERM}`,
 } as const
 
 /**
- * The routed requests the routed fold reads whole (`launched` is read without its payload, and a
- * status row is found by its own index).
+ * A row that is a JSON object, with only the named top-level keys, each as stored: an absent key
+ * stays absent and a null stays null. Any other row as it is, so a torn one still reads as torn.
+ */
+const onlyTheKeys = (keys: readonly string[]): string => {
+  const kept = keys.map((key) => `'${key}', payload -> '$.${key}'`).join(', ')
+  // An absent key comes out of json_object as null, so it is removed again; `$.""` is no key.
+  const absent = keys
+    .map(
+      (key) => `CASE WHEN json_type(payload, '$.${key}') IS NULL THEN '$.${key}' ELSE '$.""' END`,
+    )
+    .join(', ')
+  return `CASE WHEN json_valid(payload) AND json_type(payload) = 'object'
+                THEN json_remove(json_object(${kept}), ${absent}) ELSE payload END`
+}
+
+/**
+ * The routed requests the routed fold reads (`launched` is read without its payload, and a status
+ * row is found by its own index), each with only the keys the fold reads of it. A question's words
+ * are left out: the routed fold needs its id and piece, and the questions read has its own index.
  */
 const ROUTED_ROW_TYPES = ROUTED_REQUEST_EVENT_TYPES.filter(
   (type) => type !== 'status' && type !== 'launched',
 )
 export const ROUTED_COVER_TERM = `type IN (${listed(ROUTED_ROW_TYPES)})`
+export const ROUTED_ROW_PAYLOAD = onlyTheKeys([
+  'type',
+  'requestId',
+  'id',
+  'to',
+  'because',
+  'parent',
+  'outcome',
+  'ending',
+  'piece',
+  'passedUpFrom',
+])
 export const ROUTED_COVER_INDEX = {
-  name: 'events_routed_cover_idx',
-  on: `events(session_id, generation, ordinal, type, created_at, payload)
+  name: 'events_routed_keys_idx',
+  on: `events(session_id, generation, ordinal, type, created_at, (${ROUTED_ROW_PAYLOAD}))
          WHERE ${ROUTED_COVER_TERM}`,
 } as const
 
 /**
  * The questions raised, apart from the routed rows: a read that walked the routed index to find
  * them would read every routed row of the ledger for each question (card 1573). Leads with the
- * type, so the read seeks the two types and nothing else.
+ * type, so the read seeks the two types and nothing else, and holds only the keys the read takes.
  */
 export const QUESTIONS_COVER_TERM = `type IN ('user_input_request', 'question_asked')`
+export const QUESTION_ROW_PAYLOAD = onlyTheKeys([
+  'id',
+  'requestId',
+  'prompt',
+  'questions',
+  'piece',
+  'passedUpFrom',
+  'context',
+  'move',
+  'action',
+  'files',
+])
 export const QUESTIONS_COVER_INDEX = {
-  name: 'events_questions_cover_idx',
-  on: `events(type, session_id, generation, ordinal, payload) WHERE ${QUESTIONS_COVER_TERM}`,
+  name: 'events_questions_keys_idx',
+  on: `events(type, session_id, generation, ordinal, (${QUESTION_ROW_PAYLOAD}))
+         WHERE ${QUESTIONS_COVER_TERM}`,
 } as const
 
 /** Whether the database has this index now; a statement naming it is prepared only then. */
