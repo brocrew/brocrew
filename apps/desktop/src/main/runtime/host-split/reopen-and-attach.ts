@@ -474,18 +474,21 @@ export class ReopenAndAttach {
     }
     session.sink = sink
     session.lastDisclosures = ''
-    return this.discloseReopened(session, row, {
-      history,
-      handover: 'attached',
-      liveFrom: session.liveFrom,
-      asHandedOver: { status, told },
-      // The real one, unlike a resume's deliberate empty list (077): this session never stopped, so
-      // a message waiting on its running turn is still waiting, and the composer has to know.
-      queued: this.host.providerLimitDisclosures(session).queued,
-      hasACommander: slot.commandedBy !== null,
-      startedWithoutAWindow: slot.bornWithoutASurface,
-      mayHandItBack: mayHandBack(slot, sink),
-    })
+    const disclose = (): ResumedSession =>
+      this.discloseReopened(session, row, {
+        history,
+        handover: 'attached',
+        liveFrom: session.liveFrom,
+        asHandedOver: { status, told },
+        // The real one, unlike a resume's deliberate empty list (077): this session never stopped, so
+        // a message waiting on its running turn is still waiting, and the composer has to know.
+        queued: this.host.providerLimitDisclosures(session).queued,
+        hasACommander: slot.commandedBy !== null,
+        startedWithoutAWindow: slot.bornWithoutASurface,
+        mayHandItBack: mayHandBack(slot, sink),
+      })
+    // 1572 · named in the stall table apart from the history read before it.
+    return this.host.deps.mainThreadWork?.timed('look disclosure', disclose) ?? disclose()
   }
 
   attachOpenSessions(sink: RuntimeEventSink): ResumedSession[] {
