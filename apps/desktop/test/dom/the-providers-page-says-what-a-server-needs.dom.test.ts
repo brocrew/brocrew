@@ -37,7 +37,7 @@ async function screen(claude: readonly ConnectionView[]): Promise<Mounted> {
     providerVersions: async () => ({ ...(await versions()), claude: PROGRAM_NOT_HERE }),
     connectionKinds: async (provider: Provider) => [
       ...connectionKindFixtures(provider),
-      serverKindFixture(provider, true),
+      serverKindFixture(provider),
     ],
     connectionViews: async (provider: Provider) => (provider === 'claude' ? claude : []),
   })

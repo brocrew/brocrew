@@ -74,6 +74,16 @@ fi
 HOME="${root}/h" PATH="${root}/bin:$PATH" exec sh -c "$*"
 `
 
+/** The server's own \`uname\`: Linux, unless the test names another system or none. */
+const UNAME = (root: string) => `#!/bin/sh
+if [ "$1" = -s ]; then
+  [ -f "${root}/system" ] && { cat "${root}/system"; exit; }
+  [ -f "${root}/no-uname" ] && { echo "'uname' is not recognized as an internal or external command," >&2; exit 1; }
+  echo Linux; exit
+fi
+exec /usr/bin/uname "$@"
+`
+
 const SYSTEMCTL = (root: string) => `#!/bin/sh
 echo "systemctl $*" >> "${root}/systemctl.log"
 verb="$2"; for unit; do :; done
@@ -105,6 +115,7 @@ function aServer(): void {
   mkdirSync(home)
   writeFileSync(join(server, 'ssh'), SSH(server), { mode: 0o755 })
   writeFileSync(join(server, 'bin', 'systemctl'), SYSTEMCTL(server), { mode: 0o755 })
+  writeFileSync(join(server, 'bin', 'uname'), UNAME(server), { mode: 0o755 })
   // Node is already there, so no download.
   const node = join(home, `.brocrew/node/${NODE_VERSION}/bin`)
   mkdirSync(node, { recursive: true })
@@ -176,6 +187,20 @@ describe.skipIf(process.platform === 'win32')(
       expect(unit).toContain('WantedBy=default.target')
       expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(1)
       expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it.each([
+      ['a Mac', 'system', 'Darwin'],
+      ['a server whose shell knows no uname, as Windows', 'no-uname', ''],
+    ])('says %s runs no agents, and puts nothing there', async (_server, file, text) => {
+      say('linger', 'yes')
+      say(file, text)
+      expect(await checkAgentHost(TARGET, program, options())).toEqual({
+        state: 'cannot-connect',
+        reason: 'BroCrew runs on Linux servers only.',
+      })
+      expect(existsSync(agentHostFolder(home, CONNECTION))).toBe(false)
+      expect(calls('systemctl.log', 'restart')).toBe(0)
     })
 
     it('reads past what a login prints before the program answers', async () => {

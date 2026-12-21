@@ -20,10 +20,7 @@ it('Add connection offers the server kind and draws its form from its fields', a
     status: { state: 'unknown', reason: 'Not checked.' },
   }))
   Object.assign(window.api.runtime, {
-    connectionKinds: async () => [
-      ...connectionKindFixtures('codex'),
-      serverKindFixture('codex', true),
-    ],
+    connectionKinds: async () => [...connectionKindFixtures('codex'), serverKindFixture('codex')],
     addServerConnection: added,
     onProvidersChanged: () => () => {},
   })
@@ -38,7 +35,7 @@ it('Add connection offers the server kind and draws its form from its fields', a
 
   const sheet = document.querySelector('[data-cy=connection-key-sheet]')!
   const labels = [...sheet.querySelectorAll('label')].map((label) => said(label))
-  expect(labels).toEqual(['Name', 'Server'])
+  expect(labels).toEqual(['Name', 'Linux server'])
   const server = sheet.querySelector<HTMLInputElement>('[data-cy=connection-field-host]')!
   expect(server.placeholder).toBe('build-box or you@host')
   expect(server.type).toBe('text')
