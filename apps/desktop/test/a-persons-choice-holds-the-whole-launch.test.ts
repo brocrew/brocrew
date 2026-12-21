@@ -1,3 +1,4 @@
+import { answerOn } from './helpers/call-tool'
 import { newConversationGive } from './lib/give-fixture'
 import { pollUntil } from './helpers/test-timing'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -23,7 +24,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF, type RuntimeEventSink } from './helpers/giver-notice-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import type { RuntimeEventMessage } from '../src/shared/runtime-ipc'
@@ -252,15 +253,6 @@ describe('682 · a person’s choice holds the whole launch', () => {
       reported_effort: string | null
     }
 
-  const callOn = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<AgentToolAnswer> => {
-    const tool = agentToolsFor(host, caller).tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    return tool.call(args)
-  }
   const structured = (answer: AgentToolAnswer): Record<string, unknown> =>
     answer.structured as Record<string, unknown>
 
@@ -341,7 +333,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
       anAgent('fresh', 'codex')
       world.lists['brobot/codex'] = new Error('network is down')
       const pm = await aPm()
-      const answered = await callOn(pm, 'give_work', {
+      const answered = await answerOn(agentToolsFor(host, pm), 'give_work', {
         ...newConversationGive('fresh', 'work', 'work'),
         provider: 'codex',
         connectionId: 'codex:sign-in',
@@ -414,7 +406,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
       mkdirSync(join(homes(), 'worker', provider), { recursive: true })
       const pm = await aPmOn(provider, 'auto')
       // ⚑ **D-016 · the give starts the worker, and its brief is the worker's first turn.**
-      const given = await callOn(pm, 'give_work', {
+      const given = await answerOn(agentToolsFor(host, pm), 'give_work', {
         definition_of_done: 'The requested result and its checks are recorded.',
         profile: 'worker',
         to: 'new',
@@ -465,7 +457,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
       const resumed = world.resumed.length
       // ⚑ **D-016 · a follow-up names the piece it follows** — the one the PM gave this worker.
       const piece = store.piecesOwnedBy(worker).find((one) => one.giver === pm)?.label
-      const woke = await callOn(pm, 'message_agent', {
+      const woke = await answerOn(agentToolsFor(host, pm), 'message_agent', {
         agent: worker,
         text: 'carry on',
         kind: 'follow-up',
@@ -553,7 +545,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
       store.aPersonPicked('claude:sign-in', { model: 'wide', effort: 'high' }, tick())
 
       const piece = store.piecesOwnedBy(worker).find((one) => one.giver === pm)?.label
-      const message = await callOn(pm, 'message_agent', {
+      const message = await answerOn(agentToolsFor(host, pm), 'message_agent', {
         agent: worker,
         text: 'carry on',
         kind: 'follow-up',
@@ -669,7 +661,7 @@ describe('682 · a person’s choice holds the whole launch', () => {
       anAgent('worker', 'codex')
       const pm = await aPmOn('codex', 'auto')
       world.lists['worker/codex'] = new Error('network is down')
-      const given = await callOn(pm, 'give_work', {
+      const given = await answerOn(agentToolsFor(host, pm), 'give_work', {
         ...newConversationGive('worker', 'work', 'go'),
         provider: 'codex',
         connectionId: 'codex:sign-in',

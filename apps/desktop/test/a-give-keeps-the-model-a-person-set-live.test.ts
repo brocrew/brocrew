@@ -1,3 +1,4 @@
+import { answerOn } from './helpers/call-tool'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -18,7 +19,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost } from './helpers/giver-notice-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { fixtureProviderConfig, neutralHostDeps, RecordingSink } from './lib/host-fixture'
 import { waitFor } from './lib/scripted-codex-host'
@@ -133,15 +134,6 @@ describe('a give applies named settings after a person choice', () => {
       setLive: number | null
     }
 
-  const callOn = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<AgentToolAnswer> => {
-    const tool = agentToolsFor(host, caller).tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    return tool.call(args)
-  }
   const structured = (answer: AgentToolAnswer): Record<string, unknown> =>
     answer.structured as Record<string, unknown>
 
@@ -159,7 +151,7 @@ describe('a give applies named settings after a person choice', () => {
       { provider: 'claude', profileId: 'pm', approvalMode: 'auto', cwd: root },
       window,
     )
-    const given = await callOn(pm, 'give_work', {
+    const given = await answerOn(agentToolsFor(host, pm), 'give_work', {
       to: 'new',
       conversation_title: 'first',
       definition_of_done: 'The requested result and its checks are recorded.',
@@ -196,10 +188,13 @@ describe('a give applies named settings after a person choice', () => {
 
     const turns = turnsIn(worker)
     const resumed = world.resumed.length
-    const took = await callOn(pm, 'withdraw_task', { piece: first })
+    const took = await answerOn(agentToolsFor(host, pm), 'withdraw_task', { piece: first })
     expect(structured(took).outcome, took.text).toBe('ok')
     expect(world.resumed.length).toBe(resumed)
-    const told = await callOn(pm, 'message_agent', { agent: worker, text: 'that piece is off' })
+    const told = await answerOn(agentToolsFor(host, pm), 'message_agent', {
+      agent: worker,
+      text: 'that piece is off',
+    })
     expect(structured(told).outcome, told.text).toBe('ok')
     await waitFor(
       () => world.resumed.length > resumed && turnsIn(worker) > turns,
@@ -213,7 +208,7 @@ describe('a give applies named settings after a person choice', () => {
     worker: string,
     choice: Record<string, string> = { model: 'narrow', effort: 'high' },
   ): Promise<AgentToolAnswer> => {
-    const answered = await callOn(pm, 'give_work', {
+    const answered = await answerOn(agentToolsFor(host, pm), 'give_work', {
       to: worker,
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'worker',
@@ -267,7 +262,7 @@ describe('a give applies named settings after a person choice', () => {
   it('refuses an unlisted model at give time and leaves the running provider as it was', async () => {
     const { pm, worker } = await aWorkerReadyForMore('both')
     const was = rowOf(worker)
-    const answered = await callOn(pm, 'give_work', {
+    const answered = await answerOn(agentToolsFor(host, pm), 'give_work', {
       to: worker,
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'worker',
@@ -296,14 +291,14 @@ describe('a give applies named settings after a person choice', () => {
     })
     const entered = gate.entered
     const turns = turnsIn(worker)
-    const compacted = await callOn(pm, 'compact_agent', {
+    const compacted = await answerOn(agentToolsFor(host, pm), 'compact_agent', {
       agent: worker,
       reason: 'the context is full',
     })
     expect(structured(compacted).outcome, compacted.text).toBe('ok')
     await waitFor(() => gate.entered > entered, 'the worker to be reopened for the compaction')
 
-    const giving = callOn(pm, 'give_work', {
+    const giving = answerOn(agentToolsFor(host, pm), 'give_work', {
       to: worker,
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'worker',
@@ -327,7 +322,7 @@ describe('a give applies named settings after a person choice', () => {
   it('keeps the provider of an addressed conversation fixed', async () => {
     const { pm, worker } = await aWorkerReadyForMore('both')
     const was = rowOf(worker)
-    const answered = await callOn(pm, 'give_work', {
+    const answered = await answerOn(agentToolsFor(host, pm), 'give_work', {
       to: worker,
       profile: 'worker',
       title: 'on another provider',

@@ -1,3 +1,4 @@
+import { callAs } from './helpers/call-tool'
 import { pollUntil } from './helpers/test-timing'
 import { Wire } from './lib/scripted-codex-host'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
@@ -16,7 +17,6 @@ import {
 } from '@brobot2/runtime/codex'
 import {
   type AgentRuntime,
-  type AgentToolAnswer,
   type ModelChoice,
   type ProviderRuntimeContext,
   type ResumeOptions,
@@ -40,7 +40,7 @@ import {
   type CallerIdentity,
   type RuntimeEventSink,
 } from './helpers/giver-notice-host'
-import { agentCallerId, agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
+import { agentCallerId, agentToolsFor } from '../src/main/runtime/agent-tools'
 import { DEFAULT_PROFILE_ID, type RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { syntheticProviderHome, neutralHostDeps, fixtureLaunches } from './lib/host-fixture'
@@ -595,17 +595,6 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
       (row) => row.sessionId === sessionId,
     )?.running
 
-  const callOn = async (
-    caller: string,
-    name: ToolName,
-    args: Record<string, unknown> = {},
-  ): Promise<Record<string, unknown>> => {
-    const tool = agentToolsFor(host, caller).tools.find((one) => one.name === name)
-    if (tool === undefined) throw new Error(`no such tool: ${name}`)
-    const answer: AgentToolAnswer = await tool.call(args)
-    return answer.structured as Record<string, unknown>
-  }
-
   const openConversation = (profileId: 'pm' | 'worker') =>
     host.createSession(
       {
@@ -636,7 +625,7 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
     await host.close(opened.sessionId, window)
     const { sessionId: pm } = await openConversation('pm')
     // ⚑ **D-016** — the give starts the worker and its brief is the first turn: the work itself.
-    const given = await callOn(pm, 'give_work', {
+    const given = await callAs(host, pm, 'give_work', {
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'worker',
       to: 'new',
@@ -666,7 +655,7 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
     ended: { readonly pm: string; readonly worker: string; readonly piece: string },
     outcome: 'ok' | 'refused' = 'ok',
   ): Promise<Record<string, unknown>> => {
-    const woken = await callOn(ended.pm, 'message_agent', {
+    const woken = await callAs(host, ended.pm, 'message_agent', {
       agent: ended.worker,
       text: 'carry on',
       kind: 'follow-up',
@@ -800,15 +789,18 @@ describe('677 §3 · a wake replays the conversation’s recorded settings', () 
     // (`its-work-has-stalled`). The take-back notice waits for its next input; a message is that
     // input, starting the helper on its row's pair.
     const turns = turnsIn(worker)
-    const took = await callOn(pm, 'withdraw_task', { piece: ended.piece })
+    const took = await callAs(host, pm, 'withdraw_task', { piece: ended.piece })
     expect(took.outcome, JSON.stringify(took)).toBe('ok')
-    const told = await callOn(pm, 'message_agent', { agent: worker, text: 'that piece is off' })
+    const told = await callAs(host, pm, 'message_agent', {
+      agent: worker,
+      text: 'that piece is off',
+    })
     expect(told.outcome, JSON.stringify(told)).toBe('ok')
     await waitFor(
       () => resumed.at(-1)?.model === 'opus' && turnsIn(worker) > turns,
       'the worker to hear it',
     )
-    const switched = await callOn(pm, 'give_work', {
+    const switched = await callAs(host, pm, 'give_work', {
       to: ended.piece,
       definition_of_done: 'The requested result and its checks are recorded.',
       profile: 'worker',
