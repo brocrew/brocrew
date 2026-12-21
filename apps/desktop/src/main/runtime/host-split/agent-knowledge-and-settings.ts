@@ -313,7 +313,15 @@ export class AgentKnowledgeAndSettings {
     },
   ): Promise<OfferedConnection[]> {
     const recorded = new Set([judged.connectionId])
-    const declared = this.providerConnections().filter((row) => row.provider === provider)
+    // A server's first setup can take minutes: another connection's answer does not wait on it,
+    // and the lists are read again once it ends.
+    const settingUp = (row: ProviderConnection) =>
+      row.id !== judged.answers && !recorded.has(row.id) && this.deps.door.settingUp(row.id)
+    const all = this.providerConnections().filter((row) => row.provider === provider)
+    const readAgain = () => this.host.modelCatalogues().listsMoved(provider)
+    for (const row of all.filter(settingUp))
+      void this.deps.door.ownStanding(row.id)?.then(readAgain, readAgain)
+    const declared = all.filter((row) => !settingUp(row))
     // What Connections says of each by itself; the program's check answers for the rest.
     const ownOf = new Map(
       await Promise.all(

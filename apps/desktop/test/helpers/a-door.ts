@@ -197,6 +197,7 @@ export function aDoor(
       reachedByTheProgramLogin(records.filter((one) => one.provider === provider)),
     keys: commands,
     ownStanding: (connectionId) => ownStandingOver(door, undefined)(connectionId),
+    settingUp: () => false,
     unrecorded: (provider) => ({ connectionId: compatibilityConnectionId(provider, 'sign-in') }),
     launch: async (connectionId, profileId) => ({
       runtime: new FakeRuntime(saved(connectionId).provider),
@@ -298,6 +299,7 @@ export function withADoor(
       { recorded: () => listConnections?.() ?? [], keys: commands },
       apiKeys,
     ),
+    settingUp: () => false,
     keys: commands,
     connections: {
       list: () => [],
