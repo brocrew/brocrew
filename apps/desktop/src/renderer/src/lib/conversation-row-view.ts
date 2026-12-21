@@ -5,7 +5,7 @@ import type { PaletteOpenRow } from './command-palette'
 import type { AgentFacets, Standing } from './agent-state'
 import { standingOf } from './agent-state'
 import { facetsOfConversation, wordOfConversation } from './who-is-idle'
-import { railSectionOf, type RailSectionKey } from './rail-sections'
+import { addressOf, railSectionOf, type RailSectionKey } from './rail-sections'
 import type { ProviderLimitDisplay } from './provider-limit-status'
 import { agoWords } from './clock'
 import {
@@ -139,7 +139,7 @@ export function listedConversationRow(
 ): RailRow {
   const facets = facetsOfConversation(host)
   const standing = standingOf(facets)
-  const section = railSectionOf(host.identity)
+  const section = railSectionOf(host.identity, addressOf(host))
   const purpose = onPurposeSaid(standing === 'idle', host.waitingOnPurpose)
   const word = limit?.short ?? purpose?.word ?? wordOfConversation(host, facets)
   return {

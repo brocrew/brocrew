@@ -1,12 +1,14 @@
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
+import type { ListedConversation } from './conversation-list'
 import { agentName, DEFAULT_PROFILE_ID, foldProfileName } from '../../../shared/runtime-ipc'
+import { pieceNumbersOf } from '../../../shared/piece-called'
 
 /**
- * # ⚑ The rail's two sections — BroBot's conversations, then every other agent's
+ * # ⚑ The rail's two sections — BroBot's top-level conversations, then every other
  *
- * Split conversations into collapsible BroBot and other-agent sections, preserving list order within each and placing BroBot first.
+ * Split conversations into collapsible BroBot and other sections, preserving list order within each and placing BroBot first.
  *
- * ⚑ **One list, cut in two by one fact**: whether BroBot runs the conversation. Each section keeps
+ * ⚑ **One list, cut in two**: whether BroBot runs the conversation at the top level. Each section keeps
  * the one list's order (newest first) and its rows; this file decides which section a row is in,
  * once per row, and the rail carries the answer on the row.
  */
@@ -17,7 +19,8 @@ export const RAIL_SECTIONS = ['brobot', 'agents'] as const
 export type RailSectionKey = (typeof RAIL_SECTIONS)[number]
 
 /**
- * ⚑ **The section a conversation's row is in, from the profile it runs as.**
+ * ⚑ **The section a conversation's row is in, from the profile it runs as**, and its address:
+ * a BroBot helper, numbered under the work that gave it, is listed with the other agents'.
  *
  * ⛔ **Compared in ONE spelling, the one `agentName` names a row by**: a profile is the directory
  * spelling a person typed (`BroBot`, `brobot`), folded by {@link foldProfileName} — the fold every
@@ -30,9 +33,21 @@ export type RailSectionKey = (typeof RAIL_SECTIONS)[number]
  * default is for a pre-profiles ROW, which the host list hands over already resolved
  * (`ListedConversation.identity`).
  */
-export function railSectionOf(profile: string | null | undefined): RailSectionKey {
+export function railSectionOf(
+  profile: string | null | undefined,
+  /** Its address, or the label of the work that names it; absent while neither is known. */
+  address?: string | null,
+): RailSectionKey {
   if (profile === null || profile === undefined) return 'agents'
-  return foldProfileName(profile) === DEFAULT_PROFILE_ID ? 'brobot' : 'agents'
+  if (foldProfileName(profile) !== DEFAULT_PROFILE_ID) return 'agents'
+  return (pieceNumbersOf(address ?? '')?.length ?? 1) > 1 ? 'agents' : 'brobot'
+}
+
+/** A listed conversation's address, else the label of the work that names it. */
+export function addressOf(
+  host: Pick<ListedConversation, 'called' | 'named'> | undefined,
+): string | undefined {
+  return host?.called?.address ?? host?.named?.label
 }
 
 /**

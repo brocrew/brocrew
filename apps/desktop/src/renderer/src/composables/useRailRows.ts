@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, onMounted, toRaw, watchEffect, type Ref } from 'vue'
-import { railSectionOf } from '../lib/rail-sections'
+import { addressOf, railSectionOf } from '../lib/rail-sections'
 import { useRecoveredConversationList, type ListReads } from './useConversationListRecovery'
 import type { WhatEachConversationIsWaitingOn } from '../../../shared/task-contracts'
 import { listedConversationRow, type RailRow } from '../lib/conversation-row-view'
@@ -225,7 +225,7 @@ export function useRailRows(
     const recentName = agentNamer(props.agents?.identities ?? null)
     for (const row of initialRecent.value) {
       if (drawn.has(row.sessionId)) continue
-      const section = railSectionOf(row.profileId ?? DEFAULT_PROFILE_ID)
+      const section = railSectionOf(row.profileId ?? DEFAULT_PROFILE_ID, row.identity?.address)
       drawn.set(row.sessionId, {
         at: row.updatedAt,
         row: {
@@ -268,8 +268,8 @@ export function useRailRows(
       row: {
         ...(worker ? { worker } : {}),
         sessionId: record.sessionId,
-        section: railSectionOf(host?.identity ?? record.meta?.profileId),
-        brobot: railSectionOf(host?.identity) === 'brobot',
+        section: railSectionOf(host?.identity ?? record.meta?.profileId, addressOf(host)),
+        brobot: railSectionOf(host?.identity, addressOf(host)) === 'brobot',
         activityAt: host?.updatedAt,
         provider: record.meta?.provider ?? null,
         facets,

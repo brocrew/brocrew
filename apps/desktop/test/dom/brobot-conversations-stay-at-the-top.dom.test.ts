@@ -409,10 +409,11 @@ for (const width of [251.68, 266.2]) {
 }
 
 for (const width of [251.68, 266.2]) {
-  it(`keeps a task label out of the pending BroBot address at ${width}px`, async () => {
+  it(`keeps its work label out of the pending BroBot address at ${width}px`, async () => {
     const row = person(21)
     const listingTitle = 'Listing title '.repeat(12).trim()
-    row.named = { label: 'W99.4', title: listingTitle }
+    // A top-level BroBot conversation is named by its root; one named by a piece is a helper.
+    row.named = { label: 'W21', title: listingTitle }
     let finish!: (identities: readonly ConversationIdentity[]) => void
     const pending = new Promise<readonly ConversationIdentity[]>((resolve) => {
       finish = resolve
@@ -422,7 +423,7 @@ for (const width of [251.68, 266.2]) {
     const title = m.q('rail-brobot-title-person-21')
     expect(title.textContent?.trim()).toBe(`BroBot · ${listingTitle}`)
     expect(title.title).toBe(`BroBot · ${listingTitle}`)
-    expect(title.textContent).not.toContain('W99.4')
+    expect(title.textContent).not.toContain('W21')
     expect(getComputedStyle(title).whiteSpace).toBe('nowrap')
     expect(title.getBoundingClientRect().height).toBeCloseTo(
       parseFloat(getComputedStyle(title).lineHeight),
