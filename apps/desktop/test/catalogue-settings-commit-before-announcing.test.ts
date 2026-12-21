@@ -72,8 +72,14 @@ describe('catalogue settings publish the committed result (327 W1)', () => {
       store,
       createRuntime: (provider) => new FakeRuntime(provider),
       listProfiles: () => [DEFAULT_PROFILE_ID, profileId],
+      // An agent's provider is the agents' news; a last pick or a hand-added model is its models'.
       announce: ({ what }) => {
         if (what !== 'agents') return
+        announcedInsideTransaction ||= db.inTransaction
+        announcements.push(settings())
+      },
+      providersMoved: ({ what }) => {
+        if (what !== 'models') return
         announcedInsideTransaction ||= db.inTransaction
         announcements.push(settings())
       },
