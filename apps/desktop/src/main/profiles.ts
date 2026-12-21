@@ -1,4 +1,4 @@
-import { existsSync, readdirSync } from 'node:fs'
+import { existsSync, lstatSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { providerSchema, type Provider } from '@brobot2/shared'
 import {
@@ -102,13 +102,31 @@ function subdirectories(dir: string): string[] {
  * recorded sessions still resume.
  */
 export function listProfileIds(userData: string, provider?: Provider): string[] {
-  const found = new Set<string>()
-  for (const home of listProviderHomes(userData)) {
-    if (provider !== undefined && home.provider !== provider) continue
-    if (home.profileId !== DEFAULT_PROFILE_ID) found.add(home.profileId)
-  }
+  const root = join(providerHomesRoot(userData), HOME_FOLDER)
+  // One look at each profile's own provider folder, not a listing of the profile: this runs on the
+  // main thread, once per profile, every time the agent list is read.
+  const kinds = provider === undefined ? providerSchema.options : [provider]
+  const found = existsSync(root)
+    ? subdirectories(root).filter(
+        (profileId) =>
+          profileId !== DEFAULT_PROFILE_ID &&
+          isPathSegmentShape(profileId) &&
+          kinds.some((kind) => isADirectory(join(root, profileId, kind))),
+      )
+    : []
   // Code-unit order, so it does not vary with the ICU build.
-  return [DEFAULT_PROFILE_ID, ...[...found].sort()]
+  return [DEFAULT_PROFILE_ID, ...found.sort()]
+}
+
+/** A folder that is not there is not a home; one the app cannot read fails the list, as a listing did. */
+function isADirectory(path: string): boolean {
+  try {
+    return lstatSync(path).isDirectory()
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return false
+    throw error
+  }
 }
 
 /**
