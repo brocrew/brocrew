@@ -88,13 +88,13 @@ export async function bootstrapPluginLifecycle(options: {
       owner: options.owner,
       host: options.host,
       personKey: repo.personKey,
-      async read(id, connection) {
+      async read(id, connection, workspaceId) {
         const abort = new AbortController()
         const active = reads.get(id) ?? new Set<AbortController>()
         reads.set(id, active)
         active.add(abort)
         try {
-          return await readPluginConfiguration(connection, abort.signal)
+          return await readPluginConfiguration(connection, abort.signal, workspaceId)
         } finally {
           active.delete(abort)
         }

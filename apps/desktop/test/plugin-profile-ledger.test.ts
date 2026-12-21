@@ -34,6 +34,7 @@ const endpoint = {
     headers: { Authorization: 'Bearer fictional' },
   }),
 } as Parameters<typeof applyPluginConfiguration>[0]
+const workspaceId = 'a5802cf0-f3d4-4174-897f-44e22bbcbce0'
 it('forwards arbitrary package snapshots and commands over the declared admin transport', async () => {
   const snapshot = { vendor: { stage: 'package-defined', records: [1, 2] }, title: 'Opaque' }
   const fetch = vi.fn(async (_url: string, init?: RequestInit) =>
@@ -41,9 +42,9 @@ it('forwards arbitrary package snapshots and commands over the declared admin tr
   )
   vi.stubGlobal('fetch', fetch)
   const signal = new AbortController().signal
-  expect(await readPluginConfiguration(endpoint, signal)).toEqual(snapshot)
+  expect(await readPluginConfiguration(endpoint, signal, workspaceId)).toEqual(snapshot)
   const payload = { verb: 'fictional-command', fields: ['package', 'owns', 'schema'] }
-  await applyPluginConfiguration(endpoint, payload, 7, signal)
+  await applyPluginConfiguration(endpoint, payload, 7, signal, workspaceId)
   expect(fetch.mock.calls.map(([url]) => url)).toEqual([
     'http://127.0.0.1:1/custom-admin/configuration',
     'http://127.0.0.1:1/custom-admin/configuration',
@@ -61,14 +62,14 @@ it('preserves actual package failures and never accepts an incomplete applicatio
     .mockResolvedValueOnce(Response.json({ error: 'Package snapshot failed.' }, { status: 503 }))
   vi.stubGlobal('fetch', fetch)
   await expect(
-    applyPluginConfiguration(endpoint, {}, 0, new AbortController().signal),
+    applyPluginConfiguration(endpoint, {}, 0, new AbortController().signal, workspaceId),
   ).rejects.toThrow('Package storage failed.')
   await expect(
-    applyPluginConfiguration(endpoint, {}, 1, new AbortController().signal),
+    applyPluginConfiguration(endpoint, {}, 1, new AbortController().signal, workspaceId),
   ).rejects.toThrow('not applied')
-  await expect(readPluginConfiguration(endpoint, new AbortController().signal)).rejects.toThrow(
-    'Package snapshot failed.',
-  )
+  await expect(
+    readPluginConfiguration(endpoint, new AbortController().signal, workspaceId),
+  ).rejects.toThrow('Package snapshot failed.')
   expect(fetch).toHaveBeenCalledTimes(3)
 })
 

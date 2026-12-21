@@ -66,6 +66,7 @@ export class PluginProfiles {
           input.proposal,
           input.revision,
           callerSignal ? AbortSignal.any([abort.signal, callerSignal]) : abort.signal,
+          screen.workspaceId,
         )
         if (!this.peers.admitted(handle, input.pluginId, input.installId)) return refuse()
       } finally {

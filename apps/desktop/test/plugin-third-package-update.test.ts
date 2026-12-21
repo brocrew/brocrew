@@ -138,7 +138,7 @@ it.skipIf(process.platform === 'win32')(
       return {
         tools: tools.map((tool) => tool.name),
         answer: await broker.agent.call(agent, tools[0]!.qualifiedName, {}),
-        settings: () => page.read(connection, signal),
+        settings: () => page.read(connection, signal, workspace.workspaceId),
         // The app's own route for a settings change.
         change: async (proposal: unknown) => {
           const { installation } = controller.screen(handle, ID)
