@@ -1,74 +1,16 @@
-import { packageTestHelpers } from '../../shared/test/package-helpers.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import { Client } from '@modelcontextprotocol/sdk/client/index.js'
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { describe, expect, it, vi } from 'vitest'
 import { loadConfig } from '../src/config.js'
 import { BridgeUnavailable, type Bridge, type BridgeReply } from '../src/bridge.js'
-import { startWhatsApp, VERSION } from '../src/app.js'
-import { silentLogger } from '../src/logger.js'
+import { VERSION } from '../src/app.js'
 import { REFUSALS, fileRefusal } from '../src/refusals.js'
 import { createSettingsStore } from '../src/settings.js'
 import * as localFileGuard from '../src/localFileGuard.js'
 import { FILE_FIELDS_META } from '../../shared/tool-dispatch.js'
-import { ALLOTMENT, ALTOS, FakeBridge, INES, ROWING } from './fakes.js'
+import { ALLOTMENT, ALTOS, INES, ROWING } from './fakes.js'
+import { adminToken, boot, configured, mcpToken } from './package-fixture.js'
 
-const { cleanup, temporary, requestFor, connectClient } = packageTestHelpers('fictional-whatsapp-')
-afterEach(async () => {
-  vi.restoreAllMocks()
-  for (const fn of cleanup.splice(0).reverse()) await fn()
-})
-const mcpToken = 'fictional-mcp-'.repeat(8)
-const adminToken = 'fictional-person-'.repeat(8)
-function configured() {
-  const home = temporary()
-  const authPath = path.join(home, 'fixture-auth.json')
-  fs.writeFileSync(authPath, JSON.stringify({ mcpToken, adminToken }), { mode: 0o600 })
-  return loadConfig({ BROCREW_WHATSAPP_DATA: home, BROCREW_WHATSAPP_AUTH: authPath })
-}
-async function boot(options: { read?: boolean; writable?: string[]; prefix?: boolean } = {}) {
-  const config = configured()
-  const settings = createSettingsStore(config.home)
-  if (options.read) settings.setRead(true)
-  if (options.prefix === false) settings.setPrefix(false)
-  for (const group of options.writable ?? []) settings.setWritable(group, true)
-  const bridge = new FakeBridge()
-  const server = await startWhatsApp(config, {
-    bridge,
-    logger: silentLogger,
-  })
-  cleanup.push(() => server.close())
-  const url = `http://127.0.0.1:${(server.httpServer.address() as { port: number }).port}`
-  const request = requestFor(url)
-  const client = new Client({ name: 'fictional-agent', version: '1.0.0' })
-  const transport = new StreamableHTTPClientTransport(new URL(url + '/mcp'), {
-    requestInit: { headers: { authorization: `Bearer ${mcpToken}` } },
-  })
-  await connectClient(client, transport)
-  async function call(name: string, args: Record<string, unknown> = {}) {
-    const result = (await client.callTool({ name, arguments: args })) as {
-      content: Array<{ type: string; text?: string; data?: string; mimeType?: string }>
-      isError?: boolean
-    }
-    expect(result.isError).toBeFalsy()
-    return result
-  }
-  const text = async (name: string, args: Record<string, unknown> = {}) =>
-    (await call(name, args)).content.find((one) => one.type === 'text')!.text!
-  return {
-    url,
-    config,
-    settings: server.settings,
-    bridge,
-    client,
-    sessionId: transport.sessionId,
-    request,
-    call,
-    text,
-    tools: async () => (await client.listTools()).tools,
-  }
-}
 const refused = (line: string) => `Error: ${line}`
 
 describe('WhatsApp package', () => {
@@ -911,62 +853,6 @@ it('binds subscription tools to MCP caller metadata and shows watchers on existi
   bridge.state = 'unlinked'
   await call('unsubscribe_group', { group: ROWING.jid })
   expect(settings.subscriptions()).toEqual([])
-})
-
-it('uses the same workspace permissions for Configure, tools and subscriptions', async () => {
-  const { client, config, url } = await boot({ read: true, writable: [ROWING.jid] })
-  const first = '675a7b52-16b7-4ad1-9143-055bec14e36f'
-  const second = '6928004d-769c-41f0-ac0f-9d992967a99f'
-  const call = (workspace: string, name: string, args: Record<string, unknown>) =>
-    client.callTool({
-      name,
-      arguments: args,
-      _meta: { 'brocrew/conversation': { workspace, conversation: 'one', label: workspace } },
-    })
-  const configure = async (workspace?: string, payload?: Record<string, unknown>) => {
-    const response = await fetch(url + '/v1/configuration', {
-      method: payload ? 'POST' : 'GET',
-      headers: {
-        authorization: `Bearer ${adminToken}`,
-        ...(workspace ? { 'x-brocrew-workspace': workspace } : {}),
-        ...(payload ? { 'content-type': 'application/json' } : {}),
-      },
-      ...(payload ? { body: JSON.stringify({ payload, configRevision: 0 }) } : {}),
-    })
-    expect(response.status).toBe(200)
-    return response.json()
-  }
-  for (const workspace of [first, second]) {
-    expect((await call(workspace, 'subscribe_group', { group: ROWING.jid })).isError).toBeFalsy()
-  }
-  await configure(first, { action: 'set-read', enabled: false })
-  await configure(first, { action: 'set-group-write', group: ROWING.jid, enabled: false })
-  const group = (canWrite: boolean, watching: string[]) =>
-    expect.arrayContaining([expect.objectContaining({ jid: ROWING.jid, canWrite, watching })])
-  expect(await configure(first)).toMatchObject({ read: false, groups: group(false, []) })
-  expect(await configure(second)).toMatchObject({ read: true, groups: group(true, [second]) })
-  expect(await configure()).toMatchObject({ read: true, groups: group(true, [second]) })
-
-  const read = (workspace: string) => call(workspace, 'read_messages', { chat: INES })
-  expect((await read(first)).content).toEqual([
-    { type: 'text', text: refused(REFUSALS['read-off']) },
-  ])
-  expect((await read(second)).isError).toBeFalsy()
-  const send = (workspace: string) =>
-    call(workspace, 'send_to_group', { group: ROWING.jid, text: 'Fictional message' })
-  expect((await send(first)).content).toEqual([
-    { type: 'text', text: refused(REFUSALS['cannot-write']) },
-  ])
-  expect((await send(second)).isError).toBeFalsy()
-
-  await configure(second, { action: 'set-read', enabled: true })
-  await configure(undefined, { action: 'set-group-write', group: ROWING.jid, enabled: false })
-  expect(await configure()).toMatchObject({ groups: group(false, [second]) })
-  expect(await configure(second)).toMatchObject({ groups: group(true, [second]) })
-  const reopened = createSettingsStore(config.home)
-  expect(reopened.get(first)).toMatchObject({ read: false, writable: [] })
-  expect(reopened.get(second)).toMatchObject({ read: true, writable: [ROWING.jid] })
-  expect(reopened.subscriptions()).toEqual([expect.objectContaining({ workspace: second })])
 })
 
 it('subscribes only to readable groups and rechecks access after the head lookup', async () => {
