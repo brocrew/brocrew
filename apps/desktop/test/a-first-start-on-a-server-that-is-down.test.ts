@@ -7,8 +7,10 @@ import {
   aWakeThatDidNotHappen,
 } from '../src/main/runtime/tool-families/launch-failures'
 
-// What ssh says on its last line before it exits.
-const said = vi.hoisted(() => ({ line: '' }))
+// What ssh says on its last line, and how it goes: it exits; it exits while a process it left
+// behind (a ControlPersist master) holds its stderr open, so 'close' never comes; or its output
+// fails.
+const said = vi.hoisted(() => ({ line: '', way: 'exits' as 'exits' | 'holds-stderr' | 'fails' }))
 
 // The server is down: ssh connects to nothing, says why on stderr and exits, as it does then.
 vi.mock('../src/main/remote-server/ssh', () => ({
@@ -20,18 +22,26 @@ vi.mock('../src/main/remote-server/ssh', () => ({
       kill: () => true,
     })
     setImmediate(() => {
-      child.stderr.end(`${said.line}\n`)
+      if (said.way === 'fails') {
+        child.stdout.emit('error', new Error('read ECONNRESET'))
+        return
+      }
+      child.stderr.write(`${said.line}\n`)
       child.stdout.end()
+      child.emit('exit', 255)
+      if (said.way === 'holds-stderr') return
+      child.stderr.end()
       child.emit('close', 255)
     })
     return child
   },
 }))
 
-async function aPrepareThatFails(line: string): Promise<unknown> {
+async function aPrepareThatFails(line: string, way: typeof said.way = 'exits'): Promise<unknown> {
   said.line = line
+  said.way = way
   return agentHostLinkOver('/fictional/server.mjs')
-    .prepare({ host: 'build-box', connection: line, provider: 'codex' }, {
+    .prepare({ host: 'build-box', connection: `${way}:${line}`, provider: 'codex' }, {
       provider: 'codex',
       profileId: 'brobot',
       cwd: '',
@@ -49,6 +59,21 @@ it('a server that refuses the key says so, not only that it cannot be reached', 
   expect(aWakeThatDidNotHappen(failed)).toMatchObject({
     rail: 'that-server-cannot-be-reached',
     linkSaid: denied,
+  })
+})
+
+it('ssh that exits while something it left holds its stderr still closes the link, with its reason', async () => {
+  const refused = 'ssh: connect to host build-box port 22: Connection refused'
+  expect(aWakeThatDidNotHappen(await aPrepareThatFails(refused, 'holds-stderr'))).toMatchObject({
+    rail: 'that-server-cannot-be-reached',
+    linkSaid: refused,
+  })
+})
+
+it('ssh whose output fails closes the link instead of throwing', async () => {
+  expect(aWakeThatDidNotHappen(await aPrepareThatFails('', 'fails'))).toMatchObject({
+    rail: 'that-server-cannot-be-reached',
+    linkSaid: 'read ECONNRESET',
   })
 })
 
