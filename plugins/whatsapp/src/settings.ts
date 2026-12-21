@@ -4,14 +4,15 @@ import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import type { ConversationContext } from '../../shared/conversation-messages.js'
 
-/** What the person chose on the settings page. Every choice applies to all agents. */
-interface Settings {
+interface Permissions {
   /** Agents may read all chats, messages, contacts and media. Off until the person turns it on. */
   read: boolean
-  /** Messages agents send begin with 🤖. */
-  prefix: boolean
   /** Groups agents may read and send to, even while global reading is off, by group id. */
   writable: readonly string[]
+}
+interface Settings extends Permissions {
+  /** Messages agents send begin with 🤖. Shared by all workspaces. */
+  prefix: boolean
 }
 interface GroupSubscription extends ConversationContext {
   id: string
@@ -19,9 +20,10 @@ interface GroupSubscription extends ConversationContext {
   cursor: number
 }
 interface StoredSettings extends Settings {
+  workspaces: Readonly<Record<string, Permissions>>
   subscriptions: readonly GroupSubscription[]
 }
-export function canReadChat(settings: Settings, chat: string): boolean {
+export function canReadChat(settings: Permissions, chat: string): boolean {
   return settings.read || settings.writable.includes(chat)
 }
 export const GROUP_ID = /^[0-9]{5,40}(?:-[0-9]{1,20})?@g\.us$/
@@ -30,23 +32,43 @@ const DEFAULTS: StoredSettings = Object.freeze({
   read: false,
   prefix: true,
   writable: Object.freeze([]),
+  workspaces: Object.freeze({}),
   subscriptions: Object.freeze([]),
 })
 
-function parse(text: string): StoredSettings {
-  const value = JSON.parse(text) as Partial<Record<keyof StoredSettings, unknown>>
+function parsePermissions(input: unknown): Permissions {
+  const value = input as Partial<Record<keyof Permissions, unknown>> | null
   if (
     typeof value?.read !== 'boolean' ||
-    typeof value.prefix !== 'boolean' ||
     !Array.isArray(value.writable) ||
     value.writable.length > MAX_GROUPS ||
-    !value.writable.every((one) => typeof one === 'string' && GROUP_ID.test(one))
+    !value.writable.every((one): one is string => typeof one === 'string' && GROUP_ID.test(one))
   )
     throw new Error('settings')
+  return { read: value.read, writable: [...new Set(value.writable)] }
+}
+
+/** Unconfigured workspaces use the shared choices that older apps still edit. */
+function permissionsFor(
+  settings: Omit<StoredSettings, 'subscriptions'>,
+  workspace?: string,
+): Permissions {
+  return workspace !== undefined && Object.hasOwn(settings.workspaces, workspace)
+    ? settings.workspaces[workspace]
+    : settings
+}
+
+function parse(text: string): StoredSettings {
+  const value = JSON.parse(text) as Partial<Record<keyof StoredSettings, unknown>>
+  if (typeof value?.prefix !== 'boolean') throw new Error('settings')
+  const scopes = value.workspaces === undefined ? {} : value.workspaces
+  if (!scopes || typeof scopes !== 'object' || Array.isArray(scopes)) throw new Error('settings')
   const settings = {
-    read: value.read,
+    ...parsePermissions(value),
     prefix: value.prefix,
-    writable: [...new Set(value.writable)] as string[],
+    workspaces: Object.fromEntries(
+      Object.entries(scopes).map(([workspace, access]) => [workspace, parsePermissions(access)]),
+    ),
   }
   const subscriptions = Array.isArray(value.subscriptions)
     ? value.subscriptions.filter(
@@ -60,22 +82,21 @@ function parse(text: string): StoredSettings {
           GROUP_ID.test(one.group) &&
           Number.isSafeInteger(one.cursor) &&
           one.cursor >= 0 &&
-          canReadChat(settings, one.group),
+          canReadChat(permissionsFor(settings, one.workspace), one.group),
       )
     : []
   return { ...settings, subscriptions }
 }
 
 /** Settings actions also cancel an unfinished subscribe for the same group/conversation. */
-type SubscriptionCancellation =
-  'all' | 'unreadable' | { group: string; caller?: ConversationContext }
+type SubscriptionCancellation = (group: string, caller: ConversationContext) => boolean
 export interface SettingsStore {
-  get(): Settings
-  setRead(on: boolean): Settings
-  setPrefix(on: boolean): Settings
-  setWritable(group: string, on: boolean): Settings
+  get(workspace?: string): Settings
+  setRead(on: boolean, workspace?: string): void
+  setPrefix(on: boolean): void
+  setWritable(group: string, on: boolean, workspace?: string): void
   /** A new link starts with no group writable: group ids belong to the account that was linked. */
-  forgetGroups(): Settings
+  forgetGroups(): void
   subscriptions(): readonly GroupSubscription[]
   subscribeGroup(group: string, caller: ConversationContext, cursor: number): GroupSubscription
   unsubscribeGroup(group: string, caller: ConversationContext): void
@@ -93,53 +114,65 @@ export function createSettingsStore(home: string): SettingsStore {
     current = DEFAULTS
   }
   const listeners = new Set<(cancellation?: SubscriptionCancellation) => void>()
-  const view = (): Settings => ({
-    read: current.read,
-    prefix: current.prefix,
-    writable: current.writable,
-  })
+  const view = (workspace?: string): Settings => {
+    const { read, writable } = permissionsFor(current, workspace)
+    return { read, writable, prefix: current.prefix }
+  }
   const save = (
     next: StoredSettings,
     notify = true,
     cancellation?: SubscriptionCancellation,
-  ): Settings => {
+  ): void => {
     writeAtomicallySync(file, JSON.stringify(next) + '\n')
     current = next
     if (notify) for (const listener of listeners) listener(cancellation)
-    return view()
+  }
+  const updatePermissions = (
+    workspace: string | undefined,
+    permissions: Permissions,
+    cancelGroup?: (group: string) => boolean,
+  ): void => {
+    const next =
+      workspace === undefined
+        ? { ...current, ...permissions }
+        : { ...current, workspaces: { ...current.workspaces, [workspace]: permissions } }
+    const cancel: SubscriptionCancellation | undefined =
+      cancelGroup &&
+      ((group, caller) =>
+        (workspace === undefined
+          ? !Object.hasOwn(next.workspaces, caller.workspace)
+          : caller.workspace === workspace) && cancelGroup(group))
+    if (cancel) next.subscriptions = next.subscriptions.filter((one) => !cancel(one.group, one))
+    save(next, true, cancel)
   }
   return {
     get: view,
-    setRead: (on) =>
-      save(
-        {
-          ...current,
-          read: on,
-          subscriptions: current.subscriptions.filter((one) =>
-            canReadChat({ ...current, read: on }, one.group),
-          ),
-        },
-        true,
-        on ? undefined : 'unreadable',
-      ),
+    setRead(on, workspace) {
+      const { writable } = view(workspace)
+      const next = { read: on, writable }
+      updatePermissions(workspace, next, on ? undefined : (group) => !canReadChat(next, group))
+    },
     setPrefix: (on) => save({ ...current, prefix: on }, false),
-    setWritable(group, on) {
+    setWritable(group, on, workspace) {
       if (!GROUP_ID.test(group)) throw new Error('group')
-      const rest = current.writable.filter((one) => one !== group)
+      const { read, writable } = view(workspace)
+      const rest = writable.filter((one) => one !== group)
       if (on && rest.length >= MAX_GROUPS) throw new Error('group')
-      return save(
-        {
-          ...current,
-          writable: on ? [...rest, group] : rest,
-          subscriptions: on
-            ? current.subscriptions
-            : current.subscriptions.filter((one) => one.group !== group),
-        },
-        true,
-        on ? undefined : { group },
+      updatePermissions(
+        workspace,
+        { read, writable: on ? [...rest, group] : rest },
+        on ? undefined : (one) => one === group,
       )
     },
-    forgetGroups: () => save({ ...current, writable: [], subscriptions: [] }, true, 'all'),
+    forgetGroups() {
+      const workspaces = Object.fromEntries(
+        Object.entries(current.workspaces).map(([workspace, { read }]) => [
+          workspace,
+          { read, writable: [] },
+        ]),
+      )
+      save({ ...current, writable: [], workspaces, subscriptions: [] }, true, () => true)
+    },
     subscriptions: () => current.subscriptions,
     subscribeGroup(group, caller, cursor) {
       const found = current.subscriptions.find(
@@ -154,18 +187,17 @@ export function createSettingsStore(home: string): SettingsStore {
       return subscription
     },
     unsubscribeGroup(group, caller) {
+      const cancel: SubscriptionCancellation = (subGroup, from) =>
+        subGroup === group &&
+        from.workspace === caller.workspace &&
+        from.conversation === caller.conversation
       save(
         {
           ...current,
-          subscriptions: current.subscriptions.filter(
-            (one) =>
-              one.group !== group ||
-              one.workspace !== caller.workspace ||
-              one.conversation !== caller.conversation,
-          ),
+          subscriptions: current.subscriptions.filter((one) => !cancel(one.group, one)),
         },
         true,
-        { group, caller },
+        cancel,
       )
     },
     advanceSubscription(id, cursor) {

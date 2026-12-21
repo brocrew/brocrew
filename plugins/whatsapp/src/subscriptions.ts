@@ -24,16 +24,16 @@ export function watchGroupMessages(options: {
   const closing = new AbortController()
   let dirty = false
   let work: Promise<void> | undefined
-  const active = (id: string, group: string) =>
+  const active = (id: string, group: string, workspace: string) =>
     !closing.signal.aborted &&
     settings.subscriptions().some((one) => one.id === id) &&
-    canReadChat(settings.get(), group)
+    canReadChat(settings.get(workspace), group)
 
   async function drain() {
     for (const subscription of settings.subscriptions()) {
       let cursor = subscription.cursor
       try {
-        while (active(subscription.id, subscription.group)) {
+        while (active(subscription.id, subscription.group, subscription.workspace)) {
           const reply = await bridge.call(
             '/message-events',
             { chat: subscription.group, after: cursor },
@@ -42,7 +42,7 @@ export function watchGroupMessages(options: {
           if (reply.status !== 200) throw new Error('Message events are unavailable.')
           const page = reply.body as { messages: MessageEvent[] }
           for (const event of page.messages) {
-            if (!active(subscription.id, subscription.group)) break
+            if (!active(subscription.id, subscription.group, subscription.workspace)) break
             const origin = agentMessageOrigin(event.id)
             if (!origin || origin !== callerOrigin(options.home, subscription))
               await messages.send({
