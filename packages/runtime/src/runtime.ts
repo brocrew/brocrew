@@ -439,7 +439,10 @@ function firstLineOf(words: string | null): string | null {
 export class StartFailed extends Error {}
 
 /** Use the nearest matching error class on the cause chain; bounded traversal also ends loops. */
-function onItsChain<T>(error: unknown, kind: abstract new (...args: never[]) => T): T | null {
+export function onItsChain<T>(
+  error: unknown,
+  kind: abstract new (...args: never[]) => T,
+): T | null {
   const passed = new Set<unknown>()
   let wrapped: unknown = error
   while (

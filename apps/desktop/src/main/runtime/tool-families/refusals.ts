@@ -177,7 +177,7 @@ export const TOOL_SENTENCES: Readonly<Record<ToolRefusal, string>> = {
     'that conversation could not be started just now, so nothing was sent. Make the same call again in a moment: its provider could not be started because this machine ran short of open files, processes or memory, which usually clears by itself.',
   // Said by message_agent and give_work, to a conversation there or a new one.
   'that-server-cannot-be-reached':
-    'the server that conversation runs on cannot be reached just now, so nothing was done. It may be restarting: make the same call again in a minute or two. A new conversation there cannot start until it is back either.',
+    'the server that conversation runs on cannot be reached just now, so nothing was done. It may be restarting: make the same call again in a minute or two, and tell a person if it stays unreachable. A new conversation there cannot start until it is back either.',
   'no-piece-by-that-name':
     'no piece by that name is available to this call, so nothing was done. Check its label or id with search_work or list_tasks.',
   // Fallback for anEndedPieceSaid, used for a state it does not name.
