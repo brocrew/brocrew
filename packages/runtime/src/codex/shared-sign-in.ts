@@ -182,7 +182,7 @@ function takeTheSettingsSignIn(
       if (accountOfASignIn(readOrNull(behind)?.toString('utf8') ?? '') !== null) {
         mkdirSync(dirname(place), { recursive: true, mode: 0o700 })
         if (lstatOrNull(place) !== null) unlinkSync(place)
-        if (!link(relative(dirname(place), behind), place)) {
+        if (!link(relative(realpathSync(dirname(place)), behind), place)) {
           // Links refused: the workspace starts as a copy of that file.
           const content = readOrNull(behind)
           if (content !== null) writeAtomicallySync(place, content, { mode: 0o600 })
