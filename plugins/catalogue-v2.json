@@ -84,6 +84,37 @@
           "manifestSha256": "12a0d070ed5854eade34c80c122eed3912e8306175a060bfb4ac26f235a93fca"
         }
       ]
+    },
+    {
+      "id": "elevenlabs",
+      "name": "ElevenLabs",
+      "description": "Lets agents choose an ElevenLabs voice and speak on your computer.",
+      "version": "0.1.0",
+      "authors": [
+        "brocrew"
+      ],
+      "minAppVersion": "0.2.77",
+      "sourceCommit": "ef11c4f1be5164bf74c89377cd06276987711e9f",
+      "targets": [
+        {
+          "os": "darwin",
+          "cpu": "arm64",
+          "url": "https://github.com/brocrew/brocrew-plugin-elevenlabs/releases/download/v0.1.0/elevenlabs-darwin-arm64.tar.gz",
+          "sha256": "5d46644ab1bb0381049083b444090be68cc9714aa4ef2bba38f41a0552979713",
+          "bytes": 671971,
+          "compression": "tar.gz",
+          "manifestSha256": "099a2af60b991a96d924f8b6d40e461e95f6c929e8b0a1b7fe9817c8d2ee9eb8"
+        },
+        {
+          "os": "win32",
+          "cpu": "x64",
+          "url": "https://github.com/brocrew/brocrew-plugin-elevenlabs/releases/download/v0.1.0/elevenlabs-win32-x64.tar.gz",
+          "sha256": "c95eb71a0d79213d9a9fc218e9b3c8973b0048f2292ef89404e49f67202dbf5b",
+          "bytes": 671963,
+          "compression": "tar.gz",
+          "manifestSha256": "a0d1c407496e8b8f12486de5f32f65401f45762151fee7b37eca573908a88415"
+        }
+      ]
     }
   ]
 }
