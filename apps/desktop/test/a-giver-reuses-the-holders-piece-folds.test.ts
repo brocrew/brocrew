@@ -21,7 +21,7 @@ it('two givers sharing one holder fold it once, and still see a changed or torn 
   const prepare = db.prepare.bind(db)
   vi.spyOn(db, 'prepare').mockImplementation((sql) => {
     const statement = prepare(sql)
-    if (!sql.includes("THEN json_remove(payload, '$.sent', '$.given', '$.text'")) {
+    if (!sql.includes("THEN json_remove(payload, '$.sent', '$.given', '$.text', '$.attachments'")) {
       return statement
     }
     const iterate = statement.iterate.bind(statement)

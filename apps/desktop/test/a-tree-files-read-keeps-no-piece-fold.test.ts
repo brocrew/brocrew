@@ -7,7 +7,7 @@ import { fixtureDatabase, fixtureFolder } from './lib/host-fixture'
 // owner's pieces until the read ended, which ran the window reader out of memory.
 
 // Only the piece fold's own query strips a queued message's text this way.
-const PIECE_FOLD = "THEN json_remove(payload, '$.sent', '$.given', '$.text'"
+const PIECE_FOLD = "THEN json_remove(payload, '$.sent', '$.given', '$.text', '$.attachments'"
 const folder = fixtureFolder('tree-files-folds-')
 const db = fixtureDatabase(folder)
 let pieceFolds = 0
