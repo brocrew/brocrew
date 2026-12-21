@@ -91,4 +91,59 @@ describe('agent store ownership', () => {
       stop()
     }
   })
+
+  // 1579 · main reads the profile folders off its thread, so two reads can finish in reverse order.
+  it('keeps the newer list when the bridge answers two loads in reverse order', async () => {
+    const { store, read, approval } = world()
+    const answers: ((list: AgentIdentities) => void)[] = []
+    read.mockImplementation(() => new Promise((resolve) => answers.push(resolve)))
+    const older = { ...roster(), foldersWithoutARow: ['older'] }
+    const newer = { ...roster(), foldersWithoutARow: ['newer'] }
+
+    const first = store.load()
+    const second = store.load()
+    answers[1]!(newer)
+    await second
+    answers[0]!(older)
+    await first
+    expect(toRaw(store.identities.value)).toBe(newer)
+
+    // A read asked before a local write does not undo it, and what else it was asked for is read
+    // again after the write.
+    const stale = store.load()
+    approval.mockResolvedValueOnce({ defaultApprovalMode: 'auto' })
+    const setting = store.setApprovalDefault('auto')
+    await vi.waitFor(() => expect(answers).toHaveLength(4))
+    answers[2]!(older)
+    await stale
+    expect(store.identities.value?.defaultApprovalMode).toBe('auto')
+    expect(store.identities.value?.foldersWithoutARow).toEqual(['newer'])
+    answers[3]!({ ...roster(), defaultApprovalMode: 'auto', foldersWithoutARow: ['newest'] })
+    expect(await setting).toBeNull()
+    expect(store.identities.value?.foldersWithoutARow).toEqual(['newest'])
+  })
+
+  it('shows a list read before a newer failed read, with that failure', async () => {
+    const { store, read } = world()
+    const answers: { ok: (list: AgentIdentities) => void; no: (error: Error) => void }[] = []
+    read.mockImplementation(() => new Promise((ok, no) => answers.push({ ok, no })))
+    const older = store.load()
+    const newer = store.load()
+    answers[1]!.no(new Error('folders unavailable'))
+    await newer
+    answers[0]!.ok({ ...roster(), foldersWithoutARow: ['read first'] })
+    await older
+    expect(store.identities.value?.foldersWithoutARow).toEqual(['read first'])
+    expect(store.loadError.value).toBe('folders unavailable')
+
+    // An older failure never shows over a newer list.
+    const failing = store.load()
+    const fine = store.load()
+    answers[3]!.ok({ ...roster(), foldersWithoutARow: ['read last'] })
+    await fine
+    answers[2]!.no(new Error('late failure'))
+    await failing
+    expect(store.identities.value?.foldersWithoutARow).toEqual(['read last'])
+    expect(store.loadError.value).toBeNull()
+  })
 })

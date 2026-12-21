@@ -1,7 +1,7 @@
 import { serialize } from 'node:v8'
 import { describe, expect, it } from 'vitest'
 import { PostedAnswers, ReceivedAnswers, type Posting } from '../src/main/db/window-answer-repeats'
-import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
+import { WindowReaderLifetime, WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import { ReadWorker, routesResult } from './helpers/window-read-worker-double'
 
 /**
@@ -139,4 +139,117 @@ describe('only changed rows cross to main', () => {
       worker.emit('exit', 0)
     }
   })
+})
+
+/**
+ * 1579 · Both ends hand the rows they keep back into later answers, so an edit made in place to a
+ * kept answer would never be posted. Test builds freeze what each end keeps, so every window suite
+ * that reads through the worker fails on such an edit.
+ */
+describe('a kept answer cannot be edited in place', () => {
+  it('on the worker end, once posted', () => {
+    const posted = new PostedAnswers()
+    const answer = listing({ a: '1', b: '2' })
+    posted.posted(answer, posted.shrink(answer).seq)
+    expect(() => {
+      answer.work.owners[0]!.naming.value.named.title = 'renamed'
+    }).toThrow(TypeError)
+    expect(() => answer.routes.push(route('c', 1))).toThrow(TypeError)
+    expect(() => {
+      answer.routes[1]!.requests[0]!.id = 'moved'
+    }).toThrow(TypeError)
+  })
+
+  it('on main, once taken in', () => {
+    const post = wire()
+    post(listing({ a: '1' }))
+    const { whole } = post(listing({ a: '1', b: '2' }))
+    const taken = whole as ReturnType<typeof listing>
+    expect(() => {
+      taken.work.owners[0]!.naming.value.named.title = 'renamed'
+    }).toThrow(TypeError)
+    expect(() => taken.work.raised.splice(0, 1)).toThrow(TypeError)
+  })
+})
+
+describe('a gap in the numbered answers starts the reader again', () => {
+  const settle = async () => {
+    for (let turn = 0; turn < 4; turn++) await Promise.resolve()
+  }
+  const row = (sessionId: string) => ({ sessionId, requests: [], skipped: [] })
+  const routes = (...ids: string[]) => ({ ...routesResult, routes: ids.map(row) })
+  /** The id of the last read of this kind sent to the worker. */
+  const idOf = (worker: ReadWorker, kind: string) =>
+    (worker.sent as { id: number; query?: { kind: string } }[])
+      .filter((one) => one.query?.kind === kind)
+      .at(-1)!.id
+  /** What a worker numbering with `posting` posts for `answer`, copied as postMessage copies it. */
+  const wireOf = (posting: PostedAnswers, answer: ReturnType<typeof routes>) => {
+    const sent = posting.shrink(answer)
+    posting.posted(answer, sent.seq)
+    return structuredClone({ result: sent.answer, seq: sent.seq, repeats: sent.repeats })
+  }
+
+  it.each(['the read it answers', 'a read nobody waits for'])(
+    'fails every read in flight when the gap comes on %s, and the next reader takes a whole answer numbered 1',
+    async (on) => {
+      const workers: ReadWorker[] = []
+      const lifetime = new WindowReaderLifetime(() => {
+        const worker = new ReadWorker()
+        workers.push(worker)
+        return new WindowWorkerReader(worker)
+      })
+      const posting = new PostedAnswers()
+      const post = (answer: ReturnType<typeof routes>) => wireOf(posting, answer)
+
+      const first = lifetime.read({ kind: 'routes' })
+      const worker = workers[0]!
+      worker.emit('message', { type: 'ready' })
+      await settle()
+      worker.emit('message', {
+        type: 'read',
+        id: idOf(worker, 'routes'),
+        ...post(routes('a', 'b')),
+      })
+      await expect(first).resolves.toEqual(routes('a', 'b'))
+
+      const heavy = lifetime.read({ kind: 'routes' })
+      const small = lifetime.read({ kind: 'reconciliation-owners' })
+      await settle()
+      // Answer 2 never reaches main, so answer 3 names rows main does not hold.
+      post(routes('a', 'b', 'c'))
+      const third = post(routes('a', 'b', 'c', 'd'))
+      expect(third.seq).toBe(3)
+      expect(third.repeats).toBeDefined()
+      const id = on === 'the read it answers' ? idOf(worker, 'routes') : worker.sent.length + 10
+      worker.emit('message', { type: 'read', id, ...third })
+      await expect(heavy).rejects.toMatchObject({ why: 'unavailable' })
+      await expect(small).rejects.toMatchObject({ why: 'unavailable' })
+      expect(worker.sent).toContainEqual({ type: 'close' })
+      worker.emit('exit', 0)
+      await settle()
+
+      // A new worker numbers its answers from 1 again, and the new reader holds nothing yet.
+      const again = lifetime.read({ kind: 'routes' })
+      expect(workers).toHaveLength(2)
+      const next = workers[1]!
+      next.emit('message', { type: 'ready' })
+      await settle()
+      const fresh = new PostedAnswers()
+      const whole = wireOf(fresh, routes('a', 'b', 'c', 'd'))
+      expect(whole.seq).toBe(1)
+      expect(whole.repeats).toBeUndefined()
+      next.emit('message', { type: 'read', id: idOf(next, 'routes'), ...whole })
+      await expect(again).resolves.toEqual(routes('a', 'b', 'c', 'd'))
+
+      // And the one after it names rows of that answer, which the new reader puts back.
+      const after = lifetime.read({ kind: 'routes' })
+      await settle()
+      const named = wireOf(fresh, routes('a', 'b', 'c', 'd', 'e'))
+      expect(named.repeats).toBeDefined()
+      next.emit('message', { type: 'read', id: idOf(next, 'routes'), ...named })
+      await expect(after).resolves.toEqual(routes('a', 'b', 'c', 'd', 'e'))
+      next.emit('exit', 0)
+    },
+  )
 })

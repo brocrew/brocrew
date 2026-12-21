@@ -26,7 +26,10 @@ export interface AgentStore {
   /** Whether any read has finished, so a null `identities` is either not read yet or refused. */
   readonly loaded: Readonly<Ref<boolean>>
   readonly loadError: Readonly<Ref<string | null>>
-  /** Safe to call again; the answer that arrives last wins. */
+  /**
+   * Safe to call again. An answer to a read asked before the list now held was set, by another
+   * read or by a write, is dropped: answers can arrive out of order (1579).
+   */
   load(): Promise<void>
   /**
    * Answers a sentence to show, or null. Can take seconds: the host asks the server what it
@@ -130,14 +133,42 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
   /** readableError strips Electron's "Error invoking remote method" wrapper from a rejection. */
   const sentence = (error: unknown): string => readableError(error)
 
+  /**
+   * Main reads the profile folders off its thread, so two reads in flight (a save's, then a
+   * refresh's) can be answered in reverse order (1579). Each read and each local patch takes the
+   * next number. A list replaces only one set by a lower number, and an error shows only over a
+   * list and an error both set by lower numbers.
+   */
+  let asked = 0
+  let listAt = 0
+  let errorAt = 0
+  let reading = 0
+  const patch = (next: AgentIdentities): void => {
+    listAt = ++asked
+    identities.value = next
+  }
+
   const load = async (): Promise<void> => {
+    const mine = ++asked
+    reading++
     try {
-      identities.value = await bridge.agentIdentities()
-      loadError.value = null
+      const read = await bridge.agentIdentities()
+      if (mine > listAt) {
+        listAt = mine
+        identities.value = read
+      }
+      if (mine > errorAt) {
+        errorAt = mine
+        loadError.value = null
+      }
     } catch (error) {
       // The list is left as it was on failure: a failed read has not learned there are none.
-      loadError.value = sentence(error)
+      if (mine > listAt && mine > errorAt) {
+        errorAt = mine
+        loadError.value = sentence(error)
+      }
     } finally {
+      reading--
       // ⚠️ In `finally`, so a failed read still counts as ASKED — otherwise a surface waiting on
       // `loaded` waits for ever on the one path where something has gone wrong.
       loaded.value = true
@@ -148,10 +179,10 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
   const patchAndRefresh = async (saved: AgentIdentity): Promise<void> => {
     const held = identities.value
     if (held !== null) {
-      identities.value = {
+      patch({
         ...held,
         identities: held.identities.map((one) => (one.slug === saved.slug ? saved : one)),
-      }
+      })
     }
     await load()
   }
@@ -337,11 +368,15 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         // Use the stored default. A write that did not take can still read back 'ask'.
         const held = identities.value
         if (held !== null) {
-          identities.value = {
+          // A read in flight now cannot replace the patch, so whatever else it would have shown is
+          // read again.
+          const overtaken = reading > 0
+          patch({
             ...held,
             defaultApprovalMode: now.defaultApprovalMode,
             defaultApprovalModeChosen: true,
-          }
+          })
+          if (overtaken) await load()
         }
         return null
       } catch (error) {
