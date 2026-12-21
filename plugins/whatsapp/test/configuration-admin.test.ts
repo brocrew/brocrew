@@ -8,6 +8,7 @@ import { registerAdminRoutes } from '../src/http/adminRoutes.js'
 import { createSettingsStore } from '../src/settings.js'
 import { silentLogger } from '../src/logger.js'
 import { FakeBridge, ROWING } from './fakes.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
 afterEach(async () => {
