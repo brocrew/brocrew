@@ -1,0 +1,132 @@
+From e8cfb325a2187d3560ae65879b6eaf70e8190ae4 Mon Sep 17 00:00:00 2001
+From: BroCrew <343827643+brocrew@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 09:02:21 +0000
+Subject: [PATCH 1/2] Test retained launch reminders and native skill defaults
+
+---
+ .../test/selected-skills-installation.test.ts | 31 +++++++++++++++++--
+ 1 file changed, 29 insertions(+), 2 deletions(-)
+
+diff --git a/apps/desktop/test/selected-skills-installation.test.ts b/apps/desktop/test/selected-skills-installation.test.ts
+index 7d5518a69..523ad610d 100644
+--- a/apps/desktop/test/selected-skills-installation.test.ts
++++ b/apps/desktop/test/selected-skills-installation.test.ts
+@@ -17,7 +17,7 @@ import { SqliteSkillCatalogue, skillAlias } from '../src/main/skills/catalogue-s
+ import { readBuiltInSkills, prepareBuiltInSkills } from '../src/main/skills/prepare-built-in-skills'
+ import { launchSkillSelections } from '../src/main/skills/launch-selection'
+ import { selectedSkillView } from '../src/main/skills/selected-skill-view'
+-import { verifyBuiltInSkills } from '../src/main/skills/built-in-catalogue'
++import { builtInSkillReminders, verifyBuiltInSkills } from '../src/main/skills/built-in-catalogue'
+ import { registerCodexBuiltInSkills } from '../../../packages/runtime/src/codex/built-in-skills'
+ import { verifyClaudeBuiltInSkills } from '../../../packages/runtime/src/claude/built-in-skills'
+ import { validateBuiltInSkills } from '../../../packages/runtime/src/built-in-skills'
+@@ -125,6 +125,12 @@ describe.each(['claude', 'codex'] as const)(
+         legacy.context.skills.map((one) => [one.name, one.description]),
+       )
+       expect(selected.reminder).toBe(legacy.reminder)
++      expect(selected.reminder).toBe(
++        builtInSkillReminders(
++          provider,
++          shipped().catalogue.skills.filter((one) => one.name === 'remember'),
++        ),
++      )
+       for (const [index, item] of selected.context.skills.entries()) {
+         const old = legacy.context.skills[index]
+         if (!old) throw new Error('Missing fictional launch entry')
+@@ -168,6 +174,11 @@ describe.each(['claude', 'codex'] as const)(
+       catalogue.select(id, 'plugin/recipe-kit/timing-check', 'on', revision())
+       const first = await prepare()
+       expect(first.context.skills).toHaveLength(12)
++      for (const source of select('recipe-writer').skills.filter(
++        (one) => one.origin.kind !== 'built-in',
++      ))
++        expect(first.reminder).toContain(`${source.alias} — ${source.reminder}\n`)
++      expect(first.reminder.split('\n').filter(Boolean)).toHaveLength(5)
+       for (const version of first.versions ?? []) {
+         const source = catalogue.detail(version.id, version.versionId)
+         const installed = first.context.skills.find(
+@@ -379,7 +390,12 @@ describe.each(['claude', 'codex'] as const)(
+           version: 'v99',
+           skills: source.catalogue.skills.map((one) =>
+             one.name === 'delegate'
+-              ? { ...one, sha256: hash(delegate), bytes: Buffer.byteLength(delegate) }
++              ? {
++                  ...one,
++                  reminder: 'delegate — Check the fictional development pack before delegating.',
++                  sha256: hash(delegate),
++                  bytes: Buffer.byteLength(delegate),
++                }
+               : one,
+           ),
+         },
+@@ -396,6 +412,17 @@ describe.each(['claude', 'codex'] as const)(
+         isCurrent: selection.isCurrent,
+       })
+       expect(prepared.version).toBe('v99')
++      const packReminders = builtInSkillReminders(provider, pack.catalogue.skills)
++      expect(prepared.reminder).toContain(packReminders)
++      const fallback = await prepareBuiltInSkills({
++        provider,
++        managedRoot: root,
++        providerHome: home,
++        shipped,
++        skills: pack,
++        isCurrent: () => true,
++      })
++      expect(fallback.reminder).toBe(packReminders)
+       expect(
+         prepared.versions
+           ?.filter((one) => one.id.startsWith('built-in/'))
+-- 
+2.54.0 (Apple Git-157)
+
+
+From 485ca7a83125e9fab70dd5699c4aaa08c38af26a Mon Sep 17 00:00:00 2001
+From: BroCrew <343827643+brocrew@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 09:04:17 +0000
+Subject: [PATCH 2/2] Omit launch reminders already supplied by native skills
+
+---
+ apps/desktop/src/main/skills/prepare-built-in-skills.ts | 7 ++++++-
+ apps/desktop/src/main/skills/selected-skill-view.ts     | 7 ++++---
+ 2 files changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/apps/desktop/src/main/skills/prepare-built-in-skills.ts b/apps/desktop/src/main/skills/prepare-built-in-skills.ts
+index 2c1fe6a85..87a310e01 100644
+--- a/apps/desktop/src/main/skills/prepare-built-in-skills.ts
++++ b/apps/desktop/src/main/skills/prepare-built-in-skills.ts
+@@ -133,7 +133,12 @@ export async function prepareBuiltInSkills(input: {
+           providerKnowledge[input.provider].skills.launchedEntry(installed.discoveryPath, item),
+         ),
+       },
+-      reminder: expanded?.reminder ?? builtInSkillReminders(input.provider, selected),
++      reminder:
++        expanded?.reminder ??
++        builtInSkillReminders(
++          input.provider,
++          input.skills ? selected : selected.filter((one) => one.name === 'remember'),
++        ),
+       ...(input.selection && expanded
+         ? { catalogueRevision: input.selection.revision, versions: expanded.versions }
+         : {}),
+diff --git a/apps/desktop/src/main/skills/selected-skill-view.ts b/apps/desktop/src/main/skills/selected-skill-view.ts
+index 0f34f00bc..a06d0e6fc 100644
+--- a/apps/desktop/src/main/skills/selected-skill-view.ts
++++ b/apps/desktop/src/main/skills/selected-skill-view.ts
+@@ -108,9 +108,10 @@ export function selectedSkillView(
+           }
+         : {}),
+     })
+-    reminders.push(
+-      `${providerDescriptor(provider).skillReminderPrefix}${source.alias} — ${reminder}`,
+-    )
++    if (textPack || source.origin.kind !== 'built-in' || source.name === 'remember')
++      reminders.push(
++        `${providerDescriptor(provider).skillReminderPrefix}${source.alias} — ${reminder}`,
++      )
+   }
+   const digest = skillDigest(JSON.stringify({ provider, versions }))
+   return {
+-- 
+2.54.0 (Apple Git-157)
+
