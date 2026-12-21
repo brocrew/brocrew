@@ -31,6 +31,8 @@ interface App {
   readonly servers: ScriptedCodex[]
   /** Holds every ordinary turn's start until resolved, while set. */
   turnsMayStart: Promise<void> | null
+  /** Holds a reopen's thread until resolved, while set. */
+  threadsMayResume: Promise<void> | null
 }
 
 function anApp(): App {
@@ -44,6 +46,7 @@ function anApp(): App {
     store,
     servers,
     turnsMayStart: null,
+    threadsMayResume: null,
     host: new RuntimeHost({
       store,
       ...neutralHostDeps(() => folder),
@@ -53,6 +56,7 @@ function anApp(): App {
           server.models = ['m', 'm2', 'm-refused']
           server.refusesModel = 'm-refused'
           server.ordinaryTurnMayStart = app.turnsMayStart
+          server.threadMayResume = app.threadsMayResume
           servers.push(server)
           return server
         }),
@@ -77,6 +81,9 @@ function anApp(): App {
   })
   return app
 }
+
+const theWorkersServer = (app: App): ScriptedCodex | undefined =>
+  app.servers.filter((one) => one.home.includes(`${sep}worker${sep}`)).at(-1)
 
 const theBrief = (server: ScriptedCodex, brief: string) =>
   server.requests.find(
@@ -111,7 +118,7 @@ async function aWorker(app: App): Promise<{ pm: string; worker: string; server: 
     definition_of_done: 'Done.',
   })
   expect(given.outcome, JSON.stringify(given)).toBe('ok')
-  const server = app.servers.find((one) => one.home.includes(`${sep}worker${sep}`))
+  const server = theWorkersServer(app)
   if (server === undefined) throw new Error('the worker did not start')
   await waitFor(() => theBrief(server, 'first piece') !== undefined, 'the first piece’s turn')
   expect(theBrief(server, 'first piece')?.['model']).toBe('m')
@@ -165,6 +172,35 @@ it('the brief of a give naming a new model starts on it after a compaction queue
   expect(asked.indexOf('thread/compact/start')).toBeLessThan(
     server.requests.findIndex((one) => one.params === theBrief(server, 'and then')),
   )
+  expect(theBrief(server, 'and then')?.['model']).toBe('m2')
+})
+
+it('the brief of a give naming a new model starts on it when the give lands while a stopped conversation reopens to compact', async () => {
+  const app = anApp()
+  const { pm, worker } = await aWorker(app)
+  await waitFor(() => turnsEnded(app, worker) > 0, 'the first piece’s turn to end')
+  await app.host.close(worker, new RecordingSink('webContents:1'))
+  const reopening = deferred<void>()
+  app.threadsMayResume = reopening.promise
+  const before = app.servers.length
+
+  const compacted = await callAs(app.host, pm, 'compact_agent', {
+    agent: worker,
+    reason: 'the context is full',
+  })
+  expect(compacted.outcome, JSON.stringify(compacted)).toBe('ok')
+  await waitFor(
+    () => app.servers.slice(before).some((one) => one.asked('thread/resume') > 0),
+    'the worker to be reopened for the compaction',
+  )
+  const giving = giveMore(app, pm, worker, 'm2')
+  await waitFor(() => app.store.find(worker)?.model === 'm2', 'the give to record its model')
+  reopening.resolve()
+  expect(await giving).toMatchObject({ outcome: 'ok', runs_on: { model: 'm2' } })
+  const server = theWorkersServer(app)
+  if (server === undefined) throw new Error('the worker did not reopen')
+  await waitFor(() => theBrief(server, 'and then') !== undefined, 'the brief’s turn')
+  expect(server.asked('thread/compact/start')).toBe(1)
   expect(theBrief(server, 'and then')?.['model']).toBe('m2')
 })
 

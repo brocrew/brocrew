@@ -68,10 +68,11 @@ export class ScriptedCodex implements CodexTransport {
   models: readonly string[] = ['m']
   /** A model whose `turn/start` this app-server refuses, as Codex refuses one it cannot run. */
   refusesModel: string | null = null
+  threadMayResume: Promise<void> | null = null
   readonly requests: { method: string; params: Record<string, unknown> }[] = []
   constructor(
     readonly home: string,
-    private readonly thread = 'th_1',
+    private thread = 'th_1',
   ) {}
   request(method: string, params?: unknown): Promise<unknown> {
     const given = (params ?? {}) as Record<string, unknown>
@@ -91,18 +92,23 @@ export class ScriptedCodex implements CodexTransport {
         codexHome: this.home,
       })
     }
+    if (method === 'thread/resume' && typeof given['threadId'] === 'string') {
+      this.thread = given['threadId']
+    }
     if (method === 'thread/start' || method === 'thread/resume') {
       const cwd = (given as { cwd?: string }).cwd ?? '/tmp/x'
       // ⚑ A conformant app-server applies the profile it was asked for — `auto` is `never` with no
       // sandbox — and the adapter fails a handshake that echoes anything else (013).
       const unattended = given['approvalPolicy'] === 'never'
-      return Promise.resolve(
-        threadStartResponse(
-          this.thread,
-          cwd,
-          unattended ? { approvalPolicy: 'never', sandbox: { type: 'dangerFullAccess' } } : {},
-        ) as unknown as Record<string, unknown>,
-      )
+      const answer = threadStartResponse(
+        this.thread,
+        cwd,
+        unattended ? { approvalPolicy: 'never', sandbox: { type: 'dangerFullAccess' } } : {},
+      ) as unknown as Record<string, unknown>
+      if (method === 'thread/resume' && this.threadMayResume !== null) {
+        return this.threadMayResume.then(() => answer)
+      }
+      return Promise.resolve(answer)
     }
     if (method === 'turn/start') {
       const id = `tn_${String(++this.turns)}`
