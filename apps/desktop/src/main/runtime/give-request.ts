@@ -166,6 +166,8 @@ export const giveRequestSchema = z
     model: z.string().min(1).max(120).optional(),
     /** 🔴 **D-042 · R4 — its reasoning effort**, one that model offers. */
     effort: z.string().min(1).max(60).optional(),
+    /** A new conversation of the default profile for a lasting area stands at the top level. */
+    top_level: z.boolean().optional(),
   })
   .strict()
 

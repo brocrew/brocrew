@@ -306,9 +306,9 @@ describe('standing-rule authority belongs to the host and changes remain attribu
       await vi.waitFor(async () =>
         expect((await policy().readAgentRules(helper, 'lark', caller(helper))).ok).toBe(true),
       )
-      // A new conversation of the default profile stands at the top level; its task names the giver.
-      expect(store.parentOf(helper)).toBeNull()
-      expect(store.rootOf(helper)).not.toBeNull()
+      // A conversation given to the default profile hangs under its giver, as any agent's does.
+      expect(store.parentOf(helper)).toBe(giver)
+      expect(store.rootOf(helper)).toBeNull()
       expect(store.workById(given.piece)?.givenBy).toBe(giver)
       expect(store.recordedOne(helper)?.provider).toBe(provider)
       const helperNames = handed.at(-1)!.tools.map((one) => one.name)
