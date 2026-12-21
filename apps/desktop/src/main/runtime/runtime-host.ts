@@ -1128,6 +1128,7 @@ export class RuntimeHost implements LiveHost {
       runningStateOf: (sessionId) => this.listingReads.runningStateOf(sessionId),
       markedForAPerson: (edges) => this.pieceEndings.markedForAPerson(edges),
       lastReportedOf: (conversations) => this.workspaceReads.lastReportedOf(conversations),
+      openWorkGivenBy: (givers) => this.openWorkGivenBy(givers),
     })
     this.locationAccess = new LocationAccess(
       this.deps,
@@ -3169,7 +3170,8 @@ export class RuntimeHost implements LiveHost {
     mayReadTheTranscriptOf: (target) => this.transcriptReads.mayReadTheTranscriptOf(target),
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
     nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
-    oneWaitReadPerAnswer: (ledger) => this.perAnswerReads.oneWaitReadPerAnswer(undefined, ledger),
+    oneWaitReadPerAnswer: (ledger, workOut) =>
+      this.perAnswerReads.oneWaitReadPerAnswer(undefined, ledger, workOut),
     oneStateLedgerReadPerAnswer: () => this.perAnswerReads.oneStateLedgerReadPerAnswer(),
     piecesCoveredByProviderFailureNotice: (holder) =>
       this.reconciliation.piecesCoveredByProviderFailureNotice(holder),
@@ -3571,11 +3573,17 @@ export class RuntimeHost implements LiveHost {
     })
   }
 
-  whoCalledWhom(sessionId: string): Promise<WhoCalledWhom> {
-    return this.windowReads.query({ kind: 'work-given-edges', sessionId }, (result) => {
-      if (result.kind !== 'work-given-edges') throw new WindowReadUnavailable()
-      return this.workReads.whoCalledWhom(sessionId, result.work)
-    })
+  async whoCalledWhom(sessionId: string): Promise<WhoCalledWhom> {
+    const { answer, given } = await this.windowReads.query(
+      { kind: 'work-given-edges', sessionId },
+      (result) => {
+        if (result.kind !== 'work-given-edges') throw new WindowReadUnavailable()
+        return { answer: this.workReads.whoCalledWhom(sessionId, result.work), given: result.work }
+      },
+    )
+    const underItsOpenWork = await this.workReads.underItsOpenWork(sessionId, given)
+    // Stamped last, after every read.
+    return { ...answer, underItsOpenWork, readAt: Date.now() }
   }
 
   recordWhatTheOlderOnesRan(): Promise<{ recorded: number; noRecordLeft: number }> {

@@ -4,7 +4,7 @@ import { TASK_STATES } from '../src/shared/task-contracts'
 import { join } from 'node:path'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AppDatabase } from '../src/main/db/connection'
 import type { SessionStore } from '../src/main/db/session-store'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
@@ -757,6 +757,20 @@ describe('543 · who called whom', () => {
         'question-sess_w3',
       ])
       expect(await tabOf(w5, persons)).toEqual(['question-sess_w5'])
+    })
+
+    it('reads what each conversation under it gave in the window worker, not on main', async () => {
+      const w3 = conversation('sess_w3', 'organiser')
+      const helper = conversation('sess_helper', 'worker', { parent: w3 })
+      giveWork(w3, helper, 'work_open')
+      const below = conversation('sess_below', 'worker', { parent: helper })
+      giveWork(helper, below, 'work_below', { under: store.firstTaskOf(helper)! })
+      // A giver's pieces fold every ledger it gave to: seconds for a big giver on a cold start.
+      const foldedOnMain = vi.spyOn(store, 'piecesGivenBy')
+
+      const read = await host.whoCalledWhom(w3)
+      expect(read.underItsOpenWork).toEqual([helper, below])
+      expect(foldedOnMain).not.toHaveBeenCalled()
     })
   })
 })

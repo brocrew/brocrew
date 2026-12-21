@@ -1,6 +1,7 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type {
   PieceRow,
+  StateWork,
   TaskStallCause,
   PieceAConversationGave,
   WhatAConversationIsWaitingOn,
@@ -15,7 +16,8 @@ import {
   ITS_OWNER_RUNNING_AGAIN_DRIVES_IT,
 } from '../../../shared/stalled-work'
 import { aPersonsOwn } from './whose-words'
-import type { StateLedger } from '../work-records'
+import type { StateLedger, WorkOutOf } from '../work-records'
+import { openGivenWork } from '../../database/index'
 import { undrivenWorkText, theAskNamed, workUndriven } from '../reply-rails'
 import { THE_APP_ITSELF, type RuntimeEventSink, type Caller } from '../conversation-caller'
 import type { SessionSlot } from './session-slot'
@@ -51,6 +53,7 @@ interface StallNoticesHost {
   nameByItsWorkUnder(conversation: string, piece: string | null): string
   oneWaitReadPerAnswer(
     ledger?: (id: string) => StateLedger,
+    workOut?: WorkOutOf<StateWork>,
   ): (id: string) => WhatAConversationIsWaitingOn
   oneStateLedgerReadPerAnswer(): (id: string) => StateLedger
   piecesCoveredByProviderFailureNotice(holder: string): ReadonlySet<string>
@@ -279,10 +282,13 @@ export class StallNotices {
   }
 
   /** `pieces` as a stall notice reads them: as an archive left each, with what its holder waits on. */
-  private composedForItsGiver(pieces: readonly PieceRow[]): readonly PieceRow[] {
+  private composedForItsGiver(
+    pieces: readonly PieceRow[],
+    workOut?: WorkOutOf<StateWork>,
+  ): readonly PieceRow[] {
     return composeWhatEachPieceIsWaitingOn(
       pieces.map((piece) => this.asAnArchiveLeftIt(piece)),
-      this.whatEachHolderWaitsOn(),
+      this.whatEachHolderWaitsOn(workOut),
     )
   }
 
@@ -293,13 +299,15 @@ export class StallNotices {
     return { ...piece, state: 'stalled', stalledBecause: 'turn_interrupted', stalledAt: archivedAt }
   }
 
-  private whatEachHolderWaitsOn(): (holder: string) => WhatAConversationIsWaitingOn {
+  private whatEachHolderWaitsOn(
+    workOut?: WorkOutOf<StateWork>,
+  ): (holder: string) => WhatAConversationIsWaitingOn {
     const ledger = this.host.oneStateLedgerReadPerAnswer()
     return this.host.oneWaitReadPerAnswer((id) => {
       const read = ledger(id)
       if (!this.host.itIsArchived(id)) return read
       return { ...read, routings: read.routings.filter((one) => one.went.to !== 'a-person') }
-    })
+    }, workOut)
   }
 
   /**
@@ -346,18 +354,30 @@ export class StallNotices {
       const given = this.host.openWorkGivenBy(this.host.theIdsItStandsFor(session.id))
       if (!(given instanceof Promise)) this.tellAboutThe(given)
       else
-        void given.then((pieces) => {
-          // Read off the main thread: told only while this session is still the one running.
-          if (this.host.slots().get(session.id)?.session === session) this.tellAboutThe(pieces)
-        }, this.couldNotTell(session))
+        void given
+          .then(async (pieces) => {
+            // What each holder waits on counts its own open given work: read there too.
+            const holders = new Set(
+              pieces.flatMap((piece) => this.host.theIdsItStandsFor(piece.owner)),
+            )
+            const theirs = await this.host.openWorkGivenBy([...holders])
+            // Read off the main thread: told only while this session is still the one running.
+            if (this.host.slots().get(session.id)?.session !== session) return
+            this.tellAboutThe(pieces, (id) =>
+              openGivenWork(this.host.theIdsItStandsFor(id), (one) =>
+                theirs.filter((piece) => piece.giver === one),
+              ),
+            )
+          })
+          .catch(this.couldNotTell(session))
     } catch (error) {
       this.couldNotTell(session)(error)
     }
   }
 
-  private tellAboutThe(given: readonly PieceRow[]): void {
+  private tellAboutThe(given: readonly PieceRow[], workOut?: WorkOutOf<StateWork>): void {
     if (this.host.launches().closed) return
-    for (const piece of this.composedForItsGiver(given)) this.tellIfNobodyHasYet(piece)
+    for (const piece of this.composedForItsGiver(given, workOut)) this.tellIfNobodyHasYet(piece)
   }
 
   /** Do not escape through register: an unreadable database must not cost the conversation. */
