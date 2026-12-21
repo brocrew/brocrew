@@ -152,20 +152,45 @@ describe('give_work goes to the conversation the giver names', () => {
     expect(store.workById(second.piece)?.owner).toBe(first.owner)
   })
 
+  type FirstContactTool = 'give_work' | 'message_agent'
+
+  const firstContact = async (tool: FirstContactTool) => {
+    const lead = await personOpens('lead', 'auto')
+    const target = await personOpens('pm', 'auto')
+    const address = host.addressOf(target)
+    await host.close(target, window)
+    store.setModel(target, null)
+    store.setReportedModel(target, null, null)
+    const tools = agentToolsFor(host, lead)
+    const message =
+      tool === 'give_work'
+        ? { ...task('Review the fictional note'), to: address }
+        : { agent: address, text: 'Review the fictional note.' }
+    return { target, tools, message }
+  }
+
+  async function expectOnlyListedModelsAccepted(tool: FirstContactTool): Promise<void> {
+    const { target, tools, message } = await firstContact(tool)
+    const onConnection = { ...message, connectionId: 'claude:sign-in' }
+    const before = store.events(target)
+    for (const model of ['gpt-5', 'default', 'a-placeholder-name']) {
+      const refused = await callOn(tools, tool, { ...onConnection, model })
+      expect(refused).toMatchObject({ outcome: 'refused', rail: 'name-the-connection-and-model' })
+      expect(refused.reason).toContain('Models, as last read:')
+      expect(refused.reason).toContain('fake-claude-a')
+      if (tool === 'give_work') expect(refused.reason).toContain('fake-claude-b')
+      expect(store.events(target)).toEqual(before)
+      expect(store.whatItRunsOn(target)?.model).toBeNull()
+    }
+    expect(await callOn(tools, tool, { ...onConnection, model: 'fake-claude-b' })).toMatchObject({
+      outcome: 'ok',
+    })
+  }
+
   it.each(['give_work', 'message_agent'] as const)(
     '%s requires a named pair before starting a conversation with no model',
     async (tool) => {
-      const lead = await personOpens('lead', 'auto')
-      const target = await personOpens('pm', 'auto')
-      const address = host.addressOf(target)
-      await host.close(target, window)
-      store.setModel(target, null)
-      store.setReportedModel(target, null, null)
-      const tools = agentToolsFor(host, lead)
-      const message =
-        tool === 'give_work'
-          ? { ...task('Review the fictional note'), to: address }
-          : { agent: address, text: 'Review the fictional note.' }
+      const { target, tools, message } = await firstContact(tool)
 
       const before = store.events(target)
       const refused = await callOn(tools, tool, message)
@@ -187,32 +212,7 @@ describe('give_work goes to the conversation the giver names', () => {
   )
 
   it('refuses a model the connection does not offer when the work is given, naming the models it does', async () => {
-    const lead = await personOpens('lead', 'auto')
-    const target = await personOpens('pm', 'auto')
-    const address = host.addressOf(target)
-    await host.close(target, window)
-    store.setModel(target, null)
-    store.setReportedModel(target, null, null)
-    const tools = agentToolsFor(host, lead)
-    const message = {
-      ...task('Review the fictional note'),
-      to: address,
-      connectionId: 'claude:sign-in',
-    }
-    const before = store.events(target)
-
-    for (const model of ['gpt-5', 'default', 'a-placeholder-name']) {
-      const refused = await callOn(tools, 'give_work', { ...message, model })
-      expect(refused).toMatchObject({ outcome: 'refused', rail: 'name-the-connection-and-model' })
-      expect(refused.reason).toContain('Models, as last read:')
-      expect(refused.reason).toContain('fake-claude-a')
-      expect(refused.reason).toContain('fake-claude-b')
-      expect(store.events(target)).toEqual(before)
-      expect(store.whatItRunsOn(target)?.model).toBeNull()
-    }
-    expect(await callOn(tools, 'give_work', { ...message, model: 'fake-claude-b' })).toMatchObject({
-      outcome: 'ok',
-    })
+    await expectOnlyListedModelsAccepted('give_work')
   })
 
   it('records live and stopped Gives to a conversation from another caller', async () => {
@@ -955,30 +955,6 @@ describe('give_work goes to the conversation the giver names', () => {
   })
 
   it('message_agent refuses a model the connection does not offer when it starts a conversation', async () => {
-    const lead = await personOpens('lead', 'auto')
-    const target = await personOpens('pm', 'auto')
-    const address = host.addressOf(target)
-    await host.close(target, window)
-    store.setModel(target, null)
-    store.setReportedModel(target, null, null)
-    const tools = agentToolsFor(host, lead)
-    const message = {
-      agent: address,
-      text: 'Review the fictional note.',
-      connectionId: 'claude:sign-in',
-    }
-    const before = store.events(target)
-
-    for (const model of ['gpt-5', 'default', 'a-placeholder-name']) {
-      const refused = await callOn(tools, 'message_agent', { ...message, model })
-      expect(refused).toMatchObject({ outcome: 'refused', rail: 'name-the-connection-and-model' })
-      expect(refused.reason).toContain('Models, as last read:')
-      expect(refused.reason).toContain('fake-claude-a')
-      expect(store.events(target)).toEqual(before)
-      expect(store.whatItRunsOn(target)?.model).toBeNull()
-    }
-    expect(
-      await callOn(tools, 'message_agent', { ...message, model: 'fake-claude-b' }),
-    ).toMatchObject({ outcome: 'ok' })
+    await expectOnlyListedModelsAccepted('message_agent')
   })
 })
