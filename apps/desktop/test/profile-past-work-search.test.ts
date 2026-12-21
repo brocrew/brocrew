@@ -368,7 +368,9 @@ it('continues an empty bounded page into a workspace with more than ten thousand
     w.directory,
     'past-work.cjs',
   )
-  const reader = new PastWorkSearchReader((file) => new Worker(bundle, { workerData: { file } }))
+  const reader = new PastWorkSearchReader(
+    () => new Worker(bundle, { workerData: { file: w.file } }),
+  )
   cleanups.push(() => reader.close())
   await expect(reader.read(firstSource, caller, query)).resolves.toEqual(first)
   await expect(reader.read(finalSource, caller, query)).resolves.toEqual(page)
@@ -887,7 +889,9 @@ it('continues a recent-first transcript preview through the real worker', async 
     w.directory,
     'preview.cjs',
   )
-  const reader = new PastWorkSearchReader((file) => new Worker(entry, { workerData: { file } }))
+  const reader = new PastWorkSearchReader(
+    () => new Worker(entry, { workerData: { file: w.file } }),
+  )
   cleanups.push(() => reader.close())
   const search = new WorkSearch(
     {

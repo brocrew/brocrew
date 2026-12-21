@@ -1,9 +1,13 @@
 import Database from 'better-sqlite3'
-import { type MessagePort, workerData } from 'node:worker_threads'
+import { type MessagePort, parentPort, workerData } from 'node:worker_threads'
 
 const gate = new Int32Array(workerData.gate as SharedArrayBuffer)
 const signals = workerData.signals as MessagePort
-const closing = workerData.closing === undefined ? undefined : new Int32Array(workerData.closing)
+let cancellation = new Int32Array(1)
+parentPort?.on('message', (message: { type?: string; cancellation?: SharedArrayBuffer }) => {
+  if (message.type === 'read' && message.cancellation !== undefined)
+    cancellation = new Int32Array(message.cancellation)
+})
 delete workerData.gate
 delete workerData.signals
 
@@ -20,7 +24,7 @@ Database.prototype.function = function (
   return register.call(this, name, options, (text: unknown) => {
     if (Atomics.load(gate, 0) !== 0) return fn(text)
     signals.postMessage('searching')
-    while (Atomics.load(gate, 0) === 0 && (closing === undefined || Atomics.load(closing, 0) === 0))
+    while (Atomics.load(gate, 0) === 0 && Atomics.load(cancellation, 0) === 0)
       Atomics.wait(gate, 0, 0, 20)
     try {
       return fn(text)

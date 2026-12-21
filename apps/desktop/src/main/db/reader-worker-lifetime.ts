@@ -69,7 +69,8 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
   constructor(
     private readonly start: () => ReaderWorker,
     private readonly now: () => number,
-    private readonly deadlineMs: number,
+    /** How long a read may go without an answer or progress; undefined gives that read no limit. */
+    private readonly deadlineMs: number | ((request: Request) => number | undefined),
     private readonly rules: ReaderRules<Request, Result>,
   ) {}
 
@@ -183,9 +184,12 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
 
   private watch(job: Job<Request, Context, Result>, owned: Owned): void {
     clearTimeout(job.timer)
+    const deadlineMs =
+      typeof this.deadlineMs === 'number' ? this.deadlineMs : this.deadlineMs(job.request)
+    if (deadlineMs === undefined) return
     job.timer = setTimeout(() => {
       if (this.active === job && this.owned === owned) this.fail(owned)
-    }, this.deadlineMs)
+    }, deadlineMs)
   }
 
   private subscribe(worker: ReaderWorker): Owned {

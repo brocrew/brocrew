@@ -10,7 +10,7 @@ import { answerOn } from './helpers/call-tool'
 import { aLibraryHost } from './helpers/files-library-fixture'
 import { world } from './profile-past-work-search-fixtures'
 
-async function heldAgentReader(directory: string) {
+async function heldAgentReader(directory: string, file: string) {
   const entry = await bundleAWorker(
     'test/fixtures/held-transcript-search.worker.ts',
     directory,
@@ -19,9 +19,9 @@ async function heldAgentReader(directory: string) {
   const gate = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
   const signals = new MessageChannel()
   const start = vi.fn(
-    (file: string, closing: SharedArrayBuffer) =>
+    () =>
       new Worker(entry, {
-        workerData: { file, gate: gate.buffer, signals: signals.port2, closing },
+        workerData: { file, gate: gate.buffer, signals: signals.port2 },
         transferList: [signals.port2],
       }),
   )
@@ -57,13 +57,13 @@ it('answers the window while an agent searches, then serves both queued agent re
   const expectedPastWork = store.searchPastWork(caller, 'éclair')
   expect(expectedPastWork.ok).toBe(true)
 
-  const { reader: agent, start, port, release } = await heldAgentReader(directory)
+  const { reader: agent, start, port, release } = await heldAgentReader(directory, file)
   const window = await startAWindowReader(file, directory, 'window-reader.cjs')
   const mainRead = vi.spyOn(store, 'transcript')
   const host = aLibraryHost(directory, {
     store,
     pastWorkSearchReader: agent,
-    readAgentTranscript: (target, read) => agent.readTranscript(file, target, read),
+    readAgentTranscript: (target, read) => agent.readTranscript(target, read),
     windowReader: window,
     afterFirstWindowLoad: new Promise(() => {}),
   })
@@ -90,7 +90,7 @@ it('answers the window while an agent searches, then serves both queued agent re
     ).resolves.toEqual(['searching'])
     const pastWork = agent.read(source, caller, 'éclair')
     const pages = Promise.all(
-      Array.from({ length: 10 }, () => agent.readTranscript(file, session, query)),
+      Array.from({ length: 10 }, () => agent.readTranscript(session, query)),
     )
     void pages.catch(() => {})
     await expect(window.read({ kind: 'work-given', sessionId: session })).resolves.toMatchObject({
@@ -127,11 +127,11 @@ it('quits with a transcript inside SQLite and both kinds of agent read queued', 
   append(session, { type: 'turn', state: 'completed' })
   const source = store.pastWorkSearchSource(caller)!
   const query = { back: 1, search: 'éclair' }
-  const { reader, start, port, release } = await heldAgentReader(directory)
+  const { reader, start, port, release } = await heldAgentReader(directory, file)
   const host = aLibraryHost(directory, {
     store,
     pastWorkSearchReader: reader,
-    readAgentTranscript: (target, read) => reader.readTranscript(file, target, read),
+    readAgentTranscript: (target, read) => reader.readTranscript(target, read),
     afterFirstWindowLoad: new Promise(() => {}),
   })
   try {

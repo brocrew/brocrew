@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { openReadOnlyDatabase } from './connection'
 import { createSessionStore } from './session-store'
 import { searchPastWork } from './past-work-search'
+import { listenForReaderWork } from './reader-worker-messages'
 import { WORK_SEARCH_BOUNDS } from '../../shared/work-search'
 import {
   pastWorkPartial,
@@ -12,9 +13,9 @@ import {
   pastWorkTranscriptScope,
 } from '../../shared/past-work-search'
 
-const request = z
+const search = z
   .object({
-    id: z.number().int().positive(),
+    type: z.literal('search'),
     caller: z.string().min(1).max(200),
     words: z.string().max(200),
     source: z
@@ -40,11 +41,9 @@ const request = z
   })
   .strict()
 
-const transcriptRequest = z
+const transcript = z
   .object({
     type: z.literal('transcript'),
-    id: z.number().int().positive(),
-    file: z.string().min(1),
     session: z.string(),
     query: z
       .object({
@@ -67,22 +66,24 @@ const transcriptRequest = z
   })
   .strict()
 
+const incoming = z.strictObject({
+  type: z.literal('read'),
+  id: z.number().int().positive().safe(),
+  request: z.discriminatedUnion('type', [search, transcript]),
+  context: z.null(),
+  cancellation: z.instanceof(SharedArrayBuffer).refine((buffer) => buffer.byteLength === 4),
+})
+
 if (parentPort !== null) {
   const port = parentPort
-  const { file, closing } = z
-    .object({
-      file: z.string().min(1),
-      closing: z.instanceof(SharedArrayBuffer).optional(),
-    })
-    .strict()
-    .parse(workerData)
+  const { file } = z.strictObject({ file: z.string().min(1) }).parse(workerData)
   // A read-only reader rarely meets a lock under WAL; when it does it answers busy or unavailable
   // after 1 s and is asked again, rather than holding a worker behind the writer.
   const db = openReadOnlyDatabase(file, 1000)
   db.pragma('cache_size = -4096')
   observeDatabaseMemory(db, 'past-work-search')
-  const shutdown = closing === undefined ? undefined : new Int32Array(closing)
-  const cancelled = new Error('The transcript reader is closing.')
+  let cancelled = () => false
+  const stopped = new Error('The transcript reader is closing.')
   const store = createSessionStore(
     db,
     undefined,
@@ -92,7 +93,7 @@ if (parentPort !== null) {
     false,
     undefined,
     () => {
-      if (shutdown !== undefined && Atomics.load(shutdown, 0) !== 0) throw cancelled
+      if (cancelled()) throw stopped
     },
   )
   const readTranscript = db.transaction(
@@ -102,38 +103,20 @@ if (parentPort !== null) {
       ...store.transcript(session, query),
     }),
   )
-  port.on('message', (value: unknown) => {
-    if (typeof value === 'object' && value !== null && 'type' in value && value.type === 'close') {
-      port.close()
-      return
+  port.postMessage({ type: 'ready' })
+  listenForReaderWork(port, incoming, () => port.close(), ({ id, request }, callbacks) => {
+    cancelled = callbacks.cancelled
+    try {
+      const result =
+        request.type === 'transcript'
+          ? readTranscript(request.session, request.query)
+          : request.source.file === file
+            ? searchPastWork(db, store, request.caller, request.words, request.source)
+            : { ok: false, reason: 'unavailable' }
+      port.postMessage({ type: 'read', id, result })
+    } catch (error) {
+      if (error !== stopped) throw error
     }
-    if (
-      typeof value === 'object' &&
-      value !== null &&
-      'type' in value &&
-      value.type === 'transcript'
-    ) {
-      const parsed = transcriptRequest.safeParse(value)
-      if (parsed.success && parsed.data.file === file) {
-        const { id, session, query } = parsed.data
-        try {
-          port.postMessage({ id, result: readTranscript(session, query) })
-        } catch (error) {
-          if (error !== cancelled) throw error
-        }
-        return
-      }
-    }
-    const parsed = request.safeParse(value)
-    if (!parsed.success || parsed.data.source.file !== file) {
-      port.postMessage({
-        id: typeof value === 'object' && value !== null && 'id' in value ? value.id : null,
-        result: { ok: false, reason: 'unavailable' },
-      })
-      return
-    }
-    const { id, source, caller, words } = parsed.data
-    port.postMessage({ id, result: searchPastWork(db, store, caller, words, source) })
   })
   port.once('close', () => {
     store.closePastWorkSearch()
