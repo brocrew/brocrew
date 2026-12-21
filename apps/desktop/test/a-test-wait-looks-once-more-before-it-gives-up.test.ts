@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { pollUntil } from './helpers/test-timing'
+import { pollUntil, waitsOnEvents } from './helpers/test-timing'
 
 /**
  * Card 1584: a wait that counts a clock checked the clock before it looked at what it waits for, so
@@ -49,4 +49,23 @@ it('still fails, naming what it waited for, when the thing never comes', async (
     status: 'rejected',
     reason: { message: 'timed out waiting for the timed thing' },
   })
+})
+
+it('an event wait ends when something happens, however far a stall carried the clock', async () => {
+  const { waitFor, somethingHappened } = waitsOnEvents(1_000)
+  let there = false
+  const waiting = waitFor(() => there, 'the thing')
+  there = true
+  vi.setSystemTime(Date.now() + 60_000)
+  somethingHappened()
+  await expect(waiting).resolves.toBeUndefined()
+})
+
+it('an event wait ends at once when the thing is already there, and names what never came', async () => {
+  const { waitFor } = waitsOnEvents(1_000)
+  await expect(waitFor(() => true, 'the thing')).resolves.toBeUndefined()
+  const never = waitFor(() => false, 'the thing that never came')
+  const outcome = expect(never).rejects.toThrow('timed out waiting for the thing that never came')
+  await vi.advanceTimersByTimeAsync(1_000)
+  await outcome
 })

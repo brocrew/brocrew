@@ -1,6 +1,6 @@
 import { ClaudeQueryDouble as FakeQuery } from './lib/scripted-claude-query'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { pollUntil } from './helpers/test-timing'
+import { waitsOnEvents } from './helpers/test-timing'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -57,9 +57,21 @@ const codexWall = (resetsAt: number): string =>
   `codex is rate-limited (rate_limit_reached) — the turn may stall until it resets; resets ${new Date(resetsAt).toISOString()}`
 
 /** ⚑ A window: the one surface a person's words come through. */
-/** ⛔ Bounded: four seconds, then a named failure — never a hang. */
-const waitFor = (predicate: () => boolean, what: string) =>
-  pollUntil(predicate, what, { timeoutMs: 4000, intervalMs: 5 })
+/**
+ * ⛔ Bounded, and never by a clock a stalled runner can pass: a wait ends when the ledger takes a
+ * row or a launch happens (card 1584), and names what it awaited if that never comes.
+ */
+const { waitFor, somethingHappened } = waitsOnEvents()
+
+/** ⚑ A ledger whose every row wakes the waits. */
+function wakingOnEveryRow(ledger: SessionStore): SessionStore {
+  const append = ledger.append.bind(ledger)
+  ledger.append = (...row) => {
+    append(...row)
+    somethingHappened()
+  }
+  return ledger
+}
 
 const aMoment = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 10))
 
@@ -236,7 +248,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
       root = mkdtempSync(join(tmpdir(), 'brobot2-signin-walls-root-'))
       db = openDatabase(join(userData, 'brobot2.sqlite'))
       applyMigrations(db, migrationsFolder)
-      store = createSessionStore(db)
+      store = wakingOnEveryRow(createSessionStore(db))
       handles = []
       pinned = null
       keys = new Map()
@@ -399,7 +411,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
       mkdirSync(cwd, { recursive: true })
       db = openDatabase(join(dir, 'brobot2.sqlite'))
       applyMigrations(db, migrationsFolder)
-      ledger = createSessionStore(db)
+      ledger = wakingOnEveryRow(createSessionStore(db))
       announced = new Set()
       launches = []
       machineLogin = 'test-token-at-launch'
@@ -412,6 +424,7 @@ describe('13a0ab52 · a sign-in that changes ends only the limits the sign-in be
             (params) => {
               const fq = new FakeQuery()
               launches.push({ fq, options: params.options })
+              somethingHappened()
               fq.cli.listen(params.prompt)
               return fq as never
             },
