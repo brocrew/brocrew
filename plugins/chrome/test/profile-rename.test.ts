@@ -7,10 +7,9 @@ import { buildSync } from 'esbuild'
 import { afterEach, expect, it, onTestFailed } from 'vitest'
 import { createProfileStore } from '../src/profiles/store.js'
 import { createSharedProfileStore } from '../src/profiles/sharedStore.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 const roots: string[] = []
-afterEach(() => {
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
-})
+afterEach(() => removeTempHomes(roots.splice(0)))
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-profile-label-'))
   roots.push(root)

@@ -5,14 +5,15 @@ import { buffer } from 'node:stream/consumers'
 import { afterEach, expect, it } from 'vitest'
 import { fileReader } from '../../shared/file-reader.js'
 import { openGuardedFile } from '../src/localFileGuard.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
-const cleanup: (() => void)[] = []
-afterEach(() => {
-  for (const close of cleanup.splice(0).reverse()) close()
+const cleanup: (() => void | Promise<void>)[] = []
+afterEach(async () => {
+  for (const close of cleanup.splice(0).reverse()) await close()
 })
 function fixture(data: Buffer) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-reader-'))
-  cleanup.push(() => fs.rmSync(home, { recursive: true, force: true }))
+  cleanup.push(() => removeTempHome(home))
   const file = path.join(home, 'fictional.txt')
   fs.writeFileSync(file, data)
   const fd = fs.openSync(file, 'r')

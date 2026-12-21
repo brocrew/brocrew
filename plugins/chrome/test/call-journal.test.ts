@@ -7,13 +7,14 @@ import type { CallJournal } from '../src/callJournal.js'
 import { blocking } from '../src/blockingStep.js'
 import { harnessWithTab, removeHarnessesWithTab } from './fakes.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const dirs: string[] = []
 const journals: CallJournal[] = []
-afterEach(() => {
+afterEach(async () => {
   for (const j of journals.splice(0)) j.close()
-  removeHarnessesWithTab()
-  for (const d of dirs.splice(0)) fs.rmSync(d, { recursive: true, force: true })
+  await removeHarnessesWithTab()
+  await removeTempHomes(dirs.splice(0))
 })
 function journal(now?: () => number) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'call-journal-'))

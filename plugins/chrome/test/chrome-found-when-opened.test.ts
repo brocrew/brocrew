@@ -10,6 +10,7 @@ import { silentLogger } from '../src/logger.js'
 import { createProfileStore } from '../src/profiles/store.js'
 import type { ChromiumLaunchOptions } from '../src/shared/browser/browser-launch.js'
 import { chromeChoice } from '../src/shared/browser/chrome-executable.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const homes: string[] = []
 const scratch = () => {
@@ -17,9 +18,9 @@ const scratch = () => {
   homes.push(home)
   return home
 }
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
-  for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
+  await removeTempHomes(homes.splice(0))
 })
 
 it('is ready to serve while a very slow disk has not answered the search for Chrome', async () => {

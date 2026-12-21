@@ -10,10 +10,11 @@ import {
 } from '../src/profiles/sharedLock.js'
 import { createProfileStore } from '../src/profiles/store.js'
 import { createSharedProfileStore, inspectChrome } from '../src/profiles/sharedStore.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 const roots: string[] = []
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
-  for (const p of roots.splice(0)) fs.rmSync(p, { recursive: true, force: true })
+  await removeTempHomes(roots.splice(0))
 })
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-shared-'))

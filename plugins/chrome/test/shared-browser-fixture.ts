@@ -5,6 +5,7 @@ import path from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 import { expect, vi } from 'vitest'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 /** Fictional ChromeBrowser fixtures shared by the shared-browser tests; each file clears them in afterEach. */
 const homes: string[] = []
@@ -15,7 +16,7 @@ export async function resetSharedBrowserFixture() {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   for (const close of cleanup.splice(0).reverse()) await close()
-  for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
+  await removeTempHomes(homes.splice(0))
 }
 export function home() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-shared-browser-'))

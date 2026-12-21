@@ -18,6 +18,7 @@ import { createAgentChromeTools } from '../src/tools/index.js'
 import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
 import { createWindowTasks } from '../src/windows.js'
 import { TabRegistry } from '../src/tabs.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 const clean: Array<() => unknown> = []
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -25,7 +26,7 @@ afterEach(async () => {
 })
 function fixture(chromeState: () => ChromeState = () => 'ended') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-shared-ui-'))
-  clean.push(() => fs.rmSync(root, { recursive: true, force: true }))
+  clean.push(() => removeTempHome(root))
   const home = path.join(root, 'local')
   const shared = path.join(root, 'shared')
   fs.mkdirSync(home)

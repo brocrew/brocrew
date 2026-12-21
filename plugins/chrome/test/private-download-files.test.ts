@@ -3,10 +3,9 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { PrivateDownloadFiles } from '../src/browser/privateDownloadFiles.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 const roots: string[] = []
-afterEach(() => {
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
-})
+afterEach(() => removeTempHomes(roots.splice(0)))
 function fixture() {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-private-files-'))
   roots.push(home)

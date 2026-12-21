@@ -4,11 +4,12 @@ import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createSharedProfileStore } from '../src/profiles/sharedStore.js'
 import { createProfileStore } from '../src/profiles/store.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const roots: string[] = []
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
+  await removeTempHomes(roots.splice(0))
 })
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-volume-'))

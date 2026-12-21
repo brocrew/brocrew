@@ -8,6 +8,7 @@ import { BridgeNotRunning, BridgeUnavailable, startBridge, type Bridge } from '.
 import { loadConfig } from '../src/config.js'
 import { silentLogger } from '../src/logger.js'
 import { createSettingsStore } from '../src/settings.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
 afterEach(async () => {
@@ -96,7 +97,7 @@ async function until(check: () => boolean, ms = 10_000): Promise<void> {
 
 function setup(program = FAKE, built = program) {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-whatsapp-bridge-'))
-  cleanup.push(() => fs.rmSync(home, { recursive: true, force: true }))
+  cleanup.push(() => removeTempHome(home))
   const authPath = path.join(home, 'fixture-auth.json')
   fs.writeFileSync(
     authPath,

@@ -6,6 +6,7 @@ import type { BrowserContext, Page } from 'playwright-core'
 import { expect, it, vi } from 'vitest'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
 import type { ChromiumLaunchOptions } from '../src/shared/browser/browser-launch.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 it('keeps staging private and restores native downloads after tool calls', async () => {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-chrome-browser-'))
@@ -100,6 +101,6 @@ it('keeps staging private and restores native downloads after tool calls', async
     expect(fs.readdirSync(path.join(home, 'downloads'))).toEqual([])
   } finally {
     await browser.closeAll()
-    fs.rmSync(home, { recursive: true, force: true })
+    await removeTempHome(home)
   }
 })

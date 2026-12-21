@@ -3,7 +3,8 @@ import path from 'node:path'
 import os from 'node:os'
 import { afterEach, expect, it, vi } from 'vitest'
 import { assertOwnProfileDir, defaultChromeDirs } from '../src/shared/browser/launchGuard.js'
-it('keeps the own-profile launch fence, without starting a browser', () => {
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
+it('keeps the own-profile launch fence, without starting a browser', async () => {
   expect(() => assertOwnProfileDir({ profileDir: '' })).toThrow()
   expect(() =>
     assertOwnProfileDir({ profileDir: '/fictional/default' }, ['/fictional/default']),
@@ -14,7 +15,7 @@ it('keeps the own-profile launch fence, without starting a browser', () => {
       assertOwnProfileDir({ profileDir: path.join(home, 'fern') }, ['/fictional/default']),
     ).not.toThrow()
   } finally {
-    fs.rmSync(home, { recursive: true, force: true })
+    await removeTempHome(home)
   }
 })
 

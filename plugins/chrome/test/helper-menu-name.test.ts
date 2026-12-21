@@ -11,6 +11,7 @@ import { HELPER_ID } from '../src/extensions.js'
 import { createChromeBrowser } from '../src/index.js'
 import { silentLogger } from '../src/logger.js'
 import { createProfileStore } from '../src/profiles/store.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
 afterEach(async () => {
@@ -63,7 +64,7 @@ it('names an opened profile in its helper menu and follows a rename from Setting
   const home = fs.mkdtempSync(
     path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', 'fictional-menu-name-'),
   )
-  cleanup.push(() => fs.rmSync(home, { recursive: true, force: true }))
+  cleanup.push(() => removeTempHome(home))
   const adminToken = 'fictional-person-'.repeat(8)
   const auth = path.join(home, 'fictional-auth.json')
   fs.writeFileSync(auth, JSON.stringify({ mcpToken: 'fictional-mcp-'.repeat(8), adminToken }), {

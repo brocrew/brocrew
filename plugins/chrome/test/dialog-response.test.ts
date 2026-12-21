@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeLocator, harnessWithTab, removeHarnessesWithTab } from './fakes.js'
 
 describe('dialogs require an explicit answer', () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.useRealTimers()
-    removeHarnessesWithTab()
+    await removeHarnessesWithTab()
   })
   const setup = harnessWithTab
   function dialog(type = 'confirm', message = 'Continue?') {

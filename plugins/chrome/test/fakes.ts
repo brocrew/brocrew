@@ -18,6 +18,7 @@ import { createWindowTasks } from '../src/windows.js'
 import type { WindowTasks } from '../src/windows.js'
 import type { ToolDeps } from '../src/tools/index.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 function tmpDir(prefix = 'agent-chrome-test-'): string {
   return fs.mkdtempSync(path.join(process.platform === 'win32' ? os.tmpdir() : '/tmp', prefix))
 }
@@ -563,10 +564,12 @@ export async function harnessWithTab() {
   const tab = h.tabs.resolve(tabId, () => 1)
   return { h, tabId, page, tab }
 }
-export function removeHarnessesWithTab(): void {
-  for (const h of withTabs.splice(0))
-    for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(dir, { recursive: true, force: true })
+/** Removes the folders a harness made: its home, its downloads folder and its upload root. */
+export async function removeHarness(h: Pick<Harness, 'home' | 'downloads' | 'uploadRoot'>) {
+  for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot]) await removeTempHome(dir)
+}
+export async function removeHarnessesWithTab(): Promise<void> {
+  for (const h of withTabs.splice(0)) await removeHarness(h)
 }
 export function asPage(p: FakePage): Page {
   return p as unknown as Page

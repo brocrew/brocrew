@@ -5,11 +5,10 @@ import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { DownloadRouter } from '../src/browser/downloadRouter.js'
 import { MAX_DOWNLOAD_BYTES } from '../src/files.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const roots: string[] = []
-afterEach(() => {
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
-})
+afterEach(() => removeTempHomes(roots.splice(0)))
 const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
 function fixture() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-download-policy-'))

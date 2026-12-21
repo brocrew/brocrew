@@ -8,6 +8,7 @@ import { silentLogger } from '../src/logger.js'
 import { FakeBrowser } from './fakes.js'
 import type { ProfileBrowser } from '../src/browser/profileBrowser.js'
 import type { ProfileStore } from '../src/profiles/store.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 export function personProfile(cleanup: Array<() => void | Promise<void>>) {
   return personProfileWithBrowser(cleanup, (store) => new FakeBrowser(store.dirOf))
@@ -20,7 +21,7 @@ export async function personProfileWithBrowser<Browser extends ProfileBrowser>(
   const home = fs.mkdtempSync(
     join(process.platform === 'win32' ? tmpdir() : '/tmp', 'fictional-person-delete-'),
   )
-  cleanup.push(() => fs.rmSync(home, { recursive: true, force: true }))
+  cleanup.push(() => removeTempHome(home))
   const mcpToken = 'fictional-mcp-'.repeat(8),
     adminToken = 'fictional-person-'.repeat(8)
   const authPath = join(home, 'fictional-auth.json')
