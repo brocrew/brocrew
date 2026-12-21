@@ -1,6 +1,5 @@
 import { TURN_HELPER_PAGE } from '../../shared/turn-helper-bounds'
-import { observeDatabaseMemory } from '../database-memory'
-import Database from 'better-sqlite3'
+import { openWorkerReader, type AppDatabase } from './connection'
 import { findTargetPosition } from './target-history'
 import { randomUUID } from 'node:crypto'
 import type { SnapshotFoldAnswers } from './ledger-fold-state'
@@ -227,7 +226,7 @@ const scalarRow = (row: unknown): row is Record<string, string | number | null> 
   )
 
 export class WindowReadEngine {
-  private readonly db: Database.Database
+  private readonly db: AppDatabase
   private readonly answers: SnapshotFoldAnswers = windowFoldCache()
   private cacheToken: string | undefined
   /**
@@ -257,19 +256,7 @@ export class WindowReadEngine {
     file: string,
     private readonly madeBy?: string,
   ) {
-    // A read-only reader rarely meets a lock under WAL; when it does it answers busy or unavailable
-    // after 1 s and is asked again, rather than holding a worker behind the writer.
-    this.db = new Database(file, { readonly: true, fileMustExist: true, timeout: 1000 })
-    try {
-      this.db.pragma('query_only = ON')
-      this.db.pragma('cache_size = -4096')
-      observeDatabaseMemory(this.db, 'window-reader')
-      if (this.db.pragma('journal_mode', { simple: true }) !== 'wal')
-        throw new WindowReadUnavailable()
-    } catch (error) {
-      this.db.close()
-      throw error
-    }
+    this.db = openWorkerReader(file, 'window-reader', () => new WindowReadUnavailable())
   }
 
   read(input: WindowReadQuery, abandoned: () => boolean = () => false): WindowReadResult {

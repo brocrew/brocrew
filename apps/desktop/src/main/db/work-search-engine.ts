@@ -1,4 +1,4 @@
-import { observeDatabaseMemory } from '../database-memory'
+import { openWorkerReader } from './connection'
 import Database from 'better-sqlite3'
 import type { Provider } from '@brobot2/shared'
 import { z } from 'zod'
@@ -236,17 +236,7 @@ export class WorkSearchEngine {
     file: string,
     private readonly now: () => number = Date.now,
   ) {
-    // A read-only reader rarely meets a lock under WAL; when it does it answers busy or unavailable
-    // after 1 s and is asked again, rather than holding a worker behind the writer.
-    this.db = new Database(file, { readonly: true, fileMustExist: true, timeout: 1000 })
-    try {
-      this.db.pragma('query_only = ON')
-      this.db.pragma('cache_size = -4096')
-      observeDatabaseMemory(this.db, 'work-search')
-    } catch (error) {
-      this.db.close()
-      throw error
-    }
+    this.db = openWorkerReader(file, 'work-search')
   }
 
   read(
