@@ -44,13 +44,14 @@ export function watchGroupMessages(options: {
           for (const event of page.messages) {
             if (!active(subscription.id, subscription.group)) break
             const origin = agentMessageOrigin(event.id)
-            if (!origin || origin !== callerOrigin(options.home, subscription)) await messages.send({
-              workspace: subscription.workspace,
-              conversation: subscription.conversation,
-              label: subscription.label,
-              id: `${subscription.id}:${event.cursor}`,
-              text: `New message${origin ? ' from an agent' : ''} in ${event.name || event.chat} (${event.chat}). Message ID: ${event.id}. Read it with read_messages.`,
-            })
+            if (!origin || origin !== callerOrigin(options.home, subscription))
+              await messages.send({
+                workspace: subscription.workspace,
+                conversation: subscription.conversation,
+                label: subscription.label,
+                id: `${subscription.id}:${event.cursor}`,
+                text: `New message${origin ? ' from an agent' : ''} in ${event.name || event.chat} (${event.chat}). Message ID: ${event.id}. Read it with read_messages.`,
+              })
             settings.advanceSubscription(subscription.id, event.cursor)
             cursor = event.cursor
           }

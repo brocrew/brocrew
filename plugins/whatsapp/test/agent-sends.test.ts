@@ -20,7 +20,10 @@ const other = { ...caller, conversation: 'two', label: 'Other assistant' }
 function app() {
   const home = temporary()
   const authPath = path.join(home, 'fixture-auth.json')
-  fs.writeFileSync(authPath, JSON.stringify({ mcpToken: 'm'.repeat(64), adminToken: 'a'.repeat(64) }))
+  fs.writeFileSync(
+    authPath,
+    JSON.stringify({ mcpToken: 'm'.repeat(64), adminToken: 'a'.repeat(64) }),
+  )
   const config = loadConfig({ BROCREW_WHATSAPP_DATA: home, BROCREW_WHATSAPP_AUTH: authPath })
   const settings = createSettingsStore(home)
   settings.setWritable(ROWING.jid, true)
@@ -48,7 +51,9 @@ function app() {
     return watcher
   }
   const call = (name: string, args: Record<string, unknown>) =>
-    tools.find((one) => one.definition.name === name)!.execute(args, new AbortController().signal, caller)
+    tools
+      .find((one) => one.definition.name === name)!
+      .execute(args, new AbortController().signal, caller)
   return { home, config, settings, bridge, sent, start, call }
 }
 
@@ -57,30 +62,36 @@ function app() {
 async function send(sender: ReturnType<typeof app>, receivers = [sender]) {
   await sender.call('send_to_group', { group: ROWING.jid, text: 'Boats are booked' })
   const request = sender.bridge.sends().at(-1)! as { text: string; origin?: string }
-  const id = request.origin
-    ? `3EB0BC01${request.origin}${'1'.repeat(18)}`
-    : 'ORDINARY0001'
+  const id = request.origin ? `3EB0BC01${request.origin}${'1'.repeat(18)}` : 'ORDINARY0001'
   for (const receiver of receivers)
     receiver.bridge.receive({
-      ...receiver.bridge.messages[0], id, fromMe: true,
-      text: request.text, sentByAgent: undefined,
+      ...receiver.bridge.messages[0],
+      id,
+      fromMe: true,
+      text: request.text,
+      sentByAgent: undefined,
     })
   return id
 }
 
-it.each([false, true])('skips only the sending conversation and labels the other subscriber, prefix %s', async (prefix) => {
-  const one = app()
-  one.settings.setPrefix(prefix)
-  one.settings.subscribeGroup(ROWING.jid, caller, 3)
-  one.settings.subscribeGroup(ROWING.jid, other, 3)
-  one.start()
-  const id = await send(one)
-  await vi.waitFor(() => expect(one.settings.subscriptions().every((s) => s.cursor === 4)).toBe(true))
-  expect(one.sent.map((note) => note.conversation)).toEqual(['two'])
-  expect(one.sent[0].text).toContain('from an agent')
-  expect(one.sent[0].text).toContain(id)
-  expect(one.bridge.sends()[0].text).toBe(`${prefix ? '🤖 ' : ''}Boats are booked`)
-})
+it.each([false, true])(
+  'skips only the sending conversation and labels the other subscriber, prefix %s',
+  async (prefix) => {
+    const one = app()
+    one.settings.setPrefix(prefix)
+    one.settings.subscribeGroup(ROWING.jid, caller, 3)
+    one.settings.subscribeGroup(ROWING.jid, other, 3)
+    one.start()
+    const id = await send(one)
+    await vi.waitFor(() =>
+      expect(one.settings.subscriptions().every((s) => s.cursor === 4)).toBe(true),
+    )
+    expect(one.sent.map((note) => note.conversation)).toEqual(['two'])
+    expect(one.sent[0].text).toContain('from an agent')
+    expect(one.sent[0].text).toContain(id)
+    expect(one.bridge.sends()[0].text).toBe(`${prefix ? '🤖 ' : ''}Boats are booked`)
+  },
+)
 
 it('recognizes another app after restart, even when its workspace and conversation IDs match', async () => {
   const real = app()
@@ -92,6 +103,7 @@ it('recognizes another app after restart, even when its workspace and conversati
   // The second app was closed during the send. Only the message ID survives its history import.
   preview.start(createSettingsStore(preview.home))
   await vi.waitFor(() => expect(preview.sent).toHaveLength(1))
+  await vi.waitFor(() => expect(real.settings.subscriptions()[0].cursor).toBe(4))
   expect(real.sent).toEqual([])
   expect(preview.sent[0].text).toContain('from an agent')
   expect(preview.sent[0].text).toContain(id)
@@ -104,7 +116,9 @@ it('keeps the caller identity across unsubscribe and resubscribe during a slow s
   const one = app()
   one.settings.subscribeGroup(ROWING.jid, caller, 3)
   let release!: () => void
-  one.bridge.sendHeld = new Promise<void>((resolve) => { release = resolve })
+  one.bridge.sendHeld = new Promise<void>((resolve) => {
+    release = resolve
+  })
   const pending = send(one)
   await vi.waitFor(() => expect(one.bridge.sends()).toHaveLength(1))
   one.settings.unsubscribeGroup(ROWING.jid, caller)
@@ -127,12 +141,16 @@ it('labels an agent send without caller metadata without suppressing any subscri
   one.start()
   const tool = createWhatsAppTools(one).find((one) => one.definition.name === 'send_to_group')!
   await tool.execute({ group: ROWING.jid, text: 'Boats are booked' }, new AbortController().signal)
-  one.bridge.receive({ ...one.bridge.messages[0], id: `3EB0BC01${'0'.repeat(32)}${'1'.repeat(18)}`, fromMe: true })
+  one.bridge.receive({
+    ...one.bridge.messages[0],
+    id: `3EB0BC01${'0'.repeat(32)}${'1'.repeat(18)}`,
+    fromMe: true,
+  })
   await vi.waitFor(() => expect(one.sent).toHaveLength(1))
   expect(one.sent[0].text).toContain('from an agent')
 })
 
-it('still notifies both subscribers for the person\'s phone messages', async () => {
+it("still notifies both subscribers for the person's phone messages", async () => {
   const one = app()
   one.settings.subscribeGroup(ROWING.jid, caller, 3)
   one.settings.subscribeGroup(ROWING.jid, other, 3)
