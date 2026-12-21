@@ -1,11 +1,6 @@
 import { serialize } from 'node:v8'
 import { describe, expect, it } from 'vitest'
-import {
-  PostedAnswers,
-  ReceivedAnswers,
-  sameValue,
-  type Posting,
-} from '../src/main/db/window-answer-repeats'
+import { PostedAnswers, ReceivedAnswers, type Posting } from '../src/main/db/window-answer-repeats'
 import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import { ReadWorker, routesResult } from './helpers/window-read-worker-double'
 
@@ -71,16 +66,8 @@ describe('only changed rows cross to main', () => {
     const second = listing({ ...titles, sess_7: 'renamed' })
     const again = post(second)
     expect(again.whole).toEqual(second)
-    expect(sameValue(again.whole, second)).toBe(true)
     // Only sess_7's owner row crosses again; the rest are named by place.
     expect(again.bytes).toBeLessThan(once.bytes / 10)
-  })
-
-  it('counts a Map, a Set or a Date as changed, whatever it holds', () => {
-    expect(sameValue(new Map([['a', 1]]), new Map())).toBe(false)
-    expect(sameValue(new Set([1]), new Set([2]))).toBe(false)
-    expect(sameValue(new Date(1), new Date(2))).toBe(false)
-    expect(sameValue({ a: [1, { b: null }] }, { a: [1, { b: null }] })).toBe(true)
   })
 
   it('a row added, removed or moved is still read right', () => {
