@@ -80,12 +80,10 @@ async function serverStandingOf(
   const answer: ServerState =
     link === undefined
       ? { state: 'cannot-connect', reason: 'This build cannot reach servers.' }
-      : await link
-          .check(of)
-          .catch((error: unknown): ServerState => ({
-            state: 'cannot-connect',
-            reason: errorMessage(error),
-          }))
+      : await link.check(of).catch((error: unknown): ServerState => ({
+          state: 'cannot-connect',
+          reason: errorMessage(error),
+        }))
   const { state, reason, command, version } = answer
   const said = command === undefined ? {} : { command }
   const standing = version === undefined ? undefined : programStanding?.(of.provider, version)
