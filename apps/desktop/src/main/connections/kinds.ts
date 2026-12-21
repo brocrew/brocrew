@@ -37,8 +37,6 @@ export interface RegisteredKind {
   readonly kind: ConnectionKind<unknown>
   /** Whether the sign-in a kind runs on is here now. A kind with a key is set up by its key. */
   readonly held?: () => boolean
-  /** Drawn, but not offered to add, until that is switched on. */
-  readonly offered?: false
   /** Asks the provider about a saved key, when a person asks for a check. */
   readonly checkKey?: (key: string) => Promise<ApiKeyCheck>
 }
@@ -61,8 +59,8 @@ export function registeredKinds({ claude, codex }: KindSeams): readonly Register
       held: () => codexSignInHeld(codex.paths),
     },
     { kind: codexApiKey(), checkKey: codexKeyPolicy.check },
-    { kind: serverKind('claude'), offered: false },
-    { kind: serverKind('codex'), offered: false },
+    { kind: serverKind('claude') },
+    { kind: serverKind('codex') },
   ]
 }
 
@@ -100,13 +98,12 @@ export function kindViews(
 ): readonly ConnectionKindView[] {
   return kinds
     .filter(({ kind }) => kind.provider === provider)
-    .map(({ kind, offered }) => ({
+    .map(({ kind }) => ({
       id: kind.id,
       label: kind.label,
       fields: kind.fields,
       ...(kind.note === undefined ? {} : { note: kind.note }),
       ...(kind.help === undefined ? {} : { help: kind.help }),
-      ...(offered === false ? { offered } : {}),
       signIn: kind.signIn !== undefined,
       ...(kind.onAServer
         ? ON_A_SERVER

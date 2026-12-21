@@ -69,8 +69,6 @@ export interface ConnectionKindView {
   readonly note?: string
   /** A link its add form offers beside the note. */
   readonly help?: { readonly label: string; readonly url: string }
-  /** Not offered to add yet: its connections are drawn, but the Add menu leaves it out. */
-  readonly offered?: false
   /** Its own status words. "Ready", "Couldn't check" and "Not checked" are every kind's. */
   readonly attention: AttentionWords
 }

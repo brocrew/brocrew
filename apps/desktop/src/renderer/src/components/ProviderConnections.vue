@@ -206,13 +206,11 @@ watch(
   },
   { immediate: true },
 )
-/** The kinds a person may add; one the host has not offered yet is only drawn on its rows. */
-const offered = computed(() => kinds.value.filter((kind) => kind.offered !== false))
-/** No kind offered can be added while the program is missing, a server's included. */
-const everyKindNeedsTheProgram = computed(() => offered.value.every(needsTheProgram))
+/** No kind can be added while the program is missing, a server's included. */
+const everyKindNeedsTheProgram = computed(() => kinds.value.every(needsTheProgram))
 /** A kind that signs in is offered until it is set up; a key can be added again and again. */
 const addable = computed(() =>
-  offered.value.filter(
+  kinds.value.filter(
     (kind) => takesAKey(kind) || !rows.value.some((row) => row.id === kind.connectionId),
   ),
 )
@@ -674,7 +672,7 @@ function status(row: ConnectionView): string {
       </p>
       <div class="choices">
         <button
-          v-for="kind in offered"
+          v-for="kind in kinds"
           :key="kind.id"
           type="button"
           class="choice"

@@ -30,7 +30,7 @@ interface Connections {
   list(provider?: Provider): readonly ConnectionView[]
   /** What "Add connection" offers under a provider; each kind names its fields as data. */
   kinds(provider: Provider): readonly ConnectionKindView[]
-  /** Adds a connection that runs on an SSH host, called directly until "Remote server" is offered. */
+  /** Adds a connection that runs on an SSH host. */
   addServer(input: {
     readonly provider: Provider
     readonly name: string
