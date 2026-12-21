@@ -7,7 +7,12 @@ export interface PollOptions {
   timeoutMs?: number
 }
 
-/** Looks at the predicate until it holds, then gives up with `timed out waiting for <what>`. */
+/**
+ * Looks at the predicate until it holds, then gives up with `timed out waiting for <what>`. It
+ * looks once more before giving up: a stall (a loaded runner) can carry the clock past the limit
+ * while the thing waited for has already happened, and a wait that gives up then reports a failure
+ * the predicate would not have.
+ */
 export async function pollUntil(
   predicate: () => boolean,
   what: string,
@@ -26,6 +31,7 @@ export async function pollUntil(
       await pause()
     }
   }
+  if (predicate()) return
   throw new Error(`timed out waiting for ${what}`)
 }
 
