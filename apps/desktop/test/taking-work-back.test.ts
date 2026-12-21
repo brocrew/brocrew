@@ -29,17 +29,13 @@ import { stillHeld } from './lib/mailbox-held'
 import { callOn } from './helpers/call-tool'
 import { peopleOpener } from './helpers/person-opens-session'
 import { closeAndRemove } from './helpers/scratch-host'
+import { pollUntil } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
-const waitFor = async (ready: () => boolean, what: string, tries = 200): Promise<void> => {
-  for (let attempt = 0; attempt < tries; attempt += 1) {
-    if (ready()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (ready: () => boolean, what: string, tries = 200): Promise<void> =>
+  pollUntil(ready, what, { attempts: tries, intervalMs: 10 })
 
 /**
  * 🔴 **A gate on the PROVIDER's own `send`, so `HostedSession.flushing` can be held open.**

@@ -8,6 +8,7 @@ import { createSessionRecord, type SessionRecord } from '../src/renderer/src/lib
 import { applyEvent } from '../src/renderer/src/lib/transcript'
 import type { CreatedSession, RuntimeCommand, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * **Answering from the overview, end to end** (Slice 2 · 205 §2).
@@ -38,12 +39,8 @@ function sinkNamed(ownerId: string): RuntimeEventSink & { events: () => RuntimeE
   }
 }
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 200; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { attempts: 200, intervalMs: 10 })
 }
 
 describe('answering from the overview', () => {

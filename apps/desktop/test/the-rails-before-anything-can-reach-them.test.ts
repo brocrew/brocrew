@@ -25,6 +25,7 @@ import {
   type SpawnRail,
 } from '../src/main/runtime/spawn-rails'
 import { agentCallerId } from '../src/main/runtime/agent-tools'
+import { pollUntil } from './helpers/test-timing'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
@@ -182,13 +183,8 @@ describe('341 · the rails, before anything can reach them', () => {
   const sessionIdsOf = (): string[] => host.sessionIds
 
   /** Bounded, and it waits on the THING. */
-  const until = async (check: () => boolean, what: string): Promise<void> => {
-    for (let n = 0; n < 400; n += 1) {
-      if (check()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const until = (check: () => boolean, what: string): Promise<void> =>
+    pollUntil(check, what, { attempts: 400, intervalMs: 5 })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // §0 · the chokepoint, and the fact that nothing can walk round it

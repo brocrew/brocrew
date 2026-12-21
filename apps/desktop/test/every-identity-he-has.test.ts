@@ -29,6 +29,7 @@ import {
   whatHoldsIt,
   type IdentityUse,
 } from '../src/shared/agent-roster'
+import { pollUntil } from './helpers/test-timing'
 
 /** ⚑ Nothing points at it, so a removal would take nothing with it. */
 function nothingHoldsIt(use: IdentityUse): boolean {
@@ -77,13 +78,8 @@ describe('558 · every identity he has', () => {
   const scratch = hostsOverAScratchDatabase('brobot2-558-', { now: tick })
 
   /** ⚑ Poll a condition with a bound — standing rule 13: every wait in a test has a deadline. */
-  const waitFor = async (until: () => boolean, what: string): Promise<void> => {
-    for (let tries = 0; tries < 200; tries++) {
-      if (until()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (until: () => boolean, what: string): Promise<void> =>
+    pollUntil(until, what, { attempts: 200, intervalMs: 5 })
 
   const buildHost = (): RuntimeHost =>
     scratch.host({

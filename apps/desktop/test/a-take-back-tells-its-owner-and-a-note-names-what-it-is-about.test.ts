@@ -14,6 +14,7 @@ import { agentToolsFor, refuseTool, type ToolName } from '../src/main/runtime/ag
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { agentName } from '../src/shared/runtime-ipc'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * # D-016 · a take-back tells its owner, and a note names what it is about
@@ -45,13 +46,8 @@ import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider
  * read beside the same call one fact over, admitted.
  */
 
-const waitFor = async (ready: () => boolean, what: string, tries = 300): Promise<void> => {
-  for (let attempt = 0; attempt < tries; attempt += 1) {
-    if (ready()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
-}
+const waitFor = (ready: () => boolean, what: string, tries = 300): Promise<void> =>
+  pollUntil(ready, what, { attempts: tries, intervalMs: 10 })
 
 /** `FakeRuntime` with the toolset each launch was handed captured, so a test can act as that agent. */
 type WordsInARow = TranscriptEvent & { type: 'user_turn' | 'message_queued'; text: string }

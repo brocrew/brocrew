@@ -9,6 +9,7 @@ import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { ToolWatchingRuntime } from './lib/provider-double'
 import { RecordingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * ⚑ **584 · a LOCAL constant** (`HO-078` §1). ⛔ `PROJECT_MANAGER_PROFILE_ID` named the one other
@@ -78,13 +79,8 @@ describe('439 · BroBot asks a PM, and both conversations hold both halves', () 
   const providerHeard = (sessionId: string): string[] =>
     rowsOfType(sessionId, 'assistant_message').map((one) => one.text.replace(/^echo: /, ''))
 
-  const waitFor = async (until: () => boolean, what: string): Promise<void> => {
-    for (let tries = 0; tries < 200; tries += 1) {
-      if (until()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (until: () => boolean, what: string): Promise<void> =>
+    pollUntil(until, what, { attempts: 200, intervalMs: 5 })
 
   /**
    * ⚑ **D-016 · let the turn a brief started finish, and hand the conversation back** — a give's

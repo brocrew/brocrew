@@ -19,6 +19,7 @@ import {
   capturingLaunches,
 } from './lib/host-fixture'
 import { refusalOf } from './helpers/refused-host-action'
+import { pollUntil } from './helpers/test-timing'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -52,12 +53,8 @@ class RecordingSink extends WindowSink {
   }
 }
 
-async function waitFor(predicate: () => boolean, what: string): Promise<void> {
-  for (let attempt = 0; attempt < 300; attempt++) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 10))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { attempts: 300, intervalMs: 10 })
 }
 
 /**

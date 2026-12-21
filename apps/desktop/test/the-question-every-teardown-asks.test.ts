@@ -10,6 +10,7 @@ import type { SessionStore } from '../src/main/db/session-store'
 import { RuntimeHost, THE_APP_ITSELF } from '../src/main/runtime/runtime-host'
 import type { ToolName } from '../src/main/runtime/agent-tools'
 import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over-a-scratch-database'
+import { pollUntil } from './helpers/test-timing'
 
 /**
  * 🔴 **659 · one question, every place that asks it: is this conversation on its way out?**
@@ -117,13 +118,8 @@ describe('659 · the question every teardown asks', () => {
     for (const launch of launches) launch.letCloseFinish()
   })
 
-  const waitFor = async (predicate: () => boolean, what: string): Promise<void> => {
-    for (let attempt = 0; attempt < 400; attempt++) {
-      if (predicate()) return
-      await new Promise((resolve) => setTimeout(resolve, 5))
-    }
-    throw new Error(`timed out waiting for ${what}`)
-  }
+  const waitFor = (predicate: () => boolean, what: string): Promise<void> =>
+    pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
   const callOn = async (
     toolset: AgentToolset | undefined,
     name: ToolName,
