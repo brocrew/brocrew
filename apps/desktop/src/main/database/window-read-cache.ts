@@ -97,6 +97,8 @@ class WindowReadCache {
       readonly floor?: ListingReadFloor
       /** Whether the worker was asked to reuse folds it kept from an earlier snapshot. */
       readonly reused: boolean
+      /** Whether it was also asked to reuse the rows of an earlier routing snapshot. */
+      readonly reusedRouting: boolean
     }
   } = {}
   /** The settled answer kept for each of routes, listing and incidents, and the stamp it holds at. */
@@ -289,7 +291,9 @@ class WindowReadCache {
       let reused: boolean
       if (reusable) {
         let shared = this.windowPending[kind]
-        if (shared === undefined) {
+        // A retry asks again rather than join a read that reused a routing snapshot, which may have
+        // been read before the write that overtook the first attempt.
+        if (shared === undefined || (attempt === 1 && shared.reusedRouting)) {
           const floor =
             query.kind === 'listing'
               ? {
@@ -304,6 +308,7 @@ class WindowReadCache {
             floor,
             read: reader.read(asked),
             reused: 'reuse' in asked,
+            reusedRouting: 'reuse' in asked && asked.reuse?.routing !== undefined,
           }
           this.windowPending[kind] = shared
           noteWindowAsk(kind, 'read')

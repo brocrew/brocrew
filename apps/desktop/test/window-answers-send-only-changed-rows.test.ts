@@ -131,7 +131,11 @@ describe('only changed rows cross to main', () => {
       const whole = { ...routesResult, routes }
       const sent = posted.shrink(whole)
       posted.posted(whole, sent.seq)
-      worker.emit('message', { type: 'read', id, ...structuredClone({ result: sent.answer, seq: sent.seq, repeats: sent.repeats }) })
+      worker.emit('message', {
+        type: 'read',
+        id,
+        ...structuredClone({ result: sent.answer, seq: sent.seq, repeats: sent.repeats }),
+      })
       return (await asked) as unknown as typeof whole
     }
     try {
