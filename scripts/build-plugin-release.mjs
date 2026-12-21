@@ -40,7 +40,8 @@ export async function assemblePluginRelease({ id, out, sourceCommit, targets, bu
     description: metadata.description,
     version,
     authors,
-    minAppVersion: '0.2.20',
+    // A plugin that needs a newer app than the default says so in its own metadata.
+    minAppVersion: metadata.minAppVersion ?? '0.2.20',
     sourceCommit,
     targets: downloads,
   }

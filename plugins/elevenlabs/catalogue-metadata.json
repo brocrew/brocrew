@@ -1,4 +1,5 @@
 {
   "name": "ElevenLabs",
-  "description": "Lets agents choose an ElevenLabs voice and speak on your computer."
+  "description": "Lets agents choose an ElevenLabs voice and speak on your computer.",
+  "minAppVersion": "0.2.77"
 }

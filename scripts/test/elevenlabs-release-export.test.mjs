@@ -17,6 +17,18 @@ it('releases the Apple-silicon Mac and the Windows archives, each with its own m
   ])
 })
 
+it('asks for the first app that offers the caller identity the plugin requires', () => {
+  const root = path.join(import.meta.dirname, '../..')
+  const metadata = JSON.parse(
+    fs.readFileSync(path.join(root, 'plugins/elevenlabs/catalogue-metadata.json'), 'utf8'),
+  )
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(root, 'plugins/elevenlabs/manifest-template.json'), 'utf8'),
+  )
+  expect(manifest.hostApi.requiredFeatures).toContain('caller-identity-v1')
+  expect(metadata.minAppVersion).toBe('0.2.77')
+})
+
 it('exports the plugin source and its shared helpers with no key, history or app code', () => {
   const made = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-elevenlabs-export-'))
   folders.push(made)
