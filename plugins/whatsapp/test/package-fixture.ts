@@ -23,7 +23,9 @@ export function configured() {
   fs.writeFileSync(authPath, JSON.stringify({ mcpToken, adminToken }), { mode: 0o600 })
   return loadConfig({ BROCREW_WHATSAPP_DATA: home, BROCREW_WHATSAPP_AUTH: authPath })
 }
-export async function boot(options: { read?: boolean; writable?: string[]; prefix?: boolean } = {}) {
+export async function boot(
+  options: { read?: boolean; writable?: string[]; prefix?: boolean } = {},
+) {
   const config = configured()
   const settings = createSettingsStore(config.home)
   if (options.read) settings.setRead(true)
