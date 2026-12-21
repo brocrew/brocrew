@@ -3,7 +3,7 @@ import { type MessagePort, parentPort, workerData } from 'node:worker_threads'
 
 const gate = new Int32Array(workerData.gate as SharedArrayBuffer)
 const signals = workerData.signals as MessagePort
-let cancellation = new Int32Array(1)
+let cancellation = new Int32Array(new SharedArrayBuffer(Int32Array.BYTES_PER_ELEMENT))
 parentPort?.on('message', (message: { type?: string; cancellation?: SharedArrayBuffer }) => {
   if (message.type === 'read' && message.cancellation !== undefined)
     cancellation = new Int32Array(message.cancellation)
