@@ -26,7 +26,7 @@ import {
   hosted,
   networkReceipt,
   receipt,
-  releasedAppVersion,
+  releaseVersion,
   serviceReceipt,
 } from './contract.mjs'
 import { project } from './projection.mjs'
@@ -547,13 +547,18 @@ test('Windows runs on plugin-area main pushes and dispatch; Mac only on dispatch
   for (const name of ['macos.yml', 'windows.yml'])
     assert.ok(!fs.readFileSync(path.join(workflows, name), 'utf8').includes('plugin-v2'))
 })
-test('the app is versioned as the newest published release, by number, final tags only', () => {
-  const tags = ['v0.2.9', 'v0.2.71', 'v0.2.71-mac-signing-check.recovery', 'v0.2.12-candidate.2']
-  assert.equal(releasedAppVersion(tags.join('\n')), '0.2.71')
-  assert.equal(releasedAppVersion('v0.2.80-candidate.1\r\nv0.2.79\r\n'), '0.2.79')
-  assert.equal(releasedAppVersion('v0.10.0\nv0.9.99'), '0.10.0')
-  assert.throws(() => releasedAppVersion('v0.2.71-mac-signing-check.recovery\n'))
-  assert.throws(() => releasedAppVersion(''))
+test('the app version is the published release tag without its v, and nothing else', () => {
+  assert.equal(releaseVersion('v0.2.71'), '0.2.71')
+  assert.equal(releaseVersion('v0.10.0'), '0.10.0')
+  const refused = [
+    undefined,
+    '',
+    '0.2.71',
+    'v0.2.71-mac-signing-check.recovery',
+    'v0.2',
+    'v0.2.71\n',
+  ]
+  for (const tag of refused) assert.throws(() => releaseVersion(tag))
 })
 test('the actual staging body checks out the tested source as the newest published release', async () => {
   const temp = fs.realpathSync.native(
@@ -563,7 +568,7 @@ test('the actual staging body checks out the tested source as the newest publish
     const source = path.join(temp, 'source')
     fs.mkdirSync(source, { recursive: true })
     let head = 'a'.repeat(40),
-      tags = 'v0.2.9\nv0.2.71\nv0.2.71-mac-signing-check.recovery\n',
+      tagged = true,
       protection = 0,
       cleaned = 0
     const observed = { appVersion: '0.2.71', routeCommit: 'a'.repeat(40) }
@@ -584,10 +589,11 @@ test('the actual staging body checks out the tested source as the newest publish
           assert.equal(args.at(-1), observed.routeCommit)
           return ''
         }
-        if (args[0] === 'tag') {
-          assert.deepEqual(args, ['tag', '--list', 'v*'])
+        if (args[1] === '--verify') {
+          assert.deepEqual(args, ['rev-parse', '--verify', 'refs/tags/v0.2.71^{commit}'])
           assert.ok(options.cwd.endsWith('repo'))
-          return tags
+          if (!tagged) throw new Error('no such tag')
+          return 'b'.repeat(40)
         }
         assert.deepEqual(args, ['rev-parse', 'HEAD'])
         return head
@@ -605,7 +611,7 @@ test('the actual staging body checks out the tested source as the newest publish
     await assert.rejects(() => stageSource(boundaries))
     assert.equal(cleaned, 1)
     head = 'a'.repeat(40)
-    tags = 'v0.2.9\nv0.2.72\n'
+    tagged = false
     await assert.rejects(() => stageSource(boundaries))
     assert.equal(cleaned, 2)
   } finally {

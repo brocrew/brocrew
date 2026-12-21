@@ -15,7 +15,7 @@ import {
   below,
   receipt,
   networkReceipt,
-  releasedAppVersion,
+  releaseVersion,
 } from './contract.mjs'
 import { command, privateRoot, cleanup, cancellation } from './processes.mjs'
 import { project } from './projection.mjs'
@@ -45,10 +45,11 @@ export async function observe(records, root) {
   const commit = (await git('rev-parse', 'HEAD')).trim()
   verifySource(commit, process.env.GITHUB_SHA)
   demand((await git('status', '--porcelain=v1')).trim() === '')
+  await git('rev-parse', '--verify', `refs/tags/${process.env.PLUGIN_REVIEW_RELEASE}^{commit}`)
   return {
     ...selected,
     schema: 3,
-    appVersion: releasedAppVersion(await git('tag', '--list', 'v*')),
+    appVersion: releaseVersion(process.env.PLUGIN_REVIEW_RELEASE),
     routeCommit: commit,
     ref: process.env.GITHUB_REF,
     repository: process.env.GITHUB_REPOSITORY,

@@ -3,7 +3,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { randomBytes } from 'node:crypto'
-import { demand, hash, releasedAppVersion } from './contract.mjs'
+import { demand, hash } from './contract.mjs'
 
 export async function stageSource({ temp, repository, observe, command, privateRoot, cleanup }) {
   const root = fs.realpathSync.native(fs.mkdtempSync(path.join(temp, 'plugin-v2-'))),
@@ -43,9 +43,9 @@ export async function stageSource({ temp, repository, observe, command, privateR
       await command('git', ['rev-parse', 'HEAD'], root, records, { cwd: repo })
     ).trim()
     demand(source === a.routeCommit)
-    const tags = await command('git', ['tag', '--list', 'v*'], root, records, { cwd: repo })
-    // The app is built as the newest published release the staged source knows of.
-    demand(releasedAppVersion(tags) === a.appVersion)
+    // The app is built as the newest published release, whose tag the staged source must carry.
+    const tag = `refs/tags/v${a.appVersion}^{commit}`
+    await command('git', ['rev-parse', '--verify', tag], root, records, { cwd: repo })
     fs.writeFileSync(path.join(root, 'staged'), hash(Buffer.from(JSON.stringify(a))), {
       flag: 'wx',
       mode: 0o600,
