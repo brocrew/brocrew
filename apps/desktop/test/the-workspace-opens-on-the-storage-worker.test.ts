@@ -189,7 +189,7 @@ it('each index the worker builds is logged on main with its seconds and size, on
     const folder = aFolder()
     await opening().open(request(folder), steps().migration)
     const built = async () =>
-      (await captured.text()).split('\n').filter((line) => line.includes('built the index'))
+      (await captured.text()).split(/\r?\n/).filter((line) => line.includes('built the index'))
     const lines = await built()
     expect(lines).toContainEqual(
       expect.stringMatching(
