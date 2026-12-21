@@ -125,7 +125,8 @@ describe('window reader owns its native connection until confirmed exit', () => 
       ]
       expect(port.postMessage.mock.calls).toEqual([
         ...(debug ? [phase(1, 'start'), phase(1, 'end')] : []),
-        [{ type: 'read', id: 1, result }],
+        // 1516 · a routes answer carries its number among the routes answers posted.
+        [{ type: 'read', id: 1, result, seq: 1 }],
         ...(debug ? [phase(2, 'start'), phase(2, 'end')] : []),
         [
           {
