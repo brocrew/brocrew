@@ -29,13 +29,22 @@ fi`
  * Each copy has its own file until it is complete, so a copy still running on the server after its
  * ssh was cut never shares a file with the next one. A copy still running there when its connection
  * is removed leaves nothing enabled or running: {@link removeAgentHost} marks the folder before it
- * stops the service, and the copy looks for that mark after it starts the service.
+ * stops the service, and the copy looks for that mark whenever it ends, however it ends. Its ssh being
+ * gone usually ends it at its next word, so that look writes nothing.
  */
 function putAgentHost(connection: string, startWait: number, size: number): string {
   const dir = agentHostFolder('$HOME', connection)
   const service = serviceName(connection)
   return `set -eu
 dir="${dir}"
+undo() {
+  [ ! -e "$dir/removed" ] || {
+    systemctl --user disable --now ${service}
+    rm -f "$HOME/.config/systemd/user/${service}.service"
+  } >/dev/null 2>&1
+}
+trap undo EXIT
+trap "exit 1" HUP PIPE TERM
 [ ! -e "$dir/removed" ] || { echo "This connection was removed." >&2; exit 1; }
 mkdir -p "$dir" "$HOME/.config/systemd/user"
 new=$(mktemp "$dir/server.mjs.XXXXXX")
@@ -60,11 +69,7 @@ systemctl --user daemon-reload
 systemctl --user enable ${service}
 rm -f "$dir/server.sock"
 systemctl --user restart ${service}
-if [ -e "$dir/removed" ]; then
-  systemctl --user disable --now ${service}
-  rm -f "$HOME/.config/systemd/user/${service}.service"
-  echo "This connection was removed." >&2; exit 1
-fi
+[ ! -e "$dir/removed" ] || { echo "This connection was removed." >&2; exit 1; }
 waited=0
 while [ ! -S "$dir/server.sock" ]; do
   waited=$((waited + 1))
