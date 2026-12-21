@@ -1,4 +1,5 @@
 import type { AuthState } from '@brobot2/runtime'
+import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { Provider, ProviderConnection, ServerTarget } from '@brobot2/shared'
 import type { ApiKeyStatus, ProviderProgramStanding } from '../../shared/runtime-ipc'
 import type { KeyRefusals } from './key-refusals'
@@ -75,10 +76,16 @@ async function serverStandingOf(
   reached: Set<string> = new Set(),
   programStanding?: (provider: Provider, version: string) => ProviderProgramStanding | undefined,
 ): Promise<OwnStanding> {
+  // A check that fails outright answers as one that cannot connect, with what it said.
   const answer: ServerState =
     link === undefined
       ? { state: 'cannot-connect', reason: 'This build cannot reach servers.' }
-      : await link.check(of)
+      : await link
+          .check(of)
+          .catch((error: unknown): ServerState => ({
+            state: 'cannot-connect',
+            reason: errorMessage(error),
+          }))
   const { state, reason, command, version } = answer
   const said = command === undefined ? {} : { command }
   const standing = version === undefined ? undefined : programStanding?.(of.provider, version)

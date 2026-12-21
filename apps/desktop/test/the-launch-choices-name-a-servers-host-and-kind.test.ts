@@ -74,7 +74,11 @@ const READY = { state: 'usable', login: 'account', expiresAt: null } as const
 async function aServerStillBeingChecked(held?: { offered: boolean; auth: typeof READY }) {
   let checkEnds: () => void = () => undefined
   const check = new Promise<{ offered: boolean; auth: typeof READY }>((resolve) => {
-    checkEnds = () => resolve({ offered: true, auth: READY })
+    checkEnds = () => {
+      // As the door does: the answer is held before anything awaiting the check hears it.
+      held = { offered: true, auth: READY }
+      resolve(held)
+    }
   })
   const moved: unknown[] = []
   await host.closeAll()
