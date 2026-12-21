@@ -92,8 +92,6 @@ it('a failed served count keeps its last number and tries once more, then waits 
   expect(count.tell()).toBeNull()
   for (let turn = 0; turn < 5; turn++) await settled()
   expect(read).toHaveBeenCalledTimes(2)
-  // A move soon after a read is read when it is quiet; this one comes later.
-  await new Promise((resolve) => setTimeout(resolve, 300))
   count.mayHaveMoved()
   for (let turn = 0; turn < 5; turn++) await settled()
   expect(read).toHaveBeenCalledTimes(4)
