@@ -7,10 +7,19 @@
  * the composition root if the number changed. ⛔ It never reads on a clock, and it keeps no
  * second copy: the number is what the last read said.
  */
+/**
+ * A move that comes while a read is out is read again this long after that read ends, not at once:
+ * the re-read is as heavy as the read, and at once it takes the window worker just as the window's
+ * own list and commands arrive, which then queue behind it.
+ */
+const RE_READ_AFTER_MS = 700
+
 export class WaitingCount {
   private last: number | null = null
   private lastUnread = 0
   private armed: ReturnType<typeof setImmediate> | null = null
+  /** The re-read a move made during a read waits for. */
+  private rereading: ReturnType<typeof setTimeout> | null = null
   private closed = false
   /** A read served by the window worker is in flight; a move meanwhile reads once more after it. */
   private reading = false
@@ -45,6 +54,7 @@ export class WaitingCount {
       this.readAgain = true
       return this.last
     }
+    if (this.rereading !== null) return this.last
     let read: number | Promise<number>
     try {
       read = this.read()
@@ -72,7 +82,15 @@ export class WaitingCount {
         this.reading = false
         if (!this.readAgain || this.closed) return
         this.readAgain = false
-        this.tell()
+        // A failed read tries once more at once; a move made meanwhile is read after a pause.
+        if (this.retried) {
+          this.tell()
+          return
+        }
+        this.rereading = setTimeout(() => {
+          this.rereading = null
+          this.tell()
+        }, RE_READ_AFTER_MS)
       })
     return this.last
   }
@@ -90,7 +108,9 @@ export class WaitingCount {
   close(): void {
     this.closed = true
     if (this.armed !== null) clearImmediate(this.armed)
+    if (this.rereading !== null) clearTimeout(this.rereading)
     this.armed = null
+    this.rereading = null
   }
 }
 
