@@ -1,7 +1,7 @@
 import '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
-import { listenForReaderWork } from './reader-worker-messages'
+import { listenForReaderWork, readMessage } from './reader-worker-messages'
 import { TeamProfileGraphEngine } from './team-profile-graph-engine'
 import {
   teamProfileGraphRequest,
@@ -9,13 +9,7 @@ import {
   TEAM_PROFILE_GRAPH_BOUNDS as B,
 } from '../../shared/team-profile-graph'
 const options = z.strictObject({ file: z.string().min(1) })
-const incoming = z.strictObject({
-  type: z.literal('read'),
-  id: z.number().int().positive().safe(),
-  request: teamProfileGraphRequest,
-  context: graphReadContext,
-  cancellation: z.instanceof(SharedArrayBuffer).refine((b) => b.byteLength === 4),
-})
+const incoming = readMessage(teamProfileGraphRequest, graphReadContext)
 if (parentPort !== null) {
   const port = parentPort
   try {

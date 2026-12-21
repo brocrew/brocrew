@@ -5,7 +5,7 @@ import { z } from 'zod'
 import { openReadOnlyDatabase } from './connection'
 import { createSessionStore } from './session-store'
 import { searchPastWork } from './past-work-search'
-import { listenForReaderWork } from './reader-worker-messages'
+import { listenForReaderWork, readMessage } from './reader-worker-messages'
 import { WORK_SEARCH_BOUNDS } from '../../shared/work-search'
 import {
   pastWorkPartial,
@@ -66,13 +66,7 @@ const transcript = z
   })
   .strict()
 
-const incoming = z.strictObject({
-  type: z.literal('read'),
-  id: z.number().int().positive().safe(),
-  request: z.discriminatedUnion('type', [search, transcript]),
-  context: z.null(),
-  cancellation: z.instanceof(SharedArrayBuffer).refine((buffer) => buffer.byteLength === 4),
-})
+const incoming = readMessage(z.discriminatedUnion('type', [search, transcript]), z.null())
 
 if (parentPort !== null) {
   const port = parentPort
