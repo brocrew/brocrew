@@ -73,6 +73,33 @@ it('preserves actual package failures and never accepts an incomplete applicatio
 })
 
 describe.skipIf(process.platform === 'win32')('consumed configuration checkpoints', () => {
+  it('passes the attached workspace to the package when reading and applying configuration', async () => {
+    const f = await fixture()
+    await f.controller.install(f.handle, 'chrome')
+    const fetchAdmin = vi.fn(async (_url: string, init?: RequestInit) =>
+      Response.json(init?.method === 'POST' ? { applied: true } : { ready: true }),
+    )
+    vi.stubGlobal('fetch', fetchAdmin)
+    const signal = new AbortController().signal
+    const { sink } = projection()
+    const client = await settingsClient(
+      f,
+      closers,
+      (_id, connection, workspaceId) => readPluginConfiguration(connection, signal, workspaceId),
+      sink,
+    )
+    const screen = await client.screen('chrome')
+    await expect(screen.peer.read({}, 0, screen.binding, signal)).resolves.toMatchObject({
+      ready: true,
+    })
+    await screen.peer.proposeConfig({ action: 'fictional-choice' }, 0, screen.binding, signal)
+    expect(
+      fetchAdmin.mock.calls.map(([, options]) =>
+        new Headers(options?.headers).get('x-brocrew-workspace'),
+      ),
+    ).toEqual([sink.workspaceId, sink.workspaceId])
+  })
+
   it('consumes before I/O, keeps generic input opaque and refuses stale presses', async () => {
     const f = await fixture()
     await f.controller.install(f.handle, 'chrome')

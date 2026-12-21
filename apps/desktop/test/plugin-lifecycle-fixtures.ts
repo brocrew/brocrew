@@ -284,7 +284,8 @@ export function appendProjectionHistory(
 export async function fixtureSettingsClient(
   f: Awaited<ReturnType<typeof fixture>>,
   closers: Array<() => unknown | Promise<unknown>>,
-  read: () => Promise<unknown>,
+  read: Parameters<typeof servePersonPluginControl>[0]['read'],
+  sink = projection().sink,
 ) {
   const bridge = await servePersonPluginControl({
     root: f.root,
@@ -299,7 +300,7 @@ export async function fixtureSettingsClient(
     root: f.root,
     target: f.opts.target,
     catalogue: f.opts.catalogue,
-    projection: projection().sink,
+    projection: sink,
     propose: () => {},
   })
   closers.push(() => client.close())
