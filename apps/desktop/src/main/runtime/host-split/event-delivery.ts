@@ -170,6 +170,9 @@ export class EventDelivery {
         !this.host.isClosing()
       ) {
         disconnected = true
+        console.warn(
+          `server conversation ${session.id} lost its link to the server, shown as Disconnected until it is met again: ${errorMessage(error)}`,
+        )
         session.liveness.disconnect()
         this.host.stateMayHaveMoved(session.id)
         return
