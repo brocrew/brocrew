@@ -136,31 +136,39 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
   /**
    * Main reads the profile folders off its thread, so two reads in flight (a save's, then a
    * refresh's) can be answered in reverse order (1579). Each read and each local patch takes the
-   * next number; an outcome numbered below the one already shown is dropped.
+   * next number. A list replaces only one set by a lower number, and an error shows only over a
+   * list and an error both set by lower numbers.
    */
   let asked = 0
-  let shown = 0
+  let listAt = 0
+  let errorAt = 0
+  let reading = 0
   const patch = (next: AgentIdentities): void => {
-    shown = ++asked
+    listAt = ++asked
     identities.value = next
   }
 
   const load = async (): Promise<void> => {
     const mine = ++asked
+    reading++
     try {
       const read = await bridge.agentIdentities()
-      if (mine > shown) {
-        shown = mine
+      if (mine > listAt) {
+        listAt = mine
         identities.value = read
+      }
+      if (mine > errorAt) {
+        errorAt = mine
         loadError.value = null
       }
     } catch (error) {
       // The list is left as it was on failure: a failed read has not learned there are none.
-      if (mine > shown) {
-        shown = mine
+      if (mine > listAt && mine > errorAt) {
+        errorAt = mine
         loadError.value = sentence(error)
       }
     } finally {
+      reading--
       // ⚠️ In `finally`, so a failed read still counts as ASKED — otherwise a surface waiting on
       // `loaded` waits for ever on the one path where something has gone wrong.
       loaded.value = true
@@ -360,11 +368,15 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         // Use the stored default. A write that did not take can still read back 'ask'.
         const held = identities.value
         if (held !== null) {
+          // A read in flight now cannot replace the patch, so whatever else it would have shown is
+          // read again.
+          const overtaken = reading > 0
           patch({
             ...held,
             defaultApprovalMode: now.defaultApprovalMode,
             defaultApprovalModeChosen: true,
           })
+          if (overtaken) await load()
         }
         return null
       } catch (error) {
