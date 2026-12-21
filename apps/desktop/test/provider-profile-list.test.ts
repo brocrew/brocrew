@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
@@ -30,3 +30,19 @@ it('lists only a profile whose provider folder is really there', () => {
   expect(listProfileIds(root)).toEqual([DEFAULT_PROFILE_ID, 'lark'])
   expect(listProfileIds(root, 'codex')).toEqual([DEFAULT_PROFILE_ID])
 })
+
+it.skipIf(process.platform === 'win32')(
+  'fails the list for a profile folder it cannot read',
+  () => {
+    const root = mkdtempSync(join(tmpdir(), 'brocrew-provider-list-'))
+    folders.push(root)
+    const profile = join(root, 'provider-homes/default/locked')
+    mkdirSync(join(profile, 'claude'), { recursive: true })
+    chmodSync(profile, 0o000)
+    try {
+      expect(() => listProfileIds(root)).toThrow()
+    } finally {
+      chmodSync(profile, 0o700)
+    }
+  },
+)
