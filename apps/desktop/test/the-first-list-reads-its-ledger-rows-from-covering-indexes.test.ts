@@ -6,9 +6,7 @@ import {
   PIECE_ROW_PAYLOAD,
   PIECE_ROW_TERM,
   PIECES_COVER_INDEX,
-  QUESTION_ROW_PAYLOAD,
   QUESTIONS_COVER_INDEX,
-  QUESTIONS_COVER_TERM,
   ROUTED_COVER_INDEX,
   ROUTED_COVER_TERM,
   ROUTED_ROW_PAYLOAD,
@@ -199,6 +197,9 @@ it('drops the indexes earlier builds made, and reads the same without them', () 
       WHERE type IN (${listed(routedTypes)})`,
     events_questions_cover_idx: `events(type, session_id, generation, ordinal, payload)
       WHERE type IN ('user_input_request', 'question_asked')`,
+    events_questions_keys_idx: `events(type, session_id, generation, ordinal,
+      (CASE WHEN json_valid(payload) THEN json_remove(payload, '$.label') ELSE payload END))
+      WHERE type IN ('user_input_request', 'question_asked')`,
     events_pieces_cover_idx: `events(session_id, generation, ordinal, type, created_at,
       (CASE WHEN json_valid(payload) THEN json_remove(payload, '$.sent', '$.given') ELSE payload END))
       WHERE type IN ('work_given', 'turn', 'status')`,
@@ -217,7 +218,7 @@ it('drops the indexes earlier builds made, and reads the same without them', () 
   expect(db.pragma('integrity_check', { simple: true })).toBe('ok')
 })
 
-it('holds in each index only the keys its read takes, nulls kept and absent keys absent', () => {
+it('holds in the routed and pieces indexes only the keys their reads take, nulls kept and absent keys absent', () => {
   const { db } = aWorld('covering-indexes-keys-')
   createRoutingParentIndex(db)
   const held = (expression: string, index: string, term: string) =>
@@ -237,8 +238,6 @@ it('holds in each index only the keys its read takes, nulls kept and absent keys
     q4: { type: 'question_asked', requestId: 'q4' },
     q5: { type: 'question_asked', requestId: 'q5', piece: null },
   })
-  const questions = held(QUESTION_ROW_PAYLOAD, QUESTIONS_COVER_INDEX.name, QUESTIONS_COVER_TERM)
-  expect(Object.keys(questions.q5).sort()).toEqual(['piece', 'prompt', 'questions', 'requestId'])
   const queued = db
     .prepare(
       `SELECT ${PIECE_ROW_PAYLOAD} AS kept FROM events INDEXED BY ${PIECES_COVER_INDEX.name}

@@ -137,25 +137,13 @@ export const ROUTED_COVER_INDEX = {
 /**
  * The questions raised, apart from the routed rows: a read that walked the routed index to find
  * them would read every routed row of the ledger for each question (card 1573). Leads with the
- * type, so the read seeks the two types and nothing else, and holds only the keys the read takes.
+ * type, so the read seeks the two types and nothing else. It holds the stored row, which the read
+ * takes nearly all of.
  */
 export const QUESTIONS_COVER_TERM = `type IN ('user_input_request', 'question_asked')`
-export const QUESTION_ROW_PAYLOAD = onlyTheKeys([
-  'id',
-  'requestId',
-  'prompt',
-  'questions',
-  'piece',
-  'passedUpFrom',
-  'context',
-  'move',
-  'action',
-  'files',
-])
 export const QUESTIONS_COVER_INDEX = {
-  name: 'events_questions_keys_idx',
-  on: `events(type, session_id, generation, ordinal, (${QUESTION_ROW_PAYLOAD}))
-         WHERE ${QUESTIONS_COVER_TERM}`,
+  name: 'events_questions_payload_idx',
+  on: `events(type, session_id, generation, ordinal, payload) WHERE ${QUESTIONS_COVER_TERM}`,
 } as const
 
 /** Whether the database has this index now; a statement naming it is prepared only then. */
