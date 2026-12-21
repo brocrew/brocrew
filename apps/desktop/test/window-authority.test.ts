@@ -12,6 +12,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { RuntimeHost } from './helpers/test-host'
 import { describeUnavailable } from '../src/main/runtime/session-unavailable'
 import type { RuntimeCommand } from '../src/shared/runtime-ipc'
+import { pollUntil } from './helpers/test-timing'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -221,11 +222,6 @@ describe('person-window commands preserve stream ownership', () => {
   })
 })
 
-async function waitFor(predicate: () => boolean, what: string, timeoutMs = 2_000): Promise<void> {
-  const deadline = Date.now() + timeoutMs
-  while (Date.now() < deadline) {
-    if (predicate()) return
-    await new Promise((resolve) => setTimeout(resolve, 5))
-  }
-  throw new Error(`timed out waiting for ${what}`)
+function waitFor(predicate: () => boolean, what: string): Promise<void> {
+  return pollUntil(predicate, what, { intervalMs: 5, timeoutMs: 2_000 })
 }
