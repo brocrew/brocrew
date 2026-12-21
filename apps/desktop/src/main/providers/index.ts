@@ -107,8 +107,8 @@ export type HostDoor = {
    * Standing for a key or server connection; `null` where the program's own check answers instead.
    */
   ownStanding(connectionId: string): Promise<OwnStanding> | null
-  /** A server's first check is still setting it up, which can take minutes. */
-  settingUp(connectionId: string): boolean
+  /** What a server's last finished check answered; `undefined` before its first has. */
+  lastServerStanding(connectionId: string): OwnStanding | undefined
   /** What a conversation from before connections were recorded ran on. */
   unrecorded(provider: Provider): Unrecorded
   readonly keys: ConnectionKeys
@@ -124,7 +124,7 @@ export type DoorOfTheHost = Pick<
   | 'programLogin'
   | 'reachedByTheProgramLogin'
   | 'ownStanding'
-  | 'settingUp'
+  | 'lastServerStanding'
   | 'unrecorded'
   | 'keys'
 > & {
@@ -179,6 +179,7 @@ export function doorOverModules(
   const reachedServers = new Set<string>()
   // One check of a server at a time: a second ask joins the one running.
   const serverChecks = new Map<string, Promise<OwnStanding>>()
+  const serverAnswers = new Map<string, OwnStanding>()
   const bound = (provider: Provider) => {
     const connections = access[provider].connections
     if (!connections) throw new Error('Provider connection services were not bound')
@@ -226,11 +227,15 @@ export function doorOverModules(
       })
       if (standing === null || connection?.sshHost == null) return standing
       serverChecks.set(connectionId, standing)
-      void standing.finally(() => serverChecks.delete(connectionId)).catch(() => undefined)
+      void standing
+        .then(
+          (said) => serverAnswers.set(connectionId, said),
+          () => undefined,
+        )
+        .finally(() => serverChecks.delete(connectionId))
       return standing
     },
-    settingUp: (connectionId) =>
-      serverChecks.has(connectionId) && !reachedServers.has(connectionId),
+    lastServerStanding: (connectionId) => serverAnswers.get(connectionId),
     reachedByTheProgramLogin: (provider) => reachedByTheProgramLogin(bound(provider).list()),
     chosen: (provider, connectionId) => {
       if (connectionId === null) throw new ProviderConnectionUnavailable()
