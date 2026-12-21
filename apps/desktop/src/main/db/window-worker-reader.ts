@@ -272,19 +272,19 @@ export class WindowWorkerReader implements WindowStoreReader {
     const receivedUs = this.reportTiming === undefined ? undefined : monotonicUs()
     const pending = this.pending.get(message.id)
     // A numbered answer is taken in even when nobody waits for it any more: the next may name its
-    // rows (1516).
-    const parsed =
+    // rows (1516). Only the rows posted are validated; those put back were when they came (1586).
+    const taking =
       message.type === 'read' &&
       !this.failed &&
       (pending !== undefined || message.seq !== undefined)
-        ? windowReadResult.safeParse(
-            this.received.restore(message.result, message.seq, message.repeats),
-          )
-        : undefined
-    if (parsed?.success === true) this.received.received(parsed.data, message.seq)
+    const parsed = taking ? windowReadResult.safeParse(message.result) : undefined
+    const answer = parsed?.success
+      ? this.received.restore(parsed.data, message.seq, message.repeats)
+      : undefined
+    if (answer !== undefined) this.received.received(answer, message.seq)
     if (pending === undefined || this.failed) {
       // An answer that could not be put back leaves the next ones unreadable: start again.
-      if (parsed?.success === false) this.fail()
+      if (taking && answer === undefined) this.fail()
       return
     }
     if (message.type === 'failed') {
@@ -308,7 +308,7 @@ export class WindowWorkerReader implements WindowStoreReader {
       this.heavyAnswered(message.id)
       return
     }
-    if (message.type !== 'read' || parsed?.success !== true || parsed.data.kind !== pending.kind) {
+    if (message.type !== 'read' || answer === undefined || answer.kind !== pending.kind) {
       this.fail()
       return
     }
@@ -316,7 +316,7 @@ export class WindowWorkerReader implements WindowStoreReader {
     pending.cleanUp()
     if (this.closed)
       pending.reject(new WindowReadUnavailable('unavailable', undefined, this.failureCause))
-    else pending.resolve(parsed.data as WindowReadResult)
+    else pending.resolve(answer as WindowReadResult)
     this.reportTiming?.('release', {
       id: message.id,
       kind: pending.kind,

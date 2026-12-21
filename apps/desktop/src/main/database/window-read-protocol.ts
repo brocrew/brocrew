@@ -223,8 +223,6 @@ export interface WindowRoutes {
   readonly cacheToken?: string
   readonly work?: WindowWorkReading
   readonly snapshot?: string
-  /** A worker-only reply, restored to a complete snapshot before sharing it with callers. */
-  readonly routingDelta?: { readonly base: string; readonly order: readonly string[] }
 }
 export interface WindowListingStates {
   readonly kind: 'listing'
@@ -459,7 +457,6 @@ const walk = z
   })
   .strict()
 const ids = z.array(z.string().min(1))
-const routingDelta = z.object({ base: z.string(), order: conversationIds }).strict().optional()
 const listingFacts = z
   .object({
     work: z
@@ -628,7 +625,6 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       kind: z.literal('routes'),
       cacheToken: z.string().optional(),
       snapshot: z.string().optional(),
-      routingDelta,
       questions: walk
         .extend({
           endings: z

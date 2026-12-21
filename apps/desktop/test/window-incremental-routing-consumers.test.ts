@@ -65,26 +65,18 @@ it('publishes the same states and Dock count through consecutive routing snapsho
 
     const engine = new WindowReadEngine(join(world.folder, 'brobot2.sqlite'))
     const pushed: RuntimeStatesMessage[] = []
-    let patches = 0
+    let reusedSnapshots = 0
     const host = world.aHost({
       deferStartupUntilFirstList: true,
       windowReader: {
         async read(query): Promise<WindowReadResult> {
-          const result = engine.read(
+          const reusesRouting = 'reuse' in query && query.reuse?.routing !== undefined
+          if (reusesRouting && !full) reusedSnapshots++
+          return engine.read(
             full && 'reuse' in query && query.reuse !== undefined
               ? { ...query, reuse: { ...query.reuse, routing: undefined } }
               : query,
           )
-          const routing =
-            result.kind === 'incidents'
-              ? result.routing
-              : result.kind === 'publication'
-                ? result.states
-                : result.kind === 'routes'
-                  ? result
-                  : null
-          if (routing?.routingDelta !== undefined) patches++
-          return result
         },
         close: async () => engine.close(),
       },
@@ -120,7 +112,7 @@ it('publishes the same states and Dock count through consecutive routing snapsho
       record(openAsker, { type: 'request_resolved', id: open })
       record(personAsker, { type: 'question_withdrawn', requestId: person })
       const second = await observe()
-      if (!full) expect(patches).toBeGreaterThan(0)
+      if (!full) expect(reusedSnapshots).toBeGreaterThan(0)
       return { first, second }
     } finally {
       await world.cleanUp()
