@@ -488,7 +488,8 @@ export class ReopenAndAttach {
         mayHandItBack: mayHandBack(slot, sink),
       })
     // 1572 · named in the stall table apart from the history read before it.
-    return this.host.deps.mainThreadWork?.timed('look disclosure', disclose) ?? disclose()
+    const timing = this.host.deps.mainThreadWork
+    return timing === undefined ? disclose() : timing.timed('look disclosure', disclose)
   }
 
   attachOpenSessions(sink: RuntimeEventSink): ResumedSession[] {

@@ -154,7 +154,8 @@ export class WindowLooksAndClaims {
   }
 
   private timed<T>(what: string, work: () => T): T {
-    return this.deps.mainThreadWork?.timed(what, work) ?? work()
+    const timing = this.deps.mainThreadWork
+    return timing === undefined ? work() : timing.timed(what, work)
   }
 
   private startLooking(sessionId: string, sink: RuntimeEventSink): OneLook {
