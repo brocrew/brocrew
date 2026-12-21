@@ -52,6 +52,8 @@ const RETIRED_INDEXES = [
   'events_pieces_cover_idx',
   'events_routed_cover_idx',
   'events_questions_cover_idx',
+  // The questions read takes nearly the whole row, so trimming it saved nothing.
+  'events_questions_keys_idx',
 ]
 
 const secondsSince = (began: number): string => ((performance.now() - began) / 1000).toFixed(1)
