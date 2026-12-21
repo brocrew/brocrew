@@ -36,7 +36,7 @@ import type {
   WindowOpenWork,
   WorkDbRow,
 } from './session-store-rows'
-import { pieceStallOrdinals, readOrSkip, theFoldIndexHolds } from './store-helpers'
+import { oncePerAnswer, pieceStallOrdinals, readOrSkip, theFoldIndexHolds } from './store-helpers'
 import type { createTurnReadsPart } from './turn-reads'
 import type { createWorkStatementsPart } from './work-statements'
 import type { createLedgerEventsPart } from './ledger-events'
@@ -837,14 +837,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     unread: RowsUnread,
     work?: WindowOpenWork,
   ): (holder: string) => WhatAConversationIsWaitingOn {
-    const held = new Map<string, WhatAConversationIsWaitingOn>()
-    return (holder) => {
-      const mine = held.get(holder)
-      if (mine !== undefined) return mine
-      const outstanding = whatThisConversationIsWaitingOn(holder, unread, work)
-      held.set(holder, outstanding)
-      return outstanding
-    }
+    return oncePerAnswer((holder) => whatThisConversationIsWaitingOn(holder, unread, work))
   }
 
   return {

@@ -37,6 +37,18 @@ export function skipTheLedger(
   noteSkip?.(THE_WHOLE_LEDGER, error instanceof Error ? error.message : String(error))
 }
 
+/** `read`, memoised for one answer: each call holds its own cache, so a new answer reads again. */
+export function oncePerAnswer<T>(read: (id: string) => T): (id: string) => T {
+  const held = new Map<string, T>()
+  return (id) => {
+    const known = held.get(id)
+    if (known !== undefined) return known
+    const value = read(id)
+    held.set(id, value)
+    return value
+  }
+}
+
 export function readOrSkip<T>(
   sessionId: string,
   noteSkip: SkipNote | undefined,
