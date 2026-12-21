@@ -32,6 +32,7 @@ if (port) {
             openWorkspaceDatabase({
               ...request.opening,
               warn: (line) => port.postMessage({ warning: line }),
+              indexed: (line) => port.postMessage({ indexed: line }),
               migrate: (apply) => {
                 port.postMessage({ migrating: true })
                 apply()

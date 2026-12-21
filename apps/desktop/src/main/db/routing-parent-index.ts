@@ -1,7 +1,12 @@
 import type { AppDatabase } from './connection'
 import { TURN_ENDING_EVIDENCE_INDEX, TURN_ENDING_EVIDENCE_TERM } from './turn-ending-evidence'
 import { CARD_TARGET } from './card-target-index'
-import { PIECES_COVER_INDEX, QUESTIONS_COVER_INDEX, ROUTED_COVER_INDEX } from './fold-cover-indexes'
+import {
+  anIndexExists,
+  PIECES_COVER_INDEX,
+  QUESTIONS_COVER_INDEX,
+  ROUTED_COVER_INDEX,
+} from './fold-cover-indexes'
 import { QUEUED_MESSAGE_INDEX } from './queued-message-rows'
 import { ROUTED_STATUS_INDEX } from './routed-status-index'
 import { TURN_FOLD_INDEX } from './turn-fold-index'
@@ -40,22 +45,51 @@ const INDEXES = [
   QUESTIONS_COVER_INDEX,
 ]
 
+/** Indexes an earlier build made that no read uses now; each costs a write on every row it holds. */
+const RETIRED_INDEXES = ['events_wait_cover_idx']
+
+const secondsSince = (began: number): string => ((performance.now() - began) / 1000).toFixed(1)
+const pagesInUse = (db: AppDatabase): number =>
+  Number(db.pragma('page_count', { simple: true })) -
+  Number(db.pragma('freelist_count', { simple: true }))
+
 /**
  * Lets routing and direct card navigation seek their event keys. They change no data and are not migrations, so no recovery copy is made for
  * them and an older build opens the database and ignores them. If one cannot be created, opening continues with a warning and retries next time.
  * Routing can use slower reads; direct card navigation needs its index.
+ *
+ * An index that exists is never rebuilt, so one whose definition changes takes a new name, and the old name goes on the retired list.
+ * Each index built or dropped is said with its time, and a build with the space it took.
  */
 export function createRoutingParentIndex(
   db: AppDatabase,
   warn: (line: string) => void = console.warn,
+  said: (line: string) => void = () => undefined,
 ): void {
-  for (const { name, on } of INDEXES) {
+  const failed = (doing: string, began: number, error: unknown) =>
+    warn(
+      `database: the index ${doing} after ${secondsSince(began)} s (${error instanceof Error ? error.message : String(error)}); some reads may fail or take longer until the next open tries again`,
+    )
+  for (const name of RETIRED_INDEXES) {
+    if (!anIndexExists(db, name)) continue
+    const began = performance.now()
     try {
-      db.exec(`CREATE INDEX IF NOT EXISTS ${name} ON ${on}`)
+      db.exec(`DROP INDEX ${name}`)
+      said(`dropped the index ${name}, which no read uses now, in ${secondsSince(began)} s`)
     } catch (error) {
-      warn(
-        `database: the index ${name} could not be created (${error instanceof Error ? error.message : String(error)}); some reads may fail or take longer until the next open tries again`,
-      )
+      failed(`${name} could not be dropped`, began, error)
+    }
+  }
+  for (const { name, on } of INDEXES) {
+    if (anIndexExists(db, name)) continue
+    const began = performance.now()
+    const pages = pagesInUse(db)
+    try {
+      db.exec(`CREATE INDEX ${name} ON ${on}`)
+      const bytes = (pagesInUse(db) - pages) * Number(db.pragma('page_size', { simple: true }))
+      said(`built the index ${name} in ${secondsSince(began)} s, ${Math.round(bytes / 1e6)} MB`)
+    } catch (error) {
+      failed(`${name} could not be created`, began, error)
     }
   }
 }

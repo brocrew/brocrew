@@ -26,6 +26,7 @@ import {
 import { workspaceOpening } from '../src/main/storage/workspace-opening'
 import { WorkspaceUnavailable } from '../src/main/workspace-startup'
 import { bundleAWorker } from './helpers/bundle-a-worker'
+import { captureLog } from './lib/log-file'
 
 /**
  * Card 359 S1: the start's database open runs on the storage worker. Main gets the database ready
@@ -179,6 +180,27 @@ it('an index the worker could not create is said on main, and the workspace stil
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('events_request_parent_idx'))
   } finally {
     warn.mockRestore()
+  }
+})
+
+it('each index the worker builds is logged on main with its seconds and size, once', async () => {
+  const captured = await captureLog()
+  try {
+    const folder = aFolder()
+    await opening().open(request(folder), steps().migration)
+    const built = async () =>
+      (await captured.text()).split(/\r?\n/).filter((line) => line.includes('built the index'))
+    const lines = await built()
+    expect(lines).toContainEqual(
+      expect.stringMatching(
+        /\[info\] +\(database\) built the index events_pieces_cover_idx in \d+\.\d s, \d+ MB$/,
+      ),
+    )
+    expect(lines.filter((line) => line.includes('events_request_parent_idx '))).toHaveLength(1)
+    await opening().open(request(folder, true), steps().migration)
+    expect(await built()).toEqual(lines)
+  } finally {
+    await captured.close()
   }
 })
 
