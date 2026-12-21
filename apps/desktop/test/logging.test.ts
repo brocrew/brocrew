@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdtemp, open, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -409,6 +409,28 @@ it('rotates a full file to one older copy, so the two never pass twice the cap',
   expect(names).toEqual(['brocrew.log', 'brocrew.old.log'])
   for (const name of names) expect((await stat(join(root, 'logs', name))).size).toBeLessThan(2400)
 })
+
+it('keeps 36 hours of a busy day with Debug on, even just after it rotates', async () => {
+  // A busy 0.2.79 walk wrote 702 KB an hour with Debug on; each hour here is ten 70.2 KB lines.
+  const root = await folder()
+  const file = join(root, 'logs', 'brocrew.log')
+  openLog(file, { debug: true, console: false, sync: true })
+  const filler = 'x'.repeat(70_200)
+  // The oldest line kept opens the older copy, or the file itself before the first rotation.
+  const oldestHourKept = async () => {
+    const handle = await open(join(root, 'logs', 'brocrew.old.log')).catch(() => open(file))
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(200), 0, 200, 0)
+    await handle.close()
+    return Number(/hour (\d+) /.exec(buffer.toString('utf8', 0, bytesRead))![1])
+  }
+  // The first rotation drops nothing; old hours go only from the second, so run past it.
+  let shortest = Infinity
+  for (let hour = 0; hour < 80; hour++) {
+    for (let line = 0; line < 10; line++) logDebug('busy', `hour ${hour} ${filler}`)
+    if (hour >= 36) shortest = Math.min(shortest, hour - (await oldestHourKept()))
+  }
+  expect(shortest).toBeGreaterThanOrEqual(36)
+}, 60_000)
 
 it('keeps the Debug mode choice in the data folder, and reads a missing or broken one as off', async () => {
   const root = await folder()

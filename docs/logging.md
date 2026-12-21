@@ -11,7 +11,9 @@ filters their detail at the same file transport.
 - Console warnings/errors are copied to the file. Uncaught exceptions and default unhandled
   rejections are observed without changing the app's crash handling or dialogs.
 - Debug mode adds detail, such as each app call's channel, call number and duration.
-- Each file rotates at 5 MiB to `<name>.old.log`, replacing the older copy.
+- Each file rotates at 26 MiB to `<name>.old.log`, replacing the older copy, so a log takes at
+  most about 52 MiB on disk. A busy day with Debug mode on writes about 700 KB an hour, so the
+  two files keep at least 36 hours of it.
 - App log writes are asynchronous; the separate plugin service writes synchronously. Quitting
   adds no wait or flush, so queued app lines can be lost.
 

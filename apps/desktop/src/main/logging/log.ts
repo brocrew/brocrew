@@ -4,7 +4,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { CommittedWrite } from '../database/index'
 
-export const LOG_MAX_BYTES = 5 * 1024 * 1024
+/** A busy day with Debug on writes about 700 KB an hour: one full file still holds 36 hours. */
+export const LOG_MAX_BYTES = 26 * 1024 * 1024
 const STDERR_FD = 2
 
 export type LogLevel = 'error' | 'warn' | 'info' | 'debug'
