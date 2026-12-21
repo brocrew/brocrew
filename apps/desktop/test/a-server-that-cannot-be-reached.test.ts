@@ -8,9 +8,12 @@ import { create, fixture } from './lib/a-server-conversation'
 const UNREACHABLE = 'the server that conversation runs on cannot be reached just now'
 const NOT_STARTED = 'This conversation did not start: its server cannot be reached just now.'
 const SAID_NOT_STARTED = 'it could not start: its server cannot be reached just now.'
+const DENIED = 'someone@build-box: Permission denied (publickey).'
 
 interface OnAServer {
   readonly connectionId: string
+  /** What a conversation's ledger holds, oldest first. */
+  readonly eventsOf: (conversation: string) => readonly unknown[]
   /** A second conversation on the server, for the asker to reach. */
   readonly there: string
   readonly nextLink: ReturnType<typeof fixture>['nextLink']
@@ -30,6 +33,7 @@ async function onAServer(run: (on: OnAServer) => Promise<void>): Promise<void> {
     const tools = agentToolsFor(app, asker).tools
     await run({
       connectionId: connection.id,
+      eventsOf: (conversation) => world.store.events(conversation).map(({ event }) => event),
       there,
       nextLink,
       call: (name, args) => tools.find((one) => one.name === name)!.call(args),
@@ -84,15 +88,20 @@ it('a message that has to start a conversation again on a server that is down is
     const kept = await call('message_agent', { agent: there, text: 'What time is it there?' })
     expect(kept.structured).toMatchObject({
       outcome: 'ok',
-      receipt: { recipient: { state: { kind: 'cannot-run', cause: { reason: NOT_STARTED } } } },
+      receipt: {
+        recipient: {
+          state: { kind: 'cannot-run', cause: { reason: expect.stringContaining(NOT_STARTED) } },
+        },
+      },
     })
     expect(kept.text).toContain(SAID_NOT_STARTED)
     expect(kept.text).toContain('send a message to W2')
   }))
 
-it('a give that starts a new conversation on a server that is down says the server cannot be reached', () =>
-  onAServer(async ({ connectionId, nextLink, call }) => {
-    nextLink(true).close()
+it('a give that starts a new conversation on a server that is down says why, and the same address starts it once the server is back', () =>
+  onAServer(async ({ connectionId, nextLink, call, eventsOf }) => {
+    // The link says why it closed, as ssh does on its last line.
+    nextLink(true).close(new Error(DENIED))
 
     const given = await call('give_work', {
       profile: 'brobot',
@@ -107,8 +116,19 @@ it('a give that starts a new conversation on a server that is down says the serv
     // The work is kept in the one conversation it made, and the giver is told to use that one.
     expect(given.structured).toMatchObject({
       outcome: 'ok',
-      receipt: { recipient: { state: { kind: 'cannot-run', cause: { reason: NOT_STARTED } } } },
+      receipt: { recipient: { state: { kind: 'cannot-run' } } },
     })
     expect(given.text).toContain(SAID_NOT_STARTED)
+    expect(given.text).toContain(DENIED)
     expect(given.text).toContain('send a message to this address')
+
+    // Back up: a message to that address starts it, and it takes the kept task.
+    nextLink(true)
+    const owner = (given.structured as { agent: string }).agent
+    const sent = await call('message_agent', { agent: owner, text: 'The server is back.' })
+    expect(sent.structured).toMatchObject({ outcome: 'ok' })
+    expect(sent.text).not.toContain('could not start')
+    await vi.waitFor(() =>
+      expect(JSON.stringify(eventsOf(owner))).toContain('Run date and say what it prints.'),
+    )
   }))
