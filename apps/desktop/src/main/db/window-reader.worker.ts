@@ -2,6 +2,7 @@ import { sampleWorkerMemoryAfterRead } from '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
 import { WindowReadEngine } from './window-read-engine'
+import { PostedAnswers } from './window-answer-repeats'
 import { windowReadQuery } from '../database/window-read-protocol'
 import { WindowReadUnavailable } from '../database/window-reads'
 
@@ -37,6 +38,7 @@ if (parentPort !== null) {
   }
   if (engine !== undefined) {
     const reader = engine
+    const posted = new PostedAnswers()
     const mark =
       process.env.BROCREW_WINDOW_READ_TIMING === '1'
         ? (id: number, phase: 'start' | 'end') => {
@@ -69,11 +71,15 @@ if (parentPort !== null) {
         } finally {
           mark?.(id, 'end')
         }
+        const { answer, seq, repeats } = posted.shrink(result)
         port.postMessage({
           type: 'read',
           id,
-          result,
+          result: answer,
+          ...(seq === undefined ? {} : { seq }),
+          ...(repeats === undefined ? {} : { repeats }),
         })
+        posted.posted(result, seq)
       } catch (error) {
         port.postMessage({
           type: 'failed',

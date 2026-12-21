@@ -13,6 +13,7 @@ import {
   windowReadFailure,
 } from '../database/window-reads'
 import { isPlainRecord } from '@brobot2/runtime/wire-values'
+import { ReceivedAnswers } from './window-answer-repeats'
 
 const monotonicUs = () => Number(process.hrtime.bigint() / 1_000n)
 
@@ -63,6 +64,8 @@ export class WindowWorkerReader implements WindowStoreReader {
   private readonly exited: Promise<void>
   private resolveExit!: () => void
   private readonly pending = new Map<number, Pending>()
+  /** The last listing, routes and incidents answers, whose rows the next one may name. */
+  private readonly received = new ReceivedAnswers()
   /** The heavy reads sent to the worker and not yet answered. */
   private readonly heavyInWorker = new Set<number>()
   /** Heavy reads kept back while one is in the worker, in the order they were asked. */
@@ -266,9 +269,24 @@ export class WindowWorkerReader implements WindowStoreReader {
       this.fail()
       return
     }
-    const pending = this.pending.get(message.id)
-    if (pending === undefined || this.failed) return
     const receivedUs = this.reportTiming === undefined ? undefined : monotonicUs()
+    const pending = this.pending.get(message.id)
+    // A numbered answer is taken in even when nobody waits for it any more: the next may name its
+    // rows (1516).
+    const parsed =
+      message.type === 'read' &&
+      !this.failed &&
+      (pending !== undefined || message.seq !== undefined)
+        ? windowReadResult.safeParse(
+            this.received.restore(message.result, message.seq, message.repeats),
+          )
+        : undefined
+    if (parsed?.success === true) this.received.received(parsed.data, message.seq)
+    if (pending === undefined || this.failed) {
+      // An answer that could not be put back leaves the next ones unreadable: start again.
+      if (parsed?.success === false) this.fail()
+      return
+    }
     if (message.type === 'failed') {
       this.pending.delete(message.id)
       pending.cleanUp()
@@ -290,8 +308,7 @@ export class WindowWorkerReader implements WindowStoreReader {
       this.heavyAnswered(message.id)
       return
     }
-    const parsed = windowReadResult.safeParse(message.result)
-    if (message.type !== 'read' || !parsed.success || parsed.data.kind !== pending.kind) {
+    if (message.type !== 'read' || parsed?.success !== true || parsed.data.kind !== pending.kind) {
       this.fail()
       return
     }
