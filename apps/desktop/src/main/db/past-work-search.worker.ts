@@ -104,7 +104,8 @@ if (parentPort !== null) {
     }),
   )
   port.postMessage({ type: 'ready' })
-  listenForReaderWork(port, incoming, () => port.close(), ({ id, request }, callbacks) => {
+  const close = () => port.close()
+  listenForReaderWork(port, incoming, close, ({ id, request }, callbacks) => {
     cancelled = callbacks.cancelled
     try {
       const result =

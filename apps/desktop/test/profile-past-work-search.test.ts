@@ -889,9 +889,7 @@ it('continues a recent-first transcript preview through the real worker', async 
     w.directory,
     'preview.cjs',
   )
-  const reader = new PastWorkSearchReader(
-    () => new Worker(entry, { workerData: { file: w.file } }),
-  )
+  const reader = new PastWorkSearchReader(() => new Worker(entry, { workerData: { file: w.file } }))
   cleanups.push(() => reader.close())
   const search = new WorkSearch(
     {
