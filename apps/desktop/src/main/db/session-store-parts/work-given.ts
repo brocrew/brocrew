@@ -13,9 +13,9 @@ import {
   deleteTheTree,
   piecesHeldOutsideBelow,
   providerSessionsOf,
+  removeRowsBeforeTheDelete,
 } from '../conversation-tree'
 import { createDigestWindowRead } from '../digest-window-read'
-import { removeHistoryRows } from '../event-retention'
 import { FOLD_TERM } from '../fold-index'
 import { forestListing } from '../../database/forest-listing'
 import type { ForestedNode } from '../forest-store'
@@ -123,7 +123,7 @@ type WorkGivenMethods = Pick<
   | 'piecesHeldOutsideBelow'
   | 'providerSessionsOf'
   | 'deleteTheTree'
-  | 'removeHistoryRows'
+  | 'removeRowsBeforeTheDelete'
   | 'spawnedBy'
   | 'startedHereCounts'
   | 'conversationBinding'
@@ -737,8 +737,8 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       return deleted
     },
 
-    removeHistoryRows(conversation) {
-      return removeHistoryRows(db, conversation)
+    removeRowsBeforeTheDelete(conversation) {
+      return removeRowsBeforeTheDelete(db, conversation)
     },
 
     spawnedBy(sessionId) {

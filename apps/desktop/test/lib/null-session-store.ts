@@ -247,7 +247,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   deleteTheTree: () => {
     throw new Error('there is no database to delete a conversation from')
   },
-  removeHistoryRows: () => 0,
+  removeRowsBeforeTheDelete: () => 0,
   conversationBinding: () => null,
   workThisOneGaveOut: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),
   workThisOneWasGiven: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),

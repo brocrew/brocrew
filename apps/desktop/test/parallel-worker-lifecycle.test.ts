@@ -90,7 +90,8 @@ describe('worker pools follow whole-tree lifecycle decisions', () => {
     expect(await host.deleteConversation(giver, ['records'], world.window)).toMatchObject({
       done: true,
       removed: [],
-      recordsKept: expect.stringContaining('couldn’t delete its records'),
+      // Its launch rows went first, so the delete says most of its history is already gone.
+      recordsKept: expect.stringContaining('Most of its history is already gone'),
     })
     expect(world.store.recordedOne(worker)).not.toBeNull()
     expect(world.kept(identity)).toEqual(before)
