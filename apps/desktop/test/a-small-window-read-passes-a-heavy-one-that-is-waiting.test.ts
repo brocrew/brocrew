@@ -190,4 +190,26 @@ describe("a read a person's window or phone asked for goes ahead of every read t
     await settle()
     expect(await theWorkerRunsEverything(worker)).toEqual([1, 4, 2, 3])
   })
+
+  it("is not a read that work the person's command started asks once the command has answered", async () => {
+    const { worker, reader } = await aReaderReadyFor()
+    const reads = [reader.read(small()), reader.read(small())]
+    let later: (() => void) | undefined
+    const itsPumpRead = new Promise<unknown>((resolve) => {
+      later = () => resolve(reader.read(heavy()))
+    })
+    await askingAs(
+      'createSession',
+      async () => {
+        // A conversation's event pump, started by the command and going on after it.
+        setTimeout(() => later?.(), 0)
+      },
+      true,
+    )
+    await new Promise((resolve) => setTimeout(resolve, 5))
+    reads.push(itsPumpRead)
+    for (const read of reads) void read.catch(() => {})
+    await settle()
+    expect(await theWorkerRunsEverything(worker)).toEqual([1, 2, 3])
+  })
 })
