@@ -298,6 +298,20 @@ describe('§2 · open', () => {
   )
 
   it.skipIf(!posix)(
+    '⚑ a lock naming this Mac by its old name: open while its process runs here, and once it has exited it goes (card 1647)',
+    async () => {
+      const root = aRoot()
+      const folder = aWorkspace(root, 'renamed')
+      const context = aContext(root, [folder])
+      const sleeper = await aSleeper()
+      aLock(folder, `${hostname()}-before-${String(sleeper.pid)}`)
+      await refusedBoth(folder, context, root, OPEN)
+      await gone(sleeper)
+      await goesToTheTrash(folder, context, root, folder)
+    },
+  )
+
+  it.skipIf(!posix)(
     '⛔ a lock naming a process it may not signal (pid 1) is open; one naming pid 0 is no sign it runs: it goes',
     async () => {
       const root = aRoot()

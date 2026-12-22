@@ -179,12 +179,6 @@ describe('§1 · every refusal, in words', () => {
       expect(await refusalOf(unclear, asClosed)).toBe(
         'This workspace is open. Quit it first, then delete it.',
       )
-      // A lock from another computer: nothing here can say, and the words say what can be done.
-      unlinkSync(join(unclear, 'SingletonLock'))
-      symlinkSync('another-computer-12345', join(unclear, 'SingletonLock'))
-      expect(await refusalOf(unclear, asClosed)).toBe(
-        'This workspace was last opened on another computer (another-computer), and BroCrew cannot tell whether it is open there. If it is not, delete the folder yourself.',
-      )
       // A lock that is not one (a copy that made the link a file): no sign it runs (card 1647).
       unlinkSync(join(unclear, 'SingletonLock'))
       writeFileSync(join(unclear, 'SingletonLock'), '')
