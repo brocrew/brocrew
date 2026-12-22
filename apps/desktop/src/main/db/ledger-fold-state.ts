@@ -10,7 +10,10 @@ export interface KeptFold<T> {
   readonly newest: number | null
   readonly answer: T
 }
-export type SnapshotFoldAnswers = Map<string, Map<string, KeptFold<unknown>>>
+export type SnapshotFoldAnswers = Map<string, Map<string, KeptFold<unknown>>> & {
+  /** Told of each ledger folded whole, neither kept nor carried forward, and how long it took. */
+  readonly noteWholeFold?: (kind: string, sessionId: string, ms: number) => void
+}
 type CarriedForward<T> = (sessionId: string, generation: number, after: number, held: T) => T | null
 
 /**
@@ -150,6 +153,16 @@ export function createLedgerFoldState(
       new Map()) as Map<string, KeptFold<T>>
     if (snapshotKey !== undefined) snapshotAnswers?.set(snapshotKey, folded)
     keptFolds.push(folded)
+    const note = snapshotAnswers?.noteWholeFold
+    const whole = (sessionId: string, run: () => T): T => {
+      if (note === undefined || snapshotKey === undefined) return run()
+      const began = performance.now()
+      try {
+        return run()
+      } finally {
+        note(snapshotKey, sessionId, performance.now() - began)
+      }
+    }
     const keep = (sessionId: string, kept: KeptFold<T>): void => {
       // Most recently used last, so the cap drops the conversation unread longest.
       folded.delete(sessionId)
@@ -193,12 +206,16 @@ export function createLedgerFoldState(
           folded.delete(sessionId)
         }
       }
-      if (noteSkip === undefined) return (unkept ?? fold)(sessionId)
+      // An `unkept` read is noted by its own keeper.
+      if (noteSkip === undefined)
+        return unkept === undefined ? whole(sessionId, () => fold(sessionId)) : unkept(sessionId)
       let readEveryRow = true
-      const answer = fold(sessionId, (ordinal, cause) => {
-        readEveryRow = false
-        noteSkip(ordinal, cause)
-      })
+      const answer = whole(sessionId, () =>
+        fold(sessionId, (ordinal, cause) => {
+          readEveryRow = false
+          noteSkip(ordinal, cause)
+        }),
+      )
       if (readEveryRow && (oneSnapshot || !db.inTransaction))
         keep(sessionId, { generation, newest, answer })
       return answer

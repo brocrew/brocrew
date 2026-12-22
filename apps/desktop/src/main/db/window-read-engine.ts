@@ -37,6 +37,7 @@ import {
   type WindowReadQuery,
   type WindowReadResult,
   type WindowRoutes,
+  type WholeFoldsMade,
   type WindowListingStates,
 } from '../database/window-read-protocol'
 import { WindowReadUnavailable } from '../database/window-reads'
@@ -198,6 +199,32 @@ function recordReconciliationReads(
   }
 }
 
+/** The folds one read made whole, by fold kind and conversation. */
+function aWholeFoldTally() {
+  let folds = 0
+  let ms = 0
+  const each = new Map<string, [kind: string, sessionId: string, ms: number]>()
+  return {
+    note(kind: string, sessionId: string, took: number): void {
+      folds++
+      ms += took
+      const key = `${kind}\u0000${sessionId}`
+      const one = each.get(key)
+      if (one === undefined) each.set(key, [kind, sessionId, took])
+      else one[2] += took
+    },
+    made(): WholeFoldsMade | undefined {
+      if (folds === 0) return undefined
+      const top = [...each.values()].sort((a, b) => b[2] - a[2]).slice(0, 3)
+      return {
+        folds,
+        ms: Math.round(ms),
+        top: top.map(([kind, sessionId, took]) => [kind, sessionId, Math.round(took)]),
+      }
+    },
+  }
+}
+
 /** Marks a reading one of whose statements was bound to no id: it may read anyone's rows. */
 const UNBOUND = '\u0000unbound'
 
@@ -227,7 +254,10 @@ const scalarRow = (row: unknown): row is Record<string, string | number | null> 
 
 export class WindowReadEngine {
   private readonly db: AppDatabase
-  private readonly answers: SnapshotFoldAnswers = windowFoldCache()
+  private wholeFolds = aWholeFoldTally()
+  private readonly answers: SnapshotFoldAnswers = windowFoldCache(undefined, (kind, id, ms) =>
+    this.wholeFolds.note(kind, id, ms),
+  )
   private cacheToken: string | undefined
   /**
    * Every fold kept since was read at or after a token's snapshot, so the caller's `changed` list
@@ -262,6 +292,7 @@ export class WindowReadEngine {
   read(input: WindowReadQuery, abandoned: () => boolean = () => false): WindowReadResult {
     // A read that threw part way can leave `asking` set; clear it.
     this.asking = undefined
+    this.wholeFolds = aWholeFoldTally()
     const query = windowReadQuery.parse(input)
     const keepsFolds = readKeepsFolds(query)
     const reuse = 'reuse' in query ? query.reuse : undefined
@@ -825,6 +856,11 @@ export class WindowReadEngine {
   close(): void {
     this.dropFolds()
     this.db.close()
+  }
+
+  /** What the last read folded whole, for its slow-read timing line; undefined when nothing. */
+  wholeFoldsMade(): WholeFoldsMade | undefined {
+    return this.wholeFolds.made()
   }
 
   /**

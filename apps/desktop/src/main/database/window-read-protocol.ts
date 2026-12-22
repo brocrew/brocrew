@@ -676,3 +676,18 @@ export interface WindowStoreReader {
   read(query: WindowReadQuery, signal?: AbortSignal): Promise<WindowReadResult>
   close(): Promise<void>
 }
+
+/**
+ * What a read folded whole, sent on its debug end mark: how many folds, their total time in ms,
+ * and the three longest by fold kind and conversation id.
+ */
+export const wholeFoldsMade = z
+  .object({
+    folds: z.number().int().positive().safe(),
+    ms: z.number().int().nonnegative().safe(),
+    top: z
+      .array(z.tuple([z.string(), z.string(), z.number().int().nonnegative().safe()]))
+      .max(3),
+  })
+  .strict()
+export type WholeFoldsMade = z.infer<typeof wholeFoldsMade>
