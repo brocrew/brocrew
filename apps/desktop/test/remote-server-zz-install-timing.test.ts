@@ -1,0 +1,722 @@
+import { spawn, spawnSync } from 'node:child_process'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs'
+import { cpus, tmpdir, userInfo } from 'node:os'
+import { Worker } from 'node:worker_threads'
+import { join } from 'node:path'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  encodeLine,
+  LineReader,
+  agentHostVersion,
+  agentHostFolder,
+  serviceName,
+  type ServerState,
+} from '@brobot2/shared/remote-server'
+import { buildAgentHost } from '../../../scripts/build-agent-host.mjs'
+import { checkAgentHost, agentHostModels, agentHostFrom } from '../src/main/remote-server/check'
+import { installAgentHost, NODE_VERSION, removeAgentHost } from '../src/main/remote-server/install'
+import type { Provider, ProviderConnection } from '@brobot2/shared'
+import type { ServerLink } from '../src/main/connections/server-link'
+import { aDoorOverServers } from './helpers/a-door'
+
+vi.mock('node:child_process', async (importOriginal) => {
+  const childProcess = await importOriginal<typeof import('node:child_process')>()
+  return { ...childProcess, spawn: vi.fn(childProcess.spawn) }
+})
+
+/**
+ * The agent host is installed and started over `ssh`. Here the "server" is a folder: a stand-in
+ * `ssh` runs the command in it, with the account's home inside, and a stand-in `systemctl` starts
+ * the program the unit names. The real ssh, systemd, Node download and Codex run in the container
+ * check (apps/desktop/smoke/remote-server-container.smoke.ts).
+ */
+
+const CONNECTION = 'c1'
+const TARGET = { host: 'build-box', connection: CONNECTION, provider: 'codex' }
+
+let work: string
+let program: ReturnType<typeof agentHostFrom>
+let server: string
+let home: string
+
+const SSH = (root: string) => `#!/bin/sh
+while [ "$1" != "--" ]; do shift; done; shift
+host="$1"; shift
+if [ "$host" = unreachable ]; then
+  echo "ssh: Could not resolve hostname unreachable: Name or service not known" >&2; exit 255
+fi
+if [ "$host" = lan-box ]; then
+  echo "ssh: connect to host lan-box port 22: No route to host" >&2; exit 255
+fi
+[ -f "${root}/noise" ] && echo "Welcome to the server"
+echo "$*" >> "${root}/ssh.log"
+# The server program is slow to answer while the test holds it.
+case "$*" in *bridge*) while [ -f "${root}/hold" ]; do sleep 0.02; done ;; esac
+# The link dies under this ssh: it is killed, as a dropped connection kills it.
+[ -f "${root}/link-dies" ] && kill -9 $$
+# The link dies part-way through the program being copied: the server reads a cut-short stream that
+# ends, and runs on, as a server does when the Mac's ssh is killed.
+if [ -f "${root}/cut-short" ]; then
+  case "$*" in *"server.mjs.XXXXXX"*)
+    head -c 4096 > "${root}/partial"
+    HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*" < "${root}/partial"; exit ;;
+  esac
+fi
+# What runs on the server runs on after this ssh is killed, as on a real server. Its input is
+# handed on through another descriptor: dash gives a background command /dev/null for input first.
+exec 3<&0
+( HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*"; code=$?; echo "$code $*" >> "${root}/done.log"; exit $code ) <&3 3<&- &
+trap 'exit 143' TERM
+wait $!
+`
+
+/** The server's own \`uname\`: Linux, unless the test names another system or none. */
+const UNAME = (root: string) => `#!/bin/sh
+if [ "$1" = -s ]; then
+  [ -f "${root}/system" ] && { cat "${root}/system"; exit; }
+  [ -f "${root}/no-uname" ] && { echo "'uname' is not recognized as an internal or external command," >&2; exit 1; }
+  echo Linux; exit
+fi
+exec /usr/bin/uname "$@"
+`
+
+const SYSTEMCTL = (root: string) => `#!/bin/sh
+echo "systemctl $*" >> "${root}/systemctl.log"
+verb="$2"; for unit; do :; done
+# Each unit runs its own program, as on a server.
+pid="${root}/pid-$unit"
+if [ "$verb" = is-active ]; then
+  [ -f "$pid" ] && kill -0 "$(cat "$pid")" 2>/dev/null; exit
+fi
+# A setup is held part-way while the test says so.
+if [ "$verb" = enable ]; then
+  while [ -f "${root}/hold-enable" ]; do sleep 0.02; done
+  : > "${root}/enabled-$unit"
+  # Its word after the work meets the Mac's ssh gone, which ends it, as on a real server.
+  [ -f "${root}/enable-dies" ] && kill -PIPE $$
+fi
+if [ "$verb" = disable ]; then
+  rm -f "${root}/enabled-$unit"
+  # As systemd's stop, it returns once the program has ended.
+  if [ "$3" = --now ] && [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null; then
+    while kill -0 "$(cat "$pid")" 2>/dev/null; do sleep 0.02; done
+  fi
+fi
+if [ "$verb" = restart ] && [ ! -f "${root}/no-start" ]; then
+  [ -f "$pid" ] && kill "$(cat "$pid")" 2>/dev/null
+  line=$(sed -n 's/^ExecStart=//p' "$HOME/.config/systemd/user/$unit.service")
+  nohup sh -c "echo \\$\\$ > '$pid'; exec $line" >/dev/null 2>&1 &
+fi
+`
+/** Stops the program a unit runs, as `systemctl stop` would; true when one was running. */
+function stopUnit(unit: string): boolean {
+  try {
+    process.kill(Number(readFileSync(join(server, `pid-${unit}`), 'utf8')))
+    return true
+  } catch {
+    return false
+  }
+}
+/** Whether a unit's program is running and whether it starts at boot, on the stand-in server. */
+function unitOf(connection: string): { running: boolean; enabled: boolean } {
+  const unit = serviceName(connection)
+  let running = false
+  try {
+    process.kill(Number(readFileSync(join(server, `pid-${unit}`), 'utf8')), 0)
+    running = true
+  } catch {
+    // none is running
+  }
+  return { running, enabled: existsSync(join(server, `enabled-${unit}`)) }
+}
+
+function aServer(): void {
+  server = mkdtempSync(join(tmpdir(), 'r-'))
+  home = join(server, 'h')
+  mkdirSync(join(server, 'bin'))
+  mkdirSync(home)
+  writeFileSync(join(server, 'ssh'), SSH(server), { mode: 0o755 })
+  writeFileSync(join(server, 'bin', 'systemctl'), SYSTEMCTL(server), { mode: 0o755 })
+  writeFileSync(join(server, 'bin', 'uname'), UNAME(server), { mode: 0o755 })
+  // Node is already there, so no download.
+  const node = join(home, `.brocrew/node/${NODE_VERSION}/bin`)
+  mkdirSync(node, { recursive: true })
+  symlinkSync(process.execPath, join(node, 'node'))
+}
+
+const options = (extra = {}) => ({ ssh: { program: join(server, 'ssh') }, startWait: 3, ...extra })
+const say = (name: string, text: string) => writeFileSync(join(server, name), text)
+const calls = (file: string, what: string): number =>
+  existsSync(join(server, file))
+    ? readFileSync(join(server, file), 'utf8')
+        .split('\n')
+        .filter((line) => line.includes(what)).length
+    : 0
+const installed = () => readFileSync(join(agentHostFolder(home, CONNECTION), 'server.mjs'))
+
+beforeAll(async () => {
+  work = mkdtempSync(join(tmpdir(), 'rsb-'))
+  const out = join(work, 'server.mjs')
+  await buildAgentHost({
+    entry: join(import.meta.dirname, 'lib/agent-host-entry.ts'),
+    out,
+  })
+  program = agentHostFrom(readFileSync(out))
+})
+afterAll(() => rmSync(work, { recursive: true, force: true }))
+
+beforeEach(aServer)
+const burners = Array.from({ length: cpus().length }, () => new Worker('while (true) {}', { eval: true }))
+afterAll(() => Promise.all(burners.map((one) => one.terminate())))
+const listing = (folder: string): string[] => {
+  try {
+    return readdirSync(folder, { withFileTypes: true }).flatMap((entry) =>
+      entry.isDirectory() ? listing(join(folder, entry.name)) : [join(folder, entry.name)],
+    )
+  } catch {
+    return ['(gone)']
+  }
+}
+afterEach(() => {
+  const pids: string[] = []
+  for (const file of readdirSync(server))
+    if (file.startsWith('pid-')) {
+      pids.push(readFileSync(join(server, file), 'utf8').trim())
+      stopUnit(file.slice('pid-'.length))
+    }
+  const stopped = Date.now()
+  try {
+    rmSync(server, { recursive: true, force: true })
+  } catch (error) {
+    const alive = pids.filter((pid) => {
+      try {
+        process.kill(Number(pid), 0)
+        return true
+      } catch {
+        return false
+      }
+    })
+    console.log('ZZFAIL ' + String(error) + ' | ms since stop ' + String(Date.now() - stopped) + ' | pids ' + pids.join(',') + ' alive ' + alive.join(',') + ' | left ' + listing(server).join(' ; '))
+    throw error
+  }
+})
+
+describe.skipIf(process.platform === 'win32')(
+  'BroCrew installs the agent host over an ssh connection',
+  () => {
+    it('checks Claude and reads its models through the same server paths', async () => {
+      say('linger', 'yes')
+      const target = { ...TARGET, provider: 'claude' }
+      expect(await checkAgentHost(target, program, options())).toEqual({
+        state: 'ready',
+        reason: 'Claude is installed.',
+      })
+      expect(await agentHostModels(target, options())).toEqual(['claude-stand-in-model'])
+      const missing: ServerState = {
+        state: 'cannot-connect',
+        reason: "Claude isn't installed on the server.",
+      }
+      say('readiness', JSON.stringify(missing))
+      expect(await checkAgentHost(target, program, options())).toEqual(missing)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('installs and starts the program on the first check, then reports what it says', async () => {
+      say('linger', 'yes')
+      expect(await checkAgentHost(TARGET, program, options())).toEqual({
+        state: 'ready',
+        reason: 'Stand-in is ready.',
+      })
+      expect(installed().equals(program.bytes)).toBe(true)
+      const unit = readFileSync(
+        join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`),
+        'utf8',
+      )
+      expect(unit).toContain(
+        `ExecStart=${home}/.brocrew/node/${NODE_VERSION}/bin/node ${agentHostFolder(home, CONNECTION)}/server.mjs serve`,
+      )
+      expect(unit).toContain('WantedBy=default.target')
+      expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(1)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it.each([
+      ['a Mac', 'system', 'Darwin'],
+      ['a server whose shell knows no uname, as Windows', 'no-uname', ''],
+    ])('says %s runs no agents, and puts nothing there', async (_server, file, text) => {
+      say('linger', 'yes')
+      say(file, text)
+      expect(await checkAgentHost(TARGET, program, options())).toEqual({
+        state: 'cannot-connect',
+        reason: 'BroCrew runs on Linux servers only.',
+      })
+      expect(existsSync(agentHostFolder(home, CONNECTION))).toBe(false)
+      expect(calls('systemctl.log', 'restart')).toBe(0)
+    })
+
+    it('reads past what a login prints before the program answers', async () => {
+      say('linger', 'yes')
+      say('noise', '')
+      expect((await checkAgentHost(TARGET, program, options())).state).toBe('ready')
+    })
+
+    it('ends Check when ssh connects but the program never answers', async () => {
+      writeFileSync(join(server, 'ssh'), '#!/bin/sh\nexec sleep 10\n', { mode: 0o755 })
+      const timeout = AbortSignal.timeout.bind(AbortSignal)
+      const caller = timeout(500)
+      const deadline = vi.spyOn(AbortSignal, 'timeout').mockImplementationOnce(() => timeout(25))
+      try {
+        const answer = await checkAgentHost(TARGET, program, options({ signal: caller }))
+        expect(answer.state).toBe('cannot-connect')
+        expect(deadline).toHaveBeenCalledWith(30_000)
+        expect(caller.aborted).toBe(false)
+      } finally {
+        deadline.mockRestore()
+      }
+    })
+
+    it('waits for the readiness answer as long as the server lets its provider install run', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      // Every other question still ends at its 30 s, made 2 s here; the readiness answer, like a
+      // provider install on a slow server, takes longer than that.
+      say('readiness-wait', '3000')
+      const timeout = AbortSignal.timeout.bind(AbortSignal)
+      const shorter = vi
+        .spyOn(AbortSignal, 'timeout')
+        .mockImplementation((ms) => timeout(ms === 30_000 ? 2_000 : ms))
+      try {
+        expect((await checkAgentHost(TARGET, program, options())).state).toBe('ready')
+      } finally {
+        shorter.mockRestore()
+      }
+    })
+
+    it('leaves a program of the same build alone', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      expect((await checkAgentHost(TARGET, program, options())).state).toBe('ready')
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('installs nothing when the link dies while it asks the program, as a dropped connection does', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      say('link-dies', '')
+      const answer = await checkAgentHost(TARGET, program, options())
+      expect(answer).toMatchObject({ state: 'cannot-connect', linkFailed: true })
+      expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('keeps the program in place when a new one arrives cut short', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      say('cut-short', '')
+      const answer = await checkAgentHost(TARGET, newer, options())
+      expect(answer.state).toBe('cannot-connect')
+      expect(answer.reason).toBe('Install failed: The agent host arrived cut short.')
+      expect(installed().equals(program.bytes)).toBe(true)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('runs one check at a time per connection, so conversations checking at once share one install', async () => {
+      say('linger', 'yes')
+      const [first, second] = await Promise.all([
+        checkAgentHost(TARGET, program, options()),
+        checkAgentHost(TARGET, program, options()),
+      ])
+      expect([first.state, second.state]).toEqual(['ready', 'ready'])
+      expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it.each(Array.from({ length: 300 }, (_, round) => [round % 2 === 0 ? 'first' : 'second', round] as const))(
+      'lets the %s of two checks at once be cancelled without cancelling the other (round %i)',
+      async (cancelled) => {
+        say('linger', 'yes')
+        const stop = new AbortController()
+        const first = checkAgentHost(
+          TARGET,
+          program,
+          options(cancelled === 'first' ? { signal: stop.signal } : {}),
+        )
+        const second = checkAgentHost(
+          TARGET,
+          program,
+          options(cancelled === 'second' ? { signal: stop.signal } : {}),
+        )
+        stop.abort(new Error('closed by the person'))
+        const [gone, kept] = cancelled === 'first' ? [first, second] : [second, first]
+        await expect(gone).rejects.toThrow('closed by the person')
+        expect((await kept).state).toBe('ready')
+        expect(calls('ssh.log', 'cat > "$new"')).toBe(1)
+      },
+    )
+
+    it('starts no check for a caller already cancelled', async () => {
+      const launch = vi.mocked(spawn)
+      launch.mockClear()
+      const stop = new AbortController()
+      const reason = new Error('closed by the person')
+      stop.abort(reason)
+      const result = await checkAgentHost(TARGET, program, options({ signal: stop.signal })).catch(
+        (failure: unknown) => failure,
+      )
+      expect(launch).not.toHaveBeenCalled()
+      expect(result).toBe(reason)
+    })
+
+    it('checks afresh when asked just after every waiting caller cancelled the check', async () => {
+      say('linger', 'yes')
+      const stop = new AbortController()
+      const gone = checkAgentHost(TARGET, program, options({ signal: stop.signal }))
+      stop.abort(new Error('closed by the person'))
+      const fresh = checkAgentHost(TARGET, program, options())
+      await expect(gone).rejects.toThrow('closed by the person')
+      expect((await fresh).state).toBe('ready')
+    })
+
+    /** The app's door over connections on the stand-in server, which a test removes from. */
+    function aDoorOnTheBox(first: readonly [string, Provider][]) {
+      const onTheBox = (id: string, provider: Provider): ProviderConnection => ({
+        id,
+        provider,
+        name: id,
+        authMethod: 'sign-in',
+        credentialSource: 'provider-sign-in',
+        sshHost: 'build-box',
+        enabled: true,
+      })
+      const records = first.map(([id, provider]) => onTheBox(id, provider))
+      const link: ServerLink = {
+        check: (of, signal) => checkAgentHost(of, program, options({ signal })),
+        models: (of, signal) => agentHostModels(of, options({ signal })),
+        remove: (of) => removeAgentHost(of.host, of.connection, options().ssh),
+        runtime: () => {
+          throw new Error('No turn runs in this test')
+        },
+      }
+      const door = aDoorOverServers(link, records, undefined, {
+        remove: async (id) => {
+          records.splice(
+            records.findIndex((one) => one.id === id),
+            1,
+          )
+        },
+      })
+      return { door, add: (id: string, provider: Provider) => records.push(onTheBox(id, provider)) }
+    }
+    const setUpsDone = () => calls('done.log', 'server.mjs.XXXXXX')
+
+    it('never installs or starts a removed connection again, though another is added on its server at once', async () => {
+      say('linger', 'yes')
+      const { door, add } = aDoorOnTheBox([[CONNECTION, 'claude']])
+      expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
+      const enabled = `--user enable ${serviceName(CONNECTION)}`
+      expect(calls('systemctl.log', enabled)).toBe(1)
+
+      // Providers asks the server again, and the server is slow to answer.
+      say('hold', '')
+      const asked = calls('ssh.log', 'bridge')
+      const late = door.ownStanding(CONNECTION)
+      await vi.waitFor(() => expect(calls('ssh.log', 'bridge')).toBe(asked + 1))
+      await door.connections.remove(CONNECTION, 'claude')
+      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+      // Codex is added on the same server at once.
+      add('c2', 'codex')
+      const added = door.ownStanding('c2')
+      rmSync(join(server, 'hold'))
+      await late
+
+      expect((await added)?.offered).toBe(true)
+      expect(calls('systemctl.log', `--user enable ${serviceName('c2')}`)).toBe(1)
+      expect(calls('systemctl.log', enabled)).toBe(1)
+      expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+      expect(unitOf('c2')).toEqual({ running: true, enabled: true })
+    })
+
+    it.each(['runs to its end', 'is ended by its ssh being gone'] as const)(
+      'leaves nothing of a connection removed while its first setup runs on the server, which %s, and no other service is touched',
+      async (setUp) => {
+        say('linger', 'yes')
+        const { door } = aDoorOnTheBox([
+          ['c2', 'codex'],
+          [CONNECTION, 'claude'],
+        ])
+        expect((await door.ownStanding('c2'))?.offered).toBe(true)
+        // The first setup is under way on the server when the connection is removed.
+        say('hold-enable', '')
+        if (setUp === 'is ended by its ssh being gone') say('enable-dies', '')
+        const first = door.ownStanding(CONNECTION)
+        await vi.waitFor(() =>
+          expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(1),
+        )
+        const before = setUpsDone()
+        await door.connections.remove(CONNECTION, 'claude')
+        await first
+        rmSync(join(server, 'hold-enable'))
+        await vi.waitFor(() => expect(setUpsDone()).toBe(before + 1), { timeout: 10_000 })
+
+        expect(unitOf(CONNECTION)).toEqual({ running: false, enabled: false })
+        expect(
+          existsSync(join(home, `.config/systemd/user/${serviceName(CONNECTION)}.service`)),
+        ).toBe(false)
+        expect(unitOf('c2')).toEqual({ running: true, enabled: true })
+        expect(calls('systemctl.log', `disable --now ${serviceName('c2')}`)).toBe(0)
+      },
+    )
+
+    it('restarts nothing when the same program is installed again on a running service', async () => {
+      // As a copy still running on the server after its ssh was cut, behind a later install.
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      await installAgentHost('build-box', CONNECTION, program.bytes, {
+        program: join(server, 'ssh'),
+      })
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+      expect(installed().equals(program.bytes)).toBe(true)
+    })
+
+    it('replaces an older program when no turn is running', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      expect((await checkAgentHost(TARGET, newer, options())).state).toBe('ready')
+      expect(installed().equals(newer.bytes)).toBe(true)
+      expect(calls('systemctl.log', 'restart')).toBe(2)
+    })
+
+    it('leaves an older program that is running a turn, and says so', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      say('running', '1')
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      const answer = await checkAgentHost(TARGET, newer, options())
+      expect(answer.state).toBe('cannot-connect')
+      expect(answer.reason).toMatch(/turn/)
+      expect(answer.command).toBeUndefined()
+      expect(installed().equals(program.bytes)).toBe(true)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('asks for the admin command when the service would stop at logout', async () => {
+      const answer = await checkAgentHost(TARGET, program, options())
+      expect(answer.state).toBe('needs-admin')
+      expect(answer.reason).toBe('The server needs one admin command.')
+      expect(answer.command).toBe(
+        `ssh -t build-box 'sudo loginctl enable-linger ${userInfo().username}'`,
+      )
+    })
+
+    it('offers the admin steps as one line that, pasted on the Mac, runs each of them on the server', async () => {
+      say('linger', 'yes')
+      const command =
+        "sudo loginctl enable-linger fern && printf '%s\\n' 'abi <abi/4.0>,' '  userns,' | sudo tee /etc/x >/dev/null && sudo reload x"
+      say(
+        'readiness',
+        JSON.stringify({
+          state: 'needs-admin',
+          reason: 'The server needs one admin command.',
+          command,
+        }),
+      )
+      const answer = await checkAgentHost({ ...TARGET, host: 'you@build-box' }, program, options())
+      expect(answer.state).toBe('needs-admin')
+      // A stand-in sudo that writes down what it was asked and what it was given to write.
+      const stand = join(server, 'stand')
+      mkdirSync(stand)
+      writeFileSync(
+        join(stand, 'sudo'),
+        '#!/bin/sh\necho "$*" >> "$LOG"\n[ "$1" = tee ] && cat > "$LOG.written"\nexit 0\n',
+        { mode: 0o755 },
+      )
+      const ssh = 'ssh() { printf "%s|" "$2" >> "$LOG"; sh -c "$3"; }'
+      const pasted = spawnSync('sh', ['-c', `${ssh}; ${answer.command}`], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PATH: `${stand}:${process.env['PATH']}`,
+          LOG: join(server, 'sudo.log'),
+        },
+      })
+      expect(pasted.status).toBe(0)
+      expect(readFileSync(join(server, 'sudo.log'), 'utf8')).toBe(
+        'you@build-box|loginctl enable-linger fern\ntee /etc/x\nreload x\n',
+      )
+      expect(readFileSync(join(server, 'sudo.log.written'), 'utf8')).toBe(
+        'abi <abi/4.0>,\n  userns,\n',
+      )
+    })
+
+    it('passes on what the provider says on the server, such as not signed in', async () => {
+      say('linger', 'yes')
+      const said: ServerState = { state: 'not-signed-in', reason: 'Codex is not signed in.' }
+      say('readiness', JSON.stringify(said))
+      expect(await checkAgentHost(TARGET, program, options())).toEqual(said)
+    })
+
+    it('offers a sign-in the person pastes in Terminal: over ssh -t, whatever the server command holds', async () => {
+      say('linger', 'yes')
+      const command = `printf %s "it's $HOME"`
+      say(
+        'readiness',
+        JSON.stringify({ state: 'not-signed-in', reason: 'Not signed in on the server.', command }),
+      )
+      const answer = await checkAgentHost({ ...TARGET, host: 'build$team' }, program, options())
+      expect(answer).toMatchObject({
+        state: 'not-signed-in',
+        reason: 'Not signed in on the server.',
+      })
+      // Pasted into a shell whose ssh gets the destination and the command exactly as written.
+      const ssh = 'ssh() { printf "%s|" "$2"; HOME=/far sh -c "$3"; }'
+      const pasted = spawnSync('sh', ['-c', `${ssh}; ${answer.command}`], { encoding: 'utf8' })
+      expect(pasted.status).toBe(0)
+      expect(pasted.stdout).toBe("build$team|it's /far")
+    })
+
+    it('quotes the line for Windows with double quotes, which cmd.exe and PowerShell both take', async () => {
+      say('linger', 'yes')
+      const command = "sudo loginctl enable-linger fern && printf '%s' ok | sudo tee /etc/x"
+      say(
+        'readiness',
+        JSON.stringify({
+          state: 'needs-admin',
+          reason: 'The server needs one admin command.',
+          command,
+        }),
+      )
+      const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
+      Object.defineProperty(process, 'platform', { ...platform, value: 'win32' })
+      try {
+        const answer = await checkAgentHost(TARGET, program, options())
+        expect(answer.command).toBe(`ssh -t build-box "${command}"`)
+      } finally {
+        Object.defineProperty(process, 'platform', platform)
+      }
+    })
+
+    it("gives ssh's own error and the command to try when the server cannot be reached", async () => {
+      expect(await checkAgentHost({ ...TARGET, host: 'unreachable' }, program, options())).toEqual({
+        state: 'cannot-connect',
+        reason: 'ssh: Could not resolve hostname unreachable: Name or service not known',
+        command: 'ssh unreachable',
+        linkFailed: true,
+      })
+    })
+
+    it("names macOS's Local Network switch when ssh finds no route on a Mac", async () => {
+      const platform = process.platform
+      Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+      try {
+        const answer = await checkAgentHost({ ...TARGET, host: 'lan-box' }, program, options())
+        expect(answer).toMatchObject({ state: 'cannot-connect', command: 'ssh lan-box' })
+        expect(answer.reason).toBe(
+          'ssh: connect to host lan-box port 22: No route to host. ' +
+            'If Terminal connects, allow BroCrew in Privacy & Security → Local Network (macOS 15+).',
+        )
+      } finally {
+        Object.defineProperty(process, 'platform', { value: platform, configurable: true })
+      }
+    })
+
+    it('says why the install failed', async () => {
+      rmSync(join(home, '.brocrew'), { recursive: true })
+      writeFileSync(
+        join(server, 'bin', 'curl'),
+        `#!/bin/sh
+printf '%s\\n' "$@" > "${server}/curl.log"
+echo "curl: (6) Could not resolve host: nodejs.org" >&2
+exit 6
+`,
+      )
+      chmodSync(join(server, 'bin', 'curl'), 0o755)
+      const answer = await checkAgentHost(TARGET, program, options())
+      expect(answer.state).toBe('cannot-connect')
+      expect(answer.reason).toMatch(/^Install failed: .*Could not resolve host: nodejs.org/)
+      const args = readFileSync(join(server, 'curl.log'), 'utf8').trim().split('\n')
+      expect(args.slice(1, 3)).toEqual(['--max-time', '120'])
+      expect(answer.command).toBeUndefined()
+    })
+
+    it('says so when the program was installed and did not start', async () => {
+      say('no-start', '')
+      const answer = await checkAgentHost(TARGET, program, options({ startWait: 1 }))
+      expect(answer.state).toBe('cannot-connect')
+      expect(answer.reason).toBe('Install failed: The agent host did not start.')
+    })
+
+    it("never touches the account's Codex folder", async () => {
+      say('linger', 'yes')
+      mkdirSync(join(home, '.codex'))
+      writeFileSync(join(home, '.codex/auth.json'), '{"theirs":true}')
+      await checkAgentHost(TARGET, program, options())
+      expect(readdirSync(join(home, '.codex'))).toEqual(['auth.json'])
+      expect(readFileSync(join(home, '.codex/auth.json'), 'utf8')).toBe('{"theirs":true}')
+    })
+
+    it('reads the server model list from the program, and installs nothing to do it', async () => {
+      say('linger', 'yes')
+      await expect(agentHostModels(TARGET, options())).rejects.toThrow(
+        /^The agent host did not answer:/,
+      )
+      expect(existsSync(join(home, '.brocrew/c'))).toBe(false)
+      await checkAgentHost(TARGET, program, options())
+      expect(await agentHostModels(TARGET, options())).toEqual(['stand-in-model'])
+      await expect(agentHostModels({ ...TARGET, provider: 'nobody' }, options())).rejects.toThrow(
+        Error,
+      )
+    })
+  },
+)
+
+describe.skipIf(process.platform === 'win32')(
+  'the agent host as built from the real source',
+  () => {
+    it('serves and answers its status through the bridge, as the build it is', async () => {
+      const out = join(work, 'real.mjs')
+      await buildAgentHost({ out })
+      const bytes = readFileSync(out)
+      const folder = mkdtempSync(join(tmpdir(), 'rsr-'))
+      const own = join(folder, 'real.mjs')
+      writeFileSync(own, bytes)
+      const env = { ...process.env, HOME: folder }
+      const serving = spawn(process.execPath, [own, 'serve'], { env, stdio: 'ignore' })
+      try {
+        for (let waited = 0; !existsSync(join(folder, 'server.sock')); waited += 1) {
+          if (waited > 100) throw new Error('the program did not start')
+          await new Promise((resolve) => setTimeout(resolve, 50))
+        }
+        const bridge = spawn(process.execPath, [own, 'bridge'], { env })
+        const reader = new LineReader()
+        const line = new Promise<string>((resolve) =>
+          bridge.stdout.on('data', (chunk) => {
+            const [first] = reader.push(chunk.toString())
+            if (first !== undefined) resolve(first)
+          }),
+        )
+        bridge.stdin.write(encodeLine({ id: 1, op: 'status' }))
+        expect(JSON.parse(await line)).toEqual({
+          id: 1,
+          ok: true,
+          value: { version: agentHostVersion(bytes), running: 0 },
+        })
+        bridge.stdin.end()
+      } finally {
+        serving.kill()
+        rmSync(folder, { recursive: true, force: true })
+      }
+    })
+  },
+)
