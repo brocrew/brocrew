@@ -4,8 +4,8 @@ import { useDrawerOpen } from '../composables/useDrawerOpen'
 import { useRowsThatFit } from '../composables/useRowsThatFit'
 import type { Provider } from '../../../shared/runtime-ipc'
 import type { ModelLists } from '../lib/model-lists'
-import ProviderDrawer from './ProviderDrawer.vue'
 import ProviderModelsPart from './ProviderModelsPart.vue'
+import TitledSheet from './TitledSheet.vue'
 
 /** A connection's models: those there is room for here, and the whole list in a drawer. */
 const props = defineProps<{
@@ -44,8 +44,9 @@ onMounted(() => {
   </div>
   <ProviderModelsPart v-else-if="!open" v-bind="props" class="holding" />
   <!-- Outside the line above, so reading the list again leaves it open with what was typed. -->
-  <ProviderDrawer
+  <TitledSheet
     v-if="open"
+    drawer
     glyph="M"
     data-cy="provider-models-sheet"
     :title="props.connectionName"
@@ -53,7 +54,7 @@ onMounted(() => {
     @close="open = false"
   >
     <ProviderModelsPart v-bind="props" />
-  </ProviderDrawer>
+  </TitledSheet>
 </template>
 
 <style scoped>

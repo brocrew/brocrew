@@ -18,6 +18,7 @@ import { escaped } from '../lib/named-in-a-reply'
 import { copyPathMarkup } from '../lib/the-paths-a-message-names'
 import DocumentBody from './DocumentBody.vue'
 import DocumentViewerFrame from './DocumentViewerFrame.vue'
+import FolderButton from './FolderButton.vue'
 import KeptFileDrawing from './KeptFileDrawing.vue'
 
 /**
@@ -253,16 +254,14 @@ const notes = computed(() =>
       <!-- eslint-disable-next-line vue/no-v-html -- the shared Copy path control; the path is escaped. -->
       <span v-if="result.ok" class="copy-path" @click="copyPath" v-html="copyControl"></span>
       <!-- ⚑ D-032 · Show in the file manager, for any kept file: the id goes to main. -->
-      <button
+      <FolderButton
         v-if="finderOffered"
         class="finder"
-        type="button"
         data-cy="canonical-document-finder"
         @click="showInFinder"
       >
-        <svg class="icon"><use href="#i-folder" /></svg>
         Show in {{ fileManager }}
-      </button>
+      </FolderButton>
     </template>
 
     <slot name="provenance" />
@@ -325,27 +324,10 @@ const notes = computed(() =>
 }
 
 .finder {
-  display: inline-flex;
+  --disk-file-action-size: var(--type-caption);
+
   flex: 0 0 auto;
-  align-items: center;
-  padding: var(--space-1) var(--space-4);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-2xs);
-  background: var(--wash-2);
-  color: var(--muted);
   font-family: var(--font-sans);
-  font-size: var(--type-caption);
-  gap: var(--space-3);
-}
-
-.finder:hover {
-  background: var(--wash-5);
-  color: var(--text-soft);
-}
-
-.finder .icon {
-  width: 11px;
-  height: 11px;
 }
 
 .copy-path {

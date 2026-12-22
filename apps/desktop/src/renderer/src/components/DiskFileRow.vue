@@ -2,6 +2,7 @@
 import type { ConfigFileResult, InstructionSourceResult } from '../../../shared/runtime-ipc'
 import { fileManagerHere } from '../lib/this-computer'
 import DiskFilePreview from './DiskFilePreview.vue'
+import FolderButton from './FolderButton.vue'
 
 defineProps<{
   path?: string
@@ -42,16 +43,9 @@ const READ_WORDS = {
         <svg class="icon"><use href="#i-eye" /></svg>
         Open
       </button>
-      <button
-        v-if="revealHook"
-        class="act"
-        type="button"
-        :data-cy="revealHook"
-        @click="emit('reveal')"
-      >
-        <svg class="icon"><use href="#i-folder" /></svg>
+      <FolderButton v-if="revealHook" :data-cy="revealHook" @click="emit('reveal')">
         {{ fileManager }}
-      </button>
+      </FolderButton>
     </div>
     <slot name="before-read" />
     <div v-if="result" class="read" :data-cy="readHook">

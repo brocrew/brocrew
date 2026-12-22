@@ -4,7 +4,7 @@ import { useDrawerOpen } from '../composables/useDrawerOpen'
 import { useRowsThatFit } from '../composables/useRowsThatFit'
 import { useWhoCalledWhom, type RunningConversation } from '../composables/useWhoCalledWhom'
 import AgentRows from './AgentRows.vue'
-import ProviderDrawer from './ProviderDrawer.vue'
+import TitledSheet from './TitledSheet.vue'
 
 /** A connection's running agents: those there is room for here, and all of them in a drawer. */
 const props = defineProps<{
@@ -42,8 +42,9 @@ const open = (conversation: string): void => cast.goTo.value?.(conversation)
       {{ beyond }} more
     </button>
   </div>
-  <ProviderDrawer
+  <TitledSheet
     v-if="all && props.agents"
+    drawer
     glyph="A"
     data-cy="connection-agents-drawer"
     :title="props.connectionName"
@@ -51,7 +52,7 @@ const open = (conversation: string): void => cast.goTo.value?.(conversation)
     @close="all = false"
   >
     <AgentRows :agents="props.agents" heading="Agent" none="No agents running" @open="open" />
-  </ProviderDrawer>
+  </TitledSheet>
 </template>
 
 <style scoped>

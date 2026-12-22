@@ -5,8 +5,7 @@ import type {
   UpdateState,
   WhatARestartWouldStopIn,
 } from '../../../shared/updates'
-import OverlayHost from './OverlayHost.vue'
-import SheetShell from './SheetShell.vue'
+import TitledSheet from './TitledSheet.vue'
 import ProgressBar from './ProgressBar.vue'
 import { clockTime } from '../../../shared/clock'
 import { useUpdates } from '../composables/useUpdates'
@@ -271,46 +270,41 @@ onMounted(async () => {
         </label>
       </div>
     </template>
-    <OverlayHost
+    <TitledSheet
       v-if="confirmWorkspaces !== null"
+      glyph="↑"
+      :title="`Update all ${confirmWorkspaces.length} workspaces?`"
+      :subtitle="`BroCrew ${notesVersion ?? ''} is ready.`"
       label="Update all workspaces"
       @close="confirmWorkspaces = null"
     >
-      <SheetShell glyph="↑" @close="confirmWorkspaces = null">
-        <template #header>
-          <strong>Update all {{ confirmWorkspaces.length }} workspaces?</strong>
-          <small>BroCrew {{ notesVersion }} is ready.</small>
-        </template>
-        <template #body>
-          <p>Save drafts, stop running agents, update BroCrew, and reopen these workspaces:</p>
-          <ul data-cy="updates-confirm-workspaces">
-            <li v-for="workspace in confirmWorkspaces" :key="workspace.path">
-              {{ workspace.name }}
-            </li>
-          </ul>
-          <p>Turns stop. Sessions may resume; commands may need attention.</p>
-          <p class="aside">If drafts cannot be saved, the update stays on hold.</p>
-        </template>
-        <template #actions>
-          <button
-            type="button"
-            class="small"
-            data-cy="updates-confirm-cancel"
-            @click="confirmWorkspaces = null"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            class="small primary"
-            data-cy="updates-confirm-now"
-            @click="confirmRestart"
-          >
-            Update now
-          </button>
-        </template>
-      </SheetShell>
-    </OverlayHost>
+      <p>Save drafts, stop running agents, update BroCrew, and reopen these workspaces:</p>
+      <ul data-cy="updates-confirm-workspaces">
+        <li v-for="workspace in confirmWorkspaces" :key="workspace.path">
+          {{ workspace.name }}
+        </li>
+      </ul>
+      <p>Turns stop. Sessions may resume; commands may need attention.</p>
+      <p class="aside">If drafts cannot be saved, the update stays on hold.</p>
+      <template #actions>
+        <button
+          type="button"
+          class="small"
+          data-cy="updates-confirm-cancel"
+          @click="confirmWorkspaces = null"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          class="small primary"
+          data-cy="updates-confirm-now"
+          @click="confirmRestart"
+        >
+          Update now
+        </button>
+      </template>
+    </TitledSheet>
   </div>
 </template>
 
