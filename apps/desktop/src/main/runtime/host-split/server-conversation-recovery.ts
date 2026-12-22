@@ -147,6 +147,14 @@ export class ServerConversationRecovery {
   private async startIfItsServerIsBack(sessionId: string): Promise<void> {
     if (this.host.slot(sessionId) || this.needsStatus(sessionId) || this.host.paused()) return
     if (await this.putAwayWhatItLeftThere(sessionId)) return
+    // One that never ran left nothing there to ask about: whether its server answers is enough.
+    const store = this.deps.store
+    const row = store.recordedOne(sessionId)
+    if (row && !recordedServerLaunch(store, sessionId)) {
+      const connectionId = store.connectionOf(sessionId)
+      if (connectionId !== null)
+        await this.deps.door.serverFor?.(row.provider, connectionId)?.runtime.checkStatus(sessionId)
+    }
     // Tried once now that its server answers, as on this Mac. Losing it again asks again.
     await this.host.wakeForItsWords(
       sessionId,
