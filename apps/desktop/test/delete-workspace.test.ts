@@ -13,7 +13,7 @@ import {
 } from 'node:fs'
 import { hostname, tmpdir } from 'node:os'
 import { basename, dirname, join, sep } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   deleteVerdict,
   deleteWorkspace,
@@ -25,6 +25,43 @@ import { pastedImagesRoot, saveSentFileStream } from '../src/main/runtime/pasted
 import { readWorkspaceList, rememberWorkspace } from '../src/main/workspaces'
 import { deferred } from './helpers/test-timing'
 import { aShortFolder } from './lib/a-short-folder'
+
+/** File-system answers a test makes fail, or read as a disk without file ids, by path. */
+const faked = vi.hoisted(() => ({
+  readdir: new Map<string, string>(),
+  lstat: new Map<string, string>(),
+  noFileIds: new Set<string>(),
+}))
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs/promises')>()
+  const failing = (call: 'readdir' | 'lstat', path: unknown) => {
+    const code = faked[call].get(String(path))
+    return code === undefined ? null : Object.assign(new Error(`${code}: fictional`), { code })
+  }
+  return {
+    ...real,
+    readdir: ((path: string, ...rest: never[]) =>
+      failing('readdir', path) === null
+        ? real.readdir(path, ...rest)
+        : Promise.reject(failing('readdir', path))) as typeof real.readdir,
+    lstat: ((path: string, ...rest: never[]) =>
+      failing('lstat', path) === null
+        ? real.lstat(path, ...rest)
+        : Promise.reject(failing('lstat', path))) as typeof real.lstat,
+  }
+})
+vi.mock('node:fs', async (importOriginal) => {
+  const real = await importOriginal<typeof import('node:fs')>()
+  return {
+    ...real,
+    statSync: ((path: string, options?: { bigint?: boolean }) => {
+      const seen = real.statSync(path, options)
+      if (seen === undefined || !faked.noFileIds.has(String(path))) return seen
+      const none = options?.bigint === true ? { dev: 7n, ino: 0n } : { dev: 7, ino: 0 }
+      return Object.assign(Object.create(Object.getPrototypeOf(seen) as object), seen, none)
+    }) as typeof real.statSync,
+  }
+})
 const roots: string[] = []
 afterEach(() => {
   for (const root of roots.splice(0)) {
@@ -162,7 +199,7 @@ describe('§1 · every refusal, in words', () => {
   })
 
   it.skipIf(process.platform === 'win32')(
-    '⚑ a gate that cannot say: Chromium’s lock decides, and one nobody can read refuses',
+    '⚑ a gate that cannot say: Chromium’s lock decides, and one that is not a lock leaves it to the gate',
     async () => {
       const root = aRoot()
       const unclear = aWorkspace(root, 'unclear')
@@ -179,17 +216,12 @@ describe('§1 · every refusal, in words', () => {
       expect(await refusalOf(unclear, asClosed)).toBe(
         'This workspace is open. Quit it first, then delete it.',
       )
-      // A lock from another computer: nothing here can say, and the words say what can be done.
-      unlinkSync(join(unclear, 'SingletonLock'))
-      symlinkSync('another-computer-12345', join(unclear, 'SingletonLock'))
-      expect(await refusalOf(unclear, asClosed)).toBe(
-        'This workspace was last opened on another computer (another-computer), and BroCrew cannot tell whether it is open there. If it is not, delete the folder yourself.',
-      )
-      // A lock that is not one (a copy that made the link a file).
+      // A lock that is not one (a copy that made the link a file) says nothing: the gate decides.
       unlinkSync(join(unclear, 'SingletonLock'))
       writeFileSync(join(unclear, 'SingletonLock'), '')
-      expect(await refusalOf(unclear, asClosed)).toMatch(
-        /^BroCrew cannot read this workspace’s lock/,
+      expect((await deleteVerdict(unclear, asClosed)).ok).toBe(true)
+      expect(await refusalOf(unclear, asUnclear)).toBe(
+        'BroCrew cannot tell whether this workspace is open. Quit it if it is, then try again.',
       )
       // A gate that cannot say, and no lock at all: nothing runs on it.
       unlinkSync(join(unclear, 'SingletonLock'))
@@ -324,7 +356,7 @@ describe('§1 · every refusal, in words', () => {
     )
   })
 
-  it('⚑ a listed folder that is gone blocks nothing; one BroCrew cannot reach refuses', async () => {
+  it('⚑ a listed folder that is gone, or one BroCrew cannot reach, blocks nothing (card 1647)', async () => {
     const root = aRoot()
     const target = aWorkspace(root, 'target')
     expect((await deleteVerdict(target, aContext(root, [join(root, 'gone'), target]))).ok).toBe(
@@ -341,8 +373,8 @@ describe('§1 · every refusal, in words', () => {
     mkdirSync(join(locked, 'w'), { recursive: true })
     chmodSync(locked, 0o000)
     try {
-      expect(await refusalOf(target, aContext(root, [join(locked, 'w'), target]))).toBe(
-        `BroCrew cannot reach the workspace ${join(locked, 'w')} to make sure this folder is not part of it. If that workspace is gone, remove it from the list, then try again.`,
+      expect((await deleteVerdict(target, aContext(root, [join(locked, 'w'), target]))).ok).toBe(
+        true,
       )
     } finally {
       chmodSync(locked, 0o700)
@@ -422,8 +454,53 @@ describe('§1 · every refusal, in words', () => {
     ).toBe('Not this one.')
   })
 
+  it('⛔ a part that fails to read for another reason refuses: it could hold a workspace or another disk (card 1647)', async () => {
+    const root = aRoot()
+    const folder = aWorkspace(root, 'flaky')
+    const part = join(folder, 'brobot-workspace', 'projects')
+    mkdirSync(part)
+    faked.readdir.set(part, 'EIO')
+    try {
+      expect(await refusalOf(folder, aContext(root, [folder]))).toBe(
+        `BroCrew cannot read part of this folder: ${part}`,
+      )
+    } finally {
+      faked.readdir.clear()
+    }
+    faked.lstat.set(part, 'ETIMEDOUT')
+    try {
+      expect(await refusalOf(folder, aContext(root, [folder]))).toBe(
+        `BroCrew cannot read part of this folder: ${part}`,
+      )
+    } finally {
+      faked.lstat.clear()
+    }
+  })
+
+  it('⚑ on a disk without file ids, deleting one workspace leaves the others on the list (card 1647)', async () => {
+    const root = aRoot()
+    const one = aWorkspace(root, 'one')
+    const two = aWorkspace(root, 'two')
+    const context = aContext(root, [one, two])
+    const listFile = join(root, 'workspaces.json')
+    for (const folder of [context.defaultFolder, context.thisOne, one, two])
+      rememberWorkspace(listFile, folder, 1)
+    faked.noFileIds.add(one)
+    faked.noFileIds.add(two)
+    try {
+      const { taken, trash } = aTrash(root)
+      expect(await deleteWorkspace(one, { ...context, trash, listFile, now: 2 })).toMatchObject({
+        deleted: true,
+      })
+      expect(taken).toEqual([one])
+      expect(readWorkspaceList(listFile).map((row) => row.path)).toContain(two)
+    } finally {
+      faked.noFileIds.clear()
+    }
+  })
+
   it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
-    '⛔ a part it cannot read',
+    '⚑ a part it cannot read goes with the rest (card 1647)',
     async () => {
       const root = aRoot()
       const locked = aWorkspace(root, 'locked')
@@ -431,9 +508,7 @@ describe('§1 · every refusal, in words', () => {
       mkdirSync(part)
       chmodSync(part, 0o000)
       try {
-        expect(await refusalOf(locked, aContext(root, [locked]))).toBe(
-          `BroCrew cannot read part of this folder: ${part}`,
-        )
+        expect((await deleteVerdict(locked, aContext(root, [locked]))).ok).toBe(true)
       } finally {
         chmodSync(part, 0o700)
       }
@@ -660,33 +735,6 @@ describe('§2 · a delete: the Trash, and the row off the list', () => {
     expect(answer).toEqual({
       deleted: false,
       refusal: 'This workspace is open. Quit it first, then delete it.',
-    })
-    expect(taken).toEqual([])
-  })
-
-  it('⛔ a folder swapped for another while it was checked is not deleted', async () => {
-    const root = aRoot()
-    const swapped = aWorkspace(root, 'swapped')
-    let asked = 0
-    const { taken, trash } = aTrash(root)
-    const answer = await deleteWorkspace(swapped, {
-      ...aContext(root, [swapped], {
-        ask: async () => {
-          asked += 1
-          if (asked === 2) {
-            renameSync(swapped, join(root, 'moved-away'))
-            aWorkspace(root, 'swapped')
-          }
-          return 'closed'
-        },
-      }),
-      trash,
-      listFile: join(root, 'workspaces.json'),
-      now: 2,
-    })
-    expect(answer).toEqual({
-      deleted: false,
-      refusal: 'This folder changed while BroCrew checked it. Try again.',
     })
     expect(taken).toEqual([])
   })
