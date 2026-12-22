@@ -48,6 +48,12 @@ export interface LaunchRegistry {
    * Idempotent: the first call decides.
    */
   finish(launch: Launch, terminated?: PromiseLike<unknown>): void
+  /**
+   * Let go of the finished launches that still hold `subject`, when something other than their own
+   * termination proves nothing of theirs runs: a server saying it runs nothing under their key. A
+   * launch still in flight keeps it.
+   */
+  letGo(subject: string): void
   /** Abort one launch's signal; it stays owned until finish. */
   cancel(launch: Launch): void
   /**
@@ -138,6 +144,14 @@ export function createLaunchRegistry(): LaunchRegistry {
         // until the real termination settles, whether it succeeds or fails.
         void Promise.resolve(terminated).then(letGo, letGo)
         return
+      }
+    },
+
+    letGo(subject) {
+      for (const entry of [...entries]) {
+        if (!entry.finished || entry.launch.subject !== subject) continue
+        entries.delete(entry)
+        entry.release()
       }
     },
 

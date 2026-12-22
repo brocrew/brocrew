@@ -119,8 +119,12 @@ export function fixture(
       }),
     },
   )
-  const host = (deferStartupUntilFirstList = false) =>
+  const host = (
+    deferStartupUntilFirstList = false,
+    timing: { idleStopAfterMs?: number; closeDrainTimeoutMs?: number } = {},
+  ) =>
     new RuntimeHost({
+      ...timing,
       ...fixtureHostPaths(() => world.folder),
       store: world.store,
       door,

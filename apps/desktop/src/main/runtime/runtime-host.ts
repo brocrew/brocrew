@@ -6521,7 +6521,10 @@ export class RuntimeHost implements LiveHost {
     afterTheModelLink: (...args) => this.afterTheModelLink(...args),
     settleBeforeUse: (...args) => this.startupAfterRestart.settleBeforeUse(...args),
     settleTeardown: (...args) => this.teardown.settleTeardown(...args),
-    settleTheLastLaunch: (...args) => this.teardown.settleTheLastLaunch(...args),
+    settleTheLastLaunch: async (sessionId, untilGone) => {
+      await this.serverConversations.putAwayWhatItLeftThere(sessionId)
+      return this.teardown.settleTheLastLaunch(sessionId, untilGone)
+    },
     startItAfresh: (...args) => this.startItAfresh(...args),
     tellTheAsker: (...args) => this.mcpServerRequests.tellTheAsker(...args),
     archived: () => this.archived,
@@ -7075,6 +7078,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
+    launches: () => this.launches,
     reattached: (session) =>
       this.windowLooksAndClaims.serverReattached(session.id, livenessFor(session)),
     slot: (id) => this.slots.get(id),
