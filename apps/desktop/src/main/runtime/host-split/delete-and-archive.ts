@@ -14,7 +14,6 @@ import {
   removeFromHome,
 } from '../../conversation-files'
 import type { TreeDeleted } from '../../database/index'
-import { HISTORY_ROWS_PER_BATCH } from '../../db/conversation-tree'
 import type { ResumableSession, WorkRow } from '../../db/session-store'
 import type { DeleteOutcome, DeletePart, DeleteVerdict } from '../../../shared/conversation-archive'
 import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
@@ -416,9 +415,8 @@ export class DeleteAndArchive {
         // batches, so the one transaction below holds main only for the rows its decisions read.
         for (const conversation of tree) {
           for (;;) {
-            const went = this.deps.store.removeHistoryRows(conversation)
-            if (went > 0) historyRemoved = true
-            if (went < HISTORY_ROWS_PER_BATCH) break
+            if (this.deps.store.removeHistoryRows(conversation) === 0) break
+            historyRemoved = true
             await new Promise((resolve) => setImmediate(resolve))
           }
         }

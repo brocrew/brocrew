@@ -16,6 +16,7 @@ import {
 } from './event-retention-policy'
 import type { AppDatabase } from './connection'
 import { committedChangesOf } from '../database/committed-changes'
+import { FOLD_EVENT_TYPES } from './fold-index'
 import { THE_ROWS_A_REFUSED_TURN_IS_READ_IN } from '../../shared/refused-turn-window'
 
 const KEEP_DAYS = 3
@@ -95,6 +96,26 @@ export function eventTrimWriter(db: AppDatabase): (batch: EventTrimBatch) => Eve
         : removed
     return { changed, durationMs: performance.now() - began }
   }
+}
+
+/** The kinds the history trim removes, but fold rows: nothing a tree's delete decides reads them. */
+const HISTORY_ROWS = HISTORY_TYPES.filter((type) => !FOLD_EVENT_TYPES.includes(type))
+const HISTORY_ROWS_PER_BATCH = 1000
+
+/**
+ * Removes up to {@link HISTORY_ROWS_PER_BATCH} of a conversation's history rows, recorded as the
+ * trim's are, so a delete of a long tree holds main only a batch at a time. Returns how many went.
+ */
+export function removeHistoryRows(db: AppDatabase, conversation: string): number {
+  const remove = db.prepare(`DELETE FROM events WHERE rowid IN (
+      SELECT rowid FROM events
+       WHERE type IN (${HISTORY_ROWS.map((type) => `'${type}'`).join(', ')}) AND session_id = ?
+       LIMIT ${HISTORY_ROWS_PER_BATCH})`)
+  return committedChangesOf(db).wholeStatement(
+    conversation,
+    'trimmed',
+    () => remove.run(conversation).changes,
+  )
 }
 
 interface ConversationHead {

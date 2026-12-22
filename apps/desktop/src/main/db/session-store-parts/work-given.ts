@@ -13,9 +13,9 @@ import {
   deleteTheTree,
   piecesHeldOutsideBelow,
   providerSessionsOf,
-  removeHistoryRows,
 } from '../conversation-tree'
 import { createDigestWindowRead } from '../digest-window-read'
+import { removeHistoryRows } from '../event-retention'
 import { FOLD_TERM } from '../fold-index'
 import { forestListing } from '../../database/forest-listing'
 import type { ForestedNode } from '../forest-store'
