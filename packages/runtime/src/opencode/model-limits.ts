@@ -34,8 +34,11 @@ export async function unusableModels(
       })
       const shown: unknown = response.ok ? await response.json() : undefined
       const capabilities = isRecord(shown) ? shown['capabilities'] : undefined
-      onOllama ||= Array.isArray(capabilities)
-      return Array.isArray(capabilities) && !capabilities.includes('tools')
+      // A list of anything but names says nothing.
+      if (!Array.isArray(capabilities) || !capabilities.every((one) => typeof one === 'string'))
+        return false
+      onOllama = true
+      return !capabilities.includes('tools')
     } catch {
       return false
     }

@@ -397,8 +397,12 @@ describe('a model the server says cannot use tools', () => {
     expect(acp.requests).toEqual([])
   })
 
-  it('leaves a model the server says nothing about selectable', async () => {
-    shows = { 'small-model': {} }
+  it.each([
+    ['says nothing', {}],
+    ['lists no names', { capabilities: [null] }],
+    ['lists numbers', { capabilities: [42] }],
+  ])('leaves a model selectable when the server %s', async (_, shown) => {
+    shows = { 'small-model': shown }
     const listed = await onAServer(new ScriptedAcp()).listModels({ providerHome: home })
     expect(listed.map((model) => model.unusable)).toEqual([undefined, undefined])
   })
