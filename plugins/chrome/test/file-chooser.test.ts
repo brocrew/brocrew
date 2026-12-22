@@ -63,18 +63,17 @@ async function uploadControl(tabId: string) {
 }
 
 // A machine's first Chrome start reads the whole program from disk: up to 17 s measured on hosted
-// Linux, against 0.4 s for every later one, and two runs spent a test's 30 s in it. Wait for that
-// start here, so each test's limit covers what the plugin does, and always say how long it took.
-// A Chrome that never starts still fails, at Playwright's launch limit (180 s) with its output.
+// Linux, against 0.4 s for every later one. Two runs timed out while opening the page, most likely
+// in it. Wait for that start here, so each test's limit covers what the plugin does, and always say
+// how long it took. A Chrome that never starts still fails, at Playwright's launch limit (180 s)
+// with its output.
 beforeAll(async () => {
   const startedAt = Date.now()
-  try {
-    const first = await chromium.launch({ channel: 'chrome', headless: true })
-    await first.close()
-  } finally {
+  const first = await chromium.launch({ channel: 'chrome', headless: true }).finally(() => {
     console.log(`The first Chrome start took ${Date.now() - startedAt} ms.`)
-  }
-}, 200_000)
+  })
+  await first.close()
+}, 220_000)
 
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'brocrew-file-chooser-'))
