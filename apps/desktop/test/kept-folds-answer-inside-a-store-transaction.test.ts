@@ -3,7 +3,12 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
-import { aQuestionRouted, aRawRow, aRecordedStore, wholeRoutedFoldsIn } from './helpers/kept-fold-ledgers'
+import {
+  aQuestionRouted,
+  aRawRow,
+  aRecordedStore,
+  wholeRoutedFoldsIn,
+} from './helpers/kept-fold-ledgers'
 
 /**
  * Inside a store transaction a kept fold that is still current answers: every write on the store's
