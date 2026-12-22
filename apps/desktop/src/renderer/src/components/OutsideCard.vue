@@ -33,6 +33,8 @@ import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { plainChatPreview } from '../lib/markdown'
 import type { WorkIsWith } from '../lib/where-the-work-is'
+import type { TaskOutcome } from '../../../shared/task-contracts'
+import { TASK_OUTCOME_LOOK } from './StateBadge.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -45,8 +47,12 @@ const props = withDefaults(
       label?: string | null
       text: string
       at?: number
+      /** How the task turned out, in the outcome badge's colour. */
+      outcome?: TaskOutcome | null
       state?: string | null
       stateDetail?: string
+      /** Words a person has to act on, drawn after the state in the attention colours. */
+      attention?: string | null
       where?: WorkIsWith | null
       question?: string
       questionTarget?: { sessionId: string; requestId: string }
@@ -105,7 +111,7 @@ const heading = computed(() => {
       <header
         v-if="exchange"
         class="exchange-head"
-        :class="{ explained: exchange.stateDetail }"
+        :class="{ explained: exchange.stateDetail, attention: exchange.attention }"
         data-cy="exchange-head"
       >
         <button
@@ -130,6 +136,13 @@ const heading = computed(() => {
           >
         </button>
         <span
+          v-if="exchange.outcome"
+          class="exchange-outcome"
+          data-cy="exchange-outcome"
+          :style="{ color: `var(${TASK_OUTCOME_LOOK[exchange.outcome].token})` }"
+          >{{ exchange.outcome }}</span
+        >
+        <span
           v-if="exchange.state"
           class="exchange-state"
           :class="{ explained: exchange.stateDetail }"
@@ -137,6 +150,14 @@ const heading = computed(() => {
           :title="exchange.stateDetail ?? exchange.state ?? undefined"
           :aria-description="exchange.stateDetail"
           >{{ exchange.state }}</span
+        >
+        <span
+          v-if="exchange.attention"
+          class="exchange-attention bb-chip bb-chip--pill bb-chip--waiting"
+          data-cy="exchange-attention"
+          :title="exchange.attention"
+          ><svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
+          {{ exchange.attention }}</span
         >
         <span class="exchange-time" :title="fullTime(exchange.at)">{{
           clockTime(exchange.at)
@@ -257,6 +278,48 @@ const heading = computed(() => {
   max-width: 25%;
   color: var(--faint);
   text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The app's amber chip, at the line's 20px pill height, shrinking with the state so a narrow line
+   keeps its toggle. */
+.exchange-attention {
+  display: inline-block;
+  overflow: hidden;
+  max-width: 25%;
+  height: 20px;
+  flex: 0 1 auto;
+  padding-block: 0;
+  /* The chip's label ink, which reads at 4.5:1 on its tint over a card. */
+  color: var(--waiting-text-label);
+  font-weight: var(--fw-bold);
+  line-height: calc(20px - 2 * var(--border-width));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exchange-attention .icon {
+  width: 11px;
+  height: 11px;
+  margin-inline-end: var(--space-2);
+  vertical-align: -1px;
+}
+/* A line with a mark keeps a third of its width for the toggle, so a narrow one can still be
+   opened: the chip shrinks to its glyph and the way to the conversation shortens first. */
+.exchange-head.attention .exchange-toggle {
+  min-width: 30%;
+}
+.exchange-head.attention .exchange-attention {
+  min-width: calc(11px + 2 * var(--space-4) + 2 * var(--border-width));
+}
+.exchange-head.attention .exchange-link {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.exchange-outcome {
+  flex: none;
+  font-weight: var(--fw-bold);
   white-space: nowrap;
 }
 .exchange-state.explained {

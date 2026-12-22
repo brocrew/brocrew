@@ -131,7 +131,7 @@ describe('624 §1 · the carrier says who wrote it', () => {
     // (`a-negative-is-only-as-strong-as-the-search-shape`).
     const markup = await pane([theGoAhead()])
     expect(textsOf(markup, 'continuation-sender')).toEqual([GO_AHEAD_SENDER])
-    expect(textsOf(markup, 'app-notice-sender')).toEqual([])
+    expect(visible(markup)).not.toContain(`${THE_APP_IS_THE_AUTHOR} · `)
   })
 })
 

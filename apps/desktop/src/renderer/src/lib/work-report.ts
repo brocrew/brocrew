@@ -89,7 +89,8 @@ function undrivenReason(cause: WorkReport['stalledBecause']): string | null {
   return Object.hasOwn(UNDRIVEN_SENTENCES, cause) ? undrivenSentence(cause) : null
 }
 
-/** The outcome and required action remain visible while a report is folded. */
-export function workSummary(reading: WorkReading): string {
-  return [reading.outcome ?? reading.word, reading.mark].filter(Boolean).join(' · ')
+/** The state word on a folded report's line when it has no outcome; the outcome and the mark are
+ * drawn beside it in their own colours. */
+export function workSummary(reading: WorkReading): string | null {
+  return reading.outcome === null ? reading.word : null
 }

@@ -11,8 +11,8 @@ import { mount, paneProps, record, unmountAll, visible, type Mounted } from './h
 /**
  * The app's report about work this conversation gave out is a card that starts closed, like the
  * message cards around it: one line with the piece, its state and the way to the conversation, and
- * the full report behind the line. A report that holds something a person has to act on starts
- * open, so that is never behind a press.
+ * the full report behind the line. A report a person has to act on starts closed too, and its line
+ * says so in the attention colours.
  */
 
 afterEach(unmountAll)
@@ -132,11 +132,58 @@ describe('a report a person has to act on folds too, and its line keeps the mark
       ),
     ])
     expect(m.q('exchange-toggle').getAttribute('aria-expanded')).toBe('false')
-    expect(words(m.q('exchange-state'))).toContain('a person has to act')
+    const line = m.q('exchange-attention')
+    expect(words(line)).toBe('a person has to act')
+    // In the app's amber chip ink, not the state's grey.
+    const ink = getComputedStyle(line).color
+    const probe = document.createElement('span')
+    probe.style.color = 'var(--waiting-text-label)'
+    line.parentElement!.append(probe)
+    expect(ink).toBe(getComputedStyle(probe).color)
+    probe.remove()
+    // The outcome word beside it wears the outcome badge's colour.
+    expect(words(m.q('exchange-outcome'))).toBe('done')
+    expect(m.q('exchange-outcome').style.color).toBe('var(--success)')
     m.q('exchange-toggle').click()
     await nextTick()
     expect(visible(m.q('work-report-mark'))).toBe(true)
     expect(words(m.q('work-report-mark'))).toBe('a person has to act')
+    // The opened mark wears the same attention style as the line.
+    expect(getComputedStyle(m.q('work-report-mark')).color).toBe(ink)
+    expect(getComputedStyle(m.q('work-report-mark')).backgroundColor).toBe(
+      getComputedStyle(line).backgroundColor,
+    )
+  })
+
+  it.each([true, false])('on a phone (touch %s) the line keeps room to open it', (touch) => {
+    unmountAll()
+    const m = mount(
+      ConversationPane,
+      paneProps({
+        record: record([
+          reported(
+            {
+              piece: 'work_44',
+              label: 'W7.44',
+              owner: 'sess_mai',
+              state: 'answered',
+              outcome: 'blocked',
+              needsUserAction: true,
+            },
+            'W7.44 · Pay the bakery was answered: blocked.',
+          ),
+        ]),
+        held: ['sess_mai'],
+        touch,
+      }),
+      { width: 390, height: 800 },
+    )
+    expect(m.all('exchange-where')).toHaveLength(1)
+    expect(m.q('exchange-toggle').getBoundingClientRect().width).toBeGreaterThan(80)
+    // The chip keeps its glyph in the attention colours; its words stay for a screen reader.
+    expect(visible(m.q('exchange-attention'))).toBe(true)
+    expect(m.q('exchange-attention').textContent?.trim()).toBe('a person has to act')
+    expect(visible(m.q('exchange-outcome'))).toBe(true)
   })
 
   it('so does work waiting on a person or on an answer, like a plain answered report', () => {

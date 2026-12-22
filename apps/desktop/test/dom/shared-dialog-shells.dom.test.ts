@@ -160,36 +160,42 @@ describe('Shared dialog and system-entry frames', () => {
   )
 
   it.each([
-    ['notice', 'app-notice', 'reporting what happened', false],
-    ['continuation', 'continuation', 'sent for you', true],
-  ] as const)(
-    '%s keeps frame styling and its own attribution outside the words',
-    async (_name, cy, mark, hasWhy) => {
-      const text = 'Fictional message.\nA second line.'
-      const m = mount(AppMessageEntry, {
-        item: {
-          id: 'fictional',
-          kind: cy === 'continuation' ? 'continuation' : 'appNotice',
-          notice: 'unknown-historical-notice',
-          text,
-          at: 1800000,
-        },
-      })
-      await expandAgentCards(m)
+    ['notice', 'app-notice'],
+    ['continuation', 'continuation'],
+  ] as const)('%s keeps its own attribution outside the words', async (name, cy) => {
+    const text = 'Fictional message.\nA second line.'
+    const m = mount(AppMessageEntry, {
+      item: {
+        id: 'fictional',
+        kind: name === 'continuation' ? 'continuation' : 'appNotice',
+        notice: 'unknown-historical-notice',
+        text,
+        at: 1800000,
+      },
+    })
+    await expandAgentCards(m)
+    if (name === 'continuation') {
+      // The go-ahead is BroBot's own row, in the frame with its avatar and its meta line.
       expect(m.q(cy).tagName).toBe('ARTICLE')
       expect(getComputedStyle(element(m.host, '.msg-avatar')).borderTopStyle).toBe('dashed')
       expect(getComputedStyle(element(m.host, '.msg-meta strong')).fontWeight).not.toBe('400')
-      expect(m.q(`${cy}-mark`).textContent).toBe(mark)
-      const body = m.q(`${cy}-message`)
-      expect(body.textContent?.trim()).toBe(text)
-      expect(getComputedStyle(body).whiteSpace).toBe('pre-wrap')
-      expect(body.contains(element(m.host, '.time'))).toBe(false)
-      expect(m.all(`${cy}-why`).length).toBe(hasWhy ? 1 : 0)
-      m.q('model-got-switch').click()
-      await nextTick()
-      expect(m.q('what-the-model-got')).toBeDefined()
-      expect(body.textContent?.trim()).toBe(text)
-      expect(body.contains(m.q('what-the-model-got'))).toBe(false)
-    },
-  )
+      expect(m.q('continuation-mark').textContent).toBe('sent for you')
+      expect(m.all('continuation-why')).toHaveLength(1)
+      expect(m.q(`${cy}-message`).contains(element(m.host, '.time'))).toBe(false)
+    } else {
+      // A notice opens flat in its card, whose line already names the app.
+      expect(element(m.host, '.exchange-heading').textContent).toBe(
+        'This app · reporting what happened',
+      )
+      expect(m.host.querySelector('.msg-avatar')).toBeNull()
+    }
+    const body = m.q(`${cy}-message`)
+    expect(body.textContent?.trim()).toBe(text)
+    expect(getComputedStyle(body).whiteSpace).toBe('pre-wrap')
+    m.q('model-got-switch').click()
+    await nextTick()
+    expect(m.q('what-the-model-got')).toBeDefined()
+    expect(body.textContent?.trim()).toBe(text)
+    expect(body.contains(m.q('what-the-model-got'))).toBe(false)
+  })
 })

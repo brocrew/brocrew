@@ -30,8 +30,9 @@ import {
  * ## ⛔ Why this is a DOM file and not a render one
  *
  * ⚠️ **Every claim here is about paint at a real viewport.** *"At a glance and without reading"*
- * is not assertable over a rendered string: the questions are whether two rows differ, whether the
- * mark is the amber the status grammar reserves for *frozen, waiting for a human*. ⚑ It also asked
+ * is not assertable over a rendered string: the questions are whether two rows differ, and whether
+ * the mark is painted in the app's amber chip (card 1603: it is the one thing that needs the
+ * person). ⚑ It also asked
  * whether it read as the dashed grey the app used for *not built yet* — `SoonChip`, which D-016
  * deleted with the seed-only overlays, so that comparison went with it. ⛔ SSR has no layout, no
  * cascade and no computed styles — `080` §11's two escapes went through a green suite exactly there.
@@ -187,13 +188,13 @@ describe('406 · the work report, on a real screen', () => {
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
-  // §2 · the paired negative — it is NOT the attention treatment
+  // §2 · the mark takes the attention chip
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  describe('§2 · the grammar, kept', () => {
-    it('🔴 no painted surface of the mark is any colour in the `--waiting` ramp', async () => {
-      // ⛔ **The status grammar: amber means frozen, waiting for a human.** A finished task that
-      // raised a decision is neither, and `401`/`403` own that channel.
+  describe('§2 · the grammar', () => {
+    it('🔴 the mark is the app’s amber chip, and the stall’s word pill stays neutral', async () => {
+      // ⚑ **A person has to act is the one thing on the row that needs them**, so it takes the
+      // attention channel: the same amber chip the app draws elsewhere (`bb-chip--waiting`).
       //
       // ⚠️ **Read INSIDE the scope that redeclares them** — `ConversationPane` carries
       // `data-chat-theme="light"`, where `--waiting` is `#784f10`, and a read off
@@ -205,13 +206,15 @@ describe('406 · the work report, on a real screen', () => {
         .map((token) => parseColor(scope.getPropertyValue(token).trim()))
         .filter((colour): colour is Rgba => colour !== null)
       expect(amber, 'no amber token resolved in this scope').toHaveLength(4)
-      // ⚑ The scope really is the light one, which is what makes the four values above the ones a
-      // person sees rather than the chrome's.
       expect(scope.getPropertyValue('--waiting').trim()).not.toBe(
         getComputedStyle(document.documentElement).getPropertyValue('--waiting').trim(),
       )
-      // ⛔ **BOTH neutral pills, not just the mark.** The stall's word pill is the same grammar
-      // one report over, and a sweep that looked at one of them measured where the two agree.
+      // The mark's ink is the chip's amber label text.
+      const ink = parseColor(scope.getPropertyValue('--waiting-text-label').trim())
+      expect(ink, '--waiting-text-label resolves in this scope').not.toBeNull()
+      expect(channelGap(paintsOf(mark).ink, ink!)).toBeLessThanOrEqual(8)
+      // ⛔ **The stall's word pill is a fact about where the work is, not a call to act**, so it
+      // keeps the neutral grammar.
       const stalled = await pane([
         reported('a stall', {
           piece: 'work_9',
@@ -220,15 +223,13 @@ describe('406 · the work report, on a real screen', () => {
           stalledBecause: 'app_restarted',
         }),
       ])
-      for (const pill of [mark, stalled.q('work-report-word')]) {
-        const painted = paintsOf(pill)
-        for (const [where, colour] of Object.entries(painted)) {
-          for (const one of amber) {
-            expect(
-              channelGap(colour, one),
-              `a pill's ${where} is ${show(colour)}, and the amber ramp holds ${show(one)}`,
-            ).toBeGreaterThan(8)
-          }
+      const painted = paintsOf(stalled.q('work-report-word'))
+      for (const [where, colour] of Object.entries(painted)) {
+        for (const one of amber) {
+          expect(
+            channelGap(colour, one),
+            `the stall pill's ${where} is ${show(colour)}, and the amber ramp holds ${show(one)}`,
+          ).toBeGreaterThan(8)
         }
       }
     })

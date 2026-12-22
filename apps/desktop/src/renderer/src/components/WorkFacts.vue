@@ -32,9 +32,9 @@ import StateBadge from './StateBadge.vue'
  *  - **The state word** when there is no outcome to draw, which is every report that is not a
  *    reply. ⚠️ Never *"nothing needed"*: an absent claim on a report that is not `answered` means
  *    *nobody has said* — see `personsPart`.
- *  - **The mark**, present only when an agent said a person must act. ⛔ **Achromatic.** The status
- *    grammar's amber means *frozen, waiting for a human*, and finished work is neither; painting
- *    this amber would merge it with what `401` and `403` built.
+ *  - **The mark**, present only when an agent said a person must act, in the app's amber chip
+ *    (`bb-chip--waiting`), the same as on the folded card's line: it is the one thing on the row
+ *    that needs the person.
  *
  * ⛔ **No control, no count, no live region.** Nothing here summons anybody: it is a record of
  * what an agent said, and the difference between the two rows HO-019 §2 names is whether this line
@@ -57,8 +57,12 @@ defineProps<{
     </span>
     <!-- ⚑ **The cause when there is one, the state word otherwise** — see `WorkReading.word`. -->
     <span v-else class="wr-word" data-cy="work-report-word">{{ reading.word }}</span>
-    <span v-if="reading.mark" class="wr-mark" data-cy="work-report-mark">
-      <svg class="icon"><use href="#i-user" /></svg>
+    <span
+      v-if="reading.mark"
+      class="wr-mark bb-chip bb-chip--pill bb-chip--waiting"
+      data-cy="work-report-mark"
+    >
+      <svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
       {{ reading.mark }}
     </span>
   </p>
@@ -98,22 +102,13 @@ defineProps<{
   white-space: nowrap;
 }
 
-/* ⛔ **Achromatic, and every declaration here is load-bearing.** No `--waiting` token, so the
-   amber channel stays the attention channel's; a SOLID border and `--text-soft` ink, so it is not
-   the dashed `--faint` mark this app uses for "not built yet"; and the same 20px pill height as
-   `StateBadge`, so the two sit on one line and the row does not grow when a report has both. */
+/* The app's amber chip, at the outcome badge's 20px so the two share one line. */
 .wr-mark {
-  display: inline-flex;
   height: 20px;
-  align-items: center;
-  padding: 0 var(--space-4);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-pill);
-  background: var(--wash-2);
-  color: var(--text-soft);
-  font-size: var(--type-caption);
+  padding-block: 0;
+  /* The chip's label ink, which reads at 4.5:1 on its tint over a card. */
+  color: var(--waiting-text-label);
   font-weight: var(--fw-bold);
-  gap: var(--space-3);
   white-space: nowrap;
 }
 

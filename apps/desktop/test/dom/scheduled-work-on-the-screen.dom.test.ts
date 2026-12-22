@@ -488,8 +488,9 @@ describe('a scheduled reminder in a conversation', () => {
       item: { kind: 'appNotice', id: 'n1', notice: 'a-scheduled-reminder', text, at: NOW },
     })
     await expandAgentCards(m)
-    expect(m.q('app-notice-sender').textContent!.trim()).toBe('This app')
-    expect(m.q('app-notice-mark').textContent!.trim()).toBe('Scheduled reminder')
+    expect(m.host.querySelector('.exchange-heading')!.textContent).toBe(
+      'This app · Scheduled reminder',
+    )
     expect(m.q('app-notice-message').textContent!.trim()).toBe(text)
     expect(m.q('app-notice-message').dataset['at']).toBe(clockTime(NOW))
   })

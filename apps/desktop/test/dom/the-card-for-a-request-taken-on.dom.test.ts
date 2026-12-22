@@ -302,8 +302,8 @@ describe('a piece handed back to the person folds to its outcome', () => {
       const reply = replyIn(m)
       expect(toggleOf(reply)!.getAttribute('aria-expanded')).toBe('false')
       expect(heading(reply)).toBe('BroBot → you · reply · W1.7')
-      expect(read(inCard(reply, 'exchange-state')!).toLowerCase()).toContain(outcome)
-      expect(read(inCard(reply, 'exchange-state')!)).not.toContain('file')
+      expect(read(inCard(reply, 'exchange-outcome')!)).toBe(outcome)
+      expect(inCard(reply, 'exchange-state')?.textContent ?? '').not.toContain('file')
       expect(inCard(reply, 'outgoing-message')).toBeNull()
 
       await open(reply)

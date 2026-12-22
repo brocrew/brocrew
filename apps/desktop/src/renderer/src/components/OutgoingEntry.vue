@@ -464,6 +464,8 @@ async function takeItBack(piece: string): Promise<void> {
                   ]
                     .filter(Boolean)
                     .join(' · '),
+              outcome: give ? null : card.facts?.outcome,
+              attention: give ? null : card.facts?.mark,
             }
           : undefined
     "
