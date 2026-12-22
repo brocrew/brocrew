@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, nextTick, provide, type Component } from 'vue'
 import AppMessageEntry from '../../src/renderer/src/components/AppMessageEntry.vue'
 import MessageLinks from '../../src/renderer/src/components/MessageLinks.vue'
+import QueuedMessage from '../../src/renderer/src/components/QueuedMessage.vue'
 import ScheduledPage from '../../src/renderer/src/components/ScheduledPage.vue'
 import SideRail from '../../src/renderer/src/components/SideRail.vue'
 import ToastStack from '../../src/renderer/src/components/ToastStack.vue'
@@ -521,5 +522,18 @@ describe('a scheduled reminder in a conversation', () => {
     )
     expect(m.q('app-notice-message').textContent!.trim()).toBe(text)
     expect(m.q('app-notice-message').dataset['at']).toBe(clockTime(NOW))
+  })
+
+  it('is held, not sent, while it waits in a conversation that is not running', () => {
+    const item = {
+      kind: 'queued',
+      id: 'q1',
+      text: 'Read them before the launch call.',
+      at: NOW,
+      outcome: null,
+      appNotice: 'a-scheduled-reminder',
+    }
+    const m = mount(QueuedMessage, { item, withItsNextMessage: true })
+    expect(m.q('queued-state').textContent!.trim()).toBe('held · not sent')
   })
 })

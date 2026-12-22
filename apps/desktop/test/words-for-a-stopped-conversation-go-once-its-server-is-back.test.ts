@@ -1,9 +1,12 @@
+import { AuthUnavailableError } from '@brobot2/runtime'
 import { FakeProcessExit, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { afterEach, expect, it, vi } from 'vitest'
+import { transcriptMessageForDisplay } from '../src/main/error-presentation'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { THE_APP_ITSELF } from '../src/main/runtime/conversation-caller'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
 import { create, fixture } from './lib/a-server-conversation'
 import { stoppedWhileOutOfReach } from './lib/a-server-conversation-stopped-while-out-of-reach'
 import { RecordingSink } from './lib/host-fixture'
@@ -14,6 +17,19 @@ afterEach(() => {
 
 const SAYS_IT_STARTS =
   /it could not start: its server cannot be reached just now\..* BroCrew starts it.* once the server is back, so don't (send|give) it again\./
+
+const GO_ONCE_BACK = 'Its server can’t be reached. Messages go once it’s back.'
+const GO_WITH_THE_NEXT = 'Couldn’t start. Messages go with your next one.'
+
+/** The lines a window that opens the conversation now shows about it, the app opened then. */
+function linesShown(f: OutOfReach, openedAt = 0, id = f.id): string[] {
+  const shown = createTranscript()
+  for (const row of f.made.world.store.events(id))
+    applyEvent(shown, transcriptMessageForDisplay(row, 'codex', openedAt).event)
+  return shown.items.flatMap((item) =>
+    item.kind === 'notice' && /server|start\./.test(item.text) ? [item.text] : [],
+  )
+}
 
 async function callAs(
   app: RuntimeHost,
@@ -202,11 +218,7 @@ async function scheduled(f: OutOfReach & Beside, kind: 'reminder' | 'work'): Pro
     { timeout: 5_000 },
   )
   // Its first start has failed before anything else is asked.
-  await vi.waitFor(() =>
-    expect(f.made.world.store.newestOfType?.(f.id, 'error')?.event).toMatchObject({
-      presentation: { message: 'Couldn’t start. Scheduled delivery is queued.' },
-    }),
-  )
+  await vi.waitFor(() => expect(linesShown(f)).not.toEqual([]))
   return null
 }
 
@@ -220,6 +232,7 @@ it.each(Object.entries(WAYS))(
       for (let check = 0; check < 3; check += 1) await f.app.recheckDisconnectedServers()
       expect(turnsWith(f, 'The words.')).toBe(0)
       expect(f.steps).toEqual(['program 1 runs', 'program 1 exits'])
+      expect(linesShown(f)).toEqual([GO_ONCE_BACK])
 
       f.made.nextLink()
       await f.app.recheckDisconnectedServers()
@@ -245,6 +258,11 @@ it.each([false, true])(
       for (const text of ['First words.', 'Second words.'])
         await callAs(f.app, f.helper, 'message_agent', { agent: f.id, text })
       await f.app.recheckDisconnectedServers()
+      expect(linesShown(f)).toEqual([GO_ONCE_BACK])
+      // Opened again later, the app no longer promises to send them by itself.
+      expect(linesShown(f, Date.now() + 1)).toEqual([
+        'Its server can’t be reached. Messages go with your next one.',
+      ])
       if (restarted) {
         await f.app.recordOpenForQuit()
         await f.app.closeAll()
@@ -280,25 +298,36 @@ it.each([false, true])(
   30_000,
 )
 
-it('a start refused once its server is back is not tried again', async () => {
-  const f = await besideAHelper()
-  try {
-    await callAs(f.app, f.helper, 'message_agent', { agent: f.id, text: 'The words.' })
-    f.made.resume.mockRejectedValue(new Error('The fictional folder is gone.'))
-    f.made.nextLink()
-    for (let check = 0; check < 3; check += 1) await f.app.recheckDisconnectedServers()
-    expect(f.made.resume).toHaveBeenCalledOnce()
-    expect(f.made.world.store.messagesWaitingIn(f.id)).toHaveLength(1)
-    const refused = await callAs(f.app, f.helper, 'message_agent', {
-      agent: f.id,
-      text: 'More words.',
-    })
-    expect(refused.text).not.toMatch(SAYS_IT_STARTS)
-    expect(refused.text).toContain('to try starting it again')
-  } finally {
-    await f.done()
-  }
-}, 30_000)
+it.each([
+  [new Error('The fictional folder is gone.'), GO_WITH_THE_NEXT],
+  [
+    new AuthUnavailableError('codex', 'This fictional profile has no sign-in.'),
+    'Not signed in on its server. Sign in, then send a message.',
+  ],
+])(
+  'a start refused once its server is back is not tried again: %s',
+  async (refusal, says) => {
+    const f = await besideAHelper()
+    try {
+      await callAs(f.app, f.helper, 'message_agent', { agent: f.id, text: 'The words.' })
+      f.made.resume.mockRejectedValue(refusal)
+      f.made.nextLink()
+      for (let check = 0; check < 3; check += 1) await f.app.recheckDisconnectedServers()
+      expect(f.made.resume).toHaveBeenCalledOnce()
+      expect(f.made.world.store.messagesWaitingIn(f.id)).toHaveLength(1)
+      expect(linesShown(f)).toEqual([GO_ONCE_BACK, says])
+      const refused = await callAs(f.app, f.helper, 'message_agent', {
+        agent: f.id,
+        text: 'More words.',
+      })
+      expect(refused.text).not.toMatch(SAYS_IT_STARTS)
+      expect(refused.text).toContain('to try starting it again')
+    } finally {
+      await f.done()
+    }
+  },
+  30_000,
+)
 
 // Work for a conversation that never ran starts it by the same check, with the same limits.
 it.each(['arrives once by itself', 'is tried once when that start is refused'] as const)(
@@ -388,6 +417,23 @@ it.each(['another message', 'the person’s Send'] as const)(
   30_000,
 )
 
+it('a person’s refused Send, whose words go back in the box, writes no line', async () => {
+  const f = await besideAHelper()
+  try {
+    expect(
+      await executeRuntimeCommand(f.app, new RecordingSink('webContents:1'), {
+        kind: 'startAndSend',
+        sessionId: f.id,
+        text: 'The words.',
+      }),
+    ).toMatchObject({ notSent: { refusedBy: 'the-start' } })
+    expect(f.made.world.store.messagesWaitingIn(f.id)).toEqual([])
+    expect(linesShown(f)).toEqual([])
+  } finally {
+    await f.done()
+  }
+}, 30_000)
+
 it.each(['stopped it', 'archived it', 'deleted it', 'paused everything'] as const)(
   'words do not start a conversation when the person %s',
   async (act) => {
@@ -431,6 +477,7 @@ it.each([
       for (let check = 0; check < 3; check += 1) await f.app.recheckDisconnectedServers()
       expect(f.made.resume).toHaveBeenCalledTimes(starts ? 1 : 0)
       expect(SAYS_IT_STARTS.test(text), text).toBe(starts)
+      expect(linesShown(f)).toEqual([starts ? GO_ONCE_BACK : GO_WITH_THE_NEXT])
       if (starts) await vi.waitFor(() => expect(turnsWith(f, 'The words.')).toBe(1))
     } finally {
       await f.done()

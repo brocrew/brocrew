@@ -6,8 +6,11 @@ import { errorFactsForEvent } from '../shared/error-diagnostic'
 import { providerDefinitions } from './providers'
 
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
-type Display = Required<Omit<ErrorPresentation, 'providersWords'>> &
+type Display = Required<Omit<ErrorPresentation, 'providersWords' | 'whileOpen'>> &
   Pick<ErrorPresentation, 'providersWords'>
+
+/** When this app was opened: a line written before then may promise only what outlives a restart. */
+const OPENED_AT = Date.now()
 
 const AUTH_ERROR_NOTICE =
   'This profile’s sign-in was rejected, so this conversation cannot continue. Start a new conversation to sign in again — the launcher will offer it.'
@@ -153,12 +156,23 @@ export function transcriptEventForDisplay(
   )
 }
 
+function whileThisAppIsOpen(event: TranscriptEvent, at: number, openedAt: number): TranscriptEvent {
+  const promise = event.type === 'error' && at >= openedAt && event.presentation?.whileOpen
+  return typeof promise === 'string' && event.type === 'error'
+    ? { ...event, presentation: { ...event.presentation, message: promise } }
+    : event
+}
+
 /** Project live and historical wrappers without writing display facts into their saved events. */
-export function transcriptMessageForDisplay<T extends { event: TranscriptEvent }>(
+export function transcriptMessageForDisplay<T extends { event: TranscriptEvent; at?: number }>(
   message: T,
   owner?: Provider,
+  openedAt = OPENED_AT,
 ): T & { errorFacts?: ErrorFacts } {
-  const event = transcriptEventForDisplay(message.event, owner)
+  const event = transcriptEventForDisplay(
+    whileThisAppIsOpen(message.event, message.at ?? 0, openedAt),
+    owner,
+  )
   if (event.type !== 'error') return event === message.event ? message : { ...message, event }
   return { ...message, event, errorFacts: errorFactsForEvent(event) }
 }

@@ -102,6 +102,8 @@ export interface DeliveryAndWindowHost {
   startingForADelivery(): Set<string>
   startingForADeliveryWithNoWindow(): Set<string>
   startsInFlight(): Map<string, Promise<string>>
+  /** A start for the messages waiting in it failed: its conversation says why they wait. */
+  sayWhyItsMessagesWait(sessionId: string, error: unknown): void
   /** A start could not reach the conversation's server: it is tried again once that is back. */
   startOnceItsServerIsBack(sessionId: string): void
   startupRepairs(): Set<string>
@@ -320,6 +322,7 @@ export class DeliveryAndWindow {
       void started.then(done, (error: unknown) => {
         done()
         if (aServerNotReached(error) !== null) this.host.startOnceItsServerIsBack(sessionId)
+        this.host.sayWhyItsMessagesWait(sessionId, error)
       })
     }
     return started.then((ran) => {

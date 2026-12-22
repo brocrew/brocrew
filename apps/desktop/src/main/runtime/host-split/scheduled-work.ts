@@ -464,27 +464,25 @@ export class ScheduledWork {
   ): void {
     if (this.host.closed() || this.host.held(target) !== null) return
     const store = this.store()
-    const reason = unavailableOn(error)
-    const message =
-      reason === 'nothing-names-a-model'
-        ? 'Scheduled delivery queued. Choose a connection and model.'
-        : 'Couldn’t start. Scheduled delivery is queued.'
-    this.write(
-      target,
-      [
-        {
-          type: 'error',
-          message: errorMessage(error),
-          presentation: { message },
-          fatal: false,
-        },
-      ],
-      () => {
-        // The normal queue keeps the delivery. Only the automatic wake is retired.
-        for (const row of rows) {
-          if (row.wakeMessageId !== null) store.scheduledWork().clearWake(row.id, row.wakeMessageId)
-        }
-      },
-    )
+    // Any other failed start says itself why the messages wait.
+    const events: TranscriptEvent[] =
+      unavailableOn(error) === 'nothing-names-a-model'
+        ? [
+            {
+              type: 'error',
+              message: errorMessage(error),
+              presentation: {
+                message: 'Scheduled delivery queued. Choose a connection and model.',
+              },
+              fatal: false,
+            },
+          ]
+        : []
+    this.write(target, events, () => {
+      // The normal queue keeps the delivery. Only the automatic wake is retired.
+      for (const row of rows) {
+        if (row.wakeMessageId !== null) store.scheduledWork().clearWake(row.id, row.wakeMessageId)
+      }
+    })
   }
 }

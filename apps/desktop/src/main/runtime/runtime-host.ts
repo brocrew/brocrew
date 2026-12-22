@@ -68,6 +68,7 @@ import {
 import { SchedulePlanning } from './host-split/schedule-planning'
 import { QuestionAnswers } from './host-split/question-answers'
 import { LedgerWrites } from './host-split/ledger-writes'
+import { whyItsMessagesWait } from './host-split/why-its-messages-wait'
 import { Launching } from './host-split/launching'
 import { StallNotices } from './host-split/stall-notices'
 import { GiveWorkDoors } from './host-split/give-work-doors'
@@ -4855,8 +4856,30 @@ export class RuntimeHost implements LiveHost {
 
   private readonly deliveryAndWindow = this.makeDeliveryAndWindow()
 
+  private sayWhyItsMessagesWait(sessionId: string, error: unknown): void {
+    // One starting again, or already running, says itself what becomes of them.
+    if (this.launches.closed || this.slots.has(sessionId)) return
+    try {
+      if (!this.hasRunnableMessagesWaitingIn(sessionId)) return
+      const row = this.deps.store.recordedOne(sessionId)
+      const connectionId = this.deps.store.connectionOf(sessionId)
+      const server =
+        row === null || connectionId === null
+          ? undefined
+          : this.deps.door.serverFor?.(row.provider, connectionId)
+      const line = whyItsMessagesWait(error, {
+        onAServer: server !== undefined,
+        startsByItself: this.startsOnceItsServerIsBack(sessionId),
+      })
+      if (line !== null) this.ledgerWrites.writeWhileNothingRunsIt(sessionId, line)
+    } catch (unread) {
+      console.warn(`Could not say why ${sessionId}'s messages wait: ${errorMessage(unread)}`)
+    }
+  }
+
   private makeDeliveryAndWindow(): DeliveryAndWindow {
     return new DeliveryAndWindow({
+      sayWhyItsMessagesWait: (...args) => this.sayWhyItsMessagesWait(...args),
       startOnceItsServerIsBack: (sessionId) =>
         this.serverConversations.startOnceItsServerIsBack(sessionId),
       restoreArchiveForADelivery: (conversation) =>

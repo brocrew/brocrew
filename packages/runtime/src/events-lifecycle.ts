@@ -123,6 +123,8 @@ const errorCauseSchema = z.enum(['auth', 'auth_stale'])
 
 export const errorPresentationSchema = z.object({
   message: z.string(),
+  /** Shown instead of `message` until the app that wrote it is closed. */
+  whileOpen: z.string().optional(),
   providersWords: z.literal(true).optional(),
   level: z.enum(['warn', 'error']).optional(),
   terminal: z.boolean().optional(),
