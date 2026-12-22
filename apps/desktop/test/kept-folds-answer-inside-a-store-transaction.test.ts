@@ -8,6 +8,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
+import { aQuestionRouted, aRawRow, recordReads, wholeRoutedFoldsIn } from './helpers/kept-fold-ledgers'
 
 /**
  * Inside a store transaction a kept fold that is still current answers: every write on the store's
@@ -29,16 +30,7 @@ beforeEach(() => {
   db = openDatabase(file)
   applyMigrations(db, migrations)
   ran = []
-  const prepare = db.prepare.bind(db)
-  vi.spyOn(db, 'prepare').mockImplementation((sql) => {
-    const statement = prepare(sql)
-    const iterate = statement.iterate.bind(statement)
-    vi.spyOn(statement, 'iterate').mockImplementation((...args) => {
-      ran.push(sql)
-      return iterate(...args)
-    })
-    return statement
-  })
+  recordReads(db, ran)
   store = createSessionStore(db, () => NOW)
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
@@ -54,30 +46,10 @@ const conversation = (id: string): void =>
 const put = (id: string, event: TranscriptEvent): void =>
   store.append(id, store.nextOrdinal(id), event, NOW)
 const raw = (id: string, type: string, payload: object, at: number): void => {
-  db.prepare(
-    `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
-     VALUES (?, ?, 0, ?, ?, ?, ?)`,
-  ).run(
-    `raw-${id}-${store.nextOrdinal(id)}`,
-    id,
-    store.nextOrdinal(id),
-    type,
-    JSON.stringify(payload),
-    at,
-  )
+  aRawRow(db, store, id, type, payload, at)
 }
-const routed = (id: string, requestId: string): void => {
-  put(id, {
-    type: 'question_asked',
-    requestId,
-    prompt: 'Which fictional tone?',
-    questions: [{ id: 'answer', prompt: 'Which fictional tone?', options: [] }],
-  } as TranscriptEvent)
-  put(id, { type: 'request_routed', requestId, to: 'a-person' } as TranscriptEvent)
-}
-/** How many times one ledger's routed requests were read from its first routing. */
-const wholeRoutedFolds = (): number =>
-  ran.filter((sql) => sql.includes('AND (ordinal >= (SELECT min(ordinal)')).length
+const routed = (id: string, requestId: string): void => aQuestionRouted(put, id, requestId)
+const wholeRoutedFolds = (): number => wholeRoutedFoldsIn(ran)
 /** What reading everything again says: a store on a connection of its own. */
 const routedAgain = (id: string) => {
   const other = openDatabase(file)

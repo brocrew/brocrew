@@ -9,6 +9,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { WALL_QUEUE_AT_MOST } from '../src/main/db/provider-wall-watch'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
+import { aQuestionRouted, aRawRow, recordReads, wholeRoutedFoldsIn } from './helpers/kept-fold-ledgers'
 
 /**
  * The reads the main thread repeats are kept between calls and carried forward with the rows
@@ -30,37 +31,13 @@ let store: SessionStore
 /** The SQL of every statement run on the store's connection, in order. */
 let ran: string[]
 
-function counting(target: AppDatabase): void {
-  const prepare = target.prepare.bind(target)
-  vi.spyOn(target, 'prepare').mockImplementation((sql) => {
-    const statement = prepare(sql)
-    // Whole folds stream their rows; count those alongside materialized reads.
-    const get = statement.get.bind(statement)
-    vi.spyOn(statement, 'get').mockImplementation((...args) => {
-      ran.push(sql)
-      return get(...args)
-    })
-    const all = statement.all.bind(statement)
-    vi.spyOn(statement, 'all').mockImplementation((...args) => {
-      ran.push(sql)
-      return all(...args)
-    })
-    const iterate = statement.iterate.bind(statement)
-    vi.spyOn(statement, 'iterate').mockImplementation((...args) => {
-      ran.push(sql)
-      return iterate(...args)
-    })
-    return statement
-  })
-}
-
 beforeEach(() => {
   folder = mkdtempSync(join(tmpdir(), 'brobot2-kept-reads-'))
   file = join(folder, 'brobot2.sqlite')
   db = openDatabase(file)
   applyMigrations(db, migrations)
   ran = []
-  counting(db)
+  recordReads(db, ran)
   store = createSessionStore(db, () => NOW)
   vi.spyOn(console, 'warn').mockImplementation(() => {})
 })
@@ -85,24 +62,9 @@ const raw = (
   type: string,
   payload: object | string,
   at: number,
-  ordinal = store.nextOrdinal(id),
-  generation = 0,
-): string => {
-  const key = `raw-${id}-${generation}-${ordinal}`
-  db.prepare(
-    `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
-  ).run(
-    key,
-    id,
-    generation,
-    ordinal,
-    type,
-    typeof payload === 'string' ? payload : JSON.stringify(payload),
-    at,
-  )
-  return key
-}
+  ordinal?: number,
+  generation?: number,
+): string => aRawRow(db, store, id, type, payload, at, ordinal, generation)
 const walled = (id: string, said = FIVE_HOUR, at = NOW - 3 * HOUR): number =>
   put(id, { type: 'error', fatal: false, message: said }, at)
 const aTurn = (id: string, ended: number): void => {
@@ -570,18 +532,8 @@ describe('the provider walls, kept between reads', () => {
 })
 
 describe('one conversation’s folds, carried forward', () => {
-  const routed = (id: string, requestId: string): void => {
-    put(id, {
-      type: 'question_asked',
-      requestId,
-      prompt: 'Which fictional tone?',
-      questions: [{ id: 'answer', prompt: 'Which fictional tone?', options: [] }],
-    })
-    put(id, { type: 'request_routed', requestId, to: 'a-person' })
-  }
-  /** How many times one ledger's routed requests were read from its first routing. */
-  const wholeRoutedFolds = (): number =>
-    ran.filter((sql) => sql.includes('AND (ordinal >= (SELECT min(ordinal)')).length
+  const routed = (id: string, requestId: string): void => aQuestionRouted(put, id, requestId)
+  const wholeRoutedFolds = (): number => wholeRoutedFoldsIn(ran)
   const wholeQuestionReads = (): number =>
     ran.filter((sql) => sql.includes("json_type(payload, '$.questions')")).length
   const routedAgain = (id: string) =>
