@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Worker } from 'node:worker_threads'
 import { afterEach, expect, it, vi } from 'vitest'
-import { openDatabase, type AppDatabase } from '../src/main/db/connection'
+import { openDatabase, type AppDatabase, type AppStatement } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
@@ -197,22 +197,18 @@ it('rebuilds changed owners and discards the lineage after cancellation or an un
 it('discards the lineage when publication recovers from a failed state read', () => {
   const w = world()
   const cold = routing(w.read({ kind: 'incidents' }))
-  const database = (w.engine as unknown as { db: AppDatabase }).db
-  const prepare = vi.mocked(database.prepare).getMockImplementation()! as AppDatabase['prepare']
+  // The reader keeps its statements between reads, so the failure is put on the one it keeps.
+  const statement = (w.engine as unknown as { statementOf(sql: string): AppStatement }).statementOf(
+    "SELECT DISTINCT session_id AS id FROM events WHERE type = 'request_routed'",
+  )
+  const iterate = statement.iterate.bind(statement)
   let fail = true
-  vi.mocked(database.prepare).mockImplementation((sql) => {
-    const statement = prepare(sql)
-    if (sql === "SELECT DISTINCT session_id AS id FROM events WHERE type = 'request_routed'") {
-      const iterate = statement.iterate.bind(statement)
-      vi.spyOn(statement, 'iterate').mockImplementation(() => {
-        if (fail) {
-          fail = false
-          throw new Error('Fictional state read failed')
-        }
-        return iterate()
-      })
+  vi.spyOn(statement, 'iterate').mockImplementation(() => {
+    if (fail) {
+      fail = false
+      throw new Error('Fictional state read failed')
     }
-    return statement
+    return iterate()
   })
   const warning = vi.spyOn(console, 'warn').mockImplementation(() => {})
   const publication = w.read({
