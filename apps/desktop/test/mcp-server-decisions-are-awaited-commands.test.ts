@@ -6,7 +6,7 @@ import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { mcpRequestWorld, type McpRequestWorld } from './helpers/mcp-server-request-world'
 
 /**
- * Card 327 W0: the MCP server doors write through awaited commands. Here each command starts a
+ * Card 327: the MCP server doors write through awaited commands. Here each command starts a
  * turn later, as it will once the writer runs on its own worker, so a door that does not await
  * one answers before its write: every expectation below is read the moment the door answers.
  */

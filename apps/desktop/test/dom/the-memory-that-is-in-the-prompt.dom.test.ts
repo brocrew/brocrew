@@ -52,7 +52,7 @@ function pane(events: TranscriptEvent[], over: Record<string, unknown> = {}) {
 }
 
 describe('332 §2 · the sentence, on the screen it was missing from', () => {
-  it('🔴 says the conversation opened with this profile’s memory index (heading)', () => {
+  it('🔴 says the conversation opened with this profile’s memory index', () => {
     const view = pane(HIS_LAUNCH)
 
     expect(view.q('memory-loaded-heading').textContent?.trim()).toBe('Loaded memory index')

@@ -600,7 +600,7 @@ describe('CodexRuntime — approvals', () => {
       id: 64,
       result: { action: 'decline', content: null, _meta: null },
     })
-    // ⚑ ***I opened it* is the server's `accept`, with no content** (MCP's url mode).
+    // ⚑ *I opened it* is the server's `accept`, with no content (MCP's url mode).
     transport.serverRequest(65, 'mcpServer/elicitation/request', {
       turnId: null,
       serverName: 'kibana',

@@ -47,7 +47,7 @@ import { EFFORT_LAUNCH_CASES } from './fixtures/effort-launches'
 
 /**
  * ⚑ **D-042 · the provider's answer for one case** — the corpus's `models`, as `ClaudeRuntime` now
- * maps Claude's rows: `defaultEffort: 'medium'` on a row that lists `medium` (`high` until then, F3), none on a row that
+ * maps Claude's rows: `defaultEffort: 'medium'` on a row that lists `medium`, none on a row that
  * lists no levels. `null` is *"nobody has answered"*, which the host's probe reads as a refusal.
  */
 class Answering extends FakeRuntime {

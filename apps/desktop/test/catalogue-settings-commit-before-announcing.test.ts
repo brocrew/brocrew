@@ -21,7 +21,7 @@ const pick = { model: 'fake-claude-a', effort: 'high' } as const
 const profileId = 'worker'
 type Write = keyof CatalogueWrites
 
-describe('catalogue settings publish the committed result (327 W1)', () => {
+describe('catalogue settings publish the committed result (327)', () => {
   let root: string
   let db: AppDatabase
   let store: SessionStore

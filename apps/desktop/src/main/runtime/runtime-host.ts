@@ -927,7 +927,7 @@ export class RuntimeHost implements LiveHost {
   /** The awaited write commands a Move and a reply are recorded through (card 327). */
   private readonly workReplies: WorkReplies
   private readonly keptResources: KeptResources
-  /** The awaited command this app's own ledger rows are written through (card 327 W7). */
+  /** The awaited command this app's own ledger rows are written through (card 327). */
   private readonly ledgerAppends: LedgerAppends
   private readonly workRecords: WorkRecords
   private readonly movedRequests: MovedRequests

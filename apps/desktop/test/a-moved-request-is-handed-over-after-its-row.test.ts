@@ -5,7 +5,7 @@ import { aHandoverRowThatFails, aMoveRequestFixture } from './helpers/move-reque
 import { appendsATurnLater } from './lib/ledger-appends-a-turn-later'
 
 /**
- * Card 327 W7, row 4: a moved request's handover row is in its new conversation's ledger before
+ * Card 327, row 4: a moved request's handover row is in its new conversation's ledger before
  * that conversation is handed the words, below the turn they open. A handover row that fails is a
  * move that never sends: the words wait in the new conversation's queue, and the failed write is
  * logged as every record write's is, and said on its screen as what it means there: the request is

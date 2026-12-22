@@ -639,7 +639,7 @@ describe('624 · a message says who wrote it', () => {
       // build whose vocabulary has moved reaches this reader as a word it does not know —
       // `endingMeans`' shape, and the caption is the one position on the row whose whole job is
       // to say why the words are there. ⚑ **D-016 · the reachable ones are retired words**: an old
-      // ledger's `a-decision-a-person-made`, and since then its
+      // ledger's `a-decision-a-person-made`, and its
       // `a-question-that-will-not-be-answered`, each read as one generic sentence rather than itself.
       for (const unknown of [
         'a-word-from-a-later-build',
