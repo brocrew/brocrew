@@ -128,7 +128,7 @@ describe('catalogue timing on a Default-scale shaped database', () => {
             written += 1
             const type = ordinal <= registered[s]! ? 'service_registered' : ordinal % 3 === 0 ? 'tool_call' : ordinal % 3 === 1 ? 'assistant_message' : 'status'
             insertEvent.run(`e${String(written)}`, `sess_${String(s)}`, ordinal, type, `{"t":"${filler}"}`, now - (order.length - at) * 50)
-            if (ordinal % 40 === 1 && !hasNoTurns[s]) {
+            if (ordinal > registered[s]! && (ordinal - registered[s]! - 1) % 40 === 0 && !hasNoTurns[s]) {
               const turnNo = turns[s]!
               turns[s] = turnNo + 1
               const size = Math.min(60_000, Math.max(200, Math.round(PROMPT_MEDIAN * Math.exp(normal() * 1.2))))
@@ -153,6 +153,7 @@ describe('catalogue timing on a Default-scale shaped database', () => {
       console.info(`CATX can drop the page cache: ${String(canDrop)}`)
       const names = Object.keys(VARIANTS)
       const digests = new Map<string, string>()
+      const kept = new Map<string, Record<string, unknown>[]>()
       const results = new Map<string, number[]>()
       let mapping = 0
       for (const mode of canDrop ? ['cold', 'warm'] : ['warm']) {
@@ -169,6 +170,7 @@ describe('catalogue timing on a Default-scale shaped database', () => {
               results.set(`${mode} ${name}`, [...(results.get(`${mode} ${name}`) ?? []), ms])
               expect(rows.length).toBe(SESSIONS)
               digests.set(name, JSON.stringify(rows))
+              kept.set(name, rows as Record<string, unknown>[])
               if (mode === 'warm' && name === 'current') {
                 const read = createSessionCatalogueRead(statement as never, statement as never, statement as never)
                 const mapped = performance.now()
@@ -180,6 +182,12 @@ describe('catalogue timing on a Default-scale shaped database', () => {
             }
           }
         }
+      }
+      {
+        const x = kept.get('current')!
+        const y = kept.get('hybrid')!
+        const differing = x.filter((row, i) => JSON.stringify(row) !== JSON.stringify(y[i]))
+        console.info(`CATX [no-turn share ${String(noTurnShare)}] differing rows: ${String(differing.length)} ${JSON.stringify(differing.slice(0, 2))}`)
       }
       console.info(`CATX [no-turn share ${String(noTurnShare)}] rows identical: ${String(digests.get('current') === digests.get('hybrid'))}`)
       for (const [key, values] of results)
