@@ -7085,6 +7085,7 @@ export class RuntimeHost implements LiveHost {
 
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
     launches: () => this.launches,
+    closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
     reattached: (session) =>
       this.windowLooksAndClaims.serverReattached(session.id, livenessFor(session)),
     slot: (id) => this.slots.get(id),
