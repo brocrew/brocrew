@@ -1,5 +1,7 @@
 import { turnEndingSchema } from '@brobot2/shared'
 import type { AppDatabase, AppStatement } from './connection'
+import { anIndexExists } from './fold-cover-indexes'
+import { LAST_ENDING_INDEX } from './last-ending-index'
 import { preparedOnFirstUse } from './statements'
 import { QUEUED_ROWS_OF_A_MESSAGE } from './queued-message-rows'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
@@ -62,8 +64,25 @@ export function createTurnEvidenceRead(
     ),
     itsMessage: db.prepare(`SELECT type, payload ${QUEUED_ROWS_OF_A_MESSAGE}`),
   }))
+  // Whether a conversation's newest turn is still open is in the small turn index; the turn's own
+  // row, which holds its whole prompt, is read only for one that is (a cold list build read every
+  // conversation's prompt page for this). Without the index the turn table answers as before.
+  const newestTurnClosedAt = preparedOnFirstUse(() => ({
+    statement: anIndexExists(db, LAST_ENDING_INDEX.name)
+      ? db.prepare(
+          `SELECT closed_at FROM turn INDEXED BY ${LAST_ENDING_INDEX.name}
+            WHERE session_id = ? AND generation = ? ORDER BY ordinal DESC LIMIT 1`,
+        )
+      : undefined,
+  }))
   const theOpenTurnOf = (sessionId: string): OpenTurn | null => {
     const generation = activeGeneration(sessionId)
+    const { statement } = newestTurnClosedAt()
+    if (statement !== undefined) {
+      const newest = statement.get(sessionId, generation) as
+        { closed_at: number | null } | undefined
+      if (newest === undefined || newest.closed_at !== null) return null
+    }
     const row = selectOpenTurn.get(sessionId, generation) as
       { id: string; blocked_at: number | null; opened_at: number } | undefined
     if (row === undefined) return null

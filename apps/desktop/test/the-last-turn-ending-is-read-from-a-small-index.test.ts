@@ -166,3 +166,47 @@ it('says a conversation has events exactly as the events index says, for each ki
   for (const { id, has } of events.filter(({ id }) => ledgers.includes(id)))
     expect(said[id], id).toBe(has === 1)
 })
+
+/**
+ * Card 2442: a list build asks each conversation that is not running whether its newest turn is
+ * open. That is in the small index too, so the turn's row, which holds its prompt, is read only for
+ * a turn that is open; the answer is the one the turn table gives.
+ */
+it('says which turn is open exactly as the turn table does, reading its row only for an open one', () => {
+  const { db, prepared, statements, store } = aWorld()
+  store.create({ id: 'old-open', provider: 'claude', profileId: 'old-open', cwd: '/fictional', approvalMode: 'ask' })
+  const turn = db.prepare(
+    `INSERT INTO turn (id, session_id, ordinal, prompt, opened_at, closed_at, end_reason, generation)
+     VALUES (?, 'old-open', ?, 'words', 1, ?, ?, 0)`,
+  )
+  // An older turn that was never closed is not the open one once a newer turn is closed.
+  turn.run('old-open-0', 0, null, null)
+  turn.run('old-open-1', 1, 2, 'completed')
+  const ids = ['closed-last', 'open-last', 'no-turns', 'earlier-life', 'two-lives', 'old-open']
+  const open = (reading: typeof store) =>
+    Object.fromEntries(ids.map((id) => [id, reading.theOpenTurn(id)?.id ?? null]))
+  const without = open(store)
+  expect(without).toEqual({
+    'closed-last': null,
+    'open-last': 'open-last-0-1',
+    'no-turns': null,
+    'earlier-life': null,
+    'two-lives': null,
+    'old-open': null,
+  })
+
+  createRoutingParentIndex(db)
+  prepared.mockClear()
+  const withIndex = createSessionStore(db, () => 1)
+
+  expect(open(withIndex)).toEqual(without)
+  const reading = statements().filter((sql) => sql.includes('SELECT closed_at FROM turn'))
+  expect(reading).toHaveLength(1)
+  expect(reading[0]).toContain(`INDEXED BY ${LAST_ENDING_INDEX.name}`)
+  const plan = db
+    .prepare(`EXPLAIN QUERY PLAN ${reading[0]!}`)
+    .all()
+    .map((row) => (row as { detail: string }).detail)
+    .join('\n')
+  expect(plan).toContain(`COVERING INDEX ${LAST_ENDING_INDEX.name}`)
+})
