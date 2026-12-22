@@ -17,6 +17,7 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 import type { SessionEnding } from '../session-disclosures'
 import { livenessFor, TURN_ENDINGS, type HostedSession } from './hosted-session'
 import type { Launching } from './launching'
+import type { LaunchRegistry } from '../launch-registry'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
 import { externalMcpContext } from './server-requests'
@@ -24,6 +25,7 @@ import { NO_SURFACE } from './unclaimed-sessions'
 import { agentCalling } from '../../plugins/agent-calling'
 
 interface ConversationHost {
+  launches(): LaunchRegistry
   slot(id: string): SessionSlot | undefined
   slots(): Iterable<SessionSlot>
   quitting(): boolean
@@ -192,6 +194,17 @@ export class ServerConversationRecovery {
     }
     if (slot && live?.liveness.current.state !== 'disconnected') return look(true)
     if (slot) this.host.assertMayControl(slot, by)
+    else if (this.host.launches().released(sessionId) !== null) {
+      // Stopped while out of reach: once its server has put that away, check it afresh.
+      this.checking.add(sessionId)
+      try {
+        await this.putAwayWhatItLeftThere(sessionId)
+      } finally {
+        this.checking.delete(sessionId)
+      }
+      if (this.host.launches().released(sessionId) === null)
+        return this.checkStatus(sessionId, sink, by)
+    }
 
     const parent = store.parentOf(sessionId)
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
@@ -399,6 +412,41 @@ export class ServerConversationRecovery {
         held.settle()
       }
       this.refreshRetry()
+    }
+  }
+
+  /**
+   * A conversation this app stopped while its server could not be reached has no word that its
+   * program there ended, and nothing starts onto its transcript until it has. Its server gives that
+   * word: it runs nothing under the conversation's key, or put it away itself, or puts it away now
+   * as the stop asked. Unreachable, it stays unsaid and the conversation stays held.
+   */
+  async putAwayWhatItLeftThere(sessionId: string): Promise<void> {
+    if (this.host.slot(sessionId) || this.host.launches().released(sessionId) === null) return
+    const store = this.deps.store
+    const row = store.recordedOne(sessionId)
+    const launch = recordedServerLaunch(store, sessionId)
+    const server = row && launch && this.deps.door.serverFor?.(row.provider, launch.connectionId)
+    if (!row || !launch || !server) return
+    try {
+      const { status } = await server.runtime.checkStatus(launch.serverSessionKey)
+      if (status !== 'gone') {
+        const { session } = await server.runtime.reconnect(
+          launch.serverSessionKey,
+          undefined,
+          row.cwd,
+        )
+        if (session && !session.released) {
+          const exited = session.awaitProcessExit?.()
+          await session.close()
+          await exited
+        } else session?.dispose()
+      }
+      this.host.launches().letGo(sessionId)
+    } catch (error) {
+      console.warn(
+        `Could not put away what ${sessionId} left on its server: ${errorMessage(error)}`,
+      )
     }
   }
 
