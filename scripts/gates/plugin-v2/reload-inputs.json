@@ -6,8 +6,8 @@
   "modules": [
     {
       "path": "contract.mjs",
-      "bytes": 8168,
-      "sha256": "2aa35015b2be5683d6c56a709c31c454fe2833951b8e18c23637dd646de96077",
+      "bytes": 8543,
+      "sha256": "d21becd9ca73642f2995c84ab753ddd3afb18ac3cfb5a22e49dbc5e94c051a04",
       "name": "contract.mjs"
     },
     {
@@ -18,8 +18,8 @@
     },
     {
       "path": "fixture.mjs",
-      "bytes": 23964,
-      "sha256": "8e871e9e037cc737546d745d882e0dc9f502d58dd2c23f0bfa7e236122bed465",
+      "bytes": 23859,
+      "sha256": "dc2a977f4a6b4156746bbe5562cf7f738c93bb669724e0552270754c4c6a493e",
       "name": "fixture.mjs"
     },
     {
@@ -30,5 +30,5 @@
     }
   ],
   "actualSDK": null,
-  "modulePinsSha256": "c4aa3445b6cef7aa92087bc6c239276bf40d8c5611e8480210f6e6cbdeac5084"
+  "modulePinsSha256": "a2a77044b15c09c0938a888e6b0ae5b8e673958c1f18aa3c0e0832775398d2f2"
 }
