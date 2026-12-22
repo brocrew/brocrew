@@ -57,13 +57,17 @@ export function agentHostVersion(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex').slice(0, 16)
 }
 
-/** The last line of what a command said: the one that says why it failed. */
+/**
+ * The last line of what a command said: the one that says why it failed. A Node program that
+ * crashed says why above its stack, the error's fields and Node's version, so those are passed over.
+ */
 export function lastLineOf(text: string): string {
-  const lines = text
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line !== '')
-  return lines.at(-1) ?? 'no reason given'
+  const lines = text.split('\n').filter((line) => line.trim() !== '')
+  if (lines.length > 1 && /^Node\.js v\d/.test(lines.at(-1)!.trim())) {
+    lines.pop()
+    while (lines.length > 1 && /^(\s|\}$)/.test(lines.at(-1)!)) lines.pop()
+  }
+  return lines.at(-1)?.trim() ?? 'no reason given'
 }
 
 /** One word for a POSIX shell, taken literally whatever it holds; plain words stay as they are. */
