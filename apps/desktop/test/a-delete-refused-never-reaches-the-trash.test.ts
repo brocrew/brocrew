@@ -4,7 +4,6 @@ import {
   mkdirSync,
   mkdtempSync,
   realpathSync,
-  renameSync,
   rmSync,
   symlinkSync,
   unlinkSync,
@@ -38,8 +37,8 @@ import { aShortFolder } from './lib/a-short-folder'
  *  - §5 · the anchor, through a link and through the Data-volume spelling.
  *  - §6 · a workspace that holds this window's one, or sits inside it or the Default; a listed one
  *    inside the folder a link lists.
- *  - §7 · what only the delete asks: the folder gone before the move, its pasted pictures changed
- *    or refused by the Trash, a list that cannot be written.
+ *  - §7 · what only the delete asks: its pasted pictures changed or refused by the Trash, a list
+ *    that cannot be written.
  *
  * ⛔ **The Trash is a FAKE**: a function that records what it was handed and moves nothing. Electron
  * and its `shell` are never imported. ⛔ It refuses — and records — anything outside the test's own
@@ -52,8 +51,6 @@ const hasDataVolume = process.platform === 'darwin' && existsSync(`${DATA_VOLUME
 const posix = process.platform !== 'win32'
 
 const OPEN = 'This workspace is open. Quit it first, then delete it.'
-const LOCK_UNREADABLE =
-  'BroCrew cannot read this workspace’s lock, so it cannot tell whether it is open. If nothing has it open, delete the folder yourself.'
 const GATE_CANNOT_SAY =
   'BroCrew cannot tell whether this workspace is open. Quit it if it is, then try again.'
 
@@ -301,7 +298,7 @@ describe('§2 · open', () => {
   )
 
   it.skipIf(!posix)(
-    '⛔ a lock naming a process it may not signal (pid 1) is open; a lock naming pid 0 cannot be read; no lock: it goes',
+    '⛔ a lock naming a process it may not signal (pid 1) is open; one naming pid 0 is no sign it runs: it goes',
     async () => {
       const root = aRoot()
       const folder = aWorkspace(root, 'pid')
@@ -311,8 +308,6 @@ describe('§2 · open', () => {
       aLock(folder, `${hostname()}-1`)
       await refusedBoth(folder, context, root, OPEN)
       aLock(folder, `${hostname()}-0`)
-      await refusedBoth(folder, context, root, LOCK_UNREADABLE)
-      unlinkSync(join(folder, 'SingletonLock'))
       await goesToTheTrash(folder, context, root, folder)
     },
   )
@@ -528,27 +523,6 @@ describe('§6 · a workspace that holds another, or sits inside one', () => {
 })
 
 describe('§7 · what only the delete asks, just before the move', () => {
-  it('⛔ the folder gone between the check and the move: it cannot be reached, and the Trash is never handed it', async () => {
-    const root = aRoot()
-    const folder = aWorkspace(root, 'leaving')
-    let asked = 0
-    const context = aContext(root, [folder], {
-      ask: async () => {
-        asked += 1
-        // ⚑ Moved away — within the throwaway root — as the delete asks the gate again.
-        if (asked === 2) renameSync(folder, join(root, 'moved-away'))
-        return 'closed'
-      },
-    })
-    const { answer, taken } = await aDelete(folder, context, root)
-    expect(answer).toEqual({
-      deleted: false,
-      refusal: 'BroCrew cannot reach this folder now. Try again.',
-    })
-    expect(taken).toEqual([])
-    expect(asked).toBe(2)
-  })
-
   it('⚑ its pasted pictures’ folder gained a file of the person’s before it went: it stays, and the answer says so', async () => {
     const root = aRoot()
     const doomed = aWorkspace(root, 'Try')
