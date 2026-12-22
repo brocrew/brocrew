@@ -652,6 +652,19 @@ export function readableError(error: unknown): string {
   return raw.replace(/^Error invoking remote method '[^']*':\s*(\w*Error:\s*)?/, '')
 }
 
+/** The error's words ending in a stop, so a sentence can follow them. */
+export function readableSentence(error: unknown): string {
+  const words = readableError(error).trimEnd()
+  return /[.!?…]["'”’)]*$/u.test(words) ? words : `${words}.`
+}
+
+/** A fault in the app's own code (a TypeError and the like): its words name code, not a reason. */
+export function isCodeFault(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  if (error.name !== 'Error') return true
+  return /^Error invoking remote method '[^']*':\s*(?!Error:)\w+Error:/.test(error.message)
+}
+
 export function lastReportAt(record: SessionRecord): number | null {
   const live = record.tail ?? record.window
   return live.entries.at(-1)?.at ?? null

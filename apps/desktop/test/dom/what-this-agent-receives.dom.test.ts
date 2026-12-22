@@ -626,6 +626,56 @@ describe('when the read fails', () => {
     await settle()
     expect(m.q('input-popup-why').textContent).toContain('Try Read again')
   })
+
+  it.each([
+    [
+      'a reason with its stop',
+      new Error('This launch record cannot be read again.'),
+      'Couldn’t read what it was given: This launch record cannot be read again. Try Read again.',
+      null,
+    ],
+    [
+      'a reason without one',
+      new Error('The record is gone'),
+      'Couldn’t read what it was given: The record is gone. Try Read again.',
+      null,
+    ],
+    [
+      'a fault in the code',
+      new TypeError('client.sessions.whatThisAgentWasGiven is not a function'),
+      'Couldn’t read what it was given. Try Read again.',
+      'client.sessions.whatThisAgentWasGiven is not a function',
+    ],
+    [
+      'a fault in the code, through the main process',
+      new Error(
+        "Error invoking remote method 'runtime': TypeError: Cannot read properties of undefined",
+      ),
+      'Couldn’t read what it was given. Try Read again.',
+      'Cannot read properties of undefined',
+    ],
+  ])('joins %s as sentences and keeps code under Details', async (_, error, said, detail) => {
+    ;(window as { api?: unknown }).api = {
+      runtime: { whatThisAgentWasGiven: vi.fn(async () => Promise.reject(error)) },
+    }
+    const m = mount(
+      AgentInputPopup as never,
+      {
+        sessionId: 'sess_1',
+        provider: 'claude',
+        who: 'Ada',
+        profile: null,
+        state: null,
+        startLoaded: true,
+      },
+      { width: 1000, height: 800 },
+    )
+    await settle()
+    expect(m.q('input-popup-why').textContent).toBe(said)
+    expect(m.host.querySelector('[data-cy="error-details-text"]')?.textContent ?? null).toBe(
+      detail,
+    )
+  })
 })
 
 describe('a whole turn as the model got it', () => {
