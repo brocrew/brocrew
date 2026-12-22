@@ -216,7 +216,7 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
       owned.failed = true
       owned.resolveExit()
       // A read still waiting for this exit before its replacement starts is not ended by it.
-      if (this.owned === owned && (this.active === undefined || this.active.worker === owned))
+      if (this.owned === owned && this.active?.worker === owned)
         this.finish(
           this.closed
             ? this.rules.unavailable('closed')
@@ -309,7 +309,8 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
   private fail(owned: Owned): void {
     if (!owned.failed && !this.closed) this.rules.failure?.()
     owned.failed = true
-    if (this.active !== undefined) {
+    // Only the read handed to this worker ends with it; one waiting for its exit goes on.
+    if (this.active?.worker === owned) {
       Atomics.store(this.active.flag, 0, 1)
       clearTimeout(this.active.timer)
       this.active.resolve(this.rules.unavailable(this.closed ? 'closed' : 'worker'))

@@ -126,6 +126,8 @@ describe.each(callers)(
       const next = reader.read()
       await vi.advanceTimersByTimeAsync(0)
       expect(workers).toHaveLength(1)
+      // A second error before the exit does not end it either.
+      workers[0]!.emit('error', new Error('fictional crash, again'))
       workers[0]!.emit('exit', 1)
       await vi.advanceTimersByTimeAsync(0)
       expect(workers).toHaveLength(2)
