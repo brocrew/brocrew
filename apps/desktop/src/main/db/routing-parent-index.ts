@@ -7,6 +7,7 @@ import {
   QUESTIONS_COVER_INDEX,
   ROUTED_COVER_INDEX,
 } from './fold-cover-indexes'
+import { LAST_ENDING_INDEX } from './last-ending-index'
 import { QUEUED_MESSAGE_INDEX } from './queued-message-rows'
 import { ROUTED_STATUS_INDEX } from './routed-status-index'
 import { TURN_FOLD_INDEX } from './turn-fold-index'
@@ -43,6 +44,7 @@ const INDEXES = [
   PIECES_COVER_INDEX,
   ROUTED_COVER_INDEX,
   QUESTIONS_COVER_INDEX,
+  LAST_ENDING_INDEX,
 ]
 
 /** Indexes an earlier build made that no read uses now; each costs a write on every row it holds. */

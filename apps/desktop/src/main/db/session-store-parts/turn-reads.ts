@@ -24,6 +24,7 @@ import {
   ROUTED_ROW_PAYLOAD,
 } from '../fold-cover-indexes'
 import { FOLD_TERM } from '../fold-index'
+import { LAST_ENDING_INDEX } from '../last-ending-index'
 import { A_ROUTED_ROW_THE_FOLD_ACTS_ON } from '../routed-status-index'
 import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
 import { prepareFirstPersonOpening } from '../human-answer-reader'
@@ -197,7 +198,9 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
             g.building AS building,
             g.failure AS failure`
   const GENERATION_JOIN = `LEFT JOIN derived_generation g ON g.session_id = provider_session.id`
-  const LAST_ENDING_COLUMN = `(SELECT t.end_reason FROM turn t
+  const LAST_ENDING_COLUMN = `(SELECT t.end_reason FROM turn t${
+    anIndexExists(db, LAST_ENDING_INDEX.name) ? ` INDEXED BY ${LAST_ENDING_INDEX.name}` : ''
+  }
                                 WHERE t.session_id = provider_session.id
                                   AND t.generation = coalesce(g.active, 0)
                                   AND t.closed_at IS NOT NULL
