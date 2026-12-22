@@ -38,10 +38,10 @@ const Rows = defineComponent({
     h(
       'div',
       {
-        // The conversation's own ground and reading theme, as the pane draws them.
-        class: 'bb-conversation-ground',
+        // The conversation's reading theme and ground, as the pane draws them.
         'data-chat-theme': 'light',
-        style: 'display:block;width:100%;min-height:100%;padding-top:16px',
+        style:
+          'display:block;width:100%;min-height:100%;padding-top:16px;background:var(--chat-bg);color:var(--text)',
       },
       [
         h(QueuedMessage, {
