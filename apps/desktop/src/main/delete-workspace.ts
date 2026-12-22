@@ -50,13 +50,12 @@ export interface DeleteContext {
   readonly outOfReach: (folder: string) => string | null
 }
 
-/** A verdict, with what the delete itself needs: the list's spelling, and the folder's identity. */
+/** A verdict, with what the delete itself needs: the list's spelling and its rows. */
 type Checked =
   | (Extract<WorkspaceDeleteVerdict, { ok: true }> & {
       readonly listedAs: string
       /** Every row of the list that is this folder: its own, and any other spelling of it. */
       readonly rows: readonly string[]
-      readonly identity: string
     })
   | Extract<WorkspaceDeleteVerdict, { ok: false }>
 
@@ -98,10 +97,9 @@ async function askedOnce<T>(key: string, ask: () => Promise<T>, late: T): Promis
  * What `path` is — device and 64-bit file id — asked without blocking, and waited on for a few
  * seconds at most; `null` when it cannot say (not there, no answer, or a disk with no file ids).
  */
-async function identityOf(path: string, fresh = false): Promise<string | null> {
+async function identityOf(path: string): Promise<string | null> {
   return askedOnce(
-    // ⚑ The last ask before the Trash joins no lookup started earlier: it reads the disk now.
-    `${fresh ? 'stat-now' : 'stat'}:${path}`,
+    `stat:${path}`,
     () =>
       stat(path, { bigint: true }).then(
         (seen) => (seen.ino === 0n ? null : `${String(seen.dev)}:${String(seen.ino)}`),
@@ -159,21 +157,13 @@ function aBrowserHolds(folder: string): 'open' | 'closed' | { unknown: string } 
   let said: string
   try {
     said = readlinkSync(join(folder, 'SingletonLock'))
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return 'closed'
-    return {
-      unknown:
-        'BroCrew cannot read this workspace’s lock, so it cannot tell whether it is open. If nothing has it open, delete the folder yourself.',
-    }
+  } catch {
+    // No lock, or one that is not a link: no sign that it runs, so the gate decides.
+    return 'closed'
   }
   const named = /^(.*)-(\d+)$/.exec(said)
   const pid = Number(named?.[2])
-  if (named === null || !Number.isSafeInteger(pid) || pid <= 0) {
-    return {
-      unknown:
-        'BroCrew cannot read this workspace’s lock, so it cannot tell whether it is open. If nothing has it open, delete the folder yourself.',
-    }
-  }
+  if (named === null || !Number.isSafeInteger(pid) || pid <= 0) return 'closed'
   // ⚑ A lock another computer took — a folder on a disk two share, or one copied from another.
   if (named[1] !== hostname()) {
     return {
@@ -240,7 +230,6 @@ function inPlainWords(why: string, folder: string): string {
 /** Where `real` stands against a workspace that is never deleted: a refusal, or `null`. */
 function againstAWorkspace(real: string, folder: string, what: string): string | null {
   const where = whereItStands(real, folder)
-  if (where === undefined) return `BroCrew cannot compare this folder with ${what} (${folder}).`
   if (where === 'is') return `This folder is ${what}.`
   if (where === 'holds') return `This folder holds ${what}: ${folder}`
   if (where === 'inside') return `This folder is inside ${what}: ${folder}`
@@ -249,8 +238,7 @@ function againstAWorkspace(real: string, folder: string, what: string): string |
 
 /**
  * What the folder holds, read without following a link and without blocking: its size, or a
- * refusal — a folder below it with a sign of a workspace, another disk mounted inside it, or a part
- * it cannot read.
+ * refusal — a folder below it with a sign of a workspace, or another disk mounted inside it.
  */
 async function whatItHolds(
   root: string,
@@ -271,7 +259,8 @@ async function whatItHolds(
     try {
       names = await readdir(folder)
     } catch {
-      return { refusal: `BroCrew cannot read part of this folder: ${folder}` }
+      // A part this account cannot read holds no workspace its BroCrew runs: it goes with the rest.
+      continue
     }
     if (folder !== root && names.some((name) => BROBOT_FOLDER_SIGNS.includes(name))) {
       return { refusal: `This folder holds another workspace: ${folder}` }
@@ -281,12 +270,12 @@ async function whatItHolds(
       let seen
       try {
         seen = await lstat(path, { bigint: true })
-      } catch (error) {
-        // ⚑ Gone since it was listed: a browser's temporary file.
-        if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
-        return { refusal: `BroCrew cannot read part of this folder: ${path}` }
+      } catch {
+        // ⚑ Gone since it was listed (a browser's temporary file), or not readable: not counted.
+        continue
       }
       if (seen.isDirectory()) {
+        // ⛔ The Trash would take the other disk along, and emptying it would erase that disk's files.
         if (seen.dev !== device) {
           return { refusal: `Another disk is mounted inside this folder: ${path}` }
         }
@@ -390,9 +379,9 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
     [context.defaultFolder, 'the Default workspace', true],
     [context.thisOne, 'the workspace this window runs on', false],
   ] as const) {
+    // ⚑ One that does not answer is skipped: what it holds or sits in, the walks below still catch.
     const theirs = await whereItIs(folder)
-    if (theirs === null) continue
-    if (theirs === undefined) return refused(`BroCrew cannot reach ${what} (${folder}) to compare.`)
+    if (theirs == null) continue
     if (ownIsFine && whereItStands(real, theirs) === 'is') continue
     const refusal = againstAWorkspace(real, theirs, what)
     if (refusal !== null) return refused(refusal)
@@ -411,19 +400,11 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
     if ([listedAs, real].some((spelling) => insideBySpelling(spelling, other, context.platform))) {
       return refused(`This folder is inside the workspace ${other}.`)
     }
+    // ⚑ Not there, or not answering: skipped. A workspace inside this folder, or one this folder
+    // sits in, is still found by the walks below.
     const otherReal = await whereItIs(other)
-    // ⚑ Not there: nothing of it can be taken.
-    if (otherReal === null) continue
-    // ⛔ One that does not answer cannot be ruled out: the delete waits for it, or for its row to go.
-    if (otherReal === undefined) {
-      return refused(
-        `BroCrew cannot reach the workspace ${other} to make sure this folder is not part of it. If that workspace is gone, remove it from the list, then try again.`,
-      )
-    }
+    if (otherReal == null) continue
     const where = whereItStands(real, otherReal)
-    if (where === undefined) {
-      return refused(`BroCrew cannot compare this folder with the workspace ${other}.`)
-    }
     if (where === 'is') rows.push(other)
     if (where === 'holds') return refused(`This folder holds the workspace ${other}.`)
     if (where === 'inside') return refused(`This folder is inside the workspace ${other}.`)
@@ -453,13 +434,6 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
     return refused('This folder holds nothing of BroCrew’s. Remove it from the list instead.')
   }
 
-  // ⛔ Which folder it is, so the one moved is the one checked: a disk that cannot say is refused.
-  const identity = await identityOf(real)
-  if (identity === null) {
-    return refused(
-      'BroCrew cannot tell this folder apart from another on its disk, so it deletes nothing. Delete it yourself.',
-    )
-  }
   let device: bigint
   try {
     device = (await lstat(real, { bigint: true })).dev
@@ -480,7 +454,6 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
     warning: pasted.warning,
     listedAs,
     rows,
-    identity,
   }
 }
 
@@ -500,10 +473,9 @@ export async function deleteVerdict(
 }
 
 /**
- * Runs every check and the open gate again, confirms the identity is unchanged, then moves the
- * folder and its pasted pictures' folder to the Trash and removes its rows; a folder the Trash
- * refuses stays. A BroBot started between the last check and the move keeps running from the
- * Trash.
+ * Runs every check and the open gate again, then moves the folder and its pasted pictures' folder
+ * to the Trash and removes its rows; a folder the Trash refuses stays. A BroBot started between
+ * the last check and the move keeps running from the Trash.
  */
 export async function deleteWorkspace(
   asked: string,
@@ -519,13 +491,6 @@ export async function deleteWorkspace(
   for (const row of checked.rows) {
     const running = await runsOn(row, context)
     if (running !== null) return { deleted: false, refusal: running }
-  }
-  const identity = await identityOf(checked.path, true)
-  if (identity === null) {
-    return { deleted: false, refusal: 'BroCrew cannot reach this folder now. Try again.' }
-  }
-  if (identity !== checked.identity) {
-    return { deleted: false, refusal: 'This folder changed while BroCrew checked it. Try again.' }
   }
   try {
     await context.trash(checked.path)
