@@ -44,7 +44,10 @@ beforeEach(() => {
   host = new RuntimeHost({
     store,
     ...snapshotWindowReads(join(userData, 'brobot2.sqlite'), db),
-    ...numberedFixtureHostPaths(() => userData, () => clock++),
+    ...numberedFixtureHostPaths(
+      () => userData,
+      () => clock++,
+    ),
     createRuntime: (provider: Provider) => new ToolWatchingResumeRuntime(provider, order, issued),
   })
 })
@@ -80,11 +83,13 @@ it("the window's waiting tab reads open given work from the worker, and says wha
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
     helpers.push(given.agent as string)
   }
-  // Each helper's first turn is handed over, so nothing else reads while the two answers are made.
+  // Each helper ends its first turn without a reply and is closed, so the state holds still while
+  // the two answers are made, and both pieces are work that stopped with its holder.
   await waitFor(
-    () => helpers.every((id) => store.events(id).some(({ event }) => event.type === 'user_turn')),
-    'each helper to be handed its brief',
+    () => store.piecesGivenBy(ada).filter((piece) => piece.state === 'stalled').length === 2,
+    'both pieces to stall',
   )
+  for (const helper of helpers) await host.close(helper, window)
 
   // Each answer is composed afresh, not taken from the one kept at the listing's version.
   type Kept = { workspaceAnswers: { listingAnswersKept: Map<string, unknown> } }
@@ -106,5 +111,5 @@ it("the window's waiting tab reads open given work from the worker, and says wha
   expect(onMain.givenReadsOnMain).toBeGreaterThan(0)
   expect(forTheWindow.conversations).toEqual(onMain.conversations)
   const adas = forTheWindow.conversations.find((one) => one.conversation === ada)
-  expect(adas?.waitingOnTheWorkOf).toHaveLength(2)
+  expect(adas?.stoppedWork?.map((one) => one.label)).toEqual(['W2.1', 'W2.2'])
 })
