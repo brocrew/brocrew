@@ -777,7 +777,8 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         : null
     },
     questionsRaisedIn(sessionId, unread) {
-      return questionsRaisedInSession(sessionId, unread?.in(sessionId))
+      // The kept fold answers without a count too: many callers ask once per question they read.
+      return questionsRaisedInSession(sessionId, unread?.in(sessionId) ?? (() => {}))
     },
     questionStatesIn(sessionId, unread) {
       return questionStatesInSession(sessionId, unread?.in(sessionId))

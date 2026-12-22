@@ -471,8 +471,23 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     routedRequestsKept(sessionId, noteSkip).answer
   const questionsRaisedInSession = keptUntilItsLedgerGrows(
     foldQuestionsRaisedInSession,
-    (session, generation, after, held) =>
-      selectQuestionsRaisedMoved.get({ session, generation, after }) === undefined ? held : null,
+    // The newest row of a question is the question: appended rows are read on top of the kept map.
+    (sessionId, generation, after, held) => {
+      if (selectQuestionsRaisedMoved.get({ session: sessionId, generation, after }) === undefined)
+        return held
+      let readable = true
+      const rows = selectQuestionsRaised.iterate(sessionId, generation, after)
+      const added = wordsIn(
+        sessionId,
+        rows as Iterable<RaisedQuestionRow>,
+        () => {
+          readable = false
+        },
+        (question) => question,
+      )
+      if (!readable) return null
+      return added.size === 0 ? held : new Map([...held, ...added])
+    },
     'questions',
   )
   function recordedTurnOpeningOf(sessionId: string, turnId: string): UserTurnEvent | null {
