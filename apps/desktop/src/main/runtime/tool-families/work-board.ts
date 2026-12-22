@@ -418,9 +418,9 @@ export function createListTasksTool(
         !TASK_IS_OPEN[row.state] || row.owner === me || ownerIs(row) === null
           ? null
           : waitOf(row.owner)
-      const nameOf = oncePerAnswer((owner) => host.nameByItsWork(owner))
+      const holderName = oncePerAnswer((owner) => host.nameByItsWork(owner))
       const heldByName = (row: PieceRow): string | null =>
-        row.owner === me ? null : nameOf(row.owner)
+        row.owner === me ? null : holderName(row.owner)
       const line = (row: PieceRow, includeDetail = true): string =>
         pieceText(
           row,
