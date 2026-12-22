@@ -38,7 +38,7 @@ function world() {
     cleanup.push(() => engine.close())
     return engine
   }
-  return { folder, store, reader }
+  return { folder, db, store, reader }
 }
 
 const connectionOf = (engine: WindowReadEngine): AppDatabase =>
@@ -89,6 +89,49 @@ it('answers as a reader that has read nothing does, also after a write', () => {
   adoptOwnerWithChild(w.store, 'gamma', w.folder, 'gamma')
   for (const query of EVERY_READ)
     expect(withoutTokens(engine.read(query))).toEqual(withoutTokens(w.reader().read(query)))
+})
+
+it("answers as a fresh reader does after another connection changes the database's structure", () => {
+  const w = world()
+  const engine = w.reader()
+  for (const query of EVERY_READ) engine.read(query)
+  const indexes = w.db
+    .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL")
+    .all() as { name: string; sql: string }[]
+  expect(indexes.length).toBeGreaterThan(5)
+  const sameAsFresh = (): void => {
+    for (const query of EVERY_READ)
+      expect(withoutTokens(engine.read(query))).toEqual(withoutTokens(w.reader().read(query)))
+  }
+  // Every index a kept statement may name goes, then comes back, then a table gains a column.
+  for (const { name } of indexes) w.db.exec(`DROP INDEX "${name}"`)
+  sameAsFresh()
+  for (const { sql } of indexes) w.db.exec(sql)
+  sameAsFresh()
+  w.db.exec('ALTER TABLE provider_session ADD COLUMN fictional_column TEXT')
+  adoptOwnerWithChild(w.store, 'gamma', w.folder, 'gamma')
+  sameAsFresh()
+})
+
+it('answers as a fresh reader does after a read is cancelled anywhere in it', () => {
+  const w = world()
+  const engine = w.reader()
+  for (const query of EVERY_READ) {
+    let cancelled = 0
+    // Every early place, then places further and further apart.
+    for (let after = 0; ; after += 1 + Math.floor(after / 4)) {
+      let checks = 0
+      try {
+        engine.read(query, () => ++checks > after)
+        break
+      } catch (error) {
+        expect(error).toMatchObject({ reason: 'cancelled' })
+        cancelled++
+      }
+      expect(withoutTokens(engine.read(query))).toEqual(withoutTokens(w.reader().read(query)))
+    }
+    expect(cancelled).toBeGreaterThan(3)
+  }
 })
 
 it('gives a use its own statement while the kept one is being read', () => {
