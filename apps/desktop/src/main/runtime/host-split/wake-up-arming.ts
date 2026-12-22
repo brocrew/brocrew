@@ -98,53 +98,13 @@ export class WakeUpArming {
     return this.readDeps()
   }
 
-  private get launches(): LaunchRegistry {
-    return this.host.launches()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
-  private get scheduleAttemptBook(): ReturnType<typeof createScheduleAttemptsOwner> {
-    return this.host.scheduleAttemptBook()
-  }
-
-  private get scheduleEvidence(): Map<string, ScheduleEvidence> {
-    return this.host.scheduleEvidence()
-  }
-
-  private get schedulePlanning(): SchedulePlanning {
-    return this.host.schedulePlanning()
-  }
-
-  private get scheduleStartAdmissionClosed(): boolean {
-    return this.host.scheduleStartAdmissionClosed()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get startsReserved(): Map<string, ScheduleStartReservation> {
-    return this.host.startsReserved()
-  }
-
-  private get wakeUps(): Map<string, WakeUp> {
-    return this.host.wakeUps()
-  }
-
-  private get wordsHeld(): Map<string, readonly ToldNotice[]> {
-    return this.host.wordsHeld()
-  }
-
   aScheduleRowWasKept(
     conversation: string,
     ordinal: number,
     event: { readonly type: string },
     at: number,
   ): void {
-    const evidence = this.scheduleEvidence.get(conversation)
+    const evidence = this.host.scheduleEvidence().get(conversation)
     if (evidence === undefined || !isScheduleEvidence(event.type, event)) return
     evidence.add({ ordinal, at, rowType: event.type, payload: event })
   }
@@ -161,19 +121,21 @@ export class WakeUpArming {
     /** The jobs this app does not start the conversation for, by job id, and why. */
     notStarted: ReadonlyMap<string, NotStartedBecause> = new Map(),
   ): ScheduleLevel {
-    return this.schedulePlanning.theLevelItPlans(conversation, plan, now, itsRuns, notStarted)
+    return this.host
+      .schedulePlanning()
+      .theLevelItPlans(conversation, plan, now, itsRuns, notStarted)
   }
 
   planItsWake(
     conversation: string,
     now: number,
-    lastKnown: ScheduleLevel | undefined = this.wakeUps.get(conversation)?.level,
+    lastKnown: ScheduleLevel | undefined = this.host.wakeUps().get(conversation)?.level,
   ): PlannedWake | null {
-    return this.schedulePlanning.planItsWake(conversation, now, lastKnown)
+    return this.host.schedulePlanning().planItsWake(conversation, now, lastKnown)
   }
 
   whatItsJobsAreOwed(conversation: string, plan: ReceiptSchedulePlan, now: number): OwedToItsJobs {
-    return this.schedulePlanning.whatItsJobsAreOwed(conversation, plan, now)
+    return this.host.schedulePlanning().whatItsJobsAreOwed(conversation, plan, now)
   }
 
   armTheWakeUpsTheLedgerHolds(
@@ -200,8 +162,8 @@ export class WakeUpArming {
   }
 
   placeTheWakeUpsAgain(): void {
-    const now = this.now()
-    for (const [conversation, wakeUp] of [...this.wakeUps]) {
+    const now = this.host.now()()
+    for (const [conversation, wakeUp] of [...this.host.wakeUps()]) {
       if (wakeUp.failed === 0 && wakeUp.startAt > now) {
         try {
           this.armItsWakeUp(conversation, wakeUp.lastLifeEnded)
@@ -213,7 +175,7 @@ export class WakeUpArming {
       }
       this.host.stateMayHaveMoved(conversation)
     }
-    for (const [conversation, slot] of this.slots) {
+    for (const [conversation, slot] of this.host.slots()) {
       const session = slot.session
       if (session === null || session === undefined || !scheduleHeld(session.scheduled)) continue
       try {
@@ -229,8 +191,8 @@ export class WakeUpArming {
   }
 
   armItsWakeUpAtItsStop(session: HostedSession): void {
-    if (this.launches.closed) return
-    if (!scheduleHeld(session.scheduled) && !this.scheduleEvidence.has(session.id)) return
+    if (this.host.launches().closed) return
+    if (!scheduleHeld(session.scheduled) && !this.host.scheduleEvidence().has(session.id)) return
     try {
       this.armItsWakeUp(
         session.id,
@@ -251,21 +213,21 @@ export class WakeUpArming {
      * the archive's say so in their own words.
      */
     earlierWordsEndBecause: string = NEWER_WORDS_ABOUT_ITS_JOBS_NOW,
-    lastKnown: ScheduleLevel | undefined = this.wakeUps.get(conversation)?.level,
+    lastKnown: ScheduleLevel | undefined = this.host.wakeUps().get(conversation)?.level,
     itsLedgerSays: Readonly<Record<string, NotStartedBecause>> | undefined = undefined,
   ): void {
     this.host.forgetItsWakeUp(conversation)
-    if (this.deps.statesMoved === undefined || this.launches.closed) return
+    if (this.deps.statesMoved === undefined || this.host.launches().closed) return
     // An archived conversation's schedule doesn't wake it.
     if (this.host.keptStopped(conversation)) return
     if (this.host.startable(conversation) === null) return
-    const now = this.now()
+    const now = this.host.now()()
     const planned = this.host.planItsWake(conversation, now, lastKnown)
     if (planned === null) return
     const { plan, admission, runs, words, startAt, level } = planned
     this.tellItOfItsJobs(conversation, words, now, earlierWordsEndBecause)
     if (words.length > 0) {
-      this.wordsHeld.set(
+      this.host.wordsHeld().set(
         conversation,
         words.map((word) => dealtWith(word, true)),
       )
@@ -284,7 +246,7 @@ export class WakeUpArming {
       timer: null,
       lastLifeEnded,
     }
-    this.wakeUps.set(conversation, wakeUp)
+    this.host.wakeUps().set(conversation, wakeUp)
     this.setItsWakeUpTimer(conversation, wakeUp, startAt - now)
   }
 
@@ -329,19 +291,21 @@ export class WakeUpArming {
   }
 
   judgeItsWakeUpAgain(conversation: string): boolean | Promise<boolean> {
-    if (this.scheduleStartAdmissionClosed) return false
-    const wakeUp = this.wakeUps.get(conversation)
+    if (this.host.scheduleStartAdmissionClosed()) return false
+    const wakeUp = this.host.wakeUps().get(conversation)
     if (wakeUp === undefined) return true
     try {
-      const now = this.now()
+      const now = this.host.now()()
       const planned = this.host.planItsWake(conversation, now)
       if (planned === null) return false
-      const held = this.wordsHeld.get(conversation) ?? []
+      const held = this.host.wordsHeld().get(conversation) ?? []
       const heldIds = new Set(held.map((one) => one.id))
       const fresh = planned.words.filter((one) => !heldIds.has(one.id))
       this.tellItOfItsJobs(conversation, fresh, now, null)
       if (fresh.length > 0) {
-        this.wordsHeld.set(conversation, [...held, ...fresh.map((word) => dealtWith(word, true))])
+        this.host
+          .wordsHeld()
+          .set(conversation, [...held, ...fresh.map((word) => dealtWith(word, true))])
       }
       wakeUp.level = planned.level
       wakeUp.admission = planned.admission
@@ -354,21 +318,21 @@ export class WakeUpArming {
         WAKE_BRIEF_HOLD_MS,
       )
       const asksNow = planned.startAt !== null && planned.startAt <= now
-      const reserved = this.startsReserved.get(conversation)
+      const reserved = this.host.startsReserved().get(conversation)
       if (asksNow && reserved !== undefined) {
         return this.host.keepScheduleReservation(
           this.host.reserveItsStart(conversation, planned, now, reserved).then(
             async (renewed) => {
               if (renewed === null) return false
               if (
-                this.scheduleStartAdmissionClosed ||
-                this.wakeUps.get(conversation) !== wakeUp ||
-                this.startsReserved.get(conversation) !== reserved
+                this.host.scheduleStartAdmissionClosed() ||
+                this.host.wakeUps().get(conversation) !== wakeUp ||
+                this.host.startsReserved().get(conversation) !== reserved
               ) {
                 await this.host.letGoOfItsReservation(conversation, renewed)
                 return false
               }
-              this.startsReserved.set(conversation, renewed)
+              this.host.startsReserved().set(conversation, renewed)
               return true
             },
             (error: unknown) => {
@@ -387,17 +351,14 @@ export class WakeUpArming {
 
   itsStartWasMade(conversation: string, wakeUp: WakeUp | undefined): void {
     try {
-      const reserved = this.startsReserved.delete(conversation)
+      const reserved = this.host.startsReserved().delete(conversation)
       if (wakeUp === undefined || reserved) return
-      const now = this.now()
+      const now = this.host.now()()
       void this.host.keepItsAttempts(
         conversation,
-        this.scheduleAttemptBook.recordExternalStart(
-          conversation,
-          wakeUp.admission,
-          wakeUp.runs,
-          now,
-        ),
+        this.host
+          .scheduleAttemptBook()
+          .recordExternalStart(conversation, wakeUp.admission, wakeUp.runs, now),
       )
     } catch (error) {
       console.warn(
@@ -408,12 +369,12 @@ export class WakeUpArming {
 
   async theWordsAboutItsJobsWereSent(conversation: string): Promise<void> {
     try {
-      const words = this.wordsHeld.get(conversation) ?? []
-      this.wordsHeld.delete(conversation)
+      const words = this.host.wordsHeld().get(conversation) ?? []
+      this.host.wordsHeld().delete(conversation)
       if (words.length === 0) return
       return this.host.keepItsAttempts(
         conversation,
-        this.scheduleAttemptBook.recordTold(conversation, words, this.now()),
+        this.host.scheduleAttemptBook().recordTold(conversation, words, this.host.now()()),
       )
     } catch (error) {
       console.warn(

@@ -99,122 +99,14 @@ export class RestartCuts {
     return this.readDeps()
   }
 
-  private get aProgramStartsAgainAfterMs(): number {
-    return this.host.aProgramStartsAgainAfterMs()
-  }
-
-  private get archived(): ArchivedConversations {
-    return this.host.archived()
-  }
-
-  private get cutHoldsTheFirstBatch(): Set<string> {
-    return this.host.cutHoldsTheFirstBatch()
-  }
-
-  private get cutTurnContinuations(): CutTurnContinuations {
-    return this.host.cutTurnContinuations()
-  }
-
-  private get cutsAreReadable(): boolean {
-    return this.host.cutsAreReadable()
-  }
-
-  private set cutsAreReadable(value: boolean) {
-    this.host.setCutsAreReadable(value)
-  }
-
-  private get cutsKept(): KeptCuts {
-    return this.host.cutsKept()
-  }
-
-  private set cutsKept(value: KeptCuts) {
-    this.host.setCutsKept(value)
-  }
-
-  private get cutsThisLaunchContinues(): Set<string> {
-    return this.host.cutsThisLaunchContinues()
-  }
-
-  private get identityKnown(): WeakMap<HostedSession, string | null> {
-    return this.host.identityKnown()
-  }
-
-  private get lastLimitWake(): Map<Provider, number> {
-    return this.host.lastLimitWake()
-  }
-
-  private get lastPacedStart(): number {
-    return this.host.lastPacedStart()
-  }
-
-  private set lastPacedStart(value: number) {
-    this.host.setLastPacedStart(value)
-  }
-
-  private get launches(): LaunchRegistry {
-    return this.host.launches()
-  }
-
-  private get limitLines(): Map<Provider, Promise<void>> {
-    return this.host.limitLines()
-  }
-
-  private get limitWakesApartMs(): number {
-    return this.host.limitWakesApartMs()
-  }
-
-  private get limitWakesPlanned(): Set<string> {
-    return this.host.limitWakesPlanned()
-  }
-
-  private get lookAtTheLimitAgainMs(): number {
-    return this.host.lookAtTheLimitAgainMs()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
-  private get piecesTheCutsWereOn(): Map<string, string> {
-    return this.host.piecesTheCutsWereOn()
-  }
-
-  private get restartWakes(): Promise<void> {
-    return this.host.restartWakes()
-  }
-
-  private set restartWakes(value: Promise<void>) {
-    this.host.setRestartWakes(value)
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get sparedAtTheLaunch(): Map<string, string> {
-    return this.host.sparedAtTheLaunch()
-  }
-
-  private get startComingAfterTheRestart(): Set<string> {
-    return this.host.startComingAfterTheRestart()
-  }
-
-  private get startsInFlight(): Map<string, Promise<string>> {
-    return this.host.startsInFlight()
-  }
-
-  private get watchingTheCut(): Map<string, RuntimeEventSink> {
-    return this.host.watchingTheCut()
-  }
-
   takeTheKeptCuts(): void {
     const kept = this.deps.turnsTheAppCut
     if (kept === undefined) return
     try {
-      this.cutsKept = withoutOldCuts(kept.read(), this.now())
-      this.cutsAreReadable = true
+      this.host.setCutsKept(withoutOldCuts(kept.read(), this.host.now()()))
+      this.host.setCutsAreReadable(true)
     } catch (error) {
-      this.cutsAreReadable = false
+      this.host.setCutsAreReadable(false)
       console.warn(`runtime host could not read the turns it cut: ${errorMessage(error)}`)
     }
   }
@@ -224,7 +116,7 @@ export class RestartCuts {
     if (kept === undefined) return false
     try {
       kept.write(next)
-      this.cutsKept = next
+      this.host.setCutsKept(next)
       return true
     } catch (error) {
       console.warn(`runtime host could not keep the turns it cut: ${errorMessage(error)}`)
@@ -234,23 +126,26 @@ export class RestartCuts {
 
   /** A holder's cut whose words have not been sent: its recovery reads what that turn drove. */
   unsentCutOf(owner: string): CutRecord | undefined {
-    const cut = this.cutsAreReadable ? this.cutsKept.cuts[owner] : undefined
+    const cut = this.host.cutsAreReadable() ? this.host.cutsKept().cuts[owner] : undefined
     return cut?.state === 'sent' ? undefined : cut
   }
 
   moveTheCut(conversation: string, state: CutState): boolean {
-    const record = this.cutsKept.cuts[conversation]
+    const record = this.host.cutsKept().cuts[conversation]
     if (record === undefined) return false
     return this.keepTheCuts({
-      ...this.cutsKept,
-      cuts: { ...this.cutsKept.cuts, [conversation]: { ...record, state, at: this.now() } },
+      ...this.host.cutsKept(),
+      cuts: {
+        ...this.host.cutsKept().cuts,
+        [conversation]: { ...record, state, at: this.host.now()() },
+      },
     })
   }
 
   aCutToContinue(conversation: string): boolean {
     return (
-      this.cutsThisLaunchContinues.has(conversation) &&
-      this.cutsKept.cuts[conversation]?.state === 'pending'
+      this.host.cutsThisLaunchContinues().has(conversation) &&
+      this.host.cutsKept().cuts[conversation]?.state === 'pending'
     )
   }
 
@@ -267,8 +162,8 @@ export class RestartCuts {
   keepTheTurnsTheQuitCuts(closing: readonly HostedSession[]): void {
     if (this.deps.turnsTheAppCut === undefined) return
     try {
-      const now = this.now()
-      const cuts: Record<string, CutRecord> = { ...this.cutsKept.cuts }
+      const now = this.host.now()()
+      const cuts: Record<string, CutRecord> = { ...this.host.cutsKept().cuts }
       let found = false
       for (const session of closing) {
         if (session.handle.status() !== 'working' || session.stopStillAsked !== null) continue
@@ -283,7 +178,7 @@ export class RestartCuts {
           inARow: continuationsInARow(cuts[session.id], asItStands?.aContinuation === true),
           provider: session.provider,
           profile: session.profileId,
-          expected: theAccountItReadAs(this.identityKnown.get(session)),
+          expected: theAccountItReadAs(this.host.identityKnown().get(session)),
           noticeId: newNoticeId(),
           aPersonStartedIt: session.aPersonsWordsOpenedIt,
           state: 'pending',
@@ -291,7 +186,7 @@ export class RestartCuts {
         }
         found = true
       }
-      if (found) this.keepTheCuts({ ...this.cutsKept, cuts })
+      if (found) this.keepTheCuts({ ...this.host.cutsKept(), cuts })
     } catch (error) {
       console.warn(`runtime host could not keep the turns its quit cuts: ${errorMessage(error)}`)
     }
@@ -305,8 +200,8 @@ export class RestartCuts {
     const continuing = new Set<string>()
     if (this.deps.turnsTheAppCut === undefined) return continuing
     try {
-      const now = this.now()
-      const cuts: Record<string, CutRecord> = { ...this.cutsKept.cuts }
+      const now = this.host.now()()
+      const cuts: Record<string, CutRecord> = { ...this.host.cutsKept().cuts }
       const piecesOn = new Map<string, string>()
       const end = (conversation: string, why: NotContinuedBecause): void => {
         const record = cuts[conversation]
@@ -339,7 +234,7 @@ export class RestartCuts {
         }
         const recorded = this.deps.store.find(left.sessionId)
         if (recorded === null) continue
-        const life = this.cutsKept.lives[left.sessionId]
+        const life = this.host.cutsKept().lives[left.sessionId]
         const asItStands = this.deps.store.howATurnEnded(left.sessionId, left.turn.id)
         cuts[left.sessionId] = {
           turn: left.turn.id,
@@ -368,7 +263,7 @@ export class RestartCuts {
           launchedAt,
           turn: () => this.deps.store.howATurnEnded(conversation, record.turn),
           newestTurn: () => this.deps.store.theNewestTurn(conversation),
-          service: this.cutTurnContinuations.serviceFacts(conversation),
+          service: this.host.cutTurnContinuations().serviceFacts(conversation),
         })
         if (!verdict.continues) {
           end(conversation, verdict.ended)
@@ -378,14 +273,14 @@ export class RestartCuts {
         cuts[conversation] = { ...record, aPersonStartedIt: verdict.aPersonStartedIt }
         continuing.add(conversation)
       }
-      if (!this.keepTheCuts({ ...this.cutsKept, cuts })) return new Set()
+      if (!this.keepTheCuts({ ...this.host.cutsKept(), cuts })) return new Set()
       for (const conversation of continuing) {
-        this.cutsThisLaunchContinues.add(conversation)
+        this.host.cutsThisLaunchContinues().add(conversation)
         const spared = cuts[conversation]?.noticeId
-        if (spared !== undefined) this.sparedAtTheLaunch.set(conversation, spared)
+        if (spared !== undefined) this.host.sparedAtTheLaunch().set(conversation, spared)
       }
       for (const [conversation, piece] of piecesOn)
-        this.piecesTheCutsWereOn.set(conversation, piece)
+        this.host.piecesTheCutsWereOn().set(conversation, piece)
     } catch (error) {
       console.warn(`runtime host could not read the turns it cut: ${errorMessage(error)}`)
       return new Set()
@@ -396,7 +291,7 @@ export class RestartCuts {
   continueTheCutTurns(continuing: ReadonlySet<string>, elsewhere: ReadonlySet<string>): void {
     const order = [...continuing]
       .flatMap((conversation) => {
-        const record = this.cutsKept.cuts[conversation]
+        const record = this.host.cutsKept().cuts[conversation]
         return record === undefined ? [] : [{ conversation, record }]
       })
       .sort(
@@ -413,15 +308,17 @@ export class RestartCuts {
           this.host.startable(conversation) === null
         ) {
           this.host.notContinued(conversation, 'not-startable')
-        } else if (this.archived.has(conversation) || this.host.keptStopped(conversation)) {
+        } else if (this.host.archived().has(conversation) || this.host.keptStopped(conversation)) {
           this.host.notContinued(conversation, 'kept-stopped')
         } else if (record.kind === 'limit') {
           limits.add(record.provider)
-        } else if (!this.startComingAfterTheRestart.has(conversation)) {
-          this.startComingAfterTheRestart.add(conversation)
+        } else if (!this.host.startComingAfterTheRestart().has(conversation)) {
+          this.host.startComingAfterTheRestart().add(conversation)
           const { noticeId } = record
-          this.restartWakes = this.restartWakes.then(() =>
-            this.host.wakeInRestartOrder(conversation, noticeId),
+          this.host.setRestartWakes(
+            this.host
+              .restartWakes()
+              .then(() => this.host.wakeInRestartOrder(conversation, noticeId)),
           )
         }
       } catch (error) {
@@ -434,41 +331,47 @@ export class RestartCuts {
   }
 
   async startForTheCut(conversation: string, noticeId: string): Promise<void> {
-    const watching = this.watchingTheCut.get(conversation)
-    this.watchingTheCut.delete(conversation)
+    const watching = this.host.watchingTheCut().get(conversation)
+    this.host.watchingTheCut().delete(conversation)
     if (!this.aCutToContinue(conversation)) return
-    if (this.cutsKept.cuts[conversation]?.noticeId !== noticeId) return
+    if (this.host.cutsKept().cuts[conversation]?.noticeId !== noticeId) return
     try {
-      if (this.launches.closed) return
+      if (this.host.launches().closed) return
       if (this.host.keptStopped(conversation)) {
         this.host.notContinued(conversation, 'kept-stopped')
         return
       }
-      const record = this.cutsKept.cuts[conversation]
+      const record = this.host.cutsKept().cuts[conversation]
       if (record !== undefined && !this.theCutStillStands(conversation, record)) {
         this.host.notContinued(conversation, 'not-cut')
         return
       }
       // A turn went in while it waited its turn: nothing to start it for.
-      if (this.deps.store.theNewestTurn(conversation) !== this.cutsKept.cuts[conversation]?.turn) {
+      if (
+        this.deps.store.theNewestTurn(conversation) !==
+        this.host.cutsKept().cuts[conversation]?.turn
+      ) {
         this.host.notContinued(conversation, 'overtaken')
         return
       }
       let owned = false
-      const slot = this.slots.get(conversation)
+      const slot = this.host.slots().get(conversation)
       if (!this.host.runsOrStartsHere(conversation)) {
         if (!this.theCutsStartBegins(conversation)) return
         owned = true
         console.info(`runtime host: starting ${conversation} — its turn was cut`)
         await this.host.ensureRunning(conversation, watching?.alive === true ? watching : null)
       } else {
-        await this.startsInFlight.get(conversation)?.catch(() => undefined)
+        await this.host
+          .startsInFlight()
+          .get(conversation)
+          ?.catch(() => undefined)
         if (slot !== undefined && slot.session === null && !onItsWayOut(slot)) await slot.arrived
       }
       await this.host.continueOnItsLife(conversation, owned, noticeId)
     } catch (error) {
       this.host.releaseTheFirstBatch(conversation)
-      if (this.cutsKept.cuts[conversation]?.noticeId !== noticeId) return
+      if (this.host.cutsKept().cuts[conversation]?.noticeId !== noticeId) return
       if (this.host.keptStopped(conversation)) this.host.notContinued(conversation, 'kept-stopped')
       else {
         console.warn(
@@ -484,14 +387,14 @@ export class RestartCuts {
       this.host.notContinued(conversation, 'start-failed')
       return false
     }
-    this.cutHoldsTheFirstBatch.add(conversation)
+    this.host.cutHoldsTheFirstBatch().add(conversation)
     return true
   }
 
   aPacedStartEnded(conversation: string, noticeId: string | undefined): void {
-    this.lastPacedStart = performance.now()
+    this.host.setLastPacedStart(performance.now())
     if (this.host.aProgramsWakeComes(conversation, noticeId)) return
-    this.startComingAfterTheRestart.delete(conversation)
+    this.host.startComingAfterTheRestart().delete(conversation)
     this.host.askItsGiversAgain(conversation)
   }
 
@@ -500,25 +403,25 @@ export class RestartCuts {
     account: string | null = null,
     captured?: LedgerWalk<ProviderLimitSeen>,
   ): boolean {
-    return this.cutTurnContinuations.aLimitMayStillHold(provider, account, captured)
+    return this.host.cutTurnContinuations().aLimitMayStillHold(provider, account, captured)
   }
 
   aContinuationLetGo(conversation: string, noticeId: string, why: NotContinuedBecause): void {
-    return this.cutTurnContinuations.aContinuationLetGo(conversation, noticeId, why)
+    return this.host.cutTurnContinuations().aContinuationLetGo(conversation, noticeId, why)
   }
 
   theServicesPieceToGoOnWith(
     conversation: string,
     piecesItNamed: readonly string[],
   ): string | false | null {
-    return this.cutTurnContinuations.theServicesPieceToGoOnWith(conversation, piecesItNamed)
+    return this.host.cutTurnContinuations().theServicesPieceToGoOnWith(conversation, piecesItNamed)
   }
 
   keepWhatItsProgramCut(session: HostedSession): void {
-    if (this.deps.turnsTheAppCut === undefined || this.launches.closed) return
+    if (this.deps.turnsTheAppCut === undefined || this.host.launches().closed) return
     const conversation = session.id
     try {
-      const slot = this.slots.get(conversation)
+      const slot = this.host.slots().get(conversation)
       if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return
       if (session.stopStillAsked !== null || session.diedOnAStaleSignIn === true) return
       if (this.host.keptStopped(conversation)) return
@@ -527,8 +430,11 @@ export class RestartCuts {
       const asItStands = this.deps.store.howATurnEnded(conversation, turn.id)
       if (asItStands === null || asItStands.stopAsked) return
       const service = this.theServicesPieceToGoOnWith(conversation, asItStands.piecesItNamed)
-      const expected = theAccountItReadAs(this.identityKnown.get(session))
-      const inARow = continuationsInARow(this.cutsKept.cuts[conversation], asItStands.aContinuation)
+      const expected = theAccountItReadAs(this.host.identityKnown().get(session))
+      const inARow = continuationsInARow(
+        this.host.cutsKept().cuts[conversation],
+        asItStands.aContinuation,
+      )
       const why: NotContinuedBecause | null = turn.blocked
         ? 'blocked'
         : inARow >= AUTOMATIC_CONTINUATIONS_IN_A_ROW
@@ -538,7 +444,7 @@ export class RestartCuts {
             : expected === THE_ACCOUNT_READING_FAILED
               ? 'account-not-known'
               : null
-      const now = this.now()
+      const now = this.host.now()()
       const record: CutRecord = {
         turn: turn.id,
         generation: turn.generation,
@@ -555,8 +461,8 @@ export class RestartCuts {
       }
       if (
         !this.keepTheCuts({
-          ...this.cutsKept,
-          cuts: { ...this.cutsKept.cuts, [conversation]: record },
+          ...this.host.cutsKept(),
+          cuts: { ...this.host.cutsKept().cuts, [conversation]: record },
         })
       ) {
         return
@@ -565,17 +471,19 @@ export class RestartCuts {
         console.info(`runtime host: ${conversation}'s cut turn is not continued (${why})`)
         return
       }
-      this.cutsThisLaunchContinues.add(conversation)
-      if (typeof service === 'string') this.piecesTheCutsWereOn.set(conversation, service)
-      this.startComingAfterTheRestart.add(conversation)
+      this.host.cutsThisLaunchContinues().add(conversation)
+      if (typeof service === 'string') this.host.piecesTheCutsWereOn().set(conversation, service)
+      this.host.startComingAfterTheRestart().add(conversation)
       const watching = session.sink.alive && session.sink.aPersonIsBehindIt ? session.sink : null
-      if (watching === null) this.watchingTheCut.delete(conversation)
-      else this.watchingTheCut.set(conversation, watching)
+      if (watching === null) this.host.watchingTheCut().delete(conversation)
+      else this.host.watchingTheCut().set(conversation, watching)
       const timer = setTimeout(() => {
-        this.restartWakes = this.restartWakes.then(() =>
-          this.host.wakeInRestartOrder(conversation, record.noticeId),
+        this.host.setRestartWakes(
+          this.host
+            .restartWakes()
+            .then(() => this.host.wakeInRestartOrder(conversation, record.noticeId)),
         )
-      }, this.aProgramStartsAgainAfterMs)
+      }, this.host.aProgramStartsAgainAfterMs())
       timer.unref?.()
     } catch (error) {
       console.warn(
@@ -586,15 +494,15 @@ export class RestartCuts {
 
   wakeTheLimitsCuts(provider: Provider): void {
     try {
-      if (this.launches.closed) return
+      if (this.host.launches().closed) return
       const waiting = this.host.theLimitsCutsOf(provider)
       if (waiting.length === 0) return
-      const now = this.now()
+      const now = this.host.now()()
       const walk = this.host.readTheWalls(now)
       let soonest: number | null = null
       const due: string[] = []
       for (const conversation of waiting) {
-        const record = this.cutsKept.cuts[conversation]
+        const record = this.host.cutsKept().cuts[conversation]
         if (record === undefined) continue
         const mayStillHold =
           walk === undefined || this.aLimitMayStillHold(provider, record.expected, walk)
@@ -602,18 +510,18 @@ export class RestartCuts {
         if (now - record.cutAt > A_LIMIT_IS_WAITED_FOR_AT_MOST_MS) {
           this.host.notContinued(conversation, 'reset-too-far')
         } else if (reset > now || mayStillHold) {
-          const at = reset > now ? reset : now + this.lookAtTheLimitAgainMs
+          const at = reset > now ? reset : now + this.host.lookAtTheLimitAgainMs()
           soonest = soonest === null ? at : Math.min(soonest, at)
         } else due.push(conversation)
       }
       if (soonest !== null) this.host.goAtTheReset(provider, soonest)
       for (const conversation of due) {
-        if (this.limitWakesPlanned.has(conversation)) continue
-        const noticeId = this.cutsKept.cuts[conversation]?.noticeId
+        if (this.host.limitWakesPlanned().has(conversation)) continue
+        const noticeId = this.host.cutsKept().cuts[conversation]?.noticeId
         if (noticeId === undefined) continue
-        this.limitWakesPlanned.add(conversation)
-        const line = this.limitLines.get(provider) ?? Promise.resolve()
-        this.limitLines.set(
+        this.host.limitWakesPlanned().add(conversation)
+        const line = this.host.limitLines().get(provider) ?? Promise.resolve()
+        this.host.limitLines().set(
           provider,
           line.then(() => this.wakeForALimitsCut(provider, conversation, noticeId)),
         )
@@ -635,22 +543,22 @@ export class RestartCuts {
     conversation: string,
     noticeId: string,
   ): Promise<void> {
-    const last = this.lastLimitWake.get(provider)
-    const wait = last === undefined ? 0 : last + this.limitWakesApartMs - performance.now()
+    const last = this.host.lastLimitWake().get(provider)
+    const wait = last === undefined ? 0 : last + this.host.limitWakesApartMs() - performance.now()
     if (wait > 0) {
       await new Promise<void>((resolve) => {
         const timer = setTimeout(resolve, wait)
         timer.unref?.()
       })
     }
-    this.limitWakesPlanned.delete(conversation)
-    const record = this.cutsKept.cuts[conversation]
+    this.host.limitWakesPlanned().delete(conversation)
+    const record = this.host.cutsKept().cuts[conversation]
     if (record?.kind !== 'limit' || record.noticeId !== noticeId) {
       // A newer cut of it is planned on its own.
       if (record?.kind === 'limit') this.wakeTheLimitsCuts(provider)
       return
     }
-    if (!this.aCutToContinue(conversation) || this.launches.closed) return
+    if (!this.aCutToContinue(conversation) || this.host.launches().closed) return
     try {
       if (this.host.theCutHasAged(record)) {
         this.host.notContinued(conversation, 'reset-too-far')
@@ -659,15 +567,15 @@ export class RestartCuts {
       // A limit that stands again waits again, for its own reset.
       if (
         this.aLimitMayStillHold(provider, record.expected) ||
-        (record.resetsAt ?? 0) > this.now()
+        (record.resetsAt ?? 0) > this.host.now()()
       ) {
         this.wakeTheLimitsCuts(provider)
         return
       }
       await this.startForTheCut(conversation, noticeId)
-      const after = this.cutsKept.cuts[conversation]
+      const after = this.host.cutsKept().cuts[conversation]
       if (after?.noticeId === noticeId && (after.state === 'queued' || after.state === 'sent')) {
-        this.lastLimitWake.set(provider, performance.now())
+        this.host.lastLimitWake().set(provider, performance.now())
       }
     } catch (error) {
       console.warn(
@@ -688,15 +596,15 @@ export class RestartCuts {
     this.host.forgetTheAccountsOf(gone)
     const left = <T>(rows: Readonly<Record<string, T>>): Record<string, T> =>
       Object.fromEntries(Object.entries(rows).filter(([id]) => !gone.has(id)))
-    const cuts = left(this.cutsKept.cuts)
-    const lives = left(this.cutsKept.lives)
+    const cuts = left(this.host.cutsKept().cuts)
+    const lives = left(this.host.cutsKept().lives)
     if (
-      Object.keys(cuts).length === Object.keys(this.cutsKept.cuts).length &&
-      Object.keys(lives).length === Object.keys(this.cutsKept.lives).length
+      Object.keys(cuts).length === Object.keys(this.host.cutsKept().cuts).length &&
+      Object.keys(lives).length === Object.keys(this.host.cutsKept().lives).length
     ) {
       return
     }
-    const next = { ...this.cutsKept, cuts, lives }
-    if (!this.keepTheCuts(next)) this.cutsKept = next
+    const next = { ...this.host.cutsKept(), cuts, lives }
+    if (!this.keepTheCuts(next)) this.host.setCutsKept(next)
   }
 }

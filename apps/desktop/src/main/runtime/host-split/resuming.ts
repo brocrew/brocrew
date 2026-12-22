@@ -118,10 +118,6 @@ export class Resuming {
     return this.readDeps()
   }
 
-  private get archived(): ArchivedConversations {
-    return this.host.archived()
-  }
-
   private get contextAsLastRead(): Map<
     string,
     { readonly through: number; readonly context: LastReported['context'] }
@@ -131,14 +127,6 @@ export class Resuming {
 
   private get filesToSay(): { readonly piece: string; readonly resources: readonly string[] }[] {
     return this.host.filesToSay()
-  }
-
-  private get heldAsLastRead(): Map<string, ReadonlyMap<string, string>> {
-    return this.host.heldAsLastRead()
-  }
-
-  private get launches(): LaunchRegistry {
-    return this.host.launches()
   }
 
   private get listingKept():
@@ -156,38 +144,6 @@ export class Resuming {
     return this.host.ownedWaits()
   }
 
-  private get profileOf(): (conversation: string) => string | null {
-    return this.host.profileOf()
-  }
-
-  private get replacedBy(): Map<string, string> {
-    return this.host.replacedBy()
-  }
-
-  private get routedTo(): Map<string, Set<string>> | null {
-    return this.host.routedTo()
-  }
-
-  private get settingAside(): Map<string, SetAsideFor> {
-    return this.host.settingAside()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get startingForADelivery(): Set<string> {
-    return this.host.startingForADelivery()
-  }
-
-  private get startsInFlight(): Map<string, Promise<string>> {
-    return this.host.startsInFlight()
-  }
-
-  private get startupRepairs(): Set<string> {
-    return this.host.startupRepairs()
-  }
-
   private get stateSaid(): Map<
     string,
     { readonly key?: string; readonly state: AgentState | null }
@@ -195,38 +151,14 @@ export class Resuming {
     return this.host.stateSaid()
   }
 
-  private get waitAsLastRead(): Map<string, ItsLedger> {
-    return this.host.waitAsLastRead()
-  }
-
-  private get wakeUps(): Map<string, WakeUp> {
-    return this.host.wakeUps()
-  }
-
-  private get wakingForItsJobs(): Set<string> {
-    return this.host.wakingForItsJobs()
-  }
-
-  private get windowReads(): WindowReadCache {
-    return this.host.windowReads()
-  }
-
-  private get workOutAsLastRead(): Map<string, readonly PieceRow[]> {
-    return this.host.workOutAsLastRead()
-  }
-
-  private get workspaceAnswers(): WorkspaceAnswers {
-    return this.host.workspaceAnswers()
-  }
-
   reopenForItsTools(conversation: string, told: ItsToolsMoved): boolean {
-    const starting = this.slots.get(conversation)
+    const starting = this.host.slots().get(conversation)
     if (starting !== undefined && starting.session === null && !onItsWayOut(starting)) {
       const again = (): void => {
         try {
           // A start that never registered is not waited for again: the words are held for the next.
           const neverRegistered =
-            this.slots.get(conversation) === starting && starting.session === null
+            this.host.slots().get(conversation) === starting && starting.session === null
           if (neverRegistered) this.host.tellTheAsker(conversation, told.reopened)
           else this.reopenForItsTools(conversation, told)
         } catch (error) {
@@ -238,7 +170,7 @@ export class Resuming {
       void starting.arrived.then(again, again)
       return true
     }
-    const session = this.slots.get(conversation)?.session ?? null
+    const session = this.host.slots().get(conversation)?.session ?? null
     if (
       session === null ||
       !this.host.runsNow(conversation) ||
@@ -271,7 +203,7 @@ export class Resuming {
   }
 
   aCardMayHaveEnded(conversation: string): void {
-    const live = this.slots.get(conversation)?.session ?? null
+    const live = this.host.slots().get(conversation)?.session ?? null
     if (live === null || live.itsToolsMoved === undefined) return
     queueMicrotask(() => {
       try {
@@ -298,8 +230,8 @@ export class Resuming {
     let broughtBack: BringingBack | null = null
     const waiting = sink === null ? null : this.host.beginOwnedWait(sink.ownerId)
     try {
-      if (this.startupRepairs.has(sessionId)) await this.host.settleBeforeUse(sessionId)
-      const aPersonsReopen = !this.startingForADelivery.has(sessionId)
+      if (this.host.startupRepairs().has(sessionId)) await this.host.settleBeforeUse(sessionId)
+      const aPersonsReopen = !this.host.startingForADelivery().has(sessionId)
       await this.host.settleTeardown(sessionId, aPersonsReopen)
       await this.host.settleTheLastLaunch(sessionId, aPersonsReopen)
       // Its model may be the one the startup link is about to record.
@@ -313,7 +245,7 @@ export class Resuming {
           this.host.attachHeldSession(sessionId, sink, 'attach') ??
           this.host.aPersonsWindowTakesIt(sessionId, sink)
         if (held !== null) {
-          if (restoreArchive && this.archived.has(sessionId)) {
+          if (restoreArchive && this.host.archived().has(sessionId)) {
             const outcome = this.host.restoreConversation(sessionId)
             if (!outcome.done) throw new Error(outcome.refusal)
           }
@@ -321,7 +253,7 @@ export class Resuming {
         }
       }
       // An archive or a delete must finish its stop before anything can start the conversation.
-      const settingAside = this.settingAside.get(sessionId)
+      const settingAside = this.host.settingAside().get(sessionId)
       if (settingAside !== undefined) {
         throw new Error(
           `This conversation${SET_ASIDE_FOR[settingAside]}, so it was not started.` +
@@ -330,10 +262,10 @@ export class Resuming {
       }
       if (restoreArchive) broughtBack = this.host.bringBackFromTheArchive(sessionId)
       // This stays synchronous for a start with no reservation to renew.
-      const wake = this.wakeUps.get(sessionId)
-      const start = this.startsInFlight.get(sessionId)
-      const slotBefore = this.slots.get(sessionId)
-      const wasArchived = this.archived.has(sessionId)
+      const wake = this.host.wakeUps().get(sessionId)
+      const start = this.host.startsInFlight().get(sessionId)
+      const slotBefore = this.host.slots().get(sessionId)
+      const wasArchived = this.host.archived().has(sessionId)
       const judgment = this.host.judgeItsWakeUpAgain(sessionId)
       let stillOwed = judgment === true
       let wakeChanged = false
@@ -344,15 +276,15 @@ export class Resuming {
             this.host.assertSurfaceIsStillThere(waiting, sessionId),
           )
         wakeChanged =
-          this.launches.closed ||
-          this.wakeUps.get(sessionId) !== wake ||
-          this.startsInFlight.get(sessionId) !== start ||
-          this.slots.get(sessionId) !== slotBefore ||
-          this.settingAside.has(sessionId) ||
-          this.archived.has(sessionId) !== wasArchived ||
-          this.replacedBy.has(sessionId)
+          this.host.launches().closed ||
+          this.host.wakeUps().get(sessionId) !== wake ||
+          this.host.startsInFlight().get(sessionId) !== start ||
+          this.host.slots().get(sessionId) !== slotBefore ||
+          this.host.settingAside().has(sessionId) ||
+          this.host.archived().has(sessionId) !== wasArchived ||
+          this.host.replacedBy().has(sessionId)
       }
-      if (wakeChanged || (!stillOwed && this.wakingForItsJobs.has(sessionId))) {
+      if (wakeChanged || (!stillOwed && this.host.wakingForItsJobs().has(sessionId))) {
         throw new Error(
           'The plan of this conversation’s scheduled jobs asks no start now, so it was not started.',
         )
@@ -398,17 +330,17 @@ export class Resuming {
   }
 
   heldRootCounts(): string {
-    const { incidents, routes, pending: pendingWindowReads } = this.windowReads.held()
+    const { incidents, routes, pending: pendingWindowReads } = this.host.windowReads().held()
     return (
       `filesToSayEntries=${this.filesToSay.length} stateSaidEntries=${this.stateSaid.size} ` +
-      `waitEntries=${this.waitAsLastRead.size} workOutEntries=${this.workOutAsLastRead.size} ` +
-      `contextEntries=${this.contextAsLastRead.size} heldEntries=${this.heldAsLastRead.size} ` +
+      `waitEntries=${this.host.waitAsLastRead().size} workOutEntries=${this.host.workOutAsLastRead().size} ` +
+      `contextEntries=${this.contextAsLastRead.size} heldEntries=${this.host.heldAsLastRead().size} ` +
       `incidentOwnerRows=${incidents?.kind === 'incidents' ? incidents.owners.length : 0} ` +
       `routeRows=${routes?.kind === 'routes' ? routes.routes.length : 0} ` +
-      `routedToKeys=${this.routedTo?.size ?? 0} ` +
+      `routedToKeys=${this.host.routedTo()?.size ?? 0} ` +
       `listingResumableRows=${this.listingKept?.resumable.length ?? 0} ` +
       `listingUnresumableRows=${this.listingKept?.unresumable.length ?? 0} ` +
-      `listingAnswerEntries=${this.workspaceAnswers.listingAnswerEntries} pendingWindowReads=${pendingWindowReads} ` +
+      `listingAnswerEntries=${this.host.workspaceAnswers().listingAnswerEntries} pendingWindowReads=${pendingWindowReads} ` +
       // Card 1513: what each held worker answer weighs as posted; main holds about twice that.
       `incidentAnswerBytes=${postedBytes(incidents)} routeAnswerBytes=${postedBytes(routes)} ` +
       `listingKeptBytes=${postedBytes(this.listingKept)}`
@@ -416,12 +348,12 @@ export class Resuming {
   }
 
   startable(sessionId: string): Startable | null {
-    if (this.replacedBy.has(sessionId)) return null
+    if (this.host.replacedBy().has(sessionId)) return null
     return this.aStoppedConversation(sessionId)
   }
 
   aStoppedConversation(sessionId: string): Startable | null {
-    if (this.slots.has(sessionId)) return null
+    if (this.host.slots().has(sessionId)) return null
     const row = this.deps.store.recordedOne(sessionId)
     if (row === null || !aRowADeliveryCanStart(row)) return null
     const parent = this.deps.store.parentOf(sessionId)
@@ -436,8 +368,8 @@ export class Resuming {
   }
 
   ofOneIdentity(one: string, other: string): boolean {
-    const profile = this.profileOf(one)
-    return profile !== null && profile === this.profileOf(other)
+    const profile = this.host.profileOf()(one)
+    return profile !== null && profile === this.host.profileOf()(other)
   }
 }
 

@@ -92,144 +92,80 @@ export class WakeUpRuns {
     return this.readDeps()
   }
 
-  private get aWakeUpHoldsATurn(): boolean {
-    return this.host.aWakeUpHoldsATurn()
-  }
-
-  private set aWakeUpHoldsATurn(value: boolean) {
-    this.host.setAWakeUpHoldsATurn(value)
-  }
-
-  private get afterALimitResetsMs(): number {
-    return this.host.afterALimitResetsMs()
-  }
-
-  private get closeDrainTimeoutMs(): number {
-    return this.host.closeDrainTimeoutMs()
-  }
-
-  private get heldAtAStop(): Map<string, QueuedMessage[]> {
-    return this.host.heldAtAStop()
-  }
-
-  private get lastPacedStart(): number {
-    return this.host.lastPacedStart()
-  }
-
-  private set lastPacedStart(value: number) {
-    this.host.setLastPacedStart(value)
-  }
-
-  private get launches(): LaunchRegistry {
-    return this.host.launches()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
-  private get restartWakes(): Promise<void> {
-    return this.host.restartWakes()
-  }
-
-  private set restartWakes(value: Promise<void>) {
-    this.host.setRestartWakes(value)
-  }
-
-  private get scheduleStartAdmissionClosed(): boolean {
-    return this.host.scheduleStartAdmissionClosed()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get startGapMs(): number {
-    return this.host.startGapMs()
-  }
-
-  private get startsInFlight(): Map<string, Promise<string>> {
-    return this.host.startsInFlight()
-  }
-
-  private get startsReserved(): Map<string, ScheduleStartReservation> {
-    return this.host.startsReserved()
-  }
-
-  private get wakeUps(): Map<string, WakeUp> {
-    return this.host.wakeUps()
-  }
-
-  private get wakeUpsDue(): Map<string, WakeUp> {
-    return this.host.wakeUpsDue()
-  }
-
-  private get wakingForItsJobs(): Set<string> {
-    return this.host.wakingForItsJobs()
-  }
-
-  private get wordsHeld(): Map<string, readonly ToldNotice[]> {
-    return this.host.wordsHeld()
-  }
-
   itsTimeCame(conversation: string, wakeUp: WakeUp): void {
     wakeUp.timer = null
-    if (this.scheduleStartAdmissionClosed || this.wakeUps.get(conversation) !== wakeUp) return
-    const wait = wakeUp.startAt - this.now()
+    if (
+      this.host.scheduleStartAdmissionClosed() ||
+      this.host.wakeUps().get(conversation) !== wakeUp
+    )
+      return
+    const wait = wakeUp.startAt - this.host.now()()
     if (wait > 0) {
       this.host.setItsWakeUpTimer(conversation, wakeUp, wait)
       return
     }
-    this.wakeUpsDue.set(conversation, wakeUp)
+    this.host.wakeUpsDue().set(conversation, wakeUp)
     this.takeATurnInTheLine()
   }
 
   /** The wake-up due that goes next: one armed for a time ahead first, then the one due soonest. */
   theNextWakeUpDue(): [string, WakeUp] | undefined {
-    return [...this.wakeUpsDue].sort(
+    return [...this.host.wakeUpsDue()].sort(
       ([, a], [, b]) => Number(b.forATimeAhead) - Number(a.forATimeAhead) || a.startAt - b.startAt,
     )[0]
   }
 
   takeATurnInTheLine(): void {
-    if (this.aWakeUpHoldsATurn || this.wakeUpsDue.size === 0) return
-    this.aWakeUpHoldsATurn = true
-    this.restartWakes = this.restartWakes
-      .then(async () => {
-        let next = this.theNextWakeUpDue()
-        while (next !== undefined) {
-          const gaps = next[1].forATimeAhead ? 1 : AT_ONCE_START_GAPS
-          const wait = this.lastPacedStart + gaps * this.startGapMs - performance.now()
-          if (wait <= 0) break
-          const pause = Math.min(wait, this.startGapMs)
-          await new Promise<void>((resolve) => {
-            const gap = setTimeout(resolve, pause)
-            gap.unref?.()
-          })
-          next = this.theNextWakeUpDue()
-        }
-        if (next === undefined) return
-        const [conversation, wakeUp] = next
-        this.wakeUpsDue.delete(conversation)
-        if (this.scheduleStartAdmissionClosed || this.wakeUps.get(conversation) !== wakeUp) return
-        await this.wakeItUp(conversation, wakeUp)
-        this.lastPacedStart = performance.now()
-      })
-      .catch((error: unknown) => {
-        console.warn(
-          `runtime host could not start a conversation for its scheduled jobs: ${errorMessage(error)}`,
-        )
-      })
-      .finally(() => {
-        this.aWakeUpHoldsATurn = false
-        this.takeATurnInTheLine()
-      })
+    if (this.host.aWakeUpHoldsATurn() || this.host.wakeUpsDue().size === 0) return
+    this.host.setAWakeUpHoldsATurn(true)
+    this.host.setRestartWakes(
+      this.host
+        .restartWakes()
+        .then(async () => {
+          let next = this.theNextWakeUpDue()
+          while (next !== undefined) {
+            const gaps = next[1].forATimeAhead ? 1 : AT_ONCE_START_GAPS
+            const wait =
+              this.host.lastPacedStart() + gaps * this.host.startGapMs() - performance.now()
+            if (wait <= 0) break
+            const pause = Math.min(wait, this.host.startGapMs())
+            await new Promise<void>((resolve) => {
+              const gap = setTimeout(resolve, pause)
+              gap.unref?.()
+            })
+            next = this.theNextWakeUpDue()
+          }
+          if (next === undefined) return
+          const [conversation, wakeUp] = next
+          this.host.wakeUpsDue().delete(conversation)
+          if (
+            this.host.scheduleStartAdmissionClosed() ||
+            this.host.wakeUps().get(conversation) !== wakeUp
+          )
+            return
+          await this.wakeItUp(conversation, wakeUp)
+          this.host.setLastPacedStart(performance.now())
+        })
+        .catch((error: unknown) => {
+          console.warn(
+            `runtime host could not start a conversation for its scheduled jobs: ${errorMessage(error)}`,
+          )
+        })
+        .finally(() => {
+          this.host.setAWakeUpHoldsATurn(false)
+          this.takeATurnInTheLine()
+        }),
+    )
   }
 
   async wakeItUp(conversation: string, wakeUp: WakeUp): Promise<void> {
-    if (this.scheduleStartAdmissionClosed || this.wakeUps.get(conversation) !== wakeUp) return
+    if (
+      this.host.scheduleStartAdmissionClosed() ||
+      this.host.wakeUps().get(conversation) !== wakeUp
+    )
+      return
     try {
-      if (this.slots.has(conversation) || this.startsInFlight.has(conversation)) {
+      if (this.host.slots().has(conversation) || this.host.startsInFlight().has(conversation)) {
         this.host.setItsWakeUpTimer(conversation, wakeUp, WAKE_CHECK_MS)
         return
       }
@@ -241,13 +177,13 @@ export class WakeUpRuns {
       }
       const until = this.host.theResetItWaitsFor(
         startable.provider,
-        this.host.limitAccountOf(conversation, this.now()),
+        this.host.limitAccountOf(conversation, this.host.now()()),
       )
       if (until !== null) {
         this.host.setItsWakeUpTimer(
           conversation,
           wakeUp,
-          until - this.now() + this.afterALimitResetsMs,
+          until - this.host.now()() + this.host.afterALimitResetsMs(),
         )
         return
       }
@@ -255,13 +191,17 @@ export class WakeUpRuns {
         this.host.waitForItsKey(conversation, wakeUp, startable.provider, null)
         return
       }
-      await settledWithin(wakeUp.lastLifeEnded, this.closeDrainTimeoutMs)
-      if (this.scheduleStartAdmissionClosed || this.wakeUps.get(conversation) !== wakeUp) return
-      if (this.slots.has(conversation) || this.startsInFlight.has(conversation)) {
+      await settledWithin(wakeUp.lastLifeEnded, this.host.closeDrainTimeoutMs())
+      if (
+        this.host.scheduleStartAdmissionClosed() ||
+        this.host.wakeUps().get(conversation) !== wakeUp
+      )
+        return
+      if (this.host.slots().has(conversation) || this.host.startsInFlight().has(conversation)) {
         this.host.setItsWakeUpTimer(conversation, wakeUp, WAKE_CHECK_MS)
         return
       }
-      const now = this.now()
+      const now = this.host.now()()
       const planned = this.host.planItsWake(conversation, now)
       if (planned === null) throw new Error('its scheduled jobs could not be planned')
       if (planned.startAt === null) {
@@ -283,11 +223,11 @@ export class WakeUpRuns {
             let stillOwed: boolean
             try {
               stillOwed =
-                !this.scheduleStartAdmissionClosed &&
-                this.wakeUps.get(conversation) === wakeUp &&
+                !this.host.scheduleStartAdmissionClosed() &&
+                this.host.wakeUps().get(conversation) === wakeUp &&
                 !this.host.keptStopped(conversation) &&
                 this.host.startable(conversation) !== null &&
-                !this.startsInFlight.has(conversation)
+                !this.host.startsInFlight().has(conversation)
             } catch (error) {
               await this.host.letGoOfItsReservation(conversation, acquired)
               throw error
@@ -295,33 +235,36 @@ export class WakeUpRuns {
             if (!stillOwed) {
               await this.host.letGoOfItsReservation(conversation, acquired)
               if (
-                !this.scheduleStartAdmissionClosed &&
-                this.wakeUps.get(conversation) === wakeUp &&
+                !this.host.scheduleStartAdmissionClosed() &&
+                this.host.wakeUps().get(conversation) === wakeUp &&
                 !this.host.keptStopped(conversation)
               )
                 this.host.setItsWakeUpTimer(conversation, wakeUp, WAKE_CHECK_MS)
               return
             }
-            this.startsReserved.set(conversation, acquired)
+            this.host.startsReserved().set(conversation, acquired)
             console.info(`runtime host: starting ${conversation} for its scheduled jobs`)
-            this.wakingForItsJobs.add(conversation)
+            this.host.wakingForItsJobs().add(conversation)
             // Pass the provider promise out without making it part of the reservation completion.
             return { running: this.host.ensureRunning(conversation, null) }
           }),
         )
         if (start !== undefined) await start.running
       } finally {
-        this.wakingForItsJobs.delete(conversation)
+        this.host.wakingForItsJobs().delete(conversation)
       }
     } catch (error) {
-      if (!this.scheduleStartAdmissionClosed)
+      if (!this.host.scheduleStartAdmissionClosed())
         await this.host.keepScheduleReservation(this.host.letGoOfItsReservation(conversation))
       this.itsStartFailed(conversation, wakeUp, error)
     }
   }
 
   itsStartFailed(conversation: string, wakeUp: WakeUp, error: unknown): void {
-    if (this.scheduleStartAdmissionClosed || this.wakeUps.get(conversation) !== wakeUp) {
+    if (
+      this.host.scheduleStartAdmissionClosed() ||
+      this.host.wakeUps().get(conversation) !== wakeUp
+    ) {
       console.warn(
         `runtime host could not start ${conversation} for its scheduled jobs: ${errorMessage(error)}`,
       )
@@ -339,7 +282,7 @@ export class WakeUpRuns {
         missing ? IT_COULD_NOT_WAKE : ITS_JOB_MESSAGES_WERE_NOT_DELIVERED,
       )
       if (missing && !endedANotice) this.recordItsMissingSessionWake(conversation)
-      this.wordsHeld.delete(conversation)
+      this.host.wordsHeld().delete(conversation)
       this.host.stallWhatItsJobWouldHaveDriven(conversation)
       this.host.stateMayHaveMoved(conversation)
       return
@@ -362,7 +305,7 @@ export class WakeUpRuns {
     }
     wakeUp.failed += 1
     const wait = Math.min(WAKE_CHECK_MS * 2 ** (wakeUp.failed - 1), WAKE_RETRY_MAX_MS)
-    wakeUp.startAt = this.now() + wait
+    wakeUp.startAt = this.host.now()() + wait
     console.warn(
       `runtime host could not start ${conversation} for its scheduled jobs, and tries again in ` +
         `${wait}ms: ${errorMessage(error)}`,
@@ -398,9 +341,11 @@ export class WakeUpRuns {
       ended.add(row.messageId)
     }
     if (ended.size === 0) return false
-    const left = (this.heldAtAStop.get(conversation) ?? []).filter((one) => !ended.has(one.id))
-    if (left.length > 0) this.heldAtAStop.set(conversation, left)
-    else this.heldAtAStop.delete(conversation)
+    const left = (this.host.heldAtAStop().get(conversation) ?? []).filter(
+      (one) => !ended.has(one.id),
+    )
+    if (left.length > 0) this.host.heldAtAStop().set(conversation, left)
+    else this.host.heldAtAStop().delete(conversation)
     this.host.theWorldMoved('work')
     return true
   }
@@ -412,7 +357,7 @@ export class WakeUpRuns {
     failure:
       'missing-session' | 'handoff-unconfirmed' | 'start-unconfirmed' | 'restart-unconfirmed',
   ): void {
-    if (this.launches.closed || brief.kind !== 'work' || brief.rebrief === true) return
+    if (this.host.launches().closed || brief.kind !== 'work' || brief.rebrief === true) return
     const pieceId = brief.piece
     if (pieceId === undefined) return
     const noticeId = `give-start-${briefId}`
@@ -476,10 +421,10 @@ export class WakeUpRuns {
   letGoOfJobsItNeverRestored(session: HostedSession, until: number): void {
     const timer = setTimeout(
       () => {
-        const slot = this.slots.get(session.id)
-        if (this.launches.closed || slot?.session !== session || onItsWayOut(slot)) return
+        const slot = this.host.slots().get(session.id)
+        if (this.host.launches().closed || slot?.session !== session || onItsWayOut(slot)) return
         if (session.providerSpokeOfItsJobs) return
-        if (until > this.now()) {
+        if (until > this.host.now()()) {
           this.letGoOfJobsItNeverRestored(session, until)
           return
         }
@@ -490,7 +435,7 @@ export class WakeUpRuns {
         session.scheduled = NOTHING_SCHEDULED
         this.host.stateMayHaveMoved(session.id)
       },
-      Math.min(Math.max(until - this.now(), 0), WAKE_CHECK_MS),
+      Math.min(Math.max(until - this.host.now()(), 0), WAKE_CHECK_MS),
     )
     // This timer must not keep the process alive.
     if (typeof timer.unref === 'function') timer.unref()
