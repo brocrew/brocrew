@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ListDialogShell from './ListDialogShell.vue'
+import ListFilters from './ListFilters.vue'
 import { computed, ref } from 'vue'
 import type { KeptFile } from '../../../shared/runtime-ipc'
 import { libraryKind } from '../../../shared/files-library'
@@ -69,19 +70,13 @@ function open(resourceId: string): void {
     </template>
     <template #controls>
       <div class="list-controls">
-        <div class="list-filters" role="group" aria-label="Show files">
-          <button
-            v-for="one in KINDS"
-            :key="one.key"
-            type="button"
-            class="list-filter"
-            :aria-pressed="kind === one.key"
-            :data-cy="`all-files-filter-${one.key}`"
-            @click="kind = one.key"
-          >
-            {{ one.label }} <span class="list-filter-count">{{ counts[one.key] }}</span>
-          </button>
-        </div>
+        <ListFilters
+          v-model="kind"
+          label="Show files"
+          :options="KINDS"
+          :counts="counts"
+          cy="all-files-filter"
+        />
         <select v-model="sort" class="list-sort" aria-label="Sort files" data-cy="all-files-sort">
           <option value="recent">Newest first</option>
           <option value="name">Name A–Z</option>

@@ -165,6 +165,8 @@ function actionFailure(action: string, answer: PluginSettingsReply, consent = fa
 const current = (turn: number) => alive && turn === generation
 const failedRetries = ref(new Set<string>())
 const cannotStart = (card: PluginCard) => card.state === 'Unavailable'
+/** Whether installing or updating it is shown for a yes first. */
+const needsReview = (card: PluginCard) => !!card.preparationRequired && !card.mutationBlocked
 const retryable = (card: PluginCard) =>
   cannotStart(card) && pluginUnavailableRetryable(card.unavailableReason)
 const errorNotice = computed(() => {
@@ -361,6 +363,8 @@ async function cancelReview() {
   const answer = await request({ kind: 'close' })
   if (current(turn) && !answer.ok) error.value = actionFailure('close the plugin review', answer)
 }
+const start = (action: 'install' | 'update', card: PluginCard) =>
+  needsReview(card) ? preview(action, card) : change(action, card)
 async function change(kind: 'install' | 'update' | 'uninstall', card: PluginCard) {
   const shown = reviews.value.get(card.id)
   const guarded = kind !== 'uninstall' && card.preparationRequired === true
@@ -704,54 +708,23 @@ onUnmounted(() => {
             Try again
           </button>
           <button
-            v-else-if="
-              card.installed === false && card.preparationRequired && !card.mutationBlocked
-            "
-            :disabled="busy || card.state === 'Unavailable'"
-            type="button"
-            class="bb-button bb-button--primary"
-            data-cy="plugin-review-install"
-            @click="preview('install', card)"
-          >
-            Install
-          </button>
-          <button
             v-else-if="card.installed === false"
-            :disabled="
-              busy ||
-              card.state === 'Unavailable' ||
-              !!card.preparationRequired ||
-              !!card.mutationBlocked
-            "
+            :disabled="busy || cannotStart(card) || !!card.mutationBlocked"
             type="button"
             class="bb-button bb-button--primary"
-            data-cy="plugin-install"
-            @click="change('install', card)"
+            :data-cy="needsReview(card) ? 'plugin-review-install' : 'plugin-install'"
+            @click="start('install', card)"
           >
             Install
           </button>
           <template v-else-if="card.installed"
             ><button
-              v-if="card.updateVersion && card.preparationRequired && !card.mutationBlocked"
+              v-if="card.updateVersion"
               class="bb-button bb-button--primary"
-              :disabled="busy || card.state === 'Unavailable'"
+              :disabled="busy || cannotStart(card) || !!card.mutationBlocked"
               type="button"
-              data-cy="plugin-review-update"
-              @click="preview('update', card)"
-            >
-              Update to {{ card.updateVersion }}</button
-            ><button
-              v-else-if="card.updateVersion"
-              class="bb-button bb-button--primary"
-              :disabled="
-                busy ||
-                card.state === 'Unavailable' ||
-                !!card.preparationRequired ||
-                !!card.mutationBlocked
-              "
-              type="button"
-              data-cy="plugin-update"
-              @click="change('update', card)"
+              :data-cy="needsReview(card) ? 'plugin-review-update' : 'plugin-update'"
+              @click="start('update', card)"
             >
               Update to {{ card.updateVersion }}</button
             ><button

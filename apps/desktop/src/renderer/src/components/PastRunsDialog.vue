@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, useId } from 'vue'
 import ListDialogShell from './ListDialogShell.vue'
+import ListFilters from './ListFilters.vue'
 import PanelRunRow from './PanelRunRow.vue'
 import type { PanelRun, RunGroup } from '../lib/panel-runs'
 const props = defineProps<{ runs: PanelRun[]; conversation?: string }>()
@@ -8,17 +9,23 @@ const emit = defineEmits<{ close: []; open: [run: PanelRun] }>()
 const titleId = useId()
 const query = ref('')
 const filter = ref<RunGroup | 'All kinds'>('All kinds')
-const groups: (RunGroup | 'All kinds')[] = [
-  'All kinds',
-  'Agents',
-  'Commands',
-  'Workflows',
-  'Jobs & monitors',
-  'Checklists',
-  'Runs',
-]
-const count = (group: RunGroup | 'All kinds'): number =>
-  props.runs.filter((row) => group === 'All kinds' || row.group === group).length
+const counts = computed(() => {
+  const found = {
+    'All kinds': props.runs.length,
+    Agents: 0,
+    Commands: 0,
+    Workflows: 0,
+    'Jobs & monitors': 0,
+    Checklists: 0,
+    Runs: 0,
+  }
+  for (const run of props.runs) found[run.group] += 1
+  return found
+})
+const groups = (Object.keys(counts.value) as (keyof typeof counts.value)[]).map((key) => ({
+  key,
+  label: key,
+}))
 const shown = computed(() =>
   props.runs.filter(
     (row) =>
@@ -41,17 +48,13 @@ const shown = computed(() =>
         data-cy="past-runs-search"
     /></template>
     <template #controls>
-      <div class="list-filters" role="group" aria-label="Run kind">
-        <button
-          v-for="group in groups"
-          :key="group"
-          class="list-filter"
-          :aria-pressed="filter === group"
-          @click="filter = group"
-        >
-          {{ group }} <span class="list-filter-count">{{ count(group) }}</span>
-        </button>
-      </div>
+      <ListFilters
+        v-model="filter"
+        label="Run kind"
+        :options="groups"
+        :counts="counts"
+        cy="past-runs-filter"
+      />
       <p class="list-count" role="status" data-cy="past-runs-count">
         {{ shown.length }} {{ shown.length === 1 ? 'run' : 'runs' }}
       </p>
@@ -90,7 +93,7 @@ const shown = computed(() =>
   max-width: 100%;
   flex-wrap: wrap;
 }
-.list-filter {
+:deep(.list-filter) {
   flex: 0 1 auto;
   max-width: 100%;
   white-space: normal;
