@@ -40,6 +40,23 @@ it('a changed inventory closes the previous handle before it resumes the same th
   expect(f.opened[1]!.send).toHaveBeenCalledWith('fictional continuation')
   await a.close()
 })
+it('a replaced program leaves none of its background work listed as running', async () => {
+  const f = fixture(),
+    a = await f.runtime.start(initial)
+  f.opened[0]!.queue.push({
+    type: 'background_work',
+    running: [{ id: 'watch', description: 'Watch the footpath' }],
+    source: 'fictional',
+  })
+  await a.send('first fictional turn')
+  f.change({ revision: 'changed', servers: [] })
+  await a.send('next fictional turn')
+  await a.close()
+  const running = []
+  for await (const event of a.events())
+    if (event.type === 'background_work') running.push(event.running?.map((one) => one.id))
+  expect(running).toEqual([['watch'], []])
+})
 it('an unsuccessful replacement takes the thread back on its routes, with one unavailable notice, and the turn runs', async () => {
   const f = fixture(),
     a = await f.runtime.start(initial)
