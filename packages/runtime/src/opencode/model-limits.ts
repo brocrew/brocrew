@@ -3,7 +3,7 @@ import type { OpencodeStart } from './start'
 
 const ANSWERS_WITHIN_MS = 5_000
 
-export const NO_TOOLS = 'No tool support'
+const NO_TOOLS = 'No tool support'
 
 export interface ModelLimits {
   /** Why each model that cannot work here cannot; one the server says nothing about is left out. */
