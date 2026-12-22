@@ -1,32 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LimitsReaderLifetime } from '../src/main/database/limits-reader-lifetime'
-import type { LimitsReadResult } from '../src/main/database/limits-read-protocol'
-import { FakeLimitsWorker } from './helpers/fake-limits-worker'
+import { aReadingFor, FakeLimitsWorker } from './helpers/fake-limits-worker'
 
 const context = { capturedAt: 10, signInChangedAt: {}, usage: {} }
-const walk = {
-  walk: 'every-provider-wall-recently-recorded' as const,
-  rows: [],
-  ledgers: 0,
-  rowsUnread: 0,
-}
-function resultFor(worker: FakeLimitsWorker): LimitsReadResult {
-  const input = worker.calls.at(-1)!
-  return {
-    operation: input.operation,
-    databaseEpoch: input.databaseEpoch,
-    signInEpoch: input.signInEpoch,
-    inputCapturedAt: input.capturedAt,
-    readStartedAt: 11,
-    snapshotPinStartedAt: 11,
-    snapshotPinnedAt: 12,
-    evaluatedAt: 13,
-    readFinishedAt: 14,
-    canonical: walk,
-    display: walk,
-    measured: { rows: 0, bytes: 0, statements: 1 },
-  }
-}
 
 describe('a limits worker that fails or quits', () => {
   beforeEach(() => vi.useFakeTimers())
@@ -54,7 +30,7 @@ describe('a limits worker that fails or quits', () => {
       const { workers, start, lifetime, told } = setup()
       const answer = lifetime.read(context).catch((error: unknown) => error)
       await tick()
-      workers[0]!.answer({ ...resultFor(workers[0]!), [field]: 99 })
+      workers[0]!.answer({ ...aReadingFor(workers[0]!.calls.at(-1)!), [field]: 99 })
       expect(await answer).toMatchObject({ why: 'failed' })
       expect(told()).toEqual(['unavailable'])
       expect(workers[0]!.closes).toBe(1)
@@ -65,7 +41,7 @@ describe('a limits worker that fails or quits', () => {
       workers[0]!.died()
       await tick()
       expect(start).toHaveBeenCalledTimes(2)
-      workers[1]!.answer(resultFor(workers[1]!))
+      workers[1]!.answer(aReadingFor(workers[1]!.calls.at(-1)!))
       expect((await next).operation).toBe(2)
       expect(told()).toEqual(['unavailable'])
       const closed = lifetime.close()
@@ -83,7 +59,7 @@ describe('a limits worker that fails or quits', () => {
     workers[0]!.died()
     const next = lifetime.read(context)
     await tick()
-    workers[1]!.answer(resultFor(workers[1]!))
+    workers[1]!.answer(aReadingFor(workers[1]!.calls.at(-1)!))
     expect((await next).operation).toBe(2)
     expect(told()).toEqual(['unavailable'])
     const closed = lifetime.close()
@@ -110,7 +86,7 @@ describe('a limits worker that fails or quits', () => {
     expect(await answer).toMatchObject({ why: 'overflow' })
     const next = lifetime.read(context)
     await tick()
-    workers[0]!.answer(resultFor(workers[0]!))
+    workers[0]!.answer(aReadingFor(workers[0]!.calls.at(-1)!))
     expect((await next).operation).toBe(2)
     expect(start).toHaveBeenCalledTimes(1)
     expect(told()).toEqual([])

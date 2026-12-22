@@ -1,39 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LimitsReaderLifetime } from '../src/main/database/limits-reader-lifetime'
 import type { LimitsReadInput, LimitsReadResult } from '../src/main/database/limits-read-protocol'
-import { FakeLimitsWorker } from './helpers/fake-limits-worker'
+import { aReadingFor, FakeLimitsWorker } from './helpers/fake-limits-worker'
 
 const context = { capturedAt: 10, signInChangedAt: {}, usage: {} }
-function result(input: LimitsReadInput): LimitsReadResult {
-  const walk = {
-    walk: 'every-provider-wall-recently-recorded' as const,
-    rows: [],
-    ledgers: 0,
-    rowsUnread: 0,
-  }
-  return {
-    operation: input.operation,
-    databaseEpoch: input.databaseEpoch,
-    signInEpoch: input.signInEpoch,
-    inputCapturedAt: input.capturedAt,
-    readStartedAt: 11,
-    snapshotPinStartedAt: 11,
-    snapshotPinnedAt: 12,
-    evaluatedAt: 13,
-    readFinishedAt: 14,
-    canonical: walk,
-    display: walk,
-    measured: { rows: 0, bytes: 0, statements: 1 },
-  }
-}
-
 /** A worker that exits only when told it died, so a close waits for that. */
 class Reader extends FakeLimitsWorker {
   constructor(readonly file: string) {
     super(false)
   }
   finish() {
-    this.answer(result(this.calls.at(-1)!))
+    this.answer(aReadingFor(this.calls.at(-1)!))
   }
 }
 

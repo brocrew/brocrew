@@ -21,19 +21,15 @@ export class FakeLimitsWorker extends EventEmitter implements ReaderWorker {
 
   constructor(
     private readonly exitsWhenClosed = true,
-    private readonly saysReady = true,
+    saysReady = true,
   ) {
     super()
-  }
-
-  override on(event: string | symbol, listener: (...args: unknown[]) => void): this {
-    super.on(event, listener)
-    if (event === 'message' && this.saysReady && !this.saidReady) {
+    this.on('newListener', (event) => {
+      if (event !== 'message' || !saysReady || this.saidReady) return
       this.saidReady = true
       this.exited = false
       queueMicrotask(() => this.emit('message', { type: 'ready' }))
-    }
-    return this
+    })
   }
 
   postMessage(message: { type: string; id?: number; request?: LimitsReadInput }): void {
@@ -64,5 +60,29 @@ export class FakeLimitsWorker extends EventEmitter implements ReaderWorker {
     this.exited = true
     this.saidReady = false
     this.emit('exit', code)
+  }
+}
+
+/** A reading of nothing, answering `input`. */
+export function aReadingFor(input: LimitsReadInput): LimitsReadResult {
+  const walk = {
+    walk: 'every-provider-wall-recently-recorded' as const,
+    rows: [],
+    ledgers: 0,
+    rowsUnread: 0,
+  }
+  return {
+    operation: input.operation,
+    databaseEpoch: input.databaseEpoch,
+    signInEpoch: input.signInEpoch,
+    inputCapturedAt: input.capturedAt,
+    readStartedAt: 11,
+    snapshotPinStartedAt: 11,
+    snapshotPinnedAt: 12,
+    evaluatedAt: 13,
+    readFinishedAt: 14,
+    canonical: walk,
+    display: walk,
+    measured: { rows: 0, bytes: 0, statements: 1 },
   }
 }
