@@ -405,20 +405,43 @@ describe('a model the server says cannot use tools', () => {
 })
 
 describe('an OpenCode turn a model cannot run', () => {
+  const TOO_LITTLE =
+    'Too little context for BroCrew. Set Ollama to 64,000+ or choose another model.'
+
+  beforeEach(() => {
+    keyless = true
+    shows = { 'small-model': { capabilities: ['completion', 'tools'] } }
+  })
+
+  async function onOllama() {
+    const acp = new ScriptedAcp()
+    const handle = await new OpencodeRuntime('/opt/opencode', { baseUrl }, () => acp).start(
+      options(),
+    )
+    handles.push(handle)
+    const events: RuntimeEvent[] = []
+    void (async () => {
+      for await (const event of handle.events()) events.push(event)
+    })()
+    const seen = (type: RuntimeEvent['type']) => events.filter((event) => event.type === type)
+    return { acp, handle, seen }
+  }
+
   it.each([
     [
       'Internal error: registry/library/no-tools-model does not support tools',
       'This model can’t use tools. Pick another model.',
     ],
+    ['Internal error: request (100 tokens) exceeds the available context size (50)', TOO_LITTLE],
     [
-      'Internal error: request (100 tokens) exceeds the available context size (50 tokens)',
-      'This model’s context is too small (50). Pick another model.',
+      'Internal error: the prompt is longer than the context length currently available to the model',
+      TOO_LITTLE,
     ],
   ])('says %s in one plain line, and runs on the next model', async (raw, line) => {
-    const { acp, handle, arrived, seen } = await started()
+    const { acp, handle, seen } = await onOllama()
     await handle.send('go')
     acp.prompt!.reject(new StdioRequestRefused('session/prompt', { code: -32603, message: raw }))
-    expect(await arrived('turn')).toMatchObject({ state: 'failed' })
+    await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'failed' }))
     expect(seen('error')).toEqual([
       expect.objectContaining({
         message: raw,
@@ -436,6 +459,20 @@ describe('an OpenCode turn a model cannot run', () => {
     })
     acp.prompt!.resolve({ stopReason: 'end_turn' })
     await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' }))
+  })
+
+  it('does not tell a keyed endpoint’s user to set Ollama', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    acp.prompt!.reject(
+      new StdioRequestRefused('session/prompt', {
+        code: -32603,
+        message: 'Internal error: context_length_exceeded',
+      }),
+    )
+    expect(await arrived('error')).toMatchObject({
+      presentation: { message: 'Too little context for BroCrew. Choose another model.' },
+    })
   })
 })
 

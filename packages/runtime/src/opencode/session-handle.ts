@@ -44,6 +44,7 @@ import type { SessionRef } from '../session-ref'
 import type { ToolAnswer } from '../tool-answer'
 import { isRecord, readOptionalString, readString } from '../wire-values'
 import { endpointModelOf, opencodeModel, type PreparedLaunch } from './launch'
+import { modelFailure } from './model-failure'
 import { OpencodeNormalizer, type MessageReceipt } from './normalize'
 import { mcpToolOf } from './tool-naming'
 import { elicitationAnswer, permissionAnswer, permissionCard, questionsOf } from './requests'
@@ -74,7 +75,7 @@ export class OpencodeSessionHandle implements SessionHandle {
   private currentStatus: SessionStatus = 'idle'
   private readonly machine = new SessionMachine((event) => {
     if (event.type === 'status') this.currentStatus = event.state
-    this.queue.push(event)
+    this.emit(event)
   })
   private readonly normalizer: OpencodeNormalizer
   private readonly permissions = new RequestBroker<PermissionDecision>(
@@ -507,10 +508,18 @@ export class OpencodeSessionHandle implements SessionHandle {
     )
   }
 
+  private emit(event: RuntimeEvent): void {
+    this.queue.push(
+      event.type === 'error'
+        ? { ...event, ...modelFailure(event.message, this.prepared.onOllama) }
+        : event,
+    )
+  }
+
   private push(event: RuntimeEvent): void {
     if (this.machine.isTerminal) return
     if (isProviderWork(event)) this.machine.noteProviderWork(event.type)
-    this.queue.push(event)
+    this.emit(event)
     if (!this.following && this.isOwnRun()) void this.followOwnRun()
   }
 

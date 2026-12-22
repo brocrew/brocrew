@@ -456,6 +456,11 @@ export function thePickerRows(list: ModelList | null, current: string | null): P
     : [...rows, { id: current, row: null }]
 }
 
+/** “a Codex”, “an OpenCode”. */
+export function withArticle(name: string): string {
+  return `${/^[aeiou]/i.test(name) ? 'an' : 'a'} ${name}`
+}
+
 /**
  * ⚑ **A model id as the list spells it** — the row whose own id is the same model (`sameModel`:
  * case and surrounding spaces aside), else the id as given. ⚠️ Not an alias's target: a row is
@@ -518,7 +523,9 @@ export function theDraftEffort(
 
 /** The applicable last pick for the connection whose list was read. */
 export function theFormStartsOn(choices: ProviderLaunchChoices | null): ModelAndEffort | null {
-  return choices?.list.lastPicked ?? null
+  const last = choices?.list.lastPicked ?? null
+  if (last === null) return null
+  return theListedRow(choices?.list.models ?? [], last.model)?.unusable === undefined ? last : null
 }
 
 /** Send the current pick or the last pick shown on the form. */
