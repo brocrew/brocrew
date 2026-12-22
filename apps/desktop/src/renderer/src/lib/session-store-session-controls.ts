@@ -1,24 +1,7 @@
 import { askOr } from './read-or-null'
-import { readableError, reopenAtLatest, type SessionRecord } from './session-record'
+import { readableError, reopenAtLatest } from './session-record'
 import type { SessionCommands } from './session-store-commands'
 import type { SessionStore } from './session-store-contract'
-
-/**
- * The host applies a pick only after it has read the model list, so a message sent meanwhile would
- * run on the model picked before. Sends wait for the host's own answer: it can still apply a pick
- * long after a command's bound, so nothing lets go sooner.
- */
-async function whileSwitching<T>(
-  record: SessionRecord | undefined,
-  pick: () => Promise<T>,
-): Promise<T> {
-  if (record) record.switching = (record.switching ?? 0) + 1
-  try {
-    return await pick()
-  } finally {
-    if (record) record.switching = (record.switching ?? 1) - 1
-  }
-}
 
 /** Controls on one open conversation: jumping to the latest, closing, compacting and its settings. */
 export function createSessionControls(
@@ -142,17 +125,21 @@ export function createSessionControls(
     async setSessionSetting(sessionId, body, refusals = 'record') {
       if (!sessions.has(sessionId))
         return (await bridge.setSessionSetting({ sessionId, body })).thePick
-      const pick = async () => {
-        const { value: changed, refused } = await forSessionSaying(sessionId, () =>
-          bridge.setSessionSetting({ sessionId, body }),
-        )
-        if (refused !== null && refusals === 'throw') throw refused
-        const record = sessions.get(sessionId)
-        if (changed && record?.meta) record.meta = { ...record.meta, settings: changed.settings }
-        return changed?.thePick
-      }
-      // Plan mode names no model. The hold ends with the new settings already drawn.
-      return body.kind === 'planMode' ? pick() : whileSwitching(sessions.get(sessionId), pick)
+      const { value: changed, refused } = await forSessionSaying(sessionId, async (record) => {
+        // The host applies a pick only after it has read the model list, so sends wait for its
+        // answer. Ended inside the command, so a row left meanwhile is let go only after it.
+        const switching = body.kind === 'planMode' ? 0 : 1
+        record.switching = (record.switching ?? 0) + switching
+        try {
+          const changed = await bridge.setSessionSetting({ sessionId, body })
+          if (record.meta) record.meta = { ...record.meta, settings: changed.settings }
+          return changed
+        } finally {
+          record.switching -= switching
+        }
+      })
+      if (refused !== null && refusals === 'throw') throw refused
+      return changed?.thePick
     },
     async endPlanMode(sessionId, text) {
       // Spread rather than assigned, so leaving sends a payload with NO `text` key at all —
