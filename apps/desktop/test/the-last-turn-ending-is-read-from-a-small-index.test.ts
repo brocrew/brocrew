@@ -60,10 +60,10 @@ function aWorld() {
 }
 
 /** What SQLite says it will do for a statement, one line to a step. */
-const planOf = (db: ReturnType<typeof aWorld>['db'], sql: string) =>
+const planOf = (db: ReturnType<typeof aWorld>['db'], sql: string, ...values: unknown[]) =>
   db
     .prepare(`EXPLAIN QUERY PLAN ${sql}`)
-    .all()
+    .all(...values)
     .map((row) => (row as { detail: string }).detail)
     .join('\n')
 
@@ -218,5 +218,7 @@ it('says which turn is open exactly as the turn table does, reading its row only
   const reading = statements().filter((sql) => sql.includes('SELECT closed_at FROM turn'))
   expect(reading).toHaveLength(1)
   expect(reading[0]).toContain(`INDEXED BY ${LAST_ENDING_INDEX.name}`)
-  expect(planOf(db, reading[0]!)).toContain(`COVERING INDEX ${LAST_ENDING_INDEX.name}`)
+  expect(planOf(db, reading[0]!, 'a-conversation', 0)).toContain(
+    `COVERING INDEX ${LAST_ENDING_INDEX.name}`,
+  )
 })
