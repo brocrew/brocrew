@@ -536,7 +536,7 @@ import {
 } from './host-split/answer-reads'
 import { openWindowReads } from '../database/open-window-reads'
 import type { ListingAsked } from '../../shared/listed-work'
-import { openGivenWork, readWindowFact } from '../database/window-work-reading'
+import { openGivenWork, readWindowFact, withoutBrief } from '../database/window-work-reading'
 import {
   asyncAgentCreationBook,
   asyncAgentRulesBook,
@@ -3513,18 +3513,10 @@ export class RuntimeHost implements LiveHost {
     const here = () =>
       givers.flatMap((giver) => this.deps.store.piecesGivenBy(giver, undefined, 'open'))
     if (this.deps.windowReader === undefined || givers.length === 0) return here()
-    const briefless = {
-      enumerable: false,
-      get: (): never => {
-        throw new WindowReadUnavailable()
-      },
-    }
     return this.windowReads
       .query({ kind: 'pieces-given', givers: [...givers] }, (result) => {
         if (result.kind !== 'pieces-given') throw new WindowReadUnavailable()
-        return readWindowFact(result.pieces).map(
-          (row) => Object.defineProperty({ ...row }, 'brief', briefless) as PieceRow,
-        )
+        return withoutBrief(readWindowFact(result.pieces))
       })
       .catch(here)
   }

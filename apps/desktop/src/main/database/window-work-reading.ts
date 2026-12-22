@@ -8,6 +8,7 @@ import { openWorkOf } from '../../shared/piece-called'
 import { identityOfConversation } from '../../shared/conversation-address'
 import type { ConversationIdentity } from '../../shared/conversation-title'
 import type { SkipNote } from '../../shared/rows-unread'
+import { WindowReadUnavailable } from './window-reads'
 type SkippedRow = Parameters<SkipNote>[0]
 
 type StateWait = StateWork & Pick<PieceRow, 'statusLine'>
@@ -84,6 +85,27 @@ export function routedAskersByParent(
 export function readWindowFact<T>(fact: WindowFact<T>, unread?: RowsUnread): T {
   for (const [id, rows] of fact.skipped) for (const row of rows) unread?.in(id)(row)
   return fact.value
+}
+
+const BRIEF_UNREADABLE: PropertyDescriptor = {
+  enumerable: false,
+  get: () => {
+    throw new WindowReadUnavailable()
+  },
+}
+
+/**
+ * A window answer's rows without their brief text: reading it falls back like any omitted fact.
+ * Main keeps the rows it is answered with and hands them back into later answers, so the brief is
+ * hidden on a shallow copy of each row, never on the kept row. One reader serves every row, so the
+ * copies share one shape.
+ */
+export function withoutBrief<T extends object>(
+  rows: readonly T[],
+): (T & { readonly brief: never })[] {
+  return rows.map(
+    (row) => Object.defineProperty({ ...row }, 'brief', BRIEF_UNREADABLE) as T & { brief: never },
+  )
 }
 
 export function skippedRowCollector(): {

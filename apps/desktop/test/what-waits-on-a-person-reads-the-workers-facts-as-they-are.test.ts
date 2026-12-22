@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { Provider } from '@brobot2/shared'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
+import type { WindowReadResult } from '../src/main/database/window-read-protocol'
+import { keep } from '../src/shared/answer-repeats'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
@@ -48,7 +50,11 @@ describe('what waits on a person, from the worker', () => {
       now: () => clock++,
       statesMoved: () => undefined,
       waitingCountMoved: (count) => told.push(count),
-      windowReader: { read: async (query) => engine.read(query), close: async () => {} },
+      // Kept as the real worker's answers are, so a reader that wrote to one would throw.
+      windowReader: {
+        read: async (query) => keep(engine.read(query)) as WindowReadResult,
+        close: async () => {},
+      },
       windowWriterStamp: windowWriterSampler(scratch.db, () => true),
       limitsWriterStamp: limitsWriterSampler(scratch.db, () => true),
     })

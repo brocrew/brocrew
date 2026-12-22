@@ -20,19 +20,10 @@ import {
   recordedReadKey,
 } from '../database/window-read-protocol'
 import { WindowReadUnavailable } from '../database/window-reads'
+import { withoutBrief } from '../database/window-work-reading'
 
 export const INCIDENT_READ_LIMIT = { entries: 512, bytes: 4 * 1024 * 1024 } as const
 type Kept = { value: unknown; bytes: number }
-
-// The worker's facts leave brief text out; reading it falls back like any omitted fact. A fact's
-// rows can be frozen, as committed rows are, so each answer's row is a shallow copy carrying this
-// one reader: a reader of its own per row gave every row a shape of its own.
-const BRIEF_UNREADABLE: PropertyDescriptor = {
-  enumerable: false,
-  get: () => {
-    throw new WindowReadUnavailable()
-  },
-}
 
 /** Supplies worker facts to one window answer, or reuses complete synchronous reads. */
 export class WindowIncidentReads {
@@ -183,13 +174,6 @@ export class WindowIncidentReads {
       if (fact == null) throw new WindowReadUnavailable()
       return fact.value
     }
-    const withoutBrief = <T extends object>(rows: readonly T[]) =>
-      rows.map(
-        (row) =>
-          Object.defineProperty({ ...row }, 'brief', BRIEF_UNREADABLE) as T & {
-            readonly brief: never
-          },
-      )
     const history = (owner: string) => {
       const owners = current()
       if (owners === undefined) return undefined
