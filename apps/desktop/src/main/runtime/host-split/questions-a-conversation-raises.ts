@@ -96,7 +96,6 @@ interface QuestionsItRaisesHost {
   pieceNamed(spelled: string): WorkRow | null
   prepareFilesForSend: GiveWorkDoors['prepareFilesForSend']
   prepareTextForSend: GiveWorkDoors['prepareTextForSend']
-  publishOurs(session: HostedSession, event: QuestionAskedEvent | RequestRoutedEvent): void
   questionDestination(address: string): string | null
   queueMessage: SendAndQueue['queueMessage']
   receiptForSend(facts: SendFacts): ReturnType<typeof sendReceipt>

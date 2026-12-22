@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
@@ -7,7 +5,7 @@ import { createToolServer } from '../src/shared/toolServer.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
 import { ToolError } from '../src/tools/schema.js'
 import { OperationBlockedError } from '../src/shared/browser/browser-lease.js'
-import { harness } from './fakes.js'
+import { harness, removeHarness } from './fakes.js'
 
 const detail = 'net::ERR_CONNECTION_RESET at https://fictional.invalid/ ' + 'x'.repeat(2100)
 it.each([
@@ -47,7 +45,6 @@ it.each([
     await client.close()
     await server.close()
     await h.browser.close('fern')
-    for (const root of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(root, { recursive: true, force: true })
+    await removeHarness(h)
   }
 })

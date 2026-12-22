@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { harness, FakeBrowser } from './fakes.js'
+import { harness, FakeBrowser, removeHarness } from './fakes.js'
 import { createSharedProfileStore } from '../src/profiles/sharedStore.js'
 import { createChromeBrowser } from '../src/index.js'
 import { silentLogger } from '../src/logger.js'
@@ -11,8 +11,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
   for (const h of made.splice(0)) {
     for (const profile of h.deps.store.list()) await h.deps.browser.close(profile.name)
-    for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(dir, { recursive: true, force: true })
+    await removeHarness(h)
   }
 })
 function fixture(facade = false) {

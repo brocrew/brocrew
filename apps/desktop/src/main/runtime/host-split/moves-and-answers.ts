@@ -20,7 +20,7 @@ import {
   rejectOpenMoveOffersForTurn,
 } from '../move-request'
 import { type MovedRequests, originalMoveRequest, previousMoveDecision } from '../../database/index'
-import type { WaitingMessage } from '../../db/session-store'
+import { oncePerAnswer, type WaitingMessage } from '../../db/session-store'
 import { DO_IT_HERE, MOVE_WORDS } from '../../../shared/move-request'
 import type {
   MoveOffer,
@@ -137,52 +137,8 @@ export class MovesAndAnswers {
     return this.readDeps()
   }
 
-  private get answeredInThisRun(): Map<string, 'answered' | 'rejected'> {
-    return this.host.answeredInThisRun()
-  }
-
-  private get archived(): ArchivedConversations {
-    return this.host.archived()
-  }
-
-  private get finalizeAndArchive(): FinalizeAndArchive {
-    return this.host.finalizeAndArchive()
-  }
-
-  private get movedRequests(): MovedRequests {
-    return this.host.movedRequests()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
-  private get offersClosedWithTheReply(): WeakMap<object, Caller> {
-    return this.host.offersClosedWithTheReply()
-  }
-
-  private get profileOf(): (conversation: string) => string | null {
-    return this.host.profileOf()
-  }
-
-  private get providerAnswers(): ProviderAnswers {
-    return this.host.providerAnswers()
-  }
-
-  private get settingAside(): Map<string, SetAsideFor> {
-    return this.host.settingAside()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get startupRepairs(): Set<string> {
-    return this.host.startupRepairs()
-  }
-
   howItsQuestionEnded(asker: string, requestId: string): Exclude<RequestState, 'open'> | null {
-    const answered = this.answeredInThisRun.get(aQuestionKey(asker, requestId))
+    const answered = this.host.answeredInThisRun().get(aQuestionKey(asker, requestId))
     if (answered !== undefined) return answered
     const request = [...this.deps.store.routedRequestsOf(asker)]
       .reverse()
@@ -197,7 +153,7 @@ export class MovesAndAnswers {
     const origin = theSenderItsAuthorshipNames(
       row.authorship,
       row.piece !== undefined,
-      (caller) => this.slots.get(caller)?.ownerIsAPerson ?? false,
+      (caller) => this.host.slots().get(caller)?.ownerIsAPerson ?? false,
     )
     return {
       id: row.messageId,
@@ -268,7 +224,7 @@ export class MovesAndAnswers {
           : null
       if (parsed.kind === 'piece' && piece === null) return { answer: deletedLink('piece') }
       const sessionId = parsed.kind === 'conversation' ? parsed.id : piece!.owner
-      if (this.settingAside.has(sessionId)) return { answer: unavailableLink(parsed.kind) }
+      if (this.host.settingAside().has(sessionId)) return { answer: unavailableLink(parsed.kind) }
       if (this.deps.store.recordedOne(sessionId) === null)
         return {
           answer:
@@ -284,21 +240,16 @@ export class MovesAndAnswers {
         sessionId,
         (prepared) => {
           try {
-            const names = new Map<string, string>()
-            const nameOf = (conversation: string): string => {
-              const held = names.get(conversation)
-              if (held !== undefined) return held
-              const profile = this.profileOf(conversation)
+            const nameOf = oncePerAnswer((conversation) => {
+              const profile = this.host.profileOf()(conversation)
               const identity =
                 profile === null
                   ? null
                   : this.deps.store.agentIdentityNameById(agentIdentityRowId(profile))
-              const name = nameTheConversation(
+              return nameTheConversation(
                 whoseConversationIs(profile, identity === null ? [] : [identity]),
               )
-              names.set(conversation, name)
-              return name
-            }
+            })
             const unread = rowsUnreadOnce()
             // A store that can't read the asks answers unavailable, as any other failed read here does.
             const asks = this.deps.store.instructionAsksWaitingIn(sessionId, rowsUnreadOnce())
@@ -332,7 +283,7 @@ export class MovesAndAnswers {
               return { answer: unavailableLink(parsed.kind), cacheable: false }
             return {
               answer: {
-                state: this.archived.has(sessionId) ? 'archived' : 'available',
+                state: this.host.archived().has(sessionId) ? 'archived' : 'available',
                 kind: parsed.kind,
                 title: Array.from(named?.title ?? nameOf(sessionId))
                   .slice(0, LINK_TITLE_CHARS)
@@ -356,15 +307,15 @@ export class MovesAndAnswers {
   moveDestinationAvailable(sessionId: string): boolean {
     return (
       this.deps.store.recordedOne(sessionId) !== null &&
-      !this.settingAside.has(sessionId) &&
+      !this.host.settingAside().has(sessionId) &&
       this.host.theOneInItsPlace(sessionId) === sessionId
     )
   }
 
   closeOffersForRecordedHandoff(session: HostedSession, handoff?: object): void {
     if (handoff === undefined) return
-    const closing = this.offersClosedWithTheReply.get(handoff)
-    this.offersClosedWithTheReply.delete(handoff)
+    const closing = this.host.offersClosedWithTheReply().get(handoff)
+    this.host.offersClosedWithTheReply().delete(handoff)
     if (closing !== undefined) this.closeMoveOffersForReply(session, closing)
   }
 
@@ -397,7 +348,8 @@ export class MovesAndAnswers {
     const sourceRecord = this.deps.store.recordedOne(input.sessionId)
     if (sourceRecord === null || sourceRecord.restoredFromBundle || sourceRecord.foundInUserHome)
       return { outcome: 'refused', reason: MOVE_WORDS.noOriginal }
-    if (this.startupRepairs.has(input.sessionId)) await this.host.settleBeforeUse(input.sessionId)
+    if (this.host.startupRepairs().has(input.sessionId))
+      await this.host.settleBeforeUse(input.sessionId)
     const asked = this.host.theWordsOf(input.sessionId, input.requestId)
     if (asked?.move === undefined) return { outcome: 'refused', reason: MOVE_WORDS.ended }
     const request = this.deps.store
@@ -408,16 +360,18 @@ export class MovesAndAnswers {
     const previous = previousMoveDecision(this.deps.store, input.sessionId, asked.move)
     if (previous !== null) return previous
     if (!REQUEST_IS_OPEN[request.state]) return { outcome: 'refused', reason: MOVE_WORDS.ended }
-    const replying = this.slots.get(input.sessionId)?.session?.moveRequestHandoff
-    if (replying != null && this.offersClosedWithTheReply.has(replying))
+    const replying = this.host.slots().get(input.sessionId)?.session?.moveRequestHandoff
+    if (replying != null && this.host.offersClosedWithTheReply().has(replying))
       return { outcome: 'refused', reason: MOVE_WORDS.ended }
     if (input.decision === 'here') {
-      const response = await this.providerAnswers.respondUserInput(
-        input.sessionId,
-        input.requestId,
-        { kind: 'answer', answers: { answer: DO_IT_HERE } },
-        by,
-      )
+      const response = await this.host
+        .providerAnswers()
+        .respondUserInput(
+          input.sessionId,
+          input.requestId,
+          { kind: 'answer', answers: { answer: DO_IT_HERE } },
+          by,
+        )
       if (response.outcome === 'taken') return { outcome: 'here' }
       return (
         previousMoveDecision(this.deps.store, input.sessionId, asked.move) ?? {
@@ -451,7 +405,7 @@ export class MovesAndAnswers {
         return { outcome: 'refused', reason: errorMessage(error) }
       }
     }
-    if (this.startupRepairs.has(offer.destination))
+    if (this.host.startupRepairs().has(offer.destination))
       await this.host.settleBeforeUse(offer.destination)
     const target = this.deps.store.recordedOne(offer.destination)
     if (target === null) return { outcome: 'refused', reason: MOVE_WORDS.unavailable }
@@ -472,7 +426,7 @@ export class MovesAndAnswers {
       const named = this.host.workThatNames(offer.destination, unread)
       if (unread.count !== 0 || unread.ledgersSkipped !== 0) throw new Error(MOVE_WORDS.notRecorded)
       const sourceName = this.host.nameByItsWork(input.sessionId)
-      const at = this.now()
+      const at = this.host.now()()
       const forNextStart = !this.host.runsNow(offer.destination)
       const destinationName = named?.title ?? this.host.whatToCallTheConversation(offer.destination)
       recorded = await recordMovedRequest(
@@ -487,17 +441,16 @@ export class MovesAndAnswers {
         {
           forNextStart,
           destinationTitle: destinationName,
-          archived: this.archived,
-          commands: this.movedRequests,
-          leavingTheArchive: this.finalizeAndArchive.prepareArchiveRestoration(
-            offer.destination,
-            at,
-          ),
+          archived: this.host.archived(),
+          commands: this.host.movedRequests(),
+          leavingTheArchive: this.host
+            .finalizeAndArchive()
+            .prepareArchiveRestoration(offer.destination, at),
           // As the rows commit: each running conversation's counter moves past its rows, and they
           // are shown.
           onRecorded: (entries) => {
             for (const entry of entries) {
-              const session = this.slots.get(entry.sessionId)?.session
+              const session = this.host.slots().get(entry.sessionId)?.session
               if (session != null) session.ordinal = Math.max(session.ordinal, entry.ordinal + 1)
               // A stopped source or destination is drawn from these rows too.
               this.host.showWhatIsDown(entry, () => {
@@ -515,7 +468,7 @@ export class MovesAndAnswers {
     if (recorded.queued !== null) {
       const queued = recorded.queued
       const session =
-        queued.forItsNextStart === true ? null : this.slots.get(offer.destination)?.session
+        queued.forItsNextStart === true ? null : this.host.slots().get(offer.destination)?.session
       if (session != null) {
         if (!session.mailbox.some((one) => one.id === queued.messageId))
           session.mailbox.push({
@@ -523,7 +476,7 @@ export class MovesAndAnswers {
             kind: 'work',
             text: queued.text,
             attachments: queued.attachments ?? [],
-            since: this.now(),
+            since: this.host.now()(),
             authorship: { movedFrom: queued.movedFrom },
             origin: THE_PERSON_AT_A_WINDOW,
           })
@@ -538,7 +491,7 @@ export class MovesAndAnswers {
             handed.paths,
             async (to) => {
               if (to !== offer.destination) throw new Error(MOVE_WORDS.unavailable)
-              const running = this.slots.get(to)?.session
+              const running = this.host.slots().get(to)?.session
               if (running != null) this.host.flushQueued(running)
             },
           )
@@ -565,7 +518,7 @@ export class MovesAndAnswers {
     if (request === undefined) {
       return { outcome: 'refused', reason: NO_SUCH_QUESTION_TO_ANSWER, stillOpen: false }
     }
-    const slot = this.slots.get(askedBy)
+    const slot = this.host.slots().get(askedBy)
     const aPersons = aPersonsSince(request) !== null
     const inTheirWindow =
       slot !== undefined &&
@@ -578,7 +531,7 @@ export class MovesAndAnswers {
         stillOpen: REQUEST_IS_OPEN[request.state],
       }
     }
-    const answeredAlready = this.answeredInThisRun.get(aQuestionKey(askedBy, requestId))
+    const answeredAlready = this.host.answeredInThisRun().get(aQuestionKey(askedBy, requestId))
     if (answeredAlready !== undefined) {
       return {
         outcome: 'refused',
@@ -644,9 +597,9 @@ export class MovesAndAnswers {
     move?: MoveOffer,
   ): Promise<boolean> {
     const key = aQuestionKey(askedBy, requestId)
-    this.answeredInThisRun.set(key, outcome)
+    this.host.answeredInThisRun().set(key, outcome)
     try {
-      const slot = this.slots.get(askedBy)
+      const slot = this.host.slots().get(askedBy)
       // The asker's start holds its next ordinal; the decision waits for it to arrive (card 197).
       if (slot !== undefined && slot.session === null) await slot.arrived
       const actor = whoDidIt(by)
@@ -670,7 +623,7 @@ export class MovesAndAnswers {
       for (const show of shows) show()
       return true
     } finally {
-      this.answeredInThisRun.delete(key)
+      this.host.answeredInThisRun().delete(key)
     }
   }
 }

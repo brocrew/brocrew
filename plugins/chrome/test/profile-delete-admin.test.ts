@@ -1,7 +1,7 @@
 import fs from 'node:fs'
-import { join, dirname } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { harness } from './fakes.js'
+import { harness, removeHarness } from './fakes.js'
 import { personProfile } from './person-profile-fixture.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
@@ -95,10 +95,7 @@ it('does not remove any data when turning the profile off fails', async () => {
 })
 it('the agent delete tool removes a closed local profile', async () => {
   const f = harness()
-  cleanup.push(() => {
-    for (const directory of [f.home, dirname(f.downloads), f.uploadRoot])
-      fs.rmSync(directory, { recursive: true, force: true })
-  })
+  cleanup.push(() => removeHarness(f))
   f.profile('fern')
   const directory = f.store.dirOf('fern')
   expect((await f.call('delete_browser_profile', { profile: 'fern' })).json).toEqual({

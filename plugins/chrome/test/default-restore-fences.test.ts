@@ -3,11 +3,12 @@ import os from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { listExtensions } from '../src/extensions.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const cleanup: string[] = []
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
-  for (const dir of cleanup.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
+  await removeTempHomes(cleanup.splice(0))
 })
 function home() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-default-'))

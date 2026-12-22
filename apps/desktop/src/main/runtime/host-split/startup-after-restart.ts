@@ -60,7 +60,6 @@ interface StartupAfterRestartHost {
   launches(): LaunchRegistry
   notStalledAtTheLaunch(): Set<string>
   now(): () => number
-  repairingStartup(): boolean
   setRepairingStartup(value: boolean): void
   restartWakes(): Promise<void>
   setRestartWakes(value: Promise<void>): void
@@ -90,102 +89,14 @@ export class StartupAfterRestart {
     return this.readDeps()
   }
 
-  private get archived(): ArchivedConversations {
-    return this.host.archived()
-  }
-
-  private get cutHoldsTheFirstBatch(): Set<string> {
-    return this.host.cutHoldsTheFirstBatch()
-  }
-
-  private get cutsKept(): KeptCuts {
-    return this.host.cutsKept()
-  }
-
-  private get finishStartup(): (() => void) | undefined {
-    return this.host.finishStartup()
-  }
-
-  private set finishStartup(value: (() => void) | undefined) {
-    this.host.setFinishStartup(value)
-  }
-
-  private get launches(): LaunchRegistry {
-    return this.host.launches()
-  }
-
-  private get notStalledAtTheLaunch(): Set<string> {
-    return this.host.notStalledAtTheLaunch()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
-  private get repairingStartup(): boolean {
-    return this.host.repairingStartup()
-  }
-
-  private set repairingStartup(value: boolean) {
-    this.host.setRepairingStartup(value)
-  }
-
-  private get restartWakes(): Promise<void> {
-    return this.host.restartWakes()
-  }
-
-  private set restartWakes(value: Promise<void>) {
-    this.host.setRestartWakes(value)
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get startComingAfterTheRestart(): Set<string> {
-    return this.host.startComingAfterTheRestart()
-  }
-
-  private get startGapMs(): number {
-    return this.host.startGapMs()
-  }
-
-  private get startupAdvance(): Promise<void> | undefined {
-    return this.host.startupAdvance()
-  }
-
-  private set startupAdvance(value: Promise<void> | undefined) {
-    this.host.setStartupAdvance(value)
-  }
-
-  private get startupRepairs(): Set<string> {
-    return this.host.startupRepairs()
-  }
-
-  private get startupStep(): (() => void) | undefined {
-    return this.host.startupStep()
-  }
-
-  private set startupStep(value: (() => void) | undefined) {
-    this.host.setStartupStep(value)
-  }
-
-  private get startupSteps(): Iterator<() => void> | undefined {
-    return this.host.startupSteps()
-  }
-
-  private set startupSteps(value: Iterator<() => void> | undefined) {
-    this.host.setStartupSteps(value)
-  }
-
   async finishTheDeferredStartup(): Promise<void> {
     try {
-      while (this.startupSteps !== undefined && !this.launches.closed) {
+      while (this.host.startupSteps() !== undefined && !this.host.launches().closed) {
         await this.advanceStartup()
       }
-      if (this.launches.closed) return
-      const finish = this.finishStartup
-      this.finishStartup = undefined
+      if (this.host.launches().closed) return
+      const finish = this.host.finishStartup()
+      this.host.setFinishStartup(undefined)
       finish?.()
     } catch (error) {
       console.error(`startup repairs did not finish: ${errorMessage(error)}`)
@@ -194,33 +105,36 @@ export class StartupAfterRestart {
 
   /** One pending step is retained if it throws; no transaction crosses the yield. */
   advanceStartup(): Promise<void> {
-    if (this.startupAdvance !== undefined) return this.startupAdvance
+    const running = this.host.startupAdvance()
+    if (running !== undefined) return running
     const advance = new Promise<void>((resolve, reject) => {
       setImmediate(() => {
         try {
-          for (let count = 0; count < 25 && !this.launches.closed; count += 1) {
-            if (this.startupStep === undefined) {
+          for (let count = 0; count < 25 && !this.host.launches().closed; count += 1) {
+            let step = this.host.startupStep()
+            if (step === undefined) {
               let next: IteratorResult<() => void> | undefined
               try {
-                next = this.startupSteps?.next()
+                next = this.host.startupSteps()?.next()
               } catch (error) {
-                this.startupStep = () => {
+                this.host.setStartupStep(() => {
                   throw error
-                }
+                })
                 throw error
               }
               if (next === undefined || next.done) {
-                this.startupSteps = undefined
+                this.host.setStartupSteps(undefined)
                 break
               }
-              this.startupStep = next.value
+              step = next.value
+              this.host.setStartupStep(step)
             }
-            this.repairingStartup = true
+            this.host.setRepairingStartup(true)
             try {
-              this.startupStep()
-              this.startupStep = undefined
+              step()
+              this.host.setStartupStep(undefined)
             } finally {
-              this.repairingStartup = false
+              this.host.setRepairingStartup(false)
             }
           }
           resolve()
@@ -229,9 +143,9 @@ export class StartupAfterRestart {
         }
       })
     })
-    this.startupAdvance = advance
+    this.host.setStartupAdvance(advance)
     const clear = (): void => {
-      if (this.startupAdvance === advance) this.startupAdvance = undefined
+      if (this.host.startupAdvance() === advance) this.host.setStartupAdvance(undefined)
     }
     void advance.then(clear, clear)
     return advance
@@ -239,11 +153,11 @@ export class StartupAfterRestart {
 
   /** Foreground use advances the canonical prefix through this owner's repair. */
   async settleBeforeUse(owner: string): Promise<void> {
-    if (!this.startupRepairs.has(owner)) return
-    while (this.startupRepairs.has(owner) && !this.launches.closed) {
+    if (!this.host.startupRepairs().has(owner)) return
+    while (this.host.startupRepairs().has(owner) && !this.host.launches().closed) {
       await this.advanceStartup()
     }
-    if (this.launches.closed) {
+    if (this.host.launches().closed) {
       throw new SessionUnavailable(
         'shutting-down',
         `BroCrew shut down before ${owner} was repaired`,
@@ -258,7 +172,7 @@ export class StartupAfterRestart {
     const woken = new Set<string>()
     if (levels === null) return woken
     try {
-      const now = this.now()
+      const now = this.host.now()()
       for (const { conversation, level } of levels) {
         if (elsewhere.has(conversation)) continue
         if (this.host.aStoppedConversation(conversation) === null) continue
@@ -294,7 +208,7 @@ export class StartupAfterRestart {
     found: ReturnType<SessionStore['backgroundTheRestartStopped']>,
     elsewhere: ReadonlySet<string>,
   ): void {
-    const now = this.now()
+    const now = this.host.now()()
     for (const { conversation, stopped, endedAt } of found) {
       try {
         if (
@@ -302,7 +216,7 @@ export class StartupAfterRestart {
           (!this.host.runsOrStartsHere(conversation) && this.host.startable(conversation) === null)
         )
           continue
-        if (this.archived.has(conversation)) continue
+        if (this.host.archived().has(conversation)) continue
         this.host.letGoOfItsMissedJobs(
           conversation,
           NEWER_WORDS_ABOUT_WHAT_THE_RESTART_STOPPED,
@@ -310,17 +224,19 @@ export class StartupAfterRestart {
         )
         if (
           this.host.aCutToContinue(conversation) &&
-          this.cutsKept.cuts[conversation]?.kind !== 'limit'
+          this.host.cutsKept().cuts[conversation]?.kind !== 'limit'
         ) {
-          this.cutHoldsTheFirstBatch.add(conversation)
+          this.host.cutHoldsTheFirstBatch().add(conversation)
         }
         this.host.holdUntilItStarts(
           conversation,
           backgroundTheRestartStoppedText(stopped, endedAt, now),
           { appNotice: 'background-work-a-restart-stopped' },
         )
-        this.startComingAfterTheRestart.add(conversation)
-        this.restartWakes = this.restartWakes.then(() => this.wakeForStoppedWork(conversation))
+        this.host.startComingAfterTheRestart().add(conversation)
+        this.host.setRestartWakes(
+          this.host.restartWakes().then(() => this.wakeForStoppedWork(conversation)),
+        )
       } catch (error) {
         this.host.releaseTheFirstBatch(conversation)
         console.warn(
@@ -331,11 +247,11 @@ export class StartupAfterRestart {
   }
 
   stallWhatItsJobWouldHaveDriven(conversation: string): void {
-    if (!this.notStalledAtTheLaunch.delete(conversation)) return
+    if (!this.host.notStalledAtTheLaunch().delete(conversation)) return
     try {
       const held = piecesAWakeWouldHaveDriven(this.deps.store.piecesOwnedBy(conversation))
-      if (held.length === 0 || this.slots.has(conversation)) return
-      this.deps.store.restartedWorkLate(conversation, held, this.now())
+      if (held.length === 0 || this.host.slots().has(conversation)) return
+      this.deps.store.restartedWorkLate(conversation, held, this.host.now()())
       this.host.tellWhoeverGaveTheWork(conversation)
     } catch (error) {
       console.warn(
@@ -346,16 +262,16 @@ export class StartupAfterRestart {
 
   async wakeForStoppedWork(conversation: string): Promise<void> {
     await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, this.startGapMs)
+      const timer = setTimeout(resolve, this.host.startGapMs())
       timer.unref?.()
     })
     // Deleted while it waited its turn: its plan went with it, and nobody is left to tell.
-    if (!this.startComingAfterTheRestart.has(conversation)) return
+    if (!this.host.startComingAfterTheRestart().has(conversation)) return
     const itsCut = this.host.aCutToContinue(conversation)
-      ? this.cutsKept.cuts[conversation]
+      ? this.host.cutsKept().cuts[conversation]
       : undefined
     try {
-      if (this.launches.closed) return
+      if (this.host.launches().closed) return
       // Archived, or being set aside, while it waited its turn: it stays stopped, and a turn of it
       // the restart cut is not continued.
       const aCutGoesNow = itsCut !== undefined && itsCut.kind !== 'limit'
@@ -374,7 +290,7 @@ export class StartupAfterRestart {
       }
     } catch (error) {
       this.host.releaseTheFirstBatch(conversation)
-      const record = this.cutsKept.cuts[conversation]
+      const record = this.host.cutsKept().cuts[conversation]
       if (record?.state === 'starting' && record.noticeId === itsCut?.noticeId) {
         this.host.notContinued(
           conversation,
@@ -402,11 +318,14 @@ export class StartupAfterRestart {
 
   wakeForBriefsTheQuitLeft(quitClosed: readonly string[], running: ReadonlySet<string>): void {
     for (const conversation of quitClosed) {
-      if (running.has(conversation) || this.startComingAfterTheRestart.has(conversation)) continue
+      if (running.has(conversation) || this.host.startComingAfterTheRestart().has(conversation))
+        continue
       try {
         if (!this.hasABriefToWakeFor(conversation)) continue
-        this.startComingAfterTheRestart.add(conversation)
-        this.restartWakes = this.restartWakes.then(() => this.host.wakeInRestartOrder(conversation))
+        this.host.startComingAfterTheRestart().add(conversation)
+        this.host.setRestartWakes(
+          this.host.restartWakes().then(() => this.host.wakeInRestartOrder(conversation)),
+        )
       } catch (error) {
         console.warn(
           `runtime host could not read what the quit left for ${conversation}: ${errorMessage(error)}`,

@@ -7,6 +7,7 @@ import { watchGroupMessages } from '../src/subscriptions.js'
 import { silentLogger } from '../src/logger.js'
 import { FakeBridge, ROWING, ALLOTMENT } from './fakes.js'
 import type { ConversationMessage } from '../../shared/conversation-messages.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
 afterEach(async () => {
@@ -16,7 +17,7 @@ afterEach(async () => {
 const caller = { workspace: 'fictional-workspace', conversation: 'one', label: 'Rowing assistant' }
 function fixture() {
   const home = fs.mkdtempSync(path.join(tmpdir(), 'fictional-subscriptions-'))
-  cleanup.push(() => fs.rmSync(home, { recursive: true, force: true }))
+  cleanup.push(() => removeTempHome(home))
   const settings = createSettingsStore(home)
   settings.setWritable(ROWING.jid, true)
   const bridge = new FakeBridge()

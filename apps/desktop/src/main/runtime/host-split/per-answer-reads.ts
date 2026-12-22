@@ -72,26 +72,6 @@ export class PerAnswerReads {
     return this.readDeps()
   }
 
-  private get slots(): ReadonlyMap<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get windowRoutingReads(): WindowRoutingReads {
-    return this.host.windowRoutingReads()
-  }
-
-  private get workReads(): WorkReads {
-    return this.host.workReads()
-  }
-
-  private get waitAsLastRead(): ReadonlyMap<string, ItsLedger> {
-    return this.host.waitAsLastRead()
-  }
-
-  private get profileOf(): (conversation: string) => string | null {
-    return this.host.profileOf()
-  }
-
   onePieceReadPerAnswer(): (id: string) => readonly PieceRow[] {
     return oncePerAnswer((id) => this.deps.store.piecesOwnedBy(id))
   }
@@ -108,19 +88,19 @@ export class PerAnswerReads {
     ledger: (id: string) => StateLedger = this.oneStateLedgerReadPerAnswer(unread),
     workOut: WorkOutOf<StateWork> = this.oneStateWorkOutReadPerAnswer(unread),
   ): (id: string) => WhatAConversationIsWaitingOn {
-    return this.workReads.oneWaitReadPerAnswer(unread, ledger, workOut)
+    return this.host.workReads().oneWaitReadPerAnswer(unread, ledger, workOut)
   }
 
   /** Share both ledger projections for this answer only. */
   oneLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => ItsLedger {
-    return this.workReads.oneLedgerReadPerAnswer(unread)
+    return this.host.workReads().oneLedgerReadPerAnswer(unread)
   }
 
   oneStateLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => StateLedger {
-    if (!this.windowRoutingReads.active) return this.oneLedgerReadPerAnswer(unread)
+    if (!this.host.windowRoutingReads().active) return this.oneLedgerReadPerAnswer(unread)
     return oncePerAnswer((id) => ({
       routings: this.deps.store.routedRequestsOf(id, unread),
-      raised: this.windowRoutingReads.raised(id, unread)!,
+      raised: this.host.windowRoutingReads().raised(id, unread)!,
     }))
   }
 
@@ -155,21 +135,22 @@ export class PerAnswerReads {
   }
 
   ledgerAsKept<T extends StateLedger>(read: (id: string) => T): (id: string) => T | ItsLedger {
-    if (this.windowRoutingReads.active) return read
-    return (id) => (this.slots.has(id) ? this.waitAsLastRead.get(id) : undefined) ?? read(id)
+    if (this.host.windowRoutingReads().active) return read
+    return (id) =>
+      (this.host.slots().has(id) ? this.host.waitAsLastRead().get(id) : undefined) ?? read(id)
   }
 
   /** Read this identity chain's open given work once for this answer. */
   oneWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf {
-    return this.workReads.oneWorkOutReadPerAnswer(unread)
+    return this.host.workReads().oneWorkOutReadPerAnswer(unread)
   }
 
   oneStateWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf<StateWork> {
-    if (!this.windowRoutingReads.active) return this.oneWorkOutReadPerAnswer(unread)
+    if (!this.host.windowRoutingReads().active) return this.oneWorkOutReadPerAnswer(unread)
     return oncePerAnswer((id) =>
       this.host
         .theIdsItStandsFor(id)
-        .flatMap((one) => this.windowRoutingReads.given(one, unread) ?? [])
+        .flatMap((one) => this.host.windowRoutingReads().given(one, unread) ?? [])
         .sort((left, right) => left.givenAt - right.givenAt),
     )
   }
@@ -179,7 +160,8 @@ export class PerAnswerReads {
   ): (id: string) => readonly WorkInHand[] {
     const readPieces = pieces ?? this.onePieceReadPerAnswer()
     return oncePerAnswer((id) => {
-      const projected = pieces === undefined ? this.windowRoutingReads.openWork(id) : undefined
+      const projected =
+        pieces === undefined ? this.host.windowRoutingReads().openWork(id) : undefined
       if (projected !== undefined) return projected
       const root = this.deps.store.rootOf(id)
       return [...(root === null ? [] : [{ label: root.label }]), ...openWorkOf(readPieces(id))]
@@ -232,7 +214,7 @@ export class PerAnswerReads {
    * its conversation (the line's id).
    */
   private nameForAPerson(sessionId: string, identities: () => readonly AgentIdentity[]): string {
-    const profile = this.profileOf(sessionId)
+    const profile = this.host.profileOf()(sessionId)
     if (profile === null) return this.folderOf(sessionId)
     return agentName(profile, identities())
   }
@@ -245,7 +227,7 @@ export class PerAnswerReads {
 
   whatToCallTheConversation(conversation: string): string {
     return nameTheConversation(
-      whoseConversationIs(this.profileOf(conversation), this.deps.store.agentIdentities()),
+      whoseConversationIs(this.host.profileOf()(conversation), this.deps.store.agentIdentities()),
     )
   }
 

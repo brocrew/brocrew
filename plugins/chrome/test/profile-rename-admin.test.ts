@@ -1,7 +1,7 @@
 import fs from 'node:fs'
-import { join, dirname } from 'node:path'
+import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { harness } from './fakes.js'
+import { harness, removeHarness } from './fakes.js'
 import { personProfile } from './person-profile-fixture.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
@@ -34,10 +34,7 @@ it('rename endpoint is person-only and tool lists show the new display name on t
   expect(renamed.mock.calls).toEqual([['fern']])
   expect(fs.readFileSync(join(f.directory, 'Cookies'), 'utf8')).toBe('fictional cookies')
   const tool = harness()
-  cleanup.push(() => {
-    for (const dir of [tool.home, dirname(tool.downloads), tool.uploadRoot])
-      fs.rmSync(dir, { recursive: true, force: true })
-  })
+  cleanup.push(() => removeHarness(tool))
   tool.profile('cedar')
   tool.store.rename('cedar', 'Cedar account')
   expect((await tool.call('list_browser_profiles')).json).toEqual(

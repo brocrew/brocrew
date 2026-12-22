@@ -6,6 +6,7 @@ import { harness } from './fakes.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
 import { assertOwnProfileDir } from '../src/shared/browser/launchGuard.js'
 import { launchPersistentChromium } from '../src/shared/browser/browser-launch.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 const fake = vi.hoisted(() => ({ launch: vi.fn(async () => ({})) }))
 vi.mock('playwright-core', () => ({ chromium: { launchPersistentContext: fake.launch } }))
 const homes: string[] = []
@@ -20,7 +21,7 @@ function setup() {
 afterEach(async () => {
   for (const h of fixtures.splice(0))
     for (const profile of [...h.browser.states.keys()]) await h.browser.close(profile)
-  for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
+  await removeTempHomes(homes.splice(0))
   vi.clearAllMocks()
 })
 it('names absolute files and download folders under the private plugin HOME', () => {

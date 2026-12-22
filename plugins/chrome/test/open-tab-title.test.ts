@@ -1,14 +1,11 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { FakePage, harness } from './fakes.js'
+import { FakePage, harness, removeHarness } from './fakes.js'
 
 const fixtures: ReturnType<typeof harness>[] = []
 afterEach(async () => {
   for (const h of fixtures.splice(0)) {
     await h.browser.close('fern')
-    for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(dir, { recursive: true, force: true })
+    await removeHarness(h)
   }
 })
 

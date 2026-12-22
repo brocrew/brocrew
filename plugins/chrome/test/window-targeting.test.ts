@@ -1,17 +1,14 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { afterEach } from 'vitest'
 import { pathToFileURL } from 'node:url'
 import { describe, expect, it, vi } from 'vitest'
-import { harness } from './fakes.js'
+import { harness, removeHarness } from './fakes.js'
 
 describe('window-targeted tools and local navigation', () => {
   const made: ReturnType<typeof harness>[] = []
   afterEach(async () => {
     for (const h of made.splice(0)) {
       await Promise.all([...h.browser.states.keys()].map((p) => h.browser.close(p)))
-      for (const d of [h.home, path.dirname(h.downloads), h.uploadRoot])
-        fs.rmSync(d, { recursive: true, force: true })
+      await removeHarness(h)
     }
   })
   const setup = () => {
@@ -190,8 +187,7 @@ describe('queued anchor validation', () => {
         expect(h.browser.launches).toHaveLength(1)
       } finally {
         await Promise.all([...h.browser.states.keys()].map((p) => h.browser.close(p)))
-        for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot])
-          fs.rmSync(dir, { recursive: true, force: true })
+        await removeHarness(h)
       }
     },
   )
@@ -235,8 +231,7 @@ it.each(['navigate', 'download_url'])(
       vi.unstubAllGlobals()
       vi.restoreAllMocks()
       await Promise.all([...h.browser.states.keys()].map((p) => h.browser.close(p)))
-      for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot])
-        fs.rmSync(dir, { recursive: true, force: true })
+      await removeHarness(h)
     }
   },
 )
@@ -264,8 +259,7 @@ it.each(['console', 'network', 'handle_dialog', 'wait_for_download'])(
       expect((await open()).windowId).toBe(a.windowId)
     } finally {
       await Promise.all([...h.browser.states.keys()].map((p) => h.browser.close(p)))
-      for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot])
-        fs.rmSync(dir, { recursive: true, force: true })
+      await removeHarness(h)
     }
   },
 )

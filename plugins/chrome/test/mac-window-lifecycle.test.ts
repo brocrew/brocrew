@@ -8,7 +8,8 @@ import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
 import { silentLogger } from '../src/logger.js'
 import { createProfileOpener } from '../src/openWindow.js'
 import type { ChromiumLaunchOptions } from '../src/shared/browser/browser-launch.js'
-import { harness } from './fakes.js'
+import { harness, removeHarness } from './fakes.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
 afterEach(async () => {
@@ -26,7 +27,7 @@ it.each([
   ['linux', '--no-startup-window'],
 ])('uses the correct first window argument on %s', async (system, expected) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-first-window-'))
-  cleanup.push(() => fs.rmSync(dir, { recursive: true, force: true }))
+  cleanup.push(() => removeTempHome(dir))
   const driver = Object.assign(new EventEmitter(), {
     newBrowserCDPSession: async () => ({ on() {}, send: async () => ({}) }),
   })
@@ -57,10 +58,7 @@ it.each([
 
 it.each(['Open window', 'show_tab'])('keeps the macOS profile after closing %s', async (entry) => {
   const h = harness()
-  cleanup.push(() => {
-    for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(dir, { recursive: true, force: true })
-  })
+  cleanup.push(() => removeHarness(h))
   h.profile('fern')
   platform('darwin')
   if (entry === 'Open window') {

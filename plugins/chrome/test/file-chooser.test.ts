@@ -10,7 +10,7 @@ import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
 import { TabRegistry } from '../src/tabs.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
 import { createWindowTasks } from '../src/windows.js'
-import { removeTempHome } from './remove-temp-home.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 let home: string
 let browser: ChromeBrowser

@@ -106,43 +106,11 @@ export class Reconciliation {
     return this.readDeps()
   }
 
-  private get aReopenIsBeingDecidedFor(): Map<string, number> {
-    return this.host.aReopenIsBeingDecidedFor()
-  }
-
-  private get launches(): LaunchRegistry {
-    return this.host.launches()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
-  private get reconciliationNotices(): ReconciliationNotices {
-    return this.host.reconciliationNotices()
-  }
-
-  private get reopeningForWhatWaited(): Set<string> {
-    return this.host.reopeningForWhatWaited()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get upSince(): number {
-    return this.host.upSince()
-  }
-
-  private get workReconciler(): WorkReconciler | undefined {
-    return this.host.workReconciler()
-  }
-
   reconciliationPiecesForHolders(
     holders: ReadonlySet<string>,
     snapshot?: Extract<WindowReadResult, { kind: 'reconciliation-folds' }>,
   ): readonly ReconciliationPiece[] {
-    if (this.launches.closed) return []
+    if (this.host.launches().closed) return []
     const read = () => this.reconciliationReading(undefined, holders).rows
     const rows =
       snapshot === undefined ? read() : this.host.windowReading().incidents.run(read, snapshot)
@@ -158,7 +126,7 @@ export class Reconciliation {
     const { result } = read
     if (result.kind !== 'reconciliation-owners') return undefined
     return () => {
-      if (this.launches.closed) return []
+      if (this.host.launches().closed) return []
       return read.unmoved() ? result.owners : undefined
     }
   }
@@ -191,7 +159,7 @@ export class Reconciliation {
     }
     // WorkReconciler invokes this after its await, immediately before applying the result.
     return () => {
-      if (this.launches.closed) return []
+      if (this.host.launches().closed) return []
       const before = current()
       if (before === undefined) return undefined
       this.host
@@ -269,9 +237,9 @@ export class Reconciliation {
         )
         const drivingNow = !this.host.nothingIsOnItsWayTo(owner, counting)
         const reopening =
-          this.aReopenIsBeingDecidedFor.has(owner) ||
-          this.reopeningForWhatWaited.has(owner) ||
-          this.slots.get(owner)?.session?.reopeningOnTheCurrentSignIn === true
+          this.host.aReopenIsBeingDecidedFor().has(owner) ||
+          this.host.reopeningForWhatWaited().has(owner) ||
+          this.host.slots().get(owner)?.session?.reopeningOnTheCurrentSignIn === true
         let heldForIt: readonly WaitingMessage[] | undefined
         const heldOnce = () => (heldForIt ??= this.deps.store.messagesWaitingIn(owner, counting))
         let stoppedByPerson: boolean | undefined
@@ -525,41 +493,45 @@ export class Reconciliation {
     watched?: Set<string>,
     boundary?: { next: number },
   ): 'wait-target-ended' | 'wait-target-missing' | null {
-    return this.reconciliationNotices.reconciliationWaitProblem(work, on, by, watched, boundary)
+    return this.host
+      .reconciliationNotices()
+      .reconciliationWaitProblem(work, on, by, watched, boundary)
   }
 
   /** Card 589: how the circle this piece's incident is keyed by stands, the piece as read now. */
   aCircleStands(piece: string, waitKey: string, current: ReconciliationPiece): CircleStands {
-    return this.workReconciler?.howItStands(piece, waitKey, current) ?? 'broken'
+    return this.host.workReconciler()?.howItStands(piece, waitKey, current) ?? 'broken'
   }
 
   keepReconciliation(
     owner: string,
     event: WorkReconciliationEvent | ProviderFailureReconciliationEvent,
   ): boolean {
-    return this.reconciliationNotices.keepReconciliation(owner, event)
+    return this.host.reconciliationNotices().keepReconciliation(owner, event)
   }
 
   deliverReconciliation(
     piece: ReconciliationPiece,
     receipt: ReconciliationReceipt,
   ): Promise<boolean> {
-    return this.reconciliationNotices.deliverReconciliation(piece, receipt)
+    return this.host.reconciliationNotices().deliverReconciliation(piece, receipt)
   }
 
   reconciliationNoticeStillGoes(target: string, messageId: string, piece?: string): boolean {
-    return this.reconciliationNotices.reconciliationNoticeStillGoes(target, messageId, piece)
+    return this.host.reconciliationNotices().reconciliationNoticeStillGoes(target, messageId, piece)
   }
 
   providerFailureNoticeStillGoes(target: string, messageId: string, holder: string): boolean {
-    return this.reconciliationNotices.providerFailureNoticeStillGoes(target, messageId, holder)
+    return this.host
+      .reconciliationNotices()
+      .providerFailureNoticeStillGoes(target, messageId, holder)
   }
 
   plannedNoticeGoesAgain(
     prior: ProviderFailureReconciliationEvent & { readonly at: number },
     progress: ReturnType<SessionStore['providerFailureNoticeProgress']>,
   ): boolean {
-    return progress === 'retracted' || (progress === 'missing' && prior.at < this.upSince)
+    return progress === 'retracted' || (progress === 'missing' && prior.at < this.host.upSince())
   }
 
   providerFailureReceipt(
@@ -567,14 +539,14 @@ export class Reconciliation {
     target: string,
     episode: RecordedProviderFailure,
   ): (ProviderFailureReconciliationEvent & { readonly at: number }) | undefined {
-    return this.reconciliationNotices.providerFailureReceipt(receipts, target, episode)
+    return this.host.reconciliationNotices().providerFailureReceipt(receipts, target, episode)
   }
 
   providerFailureRecipients(
     holder: string,
     episode: RecordedProviderFailure,
   ): ReturnType<ReconciliationNotices['providerFailureRecipients']> {
-    return this.reconciliationNotices.providerFailureRecipients(holder, episode)
+    return this.host.reconciliationNotices().providerFailureRecipients(holder, episode)
   }
 
   piecesCoveredByProviderFailureNotice(holder: string): ReadonlySet<string> {
@@ -667,7 +639,7 @@ export class Reconciliation {
   ): ReadonlySet<string> {
     const abandonments = new Set<string>()
     const original = new Map<string, ReturnType<Reconciliation['originalBriefForItsStart']>>()
-    const now = this.now()
+    const now = this.host.now()()
     for (const row of rows) {
       const abandoned =
         row.issue?.kind === 'notice-not-delivered' && row.issue.cause === 'message_never_sent'
@@ -690,8 +662,8 @@ export class Reconciliation {
         }
         if (brief === null || brief.piece !== row.piece || brief.messageId !== row.unhandedBrief)
           continue
-        const fromEarlierRun = brief.at < this.upSince
-        const slot = this.slots.get(holder)
+        const fromEarlierRun = brief.at < this.host.upSince()
+        const slot = this.host.slots().get(holder)
         const session = slot?.session
         const stillStarting = slot !== undefined && slot.session === null && !onItsWayOut(slot)
         const confirmingBrief =
@@ -819,7 +791,7 @@ export class Reconciliation {
       incident: randomUUID(),
       kind: 'provider-turn-failed',
       episode: { generation: episode.generation, terminalOrdinal: episode.terminalOrdinal },
-      since: this.now(),
+      since: this.host.now()(),
       step: 'giver',
       outcome: 'planned',
       target,
@@ -865,8 +837,9 @@ export class Reconciliation {
   }
 
   reconcileWork(holders?: ReadonlySet<string>): void {
-    if (this.launches.closed) return
-    void this.workReconciler
+    if (this.host.launches().closed) return
+    void this.host
+      .workReconciler()
       ?.run(holders)
       .catch((error) =>
         console.warn(`runtime host could not reconcile work: ${errorMessage(error)}`),
@@ -934,7 +907,8 @@ export class Reconciliation {
     )
       return null
     const pending =
-      this.aReopenIsBeingDecidedFor.has(work.owner) || this.reopeningForWhatWaited.has(work.owner)
+      this.host.aReopenIsBeingDecidedFor().has(work.owner) ||
+      this.host.reopeningForWhatWaited().has(work.owner)
     return {
       since: login.since,
       kind:

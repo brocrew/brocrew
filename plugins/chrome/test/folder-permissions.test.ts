@@ -8,12 +8,13 @@ import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
 import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
 import { prefsFile } from '../src/prefs.js'
 import { dayFolder } from '../src/files.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const removals: string[] = []
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  for (const dir of removals.splice(0)) fs.rmSync(dir, { recursive: true, force: true })
+  await removeTempHomes(removals.splice(0))
 })
 function home() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-folder-'))

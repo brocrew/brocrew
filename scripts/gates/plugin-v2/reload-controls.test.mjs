@@ -13,6 +13,7 @@ import {
   lifecycleEvidence,
   RELOAD_HELD_MS,
   RELOAD_JOURNEY_WAIT_MS,
+  heldSince,
 } from './reload-source/contract.mjs'
 
 test('reload lifecycle requires one initial launch and one ordered launch for every resume', () => {
@@ -312,4 +313,17 @@ test('reload receipt binds actual prompt, UUID, reload and completed-turn counts
   ]) {
     assert.throws(() => assertBehavior({ ...value, hostQueue: { ...value.hostQueue, [key]: bad } }))
   }
+})
+
+test('a held reload lasts its full time by performance.now() even when timers fire early', async (t) => {
+  const timer = globalThis.setTimeout
+  t.after(() => {
+    globalThis.setTimeout = timer
+  })
+  // Timers that end before their delay has passed on this clock.
+  globalThis.setTimeout = (resolve, ms) => timer(resolve, Math.max(0, ms - 20))
+  const since = performance.now()
+  const held = await heldSince(since, 50)
+  assert.ok(performance.now() - since >= 50)
+  assert.ok(held >= 50)
 })

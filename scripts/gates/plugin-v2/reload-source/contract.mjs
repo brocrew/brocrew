@@ -9,6 +9,13 @@ export const SDK_VERSION = '0.3.287'
 // and only the CLI's exit ends it.
 export const RELOAD_HELD_MS = 65_000
 export const RELOAD_JOURNEY_WAIT_MS = RELOAD_HELD_MS + 20_000
+// Waits until `ms` have passed since `since` by performance.now(): a timer counts whole milliseconds,
+// so it can end a millisecond or two before that clock says its time is up.
+export async function heldSince(since, ms) {
+  let held
+  while ((held = performance.now() - since) < ms) await new Promise(resolve => setTimeout(resolve, ms - held))
+  return Math.round(held)
+}
 export const SHA256 = /^[0-9a-f]{64}$/
 export const DELIVERY_WORDS = Object.freeze(['reload original fern', 'reload queued birch', 'reload queued cedar'])
 export function lifecycleEvidence(events) {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { removeTempHome } from './remove-temp-home.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 /**
  * Card 1592: a Windows runner refused the removal of a test's folder for longer than the blocking

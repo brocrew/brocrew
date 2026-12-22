@@ -29,7 +29,6 @@ import type { IntoItsLedger } from './deliveries'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import type { ItsProvider } from '../../../shared/agent-roster'
 import type { LaunchRegistry } from '../launch-registry'
-import type { ModelCatalogues } from '../../models/catalogues'
 import type { TurnOrigin } from '../turn-origin'
 import type { QueuedDeliveries } from './queued-deliveries'
 import type { ServiceStart } from '../agent-creation'
@@ -47,7 +46,6 @@ interface ServiceConversationsHost {
   itsProvider(profileSlug: string): ItsProvider
   keepTheProfileEntry(identity: string, entry: ProfileExecution | null, must: boolean): void
   launches(): Pick<LaunchRegistry, 'closed'>
-  modelCatalogues(): ModelCatalogues
   now(): number
   originOf(by: Caller): TurnOrigin | null
   profileExecution(): ProfileExecutionRead
@@ -69,7 +67,6 @@ interface ServiceConversationsHost {
   takeQueued(session: HostedSession, queued: QueuedMessage): boolean
   tellWhoeverGaveTheWork(holder: string): void
   theIdsItStandsFor(sessionId: string): readonly string[]
-  thePairSetOn(conversation: string, pair: ModelAndEffort | null): void
   theProviderOfConversation(conversation: string): Provider | null
   theServiceOf(
     conversation: string,

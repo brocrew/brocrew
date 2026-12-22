@@ -2,9 +2,9 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { FakeLocator, harnessWithTab, removeHarnessesWithTab } from './fakes.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
-  removeHarnessesWithTab()
+  await removeHarnessesWithTab()
 })
 async function setup() {
   const { h, tabId, page, tab } = await harnessWithTab()

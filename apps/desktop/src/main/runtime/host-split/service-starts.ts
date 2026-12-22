@@ -1,5 +1,6 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { PerAnswerReads } from './per-answer-reads'
+import { oncePerAnswer } from '../../db/session-store'
 import type { LaunchRegistry } from '../launch-registry'
 import { THE_ONE_CLOCK_ERA, type PlannedWake } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -114,84 +115,8 @@ export class ServiceStarts {
     return this.readDeps()
   }
 
-  private get arrivals(): Map<string, Promise<void>> {
-    return this.host.arrivals()
-  }
-
-  private get launches(): LaunchRegistry {
-    return this.host.launches()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
-  private get piecesTheCutsWereOn(): Map<string, string> {
-    return this.host.piecesTheCutsWereOn()
-  }
-
-  private get profileExecution(): ProfileExecutionRead {
-    return this.host.profileExecution()
-  }
-
-  private set profileExecution(value: ProfileExecutionRead) {
-    this.host.setProfileExecution(value)
-  }
-
-  private get profileExecutionConflicts(): readonly string[] {
-    return this.host.profileExecutionConflicts()
-  }
-
-  private get profileOf(): (conversation: string) => string | null {
-    return this.host.profileOf()
-  }
-
-  private get scheduleAttemptBook(): ReturnType<typeof createScheduleAttemptsOwner> {
-    return this.host.scheduleAttemptBook()
-  }
-
-  private get scheduleEvidence(): Map<string, ScheduleEvidence> {
-    return this.host.scheduleEvidence()
-  }
-
-  private get servicesHeldBack(): Set<string> {
-    return this.host.servicesHeldBack()
-  }
-
-  private get servicesStarting(): Set<string> {
-    return this.host.servicesStarting()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get startComingAfterTheRestart(): Set<string> {
-    return this.host.startComingAfterTheRestart()
-  }
-
-  private get startsInFlight(): Map<string, Promise<string>> {
-    return this.host.startsInFlight()
-  }
-
-  private get startsReserved(): Map<string, ScheduleStartReservation> {
-    return this.host.startsReserved()
-  }
-
-  private get startupRepairs(): Set<string> {
-    return this.host.startupRepairs()
-  }
-
-  private get stopsOnTheirWay(): Map<HostedSession, number> {
-    return this.host.stopsOnTheirWay()
-  }
-
-  private get wakeUps(): Map<string, WakeUp> {
-    return this.host.wakeUps()
-  }
-
   stillOnThePieceItWasCutOn(conversation: string): boolean {
-    const piece = this.piecesTheCutsWereOn.get(conversation)
+    const piece = this.host.piecesTheCutsWereOn().get(conversation)
     return piece === undefined || this.host.thePieceItIsOn(conversation)?.piece === piece
   }
 
@@ -209,7 +134,7 @@ export class ServiceStarts {
    * takes its next one from the work queue.
    */
   startForWhatWaits(service: string): void {
-    if (this.startupRepairs.has(service)) {
+    if (this.host.startupRepairs().has(service)) {
       void this.host.settleBeforeUse(service).then(
         () => this.startForWhatWaits(service),
         (error: unknown) => {
@@ -219,10 +144,11 @@ export class ServiceStarts {
       return
     }
     if (this.deps.profileExecution?.owned !== true) return
-    if (this.slots.has(service) || this.startsInFlight.has(service)) return
-    if (this.launches.closed || this.host.keptStopped(service)) return
-    if (this.startComingAfterTheRestart.has(service) || this.host.aCutToContinue(service)) return
-    if (this.wakeUps.has(service)) return
+    if (this.host.slots().has(service) || this.host.startsInFlight().has(service)) return
+    if (this.host.launches().closed || this.host.keptStopped(service)) return
+    if (this.host.startComingAfterTheRestart().has(service) || this.host.aCutToContinue(service))
+      return
+    if (this.host.wakeUps().has(service)) return
     try {
       const kind = this.host.theServiceOf(service)
       if (kind === null || kind === 'unknown') return
@@ -252,7 +178,7 @@ export class ServiceStarts {
     onRecipient?.(to)
     await this.host.refuseBeforeAStart(to, text, by, attachments, facts.messageAct)
     const from = this.host.originOf(by)
-    const toProfile = from?.who === 'a-caller-with-an-id' ? this.profileOf(to) : null
+    const toProfile = from?.who === 'a-caller-with-an-id' ? this.host.profileOf()(to) : null
     const kept = await this.keptUntilItStarts(to, text, facts, kind, { by, says, attachments })
     const noteSending = this.host.noteTheSending(
       from,
@@ -333,7 +259,7 @@ export class ServiceStarts {
     try {
       const kind = this.host.theServiceOf(sessionId)
       if (kind === null) return null
-      if (kind === 'unknown' && !this.profileExecution.readable) return 'unknown'
+      if (kind === 'unknown' && !this.host.profileExecution().readable) return 'unknown'
       const queue = this.host.theQueueOf(sessionId)
       if (queue === null) return 'unknown'
       const { piece } = queued
@@ -364,14 +290,14 @@ export class ServiceStarts {
    */
   freeForItsNextPiece(session: HostedSession): boolean {
     return (
-      !this.startsInFlight.has(session.id) &&
-      !this.stopsOnTheirWay.has(session) &&
+      !this.host.startsInFlight().has(session.id) &&
+      !this.host.stopsOnTheirWay().has(session) &&
       !this.host.itStoppedUnder(session) &&
       session.flushing === null &&
       session.handle.status() === 'idle' &&
       !somethingRunnableIsHeld(session) &&
       session.holdingQueue === 0 &&
-      !this.arrivals.has(session.id) &&
+      !this.host.arrivals().has(session.id) &&
       !this.host.somethingIsOnItsWayTo(session) &&
       !somethingRunning(session.background) &&
       !scheduleHeld(session.scheduled)
@@ -379,25 +305,25 @@ export class ServiceStarts {
   }
 
   startTheServiceFor(conversation: string, messageId: string): void {
-    if (this.servicesStarting.has(conversation)) return
-    this.servicesStarting.add(conversation)
+    if (this.host.servicesStarting().has(conversation)) return
+    this.host.servicesStarting().add(conversation)
     void this.host.ensureRunning(conversation, null).then(
       () => {
-        this.servicesStarting.delete(conversation)
+        this.host.servicesStarting().delete(conversation)
         this.host.aServiceMayTakeItsNext(conversation)
       },
       (error: unknown) => {
         console.warn(
           `runtime host could not start ${conversation} for its next piece: ${errorMessage(error)}`,
         )
-        if (this.launches.closed || this.slots.get(conversation)?.session != null) {
-          this.servicesStarting.delete(conversation)
+        if (this.host.launches().closed || this.host.slots().get(conversation)?.session != null) {
+          this.host.servicesStarting().delete(conversation)
           return
         }
         if (!this.host.endTheServicesBriefUnsent(conversation, messageId, errorMessage(error))) {
-          this.servicesHeldBack.add(conversation)
+          this.host.servicesHeldBack().add(conversation)
         }
-        this.servicesStarting.delete(conversation)
+        this.host.servicesStarting().delete(conversation)
       },
     )
   }
@@ -489,7 +415,7 @@ export class ServiceStarts {
     conversation: string,
     now: 'going' | 'gone' | 'kept',
   ): void {
-    const read = this.profileExecution
+    const read = this.host.profileExecution()
     const entry = read.readable ? read.kept.profiles[identity] : undefined
     if (entry?.serviceConversation !== conversation) {
       if (now === 'going') throw new Error('this is not the conversation kept as the service’s')
@@ -497,7 +423,7 @@ export class ServiceStarts {
     }
     if (
       now === 'going' &&
-      (this.profileExecutionConflicts.includes(identity) || entry.reserved !== undefined)
+      (this.host.profileExecutionConflicts().includes(identity) || entry.reserved !== undefined)
     ) {
       throw new Error('what is kept about this service is unsettled')
     }
@@ -513,21 +439,17 @@ export class ServiceStarts {
 
   /** Complete pool membership for a physical delete tree, before anything is stopped. */
   normalPoolsInTree(tree: readonly string[]): readonly { identity: string; giver: string }[] {
-    const read = this.profileExecution
+    const read = this.host.profileExecution()
     if (!read.readable) throw new Error('worker ownership is unreadable')
     const selected = new Set(tree)
     const affected: { identity: string; giver: string }[] = []
-    const lineages = new Map<string, readonly string[]>()
     let left = 8192
-    const lineage = (id: string): readonly string[] => {
-      const known = lineages.get(id)
-      if (known !== undefined) return known
+    const lineage = oncePerAnswer((id) => {
       const ids = this.deps.store.workerLineage(id)
       left -= ids.length
       if (left < 0) throw new Error('worker ownership exceeds its reading bound')
-      lineages.set(id, ids)
       return ids
-    }
+    })
     for (const [identity, entry] of Object.entries(read.kept.profiles)) {
       for (const pool of entry.workerPools ?? []) {
         const ids = [...lineage(pool.giver)]
@@ -537,7 +459,10 @@ export class ServiceStarts {
             bindingPhase === 'reserved' &&
             this.deps.store.recordedOne(worker.conversation) === null
           ) {
-            if (this.slots.has(worker.conversation) || this.startsInFlight.has(worker.conversation))
+            if (
+              this.host.slots().has(worker.conversation) ||
+              this.host.startsInFlight().has(worker.conversation)
+            )
               throw new Error('a worker is still starting')
             continue
           }
@@ -549,7 +474,7 @@ export class ServiceStarts {
             'This conversation shares workers with another conversation. Archive it instead.',
           )
         }
-        if (this.profileExecutionConflicts.includes(identity) || pool.removing === true) {
+        if (this.host.profileExecutionConflicts().includes(identity) || pool.removing === true) {
           throw new Error('worker ownership is unsettled')
         }
         affected.push({ identity, giver: pool.giver })
@@ -561,7 +486,7 @@ export class ServiceStarts {
   /** All affected pools are journalled in one owned-file write before their records can go. */
   markNormalPoolsRemoving(pools: readonly { identity: string; giver: string }[]): void {
     if (pools.length === 0) return
-    const read = this.profileExecution
+    const read = this.host.profileExecution()
     if (!read.readable || this.deps.profileExecution?.owned !== true)
       throw new Error('worker ownership cannot be written')
     const profiles = { ...read.kept.profiles }
@@ -579,11 +504,11 @@ export class ServiceStarts {
     }
     const kept = { ...read.kept, profiles }
     this.deps.profileExecution.write(kept)
-    this.profileExecution = { readable: true, kept }
+    this.host.setProfileExecution({ readable: true, kept })
   }
 
   retireTheEntryOf(identity: string): ProfileExecution | null {
-    const read = this.profileExecution
+    const read = this.host.profileExecution()
     if (!read.readable) {
       console.warn(
         `runtime host did not remove ${identity}, since the services list can’t be read (${read.why})`,
@@ -613,7 +538,7 @@ export class ServiceStarts {
 
   takeTheKeptAttempts(): void {
     try {
-      this.scheduleAttemptBook.hydrate()
+      this.host.scheduleAttemptBook().hydrate()
     } catch (error) {
       console.warn(
         `runtime host could not read what it had done about scheduled jobs: ${errorMessage(error)}`,
@@ -638,13 +563,9 @@ export class ServiceStarts {
     reserved?: ScheduleStartReservation,
   ): Promise<ScheduleStartReservation | null> {
     try {
-      return await this.scheduleAttemptBook.reserveStart(
-        conversation,
-        planned.admission,
-        planned.runs,
-        now,
-        reserved,
-      )
+      return await this.host
+        .scheduleAttemptBook()
+        .reserveStart(conversation, planned.admission, planned.runs, now, reserved)
     } catch (error) {
       throw new Error(
         `what this start is made for cannot be kept, so it is not made: ${errorMessage(error)}`,
@@ -655,12 +576,13 @@ export class ServiceStarts {
 
   async letGoOfItsReservation(
     conversation: string,
-    reserved = this.startsReserved.get(conversation),
+    reserved = this.host.startsReserved().get(conversation),
   ): Promise<void> {
     if (reserved === undefined) return
-    if (this.startsReserved.get(conversation) === reserved) this.startsReserved.delete(conversation)
+    if (this.host.startsReserved().get(conversation) === reserved)
+      this.host.startsReserved().delete(conversation)
     try {
-      await this.scheduleAttemptBook.releaseStart(conversation, reserved, this.now())
+      await this.host.scheduleAttemptBook().releaseStart(conversation, reserved, this.host.now()())
     } catch (error) {
       console.warn(
         `runtime host could not put back the start it reserved for ${conversation}, so it stays ` +
@@ -671,7 +593,7 @@ export class ServiceStarts {
 
   async forgetTheirAttempts(conversations: readonly string[]): Promise<void> {
     try {
-      await this.scheduleAttemptBook.forgetConversations(conversations)
+      await this.host.scheduleAttemptBook().forgetConversations(conversations)
     } catch (error) {
       console.warn(
         `runtime host could not forget what it did about deleted conversations' jobs: ${errorMessage(error)}`,
@@ -684,17 +606,17 @@ export class ServiceStarts {
    * time it is asked for, and kept in step from then on.
    */
   itsEvidence(conversation: string): ScheduleEvidence {
-    const held = this.scheduleEvidence.get(conversation)
+    const held = this.host.scheduleEvidence().get(conversation)
     if (held !== undefined) {
       // Most recently used last, so the cap drops the one unread longest.
-      this.scheduleEvidence.delete(conversation)
-      this.scheduleEvidence.set(conversation, held)
+      this.host.scheduleEvidence().delete(conversation)
+      this.host.scheduleEvidence().set(conversation, held)
       return held
     }
     const evidence = new ScheduleEvidence(conversation, () => THE_ONE_CLOCK_ERA)
     const read = this.deps.store.scheduleEvidenceRows(conversation)
     for (const row of read.rows) evidence.add(row)
-    const unmarked = this.scheduleAttemptBook.resetUnmarkedAt(conversation)
+    const unmarked = this.host.scheduleAttemptBook().resetUnmarkedAt(conversation)
     if (unmarked !== undefined) evidence.itsProviderWasResetAt(unmarked)
     if (read.cut) {
       evidence.itsHistoryIsCut()
@@ -703,10 +625,10 @@ export class ServiceStarts {
           'before the rows read is known only from where it is still listed',
       )
     }
-    this.scheduleEvidence.set(conversation, evidence)
-    if (this.scheduleEvidence.size > SCHEDULES_HELD) {
-      const oldest = this.scheduleEvidence.keys().next().value
-      if (oldest !== undefined) this.scheduleEvidence.delete(oldest)
+    this.host.scheduleEvidence().set(conversation, evidence)
+    if (this.host.scheduleEvidence().size > SCHEDULES_HELD) {
+      const oldest = this.host.scheduleEvidence().keys().next().value
+      if (oldest !== undefined) this.host.scheduleEvidence().delete(oldest)
     }
     return evidence
   }

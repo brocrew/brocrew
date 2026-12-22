@@ -8,12 +8,13 @@ import { createProfileStore } from '../src/profiles/store.js'
 import { createProfileOpener } from '../src/openWindow.js'
 import { silentLogger } from '../src/logger.js'
 import { FakeBrowser } from './fakes.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
-const cleanup: Array<() => void> = []
+const cleanup: Array<() => void | Promise<void>> = []
 type IdleRemoval = { removeWhenIdle(profile: string, remove: () => void): Promise<void> }
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
-  for (const fn of cleanup.splice(0).reverse()) fn()
+  for (const fn of cleanup.splice(0).reverse()) await fn()
 })
 it('a partial disk removal keeps the name reserved, so a new profile cannot inherit remaining sign-ins', async () => {
   const { store, browser, dir } = setup()
@@ -34,7 +35,7 @@ function setup(lockHeld: (dir: string) => Promise<boolean> = async () => false) 
   const home = fs.mkdtempSync(
     join(process.platform === 'win32' ? tmpdir() : '/tmp', 'fictional-delete-'),
   )
-  cleanup.push(() => fs.rmSync(home, { recursive: true, force: true }))
+  cleanup.push(() => removeTempHome(home))
   const store = createProfileStore({ home })
   store.create('fern', 'panel')
   store.create('birch', 'panel')

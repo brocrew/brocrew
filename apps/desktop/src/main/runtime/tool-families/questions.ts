@@ -10,7 +10,7 @@ import { outboundOverflowSaid, sendOverflowAttachment } from '../send-overflow'
 import { sendResourcesInput, sendResourcesProblem } from './send-resources'
 import { answer, refusalAnswer, sendAnswer } from './answers'
 import { clockTime } from '../../../shared/clock'
-import { carryQuestionRefusal, refuseTool } from './refusals'
+import { carryQuestionRefusal, refuseTool, unknownFieldsRefused } from './refusals'
 import {
   countedBy,
   countsSaid,
@@ -287,15 +287,8 @@ export function createAnswerQuestionTool(
           const detail = workRequestRefused(problems, args, fields)
           const unknown = Object.keys(args).filter((key) => !fields.includes(key))
           if (unknown.length === 0) return refusalAnswer(refuseTool('malformed-request', detail))
-          const names = unknown.slice(0, 3).map((key) => {
-            const name = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(key) ? key : 'unknown field'
-            return `${name}: not a field of answer_question; use ${fields.join(', ')}`
-          })
-          if (unknown.length > 3) names.push('Other unknown fields were also sent.')
-          // A new detail object, so names the caller sent are not marked as this app's own words
-          // (problemsInItsOwnWords).
           return refusalAnswer(
-            refuseTool('malformed-request', { problems: [...detail.problems, ...names] }),
+            unknownFieldsRefused('answer_question', fields.join(', '), unknown, detail),
           )
         }
         // No rail here: whose question it is and whether anyone still waits are the host's to

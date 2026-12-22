@@ -1,7 +1,5 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { expect, it, vi } from 'vitest'
-import { FakeDownload, harness } from './fakes.js'
+import { FakeDownload, harness, removeHarness } from './fakes.js'
 
 it('arms ordinary agent navigation at the tool boundary before page work, and releases after errors', async () => {
   const h = harness()
@@ -36,8 +34,7 @@ it('arms ordinary agent navigation at the tool boundary before page work, and re
     expect(active).toBe(false)
   } finally {
     await h.browser.close('fern')
-    for (const root of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(root, { recursive: true, force: true })
+    await removeHarness(h)
   }
 })
 it('does not queue, cap or delete native Chrome downloads, while private pending downloads remain available', async () => {
@@ -62,7 +59,6 @@ it('does not queue, cap or delete native Chrome downloads, while private pending
     expect(tab.pendingDownloads).toHaveLength(1)
   } finally {
     await h.browser.close('fern')
-    for (const root of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(root, { recursive: true, force: true })
+    await removeHarness(h)
   }
 })

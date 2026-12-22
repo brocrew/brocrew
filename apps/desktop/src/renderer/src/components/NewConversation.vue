@@ -51,6 +51,7 @@ import ModelPicker from './ModelPicker.vue'
 import ConversationListStatus from './ConversationListStatus.vue'
 import ProgramNotice from './ProgramNotice.vue'
 import ConversationRow from './ConversationRow.vue'
+import ServerCheckButton from './ServerCheckButton.vue'
 import type { ListedConversation } from '../lib/conversation-list'
 import {
   conversationRowView,
@@ -371,6 +372,26 @@ const unreachedServer = computed(() => {
     ? row.name
     : null
 })
+/** The way back from a server that could not be reached: check it again, then read its list. */
+const checkingServer = ref(false)
+async function checkServer(): Promise<void> {
+  const connectionId = readConnectionId.value
+  const profile = profileId.value
+  checkingServer.value = true
+  try {
+    await signInClient
+      .checkProviderAuth({
+        provider: props.defaultProvider,
+        profileId: profile,
+        connectionId,
+        probe: true,
+      })
+      .catch(() => undefined)
+    await lists.value.read(props.defaultProvider, profile, { afresh: true, connectionId })
+  } finally {
+    checkingServer.value = false
+  }
+}
 const providerProblems = computed(() =>
   providerChecks.value.flatMap(({ provider, check }) =>
     check.state === 'settled' && check.reason !== null
@@ -645,7 +666,14 @@ watch(
               <p v-if="providerProblems.length === 0" class="note">
                 Set up a provider to start a conversation.
               </p>
+              <ServerCheckButton
+                v-if="unreachedServer !== null"
+                class="bb-button bb-button--primary"
+                :checking="checkingServer"
+                @check="checkServer"
+              />
               <button
+                v-else
                 type="button"
                 class="bb-button bb-button--primary"
                 data-cy="new-provider-setup"

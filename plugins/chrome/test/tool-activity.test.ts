@@ -1,19 +1,16 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createToolServer } from '../src/shared/toolServer.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
 import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
-import { harness } from './fakes.js'
+import { harness, removeHarness } from './fakes.js'
 
 const fixtures: ReturnType<typeof harness>[] = []
 afterEach(async () => {
   for (const h of fixtures.splice(0)) {
     await h.browser.close('fern')
-    for (const root of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(root, { recursive: true, force: true })
+    await removeHarness(h)
   }
 })
 it('reports tab placement, navigation and screenshot progress through the production tool handlers', async () => {

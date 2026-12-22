@@ -125,7 +125,6 @@ function claudeOriginOf(origin: TurnProvenance | undefined): SDKMessageOrigin | 
 }
 
 export class ClaudeSessionHandle implements SessionHandle {
-  private readonly provider = 'claude' as const
   private readonly eventQueue = new AsyncQueue<RuntimeEvent>()
 
   private readonly coalescer = new DeltaCoalescer((event) => this.deliver(event))

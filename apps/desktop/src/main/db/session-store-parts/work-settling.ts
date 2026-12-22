@@ -41,6 +41,7 @@ import type { StrandedMessages } from './piece-folds'
 import { QUEUED_ROWS_OF_A_MESSAGE } from '../queued-message-rows'
 import {
   ledgersSkippedOf,
+  oncePerAnswer,
   skipTheLedger,
   stalledInOrder,
   theFoldIndexHolds,
@@ -543,14 +544,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
   ) {
     const holders = selectOwnersOfPiecesAConversationGave.all() as { id: string }[]
     const unread = counted ?? rowsUnreadOnce()
-    const told = new Map<string, ReadonlySet<string>>()
-    const toldAbout = (giver: string): ReadonlySet<string> => {
-      const held = told.get(giver)
-      if (held !== undefined) return held
-      const receipts = stallsToldToSession(giver, unread.in(giver))
-      told.set(giver, receipts)
-      return receipts
-    }
+    const toldAbout = oncePerAnswer((giver) => stallsToldToSession(giver, unread.in(giver)))
     const waiting = oneWaitReadPerHolder(unread, work)
     return walkLedgers(
       'every-conversation-that-was-given-work',

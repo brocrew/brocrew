@@ -101,14 +101,6 @@ export class StopAsks {
     return this.readDeps()
   }
 
-  private get slots(): ReadonlyMap<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get interruptWaitMs(): number {
-    return this.host.interruptWaitMs()
-  }
-
   async messageAgentNow(
     sessionId: string,
     text: string,
@@ -135,7 +127,7 @@ export class StopAsks {
 
   /** {@link stopTheTurnItWaitsBehind}, for the message held under this id, wherever it waits. */
   private stopForTheMessageHeldAs(messageId: string, by: Caller): TheStopItsWordsAsked {
-    for (const { session } of this.slots.values()) {
+    for (const { session } of this.host.slots().values()) {
       const waiting = session?.mailbox.find((held) => held.id === messageId)
       if (session !== null && waiting !== undefined) {
         if (this.host.theReachOfACallersWords(session.id, waiting) === 'unknown')
@@ -163,7 +155,7 @@ export class StopAsks {
   }
 
   private aPersonsTurnHolds(messageId: string): boolean {
-    for (const { session } of this.slots.values()) {
+    for (const { session } of this.host.slots().values()) {
       if (session === null || !session.mailbox.some((held) => held.id === messageId)) continue
       if (!session.itsTurnIs.aPersons) return false
       const status = session.handle.status()
@@ -177,7 +169,7 @@ export class StopAsks {
    * to start with it, and not words already being handed over.
    */
   heldBehindATurn(messageId: string): boolean {
-    for (const { session } of this.slots.values()) {
+    for (const { session } of this.host.slots().values()) {
       const waiting = session?.mailbox.find((held) => held.id === messageId)
       if (session === null || waiting === undefined) continue
       if (session.handingOver.includes(waiting)) return false
@@ -215,7 +207,7 @@ export class StopAsks {
   ): TheStopItsWordsAsked {
     const nothingToStop = { stop: 'not-needed', askedOf: null } as const
     const couldNot = { stop: 'could-not-be-asked', askedOf: null } as const
-    const slot = this.slots.get(session.id)
+    const slot = this.host.slots().get(session.id)
     if (slot === undefined || onItsWayOut(slot)) return nothingToStop
     const status = session.handle.status()
     if (status === 'ended' || status === 'errored') return nothingToStop
@@ -243,7 +235,7 @@ export class StopAsks {
       return couldNot
     }
     waiting.interrupting = { askedBy: this.host.originOf(by) }
-    const ending = this.whatTheStopOfItsTurnEnds(session, this.interruptWaitMs)
+    const ending = this.whatTheStopOfItsTurnEnds(session, this.host.interruptWaitMs())
     let stopRequest: Promise<void>
     try {
       stopRequest = this.askTheWorkToStop(session, by)
@@ -282,7 +274,7 @@ export class StopAsks {
     // A person's Stop while it starts stops the start, as a window's Stop stops a launch it made:
     // closed before any provider runs it, so words kept for the start wait for the next one.
     const inFlight = this.host.startsInFlight().has(sessionId)
-    if (aPersonIsAsking(by) && aStartAPersonMayStop(this.slots.get(sessionId), inFlight)) {
+    if (aPersonIsAsking(by) && aStartAPersonMayStop(this.host.slots().get(sessionId), inFlight)) {
       await this.host.close(sessionId, THE_APP_ITSELF)
       return
     }
@@ -309,12 +301,12 @@ export class StopAsks {
     const stillAsked = session.stopStillAsked
     if (stillAsked !== null && session.handle.status() !== 'waiting_permission') {
       session.handle.endEverythingTheTurnStarted?.()
-      await settledWithin(stillAsked, this.interruptWaitMs)
+      await settledWithin(stillAsked, this.host.interruptWaitMs())
       return
     }
     const stopping = this.askTheWorkToStop(session, by, reason)
     this.followTheStop(session, stopping, this.whoseAsk(by), true)
-    if (await settledWithin(stopping, this.interruptWaitMs)) await stopping
+    if (await settledWithin(stopping, this.host.interruptWaitMs())) await stopping
   }
 
   /**
@@ -388,12 +380,12 @@ export class StopAsks {
     }
     // Chain this first so the field is cleared before the check below reads it.
     stopping.then(answered, answered)
-    void settledWithin(stopping, this.interruptWaitMs)
+    void settledWithin(stopping, this.host.interruptWaitMs())
       .then(() => {
         if (session.stopStillAsked !== stopping || !this.host.isCurrentLife(session)) return
         this.host.publishOurs(session, {
           type: 'stop_unanswered',
-          waitedMs: this.interruptWaitMs,
+          waitedMs: this.host.interruptWaitMs(),
           ...whose,
         })
       })
@@ -520,10 +512,10 @@ export class StopAsks {
     const outcome = await stopTurn(
       { conversation: id, caller: by, reason },
       {
-        waitMs: this.interruptWaitMs,
+        waitMs: this.host.interruptWaitMs(),
         currentConversation: (conversation) => this.host.theOneInItsPlace(conversation),
         findSlot: (conversation) => {
-          const slot = this.slots.get(conversation)
+          const slot = this.host.slots().get(conversation)
           return slot === undefined
             ? undefined
             : { session: slot.session, closing: onItsWayOut(slot) }
@@ -535,7 +527,8 @@ export class StopAsks {
         conversationLine: (conversation) =>
           describeConversation(this.deps.store, conversation, this.host.itIsAService(conversation))
             .line,
-        waitForEnding: (session) => this.whatTheStopOfItsTurnEnds(session, this.interruptWaitMs),
+        waitForEnding: (session) =>
+          this.whatTheStopOfItsTurnEnds(session, this.host.interruptWaitMs()),
         askToStop: (session, caller, why) =>
           this.askTheWorkToStop(session, caller, aReasonGiven(why) ?? NO_REASON_GIVEN),
         reportUnanswered: (session, requested, caller) => {
@@ -553,7 +546,7 @@ export class StopAsks {
       },
     )
     if (!outcome.ok || outcome.asked) return outcome
-    const session = this.slots.get(outcome.agent)?.session
+    const session = this.host.slots().get(outcome.agent)?.session
     return session != null && this.reopenedForAnAgent(session, by, { reason })
       ? { ...outcome, reopening: true }
       : outcome
@@ -609,7 +602,7 @@ export class StopAsks {
     by: Caller,
     target?: string,
   ): void {
-    const slot = this.slots.get(sessionId)
+    const slot = this.host.slots().get(sessionId)
     if (slot && !aPersonTypedIt(by) && !mayControl(slot, by)) return
     const session = slot?.session
     if (!session) return

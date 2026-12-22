@@ -183,78 +183,6 @@ export class ListingsAndWindowReads {
     return this.readDeps()
   }
 
-  private get aReopenIsBeingDecidedFor(): Map<string, number> {
-    return this.host.aReopenIsBeingDecidedFor()
-  }
-
-  private get archived(): ArchivedConversations {
-    return this.host.archived()
-  }
-
-  private get arrivals(): Map<string, Promise<void>> {
-    return this.host.arrivals()
-  }
-
-  private get cutsAreReadable(): boolean {
-    return this.host.cutsAreReadable()
-  }
-
-  private get cutsKept(): KeptCuts {
-    return this.host.cutsKept()
-  }
-
-  private get heldAtAStop(): Map<string, QueuedMessage[]> {
-    return this.host.heldAtAStop()
-  }
-
-  private get keptFiles(): KeptFiles {
-    return this.host.keptFiles()
-  }
-
-  private get launches(): LaunchRegistry {
-    return this.host.launches()
-  }
-
-  private get publicationEpoch(): PublicationEpoch {
-    return this.host.publicationEpoch()
-  }
-
-  private get publicationSeq(): number {
-    return this.host.publicationSeq()
-  }
-
-  private get reopeningForWhatWaited(): Set<string> {
-    return this.host.reopeningForWhatWaited()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get startsInFlight(): Map<string, Promise<string>> {
-    return this.host.startsInFlight()
-  }
-
-  private get statesToAsk(): Set<string> {
-    return this.host.statesToAsk()
-  }
-
-  private get wakeUps(): Map<string, WakeUp> {
-    return this.host.wakeUps()
-  }
-
-  private get workSearch(): WorkSearch {
-    return this.host.workSearch()
-  }
-
-  private get workspaceReads(): WorkspaceReads {
-    return this.host.workspaceReads()
-  }
-
-  private get windowReads(): ReturnType<ListingsAndWindowReadsHost['windowReads']> {
-    return this.host.windowReads()
-  }
-
   get waitingRowsUnread(): number {
     return this.unreadWaitingRows
   }
@@ -272,7 +200,7 @@ export class ListingsAndWindowReads {
       'waitingOnAPerson',
       () => {
         // The window's own reading of the same moment: one composition serves both.
-        const queue = this.workspaceReads.readWorkspace().needsYou
+        const queue = this.host.workspaceReads().readWorkspace().needsYou
         const incidents = this.readWorkIncidentsForAPerson()
         const others = [this.stalledWorkForAPerson(), this.stoppedWorkForAPerson()]
         const work = theWorkListsPieces(incidents, ...others)
@@ -303,7 +231,7 @@ export class ListingsAndWindowReads {
   /** A conversation parked on a card its provider holds, with no open routed request behind it. */
   private cardsNothingRouted(): number {
     let parked = 0
-    for (const [id, slot] of this.slots) {
+    for (const [id, slot] of this.host.slots()) {
       if (onItsWayOut(slot) || slot.session?.handle.status() !== 'waiting_permission') continue
       if (!this.deps.store.routedRequestsOf(id).some((one) => REQUEST_IS_OPEN[one.state])) parked++
     }
@@ -460,12 +388,12 @@ export class ListingsAndWindowReads {
       await Promise.resolve()
       const initial = this.host.initialReconciliation()
       if (this.deps.windowReader !== undefined && initial !== undefined)
-        await this.windowReads.withSlot(() => initial)
+        await this.host.windowReads().withSlot(() => initial)
       // Archiving writes, so a snapshot asked for at this revision or later holds every move
       // before it; the archive filter then matches it if nothing moved since.
       const archived = {
-        from: this.windowReads.sample({ kind: 'routes' }),
-        moves: this.archived.moves(),
+        from: this.host.windowReads().sample({ kind: 'routes' }),
+        moves: this.host.archived().moves(),
       }
       if (this.deps.windowReader !== undefined) {
         try {
@@ -473,7 +401,7 @@ export class ListingsAndWindowReads {
             this.personsQueueAssembled(this.stampedIncidents(), archived),
           )
         } catch (error) {
-          if (this.launches.closed) throw error
+          if (this.host.launches().closed) throw error
           return await this.host.readForWindow(() => this.personsQueueAssembled(null, archived))
         }
       }
@@ -481,7 +409,7 @@ export class ListingsAndWindowReads {
       try {
         incidents = await this.host.incidentsForWindow(() => this.stampedIncidents())
       } catch (error) {
-        if (this.launches.closed) throw error
+        if (this.host.launches().closed) throw error
       }
       return await this.host.readForWindow(() => this.personsQueueAssembled(incidents, archived))
     } catch (error) {
@@ -493,7 +421,7 @@ export class ListingsAndWindowReads {
   private stampedIncidents(): StampedIncidents {
     this.deps.store.checkCommitted()
     this.aTimeBoundaryPassed()
-    const seq = this.publicationSeq
+    const seq = this.host.publicationSeq()
     const holders = new Set<string>()
     const boundary = { next: Number.POSITIVE_INFINITY }
     const walk = this.readWorkIncidentsForAPerson(holders, boundary)
@@ -502,7 +430,7 @@ export class ListingsAndWindowReads {
       walk,
       seq,
       // An overtaken walk is never kept as current; its own read publishes it as behind.
-      validUntil: this.windowReads.overtaken ? Number.NEGATIVE_INFINITY : boundary.next,
+      validUntil: this.host.windowReads().overtaken ? Number.NEGATIVE_INFINITY : boundary.next,
       holders,
       live: this.incidentsLiveFacts(holders),
     }
@@ -532,7 +460,7 @@ export class ListingsAndWindowReads {
     for (let attempt = 0; attempt < 2; attempt++) {
       this.deps.store.checkCommitted()
       this.aTimeBoundaryPassed()
-      const seq = this.publicationSeq
+      const seq = this.host.publicationSeq()
       const parts: Omit<PersonsQueue, 'published'> = {
         questions: part(() => this.host.questionsForAPerson()),
         decisions: part(() => this.host.decisionsForAPerson()),
@@ -543,26 +471,27 @@ export class ListingsAndWindowReads {
         incidents:
           incidents !== null &&
           incidents.seq === seq &&
-          (this.windowReads.overtaken || this.host.now() < incidents.validUntil) &&
+          (this.host.windowReads().overtaken || this.host.now() < incidents.validUntil) &&
           this.incidentsLiveFacts(incidents.holders) === incidents.live
             ? incidents.walk
             : null,
-        pendingCards: part(() => pendingCardsIn(this.slots, this.deps.store)),
+        pendingCards: part(() => pendingCardsIn(this.host.slots(), this.deps.store)),
       }
       // Another connection's commit heard in the middle: compose once more at the new stamp.
-      if (this.publicationSeq !== seq) continue
+      if (this.host.publicationSeq() !== seq) continue
+      const reads = this.host.windowReads()
       return {
         ...parts,
         published: {
-          epoch: this.publicationEpoch,
+          epoch: this.host.publicationEpoch(),
           seq,
           covers: personsCoverage(
             parts,
-            this.windowReads.overtaken,
-            this.archived.moves() === archived.moves &&
+            reads.overtaken,
+            this.host.archived().moves() === archived.moves &&
               archived.from !== null &&
-              this.windowReads.overtakenFrom?.writer === archived.from.writer &&
-              this.windowReads.overtakenFrom.revision >= archived.from.revision,
+              reads.overtakenFrom?.writer === archived.from.writer &&
+              reads.overtakenFrom.revision >= archived.from.revision,
           ),
         },
       }
@@ -581,7 +510,7 @@ export class ListingsAndWindowReads {
       ...store.resumable(),
       ...store.unresumable().filter((row) => !row.foundInUserHome && !row.restoredFromBundle),
     ]
-      .filter((row) => !this.archived.has(row.sessionId))
+      .filter((row) => !this.host.archived().has(row.sessionId))
       .sort((one, other) => other.updatedAt - one.updatedAt)
     const recent = catalogued.slice(0, RECENT_CONVERSATION_PAGE_SIZE)
     const started = store.startedByAPerson()
@@ -604,15 +533,17 @@ export class ListingsAndWindowReads {
     try {
       answer = await this.host.readForWindow((floor): PublishedListing => {
         const { resumable, unresumable, complete } = this.host.theListing()
-        if ([...resumable, ...unresumable].some((row) => this.statesToAsk.has(row.sessionId)))
+        if (
+          [...resumable, ...unresumable].some((row) => this.host.statesToAsk().has(row.sessionId))
+        )
           this.host.askTheFlush()
-        const seq = floor?.seq ?? this.publicationSeq
+        const seq = floor?.seq ?? this.host.publicationSeq()
         return {
           resumable,
           unresumable,
           ...(floor === undefined ? {} : { readAsOf: floor.read, refresh: floor.refresh }),
           published: {
-            epoch: floor?.epoch ?? this.publicationEpoch,
+            epoch: floor?.epoch ?? this.host.publicationEpoch(),
             seq,
             covers: complete
               ? { population: 'listing', complete: true }
@@ -635,14 +566,14 @@ export class ListingsAndWindowReads {
   listingRefused(because: string): ListingRefused {
     return {
       refused: because,
-      published: { epoch: this.publicationEpoch, seq: this.publicationSeq },
+      published: { epoch: this.host.publicationEpoch(), seq: this.host.publicationSeq() },
     }
   }
 
   personsQueueRefused(because: string): PersonsQueueRefused {
     return {
       refused: because,
-      published: { epoch: this.publicationEpoch, seq: this.publicationSeq },
+      published: { epoch: this.host.publicationEpoch(), seq: this.host.publicationSeq() },
     }
   }
 
@@ -651,16 +582,16 @@ export class ListingsAndWindowReads {
     const elsewhere = this.host.workRunningElsewhere()
     return JSON.stringify(
       [...holders].sort().map((holder) => {
-        const slot = this.slots.get(holder)
+        const slot = this.host.slots().get(holder)
         const session = slot?.session ?? null
         return [
           holder,
           elsewhere.has(holder),
-          this.aReopenIsBeingDecidedFor.has(holder),
-          this.reopeningForWhatWaited.has(holder),
-          this.startsInFlight.has(holder),
-          this.arrivals.has(holder),
-          this.heldAtAStop.get(holder)?.length ?? 0,
+          this.host.aReopenIsBeingDecidedFor().has(holder),
+          this.host.reopeningForWhatWaited().has(holder),
+          this.host.startsInFlight().has(holder),
+          this.host.arrivals().has(holder),
+          this.host.heldAtAStop().get(holder)?.length ?? 0,
           slot === undefined
             ? null
             : session === null
@@ -672,9 +603,12 @@ export class ListingsAndWindowReads {
                   session.background.running.map((one) => one.id),
                   session.scheduled?.jobs.map((one) => one.id) ?? null,
                 ],
-          this.wakeUps.get(holder)?.level?.jobs.map((one) => one.id) ?? null,
-          this.cutsAreReadable ? (this.cutsKept.cuts[holder] ?? null) : 'unreadable',
-          this.archived.has(holder),
+          this.host
+            .wakeUps()
+            .get(holder)
+            ?.level?.jobs.map((one) => one.id) ?? null,
+          this.host.cutsAreReadable() ? (this.host.cutsKept().cuts[holder] ?? null) : 'unreadable',
+          this.host.archived().has(holder),
         ]
       }),
     )
@@ -755,7 +689,7 @@ export class ListingsAndWindowReads {
     drawn: readonly string[],
     conversations: readonly string[],
   ): Promise<ForestNodesPage> {
-    return this.workspaceReads.forestNodes(drawn, conversations)
+    return this.host.workspaceReads().forestNodes(drawn, conversations)
   }
 
   spawnEdge(conversation: string): SpawnEdge {
@@ -804,7 +738,7 @@ export class ListingsAndWindowReads {
   ):
     | { ok: true; resource: ResourceRow; form: DocumentForm; content: DocumentContent }
     | { ok: false; refusal: ResourceRefusal } {
-    return this.keptFiles.readResource(resourceId)
+    return this.host.keptFiles().readResource(resourceId)
   }
 
   filesLibraryForWindow(
@@ -815,7 +749,7 @@ export class ListingsAndWindowReads {
       return filesLibraryForWindow(request, sink, {
         libraries: this.deps.filesLibraries,
         revision: () => this.deps.filesLibraryRevision?.(),
-        closed: () => this.launches.closed,
+        closed: () => this.host.launches().closed,
         givers: (conversation) => this.host.theIdsItStandsFor(conversation),
       })
     } catch (error) {
@@ -831,7 +765,7 @@ export class ListingsAndWindowReads {
       return teamProfileGraphForWindow(request, sink, {
         graphs: this.deps.teamProfileGraphs,
         revision: () => this.deps.teamProfileGraphRevision?.(),
-        closed: () => this.launches.closed,
+        closed: () => this.host.launches().closed,
       })
     } catch (error) {
       return Promise.reject(error)
@@ -845,6 +779,6 @@ export class ListingsAndWindowReads {
     cursor?: string,
     transcript?: PastWorkTranscriptScope,
   ): Promise<PastWorkSearchResult> {
-    return this.workSearch.searchPastWork(asAgent, words, profile, cursor, transcript)
+    return this.host.workSearch().searchPastWork(asAgent, words, profile, cursor, transcript)
   }
 }

@@ -10,11 +10,10 @@ import { HELPER_ID } from '../src/extensions.js'
 import { silentLogger } from '../src/logger.js'
 import { DEFAULTS_VERSION, createProfileStore } from '../src/profiles/store.js'
 import type { ChromiumLaunchOptions } from '../src/shared/browser/browser-launch.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const homes: string[] = []
-afterEach(() => {
-  for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
-})
+afterEach(() => removeTempHomes(homes.splice(0)))
 function home() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-defaults-'))
   homes.push(dir)

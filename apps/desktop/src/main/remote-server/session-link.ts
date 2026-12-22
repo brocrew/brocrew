@@ -1,7 +1,7 @@
 import { PassThrough } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
-import { lastLineOf, nodeFolder, agentHostFolder } from '@brobot2/shared/remote-server'
-import { NODE_VERSION } from './install'
+import { lastLineOf } from '@brobot2/shared/remote-server'
+import { bridgeCommand } from './ask'
 import { spawnSsh, type SshSeams } from './ssh'
 
 interface Target {
@@ -18,8 +18,7 @@ const STDERR_KEPT = 4096
 export function agentHostBridge(target: Target, seams: SshSeams = {}): RemoteLink {
   const held = connections.get(target.connection)
   if (held?.host === target.host) return held.link
-  const command = `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${agentHostFolder('$HOME', target.connection)}/server.mjs" bridge`
-  const child = spawnSsh(target.host, command, seams)
+  const child = spawnSsh(target.host, bridgeCommand(target.connection), seams)
   // The link ends once ssh has exited and its output has ended, so it can close with what ssh last
   // said by then. Not on 'close': a process ssh leaves behind can hold its stderr open for good.
   const fromServer = new PassThrough()

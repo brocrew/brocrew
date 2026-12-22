@@ -14,6 +14,10 @@ export class SshFailed extends Error {}
 /** The agent host answered nothing: it is not installed, not running, or died. */
 export class NoAnswer extends Error {}
 
+/** The command that joins this connection's agent host over ssh's standard input and output. */
+export const bridgeCommand = (connection: string): string =>
+  `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" "${agentHostFolder('$HOME', connection)}/server.mjs" bridge`
+
 /** Asks the agent host one question, over ssh, and ends the session after its answer. */
 export function askAgentHost<T>(
   host: string,
@@ -25,13 +29,10 @@ export function askAgentHost<T>(
   /** How long to wait for the answer. */
   wait = 30_000,
 ): Promise<T> {
-  const bridge =
-    `"${nodeFolder('$HOME', NODE_VERSION)}/bin/node" ` +
-    `"${agentHostFolder('$HOME', connection)}/server.mjs" bridge`
   const deadline = AbortSignal.timeout(wait)
   const pending = signal === undefined ? deadline : AbortSignal.any([signal, deadline])
   return new Promise((resolve, reject) => {
-    const child = spawnSsh(host, bridge, seams, pending)
+    const child = spawnSsh(host, bridgeCommand(connection), seams, pending)
     const reader = new LineReader()
     let stderr = ''
     let answered = false

@@ -1,16 +1,13 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import type { Page } from 'playwright-core'
 import { afterEach, expect, it, vi } from 'vitest'
-import { harness } from './fakes.js'
+import { harness, removeHarness } from './fakes.js'
 import { browserFixture, resetSharedBrowserFixture, until } from './shared-browser-fixture.js'
 
 const made: ReturnType<typeof harness>[] = []
 afterEach(async () => {
   for (const h of made.splice(0)) {
     await Promise.all([...h.browser.states.keys()].map((p) => h.browser.close(p)))
-    for (const d of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(d, { recursive: true, force: true })
+    await removeHarness(h)
   }
   await resetSharedBrowserFixture()
 })
