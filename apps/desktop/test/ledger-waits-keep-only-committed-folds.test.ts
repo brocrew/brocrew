@@ -112,7 +112,7 @@ describe('ledger waits keep only committed folds', () => {
     expect(original.rows).toHaveLength(1)
   })
 
-  it('bypasses a warm answer inside a read-only transaction and reuses it after commit', () => {
+  it('reuses a warm answer inside a read-only transaction and after commit', () => {
     const owner = conversation('read-only-transaction')
     append(owner, [given(owner), person, ended, idle])
     const original = waits(owner)
@@ -120,8 +120,8 @@ describe('ledger waits keep only committed folds', () => {
     store.atomically(() => {
       const speculative = waits(owner)
       expect(speculative.rows).toEqual(original.rows)
-      expect(speculative.pieces).not.toBe(original.pieces)
-      expect(reads).toBeGreaterThan(before)
+      expect(speculative.pieces).toBe(original.pieces)
+      expect(reads).toBe(before)
     })
     const after = reads
     expect(waits(owner).pieces).toBe(original.pieces)

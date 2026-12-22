@@ -1685,12 +1685,11 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const forItsGiver = await asks(workerTools, piece, 'which branch?', 'the-parent')
       await waitFor(() => handedOver(pm).length === before + 1, 'the parent question to arrive')
       await finishAskAndItsReminder(pm, forItsGiver, window)
-      // A transaction cannot expose a kept fold, even when reconciliation warmed one.
+      // A row written past the store leaves no kept fold at hand, even when reconciliation warmed one.
       const prepared = await prepareEnd(pm)
-      const cold = db.transaction(() => {
-        expect(store.piecesAtHand(pm)).toBeNull()
-        return renderPreparedEnd(pm, prepared)
-      })()
+      aRowWrittenPastTheStore(pm)
+      expect(store.piecesAtHand(pm)).toBeNull()
+      const cold = renderPreparedEnd(pm, prepared)
       expect(cold).not.toContain(TURN_BLOCK_WORDS.nobody)
       expect(cold).not.toContain(forThePerson)
       theWindowLooks()
