@@ -477,7 +477,11 @@ export function routedRequestsFold(
     const answered = [...rows]
     for (const [requestId, index] of open) {
       if (passedUp.has(requestId))
-        answered[index] = { ...answered[index]!, state: 'forwarding-retired', endedAt: answered[index]!.at }
+        answered[index] = {
+          ...answered[index]!,
+          state: 'forwarding-retired',
+          endedAt: answered[index]!.at,
+        }
     }
     checkState?.([answered, open, everSeen, oursToOutlive, pieceOf, passedUp], true)
     return answered
