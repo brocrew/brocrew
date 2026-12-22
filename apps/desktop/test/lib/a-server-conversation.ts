@@ -66,6 +66,7 @@ export function fixture(
   let beforeCloseReply: (() => Promise<void>) | undefined
   let nextInputDropped: (() => void) | undefined
   let nextWriteFails: true | string | undefined
+  let cutUnnoticed = () => {}
   const bridge = (operations = turns) => {
     const toServer = new Transform({
       transform(chunk, _encoding, done) {
@@ -86,8 +87,16 @@ export function fixture(
       },
     })
     const toApp = new PassThrough()
-    const client = new RemoteLink(toApp, toServer)
+    // What the app writes reaches the server through this, so a cut can leave the server unaware.
+    const fromApp = new PassThrough()
+    fromApp.pipe(toServer)
+    toServer.on('error', (error) => fromApp.destroy(error))
+    const client = new RemoteLink(toApp, fromApp)
     const server = new RemoteLink(toServer, toApp)
+    cutUnnoticed = () => {
+      fromApp.unpipe(toServer)
+      client.close()
+    }
     const handle = server.handle.bind(server)
     vi.spyOn(server, 'handle').mockImplementation((operation, run) => {
       if (operation !== 'turn.reconnect' && operation !== 'turn.call') return handle(operation, run)
@@ -181,6 +190,11 @@ export function fixture(
       nextWriteFails = method ?? true
     },
     close: () => client.close(),
+    /**
+     * The app loses its link and the server never notices: its end stays open, so the program it
+     * runs for the conversation keeps running, as across a network that dropped without a word.
+     */
+    loseTheLinkUnnoticed: () => cutUnnoticed(),
   }
 }
 
