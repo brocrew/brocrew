@@ -79,6 +79,24 @@ function listing(command: string, args: readonly string[]): Promise<string> {
   })
 }
 
+let saidLsofIsMissing = false
+
+/**
+ * A machine without `lsof` (a slim Linux, for one) lists no folders, so only what ran under this
+ * app is ended; `ps` alone names those.
+ */
+function withoutLsof(error: unknown): string {
+  if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+  if (!saidLsofIsMissing) {
+    saidLsofIsMissing = true
+    console.warn(
+      'Orphaned agent commands are found by folder only with lsof, which this machine lacks; ' +
+        'commands that ran under this app are still ended',
+    )
+  }
+  return ''
+}
+
 interface Orphan {
   pid: number
   command: string
@@ -92,7 +110,9 @@ async function commandsInFolders(
   const [directories, table] = await Promise.all([
     folders.length === 0
       ? Promise.resolve('')
-      : listing('lsof', ['-a', '-u', String(process.getuid!()), '-d', 'cwd', '-F0pn']),
+      : listing('lsof', ['-a', '-u', String(process.getuid!()), '-d', 'cwd', '-F0pn']).catch(
+          withoutLsof,
+        ),
     listing('ps', PS_ARGS),
   ])
   const orphans = new Map(
