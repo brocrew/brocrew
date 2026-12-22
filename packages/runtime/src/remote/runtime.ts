@@ -644,7 +644,7 @@ export function createRemoteRuntime(
         tools.dispose()
       }
       if (fate.threw !== undefined) throw fate.threw.error
-      throw (onTheAppsMachine ? null : aServerLostBy(link, error)) ?? failure(error)
+      throw (onTheAppsMachine ? null : aServerLostBy(link, error, key)) ?? failure(error)
     } finally {
       for (const remove of answers.forTheLaunch) remove()
       options.signal?.removeEventListener('abort', cancel)

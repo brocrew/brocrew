@@ -1,5 +1,5 @@
 import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
-import type { ForwardedServer } from '@brobot2/runtime/remote'
+import { theKeyOfACutLaunch, type ForwardedServer } from '@brobot2/runtime/remote'
 import type { Provider } from '@brobot2/shared'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { withDeadline } from '@brobot2/runtime'
@@ -64,6 +64,11 @@ export class ServerConversationRecovery {
   private readonly metAgain = new WeakSet<HostedSession>()
   /** Conversations whose server said, in this run, that nothing it ran for them is left. */
   private readonly askedThisRun = new Set<string>()
+  /**
+   * The key of a reopen whose link was lost before it was answered. Its server may have gone on to
+   * run the program, under a key no launch recorded.
+   */
+  private readonly cutReopens = new Map<string, string>()
 
   constructor(
     private readonly readDeps: () => Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'>,
@@ -419,6 +424,11 @@ export class ServerConversationRecovery {
     }
   }
 
+  aReopenFailed(sessionId: string, error: unknown): void {
+    const key = theKeyOfACutLaunch(error)
+    if (key !== null) this.cutReopens.set(sessionId, key)
+  }
+
   /**
    * A conversation this app stopped while its server could not be reached has no word that its
    * program there ended, and nothing starts onto its transcript until it has. Its server gives that
@@ -435,7 +445,8 @@ export class ServerConversationRecovery {
   async putAwayWhatItLeftThere(sessionId: string): Promise<boolean> {
     if (this.host.slot(sessionId)) return false
     const held = this.host.launches().released(sessionId) !== null
-    if (!held && this.askedThisRun.has(sessionId)) return false
+    const cut = this.cutReopens.get(sessionId)
+    if (!held && cut === undefined && this.askedThisRun.has(sessionId)) return false
     const store = this.deps.store
     const row = store.recordedOne(sessionId)
     const launch = recordedServerLaunch(store, sessionId)
@@ -445,24 +456,24 @@ export class ServerConversationRecovery {
     if (!held && row.status !== 'ended' && row.status !== 'errored') return false
     // An agent host that answers but never reports the program's exit would hold every reopen.
     const asking = (async () => {
-      const { status } = await server.runtime.checkStatus(launch.serverSessionKey)
-      if (status !== 'gone') {
-        const { session } = await server.runtime.reconnect(
-          launch.serverSessionKey,
-          undefined,
-          row.cwd,
-        )
+      for (const key of cut === undefined
+        ? [launch.serverSessionKey]
+        : [cut, launch.serverSessionKey]) {
+        if ((await server.runtime.checkStatus(key)).status === 'gone') continue
+        const { status, session } = await server.runtime.reconnect(key, undefined, row.cwd)
         if (session && !session.released) {
           const exited = session.awaitProcessExit?.()
           await session.close()
           await exited
-        } else session?.dispose()
+        } else if (session) session.dispose()
+        else if (status !== 'gone') throw new Error('Its program there is still starting.')
       }
     })()
     try {
       await withDeadline(asking, this.host.closeDrainTimeoutMs() * 2, 'the put-away on its server')
       this.host.launches().letGo(sessionId)
       this.askedThisRun.add(sessionId)
+      this.cutReopens.delete(sessionId)
       return false
     } catch (error) {
       console.warn(
