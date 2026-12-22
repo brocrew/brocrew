@@ -6,6 +6,9 @@ import { commands, page } from 'vitest/browser'
 import { nextTick } from 'vue'
 import { mount, unmountAll, type Mounted } from '../test/dom/harness'
 import IconSprite from '../src/renderer/src/components/IconSprite.vue'
+// The window's one global component style: conversation links in running text. The app loads it
+// through RuntimeScreen, which no scene mounts, so without this a label draws as a bare button.
+import '../src/renderer/src/components/MessageLinks.vue'
 
 /**
  * 🎨 **One scene of the design tool** (`vitest.look.config.ts`) — mount a surface with fake data and
