@@ -1,5 +1,9 @@
 import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
-import { theKeyOfACutLaunch, type ForwardedServer } from '@brobot2/runtime/remote'
+import {
+  aServerNotReached,
+  theKeyOfACutLaunch,
+  type ForwardedServer,
+} from '@brobot2/runtime/remote'
 import type { Provider } from '@brobot2/shared'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { withDeadline } from '@brobot2/runtime'
@@ -53,6 +57,15 @@ interface ConversationHost {
   ): Promise<ResumedSession>
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
   reattached(session: HostedSession): void
+  /** Whether the person paused every conversation: no new turn starts. */
+  paused(): boolean
+  /** Whether words that would start it wait in this conversation. */
+  hasRunnableMessagesWaitingIn(id: string): boolean
+  /**
+   * Starts it for the words it holds, one conversation at a time as after a restart, if
+   * `stillGoes` says so when its turn comes. Not one a person stopped, archived or deleted.
+   */
+  wakeForItsWords(id: string, stillGoes: () => boolean): Promise<unknown>
 }
 
 export class ServerConversationRecovery {
@@ -60,6 +73,11 @@ export class ServerConversationRecovery {
   private retryTimer: ReturnType<typeof setInterval> | undefined
   private closed = false
   private afterRestart: string[] = []
+  /**
+   * Stopped conversations with words to send whose server could not be reached to start them, in
+   * this run: after a quit their words wait for the next message, as they do on this Mac.
+   */
+  private readonly waitingForTheirServer = new Set<string>()
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
   /** Conversations whose server said, in this run, that nothing it ran for them is left. */
@@ -101,7 +119,43 @@ export class ServerConversationRecovery {
     this.afterRestart = this.afterRestart.filter(
       (id) => this.checking.has(id) || this.needsStatus(id),
     )
-    return [...new Set([...this.afterRestart, ...this.disconnected().map((session) => session.id)])]
+    for (const id of this.waitingForTheirServer)
+      if (!this.host.hasRunnableMessagesWaitingIn(id)) this.waitingForTheirServer.delete(id)
+    return [
+      ...new Set([
+        ...this.afterRestart,
+        ...this.disconnected().map((session) => session.id),
+        ...this.waitingForTheirServer,
+      ]),
+    ]
+  }
+
+  waitsForItsServer(sessionId: string): boolean {
+    return this.waitingForTheirServer.has(sessionId)
+  }
+
+  /** A server that could not be reached is waited for. Any other refusal ends the wait. */
+  aStartFailed(sessionId: string, error: unknown): void {
+    if (aServerNotReached(error) === null) this.waitingForTheirServer.delete(sessionId)
+    else this.startOnceItsServerIsBack(sessionId)
+  }
+
+  /** Its server could not be reached to start it for the words it holds: each check asks again. */
+  startOnceItsServerIsBack(sessionId: string): void {
+    this.waitingForTheirServer.add(sessionId)
+    this.askedThisRun.delete(sessionId)
+    this.refreshRetry()
+  }
+
+  /** One still running on its server is met again first, and starts for its words once it stops. */
+  private async startIfItsServerIsBack(sessionId: string): Promise<void> {
+    if (this.host.slot(sessionId) || this.needsStatus(sessionId) || this.host.paused()) return
+    if (await this.putAwayWhatItLeftThere(sessionId)) return
+    // Tried once now that its server answers, as on this Mac. Losing it again asks again.
+    await this.host.wakeForItsWords(
+      sessionId,
+      () => !this.host.paused() && this.waitingForTheirServer.delete(sessionId),
+    )
   }
 
   refreshRetry(): void {
@@ -121,11 +175,14 @@ export class ServerConversationRecovery {
     await Promise.all(
       this.retryIds().map(async (id) => {
         try {
-          await this.checkStatus(
-            id,
-            this.host.slot(id)?.session?.sink ?? NO_SURFACE,
-            THE_APP_ITSELF,
-          )
+          const waits = this.waitingForTheirServer.has(id)
+          if (!waits || this.needsStatus(id))
+            await this.checkStatus(
+              id,
+              this.host.slot(id)?.session?.sink ?? NO_SURFACE,
+              THE_APP_ITSELF,
+            )
+          if (waits) await this.startIfItsServerIsBack(id)
         } catch (error) {
           console.warn(`Could not recheck ${id}: ${errorMessage(error)}`)
         }

@@ -20,6 +20,7 @@ import { recheckHandedPaths } from '../handed-path'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import { theProviderLostIt } from './reopens'
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import { aServerNotReached } from '@brobot2/runtime/remote'
 import {
   aRowADeliveryCanStart,
   type RecordedSession,
@@ -51,7 +52,7 @@ export interface DeliveryAndWindowHost {
   askAgainOnceItArrived(): Set<string>
   assertMayMessage(slot: SessionSlot, by: Caller): void
   attachHeldSession: ReopenAndAttach['attachHeldSession']
-  cleanUpAFailedStart(slot: SessionSlot): Promise<void>
+  cleanUpAFailedStart(slot: SessionSlot, error: unknown): Promise<void>
   closeDrainTimeoutMs(): number
   deps(): Pick<RuntimeHostDeps, 'store'>
   flushQueued(session: HostedSession): void
@@ -101,6 +102,8 @@ export interface DeliveryAndWindowHost {
   startingForADelivery(): Set<string>
   startingForADeliveryWithNoWindow(): Set<string>
   startsInFlight(): Map<string, Promise<string>>
+  /** A start could not reach the conversation's server: it is tried again once that is back. */
+  startOnceItsServerIsBack(sessionId: string): void
   startupRepairs(): Set<string>
   stateMayHaveMoved(conversation: string): void
   tellGiverOfItsUnstartedBrief(
@@ -314,7 +317,10 @@ export class DeliveryAndWindow {
         this.host.startsInFlight().delete(sessionId)
         this.host.stateMayHaveMoved(sessionId)
       }
-      void started.then(done, done)
+      void started.then(done, (error: unknown) => {
+        done()
+        if (aServerNotReached(error) !== null) this.host.startOnceItsServerIsBack(sessionId)
+      })
     }
     return started.then((ran) => {
       this.aPersonsWindowTakesIt(ran, window)
@@ -442,7 +448,7 @@ export class DeliveryAndWindow {
         true,
       )
     } catch (error) {
-      await this.host.cleanUpAFailedStart(slot)
+      await this.host.cleanUpAFailedStart(slot, error)
       throw this.host.refusalTranslated(
         this.host.aRefusalAPersonReads(error, conversation, reopen !== undefined),
       )

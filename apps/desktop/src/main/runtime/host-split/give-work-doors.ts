@@ -97,7 +97,12 @@ export class GiveWorkDoors {
     }
   }
 
-  receiptForSend(facts: SendFacts): ReturnType<typeof sendReceipt> {
+  receiptForSend(sent: SendFacts): ReturnType<typeof sendReceipt> {
+    const facts: SendFacts = {
+      ...sent,
+      startsOnceItsServerIsBack:
+        sent.state.kind === 'cannot-run' && this.host.startsOnceItsServerIsBack(sent.to),
+    }
     const service = this.host.theServiceOf(facts.to) !== null
     if (!('profile' in facts)) {
       const delivery = { ...facts, heldBehindTurn: this.host.heldBehindATurn(facts.recorded.id) }

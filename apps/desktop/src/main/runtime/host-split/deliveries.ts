@@ -323,6 +323,10 @@ function whyItWasNotDelivered(error: unknown): string {
 
 const ITS_RECORD_WOULD_NOT_TAKE_IT = 'BroCrew could not write it into that conversation’s record.'
 
+function anAnswerKeptForItsServer(asker: string): string {
+  return `The answer is recorded for ${asker}, but it could not start: its server cannot be reached just now. BroCrew starts it and delivers this once the server is back, so don't send it again. If BroCrew restarts first, any new message to it delivers this too.`
+}
+
 function anAnswerKeptForItsStart(asker: string, why: string): string {
   return `The answer is recorded and kept for ${asker}: it goes to that conversation first when it next starts, or later if its provider’s usage limit holds then. It could not be started now — ${why}`
 }
@@ -345,6 +349,7 @@ type HowItWasTakenBack =
 
 export {
   A_PERSON_ASKED,
+  anAnswerKeptForItsServer,
   anAnswerKeptForItsStart,
   type AnswerDelivery,
   aQuestionKey,

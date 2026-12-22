@@ -135,6 +135,7 @@ export function fixture(
     timing: {
       idleStopAfterMs?: number
       closeDrainTimeoutMs?: number
+      startGapMs?: number
       resumeTimeouts?: Partial<Record<'codex' | 'claude', number>>
     } = {},
   ) =>

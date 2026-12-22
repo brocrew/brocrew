@@ -48,6 +48,8 @@ interface FinalizeAndArchiveHost {
   announceTheWorkItHolds(sessionId: string): void
   armItsWakeUp: WakeUpArming['armItsWakeUp']
   armItsWakeUpAtItsStop(session: HostedSession): void
+  /** Starts it for the words its stop held, once its server is back. */
+  startOnceItsServerIsBack(sessionId: string): void
   aServiceMayTakeItsNext(conversation: string): void
   close(sessionId: string, by: Caller): Promise<void>
   copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
@@ -188,28 +190,35 @@ export class FinalizeAndArchive {
     this.host.theWorldMoved('conversations')
     this.host.announceTheWorkItHolds(session.id)
     this.host.launches().finish(session.launch, session.terminated ?? undefined)
-    void Promise.resolve(session.terminated).then(
-      () => {
-        if (
-          this.host
-            .heldAtAStop()
-            .get(session.id)
-            ?.some(
-              (queued) =>
-                isRunnableHeldMessage(queued) &&
-                queued.authorship.appNotice !== 'a-scheduled-job-that-will-not-run',
-            ) &&
-          !this.host.signInStops().has(session) &&
-          session.diedOnAStaleSignIn !== true
-        ) {
-          const start = (): Promise<void> => this.startForWhatItHeld(session)
-          return this.host.signInRestarts().has(session)
-            ? this.host.signInReopens().run(start)
-            : start()
-        }
-      },
-      () => undefined,
-    )
+    const startsForWhatItHeld = (): boolean =>
+      this.host
+        .heldAtAStop()
+        .get(session.id)
+        ?.some(
+          (queued) =>
+            isRunnableHeldMessage(queued) &&
+            queued.authorship.appNotice !== 'a-scheduled-job-that-will-not-run',
+        ) === true &&
+      !this.host.signInStops().has(session) &&
+      session.diedOnAStaleSignIn !== true
+    // Out of reach, its server says nothing of the stop until it is back.
+    const startsOnceItsServerIsBack = (): void => {
+      if (
+        onAServer(session.connection) &&
+        startsForWhatItHeld() &&
+        !this.host.signInRestarts().has(session)
+      )
+        this.host.startOnceItsServerIsBack(session.id)
+    }
+    if (!stopped) startsOnceItsServerIsBack()
+    void Promise.resolve(session.terminated).then(() => {
+      if (startsForWhatItHeld()) {
+        const start = (): Promise<void> => this.startForWhatItHeld(session)
+        return this.host.signInRestarts().has(session)
+          ? this.host.signInReopens().run(start)
+          : start()
+      }
+    }, startsOnceItsServerIsBack)
     this.host.armItsWakeUpAtItsStop(session)
   }
 
