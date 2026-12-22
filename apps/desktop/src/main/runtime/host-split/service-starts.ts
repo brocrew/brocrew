@@ -606,6 +606,18 @@ export class ServiceStarts {
   }
 
   /**
+   * Whether a conversation has anything to lose to a reset of its provider: a schedule it holds, an
+   * evidence this run built or a scheduling row in its ledger, whichever came first.
+   */
+  hasASchedule(session: HostedSession): boolean {
+    return (
+      scheduleHeld(session.scheduled) ||
+      this.host.scheduleEvidence().has(session.id) ||
+      this.deps.store.holdsSchedulingRows(session.id)
+    )
+  }
+
+  /**
    * A conversation's scheduling evidence ({@link scheduleEvidence}): built from its ledger the first
    * time it is asked for, and kept in step from then on.
    */

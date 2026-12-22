@@ -12,7 +12,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import type { WindowStoreReader } from '../src/main/database/window-read-protocol'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { ScheduleEvidence } from '../src/main/runtime/schedule-evidence'
-import { RuntimeHost } from './helpers/test-host'
+import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
 import { startAWindowReader } from './helpers/start-a-window-reader'
 import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { aJobCancelled, aJobMade } from './lib/scheduling-calls-fixture'
@@ -212,23 +212,21 @@ it('⛔ rows kept while the worker is still answering are added after the rows i
   expect(JSON.stringify(readAheadOf(host).get(a)?.evidence)).toBe(JSON.stringify(reference))
 })
 
-it('⛔ a reset before the first job is not marked, as when nothing had been read; after it, it is', async () => {
+it('a reset before the first job is marked, and takes the evidence the worker read', async () => {
   const a = await aConversationWithAScheduleBehindIt()
   const reader = await aWorkerOver(join(userData, 'brobot2.sqlite'))
   const host = buildHost(reader)
   await host.startAndSend(a, 'hello', window)
   await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
   await waitFor(() => readAheadOf(host).has(a), 'the worker’s rows to be built')
+  const mainReads = vi.spyOn(store, 'scheduleEvidenceRows')
   const marked = resetRows(a).length
 
   doubleOf(a).simulateConversationReset()
-  await settle()
-  expect(resetRows(a)).toHaveLength(marked)
 
-  makes(a, LATER)
-  await waitFor(() => heldEvidence(host).has(a), 'the first job to use the evidence')
-  doubleOf(a).simulateConversationReset()
   await waitFor(() => resetRows(a).length === marked + 1, 'the reset to be marked')
+  expect(heldEvidence(host).has(a)).toBe(true)
+  expect(mainReads).not.toHaveBeenCalled()
 })
 
 it('a worker that cannot answer leaves the first job to read its evidence on main, as before', async () => {
@@ -252,4 +250,77 @@ it('a worker that cannot answer leaves the first job to read its evidence on mai
   await waitFor(() => heldEvidence(host).has(a), 'main to read it')
 
   expect(mainReads).toHaveBeenCalledTimes(1)
+})
+
+/** A conversation holding a job when the app quit; its ledger has the level this app writes or not. */
+async function aConversationHoldingAJob(appLevels: boolean): Promise<string> {
+  const first = buildHost()
+  const { sessionId } = await first.createSession(
+    { provider: 'claude', profileId: 'agent-a', approvalMode: 'ask', cwd: root },
+    window,
+  )
+  makes(sessionId, ONE_SHOT)
+  await waitFor(() => heldEvidence(first).has(sessionId), 'its job to be planned')
+  await first.closeAll()
+  if (!appLevels)
+    db.prepare(
+      `DELETE FROM events WHERE session_id = ? AND type = 'scheduled_work'
+         AND json_extract(payload, '$.source') = 'app/receipts'`,
+    ).run(sessionId)
+  clock += 60_000
+  return sessionId
+}
+
+/** The start the host holds for a stopped conversation, read off its private map. */
+const wakeUpStartOf = (host: RuntimeHost, id: string): number | undefined =>
+  (host as unknown as { wakeUps: Map<string, { startAt: number }> }).wakeUps.get(id)?.startAt
+
+it.each([
+  ['holds a job the app knows', () => aConversationHoldingAJob(true)],
+  ['holds only a job’s receipt, no level of this app’s', () => aConversationHoldingAJob(false)],
+  ['had its only job cancelled', aConversationWithAScheduleBehindIt],
+])(
+  '🔴 a reset before the first scheduling call is marked when the conversation %s',
+  async (_, made) => {
+    const a = await made()
+    const host = buildHost()
+    await host.startAndSend(a, 'hello', window)
+    await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
+    const marked = resetRows(a).length
+
+    doubleOf(a).simulateConversationReset()
+
+    await waitFor(() => resetRows(a).length === marked + 1, 'the reset to be marked')
+  },
+)
+
+it('🔴 a job made before a reset is not started for until its provider lists it again', async () => {
+  const a = await aConversationHoldingAJob(false)
+  const host = buildHost()
+  await host.startAndSend(a, 'hello', window)
+  await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
+
+  doubleOf(a).simulateConversationReset()
+  await settle()
+  makes(a, LATER)
+  await waitFor(() => levelsTold(a).length > 0, 'the job to be planned')
+  await host.close(a, THE_APP_ITSELF)
+  await waitFor(() => wakeUpStartOf(host, a) !== undefined, 'its wake-up to be armed')
+
+  // Job b came after the reset; job a did not, and nothing starts the conversation for it.
+  const due = new Date(2026, 8, 28, 16, 15).getTime()
+  expect(wakeUpStartOf(host, a)).toBe(due - 30_000)
+})
+
+it('a conversation with no scheduling row in its ledger is not marked by a reset', async () => {
+  const host = buildHost()
+  const { sessionId } = await host.createSession(
+    { provider: 'claude', profileId: 'agent-b', approvalMode: 'ask', cwd: root },
+    window,
+  )
+
+  doubleOf(sessionId).simulateConversationReset()
+  await settle()
+
+  expect(resetRows(sessionId)).toHaveLength(0)
 })

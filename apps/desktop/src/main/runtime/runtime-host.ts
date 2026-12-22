@@ -500,7 +500,7 @@ import { type DigestReading } from '../../shared/digest'
 import type { QueuedMessage } from './queued-message'
 import { DEFAULT_PROFILE_ID } from '../profiles'
 import type { WhatIsBeingDone } from '../../shared/what-is-being-done'
-import { backgroundWhat, scheduleHeld } from '../../shared/agent-state'
+import { backgroundWhat } from '../../shared/agent-state'
 import type { AgentState, ScheduleLevel } from '../../shared/agent-state-contracts'
 import { theZoneReadNow, type LocalZone } from '../../shared/local-time'
 import { type CalendarSource } from '../../shared/schedule-wake'
@@ -7730,7 +7730,7 @@ export class RuntimeHost implements LiveHost {
   }
 
   private markItsProvidersReset(session: HostedSession, at: number): RuntimeEventMessage[] {
-    if (!scheduleHeld(session.scheduled) && !this.scheduleEvidence.has(session.id)) return []
+    if (!this.serviceStarts.hasASchedule(session)) return []
     let marked: RuntimeEventMessage | null = null
     try {
       this.scheduleEvidence.get(session.id)?.itsProviderWasReset()

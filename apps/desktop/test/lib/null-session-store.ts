@@ -301,6 +301,7 @@ export const NULL_SESSION_STORE: SessionStore = {
   newestScheduleLevels: () => [],
   newestScheduleLevel: () => null,
   scheduleEvidenceRows: () => ({ rows: [], cut: false }),
+  holdsSchedulingRows: () => false,
   lastStatusAt: () => null,
   find: () => null,
   findLive: () => null,
