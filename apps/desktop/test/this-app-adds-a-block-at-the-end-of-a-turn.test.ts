@@ -1687,7 +1687,14 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       })
       db.prepare(
         'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at) VALUES(?,?,0,?,?,?,?)',
-      ).run('torn-routing', 'bystander', store.nextOrdinal('bystander'), 'request_routed', '{', tick())
+      ).run(
+        'torn-routing',
+        'bystander',
+        store.nextOrdinal('bystander'),
+        'request_routed',
+        '{',
+        tick(),
+      )
       const besideATornRow = await composedEndOfTheCurrentLife(pm)
       expect(besideATornRow).toContain(forItsGiver)
       expect(besideATornRow).toContain(again)
