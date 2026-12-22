@@ -160,7 +160,10 @@ describe('dialogs require an explicit answer', () => {
       )
       .mockRejectedValue(new Error('Cannot accept dialog which is already handled!'))
     const answered = (await h.call('handle_dialog', { tabId, accept: true })).json
-    expect(answered).toEqual({ ok: true, applied: 'nothing: the dialog was already closed' })
+    expect(answered).toEqual({
+      ok: true,
+      applied: 'nothing: the dialog was already answered or closed',
+    })
     expect(tab.pendingDialog).toBeNull()
     await h.call('snapshot', { tabId })
   })

@@ -785,7 +785,7 @@ export function buildToolDefs(): ToolDef[] {
             ok: true,
             applied:
               applied === 'closed'
-                ? 'nothing: the dialog was already closed'
+                ? 'nothing: the dialog was already answered or closed'
                 : `to the ${applied} dialog`,
           },
         }

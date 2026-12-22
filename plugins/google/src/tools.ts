@@ -113,17 +113,17 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
     return named.map(readFileAt)
   }
   /** A new file in downloads, removed again if writing it fails. A name already taken is refused. */
-  async function save(
-    name: string,
-    write: (out: fs.WriteStream) => Promise<void>,
-  ): Promise<string> {
+  async function save(name: string, contents: Readable, signal?: AbortSignal): Promise<string> {
     const safe = name.replace(/[^\p{L}\p{N}._ -]+/gu, '_').slice(0, 100)
     const file = path.join(config.downloads, `${randomBytes(4).toString('hex')}_${safe}`)
-    const out = fs.createWriteStream(file, { fd: fs.openSync(file, 'wx', 0o600) })
+    const out = fs.createWriteStream(file, { flags: 'wx', mode: 0o600 })
+    let made = false
+    out.once('open', () => (made = true))
     try {
-      await write(out)
+      // The pipeline also closes Google's answer when the file cannot be opened.
+      await pipeline(contents, out, { signal })
     } catch (error) {
-      fs.rmSync(file, { force: true })
+      if (made) fs.rmSync(file, { force: true })
       throw error
     }
     return file
@@ -263,8 +263,9 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
       },
       async (a, m) => {
         const bytes = await m.attachment(a.id as string, a.attachment as string)
-        const file = await save((a.name as string | undefined) ?? 'attachment', (out) =>
-          pipeline(Readable.from([bytes]), out),
+        const file = await save(
+          (a.name as string | undefined) ?? 'attachment',
+          Readable.from([bytes]),
         )
         return json({ saved: file, bytes: bytes.length })
       },
@@ -386,7 +387,7 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
             ? `${got.file.name}.${got.ext}`
             : got.file.name
         const body = Readable.fromWeb(got.response.body as never)
-        const file = await save(named, (out) => pipeline(body, out, { signal }))
+        const file = await save(named, body, signal)
         return json({ saved: file, name: got.file.name, bytes: fs.statSync(file).size })
       },
     ),

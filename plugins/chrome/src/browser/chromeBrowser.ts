@@ -337,15 +337,9 @@ export class ChromeBrowser implements ProfileBrowser {
       dropStage()
       throw err
     }
-    try {
-      check()
-    } catch (error) {
-      await this.closeNow(e, signal, ctx).catch(() => undefined)
-      dropStage()
-      throw error
-    }
     let nativeDownloads: Entry['downloads']
     try {
+      check()
       nativeDownloads = await this.nativeDownloads(
         ctx,
         stagingDir,
@@ -356,7 +350,7 @@ export class ChromeBrowser implements ProfileBrowser {
       )
       check()
     } catch (error) {
-      await this.closeNow(e, signal, ctx)
+      await this.closeNow(e, signal, ctx).catch(() => undefined)
       dropStage()
       throw error
     }

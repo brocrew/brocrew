@@ -118,15 +118,16 @@ type mediaUploader interface {
 
 // cleanLeftovers removes what an exit during an upload or a media download left half-written.
 func cleanLeftovers(cfg config) {
-	uploads, _ := filepath.Glob(filepath.Join(cfg.ScratchDir, "upload-*"))
-	entries, _ := os.ReadDir(cfg.DownloadsDir)
-	for _, e := range entries {
-		if strings.HasSuffix(e.Name(), ".part") && mediaOutName.MatchString(e.Name()) {
-			uploads = append(uploads, filepath.Join(cfg.DownloadsDir, e.Name()))
+	for dir, leftover := range map[string]func(string) bool{
+		cfg.ScratchDir:   func(name string) bool { return strings.HasPrefix(name, "upload-") },
+		cfg.DownloadsDir: func(name string) bool { return strings.HasSuffix(name, ".part") && mediaOutName.MatchString(name) },
+	} {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if leftover(e.Name()) {
+				_ = os.Remove(filepath.Join(dir, e.Name()))
+			}
 		}
-	}
-	for _, name := range uploads {
-		_ = os.Remove(name)
 	}
 }
 
