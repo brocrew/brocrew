@@ -78,6 +78,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
     let snapshotApproved = false
     let transcriptReads = 0
     let approvalStarted = false
+    const handoverAsked = deferred()
     let approved = false
     let partialQueue = false
     const other = {
@@ -111,6 +112,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
       currentEpoch: () => epoch,
       attachOpenSessions: () => {
         log('host attachOpenSessions')
+        if (approvalStarted && !approved) handoverAsked.resolve()
         transcriptReads += 1
         return approvalStarted && !approved ? [approval] : []
       },
@@ -312,11 +314,6 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await expect.poll(() => snapshotApproved).toBe(true)
         await allow.waitFor({ state: 'hidden' })
         expect(transcriptReads).toBe(0)
-        const handoverRead = paired.waitForRequest(
-          (request) =>
-            new URL(request.url()).pathname === '/api/command' &&
-            request.postDataJSON().kind === 'attachOpen',
-        )
         const handoverSampled = deferred()
         const releaseHandover = deferred()
         await paired.route('**/api/command', async (route) => {
@@ -335,10 +332,20 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           deliver({ sessionId: approvalId, ...permission })
           access.publish({ kind: 'change', message: { what: 'persons' } })
           log('published')
+          const bounded = <T,>(what: string, promise: Promise<T>) =>
+            Promise.race([
+              promise,
+              new Promise<never>((_, reject) =>
+                setTimeout(() => reject(new Error('ZZ timed out waiting for ' + what)), 8_000),
+              ),
+            ])
           try {
-            await handoverRead
+            await bounded('the host to be asked for the open conversations', handoverAsked.promise)
+            log('host asked')
+            await bounded('the route to sample the phone request', handoverSampled.promise)
+            log('route sampled')
           } catch (error) {
-            console.log('ZZFAIL round ' + String(round) + ' | ' + lines.join(' ; '))
+            console.log('ZZFAIL round ' + String(round) + ' ' + String(error) + ' | ' + lines.join(' ; '))
             throw error
           }
           log('attachOpen seen')
