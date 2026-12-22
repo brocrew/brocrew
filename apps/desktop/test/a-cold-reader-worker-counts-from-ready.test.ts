@@ -116,6 +116,27 @@ describe.each(callers)(
       await closing
     })
 
+    it('an idle worker that fails: a read asked before its exit is answered by the replacement', async () => {
+      const { reader, workers } = opened()
+      const first = reader.read()
+      workers[0]!.ready()
+      workers[0]!.reply(caller.answer)
+      await first
+      workers[0]!.emit('error', new Error('fictional crash'))
+      const next = reader.read()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(workers).toHaveLength(1)
+      workers[0]!.emit('exit', 1)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(workers).toHaveLength(2)
+      workers[1]!.ready()
+      workers[1]!.reply(caller.answer)
+      expect(await next).toMatchObject({ cause: caller.cause })
+      const closing = reader.close()
+      workers[1]!.emit('exit', 0)
+      await closing
+    })
+
     it('a worker that never says ready ends the read after the idle window, without a read sent', async () => {
       const { reader, workers } = opened()
       const reading = reader.read()
