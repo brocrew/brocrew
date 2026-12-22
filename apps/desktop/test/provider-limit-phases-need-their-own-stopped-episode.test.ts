@@ -59,16 +59,12 @@ describe('current provider stops and unchanged global holds', () => {
       expect(facts.block('idle', life, 'claude', false, mail, AT)).toEqual(clear)
       facts.invalidate()
       expect(facts.block('idle', life, 'claude', false, mail, AT + 1)).toEqual(clear)
-      expect(facts.hasStoppedEpisode('idle', life, 'claude')).toBe(false)
     },
   )
 
   it('keeps unavailable specific to an own stopped episode while the reading is unknown', () => {
     const { facts, life } = stopped()
     facts.invalidate()
-    expect(facts.hasStoppedEpisode('A', life, 'claude')).toBe(true)
-    expect(facts.hasStoppedEpisode('A', {}, 'claude')).toBe(false)
-    expect(facts.hasStoppedEpisode('A', life, 'codex')).toBe(false)
     expect(facts.block('A', life, 'claude', false, false, AT)).toEqual(unavailable)
     expect(facts.block('A', {}, 'claude', false, false, AT)).toEqual(clear)
     expect(facts.block('A', life, 'codex', false, false, AT)).toEqual(clear)

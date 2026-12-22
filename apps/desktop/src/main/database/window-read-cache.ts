@@ -640,10 +640,6 @@ class WindowReadCache {
     this.windowFoldKept = undefined
   }
 
-  incidentsPending(): boolean {
-    return this.windowPending.incidents !== undefined
-  }
-
   /** What is held now: the kept incidents and routes answers, and how many shared reads are in flight. */
   held(): {
     readonly incidents: WindowReadResult | undefined
