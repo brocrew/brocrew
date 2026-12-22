@@ -848,7 +848,6 @@ describe('ownership-scoped teardown', () => {
     expect(launch).toMatch(
       /if \(contender\) return handle\s+try \{[\s\S]*\} catch \(error\) \{\s*stop\(\)\s*throw error\s*\}\s*return handle/,
     )
-    expect(launch).toMatch(/withinLiveDeadline\([\s\S]*onDeadline: stop/)
     expect(launch).not.toContain("process.on('exit', stop)")
     expect(launch).not.toContain("execFileSync('lsof'")
     expect(source).toMatch(/user-data-sole-instance[\s\S]*contender: true/)

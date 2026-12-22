@@ -407,9 +407,7 @@ const platform = platformHere()
 
     <div class="rail-scroll">
       <div class="rail-section rail-destinations" style="margin-top: 0">
-        <!-- The complete Waiting on you queue and the windowed Recent activity stay separate.
-             Written out rather than drawn from the list below: the permission-matrix check reads
-             this file for this button's `data-cy`. -->
+        <!-- The complete Waiting on you queue and the windowed Recent activity stay separate. -->
         <button
           class="rail-item"
           :class="{ active: props.place === 'waiting' }"

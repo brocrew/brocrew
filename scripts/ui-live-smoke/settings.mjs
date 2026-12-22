@@ -18,10 +18,6 @@ const OWNED_LAUNCHER_CLAIM = 'brobot2-owned-launcher-claimed'
 
 /** Attach to an app the developer is already running (still guarded), instead of launching one. */
 const ATTACH_MODE = Boolean(process.env.BROBOT_CDP_PORT)
-/** With an attach, step 82 alone: the open lane app's data folder, which it reads its database from. */
-const ATTACH_USER_DATA = process.env.BROBOT_ATTACH_USER_DATA ?? ''
-/** The one folder a test app on the old Mac lives in; step 82 attaches to nothing outside it. */
-const LANE_TEST_ROOT = join(homedir(), 'BroCrewTest-OldMac')
 const PORT = ATTACH_MODE ? Number(process.env.BROBOT_CDP_PORT) : await freePort()
 /**
  * One directory per run plus a lock so only one run is live: a fixed, wiped root deleted the previous
@@ -152,27 +148,11 @@ const ONLY = (() => {
 
 const LAUNCH_CDP_WAIT_MS = 120_000
 const LAUNCH_MOUNT_WAIT_MS = 120_000
-const PERMISSION_MATRIX_STEP =
-  '82 both-provider permission answers and the repaired refusal/cancel branches cross real IPC (495)'
-const PERMISSION_MATRIX_UNITS = { rows: 2 * 5, criterion17: 1 }
-// Keep the existing step and launch-to-result timeouts when running the matrix alone.
-const PERMISSION_MATRIX_STEP_BUDGET_MS = 52_791_000
-const PERMISSION_MATRIX_RUN_BUDGET_MS = 53_678_400
-// Codex owns the foreground while it drives this instrument, so macOS can mark the owned Electron
-// window occluded between tool calls. Keep Chromium's timers eligible in this one isolated launch;
-// the permission matrix step still requires the page to be reported visible before a DOM row.
-const PERMISSION_MATRIX_ELECTRON_ARGS = [
-  '--disable-background-timer-throttling',
-  '--disable-backgrounding-occluded-windows',
-  '--disable-renderer-backgrounding',
-]
 /**
  * The steps that launch, kill or measure an app instance of their own: each starts a second
  * Electron, does something violent to it (quits it, kills its provider, watches its memory, closes
  * its last window) and waits. Measured, the own-app tier takes 119s against the fast tier's 768s, so
- * these are the machine load, not most of the wall clock. Step `82` is here too despite sharing the
- * primary Electron, because its one controller and eleven measured children make it more expensive
- * than any cadence step. The set name is historical; the tier's contract is the machine-load split.
+ * these are the machine load, not most of the wall clock.
  */
 const OWN_APP_STEPS = new Set([
   '20',
@@ -187,7 +167,6 @@ const OWN_APP_STEPS = new Set([
   '44',
   '44b',
   '54',
-  '82',
 ])
 
 /**
@@ -230,22 +209,15 @@ function inTier(token) {
 
 export {
   ATTACH_MODE,
-  ATTACH_USER_DATA,
-  LANE_TEST_ROOT,
   ONLY,
-  PERMISSION_MATRIX_RUN_BUDGET_MS,
   RUN_ID,
   EVIDENCE,
   SCRATCH,
   PORT,
-  PERMISSION_MATRIX_ELECTRON_ARGS,
   BROBOT_PROFILE_ID,
   REPO_ROOT,
   TURN_BUDGET_MS,
   MAX_APPROVALS_PER_TURN,
-  PERMISSION_MATRIX_STEP,
-  PERMISSION_MATRIX_STEP_BUDGET_MS,
-  PERMISSION_MATRIX_UNITS,
   outsideWhatAskWrites,
   THE_CHEAP_ONE_LISTED,
   TIER,

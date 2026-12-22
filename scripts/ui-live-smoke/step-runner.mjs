@@ -5,16 +5,9 @@
 import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { priceRun, describePrice } from '../lib/smoke-price.mjs'
-import {
-  matrixRunExitCode,
-  MATRIX_NOT_MEASURED_EXIT,
-  productFailuresRecordedIn,
-  keepMatrixRecord,
-} from '../lib/matrix-record.mjs'
-import { outcomeVerdict, notPerformed, summarize } from '../lib/smoke-verdicts.mjs'
+import { outcomeVerdict } from '../lib/smoke-verdicts.mjs'
 import { assertTabFlow } from '../lib/tab-flow.mjs'
-import { EVIDENCE, inTier, TIER, ONLY, PERMISSION_MATRIX_STEP, RUN_ID } from './settings.mjs'
+import { EVIDENCE, inTier, TIER, ONLY } from './settings.mjs'
 import { waitFor, probe, sleep } from './waits.mjs'
 import { ensureHistoryAvailable } from './window-gestures.mjs'
 
@@ -79,37 +72,6 @@ let currentStep = 'before any step'
  */
 let fatalPageStall = null
 
-class LiveRunDeadline extends Error {
-  constructor(message, deadlineMs, onDeadline) {
-    super(message)
-    this.name = 'LiveRunDeadline'
-    this.deadlineMs = deadlineMs
-    this.onDeadline = onDeadline
-  }
-}
-
-async function withinLiveDeadline(pending, { deadlineAt, deadlineMs, why, onDeadline }) {
-  if (!Number.isFinite(deadlineAt)) return await pending
-  let timer
-  const expired = new Promise((_, reject) => {
-    timer = setTimeout(
-      () => {
-        try {
-          onDeadline?.()
-        } finally {
-          reject(new LiveRunDeadline(why, deadlineMs, onDeadline))
-        }
-      },
-      Math.max(0, deadlineAt - Date.now()),
-    )
-  })
-  try {
-    return await Promise.race([pending, expired])
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
 /**
  * The main app's connection, so a step that threw can be tidied up after it. Set by `main()` once
  * attached; null before that, and steps that drive their own app are their own business.
@@ -155,13 +117,6 @@ async function step(name, fn) {
     const { verdict, detail, claims: claimed } = outcomeVerdict(outcome)
     record(verdict, name, detail, claimed)
   } catch (error) {
-    if (error instanceof LiveRunDeadline) {
-      error.onDeadline?.()
-      const outcome = notPerformed(error.message, { deadlineMs: error.deadlineMs })
-      const missed = outcomeVerdict(outcome)
-      record(missed.verdict, name, missed.detail, missed.claims)
-      return
-    }
     record(false, name, error instanceof Error ? error.message : String(error))
     // The abandoned page work has not been cancelled. Exit the sequence immediately; even the ordinary
     // drawer reset would be a later page mutation racing the work that timed out.
@@ -734,65 +689,6 @@ class Sentinel {
 /** The second client watching the main app, once `main()` has started it. */
 let sentinel = null
 
-/**
- * How a selected permission-matrix run ends, on every path: prices the run from its own homes, states
- * the verdict and exit status, and returns the status {@link matrixRunExitCode} gives, so none exits 0
- * unless that step PASSED. The matrix record is kept outside `/tmp` by include-list
- * ({@link keepMatrixRecord}); a failure to keep it is printed and must not change the status.
- */
-function finishSelectedRun(ending, { printSpend = true, crashed = false } = {}) {
-  const verdict = results.find((one) => one.name === PERMISSION_MATRIX_STEP)?.verdict ?? null
-  const failed = results.filter((one) => one.verdict === 'FAIL').length
-  // A failure the matrix step recorded still counts when a deadline or stop ended it before it could
-  // throw. A record the finisher cannot read counts as one failure.
-  let measuredFailures
-  try {
-    measuredFailures = productFailuresRecordedIn(join(EVIDENCE, 'permission-matrix.json'))
-  } catch (error) {
-    console.log(
-      `  ⛔ permission-matrix.json unreadable: ${error instanceof Error ? error.message : error}`,
-    )
-    measuredFailures = 1
-  }
-  // A crash exits 1 whatever was measured, and the record says the status the process returns.
-  const exit = crashed ? 1 : matrixRunExitCode({ failed, verdict, measuredFailures })
-  const price = priceRun(EVIDENCE, { providerHomes: [...PRICE_HOMES] })
-  const spend = describePrice(price)
-  if (printSpend) console.log(`  spend: ${spend}`)
-  try {
-    const kept = keepMatrixRecord({
-      evidence: EVIDENCE,
-      runId: RUN_ID,
-      manifest: { ending, step82: verdict, failed, measuredFailures, exit, spend, price },
-    })
-    console.log(`  record kept: ${kept.destination} · ${kept.files.length} file(s)`)
-  } catch (error) {
-    console.log(`  ⛔ record NOT kept: ${error instanceof Error ? error.message : String(error)}`)
-  }
-  console.log(
-    `  step 82 ${verdict ?? 'NEVER RECORDED'} · ${ending} · ` +
-      `${measuredFailures} measured product failure(s) in the record · ` +
-      `exit ${exit}` +
-      (exit === MATRIX_NOT_MEASURED_EXIT ? ' — ⛔ the selected step was NOT MEASURED' : ''),
-  )
-  return exit
-}
-
-const reportPermissionMatrixDeadline = (error) => {
-  error.onDeadline?.()
-  known.add('82')
-  ran += 1
-  currentStep = PERMISSION_MATRIX_STEP
-  const outcome = notPerformed(error.message, { deadlineMs: error.deadlineMs })
-  const { verdict, detail, claims: claimed } = outcomeVerdict(outcome)
-  record(verdict, PERMISSION_MATRIX_STEP, detail, claimed)
-  const summary = summarize(results, { skipped: 0, notReached: 0, evidence: EVIDENCE })
-  console.log(`\n${summary.line}`)
-  for (const line of summary.unperformed) console.log(`  ${line}`)
-  // A deadline is a failure, not `process.exit(0)`: a run that measured nothing must not read as a pass.
-  process.exit(finishSelectedRun('the selected run hit its deadline'))
-}
-
 /** The main window's connection, for the failure path, once the run has attached to it. */
 function keepMainCdp(cdp) {
   mainCdp = cdp
@@ -804,24 +700,18 @@ function keepSentinel(started) {
 }
 
 export {
-  mainCdp,
-  LiveRunDeadline,
-  reportPermissionMatrixDeadline,
   record,
   Cdp,
   Sentinel,
   currentStep,
   skip,
   step,
-  withinLiveDeadline,
-  fatalPageStall,
   sentinel,
   known,
   ran,
   skipped,
   results,
   PRICE_HOMES,
-  finishSelectedRun,
   keepMainCdp,
   keepSentinel,
 }

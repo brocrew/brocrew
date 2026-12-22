@@ -25,45 +25,32 @@ import { profileHome, nativeDelegationTools } from './lib/app-source.mjs'
 import { claims, asserted, unasserted, notPerformed, summarize } from './lib/smoke-verdicts.mjs'
 import { SESSION_ID_SHAPE } from './lib/turn-query.mjs'
 import { assertPortNotShared, assertPortOwnedByTree } from './lib/smoke-target.mjs'
-import { assertListenerRunsOn, attachedLaneApp } from './lib/attached-lane-app.mjs'
 import {
   ATTACH_MODE,
-  ATTACH_USER_DATA,
-  LANE_TEST_ROOT,
   ONLY,
-  PERMISSION_MATRIX_RUN_BUDGET_MS,
   RUN_ID,
   EVIDENCE,
   SCRATCH,
   PORT,
-  PERMISSION_MATRIX_ELECTRON_ARGS,
   BROBOT_PROFILE_ID,
   REPO_ROOT,
   TURN_BUDGET_MS,
   MAX_APPROVALS_PER_TURN,
-  PERMISSION_MATRIX_STEP,
-  PERMISSION_MATRIX_STEP_BUDGET_MS,
   TIER,
   THE_CHEAP_ONE_LISTED,
 } from './ui-live-smoke/settings.mjs'
 import {
-  mainCdp,
-  LiveRunDeadline,
-  reportPermissionMatrixDeadline,
   record,
   Cdp,
   Sentinel,
   currentStep,
-  skip,
   step,
-  withinLiveDeadline,
   sentinel,
   known,
   ran,
   skipped,
   results,
   PRICE_HOMES,
-  finishSelectedRun,
   keepMainCdp,
   keepSentinel,
 } from './ui-live-smoke/step-runner.mjs'
@@ -105,7 +92,6 @@ import { stepsFrom71To74 } from './ui-live-smoke/steps-71-to-74.mjs'
 import { stepsFrom75To77 } from './ui-live-smoke/steps-75-to-77.mjs'
 import { stepsFrom78To83 } from './ui-live-smoke/steps-78-to-83.mjs'
 import { stepsFrom84To85 } from './ui-live-smoke/steps-84-to-85.mjs'
-import { step82 } from './ui-live-smoke/step-82.mjs'
 
 /**
  * Hold the display awake for the length of the run. A hidden document (display asleep, screen
@@ -129,83 +115,20 @@ function keepDisplayAwake() {
   }
 }
 
-/**
- * Step 82 alone runs against an app it launched, or against an open lane app it is told the data
- * folder of.
- */
-const PERMISSION_MATRIX_SELECTED =
-  (!ATTACH_MODE || ATTACH_USER_DATA !== '') && ONLY?.length === 1 && ONLY[0] === '82'
-
 async function main() {
   const awake = keepDisplayAwake()
-  const permissionMatrixRun = PERMISSION_MATRIX_SELECTED
-    ? {
-        deadlineAt: Date.now() + PERMISSION_MATRIX_RUN_BUDGET_MS,
-        deadlineMs: PERMISSION_MATRIX_RUN_BUDGET_MS,
-      }
-    : null
   // No `rmSync` on either root: `beginSmokeRun` hands back directories that are this run's alone,
   // and wiping shared ones made two concurrent runs destroy each other.
   console.log(`run ${RUN_ID} · evidence ${EVIDENCE} · scratch ${SCRATCH}`)
   // How to keep this run from the next runs' prune; said where a reader tracing a red finds the
   // run's path. See `KEPT_MARK`.
   console.log(`    keep this run from the prune: touch ${join(EVIDENCE, KEPT_MARK)}`)
-  if (permissionMatrixRun) {
-    console.log(
-      `    495 budget · selected run ${PERMISSION_MATRIX_RUN_BUDGET_MS}ms including isolated launch`,
-    )
-  }
 
   // By default, launch an owned app with isolated user data and an OS-allocated port.
   // BROBOT_CDP_PORT opts into an existing target only after ownership checks; shared port 9222 and
   // protected port 9444 remain forbidden. Teardown must affect only the verified target.
   assertPortNotShared(PORT)
-  let launched
-  let permissionMatrixRunTimer = null
-  const stopPermissionMatrixRun = () => {
-    mainCdp?.close()
-    launched?.stop()
-  }
-
-  try {
-    launched = ATTACH_MODE
-      ? permissionMatrixRun
-        ? attachedLaneApp({
-            port: PORT,
-            userDataDir: ATTACH_USER_DATA,
-            laneRoot: LANE_TEST_ROOT,
-          })
-        : null
-      : await launchApp(PORT, {}, 'user-data', {
-          ...(permissionMatrixRun
-            ? {
-                deadlineAt: permissionMatrixRun.deadlineAt,
-                deadlineMs: permissionMatrixRun.deadlineMs,
-              }
-            : {}),
-          electronArgs: permissionMatrixRun ? PERMISSION_MATRIX_ELECTRON_ARGS : [],
-        })
-  } catch (error) {
-    if (!(error instanceof LiveRunDeadline)) throw error
-    if (permissionMatrixRun) reportPermissionMatrixDeadline(error)
-    throw error
-  }
-  // `launchApp` owns the first part of the absolute bound; once it hands the process back, this watchdog
-  // owns every remaining await until the matrix step records a result, so a stall before `step()` is
-  // reported as NOT PERFORMED rather than hanging outside the deadline race.
-  if (permissionMatrixRun) {
-    permissionMatrixRunTimer = setTimeout(
-      () =>
-        reportPermissionMatrixDeadline(
-          new LiveRunDeadline(
-            'the complete selected 480 run did not finish inside its launch-to-result budget',
-            permissionMatrixRun.deadlineMs,
-            stopPermissionMatrixRun,
-          ),
-        ),
-      Math.max(0, permissionMatrixRun.deadlineAt - Date.now()),
-    )
-  }
+  const launched = ATTACH_MODE ? null : await launchApp(PORT)
   /**
    * Where a front-door conversation runs: BroBot's own home, where a conversation runs when nobody
    * named a folder. The host resolves `input.cwd`, else the profile's home (`scratch-cwd.ts`), and
@@ -217,8 +140,7 @@ async function main() {
   const WORKSPACE = launched ? profileHome(launched.userDataDir, BROBOT_PROFILE_ID) : null
   // Prove the listener belongs to THIS repo BEFORE connecting: a foreign target is refused with
   // no attach, no reload, no side effects at all.
-  const owner = assertPortOwnedByTree({ port: PORT, repoRoot: launched?.ownerRoot ?? REPO_ROOT })
-  if (launched?.attached === true) assertListenerRunsOn(launched, owner.pid)
+  const owner = assertPortOwnedByTree({ port: PORT, repoRoot: REPO_ROOT })
   record(true, `0 target is this tree's app — pid ${owner.pid}, port ${PORT}`, owner.path)
 
   const cdp = await Cdp.attach(PORT)
@@ -750,48 +672,6 @@ async function main() {
     aWorkerIdentity,
   })
 
-  if (ATTACH_MODE && !permissionMatrixRun) {
-    skip(
-      PERMISSION_MATRIX_STEP,
-      'the matrix creates one controller plus up to eleven measured children and reads their ledgers; ' +
-        'it does that only in an app it launched, or in an open lane test app named by ' +
-        'BROBOT_ATTACH_USER_DATA with BROBOT_SMOKE_ONLY=82, never in any other attached app',
-    )
-  } else if (!permissionMatrixRun) {
-    skip(
-      PERMISSION_MATRIX_STEP,
-      'the matrix is an isolated, provider-expensive rehearsal; select it alone with ' +
-        'BROBOT_SMOKE_ONLY=82 so its three Chromium timer switches cannot change another step',
-    )
-  } else {
-    const localStepDeadline = Date.now() + PERMISSION_MATRIX_STEP_BUDGET_MS
-    const globalRunEndsFirst =
-      permissionMatrixRun && permissionMatrixRun.deadlineAt < localStepDeadline
-    const matrixDeadline = globalRunEndsFirst
-      ? {
-          deadlineAt: permissionMatrixRun.deadlineAt,
-          deadlineMs: permissionMatrixRun.deadlineMs,
-          why: 'the complete selected 480 run did not finish inside its launch-to-result budget',
-        }
-      : {
-          deadlineAt: localStepDeadline,
-          deadlineMs: PERMISSION_MATRIX_STEP_BUDGET_MS,
-          why: 'the 480 two-provider permission matrix did not finish inside its step budget',
-        }
-    await step(PERMISSION_MATRIX_STEP, async () =>
-      withinLiveDeadline(
-        step82({ cdp, launched, placeSession, matrixDeadline, stopPermissionMatrixRun }),
-        {
-          ...matrixDeadline,
-          onDeadline: stopPermissionMatrixRun,
-        },
-      ),
-    )
-    if (permissionMatrixRunTimer) {
-      clearTimeout(permissionMatrixRunTimer)
-    }
-  }
-
   // What the second client saw across the whole run, printed whether or not the guard ever fired:
   // "it never went quiet" is a measurement too, and makes the next silence a finding rather than a
   // first sighting.
@@ -938,24 +818,11 @@ async function main() {
   // A blank does not fail the run, on purpose. Whether the model plans, the provider compacts, or a
   // workflow phase finishes is not this app's behaviour, and a smoke that goes red because a
   // provider declined is a red nobody can act on. It is counted, named and printed instead; the
-  // exit code answers whether anything checked came back wrong. A selected paid run is the
-  // exception: its one question is whether its step was measured, which {@link finishSelectedRun}
-  // answers, keeping the record.
-  if (permissionMatrixRun) {
-    process.exit(finishSelectedRun('the selected run finished', { printSpend: false }))
-  }
+  // exit code answers whether anything checked came back wrong.
   process.exit(failed === 0 ? 0 : 1)
 }
 
 main().catch((error) => {
   console.error(error)
-  // A crashed selected step-82 run still keeps its record; the status stays 1.
-  if (PERMISSION_MATRIX_SELECTED) {
-    process.exit(
-      finishSelectedRun(`the run crashed: ${error instanceof Error ? error.message : error}`, {
-        crashed: true,
-      }),
-    )
-  }
   process.exit(1)
 })

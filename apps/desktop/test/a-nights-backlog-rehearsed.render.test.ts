@@ -145,8 +145,8 @@ const CRITERION_20 = {
     sessionId: 'sess_waiting_decisions',
     chain: ['sess_waiting_decisions', 'you'],
     work: [{ label: 'W40.10' }],
-    // 🔴 **480 · all four narrow outcomes, in the source-derived offer order.** The live matrix
-    // supplies the adapter/IPC fact; this rehearsal pins the words its synthetic row renders.
+    // 🔴 **480 · all four narrow outcomes, in the source-derived offer order.** This rehearsal
+    // pins the words its synthetic row renders.
     effects: [
       'the agent may do this once',
       // ⚑ 736 · R94 — the CLI's own rule for the ask, no longer *"the same thing again"*.

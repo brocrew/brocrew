@@ -163,7 +163,7 @@ export async function stepsFrom7To7d2({ snapshot, cdp, assertHistoryAvailable })
       'memory_loaded',
       // The seven piece events, each in the owner's log: `work_given` in any conversation an agent gave
       // work to, and in a person's own where its agent took a request on with `take_on_work` (so a step
-      // that gives work, 86 or 82, meets one); `work_replied` only where the one given work called
+      // that gives work, such as 86, meets one); `work_replied` only where the one given work called
       // `reply_to_parent`; `work_taken_back` only where its giver called `withdraw_task`;
       // `work_retitled` and `work_status_set` only where `update_work` named it; `work_rebriefed` and
       // `work_closed` only where `update_work` gave a new brief or closed a piece. No step asks for
@@ -211,7 +211,7 @@ export async function stepsFrom7To7d2({ snapshot, cdp, assertHistoryAvailable })
       'work_recovery',
       // The sender's own receipt for a message it sent to another conversation.
       'message_sent',
-      // The giver's own record of a piece or new brief it gave, so a step that gives work (86, 82) meets
+      // The giver's own record of a piece or new brief it gave, so a step that gives work (86) meets
       // one in the log.
       'work_sent',
       // An agent asked for rules against another identity's own instructions, and how a person ended it.

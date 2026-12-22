@@ -3,7 +3,6 @@
 import { spawn, execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, rmSync, openSync, closeSync } from 'node:fs'
 import { createOwnedProcessLifecycle } from '../lib/owned-process.mjs'
-import { electronArgumentOverridesSmokeOwnership } from '../lib/permission-matrix-security.mjs'
 import { basename, join } from 'node:path'
 import { witnessGate } from '../lib/host-gate-witness.mjs'
 import { smokeUserDataDir } from '../lib/smoke-run.mjs'
@@ -18,7 +17,7 @@ import {
   LAUNCH_CDP_WAIT_MS,
   LAUNCH_MOUNT_WAIT_MS,
 } from './settings.mjs'
-import { PRICE_HOMES, withinLiveDeadline, currentStep, Cdp } from './step-runner.mjs'
+import { PRICE_HOMES, Cdp } from './step-runner.mjs'
 import { freePort, waitFor, probe } from './waits.mjs'
 
 /** Hand the supervisor from its private fail-closed lease to the identity-checked lifecycle. */
@@ -117,18 +116,12 @@ async function launchApp(
   port,
   extraEnv = {},
   userDataName = 'user-data',
-  { reuse = false, contender = false, deadlineAt, deadlineMs, electronArgs = [] } = {},
+  { reuse = false, contender = false } = {},
 ) {
   // Budgeted, not just joined: a name that pushes `<userData>/one-host.sock` past `sun_path` fails
   // here, at the launch that introduced it, instead of silently disabling the gate for the rest of the
   // run.
   const userDataDir = smokeUserDataDir(EVIDENCE, userDataName)
-  const ownershipOverride = electronArgs.find(electronArgumentOverridesSmokeOwnership)
-  if (ownershipOverride) {
-    throw new Error(
-      `refusing an Electron argument that overrides launch ownership: ${ownershipOverride}`,
-    )
-  }
   PRICE_HOMES.add(join(userDataDir, 'provider-homes'))
   LAUNCHED_DIRS.add(userDataDir)
   if (!reuse) rmSync(userDataDir, { recursive: true, force: true })
@@ -162,7 +155,6 @@ async function launchApp(
       `--user-data-dir=${userDataDir}`,
       // This run's window is nobody's: never shown, titled `BroBot2 — test`.
       HIDDEN_LAUNCH_ARG,
-      ...electronArgs,
     ],
     {
       cwd: REPO_ROOT,
@@ -240,7 +232,6 @@ async function launchApp(
     remember,
     pid,
     userDataDir,
-    electronArgs: Object.freeze([...electronArgs]),
   })
 
   // A contender deliberately asks for an incumbent's port. It owns its launcher/descendants only:
@@ -248,69 +239,59 @@ async function launchApp(
   // the first app. The caller observes this short-lived process directly.
   if (contender) return handle
   try {
-    await withinLiveDeadline(
-      (async () => {
-        // Wait for the app to start listening; the ownership guard then proves it is ours.
-        await waitFor(
-          `the app to expose CDP on ${port}`,
-          async () => {
-            try {
-              await probe(`http://127.0.0.1:${port}/json/version`)
-              return true
-            } catch {
-              return false
-            }
-          },
-          LAUNCH_CDP_WAIT_MS,
-        )
-        // The listener is captured ONCE, while both repo ownership and ancestry to this exact launcher
-        // can be proved. Teardown never asks the historical port who owns it later.
-        const owner = assertPortOwnedByTree({ port, repoRoot: REPO_ROOT })
-        if (!remember(Number(owner.pid)) || !lifecycle.refreshDescendants()) {
-          throw new Error(`could not bind CDP listener ${owner.pid} to launch ${pid}`)
-        }
-        // Remembered here so `signalApp` holds the authority teardown does.
-        listenerPid = Number(owner.pid)
-        // Then wait for it to be usable, which is not the same thing. CDP is served by the main process,
-        // which answers long before the renderer has loaded anything; in dev the first paint waits on a cold
-        // vite transform of the whole app (measured cold: 22.2 s between CDP answering and the rail
-        // existing). Callers reach for controls through `clickWhenReady` with a 15 s budget, so without this
-        // a step failed with "timed out waiting for [data-cy=new-conversation]". That budget is right for a
-        // control that should already be on screen, so `launchApp` resolves only when the app can be driven,
-        // and "not there" means not there.
-        const ready = await Cdp.attach(port)
+    // Wait for the app to start listening; the ownership guard then proves it is ours.
+    await waitFor(
+      `the app to expose CDP on ${port}`,
+      async () => {
         try {
-          await waitFor(
-            `the renderer of the app on ${port} to mount`,
-            async () =>
-              await ready.evaluate(
-                `return Boolean(document.querySelector('[data-cy=new-conversation]'))`,
-              ),
-            LAUNCH_MOUNT_WAIT_MS,
-          )
-        } finally {
-          ready.close()
+          await probe(`http://127.0.0.1:${port}/json/version`)
+          return true
+        } catch {
+          return false
         }
-        /**
-         * The gate ran and answered, on every launch, before this function hands the app to a step. Every
-         * other step passes whether the one-host gate is alive or inert, because the app runs either way, so
-         * "the app started" is no evidence about the gate. `host-gate-witness.mjs` carries why the proof has
-         * to be a token off the wire rather than a file on disk. Cheap enough to be unconditional: one
-         * `existsSync` and one local connect, on a socket bound before Electron's `ready`.
-         */
-        // It reaps what it launched if it fails: `launchApp` hands the caller the only handle that can stop
-        // this app, so throwing before the return would leave a live Electron on the machine for the rest of
-        // the run.
-        const { token } = await witnessGate(userDataDir)
-        console.log(`one-host gate engaged on ${userDataDir} — token ${token}`)
-      })(),
-      {
-        deadlineAt,
-        deadlineMs,
-        why: `the isolated app did not finish launching for ${currentStep}`,
-        onDeadline: stop,
       },
+      LAUNCH_CDP_WAIT_MS,
     )
+    // The listener is captured ONCE, while both repo ownership and ancestry to this exact launcher
+    // can be proved. Teardown never asks the historical port who owns it later.
+    const owner = assertPortOwnedByTree({ port, repoRoot: REPO_ROOT })
+    if (!remember(Number(owner.pid)) || !lifecycle.refreshDescendants()) {
+      throw new Error(`could not bind CDP listener ${owner.pid} to launch ${pid}`)
+    }
+    // Remembered here so `signalApp` holds the authority teardown does.
+    listenerPid = Number(owner.pid)
+    // Then wait for it to be usable, which is not the same thing. CDP is served by the main process,
+    // which answers long before the renderer has loaded anything; in dev the first paint waits on a cold
+    // vite transform of the whole app (measured cold: 22.2 s between CDP answering and the rail
+    // existing). Callers reach for controls through `clickWhenReady` with a 15 s budget, so without this
+    // a step failed with "timed out waiting for [data-cy=new-conversation]". That budget is right for a
+    // control that should already be on screen, so `launchApp` resolves only when the app can be driven,
+    // and "not there" means not there.
+    const ready = await Cdp.attach(port)
+    try {
+      await waitFor(
+        `the renderer of the app on ${port} to mount`,
+        async () =>
+          await ready.evaluate(
+            `return Boolean(document.querySelector('[data-cy=new-conversation]'))`,
+          ),
+        LAUNCH_MOUNT_WAIT_MS,
+      )
+    } finally {
+      ready.close()
+    }
+    /**
+     * The gate ran and answered, on every launch, before this function hands the app to a step. Every
+     * other step passes whether the one-host gate is alive or inert, because the app runs either way, so
+     * "the app started" is no evidence about the gate. `host-gate-witness.mjs` carries why the proof has
+     * to be a token off the wire rather than a file on disk. Cheap enough to be unconditional: one
+     * `existsSync` and one local connect, on a socket bound before Electron's `ready`.
+     */
+    // It reaps what it launched if it fails: `launchApp` hands the caller the only handle that can stop
+    // this app, so throwing before the return would leave a live Electron on the machine for the rest of
+    // the run.
+    const { token } = await witnessGate(userDataDir)
+    console.log(`one-host gate engaged on ${userDataDir} — token ${token}`)
   } catch (error) {
     stop()
     throw error

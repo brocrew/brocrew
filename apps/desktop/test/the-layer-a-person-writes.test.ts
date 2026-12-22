@@ -442,17 +442,29 @@ describe('582 · the layer a person writes', () => {
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────
-  // 665 · R14 — the carrier the live matrix uses, proven here for $0
+  // 665 · R14 — a person's own words reach the provider unchanged
   // ───────────────────────────────────────────────────────────────────────────────────────────
 
-  describe('665 · §6 through this door arrives byte for byte, for both providers', () => {
+  describe('665 · long instructions through this door arrive byte for byte, for both providers', () => {
     /**
-     * ⚑ **The exact bytes the live matrix writes** — `scripts/lib/security-block.txt`, today's §6:
-     * emoji, tables, backticks and all. ⛔ The live run reads each launch's bundle back for them;
-     * this pins, for no spend, that nothing between the door and the provider's file can trim,
-     * wrap or cap them (`OWN_INSTRUCTIONS_CHARS` included: the block is under it, and this says so).
+     * Emoji, a table, backticks, quotations and a long line: nothing between the door and the
+     * provider's file may trim, wrap or cap them (`OWN_INSTRUCTIONS_CHARS` included: the text is
+     * under it, and this says so).
      */
-    const block = readFileSync(join(here, '../../../scripts/lib/security-block.txt'), 'utf8')
+    const block = [
+      '## 🧭 The walking group',
+      '',
+      '| Where | What |',
+      '|---|---|',
+      ...Array.from(
+        { length: 120 },
+        (_, i) => `| \`paths/${i}\` | ⚠️ *Close the gate* — “twice”. |`,
+      ),
+      '',
+      `One long line: ${'Bring water, a map and a whistle. '.repeat(20)}`,
+      '',
+      '> ⛔ **Never** cross the `river` after rain.',
+    ].join('\n')
 
     it.each(['claude', 'codex'] as const)(
       '🔴 %s: the next launch composes it, publishes it, and it is in what the provider is given',
