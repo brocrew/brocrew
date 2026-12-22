@@ -1,9 +1,10 @@
-import { execFileSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import builderTools from '../../apps/desktop/build/builder-tools.mjs'
 import { HEADER, rowsFrom, summaryOf, withTheDay } from '../download-counts.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -80,6 +81,90 @@ describe('the private-name check, run as CI runs it', () => {
     expect(status).toBe(1)
     expect(out).toContain(`commit ${sha}`)
     expect(check(names).status).toBe(0)
+  })
+})
+
+// The step runs as GitHub runs `shell: bash` (`-eo pipefail`), against a `gitleaks` that writes the
+// report it is given. That report carries a made-up value unredacted, so the log can be seen to
+// leave it out. The fake is a POSIX script, so these cases skip on Windows.
+describe.skipIf(process.platform === 'win32')('the secret scan, run as CI runs it', () => {
+  const step = builderTools
+    .loadYaml(read('.github/workflows/public-checks.yml'))
+    .jobs.secrets.steps.find((one) => one.name === 'Scan the history')
+  const FAKE_GITLEAKS = `#!/usr/bin/env node
+const { writeFileSync } = require('node:fs')
+const args = process.argv.slice(2)
+writeFileSync(args[args.indexOf('--report-path') + 1], process.env.FAKE_REPORT)
+console.log(process.env.FAKE_SUMMARY)
+process.exit(Number(process.env.FAKE_EXIT))
+`
+  const VALUE = 'made-up-value-0000'
+  let scratch
+  let repo
+  let env
+  const git = (...args) =>
+    execFileSync('git', ['-C', repo, ...args], { env, encoding: 'utf8' }).trim()
+  const commit = (message) => {
+    const who = ['-c', 'user.name=BroCrew', '-c', 'user.email=brocrew@example.org']
+    git(...who, 'commit', '--allow-empty', '-qm', message)
+    return git('rev-parse', 'HEAD')
+  }
+  const scan = (summary, exit, findings = []) => {
+    const result = spawnSync('bash', ['--noprofile', '--norc', '-eo', 'pipefail', '-c', step.run], {
+      cwd: repo,
+      env: {
+        ...env,
+        FAKE_SUMMARY: summary,
+        FAKE_EXIT: String(exit),
+        FAKE_REPORT: JSON.stringify(findings),
+      },
+      encoding: 'utf8',
+    })
+    return { status: result.status, out: result.stdout + result.stderr }
+  }
+
+  beforeEach(() => {
+    scratch = mkdtempSync(join(tmpdir(), 'secret-scan-'))
+    repo = join(scratch, 'repo')
+    mkdirSync(repo)
+    mkdirSync(join(scratch, 'bin'))
+    mkdirSync(join(scratch, 'temp'))
+    writeFileSync(join(scratch, 'bin', 'gitleaks'), FAKE_GITLEAKS)
+    chmodSync(join(scratch, 'bin', 'gitleaks'), 0o755)
+    env = {
+      PATH: `${join(scratch, 'bin')}:${process.env.PATH ?? '/usr/bin:/bin'}`,
+      HOME: scratch,
+      GIT_CONFIG_GLOBAL: join(scratch, 'gitconfig'),
+      GIT_CONFIG_NOSYSTEM: '1',
+      RUNNER_TEMP: join(scratch, 'temp'),
+    }
+    git('init', '-q', '-b', 'main')
+  })
+
+  afterEach(() => rmSync(scratch, { recursive: true, force: true }))
+
+  it('names a finding by rule, file, line, commit and the branches holding it, and fails', () => {
+    git('update-ref', 'refs/remotes/origin/main', commit('The fresh export'))
+    git('switch', '-qc', 'scratch')
+    const planted = commit('A scratch change')
+    git('update-ref', 'refs/remotes/origin/scratch', planted)
+    const finding = { RuleID: 'generic-api-key', File: 'notes.txt', StartLine: 3, Commit: planted }
+    const { status, out } = scan('INF 2 commits scanned.\nWRN leaks found: 1', 1, [
+      { ...finding, Secret: VALUE, Match: `key = ${VALUE}` },
+    ])
+    expect(status).toBe(1)
+    expect(out).toContain(
+      `generic-api-key  notes.txt:3  commit ${planted.slice(0, 9)}  on origin/scratch`,
+    )
+    expect(out).not.toContain(VALUE)
+  })
+
+  it('passes a clean scan, and fails one that read no commit', () => {
+    commit('The fresh export')
+    expect(scan('INF 1 commits scanned.\nINF no leaks found', 0).status).toBe(0)
+    const { status, out } = scan('INF 0 commits scanned.\nINF no leaks found', 0)
+    expect(status).toBe(1)
+    expect(out).toContain('gitleaks scanned no commit')
   })
 })
 
