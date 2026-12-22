@@ -3,13 +3,7 @@ import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { WorkspaceDeleted, WorkspaceDeleteVerdict } from '../shared/workspaces'
-import {
-  DRAFTS_PART,
-  EXPORTS_DIRNAME,
-  MANIFEST,
-  UPDATE_SETTINGS_PART,
-  WORKSPACES_PART,
-} from '../../../../scripts/lib/data-folder.mjs'
+import { EXPORTS_DIRNAME } from '../../../../scripts/lib/data-folder.mjs'
 import { isAncestor, trustedAnchor, whereItStands } from '../../../../scripts/lib/path-anchors.mjs'
 import { isPastedImageName } from '../shared/pasted-images'
 import { PASTED_PART, isSentFileFolderName, pastedImagesRoot } from './runtime/pasted-image'
@@ -25,65 +19,8 @@ import { asStartedOn, BROBOT_FOLDER_SIGNS, forgetWorkspace, isBroBotsFolder } fr
  * the refusal rules.
  */
 
-const BROBOTS_OWN = new Set(MANIFEST.map((entry) => entry.name))
 /** The instructions BroBot writes into a workspace's working folder: not the person's. */
 const INSTRUCTIONS = new Set(workspaceInstructionNames)
-const BROBOTS_OWN_PARTS = [DRAFTS_PART, UPDATE_SETTINGS_PART, WORKSPACES_PART]
-
-/**
- * Chromium's top-level profile names. A name missing here refuses the delete, which is the safe
- * way to be wrong.
- */
-const THE_BROWSERS = new Set([
-  'Cache',
-  'Code Cache',
-  'Cookies',
-  'Cookies-journal',
-  'Crashpad',
-  'DawnCache',
-  'DawnGraphiteCache',
-  'DawnWebGPUCache',
-  'DevToolsActivePort',
-  'DIPS',
-  'DIPS-journal',
-  'DIPS-wal',
-  'Dictionaries',
-  'GPUCache',
-  'GrShaderCache',
-  'GraphiteDawnCache',
-  'IndexedDB',
-  'Local State',
-  'Local Storage',
-  'Network',
-  'Network Persistent State',
-  'Partitions',
-  'Preferences',
-  'Service Worker',
-  'Session Storage',
-  'Shared Dictionary',
-  'SharedStorage',
-  'SharedStorage-wal',
-  'ShaderCache',
-  'SingletonCookie',
-  'SingletonLock',
-  'SingletonSocket',
-  'TransportSecurity',
-  'Trust Tokens',
-  'Trust Tokens-journal',
-  'VideoDecodeStats',
-  'WebStorage',
-  'blob_storage',
-  'databases',
-  'lockfile',
-])
-
-/**
- * A file Chromium writes whole through a temporary one (`.<app id>.XXXXXX`, renamed into place): a
- * crash inside the write leaves it.
- */
-const THE_BROWSERS_PARTS = [
-  /^\.(com\.brobot2\.desktop|org\.chromium\.Chromium|com\.github\.Electron)\.\w{6}$/,
-]
 
 /** What a system leaves in a folder nobody put there — and macOS's `._` twins on a disk of another kind. */
 const THE_SYSTEMS = new Set([
@@ -95,11 +32,6 @@ const THE_SYSTEMS = new Set([
   'desktop.ini',
 ])
 const isTheSystems = (name: string): boolean => THE_SYSTEMS.has(name) || name.startsWith('._')
-
-const isBroBotsOwn = (name: string): boolean =>
-  BROBOTS_OWN.has(name) || BROBOTS_OWN_PARTS.some((part) => part.test(name))
-const isTheBrowsers = (name: string): boolean =>
-  THE_BROWSERS.has(name) || THE_BROWSERS_PARTS.some((part) => part.test(name))
 
 /** What the delete is checked against: the app's facts, handed in so a test can give its own. */
 export interface DeleteContext {
@@ -510,22 +442,12 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
     if (running !== null) return refused(running)
   }
 
-  // ⛔ BroBot's, and nothing at its top that BroBot or its browser did not write.
+  // ⛔ BroBot's: a sign of a workspace at its top.
   let names: string[]
   try {
     names = await readdir(real)
   } catch (error) {
     return refused(`BroCrew cannot read this folder: ${(error as Error).message}`)
-  }
-  const strangers = names.filter(
-    (name) => !isBroBotsOwn(name) && !isTheBrowsers(name) && !isTheSystems(name),
-  )
-  if (strangers.length > 0) {
-    const named = strangers.sort().slice(0, 5).join(', ')
-    const more = strangers.length > 5 ? `, and ${String(strangers.length - 5)} more` : ''
-    return refused(
-      `This folder holds files BroCrew did not write: ${named}${more}. Move them out first, or delete the folder yourself.`,
-    )
   }
   if (!names.some((name) => BROBOT_FOLDER_SIGNS.includes(name) || name === 'workspace.json')) {
     return refused('This folder holds nothing of BroCrew’s. Remove it from the list instead.')

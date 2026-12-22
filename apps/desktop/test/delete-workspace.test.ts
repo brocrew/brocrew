@@ -205,14 +205,13 @@ describe('§1 · every refusal, in words', () => {
     )
   })
 
-  it('⛔ a folder that is not BroBot’s: a person’s files at its top, or nothing of BroBot’s', async () => {
+  it('⛔ a folder that holds nothing of BroCrew’s; ⚑ one that holds more than BroCrew’s may go', async () => {
     const root = aRoot()
     const mixed = aWorkspace(root, 'mixed')
     writeFileSync(join(mixed, 'letter.txt'), 'dear')
+    writeFileSync(join(mixed, '.updaterId'), 'an id')
     mkdirSync(join(mixed, 'Photos'))
-    expect(await refusalOf(mixed, aContext(root, [mixed]))).toBe(
-      'This folder holds files BroCrew did not write: Photos, letter.txt. Move them out first, or delete the folder yourself.',
-    )
+    expect((await deleteVerdict(mixed, aContext(root, [mixed]))).ok).toBe(true)
     const empty = join(root, 'empty')
     mkdirSync(empty)
     writeFileSync(join(empty, '.DS_Store'), '')
@@ -225,19 +224,6 @@ describe('§1 · every refusal, in words', () => {
     writeFileSync(join(named, 'workspace.json'), '{"name":"Never"}')
     expect((await deleteVerdict(named, aContext(root, [named]))).ok).toBe(true)
   })
-
-  // The macOS Icon carriage-return filename cannot be planted on Windows.
-  it.skipIf(process.platform === 'win32')(
-    '⚑ what the browser and the system leave is theirs: a crash’s temporary file, macOS’s twins',
-    async () => {
-      const root = aRoot()
-      const left = aWorkspace(root, 'left')
-      for (const name of ['.org.chromium.Chromium.a1B2c3', '._Local State', 'Icon\r', 'DIPS-wal']) {
-        writeFileSync(join(left, name), '')
-      }
-      expect((await deleteVerdict(left, aContext(root, [left]))).ok).toBe(true)
-    },
-  )
 
   it('⛔ a folder that holds another workspace, or is inside one', async () => {
     const root = aRoot()

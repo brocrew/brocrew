@@ -34,7 +34,7 @@ import { aShortFolder } from './lib/a-short-folder'
  *  - §2 · open: a live process holding the one-host gate; Chromium's lock naming a live process, a
  *    process of another account, no process; on Windows the gate alone, and its own words.
  *  - §3 · not in the list; listed by more than one spelling — every one leaves the list.
- *  - §4 · not BroBot's: five names and how many more; a link inside is never followed.
+ *  - §4 · whatever else it holds goes with it; a link inside is never followed.
  *  - §5 · the anchor, through a link and through the Data-volume spelling.
  *  - §6 · a workspace that holds this window's one, or sits inside it or the Default; a listed one
  *    inside the folder a link lists.
@@ -328,10 +328,12 @@ describe('§2 · open', () => {
     await goesToTheTrash(folder, closed, root, folder)
   })
 
-  it('⚑ open is said before what it holds: an open workspace with a person’s file at its top is told it is open', async () => {
+  it('⚑ open is said before what it holds: an open workspace that holds another is told it is open', async () => {
     const root = aRoot()
     const folder = aWorkspace(root, 'busy')
-    writeFileSync(join(folder, 'letter.txt'), 'dear')
+    const nested = join(folder, 'brobot-workspace', 'projects', 'old')
+    mkdirSync(nested, { recursive: true })
+    writeFileSync(join(nested, 'brobot2.sqlite'), '')
     await refusedBoth(folder, aContext(root, [folder], { ask: async () => 'open' }), root, OPEN)
   })
 })
@@ -370,21 +372,14 @@ describe('§3 · the list', () => {
   )
 })
 
-describe('§4 · not BroBot’s', () => {
-  it('⛔ a person’s files at its top: five named, then how many more — the Trash never reached; moved out, it goes', async () => {
+describe('§4 · whatever else it holds', () => {
+  it('⚑ the updater’s id and a person’s files at its top go with it, whole, to the Trash (card 1644)', async () => {
     const root = aRoot()
     const folder = aWorkspace(root, 'mixed')
-    const theirs = ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt', 'f.txt', 'g.txt']
-    for (const name of theirs) writeFileSync(join(folder, name), name)
-    const context = aContext(root, [folder])
-    await refusedBoth(
-      folder,
-      context,
-      root,
-      'This folder holds files BroCrew did not write: a.txt, b.txt, c.txt, d.txt, e.txt, and 2 more. Move them out first, or delete the folder yourself.',
-    )
-    for (const name of theirs) rmSync(join(folder, name))
-    await goesToTheTrash(folder, context, root, folder)
+    writeFileSync(join(folder, '.updaterId'), 'an id')
+    for (const name of ['a.txt', 'b.txt']) writeFileSync(join(folder, name), name)
+    mkdirSync(join(folder, 'Photos'))
+    await goesToTheTrash(folder, aContext(root, [folder]), root, folder)
   })
 
   it.skipIf(!posix)(
