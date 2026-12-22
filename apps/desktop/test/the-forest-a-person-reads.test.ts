@@ -197,7 +197,7 @@ describe('§2 · 637 §5 — the three moments, and the two `is` tests', () => {
 
 /* ------------------------------------------------------------------ §3 */
 
-describe('§3 · the shape the person asked for — person, then conversations, then children, then tasks', () => {
+describe('§3 · the shape — person, then conversations, then children, then tasks', () => {
   /**
    * ⚑ The person is at the top, then every BroBot conversation, each with its own children.
    * ⛔ **Depth is the generation (the indent until `668`) and the ORDER is pre-order**, so a row's

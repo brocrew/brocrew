@@ -670,8 +670,8 @@ describe('the library carries completeness beside readability (065)', () => {
  *
  * ⛔ **806 rows of existing damage.** `109` counted it: Codex discovery selected every thread row
  * and filtered only archived / missing-cwd / missing-file, so every sub-agent thread in the user's
- * home arrived in the library indistinguishable from a chat he opened himself. Re-measured for 111
- * on his own `state_5.sqlite`: **815 children of 1,986 threads.**
+ * home arrived in the library indistinguishable from a chat the person opened. Re-measured for 111
+ * on a real `state_5.sqlite`: **815 children of 1,986 threads.**
  *
  * The second test is the one with teeth. `109`'s sharpest sentence about this was *"because child
  * identity is discarded from `LibraryEntry` and adopted rows, an archived child remains

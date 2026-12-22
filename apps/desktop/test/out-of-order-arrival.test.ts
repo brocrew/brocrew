@@ -94,7 +94,7 @@ const late = (ordinal: number): RuntimeEventMessage => ({
   event: { type: 'assistant_message', text: LATE },
 })
 
-/** A record sitting at the tail mid-turn, waiting for ordinal 181 — exactly where his window was. */
+/** A record sitting at the tail mid-turn, waiting for ordinal 181 — exactly where the window was. */
 function waitingFor181() {
   const record = createSessionRecord(SESSION)
   const first = page(176, 5)
@@ -160,7 +160,7 @@ describe('320 · an arrival that is out of order', () => {
 
   it('says it ARRIVED LATE when nothing is missing, and does not call that a gap', () => {
     // ⚑ **The ruling of 320 §5.** The notice earned its place — it caught a real defect on its first
-    // day — and it was not too loud. It was WRONG: it told him the stream had a hole in it when the
+    // day — and it was not too loud. It was WRONG: it said the stream had a hole in it when the
     // app held every event and had merely been handed two of them the wrong way round. Softening it
     // would have been the wrong repair; making it true is the right one.
     const record = waitingFor181()

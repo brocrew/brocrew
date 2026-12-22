@@ -554,8 +554,8 @@ export const RUNTIME_LIVENESS_CHANNEL = 'runtime:liveness'
  * hand-maintained roster of gestures; `AgentStore.load` runs at mount and on a launch this window
  * made. ⛔ **So a conversation an AGENT spawned reached no list at all**: it is reserved under no
  * owner, its sink is `NO_SURFACE`, its ledger rows go to a discard, and no window performed a
- * gesture — which is precisely `534`'s report, *"I don't see its conversation on the left menu"*
- * over an agent that had been running for a minute.
+ * gesture — which is precisely `534`'s defect: an agent that had been running for a minute was
+ * nowhere in the left menu.
  *
  * ⚑ **HO-013 §3 is the shape of the defect**: *"a rule that must be remembered each time is a rule
  * that will eventually be forgotten."* The roster of gestures is that rule, and a spawn is the

@@ -240,7 +240,7 @@ describe('transcript fold — the neutral unknown label (072)', () => {
  *
  * ⚠️ **084 located this in the wrong branch**, and reproducing rather than trusting the location is
  * what found it: it named the `turn` fold's missing `settlePending`, which is real and is fixed
- * here too, but it is not what bit him. The latch would have gone on silently swallowing every
+ * here too, but it is not what caused this. The latch would have gone on silently swallowing every
  * subsequent ending in any conversation that had ever been resumed.
  */
 describe('transcript fold — a card cannot outlive the turn or the session (085)', () => {

@@ -543,9 +543,9 @@ describe('the rail says where the Sessions list comes from, in words (153 §4)',
  * A read-only conversation found outside BroBot must not appear among the app’s own
  * conversation rail rows.
  *
- * He was right about the row: one of his own Claude conversations, from his own project, swept out
- * of `~/.claude` by `046`/`047` and indexed whole. ⚑ **It was not a bug in the sweep, it was the
- * wrong surface.** `047`'s split — *"what do we hold"* against *"what can I pick up again"* — puts
+ * The row was a person's own Claude conversation, from their own project, swept out of `~/.claude`
+ * by `046`/`047` and indexed whole. ⚑ **It was not a bug in the sweep, it was the wrong surface.**
+ * `047`'s split — *"what do we hold"* against *"what can I pick up again"* — puts
  * an adopted row in the first and never the second, and it was sitting in the list whose entire
  * purpose is picking things up.
  *

@@ -1112,7 +1112,7 @@ describe('§10 · the pasted-image root', () => {
  * so a keep that took the wrong file cannot pass either.
  */
 describe('§11 · ⛔ 539 · a flag that says it keeps something keeps it', () => {
-  /** His shape: the userData one level down, and `--dir` naming the directory above it. */
+  /** The shape on a real machine: the userData one level down, and `--dir` naming the directory above it. */
   function parentOfAUserData(profiles = ['default'], enclosing = ['@brobot2']) {
     const root = fixture()
     const parent = join(root, ...enclosing)

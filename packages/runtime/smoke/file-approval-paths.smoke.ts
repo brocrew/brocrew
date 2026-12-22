@@ -30,7 +30,7 @@ import { bundledCodexTransportFactory } from './bundled-codex'
  * approval."* `FileChangeRequestApprovalParams` genuinely carries no paths — `{threadId, turnId,
  * itemId, startedAtMs, reason?, grantRoot?}` — so the card is not dropping something it was handed.
  * The open question is the OTHER end of the correlation: `ThreadItem.fileChange` carries
- * `changes: FileUpdateChange[]` under the same `itemId`, and the PM saw the change item in the
+ * `changes: FileUpdateChange[]` under the same `itemId`, and the change item was seen in the
  * transcript **before** the card.
  *
  * ⚠️ **This is a measurement and it is deliberately not reasoned from the types.** 096 already

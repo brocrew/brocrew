@@ -227,8 +227,8 @@ describe('a stale activity cannot make an idle session look busy (099)', () => {
     }
   })
 
-  it('⚠️ streaming still outranks the host, which is 042 direction and the person saw it too', () => {
-    // Between 19:35:50 and 19:36:07 his model streamed a whole message with the turn already
+  it('⚠️ streaming still outranks the host, which is 042 direction and was seen live', () => {
+    // Between 19:35:50 and 19:36:07 the model streamed a whole message with the turn already
     // closed. `idle` was the host's honest answer to "am I driving a turn" and the wrong answer to
     // "is anything happening". The delta arriving is the freshest fact there is.
     expect(sessionDoing({ ...base, status: 'idle', streaming: true })).toBe('replying')

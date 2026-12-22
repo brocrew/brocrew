@@ -236,9 +236,8 @@ export type ForestNode = ForestConversation | ForestTask
  * The forest a window draws from the person down: a {@link ForestReading} and the pages read after
  * it, put together by the window.
  *
- * > ⚑ ***"In the Team ui: I want a tab to switch to a graph vue. we see the user at the top,
- * > followed by all brobot conversations right after, and each brobot converation with its own
- * > children etc.. each of them represent a task or converation."***
+ * ⚑ The person is at the top, every BroBot conversation right below, and each conversation's own
+ * children below it. Each node is a task or a conversation.
  *
  * {@link readAt} is not a claim about now: a surface drawing an age beside a doing word
  * draws `WhatIsBeingDone`'s stamp and not this one.

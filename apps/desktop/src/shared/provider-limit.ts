@@ -375,7 +375,7 @@ const retractedBy = (wall: ProviderLimitSeen, takingWork: readonly ProviderTakin
  *
  * ## ⛔ Why the fold is on the WINDOW and not on the event
  *
- * ⚠️ **His run recorded the same claude sentence five times in one conversation**, and Codex's line
+ * ⚠️ **One run recorded the same claude sentence five times in one conversation**, and Codex's line
  * carries a percentage that climbs — so two frames about one wall are two different strings. ⛔
  * **One provider at one limit is ONE thing a person needs to know**, and the newest observation is
  * the one that is true: it carries the current percentage and the current reset.

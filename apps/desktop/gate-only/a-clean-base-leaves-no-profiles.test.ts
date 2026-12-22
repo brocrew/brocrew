@@ -68,15 +68,15 @@ const CLI = join(REPO, 'scripts', 'clean-base.mjs')
 const HIS_PROFILES = ['default', 'developer', 'mem-1', 'mem-2', 'repo-investigation'] as const
 
 /**
- * 🔴 **What the menu ANSWERS for his tree — his five ON DISK, plus the seeded slug, which is in
+ * 🔴 **What the menu ANSWERS for that tree — the five ON DISK, plus the seeded slug, which is in
  * the answer whether or not anything was ever written for it** (`provider-homes.ts:190`).
  *
  * ## ⚑ 592 · the two used to be the same list, and `HO-078` §2 parted them
  *
- * ⛔ **`default` was both one of his five AND the seeded slug**, so `[...HIS_PROFILES]` was the
+ * ⛔ **`default` was both one of the five AND the seeded slug**, so `[...HIS_PROFILES]` was the
  * right answer by coincidence — `a-comparison-tested-where-both-sides-agree-measures-nothing`,
  * sitting in the expectation rather than in the code. ⚑ **The rename separates them**, and the
- * assertion is stronger for it: the always-present member is now visibly not one of his.
+ * assertion is stronger for it: the always-present member is now visibly not one of the five.
  *
  * ⚠️ **Derived in the reader's own order** — the seeded slug first, then the rest sorted — rather
  * than typed, so this cannot drift from `listProfileIds` the next time either moves.
@@ -84,11 +84,11 @@ const HIS_PROFILES = ['default', 'developer', 'mem-1', 'mem-2', 'repo-investigat
 const THE_MENU_FOR_HIS_TREE = [
   DEFAULT_PROFILE_ID,
   // ⛔ **Widened to `string[]` deliberately, and the COMPILER is why it has to be.** ⚑ `as const`
-  // makes `HIS_PROFILES` a union of his five literals, and `tsc` refuses to compare it with the
+  // makes `HIS_PROFILES` a union of the five literals, and `tsc` refuses to compare it with the
   // seeded slug at all — *"types … and `'brobot'` have no overlap"*. ⚠️ **That refusal is this
   // constant's own claim, asserted by the type system rather than by an expectation**: the seeded
-  // slug is not one of his, which is exactly what `592` parted. 🔴 The filter is kept rather than
-  // dropped, because the day somebody adds the seeded slug to his five it must not appear twice.
+  // slug is not one of the five, which is exactly what `592` parted. 🔴 The filter is kept rather than
+  // dropped, because the day somebody adds the seeded slug to the five it must not appear twice.
   ...([...HIS_PROFILES] as string[]).filter((id) => id !== DEFAULT_PROFILE_ID).sort(),
 ]
 
@@ -97,7 +97,7 @@ const THE_MENU_FOR_HIS_TREE = [
  * {@link mustNameScratch} FIRST — before its `try`, so a refusal of the guard's is never read as one
  * of the script's. ⚑ Its directories are {@link fixture}'s now rather than a `mkdtemp` of this
  * file's own, because the guard knows only the fixtures that module made: a `--dir` anywhere else —
- * his userData included — throws before anything is spawned.
+ * a real userData included — throws before anything is spawned.
  *
  * ⚠️ **Module-level, with no return type after the parameters, on purpose.**
  * `clean-base-starts-only-on-scratch.test.mjs` reads these two as TEXT the way it reads
@@ -151,7 +151,7 @@ describe('a clean base that leaves no profiles standing (352)', () => {
     }
     writeFileSync(join(userData, 'brobot2.sqlite'), 'ledger\n')
     // ⛔ **An upper bound on the acceptance assertion** (352 review). `listProfileIds` returns
-    // `['default']` for a `userData` that does not exist at all, so "the menu is empty of his
+    // `['default']` for a `userData` that does not exist at all, so "the menu is empty of those
     // profiles" is equally true of a reset that deleted the whole directory. Something has to
     // survive, and `exports/` is the thing `350` says must.
     mkdirSync(join(userData, 'exports'), { recursive: true })
@@ -191,7 +191,7 @@ describe('a clean base that leaves no profiles standing (352)', () => {
     ).toEqual(THE_MENU_FOR_HIS_TREE)
   })
 
-  it('⛔ after a clean base the launcher offers `default`, and nothing he made', () => {
+  it('⛔ after a clean base the launcher offers `default`, and none of the profiles that were there', () => {
     const userData = plantHisMachine()
     expect(listProfileIds(userData), 'the fixture has profiles a wrong answer would keep').toEqual(
       THE_MENU_FOR_HIS_TREE,

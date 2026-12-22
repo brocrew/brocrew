@@ -502,7 +502,7 @@ describe('§5 · `HO-080` §1.3 — a wall-ending record that is not chatter and
 
 /* ──────────────────── §6 · end to end, through a real ledger and a real index ──────────────────── */
 
-describe('§6 · his own state, planted in a database and read back', () => {
+describe('§6 · the measured state, planted in a database and read back', () => {
   let db: AppDatabase
   let store: SessionStore
   let userData: string
@@ -903,7 +903,7 @@ describe('§6 · his own state, planted in a database and read back', () => {
     for (const sql of statements) expect(plan(sql)).not.toContain('events_provider_clear_idx')
   })
 
-  it('🔴 his whole screenshot, end to end: two records in, one sentence out, then nothing', () => {
+  it('🔴 the whole screenshot, end to end: two records in, one sentence out, then nothing', () => {
     // ⛔ **The dispatch in one test.** Two claude walls of different shapes become ONE condition
     // that admits what it does not know — and the moment Claude answers, the band is empty.
     conversation('sess_claude')

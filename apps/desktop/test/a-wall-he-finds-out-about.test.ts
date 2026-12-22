@@ -40,7 +40,7 @@ import { WALK_COVERS } from '../src/shared/questions'
  * | 2026-09-18 | `claude is approaching its rate limit (seven_day); resets …` | 5 |
  *
  * ⚠️ **Both providers hit a weekly wall inside two days of real use.** ⛔ The only record was a
- * non-fatal `error` row in a transcript nobody was reading — so the fact that his agents were about
+ * non-fatal `error` row in a transcript nobody was reading — so the fact that the agents were about
  * to stop working reached no surface at all. 🔴 *"A provider limit that will stop his agents
  * working is not a ledger event. It belongs where everything else that needs him belongs — the
  * queue."*
@@ -59,7 +59,7 @@ import { WALK_COVERS } from '../src/shared/questions'
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
-/* ─────────────────────────── §0 · his own two runs, verbatim ─────────────────────────── */
+/* ─────────────────────────── §0 · two real runs, verbatim ─────────────────────────── */
 
 /** MEASURED — `533` §0, the claude line, five times in one conversation. */
 const CLAUDE_SAID =
@@ -249,7 +249,7 @@ describe('§2 · every sentence the adapters compose is still read as a wall', (
 /* ──────────────────── §3 · the fold: provider and window, not event ──────────────────── */
 
 describe('§3 · five identical events are ONE thing a person needs to know', () => {
-  it('🔴 his claude run: five events, one wall', () => {
+  it('🔴 the claude run: five events, one wall', () => {
     // ⛔ **§2.3 of the brief, measured.** The same sentence five times in one conversation, folded
     // on the provider and the window rather than on the event.
     const five = [0, 1, 2, 3, 4].map((n) => seen(CLAUDE_SAID, NOW - 60_000 * (5 - n)))
@@ -328,7 +328,7 @@ describe('§3 · five identical events are ONE thing a person needs to know', ()
 /* ──────────────────────── §4 · the sentence a person acts on ──────────────────────── */
 
 describe('§4 · consequence first, and never more than the provider said', () => {
-  it('🔴 his exact state: what the band says about claude', () => {
+  it('🔴 the measured state: what the band says about claude', () => {
     expect(providerLimitSays(seen(CLAUDE_SAID), NOW)).toBe(
       'Work on Claude is about to stop. It comes back in 5 days.',
     )
@@ -449,7 +449,7 @@ describe('§5 · the band, and the three things it is not', () => {
     expect(view?.unread).toBe(true)
   })
 
-  it('🔴 his two walls, as the band draws them', () => {
+  it('🔴 the two walls, as the band draws them', () => {
     const view = providerLimitsView(
       walked(foldProviderLimits([seen(CLAUDE_SAID), seen(CODEX_SAID)], [], NOW)),
       true,
@@ -524,9 +524,9 @@ describe('§5 · the band, and the three things it is not', () => {
   })
 })
 
-/* ──────────── §6 · end to end: his two runs, planted in a real ledger ──────────── */
+/* ──────────── §6 · end to end: the two runs, planted in a real ledger ──────────── */
 
-describe('§6 · the ledger he already had, read back as two walls', () => {
+describe('§6 · the ledger from before, read back as two walls', () => {
   let db: AppDatabase
   let store: SessionStore
   let userData: string
@@ -563,7 +563,7 @@ describe('§6 · the ledger he already had, read back as two walls', () => {
   }
 
   it('🔴 five claude lines and two codex lines become TWO things he is told', () => {
-    // ⛔ **His own runs, planted as the app wrote them**: two conversations, seven non-fatal error
+    // ⛔ **The real runs, planted as the app wrote them**: two conversations, seven non-fatal error
     // rows, and the wall recorded in a transcript nobody was reading.
     conversation(
       'sess_claude',

@@ -11,11 +11,8 @@ import { unreadSays } from './rows-unread'
  *
  * ## Keep delegated work and its state visible
  *
- * > ⚑ *"in the right panel where we have the robot avatar, can we see the list of tasks opened by
- * > the agent and see their live status…?"*
- *
- * > ⚑ *"I don't see the list of tasks in the right panel where brobot avatar is, showing the tasks
- * > it assigned so far and their status etc.?"*
+ * The right panel, where the agent's avatar is, lists the tasks the agent has given out and their
+ * live status.
  *
  * `506` refused to build it and gave three reasons. Two of them are honoured here and the third is
  * the reason this file exists at all.

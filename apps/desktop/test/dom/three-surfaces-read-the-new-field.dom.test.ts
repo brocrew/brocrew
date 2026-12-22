@@ -176,7 +176,7 @@ const bar = (waiting: ConversationWait | undefined): Mounted =>
     { width: 1200, height: 400 },
   )
 
-describe('636 §2 · the header pill, which is the surface the person photographed', () => {
+describe('636 §2 · the header pill, where the defect was seen', () => {
   it('🔴 it says another agent owes the next move, and it is drawn whole', async () => {
     const m = bar('waiting-on-a-worker')
     await nextTick()

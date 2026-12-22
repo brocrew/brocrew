@@ -35,9 +35,8 @@ import { A_PERSON_ADDRESSED } from './outgoing-card'
  *
  * ## Show the whole conversation and work hierarchy
  *
- * ⚠️ ***"In the Team ui: I want a tab to switch to a graph vue. we see the user at the top, followed
- * by all brobot conversations right after, and each brobot converation with its own children etc..
- * each of them represent a task or converation."***
+ * ⚠️ **The Team page has a tab with the person at the top, every BroBot conversation right below,
+ * and each conversation's own children below it. Each node is a task or a conversation.**
  *
  * ## ⛔ A FLAT pre-order list, and the flatness is the design
  *

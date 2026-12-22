@@ -101,7 +101,7 @@ describe('the state a reader gets stranded in (313 §3.3)', () => {
     const { window, released } = aPersonSession()
 
     // ⛔ The retained slab is `max(page, WINDOW_MAX_EVENTS − WINDOW_RELEASE_CHUNK)` from the OLDEST
-    // end — 3,750 events, ordinals 0…3749. That is the window he was looking at.
+    // end — 3,750 events, ordinals 0…3749. That is the window left on screen.
     expect(window.entries.length).toBe(WINDOW_MAX_EVENTS - WINDOW_RELEASE_CHUNK)
     expect(window.from).toBe(0)
     expect(window.entries.at(-1)?.ordinal).toBe(3749)

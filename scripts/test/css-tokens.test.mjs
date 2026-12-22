@@ -131,7 +131,7 @@ describe('the guard over the renderer tree', () => {
 
   /**
    * The other list, reported and not enforced. These four are undeclared everywhere and every use
-   * carries a fallback, which the rule permits. A sweep is the PM's call, so they are pinned here to
+   * carries a fallback, which the rule permits. A sweep is separate work, so they are pinned here to
    * stay visible rather than fixed.
    */
   // Empty since the app-wide look: SignInPanel's four fallback names became semantic tokens.
