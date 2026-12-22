@@ -95,6 +95,7 @@ type Resources = Readonly<Record<Provider, ProviderResources>>
 const RESOURCES: Resources = {
   claude: { running: 2, at: NOW, rssBytes: 1.3 * 1024 ** 3, cpuPercent: 34.4 },
   codex: { running: 0, at: NOW, rssBytes: 0, cpuPercent: 0 },
+  opencode: { running: 0, at: NOW, rssBytes: 0, cpuPercent: 0 },
 }
 const VERSIONS: Readonly<Record<Provider, ProviderVersion>> = {
   claude: {
@@ -113,6 +114,7 @@ const VERSIONS: Readonly<Record<Provider, ProviderVersion>> = {
     },
   },
   codex: { version: null, reason: 'Codex could not be asked for its version just now.' },
+  opencode: { version: null, reason: 'OpenCode was not asked.' },
 }
 const FIVE_HOURS: ProviderUsageReading = {
   window: 'five_hour',
@@ -124,6 +126,7 @@ const FIVE_HOURS: ProviderUsageReading = {
 const USAGE: Readonly<Record<Provider, readonly ProviderUsageReading[]>> = {
   claude: [FIVE_HOURS],
   codex: [],
+  opencode: [],
 }
 
 const LIST = (provider: Provider): ModelList => ({
@@ -242,7 +245,7 @@ const comeBack = async (): Promise<void> => {
  * The minute clocks that keep a reset said as "in 2 h" true: the screen's and one for each card's
  * connections, armed while the screen is mounted, and never a sample.
  */
-const MINUTE_CLOCKS = 3
+const MINUTE_CLOCKS = 1 + PROVIDER_DESCRIPTORS.length
 
 describe('§1 · 25cca325 · what is running is sampled only while a person can see the screen', () => {
   beforeEach(() => {
@@ -359,13 +362,14 @@ describe('§1 · 25cca325 · what is running is sampled only while a person can 
     await flush()
     // The screen's own listener, the window's usage holder while this screen reads it, and each
     // card's connections and their records.
-    expect(runtime.onProvidersChanged).toHaveBeenCalledTimes(6)
+    const subscriptions = 2 + 2 * PROVIDER_DESCRIPTORS.length
+    expect(runtime.onProvidersChanged).toHaveBeenCalledTimes(subscriptions)
     m.unmount()
     await vi.advanceTimersByTimeAsync(60_000)
     await flush()
     expect(runtime.providerResources).toHaveBeenCalledTimes(1)
     // This screen was the holder's only reader, so all of them go.
-    expect(unsubscribe).toHaveBeenCalledTimes(6)
+    expect(unsubscribe).toHaveBeenCalledTimes(subscriptions)
     // ⚑ The window's own events no longer reach it.
     await leaveTheFront()
     await comeBack()
@@ -409,7 +413,7 @@ describe('§2 · 25cca325 · the provider’s own change notices redraw the scre
     const { m, runtime, usageMoved, tell } = theScreen()
     await settled()
     expect(runtime.providerUsage).toHaveBeenCalledTimes(1)
-    expect(m.all('provider-card')).toHaveLength(2)
+    expect(m.all('provider-card')).toHaveLength(PROVIDER_DESCRIPTORS.length)
     const checkedBefore = runtime.checkProviderAuth.mock.calls.slice()
     tell({ what: 'usage', provider: 'claude' })
     await settled()

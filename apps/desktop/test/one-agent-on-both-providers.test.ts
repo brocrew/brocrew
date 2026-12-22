@@ -187,7 +187,7 @@ describe('one normal agent on both providers', () => {
         world.clock++,
       )
       const captures: {
-        provider: 'claude' | 'codex'
+        provider: Provider
         context: InstructionContext
         bundle: ReturnType<typeof profileBundleSpans>
         lead: ReturnType<typeof thisConversationSpans>

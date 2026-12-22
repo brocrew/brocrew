@@ -8,6 +8,7 @@ import {
 import { join } from 'node:path'
 import {
   nativeExportSupport,
+  noOwnRecord,
   linesAsRows,
   writeBundleExport,
   writeNativeExport,
@@ -74,6 +75,8 @@ export class SessionBundles {
     if (home === null) {
       throw new Error('This conversation ran on a server, so there is nothing to export here.')
     }
+    const notRead = noOwnRecord(row.provider)
+    if (notRead !== undefined) throw new Error(`${notRead} There is no file of it to export.`)
     const path = this.deps.nativeTranscriptPath(row.provider, home, row.ref)
     if (path === null) {
       throw new Error(

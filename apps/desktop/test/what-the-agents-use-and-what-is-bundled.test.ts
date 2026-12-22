@@ -77,13 +77,17 @@ describe('resourcesFromTheListing', () => {
       row(20, 1, 3_000, 10), // a codex root
       row(30, 1, 9_999, 99), // an unrelated process: never counted
     ]
-    const out = resourcesFromTheListing(rows, { claude: [10], codex: [20] }, AT)
+    const out = resourcesFromTheListing(rows, { claude: [10], codex: [20], opencode: [] }, AT)
     expect(out.claude).toEqual({ running: 1, rssBytes: 1_250 * 1024, cpuPercent: 7.8, at: AT })
     expect(out.codex).toEqual({ running: 1, rssBytes: 3_000 * 1024, cpuPercent: 10, at: AT })
   })
 
   it('⛔ a root that is no longer in the listing is not running and counts nothing', () => {
-    const out = resourcesFromTheListing([row(10, 1, 500, 1)], { claude: [10, 999], codex: [] }, AT)
+    const out = resourcesFromTheListing(
+      [row(10, 1, 500, 1)],
+      { claude: [10, 999], codex: [], opencode: [] },
+      AT,
+    )
     expect(out.claude).toMatchObject({ running: 1, rssBytes: 500 * 1024 })
     expect(out.codex).toEqual({ running: 0, rssBytes: 0, cpuPercent: 0, at: AT })
   })
@@ -91,25 +95,26 @@ describe('resourcesFromTheListing', () => {
   it('⛔ a process under two roots is counted once, and a root under another root is not counted twice', () => {
     const rows = [row(10, 1, 100, 1), row(11, 10, 100, 1), row(12, 11, 100, 1)]
     // 11 is a root of its own AND under 10: the whole tree is 300, never 500.
-    const out = resourcesFromTheListing(rows, { claude: [10, 11], codex: [] }, AT)
+    const out = resourcesFromTheListing(rows, { claude: [10, 11], codex: [], opencode: [] }, AT)
     expect(out.claude).toMatchObject({ running: 2, rssBytes: 300 * 1024, cpuPercent: 3 })
     // …and the same child is not counted again for the other provider.
-    const shared = resourcesFromTheListing(rows, { claude: [10], codex: [11] }, AT)
+    const shared = resourcesFromTheListing(rows, { claude: [10], codex: [11], opencode: [] }, AT)
     expect(shared.claude.rssBytes).toBe(300 * 1024)
     expect(shared.codex).toMatchObject({ running: 1, rssBytes: 0 })
   })
 
   it('⚑ a process that is its own parent does not loop, and a cycle is walked once', () => {
     const rows = [row(10, 10, 100, 1), row(11, 12, 100, 1), row(12, 11, 100, 1)]
-    const out = resourcesFromTheListing(rows, { claude: [10, 11], codex: [] }, AT)
+    const out = resourcesFromTheListing(rows, { claude: [10, 11], codex: [], opencode: [] }, AT)
     expect(out.claude).toMatchObject({ running: 2, rssBytes: 300 * 1024 })
   })
 
   it('⚑ CPU is summed to a tenth', () => {
     const rows = [row(10, 1, 1, 0.1), row(11, 10, 1, 0.2), row(12, 10, 1, 0.3)]
-    expect(resourcesFromTheListing(rows, { claude: [10], codex: [] }, AT).claude.cpuPercent).toBe(
-      0.6,
-    )
+    expect(
+      resourcesFromTheListing(rows, { claude: [10], codex: [], opencode: [] }, AT).claude
+        .cpuPercent,
+    ).toBe(0.6)
   })
 })
 

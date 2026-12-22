@@ -16,10 +16,13 @@ import {
   type CodexSubscriptionSeams,
 } from './codex/subscription'
 import type { ConnectionKind, KeyPolicy } from './kind'
+import { checkOpencodeEndpoint, opencodeApiKey, opencodeLocal } from './opencode/model-endpoint'
 import { serverKind } from './server-link'
 
 /** Each provider's key kind, for a key that belongs to no connection yet. */
-export const keyPolicies: Readonly<Record<Provider, KeyPolicy>> = {
+export const keyPolicies: Readonly<
+  Record<'claude' | 'codex', KeyPolicy> & Partial<Record<Provider, KeyPolicy>>
+> = {
   claude: claudeKeyPolicy,
   codex: codexKeyPolicy,
 }
@@ -38,7 +41,7 @@ export interface RegisteredKind {
   /** Whether the sign-in a kind runs on is here now. A kind with a key is set up by its key. */
   readonly held?: () => boolean
   /** Asks the provider about a saved key, when a person asks for a check. */
-  readonly checkKey?: (key: string) => Promise<ApiKeyCheck>
+  readonly checkKey?: (key: string, record: ProviderConnection) => Promise<ApiKeyCheck>
 }
 
 export interface KindSeams {
@@ -53,20 +56,23 @@ export function registeredKinds({ claude, codex }: KindSeams): readonly Register
       kind: claudeSubscription(claude),
       held: askedOnceAMoment(() => machineLoginHeld(claude.platform)),
     },
-    { kind: claudeApiKey(claude), checkKey: claudeKeyPolicy.check },
+    { kind: claudeApiKey(claude), checkKey: (key) => claudeKeyPolicy.check(key) },
     {
       kind: codexSubscription(codex),
       held: () => codexSignInHeld(codex.paths),
     },
-    { kind: codexApiKey(), checkKey: codexKeyPolicy.check },
+    { kind: codexApiKey(), checkKey: (key) => codexKeyPolicy.check(key) },
     { kind: serverKind('claude') },
     { kind: serverKind('codex') },
+    { kind: opencodeLocal },
+    { kind: opencodeApiKey, checkKey: (key, record) => checkOpencodeEndpoint(record, key) },
   ]
 }
 
 /** The kind a recorded connection is of. Its record says how it signs in; nothing above reads that. */
 export function kindIdOf(record: ProviderConnection): string {
   if (record.sshHost != null) return `${record.provider}-server`
+  if (record.authMethod === 'none') return `${record.provider}-local`
   return `${record.provider}-${record.authMethod === 'api-key' ? 'api-key' : 'subscription'}`
 }
 
@@ -82,13 +88,23 @@ const WITH_A_KEY: Offers = {
 }
 // The subscription is built in, so there is no removing it.
 // It signs in on the server, not through this Mac, and is removed like any added connection.
-const ON_A_SERVER: Offers = {
+const WITH_NO_LOCAL_LOGIN: Offers = {
   actions: ['check', 'rename', 'remove'],
   attention: { absent: 'Needs attention', stale: 'Needs attention' },
 }
 const WITH_A_SIGN_IN: Offers = {
   actions: ['check', 'sign-in', 'rename'],
   attention: { absent: 'Needs sign-in', stale: 'Needs sign-in' },
+}
+
+function offersFor(kind: ConnectionKind<unknown>): Offers & { connectionId?: string } {
+  if (kind.onAServer) return WITH_NO_LOCAL_LOGIN
+  const keyed = secretField(kind) !== undefined
+  if (kind.modelUrl) return keyed ? WITH_A_KEY : WITH_NO_LOCAL_LOGIN
+  return {
+    connectionId: compatibilityConnectionId(kind.provider, keyed ? 'api-key' : 'sign-in'),
+    ...(keyed ? WITH_A_KEY : WITH_A_SIGN_IN),
+  }
 }
 
 /** A provider's kinds as data a screen draws. */
@@ -105,15 +121,7 @@ export function kindViews(
       ...(kind.note === undefined ? {} : { note: kind.note }),
       ...(kind.help === undefined ? {} : { help: kind.help }),
       signIn: kind.signIn !== undefined,
-      ...(kind.onAServer
-        ? ON_A_SERVER
-        : {
-            connectionId: compatibilityConnectionId(
-              provider,
-              secretField(kind) === undefined ? 'sign-in' : 'api-key',
-            ),
-            ...(secretField(kind) === undefined ? WITH_A_SIGN_IN : WITH_A_KEY),
-          }),
+      ...offersFor(kind),
     }))
 }
 

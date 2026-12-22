@@ -160,6 +160,12 @@ for (const [name, importer, target, rule] of [
     'claude-not-to-other-provider',
   ],
   [
+    'third provider to another',
+    'packages/runtime/src/opencode/native.ts',
+    'packages/runtime/src/codex/native.ts',
+    'opencode-not-to-other-provider',
+  ],
+  [
     'portable layouts',
     'apps/desktop/src/main/providers/workspace-layout.mjs',
     'apps/desktop/src/main/providers/claude/layout.mjs',

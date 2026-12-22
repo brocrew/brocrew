@@ -524,7 +524,7 @@ describe('§2 · the three sentences 531 repaired, by name', () => {
   // *is it drawn at all* instead (`invert-a-defect-assertion-never-delete-it`). ⚑ **D-016 deleted
   // the Home row itself**, and that negative went with the row it was about.
   const REPAIRED: readonly [string, string][] = [
-    ['rail-sessions', 'Includes chats from Claude and Codex on this computer.'],
+    ['rail-sessions', 'Includes chats from Claude, Codex, and OpenCode on this computer.'],
   ]
 
   for (const width of [251.68, WIDE_RAIL_W]) {

@@ -30,6 +30,7 @@ const rules: Kept = {
     },
   ],
   codex: [],
+  opencode: [],
 }
 
 function screen(sessions: () => Partial<ClientSessionApi> | undefined) {
@@ -70,7 +71,7 @@ it('reads and removes through ancestor injection with each receiver and the exac
     keptRules: vi.fn<ClientSessionApi['keptRules']>(function (this: { marker: string }) {
       expect(this.marker).toBe('second')
       calls.push('refresh')
-      return Promise.resolve({ claude: [], codex: [] })
+      return Promise.resolve({ claude: [], codex: [], opencode: [] })
     }),
   }
   selected = second

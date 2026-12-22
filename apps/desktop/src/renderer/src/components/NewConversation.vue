@@ -42,6 +42,8 @@ import { createSignInGesture } from '../lib/sign-in-gesture'
 import { signInFact } from '../composables/useProfileSignIn'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
+import { useConnectionKinds } from '../composables/useConnectionKinds'
+import { runsOnSignIn } from '../lib/connection-kinds'
 import type { SendIntent } from '../lib/session-store'
 import PromptComposer from './PromptComposer.vue'
 import SessionHeader from './SessionHeader.vue'
@@ -163,6 +165,10 @@ const stillAsking = (asked: { readonly provider: Provider; readonly profileId: s
 /** Answers check stillAsking: under the NewAgent overlay the pair can change mid-gesture. */
 const signInClient = useClientProviders()
 const providerName = useProviderNames(signInClient)
+const connectionKinds = useConnectionKinds(signInClient)
+/** A provider whose kinds offer no sign-in is set up by adding a connection. */
+const lacking = (provider: Provider): string =>
+  connectionKinds.of(provider)?.some(runsOnSignIn) === false ? 'set up' : 'signed in'
 const signInHere = createSignInGesture({
   pair: () => ({ provider: props.defaultProvider, profileId: profileId.value }),
   bridge: () => signInClient,
@@ -401,7 +407,7 @@ const providerProblems = computed(() =>
             said:
               provider === props.defaultProvider && unreachedServer.value !== null
                 ? `${unreachedServer.value} can't be reached.`
-                : `${providerName(provider) ?? 'This provider'} isn't signed in.`,
+                : `${providerName(provider) ?? 'This provider'} isn't ${lacking(provider)}.`,
           },
         ]
       : [],

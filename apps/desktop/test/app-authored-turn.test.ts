@@ -219,6 +219,7 @@ describe('the go-ahead reaches the provider and is signed by BroBot (278 §1)', 
         promptUpdates: {
           'memory:claude:': 'seen',
           'memory:codex:': 'seen',
+          'memory:opencode:': 'seen',
           'memory-nudge': 'checked',
         },
       },

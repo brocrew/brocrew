@@ -191,6 +191,7 @@ describe('670 §6 · the plan go-ahead tells its two cases apart', () => {
       promptUpdates: {
         'memory:claude:': 'seen',
         'memory:codex:': 'seen',
+        'memory:opencode:': 'seen',
         'memory-nudge': 'checked',
       },
     })

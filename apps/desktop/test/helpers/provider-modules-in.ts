@@ -1,3 +1,4 @@
+import { idleOpencode } from './idle-opencode'
 import { createProviderModules, type ProviderModuleInputs } from '../../src/main/providers'
 import { homePathsForProvider } from '../../src/main/connections/homes'
 
@@ -23,5 +24,6 @@ export function providerModulesIn(
       auth: {},
     },
     codex: { runtime: { command }, home: seams.codex ?? {}, auth: { command } },
+    opencode: idleOpencode,
   })
 }

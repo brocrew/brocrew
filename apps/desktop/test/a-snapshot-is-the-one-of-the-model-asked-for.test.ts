@@ -119,7 +119,10 @@ const codexLike = {
 } satisfies ProviderSnapshotFile
 
 const files = (claude: ProviderSnapshotFile = claudeLike()) =>
-  ({ claude, codex: codexLike }) satisfies Record<Provider, ProviderSnapshotFile>
+  ({ claude, codex: codexLike, opencode: null }) satisfies Record<
+    Provider,
+    ProviderSnapshotFile | null
+  >
 
 const found = (answer: SnapshotAnswer) => {
   if (!answer.found) throw new Error(`not found: ${answer.why}`)
@@ -209,7 +212,7 @@ describe('§2 · ⛔ never another model’s parts', () => {
 
     // ⚑ This build's files: no name one provider answers to is a name the other does.
     const names = (provider: Provider): string[] =>
-      Object.entries(SNAPSHOT_FILES[provider].models).flatMap(([id, one]) => [
+      Object.entries(SNAPSHOT_FILES[provider]!.models).flatMap(([id, one]) => [
         id,
         ...one.alsoCalled,
       ])
@@ -224,8 +227,8 @@ describe('§2 · ⛔ never another model’s parts', () => {
       const across = snapshotFor('codex', asked)
       expect(across, asked).toEqual({
         found: false,
-        why: `${asked} was not captured ${SNAPSHOT_FILES.codex.label}.`,
-        models: Object.keys(SNAPSHOT_FILES.codex.models),
+        why: `${asked} was not captured ${SNAPSHOT_FILES.codex!.label}.`,
+        models: Object.keys(SNAPSHOT_FILES.codex!.models),
       })
     }
     for (const asked of codex) {
@@ -237,11 +240,11 @@ describe('§2 · ⛔ never another model’s parts', () => {
   it('⚑ this build’s defaults are models it captured, each under its own provider', () => {
     for (const provider of ['claude', 'codex'] as const) {
       const file = SNAPSHOT_FILES[provider]
-      expect(file.defaultModel, provider).not.toBeNull()
-      expect(Object.keys(file.models), provider).toContain(file.defaultModel)
+      expect(file!.defaultModel, provider).not.toBeNull()
+      expect(Object.keys(file!.models), provider).toContain(file!.defaultModel)
       const snapshot = found(snapshotFor(provider, null))
       expect(snapshot.provider).toBe(provider)
-      expect(snapshot.model).toBe(file.defaultModel)
+      expect(snapshot.model).toBe(file!.defaultModel)
     }
   })
 })
@@ -312,7 +315,7 @@ describe('§3 · the totals leave out a part sent only once loaded', () => {
 
   it('⚑ on every model this build carries: the total is its parts but the loaded ones — words and tokens too', () => {
     for (const provider of ['claude', 'codex'] as const) {
-      for (const model of Object.keys(SNAPSHOT_FILES[provider].models)) {
+      for (const model of Object.keys(SNAPSHOT_FILES[provider]!.models)) {
         const snapshot = found(snapshotFor(provider, model))
         expect(
           { chars: snapshot.chars, words: snapshot.words, approxTokens: snapshot.approxTokens },

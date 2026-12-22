@@ -15,7 +15,7 @@ import type { InstructionInputs, SessionLaunchRead } from '../../../shared/instr
 
 import {
   allocate,
-  theProfileFileOf,
+  readAsSystemHint,
   composeSystemHint,
   conversationBlockCost,
   sendOurWorkspaceBodyOnce,
@@ -216,7 +216,9 @@ function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
     agentPreamble(inputs.identity),
   )
   const composed = composeSystemHint(injected, inputs.thisConversation, inputs.identity) ?? null
-  return {
+  // The CLI preloads the memory index into its prompt, so nothing shows a recall, and it writes
+  // memory with ordinary Write/Edit calls.
+  return readAsSystemHint(inputs, {
     memoryLoaded: claudeMemoryLoaded(agent),
     instructions: {
       injected,
@@ -231,21 +233,10 @@ function readSessionInstructions(inputs: InstructionInputs): SessionLaunchRead {
         claudeMemoryNote(agent),
         sentOnce !== null && injected.includes(sentOnce.kept) ? sentOnce.dropped : null,
       ),
-      // False: the CLI preloads the memory index into its prompt, so no tool call or citation shows
-      // a recall.
-      recallsReported: false,
-      // True: the CLI writes memory with ordinary Write/Edit tool calls, which appear in the
-      // transcript.
-      writesReported: true,
-      ...(inputs.thisConversation === undefined
-        ? {}
-        : { thisConversation: inputs.thisConversation }),
-      composed,
     },
-    systemHint: composed,
-    firstTurnLead: null,
-    profileFile: theProfileFileOf(inputs, refused),
-  }
+    composed,
+    profileRefused: refused,
+  })
 }
 
 export const instructions = {

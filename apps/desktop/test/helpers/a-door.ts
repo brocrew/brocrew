@@ -209,6 +209,7 @@ export function aDoor(
     connections: {
       list: () => [],
       kinds: aSignInKind,
+      add: notInThisTest('add'),
       update: notInThisTest('update'),
       remove: notInThisTest('remove'),
       addServer: notInThisTest('addServer'),
@@ -229,7 +230,7 @@ export function aDoorOverServers(
   connections: Partial<DoorOfTheHost['connections']> = {},
 ): DoorOfTheHost {
   const access = Object.fromEntries(
-    (['claude', 'codex'] as const).map((provider: Provider) => [
+    (['claude', 'codex', 'opencode'] as const).map((provider: Provider) => [
       provider,
       {
         auth: {},
@@ -339,6 +340,12 @@ export function withADoor(
     connections: {
       list: () => [],
       kinds: aSignInKind,
+      add: (input) =>
+        commands.add({
+          provider: input.provider,
+          name: input.name,
+          key: input.fields.key ?? '',
+        }),
       update: async (connectionId, change) => {
         const provider = change.provider!
         const changed = (updateConnectionMetadata ?? notInThisTest('update'))({

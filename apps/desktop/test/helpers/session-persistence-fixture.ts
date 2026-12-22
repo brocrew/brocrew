@@ -16,6 +16,7 @@ export function typedTurn(text: string, baseline?: PromptUpdateBaseline) {
     promptUpdates: {
       'memory:claude:': 'seen',
       'memory:codex:': 'seen',
+      'memory:opencode:': 'seen',
       'memory-nudge': 'checked',
       ...baseline,
     },

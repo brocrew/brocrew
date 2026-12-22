@@ -27,7 +27,7 @@ describe('provider choices in the public tools', () => {
     const { tool } = await setup()
     const give = tool('give_work')
     const schema = z.toJSONSchema(z.looseObject(give.input))
-    expect(schema.properties?.provider).toMatchObject({ enum: ['claude', 'codex'] })
+    expect(schema.properties?.provider).toMatchObject({ enum: ['claude', 'codex', 'opencode'] })
     expect(schema.required ?? []).not.toContain('provider')
     expect(give.description).toContain('"new" starts a new conversation')
     expect(give.description.toLowerCase()).toContain('an existing conversation keeps its provider')

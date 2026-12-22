@@ -22,7 +22,7 @@ import { mount, unmountAll } from './harness'
 const MIXED: ItsProvider = {
   provider: null,
   from: 'its-conversations-differ',
-  startedOn: { claude: 2, codex: 1 },
+  startedOn: { claude: 2, codex: 1, opencode: 0 },
 }
 
 const identity = (slug: string, over: Partial<AgentIdentity> = {}): AgentIdentity => ({

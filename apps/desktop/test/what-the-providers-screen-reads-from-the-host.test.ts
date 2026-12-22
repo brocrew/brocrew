@@ -84,7 +84,7 @@ describe('what the Providers screen reads from the host', () => {
 
   describe('usage', () => {
     it('🔴 nothing has arrived: an empty list per provider, and nothing is read to answer', () => {
-      expect(host.providerUsage()).toEqual({ claude: [], codex: [] })
+      expect(host.providerUsage()).toEqual({ claude: [], codex: [], opencode: [] })
     })
 
     it('🔴 a reading is kept with the moment it arrived, told once, and never recorded or sent as a row', async () => {

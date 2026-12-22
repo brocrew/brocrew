@@ -180,7 +180,7 @@ describe('the Providers page holds each provider’s controls on its own card', 
     })
     const m = mount(listed, {}, { width: 1180, height: 900 })
     await settle()
-    expect(m.all('provider-card')).toHaveLength(3)
+    expect(ids(m)).toEqual([...PROVIDER_DESCRIPTORS.map(({ id }) => id), 'fable'])
     expect(card(m, 'fable').textContent).toContain('Fable')
     expect(card(m, 'fable').querySelector('[data-provider-mark="fable"]')?.textContent).toContain(
       'F',
@@ -205,19 +205,20 @@ describe('the Providers page holds each provider’s controls on its own card', 
       debugOnly: true,
     }
     const providers = [experiment, ...PROVIDER_DESCRIPTORS]
+    const regular = PROVIDER_DESCRIPTORS.map(({ id }) => id)
     let m = listing(providers)
     await settle()
-    expect(ids(m)).toEqual(['claude', 'codex'])
+    expect(ids(m)).toEqual(regular)
     localStorage.setItem('brobot2.debugMode', 'true')
     m.unmount()
     m = listing(providers)
     await settle()
-    expect(ids(m)).toEqual(['claude', 'codex', 'lumen'])
+    expect(ids(m)).toEqual([...regular, 'lumen'])
     localStorage.removeItem('brobot2.debugMode')
     m.unmount()
     m = listing(providers)
     await settle()
-    expect(ids(m)).toEqual(['claude', 'codex'])
+    expect(ids(m)).toEqual(regular)
   })
   it('keeps an injected descriptor’s login wording without offering a bulk sign-in action', async () => {
     window.api.runtime.providerConnections = async () => fableConnectionFixtures()
