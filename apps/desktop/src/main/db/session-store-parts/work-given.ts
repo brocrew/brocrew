@@ -16,6 +16,7 @@ import {
   removeRowsBeforeTheDelete,
 } from '../conversation-tree'
 import { createDigestWindowRead } from '../digest-window-read'
+import { withWindowWriteFence } from '../window-write-fence'
 import { FOLD_TERM } from '../fold-index'
 import { forestListing } from '../../database/forest-listing'
 import type { ForestedNode } from '../forest-store'
@@ -729,7 +730,8 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     },
 
     deleteTheTree(tree) {
-      const deleted = deleteTheTree(db, tree)
+      // Its rows go together, so the window is told once that everything changed, not row by row.
+      const deleted = withWindowWriteFence(db, () => deleteTheTree(db, tree))
       for (const id of tree) {
         forgetTheKeptFoldsOf(id)
         ledgerWrites.delete(id)
