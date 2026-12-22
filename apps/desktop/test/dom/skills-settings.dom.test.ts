@@ -34,7 +34,7 @@ it('shows loading before an empty answer and a real empty state only afterwards'
     {},
   )
   await nextTick()
-  expect(m.q('skills-loading').textContent).toContain('Reading skills…')
+  expect(m.q('skills-loading').getAttribute('aria-busy')).toBe('true')
   expect(m.all('skills-empty')).toHaveLength(0)
   release()
   await vi.waitFor(() => expect(m.q('skills-empty').textContent).toBe('No skills yet.'))

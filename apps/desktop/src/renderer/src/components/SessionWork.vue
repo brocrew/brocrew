@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useClientApi } from '../client-provider/injection'
 import { WORK_SEARCH_WORDS } from '../../../shared/work-search-words'
 import { useWhoCalledWhom } from '../composables/useWhoCalledWhom'
+import CardEmpty from './CardEmpty.vue'
 import WorkSearchDialog from './WorkSearchDialog.vue'
 import { workSearchQuery, type WorkSearchQuery } from '../../../shared/work-search'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
@@ -166,15 +167,16 @@ const view = computed(() =>
         </li>
       </ol>
 
-      <div v-if="view.empty" class="empty" data-cy="work-empty">
-        <!-- 081's faceless dashed ring: no face, because there is no doing to claim. -->
-        <div class="ring"></div>
-        <p class="t">{{ view.empty }}</p>
-        <p class="s">Work given to other agents shows here.</p>
-      </div>
+      <CardEmpty
+        v-if="view.empty"
+        icon="#i-list"
+        :says="view.empty"
+        hint="Work given to other agents shows here."
+        data-cy="work-empty"
+      />
 
       <!-- ⛔ **The list may not be current, and the tab says WHICH of the two reasons** (434). -->
-      <p v-if="view.doubt" class="gap bb-note-box" data-cy="work-doubt">
+      <p v-if="view.doubt" class="bb-note-box" data-cy="work-doubt">
         <strong>This list may not be current</strong>
         {{ WORK_DOUBT_WORDS[view.doubt] }}
       </p>
@@ -184,7 +186,7 @@ const view = computed(() =>
       <!-- 🔴 **678 · F-R18 — the one sentence** (`rows-unread.ts`). ⚠️ It said *"This list is short …
            work this conversation gave out may be missing from it"*; since `671` the count also
            covers a row a drawn piece's STATE was composed from. -->
-      <p v-if="view.short" class="gap bb-note-box" data-cy="work-short">
+      <p v-if="view.short" class="bb-note-box" data-cy="work-short">
         <strong>{{ ROWS_UNREAD_LEAD }}</strong>
         {{ view.short }}
       </p>
@@ -195,8 +197,6 @@ const view = computed(() =>
     </template>
   </section>
 </template>
-
-<style scoped src="./read-gap-presentation.css"></style>
 
 <style scoped>
 .search-action {
@@ -276,41 +276,6 @@ const view = computed(() =>
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: var(--space-7) var(--space-5);
-  gap: var(--space-4);
-  text-align: center;
-}
-
-.ring {
-  width: 40px;
-  height: 40px;
-  border: 2px dashed var(--line-strong); /* raw: glyph stroke, drawn at its own width */
-  border-radius: 50%;
-}
-
-.empty .t {
-  margin: 0;
-  color: var(--text-soft);
-  font-size: var(--type-caption);
-  font-weight: var(--fw-medium);
-}
-
-.empty .s {
-  max-width: 34ch;
-  margin: 0;
-  color: var(--faint);
-  font-size: var(--type-caption);
-  line-height: 1.5;
-}
-
-.gap {
-  padding: var(--space-4) var(--space-5);
 }
 
 .covers {

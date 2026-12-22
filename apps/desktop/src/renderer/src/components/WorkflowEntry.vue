@@ -196,7 +196,9 @@ const outputName = computed(() => {
         <span v-if="tally && !embedded" class="wf-tally" data-cy="workflow-tally">{{ tally }}</span>
         <span class="wf-status" data-cy="workflow-status">{{ statusWord }}</span>
         <span v-if="runUsage" class="wf-usage" data-cy="workflow-usage">{{ runUsage }}</span>
-        <svg v-if="!embedded" class="icon chevron" :class="{ open }"><use href="#i-chevron" /></svg>
+        <svg v-if="!embedded" class="icon bb-chevron" :class="{ open }">
+          <use href="#i-chevron" />
+        </svg>
       </span>
     </div>
 
@@ -241,7 +243,7 @@ const outputName = computed(() => {
           </span>
           <svg
             v-if="phaseControl(phase)"
-            class="icon chevron"
+            class="icon bb-chevron"
             :class="{ open: listsRows(phase) }"
             data-cy="workflow-phase-chevron"
           >
@@ -445,17 +447,6 @@ const outputName = computed(() => {
   font-family: var(--font-mono);
 }
 
-.chevron {
-  width: 12px;
-  height: 12px;
-  transform: none;
-  transition: transform var(--dur-fast) ease;
-}
-
-.chevron.open {
-  transform: rotate(90deg);
-}
-
 .wf-tree {
   max-height: var(--wf-tree-max);
   padding: 0 var(--space-6) var(--space-4);
@@ -484,7 +475,7 @@ const outputName = computed(() => {
   color: var(--muted);
 }
 
-.wf-phase-head .chevron {
+.wf-phase-head .bb-chevron {
   width: 10px;
   height: 10px;
   margin-left: auto;

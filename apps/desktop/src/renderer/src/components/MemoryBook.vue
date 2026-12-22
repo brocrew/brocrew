@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingCards from './LoadingCards.vue'
 import ProviderLabel from './ProviderLabel.vue'
 import { readableError } from '../lib/session-record'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
@@ -245,7 +246,7 @@ const undoing = (one: MemoryAmendment) =>
 
 <template>
   <SheetTab class="memory-book" data-cy="memory-book">
-    <p v-if="loading && !reading" role="status">Reading memory…</p>
+    <LoadingCards v-if="loading && !reading" />
     <div v-if="error" class="notice">
       <p role="alert" data-cy="memory-error">{{ error }}</p>
       <button type="button" :disabled="busy || loading" data-cy="memory-reload" @click="read()">

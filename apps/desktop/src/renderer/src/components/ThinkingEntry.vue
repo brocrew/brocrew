@@ -49,7 +49,9 @@ const label = computed(() => {
       data-cy="thinking-toggle"
       @click="open = !open"
     >
-      <span class="chevron">{{ open ? '▾' : '▸' }}</span>
+      <svg class="icon bb-chevron" :class="{ open }" aria-hidden="true">
+        <use href="#i-chevron" />
+      </svg>
       <span class="label">{{ label }}</span>
     </button>
     <!-- No words: the pill IS the whole statement, and it is not a button, because there is
@@ -92,11 +94,6 @@ const label = computed(() => {
 
 .head:not(.static):hover {
   color: var(--muted);
-}
-
-.chevron {
-  width: 8px;
-  font-size: var(--type-caption);
 }
 
 /* The dot carries the state-colour grammar: accent while it is still thinking, quiet once done. */

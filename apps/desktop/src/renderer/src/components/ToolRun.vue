@@ -106,7 +106,9 @@ function moveTab(event: KeyboardEvent, index: number): void {
       @click="tabbed.length > 0 && (open = !open)"
     >
       <!-- Thoughts with no words have nothing behind them, so a run of only those is not a disclosure. -->
-      <span v-if="tabbed.length > 0" class="chevron">{{ open ? '▾' : '▸' }}</span>
+      <svg v-if="tabbed.length > 0" class="icon bb-chevron" :class="{ open }" aria-hidden="true">
+        <use href="#i-chevron" />
+      </svg>
       <span class="label" data-cy="tool-run-head">{{ line.head }}</span>
       <!-- Keep the memory badge on the folded row, before `.detail`, so ellipsis truncates names rather than the activity label. -->
       <span v-if="line.memory" class="memory-mark" data-cy="tool-run-memory-mark"
@@ -221,12 +223,6 @@ function moveTab(event: KeyboardEvent, index: number): void {
 
 .head:not(.static):hover {
   color: var(--muted);
-}
-
-.chevron {
-  width: 8px;
-  flex: 0 0 auto;
-  font-size: var(--type-caption);
 }
 
 .detail {

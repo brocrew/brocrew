@@ -6,6 +6,7 @@ import { changeSet, diffBody, isNetUnchanged, scoped, totals, type ChangeRow } f
 import { basenameOf } from '../lib/paths'
 import { counted } from '../../../shared/count-words'
 import type { TranscriptState } from '../lib/transcript'
+import CardEmpty from './CardEmpty.vue'
 import DiffBody from './DiffBody.vue'
 
 /**
@@ -181,14 +182,14 @@ const bars = computed(() => {
       unavailable; some changes may be missing.
     </p>
 
-    <div v-if="blank" class="empty" data-cy="changes-empty">
-      <div class="ring"></div>
-      <p class="t">
-        {{
-          scope === 'turn' ? 'No file changes in this turn' : 'No file changes in this conversation'
-        }}
-      </p>
-    </div>
+    <CardEmpty
+      v-if="blank"
+      icon="#i-diff"
+      :says="
+        scope === 'turn' ? 'No file changes in this turn' : 'No file changes in this conversation'
+      "
+      data-cy="changes-empty"
+    />
 
     <div v-else class="list">
       <div
@@ -275,6 +276,10 @@ const bars = computed(() => {
   flex-direction: column;
 }
 
+.card-empty {
+  margin: var(--space-6);
+}
+
 .head {
   padding: var(--space-6) var(--space-7) var(--space-5);
   border-bottom: var(--border-width) solid var(--line);
@@ -354,29 +359,6 @@ const bars = computed(() => {
 }
 
 /* 081's faceless dashed ring. Never a zero. */
-.empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: var(--space-12) var(--space-9) var(--space-13);
-  gap: var(--space-5);
-  text-align: center;
-}
-
-.ring {
-  width: 46px;
-  height: 46px;
-  border: 1.5px dashed var(--faint); /* raw: glyph stroke, drawn at its own width */
-  border-radius: var(--radius-pill);
-}
-
-.empty .t {
-  margin: 0;
-  color: var(--muted);
-  font-size: var(--role-prose);
-  font-weight: var(--fw-semibold);
-}
-
 .list {
   padding: var(--space-4) var(--space-5) var(--space-3);
 }

@@ -11,6 +11,7 @@ import {
 import { useClientApi } from '../client-provider/injection'
 import { shortStamp } from '../lib/clock'
 import ConfirmPress from './ConfirmPress.vue'
+import LoadingCards from './LoadingCards.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import SheetEntry from './SheetEntry.vue'
 import SheetHistoryButton from './SheetHistoryButton.vue'
@@ -296,7 +297,7 @@ onBeforeUnmount(() => {
 
 <template>
   <SheetTab class="own-notes" data-cy="own-notes">
-    <p v-if="loading" role="status">Reading…</p>
+    <LoadingCards v-if="loading" />
     <div v-if="unreadable" class="notice">
       <p role="alert" data-cy="own-notes-unreadable">Couldn't load notes.</p>
       <button type="button" @click="read">Try again</button>

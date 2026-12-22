@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ConversationRow from './ConversationRow.vue'
+import LoadingCards from './LoadingCards.vue'
 import ProviderLabel from './ProviderLabel.vue'
 import { tabDestination } from '../lib/tab-destination'
 import { computed, ref } from 'vue'
@@ -26,6 +27,7 @@ import {
 import { useAgentStore } from '../composables/useAgentStore'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import AgentState from './AgentState.vue'
+import SearchBox from './SearchBox.vue'
 import TeamForest from './TeamForest.vue'
 import ForestWindows from './ForestWindows.vue'
 import TeamProfileGraph from './TeamProfileGraph.vue'
@@ -374,15 +376,17 @@ function pressForest(row: ForestRow): void {
       aria-labelledby="team-tab-roster"
       data-cy="team-panel-roster"
     >
-      <p v-if="view === null" data-cy="team-loading">Reading identities…</p>
+      <LoadingCards v-if="view === null" :count="3" data-cy="team-loading" />
       <template v-else>
         <div class="team-controls" data-cy="team-controls">
-          <input
-            class="bb-input"
-            v-model="query"
-            aria-label="Search team"
-            placeholder="Search team"
-          />
+          <SearchBox>
+            <input
+              v-model="query"
+              type="search"
+              aria-label="Search team"
+              placeholder="Search team"
+            />
+          </SearchBox>
           <select class="bb-input" v-model="filter" aria-label="Filter team">
             <option value="all">Everyone</option>
             <option value="never-run">Never run</option>

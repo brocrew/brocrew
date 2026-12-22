@@ -89,7 +89,7 @@ describe('Team directory', () => {
 
   it('distinguishes pending and empty identity lists', async () => {
     const { m } = await page(null)
-    expect(m.q('team-loading').textContent).toContain('Reading identities')
+    expect(m.q('team-loading').getAttribute('aria-busy')).toBe('true')
     expect(m.all('team-count')).toHaveLength(0)
     expect(m.all('team-none')).toHaveLength(0)
 

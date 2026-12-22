@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import LoadingCards from './LoadingCards.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import { vButtonKeys } from '../lib/button-keys'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
@@ -12,6 +13,7 @@ import {
 import { libraryFailureSays, type LibraryApi } from '../composables/useFilesLibrary'
 import OverlayHost from './OverlayHost.vue'
 import ListDialogShell from './ListDialogShell.vue'
+import SearchBox from './SearchBox.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -114,13 +116,15 @@ onUnmounted(() => {
     >
       <template #title>Choose a task</template>
       <div class="picker-body">
-        <label
-          >Search tasks<input
+        <SearchBox>
+          <input
             v-model="query"
             type="search"
+            aria-label="Search tasks"
             data-cy="files-task-search"
-            placeholder="Task label or current title"
-        /></label>
+            placeholder="Search tasks by label or title"
+          />
+        </SearchBox>
         <div class="location">
           <button type="button" @click="roots">All roots</button
           ><MarkdownWords
@@ -130,7 +134,7 @@ onUnmounted(() => {
             :paths="paths"
           /><span v-else>All root tasks</span>
         </div>
-        <p v-if="busy && result === null" role="status">Reading tasks…</p>
+        <LoadingCards v-if="busy && result === null" />
         <p v-if="failure" role="status" data-cy="files-task-error">
           {{ failure }}
           <button type="button" :disabled="busy" data-cy="files-task-retry" @click="readTasks()">
@@ -256,14 +260,6 @@ label {
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-}
-input[type='search'] {
-  width: 100%;
-  min-width: 0;
-  padding: 8px;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
 }
 .location {
   display: flex;

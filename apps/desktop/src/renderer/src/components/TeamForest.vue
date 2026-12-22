@@ -302,11 +302,11 @@ function toggle(conversation: string): void {
       <p v-if="!props.view.coverage.walked" class="quiet" data-cy="forest-not-walked">
         {{ props.view.coverage.covers }}
       </p>
-      <p v-if="props.view.coverage.short" class="quiet" data-cy="forest-rows-unread">
-        {{ ROWS_UNREAD_LEAD }} {{ props.view.coverage.short }}
+      <p v-if="props.view.coverage.short" class="bb-note-box" data-cy="forest-rows-unread">
+        <strong>{{ ROWS_UNREAD_LEAD }}</strong> {{ props.view.coverage.short }}
       </p>
-      <p v-if="props.view.coverage.waitsShort" class="quiet" data-cy="forest-waits-unread">
-        {{ ROWS_UNREAD_LEAD }} {{ props.view.coverage.waitsShort }}
+      <p v-if="props.view.coverage.waitsShort" class="bb-note-box" data-cy="forest-waits-unread">
+        <strong>{{ ROWS_UNREAD_LEAD }}</strong> {{ props.view.coverage.waitsShort }}
       </p>
     </template>
   </section>

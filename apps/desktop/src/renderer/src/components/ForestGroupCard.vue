@@ -67,7 +67,10 @@ const latest = computed(() => [props.node.row.says, dateOf(props.node)].filter(B
         :aria-expanded="props.opened"
         @click.stop="emit('toggle')"
       >
-        {{ props.opened ? '▾ Hide conversations' : `▸ ${members.length} conversations` }}
+        <svg class="icon bb-chevron" :class="{ open: props.opened }" aria-hidden="true">
+          <use href="#i-chevron" />
+        </svg>
+        {{ props.opened ? 'Hide conversations' : `${members.length} conversations` }}
       </button>
       <div v-if="props.opened" class="members" :aria-label="`${props.node.row.name} conversations`">
         <div
@@ -125,6 +128,9 @@ const latest = computed(() => [props.node.row.says, dateOf(props.node)].filter(B
   font-size: var(--type-caption);
 }
 .disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
   padding: 0;
   border: 0;
   background: none;

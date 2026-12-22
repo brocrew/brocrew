@@ -50,6 +50,7 @@ import FacetBar from './FacetBar.vue'
 import LibraryBundleRestore from './LibraryBundleRestore.vue'
 import LibraryEmptyState from './LibraryEmptyState.vue'
 import LibrarySourceGuide from './LibrarySourceGuide.vue'
+import SearchBox from './SearchBox.vue'
 import SessionLibraryRow from './SessionLibraryRow.vue'
 import LoadingCards from './LoadingCards.vue'
 /**
@@ -494,14 +495,16 @@ const groups = computed(() => {
       <div class="library-results">
         <div class="lib-top">
           <div class="search">
-            <input
-              v-model="query"
-              type="search"
-              :maxlength="LIBRARY_QUERY_MAX"
-              data-cy="library-search"
-              placeholder="Search titles and working directories"
-              aria-label="Search sessions"
-            />
+            <SearchBox>
+              <input
+                v-model="query"
+                type="search"
+                :maxlength="LIBRARY_QUERY_MAX"
+                data-cy="library-search"
+                placeholder="Search titles and working directories"
+                aria-label="Search sessions"
+              />
+            </SearchBox>
 
             <button
               v-if="searching"
@@ -724,19 +727,9 @@ const groups = computed(() => {
   gap: var(--space-3);
 }
 
-.search input {
+.search .search-box {
   min-width: 0;
   flex: 1;
-  padding: var(--space-4) var(--space-5);
-  border: var(--border-width) solid var(--control-border);
-  border-radius: var(--radius-md);
-  background: var(--panel-2);
-  color: var(--text);
-  font-size: var(--type-small);
-}
-
-.search input::placeholder {
-  color: var(--placeholder);
 }
 
 /* The query's clear, beside the box it clears — and it does not touch the facets, which have their

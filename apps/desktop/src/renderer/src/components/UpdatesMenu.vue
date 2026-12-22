@@ -259,14 +259,15 @@ onMounted(async () => {
 
       <div v-if="snapshot" class="switches">
         <label class="switch">
+          <span>Check automatically</span>
           <input
             type="checkbox"
+            class="bb-switch"
             role="switch"
             :checked="snapshot.checkAutomatically"
             data-cy="updates-automatically"
             @change="flip($event, { checkAutomatically: !snapshot!.checkAutomatically })"
           />
-          <span>Check automatically</span>
         </label>
       </div>
     </template>
@@ -407,6 +408,7 @@ button.go {
 .switch {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   cursor: pointer;
   gap: var(--space-3);
 }

@@ -226,7 +226,7 @@ export const CHANGES_TEXT: readonly SurfaceText[] = [
     what: '299 §2: whole observations this conversation no longer holds',
   },
   {
-    selector: '[data-cy="changes-empty"] .t',
+    selector: '[data-cy="changes-empty"] .says',
     role: 'prose',
     what: 'what the tab says when there is nothing — the sentence a clean base reads',
   },
