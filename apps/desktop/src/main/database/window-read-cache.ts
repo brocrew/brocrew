@@ -4,6 +4,7 @@ import {
   checkpointBatchEnd,
   checkpointMaker,
   type CheckpointRow,
+  WINDOW_CHECKPOINT_BYTES_AT_ONCE,
 } from '../db/window-fold-checkpoint'
 import {
   A_FAILED_WINDOW_READ_WAITS_AT_MOST_MS,
@@ -495,8 +496,9 @@ class WindowReadCache {
 
   /**
    * Rows for ledgers whose folds changed since the read are left out. Errors reach the caller.
+   * True when every row was kept and the read stopped at its byte bound, so more are waiting.
    */
-  async keepCheckpoint(): Promise<void> {
+  async keepCheckpoint(): Promise<boolean> {
     const reader = this.host.windowReader()
     const madeBy = checkpointMaker()
     const kept = this.windowFoldKept
@@ -509,19 +511,20 @@ class WindowReadCache {
       this.windowCheckpointing ||
       this.host.closed()
     )
-      return
+      return false
     const before = this.sample({ kind: 'routes' })
     const changed = before === null ? null : changedSince(kept.stamp, before)
-    if (before === null || changed === null) return
+    if (before === null || changed === null) return false
     this.windowCheckpointing = true
     try {
       const result = await reader.read({
         kind: 'checkpoint',
         reuse: { token: kept.token, changed: [...changed] },
       })
-      if (result.kind !== 'checkpoint' || result.rows.length === 0 || this.host.closed()) return
+      if (result.kind !== 'checkpoint' || result.rows.length === 0 || this.host.closed())
+        return false
       for (let at = 0; at < result.rows.length;) {
-        if (this.host.closed()) return
+        if (this.host.closed()) return false
         const end = checkpointBatchEnd(
           result.rows,
           at,
@@ -530,9 +533,9 @@ class WindowReadCache {
         // A ledger rewritten since the worker's snapshot, up to this very write, is left out.
         this.host.checkCommitted()
         const now = this.sample({ kind: 'routes' })
-        if (now === null) return
+        if (now === null) return false
         const moved = changedSince(before, now)
-        if (moved === null) return
+        if (moved === null) return false
         const overtaken = new Set(moved)
         // Nothing awaited between the look and the command: this connection writes nothing in
         // between, and the store refuses the write if another connection committed since.
@@ -543,10 +546,12 @@ class WindowReadCache {
             now.dataVersion,
           ))
         )
-          return
+          return false
         at = end
         await new Promise((resolve) => setImmediate(resolve))
       }
+      const offered = result.rows.reduce((bytes, row) => bytes + row.answer.length, 0)
+      return offered >= WINDOW_CHECKPOINT_BYTES_AT_ONCE
     } finally {
       this.windowCheckpointing = false
     }
