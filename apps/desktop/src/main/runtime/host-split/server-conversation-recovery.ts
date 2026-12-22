@@ -381,7 +381,7 @@ export class ServerConversationRecovery {
           sink,
           startingOrdinal: start,
           continuesARecording: true,
-          reattachingServerSession: true,
+          reattachedLifeFrom: store.newestOfType?.(sessionId, 'launched')?.ordinal ?? start,
         })
       // Registered again after a restart, it has seen no status of its own. It starts from the
       // recorded one, before what the server kept is replayed, so a window attaching is told a

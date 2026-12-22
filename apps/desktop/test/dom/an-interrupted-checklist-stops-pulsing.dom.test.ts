@@ -1,13 +1,33 @@
 import { afterEach, expect, it } from 'vitest'
 import { defineComponent, h, ref } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import { applyEvent } from '../../src/renderer/src/lib/transcript'
+import {
+  applyEvent,
+  markReopened,
+  type TranscriptState,
+} from '../../src/renderer/src/lib/transcript'
 import { mount, paneProps, record, unmountAll } from './harness'
 import { settleDom } from './settle-dom'
 
 afterEach(unmountAll)
 
-it('stops the checklist pulse after a turn is interrupted, while keeping its steps', async () => {
+const endings: [string, (transcript: TranscriptState) => void][] = [
+  [
+    'a turn is interrupted',
+    (transcript) => {
+      applyEvent(transcript, { type: 'turn', state: 'interrupted' })
+      applyEvent(transcript, { type: 'status', state: 'idle' })
+    },
+  ],
+  [
+    'the conversation ends mid-turn, with no ending for the turn',
+    (transcript) =>
+      applyEvent(transcript, { type: 'error', message: 'event stream failed: gone', fatal: true }),
+  ],
+  ['a conversation whose app was killed mid-turn is reopened', markReopened],
+]
+
+it.each(endings)('stops the checklist pulse after %s, while keeping its steps', async (_, end) => {
   const session = ref(
     record([
       { type: 'status', state: 'working' },
@@ -28,8 +48,7 @@ it('stops the checklist pulse after a turn is interrupted, while keeping its ste
   const activeMark = () => m.all('plan-step')[1]!.querySelector<HTMLElement>('.mark')!
   expect(getComputedStyle(activeMark()).animationName).not.toBe('none')
 
-  applyEvent(session.value.transcript, { type: 'turn', state: 'interrupted' })
-  applyEvent(session.value.transcript, { type: 'status', state: 'idle' })
+  end(session.value.transcript)
   await settleDom()
 
   expect(m.all('plan-step')).toHaveLength(2)
