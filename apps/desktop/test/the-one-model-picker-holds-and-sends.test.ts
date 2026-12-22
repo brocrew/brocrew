@@ -7,6 +7,7 @@ import {
   theDraftEffort,
   theFormSends as sendFromFacts,
   theFormStartsOn as startFromFacts,
+  withArticle,
   type PickedModel,
 } from '../src/renderer/src/lib/model-lists'
 
@@ -297,5 +298,17 @@ describe('UI-012 · a pick in a conversation', () => {
       { kind: 'model', value: 'opus', effort: 'high' },
       'throw',
     )
+  })
+})
+
+describe('a model that cannot work here', () => {
+  it('is not what the form starts on, though it was the last pick', () => {
+    const models = [row('no-tools-model', [], { unusable: 'No tool support' })]
+    const lastPicked = { model: 'no-tools-model', effort: null }
+    expect(theFormStartsOn(list({ models, lastPicked }))).toBeNull()
+  })
+
+  it('is added to a provider by its own article', () => {
+    expect([withArticle('Codex'), withArticle('OpenCode')]).toEqual(['a Codex', 'an OpenCode'])
   })
 })
