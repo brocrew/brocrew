@@ -1,8 +1,6 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createAgentChromeTools } from '../src/tools/index.js'
-import { harness } from './fakes.js'
+import { harness, removeHarness } from './fakes.js'
 import { WindowTargetError } from '../src/shared/browser/chromiumWindows.js'
 
 describe('visible Chrome profiles', () => {
@@ -10,8 +8,7 @@ describe('visible Chrome profiles', () => {
   afterEach(async () => {
     for (const h of made.splice(0)) {
       await Promise.all([...h.browser.states.keys()].map((name) => h.browser.close(name)))
-      for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot])
-        fs.rmSync(dir, { recursive: true, force: true })
+      await removeHarness(h)
     }
   })
   const setup = () => {

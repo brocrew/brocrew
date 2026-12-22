@@ -3,7 +3,7 @@ import path from 'node:path'
 import { EventEmitter } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BrowserContext, Page } from 'playwright-core'
-import { FakeDownload, harness } from './fakes.js'
+import { FakeDownload, harness, removeHarness } from './fakes.js'
 import { buildToolDefs, createAgentChromeTools } from '../src/tools/index.js'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
 import { createKeyedSerializer } from '../src/shared/browser/browser-lease.js'
@@ -14,8 +14,7 @@ afterEach(async () => {
   for (const browser of routedBrowsers.splice(0)) await browser.closeAll()
   for (const h of fixtures.splice(0)) {
     await h.browser.close('fern')
-    for (const root of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(root, { recursive: true, force: true })
+    await removeHarness(h)
   }
 })
 async function setup() {

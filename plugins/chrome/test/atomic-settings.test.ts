@@ -5,11 +5,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { writeAtomicallySync } from '../../shared/atomic-file.js'
 import { createProfileStore } from '../src/profiles/store.js'
 import { readSettings, writeSetting } from '../src/prefs.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const homes: string[] = []
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
-  for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
+  await removeTempHomes(homes.splice(0))
 })
 function home(): string {
   const folder = fs.mkdtempSync(join(tmpdir(), 'fictional-atomic-settings-'))

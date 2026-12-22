@@ -11,14 +11,15 @@ vi.mock('node:child_process', async (original) => ({
 import { identity, withSharedLock } from '../src/profiles/sharedLock.js'
 // Frozen published e50b9f25 reader; only its privateFolder import path is relocated.
 import { identity as oldIdentity, withSharedLock as oldLock } from './fixtures/shared-lock-018.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 const roots: string[] = []
 const nativeBirth = '638980000000000000'
 
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
   vi.resetAllMocks()
   vi.unstubAllGlobals()
-  for (const root of roots.splice(0)) fs.rmSync(root, { recursive: true, force: true })
+  await removeTempHomes(roots.splice(0))
 })
 
 it.each(['old-holds', 'new-holds'])(

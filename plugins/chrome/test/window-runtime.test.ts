@@ -14,6 +14,7 @@ import { startAgentChrome } from '../src/app.js'
 import { loadConfig } from '../src/config.js'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 type RuntimeTab = {
   tabId: string
@@ -136,7 +137,7 @@ describe.skipIf(!enabled)('window and file contract in disposable installed Chro
   afterEach(async () => {
     for (const done of connections.splice(0)) await done()
     for (const b of owned.splice(0)) await b.closeAll()
-    for (const h of homes.splice(0)) fs.rmSync(h, { recursive: true, force: true })
+    await removeTempHomes(homes.splice(0))
   })
   it('cases 1–4 and 7: placement, recency, observation, fallback and profile ownership', async () => {
     const h = make()

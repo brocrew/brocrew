@@ -29,3 +29,8 @@ export async function removeTempHome(
     }
   }
 }
+
+/** Removes each folder in turn. */
+export async function removeTempHomes(homes: readonly string[]): Promise<void> {
+  for (const home of homes) await removeTempHome(home)
+}

@@ -9,11 +9,12 @@ import { afterAll, afterEach, beforeAll, expect, it, onTestFailed } from 'vitest
 import { createProfileStore } from '../src/profiles/store.js'
 import { createSharedProfileStore } from '../src/profiles/sharedStore.js'
 import { identity, ownerState, withSharedLock } from '../src/profiles/sharedLock.js'
+import { removeTempHome, removeTempHomes } from '../../shared/test/remove-temp-home.js'
 const roots: string[] = []
 const children: ReturnType<typeof spawn>[] = []
-afterEach(() => {
+afterEach(async () => {
   for (const c of children.splice(0)) if (c.exitCode === null) c.kill('SIGKILL')
-  for (const p of roots.splice(0)) fs.rmSync(p, { recursive: true, force: true })
+  await removeTempHomes(roots.splice(0))
 })
 // The worker bundle and its Windows birth helper are the same for every test: build and copy them
 // once per file. Each test still gets its own registry, homes and barrier files.
@@ -41,8 +42,8 @@ const workerBundle = () => {
 beforeAll(() => {
   workerBundle()
 })
-afterAll(() => {
-  if (built) fs.rmSync(path.dirname(built), { recursive: true, force: true })
+afterAll(async () => {
+  if (built) await removeTempHome(path.dirname(built))
 })
 function fixture() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fictional-shared-race-'))

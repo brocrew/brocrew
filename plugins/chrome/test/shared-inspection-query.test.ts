@@ -11,6 +11,7 @@ vi.mock('node:child_process', async (original) => ({
 }))
 import { inspectChrome } from '../src/profiles/sharedStore.js'
 import { commandOfPid, processList } from '../src/browser/processes.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const windowsArgs = [
   '-NoProfile',
@@ -20,10 +21,10 @@ const windowsArgs = [
 ]
 
 const folders: string[] = []
-afterEach(() => {
+afterEach(async () => {
   query.run.mockReset()
   query.asyncRun.mockReset()
-  for (const folder of folders.splice(0)) fs.rmSync(folder, { recursive: true, force: true })
+  await removeTempHomes(folders.splice(0))
 })
 it('waits for a slow asynchronous process listing to complete', async () => {
   vi.useFakeTimers()

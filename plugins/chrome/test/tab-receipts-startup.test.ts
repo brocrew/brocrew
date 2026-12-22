@@ -1,11 +1,9 @@
 import { EventEmitter } from 'node:events'
-import fs from 'node:fs'
-import path from 'node:path'
 import type { BrowserContext, Page } from 'playwright-core'
 import { afterEach, expect, it, vi } from 'vitest'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
-import { FakePage, harness } from './fakes.js'
+import { FakePage, harness, removeHarness } from './fakes.js'
 
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -51,8 +49,7 @@ async function startWithRestoredTab(
   cleanups.push(async () => {
     routing.resolve()
     await browser.closeAll()
-    for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(dir, { recursive: true, force: true })
+    await removeHarness(h)
   })
   if (watchBeforeStart) h.tabs.watch('fern', browser)
   await browser.ensure('fern')

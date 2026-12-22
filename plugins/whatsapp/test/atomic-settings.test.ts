@@ -3,11 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { createSettingsStore } from '../src/settings.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const homes: string[] = []
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
-  for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
+  await removeTempHomes(homes.splice(0))
 })
 it('flushes settings and retains the last saved choice if publication fails', () => {
   const home = fs.mkdtempSync(join(tmpdir(), 'fictional-whatsapp-settings-'))

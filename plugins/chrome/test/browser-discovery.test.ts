@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import { browserEnvironment } from '../src/shared/browser/browser-environment.js'
 import { chromeChoice, chromeExecutable } from '../src/shared/browser/chrome-executable.js'
 import { browserChoice, launchTarget } from '../src/shared/browser/launchConfig.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 const account = 'C:\\Users\\Fern'
 const privateHome = 'C:\\Plugin\\private'
@@ -221,7 +222,7 @@ it.runIf(process.platform === 'win32')(
       }
       expect(await opens('', environment)).toBe(executable(path.win32.join(base, 'plain')))
     } finally {
-      fs.rmSync(base, { recursive: true, force: true })
+      await removeTempHome(base)
     }
   },
 )

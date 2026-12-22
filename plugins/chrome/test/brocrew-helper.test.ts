@@ -16,6 +16,7 @@ import {
   offInLastSession,
 } from '../src/browser/brocrewHelper.js'
 import { HELPER_ID, listExtensions } from '../src/extensions.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const shipped = fileURLToPath(new URL('../helper/', import.meta.url))
 const workerSource = fs.readFileSync(path.join(shipped, 'worker.js'), 'utf8')
@@ -157,9 +158,7 @@ class Fixture extends EventEmitter {
   }
 }
 const homes: string[] = []
-afterEach(() => {
-  for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
-})
+afterEach(() => removeTempHomes(homes.splice(0)))
 function setup(
   opts: {
     profileName?: string

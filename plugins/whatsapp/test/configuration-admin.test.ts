@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import express from 'express'
@@ -8,6 +8,7 @@ import { registerAdminRoutes } from '../src/http/adminRoutes.js'
 import { createSettingsStore } from '../src/settings.js'
 import { silentLogger } from '../src/logger.js'
 import { FakeBridge, ROWING } from './fakes.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
 afterEach(async () => {
@@ -16,7 +17,7 @@ afterEach(async () => {
 })
 async function boot() {
   const home = mkdtempSync(join(tmpdir(), 'fictional-configuration-'))
-  cleanup.push(() => rmSync(home, { recursive: true, force: true }))
+  cleanup.push(() => removeTempHome(home))
   const bridge = new FakeBridge(),
     settings = createSettingsStore(home)
   const app = express()

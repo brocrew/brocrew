@@ -8,6 +8,7 @@ import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
 import { HELPER_ID } from '../src/extensions.js'
 import { createLogger } from '../src/logger.js'
 import { launchPersistentChromium } from '../src/shared/browser/browser-launch.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 // Opt-in: a real Chromium, forced headless, in a disposable profile. It proves the helper's
 // install, worker, window ids and switch handling in that build; it proves nothing about macOS
@@ -17,7 +18,7 @@ const homes: string[] = []
 const owned: ChromeBrowser[] = []
 afterEach(async () => {
   for (const browser of owned.splice(0)) await browser.closeAll()
-  for (const home of homes.splice(0)) fs.rmSync(home, { recursive: true, force: true })
+  await removeTempHomes(homes.splice(0))
 })
 it.skipIf(!executable)(
   'loads the shipped helper over the pipe, places tabs in the requested window and keeps the person’s switch',

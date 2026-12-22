@@ -5,6 +5,7 @@ import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { BrowserContext } from 'playwright-core'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
+import { removeTempHome } from '../../shared/test/remove-temp-home.js'
 
 const cleanups: Array<() => Promise<void>> = []
 afterEach(async () => {
@@ -44,7 +45,7 @@ async function fixture() {
   })
   cleanups.push(async () => {
     await browser.closeAll()
-    fs.rmSync(home, { recursive: true, force: true })
+    await removeTempHome(home)
   })
   await browser.ensure('fern')
   const policy = () =>

@@ -1,5 +1,3 @@
-import fs from 'node:fs'
-import path from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { expect, it } from 'vitest'
@@ -9,7 +7,7 @@ import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js'
 import { startMcpHttp } from '../../shared/mcp-http.js'
 import { createToolServer } from '../src/shared/toolServer.js'
 import { createAgentChromeTools } from '../src/tools/index.js'
-import { harness } from './fakes.js'
+import { harness, removeHarness } from './fakes.js'
 
 it('returns a usable tab receipt over MCP with the fictional page response still held', async () => {
   const h = harness()
@@ -106,7 +104,6 @@ it('returns a usable tab receipt over MCP with the fictional page response still
     await reader.close()
     await server.close()
     await h.browser.close('fern')
-    for (const dir of [h.home, path.dirname(h.downloads), h.uploadRoot])
-      fs.rmSync(dir, { recursive: true, force: true })
+    await removeHarness(h)
   }
 })

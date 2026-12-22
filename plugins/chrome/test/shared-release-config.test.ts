@@ -1,12 +1,4 @@
-import {
-  existsSync,
-  mkdtempSync,
-  mkdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -15,11 +7,12 @@ import { createConfiguredProfileStore } from '../src/index.js'
 import { createProfileStore } from '../src/profiles/store.js'
 import * as release from '../src/sharedProfilesRelease.js'
 import * as core from '../src/profiles/sharedStore.js'
+import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
 
 const folders: string[] = []
-afterEach(() => {
+afterEach(async () => {
   vi.restoreAllMocks()
-  for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
+  await removeTempHomes(folders.splice(0))
 })
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'fictional-release-config-'))

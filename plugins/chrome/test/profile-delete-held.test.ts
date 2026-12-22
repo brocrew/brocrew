@@ -1,7 +1,7 @@
-import fs from 'node:fs'
-import { dirname, join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { harness } from './fakes.js'
+import fs from 'node:fs'
+import { join } from 'node:path'
+import { harness, removeHarness } from './fakes.js'
 import { personProfile } from './person-profile-fixture.js'
 
 const cleanup: Array<() => void | Promise<void>> = []
@@ -42,10 +42,7 @@ it('a briefly held profile folder is deleted on the same press, without blocking
 
 it('the agent delete tool waits out a brief hold too', async () => {
   const f = harness()
-  cleanup.push(() => {
-    for (const directory of [f.home, dirname(f.downloads), f.uploadRoot])
-      fs.rmSync(directory, { recursive: true, force: true })
-  })
+  cleanup.push(() => removeHarness(f))
   f.profile('fern')
   const directory = f.store.dirOf('fern')
   fs.writeFileSync(join(directory, 'Cookies'), 'fictional cookies')
