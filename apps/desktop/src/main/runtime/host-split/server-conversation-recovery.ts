@@ -60,6 +60,8 @@ export class ServerConversationRecovery {
   private afterRestart: string[] = []
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
+  /** Conversations whose server said, in this run, that nothing it ran for them is left. */
+  private readonly askedThisRun = new Set<string>()
 
   constructor(
     private readonly readDeps: () => Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'>,
@@ -420,14 +422,22 @@ export class ServerConversationRecovery {
    * program there ended, and nothing starts onto its transcript until it has. Its server gives that
    * word: it runs nothing under the conversation's key, or put it away itself, or puts it away now
    * as the stop asked. Unreachable, it stays unsaid and the conversation stays held.
+   *
+   * The hold lives only in this run. A conversation this app ended in an earlier run may have left
+   * its program running there just the same, so its server is asked once before it first starts
+   * again in this run.
    */
   async putAwayWhatItLeftThere(sessionId: string): Promise<void> {
-    if (this.host.slot(sessionId) || this.host.launches().released(sessionId) === null) return
+    if (this.host.slot(sessionId)) return
+    const held = this.host.launches().released(sessionId) !== null
+    if (!held && this.askedThisRun.has(sessionId)) return
     const store = this.deps.store
     const row = store.recordedOne(sessionId)
     const launch = recordedServerLaunch(store, sessionId)
     const server = row && launch && this.deps.door.serverFor?.(row.provider, launch.connectionId)
     if (!row || !launch || !server) return
+    // A conversation still recorded as running is met again, not put away.
+    if (!held && row.status !== 'ended' && row.status !== 'errored') return
     try {
       const { status } = await server.runtime.checkStatus(launch.serverSessionKey)
       if (status !== 'gone') {
@@ -443,6 +453,7 @@ export class ServerConversationRecovery {
         } else session?.dispose()
       }
       this.host.launches().letGo(sessionId)
+      this.askedThisRun.add(sessionId)
     } catch (error) {
       console.warn(
         `Could not put away what ${sessionId} left on its server: ${errorMessage(error)}`,
