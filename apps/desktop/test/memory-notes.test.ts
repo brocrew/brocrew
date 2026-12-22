@@ -134,7 +134,7 @@ describe('318 · a note that appeared while the turn ran', () => {
    *
    * ⛔ This test was *"keeps the row for a note it will not read, and does not follow the link"*,
    * and it asserted the target's bytes and size stayed out of the ledger — for the credential a
-   * linked note might point at. The PM: *"Follow links as the CLIs do."* ⚑ The panel's reader has
+   * linked note might point at. The rule: *"Follow links as the CLIs do."* ⚑ The panel's reader has
    * followed since 170 §2; the row now reads the same file the same way.
    */
   it('🔴 733 · a note that is a link is FOLLOWED: its row carries the text and size of its target', () => {
@@ -153,7 +153,7 @@ describe('318 · a note that appeared while the turn ran', () => {
   })
 
   it('⚑ THE CONTROL, kept · a LOOP of links still has a row and no text — nothing is at the end of it', () => {
-    // ⚑ The PM: *"Keep any link rule whose reason is NOT a credential (a loop, a missing target)"*.
+    // ⚑ The rule: *"Keep any link rule whose reason is NOT a credential (a loop, a missing target)"*.
     const before = seen()
     symlinkSync(join(notes, NAME_A), join(notes, NAME_A))
 

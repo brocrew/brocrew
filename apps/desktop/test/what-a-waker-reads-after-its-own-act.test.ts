@@ -135,7 +135,7 @@ describe('what a waker reads after its own act', () => {
 
     describe('§1 · F-A — the parent asks the holder about its work', () => {
       /**
-       * 🔴 **The subject — RED on `main`** (`698` F-A, PM: *"R32's rule applies"*). A busy parent
+       * 🔴 **The subject — RED on `main`** (`698` F-A: *"R32's rule applies"*). A busy parent
        * holds *"…is not being worked on"*, asks the holder about that work, and the holder takes the
        * question up. ⛔ `main` then handed the parent the push while the holder was running on the
        * parent's own question. ⚑ Taken back, under `retracted`, and never read.

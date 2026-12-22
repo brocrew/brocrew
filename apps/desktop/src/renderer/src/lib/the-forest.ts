@@ -35,8 +35,7 @@ import { A_PERSON_ADDRESSED } from './outgoing-card'
  *
  * ## Show the whole conversation and work hierarchy
  *
- * ⚠️ **The Team page has a tab with the person at the top, every BroBot conversation right below,
- * and each conversation's own children below it. Each node is a task or a conversation.**
+ * ⚠️ **Every conversation is listed under the one that started it, with its tasks after it.**
  *
  * ## ⛔ A FLAT pre-order list, and the flatness is the design
  *
