@@ -9,7 +9,7 @@ connectionsCardCleanUp()
 const ADDRESS = 'http://localhost:11434/v1'
 
 /** A page whose kinds take an address, with or without a key. The window reads kinds once. */
-function addressPage(listed: ConnectionView[] = []) {
+function addressPage(listed: ConnectionView[] = [], initial?: string) {
   providersBridge()
   let views = listed
   const added = vi.fn(
@@ -43,7 +43,11 @@ function addressPage(listed: ConnectionView[] = []) {
   )
   const keyChecks = vi.fn(window.api.runtime.checkApiKey)
   Object.assign(window.api.runtime, {
-    connectionKinds: async () => [localKindFixture('codex'), endpointKindFixture('codex')],
+    connectionKinds: async () => {
+      const local = localKindFixture('codex')
+      const fields = local.fields.map((field) => ({ ...field, ...(initial && { initial }) }))
+      return [{ ...local, fields }, endpointKindFixture('codex')]
+    },
     connectionViews: async () => views,
     providerConnections: async () => [],
     addProviderConnection: added,
@@ -89,6 +93,22 @@ it('adds an address with no key', async () => {
     `KindLocal modelAddress${ADDRESS}`,
   )
   expect(said(m.q('connection-row').querySelector('.meta'))).toBe(`Local model · ${ADDRESS}`)
+})
+
+it('saves the address its kind starts with, with nothing typed', async () => {
+  const { m, added } = addressPage([], ADDRESS)
+  await settle()
+  m.q('connection-add-codex-local').click()
+  await settle()
+  expect(inSheet<HTMLInputElement>('connection-field-baseUrl').value).toBe(ADDRESS)
+  inSheet('connection-key-save').click()
+  await settle()
+  expect(added).toHaveBeenCalledWith(expect.objectContaining({ fields: { baseUrl: ADDRESS } }))
+
+  m.q('connection-add-api-key').click()
+  await settle()
+  expect(inSheet<HTMLInputElement>('connection-field-baseUrl').value).toBe('')
+  expect(inSheet<HTMLInputElement>('provider-key-input').value).toBe('')
 })
 
 it('adds an address with its own key, and checks that key', async () => {

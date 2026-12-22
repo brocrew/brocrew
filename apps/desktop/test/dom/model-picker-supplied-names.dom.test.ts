@@ -173,6 +173,8 @@ it('shows a model that cannot work with why, and does not let it be chosen', asy
   const refused = view.all('model-picker-row')[1]!
   expect(refused.textContent).toContain('No tool support')
   expect(refused.querySelector('input')!.disabled).toBe(true)
+  const faded = getComputedStyle(refused.querySelector('label')!)
+  expect([faded.opacity, faded.cursor]).not.toEqual(['1', 'pointer'])
   expect(view.all('model-picker-row')[0]!.querySelector('input')!.disabled).toBe(false)
   expect(view.q('model-picker-add-open').textContent).toContain('+ Add a Fern model')
 })
