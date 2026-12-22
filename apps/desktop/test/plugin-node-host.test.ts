@@ -179,6 +179,8 @@ describe.skipIf(process.platform === 'win32')('app-supplied plugin Node host', (
   }, 30000)
   afterEach(async () => {
     for (const host of hosts.splice(0)) await host.stop()
+    // A clean stop removes the runs it proved in the background; the folders go after it ends.
+    await removalsSettled()
     vi.unstubAllEnvs()
   })
   afterAll(async () => {

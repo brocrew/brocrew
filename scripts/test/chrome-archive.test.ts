@@ -17,6 +17,7 @@ import {
 import { liveGroupMembers } from '../../apps/desktop/resources/plugin-host/process-groups.mjs'
 import { createRepoAwarePluginVerifier } from '../../apps/desktop/src/main/plugins/package-verifier'
 import { catalogueBytes } from '../../apps/desktop/test/plugin-package-fixtures'
+import { removalsSettled } from '../../apps/desktop/src/main/plugins/supervisor/recovery-proof'
 const artifact = process.env.BROCREW_CHROME_TEST_ARTIFACT
 const packageTarget =
   process.platform === 'win32'
@@ -253,6 +254,8 @@ describe('Chrome release fixture', () => {
         await opening
       } finally {
         if (host) expect(await host.stop()).toEqual({ exited: true })
+        // A clean stop removes the runs it proved in the background; the folder goes after it ends.
+        await removalsSettled()
         vi.unstubAllEnvs()
         fs.rmSync(root, { recursive: true, force: true })
       }
