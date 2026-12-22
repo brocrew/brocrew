@@ -252,7 +252,10 @@ export interface PieceRow {
 }
 
 /** The few fields of a piece the work reads give back. */
-export type StateWork = Pick<PieceRow, 'piece' | 'parent' | 'owner' | 'state' | 'givenAt'>
+export type StateWork = Pick<
+  PieceRow,
+  'piece' | 'parent' | 'owner' | 'state' | 'givenAt' | 'label' | 'stalledAt'
+>
 
 /**
  * What one conversation is waiting on, read once and used for both a piece row

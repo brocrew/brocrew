@@ -268,8 +268,8 @@ export class WorkspaceReads {
 
   private whatEachConversationIsWaitingOnComposed(): WhatEachConversationIsWaitingOn {
     const unread = rowsUnreadOnce()
-    const ledger = this.host.oneLedgerReadPerAnswer(unread)
-    const workOut = this.host.oneWorkOutReadPerAnswer(unread)
+    const ledger = this.host.oneStateLedgerReadPerAnswer(unread)
+    const workOut = this.host.oneStateWorkOutReadPerAnswer(unread)
     const waiting = this.host.oneWaitReadPerAnswer(unread, ledger, workOut)
     const reads = this.host.cardReads()
     const conversations = this.runningWithItsSession(

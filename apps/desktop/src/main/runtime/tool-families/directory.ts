@@ -547,7 +547,7 @@ export function createGetAgentStatusTool(
       const fieldRefusal = readerFieldRefusal('get_agent_status', args)
       if (fieldRefusal !== null) return fieldRefusal
       const agent = host.theConversationAddressed(args.agent, by, me, 'reading')
-      const status = host.agentStatus(agent, by, me)
+      const status = await host.agentStatus(agent, by, me)
       if (status === null) return refusalAnswer(refuseTool('no-such-agent', { agent }))
       const { card, failures, questionFailure, failureEvidence } = status
       const conversation = host.nameByItsWork(card.agent)

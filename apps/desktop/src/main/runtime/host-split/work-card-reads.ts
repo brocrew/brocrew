@@ -319,8 +319,8 @@ export class WorkCardReads {
     sessionId: string,
     reads: CardReads,
     unread: RowsUnread,
-    ledger: ItsLedger,
-    workOut: WorkOutOf,
+    ledger: StateLedger,
+    workOut: WorkOutOf<StateWork>,
     waiting: (id: string) => WhatAConversationIsWaitingOn,
   ): Pick<
     ConversationWaiting,
@@ -362,11 +362,11 @@ export class WorkCardReads {
     }
   }
 
-  theWorkThatStopped(
-    given: readonly PieceRow[],
+  theWorkThatStopped<T extends StateWork>(
+    given: readonly T[],
     waiting: (id: string) => WhatAConversationIsWaitingOn,
     answer?: RowsUnread,
-  ): readonly (PieceRow & { readonly at: number })[] {
+  ): readonly (T & { readonly at: number })[] {
     const stalled = given.filter((piece) => piece.state === 'stalled')
     if (stalled.length === 0) return []
     return composeWhatEachPieceIsWaitingOn(stalled, waiting).flatMap((piece) =>
@@ -402,17 +402,12 @@ export class WorkCardReads {
     }
   }
 
-  stoppedCardFor(
-    sessionId: string,
-    _by: Caller,
-    _me: string | null,
-    seeHeldPiece?: (piece: PieceRow) => void,
-  ): AgentCard | null {
+  stoppedCardFor(sessionId: string, _by: Caller, _me: string | null): AgentCard | null {
     void _by
     void _me
     const stopped = this.host.startable(sessionId)
     if (stopped === null) return null
-    return this.stoppedCard(stopped, this.cardReads(), seeHeldPiece)
+    return this.stoppedCard(stopped, this.cardReads())
   }
 
   stoppedCard(

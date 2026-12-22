@@ -10,7 +10,7 @@ import type { ConversationIdentity } from '../../shared/conversation-title'
 import type { SkipNote } from '../../shared/rows-unread'
 type SkippedRow = Parameters<SkipNote>[0]
 
-type StateWait = StateWork & Pick<PieceRow, 'label' | 'statusLine'>
+type StateWait = StateWork & Pick<PieceRow, 'statusLine'>
 type QueueStall = Pick<
   PieceRow,
   | 'piece'
@@ -169,7 +169,6 @@ export function projectWindowPieces(
             ? null
             : {
                 ...stateWork(waitingOnPurpose),
-                label: waitingOnPurpose.label,
                 statusLine: waitingOnPurpose.statusLine,
               },
         ...(listingOnly
@@ -180,8 +179,16 @@ export function projectWindowPieces(
   }
 }
 
-export function stateWork({ piece, parent, owner, state, givenAt }: PieceRow): StateWork {
-  return { piece, parent, owner, state, givenAt }
+export function stateWork({
+  piece,
+  parent,
+  owner,
+  state,
+  givenAt,
+  label,
+  stalledAt,
+}: PieceRow): StateWork {
+  return { piece, parent, owner, state, givenAt, label, stalledAt }
 }
 
 /**

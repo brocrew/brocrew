@@ -2585,8 +2585,7 @@ export class RuntimeHost implements LiveHost {
     startable: (sessionId) => this.resuming.startable(sessionId),
     stoppedCard: (stopped, reads, seeHeldPiece) =>
       this.workCardReads.stoppedCard(stopped, reads, seeHeldPiece),
-    stoppedCardFor: (sessionId, _by, _me, seeHeldPiece) =>
-      this.workCardReads.stoppedCardFor(sessionId, _by, _me, seeHeldPiece),
+    stoppedCardFor: (sessionId, _by, _me) => this.workCardReads.stoppedCardFor(sessionId, _by, _me),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     theServiceAgent: (profile) => this.serviceConversations.theServiceAgent(profile),
     theServiceOf: (conversation, rootlessReading) =>
@@ -2627,7 +2626,7 @@ export class RuntimeHost implements LiveHost {
     return this.agentDirectoryReads.agentCard(id, by, me)
   }
 
-  agentStatus(id: string, by: Caller, me: string): AgentStatusRead | null {
+  agentStatus(id: string, by: Caller, me: string): Promise<AgentStatusRead | null> {
     return this.agentDirectoryReads.agentStatus(id, by, me)
   }
 
@@ -3560,8 +3559,10 @@ export class RuntimeHost implements LiveHost {
       whatToCallTheConversation: (...args) => this.whatToCallTheConversation(...args),
       runningStateOf: (...args) => this.listingReads.runningStateOf(...args),
       atTheListing: (...args) => this.workspaceAnswers.atTheListing(...args),
-      oneLedgerReadPerAnswer: (...args) => this.perAnswerReads.oneLedgerReadPerAnswer(...args),
-      oneWorkOutReadPerAnswer: (...args) => this.perAnswerReads.oneWorkOutReadPerAnswer(...args),
+      oneStateLedgerReadPerAnswer: (...args) =>
+        this.perAnswerReads.oneStateLedgerReadPerAnswer(...args),
+      oneStateWorkOutReadPerAnswer: (...args) =>
+        this.perAnswerReads.oneStateWorkOutReadPerAnswer(...args),
       oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
       cardReads: (...args) => this.workCardReads.cardReads(...args),
       whatItIsOwed: (...args) => this.workCardReads.whatItIsOwed(...args),
