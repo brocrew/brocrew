@@ -4,7 +4,12 @@ import { pendingSignIn, SIGN_IN_TIMEOUT_MS, SIGN_IN_CANCEL_TIMEOUT_MS } from './
 import type { ProviderSignIn } from '@brobot2/runtime/provider-module'
 import { providerDefinitions, type AdmittedSignIn } from '../../providers'
 import type { Launch, LaunchRegistry } from '../launch-registry'
-import { withDeadline, type SessionHandle, RejectedSessionLaunch } from '@brobot2/runtime'
+import {
+  withDeadline,
+  type RuntimeEvent,
+  type SessionHandle,
+  RejectedSessionLaunch,
+} from '@brobot2/runtime'
 import { type Caller, THE_APP_ITSELF, aPersonIsAsking } from '../conversation-caller'
 import { onItsWayOut, type SessionSlot } from './session-slot'
 import type { HostedSession } from './hosted-session'
@@ -27,6 +32,7 @@ interface TeardownHost {
   nonPersonStopRefusal(session: HostedSession, by: Caller): ReturnType<typeof admitInterrupt> | null
   refusedLoginOfProfile(provider: Provider, profileId: string): string | null
   runFinalize(session: HostedSession, ending: SessionEnding): Promise<void>
+  deliver(session: HostedSession, event: RuntimeEvent): void
   stateMayHaveMoved(conversation: string): void
   theWorldMoved(what: RuntimeChangeMessage['what']): void
   settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean>
@@ -262,6 +268,10 @@ export class Teardown {
           (stopped ? '' : ' — because the provider above it never stopped, not on its own account'),
       )
     }
+    // Stopped while its server is out of reach, it sends no ending of its own; the window showing
+    // it folds this one before it can take the stopped conversation's record.
+    if (!this.host.quitRecorded() && session.liveness.current.state === 'disconnected')
+      this.host.deliver(session, { type: 'status', state: 'ended' })
     await this.finalize(session, drained ? 'closed' : 'close-timeout')
   }
 
