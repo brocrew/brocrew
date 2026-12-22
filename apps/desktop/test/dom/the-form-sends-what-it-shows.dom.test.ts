@@ -5,6 +5,7 @@ import type { ProviderLaunchChoices } from '../../src/shared/provider-launch'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { desktopClient } from '../lib/desktop-client'
 import { createModelLists } from '../lib/model-lists-fixture'
+import { modelListsForClient } from '../../src/renderer/src/client-provider/model-lists'
 import { NO_LAUNCH_CHOICES, type LaunchChoices } from '../../src/renderer/src/lib/launch-choices'
 import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
 import NewAgent from '../../src/renderer/src/components/NewAgent.vue'
@@ -35,7 +36,7 @@ const connections = offered(
 
 providerLaunchFixture()
 
-function fixture(hasLastPick: boolean) {
+function fixture(hasLastPick: boolean, cannotWork = new Set<string>()) {
   const createAgent = vi.fn<ClientApi['agents']['createAgent']>(async (input) => ({
     id: `aid:${input.slug}`,
     slug: input.slug,
@@ -87,6 +88,7 @@ function fixture(hasLastPick: boolean) {
               ],
               defaultEffort: 'low',
               addedBy: 'the-provider',
+              ...(cannotWork.has(LAST_PICK.model) && { unusable: 'No tool support' }),
             },
           ],
         },
@@ -149,8 +151,8 @@ async function launcher(hasLastPick: boolean, asAgent: boolean) {
   return { view, start }
 }
 
-async function service(hasLastPick: boolean) {
-  const { api, createAgent } = fixture(hasLastPick)
+async function service(hasLastPick: boolean, cannotWork?: Set<string>) {
+  const { api, createAgent } = fixture(hasLastPick, cannotWork)
   const view = mount(
     defineComponent({
       setup() {
@@ -164,7 +166,7 @@ async function service(hasLastPick: boolean) {
   await typeInto(view, 'new-agent-slug', 'draft-reader')
   view.q('new-agent-kind-service').click()
   await settle()
-  return { view, createAgent }
+  return { view, createAgent, api }
 }
 
 async function chooseAnotherConnectionAndModel(view: Mounted) {
@@ -268,4 +270,17 @@ it('service creation shows and sends the last pick', async () => {
     model: LAST_PICK.model,
     effort: LAST_PICK.effort,
   })
+})
+
+it('service creation drops a held pick once the list says its model cannot work', async () => {
+  const cannotWork = new Set<string>()
+  const { view, createAgent, api } = await service(false, cannotWork)
+  await chooseAnotherConnectionAndModel(view)
+  cannotWork.add(LAST_PICK.model)
+  await modelListsForClient(api, () => null as never).reread(PROVIDER)
+  await settle()
+  expect(view.q('model-picker-face').textContent).toContain('Choose a model')
+  expect((view.q('new-agent-create') as HTMLButtonElement).disabled).toBe(true)
+  view.q('new-agent-create').click()
+  expect(createAgent).not.toHaveBeenCalled()
 })

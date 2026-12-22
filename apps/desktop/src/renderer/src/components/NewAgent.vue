@@ -18,7 +18,7 @@ import { useAgentStore } from '../composables/useAgentStore'
 import { useClientProviders } from '../client-provider/injection'
 import { useProviderNames } from '../composables/useProviderNames'
 import { useModelLists } from '../composables/useModelLists'
-import { theFormStartsOn, type PickedModel } from '../lib/model-lists'
+import { ifUsable, theFormStartsOn, type PickedModel } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
 
 /**
@@ -185,7 +185,10 @@ const serviceConnection = computed(() =>
       : lists.choices(initialProvider.value)?.defaultConnectionId,
 )
 const shownServicePick = computed(() => {
-  if (servicePick.value !== null) return servicePick.value
+  const held = servicePick.value
+  if (held !== null) {
+    return ifUsable(held, lists.choices(held.provider, undefined, held.connectionId))
+  }
   const provider = serviceProvider.value
   const connectionId = serviceConnection.value
   if (provider === undefined || connectionId === undefined) return null
