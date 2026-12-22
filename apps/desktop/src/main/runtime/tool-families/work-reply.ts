@@ -17,7 +17,7 @@ import {
   agentToolInput,
 } from './catalog'
 import { answer, refusalAnswer, sendAnswer } from './answers'
-import { carryReplyRefusal, refusalSaid, refuseTool } from './refusals'
+import { carryReplyRefusal, refusalSaid, refuseTool, unknownFieldsRefused } from './refusals'
 import { workRequestRefused } from '../spawn-rails'
 import { z } from 'zod'
 import { LONG_TEXT_SAID, SAVED_METHOD_CHARS } from '../../../shared/text-budgets'
@@ -122,15 +122,8 @@ export function createReplyToParentTool(
               taskChoice,
             )
           }
-          const names = unknown.slice(0, 3).map((key) => {
-            const name = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(key) ? key : 'unknown field'
-            return `${name}: not a field of reply_to_parent; use ${fields.slice(0, -1).join(', ')} or ${fields.at(-1)}`
-          })
-          if (unknown.length > 3) names.push('Other unknown fields were also sent.')
-          // Copying the detail leaves caller-named problems outside the identity marker.
-          return refusalAnswer(
-            refuseTool('malformed-request', { problems: [...detail.problems, ...names] }),
-          )
+          const use = `${fields.slice(0, -1).join(', ')} or ${fields.at(-1)}`
+          return refusalAnswer(unknownFieldsRefused('reply_to_parent', use, unknown, detail))
         }
         if (
           resultDocument !== undefined &&

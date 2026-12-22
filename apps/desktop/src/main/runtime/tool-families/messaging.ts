@@ -12,7 +12,7 @@ import { type ToolName, agentToolInput } from './catalog'
 import { theRuleOfAStopForWords, whatADeliveryMet, whatBecameOfTheStop } from './delivery'
 import { agentStateWords } from '../../../shared/agent-state'
 import { answer, refusalAnswer, sendAnswer } from './answers'
-import { carryInterruptRefusal, refuseTool } from './refusals'
+import { carryInterruptRefusal, refuseTool, unknownFieldsRefused } from './refusals'
 import { outboundOverflowSaid, sendFilesSaid, sendOverflowAttachment } from '../send-overflow'
 import { sendResourcesInput, sendResourcesProblem } from './send-resources'
 import { hasSomethingToSend } from '../../../shared/something-to-send'
@@ -230,14 +230,8 @@ export function createMessageAgentTool(
           const detail = workRequestRefused(problems, args, [...fields, 'kind'])
           const unknown = Object.keys(args).filter((key) => key !== 'kind' && !fields.includes(key))
           if (unknown.length === 0) return refusalAnswer(refuseTool('malformed-request', detail))
-          const names = unknown.slice(0, 3).map((key) => {
-            const name = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(key) ? key : 'unknown field'
-            return `${name}: not a field of message_agent; use ${fields.join(', ')}`
-          })
-          if (unknown.length > 3) names.push('Other unknown fields were also sent.')
-          // Caller-named problems stay outside the app-composed identity marker.
           return refusalAnswer(
-            refuseTool('malformed-request', { problems: [...detail.problems, ...names] }),
+            unknownFieldsRefused('message_agent', fields.join(', '), unknown, detail),
           )
         }
         const { agent: spelled, text } = args
