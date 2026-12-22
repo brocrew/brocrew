@@ -89,7 +89,8 @@ export const ROWS: Readonly<Record<string, readonly Rows[]>> = {
 type Repeats = readonly {
   readonly list: number
   readonly length: number
-  readonly runs: Uint32Array
+  /** A typed array from the worker; plain numbers to a window, which contextBridge passes as is. */
+  readonly runs: Uint32Array | readonly number[]
 }[]
 
 export function rowsAt(answer: unknown, path: readonly string[]): readonly Row[] | undefined {
@@ -123,7 +124,7 @@ export interface Posting<T> {
   readonly repeats?: Repeats
 }
 
-/** The receiving end (main from the worker, a window from main): the last answer taken in of each kind. */
+/** The receiving end, main's or a window's: the last answer taken in of each kind. */
 export class ReceivedAnswers {
   private readonly last = new Map<string, { readonly answer: unknown; readonly seq: number }>()
 

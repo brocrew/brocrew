@@ -106,6 +106,8 @@ describe('the window list is the same when main sends it as changed rows', () =>
       return (answer.resumable?.length ?? 0) + (answer.unresumable?.length ?? 0)
     })
     expect(rowsPosted).toEqual([400, 0, 1, 1, 0, 0, 401, 0])
+    // Plain numbers, which contextBridge passes as they are, where the worker posts a typed array.
+    expect(posted[1]!.repeats!.every((one) => Array.isArray(one.runs))).toBe(true)
     // What crosses to the window is a small part of the whole once rows repeat.
     expect(serialize(posted[1]).length).toBeLessThan(serialize(rounds[1]).length / 20)
   })

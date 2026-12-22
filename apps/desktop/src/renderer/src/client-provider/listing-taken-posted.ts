@@ -32,8 +32,9 @@ export function takingTheListingAsPosted(
     const ask = from.listConversationsPosted!
     const listing = take(await ask())
     if (listing !== undefined) return listing
-    // Its rows were not the ones held here (this page reloaded, say): main starts again whole.
-    return take(await ask(true)) ?? from.listConversations()
+    // Its rows were not the ones held here (this page reloaded, say): main starts again whole, which
+    // always puts back.
+    return take(await ask(true))!
   }
 
   return () => {

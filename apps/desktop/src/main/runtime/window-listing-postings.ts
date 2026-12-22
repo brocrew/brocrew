@@ -22,7 +22,7 @@ export function aListingPostedAsk(raw: unknown): { readonly restart: boolean } |
 export const aListingAsk = (kind: string): boolean =>
   kind === 'listConversations' || kind === LISTING_POSTED_KIND
 
-/** The listing a command of `kind` answered, whole or as a posting, or `undefined` for any other. */
+/** The listing a command of `kind` answered, whole or posted; `undefined` for any other kind. */
 export function theListingAnswered(kind: string, answer: unknown): ListingAnswer | undefined {
   if (kind === 'listConversations') return answer as ListingAnswer
   return kind === LISTING_POSTED_KIND
@@ -59,6 +59,9 @@ export class WindowListingPostings {
     const whole = { ...answer, kind: WINDOW_LISTING }
     const { answer: shrunk, seq, repeats } = posting.shrink(whole)
     posting.posted(whole, seq)
-    return repeats === undefined ? { answer: shrunk, seq } : { answer: shrunk, seq, repeats }
+    if (repeats === undefined) return { answer: shrunk, seq }
+    // Plain numbers: the window takes this through contextBridge, which passes those as they are.
+    const plain = repeats.map((one) => ({ ...one, runs: Array.from(one.runs) }))
+    return { answer: shrunk, seq, repeats: plain }
   }
 }
