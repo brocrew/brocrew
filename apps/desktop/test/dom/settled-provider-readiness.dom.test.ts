@@ -53,6 +53,7 @@ function doorWithHeldReads() {
       () => undefined,
     ),
     providerLaunchChoices: read,
+    checkProviderAuth: vi.fn(async (): Promise<AuthState> => unknown),
   }
   const lists = createModelLists(() => api)
   const start = vi.fn()
@@ -81,7 +82,7 @@ function doorWithHeldReads() {
   })
   const view = mount(host, {}, { width: 1000, height: 900 })
   const reads = providers.map((provider) => lists.read(provider))
-  return { gates, read, lists, start, view, reads }
+  return { gates, read, lists, start, view, reads, api }
 }
 
 it('offers no provider setup while the check runs, nor after it finds one', async () => {
@@ -191,8 +192,10 @@ it.each(['unknown auth', 'refused catalogue', 'rejected read', 'omitted reason']
   },
 )
 
-it('says a server it starts on cannot be reached, offers no Send on the list it gave before, and names no sign-in', async () => {
-  const { gates, read, view, reads } = doorWithHeldReads()
+/** The front door starting on a server whose last check could not reach it. */
+async function doorOnAnUnreachedServer() {
+  const door = doorWithHeldReads()
+  const { gates, read, reads } = door
   await settle()
   const unreached: AuthState = { state: 'unknown', reason: 'Disconnected.', server: 'disconnected' }
   const answer = (provider: Provider): ProviderLaunchChoices =>
@@ -219,6 +222,11 @@ it('says a server it starts on cannot be reached, offers no Send on the list it 
   for (const provider of providers) gates.get(provider)!.resolve(answer(provider))
   await Promise.all(reads)
   await settle()
+  return door
+}
+
+it('says a server it starts on cannot be reached, offers no Send on the list it gave before, and names no sign-in', async () => {
+  const { view } = await doorOnAnUnreachedServer()
   expect(view.all('send-prompt')).toHaveLength(0)
   expect(view.all('provider-readiness-failure').map((row) => row.textContent?.trim())).toEqual(
     providers.map((provider) =>
@@ -226,5 +234,22 @@ it('says a server it starts on cannot be reached, offers no Send on the list it 
         ? "Fir box can't be reached."
         : `${PROVIDER_NAME[provider]} isn't signed in.`,
     ),
+  )
+})
+
+it('offers Check again for a server it cannot reach, not provider setup, and checks that connection again', async () => {
+  const { view, read, api } = await doorOnAnUnreachedServer()
+  expect(view.all('new-provider-setup')).toHaveLength(0)
+  read.mockClear()
+  view.q('server-check').click()
+  await settle()
+  expect(api.checkProviderAuth).toHaveBeenCalledWith({
+    provider: 'codex',
+    profileId: DEFAULT_PROFILE_ID,
+    connectionId: 'fir-box',
+    probe: true,
+  })
+  expect(read).toHaveBeenCalledWith(
+    expect.objectContaining({ provider: 'codex', connectionId: 'fir-box' }),
   )
 })
