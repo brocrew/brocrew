@@ -93,18 +93,12 @@ export async function installAgentHost(
   const system = await runSsh(host, 'uname -s', seams, { signal: options.signal })
   if (system.code === SSH_FAILED) throw new Error(`Install failed: ${lastLineOf(system.stderr)}`)
   if (system.code !== 0 || lastLineOf(system.stdout) !== 'Linux') throw new Error(LINUX_ONLY)
-  const node = await runSsh(host, inSh(GET_NODE), seams, { signal: options.signal })
-  if (node.code !== 0) throw new Error(`Install failed: ${lastLineOf(node.stderr)}`)
-  const put = await runSsh(
-    host,
-    inSh(putAgentHost(connection, options.startWait ?? 10, program.length)),
-    seams,
-    {
-      stdin: program,
-      signal: options.signal,
-    },
-  )
-  if (put.code !== 0) throw new Error(`Install failed: ${lastLineOf(put.stderr)}`)
+  const step = async (script: string, stdin?: Uint8Array) => {
+    const ran = await runSsh(host, inSh(script), seams, { stdin, signal: options.signal })
+    if (ran.code !== 0) throw new Error(`Install failed: ${lastLineOf(ran.stderr)}`)
+  }
+  await step(GET_NODE)
+  await step(putAgentHost(connection, options.startWait ?? 10, program.length), program)
 }
 
 /**
