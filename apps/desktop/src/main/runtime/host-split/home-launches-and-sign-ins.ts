@@ -23,6 +23,8 @@ import type { RuntimeHostDeps } from '../host-dependencies'
 /** What HomeLaunchesAndSignIns reaches in RuntimeHost, each read only when called. */
 interface HomeLaunchesAndSignInsHost {
   slots(): ReadonlyMap<string, SessionSlot>
+  /** Whether its program runs on a server, which keeps its own sign-in, not this Mac's home. */
+  runsOnAServer(sessionId: string): boolean
   launches(): LaunchRegistry
   homeLaunches(): Map<Launch, { key: string; uncertain?: boolean }>
   homeCopyWaitingLaunches(): Set<Launch>
@@ -173,6 +175,7 @@ export class HomeLaunchesAndSignIns {
       (slot) =>
         slot.provider === provider &&
         slot.profileId === profileId &&
+        !this.host.runsOnAServer(slot.id) &&
         (slot.session === null
           ? (this.host.homeLaunches().get(slot.launch)?.key ??
             profileSignInKey(provider, profileId))
