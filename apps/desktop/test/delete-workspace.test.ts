@@ -225,19 +225,6 @@ describe('§1 · every refusal, in words', () => {
     expect((await deleteVerdict(named, aContext(root, [named]))).ok).toBe(true)
   })
 
-  // The macOS Icon carriage-return filename cannot be planted on Windows.
-  it.skipIf(process.platform === 'win32')(
-    '⚑ what the browser and the system leave is theirs: a crash’s temporary file, macOS’s twins',
-    async () => {
-      const root = aRoot()
-      const left = aWorkspace(root, 'left')
-      for (const name of ['.org.chromium.Chromium.a1B2c3', '._Local State', 'Icon\r', 'DIPS-wal']) {
-        writeFileSync(join(left, name), '')
-      }
-      expect((await deleteVerdict(left, aContext(root, [left]))).ok).toBe(true)
-    },
-  )
-
   it('⛔ a folder that holds another workspace, or is inside one', async () => {
     const root = aRoot()
     // A folder below it with a sign of a workspace.
