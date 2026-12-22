@@ -247,6 +247,34 @@ describe('the Scheduled page', () => {
     expect(rowIds(m, 'delivered')).toEqual(['brobot-to-you'])
   })
 
+  it('moves between its tabs with the arrow keys, Home and End, like the other tab strips', async () => {
+    const m = await page(stub(ROWS))
+    const press = async (tab: 'open' | 'delivered', key: string): Promise<void> => {
+      m.q(`scheduled-tab-${tab}`).dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      )
+      await settled()
+    }
+    const selected = (tab: 'open' | 'delivered'): void => {
+      expect(m.q(`scheduled-tab-${tab}`).getAttribute('aria-selected')).toBe('true')
+      expect(m.q(`scheduled-tab-${tab}`).tabIndex).toBe(0)
+      expect(document.activeElement).toBe(m.q(`scheduled-tab-${tab}`))
+    }
+    expect(m.q('scheduled-tab-delivered').tabIndex).toBe(-1)
+    await press('open', 'ArrowRight')
+    selected('delivered')
+    expect(m.q('scheduled-tab-open').tabIndex).toBe(-1)
+    expect(rowIds(m, 'delivered')).toEqual(['brobot-to-you'])
+    await press('delivered', 'ArrowRight')
+    selected('open')
+    await press('open', 'ArrowLeft')
+    selected('delivered')
+    await press('delivered', 'Home')
+    selected('open')
+    await press('open', 'End')
+    selected('delivered')
+  })
+
   it('says each row’s title, time, who it is from and to, and a Work tag', async () => {
     const m = await page(stub(ROWS))
     const you = rowIn(m, 'upcoming', 'ada-to-you')
