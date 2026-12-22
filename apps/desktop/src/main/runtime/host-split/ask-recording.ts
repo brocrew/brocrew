@@ -51,14 +51,6 @@ export class AskRecording {
     return this.readDeps()
   }
 
-  private get slots(): ReadonlyMap<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
   private get pendingAskRecording(): WeakMap<
     HostedSession,
     { retry: () => void; release: () => void }
@@ -85,7 +77,7 @@ export class AskRecording {
   }
 
   askOnceTheQueueLeftItUndriven(session: HostedSession): void {
-    const slot = this.slots.get(session.id)
+    const slot = this.host.slots().get(session.id)
     if (slot === undefined || slot.session !== session || onItsWayOut(slot)) return
     this.host.tellWhoeverGaveTheWork(session.id)
   }
@@ -109,7 +101,7 @@ export class AskRecording {
   ): RuntimeEventMessage[] {
     const ordinal = Math.max(session.ordinal, this.deps.store.nextOrdinal(session.id))
     const generation = this.deps.store.theActiveGeneration(session.id)
-    const at = this.now()
+    const at = this.host.now()()
     const entries = events(generation, ordinal).map((event, index) => ({
       ordinal: ordinal + index,
       event,
@@ -194,7 +186,7 @@ export class AskRecording {
   ): RuntimeEventMessage {
     const ordinal = this.host.takeLedgerOrdinal(session)
     // Use one clock reading for both the row and the wire.
-    const at = stamped ?? this.now()
+    const at = stamped ?? this.host.now()()
     this.host.record(session, () => this.deps.store.append(session.id, ordinal, event, at))
     this.host.rememberLedgerOrdinal(session, ordinal)
     this.host.aScheduleRowWasKept(session.id, ordinal, event, at)

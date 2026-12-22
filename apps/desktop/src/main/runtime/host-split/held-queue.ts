@@ -109,46 +109,6 @@ export class HeldQueue {
     return this.readDeps()
   }
 
-  private get acceptedWithoutReceipt(): Map<string, Set<string>> {
-    return this.host.acceptedWithoutReceipt()
-  }
-
-  private get arrivals(): Map<string, Promise<void>> {
-    return this.host.arrivals()
-  }
-
-  private get caughtSendsAwaitingAStart(): Map<string, Set<CaughtSendHold>> {
-    return this.host.caughtSendsAwaitingAStart()
-  }
-
-  private get deliveriesInFlight(): WeakMap<HostedSession, Set<Promise<void>>> {
-    return this.host.deliveriesInFlight()
-  }
-
-  private get deliveryWaitMs(): number {
-    return this.host.deliveryWaitMs()
-  }
-
-  private get heldAtAStop(): Map<string, QueuedMessage[]> {
-    return this.host.heldAtAStop()
-  }
-
-  private get launches(): LaunchRegistry {
-    return this.host.launches()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get startsInFlight(): Map<string, Promise<string>> {
-    return this.host.startsInFlight()
-  }
-
   /**
    * # ⛔ The invariant: **a queued message has exactly one ending, and only whoever still HOLDS it
    * may publish one** (234 §1, from `231`).
@@ -217,9 +177,9 @@ export class HeldQueue {
     const onItsWay = new Promise<void>((resolve) => {
       release = resolve
     })
-    const inFlight = this.deliveriesInFlight.get(session) ?? new Set<Promise<void>>()
+    const inFlight = this.host.deliveriesInFlight().get(session) ?? new Set<Promise<void>>()
     inFlight.add(onItsWay)
-    this.deliveriesInFlight.set(session, inFlight)
+    this.host.deliveriesInFlight().set(session, inFlight)
     let arrived = false
     return {
       arrived: () => {
@@ -237,8 +197,9 @@ export class HeldQueue {
    * Provider-held cards, in-flight deliveries and plans still need the running session.
    */
   idleEnoughToStop(conversation: string): boolean {
-    if (this.startsInFlight.has(conversation) || this.arrivals.has(conversation)) return false
-    const slot = this.slots.get(conversation)
+    if (this.host.startsInFlight().has(conversation) || this.host.arrivals().has(conversation))
+      return false
+    const slot = this.host.slots().get(conversation)
     if (slot === undefined || slot.session === null || onItsWayOut(slot)) return false
     const session = slot.session
     const planning = session.handle.settings.planMode
@@ -255,13 +216,13 @@ export class HeldQueue {
   }
 
   async theWorkOnItsWayTo(session: HostedSession, giveUpAt: number): Promise<void> {
-    const onItsWay: Promise<unknown>[] = [...(this.deliveriesInFlight.get(session) ?? [])]
+    const onItsWay: Promise<unknown>[] = [...(this.host.deliveriesInFlight().get(session) ?? [])]
     if (session.flushing !== null) onItsWay.push(session.flushing)
     const left = giveUpAt - Date.now()
     if (onItsWay.length === 0 || left <= 0) return
     await withDeadline(Promise.allSettled(onItsWay), left, 'work on its way').catch(() => {
       console.warn(
-        `runtime session ${session.id} waited ${this.deliveryWaitMs}ms for work on its way and decided anyway`,
+        `runtime session ${session.id} waited ${this.host.deliveryWaitMs()}ms for work on its way and decided anyway`,
       )
     })
   }
@@ -313,20 +274,20 @@ export class HeldQueue {
   }
 
   letWhatWaitsGo(provider: Provider): void {
-    if (this.launches.closed) return
-    for (const slot of this.slots.values()) {
+    if (this.host.launches().closed) return
+    for (const slot of this.host.slots().values()) {
       const session = slot.session
       if (session !== null && session.provider === provider) this.host.flushQueued(session)
     }
   }
 
   whyItWaitsForItsLimit(sessionId: string, behindAPerson = false): string | null {
-    const session = this.slots.get(this.host.theOneInItsPlace(sessionId))?.session ?? null
+    const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session ?? null
     if (session === null || session.mailbox.every(aPersonsOwn)) return null
     const limit = this.host.whatItsLimitHolds(
       session.provider,
       false,
-      this.host.limitAccountOf(session.id, this.now()),
+      this.host.limitAccountOf(session.id, this.host.now()()),
     )
     const status = session.handle.status()
     const aTurn =
@@ -502,18 +463,20 @@ export class HeldQueue {
         ...queued.authorship,
       })
     }
-    if (waiting.length > 0 && !this.launches.closed) {
-      this.heldAtAStop.set(session.id, [...(this.heldAtAStop.get(session.id) ?? []), ...waiting])
+    if (waiting.length > 0 && !this.host.launches().closed) {
+      this.host
+        .heldAtAStop()
+        .set(session.id, [...(this.host.heldAtAStop().get(session.id) ?? []), ...waiting])
     }
     if (held.length > 0) this.host.theWorldMoved('work')
   }
 
   putBackWhatWaitedForThisStart(session: HostedSession): void {
-    const handedOn = this.heldAtAStop.get(session.id) ?? []
-    this.heldAtAStop.delete(session.id)
+    const handedOn = this.host.heldAtAStop().get(session.id) ?? []
+    this.host.heldAtAStop().delete(session.id)
     try {
       // Card 613 — a send caught on its way to the provider goes first: its start holds the rest.
-      for (const hold of this.caughtSendsAwaitingAStart.get(session.id) ?? []) {
+      for (const hold of this.host.caughtSendsAwaitingAStart().get(session.id) ?? []) {
         if (hold.session !== null) continue
         hold.session = session
         session.holdingQueue += 1
@@ -546,7 +509,7 @@ export class HeldQueue {
     handedOn: readonly QueuedMessage[],
     include: (id: string) => boolean = () => true,
   ): QueuedMessage[] {
-    const accepted = this.acceptedWithoutReceipt.get(session.id)
+    const accepted = this.host.acceptedWithoutReceipt().get(session.id)
     let open: readonly WaitingMessage[]
     try {
       open = this.deps.store.messagesWaitingIn(session.id)

@@ -78,27 +78,11 @@ export class AgentKnowledge {
     return this.readDeps()
   }
 
-  private get slots(): ReadonlyMap<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get closing(): boolean {
-    return this.host.closing()
-  }
-
-  private get profileExecution(): ProfileExecutionRead {
-    return this.host.profileExecution()
-  }
-
-  private get profileExecutionConflicts(): readonly string[] {
-    return this.host.profileExecutionConflicts()
-  }
-
   private launchesByIdentity(
     only: (slot: SessionSlot) => boolean = () => true,
   ): ReadonlySet<string> {
     const launching = new Set<string>()
-    for (const slot of this.slots.values()) {
+    for (const slot of this.host.slots().values()) {
       if (slot.profileId === null) continue
       if (!only(slot)) continue
       launching.add(foldProfileName(slot.profileId))
@@ -237,11 +221,11 @@ export class AgentKnowledge {
     change: (service: MemoryService, profileId: string) => Promise<MemoryServiceResult>,
   ): Promise<{ result: MemoryServiceResult; reading: AgentMemoryReading } | null> {
     const service = this.deps.memoryKnowledge
-    if (this.closing || !service) return null
+    if (this.host.closing() || !service) return null
     const profileId = foldProfileName(profileSlug)
     if (this.deps.store.agentIdentities().every(({ slug }) => slug !== profileId)) return null
     const result = await change(service, profileId)
-    if (this.closing) return null
+    if (this.host.closing()) return null
     return { result, reading: this.agentMemory(profileId) }
   }
 
@@ -299,9 +283,9 @@ export class AgentKnowledge {
 
   /** The agents among `identities` that are services, by slug, for the window; nothing when none is. */
   private theServicesAmong(identities: readonly AgentIdentity[]): { services?: readonly string[] } {
-    const read = this.profileExecution
+    const read = this.host.profileExecution()
     if (!read.readable) return {}
-    const conflicts = this.profileExecutionConflicts
+    const conflicts = this.host.profileExecutionConflicts()
     const services = identities
       .filter((one) => kindOf(read, conflicts, one.id, one.createdAt) === 'service')
       .map((one) => one.slug)

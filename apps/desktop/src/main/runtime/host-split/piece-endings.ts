@@ -141,43 +141,11 @@ export class PieceEndings {
     return this.readDeps()
   }
 
-  private get acceptedWithoutReceipt(): Map<string, Set<string>> {
-    return this.host.acceptedWithoutReceipt()
-  }
-
-  private get heldAtAStop(): Map<string, QueuedMessage[]> {
-    return this.host.heldAtAStop()
-  }
-
-  private get interruptWaitMs(): number {
-    return this.host.interruptWaitMs()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get startupRepairs(): Set<string> {
-    return this.host.startupRepairs()
-  }
-
-  private get stopsOnTheirWay(): Map<HostedSession, number> {
-    return this.host.stopsOnTheirWay()
-  }
-
-  private get workReads(): WorkReads {
-    return this.host.workReads()
-  }
-
   async takeBackPiece(
     input: { readonly piece: string; readonly reason?: string },
     by: Caller,
   ): Promise<TakeBackOutcome> {
-    if (this.startupRepairs.size > 0) await this.host.settlePieceBeforeUse(input.piece)
+    if (this.host.startupRepairs().size > 0) await this.host.settlePieceBeforeUse(input.piece)
     const ready = this.aTakeBackReady(input.piece, by)
     if (!ready.ok) return ready.outcome
     const show = this.writeTheTakeBack(ready)
@@ -212,7 +180,7 @@ export class PieceEndings {
         asAgent,
         gaveIt || (row.givenBy === null && row.owner === asAgent),
       )
-      const readAt = this.now()
+      const readAt = this.host.now()()
       if (piece.state === 'answered') {
         return refused({
           ok: false,
@@ -273,7 +241,7 @@ export class PieceEndings {
   itsBriefWasAccepted(piece: PieceRow): boolean {
     return (
       piece.messageId !== null &&
-      this.acceptedWithoutReceipt.get(piece.owner)?.has(piece.messageId) === true
+      this.host.acceptedWithoutReceipt().get(piece.owner)?.has(piece.messageId) === true
     )
   }
 
@@ -362,7 +330,7 @@ export class PieceEndings {
   }
 
   async closeForAPerson(spelled: string, by: Caller): Promise<WorkClosedByAPerson> {
-    if (this.startupRepairs.size > 0) await this.host.settlePieceBeforeUse(spelled)
+    if (this.host.startupRepairs().size > 0) await this.host.settlePieceBeforeUse(spelled)
     const notStopped = { ok: false, rail: 'not-a-stopped-piece' } as const
     if (!this.host.aPersonMayCloseIt(spelled)) return notStopped
     const row = this.host.pieceNamed(spelled)
@@ -395,7 +363,7 @@ export class PieceEndings {
         aPersonTypedIt(by) ? 'taken-back-by-person' : 'closed',
       )
     this.host.theWorldMoved('work')
-    const live = this.slots.get(piece.owner)?.session ?? null
+    const live = this.host.slots().get(piece.owner)?.session ?? null
     if (live !== null) this.host.publishStateIfChanged(live)
     if (!briefNeverDelivered)
       await this.tellItsOwnerItWasClosed(piece, sessionSpeakingAs(by), whoDidIt(by))
@@ -524,7 +492,10 @@ export class PieceEndings {
     itsTurn: TheTurnOnAPiece,
   ): boolean {
     const session = itsTurn.life
-    if (sessionSpeakingAs(by) === piece.owner || this.slots.get(piece.owner)?.session !== session) {
+    if (
+      sessionSpeakingAs(by) === piece.owner ||
+      this.host.slots().get(piece.owner)?.session !== session
+    ) {
       return false
     }
     if (session.turnsEnded !== itsTurn.turnsEnded || !this.itsTurnIsThePieces(session, piece)) {
@@ -548,11 +519,11 @@ export class PieceEndings {
         `runtime host could not ask whether ${session.id} is a service: ${errorMessage(error)}`,
       )
     }
-    this.stopsOnTheirWay.set(session, (this.stopsOnTheirWay.get(session) ?? 0) + 1)
-    void settledWithin(stop, this.interruptWaitMs).then(() => {
-      const left = (this.stopsOnTheirWay.get(session) ?? 1) - 1
-      if (left > 0) this.stopsOnTheirWay.set(session, left)
-      else this.stopsOnTheirWay.delete(session)
+    this.host.stopsOnTheirWay().set(session, (this.host.stopsOnTheirWay().get(session) ?? 0) + 1)
+    void settledWithin(stop, this.host.interruptWaitMs()).then(() => {
+      const left = (this.host.stopsOnTheirWay().get(session) ?? 1) - 1
+      if (left > 0) this.host.stopsOnTheirWay().set(session, left)
+      else this.host.stopsOnTheirWay().delete(session)
       this.host.aServiceMayTakeItsNext(session.id)
     })
   }
@@ -697,11 +668,9 @@ export class PieceEndings {
 
   itsOpenPiecesAreStillYours(piece: PieceRow): readonly string[] {
     const stillOpen = openWorkOf(
-      this.workReads.childrenOnTheRecord(
-        piece.piece,
-        this.host.oneWaitReadPerAnswer(),
-        rowsUnreadOnce(),
-      ),
+      this.host
+        .workReads()
+        .childrenOnTheRecord(piece.piece, this.host.oneWaitReadPerAnswer(), rowsUnreadOnce()),
     ).map((child) => child.label)
     return stillOpen.length === 0
       ? []
@@ -724,7 +693,7 @@ export class PieceEndings {
           | 'out-of-its-reach'
           | Extract<ToolRefusal, 'that-conversation-has-not-started' | 'that-work-is-being-sent'>
       } {
-    const slot = this.slots.get(piece.owner)
+    const slot = this.host.slots().get(piece.owner)
     const target = slot ?? this.host.aStoppedConversation(piece.owner)
     if (
       target === undefined ||
@@ -758,7 +727,7 @@ export class PieceEndings {
           'that-conversation-has-not-started' | 'that-work-is-being-sent'
         >
       } {
-    const slot = this.slots.get(piece.owner)
+    const slot = this.host.slots().get(piece.owner)
     const held = this.theHeldMessagesCarrying(piece, slot)
     if (held.inTheMailbox.length + held.handedOn.length + held.waiting.length === 0) {
       return { ok: true, held }
@@ -778,14 +747,14 @@ export class PieceEndings {
     if (slot !== undefined && session !== null) {
       const inTheMailbox = session.mailbox.filter(carries)
       const handedOn = onItsWayOut(slot)
-        ? (this.heldAtAStop.get(slot.id) ?? []).filter(
+        ? (this.host.heldAtAStop().get(slot.id) ?? []).filter(
             (one) => carries(one) && !inTheMailbox.some((held) => held.id === one.id),
           )
         : []
       return { session, inTheMailbox, handedOn, waiting: [] }
     }
     const waiting = new Set(
-      (this.heldAtAStop.get(piece.owner) ?? []).filter(carries).map((one) => one.id),
+      (this.host.heldAtAStop().get(piece.owner) ?? []).filter(carries).map((one) => one.id),
     )
     try {
       for (const row of this.deps.store.messagesWaitingIn(piece.owner)) {
@@ -803,10 +772,10 @@ export class PieceEndings {
     const id = piece.messageId
     if (id === null) return false
     if (this.host.queuedAtAService(piece)) return true
-    const session = this.slots.get(piece.owner)?.session ?? null
+    const session = this.host.slots().get(piece.owner)?.session ?? null
     const inTheMailbox = session?.mailbox.find((one) => one.id === id)
     if (inTheMailbox !== undefined) return session?.handingOver.includes(inTheMailbox) !== true
-    if ((this.heldAtAStop.get(piece.owner) ?? []).some((one) => one.id === id)) return true
+    if ((this.host.heldAtAStop().get(piece.owner) ?? []).some((one) => one.id === id)) return true
     if (session !== null) return false
     try {
       return this.deps.store.messagesWaitingIn(piece.owner).some((one) => one.messageId === id)
@@ -844,18 +813,18 @@ export class PieceEndings {
   }
 
   whatWaitsForItsStart(sessionId: string, messageId: string): QueuedMessage | undefined {
-    const handedOn = this.heldAtAStop.get(sessionId)
+    const handedOn = this.host.heldAtAStop().get(sessionId)
     const held = handedOn?.find((one) => one.id === messageId)
     if (handedOn !== undefined && held !== undefined) {
       handedOn.splice(handedOn.indexOf(held), 1)
-      if (handedOn.length === 0) this.heldAtAStop.delete(sessionId)
+      if (handedOn.length === 0) this.host.heldAtAStop().delete(sessionId)
       return held
     }
     return this.whatItsLedgerHoldsForItsStart(sessionId).find((one) => one.id === messageId)
   }
 
   whatItsLedgerHoldsForItsStart(sessionId: string): QueuedMessage[] {
-    const accepted = this.acceptedWithoutReceipt.get(sessionId)
+    const accepted = this.host.acceptedWithoutReceipt().get(sessionId)
     try {
       return this.deps.store
         .messagesWaitingIn(sessionId)
