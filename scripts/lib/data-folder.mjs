@@ -1,6 +1,7 @@
 /**
  * What BroCrew keeps in its data folder: each entry's name, what it is and what it is for, and the
- * names its interrupted writes leave. Shared by the app's workspace deletion and the reset script.
+ * names its interrupted writes leave. Read by the reset script; workspace deletion takes the exports
+ * folder's name from here.
  */
 
 /** What an entry is for, in the report. */
