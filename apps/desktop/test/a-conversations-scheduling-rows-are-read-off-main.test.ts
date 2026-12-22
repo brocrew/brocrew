@@ -253,3 +253,50 @@ it('a worker that cannot answer leaves the first job to read its evidence on mai
 
   expect(mainReads).toHaveBeenCalledTimes(1)
 })
+
+/** A ledger as an older build left it: a job's receipt, and no level of this app's. */
+async function aConversationWithOnlyAnOlderBuildsReceipts(): Promise<string> {
+  const first = buildHost()
+  const { sessionId } = await first.createSession(
+    { provider: 'claude', profileId: 'agent-a', approvalMode: 'ask', cwd: root },
+    window,
+  )
+  makes(sessionId, ONE_SHOT)
+  await waitFor(() => heldEvidence(first).has(sessionId), 'its job to be planned')
+  await first.closeAll()
+  db.prepare(
+    `DELETE FROM events WHERE session_id = ? AND type = 'scheduled_work'
+       AND json_extract(payload, '$.source') = 'app/receipts'`,
+  ).run(sessionId)
+  clock += 60_000
+  return sessionId
+}
+
+it('🔴 a reset before the first scheduling call is marked when the app knows the conversation holds a job', async () => {
+  const a = await aConversationWithAScheduleBehindIt()
+  const host = buildHost()
+  await host.startAndSend(a, 'hello', window)
+  await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
+  const marked = resetRows(a).length
+
+  doubleOf(a).simulateConversationReset()
+
+  await waitFor(() => resetRows(a).length === marked + 1, 'the reset to be marked')
+})
+
+it('🔴 a reset before the first scheduling call is marked when the ledger holds only an older build’s receipts', async () => {
+  const a = await aConversationWithOnlyAnOlderBuildsReceipts()
+  const host = buildHost()
+  await host.startAndSend(a, 'hello', window)
+  await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
+  const marked = resetRows(a).length
+
+  doubleOf(a).simulateConversationReset()
+  await settle()
+  makes(a, LATER)
+  await waitFor(() => levelsTold(a).length > 0, 'the job to be planned')
+
+  expect(resetRows(a)).toHaveLength(marked + 1)
+  expect(levelsTold(a).at(-1)).toEqual(['job-b'])
+  expect(heldEvidence(host).has(a)).toBe(true)
+})
