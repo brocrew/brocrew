@@ -554,19 +554,18 @@ it('falls back after a synchronous confirmation failure and ignores a pending re
 })
 
 /**
- * Card 2447: the footprint line is written once for each step above the floor, so a second climb
- * into the same step went unsaid (2.19 GB was logged, then 2.78 GB after a fall to 1.2 GB, with no
- * breakdown). A fall to half a step under the floor lets the next climb be said again.
+ * Card 2447: the footprint line was written once for each step above the floor, so a second, higher
+ * peak in the same step went unsaid (2.19 GB was logged, then 2.78 GB after a fall, with no
+ * breakdown). A line is now written for each new high half a step above the last one said.
  */
-it('says a climb again once the footprint has fallen half a step under the floor', async () => {
+it('says a higher peak again, whatever the footprint did between', async () => {
   const gib = 1024 ** 3
   const warnings: string[] = []
-  let rss = 2.2 * gib
   let footprint = 2.2 * gib
   let tick: () => void = () => {}
   const flush = () => new Promise<void>((resolve) => setImmediate(resolve))
   startMemoryWatch({
-    sample: () => rss,
+    sample: () => 2.2 * gib,
     confirm: () => Promise.resolve({ bytes: footprint, detail: '[breakdown]' }),
     log: (line) => warnings.push(line),
     setInterval: (fn) => {
@@ -574,22 +573,24 @@ it('says a climb again once the footprint has fallen half a step under the floor
     },
     clearInterval: () => {},
   })
-  const climbTo = async (bytes: number) => {
-    rss = bytes
+  const reach = async (bytes: number) => {
     footprint = bytes
     tick()
     await flush()
   }
-  await climbTo(2.2 * gib)
+  await reach(2.2 * gib)
   expect(warnings).toHaveLength(1)
-  // Still in the same step, and not far enough down: nothing more is said.
-  await climbTo(2.8 * gib)
-  await climbTo(1.8 * gib)
-  await climbTo(2.8 * gib)
+  // The same peak, a fall that stays above the floor, a small rise: nothing more is said.
+  await reach(2.4 * gib)
+  await reach(2.1 * gib)
+  await reach(2.6 * gib)
   expect(warnings).toHaveLength(1)
-  // It falls to 1.3 GB; the next climb is said with its breakdown.
-  await climbTo(1.3 * gib)
-  await climbTo(2.78 * gib)
+  // A higher peak is said with its breakdown, and the one just above it is not.
+  await reach(2.78 * gib)
   expect(warnings).toHaveLength(2)
   expect(warnings[1]).toContain('2.78 GB of physical footprint')
+  await reach(3 * gib)
+  expect(warnings).toHaveLength(2)
+  await reach(3.3 * gib)
+  expect(warnings).toHaveLength(3)
 })

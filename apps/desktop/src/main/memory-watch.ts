@@ -29,8 +29,8 @@ export interface MemoryWatchOptions {
   stepBytes?: number
   /**
    * When the figure falls below this, the resident-step record resets so the next climb is logged
-   * from the floor; set for the agents, whose processes come and go, and left out for the app
-   * itself. The footprint step record resets below half a step under the floor either way.
+   * from the floor (the confirm path's footprint record does not reset); set for the agents, whose
+   * processes come and go, and left out for the app itself.
    */
   rearmBelowBytes?: number
   intervalMs?: number
@@ -78,7 +78,8 @@ export function startMemoryWatch(options: MemoryWatchOptions): MemoryWatch {
    * says so), so swinging across one boundary is not logged again and again.
    */
   let reported = 0
-  let confirmedStep = 0
+  /** The footprint the last confirmed line said. */
+  let confirmedBytes = 0
   let confirming = false
   let stopped = false
 
@@ -87,9 +88,6 @@ export function startMemoryWatch(options: MemoryWatchOptions): MemoryWatch {
     pruneDatabaseMemory()
     const rss = options.sample()
     if (options.rearmBelowBytes !== undefined && rss < options.rearmBelowBytes) reported = 0
-    // Halfway between the floor and nothing above it: a fall this far ends a climb, so the next one
-    // is said again with its breakdown, though swinging across one boundary is not.
-    if (rss < (options.rearmBelowBytes ?? floor - step / 2)) confirmedStep = 0
     if (rss < floor) return
     const crossed = floor + Math.floor((rss - floor) / step) * step
     const confirm = options.confirm
@@ -112,9 +110,11 @@ export function startMemoryWatch(options: MemoryWatchOptions): MemoryWatch {
             return
           }
           if (result.bytes < floor) return
-          const stepReached = floor + Math.floor((result.bytes - floor) / step) * step
-          if (stepReached <= confirmedStep) return
-          confirmedStep = stepReached
+          // A line says a new high: half a step above what the last line said, whatever fell between
+          // (the app's processes rise and fall together, and a fall that stays above the floor is
+          // no reason to hold back a higher peak).
+          if (result.bytes < confirmedBytes + step / 2) return
+          confirmedBytes = result.bytes
           const { heapUsed, heapTotal, external, arrayBuffers } = process.memoryUsage()
           const counts = options.footprintCounts?.()
           options.log(
