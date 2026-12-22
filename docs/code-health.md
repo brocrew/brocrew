@@ -60,6 +60,6 @@ and matches at most once.
 
 This is a syntax check. It does not follow arbitrary aliases or computed provider IDs, resolve
 types or data flow, inspect embedded SQL in JavaScript strings, or parse the full SQL and Vue
-directive grammars. The historical `read-by-codex` file-kind branches have separate Card 47
+directive grammars. The historical `read-by-codex` file-kind branches have separate
 exceptions. Provider registry declarations, display strings, type declarations and comments
 can still name providers.

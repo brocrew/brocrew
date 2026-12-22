@@ -14,7 +14,7 @@ The controller must pair the verified package with the matching release digest;
 it must not accept those authorities from page input. This host never starts or
 selects a process, handles a credential, or writes configuration. The adapter
 returns public UI snapshots and proposals only. `propose` is the BroCrew-owned
-handoff to the later person-only Apply flow; its acknowledgment is not a commit.
+handoff to the person-only Apply flow; its acknowledgment is not a commit.
 
 The fixed bundled preload exposes no globals or Electron API. It accepts the
 contract's exact DOM packet on its own main frame and origin, forwards one fixed

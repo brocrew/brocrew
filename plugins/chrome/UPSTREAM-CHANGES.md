@@ -93,4 +93,4 @@ short metadata mutex, immutable helper versions and journalled rename-only migra
 The host capability is explicit and verified; scratch/no-capability runs retain their own local
 home. Temporary profiles and files/downloads/restore state remain workspace-scoped.
 Global delete confirmations and per-command authorization epochs prevent stale person or agent
-work from adopting changed permissions. Migration is off by default; no personal profile data is used by the tests.
+work from adopting changed permissions. Migration is on for macOS and Windows; no personal profile data is used by the tests.
