@@ -68,7 +68,6 @@ import {
   type TextHolds,
 } from './kept-file-search'
 
-/** Bytes to keep, under the folder and the name a row names them by. */
 /** An offered file with the title read from its bytes. */
 export type TitledFile = OfferedFile & { readonly title: string }
 
@@ -77,6 +76,7 @@ export type FilesToKeep<Refusal = ResourceRefusal> =
   | { readonly ok: true; readonly files: readonly TitledFile[] }
   | { readonly ok: false; readonly refusal: Refusal }
 
+/** Bytes to keep, under the folder and the name a row names them by. */
 export interface BytesToKeep {
   readonly bytes: Buffer
   readonly sha256: string

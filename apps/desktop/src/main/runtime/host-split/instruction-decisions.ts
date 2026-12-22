@@ -103,7 +103,6 @@ function recruiterOf(createdBy: IdentityCreator | null): string | null {
   return createdBy?.by === 'an-agent' ? foldProfileName(createdBy.agent) : null
 }
 
-/** Read and version rules and own notes, and settle proposals against their recorded baseline. */
 /** Rules and a reason within the size limit, and the reason says something. */
 function rulesAndWhyFit(said: { readonly text: unknown; readonly why: unknown }): boolean {
   return (
@@ -115,6 +114,7 @@ function rulesAndWhyFit(said: { readonly text: unknown; readonly why: unknown })
   )
 }
 
+/** Read and version rules and own notes, and settle proposals against their recorded baseline. */
 export class InstructionDecisions {
   constructor(private readonly ops: InstructionDecisionOperations) {}
 
