@@ -18,6 +18,18 @@ export function aListingPostedAsk(raw: unknown): { readonly restart: boolean } |
   return parsed.success ? { restart: parsed.data.restart === true } : undefined
 }
 
+/** Whether a command of this kind reads the listing, whole or as changed rows. */
+export const aListingAsk = (kind: string): boolean =>
+  kind === 'listConversations' || kind === LISTING_POSTED_KIND
+
+/** The listing a command of `kind` answered, whole or as a posting, or `undefined` for any other. */
+export function theListingAnswered(kind: string, answer: unknown): ListingAnswer | undefined {
+  if (kind === 'listConversations') return answer as ListingAnswer
+  return kind === LISTING_POSTED_KIND
+    ? ((answer as ListingPosting).answer as ListingAnswer)
+    : undefined
+}
+
 /** The window a listing goes to; only its id and its end are read. */
 interface Receiver {
   readonly id: number
