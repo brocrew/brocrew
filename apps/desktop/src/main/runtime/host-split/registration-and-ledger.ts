@@ -112,7 +112,8 @@ export class RegistrationAndLedger {
       sink: RuntimeEventSink
       startingOrdinal: number
       continuesARecording: boolean
-      reattachingServerSession?: true
+      /** Where the life met again on its server began: it kept running while the app was away. */
+      reattachedLifeFrom?: number
       instructions?: SessionInstructions
       builtInSkills?: PreparedBuiltInSkills
       firstTurnLead?: string
@@ -166,7 +167,9 @@ export class RegistrationAndLedger {
       launch: slot.launch,
       sink,
       ordinal: options.startingOrdinal,
-      liveFrom: options.continuesARecording ? options.startingOrdinal : null,
+      liveFrom: options.continuesARecording
+        ? (options.reattachedLifeFrom ?? options.startingOrdinal)
+        : null,
       lifeSince: slot.since,
       pump: Promise.resolve(),
       closing: null,
@@ -299,7 +302,7 @@ export class RegistrationAndLedger {
     // Start pumping only once the session is registered, so an event that arrives
     // synchronously can still be addressed to a session the host knows about.
     session.pump = this.host.pumpEvents(session)
-    if (!options.reattachingServerSession) this.host.tellAboutWorkItGaveOut(session)
+    if (options.reattachedLifeFrom === undefined) this.host.tellAboutWorkItGaveOut(session)
     return session
   }
 
