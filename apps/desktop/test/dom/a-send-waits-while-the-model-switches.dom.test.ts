@@ -1,6 +1,8 @@
 import { afterEach, expect, it } from 'vitest'
+import { createSessionStore } from '../../src/renderer/src/lib/session-store'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import { mount, paneProps, record, unmountAll } from './harness'
+import { fakeBridge } from '../lib/session-store-double'
+import { META, mount, paneProps, record, unmountAll } from './harness'
 
 /** While a pick is unanswered nothing is sent, the words stay, and Stop still stops. */
 
@@ -65,4 +67,25 @@ it('sends as ever where no pick is on its way', async () => {
   view.q('send-prompt').click()
   await Promise.resolve()
   expect(sent).toEqual([WORDS])
+})
+
+it('holds from the pick until the host answers it', async () => {
+  const bridge = fakeBridge()
+  let answer = (): void => {}
+  bridge.setSessionSetting = () =>
+    new Promise((resolve) => (answer = () => resolve({ settings: META.settings } as never)))
+  const store = createSessionStore(bridge)
+  const id = (await store.create({ provider: 'codex' })) ?? ''
+  const open = store.get(id)!
+  open.meta = { ...META, sessionId: id }
+  open.phase = 'open'
+  const view = mount(ConversationPane, paneProps({ record: open, draft: WORDS }), { width: 1200 })
+  const send = () => view.q('send-prompt') as HTMLButtonElement
+  await expect.poll(() => send().disabled).toBe(false)
+
+  const pick = store.setSessionSetting(id, { kind: 'model', value: 'fictional-next' })
+  await expect.poll(() => send().disabled).toBe(true)
+  answer()
+  await pick
+  await expect.poll(() => send().disabled).toBe(false)
 })
