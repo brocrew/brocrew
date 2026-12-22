@@ -556,9 +556,9 @@ it('falls back after a synchronous confirmation failure and ignores a pending re
 /**
  * Card 2447: the footprint line is written once for each step above the floor, so a second climb
  * into the same step went unsaid (2.19 GB was logged, then 2.78 GB after a fall to 1.2 GB, with no
- * breakdown). A fall below the rearm line lets the next climb be said again.
+ * breakdown). A fall to half a step under the floor lets the next climb be said again.
  */
-it('says a climb again once the footprint has fallen below the rearm line', async () => {
+it('says a climb again once the footprint has fallen half a step under the floor', async () => {
   const gib = 1024 ** 3
   const warnings: string[] = []
   let rss = 2.2 * gib
@@ -568,7 +568,6 @@ it('says a climb again once the footprint has fallen below the rearm line', asyn
   startMemoryWatch({
     sample: () => rss,
     confirm: () => Promise.resolve({ bytes: footprint, detail: '[breakdown]' }),
-    rearmBelowBytes: 1.5 * gib,
     log: (line) => warnings.push(line),
     setInterval: (fn) => {
       tick = fn
@@ -583,12 +582,12 @@ it('says a climb again once the footprint has fallen below the rearm line', asyn
   }
   await climbTo(2.2 * gib)
   expect(warnings).toHaveLength(1)
-  // Still in the same step, and not far enough down to rearm: nothing more is said.
+  // Still in the same step, and not far enough down: nothing more is said.
   await climbTo(2.8 * gib)
   await climbTo(1.8 * gib)
   await climbTo(2.8 * gib)
   expect(warnings).toHaveLength(1)
-  // It falls below the rearm line; the next climb is said with its breakdown.
+  // It falls to 1.3 GB; the next climb is said with its breakdown.
   await climbTo(1.3 * gib)
   await climbTo(2.78 * gib)
   expect(warnings).toHaveLength(2)
