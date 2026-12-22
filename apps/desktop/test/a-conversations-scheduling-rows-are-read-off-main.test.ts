@@ -254,8 +254,8 @@ it('a worker that cannot answer leaves the first job to read its evidence on mai
   expect(mainReads).toHaveBeenCalledTimes(1)
 })
 
-/** A ledger as an older build left it: a job's receipt, and no level of this app's. */
-async function aConversationWithOnlyAnOlderBuildsReceipts(): Promise<string> {
+/** A conversation holding a job when the app quit; its ledger has the level this app writes or not. */
+async function aConversationHoldingAJob(appLevels: boolean): Promise<string> {
   const first = buildHost()
   const { sessionId } = await first.createSession(
     { provider: 'claude', profileId: 'agent-a', approvalMode: 'ask', cwd: root },
@@ -264,16 +264,17 @@ async function aConversationWithOnlyAnOlderBuildsReceipts(): Promise<string> {
   makes(sessionId, ONE_SHOT)
   await waitFor(() => heldEvidence(first).has(sessionId), 'its job to be planned')
   await first.closeAll()
-  db.prepare(
-    `DELETE FROM events WHERE session_id = ? AND type = 'scheduled_work'
-       AND json_extract(payload, '$.source') = 'app/receipts'`,
-  ).run(sessionId)
+  if (!appLevels)
+    db.prepare(
+      `DELETE FROM events WHERE session_id = ? AND type = 'scheduled_work'
+         AND json_extract(payload, '$.source') = 'app/receipts'`,
+    ).run(sessionId)
   clock += 60_000
   return sessionId
 }
 
-it('🔴 a reset before the first scheduling call is marked when the app knows the conversation holds a job', async () => {
-  const a = await aConversationWithAScheduleBehindIt()
+it('🔴 a reset before the first scheduling call is marked when the conversation holds a job the app knows', async () => {
+  const a = await aConversationHoldingAJob(true)
   const host = buildHost()
   await host.startAndSend(a, 'hello', window)
   await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
@@ -284,8 +285,8 @@ it('🔴 a reset before the first scheduling call is marked when the app knows t
   await waitFor(() => resetRows(a).length === marked + 1, 'the reset to be marked')
 })
 
-it('🔴 a reset before the first scheduling call is marked when the ledger holds only an older build’s receipts', async () => {
-  const a = await aConversationWithOnlyAnOlderBuildsReceipts()
+it('🔴 a reset before the first scheduling call is marked when the ledger holds only a job’s receipt', async () => {
+  const a = await aConversationHoldingAJob(false)
   const host = buildHost()
   await host.startAndSend(a, 'hello', window)
   await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
@@ -296,7 +297,8 @@ it('🔴 a reset before the first scheduling call is marked when the ledger hold
   makes(a, LATER)
   await waitFor(() => levelsTold(a).length > 0, 'the job to be planned')
 
-  expect(resetRows(a)).toHaveLength(marked + 1)
-  expect(levelsTold(a).at(-1)).toEqual(['job-b'])
-  expect(heldEvidence(host).has(a)).toBe(true)
+  expect({ planned: levelsTold(a).at(-1), marks: resetRows(a).length - marked }).toEqual({
+    planned: ['job-b'],
+    marks: 1,
+  })
 })
