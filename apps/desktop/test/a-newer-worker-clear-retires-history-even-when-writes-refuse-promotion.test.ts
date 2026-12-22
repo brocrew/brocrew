@@ -9,11 +9,9 @@ import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { LimitsReadEngine } from '../src/main/db/limits-read-engine'
-import {
-  LimitsReaderLifetime,
-  type LimitsReader,
-} from '../src/main/database/limits-reader-lifetime'
-import type { LimitsReadInput, LimitsReadResult } from '../src/main/database/limits-read-protocol'
+import { LimitsReaderLifetime } from '../src/main/database/limits-reader-lifetime'
+import type { LimitsReadResult } from '../src/main/database/limits-read-protocol'
+import { FakeLimitsWorker } from './helpers/fake-limits-worker'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { CurrentProviderLimitFacts } from '../src/main/runtime/current-provider-limit-facts'
 import { RuntimeHost, type RuntimeEventSink } from './helpers/test-host'
@@ -33,54 +31,40 @@ const drain = async () => {
   for (let n = 0; n < 12; n++) await new Promise<void>((done) => setImmediate(done))
 }
 
-class ControlledReader implements LimitsReader {
-  pending: { input: LimitsReadInput; finish: (result: LimitsReadResult) => void } | null = null
-  readonly calls: LimitsReadInput[] = []
-  readonly whenExited: Promise<void>
-  private exit!: () => void
+/** A limits worker that reads from the test's own engine when told, and closes it as it exits. */
+class ControlledReader extends FakeLimitsWorker {
   private stopped = false
   constructor(private readonly engine: LimitsReadEngine) {
-    this.whenExited = new Promise<void>((done) => {
-      this.exit = done
-    })
-  }
-  execute(input: LimitsReadInput): Promise<LimitsReadResult> {
-    if (this.pending !== null) throw new Error('fictional reader overlapped native demand')
-    this.calls.push(input)
-    return new Promise((finish) => {
-      this.pending = { input, finish }
-    })
+    super()
   }
   snapshot(): LimitsReadResult {
     if (this.pending === null) throw new Error('fictional reader was not selected')
-    return this.engine.read(this.pending.input)
+    return this.engine.read(this.pending)
   }
   finish(
     afterSnapshot: () => void = () => {},
     coverage?: 'partial',
     captured?: LimitsReadResult,
   ): LimitsReadResult {
-    const pending = this.pending
-    if (pending === null) throw new Error('fictional reader was not selected')
-    this.pending = null
-    const result = captured ?? this.engine.read(pending.input)
-    if (result.operation !== pending.input.operation)
+    const input = this.pending
+    if (input === null) throw new Error('fictional reader was not selected')
+    const result = captured ?? this.engine.read(input)
+    if (result.operation !== input.operation)
       throw new Error('the captured snapshot belongs to another operation')
     afterSnapshot()
-    pending.finish(
+    this.answer(
       coverage === 'partial'
         ? { ...result, canonical: { ...result.canonical, rowsUnread: 1 } }
         : result,
     )
     return result
   }
-  stop(): Promise<void> {
+  override died(code = 1): void {
     if (!this.stopped) {
       this.stopped = true
       this.engine.close()
-      this.exit()
     }
-    return this.whenExited
+    super.died(code)
   }
 }
 
@@ -414,7 +398,7 @@ describe('canonical history withdrawal and current preparation are distinct host
       providerBlockStatus: 'unavailable',
       providerBlockLastKnown: original,
     })
-    await reader.stop()
+    reader.died()
     await drain()
     expect(history()).toEqual(original)
     expect(latest()).toMatchObject({

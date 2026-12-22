@@ -9,11 +9,9 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { LimitsReadEngine } from '../src/main/db/limits-read-engine'
-import {
-  LimitsReaderLifetime,
-  type LimitsReader,
-} from '../src/main/database/limits-reader-lifetime'
-import type { LimitsReadInput, LimitsReadResult } from '../src/main/database/limits-read-protocol'
+import { LimitsReaderLifetime } from '../src/main/database/limits-reader-lifetime'
+import { FakeLimitsWorker } from './helpers/fake-limits-worker'
+import type { LimitsReadResult } from '../src/main/database/limits-read-protocol'
 import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import type { KeptAccounts } from '../src/main/providers/claude/account-record'
 import { NO_CUTS_KEPT } from '../src/main/turns-the-app-cut-file'
@@ -33,23 +31,11 @@ const AT = Date.UTC(2026, 9, 8, 10)
 const UNKNOWN = 'claude is rate-limited (five_hour)'
 const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
-class DeferredLimitsReader implements LimitsReader {
-  readonly calls: LimitsReadInput[] = []
-  readonly whenExited: Promise<void>
-  private exit!: () => void
-  private pending: { input: LimitsReadInput; resolve: (result: LimitsReadResult) => void } | null =
-    null
+/** A limits worker that reads from the test's own engine when told, and closes it as it exits. */
+class DeferredLimitsReader extends FakeLimitsWorker {
+  private stopped = false
   constructor(private readonly engine: LimitsReadEngine) {
-    this.whenExited = new Promise<void>((done) => {
-      this.exit = done
-    })
-  }
-  execute(input: LimitsReadInput): Promise<LimitsReadResult> {
-    if (this.pending !== null) throw new Error('The fictional reader overlapped a read')
-    this.calls.push(input)
-    return new Promise((resolve) => {
-      this.pending = { input, resolve }
-    })
+    super()
   }
   finish(): LimitsReadResult {
     const captured = this.capture()
@@ -57,16 +43,17 @@ class DeferredLimitsReader implements LimitsReader {
     return captured.result
   }
   capture() {
-    if (this.pending === null) throw new Error('No fictional native read was selected')
-    const { input, resolve } = this.pending
-    this.pending = null
+    const input = this.pending
+    if (input === null) throw new Error('No fictional native read was selected')
     const result = this.engine.read(input)
-    return { result, release: () => resolve(result) }
+    return { result, release: () => this.answer(result) }
   }
-  stop(): Promise<void> {
-    this.engine.close()
-    this.exit()
-    return this.whenExited
+  override died(code = 1): void {
+    if (!this.stopped) {
+      this.stopped = true
+      this.engine.close()
+    }
+    super.died(code)
   }
 }
 

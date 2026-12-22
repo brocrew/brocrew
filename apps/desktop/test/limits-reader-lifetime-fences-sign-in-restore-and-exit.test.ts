@@ -1,13 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
-  LimitsReaderLifetime,
-  type LimitsReader,
-} from '../src/main/database/limits-reader-lifetime'
-import {
-  LimitsReadUnavailable,
-  type LimitsReadInput,
-  type LimitsReadResult,
-} from '../src/main/database/limits-read-protocol'
+import { LimitsReaderLifetime } from '../src/main/database/limits-reader-lifetime'
+import type { LimitsReadInput, LimitsReadResult } from '../src/main/database/limits-read-protocol'
+import { FakeLimitsWorker } from './helpers/fake-limits-worker'
 
 const context = { capturedAt: 10, signInChangedAt: {}, usage: {} }
 function result(input: LimitsReadInput): LimitsReadResult {
@@ -33,29 +27,13 @@ function result(input: LimitsReadInput): LimitsReadResult {
   }
 }
 
-class Reader implements LimitsReader {
-  readonly calls: LimitsReadInput[] = []
-  readonly stop = vi.fn(() => this.whenExited)
-  private exit!: () => void
-  private resolve!: (result: LimitsReadResult) => void
-  private reject!: (error: unknown) => void
-  readonly whenExited = new Promise<void>((resolve) => {
-    this.exit = resolve
-  })
-  constructor(readonly file: string) {}
-  execute(input: LimitsReadInput) {
-    this.calls.push(input)
-    return new Promise<LimitsReadResult>((resolve, reject) => {
-      this.resolve = resolve
-      this.reject = reject
-    })
+/** A worker that exits only when told it died, so a close waits for that. */
+class Reader extends FakeLimitsWorker {
+  constructor(readonly file: string) {
+    super(false)
   }
   finish() {
-    this.resolve(result(this.calls.at(-1)!))
-  }
-  died() {
-    this.reject?.(new LimitsReadUnavailable('failed'))
-    this.exit()
+    this.answer(result(this.calls.at(-1)!))
   }
 }
 
@@ -128,7 +106,7 @@ describe('limits reader lifetime fences caller scope and native ownership', () =
     const current = lifetime.read(context)
     await vi.advanceTimersByTimeAsync(3000)
     expect(restored).toBe(false)
-    expect(readers[0]!.stop).toHaveBeenCalledTimes(1)
+    expect(readers[0]!.closes).toBe(1)
     expect(start).toHaveBeenCalledTimes(1)
     readers[0]!.died()
     await restore
