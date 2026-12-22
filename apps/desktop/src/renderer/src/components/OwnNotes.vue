@@ -10,6 +10,7 @@ import {
 } from '../../../shared/own-notes'
 import { useClientApi } from '../client-provider/injection'
 import { shortStamp } from '../lib/clock'
+import ConfirmPress from './ConfirmPress.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import SheetEntry from './SheetEntry.vue'
 import SheetHistoryButton from './SheetHistoryButton.vue'
@@ -360,15 +361,14 @@ onBeforeUnmount(() => {
             </button>
             <template v-else-if="confirming === keyOf(one)">
               <span>Restore this note?</span>
-              <button
-                type="button"
-                :disabled="busy || unreadable"
-                data-cy="own-notes-restore-confirm"
-                @click="restore(one)"
-              >
-                Restore
-              </button>
-              <button type="button" :disabled="busy" @click="confirming = null">Cancel</button>
+              <ConfirmPress
+                act="Restore"
+                :busy="busy"
+                :blocked="unreadable"
+                cy="own-notes-restore"
+                @confirm="restore(one)"
+                @cancel="confirming = null"
+              />
             </template>
             <button
               v-else
@@ -401,16 +401,14 @@ onBeforeUnmount(() => {
           <template #actions>
             <template v-if="confirming === note.id">
               <span>Remove this note?</span>
-              <button
-                type="button"
-                class="danger"
-                :disabled="busy"
-                data-cy="own-notes-remove-confirm"
-                @click="remove(note.id, note.title)"
-              >
-                Remove
-              </button>
-              <button type="button" :disabled="busy" @click="confirming = null">Cancel</button>
+              <ConfirmPress
+                act="Remove"
+                tone="danger"
+                :busy="busy"
+                cy="own-notes-remove"
+                @confirm="remove(note.id, note.title)"
+                @cancel="confirming = null"
+              />
             </template>
             <template v-else>
               <button

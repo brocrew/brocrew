@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ConfirmPress from './ConfirmPress.vue'
 import LoadingCards from './LoadingCards.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -486,16 +487,14 @@ async function reviewChanges(): Promise<void> {
             </button>
             <template v-else-if="restoring?.version.version === one.version">
               <span>Restore version {{ one.version }}?</span>
-              <button
-                type="button"
-                class="primary"
-                :disabled="busy"
-                data-cy="own-instructions-restore-confirm"
-                @click="restore"
-              >
-                Restore
-              </button>
-              <button type="button" :disabled="busy" @click="restoring = null">Cancel</button>
+              <ConfirmPress
+                act="Restore"
+                tone="primary"
+                :busy="busy"
+                cy="own-instructions-restore"
+                @confirm="restore"
+                @cancel="restoring = null"
+              />
             </template>
             <button
               v-else
@@ -607,16 +606,15 @@ async function reviewChanges(): Promise<void> {
       <template v-else-if="view === 'edit'">
         <template v-if="clearing">
           <span class="start">Remove all rules?</span>
-          <button
-            type="button"
-            class="danger"
-            :disabled="busy"
-            data-cy="own-instructions-clear-confirm"
-            @click="save('', undefined, clearing)"
-          >
-            Remove
-          </button>
-          <button type="button" :disabled="busy" @click="clearing = null">Keep</button>
+          <ConfirmPress
+            act="Remove"
+            tone="danger"
+            :busy="busy"
+            cy="own-instructions-clear"
+            leave="Keep"
+            @confirm="save('', undefined, clearing)"
+            @cancel="clearing = null"
+          />
         </template>
         <template v-else>
           <button

@@ -16,6 +16,7 @@ import {
 import { shortStamp } from '../lib/clock'
 import { memoryWords } from '../lib/memory-words'
 import { pathTail } from '../../../shared/path-tail'
+import ConfirmPress from './ConfirmPress.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import SheetEntry from './SheetEntry.vue'
 import SheetHistoryButton from './SheetHistoryButton.vue'
@@ -256,18 +257,14 @@ const undoing = (one: MemoryAmendment) =>
       <div v-if="reading.needsChecking" class="notice" data-cy="memory-needs-checking">
         <template v-if="preview?.kind === 'check'">
           <p>Record memory as it is now? Nothing is restored.</p>
-          <button
-            type="button"
-            class="primary"
-            :disabled="busy"
-            data-cy="memory-confirm"
-            @click="confirm"
-          >
-            Record
-          </button>
-          <button type="button" :disabled="busy" data-cy="memory-cancel" @click="preview = null">
-            Cancel
-          </button>
+          <ConfirmPress
+            act="Record"
+            tone="primary"
+            :busy="busy"
+            cy="memory"
+            @confirm="confirm"
+            @cancel="preview = null"
+          />
         </template>
         <template v-else>
           <p>A change didn't finish.</p>
@@ -305,23 +302,14 @@ const undoing = (one: MemoryAmendment) =>
             <template v-if="canUndo(row)" #actions>
               <template v-if="undoing(row)">
                 <span>Put the earlier text back?</span>
-                <button
-                  type="button"
-                  class="primary"
-                  :disabled="busy"
-                  data-cy="memory-confirm"
-                  @click="confirm"
-                >
-                  Undo
-                </button>
-                <button
-                  type="button"
-                  :disabled="busy"
-                  data-cy="memory-cancel"
-                  @click="preview = null"
-                >
-                  Cancel
-                </button>
+                <ConfirmPress
+                  act="Undo"
+                  tone="primary"
+                  :busy="busy"
+                  cy="memory"
+                  @confirm="confirm"
+                  @cancel="preview = null"
+                />
               </template>
               <button v-else type="button" data-cy="memory-undo" @click="undo(row)">
                 Undo this change
@@ -371,43 +359,26 @@ const undoing = (one: MemoryAmendment) =>
                 #actions
               >
                 <template v-if="changing(row.entry, 'corrected')">
-                  <button
-                    type="button"
-                    class="primary"
-                    :disabled="busy || replacement === row.entry.text || replacementBytes > 65536"
-                    data-cy="memory-confirm"
-                    @click="confirm"
-                  >
-                    Save
-                  </button>
-                  <button
-                    type="button"
-                    :disabled="busy"
-                    data-cy="memory-cancel"
-                    @click="preview = null"
-                  >
-                    Cancel
-                  </button>
+                  <ConfirmPress
+                    act="Save"
+                    tone="primary"
+                    :busy="busy"
+                    :blocked="replacement === row.entry.text || replacementBytes > 65536"
+                    cy="memory"
+                    @confirm="confirm"
+                    @cancel="preview = null"
+                  />
                 </template>
                 <template v-else-if="changing(row.entry, 'removed')">
                   <span>Remove this entry?</span>
-                  <button
-                    type="button"
-                    class="danger"
-                    :disabled="busy"
-                    data-cy="memory-confirm"
-                    @click="confirm"
-                  >
-                    Remove
-                  </button>
-                  <button
-                    type="button"
-                    :disabled="busy"
-                    data-cy="memory-cancel"
-                    @click="preview = null"
-                  >
-                    Cancel
-                  </button>
+                  <ConfirmPress
+                    act="Remove"
+                    tone="danger"
+                    :busy="busy"
+                    cy="memory"
+                    @confirm="confirm"
+                    @cancel="preview = null"
+                  />
                 </template>
                 <template v-else>
                   <button
