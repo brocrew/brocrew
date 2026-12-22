@@ -90,6 +90,8 @@ type FromPieceFolds = Pick<
 interface WorkGivenPartDeps
   extends FromTurnReads, FromWorkStatements, FromAgentIdentities, FromPieceFolds {
   readonly db: AppDatabase
+  /** The connection itself, as the window's fence knows it (`db` wraps it). */
+  readonly connection: AppDatabase
   readonly committed: ReturnType<typeof committedChangesOf>
   readonly ledgerWrites: ReturnType<typeof ledgerWritesFor>
 }
@@ -140,6 +142,7 @@ type WorkGivenMethods = Pick<
 export function createWorkGivenPart(deps: WorkGivenPartDeps) {
   const {
     db,
+    connection,
     committed,
     ledgerWrites,
     activeGeneration,
@@ -731,7 +734,7 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
 
     deleteTheTree(tree) {
       // Its rows go together, so the window is told once that everything changed, not row by row.
-      const deleted = withWindowWriteFence(db, () => deleteTheTree(db, tree))
+      const deleted = withWindowWriteFence(connection, () => deleteTheTree(db, tree))
       for (const id of tree) {
         forgetTheKeptFoldsOf(id)
         ledgerWrites.delete(id)

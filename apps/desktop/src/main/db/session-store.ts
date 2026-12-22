@@ -197,6 +197,7 @@ export function createSessionStore(
     ...agentIdentities,
     ...pieceFolds,
     db,
+    connection,
     committed,
     ledgerWrites,
   })
