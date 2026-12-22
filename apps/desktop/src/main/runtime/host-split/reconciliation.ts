@@ -545,8 +545,9 @@ export class Reconciliation {
   providerFailureRecipients(
     holder: string,
     episode: RecordedProviderFailure,
+    newest?: boolean,
   ): ReturnType<ReconciliationNotices['providerFailureRecipients']> {
-    return this.host.reconciliationNotices().providerFailureRecipients(holder, episode)
+    return this.host.reconciliationNotices().providerFailureRecipients(holder, episode, newest)
   }
 
   piecesCoveredByProviderFailureNotice(holder: string): ReadonlySet<string> {
@@ -749,14 +750,10 @@ export class Reconciliation {
   ): Promise<void> {
     if (!this.host.reconciliationMayWake(target) || this.host.theOneInItsPlace(target) !== target)
       return
-    const episode = this.deps.store.providerFailureEpisode(holder)
-    if (
-      typeof episode === 'string' ||
-      episode.generation !== expected.generation ||
-      episode.terminalOrdinal !== expected.terminalOrdinal
-    )
-      return
-    const audience = this.providerFailureRecipients(holder, episode)
+    const refused = this.host.reconciliationNotices().refusedTurnForNotice(holder, expected)
+    if (refused === null) return
+    const { episode } = refused
+    const audience = this.providerFailureRecipients(holder, episode, refused.newest)
     const recipient = audience.recipients.get(target)
     if (!audience.complete || recipient === undefined) return
     const receipts = this.deps.store.reconciliationReceiptsForOwner(holder)

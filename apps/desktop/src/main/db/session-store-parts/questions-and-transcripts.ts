@@ -15,6 +15,7 @@ import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import {
   capped,
   PREVIEW_CAP,
+  previewOf,
   type ReceivedInATurn,
   sentAbout,
   type TaskRecordExchange,
@@ -51,6 +52,7 @@ import {
   type OpenTurnRow,
   PERSON_LAST_WROTE_WITHIN_TURNS,
   type ProviderFailureEpisode,
+  type ProviderFailureAt,
   type ProviderFailureEvidence,
 } from './session-store-rows'
 import { countedOrKept, readOrSkip, theFoldIndexHolds } from './store-helpers'
@@ -421,10 +423,12 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     sessionId: string,
     unread?: RowsUnread,
     evidence?: ProviderFailureEvidence,
+    at?: ProviderFailureAt,
   ): ProviderFailureEpisode {
     const noteSkip = unread?.in(sessionId) ?? (() => {})
     return readOrSkip<ProviderFailureEpisode>(sessionId, noteSkip, 'unknown', () => {
       const generation = activeGeneration(sessionId)
+      if (at !== undefined && at.generation !== generation) return 'none'
       const turns = selectClosedTurnsForProviderFailure.all(
         sessionId,
         generation,
@@ -457,6 +461,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         const terminalAt = entries.findIndex(({ event }) => event.type === 'turn')
         const terminal = entries[terminalAt]
         if (terminal?.event.type !== 'turn') continue
+        if (at !== undefined && terminal.ordinal !== at.terminalOrdinal) continue
         const raw = aStoredObject(rows[terminalAt]?.payload ?? null)
         const state = raw?.['state']
         if (
@@ -495,15 +500,16 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
                       {
                         from: part.relayedFrom,
                         words:
-                          part.text.length > PREVIEW_CAP
-                            ? `${part.text.slice(0, PREVIEW_CAP)}…`
-                            : part.text,
+                          previewOf(
+                            capped(part.answeredQuestion?.answer ?? part.text, PREVIEW_CAP),
+                          ) ?? '',
                       },
                     ]
                   : [],
               )
             : []
-        return { generation, terminalOrdinal, turnId: id, cause, asks, sent }
+        const endedAt = rows[terminalAt]?.created_at ?? 0
+        return { generation, terminalOrdinal, turnId: id, cause, asks, sent, endedAt }
       }
       return turns.length === CLOSED_TURNS_FOR_PROVIDER_FAILURE ? 'unknown' : 'none'
     })
