@@ -45,6 +45,4 @@ export const MAX_SCHEDULE_TEXT = 200
 export const MAX_SCHEDULE_PROMPT = 1024
 
 /** The ellipsis counts toward the limit. */
-export function clipScheduleText(text: string, max: number): string {
-  return text.length > max ? `${text.slice(0, max - 1)}…` : text
-}
+export { clip as clipScheduleText } from './wire-values'

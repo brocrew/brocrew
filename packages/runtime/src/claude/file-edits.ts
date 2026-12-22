@@ -1,3 +1,4 @@
+import { keepNewest } from '../internal/keep-newest'
 import type { FileChange } from '../file-change'
 
 /**
@@ -47,12 +48,7 @@ export class FileEdits {
     const path = pathOf(input)
     if (!path) return
     this.pending.set(toolUseId, { path, status, tool: name })
-    // Map iteration is insertion-ordered, so the first key is the oldest unsettled call.
-    while (this.pending.size > FileEdits.MAX_PENDING) {
-      const oldest = this.pending.keys().next().value
-      if (oldest === undefined) break
-      this.pending.delete(oldest)
-    }
+    keepNewest(this.pending, FileEdits.MAX_PENDING)
   }
 
   /**

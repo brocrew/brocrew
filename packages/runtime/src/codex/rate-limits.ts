@@ -1,6 +1,6 @@
 import { limitWindowFromNotice } from '@brobot2/shared'
 import type { RuntimeEvent, TurnLimit } from '../events'
-import { isRecord, readField, readNumber, readString } from '../wire-values'
+import { isPlainRecord, isRecord, readField, readNumber, readString } from '../wire-values'
 
 /**
  * Walls arrive as their own fields; this only decides when the approach warning starts.
@@ -357,18 +357,14 @@ function mergeSparse(
     if (value === null || value === undefined) continue
     const held = merged[key]
     merged[key] =
-      isMergeable(held) && isMergeable(value) ? mergeSparse(held, value) : structuredCopy(value)
+      isPlainRecord(held) && isPlainRecord(value) ? mergeSparse(held, value) : structuredCopy(value)
   }
   return merged
 }
 
-function isMergeable(value: unknown): value is Record<string, unknown> {
-  return isRecord(value) && !Array.isArray(value)
-}
-
 function structuredCopy(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(structuredCopy)
-  return isMergeable(value) ? copyRecord(value) : value
+  return isPlainRecord(value) ? copyRecord(value) : value
 }
 
 function copyRecord(value: Record<string, unknown>): Record<string, unknown> {

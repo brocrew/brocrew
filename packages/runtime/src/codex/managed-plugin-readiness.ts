@@ -2,11 +2,9 @@ import type { CodexTransport } from './codex-transport'
 import { wrapUnknown, type RuntimeEvent } from '../events'
 import { sameManagedRoute, type ManagedPluginMcpServer } from '../managed-plugin-mcp'
 import { observeManagedPlugins, type ManagedPluginObserver } from '../managed-plugin-observation'
+import { isPlainRecord as record } from '../wire-values'
 
 type ManagedPluginReadiness = 'ready' | 'unavailable' | 'cancelled'
-
-const record = (value: unknown): value is Record<string, unknown> =>
-  value !== null && typeof value === 'object' && !Array.isArray(value)
 
 /** Observe this thread's connections; a failed plugin never makes the turn fail. */
 function waitForManagedPluginTools(

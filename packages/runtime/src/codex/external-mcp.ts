@@ -1,9 +1,5 @@
-import {
-  elicitationWords,
-  readString,
-  type McpElicitation as CodexElicitation,
-} from '../mcp-elicitation'
-import { isPlainRecord } from '../wire-values'
+import { elicitationWords, type McpElicitation as CodexElicitation } from '../mcp-elicitation'
+import { isPlainRecord, readString } from '../wire-values'
 export {
   mcpElicitation as codexElicitation,
   elicitationContent,

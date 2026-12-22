@@ -2,21 +2,14 @@ import { readSizedUtf8Sync } from '../sized-read'
 import { MAX_SETTINGS_BYTES } from '../settings-limits'
 export { MAX_SETTINGS_BYTES } from '../settings-limits'
 import { execFile } from 'node:child_process'
-import { closeSync, constants, fstatSync, lstatSync, openSync, realpathSync } from 'node:fs'
+import { closeSync, constants, fstatSync, lstatSync, openSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
+import { realOrResolved } from '../internal/real-path'
 import type { Settings } from '@anthropic-ai/claude-agent-sdk'
 
 export function persistedRulesFile(providerHome: string): string {
   return join(providerHome, 'settings.json')
-}
-
-function realOrResolved(path: string): string {
-  try {
-    return realpathSync(path)
-  } catch {
-    return resolve(path)
-  }
 }
 
 async function carriedByTheRepository(folder: string, signal?: AbortSignal): Promise<boolean> {

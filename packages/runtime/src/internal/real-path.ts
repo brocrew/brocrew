@@ -26,6 +26,15 @@ export function realResolve(path: string): string | null {
   }
 }
 
+/** The real path, or the absolute spelling when it cannot be read. */
+export function realOrResolved(path: string): string {
+  try {
+    return realpathSync(path)
+  } catch {
+    return resolve(path)
+  }
+}
+
 /** lstat, not stat: stat follows the final component, so a dangling symlink looks absent. */
 function isAbsentComponent(path: string): boolean {
   try {

@@ -5,6 +5,8 @@
  * Not durable: a conversation reopened from the ledger has nothing held; read returns null.
  */
 
+import { keepNewest } from './internal/keep-newest'
+
 /**
  * Kept below the size of large MCP results on purpose: answers are held in memory, so a
  * longer part is cut and the rest counted.
@@ -58,18 +60,10 @@ export class ToolAnswers {
       parts: kept,
       partsDropped: Math.max(0, parts.length - kept.length),
     })
-    this.evict()
+    keepNewest(this.answers, MAX_TOOL_ANSWERS)
   }
 
   read(id: string): ToolAnswer | null {
     return this.answers.get(id) ?? null
-  }
-
-  private evict(): void {
-    while (this.answers.size > MAX_TOOL_ANSWERS) {
-      const oldest = this.answers.keys().next()
-      if (oldest.done === true) return
-      this.answers.delete(oldest.value)
-    }
   }
 }

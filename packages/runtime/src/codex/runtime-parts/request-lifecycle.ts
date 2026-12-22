@@ -140,17 +140,17 @@ export class CodexRequestLifecycle {
     const key = requestKey(id)
     const state = this.requestStates.get(key)
     if (state?.phase !== 'claimed') return
-    if (state.messageCallId !== undefined) {
-      this.messageCalls.consume(
-        state.messageCallId,
-        this.context.turn()?.providerTurnId ?? '',
-        () => undefined,
-      )
-    }
+    this.consumeMessageCallOf(state)
     this.spendRequest(id, () =>
       this.context.transport.respond(state.rawId, safeRefusal(state.kind)),
     )
     if (this.settleOwnerFailClosed(key)) this.context.emit({ type: 'request_resolved', id: key })
+  }
+
+  private consumeMessageCallOf(state: Extract<RequestState, { phase: 'claimed' }>): void {
+    if (state.messageCallId === undefined) return
+    const turnId = this.context.turn()?.providerTurnId ?? ''
+    this.messageCalls.consume(state.messageCallId, turnId, () => undefined)
   }
 
   private settleOwnerFailClosed(key: string): boolean {
@@ -247,13 +247,7 @@ export class CodexRequestLifecycle {
     if (this.phaseOf(rawId) === 'unseen') return
     const alreadyResponded = this.phaseOf(rawId) === 'spent'
     const state = this.requestStates.get(key)
-    if (state?.phase === 'claimed' && state.messageCallId !== undefined) {
-      this.messageCalls.consume(
-        state.messageCallId,
-        this.context.turn()?.providerTurnId ?? '',
-        () => undefined,
-      )
-    }
+    if (state?.phase === 'claimed') this.consumeMessageCallOf(state)
 
     this.spendRequest(rawId)
     const wasPending =
