@@ -2,6 +2,7 @@ import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
 import type { ForwardedServer } from '@brobot2/runtime/remote'
 import type { Provider } from '@brobot2/shared'
 import { errorMessage } from '@brobot2/runtime/wire-values'
+import { withDeadline } from '@brobot2/runtime'
 import type { ResumedSession } from '../../../shared/runtime-ipc'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
@@ -26,6 +27,7 @@ import { agentCalling } from '../../plugins/agent-calling'
 
 interface ConversationHost {
   launches(): LaunchRegistry
+  closeDrainTimeoutMs(): number
   slot(id: string): SessionSlot | undefined
   slots(): Iterable<SessionSlot>
   quitting(): boolean
@@ -441,7 +443,8 @@ export class ServerConversationRecovery {
     if (!row || !launch || !server) return false
     // A conversation still recorded as running is met again, not put away.
     if (!held && row.status !== 'ended' && row.status !== 'errored') return false
-    try {
+    // An agent host that answers but never reports the program's exit would hold every reopen.
+    const asking = (async () => {
       const { status } = await server.runtime.checkStatus(launch.serverSessionKey)
       if (status !== 'gone') {
         const { session } = await server.runtime.reconnect(
@@ -455,6 +458,9 @@ export class ServerConversationRecovery {
           await exited
         } else session?.dispose()
       }
+    })()
+    try {
+      await withDeadline(asking, this.host.closeDrainTimeoutMs() * 2, 'the put-away on its server')
       this.host.launches().letGo(sessionId)
       this.askedThisRun.add(sessionId)
       return false
