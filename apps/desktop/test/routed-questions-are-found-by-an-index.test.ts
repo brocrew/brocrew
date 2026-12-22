@@ -71,7 +71,7 @@ it('finds who routed to a conversation, skipping unreadable rows and other types
     )
     .all('p') as { detail: string }[]
   expect(plan.map((row) => row.detail).join(' ')).toContain('events_request_parent_idx')
-  expect(store.questionsRoutedToAtHand('nobody')).toEqual([])
+  expect(store.questionsRoutedTo('nobody')).toEqual([])
 })
 
 it('who routed to whom reads the same with and without its index, and seeks it when there', () => {
@@ -127,7 +127,7 @@ it('a failed index creation does not stop the open, is said, and is tried again 
   const slow = openWorkspaceDatabase({ ...opening, existing: true })
   try {
     expect(warn).toHaveBeenCalledWith(expect.stringContaining('events_request_parent_idx'))
-    expect(createSessionStore(slow).questionsRoutedToAtHand('nobody')).toEqual([])
+    expect(createSessionStore(slow).questionsRoutedTo('nobody')).toEqual([])
     slow.exec('DROP TABLE events_request_parent_idx')
   } finally {
     slow.close()

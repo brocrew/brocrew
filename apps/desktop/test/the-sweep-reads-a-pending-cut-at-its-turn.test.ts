@@ -132,8 +132,6 @@ it("main's own piece fold ends the same from a cold store, whichever way the cut
     expect(c.apart(snapshot).offered === undefined).toBe(!ended)
     const answer = reads.run(() => proxied.reconciliationDrivenByTurn(c.holder, c.turn), snapshot)
     expect(answer).toEqual(direct.reconciliationDrivenByTurn(c.holder, c.turn))
-    expect(prepared.piecesAtHand(c.holder)).toEqual(direct.piecesAtHand(c.holder))
-    // An open turn's direct read keeps main's piece fold, which the turn words read at hand.
-    if (!ended) expect(direct.piecesAtHand(c.holder)).not.toBeNull()
+    expect(prepared.piecesOwnedBy(c.holder)).toEqual(direct.piecesOwnedBy(c.holder))
   }
 })

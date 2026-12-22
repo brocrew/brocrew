@@ -27,6 +27,7 @@ import type { ResourceRow } from '../../db/session-store'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { type ReplyRefusal } from '../reply-rails'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
+import { aPersonStoppedIt } from '../../../shared/how-work-stopped'
 import type { RequestState, RoutedRequest } from '../../../shared/question-contracts'
 import {
   questionKey,
@@ -321,10 +322,9 @@ export class QuestionDelivery {
     const last = this.deps.store.lastEndedTurn(session.id)
     const stoppedByPerson =
       last?.endedAt === terminal.at &&
-      last.who === 'a-person' &&
-      (last.how === 'it-finished' || last.how === 'it-was-stopped') &&
-      this.deps.store.lastAskToStop(session.id, undefined, 'work_interrupted')?.turn ===
-        'the-turn-that-ended-last'
+      aPersonStoppedIt(last, () =>
+        this.deps.store.lastAskToStop(session.id, undefined, 'work_interrupted'),
+      )
     if (
       !stoppedByPerson &&
       (!terminal.completed || last?.how !== 'it-finished' || last.who !== null)

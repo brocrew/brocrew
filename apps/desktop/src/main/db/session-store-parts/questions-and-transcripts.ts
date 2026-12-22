@@ -27,7 +27,7 @@ import {
 } from '../../../shared/last-exchange'
 import { moveOfferOf, moveReceiptOf } from '../../../shared/move-request'
 import { failureAtTurnEnd } from '../../../shared/piece-fold'
-import type { QuestionAskedEvent, RoutedRequest } from '../../../shared/question-contracts'
+import type { QuestionAskedEvent } from '../../../shared/question-contracts'
 import { MAX_TURN_PARTS, theMessagesOf } from '../../../shared/runtime-ipc'
 import { type ActedBy, actedByFrom } from '../../../shared/who-did-it'
 import type { AppDatabase } from '../connection'
@@ -62,12 +62,10 @@ import type { createWorkReadsPart } from './work-reads'
 type FromTurnReads = Pick<
   ReturnType<typeof createTurnReadsPart>,
   | 'activeGeneration'
-  | 'foldRoutedRequestsOfSession'
   | 'questionsRaisedInSession'
   | 'routedRequestsOfSession'
   | 'selectOpenTurn'
   | 'selectTheTurnsOpening'
-  | 'theKeptOnly'
 >
 
 type FromAgentIdentities = Pick<
@@ -77,7 +75,7 @@ type FromAgentIdentities = Pick<
 
 type FromPieceFolds = Pick<
   ReturnType<typeof createPieceFoldsPart>,
-  'foldPiecesKept' | 'questionStatesInSession' | 'selectTheDecisionOn'
+  'questionStatesInSession' | 'selectTheDecisionOn'
 >
 
 type FromWorkReads = Pick<
@@ -96,8 +94,6 @@ type QuestionsMethods = Pick<
   | 'routedRequestsOf'
   | 'lastEndedTurn'
   | 'providerFailureEpisode'
-  | 'piecesAtHand'
-  | 'questionsRoutedToAtHand'
   | 'whenAPersonLastWrote'
   | 'requestsItsLastEndedTurnInterrupted'
   | 'lastExchange'
@@ -120,8 +116,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     db,
     checkTranscriptCancelled,
     activeGeneration,
-    foldPiecesKept,
-    foldRoutedRequestsOfSession,
     MAIN_THREAD_WORDS,
     questionsRaisedInSession,
     questionStatesInSession,
@@ -132,7 +126,6 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     selectOpenTurn,
     selectTheDecisionOn,
     selectTheTurnsOpening,
-    theKeptOnly,
   } = deps
   const selectClosedTurnsForProviderFailure = db.prepare(
     `SELECT id FROM turn
@@ -342,15 +335,10 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         AND generation = coalesce((SELECT active FROM derived_generation g
                                     WHERE g.session_id = events.session_id), 0)`,
   )
-  const selectSessionsRoutingToAtHand = db.prepare(
+  const selectSessionsRoutingTo = db.prepare(
     `SELECT DISTINCT session_id AS id FROM events
       WHERE type = 'request_routed' AND ${ROUTED_PARENT} = ?`,
   )
-  const piecesKeptOnly = theKeptOnly(foldPiecesKept)
-  const piecesAtHand = (owner: string) => piecesKeptOnly(owner)?.answer ?? null
-  const routedRequestsKeptOnly = theKeptOnly(foldRoutedRequestsOfSession)
-  const routedRequestsAtHand = (sessionId: string) =>
-    routedRequestsKeptOnly(sessionId)?.answer ?? null
   function lastEndedTurnOf(sessionId: string, noteSkip?: SkipNote): LastEndedTurn | null {
     const generation = activeGeneration(sessionId)
     const closed = selectLastClosedTurn.get(sessionId, generation) as ClosedTurnRow | undefined
@@ -697,32 +685,15 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
 
   const methods: QuestionsMethods & ThisType<SessionStore> = {
     routedRequestsOf(sessionId, unread) {
-      return routedRequestsOfSession(sessionId, unread?.in(sessionId))
+      return countedOrKept(unread, sessionId, (noteSkip) =>
+        routedRequestsOfSession(sessionId, noteSkip),
+      )
     },
 
     lastEndedTurn(sessionId, unread) {
       return lastEndedTurnOf(sessionId, unread?.in(sessionId))
     },
     providerFailureEpisode: providerFailureEpisodeOf,
-    piecesAtHand(owner) {
-      return piecesAtHand(owner)
-    },
-    questionsRoutedToAtHand(parentSessionId) {
-      const routed: RoutedRequest[] = []
-      const read = new Set<string>()
-      for (const candidate of selectSessionsRoutingToAtHand.all(parentSessionId) as {
-        id: string
-      }[]) {
-        if (read.has(candidate.id)) continue
-        read.add(candidate.id)
-        const kept = routedRequestsAtHand(candidate.id)
-        if (kept === null) return null
-        routed.push(...kept)
-      }
-      return routed
-        .filter((request) => request.parent === parentSessionId)
-        .sort((left, right) => left.at - right.at)
-    },
     whenAPersonLastWrote(sessionId) {
       const turns = selectNewestTurnsOpened.iterate(
         sessionId,
@@ -837,7 +808,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     },
     questionsRoutedTo(parentSessionId, unread) {
       const sessions = (
-        [...selectSessionsRoutingToAtHand.all(parentSessionId), ...selectTornRoutings.all()] as {
+        [...selectSessionsRoutingTo.all(parentSessionId), ...selectTornRoutings.all()] as {
           id: string
           unreadAt?: number
         }[]

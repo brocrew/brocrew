@@ -15,7 +15,6 @@ import {
   type OtherConversations,
   OTHER_CONVERSATIONS_SHOWN,
   peerActivityText,
-  type WhoWaitsOnIt,
 } from '../what-this-app-adds-to-a-turn'
 import { currentRulesIn } from '../conversation-tasks'
 import { sha256Hex } from '../../resources/resources'
@@ -156,7 +155,10 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
       aPersonStartedIt,
       thePersonLastWroteAt: session.aPersonLastWroteAt,
       questions: facts.questions,
-      waiting: facts.waiting === undefined ? this.whoWaitsOnItAtHand(session) : facts.waiting,
+      waiting:
+        facts.waiting === undefined
+          ? this.host.workReads().whoWaitsOnIt(session.id)
+          : facts.waiting,
       extra: {
         ...changed.extra,
         openHeldCount: facts.openHeldCount,
@@ -345,11 +347,6 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
       editableMemoryFolders,
       leftOutMethods,
     }
-  }
-
-  /** Read only existing at-hand folds; unknown facts remain null. */
-  private whoWaitsOnItAtHand(session: HostedSession): WhoWaitsOnIt | null {
-    return this.host.workReads().whoWaitsOnItAtHand(session.id)
   }
 
   whenAPersonLastWroteIn(sessionId: string): number | null {
