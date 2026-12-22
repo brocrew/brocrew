@@ -7,9 +7,7 @@ import {
   type Answer,
   type Posting,
   type Row,
-} from '../../shared/answer-repeats'
-
-export { ReceivedAnswers, type Posting } from '../../shared/answer-repeats'
+} from '../shared/answer-repeats'
 
 /**
  * The posting end of `ReceivedAnswers`: what it posted last for each kind, so an answer leaves out

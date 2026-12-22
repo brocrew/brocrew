@@ -14,7 +14,7 @@ import {
   windowReadFailure,
 } from '../database/window-reads'
 import { isPlainRecord } from '@brobot2/runtime/wire-values'
-import { ReceivedAnswers } from './window-answer-repeats'
+import { ReceivedAnswers } from '../../shared/answer-repeats'
 
 const monotonicUs = () => Number(process.hrtime.bigint() / 1_000n)
 

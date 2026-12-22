@@ -5,7 +5,7 @@ import {
   type ListingPosting,
 } from '../../shared/answer-repeats'
 import type { ListingAnswer } from '../../shared/listing-published'
-import { PostedAnswers } from '../db/window-answer-repeats'
+import { PostedAnswers } from '../window-answer-postings'
 
 const postedAsk = z.object({
   kind: z.literal(LISTING_POSTED_KIND),

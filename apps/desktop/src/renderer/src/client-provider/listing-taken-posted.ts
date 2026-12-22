@@ -22,8 +22,10 @@ export function takingTheListingAsPosted(
     // A refusal is not numbered: both ends keep the listing before it.
     if (whole === undefined || typeof posting.seq !== 'number') return whole as ListingAnswer
     received.received(whole as Answer, posting.seq)
-    const { kind: _kind, ...listing } = whole as Answer & ListingAnswer
-    return listing as ListingAnswer
+    // The kind is the posting's alone: the window reads the listing as main read it.
+    const listing: Record<string, unknown> = { ...(whole as Answer) }
+    delete listing.kind
+    return listing as unknown as ListingAnswer
   }
 
   const listConversations = async (from: PostingRuntime): Promise<ListingAnswer> => {

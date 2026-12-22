@@ -57,10 +57,10 @@ function aWindowOf(reads: ListingAnswer[], held = false) {
     sinkFor: () => ({}) as RuntimeEventSink,
   })
   const handler = handlers.get(RUNTIME_COMMAND_CHANNEL)!
-  const window = { id: 3 } as unknown as IpcMainInvokeEvent
+  const window = { id: 3 }
   const posted: ListingPosting[] = []
   const ask = async (restart?: true): Promise<ListingPosting> => {
-    const posting = (await handler({ sender: window } as IpcMainInvokeEvent, {
+    const posting = (await handler({ sender: window } as unknown as IpcMainInvokeEvent, {
       kind: LISTING_POSTED_KIND,
       ...(restart === undefined ? {} : { restart }),
     })) as ListingPosting

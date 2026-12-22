@@ -12,7 +12,8 @@
  *
  * The same holds between main and a window (1516): main posts the listing it sends the window the
  * same way, and the window puts its rows back. Here are the parts both receiving ends share; the
- * posting end, which compares rows with node's own deep equality, is main's (`window-answer-repeats`).
+ * posting end, which compares rows with node's own deep equality, is in main
+ * (`main/window-answer-postings`).
  */
 
 export type Row = unknown
@@ -85,7 +86,7 @@ export const ROWS: Readonly<Record<string, readonly Rows[]>> = {
  * as triples (place now, place in the last answer, how many). The rows posted fill the other places,
  * in order.
  */
-export type Repeats = readonly {
+type Repeats = readonly {
   readonly list: number
   readonly length: number
   readonly runs: Uint32Array
