@@ -1986,6 +1986,7 @@ export class RuntimeHost implements LiveHost {
     keyChange: () => this.providerCredentials.keyChange(),
     rememberHomeLaunch: (provider, profileId, launch) =>
       this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch),
+    aReopenFailed: (sessionId, error) => this.serverConversations.aReopenFailed(sessionId, error),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     terminationOf: (handle, teardown, launch) =>
       this.teardown.terminationOf(handle, teardown, launch),

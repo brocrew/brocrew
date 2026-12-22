@@ -18,18 +18,37 @@ export class RemoteSessionDisconnected extends Error {
 export class ServerNotReached extends Error {
   /** What the link said as it closed; null when this failure did not come from the link. */
   readonly said: string | null
-  constructor(message: string, options?: { readonly cause?: unknown; readonly said?: string }) {
+  /** The key a launch was asked for under when its link was lost: the server may still run it. */
+  readonly launchKey: string | null
+  constructor(
+    message: string,
+    options?: {
+      readonly cause?: unknown
+      readonly said?: string
+      readonly launchKey?: string | undefined
+    },
+  ) {
     super(message, options)
     this.name = 'ServerNotReached'
     this.said = options?.said ?? null
+    this.launchKey = options?.launchKey ?? null
   }
 }
 
 /** A call that failed because its link to a server was lost, as a server not reached; else null. */
-export function aServerLostBy(link: RemoteLink, error: unknown): ServerNotReached | null {
+export function aServerLostBy(
+  link: RemoteLink,
+  error: unknown,
+  launchKey?: string,
+): ServerNotReached | null {
   if (!link.lost(error)) return null
   const { message } = error as Error
-  return new ServerNotReached(message, { cause: error, ...linkSaid(message) })
+  return new ServerNotReached(message, { cause: error, launchKey, ...linkSaid(message) })
+}
+
+/** The key a server may still run this failed launch under, its link lost meanwhile; else null. */
+export function theKeyOfACutLaunch(error: unknown): string | null {
+  return onItsChain(error, ServerNotReached)?.launchKey ?? null
 }
 
 /** What the link said as it closed, when it gave a reason of its own. */
