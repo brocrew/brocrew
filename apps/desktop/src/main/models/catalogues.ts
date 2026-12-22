@@ -86,7 +86,6 @@ export class ModelCatalogues {
       connectionId?: string,
     ) => Promise<ModelCatalogue>,
     private readonly isClosing: () => boolean,
-    private readonly theProviderOfConversation: (conversation: string) => Provider | null,
     private readonly now: () => number,
     /** No provider: the agents moved. A provider: what its model lists show moved. */
     private readonly moved: (provider?: Provider) => void,

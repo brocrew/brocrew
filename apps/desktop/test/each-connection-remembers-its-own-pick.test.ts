@@ -27,7 +27,6 @@ function rig(provider: Provider, byDefault = `${provider}:sign-in`) {
     () => [me],
     probe,
     () => false,
-    () => null,
     () => 100,
     () => {},
     String,
