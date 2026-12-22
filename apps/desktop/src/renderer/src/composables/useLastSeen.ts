@@ -1,5 +1,5 @@
 import { onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
-import type { ToggleStorage } from './usePersistentToggle'
+import { forgetPersistentPreference, type ToggleStorage } from './usePersistentToggle'
 
 /** An absence shorter than this (a glance at another app) doesn't move "last here". */
 export const AWAY_LONG_ENOUGH_MS = 5 * 60_000
@@ -41,14 +41,6 @@ function writeTime(storage: ToggleStorage | null, key: string, at: number): void
     storage?.setItem(key, String(at))
   } catch {
     // Storage can refuse a write; the boundary then stays where it was.
-  }
-}
-
-function forget(storage: ToggleStorage | null, key: string): void {
-  try {
-    storage?.removeItem?.(key)
-  } catch {
-    // Best effort: a leaving left behind is ordered against the next one by its time.
   }
 }
 
@@ -152,7 +144,7 @@ export function useLastSeen(
     // A leaving after this return belongs to a later absence, which this return does not end.
     const left = readTime(storage, awaySinceKey(ws))
     if (left !== null && left > at) return readBoundary()
-    forget(storage, awaySinceKey(ws))
+    forgetPersistentPreference(awaySinceKey(ws), storage)
     if (left !== null && at - left >= AWAY_LONG_ENOUGH_MS) writeTime(storage, lastSeenKey(ws), left)
     readBoundary()
   }
@@ -173,8 +165,9 @@ export function useLastSeen(
     if (ws === null) return
     const reloaded = readTime(session, reloadedAtKey(ws))
     if (reloaded === null) return
-    forget(session, reloadedAtKey(ws))
-    if (readTime(storage, awaySinceKey(ws)) === reloaded) forget(storage, awaySinceKey(ws))
+    forgetPersistentPreference(reloadedAtKey(ws), session)
+    if (readTime(storage, awaySinceKey(ws)) === reloaded)
+      forgetPersistentPreference(awaySinceKey(ws), storage)
   }
 
   const onVisibility = (event: Event): void => {

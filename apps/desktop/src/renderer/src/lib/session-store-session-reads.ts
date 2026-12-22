@@ -1,10 +1,14 @@
 import type { HistoryWindow } from '../../../shared/runtime-ipc'
-import { readOrNull } from './read-or-null'
+import { askOr, readOrNull } from './read-or-null'
 import { prependOlder, refold } from './session-record'
 import { askedQuestionItemIn, briefItemIn, type TranscriptState } from './transcript'
 import { createWindow, openAt } from './transcript-window'
 import type { SessionCommands } from './session-store-commands'
 import type { SessionStore } from './session-store-contract'
+
+const refusedAs =
+  <Reason extends string>(reason: Reason) =>
+  () => ({ ok: false as const, reason })
 
 /** What one open conversation lets the window read: command output, older rows, files, resources and child agents. */
 export function createSessionReads(
@@ -97,86 +101,27 @@ export function createSessionReads(
 
     // Ledger reads need no live session, so a recording from the library can open them too.
     // A failed channel says nothing about the file: refuse with a reason that claims nothing of it.
-    async readWorkflowOutput(sessionId, taskId) {
-      try {
-        return await bridge.readWorkflowOutput({ sessionId, taskId })
-      } catch {
-        return { ok: false, reason: 'no-output' }
-      }
-    },
-
-    async readInstructionSource(sessionId, index) {
-      try {
-        return await bridge.readInstructionSource({ sessionId, index })
-      } catch {
-        return { ok: false, reason: 'no-source' }
-      }
-    },
-
-    async readResource(resourceId) {
-      try {
-        return await bridge.readResource({ resourceId })
-      } catch {
-        return { ok: false, reason: 'no-store' }
-      }
-    },
-
-    async drawResource(resourceId) {
-      try {
-        return await bridge.drawResource({ resourceId })
-      } catch {
-        return { ok: false, reason: 'no-store' }
-      }
-    },
-
-    async revealResource(resourceId) {
-      try {
-        return await bridge.revealResource({ resourceId })
-      } catch {
-        return { ok: false, reason: 'no-store' }
-      }
-    },
-
-    async revealPath(sessionId, target) {
-      try {
-        return await bridge.revealPath({ sessionId, target })
-      } catch {
-        return { ok: false, reason: 'no-path' }
-      }
-    },
-
-    async readConfigFile(sessionId, name) {
-      try {
-        return await bridge.readConfigFile({ sessionId, name })
-      } catch {
-        return { ok: false, reason: 'no-path' }
-      }
-    },
-
-    async readChildWork(sessionId, what) {
-      try {
-        return await bridge.readChildWork({ sessionId, ...what })
-      } catch {
-        return { ok: false, reason: 'unknown-agent' }
-      }
-    },
-
+    readWorkflowOutput: (sessionId, taskId) =>
+      askOr(() => bridge.readWorkflowOutput({ sessionId, taskId }), refusedAs('no-output')),
+    readInstructionSource: (sessionId, index) =>
+      askOr(() => bridge.readInstructionSource({ sessionId, index }), refusedAs('no-source')),
+    readResource: (resourceId) =>
+      askOr(() => bridge.readResource({ resourceId }), refusedAs('no-store')),
+    drawResource: (resourceId) =>
+      askOr(() => bridge.drawResource({ resourceId }), refusedAs('no-store')),
+    revealResource: (resourceId) =>
+      askOr(() => bridge.revealResource({ resourceId }), refusedAs('no-store')),
+    revealPath: (sessionId, target) =>
+      askOr(() => bridge.revealPath({ sessionId, target }), refusedAs('no-path')),
+    readConfigFile: (sessionId, name) =>
+      askOr(() => bridge.readConfigFile({ sessionId, name }), refusedAs('no-path')),
+    readChildWork: (sessionId, what) =>
+      askOr(() => bridge.readChildWork({ sessionId, ...what }), refusedAs('unknown-agent')),
     // `unreachable`: the provider was not heard from.
-    async readChildState(sessionId, agentId) {
-      try {
-        return await bridge.readChildState({ sessionId, agentId })
-      } catch {
-        return { ok: false, reason: 'unreachable' }
-      }
-    },
-
+    readChildState: (sessionId, agentId) =>
+      askOr(() => bridge.readChildState({ sessionId, agentId }), refusedAs('unreachable')),
     // Not retried: a send whose channel failed may already have arrived.
-    async sendToChild(sessionId, agentId, text) {
-      try {
-        return await bridge.sendToChild({ sessionId, agentId, text })
-      } catch {
-        return { ok: false, reason: 'unreachable' }
-      }
-    },
+    sendToChild: (sessionId, agentId, text) =>
+      askOr(() => bridge.sendToChild({ sessionId, agentId, text }), refusedAs('unreachable')),
   }
 }

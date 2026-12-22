@@ -1,4 +1,5 @@
 import type { PersonTakeBackRail, WorkTakenBackByAPerson } from '../../../shared/piece-called'
+import { askOr } from './read-or-null'
 import { readableError } from './session-record'
 
 /** The press on a piece of work. */
@@ -19,10 +20,6 @@ function takeBackSays(answer: WorkTakenBackByAPerson): string {
 }
 
 /** Asks the door and says its answer, or a refusal it threw in the app's own sentence. */
-export async function takeBackThrough(ask: () => Promise<WorkTakenBackByAPerson>): Promise<string> {
-  try {
-    return takeBackSays(await ask())
-  } catch (cause) {
-    return readableError(cause)
-  }
+export function takeBackThrough(ask: () => Promise<WorkTakenBackByAPerson>): Promise<string> {
+  return askOr(async () => takeBackSays(await ask()), readableError)
 }

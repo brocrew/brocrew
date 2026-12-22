@@ -143,7 +143,7 @@ export function plateWord(facets: AgentFacets, state?: AgentState): string {
       : DOING_WORD[facets.doing ?? 'unknown']
 }
 
-function capitalise(word: string): string {
+export function capitalise(word: string): string {
   return word.charAt(0).toUpperCase() + word.slice(1)
 }
 

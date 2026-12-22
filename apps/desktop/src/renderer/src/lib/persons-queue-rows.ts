@@ -1,7 +1,12 @@
 import type { QueueQuestionContext, QueueQuestionHop } from './question-queue-contracts'
 import type { PersonsCovers } from './lists-behind'
 import type { PersonsDecision, WorkInHand } from '../../../shared/question-contracts'
-import type { AttentionDecision, AttentionLimit, AttentionRequest } from './attention'
+import {
+  oldestFirst,
+  type AttentionDecision,
+  type AttentionLimit,
+  type AttentionRequest,
+} from './attention'
 import type { AppQuestion, QuestionWords } from './question-card'
 
 /**
@@ -114,28 +119,17 @@ export type NoAnswerHere =
   /** The live request offers no decision this row can send. */
   | 'nothing-on-offer'
 
-/**
- * Oldest blockedSince first. A row with no time sorts last, as attention.ts does: an unknown
- * age is not an old one. Ties go to a decision before a question, then by key, so the order
- * is stable between looks.
- */
-export function byBlockedSince(left: PersonsQueueRow, right: PersonsQueueRow): number {
-  if (left.blockedSince !== right.blockedSince) {
-    if (left.blockedSince === null) return 1
-    if (right.blockedSince === null) return -1
-    return left.blockedSince - right.blockedSince
-  }
-  if (left.kind !== right.kind) {
-    return BLOCKED_ORDER_OF_KIND[left.kind] - BLOCKED_ORDER_OF_KIND[right.kind]
-  }
-  return left.key < right.key ? -1 : 1
-}
-
 /** A Record so a new kind must be given a tie-break position. */
 const BLOCKED_ORDER_OF_KIND: Readonly<Record<PersonsQueueKind, number>> = {
   'a-decision': 0,
   'a-question': 1,
 }
+
+/** Oldest blockedSince first. A row with no time sorts last: an unknown age is not an old one. */
+export const byBlockedSince = oldestFirst<PersonsQueueRow>(
+  (row) => row.blockedSince,
+  BLOCKED_ORDER_OF_KIND,
+)
 
 export const KIND_WORDS: Readonly<Record<PersonsQueueKind, string>> = {
   'a-question': 'Escalated to you — nobody above has answered',

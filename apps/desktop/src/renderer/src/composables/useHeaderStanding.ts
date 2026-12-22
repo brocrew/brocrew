@@ -1,5 +1,6 @@
 import { computed, onScopeDispose, ref } from 'vue'
 import { standingOf, standingWord, STANDING_LABEL, STANDING_TONE } from '../lib/agent-state'
+import { capitalise } from '../lib/agent-state-parts/standing'
 import { stillThinkingSays } from '../lib/still-thinking'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 
@@ -95,8 +96,4 @@ export function useHeaderStanding(
     providerSilent,
     livenessDetail,
   }
-}
-
-function capitalise(word: string): string {
-  return word.charAt(0).toUpperCase() + word.slice(1)
 }

@@ -347,8 +347,7 @@ export function conversationGrantCovers(scope: {
 }): string | null {
   if (!(scope.availableDecisions ?? []).includes('allow_for_session')) return null
   const rules = scope.grants?.allow_for_session ?? []
-  if (rules.length === 0) return null
-  return rules.map((rule) => ruleSaid(rule, scope.cwd)).join('; ')
+  return rules.length === 0 ? null : grantRulesSaid(rules, scope.cwd)
 }
 
 /** Two spellings of one folder, as far as a renderer can tell — a trailing separator apart. */
