@@ -9,6 +9,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { windowFoldCache } from '../src/main/db/window-fold-cache'
+import { stateWork } from '../src/main/database/window-work-reading'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 
 const cleanup: (() => void)[] = []
@@ -329,13 +330,7 @@ it('bounds giver and stall history while retaining task waits without person att
   expect(stalls.rowsUnread).toBe(expectedStalls.rowsUnread)
   expect(stalls.ledgers).toBe(expectedStalls.ledgers)
   expect(actual.routing.work!.owners.find((one) => one.id === 'person')?.given.value).toEqual(
-    expectedGiven.map(({ piece, parent, owner, state, givenAt }) => ({
-      piece,
-      parent,
-      owner,
-      state,
-      givenAt,
-    })),
+    expectedGiven.map(stateWork),
   )
   expect(reads.sort()).toEqual(['agent', 'ended'])
 })

@@ -56,6 +56,11 @@ afterEach(async () => {
 })
 
 it("the window's waiting tab reads open given work from the worker, and says what main says", async () => {
+  const reviewer = await host.createSession(
+    { provider: 'claude', profileId: 'reviewer', approvalMode: 'auto', cwd: root },
+    window,
+  )
+  await host.close(reviewer.sessionId, window)
   const { sessionId: ada } = await host.createSession(
     { provider: 'claude', profileId: DEFAULT_PROFILE_ID, approvalMode: 'auto', cwd: root },
     window,
@@ -74,15 +79,14 @@ it("the window's waiting tab reads open given work from the worker, and says wha
   }
 
   // Each answer is composed afresh, not taken from the one kept at the listing's version.
-  const composedAfresh = () =>
-    (host as unknown as { workspaceAnswers: { listingAnswersKept: Map<string, unknown> } })
-      .workspaceAnswers.listingAnswersKept.clear()
+  type Kept = { workspaceAnswers: { listingAnswersKept: Map<string, unknown> } }
+  const kept = (host as unknown as Kept).workspaceAnswers.listingAnswersKept
   const givenReads = vi.spyOn(store, 'piecesGivenBy')
-  composedAfresh()
+  kept.clear()
   const forTheWindow = await host.readForWindow(() => host.whatEachConversationIsWaitingOn())
   expect(givenReads).not.toHaveBeenCalled()
 
-  composedAfresh()
+  kept.clear()
   const onMain = host.whatEachConversationIsWaitingOn().conversations
   expect(givenReads).toHaveBeenCalled()
   expect(forTheWindow.conversations).toEqual(onMain)
