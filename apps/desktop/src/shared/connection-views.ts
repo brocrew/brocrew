@@ -21,6 +21,7 @@ export interface ConnectionView {
   readonly name: string
   readonly description?: string | null
   readonly status: ConnectionStatus
+  readonly fields?: Readonly<Record<string, string>>
   /** A server's connection: the SSH host its agents run on. */
   readonly host?: string
   /** When a key connection's key was saved. */

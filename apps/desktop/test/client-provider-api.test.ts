@@ -45,6 +45,7 @@ function fixture() {
     providerSetup: vi.fn<RuntimeBridge['providerSetup']>(async () => ({
       claude: null,
       codex: null,
+      opencode: null,
     })),
     providerVersions: vi.fn<ClientProviderApi['providerVersions']>(),
     providerResources: vi.fn<ClientProviderApi['providerResources']>(),
@@ -287,6 +288,7 @@ it('forwards the original usage promise and supplied facts without changing the 
       },
     ],
     codex: [],
+    opencode: [],
   }
   const pending = Promise.resolve(snapshot)
   transport.providerUsage.mockImplementation(function (this: typeof transport) {
@@ -332,6 +334,7 @@ it('forwards native setup guidance lazily with its receiver, exact promise and n
       shell: 'Terminal',
     },
     codex: null,
+    opencode: null,
   }
   const pending = Promise.resolve(answer)
   transport.providerSetup.mockImplementation(function (this: object) {

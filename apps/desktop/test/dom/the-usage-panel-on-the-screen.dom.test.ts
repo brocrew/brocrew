@@ -18,7 +18,7 @@ const { default: RuntimeScreen } =
 
 const original = { width: window.innerWidth, height: window.innerHeight }
 
-const listed = (sessionId: string, provider: 'claude' | 'codex') => ({
+const listed = (sessionId: string, provider: typeof META.provider) => ({
   sessionId,
   provider,
   connectionId: `${provider}:sign-in`,

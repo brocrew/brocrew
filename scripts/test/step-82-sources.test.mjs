@@ -13,8 +13,8 @@ const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..')
 describe('what step 82 reads off the app source', () => {
   const sources = derivedFromSource(REPO_ROOT)
 
-  it('finds the two providers the matrix prices, in the registry’s order', () => {
-    expect(sources.providers).toEqual(['claude', 'codex'])
+  it('finds the providers the matrix prices, in the registry’s order', () => {
+    expect(sources.providers).toEqual(['claude', 'codex', 'opencode'])
   })
 
   it('finds the sentence a card with no describable grant says', () => {
@@ -25,6 +25,7 @@ describe('what step 82 reads off the app source', () => {
     expect(sources.bundleLeaf).toEqual({
       claude: 'brobot-instructions.md',
       codex: 'AGENTS.override.md',
+      opencode: 'brobot-instructions.md',
     })
   })
 

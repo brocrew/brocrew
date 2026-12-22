@@ -603,6 +603,7 @@ describe('the host and the renderer cannot disagree about what is running (100)'
           promptUpdates: {
             'memory:claude:': 'seen',
             'memory:codex:': 'seen',
+            'memory:opencode:': 'seen',
             'memory-nudge': 'checked',
           },
         },

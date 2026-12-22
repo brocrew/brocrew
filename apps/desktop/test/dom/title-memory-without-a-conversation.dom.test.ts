@@ -5,12 +5,9 @@ import {
   installRuntimeScreenFixture,
   disposeRuntimeScreenFixture,
 } from './runtime-screen-fixture'
-import {
-  railFacts,
-  screenFacts,
-  useWhoCalledWhom,
-} from '../../src/renderer/src/composables/useWhoCalledWhom'
+import { screenFacts, useWhoCalledWhom } from '../../src/renderer/src/composables/useWhoCalledWhom'
 import { mount } from './harness'
+import { openableRow } from './ordinary-rail-rows.fixture'
 
 const { default: RuntimeScreen } =
   await import('../../src/renderer/src/components/RuntimeScreen.vue')
@@ -30,13 +27,19 @@ it('reads memory on arrival and focus while no conversation or graph is open', a
   runtime.processMemory.mockResolvedValue({
     conversations: [{ conversation: 'fictional-worker', bytes: 240 * MB }],
   })
+  const row = openableRow('/fictional/work', 1)
+  window.api.runtime.listResumable = async () => [
+    {
+      ...row,
+      sessionId: 'fictional-worker',
+      provider: 'codex',
+      ref: { ...row.ref, provider: 'codex' },
+      running: 'unwatched',
+      state: { is: 'active' },
+    },
+  ]
   const screen = mount(RuntimeScreen, {})
   await expect.poll(() => runtime.processMemory.mock.calls.length).toBeGreaterThan(0)
-  railFacts().update({
-    runningConversations: [
-      { sessionId: 'fictional-worker', provider: 'codex', state: { is: 'active' } },
-    ],
-  })
   await expect.poll(() => screen.all('app-usage-memory')[0]?.textContent).toContain('240 MB')
   expect(useWhoCalledWhom().forest.value).toBeNull()
   expect(runtime.forestReading).not.toHaveBeenCalled()

@@ -27,6 +27,7 @@ const databaseTypeEntries = [
   '^apps/desktop/src/main/db/connection\\.ts$',
   '^apps/desktop/src/main/db/conversation-tree\\.ts$',
 ]
+const others = (providers, index) => providers.filter((_, at) => at !== index).join('|')
 
 module.exports = {
   forbidden: [
@@ -40,27 +41,27 @@ module.exports = {
         // A connection folder may reach its own provider's runtime; the rules below keep it there.
         // The agent host's one composition file names its providers.
         pathNot:
-          '^apps/desktop/src/(main/(providers/(index\\.ts$|provider-table\\.ts$|worker-safe\\.ts$|workspace-layout\\.mjs$|claude/|codex/)|connections/(claude|codex)/)|server/main\\.ts$)',
+          '^apps/desktop/src/(main/(providers/(index\\.ts$|provider-table\\.ts$|worker-safe\\.ts$|workspace-layout\\.mjs$|claude/|codex/|opencode/)|connections/(claude|codex|opencode)/)|server/main\\.ts$)',
       },
       to: {
-        path: '^(apps/desktop/src/main/providers/(claude|codex)/|packages/runtime/src/(claude|codex)(/|\\.ts$))',
+        path: '^(apps/desktop/src/main/providers/(claude|codex|opencode)/|packages/runtime/src/(claude|codex|opencode)(/|\\.ts$))',
       },
     },
     {
       name: 'portable-provider-data-only-layouts',
       severity: 'error',
       from: { path: '^apps/desktop/src/main/providers/workspace-layout\\.mjs$' },
-      to: { pathNot: '^apps/desktop/src/main/providers/(claude|codex)/layout\\.mjs$' },
+      to: { pathNot: '^apps/desktop/src/main/providers/(claude|codex|opencode)/layout\\.mjs$' },
     },
     {
       name: 'runtime-interface-not-to-provider-adapters',
       severity: 'error',
       from: {
         path: '^packages/runtime/src/',
-        // The agent host builds each provider's runtime, so it names both adapters.
-        pathNot: '^packages/runtime/src/((claude|codex)(/|\\.ts$)|host\\.ts$)',
+        // The agent host builds each provider's runtime, so it names the adapters.
+        pathNot: '^packages/runtime/src/((claude|codex|opencode)(/|\\.ts$)|host\\.ts$)',
       },
-      to: { path: '^packages/runtime/src/(claude|codex)(/|\\.ts$)' },
+      to: { path: '^packages/runtime/src/(claude|codex|opencode)(/|\\.ts$)' },
     },
     {
       // The app and the standalone agent host reach the runtime package only through the
@@ -73,14 +74,14 @@ module.exports = {
         pathNot: `^packages/runtime/(${hostEntries})$`,
       },
     },
-    ...['claude', 'codex'].map((provider, index, providers) => ({
+    ...['claude', 'codex', 'opencode'].map((provider, index, providers) => ({
       name: `${provider}-not-to-other-provider`,
       severity: 'error',
       from: {
         path: `^(apps/desktop/src/main/(providers|connections)/${provider}/|packages/runtime/src/${provider}(/|\\.ts$))`,
       },
       to: {
-        path: `^(apps/desktop/src/main/providers/${providers[1 - index]}/|packages/runtime/src/${providers[1 - index]}(/|\\.ts$))`,
+        path: `^(apps/desktop/src/main/providers/(${others(providers, index)})/|packages/runtime/src/(${others(providers, index)})(/|\\.ts$))`,
       },
     })),
     {

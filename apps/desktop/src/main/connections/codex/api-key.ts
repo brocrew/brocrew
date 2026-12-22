@@ -35,7 +35,7 @@ export const codexSignInAsRead: NonNullable<CodexStart['signIn']> = {
 }
 
 /** A saved key that cannot be opened is said as the launch's missing sign-in. */
-export async function readCodexKey<Key>(read: () => Key | null | Promise<Key | null>) {
+async function readCodexKey<Key>(read: () => Key | null | Promise<Key | null>) {
   try {
     return await read()
   } catch (error) {

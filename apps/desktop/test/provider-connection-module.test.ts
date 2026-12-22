@@ -1,3 +1,4 @@
+import { idleOpencode } from './helpers/idle-opencode'
 import { expect, it, vi } from 'vitest'
 import { providerRecord } from '@brobot2/shared'
 import { createProviderModules } from '../src/main/providers'
@@ -43,6 +44,7 @@ it('registers connection operations inside modules without probing a program, lo
           home: { provisionHome: sideEffect },
           auth: { command: sideEffect },
         },
+        opencode: idleOpencode,
       },
       (provider: keyof typeof sources) => sources[provider],
     ]) as ReturnType<typeof createProviderModules>

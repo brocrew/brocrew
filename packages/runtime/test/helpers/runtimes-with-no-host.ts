@@ -1,5 +1,6 @@
 import type { AgentToolset } from '../../src/agent-tools'
 import { ClaudeRuntime } from '../../src/claude/claude-runtime'
+import { OpencodeRuntime } from '../../src/opencode/runtime'
 import { CodexRuntime } from '../../src/codex/runtime-parts/codex-runtime-class'
 import { openOwnTools } from '../../src/remote/tools'
 import type { AgentRuntime, SessionHandle } from '../../src/runtime'
@@ -42,3 +43,4 @@ function givenARoute(runtime: Pick<AgentRuntime, 'start' | 'resume'>): void {
 
 givenARoute(ClaudeRuntime.prototype)
 givenARoute(CodexRuntime.prototype)
+givenARoute(OpencodeRuntime.prototype)

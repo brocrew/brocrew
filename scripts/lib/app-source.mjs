@@ -155,6 +155,25 @@ export function providerRoster() {
   return providerRosterFrom(readFileSync(join(DESKTOP, DECLARED_IN.DEFAULT_PROVIDER), 'utf8'))
 }
 
+export function launchSetupProbe() {
+  const roster = providerRoster()
+  const providers = roster.map(({ provider }) => provider)
+  const source = `const runtime = window.api.runtime
+    const providers = ${JSON.stringify(providers)}
+    const said = (work) => work.then((answer) => ({ answer }), (error) => ({ error: String(error) }))
+    const readByProvider = async (ask) => Object.fromEntries(
+      await Promise.all(providers.map(async (provider) => [provider, await said(ask(provider))]))
+    )
+    const [versions, setup, keys, auth] = await Promise.all([
+      said(runtime.providerVersions()),
+      said(runtime.providerSetup()),
+      readByProvider((provider) => runtime.apiKeyStatus({ provider })),
+      readByProvider((provider) => runtime.checkProviderAuth({ provider, profileId: 'brobot' })),
+    ])
+    return { versions, setup, keys, auth }`
+  return { roster, source }
+}
+
 /**
  * The provider's own sub-agent tools, the names `ui-live-smoke.mjs` looks for in a launch. This is
  * the one value in this module not read from the app: every launch keeps these tools, so no app

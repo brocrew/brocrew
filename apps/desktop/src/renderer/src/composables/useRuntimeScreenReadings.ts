@@ -681,7 +681,13 @@ export function useRuntimeScreenReadings({
   let stopHearingIdentityEvents: (() => void) | null = null
   onMounted(() => {
     stopProviderFacts = runtime().onProvidersChanged((message) => {
-      if (message.what === 'login' || message.what === 'key')
+      // Sign-in and readiness move with a login, a key or the connections themselves; a
+      // rename alone moves none of them.
+      if (
+        message.what === 'login' ||
+        message.what === 'key' ||
+        (message.what === 'connections' && !message.metadataOnly)
+      )
         authChangedFor(DEFAULT_PROFILE_ID, message.provider)
       // A last pick, a hand-added model or a new version: that provider's lists are read again.
       if (message.what === 'models') void modelLists.reread(message.provider)

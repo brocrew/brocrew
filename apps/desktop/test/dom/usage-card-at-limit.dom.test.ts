@@ -19,6 +19,7 @@ const group = (atItsLimit: string | null): ConnectionUsage => ({
   connectionName: 'Claude',
   kind: 'subscription',
   onServer: false,
+  unmetered: false,
   atItsLimit,
   noWindows: 'Usage not read yet',
   windows: [],

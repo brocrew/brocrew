@@ -46,13 +46,15 @@ export function nameConnectionRow(
   row: { readonly id: string; readonly provider: string },
   name: string,
   description: string | null,
+  baseUrl?: string,
 ): boolean {
   return unlessTheNameIsTaken(() =>
     db
       .prepare(
-        'UPDATE provider_connection SET name = ?, description = ? WHERE id = ? AND provider = ?',
+        `UPDATE provider_connection SET name = ?, description = ?, base_url = COALESCE(?, base_url)
+          WHERE id = ? AND provider = ?`,
       )
-      .run(name, description, row.id, row.provider),
+      .run(name, description, baseUrl ?? null, row.id, row.provider),
   )
 }
 

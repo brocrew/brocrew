@@ -70,7 +70,7 @@ it('shows a locally visible provider choice in the runtime corner while the shar
         runsOn: {
           provider: null,
           from: 'its-conversations-differ',
-          startedOn: { claude: 1, codex: 1 },
+          startedOn: { claude: 1, codex: 1, opencode: 0 },
         },
       })),
     })

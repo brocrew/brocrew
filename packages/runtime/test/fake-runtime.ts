@@ -1,3 +1,4 @@
+import { offerFor, standingGrantOf } from './fake-runtime-permissions'
 import { providerValue, type Provider, type SessionStatus } from '@brobot2/shared'
 import { wrapUnknown, type RuntimeEvent, type UnknownCategory } from '../src/events'
 import {
@@ -48,54 +49,6 @@ import { SessionMachine } from '../src/internal/session-machine'
  * {@link FakeSessionHandle.driveTurn}.
  */
 const REPRESENTATIVE_TOOL = 'Bash'
-
-/**
- * What an OPAQUE card offers when the CLI suggested no rule of its own (058): no
- * `allow_for_session`, and the wholesale `allow_all_for_session` in its place.
- *
- * ⚠️ Since `736` (R94) the real adapter offers the CLI's own suggested rule instead when it
- * suggests one (`allow_for_session`, or `allow_always` where it writes a settings file); this
- * double models only the no-suggestion card.
- *
- * Lifted out of the event so {@link FakeSessionHandle.respondPermission} can validate against the
- * same list the card was published with, rather than against a second copy of it.
- */
-const OPAQUE_OFFER: readonly PermissionOutcome[] = [
-  'allow',
-  'allow_all_for_session',
-  'deny',
-  'cancel',
-]
-
-/**
- * What a CODEX card offers when the server names no list — `commandScope`'s standard set:
- * `allow_for_session` rather than Claude's wholesale `allow_all_for_session`. ⚠️ The WIDEST Codex
- * card rather than the usual one: `672` measured an ordinary command card offering no session
- * accept at all (14 of 14 shapes, re-measured on every run of `probe:codex-reopen-grant`'s `sweep`
- * arm, `704`), which {@link simulatePermission} can raise.
- *
- * ⛔ **Until 196 this double published Claude's offer whatever it was labelled** (193 M4). 55
- * construction sites across 25 desktop test files pass `'codex'` or a variable provider, and every
- * one of them opened a card carrying Claude's decision set — so a provider-routing regression, or a
- * Codex button that offered the wrong grant, stayed green against a nominal Codex matrix row that
- * was executing Claude behaviour. A double that is silent about a difference and a double that has
- * the difference wrong look identical from the test; this is the second kind.
- *
- * ⚠️ **And the grant that follows it is Codex's too.** `allow_for_session` is standing for the rest
- * of the session in the real adapter, so it records the blanket grant here — otherwise the fake
- * would offer the button and then ask again, which is `182` H4's contradiction with a new label.
- */
-const CODEX_OFFER: readonly PermissionOutcome[] = ['allow', 'allow_for_session', 'deny', 'cancel']
-
-/** The decision set the card publishes, keyed by the provider this double is standing in for. */
-function offerFor(provider: Provider): readonly PermissionOutcome[] {
-  return providerValue(provider, { claude: OPAQUE_OFFER, codex: CODEX_OFFER })
-}
-
-/** Which outcome grants standing permission for the tool, per provider (see {@link CODEX_OFFER}). */
-function standingGrantOf(provider: Provider): PermissionOutcome {
-  return providerValue(provider, { claude: 'allow_all_for_session', codex: 'allow_for_session' })
-}
 
 function chunkText(text: string): string[] {
   if (text.length === 0) return ['']
@@ -524,9 +477,8 @@ export class FakeSessionHandle implements SessionHandle {
       action: REPRESENTATIVE_TOOL,
       detail: `run: ${text}`,
       scope: {
-        // Codex names the folder its command runs in; Claude's shell keeps a `cd` between calls, so
-        // its card names none.
-        cwd: providerValue(this.ref.provider, { claude: false, codex: true })
+        // Claude's shell keeps a `cd` between calls, so its card names no folder; the others' do.
+        cwd: providerValue(this.ref.provider, { claude: false, codex: true, opencode: true })
           ? this.ref.cwd
           : undefined,
         paths: [],
