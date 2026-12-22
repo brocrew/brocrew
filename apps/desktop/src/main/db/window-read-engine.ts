@@ -359,13 +359,14 @@ export class WindowReadEngine {
     const rowsRead = new Map<string, Record<string, string | number | null> | undefined>()
     const cancellable = preparingWith(this.connection, (sql) => {
       // Compiled here, so SQL that cannot be compiled is refused where it is prepared.
-      const compiled = this.statementOf(sql)
+      const statement = () => this.statementOf(sql)
+      const compiled = statement()
       const noteRead = (args: unknown[]) => this.noteRead(args)
       return statementWith(compiled, {
         all: (...args: unknown[]) => {
           noteRead(args)
           const result: unknown[] = []
-          for (const row of this.statementOf(sql).iterate(...args)) {
+          for (const row of statement().iterate(...args)) {
             checkCancelled()
             result.push(row)
           }
@@ -374,14 +375,13 @@ export class WindowReadEngine {
         get: (...args: unknown[]) => {
           noteRead(args)
           checkCancelled()
-          if (!args.every((arg) => typeof arg === 'string'))
-            return this.statementOf(sql).get(...args)
+          if (!args.every((arg) => typeof arg === 'string')) return statement().get(...args)
           const key = `${sql}\u0000${JSON.stringify(args)}`
           if (rowsRead.has(key)) {
             const kept = rowsRead.get(key)
             return kept === undefined ? undefined : { ...kept }
           }
-          const row: unknown = this.statementOf(sql).get(...args)
+          const row: unknown = statement().get(...args)
           if (row === undefined || scalarRow(row)) {
             rowsRead.set(key, row)
             return row === undefined ? undefined : { ...row }
@@ -390,7 +390,7 @@ export class WindowReadEngine {
         },
         *iterate(...args: unknown[]) {
           noteRead(args)
-          for (const row of this.statementOf(sql).iterate(...args)) {
+          for (const row of statement().iterate(...args)) {
             checkCancelled()
             yield row
           }
