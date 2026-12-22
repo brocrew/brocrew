@@ -208,7 +208,13 @@ it('says which turn is open exactly as the turn table does, reading its row only
   prepared.mockClear()
   const withIndex = createSessionStore(db, () => 1)
 
+  // The turn's own row is read once in all: for the one conversation whose newest turn is open.
+  const at = prepared.mock.calls.findIndex(([sql]) =>
+    String(sql).includes('blocked_at, opened_at FROM ('),
+  )
+  const turnRowReads = vi.spyOn(prepared.mock.results[at]!.value as { get(): unknown }, 'get')
   expect(open(withIndex)).toEqual(without)
+  expect(turnRowReads).toHaveBeenCalledTimes(1)
   const reading = statements().filter((sql) => sql.includes('SELECT closed_at FROM turn'))
   expect(reading).toHaveLength(1)
   expect(reading[0]).toContain(`INDEXED BY ${LAST_ENDING_INDEX.name}`)
