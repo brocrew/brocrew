@@ -50,6 +50,7 @@ import {
 import { usePersonsQueue } from '../lib/persons-queue'
 import { useClientMessagePaths, usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 import AnswerElsewhere from './AnswerElsewhere.vue'
+import PathFailure from './PathFailure.vue'
 import PathsInText from './PathsInText.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import FileRows from './FileRows.vue'
@@ -411,14 +412,7 @@ watch(
     >
       <MarkdownWords :text="reading.words" :paths="props.paths ?? queuePaths" />
     </div>
-    <p
-      v-if="grantPaths.failure.value"
-      class="message-path-failure"
-      role="status"
-      data-cy="message-path-failure"
-    >
-      {{ grantPaths.failure.value }}
-    </p>
+    <PathFailure :why="grantPaths.failure.value" />
     <MarkdownWords
       v-if="agentSays"
       class="aside"

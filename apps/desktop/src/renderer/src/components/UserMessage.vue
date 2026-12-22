@@ -6,6 +6,7 @@ import { noSentBecause } from '../lib/agent-inputs'
 import ModelGotSwitch from './ModelGotSwitch.vue'
 import { usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 import { escaped } from '../lib/named-in-a-reply'
+import PathFailure from './PathFailure.vue'
 import PersonWords from './PersonWords.vue'
 import AttachmentChips from './AttachmentChips.vue'
 
@@ -58,14 +59,7 @@ const paths = usePathsIn(
       >
         <PersonWords :text="item.text" :found="paths" />
       </div>
-      <p
-        v-if="paths.failure.value"
-        class="message-path-failure"
-        role="status"
-        data-cy="message-path-failure"
-      >
-        {{ paths.failure.value }}
-      </p>
+      <PathFailure :why="paths.failure.value" />
       <!-- Keep app-supplied attachments outside the person's message text. -->
       <AttachmentChips
         v-if="item.attachments?.length"

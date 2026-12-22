@@ -7,6 +7,7 @@ import type { HandedPath } from '../../../shared/attachment-contracts'
 
 import { computed, reactive, ref } from 'vue'
 import CopyButton from './CopyButton.vue'
+import PathFailure from './PathFailure.vue'
 
 import { assetUrl } from '../../../shared/asset-url'
 import { pathTail } from '../../../shared/path-tail'
@@ -166,9 +167,7 @@ async function open(handed: Entry): Promise<void> {
         />
       </li>
     </ul>
-    <p v-if="failure" class="message-path-failure" role="status" data-cy="attachment-failure">
-      {{ failure }}
-    </p>
+    <PathFailure :why="failure" data-cy="attachment-failure" />
   </div>
 </template>
 
