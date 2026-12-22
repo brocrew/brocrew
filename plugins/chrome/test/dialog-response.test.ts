@@ -149,6 +149,21 @@ describe('dialogs require an explicit answer', () => {
     expect(d.dismiss).toHaveBeenCalledTimes(2)
     expect(tab.pendingDialog).toBeNull()
   })
+  it('frees the tab when the person closed the dialog in the window first', async () => {
+    const { h, page, tabId, tab } = await setup()
+    const d = dialog('alert', 'Saved')
+    page.emit('dialog', d)
+    // What Playwright answers for a dialog closed outside it: Chrome's refusal, then its own.
+    d.accept
+      .mockRejectedValueOnce(
+        new Error('Protocol error (Page.handleJavaScriptDialog): No dialog is showing'),
+      )
+      .mockRejectedValue(new Error('Cannot accept dialog which is already handled!'))
+    const answered = (await h.call('handle_dialog', { tabId, accept: true })).json
+    expect(answered).toEqual({ ok: true, applied: 'nothing: the dialog was already closed' })
+    expect(tab.pendingDialog).toBeNull()
+    await h.call('snapshot', { tabId })
+  })
   it('rechecks a queued call when a dialog opens before its action starts', async () => {
     const { h, page, tabId } = await setup()
     let release!: () => void

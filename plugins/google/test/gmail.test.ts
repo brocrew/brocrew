@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { ANA, boot, temporary } from './harness.js'
 import type { FakeMessage } from './fakeGoogle.js'
 
@@ -113,6 +113,28 @@ it('lists labels and saves an attachment to downloads, under a name it chooses',
   expect(path.basename(saved.saved)).toMatch(/^[0-9a-f]{8}_\.\._\.\._evil_invoice\.pdf$/)
   expect(fs.readFileSync(saved.saved, 'utf8')).toBe('%PDF fictional')
   expect(saved.bytes).toBe(14)
+})
+
+it('leaves no part of an attachment in downloads when the disk fills up', async () => {
+  const f = await mailbox()
+  const full = Object.assign(new Error('ENOSPC: no space left on device, write'), {
+    code: 'ENOSPC',
+  })
+  const { writeFileSync, write } = fs
+  const isIt = (data: unknown): data is Buffer =>
+    Buffer.isBuffer(data) && data.toString() === '%PDF fictional'
+  // Four bytes fit, whether the file is written at once or as a stream.
+  vi.spyOn(fs, 'writeFileSync').mockImplementation((file, data, options) => {
+    if (!isIt(data)) return writeFileSync(file, data, options)
+    writeFileSync(file, data.subarray(0, 4), options)
+    throw full
+  })
+  vi.spyOn(fs, 'write').mockImplementation(((fd: number, data: Buffer, ...rest: unknown[]) => {
+    if (!isIt(data)) return write(fd, data, ...(rest as [number, number, number, () => void]))
+    write(fd, data, 0, 4, 0, () => (rest.at(-1) as (error: Error) => void)(full))
+  }) as typeof fs.write)
+  await f.refused('gmail_download_attachment', { id: 'm1', attachment: 'att-1' })
+  expect(fs.readdirSync(f.config.downloads)).toEqual([])
 })
 
 it('makes a draft, and there is no way to send', async () => {
