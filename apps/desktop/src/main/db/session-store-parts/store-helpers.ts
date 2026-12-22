@@ -116,17 +116,25 @@ function walkLedgers<Row, Candidate extends { id: string }>(
   }
 }
 
-function stalledInOrder(found: LedgerWalk<PieceRow>): LedgerWalk<PieceRow> {
-  const when = (piece: PieceRow): number => piece.stalledAt ?? Number.MAX_SAFE_INTEGER
+function walkInOrder<Row>(
+  found: LedgerWalk<Row>,
+  compare: (left: Row, right: Row) => number,
+): LedgerWalk<Row> {
   return {
     walk: found.walk,
     ledgers: found.ledgers,
     rowsUnread: found.rowsUnread,
     ...ledgersSkippedOf(found.ledgersSkipped),
-    rows: [...found.rows].sort(
-      (left, right) => when(left) - when(right) || (left.piece < right.piece ? -1 : 1),
-    ),
+    rows: [...found.rows].sort(compare),
   }
+}
+
+function stalledInOrder(found: LedgerWalk<PieceRow>): LedgerWalk<PieceRow> {
+  const when = (piece: PieceRow): number => piece.stalledAt ?? Number.MAX_SAFE_INTEGER
+  return walkInOrder(
+    found,
+    (left, right) => when(left) - when(right) || (left.piece < right.piece ? -1 : 1),
+  )
 }
 
 function parseStrings(stored: string | null): readonly string[] {
@@ -255,6 +263,7 @@ export function aRowADeliveryCanStart(row: RecordedSession): boolean {
 export {
   noSuchConversation,
   walkLedgers,
+  walkInOrder,
   stalledInOrder,
   parseStrings,
   theFoldIndexHolds,

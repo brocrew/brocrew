@@ -1,6 +1,7 @@
 import type { AppDatabase, AppStatement } from './connection'
 import { LimitsReadUnavailable } from '../database/limits-read-protocol'
 import { LIMITS_READ_BOUNDS } from '../database/limits-bounds'
+import { preparingWith, readsFrom, statementWith } from './statements'
 
 export interface LimitsReadBounds {
   readonly rows: number
@@ -42,13 +43,7 @@ export class LimitsMaterialization {
   }
 
   database(db: AppDatabase): AppDatabase {
-    return new Proxy(db, {
-      get: (target, property) => {
-        if (property === 'prepare') return (sql: string) => this.statement(db, sql)
-        const value = Reflect.get(target, property, target) as unknown
-        return typeof value === 'function' ? value.bind(target) : value
-      },
-    })
+    return preparingWith(db, (sql) => this.statement(db, sql))
   }
 
   private statement(db: AppDatabase, sql: string): AppStatement {
@@ -76,21 +71,10 @@ export class LimitsMaterialization {
       const iterator = guarded.iterate(...args) as Iterable<Record<string, unknown>>
       return this.countRows(iterator)
     }
-    return new Proxy(original, {
-      get(target, property) {
-        if (property === 'all') return (...args: unknown[]) => Array.from(rows(args))
-        if (property === 'iterate') return (...args: unknown[]) => rows(args)
-        if (property === 'get')
-          return (...args: unknown[]) => {
-            for (const row of rows(args)) return row
-            return undefined
-          }
-        if (property === 'run')
-          return () => {
-            throw new LimitsReadUnavailable('failed')
-          }
-        const value = Reflect.get(target, property, target) as unknown
-        return typeof value === 'function' ? value.bind(target) : value
+    return statementWith(original, {
+      ...readsFrom(rows),
+      run: () => {
+        throw new LimitsReadUnavailable('failed')
       },
     })
   }

@@ -1,4 +1,4 @@
-import type { Worker } from 'node:worker_threads'
+import type { ReaderWorker } from './reader-worker-lifetime'
 import {
   takesAFoldToken,
   wholeFoldsMade,
@@ -49,15 +49,6 @@ const HEAVY_WINDOW_READS: ReadonlySet<WindowReadQuery['kind']> = new Set([
   'routes',
 ])
 
-/** The worker operations used by the reader; subscribing does not use the fluent return value. */
-export interface WindowReadWorker {
-  on(event: 'message', listener: (message: unknown) => void): void
-  on(event: 'error', listener: (error: Error) => void): void
-  on(event: 'exit', listener: (code: number) => void): void
-  postMessage: Worker['postMessage']
-  terminate: Worker['terminate']
-}
-
 /** Owns one worker until confirmed exit, with a bounded queue and no synchronous fallback. */
 export class WindowWorkerReader implements WindowStoreReader {
   private readonly ready: Promise<void>
@@ -92,7 +83,7 @@ export class WindowWorkerReader implements WindowStoreReader {
   private readonly reportTiming?: TimingReport
 
   constructor(
-    private readonly worker: WindowReadWorker,
+    private readonly worker: ReaderWorker,
     reportTiming?: TimingReport,
   ) {
     if (reportTiming !== undefined) {

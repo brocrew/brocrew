@@ -18,12 +18,8 @@ import type { PieceRow } from '../../../shared/task-contracts'
 import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
 import { committedChangesOf, committedRowOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
-import {
-  anIndexExists,
-  ROUTED_COVER_INDEX,
-  ROUTED_COVER_TERM,
-  ROUTED_ROW_PAYLOAD,
-} from '../fold-cover-indexes'
+import { ROUTED_COVER_INDEX, ROUTED_COVER_TERM, ROUTED_ROW_PAYLOAD } from '../fold-cover-indexes'
+import { inTheSchema } from '../statements'
 import { FOLD_TERM } from '../fold-index'
 import { LAST_ENDING_INDEX } from '../last-ending-index'
 import { A_ROUTED_ROW_THE_FOLD_ACTS_ON } from '../routed-status-index'
@@ -207,7 +203,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
             g.failure AS failure`
   const GENERATION_JOIN = `LEFT JOIN derived_generation g ON g.session_id = provider_session.id`
   const LAST_ENDING_COLUMN = `(SELECT t.end_reason FROM turn t${
-    anIndexExists(db, LAST_ENDING_INDEX.name) ? ` INDEXED BY ${LAST_ENDING_INDEX.name}` : ''
+    inTheSchema(db, 'index', LAST_ENDING_INDEX.name) ? ` INDEXED BY ${LAST_ENDING_INDEX.name}` : ''
   }
                                 WHERE t.session_id = provider_session.id
                                   AND t.generation = coalesce(g.active, 0)
@@ -273,7 +269,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
   // The routed rows from the covering index, with the keys the fold reads, a few hundred at a time
   // in the walk of the ledger, not one random table read for each (card 1573). A status row is not
   // in it: its own index finds it, and few reach this far.
-  const selectRoutedRequestPayloads = anIndexExists(db, ROUTED_COVER_INDEX.name)
+  const selectRoutedRequestPayloads = inTheSchema(db, 'index', ROUTED_COVER_INDEX.name)
     ? db.prepare(
         `${WORKER_KEEPS_ITS_HINT}SELECT ordinal, ${ROUTED_ROW_PAYLOAD} AS payload, created_at FROM events
           INDEXED BY ${ROUTED_COVER_INDEX.name}

@@ -1,5 +1,6 @@
 import { actedByFrom, isWhoDidIt, type ActedBy } from '../../../../shared/who-did-it'
 import type { AppDatabase } from '../../../db/connection'
+import { inTheSchema } from '../../../db/statements'
 
 import type {
   MethodChangeIntent,
@@ -307,12 +308,7 @@ export function createMethodChangeStore(
   return {
     hasPending(identityId) {
       // Older migration fixtures can use identity removal before this table exists.
-      if (
-        db
-          .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-          .get('identity_method_change') === undefined
-      )
-        return false
+      if (!inTheSchema(db, 'table', 'identity_method_change')) return false
       // Keep this guard usable in migration fixtures predating settlement metadata.
       return (
         db

@@ -1,5 +1,6 @@
 import type { AppDatabase, AppStatement } from '../connection'
-import { anIndexExists, QUESTIONS_COVER_INDEX, QUESTIONS_COVER_TERM } from '../fold-cover-indexes'
+import { QUESTIONS_COVER_INDEX, QUESTIONS_COVER_TERM } from '../fold-cover-indexes'
+import { inTheSchema } from '../statements'
 import { FOLD_TERM } from '../fold-index'
 import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
 
@@ -12,7 +13,7 @@ import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
  * again from the index's overflow pages, which took twice as long warm as reading the table.
  */
 export function prepareQuestionsRaised(db: AppDatabase): AppStatement {
-  const reading = anIndexExists(db, QUESTIONS_COVER_INDEX.name)
+  const reading = inTheSchema(db, 'index', QUESTIONS_COVER_INDEX.name)
     ? { index: QUESTIONS_COVER_INDEX.name, term: QUESTIONS_COVER_TERM }
     : { index: 'events_kind_owner_idx', term: FOLD_TERM }
   const selectQuestionsRaised = db.prepare(

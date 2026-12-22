@@ -40,7 +40,6 @@ import type {
 import type { StrandedMessages } from './piece-folds'
 import { QUEUED_ROWS_OF_A_MESSAGE } from '../queued-message-rows'
 import {
-  ledgersSkippedOf,
   oncePerAnswer,
   skipTheLedger,
   stalledInOrder,
@@ -568,21 +567,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
 
   const methods: WorkSettlingMethods & ThisType<SessionStore> = {
     stalledWorkNobodyWasToldAbout(counted, noOpenPieces, work) {
-      const walked = walkStalledWork(false, counted, noOpenPieces, work)
-      return {
-        walk: walked.walk,
-        ledgers: walked.ledgers,
-        rowsUnread: walked.rowsUnread,
-        ...ledgersSkippedOf(walked.ledgersSkipped),
-        rows: [...walked.rows].sort((left, right) => {
-          if (left.stalledAt !== right.stalledAt) {
-            if (left.stalledAt === null) return 1
-            if (right.stalledAt === null) return -1
-            return left.stalledAt - right.stalledAt
-          }
-          return left.piece < right.piece ? -1 : 1
-        }),
-      }
+      return stalledInOrder(walkStalledWork(false, counted, noOpenPieces, work))
     },
     stalledWorkItsGiverWasToldAbout(counted, noOpenPieces, work) {
       return stalledInOrder(walkStalledWork(true, counted, noOpenPieces, work))

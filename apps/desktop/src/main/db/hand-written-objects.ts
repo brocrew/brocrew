@@ -1,4 +1,5 @@
 import type { AppDatabase } from './connection'
+import { inTheSchema } from './statements'
 
 export const HAND_WRITTEN_OBJECTS: readonly {
   readonly type: 'index' | 'trigger'
@@ -36,10 +37,6 @@ export const HAND_WRITTEN_OBJECTS: readonly {
   { type: 'trigger', name: 'skill_version_no_delete', guards: true },
 ]
 
-const present = (db: AppDatabase, type: string, name: string): boolean =>
-  db.prepare('SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?').get(type, name) !==
-  undefined
-
 /** Names every hand-written index and trigger that is missing; only a migration restores one. */
 export function warnAboutMissingHandWrittenObjects(
   db: AppDatabase,
@@ -47,7 +44,7 @@ export function warnAboutMissingHandWrittenObjects(
 ): void {
   if (db.readonly) return
   for (const one of HAND_WRITTEN_OBJECTS)
-    if (!present(db, one.type, one.name))
+    if (!inTheSchema(db, one.type, one.name))
       warn(
         one.guards
           ? `database: ${one.type} ${one.name} is missing; the rule it enforces is not enforced until a migration restores it`

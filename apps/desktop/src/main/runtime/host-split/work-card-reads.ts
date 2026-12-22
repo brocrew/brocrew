@@ -8,7 +8,7 @@ import {
 } from '../../../shared/agent-state'
 import { recordedServerLaunch } from '../host-connections'
 import type { Caller } from '../conversation-caller'
-import { notedInBoth, type CardReads } from './answer-reads'
+import type { CardReads } from './answer-reads'
 import type {
   ConversationWaiting,
   PieceRow,
@@ -25,7 +25,7 @@ import {
 } from './deliveries'
 import type { ItsLedger, QuestionLedger, StateLedger, WorkOutOf } from '../work-records'
 import { REQUEST_IS_OPEN, aPersonOwesAnAnswerIn } from '../../../shared/questions'
-import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
+import { notedInBoth, rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
 import {
   theConversationCalled,
   theWorkAlone,

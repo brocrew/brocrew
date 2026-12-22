@@ -1,5 +1,6 @@
 import { DEFAULT_IDENTITY_PROVIDER } from '@brobot2/shared'
 import type { AppDatabase, AppStatement } from './connection'
+import { preparedOnFirstUse } from './statements'
 import {
   agentIdentityRowId,
   foldProfileName,
@@ -98,42 +99,30 @@ export function createAgentKnowledgeHistory(
   identityBySlug: () => AppStatement,
   identityNameById: () => AppStatement,
 ): AgentKnowledgeHistory {
-  let ownInstructionStatements: {
-    versionsOf: AppStatement
-    newestOf: AppStatement
-    insertVersion: AppStatement
-    versionOf: AppStatement
-    seenOf: AppStatement
-    markSeen: AppStatement
-    newestDirect: AppStatement
-  } | null = null
-  const ownInstructionSql = (): NonNullable<typeof ownInstructionStatements> =>
-    (ownInstructionStatements ??= {
-      versionsOf: db.prepare(
-        `SELECT version, text, wrote_it, author, by, conversation_id, said, brought_back, created_at
+  const ownInstructionSql = preparedOnFirstUse(() => ({
+    versionsOf: db.prepare(
+      `SELECT version, text, wrote_it, author, by, conversation_id, said, brought_back, created_at
            FROM identity_instruction WHERE identity_id = ? ORDER BY version DESC`,
-      ),
-      newestOf: db.prepare(
-        `SELECT version, text, wrote_it, author, by, conversation_id, said, brought_back, created_at
+    ),
+    newestOf: db.prepare(
+      `SELECT version, text, wrote_it, author, by, conversation_id, said, brought_back, created_at
            FROM identity_instruction WHERE identity_id = ? ORDER BY version DESC LIMIT 1`,
-      ),
-      insertVersion: db.prepare(
-        `INSERT INTO identity_instruction
+    ),
+    insertVersion: db.prepare(
+      `INSERT INTO identity_instruction
            (id, identity_id, version, text, wrote_it, author, by, conversation_id, said, brought_back, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ),
-      versionOf: db.prepare(
-        'SELECT text FROM identity_instruction WHERE identity_id = ? AND version = ?',
-      ),
-      seenOf: db.prepare(
-        'SELECT seen_through FROM identity_instruction_seen WHERE identity_id = ?',
-      ),
-      markSeen:
-        db.prepare(`INSERT INTO identity_instruction_seen (identity_id, seen_through) VALUES (?, ?)
+    ),
+    versionOf: db.prepare(
+      'SELECT text FROM identity_instruction WHERE identity_id = ? AND version = ?',
+    ),
+    seenOf: db.prepare('SELECT seen_through FROM identity_instruction_seen WHERE identity_id = ?'),
+    markSeen:
+      db.prepare(`INSERT INTO identity_instruction_seen (identity_id, seen_through) VALUES (?, ?)
         ON CONFLICT(identity_id) DO UPDATE SET seen_through = max(seen_through, excluded.seen_through)`),
-      newestDirect: db.prepare(`SELECT max(version) AS version FROM identity_instruction
+    newestDirect: db.prepare(`SELECT max(version) AS version FROM identity_instruction
         WHERE identity_id = ? AND wrote_it = 'an-agent-direct'`),
-    })
+  }))
 
   /** One `identity_instruction` row as `better-sqlite3` hands it back. */
   type OwnInstructionRow = {
@@ -196,35 +185,27 @@ export function createAgentKnowledgeHistory(
     return { current: currentOwnInstructionsOf(profileSlug) }
   })
 
-  let memoryAmendmentStatements: {
-    amendmentsOf: AppStatement
-    newestOf: AppStatement
-    newestForEntry: AppStatement
-    amendmentById: AppStatement
-    insertAmendment: AppStatement
-  } | null = null
-  const memoryAmendmentSql = (): NonNullable<typeof memoryAmendmentStatements> =>
-    (memoryAmendmentStatements ??= {
-      amendmentsOf: db.prepare(
-        `SELECT id, seq, provider, entry, act, by, text_before, text_after, created_at, source_id, outcome, actual, settled_by, settled_at
+  const memoryAmendmentSql = preparedOnFirstUse(() => ({
+    amendmentsOf: db.prepare(
+      `SELECT id, seq, provider, entry, act, by, text_before, text_after, created_at, source_id, outcome, actual, settled_by, settled_at
            FROM identity_memory_amendment WHERE identity_id = ? ORDER BY seq DESC`,
-      ),
-      newestOf: db.prepare(
-        `SELECT seq FROM identity_memory_amendment WHERE identity_id = ? ORDER BY seq DESC LIMIT 1`,
-      ),
-      newestForEntry: db.prepare(
-        `SELECT id, seq, provider, entry, act, by, text_before, text_after, created_at, source_id, outcome, actual, settled_by, settled_at
+    ),
+    newestOf: db.prepare(
+      `SELECT seq FROM identity_memory_amendment WHERE identity_id = ? ORDER BY seq DESC LIMIT 1`,
+    ),
+    newestForEntry: db.prepare(
+      `SELECT id, seq, provider, entry, act, by, text_before, text_after, created_at, source_id, outcome, actual, settled_by, settled_at
            FROM identity_memory_amendment WHERE identity_id = ? AND provider = ? AND entry = ? AND outcome NOT IN ('pending', 'unchanged') ORDER BY seq DESC LIMIT 1`,
-      ),
-      amendmentById: db.prepare(
-        'SELECT * FROM identity_memory_amendment WHERE identity_id = ? AND id = ?',
-      ),
-      insertAmendment: db.prepare(
-        `INSERT INTO identity_memory_amendment
+    ),
+    amendmentById: db.prepare(
+      'SELECT * FROM identity_memory_amendment WHERE identity_id = ? AND id = ?',
+    ),
+    insertAmendment: db.prepare(
+      `INSERT INTO identity_memory_amendment
            (id, identity_id, seq, provider, entry, act, by, text_before, text_after, created_at, source_id, outcome)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ),
-    })
+    ),
+  }))
 
   /** One `identity_memory_amendment` row as `better-sqlite3` hands it back. */
   type MemoryAmendmentRow = {

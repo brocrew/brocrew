@@ -44,11 +44,11 @@ import {
 } from './session-store-rows'
 import {
   countedOrKept,
-  ledgersSkippedOf,
   noSuchConversation,
   pieceStallOrdinals,
   scheduleLevelFromRow,
   underWhat,
+  walkInOrder,
   walkLedgers,
 } from './store-helpers'
 import type { createTurnReadsPart } from './turn-reads'
@@ -324,15 +324,10 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
         ).map((piece) => map(piece, candidate)),
       unread,
     )
-    return {
-      walk: walked.walk,
-      ledgers: walked.ledgers,
-      rowsUnread: walked.rowsUnread,
-      ...ledgersSkippedOf(walked.ledgersSkipped),
-      rows: [...walked.rows].sort(
-        (left, right) => left.givenAt - right.givenAt || (left.piece < right.piece ? -1 : 1),
-      ),
-    }
+    return walkInOrder(
+      walked,
+      (left, right) => left.givenAt - right.givenAt || (left.piece < right.piece ? -1 : 1),
+    )
   }
 
   const identitiesOnce = (): ((sessionId: string | null) => string | null) => {

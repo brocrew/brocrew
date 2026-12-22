@@ -5,6 +5,7 @@ import {
   type LimitsWriterStamp,
   type WindowWriterStamp,
   sameWindowContent,
+  sampleWindowContent,
   type WindowContentStamp,
 } from '../database/index'
 
@@ -43,16 +44,6 @@ export class LinkAnswers {
     this.epoch++
   }
 
-  private sample(): WindowContentStamp | null {
-    try {
-      const window = this.window()
-      const content = this.content()
-      return window === null || content === null ? null : { window, content }
-    } catch {
-      return null
-    }
-  }
-
   read(target: string, read: () => ReadLinkAnswer): LinkResolution
   read(
     target: string,
@@ -62,7 +53,7 @@ export class LinkAnswers {
     target: string,
     read: () => ReadLinkAnswer | Promise<ReadLinkAnswer>,
   ): LinkResolution | Promise<LinkResolution> {
-    const before = this.sample()
+    const before = sampleWindowContent(this.window, this.content)
     if (!sameWindowContent(this.stamp, before)) this.invalidate()
     this.stamp = before
     const kept = this.answers.get(target)
@@ -83,7 +74,7 @@ export class LinkAnswers {
     this.answers.delete(target)
     const epoch = this.epoch
     const publish = (current: ReadLinkAnswer): LinkResolution => {
-      const after = this.sample()
+      const after = sampleWindowContent(this.window, this.content)
       const valid = epoch === this.epoch && sameWindowContent(before, after)
       if (valid && current.cacheable !== false && Number.isFinite(now)) {
         this.stamp = after

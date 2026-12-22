@@ -1,5 +1,4 @@
 import { ROUTED_REQUEST_EVENT_TYPES } from '../../shared/routed-request-events'
-import type { AppDatabase } from './connection'
 
 const listed = (types: readonly string[]): string => types.map((type) => `'${type}'`).join(', ')
 
@@ -145,11 +144,3 @@ export const QUESTIONS_COVER_INDEX = {
   name: 'events_questions_payload_idx',
   on: `events(type, session_id, generation, ordinal, payload) WHERE ${QUESTIONS_COVER_TERM}`,
 } as const
-
-/** Whether the database has this index now; a statement naming it is prepared only then. */
-export function anIndexExists(db: AppDatabase, name: string): boolean {
-  return (
-    db.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'index' AND name = ?`).get(name) !==
-    undefined
-  )
-}

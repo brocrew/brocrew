@@ -1,31 +1,7 @@
 import { type RuntimeEventSink } from '../conversation-caller'
 import type { AgentIdentity } from '../../../shared/runtime-ipc'
-import type { RowsUnread } from '../../../shared/rows-unread'
 import type { ListingReadFloor } from '../../database/index'
 import type { WorkOutOf } from '../work-records'
-
-/**
- * `own`, whose notes also reach `answer`: a read that decides from what it alone could not read,
- * and is part of an answer that says how much it could not read.
- */
-function notedInBoth(own: RowsUnread, answer: RowsUnread): RowsUnread {
-  return {
-    in: (sessionId) => {
-      const mine = own.in(sessionId)
-      const theirs = answer.in(sessionId)
-      return (ordinal) => {
-        mine(ordinal)
-        theirs(ordinal)
-      }
-    },
-    get count() {
-      return own.count
-    },
-    get ledgersSkipped() {
-      return own.ledgersSkipped
-    },
-  }
-}
 
 function handBackTheMainProcess(): Promise<void> {
   return new Promise((resolve) => setImmediate(resolve))
@@ -49,4 +25,4 @@ interface OneLook {
   failed?: true
 }
 
-export { type CardReads, handBackTheMainProcess, type ListingReadFloor, notedInBoth, type OneLook }
+export { type CardReads, handBackTheMainProcess, type ListingReadFloor, type OneLook }

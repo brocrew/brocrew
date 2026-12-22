@@ -1,5 +1,6 @@
 import { turnEndingSchema } from '@brobot2/shared'
 import type { AppDatabase, AppStatement } from './connection'
+import { preparedOnFirstUse } from './statements'
 import { QUEUED_ROWS_OF_A_MESSAGE } from './queued-message-rows'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
@@ -27,54 +28,40 @@ export function createTurnEvidenceRead(
   activeGeneration: (sessionId: string) => number,
   selectOpenTurn: AppStatement,
 ) {
-  let cutTurnStatements:
-    | {
-        readonly leftRunning: AppStatement
-        readonly lastMoment: AppStatement
-        readonly newestTurn: AppStatement
-        readonly turnFirstRow: AppStatement
-        readonly lastLaunch: AppStatement
-        readonly aTurn: AppStatement
-        readonly turnBefore: AppStatement
-        readonly itsRows: AppStatement
-        readonly itsMessage: AppStatement
-      }
-    | undefined
-  const cutTurnSql = (): NonNullable<typeof cutTurnStatements> =>
-    (cutTurnStatements ??= {
-      leftRunning: db.prepare(
-        `SELECT id, status FROM provider_session WHERE status IN ('working', 'waiting_permission')`,
-      ),
-      lastMoment: db.prepare(
-        `SELECT created_at AS at FROM events WHERE session_id = ? AND generation = ?
+  const cutTurnSql = preparedOnFirstUse(() => ({
+    leftRunning: db.prepare(
+      `SELECT id, status FROM provider_session WHERE status IN ('working', 'waiting_permission')`,
+    ),
+    lastMoment: db.prepare(
+      `SELECT created_at AS at FROM events WHERE session_id = ? AND generation = ?
           ORDER BY ordinal DESC LIMIT 1`,
-      ),
-      newestTurn: db.prepare(
-        `SELECT id FROM turn WHERE session_id = ? ORDER BY generation DESC, ordinal DESC LIMIT 1`,
-      ),
-      turnFirstRow: db.prepare(
-        `SELECT min(ordinal) AS first FROM events INDEXED BY events_turn_idx
+    ),
+    newestTurn: db.prepare(
+      `SELECT id FROM turn WHERE session_id = ? ORDER BY generation DESC, ordinal DESC LIMIT 1`,
+    ),
+    turnFirstRow: db.prepare(
+      `SELECT min(ordinal) AS first FROM events INDEXED BY events_turn_idx
           WHERE session_id = ? AND turn_id = ? AND generation = ?`,
-      ),
-      lastLaunch: db.prepare(
-        `SELECT max(ordinal) AS last FROM events
+    ),
+    lastLaunch: db.prepare(
+      `SELECT max(ordinal) AS last FROM events
           WHERE session_id = ? AND generation = ? AND ordinal < ?
             AND type IN ('launched', 'reopened')`,
-      ),
-      aTurn: db.prepare(
-        `SELECT end_reason, generation, ordinal FROM turn WHERE id = ? AND session_id = ?`,
-      ),
-      turnBefore: db.prepare(
-        `SELECT id, ordinal FROM turn WHERE session_id = ? AND generation = ? AND ordinal < ?
+    ),
+    aTurn: db.prepare(
+      `SELECT end_reason, generation, ordinal FROM turn WHERE id = ? AND session_id = ?`,
+    ),
+    turnBefore: db.prepare(
+      `SELECT id, ordinal FROM turn WHERE session_id = ? AND generation = ? AND ordinal < ?
           ORDER BY ordinal DESC LIMIT 1`,
-      ),
-      itsRows: db.prepare(
-        `SELECT type, payload FROM events INDEXED BY events_turn_idx
+    ),
+    itsRows: db.prepare(
+      `SELECT type, payload FROM events INDEXED BY events_turn_idx
           WHERE session_id = ? AND turn_id = ? AND generation = ?
             AND type IN ('turn', 'work_interrupted', 'user_decision', 'user_turn')`,
-      ),
-      itsMessage: db.prepare(`SELECT type, payload ${QUEUED_ROWS_OF_A_MESSAGE}`),
-    })
+    ),
+    itsMessage: db.prepare(`SELECT type, payload ${QUEUED_ROWS_OF_A_MESSAGE}`),
+  }))
   const theOpenTurnOf = (sessionId: string): OpenTurn | null => {
     const generation = activeGeneration(sessionId)
     const row = selectOpenTurn.get(sessionId, generation) as

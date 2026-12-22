@@ -33,12 +33,8 @@ import type { ActedBy } from '../../../shared/who-did-it'
 import { workerRegistrationOf } from '../../worker-registration'
 import { createAgentKnowledgeHistory } from '../agent-knowledge-history'
 import type { AppDatabase, AppStatement } from '../connection'
-import {
-  anIndexExists,
-  PIECE_ROW_PAYLOAD,
-  PIECE_ROW_TERM,
-  PIECES_COVER_INDEX,
-} from '../fold-cover-indexes'
+import { inTheSchema, preparedOnFirstUse } from '../statements'
+import { PIECE_ROW_PAYLOAD, PIECE_ROW_TERM, PIECES_COVER_INDEX } from '../fold-cover-indexes'
 import { FOLD_TERM } from '../fold-index'
 import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
 import { agentIdentityRowId, foldProfileName, readIdentityCreator } from '../../../shared/identity'
@@ -177,20 +173,18 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     return trimmed === '' ? null : trimmed
   }
 
-  let modelListStatements: { read: AppStatement; write: AppStatement } | null = null
-  const modelListSql = (): NonNullable<typeof modelListStatements> =>
-    (modelListStatements ??= {
-      read: db.prepare(
-        `SELECT hand_added, last_model, last_effort FROM provider_model_setting WHERE provider = ?`,
-      ),
-      write: db.prepare(
-        `INSERT INTO provider_model_setting (provider, hand_added, last_model, last_effort, updated_at)
+  const modelListSql = preparedOnFirstUse(() => ({
+    read: db.prepare(
+      `SELECT hand_added, last_model, last_effort FROM provider_model_setting WHERE provider = ?`,
+    ),
+    write: db.prepare(
+      `INSERT INTO provider_model_setting (provider, hand_added, last_model, last_effort, updated_at)
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (provider) DO UPDATE SET
            hand_added = excluded.hand_added, last_model = excluded.last_model,
            last_effort = excluded.last_effort, updated_at = excluded.updated_at`,
-      ),
-    })
+    ),
+  }))
   interface APersonsList {
     readonly handAdded: readonly string[]
     readonly lastPicked: ModelAndEffort | null
@@ -225,31 +219,23 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
       return next
     },
   )
-  let externalMcpStatements: {
-    listServers: AppStatement
-    serverByName: AppStatement
-    insertServer: AppStatement
-    deleteServer: AppStatement
-    grantsOf: AppStatement
-  } | null = null
-  const externalMcpSql = (): NonNullable<typeof externalMcpStatements> =>
-    (externalMcpStatements ??= {
-      listServers: db.prepare(
-        `SELECT id, name, url, registered_at, reach FROM external_mcp_server ORDER BY registered_at, name`,
-      ),
-      serverByName: db.prepare(
-        `SELECT id, name, url, registered_at, reach FROM external_mcp_server WHERE name = ?`,
-      ),
-      insertServer: db.prepare(
-        `INSERT OR IGNORE INTO external_mcp_server (id, name, url, registered_at, reach)
+  const externalMcpSql = preparedOnFirstUse(() => ({
+    listServers: db.prepare(
+      `SELECT id, name, url, registered_at, reach FROM external_mcp_server ORDER BY registered_at, name`,
+    ),
+    serverByName: db.prepare(
+      `SELECT id, name, url, registered_at, reach FROM external_mcp_server WHERE name = ?`,
+    ),
+    insertServer: db.prepare(
+      `INSERT OR IGNORE INTO external_mcp_server (id, name, url, registered_at, reach)
          VALUES (?, ?, ?, ?, ?)`,
-      ),
-      deleteServer: db.prepare(`DELETE FROM external_mcp_server WHERE id = ?`),
-      /** Historical grant IDs carried on an identity read. */
-      grantsOf: db.prepare(
-        `SELECT server_id FROM external_mcp_server_grant WHERE identity_id = ? ORDER BY server_id`,
-      ),
-    })
+    ),
+    deleteServer: db.prepare(`DELETE FROM external_mcp_server WHERE id = ?`),
+    /** Historical grant IDs carried on an identity read. */
+    grantsOf: db.prepare(
+      `SELECT server_id FROM external_mcp_server_grant WHERE identity_id = ? ORDER BY server_id`,
+    ),
+  }))
 
   const knowledgeHistory = createAgentKnowledgeHistory(
     db,
@@ -352,7 +338,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
   // From its covering index when the database has one, so the fold reads its ledger in one walk
   // and not one random table row at a time (card 1573); otherwise through the fold index.
   const selectPieceEvents = db.prepare(
-    anIndexExists(db, PIECES_COVER_INDEX.name)
+    inTheSchema(db, 'index', PIECES_COVER_INDEX.name)
       ? `${WORKER_KEEPS_ITS_HINT}SELECT ordinal, ${PIECE_ROW_PAYLOAD} AS payload, created_at FROM events
           INDEXED BY ${PIECES_COVER_INDEX.name}
         WHERE session_id = ? AND generation = ? AND ${PIECE_ROW_TERM}

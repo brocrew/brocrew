@@ -34,6 +34,20 @@ export function sameForTheQueue(
 /** The routing writer and the content writer sampled together. */
 export type WindowContentStamp = { window: WindowWriterStamp; content: LimitsWriterStamp }
 
+/** Both writers sampled in that order; null when either could not be sampled. */
+export function sampleWindowContent(
+  window: () => WindowWriterStamp | null,
+  content: () => LimitsWriterStamp | null,
+): WindowContentStamp | null {
+  try {
+    const routing = window()
+    const written = content()
+    return routing === null || written === null ? null : { window: routing, content: written }
+  } catch {
+    return null
+  }
+}
+
 /** True when neither writer changed between two samples taken in order. */
 export function sameWindowContent(
   before: WindowContentStamp | null,
