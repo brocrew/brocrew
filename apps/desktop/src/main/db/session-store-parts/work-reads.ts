@@ -27,6 +27,7 @@ import { closePastWorkSearch, pastWorkSource, searchPastWork } from '../past-wor
 import { profileIsKnown } from '../profile-is-known'
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
 import { aStoredObject, boundStoredEvent, noteUnreadRow } from '../stored-event-codec'
+import { countedOrKept } from './store-helpers'
 import type { SessionStore } from './session-store-contract'
 import type {
   ClosedTurnRow,
@@ -741,11 +742,11 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
     },
 
     piecesOwnedBy(owner, unread) {
-      return piecesOfSession(owner, unread?.in(owner))
+      return countedOrKept(unread, owner, (noteSkip) => piecesOfSession(owner, noteSkip))
     },
 
     workAnAskerShows(asker, piece, unread) {
-      const pieces = piecesOfSession(asker, unread?.in(asker))
+      const pieces = countedOrKept(unread, asker, (noteSkip) => piecesOfSession(asker, noteSkip))
       return { open: openWorkOf(pieces), named: piece === null ? null : workNamed(pieces, piece) }
     },
 
@@ -754,11 +755,13 @@ export function createWorkReadsPart(deps: WorkReadsPartDeps) {
     },
 
     turnBlockPiecesOwnedBy(owner, unread) {
-      return turnBlockPiecesOfSession(owner, unread?.in(owner))
+      return countedOrKept(unread, owner, (noteSkip) => turnBlockPiecesOfSession(owner, noteSkip))
     },
 
     openPiecesOf(owner, unread) {
-      return piecesOfSession(owner, unread?.in(owner)).filter((piece) => TASK_IS_OPEN[piece.state])
+      return countedOrKept(unread, owner, (noteSkip) => piecesOfSession(owner, noteSkip)).filter(
+        (piece) => TASK_IS_OPEN[piece.state],
+      )
     },
 
     recentConversationsGivenFrom(giver, recipientProfile, limit) {

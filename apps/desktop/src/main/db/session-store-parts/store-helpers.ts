@@ -37,6 +37,24 @@ export function skipTheLedger(
   noteSkip?.(THE_WHOLE_LEDGER, error instanceof Error ? error.message : String(error))
 }
 
+/**
+ * A kept fold's read for one ledger, counted into `unread` when there is one. Without a count it is
+ * still answered from the kept fold; a ledger with a row it could not read is read again uncounted,
+ * so it answers, or throws, as an uncounted read always did.
+ */
+export function countedOrKept<T>(
+  unread: RowsUnread | undefined,
+  sessionId: string,
+  read: (noteSkip?: SkipNote) => T,
+): T {
+  if (unread !== undefined) return read(unread.in(sessionId))
+  let skipped = false
+  const answer = read(() => {
+    skipped = true
+  })
+  return skipped ? read() : answer
+}
+
 /** `read`, memoised for one answer: each call holds its own cache, so a new answer reads again. */
 export function oncePerAnswer<T>(read: (id: string) => T): (id: string) => T {
   const held = new Map<string, T>()
