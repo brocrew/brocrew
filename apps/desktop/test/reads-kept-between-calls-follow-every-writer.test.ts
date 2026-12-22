@@ -755,7 +755,7 @@ describe('one conversation’s folds, carried forward', () => {
     expect(whole.count).toBe(0)
   })
 
-  it('a ledger with more rows than a fold keeps to carry is folded whole when they move', () => {
+  it('a ledger with more than a thousand rows a wait reads is carried forward too, not folded whole', () => {
     conversation('c')
     for (let n = 0; n < 370; n++) {
       routed('c', `r${n}`)
@@ -771,7 +771,7 @@ describe('one conversation’s folds, carried forward', () => {
     expect(wholeRoutedFolds()).toBe(0)
     put('c', { type: 'user_decision', requestId: 'last', outcome: 'answered' })
     const read = store.routedRequestsOf('c', rowsUnreadOnce())
-    expect(wholeRoutedFolds()).toBe(1)
+    expect(wholeRoutedFolds()).toBe(0)
     expect(read).toEqual(routedAgain('c'))
     expect(read.every((one) => one.state === 'answered')).toBe(true)
   })
