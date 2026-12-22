@@ -7,7 +7,7 @@ import { GATE_SOCKET, SUN_PATH_MAX } from './smoke-run.mjs'
 /**
  * Default bounds for finding the socket, waiting for one response and pausing between checks.
  * Worst-case cost is their sum because the last question can start one pause beyond the
- * search deadline. `step-budgets.test.mjs` derives each isolated launch's charge from these.
+ * search deadline.
  */
 const GATE_SOCKET_WAIT_MS = 10_000
 const GATE_ANSWER_MS = 5_000
