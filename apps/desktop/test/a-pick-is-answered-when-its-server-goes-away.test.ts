@@ -1,31 +1,58 @@
+import { EventEmitter } from 'node:events'
+import { PassThrough } from 'node:stream'
 import { expect, it, vi } from 'vitest'
+import { agentHostModels } from '../src/main/remote-server/check'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 
 /**
- * The window holds sends until a pick is answered. A server that goes away while its model list is
- * being read has to answer it: nothing here ends the read or the pick but the lost transport.
+ * The window holds sends until a pick is answered. A server's model list is read over an ssh run of
+ * its own, so a server that goes away mid-read ends that ssh, which has to answer the pick.
  */
+
+const asked: EventEmitter[] = []
+vi.mock('../src/main/remote-server/ssh', async (original) => ({
+  ...(await original<object>()),
+  // An ssh that carries the question and hears nothing back.
+  spawnSsh: () => {
+    const child = Object.assign(new EventEmitter(), {
+      stdin: new PassThrough(),
+      stdout: new PassThrough(),
+      stderr: new PassThrough(),
+      kill: () => true,
+    })
+    asked.push(child)
+    return child
+  },
+}))
+
 it('answers a pick whose server went away while its list was being read', async () => {
-  const { host, world, connection, theServerEnd, theServerGoesAway, close } = fixture('normal')
+  const { host, door, world, connection, close } = fixture('normal')
+  // A server connection lists its models as the app's own server kind does: by asking the server.
+  const launch = door.launch.bind(door)
+  vi.spyOn(door, 'launch').mockImplementation(async (connectionId, profileId, owned) => {
+    const launched = await launch(connectionId, profileId, owned)
+    if (connectionId !== connection.id) return launched
+    const target = { host: 'fictional-host', connection: connection.id, provider: 'codex' as const }
+    launched.runtime.listModels = (context) => agentHostModels(target, { signal: context.signal })
+    return launched
+  })
   const app = host()
   const sink = new RecordingSink('webContents:1')
   try {
     const sessionId = await create(app, sink, connection.id)
-    // A server conversation's list is asked of the server itself, which here never answers.
-    const listing = vi.fn(() => new Promise<never>(() => {}))
-    theServerEnd().handle('models', listing)
+    expect(asked).toHaveLength(0)
     let outcome = 'still waiting'
     const pick = app
       .setSessionSetting(sessionId, { kind: 'model', model: 'fake-codex-b' }, sink)
       .then(
         () => (outcome = 'answered'),
-        () => (outcome = 'refused'),
+        (why: unknown) => (outcome = `refused: ${String(why)}`),
       )
-    await vi.waitFor(() => expect(listing).toHaveBeenCalled())
-    expect(outcome).toBe('still waiting')
+    await vi.waitFor(() => expect([outcome, asked.length]).toEqual(['still waiting', 1]))
 
-    theServerGoesAway()
+    // ssh exits 255 when its server is gone.
+    asked[0]!.emit('close', 255)
 
     await vi.waitFor(() => expect(outcome).not.toBe('still waiting'), { timeout: 5_000 })
     await pick

@@ -108,7 +108,7 @@ it('is answered once its list read ends, though its connection was removed meanw
   const outcome = outcomeOf(pick)
   await removeProviderConnection(
     world.db,
-    { remove: async () => {} },
+    { remove: async () => true },
     { provider: 'codex', connectionId: added!.id },
   )
   expect(await stillWaiting(pick)).toBe(true)
