@@ -496,7 +496,7 @@ class WindowReadCache {
 
   /**
    * Rows for ledgers whose folds changed since the read are left out. Errors reach the caller.
-   * True when every row was kept and the read stopped at its byte bound, so more are waiting.
+   * True when the read stopped at its byte bound and no write was refused, so more may be waiting.
    */
   async keepCheckpoint(): Promise<boolean> {
     const reader = this.host.windowReader()
