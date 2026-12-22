@@ -8,8 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { openDatabase, type AppDatabase } from '../src/main/db/connection'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore } from '../src/main/db/session-store'
-import { LimitsWorkerTransport } from '../src/main/db/limits-worker-transport'
-import type { LimitsReadInput } from '../src/main/database/limits-read-protocol'
+import { LimitsReaderLifetime } from '../src/main/database/limits-reader-lifetime'
 import { bundleAWorker } from './helpers/bundle-a-worker'
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -17,7 +16,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 describe('real native limits worker keeps its caller scheduling', () => {
   let directory: string
   let db: AppDatabase
-  let reader: LimitsWorkerTransport
+  let reader: LimitsReaderLifetime
   let file: string
   let probe: MessagePort
   let nativeStarted: ((at: number) => void) | undefined
@@ -52,22 +51,24 @@ describe('real native limits worker keeps its caller scheduling', () => {
     probe.on('message', (message: { type: string; at: number }) => {
       if (message.type === 'native-start') nativeStarted?.(message.at)
     })
-    reader = new LimitsWorkerTransport(
-      new Worker(join(directory, 'limits-native.cjs'), {
-        workerData: { file, probe: channel.port2 },
-        transferList: [channel.port2],
-      }),
+    reader = new LimitsReaderLifetime(
+      file,
+      () =>
+        new Worker(join(directory, 'limits-native.cjs'), {
+          workerData: { file, probe: channel.port2 },
+          transferList: [channel.port2],
+        }),
     )
   }, 60_000)
 
   afterAll(async () => {
-    if (reader !== undefined) await reader.stop()
+    if (reader !== undefined) await reader.close()
     probe?.close()
     if (db !== undefined) db.close()
     if (directory !== undefined) rmSync(directory, { recursive: true, force: true })
   })
 
-  async function measure(operation: number) {
+  async function measure() {
     let beats = 0
     let inputHandled = false
     let inputAt = 0
@@ -88,16 +89,8 @@ describe('real native limits worker keeps its caller scheduling', () => {
       last = now
       beats++
     }, 10)
-    const input: LimitsReadInput = {
-      operation,
-      databaseEpoch: 1,
-      signInEpoch: 1,
-      capturedAt: Date.now(),
-      signInChangedAt: {},
-      usage: {},
-    }
     const started = performance.now()
-    const answer = reader.execute(input)
+    const answer = reader.read({ capturedAt: Date.now(), signInChangedAt: {}, usage: {} })
     try {
       const actual = await answer
       longestGap = Math.max(longestGap, performance.now() - last)
@@ -132,6 +125,6 @@ describe('real native limits worker keeps its caller scheduling', () => {
   }
 
   it('handles input during the native section and counts the completion tail', async () => {
-    expect(await measure(1)).toBeLessThan(250)
+    expect(await measure()).toBeLessThan(250)
   })
 })

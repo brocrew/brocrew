@@ -2,32 +2,16 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { NULL_SESSION_STORE } from './lib/null-session-store'
-import {
-  LimitsReaderLifetime,
-  type LimitsReader,
-} from '../src/main/database/limits-reader-lifetime'
-import type { LimitsReadInput, LimitsReadResult } from '../src/main/database/limits-read-protocol'
+import { LimitsReaderLifetime } from '../src/main/database/limits-reader-lifetime'
+import type { LimitsReadResult } from '../src/main/database/limits-read-protocol'
+import { FakeLimitsWorker } from './helpers/fake-limits-worker'
 import { RuntimeHost } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { providerConditions } from '../src/shared/provider-limit'
 import { usageSays } from '../src/renderer/src/lib/usage-limit'
 
-class Reader implements LimitsReader {
-  readonly calls: LimitsReadInput[] = []
-  readonly whenExited: Promise<void>
-  private exit!: () => void
-  private resolve!: (value: LimitsReadResult) => void
-  constructor() {
-    this.whenExited = new Promise((resolve) => {
-      this.exit = resolve
-    })
-  }
-  execute(input: LimitsReadInput): Promise<LimitsReadResult> {
-    this.calls.push(input)
-    return new Promise((resolve) => {
-      this.resolve = resolve
-    })
-  }
+/** A limits worker that answers the read it was sent last with the walls it is given. */
+class Reader extends FakeLimitsWorker {
   finish(rows: LimitsReadResult['display']['rows'] = []) {
     const input = this.calls.at(-1)!
     const walk = {
@@ -36,8 +20,10 @@ class Reader implements LimitsReader {
       ledgers: 1,
       rowsUnread: 0,
     }
-    this.resolve({
-      ...input,
+    this.answer({
+      operation: input.operation,
+      databaseEpoch: input.databaseEpoch,
+      signInEpoch: input.signInEpoch,
       inputCapturedAt: input.capturedAt,
       readStartedAt: 20,
       snapshotPinStartedAt: 21,
@@ -48,10 +34,6 @@ class Reader implements LimitsReader {
       display: walk,
       measured: { rows: 0, bytes: 0, statements: 1 },
     })
-  }
-  stop(): Promise<void> {
-    this.exit()
-    return this.whenExited
   }
 }
 
@@ -245,14 +227,13 @@ describe('the window display door is independent of current and admission facts'
 
   it('quit owns worker exit and the public display door is refused afterwards', async () => {
     const { host, reader, sink } = fixture()
-    const stop = vi.spyOn(reader, 'stop')
     const read = host.readLimitsDisplay()
     await drain()
     expect(reader.calls).toHaveLength(1)
     reader.finish()
     expect(await read).toMatchObject({ is: 'read' })
     await host.closeAll()
-    expect(stop).toHaveBeenCalledTimes(1)
+    expect(reader.closes).toBe(1)
     await expect(executeRuntimeCommand(host, sink, { kind: 'readLimitsDisplay' })).rejects.toThrow()
   })
 })

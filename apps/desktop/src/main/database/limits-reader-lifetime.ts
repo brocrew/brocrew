@@ -1,18 +1,18 @@
 import { LimitsReadDemand } from '../db/limits-read-demand'
+import { ReaderWorkerLifetime, type ReaderWorker } from '../db/reader-worker-lifetime'
 import {
+  limitsReadResult,
   LimitsReadUnavailable,
   type LimitsReadInput,
   type LimitsReadResult,
 } from './limits-read-protocol'
 
-export interface LimitsReader {
-  execute(input: LimitsReadInput): Promise<LimitsReadResult>
-  stop(): Promise<void>
-  readonly whenExited: Promise<void>
-}
-
 type Context = Pick<LimitsReadInput, 'capturedAt' | 'signInChangedAt' | 'usage' | 'accountLives'>
-type OwnedReader = { readonly reader: LimitsReader; expectedExit: boolean }
+/** A worker's answer: the reading, the engine's refusal, or why the worker gave none. */
+type Answer =
+  | LimitsReadResult
+  | { readonly refused: 'overflow' | 'failed' }
+  | { readonly unavailable: 'closed' | 'cancelled' | 'worker' | 'busy' }
 type Change = {
   readonly why: 'scope' | 'unavailable' | 'closed'
   readonly databaseEpoch: number
@@ -25,13 +25,12 @@ export interface LimitsReadObserver {
   scopeChanged?(change: Change): void
 }
 
-/** Replaces a reader only after its previous connection has exited. */
+/** One worker per database lifetime, and one replacement; a new file is read once the old worker exits. */
 export class LimitsReaderLifetime {
   private readonly demand: LimitsReadDemand
-  private owned: OwnedReader | undefined
+  private reader: ReaderWorkerLifetime<LimitsReadInput, null, Answer>
   private retiring: Promise<void> = Promise.resolve()
   private closed = false
-  private created = 0
   private operation = 0
   private databaseEpoch = 1
   private signInEpoch = 1
@@ -39,10 +38,11 @@ export class LimitsReaderLifetime {
 
   constructor(
     private file: string,
-    private readonly start: (file: string) => LimitsReader,
+    private readonly start: (file: string) => ReaderWorker,
     private readonly changed: (change: Change) => void = () => {},
   ) {
     this.demand = new LimitsReadDemand((input) => this.execute(input))
+    this.reader = this.aReader()
   }
 
   get scope() {
@@ -77,10 +77,11 @@ export class LimitsReaderLifetime {
     if (this.closed) return Promise.reject(new LimitsReadUnavailable('closed'))
     this.databaseEpoch++
     this.file = file
-    this.created = 0
     this.demand.changeScope()
     this.notify('scope')
-    this.retiring = this.retire().then(replace)
+    const retired = this.retire()
+    this.reader = this.aReader()
+    this.retiring = retired.then(replace)
     return this.retiring
   }
 
@@ -91,6 +92,36 @@ export class LimitsReaderLifetime {
       this.notify('closed')
     }
     return this.retire()
+  }
+
+  private aReader(): ReaderWorkerLifetime<LimitsReadInput, null, Answer> {
+    const file = this.file
+    return new ReaderWorkerLifetime<LimitsReadInput, null, Answer>(
+      () => this.start(file),
+      Date.now,
+      () => undefined,
+      {
+        // The first worker and one replacement; after that every read fails until a restore.
+        bounds: { restarts: 1, restartWindowMs: Infinity },
+        unavailable: (cause) => ({ unavailable: cause }),
+        replaces: () => false,
+        accept: (result, input) => {
+          if (typeof result === 'object' && result !== null && 'refused' in result)
+            return result.refused === 'overflow' || result.refused === 'failed'
+              ? { refused: result.refused }
+              : undefined
+          const parsed = limitsReadResult.safeParse(result)
+          return parsed.success &&
+            parsed.data.operation === input.operation &&
+            parsed.data.databaseEpoch === input.databaseEpoch &&
+            parsed.data.signInEpoch === input.signInEpoch &&
+            parsed.data.inputCapturedAt === input.capturedAt
+            ? parsed.data
+            : undefined
+        },
+        failure: () => this.notify('unavailable'),
+      },
+    )
   }
 
   private matches(input: LimitsReadInput): boolean {
@@ -104,31 +135,17 @@ export class LimitsReaderLifetime {
   private async execute(input: LimitsReadInput): Promise<LimitsReadResult> {
     await this.retiring
     if (!this.matches(input)) throw new LimitsReadUnavailable('changed')
-    if (this.owned === undefined) {
-      // One initial reader and one replacement are allowed in each database lifetime.
-      if (this.created >= 2) throw new LimitsReadUnavailable('failed')
-      this.created++
-      let reader: LimitsReader
-      try {
-        reader = this.start(this.file)
-      } catch {
-        this.notify('unavailable')
-        throw new LimitsReadUnavailable('failed')
-      }
-      const owned: OwnedReader = { reader, expectedExit: false }
-      this.owned = owned
-      void reader.whenExited.then(() => {
-        if (this.owned === owned) this.owned = undefined
-        if (!owned.expectedExit && !this.closed) this.notify('unavailable')
-      })
-    }
     let token: unknown
     try {
       token = this.observer?.before(input)
     } catch {
       token = undefined
     }
-    const result = await this.owned.reader.execute(input)
+    const answer = await this.reader.read(input, null)
+    if ('unavailable' in answer)
+      throw new LimitsReadUnavailable(answer.unavailable === 'closed' ? 'closed' : 'failed')
+    if ('refused' in answer) throw new LimitsReadUnavailable(answer.refused)
+    const result = answer
     if (!this.matches(input)) throw new LimitsReadUnavailable('changed')
     try {
       if (this.demand.hasLiveSubscribers) this.observer?.completed(input, result, token)
@@ -138,17 +155,10 @@ export class LimitsReaderLifetime {
     return result
   }
 
+  /** Resolves once the current worker has exited; a failed close message still waits for it. */
   private retire(): Promise<void> {
-    const owned = this.owned
-    if (owned !== undefined) {
-      owned.expectedExit = true
-      this.owned = undefined
-      // Even a failed stop request cannot authorize another native connection.
-      void Promise.resolve()
-        .then(() => owned.reader.stop())
-        .catch(() => {})
-      this.retiring = Promise.all([this.retiring, owned.reader.whenExited]).then(() => {})
-    }
+    const closing = this.reader.close().catch(() => {})
+    this.retiring = Promise.all([this.retiring, closing]).then(() => {})
     return this.retiring
   }
 

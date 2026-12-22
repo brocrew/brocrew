@@ -13,7 +13,7 @@ import { createSessionStore } from '../src/main/db/session-store'
 import { WindowReadEngine } from '../src/main/db/window-read-engine'
 import { WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import { LimitsReadEngine } from '../src/main/db/limits-read-engine'
-import { LimitsWorkerTransport } from '../src/main/db/limits-worker-transport'
+import { LimitsReaderLifetime } from '../src/main/database/limits-reader-lifetime'
 import type { LimitsReadInput } from '../src/main/database/limits-read-protocol'
 import { slowWindowQueries, type NativeStatementInterval } from './fixtures/slow-window-queries'
 import { bundleAWorker } from './helpers/bundle-a-worker'
@@ -28,7 +28,7 @@ describe('real SQLite window reads leave the caller responsive', () => {
   let windowEngine: WindowReadEngine
   let limitsEngine: LimitsReadEngine
   let windowReader: WindowWorkerReader
-  let limitsReader: LimitsWorkerTransport
+  let limitsReader: LimitsReaderLifetime
   const ports: MessagePort[] = []
   const measurements: unknown[] = []
   let recordStatement: ((interval: NativeStatementInterval) => void) | undefined
@@ -90,12 +90,12 @@ describe('real SQLite window reads leave the caller responsive', () => {
       })
     }
     windowReader = new WindowWorkerReader(worker('window'))
-    limitsReader = new LimitsWorkerTransport(worker('limits'))
+    limitsReader = new LimitsReaderLifetime(file, () => worker('limits'))
   }, 60_000)
 
   afterAll(async () => {
     await windowReader?.close()
-    await limitsReader?.stop()
+    await limitsReader?.close()
     for (const port of ports) port.close()
     windowEngine?.close()
     limitsEngine?.close()
@@ -175,7 +175,11 @@ describe('real SQLite window reads leave the caller responsive', () => {
       usage: {},
     }
     const before = await measure('before-providerLimitsSeen', () => limitsEngine.read(input))
-    const after = await measure('after-providerLimitsSeen', () => limitsReader.execute(input), true)
+    const after = await measure(
+      'after-providerLimitsSeen',
+      () => limitsReader.read({ capturedAt: input.capturedAt, signInChangedAt: {}, usage: {} }),
+      true,
+    )
     expect(after.result.canonical).toEqual((before.result as typeof after.result).canonical)
     expect(before.statements.length).toBeGreaterThan(0)
     expect(before.interiorBeats).toBe(0)
