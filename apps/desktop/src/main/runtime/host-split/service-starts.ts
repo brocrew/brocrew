@@ -617,18 +617,28 @@ export class ServiceStarts {
       this.host.scheduleEvidence().set(conversation, held)
       return held
     }
-    return this.hold(conversation, this.deps.store.scheduleEvidenceRows(conversation))
+    const ahead = this.readAhead.get(conversation)
+    if (ahead !== undefined) {
+      this.readAhead.delete(conversation)
+      return this.hold(conversation, ahead.evidence, ahead.cut)
+    }
+    const read = this.deps.store.scheduleEvidenceRows(conversation)
+    return this.hold(conversation, this.evidenceOf(conversation, read.rows), read.cut)
   }
 
-  private hold(
+  private evidenceOf(
     conversation: string,
-    read: ReturnType<SessionStore['scheduleEvidenceRows']>,
+    rows: ReturnType<SessionStore['scheduleEvidenceRows']>['rows'],
   ): ScheduleEvidence {
     const evidence = new ScheduleEvidence(conversation, () => THE_ONE_CLOCK_ERA)
-    for (const row of read.rows) evidence.add(row)
+    for (const row of rows) evidence.add(row)
+    return evidence
+  }
+
+  private hold(conversation: string, evidence: ScheduleEvidence, cut: boolean): ScheduleEvidence {
     const unmarked = this.host.scheduleAttemptBook().resetUnmarkedAt(conversation)
     if (unmarked !== undefined) evidence.itsProviderWasResetAt(unmarked)
-    if (read.cut) {
+    if (cut) {
       evidence.itsHistoryIsCut()
       console.info(
         `runtime host: ${conversation} holds more scheduling history than is read — a job made ` +
@@ -645,22 +655,28 @@ export class ServiceStarts {
 
   /** Conversations whose rows the worker is reading, each with the rows kept since it began. */
   private readonly beingRead = new Map<string, ScheduleEvidenceRow[]>()
-  /** The reads go one at a time, so they never fill the worker's few places the window's reads wait in. */
+  /**
+   * Evidence built from rows the worker read and nobody has asked for yet. It is not in
+   * {@link scheduleEvidence}, whose entries the host treats as a conversation having used
+   * scheduling this run, until {@link itsEvidence} is first asked for it.
+   */
+  private readonly readAhead = new Map<string, { evidence: ScheduleEvidence; cut: boolean }>()
+  /** The reads go one at a time, so they never fill the few places the window's reads wait in. */
   private lastRead: Promise<unknown> = Promise.resolve()
 
   /**
    * Reads a conversation's scheduling rows in the window worker, so that the first time its
-   * evidence is asked for it is already held and main does not read it. What was kept for the
-   * conversation while the worker read is added after the rows it read, as it would be to evidence
-   * already held, so the evidence is what main's own read would give. A conversation with no
-   * scheduling call in its ledger holds nothing here: its evidence is read at its first use, as it
-   * always was.
+   * evidence is asked for it is built and main does not read it. What was kept for the conversation
+   * while the worker read is added after the rows it read, as it would be to evidence already held,
+   * so the evidence is what main's own read would give. A conversation with no scheduling call in
+   * its ledger keeps nothing here: its evidence is read at its first use, as it always was.
    */
   readItsEvidenceOffMain(conversation: string): void {
     const reader = this.deps.windowReader
     if (
       reader === undefined ||
       this.host.scheduleEvidence().has(conversation) ||
+      this.readAhead.has(conversation) ||
       this.beingRead.has(conversation)
     )
       return
@@ -677,16 +693,21 @@ export class ServiceStarts {
             !answer.rows.some((row) => row.rowType === 'scheduled_work')
           )
             return
+          const evidence = this.evidenceOf(conversation, answer.rows)
           const read = new Set(answer.rows.map((row) => `${String(row.at)}:${String(row.ordinal)}`))
-          const evidence = this.hold(conversation, answer)
           for (const row of kept)
             if (!read.has(`${String(row.at)}:${String(row.ordinal)}`)) evidence.add(row)
+          this.readAhead.set(conversation, { evidence, cut: answer.cut })
+          if (this.readAhead.size > SCHEDULES_HELD) {
+            const oldest = this.readAhead.keys().next().value
+            if (oldest !== undefined) this.readAhead.delete(oldest)
+          }
         },
         () => {},
       )
       .catch((error: unknown) => {
         console.warn(
-          `runtime host could not hold ${conversation}'s scheduling evidence: ${errorMessage(error)}`,
+          `runtime host could not read ${conversation}'s scheduling rows: ${errorMessage(error)}`,
         )
       })
       .finally(() => {
@@ -694,7 +715,7 @@ export class ServiceStarts {
       })
   }
 
-  /** One more row of a conversation's ledger, added to the evidence held for it, if any is. */
+  /** One more row of a conversation's ledger, added to the evidence kept for it, if any is. */
   aScheduleRowWasKept(
     conversation: string,
     ordinal: number,
@@ -703,7 +724,8 @@ export class ServiceStarts {
   ): void {
     if (!isScheduleEvidence(event.type, event)) return
     const row = { ordinal, at, rowType: event.type, payload: event }
-    const evidence = this.host.scheduleEvidence().get(conversation)
+    const evidence =
+      this.host.scheduleEvidence().get(conversation) ?? this.readAhead.get(conversation)?.evidence
     if (evidence !== undefined) evidence.add(row)
     else this.beingRead.get(conversation)?.push(row)
   }

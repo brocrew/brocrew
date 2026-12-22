@@ -25,8 +25,10 @@ import { HandleKeepingRuntime } from './helpers/handle-keeping-runtime'
  * The first time a conversation's jobs are planned, its scheduling evidence is read from its
  * ledger, and a conversation with a long scheduling history made main wait over a second for it.
  * Now the window worker reads those rows while the provider starts. When a conversation with
- * scheduling calls in its ledger starts, its evidence is held by the time its first job arrives
+ * scheduling calls in its ledger starts, its evidence is built by the time its first job arrives
  * and main reads nothing; what was kept while the worker read is added after the rows it read.
+ * The host still treats the conversation as one that has not used scheduling until that first
+ * job: a reset or a stop before it does what it did when nothing had been read.
  *
  * Every case runs the REAL HOST over a real store (temp SQLite, the migrations) and the real
  * window worker, with a provider double that reports each scheduling call as its tool hooks do.
@@ -118,6 +120,18 @@ const levelsTold = (id: string): string[][] =>
         : [],
     )
 
+const readAheadOf = (host: RuntimeHost): Map<string, { evidence: ScheduleEvidence }> =>
+  (
+    host as unknown as {
+      serviceStarts: { readAhead: Map<string, { evidence: ScheduleEvidence }> }
+    }
+  ).serviceStarts.readAhead
+/** The scheduling rows this app wrote to mark a reset of the provider's conversation. */
+const resetsMarked = (id: string): number =>
+  store
+    .events(id)
+    .filter(({ event }) => event.type === 'scheduled_work' && event.reset === true).length
+
 let call = 0
 const makes = (id: string, job: typeof ONE_SHOT) =>
   doubleOf(id).simulateScheduledWork(aJobMade(job, `toolu_make_${String(++call)}`, clock))
@@ -148,7 +162,7 @@ async function aWorkerOver(file: string): Promise<WindowStoreReader> {
   return reader
 }
 
-it('🔴 the evidence is read by the worker while the provider starts, and the first job finds it held', async () => {
+it('🔴 the evidence is read by the worker while the provider starts, and the first job finds it built', async () => {
   const a = await aConversationWithAScheduleBehindIt()
   const reader = await aWorkerOver(join(userData, 'brobot2.sqlite'))
   const host = buildHost(reader)
@@ -157,11 +171,15 @@ it('🔴 the evidence is read by the worker while the provider starts, and the f
 
   await host.startAndSend(a, 'hello', window)
   await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
-  await waitFor(() => heldEvidence(host).has(a), 'the worker’s rows to be held')
-  expect(heldEvidence(host).get(a)?.itsLifeIsOpen).toBe(true)
+  await waitFor(() => readAheadOf(host).has(a), 'the worker’s rows to be built')
+  expect(readAheadOf(host).get(a)?.evidence.itsLifeIsOpen).toBe(true)
+  // Not yet a conversation that used scheduling: what the host asks of that is as it was.
+  expect(heldEvidence(host).has(a)).toBe(false)
 
   makes(a, LATER)
   await waitFor(() => levelsTold(a).at(-1)?.join() === 'job-b', 'the job to be planned')
+  expect(heldEvidence(host).has(a)).toBe(true)
+  expect(readAheadOf(host).has(a)).toBe(false)
   expect(mainReads).not.toHaveBeenCalled()
 })
 
@@ -187,15 +205,34 @@ it('⛔ rows kept while the worker is still answering are added after the rows i
   await settle()
   expect(heldEvidence(host).has(a)).toBe(false)
   release()
-  await waitFor(() => heldEvidence(host).has(a), 'the worker’s rows to be held')
+  await waitFor(() => readAheadOf(host).has(a), 'the worker’s rows to be built')
 
   // The life this start began was kept while the worker read, and is there after the old ones:
-  // what is held is what main's own read of the ledger gives.
+  // what is built is what main's own read of the ledger gives.
   expect(mainReads).not.toHaveBeenCalled()
   const reference = new ScheduleEvidence(a, () => 'wall')
   for (const row of store.scheduleEvidenceRows(a).rows) reference.add(row)
   expect(reference.itsLifeIsOpen).toBe(true)
-  expect(JSON.stringify(heldEvidence(host).get(a))).toBe(JSON.stringify(reference))
+  expect(JSON.stringify(readAheadOf(host).get(a)?.evidence)).toBe(JSON.stringify(reference))
+})
+
+it('⛔ a reset before the first job is not marked, as when nothing had been read; after it, it is', async () => {
+  const a = await aConversationWithAScheduleBehindIt()
+  const reader = await aWorkerOver(join(userData, 'brobot2.sqlite'))
+  const host = buildHost(reader)
+  await host.startAndSend(a, 'hello', window)
+  await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
+  await waitFor(() => readAheadOf(host).has(a), 'the worker’s rows to be built')
+  const marked = resetsMarked(a)
+
+  doubleOf(a).simulateConversationReset()
+  await settle()
+  expect(resetsMarked(a)).toBe(marked)
+
+  makes(a, LATER)
+  await waitFor(() => heldEvidence(host).has(a), 'the first job to use the evidence')
+  doubleOf(a).simulateConversationReset()
+  await waitFor(() => resetsMarked(a) === marked + 1, 'the reset to be marked')
 })
 
 it('a worker that cannot answer leaves the first job to read its evidence on main, as before', async () => {
