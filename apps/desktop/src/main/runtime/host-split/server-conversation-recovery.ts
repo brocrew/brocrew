@@ -426,18 +426,21 @@ export class ServerConversationRecovery {
    * The hold lives only in this run. A conversation this app ended in an earlier run may have left
    * its program running there just the same, so its server is asked once before it first starts
    * again in this run.
+   *
+   * Says whether that word is still owed: the server was asked and could not answer, so nothing
+   * may start onto the transcript yet.
    */
-  async putAwayWhatItLeftThere(sessionId: string): Promise<void> {
-    if (this.host.slot(sessionId)) return
+  async putAwayWhatItLeftThere(sessionId: string): Promise<boolean> {
+    if (this.host.slot(sessionId)) return false
     const held = this.host.launches().released(sessionId) !== null
-    if (!held && this.askedThisRun.has(sessionId)) return
+    if (!held && this.askedThisRun.has(sessionId)) return false
     const store = this.deps.store
     const row = store.recordedOne(sessionId)
     const launch = recordedServerLaunch(store, sessionId)
     const server = row && launch && this.deps.door.serverFor?.(row.provider, launch.connectionId)
-    if (!row || !launch || !server) return
+    if (!row || !launch || !server) return false
     // A conversation still recorded as running is met again, not put away.
-    if (!held && row.status !== 'ended' && row.status !== 'errored') return
+    if (!held && row.status !== 'ended' && row.status !== 'errored') return false
     try {
       const { status } = await server.runtime.checkStatus(launch.serverSessionKey)
       if (status !== 'gone') {
@@ -454,10 +457,12 @@ export class ServerConversationRecovery {
       }
       this.host.launches().letGo(sessionId)
       this.askedThisRun.add(sessionId)
+      return false
     } catch (error) {
       console.warn(
         `Could not put away what ${sessionId} left on its server: ${errorMessage(error)}`,
       )
+      return true
     }
   }
 

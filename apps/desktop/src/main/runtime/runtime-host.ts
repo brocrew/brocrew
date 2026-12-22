@@ -6523,7 +6523,12 @@ export class RuntimeHost implements LiveHost {
     settleBeforeUse: (...args) => this.startupAfterRestart.settleBeforeUse(...args),
     settleTeardown: (...args) => this.teardown.settleTeardown(...args),
     settleTheLastLaunch: async (sessionId, untilGone) => {
-      await this.serverConversations.putAwayWhatItLeftThere(sessionId)
+      // Without its server's word nothing may start onto the transcript, and waiting cannot bring
+      // that word: it is refused now, with the server as the reason, and asked again on the next try.
+      if (await this.serverConversations.putAwayWhatItLeftThere(sessionId))
+        throw new ServerNotReached(
+          "Its server can't be reached just now. Try again once it's back.",
+        )
       return this.teardown.settleTheLastLaunch(sessionId, untilGone)
     },
     startItAfresh: (...args) => this.startItAfresh(...args),
