@@ -60,7 +60,6 @@ interface StartupAfterRestartHost {
   launches(): LaunchRegistry
   notStalledAtTheLaunch(): Set<string>
   now(): () => number
-  repairingStartup(): boolean
   setRepairingStartup(value: boolean): void
   restartWakes(): Promise<void>
   setRestartWakes(value: Promise<void>): void

@@ -1,5 +1,6 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { PerAnswerReads } from './per-answer-reads'
+import { oncePerAnswer } from '../../db/session-store'
 import type { LaunchRegistry } from '../launch-registry'
 import { THE_ONE_CLOCK_ERA, type PlannedWake } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -442,17 +443,13 @@ export class ServiceStarts {
     if (!read.readable) throw new Error('worker ownership is unreadable')
     const selected = new Set(tree)
     const affected: { identity: string; giver: string }[] = []
-    const lineages = new Map<string, readonly string[]>()
     let left = 8192
-    const lineage = (id: string): readonly string[] => {
-      const known = lineages.get(id)
-      if (known !== undefined) return known
+    const lineage = oncePerAnswer((id) => {
       const ids = this.deps.store.workerLineage(id)
       left -= ids.length
       if (left < 0) throw new Error('worker ownership exceeds its reading bound')
-      lineages.set(id, ids)
       return ids
-    }
+    })
     for (const [identity, entry] of Object.entries(read.kept.profiles)) {
       for (const pool of entry.workerPools ?? []) {
         const ids = [...lineage(pool.giver)]

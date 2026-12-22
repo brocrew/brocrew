@@ -1,9 +1,5 @@
 import { type Caller, aPersonIsAsking } from '../conversation-caller'
-import {
-  type ApprovalModeDisclosure,
-  type ProviderConfigInfo,
-  type RuntimeChangeMessage,
-} from '../../../shared/runtime-ipc'
+import { type ApprovalModeDisclosure, type ProviderConfigInfo } from '../../../shared/runtime-ipc'
 import {
   describeApprovalMode,
   approvalDisclosure,
@@ -55,7 +51,6 @@ interface SessionSettingsHost {
   stateMayHaveMoved(conversation: string): void
   theOneInItsPlace(sessionId: string): string
   thePairItRunsOn(conversation: string): ModelAndEffort | null
-  theWorldMoved(what: RuntimeChangeMessage['what']): void
   noteUserCommand(
     sessionId: string,
     command: 'changed_model' | 'changed_effort' | 'entered_plan_mode',

@@ -1675,7 +1675,6 @@ export class RuntimeHost implements LiveHost {
     launches: () => this.launches,
     notStalledAtTheLaunch: () => this.notStalledAtTheLaunch,
     now: () => this.now,
-    repairingStartup: () => this.repairingStartup,
     setRepairingStartup: (value) => {
       this.repairingStartup = value
     },
@@ -1756,7 +1755,6 @@ export class RuntimeHost implements LiveHost {
     cutsThisLaunchContinues: () => this.cutsThisLaunchContinues,
     identityKnown: () => this.identityKnown,
     lastLimitWake: () => this.lastLimitWake,
-    lastPacedStart: () => this.lastPacedStart,
     setLastPacedStart: (value) => {
       this.lastPacedStart = value
     },
@@ -1993,7 +1991,6 @@ export class RuntimeHost implements LiveHost {
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     terminationOf: (handle, teardown, launch) =>
       this.teardown.terminationOf(handle, teardown, launch),
-    theWorldMoved: (what) => this.theWorldMoved(what),
     reservingAStartFrom: () => this.reservingAStartFrom,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
     launchTimeouts: () => this.launchTimeouts,
@@ -2187,7 +2184,6 @@ export class RuntimeHost implements LiveHost {
       itsProvider: (...args) => this.giveWorkDoors.itsProvider(...args),
       keepTheProfileEntry: (...args) => this.roster.keepTheProfileEntry(...args),
       launches: () => this.launches,
-      modelCatalogues: () => this.modelCatalogues,
       now: (...args) => this.now(...args),
       originOf: (...args) => this.sendNotices.originOf(...args),
       profileExecution: () => this.roster.read,
@@ -2209,7 +2205,6 @@ export class RuntimeHost implements LiveHost {
       takeQueued: (...args) => this.heldQueue.takeQueued(...args),
       tellWhoeverGaveTheWork: (...args) => this.stallNotices.tellWhoeverGaveTheWork(...args),
       theIdsItStandsFor: (...args) => this.deliveryAndWindow.theIdsItStandsFor(...args),
-      thePairSetOn: (...args) => this.giveWorkDoors.thePairSetOn(...args),
       theProviderOfConversation: (...args) => this.giveWorkDoors.theProviderOfConversation(...args),
       theServiceOf: (...args) => this.roster.theServiceOf(...args),
       theWorldMoved: (...args) => this.theWorldMoved(...args),
@@ -3068,7 +3063,6 @@ export class RuntimeHost implements LiveHost {
     prepareFilesForSend: (sender, paths, piece) => this.prepareFilesForSend(sender, paths, piece),
     prepareTextForSend: (sender, field, text, piece) =>
       this.prepareTextForSend(sender, field, text, piece),
-    publishOurs: (session, event) => this.publishOurs(session, event),
     questionDestination: (address) => this.questionDestination(address),
     queueMessage: (sessionId, text, by, attachments, kind, facts, says, onRecipient) =>
       this.queueMessage(sessionId, text, by, attachments, kind, facts, says, onRecipient),
@@ -4177,7 +4171,6 @@ export class RuntimeHost implements LiveHost {
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
-    theWorldMoved: (what) => this.theWorldMoved(what),
     noteUserCommand: (...args) => this.noteUserCommand(...args),
   })
 
@@ -7191,7 +7184,6 @@ export class RuntimeHost implements LiveHost {
       rememberLedgerOrdinal: (session, ordinal) =>
         this.registration.rememberLedgerOrdinal(session, ordinal),
       showWriteFailure: (session, error) => this.registration.showWriteFailure(session, error),
-      takeLedgerOrdinal: (session) => this.registration.takeLedgerOrdinal(session),
       writeRecord: (sessionId, table, write) =>
         this.registration.writeRecord(sessionId, table, write),
     },

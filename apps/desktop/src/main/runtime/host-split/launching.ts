@@ -13,7 +13,6 @@ import type { HostedSession } from './hosted-session'
 import type { OwedQuestion } from './deliveries'
 import type { ItsLedger } from '../work-records'
 import type { PieceRow } from '../../../shared/task-contracts'
-import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type { SessionStore } from '../../db/session-store'
 
 /** What Launching reaches in RuntimeHost, each read only when called. */
@@ -38,7 +37,6 @@ interface LaunchingHost {
   rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
   stateMayHaveMoved(conversation: string): void
   terminationOf(handle: SessionHandle, teardown: Promise<void>, launch?: Launch): Promise<void>
-  theWorldMoved(what: RuntimeChangeMessage['what']): void
   settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean>
   workRunningElsewhere(): ReadonlySet<string>
 }
