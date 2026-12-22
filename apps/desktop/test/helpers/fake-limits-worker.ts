@@ -6,7 +6,8 @@ import type {
 } from '../../src/main/database/limits-read-protocol'
 
 /**
- * A limits reader's worker that runs nothing: it says ready, keeps each read it is sent, and
+ * A limits reader's worker that runs nothing: it says ready once it is listened to (again after an
+ * exit, so a test may hand the same one back as the replacement), keeps each read it is sent, and
  * answers the last one when told. With `exitsWhenClosed`, a close message ends it at once; without
  * `saysReady`, it plays a worker whose database would not open.
  */
@@ -16,13 +17,23 @@ export class FakeLimitsWorker extends EventEmitter implements ReaderWorker {
   private asked: number | undefined
   private answered = 0
   private exited = false
+  private saidReady = false
 
   constructor(
     private readonly exitsWhenClosed = true,
-    saysReady = true,
+    private readonly saysReady = true,
   ) {
     super()
-    if (saysReady) queueMicrotask(() => this.emit('message', { type: 'ready' }))
+  }
+
+  override on(event: string | symbol, listener: (...args: unknown[]) => void): this {
+    super.on(event, listener)
+    if (event === 'message' && this.saysReady && !this.saidReady) {
+      this.saidReady = true
+      this.exited = false
+      queueMicrotask(() => this.emit('message', { type: 'ready' }))
+    }
+    return this
   }
 
   postMessage(message: { type: string; id?: number; request?: LimitsReadInput }): void {
@@ -51,6 +62,7 @@ export class FakeLimitsWorker extends EventEmitter implements ReaderWorker {
   died(code = 1): void {
     if (this.exited) return
     this.exited = true
+    this.saidReady = false
     this.emit('exit', code)
   }
 }
