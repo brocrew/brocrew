@@ -1,18 +1,29 @@
 import { expect, vi } from 'vitest'
 import { FakeProcessExit, FakeRuntime } from '@brobot2/runtime/testing'
 import { executeRuntimeCommand } from '../../src/main/runtime/ipc'
+import type { RuntimeHost } from '../../src/main/runtime/runtime-host'
 import { create, fixture } from './a-server-conversation'
 import { RecordingSink } from './host-fixture'
 
 /**
- * A fictional Codex conversation that ran one turn, lost its link to its server and was then
- * stopped for being idle while the server could not be reached. Each program the server runs for
- * it has an exit that only its close confirms; `steps` records each one running and exiting.
+ * A fictional conversation that ran one turn, lost its link to its server and was then stopped
+ * for being idle while the server could not be reached. Each program the server runs for it has
+ * an exit that only its close confirms; `steps` records each one running and exiting.
  * `unnoticed`: the server never noticed the lost link, so its program there is still running.
+ * `watching` runs after its first turn, while the link is still up, so a window can open it.
  */
-export async function stoppedWhileOutOfReach(unnoticed = false) {
+export async function stoppedWhileOutOfReach(
+  unnoticed = false,
+  {
+    provider = 'codex',
+    watching,
+  }: {
+    provider?: 'codex' | 'claude'
+    watching?: (app: RuntimeHost, sink: RecordingSink, id: string) => Promise<void>
+  } = {},
+) {
   const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
-  const made = fixture('normal')
+  const made = fixture('normal', [], undefined, provider)
   const steps: string[] = []
   const exits: FakeProcessExit[] = []
   const withItsExit = async (launched: Promise<Awaited<ReturnType<FakeRuntime['start']>>>) => {
@@ -37,7 +48,7 @@ export async function stoppedWhileOutOfReach(unnoticed = false) {
   )
   const app = made.host(false, { idleStopAfterMs: 300, closeDrainTimeoutMs: 200 })
   const sink = new RecordingSink('fictional-window')
-  const id = await create(app, sink, made.connection.id)
+  const id = await create(app, sink, made.connection.id, undefined, provider)
   const done = async () => {
     for (const exit of exits) exit.confirm()
     await app.recordOpenForQuit()
@@ -49,6 +60,7 @@ export async function stoppedWhileOutOfReach(unnoticed = false) {
   try {
     await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'Before.' })
     await vi.waitFor(() => expect(made.world.store.theOpenTurn(id)).toBeNull())
+    await watching?.(app, sink, id)
     if (unnoticed) made.loseTheLinkUnnoticed()
     else made.client.close()
     await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
