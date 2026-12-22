@@ -90,33 +90,13 @@ export class QuestionDelivery {
     return this.readDeps()
   }
 
-  private get answersOnTheirWay(): Set<string> {
-    return this.host.answersOnTheirWay()
-  }
-
-  private get keptFiles(): KeptFiles {
-    return this.host.keptFiles()
-  }
-
-  private get ledgerWrites(): LedgerWrites {
-    return this.host.ledgerWrites()
-  }
-
-  private get now(): () => number {
-    return this.host.now()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
   recordMadeFiles(
     piece: string,
     files: readonly (OfferedFile & { readonly title: string })[],
     addedBy: string,
     at: number,
   ): Promise<readonly ResourceRow[]> {
-    return this.keptFiles.recordMadeFiles(piece, files, addedBy, at)
+    return this.host.keptFiles().recordMadeFiles(piece, files, addedBy, at)
   }
 
   keptFor<T extends ReplyRefusal = never>(
@@ -126,7 +106,7 @@ export class QuestionDelivery {
   ):
     | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
     | { readonly ok: false; readonly refusal: ResourceRefusal | T } {
-    return this.keptFiles.keptFor(conversation, spelled, admitFiles)
+    return this.host.keptFiles().keptFor(conversation, spelled, admitFiles)
   }
 
   keepFilesForSend(
@@ -135,7 +115,7 @@ export class QuestionDelivery {
   ):
     | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
     | { readonly ok: false; readonly refusal: ResourceRefusal } {
-    return this.keptFiles.keepFilesForSend(conversation, spelled)
+    return this.host.keptFiles().keepFilesForSend(conversation, spelled)
   }
 
   routeRequest(
@@ -236,7 +216,7 @@ export class QuestionDelivery {
             if (this.host.takesADeliveryNow(to)) return null
             const kept = await this.host.keptUntilItStarts(to, wordsFor(to), facts, 'question')
             await this.host.ensureRunning(to, null)
-            await this.slots.get(to)?.session?.flushing
+            await this.host.slots().get(to)?.session?.flushing
             return deliveryState(kept)
           },
         )
@@ -378,7 +358,7 @@ export class QuestionDelivery {
         })
       } else if (progress === 'missing') {
         const { address, title } = this.questionConversation(askedBy)
-        this.ledgerWrites.holdUntilItStarts(
+        this.host.ledgerWrites().holdUntilItStarts(
           session.id,
           `Question ${requestId} from conversation ${address} · ${title} is still open. Answer it with answer_question, using asked_by ${address}, or give cannot_answer with your reason.`,
           {
@@ -467,16 +447,18 @@ export class QuestionDelivery {
       if (kept) return
       const { address, title } = this.questionConversation(answerer)
       const where = await new Promise<WhereHeldWordsWait>((resolve) =>
-        this.ledgerWrites.holdUntilItStarts(
-          to,
-          stoppedByPerson
-            ? `Conversation ${address} · ${title} was stopped by the person before answering question ${question}.`
-            : `Conversation ${address} · ${title} didn't answer question ${question} after a reminder.`,
-          { unansweredQuestion: { asker, requestId: question }, appNotice: notice },
-          'notice',
-          resolve,
-          id,
-        ),
+        this.host
+          .ledgerWrites()
+          .holdUntilItStarts(
+            to,
+            stoppedByPerson
+              ? `Conversation ${address} · ${title} was stopped by the person before answering question ${question}.`
+              : `Conversation ${address} · ${title} didn't answer question ${question} after a reminder.`,
+            { unansweredQuestion: { asker, requestId: question }, appNotice: notice },
+            'notice',
+            resolve,
+            id,
+          ),
       )
       if (where === 'its-ledger' && !this.host.keptStopped(to)) {
         await this.host.ensureRunning(to, null)
@@ -493,7 +475,7 @@ export class QuestionDelivery {
     }
     const speaking = sessionSpeakingAs(by)
     if (speaking === null) return refused
-    const session = this.slots.get(speaking)?.session ?? null
+    const session = this.host.slots().get(speaking)?.session ?? null
     if (session === null) return refused
     const rows = this.deps.store
       .routedRequestsOf(speaking)
@@ -559,12 +541,12 @@ export class QuestionDelivery {
     const quoting = quotingTheQuestion(requestId)
     const held =
       session.mailbox.some((one) => one.text.includes(quoting)) ||
-      this.answersOnTheirWay.has(questionKey(session.id, requestId))
+      this.host.answersOnTheirWay().has(questionKey(session.id, requestId))
     if (!held) return 'already-sent'
     if (
       this.host.theResetItWaitsFor(
         session.provider,
-        this.host.limitAccountOf(session.id, this.now()),
+        this.host.limitAccountOf(session.id, this.host.now()()),
       ) !== null
     )
       return 'held-until-the-limit-resets'

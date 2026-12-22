@@ -211,25 +211,6 @@ export class QueuedDeliveries {
     return this.readDeps()
   }
 
-  private get slots(): ReadonlyMap<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get deliveryWaitMs(): number {
-    return this.host.deliveryWaitMs()
-  }
-
-  private get profileOf(): (conversation: string) => string | null {
-    return this.host.profileOf()
-  }
-
-  private get homeCopies(): ReadonlyMap<
-    Provider,
-    ReadonlyMap<string, Pick<ProviderHomesReprovision['profiles'][number], 'state'>>
-  > {
-    return this.host.homeCopies()
-  }
-
   flush(session: HostedSession): void {
     if (this.host.paused()) return
     if (
@@ -241,7 +222,7 @@ export class QueuedDeliveries {
     if (session.explicitCompaction !== undefined) return
     if (session.compactionWhenIdle !== undefined && !aReplacementGoesFirst(session)) return
     const key = sessionSignInKey(session)
-    const copy = this.homeCopies.get(session.provider)?.get(key)
+    const copy = this.host.homeCopies().get(session.provider)?.get(key)
     if (copy?.state === 'pending') {
       void this.host.copyHomeWhenIdle(session.provider, key)
       if (this.host.homeCopyInProgress(key)) return
@@ -630,7 +611,7 @@ export class QueuedDeliveries {
 
   aPersonsWindowMayTakeIt(sessionId: string, window: RuntimeEventSink): boolean {
     if (!window.aPersonIsBehindIt) return false
-    const slot = this.slots.get(sessionId)
+    const slot = this.host.slots().get(sessionId)
     if (slot === undefined || slot.ownerId !== null) return false
     if (!slot.aDeliveryStartedItWithNoWindow) return false
     if (slot.spawnedBy !== null || slot.commandedBy !== null) return false
@@ -671,7 +652,7 @@ export class QueuedDeliveries {
     const from = this.host.originOf(by)
     const handed = await recheckHandedPaths(attachments, session.cwd)
     if ('refusal' in handed) throw new Error(handed.refusal)
-    const giveUpAt = Date.now() + this.deliveryWaitMs
+    const giveUpAt = Date.now() + this.host.deliveryWaitMs()
     while (this.host.somethingIsOnItsWayTo(session) && Date.now() < giveUpAt) {
       await this.host.theWorkOnItsWayTo(session, giveUpAt)
     }
@@ -699,7 +680,9 @@ export class QueuedDeliveries {
     const carried = facts.giving ?? facts.rebriefing ?? null
     const theRebriefMark = facts.rebriefing === undefined ? {} : { rebrief: true as const }
     const toProfile =
-      from?.who === 'a-caller-with-an-id' && says !== null ? this.profileOf(session.id) : null
+      from?.who === 'a-caller-with-an-id' && says !== null
+        ? this.host.profileOf()(session.id)
+        : null
     const receiver =
       from?.who === 'a-caller-with-an-id' && says !== null
         ? this.host.theReceiverOf(session.id, facts)
@@ -784,7 +767,7 @@ export class QueuedDeliveries {
     if (onAStop !== undefined && this.host.itStoppedUnder(session)) return onAStop(sessionId)
     this.host.assertAcceptsMessages(session, 'queue')
     const held = messageToHold(
-      whoseWordsTheseAre(by, this.profileOf, facts, says ?? undefined),
+      whoseWordsTheseAre(by, this.host.profileOf(), facts, says ?? undefined),
       this.host.thePieceTheseWordsDrive(session.id, facts),
     )
     const { id } = held
@@ -815,7 +798,7 @@ export class QueuedDeliveries {
       )?.('queued')
     }
     this.host.publishStateIfChanged(session)
-    const copy = this.homeCopies.get(session.provider)?.get(sessionSignInKey(session))
+    const copy = this.host.homeCopies().get(session.provider)?.get(sessionSignInKey(session))
     if (itsSignInMovedOn && copy?.state === 'pending')
       void this.host.copyHomeWhenIdle(session.provider, sessionSignInKey(session))
     else if (itsSignInMovedOn) this.host.reopenForWhatWaits(session)
@@ -873,7 +856,7 @@ export class QueuedDeliveries {
       ...(pairAsked === null ? {} : { asked: pairAsked }),
     }
     const giver = piece.giver
-    const giverSession = giver === null ? null : (this.slots.get(giver)?.session ?? null)
+    const giverSession = giver === null ? null : (this.host.slots().get(giver)?.session ?? null)
     const { receipt, publishArchiveRestoration } = this.host.writeRecord(
       owner,
       opening?.recordAlongside === undefined

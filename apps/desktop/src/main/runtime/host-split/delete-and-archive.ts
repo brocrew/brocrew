@@ -91,59 +91,16 @@ export class DeleteAndArchive {
     return this.readDeps()
   }
 
-  private get aTurnWentIn(): WeakSet<HostedSession> {
-    return this.host.aTurnWentIn()
-  }
-
-  private get archived(): ArchivedConversations {
-    return this.host.archived()
-  }
-
-  private get finalizeAndArchive(): FinalizeAndArchive {
-    return this.host.finalizeAndArchive()
-  }
-
-  private get ledgerWrites(): LedgerWrites {
-    return this.host.ledgerWrites()
-  }
-
-  private get libraryImport(): LibraryImport {
-    return this.host.libraryImport()
-  }
-
-  private get linkAnswers(): LinkAnswers {
-    return this.host.linkAnswers()
-  }
-
-  private get recordDeletions(): Map<Promise<DeleteOutcome>, () => void> {
-    return this.host.recordDeletions()
-  }
-
-  private get settingAside(): Map<string, SetAsideFor> {
-    return this.host.settingAside()
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
-  }
-
-  private get startsInFlight(): Map<string, Promise<string>> {
-    return this.host.startsInFlight()
-  }
-
-  private get startupRepairs(): Set<string> {
-    return this.host.startupRepairs()
-  }
-
   aLaunchThatWroteNothing(session: HostedSession, ending: SessionEnding): string | null {
     if (ending === 'close-timeout' || ending === 'stream-failed') return null
     const asked = session.handle.launchedAs ?? null
-    if (asked === null || session.handle.ref !== null || this.aTurnWentIn.has(session)) return null
+    if (asked === null || session.handle.ref !== null || this.host.aTurnWentIn().has(session))
+      return null
     return asked
   }
 
   carryOnAfterTheStop(conversations: readonly string[], earlierWordsEndBecause: string): void {
-    return this.finalizeAndArchive.carryOnAfterTheStop(conversations, earlierWordsEndBecause)
+    return this.host.finalizeAndArchive().carryOnAfterTheStop(conversations, earlierWordsEndBecause)
   }
 
   deleteVerdict(sessionId: string): DeleteVerdict {
@@ -246,7 +203,7 @@ export class DeleteAndArchive {
     }
     const ends = [
       ...tree.flatMap((conversation) =>
-        this.slots.has(conversation)
+        this.host.slots().has(conversation)
           ? [
               `${name(conversation)} is running: it is stopped first if the records or its ` +
                 'transcript are ticked.',
@@ -281,8 +238,8 @@ export class DeleteAndArchive {
       stopWaiting = resolve
     })
     const deletion = this.deleteSelectedParts(sessionId, ticked, by, quitReachedProviderBound)
-    this.recordDeletions.set(deletion, stopWaiting)
-    const settled = () => this.recordDeletions.delete(deletion)
+    this.host.recordDeletions().set(deletion, stopWaiting)
+    const settled = () => this.host.recordDeletions().delete(deletion)
     void deletion.then(settled, settled)
     return deletion
   }
@@ -290,7 +247,7 @@ export class DeleteAndArchive {
   /** Each piece held outside `tree` below its work waits out what a take-back waits out first. */
   async untilWhatHangsBelowCanBeTakenBack(tree: readonly string[]): Promise<void> {
     for (const piece of this.deps.store.piecesHeldOutsideBelow(tree)) {
-      if (this.startupRepairs.size > 0) await this.host.settlePieceBeforeUse(piece)
+      if (this.host.startupRepairs().size > 0) await this.host.settlePieceBeforeUse(piece)
     }
   }
 
@@ -316,7 +273,9 @@ export class DeleteAndArchive {
       if (row !== null && rail === 'that-conversation-has-not-started')
         return { waits: () => this.host.settledForAPersonsWrite(row.owner) }
       if (row !== null && rail === 'that-work-is-being-sent')
-        return { waits: () => this.slots.get(row.owner)?.session?.flushing ?? Promise.resolve() }
+        return {
+          waits: () => this.host.slots().get(row.owner)?.session?.flushing ?? Promise.resolve(),
+        }
       throw new Error(`${row?.label ?? piece} below it could not be taken back: ${rail}`)
     }
     return { ready }
@@ -328,7 +287,7 @@ export class DeleteAndArchive {
     by: Caller,
     quitReachedProviderBound?: Promise<void>,
   ): Promise<DeleteOutcome> {
-    if (this.startupRepairs.size > 0) {
+    if (this.host.startupRepairs().size > 0) {
       for (const owner of this.deps.store.conversationTree(sessionId)) {
         await this.host.settleBeforeUse(owner)
       }
@@ -360,28 +319,30 @@ export class DeleteAndArchive {
         }
       }
     }
-    if (tree.some((conversation) => this.settingAside.has(conversation))) {
+    if (tree.some((conversation) => this.host.settingAside().has(conversation))) {
       return { done: false, refusal: 'This conversation is already being archived or deleted.' }
     }
     const stopping = ticked.includes('records')
       ? tree
       : tree.filter((conversation) => ticked.includes(`files:${conversation}`))
     const settingAsideFor: SetAsideFor = ticked.includes('records') ? 'delete' : 'its-files'
-    this.linkAnswers.invalidate()
-    for (const conversation of stopping) this.settingAside.set(conversation, settingAsideFor)
+    this.host.linkAnswers().invalidate()
+    for (const conversation of stopping) this.host.settingAside().set(conversation, settingAsideFor)
     let recordsDeleted = false
     let normalPoolsMarked = false
     try {
       await this.host.stopTheTree(stopping)
       // Once quit has finished its bounded provider wait, a still-starting conversation keeps its records.
-      const starts = stopping.flatMap((conversation) => this.startsInFlight.get(conversation) ?? [])
+      const starts = stopping.flatMap(
+        (conversation) => this.host.startsInFlight().get(conversation) ?? [],
+      )
       const settled = Promise.allSettled(starts)
       const reachedBound =
         (await (starts.length && quitReachedProviderBound
           ? Promise.race([settled, quitReachedProviderBound])
           : settled)) === undefined
       const running = stopping.find(
-        (id) => this.slots.has(id) || (reachedBound && this.startsInFlight.has(id)),
+        (id) => this.host.slots().has(id) || (reachedBound && this.host.startsInFlight().has(id)),
       )
       if (running !== undefined) {
         return {
@@ -454,20 +415,22 @@ export class DeleteAndArchive {
           const result = this.deps.store.atomically(() => {
             const questions = this.questionsOthersAskedOf(sessionId)
             const settling = [...new Set(questions.map(({ asker }) => asker))].filter(
-              (asker) => this.startupRepairs.has(asker) || this.slots.get(asker)?.session === null,
+              (asker) =>
+                this.host.startupRepairs().has(asker) ||
+                this.host.slots().get(asker)?.session === null,
             )
             if (settling.length > 0) return { settling } as const
             const below = this.whatHangsBelowReady(tree, by)
             if ('waits' in below) return { waits: below.waits } as const
 
             const endings = questions.map(({ asker, requestId, recipient }) =>
-              this.ledgerWrites.appendInTheTransaction(asker, {
+              this.host.ledgerWrites().appendInTheTransaction(asker, {
                 type: 'question_recipient_ended',
                 requestId,
                 recipient,
               }),
             )
-            const starred = this.libraryImport.hasStarredRecord(tree)
+            const starred = this.host.libraryImport().hasStarredRecord(tree)
             // Read in the stretch that deletes them: the open pieces it holds for a giver outside.
             const given = tree.flatMap((owner) =>
               this.deps.store
@@ -569,7 +532,7 @@ export class DeleteAndArchive {
         }
       }
       try {
-        this.archived.remove(tree)
+        this.host.archived().remove(tree)
         this.host.moveTheListing()
         this.host.moveThePersons()
       } catch (error) {
@@ -580,9 +543,9 @@ export class DeleteAndArchive {
       await attemptsForgotten
       return { done: true, removed, left, recordsKept: null }
     } finally {
-      this.linkAnswers.invalidate()
+      this.host.linkAnswers().invalidate()
       if (normalPoolsMarked && !recordsDeleted) this.host.takeTheProfileExecution()
-      for (const conversation of stopping) this.settingAside.delete(conversation)
+      for (const conversation of stopping) this.host.settingAside().delete(conversation)
       if (!recordsDeleted) this.carryOnAfterTheStop(stopping, NEWER_WORDS_AFTER_A_DELETE)
     }
   }

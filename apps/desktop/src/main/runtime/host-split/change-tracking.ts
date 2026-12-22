@@ -166,84 +166,12 @@ export class ChangeTracking {
     return this.host.contextAsLastRead()
   }
 
-  private get conversationIdle(): ConversationIdle {
-    return this.host.conversationIdle()
-  }
-
   private get filesToSay(): { readonly piece: string; readonly resources: readonly string[] }[] {
     return this.host.filesToSay()
   }
 
   get pendingFlush(): Promise<void> | undefined {
     return this.flushInFlight
-  }
-
-  private get heldAsLastRead(): Map<string, ReadonlyMap<string, string>> {
-    return this.host.heldAsLastRead()
-  }
-
-  private get launches(): LaunchRegistry {
-    return this.host.launches()
-  }
-
-  private get linkAnswers(): LinkAnswers {
-    return this.host.linkAnswers()
-  }
-
-  private get owedAsLastRead(): Map<string, readonly OwedQuestion[]> {
-    return this.host.owedAsLastRead()
-  }
-
-  private get owesTheAnswersOf(): Map<string, readonly string[]> {
-    return this.host.owesTheAnswersOf()
-  }
-
-  private get profileOf(): (conversation: string) => string | null {
-    return this.host.profileOf()
-  }
-
-  private get providerBlockSaid(): Map<string, string> {
-    return this.host.providerBlockSaid()
-  }
-
-  private get publicationEpoch(): PublicationEpoch {
-    return this.host.publicationEpoch()
-  }
-
-  private set publicationEpoch(value: PublicationEpoch) {
-    this.host.setPublicationEpoch(value)
-  }
-
-  private get publicationSeq(): number {
-    return this.host.publicationSeq()
-  }
-
-  private set publicationSeq(value: number) {
-    this.host.setPublicationSeq(value)
-  }
-
-  private get repairingStartup(): boolean {
-    return this.host.repairingStartup()
-  }
-
-  private get rosterAsLastAnnounced(): readonly AgentIdentity[] | null {
-    return this.host.rosterAsLastAnnounced()
-  }
-
-  private set rosterAsLastAnnounced(value: readonly AgentIdentity[] | null) {
-    this.host.setRosterAsLastAnnounced(value)
-  }
-
-  private get routedTo(): Map<string, Set<string>> | null {
-    return this.host.routedTo()
-  }
-
-  private set routedTo(value: Map<string, Set<string>> | null) {
-    this.host.setRoutedTo(value)
-  }
-
-  private get slots(): Map<string, SessionSlot> {
-    return this.host.slots()
   }
 
   private get stateSaid(): Map<
@@ -253,37 +181,9 @@ export class ChangeTracking {
     return this.host.stateSaid()
   }
 
-  private get statesToAsk(): Set<string> {
-    return this.host.statesToAsk()
-  }
-
-  private get waitAsLastRead(): Map<string, ItsLedger> {
-    return this.host.waitAsLastRead()
-  }
-
-  private get waitsOnTheAnswerOf(): Map<string, string> {
-    return this.host.waitsOnTheAnswerOf()
-  }
-
-  private get waitsOnTheWorkOf(): Map<string, readonly string[]> {
-    return this.host.waitsOnTheWorkOf()
-  }
-
-  private get windowReads(): WindowReadCache {
-    return this.host.windowReads()
-  }
-
-  private get windowRoutingReads(): WindowRoutingReads {
-    return this.host.windowRoutingReads()
-  }
-
-  private get workOutAsLastRead(): Map<string, readonly PieceRow[]> {
-    return this.host.workOutAsLastRead()
-  }
-
   theWorldMoved(what: RuntimeChangeMessage['what']): void {
     if (what !== 'starred-conversations' && what !== 'scheduled-work') {
-      this.linkAnswers.invalidate()
+      this.host.linkAnswers().invalidate()
       this.host.moveTheListing()
       this.host.moveThePersons()
     }
@@ -291,7 +191,10 @@ export class ChangeTracking {
     try {
       this.deps.announce?.(
         what === 'persons' || what === 'conversations'
-          ? { what, published: { epoch: this.publicationEpoch, seq: this.publicationSeq } }
+          ? {
+              what,
+              published: { epoch: this.host.publicationEpoch(), seq: this.host.publicationSeq() },
+            }
           : { what },
       )
     } catch (error) {
@@ -301,16 +204,16 @@ export class ChangeTracking {
 
   theStateWasAskedFor(conversation: string): void {
     if (this.deps.statesMoved === undefined) return
-    this.statesToAsk.add(conversation)
+    this.host.statesToAsk().add(conversation)
     this.askTheFlush()
   }
 
   stateMayHaveMoved(conversation: string): void {
-    this.linkAnswers.invalidate()
+    this.host.linkAnswers().invalidate()
     this.host.moveTheListing()
     this.host.moveThePersons()
     this.host.aServiceMayTakeItsNext(conversation)
-    this.conversationIdle.countTheIdleMinutes(conversation)
+    this.host.conversationIdle().countTheIdleMinutes(conversation)
     this.theStateWasAskedFor(conversation)
   }
 
@@ -335,7 +238,7 @@ export class ChangeTracking {
         .finally(() => {
           this.flushInFlight = undefined
           this.flushAsked = false
-          if (this.flushAgain && !this.launches.closed) {
+          if (this.flushAgain && !this.host.launches().closed) {
             this.flushAgain = false
             this.askTheFlush()
           }
@@ -347,13 +250,13 @@ export class ChangeTracking {
     renamed: (conversation: string) => boolean,
     askerRenamed: (conversation: string) => boolean,
   ): void {
-    for (const [asker, owes] of this.waitsOnTheAnswerOf) {
+    for (const [asker, owes] of this.host.waitsOnTheAnswerOf()) {
       if (renamed(owes)) this.host.stateMayHaveMoved(asker)
     }
-    for (const [giver, holders] of this.waitsOnTheWorkOf) {
+    for (const [giver, holders] of this.host.waitsOnTheWorkOf()) {
       if (holders.some(renamed)) this.host.stateMayHaveMoved(giver)
     }
-    for (const [answerer, askers] of this.owesTheAnswersOf) {
+    for (const [answerer, askers] of this.host.owesTheAnswersOf()) {
       if (askers.some(askerRenamed)) this.host.stateMayHaveMoved(answerer)
     }
   }
@@ -370,16 +273,16 @@ export class ChangeTracking {
     if (this.deps.statesMoved === undefined) return
     try {
       const roster = this.deps.store.agentIdentities()
-      const before = this.rosterAsLastAnnounced
+      const before = this.host.rosterAsLastAnnounced()
       const renamed = (conversation: string): boolean => {
         if (before === null) return true
-        const profile = this.profileOf(conversation)
+        const profile = this.host.profileOf()(conversation)
         const called = (names: readonly AgentIdentity[]): string =>
           nameTheConversation(whoseConversationIs(profile, names))
         return called(before) !== called(roster)
       }
       this.refreshRelatedNames(renamed, (asker) => renamed(this.host.theOneInItsPlace(asker)))
-      this.rosterAsLastAnnounced = roster
+      this.host.setRosterAsLastAnnounced(roster)
     } catch (error) {
       console.warn(`runtime host could not tell whose name moved: ${errorMessage(error)}`)
     }
@@ -388,8 +291,8 @@ export class ChangeTracking {
   heardACommit(change: Committed): void {
     try {
       if (change.resync) {
-        const { run, n } = this.publicationEpoch
-        this.publicationEpoch = { run, n: n + 1, reason: 'resync' }
+        const { run, n } = this.host.publicationEpoch()
+        this.host.setPublicationEpoch({ run, n: n + 1, reason: 'resync' })
         this.host.moveTheListing()
         this.everyKeptReadingIsStale()
         return
@@ -425,22 +328,22 @@ export class ChangeTracking {
     // A rebuild beginning or failing is announced by the door that runs it.
     if (why === 'listing') return
     if (why !== 'deleted') {
-      this.waitAsLastRead.delete(session)
-      this.owedAsLastRead.delete(session)
+      this.host.waitAsLastRead().delete(session)
+      this.host.owedAsLastRead().delete(session)
       this.contextAsLastRead.delete(session)
       this.host.stateMayHaveMoved(session)
     }
     this.host.itsNameMayHaveMoved(session)
-    for (const [giver, holders] of this.waitsOnTheWorkOf) {
+    for (const [giver, holders] of this.host.waitsOnTheWorkOf()) {
       if (holders.includes(session)) this.host.theWorkItGaveMoved(giver)
     }
-    for (const [answerer, askers] of this.owesTheAnswersOf) {
+    for (const [answerer, askers] of this.host.owesTheAnswersOf()) {
       if (askers.includes(session)) this.host.theAnswersItOwesMoved(answerer)
     }
     // A rebuilt ledger carries no routing this app wrote, so only an import can add an edge.
     if (why !== 'imported') return
-    this.routedTo = null
-    for (const [conversation, slot] of this.slots) {
+    this.host.setRoutedTo(null)
+    for (const [conversation, slot] of this.host.slots()) {
       if (slot.session !== null) this.host.theAnswersItOwesMoved(conversation)
     }
   }
@@ -450,13 +353,13 @@ export class ChangeTracking {
    * forgotten, every running conversation is asked again, and every population is announced.
    */
   everyKeptReadingIsStale(): void {
-    this.waitAsLastRead.clear()
-    this.workOutAsLastRead.clear()
-    this.owedAsLastRead.clear()
+    this.host.waitAsLastRead().clear()
+    this.host.workOutAsLastRead().clear()
+    this.host.owedAsLastRead().clear()
     this.contextAsLastRead.clear()
-    this.heldAsLastRead.clear()
-    this.routedTo = null
-    for (const [conversation, slot] of this.slots) {
+    this.host.heldAsLastRead().clear()
+    this.host.setRoutedTo(null)
+    for (const [conversation, slot] of this.host.slots()) {
       if (slot.session !== null) this.host.stateMayHaveMoved(conversation)
     }
     for (const what of RUNTIME_CHANGE_SUBJECTS) this.theWorldMoved(what)
@@ -465,7 +368,7 @@ export class ChangeTracking {
   aRowWasWritten(conversation: string, event: CommittedRow): void {
     const type = event.rowType
     if (
-      !this.repairingStartup &&
+      !this.host.repairingStartup() &&
       (type === 'work_replied' ||
         type === 'work_closed' ||
         type === 'work_taken_back' ||
@@ -475,17 +378,17 @@ export class ChangeTracking {
         type === 'question_recipient_ended')
     )
       queueMicrotask(() => this.host.reconcileWork(new Set([conversation])))
-    if (!this.repairingStartup && MAY_FREE_A_SERVICE.has(type))
+    if (!this.host.repairingStartup() && MAY_FREE_A_SERVICE.has(type))
       this.host.aServiceMayTakeItsNext(conversation)
     if (GRANTS_MAY_MOVE.has(type)) {
-      const live = this.slots.get(conversation)?.session ?? null
+      const live = this.host.slots().get(conversation)?.session ?? null
       if (live !== null) {
         live.grants = undefined
         queueMicrotask(() => this.host.publishStateIfChanged(live))
       }
     }
     if (aWaitReads(type, event.state)) {
-      this.waitAsLastRead.delete(conversation)
+      this.host.waitAsLastRead().delete(conversation)
       this.host.stateMayHaveMoved(conversation)
       this.host.aCardMayHaveEnded(conversation)
     } else if (MOVES_A_LIVE_FACT.has(type) || MOVES_A_PIECE_THAT_WAITS_ON_WHO_WROTE.has(type)) {
@@ -493,16 +396,17 @@ export class ChangeTracking {
     }
     if (MOVES_ITS_NAME.has(type)) this.host.itsNameMayHaveMoved(conversation)
     if (type === 'request_routed' && event.parent !== undefined && event.to !== undefined) {
-      if (this.routedTo !== null && event.to !== 'a-person') {
-        const askers = this.routedTo.get(event.parent)
-        if (askers === undefined) this.routedTo.set(event.parent, new Set([conversation]))
+      const routed = this.host.routedTo()
+      if (routed !== null && event.to !== 'a-person') {
+        const askers = routed.get(event.parent)
+        if (askers === undefined) routed.set(event.parent, new Set([conversation]))
         else askers.add(conversation)
       }
       if (event.to !== 'a-person')
         this.host.theAnswersItOwesMoved(this.host.theOneInItsPlace(event.parent))
     }
     if (aWaitReads(type, event.state) || type === 'status') {
-      for (const [answerer, askers] of this.owesTheAnswersOf) {
+      for (const [answerer, askers] of this.host.owesTheAnswersOf()) {
         if (askers.includes(conversation)) this.host.theAnswersItOwesMoved(answerer)
       }
     }
@@ -518,7 +422,7 @@ export class ChangeTracking {
   }
 
   theAnswersItOwesMoved(conversation: string): void {
-    this.owedAsLastRead.delete(conversation)
+    this.host.owedAsLastRead().delete(conversation)
     this.host.stateMayHaveMoved(conversation)
   }
 
@@ -532,16 +436,16 @@ export class ChangeTracking {
   }
 
   theWorkItGaveMoved(conversation: string): void {
-    this.workOutAsLastRead.delete(conversation)
+    this.host.workOutAsLastRead().delete(conversation)
     this.host.stateMayHaveMoved(conversation)
   }
 
   async sayWhatMoved(): Promise<void> {
-    if (this.launches.closed) return
+    if (this.host.launches().closed) return
     // Another connection's commit is heard before what moved is said.
     this.deps.store.checkCommitted()
-    const asked = [...this.statesToAsk]
-    this.statesToAsk.clear()
+    const asked = [...this.host.statesToAsk()]
+    this.host.statesToAsk().clear()
     const resourcesByPiece = new Map<string, Set<string>>()
     for (const { piece, resources } of this.filesToSay.splice(0)) {
       let kept = resourcesByPiece.get(piece)
@@ -553,17 +457,18 @@ export class ChangeTracking {
       resources: [...resources],
     }))
     const say = this.deps.statesMoved
-    if (say === undefined || this.launches.closed) return
+    if (say === undefined || this.host.launches().closed) return
     const publish = (moved: readonly AgentStateMoved[], kept: readonly KeptFile[]): void => {
       if (moved.length === 0 && kept.length === 0) return
       // A push is newer than every answer composed before it, so it moves the sequence once.
-      const published = { epoch: this.publicationEpoch, seq: ++this.publicationSeq }
+      this.host.setPublicationSeq(this.host.publicationSeq() + 1)
+      const published = { epoch: this.host.publicationEpoch(), seq: this.host.publicationSeq() }
       try {
         say({ moved, kept, published })
       } catch (error) {
         for (const { conversation } of moved) {
           this.stateSaid.delete(conversation)
-          this.statesToAsk.add(conversation)
+          this.host.statesToAsk().add(conversation)
         }
         this.filesToSay.push(...keptOn)
         console.warn(`runtime host could not tell the windows what moved: ${errorMessage(error)}`)
@@ -581,7 +486,7 @@ export class ChangeTracking {
         )
         return
       }
-      await this.windowReads.query(
+      await this.host.windowReads().query(
         {
           kind: 'publication',
           kept: keptOn.map(({ piece, resources }) => ({ piece, resources: [...resources] })),
@@ -591,8 +496,10 @@ export class ChangeTracking {
           const moved =
             reading.states === null
               ? []
-              : this.windowRoutingReads.run(reading.states, () => this.host.statesThatMoved(asked))
-          if (reading.states === null) for (const id of asked) this.statesToAsk.add(id)
+              : this.host
+                  .windowRoutingReads()
+                  .run(reading.states, () => this.host.statesThatMoved(asked))
+          if (reading.states === null) for (const id of asked) this.host.statesToAsk().add(id)
           this.filesToSay.push(...keptOn.filter(({ piece }) => reading.failedFiles.includes(piece)))
           publish(
             moved,
@@ -601,8 +508,8 @@ export class ChangeTracking {
         },
       )
     } catch (error) {
-      if (this.launches.closed) return
-      for (const id of asked) this.statesToAsk.add(id)
+      if (this.host.launches().closed) return
+      for (const id of asked) this.host.statesToAsk().add(id)
       this.filesToSay.push(...keptOn)
       console.warn(`runtime host could not read changed states: ${errorMessage(error)}`)
     }
@@ -615,15 +522,15 @@ export class ChangeTracking {
       reads = this.host.cardReads()
     } catch (error) {
       console.warn(`runtime host could not say what its agents are doing: ${errorMessage(error)}`)
-      for (const conversation of asked) this.statesToAsk.add(conversation)
+      for (const conversation of asked) this.host.statesToAsk().add(conversation)
       return []
     }
     const unread = rowsUnreadOnce()
     const read = this.host.oneLedgerReadPerAnswer(unread)
-    const workOut = this.windowRoutingReads.active
+    const workOut = this.host.windowRoutingReads().active
       ? this.host.oneStateWorkOutReadPerAnswer(unread)
       : this.workOutAsKept(this.host.oneWorkOutReadPerAnswer(unread))
-    const snapshotRead = this.windowRoutingReads.active
+    const snapshotRead = this.host.windowRoutingReads().active
       ? this.host.oneStateLedgerReadPerAnswer(unread)
       : undefined
     const owed =
@@ -633,22 +540,24 @@ export class ChangeTracking {
     const moved: AgentStateMoved[] = []
     for (const conversation of asked) {
       try {
-        const runs = this.slots.has(conversation)
+        const runs = this.host.slots().has(conversation)
         const fullLedger =
           snapshotRead === undefined
-            ? ((runs ? this.waitAsLastRead.get(conversation) : undefined) ?? read(conversation))
+            ? ((runs ? this.host.waitAsLastRead().get(conversation) : undefined) ??
+              read(conversation))
             : undefined
         const ledger = snapshotRead?.(conversation) ?? fullLedger ?? read(conversation)
-        if (runs && fullLedger !== undefined) this.waitAsLastRead.set(conversation, fullLedger)
+        if (runs && fullLedger !== undefined)
+          this.host.waitAsLastRead().set(conversation, fullLedger)
         const state = this.host.stateOf(conversation, reads, unread, ledger, workOut, owed)
         const limits = this.host.providerBlockDisclosure(conversation)
         const said = JSON.stringify({ state, ...limits })
         if (this.stateSaid.get(conversation)?.key === said) continue
         this.stateSaid.set(conversation, { key: said, state })
-        this.providerBlockSaid.set(conversation, JSON.stringify(limits))
+        this.host.providerBlockSaid().set(conversation, JSON.stringify(limits))
         moved.push({ conversation, state, ...limits })
       } catch (error) {
-        this.statesToAsk.add(conversation)
+        this.host.statesToAsk().add(conversation)
         console.warn(
           `runtime host could not say what ${conversation} is doing: ${errorMessage(error)}`,
         )
@@ -659,19 +568,19 @@ export class ChangeTracking {
 
   workOutAsKept(read: WorkOutOf): WorkOutOf {
     return (id) => {
-      const runs = this.slots.has(id)
-      const workOut = (runs ? this.workOutAsLastRead.get(id) : undefined) ?? read(id)
-      if (runs) this.workOutAsLastRead.set(id, workOut)
+      const runs = this.host.slots().has(id)
+      const workOut = (runs ? this.host.workOutAsLastRead().get(id) : undefined) ?? read(id)
+      if (runs) this.host.workOutAsLastRead().set(id, workOut)
       return workOut
     }
   }
 
   owedAsKept(read: OwedBy): OwedBy {
-    if (this.windowRoutingReads.active) return read
+    if (this.host.windowRoutingReads().active) return read
     return (id) => {
-      const runs = this.slots.has(id)
-      const owed = (runs ? this.owedAsLastRead.get(id) : undefined) ?? read(id)
-      if (runs) this.owedAsLastRead.set(id, owed)
+      const runs = this.host.slots().has(id)
+      const owed = (runs ? this.host.owedAsLastRead().get(id) : undefined) ?? read(id)
+      if (runs) this.host.owedAsLastRead().set(id, owed)
       return owed
     }
   }
