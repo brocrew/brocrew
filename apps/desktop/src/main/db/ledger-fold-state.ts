@@ -87,6 +87,21 @@ export function createLedgerFoldState(
     }
     return true
   }
+  /**
+   * Inside a store transaction a fold kept before it may still answer, when it is current: every
+   * write on this connection forgets the folds of the conversation it touched, inside a
+   * transaction too, so a rollback only undoes writes whose folds are already gone. Nothing folded
+   * inside it is kept, and nothing kept is carried forward there.
+   */
+  function theKeptFoldsMayAnswer(): boolean {
+    if (oneSnapshot || !db.inTransaction) return theFoldsMayBeKept()
+    if (foldsWatched !== 'yes') return false
+    const known = selectWhatTheFoldsKnow.get(...foldWatchTriggers(aFoldRowWasWritten)) as {
+      version: number
+      watching: number
+    }
+    return known.watching === 3 && known.version === foldsSeenAt
+  }
   function forgetEveryFold(): void {
     for (const kept of keptFolds) kept.clear()
     invalidateAllWorkReads()
@@ -177,7 +192,7 @@ export function createLedgerFoldState(
     }
     // The same answer, only where it is kept and still current: this read never makes the fold.
     onlyIfKept.set(foldWhole, (sessionId) => {
-      if (!theFoldsMayBeKept()) return null
+      if (!theKeptFoldsMayAnswer()) return null
       const { generation, newest } = foldHead(sessionId)
       const held = folded.get(sessionId)
       return held?.generation === generation && held.newest === newest
@@ -187,7 +202,7 @@ export function createLedgerFoldState(
     // Without `noteSkip` there is no telling whether the fold read every row, so such a read
     // keeps nothing.
     const read = (sessionId: string, noteSkip?: SkipNote, unkept?: (sessionId: string) => T): T => {
-      if (!theFoldsMayBeKept()) return fold(sessionId, noteSkip)
+      if (!theKeptFoldsMayAnswer()) return fold(sessionId, noteSkip)
       const { generation, newest } = foldHead(sessionId)
       const held = folded.get(sessionId)
       if (held?.generation === generation) {
@@ -195,7 +210,12 @@ export function createLedgerFoldState(
           keep(sessionId, held)
           return held.answer
         }
-        if (carriedForward !== undefined && newest !== null && newest > (held.newest ?? -1)) {
+        if (
+          carriedForward !== undefined &&
+          (oneSnapshot || !db.inTransaction) &&
+          newest !== null &&
+          newest > (held.newest ?? -1)
+        ) {
           let answer: T | null
           try {
             answer = carriedForward(sessionId, generation, held.newest ?? -1, held.answer)

@@ -17,8 +17,8 @@ export function observeLedgerFolds(): Plugin {
         "? (noteFold(snapshotKey, 'keptOnly'), { answer: held.answer })",
       )
       replace(
-        'if (!theFoldsMayBeKept()) return fold(sessionId, noteSkip)',
-        "if (!theFoldsMayBeKept()) { noteFold(snapshotKey, 'rebuilt'); return fold(sessionId, noteSkip) }",
+        'if (!theKeptFoldsMayAnswer()) return fold(sessionId, noteSkip)',
+        "if (!theKeptFoldsMayAnswer()) { noteFold(snapshotKey, 'rebuilt'); return fold(sessionId, noteSkip) }",
       )
       replace(
         'keep(sessionId, held)\n          return held.answer',
