@@ -11,8 +11,9 @@ import type { AServiceWorld } from './helpers/a-service-world'
 import { withADoor } from './helpers/a-door'
 
 /**
- * The window holds a conversation's sends until its pick is answered, so these ordinary failures
- * have to answer it: a server that goes away, a program that stops, a removed connection.
+ * The window holds a conversation's sends until its pick is answered. A stopped program or a removed
+ * connection does not end a list read already out: the read ends on its own limit, and the pick has
+ * to be answered then. A lost server link refuses the calls waiting on it.
  */
 
 vi.mock('../src/main/remote-server/ssh', () => ({
@@ -102,7 +103,7 @@ async function aPickOnItsWay(connectionOfItsOwn: boolean) {
   return { added, pick, handles, answer: () => answer(), fail: (why: Error) => fail(why) }
 }
 
-it('is answered when the provider program stops and its list read fails', async () => {
+it('is answered once its list read ends, though the program stopped meanwhile', async () => {
   const { pick, handles, fail } = await aPickOnItsWay(false)
   const outcome = outcomeOf(pick)
   handles[0]!.simulateError('the fictional program stopped', true)
@@ -110,7 +111,7 @@ it('is answered when the provider program stops and its list read fails', async 
   expect(await outcome).not.toBe('still waiting')
 })
 
-it('is answered when its connection is removed while it waits', async () => {
+it('is answered once its list read ends, though its connection was removed meanwhile', async () => {
   const { added, pick, answer } = await aPickOnItsWay(true)
   const outcome = outcomeOf(pick)
   world.db.prepare('UPDATE provider_connection SET enabled = 0 WHERE id = ?').run(added!.id)
@@ -118,7 +119,7 @@ it('is answered when its connection is removed while it waits', async () => {
   expect(await outcome).not.toBe('still waiting')
 })
 
-it('is refused when the link to its server is lost, though the server never answers', async () => {
+it('has a call waiting on a server refused when the link closes', async () => {
   const bridge = agentHostBridge({ connection: 'fictional-lost', host: 'fictional-host' })
   const asked = bridge.ask('session.call', { key: 'session' })
   const outcome = outcomeOf(asked)
