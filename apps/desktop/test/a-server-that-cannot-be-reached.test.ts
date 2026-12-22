@@ -122,9 +122,12 @@ it('a give that starts a new conversation on a server that is down says why, and
     })
     expect(given.text).toContain(SAID_NOT_STARTED)
     expect(given.text).toContain(DENIED)
-    expect(given.text).toContain('send a message to this address')
+    expect(given.text).toContain(
+      "BroCrew starts it once the server is back, so don't give it again. If BroCrew restarts first, any message to this address starts it.",
+    )
 
-    // Back up: a message to that address starts it, and it takes the kept task.
+    // Back up, and before the app's own check a message to that address starts it: it takes the
+    // kept task.
     nextLink(true)
     const owner = (given.structured as { agent: string }).agent
     const sent = await call('message_agent', { agent: owner, text: 'The server is back.' })

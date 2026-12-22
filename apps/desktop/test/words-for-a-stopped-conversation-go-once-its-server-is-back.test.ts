@@ -300,6 +300,47 @@ it('a start refused once its server is back is not tried again', async () => {
   }
 }, 30_000)
 
+// Work for a conversation that never ran starts it by the same check, with the same limits.
+it.each(['arrives once by itself', 'is tried once when that start is refused'] as const)(
+  'work given to a new conversation while its server is out of reach %s when the server is back',
+  async (then) => {
+    const f = await besideAHelper()
+    try {
+      const { text, structured } = await callAs(f.app, f.helper, 'give_work', {
+        profile: 'brobot',
+        to: 'new',
+        conversation_title: 'Clock check',
+        title: 'Read the clock',
+        brief: 'The words.',
+        definition_of_done: 'The time is reported.',
+        connectionId: f.made.connection.id,
+        model: 'fake-codex-a',
+      })
+      expect(text).toMatch(SAYS_IT_STARTS)
+      const id = String(structured['agent'])
+      const words = () =>
+        f.made.world.store
+          .events(id)
+          .filter(({ event }) => event.type === 'user_turn' && event.text.includes('The words.'))
+      const started = f.made.start.mock.calls.length
+      for (let check = 0; check < 3; check += 1) await f.app.recheckDisconnectedServers()
+      expect(f.made.start).toHaveBeenCalledTimes(started)
+
+      if (then !== 'arrives once by itself')
+        f.made.start.mockRejectedValueOnce(new Error('The fictional sign-in is refused.'))
+      f.made.nextLink()
+      await f.app.recheckDisconnectedServers()
+      if (then === 'arrives once by itself') await vi.waitFor(() => expect(words()).toHaveLength(1))
+      for (let check = 0; check < 2; check += 1) await f.app.recheckDisconnectedServers()
+      expect(f.made.start).toHaveBeenCalledTimes(started + 1)
+      expect(words()).toHaveLength(then === 'arrives once by itself' ? 1 : 0)
+    } finally {
+      await f.done()
+    }
+  },
+  30_000,
+)
+
 // The server is back, and before the app's own check somebody else's start is refused for another
 // reason: the check does not try it once more, and nobody is told that it will.
 it.each(['another message', 'the person’s Send'] as const)(

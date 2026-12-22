@@ -2533,7 +2533,7 @@ export class RuntimeHost implements LiveHost {
     try {
       return await this.startSession(slot, input, sink ?? NO_SURFACE, spawn, recordingGive)
     } catch (error) {
-      await this.launching.cleanUpAFailedStart(slot)
+      await this.launching.cleanUpAFailedStart(slot, error)
       if (recordingGive) {
         this.theWorldMoved('conversations')
         this.theWorldMoved('agents')
