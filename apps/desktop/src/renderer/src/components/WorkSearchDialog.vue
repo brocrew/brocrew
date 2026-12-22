@@ -3,7 +3,7 @@ import { vButtonKeys } from '../lib/button-keys'
 import { TASK_STATES } from '../../../shared/task-contracts'
 import type { TaskState } from '../../../shared/task-contracts'
 
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, ref, useId, useTemplateRef, watch } from 'vue'
 
 import { WORK_STATE_WORD } from '../../../shared/work-state-words'
 import type { WorkSearchHit, WorkSearchQuery, WorkSearchResult } from '../../../shared/work-search'
@@ -13,8 +13,9 @@ import {
   workSearchPalettePage,
   type WorkSearchPalettePage,
 } from '../lib/work-search-palette'
-import OverlayHost from './OverlayHost.vue'
+import ListDialogShell from './ListDialogShell.vue'
 import MarkdownWords from './MarkdownWords.vue'
+import OverlayHost from './OverlayHost.vue'
 
 const props = defineProps<{
   conversation: string
@@ -29,6 +30,11 @@ const result = ref<WorkSearchPalettePage | null>(null)
 const failure = ref<string | null>(null)
 const busy = ref(false)
 let request = 0
+const titleId = useId()
+const formId = useId()
+// The words are what a person came to type; after the dialog layer has taken its focus.
+const field = useTemplateRef<HTMLInputElement>('field')
+onMounted(() => setTimeout(() => field.value?.focus(), 0))
 
 watch([() => props.conversation, scope, state, words], () => {
   request++
@@ -71,35 +77,58 @@ async function runSearch(more = false): Promise<void> {
 
 <template>
   <OverlayHost :label="WORK_SEARCH_WORDS.action" @close="emit('close')">
-    <section class="work-search" data-cy="work-search">
-      <h2>{{ WORK_SEARCH_WORDS.action }}</h2>
-      <form class="query" @submit.prevent="runSearch()">
+    <ListDialogShell
+      class="work-search"
+      :title-id="titleId"
+      data-cy="work-search"
+      @close="emit('close')"
+    >
+      <template #title>{{ WORK_SEARCH_WORDS.action }}</template>
+      <template #search>
         <input
+          ref="field"
           v-model="words"
           type="search"
           maxlength="200"
+          :form="formId"
           :aria-label="WORK_SEARCH_WORDS.input"
           :placeholder="WORK_SEARCH_WORDS.input"
           data-cy="work-search-words"
         />
-        <select v-model="scope" :aria-label="WORK_SEARCH_WORDS.action" data-cy="work-search-scope">
-          <option value="mine">{{ WORK_SEARCH_WORDS.mine }}</option>
-          <option value="this-conversation">{{ WORK_SEARCH_WORDS.conversation }}</option>
-          <option value="all">{{ WORK_SEARCH_WORDS.all }}</option>
-        </select>
-        <select v-model="state" :aria-label="WORK_SEARCH_WORDS.states" data-cy="work-search-state">
-          <option value="">{{ WORK_SEARCH_WORDS.states }}</option>
-          <option v-for="one in TASK_STATES" :key="one" :value="one">
-            {{ WORK_STATE_WORD[one] }}
-          </option>
-        </select>
-        <button type="submit" :disabled="busy" data-cy="work-search-submit">
-          {{ WORK_SEARCH_WORDS.search }}
-        </button>
-      </form>
-      <p v-if="failure !== null" role="alert" data-cy="work-search-failure">{{ failure }}</p>
-      <template v-if="result !== null">
-        <p v-if="result.hits.length === 0" data-cy="work-search-empty">
+      </template>
+      <template #controls>
+        <form :id="formId" class="query" @submit.prevent="runSearch()">
+          <select
+            v-model="scope"
+            class="list-sort"
+            :aria-label="WORK_SEARCH_WORDS.action"
+            data-cy="work-search-scope"
+          >
+            <option value="mine">{{ WORK_SEARCH_WORDS.mine }}</option>
+            <option value="this-conversation">{{ WORK_SEARCH_WORDS.conversation }}</option>
+            <option value="all">{{ WORK_SEARCH_WORDS.all }}</option>
+          </select>
+          <select
+            v-model="state"
+            class="list-sort"
+            :aria-label="WORK_SEARCH_WORDS.states"
+            data-cy="work-search-state"
+          >
+            <option value="">{{ WORK_SEARCH_WORDS.states }}</option>
+            <option v-for="one in TASK_STATES" :key="one" :value="one">
+              {{ WORK_STATE_WORD[one] }}
+            </option>
+          </select>
+          <button type="submit" class="bb-button" :disabled="busy" data-cy="work-search-submit">
+            {{ WORK_SEARCH_WORDS.search }}
+          </button>
+        </form>
+        <p v-if="failure !== null" class="list-count" role="alert" data-cy="work-search-failure">
+          {{ failure }}
+        </p>
+      </template>
+      <template v-if="result !== null" #results>
+        <p v-if="result.hits.length === 0" class="list-empty" data-cy="work-search-empty">
           {{ WORK_SEARCH_WORDS.empty }}
         </p>
         <ol class="hits bb-plain-list" data-cy="work-search-hits">
@@ -153,70 +182,41 @@ async function runSearch(more = false): Promise<void> {
             </div>
           </li>
         </ol>
-        <p v-if="result.rows_unread > 0 || result.ledgers_skipped > 0" data-cy="work-search-unread">
+        <p
+          v-if="result.rows_unread > 0 || result.ledgers_skipped > 0"
+          class="list-count"
+          data-cy="work-search-unread"
+        >
           {{ WORK_SEARCH_WORDS.unread }}
         </p>
-        <p v-if="result.next_cursor !== null" data-cy="work-search-older">
+        <p v-if="result.next_cursor !== null" class="list-count" data-cy="work-search-older">
           {{ WORK_SEARCH_WORDS.older }}
         </p>
         <button
           v-if="result.next_cursor !== null"
           type="button"
+          class="bb-button"
           :disabled="busy"
           data-cy="work-search-more"
           @click="runSearch(true)"
         >
           {{ WORK_SEARCH_WORDS.more }}
         </button>
-        <p>{{ WORK_SEARCH_WORDS.changing }}</p>
+        <p class="list-count">{{ WORK_SEARCH_WORDS.changing }}</p>
       </template>
-    </section>
+    </ListDialogShell>
   </OverlayHost>
 </template>
 
 <style scoped>
 .work-search {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-5);
-  width: min(48rem, calc(100vw - var(--space-8)));
-  max-height: 80vh;
-  overflow-y: auto;
-  padding: var(--space-6);
-}
-h2,
-p {
-  margin: 0;
+  --list-dialog-w: 48rem;
 }
 .query {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
-}
-input {
-  flex: 1 1 100%;
-  min-width: 0;
-}
-input,
-select,
-button {
-  font: inherit;
-  color: var(--text);
-  background: var(--panel);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-md);
-  padding: var(--space-2) var(--space-3);
-}
-select {
-  min-width: 0;
-  flex: 1 1 auto;
-}
-button {
-  cursor: pointer;
-}
-button:disabled {
-  cursor: default;
-  opacity: 0.6;
 }
 .hit {
   display: flex;

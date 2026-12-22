@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { userEvent } from 'vitest/browser'
 import { h, nextTick, ref } from 'vue'
 import type { ClientSessionApi } from '../../src/shared/client-session-api'
 import type { WorkSearchResult } from '../../src/shared/work-search'
@@ -148,4 +149,19 @@ it('ignores a pending response after the conversation closes the dialog, then us
   expect(mounted.view.q('work-search-failure').textContent).toBe(
     'Work search is busy with other searches. Try again in a moment.',
   )
+})
+
+it('opens in the shared list frame with the field ready: Enter searches, and × closes it', async () => {
+  const searchWork = vi.fn<ClientSessionApi['searchWork']>(async () => empty)
+  const { view } = screen({ searchWork })
+  await open(view)
+  const dialog = view.q('work-search')
+  expect(dialog.classList).toContain('list-dialog')
+  await vi.waitFor(() => expect(document.activeElement).toBe(view.q('work-search-words')))
+  await userEvent.keyboard('bread{Enter}')
+  await vi.waitFor(() => expect(view.all('work-search-empty')).toHaveLength(1))
+  expect(searchWork.mock.calls[0]?.[0].query.words).toBe('bread')
+  dialog.querySelector<HTMLButtonElement>('.list-head button')!.click()
+  await nextTick()
+  expect(view.all('work-search')).toHaveLength(0)
 })

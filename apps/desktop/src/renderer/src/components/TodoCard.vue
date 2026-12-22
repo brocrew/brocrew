@@ -293,11 +293,11 @@ const answerable = computed(() => props.canAnswer && props.card.listed && !props
 .todo-more .icon {
   width: var(--icon-sm);
   height: var(--icon-sm);
-  transform: rotate(-90deg);
+  transform: rotate(90deg);
 }
 
 .todo-more[aria-expanded='true'] .icon {
-  transform: none;
+  transform: rotate(-90deg);
 }
 
 .todo-note {
