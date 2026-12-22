@@ -36,7 +36,12 @@ const LONG_HEADING = {
 const Rows = defineComponent({
   setup: () => () =>
     h('div', { style: 'display:block;width:100%;padding-top:16px' }, [
-      h(QueuedMessage, { item: RETRACTED as never, identities: null, ownAgent: null, mayCarryOn: false }),
+      h(QueuedMessage, {
+        item: RETRACTED as never,
+        identities: null,
+        ownAgent: null,
+        mayCarryOn: false,
+      }),
       h(QueuedMessage, {
         item: LONG_HEADING as never,
         identities: null,
