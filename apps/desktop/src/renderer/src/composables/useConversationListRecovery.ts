@@ -42,9 +42,12 @@ export function useConversationListRecovery(workspace: () => string | null, rese
     if (disposed || appClosing.value) for (const answered of waiting) answered()
     else owed = waiting
   }
+  // The window's folder first arrives after the first read was asked, of that same workspace: only a
+  // change of folder leaves a read stale.
   watch(
     workspace,
-    () => {
+    (_now, before) => {
+      if (before === null) return
       invalidate()
       reset()
     },

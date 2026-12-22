@@ -73,6 +73,31 @@ it('shows loading until the first list answer is accepted', async () => {
   expect(loading(out)).toHaveLength(0)
 })
 
+it('the folder arriving after the first read keeps that read: the list is asked for once', async () => {
+  providersBridge()
+  const read = vi.fn(async () => rows)
+  window.api.runtime.listResumable = read
+  window.api.runtime.listUnresumable = vi.fn(async () => [])
+  window.api.runtime.listConversations = vi.fn(
+    listingOf(
+      () => window.api.runtime.listResumable(),
+      () => window.api.runtime.listUnresumable(),
+    ),
+  )
+  const folder = ref<{ path: string; name: string; isDefault: boolean } | null>(null)
+  const m = mount(
+    defineComponent(
+      () => () =>
+        h(SideRail, { open: [], activeId: null, place: null, workspaceFolder: folder.value }),
+    ),
+    {},
+  )
+  folder.value = { path: '/fictional/first', name: 'First', isDefault: false }
+  await flush()
+  expect(window.api.runtime.listConversations).toHaveBeenCalledTimes(1)
+  expect(m.host.querySelectorAll('[data-cy^="open-session-"]')).toHaveLength(1)
+})
+
 it('does not call an accepted empty list loading', async () => {
   const out = open(vi.fn(async () => []))
   await flush()
