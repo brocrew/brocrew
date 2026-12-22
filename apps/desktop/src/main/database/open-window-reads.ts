@@ -56,18 +56,25 @@ export function openWindowReads(host: WindowReadHost & { invalidateListing(): vo
     )
   }
 
-  async function keepCheckpoint(): Promise<void> {
+  async function keepCheckpoint(): Promise<boolean> {
     try {
-      await cache.keepCheckpoint()
+      return await cache.keepCheckpoint()
     } catch (error) {
       console.warn(`runtime host could not keep the window checkpoint: ${errorMessage(error)}`)
+      return false
     }
   }
 
+  // A read that stopped at its byte bound is followed at once, so a relaunch finds the folds kept.
   function scheduleCheckpoint(after: number): void {
     checkpointTimer = setTimeout(() => {
       scheduleCheckpoint(WINDOW_CHECKPOINT_EVERY_MS)
-      void keepCheckpoint()
+      const next = checkpointTimer
+      void keepCheckpoint().then((more) => {
+        if (!more || checkpointTimer !== next) return
+        clearTimeout(next)
+        scheduleCheckpoint(WINDOW_CHECKPOINT_FIRST_MS)
+      })
     }, after)
     checkpointTimer.unref?.()
   }
@@ -80,6 +87,9 @@ export function openWindowReads(host: WindowReadHost & { invalidateListing(): vo
     incidentsForWindow,
     /** Called after the first window load, then the timer keeps folds at the existing cadence. */
     startCheckpointing: () => scheduleCheckpoint(WINDOW_CHECKPOINT_FIRST_MS),
-    stopCheckpointing: () => clearTimeout(checkpointTimer),
+    stopCheckpointing: () => {
+      clearTimeout(checkpointTimer)
+      checkpointTimer = undefined
+    },
   }
 }
