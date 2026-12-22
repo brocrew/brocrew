@@ -1,6 +1,7 @@
 import { expect, it, vi } from 'vitest'
 import type { SessionHandle } from '@brobot2/runtime'
 import type { SessionMachine } from '../../../packages/runtime/src/internal/session-machine'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { aServiceWorld, callAs, type AServiceWorld } from './helpers/a-service-world'
 
 // Card 1666: an agent whose message or answer started a turn the provider refused is told so,
@@ -49,6 +50,25 @@ async function itsTurnCarries(world: AServiceWorld, words: string) {
   await vi.waitFor(() => expect(toldTo(world, 'helper', words)).toHaveLength(1))
   await vi.waitFor(() => expect(world.handleOf('helper').status()).toBe('working'))
 }
+
+/** One reconciliation of the holder, and every notice it sends the target, settled. */
+async function reconcile(host: RuntimeHost, holder: string, target: string) {
+  const lane = host as unknown as {
+    workReconciler: { run(holders: Set<string>): Promise<void> }
+    deliveryAndWindow: { afterWhatArrivedFirst<T>(id: string, then: () => Promise<T>): Promise<T> }
+  }
+  await lane.workReconciler.run(new Set([holder]))
+  await lane.deliveryAndWindow.afterWhatArrivedFirst(target, async () => undefined)
+}
+
+/** The refusal notices the holder's ledger records as planned for the target. */
+const noticesPlannedFor = (world: AServiceWorld, holder: string, target: string) =>
+  world.store
+    .reconciliationReceiptsForOwner(holder)
+    .filter(
+      (one) =>
+        one.kind === 'provider-turn-failed' && one.target === target && one.outcome === 'planned',
+    ).length
 
 /** The provider refuses the helper's running turn. */
 const refuseTheHelpersTurn = (world: AServiceWorld) =>
@@ -179,3 +199,79 @@ it('tells an agent that its question went into a refused turn', async () => {
     await world.cleanUp()
   }
 })
+
+it('tells each sender of its own refusal, even when a newer turn was refused before it heard', async () => {
+  // The helper stays running between turns, with no reminder turn of its own.
+  const world = aServiceWorld({ holderReminders: 'declined' })
+  try {
+    world.anAgent('second', 'normal')
+    const { host, caller, helper } = await aHelperWithAPiece(world)
+    const second = await world.aPersonOpens(host, 'second')
+    const hold = holdTheNextTurn(world)
+    await callAs(host, caller, 'message_agent', {
+      agent: helper,
+      text: 'The first fictional note.',
+    })
+    await itsTurnCarries(world, 'The first fictional note.')
+    // The caller cannot start yet, so its notice waits while the next turn is refused.
+    await host.close(caller, world.window)
+    let letItStart!: () => void
+    world.startsWait = new Promise<void>((resolve) => {
+      letItStart = resolve
+    })
+    refuseTheHelpersTurn(world)
+    await vi.waitFor(() => expect(world.handleOf('helper').status()).not.toBe('working'))
+    await callAs(host, second, 'message_agent', {
+      agent: helper,
+      text: 'The second fictional note.',
+    })
+    await itsTurnCarries(world, 'The second fictional note.')
+    refuseTheHelpersTurn(world)
+    await vi.waitFor(() => expect(toldTo(world, 'second', reason)).toHaveLength(1))
+    expect(toldTo(world, 'second', reason)[0]).toContain('“The second fictional note.”')
+    letItStart()
+    world.startsWait = null
+    await vi.waitFor(() => expect(toldTo(world, 'caller', reason)).toHaveLength(1))
+    expect(toldTo(world, 'caller', reason)[0]).toContain('“The first fictional note.”')
+    expect(toldTo(world, 'caller', reason)[0]).not.toContain('second fictional')
+    hold()
+  } finally {
+    await world.cleanUp()
+  }
+})
+
+it.each([
+  [23, 1],
+  [25, 0],
+])(
+  'a refusal %i hours old when it is first read tells its sender %i times',
+  async (hours, times) => {
+    // No reminder turn of the helper's own comes after the refusal and hides it.
+    const world = aServiceWorld({ holderReminders: 'declined' })
+    try {
+      const { host, caller, helper } = await aHelperWithAPiece(world)
+      await host.close(helper, world.window)
+      // A refusal recorded before this build, so no notice was planned for its sender.
+      const append = (event: Parameters<typeof world.store.append>[2]) =>
+        world.store.append(helper, world.store.nextOrdinal(helper), event, world.clock++)
+      append({
+        type: 'user_turn',
+        text: 'An earlier fictional note.',
+        attribution: 'app_authored',
+        relayedFrom: caller,
+        says: 'note',
+      })
+      append({ type: 'turn', state: 'failed', ...blocked })
+      world.clock += hours * 60 * 60_000
+      await reconcile(host, helper, caller)
+      if (times === 1)
+        await vi.waitFor(() => expect(toldTo(world, 'caller', reason)).toHaveLength(1))
+      await reconcile(host, helper, caller)
+      await host.closeAll()
+      expect(toldTo(world, 'caller', reason)).toHaveLength(times)
+      expect(noticesPlannedFor(world, helper, caller)).toBe(times)
+    } finally {
+      await world.cleanUp()
+    }
+  },
+)
