@@ -10,7 +10,7 @@ import { applyMigrations } from '../src/main/db/migrate'
 const BASE_ROWS = Number(process.env.EC_BASE ?? '200000')
 const MEASURED = Number(process.env.EC_MEASURED ?? '40000')
 const SESSIONS = 400
-const ROUNDS = Number(process.env.EC_ROUNDS ?? '3')
+const ROUNDS = Number(process.env.EC_ROUNDS ?? '6')
 
 let seed = 4242
 const random = () => {
@@ -100,14 +100,21 @@ describe('what each events index costs a written and a deleted row', () => {
     try {
       const probe = openDatabase(join(directory, 'probe.sqlite'))
       applyMigrations(probe, join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations'))
-      const names = (probe.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'events' AND sql IS NOT NULL AND name <> 'events_session_ordinal_uq' ORDER BY name`).all() as { name: string }[]).map((r) => r.name)
       probe.close()
-      const variants: [string, string[]][] = [['all', []], ...names.map((n): [string, string[]] => [n, [n]])]
+      const unused = ['events_instruction_ask_idx', 'events_mcp_request_idx']
+      const heavy = ['events_fold_idx', 'events_pieces_keys_idx', 'events_routed_keys_idx']
+      const variants: [string, string[]][] = [
+        ['all', []],
+        ['the two nobody reads', unused],
+        ['the two nobody reads and events_session_idx', [...unused, 'events_session_idx']],
+        ['the three payload-copy covering indexes', heavy],
+      ]
       const results = new Map<string, { insert: number[]; delete: number[] }>()
-      for (let round = 0; round < ROUNDS; round += 1) {
+      for (let round = 0; round < ROUNDS + 1; round += 1) {
         const order = round % 2 === 0 ? variants : [...variants].reverse()
         for (const [label, without] of order) {
           const r = build(directory, without)
+          if (round === 0) continue
           const held = results.get(label) ?? { insert: [], delete: [] }
           held.insert.push(r.insertUs)
           held.delete.push(r.deleteUs)
@@ -118,7 +125,7 @@ describe('what each events index costs a written and a deleted row', () => {
       console.info(`ECX all indexes: insert ${median(all.insert).toFixed(1)} us/row (${all.insert.map((v) => v.toFixed(1)).join(' ')}), delete ${median(all.delete).toFixed(1)} us/row (${all.delete.map((v) => v.toFixed(1)).join(' ')})`)
       for (const [label, held] of results) {
         if (label === 'all') continue
-        console.info(`ECX without ${label}: insert saves ${(median(all.insert) - median(held.insert)).toFixed(2)} us/row, delete saves ${(median(all.delete) - median(held.delete)).toFixed(2)} us/row | insert ${held.insert.map((v) => v.toFixed(1)).join(' ')} | delete ${held.delete.map((v) => v.toFixed(1)).join(' ')}`)
+        console.info(`ECX without ${label}: insert ${median(held.insert).toFixed(1)} us/row (saves ${(median(all.insert) - median(held.insert)).toFixed(2)}), delete ${median(held.delete).toFixed(1)} us/row (saves ${(median(all.delete) - median(held.delete)).toFixed(2)}) | insert ${held.insert.map((v) => v.toFixed(1)).join(' ')} | delete ${held.delete.map((v) => v.toFixed(1)).join(' ')}`)
       }
       expect(results.size).toBeGreaterThan(1)
     } finally {
