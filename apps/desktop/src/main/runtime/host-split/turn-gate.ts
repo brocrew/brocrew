@@ -159,7 +159,7 @@ export class TurnGate {
 
   async assertSignInCurrent(session: HostedSession, verb: 'send' | 'queue'): Promise<void> {
     const keyChanged = this.keyChangedSinceStart(session)
-    if (!keyChanged && (await session.handle.checkSignIn?.()) !== true) {
+    if (!keyChanged && !(await session.handle.checkSignIn?.())) {
       delete session.reopenedForWhatWaited
       return
     }
