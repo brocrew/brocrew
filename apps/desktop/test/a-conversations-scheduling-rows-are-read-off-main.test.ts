@@ -126,9 +126,7 @@ const readAheadOf = (host: RuntimeHost): ReadAhead =>
 
 /** The rows this app wrote to mark a reset of the provider's conversation. */
 const resetRows = (id: string) =>
-  store
-    .events(id)
-    .filter(({ event }) => event.type === 'scheduled_work' && event.reset === true)
+  store.events(id).filter(({ event }) => event.type === 'scheduled_work' && event.reset === true)
 
 let call = 0
 const makes = (id: string, job: typeof ONE_SHOT) =>
