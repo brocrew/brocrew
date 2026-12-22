@@ -62,6 +62,8 @@ watch(
   },
   { immediate: true },
 )
+/** An unfinished checklist whose turn is over stays listed, but not as running. */
+const resting = computed(() => !!props.checklist && props.state.planId !== props.checklist.id)
 const historyOpen = ref(false)
 const unavailable = ref(false)
 const asked = ref(new Set<string>())
@@ -109,7 +111,7 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
     @toggle="fold = shown ? 'true' : 'false'"
   >
     <template #title><span data-cy="running-now-title">Jobs</span></template>
-    <p class="subheading first">Running now</p>
+    <p v-if="!resting" class="subheading first">Running now</p>
     <CardSection
       v-if="checklist"
       class="checklist"
@@ -139,6 +141,7 @@ async function open(run: Pick<PanelRun, 'target' | 'itemId'>): Promise<void> {
       </template>
       <PlanEntry :item="checklist" embedded compact />
     </CardSection>
+    <p v-if="resting && runs.active.length" class="subheading">Running now</p>
     <div data-cy="running-now-rows">
       <PanelRunRow
         v-for="run in runs.active"

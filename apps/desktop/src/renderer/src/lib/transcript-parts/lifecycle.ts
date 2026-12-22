@@ -163,8 +163,7 @@ export function markReopened(state: TranscriptState): void {
   closeThinking(state)
   // The replayed checklist stands as history, and a NEW turn's plan must open its own block rather
   // than overwrite it (028). Its unfinished step is not running either, so it rests as pending.
-  state.planId = null
-  restActiveSteps(state)
+  restChecklist(state)
   stopRunningSubAgents(state) // whatever it was doing died with the last session (029)
   stopOpenToolCalls(state) // and so did whatever it had running (074)
   stopDetachedWork(state) // …and so did what it had deliberately left running (248)
@@ -208,7 +207,7 @@ export function markReadOnly(state: TranscriptState, reason: string): void {
   // animates an `active` step, so a recording of a session that died on step 2 of 5 sits there
   // pulsing under a "Read-only" banner. The step did not finish, so it goes back to `pending` —
   // which is what it was, and is the only one of the three that is still true.
-  restActiveSteps(state)
+  restChecklist(state)
 }
 
 /** Stop attributing deltas to the open assistant item (a turn ended, or a message replaced it). */
@@ -277,7 +276,7 @@ export function markTerminal(state: TranscriptState, reason: string): void {
   stopDetachedWork(state)
   // Nor is the checklist's unfinished step running: a stream that breaks mid-turn records no turn
   // ending to rest it.
-  restActiveSteps(state)
+  restChecklist(state)
   // ⛔ **…but the SCHEDULE outlives this** (258 §2): the jobs stand, and this app starts the
   // conversation again in time for those its provider brings back (D-029) — see
   // {@link ScheduleRegistry.jobs}.
@@ -628,8 +627,12 @@ export function stopRunningSubAgents(state: TranscriptState, sparing?: ReadonlyS
   }
 }
 
-/** A checklist step still `active` when its turn is over did not finish: it is `pending` again. */
-export function restActiveSteps(state: TranscriptState): void {
+/**
+ * No turn is updating a checklist any more. A step still `active` did not finish: it is `pending`
+ * again.
+ */
+export function restChecklist(state: TranscriptState): void {
+  state.planId = null
   for (const item of state.items) {
     if (item.kind !== 'plan') continue
     for (const step of item.steps) if (step.status === 'active') step.status = 'pending'

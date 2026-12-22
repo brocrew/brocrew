@@ -559,6 +559,8 @@ export function withManagedPluginAttachments(
                     }
                     inner = replacement
                     if (!fellBack) attachment = next
+                    // What the old program ran in the background ended with it.
+                    events.push({ type: 'background_work', running: [], source: 'plugin/launch' })
                     listen(inner)
                   } else {
                     noteUnavailable(undefined, 'provider-reopen')
