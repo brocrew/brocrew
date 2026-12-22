@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ListDialogShell from './ListDialogShell.vue'
+import ListFilters from './ListFilters.vue'
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import type {
   AllConversationTasksResult,
@@ -165,20 +166,13 @@ const briefs = computed(() => briefsOf(props.state))
       />
     </template>
     <template #controls>
-      <div class="list-filters" role="group" aria-label="Show tasks">
-        <button
-          v-for="one in FILTERS"
-          :key="one.key"
-          type="button"
-          class="list-filter"
-          :aria-pressed="filter === one.key"
-          :data-cy="`all-tasks-filter-${one.key}`"
-          @click="filter = one.key"
-        >
-          {{ one.label }}
-          <span v-if="counts" class="list-filter-count">{{ counts[one.key] }}</span>
-        </button>
-      </div>
+      <ListFilters
+        v-model="filter"
+        label="Show tasks"
+        :options="FILTERS"
+        :counts="counts"
+        cy="all-tasks-filter"
+      />
       <p
         v-if="found != null && (!paged || found > 0)"
         class="list-count"

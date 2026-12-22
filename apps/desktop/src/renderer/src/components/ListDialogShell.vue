@@ -76,35 +76,6 @@ defineEmits<{ close: [] }>()
   gap: var(--space-3);
 }
 
-:deep(.list-filters) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-:deep(.list-filter) {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-1) var(--space-4);
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--text-soft);
-  cursor: pointer;
-  font-size: var(--type-small);
-  gap: var(--space-2);
-}
-
-:deep(.list-filter[aria-pressed='true']) {
-  border-color: var(--accent);
-  background: var(--accent-mix-10);
-  color: var(--accent-text);
-}
-
-:deep(.list-filter-count) {
-  color: var(--muted);
-}
-
 :deep(.list-sort) {
   padding: var(--space-1) var(--space-3);
   border: var(--border-width) solid var(--control-border);
