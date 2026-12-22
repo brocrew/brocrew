@@ -67,7 +67,6 @@ interface RestartCutsHost {
   cutsThisLaunchContinues(): Set<string>
   identityKnown(): WeakMap<HostedSession, string | null>
   lastLimitWake(): Map<Provider, number>
-  lastPacedStart(): number
   setLastPacedStart(value: number): void
   launches(): LaunchRegistry
   limitLines(): Map<Provider, Promise<void>>

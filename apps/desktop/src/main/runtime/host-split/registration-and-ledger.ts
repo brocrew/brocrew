@@ -74,7 +74,6 @@ interface RegistrationHost {
   record(session: HostedSession, write: () => void, table?: string): void
   rememberLedgerOrdinal(session: HostedSession, ordinal: number): void
   showWriteFailure(session: HostedSession, error: RecordWriteFailed): void
-  takeLedgerOrdinal(session: HostedSession): number
   writeRecord<T>(sessionId: string, table: string, write: () => T): T
 }
 

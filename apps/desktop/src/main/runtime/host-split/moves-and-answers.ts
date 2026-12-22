@@ -20,7 +20,7 @@ import {
   rejectOpenMoveOffersForTurn,
 } from '../move-request'
 import { type MovedRequests, originalMoveRequest, previousMoveDecision } from '../../database/index'
-import type { WaitingMessage } from '../../db/session-store'
+import { oncePerAnswer, type WaitingMessage } from '../../db/session-store'
 import { DO_IT_HERE, MOVE_WORDS } from '../../../shared/move-request'
 import type {
   MoveOffer,
@@ -240,21 +240,16 @@ export class MovesAndAnswers {
         sessionId,
         (prepared) => {
           try {
-            const names = new Map<string, string>()
-            const nameOf = (conversation: string): string => {
-              const held = names.get(conversation)
-              if (held !== undefined) return held
+            const nameOf = oncePerAnswer((conversation) => {
               const profile = this.host.profileOf()(conversation)
               const identity =
                 profile === null
                   ? null
                   : this.deps.store.agentIdentityNameById(agentIdentityRowId(profile))
-              const name = nameTheConversation(
+              return nameTheConversation(
                 whoseConversationIs(profile, identity === null ? [] : [identity]),
               )
-              names.set(conversation, name)
-              return name
-            }
+            })
             const unread = rowsUnreadOnce()
             // A store that can't read the asks answers unavailable, as any other failed read here does.
             const asks = this.deps.store.instructionAsksWaitingIn(sessionId, rowsUnreadOnce())
