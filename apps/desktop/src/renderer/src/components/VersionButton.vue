@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { useUpdates } from '../composables/useUpdates'
 import { readableError } from '../lib/session-record'
+import ProgressBar from './ProgressBar.vue'
 const props = defineProps<{ version?: string | null; open: boolean; collapsed?: boolean }>()
 const emit = defineEmits<{ toggle: [] }>()
 const updates = useUpdates()
@@ -91,10 +92,11 @@ defineExpose({ focus: () => button.value?.focus() })
         <svg class="icon" aria-hidden="true"><use href="#i-refresh" /></svg>
       </button>
     </div>
-    <progress
+    <ProgressBar
       v-if="progress !== null"
-      :value="progress"
-      max="100"
+      phase="downloading"
+      :received="progress"
+      :total="100"
       :aria-label="`Downloading ${Math.round(progress)}%`"
       data-cy="rail-update-progress"
     />
@@ -185,9 +187,7 @@ defineExpose({ focus: () => button.value?.focus() })
   flex: none;
   animation: turn 1s linear infinite;
 }
-progress {
-  width: 100%;
-  height: 3px;
+.progress-bar {
   margin-top: var(--space-1);
 }
 .version-error {

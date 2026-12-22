@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { NEEDS_YOU } from '../lib/agent-state'
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
 import { conversationTitle, workerDescription } from '../lib/conversation-list'
 import { vButtonKeys } from '../lib/button-keys'
 import type { useRailRowViews } from '../composables/useRailRowViews'
 import ConversationRow from './ConversationRow.vue'
 import ConversationStarButton from './ConversationStarButton.vue'
+import WaitingBadge from './WaitingBadge.vue'
 import type { RailSectionKey } from '../composables/useRailSections'
 import type { useRailSections } from '../composables/useRailSections'
 
@@ -59,13 +59,12 @@ const emit = defineEmits<{
         <use href="#i-chevron" />
       </svg>
       <span class="section-name" :title="section.heading">{{ section.heading }}</span>
-      <span
+      <WaitingBadge
         v-if="section.key === 'needs-you'"
-        class="count badge"
+        :count="section.rows.length"
+        :partial="false"
         data-cy="rail-needs-you"
-        :title="`${NEEDS_YOU}: ${section.count}`"
-        >{{ section.count }}</span
-      >
+      />
       <span
         v-else-if="section.count !== null"
         class="count"

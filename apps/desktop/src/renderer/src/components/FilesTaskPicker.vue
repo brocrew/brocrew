@@ -2,7 +2,7 @@
 import MarkdownWords from './MarkdownWords.vue'
 import { vButtonKeys } from '../lib/button-keys'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
-import { computed, onMounted, onUnmounted, ref, shallowRef, watch } from 'vue'
+import { computed, onMounted, onUnmounted, ref, shallowRef, useId, watch } from 'vue'
 import {
   libraryUnavailable,
   type LibraryTask,
@@ -11,7 +11,7 @@ import {
 } from '../../../shared/files-library'
 import { libraryFailureSays, type LibraryApi } from '../composables/useFilesLibrary'
 import OverlayHost from './OverlayHost.vue'
-import CloseOverlayButton from './CloseOverlayButton.vue'
+import ListDialogShell from './ListDialogShell.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -27,6 +27,7 @@ const emit = defineEmits<{
 }>()
 // This cross-workspace task index carries no conversation or working folder.
 const paths = useClientMessagePaths(() => null)
+const titleId = useId()
 const query = ref('')
 const parentTask = shallowRef<LibraryTaskRef | null>(null)
 const parent = computed(() => parentTask.value?.id ?? null)
@@ -105,11 +106,13 @@ onUnmounted(() => {
 
 <template>
   <OverlayHost label="Choose a task" @close="emit('close')">
-    <section class="task-picker" data-cy="files-task-picker">
-      <header>
-        <h2>Choose a task</h2>
-        <CloseOverlayButton aria-label="Close task picker" @click="emit('close')" />
-      </header>
+    <ListDialogShell
+      :title-id="titleId"
+      close-label="Close task picker"
+      data-cy="files-task-picker"
+      @close="emit('close')"
+    >
+      <template #title>Choose a task</template>
       <div class="picker-body">
         <label
           >Search tasks<input
@@ -204,37 +207,20 @@ onUnmounted(() => {
           </button>
         </div>
       </footer>
-    </section>
+    </ListDialogShell>
   </OverlayHost>
 </template>
 
 <style scoped>
-.task-picker {
-  display: flex;
-  flex-direction: column;
-  width: min(620px, 94vw);
-  max-height: 82dvh;
-  min-height: 200px;
-  overflow: hidden;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  color: var(--text);
-  font-size: var(--type-body);
-}
-header,
 footer {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 16px;
-  border-bottom: var(--border-width) solid var(--line);
-}
-h2 {
-  font-size: var(--type-heading);
-  margin: 0;
+  border-top: var(--border-width) solid var(--line);
 }
 button,
 .task,
@@ -327,11 +313,6 @@ li {
   flex: none;
   font-size: var(--type-small);
   max-width: 105px;
-}
-footer {
-  border-top: var(--border-width) solid var(--line);
-  border-bottom: 0;
-  flex-wrap: wrap;
 }
 footer div {
   display: flex;

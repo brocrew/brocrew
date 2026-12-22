@@ -80,12 +80,6 @@
   font-size: var(--type-caption);
 }
 
-.settled-line .time {
-  color: var(--faint);
-  font-family: var(--font-mono);
-  font-size: var(--type-caption);
-}
-
 .settled-line .chevron {
   width: 10px;
   height: 10px;
