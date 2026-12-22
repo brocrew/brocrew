@@ -274,6 +274,7 @@ it('reads a failed question turn after a turn that received a message while it r
     terminalOrdinal: failed,
     cause: { message },
     asks: [],
+    sent: [],
   })
 })
 

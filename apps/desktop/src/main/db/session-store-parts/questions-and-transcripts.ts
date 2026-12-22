@@ -15,6 +15,7 @@ import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import {
   capped,
   PREVIEW_CAP,
+  previewOf,
   type ReceivedInATurn,
   sentAbout,
   type TaskRecordExchange,
@@ -51,6 +52,7 @@ import {
   type OpenTurnRow,
   PERSON_LAST_WROTE_WITHIN_TURNS,
   type ProviderFailureEpisode,
+  type ProviderFailureAt,
   type ProviderFailureEvidence,
 } from './session-store-rows'
 import { countedOrKept, readOrSkip, theFoldIndexHolds } from './store-helpers'
@@ -421,10 +423,12 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
     sessionId: string,
     unread?: RowsUnread,
     evidence?: ProviderFailureEvidence,
+    at?: ProviderFailureAt,
   ): ProviderFailureEpisode {
     const noteSkip = unread?.in(sessionId) ?? (() => {})
     return readOrSkip<ProviderFailureEpisode>(sessionId, noteSkip, 'unknown', () => {
       const generation = activeGeneration(sessionId)
+      if (at !== undefined && at.generation !== generation) return 'none'
       const turns = selectClosedTurnsForProviderFailure.all(
         sessionId,
         generation,
@@ -457,6 +461,7 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         const terminalAt = entries.findIndex(({ event }) => event.type === 'turn')
         const terminal = entries[terminalAt]
         if (terminal?.event.type !== 'turn') continue
+        if (at !== undefined && terminal.ordinal !== at.terminalOrdinal) continue
         const raw = aStoredObject(rows[terminalAt]?.payload ?? null)
         const state = raw?.['state']
         if (
@@ -483,7 +488,28 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
           opening,
           turn as unknown as UserTurnEvent,
         )
-        return { generation, terminalOrdinal, turnId: id, cause, asks }
+        // Givers and askers are told of any failure; a message's or an answer's sender only
+        // when the provider refused the turn, since it was told only that it was delivered.
+        const sent =
+          cause.because === 'blocked-by-provider'
+            ? theMessagesOf(turn as unknown as UserTurnEvent).flatMap((part) =>
+                part.relayedFrom !== undefined &&
+                part.appNotice === undefined &&
+                (part.says !== undefined || part.answeredQuestion !== undefined)
+                  ? [
+                      {
+                        from: part.relayedFrom,
+                        words:
+                          previewOf(
+                            capped(part.answeredQuestion?.answer ?? part.text, PREVIEW_CAP),
+                          ) ?? '',
+                      },
+                    ]
+                  : [],
+              )
+            : []
+        const endedAt = rows[terminalAt]?.created_at ?? 0
+        return { generation, terminalOrdinal, turnId: id, cause, asks, sent, endedAt }
       }
       return turns.length === CLOSED_TURNS_FOR_PROVIDER_FAILURE ? 'unknown' : 'none'
     })

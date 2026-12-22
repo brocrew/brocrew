@@ -1,4 +1,4 @@
-import type { WorkRow, SessionStore } from '../../db/session-store'
+import type { ProviderFailureAt, WorkRow, SessionStore } from '../../db/session-store'
 import type { WindowIncidentReads } from '../../database/index'
 import type { WaitOn } from '../../../shared/task-events'
 import { rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
@@ -20,7 +20,7 @@ import {
 } from '../work-reconciliation'
 import type { WorkIncident } from '../../../shared/work-incidents'
 import { theStallAndItsAsk, theAskNamed, AN_AGENT_THIS_APP_CANNOT_NAME } from '../reply-rails'
-import { AT_ONCE_START_GAPS, type WakeUp } from './wakes-and-restarts'
+import { AT_ONCE_START_GAPS, RESTART_STOPPED_WITHIN_MS, type WakeUp } from './wakes-and-restarts'
 import { NOTICE_MEANS } from '../../../shared/app-notice'
 import type {
   RecordedProviderFailure,
@@ -81,6 +81,7 @@ interface ReconciliationNoticesHost {
   providerFailureRecipients(
     holder: string,
     episode: RecordedProviderFailure,
+    newest?: boolean,
   ): { recipients: Map<string, ProviderFailureRecipient>; complete: boolean }
   reconciliationStoppedByPerson(target: string): boolean
 }
@@ -445,16 +446,37 @@ export class ReconciliationNotices {
   providerFailureNoticeStillGoes(target: string, messageId: string, holder: string): boolean {
     try {
       if (!this.host.reconciliationMayWake(target)) return false
-      const episode = this.deps.store.providerFailureEpisode(holder)
-      if (typeof episode === 'string') return false
       const receipts = this.deps.store.reconciliationReceiptsForOwner(holder)
-      const receipt = this.host.providerFailureReceipt(receipts, target, episode)
-      if (receipt?.messageId !== messageId || receipt.outcome !== 'planned') return false
-      const audience = this.host.providerFailureRecipients(holder, episode)
+      const receipt = [...receipts]
+        .reverse()
+        .find((one) => one.kind === 'provider-turn-failed' && one.messageId === messageId)
+      if (receipt?.kind !== 'provider-turn-failed' || receipt.outcome !== 'planned') return false
+      const refused = this.refusedTurnForNotice(holder, receipt.episode)
+      if (refused === null) return false
+      const audience = this.host.providerFailureRecipients(holder, refused.episode, refused.newest)
       return audience.complete && audience.recipients.has(target)
     } catch {
       return false
     }
+  }
+
+  /**
+   * The refused turn a notice is about. A giver or an asker is told only while it is the newest;
+   * a message's or an answer's sender is told of it even after newer turns, since it stays refused.
+   */
+  refusedTurnForNotice(
+    holder: string,
+    at: ProviderFailureAt,
+  ): { readonly episode: RecordedProviderFailure; readonly newest: boolean } | null {
+    const newest = this.deps.store.providerFailureEpisode(holder)
+    if (
+      typeof newest !== 'string' &&
+      newest.generation === at.generation &&
+      newest.terminalOrdinal === at.terminalOrdinal
+    )
+      return { episode: newest, newest: true }
+    const episode = this.deps.store.providerFailureEpisode(holder, undefined, undefined, at)
+    return typeof episode === 'string' ? null : { episode, newest: false }
   }
 
   providerFailureReceipt(
@@ -475,18 +497,22 @@ export class ReconciliationNotices {
     return undefined
   }
 
-  providerFailureRecipients(holder: string, episode: RecordedProviderFailure) {
+  providerFailureRecipients(holder: string, episode: RecordedProviderFailure, newest = true) {
     const recipients = new Map<string, ProviderFailureRecipient>()
     const forRecipient = (id: string): ProviderFailureRecipient => {
       const target = this.host.theOneInItsPlace(id)
       const found = recipients.get(target)
       if (found !== undefined) return found
-      const recipient = { pieces: new Map<string, string>(), questions: new Set<string>() }
+      const recipient = {
+        pieces: new Map<string, string>(),
+        questions: new Set<string>(),
+        sent: [] as string[],
+      }
       recipients.set(target, recipient)
       return recipient
     }
     const unread = rowsUnreadOnce()
-    const pieces = this.deps.store.openPiecesOf(holder, unread)
+    const pieces = newest ? this.deps.store.openPiecesOf(holder, unread) : []
     if (unread.count === 0 && unread.ledgersSkipped === 0) {
       for (const piece of pieces) {
         if (
@@ -499,7 +525,7 @@ export class ReconciliationNotices {
 
     const currentHolder = this.host.theOneInItsPlace(holder)
     const askerReads = new Map<string, readonly RoutedRequest[]>()
-    for (const { asker, requestId } of episode.asks) {
+    for (const { asker, requestId } of newest ? episode.asks : []) {
       let routes = askerReads.get(asker)
       if (routes === undefined) {
         const before = unread.count + unread.ledgersSkipped
@@ -521,6 +547,9 @@ export class ReconciliationNotices {
       )
         forRecipient(asker).questions.add(requestId)
     }
+    // Senders hear of a refusal within the age a restart's stopped work is told of, no older.
+    if (this.host.now() - episode.endedAt <= RESTART_STOPPED_WITHIN_MS)
+      for (const { from, words } of episode.sent) forRecipient(from).sent.push(`“${words}”`)
     return { recipients, complete: unread.count === 0 && unread.ledgersSkipped === 0 }
   }
 }

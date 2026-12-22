@@ -120,6 +120,7 @@ import type {
   QueuedPromptProgress,
   ProviderFailureNoticeProgress,
   ProviderFailureEpisode,
+  ProviderFailureAt,
   ProviderFailureEvidence,
   RecordedTurn,
   TurnEndReason,
@@ -687,10 +688,12 @@ export interface SessionStore
   whenAPersonLastWrote(sessionId: string): number | null
   requestsItsLastEndedTurnInterrupted(sessionId: string): readonly string[]
   lastEndedTurn(sessionId: string, unread?: RowsUnread): LastEndedTurn | null
+  /** The newest refused or failed turn, or the one `at` names when it is among the newest. */
   providerFailureEpisode(
     sessionId: string,
     unread?: RowsUnread,
     evidence?: ProviderFailureEvidence,
+    at?: ProviderFailureAt,
   ): ProviderFailureEpisode
   lastExchange(sessionId: string): Exchange
   lastExchangeForTaskRecord(sessionId: string): TaskRecordExchange

@@ -3397,8 +3397,8 @@ export class RuntimeHost implements LiveHost {
       aCircleStands: (row, waitKey) => this.reconciliation.aCircleStands(row.piece, waitKey, row),
       providerFailureReceipt: (receipts, target, episode) =>
         this.reconciliation.providerFailureReceipt(receipts, target, episode),
-      providerFailureRecipients: (holder, episode) =>
-        this.reconciliation.providerFailureRecipients(holder, episode),
+      providerFailureRecipients: (holder, episode, newest) =>
+        this.reconciliation.providerFailureRecipients(holder, episode, newest),
       reconciliationStoppedByPerson: (target) =>
         this.reconciliationNotices.reconciliationStoppedByPerson(target),
       restartWakes: () => this.restartWakes,

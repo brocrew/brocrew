@@ -46,6 +46,7 @@ export type {
   PieceHeld,
   WindowOpenWork,
   ScheduleEvidenceRow,
+  ProviderFailureAt,
   ProviderFailureEpisode,
   ProviderFailureEvidence,
   RecordedTurn,

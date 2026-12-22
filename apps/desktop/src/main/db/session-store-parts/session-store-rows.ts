@@ -325,7 +325,17 @@ export type ProviderFailureEpisode =
       readonly turnId: string
       readonly cause: Omit<NonNullable<PieceRow['providerTurnFailure']>, 'turnOrdinal'>
       readonly asks: readonly TheQuestionItAsks[]
+      /** An agent's message or answer the refused turn carried, with its sender (blocks only). */
+      readonly sent: readonly { readonly from: string; readonly words: string }[]
+      /** When the turn ended. */
+      readonly endedAt: number
     }
+
+/** One recorded refused or failed turn, by where its ending stands in its ledger. */
+export interface ProviderFailureAt {
+  readonly generation: number
+  readonly terminalOrdinal: number
+}
 
 export const CLOSED_TURNS_FOR_PROVIDER_FAILURE = 8
 

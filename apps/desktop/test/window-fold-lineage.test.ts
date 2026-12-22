@@ -571,6 +571,8 @@ it('reads an ordinary holder failure through wakes, stopped completions and reop
     turnId: store.turns('alpha')[0]?.id,
     cause: providerCause,
     asks: [],
+    sent: [],
+    endedAt: failedAt + 1,
   })
   expect(store.piecesOwnedBy('alpha')[0]?.providerTurnFailure).toEqual({
     turnOrdinal: failedAt,
