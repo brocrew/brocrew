@@ -36,6 +36,8 @@ A made-up value that gitleaks' rules match is allowed narrowly:
 - on its line, with `gitleaks:allow` and the reason (a test's made-up key);
 - in `.gitleaks.toml`, by its exact shape, when the file cannot carry a comment (a recorded fixture).
 
+`gitleaks:allow` counts only in the commit that adds the line: added later, it leaves the earlier commit a finding, and that commit has to be rewritten. A `.gitleaks.toml` entry clears a run only once it is in that run's commit, so main's runs only once it is on main.
+
 To move to a newer gitleaks, change the version and the sha256 in `public-checks.yml` together, reading the sha256 from that release's `checksums.txt`.
 
 ## Download counts

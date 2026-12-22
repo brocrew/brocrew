@@ -167,7 +167,7 @@ jobs:
               jq -r '.[] | [.RuleID, .File, .StartLine, .Commit] | @tsv' "$report" |
                 while IFS=$'\t' read -r rule file line commit; do
                   on="$(git for-each-ref --contains "$commit" --format='%(refname:short)' \
-                    refs/remotes refs/tags | paste -sd ' ' -)"
+                    refs/remotes refs/tags | paste -sd ' ' - || true)"
                   echo "$rule  $file:$line  commit ${commit:0:9}  on ${on:-no branch or tag}"
                 done
             fi
