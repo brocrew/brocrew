@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { tabDestination } from '../lib/tab-destination'
 import { useProviderLabel } from '../composables/useProviderLabel'
 import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
@@ -67,17 +68,7 @@ const tab = ref(0)
 const id = useId()
 
 function onTabKey(event: KeyboardEvent): void {
-  const last = labels.value.length - 1
-  const next =
-    event.key === 'ArrowRight'
-      ? (tab.value + 1) % (last + 1)
-      : event.key === 'ArrowLeft'
-        ? (tab.value + last) % (last + 1)
-        : event.key === 'Home'
-          ? 0
-          : event.key === 'End'
-            ? last
-            : null
+  const next = tabDestination(event.key, tab.value, labels.value.length)
   if (next === null) return
   event.preventDefault()
   const strip = event.currentTarget as HTMLElement
