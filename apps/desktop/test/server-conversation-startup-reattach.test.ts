@@ -1,14 +1,21 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import type { RuntimeEvent } from '@brobot2/runtime'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import { providerIsYetToStart } from '../src/shared/agent-state'
 import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
+import { fakeBridge } from './lib/session-store-double'
 import { deferredRelease } from './helpers/test-timing'
 
 afterEach(() => vi.useRealTimers())
 
-async function beforeRestart({ ended = false, second = false } = {}) {
+async function beforeRestart({
+  ended = false,
+  second = false,
+  onTheTurn = [] as readonly RuntimeEvent[],
+} = {}) {
   vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
   const f = fixture('drop')
   const original = f.host()
@@ -33,6 +40,12 @@ async function beforeRestart({ ended = false, second = false } = {}) {
   const handle = handles[0]!
   const sent = vi.spyOn(handle, 'send')
   const otherSent = handles[1] === undefined ? undefined : vi.spyOn(handles[1], 'send')
+  for (const event of onTheTurn) handle['push'](event)
+  await vi.waitFor(() =>
+    expect(f.world.store.events(id).map(({ event }) => event)).toEqual(
+      expect.arrayContaining(onTheTurn.map((event) => expect.objectContaining(event))),
+    ),
+  )
   if (ended) await executeRuntimeCommand(original, sink, { kind: 'close', sessionId: id })
   await original.recordOpenForQuit()
   await original.closeAll()
@@ -299,3 +312,42 @@ it('offers Stop on a turn still running on the server once the restarted app has
     await f.done()
   }
 })
+
+it.each([
+  { server: 'still runs the turn', step: 'active', stopped: false },
+  { server: 'no longer has the program', step: 'pending', stopped: true },
+])(
+  'draws the step and the command a turn was on when the app quit as they stand, once its server $server',
+  async ({ step, stopped }) => {
+    const f = await beforeRestart({
+      onTheTurn: [
+        { type: 'tool_call', id: 'long-command', name: 'Bash', summary: 'a long command' },
+        {
+          type: 'plan_update',
+          steps: [
+            { text: 'Read the notes', status: 'done' },
+            { text: 'Write the summary', status: 'active' },
+          ],
+        },
+      ],
+    })
+    f.nextLink(stopped)
+    const app = f.restart()
+    const sink = new RecordingSink('later-window')
+    try {
+      const bridge = fakeBridge()
+      bridge.look = async () => app.checkServerStatus(f.id, sink)
+      const window = createSessionStore(bridge)
+      await window.look(f.id)
+      const { items } = window.get(f.id)!.control
+      expect(items.find((item) => item.kind === 'plan')).toMatchObject({
+        steps: [{ status: 'done' }, { status: step }],
+      })
+      const command = items.find((item) => item.kind === 'tool')
+      expect(command).toMatchObject({ callId: 'long-command', result: null })
+      expect(command?.kind === 'tool' && command.unfinished === true).toBe(stopped)
+    } finally {
+      await f.done()
+    }
+  },
+)
