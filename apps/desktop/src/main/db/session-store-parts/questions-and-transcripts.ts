@@ -818,7 +818,9 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         return false
       })
       return sessions
-        .flatMap((row) => [...routedRequestsOfSession(row.id, unread?.in(row.id))])
+        .flatMap((row) => [
+          ...countedOrKept(unread, row.id, (noteSkip) => routedRequestsOfSession(row.id, noteSkip)),
+        ])
         .filter((request) => request.parent === parentSessionId)
         .sort((left, right) => left.at - right.at)
     },

@@ -711,8 +711,9 @@ export class WorkReads {
 
   /**
    * The givers of its open pieces and the askers of its open questions, the same for the same
-   * ledgers however much of them is kept; null when a row it needs cannot be read. A question open
-   * when the person stopped its last turn is left out until it ends another turn.
+   * ledgers however much of them is kept. Null when a row of its own ledger cannot be read; the
+   * askers' ledgers are read uncounted, so a torn row elsewhere does not empty every block. A
+   * question open when the person stopped its last turn is left out until it ends another turn.
    */
   whoWaitsOnIt(conversation: string): WhoWaitsOnIt | null {
     try {
@@ -721,7 +722,7 @@ export class WorkReads {
       const pieces = store.piecesOwnedBy(conversation, unread)
       const latest = new Map<string, RoutedRequest>()
       for (const id of this.sources.idsForTurnRead(conversation)) {
-        for (const request of store.questionsRoutedTo(id, unread)) {
+        for (const request of store.questionsRoutedTo(id)) {
           const itsKey = questionKey(request.askedBy, request.requestId)
           latest.delete(itsKey)
           latest.set(itsKey, request)

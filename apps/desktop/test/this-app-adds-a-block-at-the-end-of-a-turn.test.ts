@@ -1676,6 +1676,21 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const afterExternalWrite = await composedEndOfTheCurrentLife(pm)
       expect(afterExternalWrite).toContain(forItsGiver)
       expect(afterExternalWrite).toContain(again)
+
+      // ⛔ A torn routing row in a ledger that routes nothing to it leaves the block standing.
+      store.create({
+        id: 'bystander',
+        provider: 'claude',
+        cwd: root,
+        approvalMode: 'ask',
+        profileId: 'bystander',
+      })
+      db.prepare(
+        'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at) VALUES(?,?,0,?,?,?,?)',
+      ).run('torn-routing', 'bystander', store.nextOrdinal('bystander'), 'request_routed', '{', tick())
+      const besideATornRow = await composedEndOfTheCurrentLife(pm)
+      expect(besideATornRow).toContain(forItsGiver)
+      expect(besideATornRow).toContain(again)
     })
 
     it('keeps a known waiting notice beside the helper summary, and never claims empty in a cold block', async () => {
@@ -1744,7 +1759,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       )
       // ⚑ Its real giver, which the table does place above its piece, is still named by its work.
       expect(block).toMatch(/- .+ gave you task W\S+ and is waiting for it/)
-      // ⛔ Nothing folded the stranger's ledger for a name.
+      // ⛔ No piece read was asked of the stranger's ledger for a name.
       for (const read of piecesRead) {
         expect(read.mock.calls.filter(([owner]) => owner === stranger)).toEqual([])
         read.mockRestore()
