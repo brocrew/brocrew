@@ -110,7 +110,8 @@ it('names the index in every statement that reads an ending, and the plan reads 
  */
 it('says a conversation has events exactly as the events index says, for each kind of ledger', () => {
   const { db, store } = aWorld()
-  for (const id of ['turned', 'only-registered', 'only-chatter', 'empty', 'other-life'])
+  const ledgers = ['turned', 'only-registered', 'only-chatter', 'empty', 'other-life']
+  for (const id of ledgers)
     store.create({ id, provider: 'claude', profileId: id, cwd: '/fictional', approvalMode: 'ask' })
   const event = db.prepare(
     `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
@@ -162,5 +163,6 @@ it('says a conversation has events exactly as the events index says, for each ki
     empty: false,
     'other-life': false,
   })
-  for (const { id, has } of events) expect(said[id], id).toBe(has === 1)
+  for (const { id, has } of events.filter(({ id }) => ledgers.includes(id)))
+    expect(said[id], id).toBe(has === 1)
 })
