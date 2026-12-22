@@ -67,7 +67,12 @@ it.each(['success', 'sign-in failure', 'session failure', 'link reader failure']
       changeTracking: { pendingFlush: undefined },
       listingsAndWindowReads: { closeWaitingCount() {} },
       serverConversations: { stop() {} },
-      launches: { closeAdmission() {}, pending: () => Promise.resolve(), size: 0 },
+      launches: {
+        closeAdmission() {},
+        subjects: () => [],
+        pending: () => Promise.resolve(),
+        size: 0,
+      },
       providerLimitExpiry: null,
       providerLimitFacts: { invalidate() {} },
       signInReopens: { close() {} },
