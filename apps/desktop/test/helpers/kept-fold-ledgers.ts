@@ -29,7 +29,7 @@ export function aRecordedStore(prefix: string, now: number) {
 }
 
 /** Records the SQL of every read `target` runs, whether it materializes rows or streams them. */
-export function recordReads(target: AppDatabase, ran: string[]): void {
+function recordReads(target: AppDatabase, ran: string[]): void {
   const prepare = target.prepare.bind(target)
   vi.spyOn(target, 'prepare').mockImplementation((sql) => {
     const statement = prepare(sql)
