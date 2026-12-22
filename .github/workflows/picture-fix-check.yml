@@ -1,0 +1,35 @@
+name: One-off focused check (temporary)
+on:
+  push:
+    branches: ['picture/fix-check']
+permissions:
+  contents: read
+jobs:
+  focused:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 20
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - run: |
+          mkdir -p ~/.claude ~/.codex
+          pnpm exec vitest run apps/desktop/test/a-pick-settles-when-what-it-asked-goes-away.test.ts apps/desktop/test/a-pick-is-answered-when-its-server-goes-away.test.ts apps/desktop/test/a-send-waits-for-an-unanswered-model-pick.test.ts apps/desktop/test/dom/a-send-waits-while-the-model-switches.dom.test.ts 2>&1 | grep -E '✓|×|FAIL|Test Files|Tests |Error|the pick was|Expected|Received|^ +[-+] ' | head -60
+          exit ${PIPESTATUS[0]}
+      - if: always()
+        run: |
+          fail=0
+          pnpm run typecheck > typecheck.txt 2>&1 || { fail=1; grep -n 'error TS' typecheck.txt | head -30; }
+          pnpm run lint > lint.txt 2>&1 || { fail=1; tail -20 lint.txt; }
+          git diff --name-only --diff-filter=d 69881fe9e HEAD~1 | xargs pnpm exec prettier --ignore-unknown --write > /dev/null
+          echo "=== format changes"; git diff
+          git diff --quiet || fail=1
+          exit $fail
