@@ -24,7 +24,8 @@ const theWorkerEnds = async (worker: ReadWorker, id: number) => {
 /** The worker ends each read it is sent until none is left: the ids in the order it ran them. */
 const theWorkerRunsEverything = async (worker: ReadWorker): Promise<number[]> => {
   const ended = new Set<number>()
-  for (let last = sentTo(worker).at(-1)?.id; last !== undefined && !ended.has(last); ) {
+  let last = sentTo(worker).at(-1)?.id
+  while (last !== undefined && !ended.has(last)) {
     ended.add(last)
     await theWorkerEnds(worker, last)
     last = sentTo(worker).at(-1)?.id
