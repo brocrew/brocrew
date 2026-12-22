@@ -25,9 +25,21 @@ describe('a tree delete', () => {
     world.db.transaction(() => {
       const first = world.store.nextOrdinal(id)
       for (let n = 0; n < STREAMED; n++) {
-        insert.run(`streamed-${n}`, id, first + n, 'assistant_delta', '{"type":"assistant_delta","text":"fictional words"}')
+        insert.run(
+          `streamed-${n}`,
+          id,
+          first + n,
+          'assistant_delta',
+          '{"type":"assistant_delta","text":"fictional words"}',
+        )
       }
-      insert.run('asked', id, first + STREAMED, 'user_turn', '{"type":"user_turn","text":"A fictional ask."}')
+      insert.run(
+        'asked',
+        id,
+        first + STREAMED,
+        'user_turn',
+        '{"type":"user_turn","text":"A fictional ask."}',
+      )
     })()
     const left = (type: string) =>
       (
