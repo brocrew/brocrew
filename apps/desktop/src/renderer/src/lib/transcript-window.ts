@@ -19,6 +19,7 @@ import {
   type TranscriptState,
 } from './transcript'
 import { copyHumanAnswers } from './human-answers'
+import { copyInventory } from './tool-inventory'
 
 export const WINDOW_MAX_EVENTS = HISTORY_WINDOW_MAX_EVENTS * 2
 
@@ -256,33 +257,7 @@ export function carryForward(
     // inventory"*, and manufacturing an empty object for either would be the lie the registry's own
     // doc forbids, told about two different things.
     tools: {
-      set:
-        state.tools.set === null
-          ? null
-          : {
-              naming: { ...state.tools.set.naming },
-              declared:
-                state.tools.set.declared === null
-                  ? null
-                  : {
-                      server: state.tools.set.declared.server,
-                      ...(state.tools.set.declared.instructions === undefined
-                        ? {}
-                        : { instructions: state.tools.set.declared.instructions }),
-                      tools: state.tools.set.declared.tools.map((tool) => ({
-                        name: tool.name,
-                        description: tool.description,
-                        parameters: tool.parameters.map((parameter) => ({ ...parameter })),
-                      })),
-                    },
-              published:
-                state.tools.set.published === null
-                  ? null
-                  : {
-                      tools: [...state.tools.set.published.tools],
-                      servers: state.tools.set.published.servers.map((server) => ({ ...server })),
-                    },
-            },
+      set: state.tools.set && copyInventory(state.tools.set),
       dropped: state.tools.dropped,
       // ⛔ **The moment travels with the set** (444 relay 1). ⚑ **This line is a compile error
       // when it is missing, and only because `ToolRegistry.at` was made REQUIRED for that
@@ -430,7 +405,7 @@ export function foldWindow(
   return state
 }
 
-function historyMessage(entry: PersistedEventInfo, sessionId: string): RuntimeEventMessage {
+export function historyMessage(entry: PersistedEventInfo, sessionId: string): RuntimeEventMessage {
   return {
     sessionId,
     ordinal: entry.ordinal,

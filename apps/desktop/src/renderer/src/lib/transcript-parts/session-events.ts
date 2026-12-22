@@ -3,7 +3,7 @@ import { A_RENEWED_SIGN_IN_SAYS } from '../../../../shared/a-renewed-sign-in'
 import { aTurnsLimitSays } from '../usage-limit'
 import { endMessageRun } from '../message-receipts'
 import { textPackRefusedSaid } from '../../../../shared/text-pack'
-import { nextId, itemById } from './items'
+import { nextId } from './items'
 import {
   REOPENED_ON_A_RENEWED_SIGN_IN,
   REOPENED_FOR_WHAT_WAITED,
@@ -17,6 +17,7 @@ import {
 } from './notices'
 import {
   closeStreaming,
+  closeThinking,
   NOTHING_WAITS_FOR_THIS_ANSWER,
   markTerminal,
   settlePending,
@@ -136,9 +137,7 @@ export function foldEvent(
       // The turn is over, so nothing is happening: the pill goes, and a reasoning block still
       // marked as growing is closed rather than left spinning forever.
       state.activity = null
-      const thinking = itemById(state, state.thinkingId ?? undefined)
-      if (thinking?.kind === 'thinking') thinking.streaming = false
-      state.thinkingId = null
+      closeThinking(state)
       // The checklist stays on screen — it is what the turn set out to do, and that remains true
       // after the turn ends. Forgetting WHICH item it was is what makes the next turn open its own
       // block instead of rewriting this one under a reader who has scrolled past it (028). A step

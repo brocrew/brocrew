@@ -160,9 +160,7 @@ export function markReopened(state: TranscriptState): void {
   // saying "running Bash" and a thinking block pulsing, about a process that died with the last
   // session. Both are claims about NOW, and the only true one on reopen is that nothing is running.
   state.activity = null
-  const thinking = itemById(state, state.thinkingId ?? undefined)
-  if (thinking?.kind === 'thinking') thinking.streaming = false
-  state.thinkingId = null
+  closeThinking(state)
   // The replayed checklist stands as the last state that turn recorded — it is history now, and a
   // NEW turn's plan must open its own block rather than overwrite what we just replayed (028).
   state.planId = null
@@ -199,9 +197,7 @@ export function markReadOnly(state: TranscriptState, reason: string): void {
   // same claim `markReopened` corrects, for the same reason: a pulsing "running Bash" in a
   // transcript being READ is a statement about now, and it is false.
   state.activity = null
-  const thinking = itemById(state, state.thinkingId ?? undefined)
-  if (thinking?.kind === 'thinking') thinking.streaming = false
-  state.thinkingId = null
+  closeThinking(state)
   stopRunningSubAgents(state)
   stopOpenToolCalls(state)
   stopDetachedWork(state) // a recording's background work is as dead as everything else in it (248)
@@ -219,6 +215,13 @@ export function closeStreaming(state: TranscriptState): void {
   const open = itemById(state, state.streamingId ?? undefined)
   if (open?.kind === 'assistant') open.streaming = false
   state.streamingId = null
+}
+
+/** Stop the open thinking block growing: what it was reasoning about is over. */
+export function closeThinking(state: TranscriptState): void {
+  const open = itemById(state, state.thinkingId ?? undefined)
+  if (open?.kind === 'thinking') open.streaming = false
+  state.thinkingId = null
 }
 
 /**

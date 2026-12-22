@@ -12,6 +12,30 @@ export { qualify, splitQualified } from '@brobot2/shared/tool-naming'
  * `unconfirmable`, which must read differently from `offered` (declared, not listed).
  */
 
+/** A copy whose nested arrays are its own, so no fold can change the event or another fold's set. */
+export function copyInventory({
+  naming,
+  declared,
+  published,
+}: NonNullable<ToolRegistry['set']>): NonNullable<ToolRegistry['set']> {
+  return {
+    naming: { prefix: naming.prefix, separator: naming.separator },
+    declared: declared && {
+      server: declared.server,
+      ...(declared.instructions === undefined ? {} : { instructions: declared.instructions }),
+      tools: declared.tools.map((tool) => ({
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.parameters.map((parameter) => ({ ...parameter })),
+      })),
+    },
+    published: published && {
+      tools: [...published.tools],
+      servers: published.servers.map((server) => ({ ...server })),
+    },
+  }
+}
+
 export type Tone = 'ok' | 'bad' | 'wait' | 'off' | 'unknown'
 
 const CONNECTION_WORDS: Readonly<

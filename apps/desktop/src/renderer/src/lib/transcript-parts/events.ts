@@ -14,6 +14,7 @@ import { instructionAskedSentence } from '../instruction-asked'
 import type { InstructionAsked } from '../instruction-asked'
 import { askedToStopSays, stopUnansweredSays } from '../stop-unanswered'
 import type { AskedToStop, StopUnanswered } from '../stop-unanswered'
+import { copyInventory } from '../tool-inventory'
 import { nextId, itemById } from './items'
 import { remedyClause, notice, awaitItsReceipt } from './notices'
 import {
@@ -171,33 +172,16 @@ export function foldEvent(
       return
     }
 
-    case 'permission_request': {
-      closeStreaming(state)
-      const id = nextId(state, 'permission')
-      state.items.push({
-        kind: 'permission',
-        id,
-        request: event,
-        outcome: null,
-        note: null,
-        refused: null,
-      })
-      state.requestItems.set(event.id, id)
-      recountPending(state)
-      return
-    }
-
+    case 'permission_request':
     case 'user_input_request': {
       closeStreaming(state)
-      const id = nextId(state, 'userInput')
-      state.items.push({
-        kind: 'userInput',
-        id,
-        request: event,
-        answered: null,
-        note: null,
-        refused: null,
-      })
+      const kind = event.type === 'permission_request' ? 'permission' : 'userInput'
+      const id = nextId(state, kind)
+      state.items.push(
+        event.type === 'permission_request'
+          ? { kind: 'permission', id, request: event, outcome: null, note: null, refused: null }
+          : { kind: 'userInput', id, request: event, answered: null, note: null, refused: null },
+      )
       state.requestItems.set(event.id, id)
       recountPending(state)
       return
@@ -690,30 +674,7 @@ export function foldEvent(
     // Preserve null inventories and copy nested arrays so folding cannot mutate the event.
     case 'tool_inventory': {
       state.tools = {
-        set: {
-          naming: { prefix: event.naming.prefix, separator: event.naming.separator },
-          declared:
-            event.declared === null
-              ? null
-              : {
-                  server: event.declared.server,
-                  ...(event.declared.instructions === undefined
-                    ? {}
-                    : { instructions: event.declared.instructions }),
-                  tools: event.declared.tools.map((tool) => ({
-                    name: tool.name,
-                    description: tool.description,
-                    parameters: tool.parameters.map((parameter) => ({ ...parameter })),
-                  })),
-                },
-          published:
-            event.published === null
-              ? null
-              : {
-                  tools: [...event.published.tools],
-                  servers: event.published.servers.map((server) => ({ ...server })),
-                },
-        },
+        set: copyInventory(event),
         dropped: event.dropped ?? 0,
         // ⛔ **The envelope's own stamp, not a clock read here** (444 relay 1). `at` is the value
         // the host wrote to `events.created_at` as it recorded the row, so a replay carries the
