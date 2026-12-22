@@ -400,6 +400,8 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     readonly newestTurn: string | null
     readonly before: ReconciliationCutRead
     readonly atTheCut: readonly PieceRow[] | null
+    /** The pieces fold after the kept rows, carried forward across turns as they start and end. */
+    readonly kept: PiecesKept
   }
 
   function reconciliationCutOrUnread(owner: string, turn: string): ReconciliationCutRead {
@@ -413,25 +415,36 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   function foldReconciliationPieces(owner: string, noteSkip?: SkipNote): ReconciliationKept {
     const newestTurn = theNewestTurn(owner)
     const before = newestTurn === null ? null : reconciliationCutOrUnread(owner, newestTurn)
-    if (before === null || before === 'unread')
-      return { pieces: piecesOfSession(owner, noteSkip), newestTurn, before, atTheCut: null }
     let complete = true
     const skipped: SkipNote = (ordinal, cause) => {
       complete = false
       noteSkip?.(ordinal, cause)
     }
+    if (typeof before !== 'number') {
+      const kept = piecesKept(owner, skipped)
+      pieceStallOrdinals.set(kept.answer, kept.stalled)
+      const atTheCut = before === undefined && complete ? kept.answer : null
+      return { pieces: kept.answer, newestTurn, before, atTheCut, kept }
+    }
     let atTheCut: readonly PieceRow[] | null = null
-    const pieces =
-      before === undefined
-        ? piecesOfSession(owner, skipped)
-        : foldPiecesOfSession(owner, skipped, false, undefined, undefined, {
-            before,
-            read: (cut) => {
-              atTheCut = cut
-            },
-          })
-    if (before === undefined && complete) atTheCut = pieces
-    return { pieces, newestTurn, before, atTheCut }
+    let fold: PieceFold | null = null
+    const pieces = foldPiecesOfSession(
+      owner,
+      skipped,
+      false,
+      undefined,
+      (at) => {
+        fold = at
+      },
+      {
+        before,
+        read: (cut) => {
+          atTheCut = cut
+        },
+      },
+    )
+    const stalled = pieceStallOrdinals.get(pieces) ?? new Map<string, number>()
+    return { pieces, newestTurn, before, atTheCut, kept: { answer: pieces, fold, stalled } }
   }
 
   function reconciliationReading(owner: string, kept: ReconciliationKept): ReconciliationReading {
@@ -450,22 +463,33 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     }
   }
 
-  /** While the turn is still open (cut `undefined`) the current pieces are the cut. */
+  /**
+   * While the turn is still open (cut `undefined`) the current pieces are the cut. A turn that ends
+   * after the kept rows is cut where it ended; a cut among rows already folded is folded whole.
+   */
   function carryTheReconciliationForward(
     owner: string,
-    _generation: number,
-    _after: number,
+    generation: number,
+    after: number,
     held: ReconciliationKept,
   ): ReconciliationKept | null {
     const newestTurn = theNewestTurn(owner)
     const before = newestTurn === null ? null : reconciliationCutOrUnread(owner, newestTurn)
-    if (newestTurn !== held.newestTurn || before !== held.before) return null
-    let complete = true
-    const pieces = piecesOfSession(owner, () => {
-      complete = false
-    })
-    if (!complete) return null
-    return { ...held, pieces, atTheCut: before === undefined ? pieces : held.atTheCut }
+    const cutAgain = typeof before === 'number' && before !== held.before
+    if (cutAgain && before <= after) return null
+    const cut = cutAgain ? before : undefined
+    const carried = carryThePieces(owner, generation, after, held.kept, false, cut)
+    if (carried === null || (cutAgain && carried.atTheCut === null)) return null
+    const pieces = carried.kept.answer
+    const atTheCut =
+      before === undefined
+        ? pieces
+        : cutAgain
+          ? carried.atTheCut
+          : typeof before === 'number'
+            ? held.atTheCut
+            : null
+    return { pieces, newestTurn, before, atTheCut, kept: carried.kept }
   }
 
   const reconciliationPiecesKept = keptUntilItsLedgerGrows(
@@ -596,36 +620,57 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   }
 
   function carryThePiecesForward(trackChanges: boolean) {
-    return (owner: string, generation: number, after: number, held: PiecesKept) => {
-      // Null, so the whole fold runs again: an unreadable appended row, a first `work_given` when
-      // nothing was folded, a fold that did not report where it stopped, or an error.
-      try {
-        const rows = [...pieceRows(owner, generation, after + 1, Number.POSITIVE_INFINITY)]
-        if (rows.length === 0) return held
-        let readable = true
-        const added = [
-          ...persistedEventsFrom(rows, () => {
-            readable = false
-          }),
-        ]
-        if (!readable) return null
-        if (held.fold === null)
-          return added.some((entry) => entry.event.type === 'work_given') ? null : held
-        const stalled = new Map(held.stalled)
-        const kept: { fold?: PieceFold } = {}
-        const answer = derivePieces(owner, added, {
-          ...pieceFoldOptions(owner, trackChanges, stalled),
-          from: held.fold,
-          keep: (at) => {
-            kept.fold = at
-          },
-        })
-        if (kept.fold === undefined) return null
-        pieceStallOrdinals.set(answer, stalled)
-        return { answer, fold: kept.fold, stalled }
-      } catch {
-        return null
+    return (owner: string, generation: number, after: number, held: PiecesKept) =>
+      carryThePieces(owner, generation, after, held, trackChanges)?.kept ?? null
+  }
+
+  /**
+   * `held` carried over the rows after `after`; with `cut`, an exclusive cut among those rows, also
+   * the pieces at it. Null, so the whole fold runs again: an unreadable appended row, a first
+   * `work_given` when nothing was folded, a fold that did not report where it stopped, or an error.
+   */
+  function carryThePieces(
+    owner: string,
+    generation: number,
+    after: number,
+    held: PiecesKept,
+    trackChanges: boolean,
+    cut?: number,
+  ): { readonly kept: PiecesKept; readonly atTheCut: readonly PieceRow[] | null } | null {
+    try {
+      const rows = [...pieceRows(owner, generation, after + 1, Number.POSITIVE_INFINITY)]
+      const unchanged = { kept: held, atTheCut: cut === undefined ? null : held.answer }
+      if (rows.length === 0) return unchanged
+      let readable = true
+      const unreadable = () => {
+        readable = false
       }
+      if (held.fold === null) {
+        const added = [...persistedEventsFrom(rows, unreadable)]
+        if (!readable) return null
+        return added.some((entry) => entry.event.type === 'work_given') ? null : unchanged
+      }
+      const stalled = new Map(held.stalled)
+      const kept: { fold?: PieceFold } = {}
+      const options = {
+        ...pieceFoldOptions(owner, trackChanges, stalled),
+        from: held.fold,
+        keep: (at: PieceFold) => {
+          kept.fold = at
+        },
+      }
+      let atTheCut: readonly PieceRow[] | null = null
+      const answer =
+        cut === undefined
+          ? derivePieces(owner, persistedEventsFrom(rows, unreadable), options)
+          : piecesAtTheCutAndNow(owner, rows, cut, options, unreadable, (pieces) => {
+              atTheCut = pieces
+            })
+      if (!readable || kept.fold === undefined) return null
+      pieceStallOrdinals.set(answer, stalled)
+      return { kept: { answer, fold: kept.fold, stalled }, atTheCut }
+    } catch {
+      return null
     }
   }
 
