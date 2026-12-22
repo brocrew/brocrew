@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
 import { createProfileStore } from '../src/profiles/store.js'
 import { browserEnvironment } from '../src/shared/browser/browser-environment.js'
@@ -61,6 +61,20 @@ async function uploadControl(tabId: string) {
   expect(ref, snapshot).toBeDefined()
   return ref!
 }
+
+// A machine's first Chrome start reads the whole program from disk: up to 17 s measured on hosted
+// Linux, against 0.4 s for every later one, and two runs spent a test's 30 s in it. Wait for that
+// start here, so each test's limit covers what the plugin does, and always say how long it took.
+// A Chrome that never starts still fails, at Playwright's launch limit (180 s) with its output.
+beforeAll(async () => {
+  const startedAt = Date.now()
+  try {
+    const first = await chromium.launch({ channel: 'chrome', headless: true })
+    await first.close()
+  } finally {
+    console.log(`The first Chrome start took ${Date.now() - startedAt} ms.`)
+  }
+}, 200_000)
 
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'brocrew-file-chooser-'))
