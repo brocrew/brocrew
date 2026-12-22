@@ -205,14 +205,13 @@ describe('§1 · every refusal, in words', () => {
     )
   })
 
-  it('⛔ a folder that is not BroBot’s: a person’s files at its top, or nothing of BroBot’s', async () => {
+  it('⛔ a folder that holds nothing of BroCrew’s; ⚑ one that holds more than BroCrew’s may go', async () => {
     const root = aRoot()
     const mixed = aWorkspace(root, 'mixed')
     writeFileSync(join(mixed, 'letter.txt'), 'dear')
+    writeFileSync(join(mixed, '.updaterId'), 'an id')
     mkdirSync(join(mixed, 'Photos'))
-    expect(await refusalOf(mixed, aContext(root, [mixed]))).toBe(
-      'This folder holds files BroCrew did not write: Photos, letter.txt. Move them out first, or delete the folder yourself.',
-    )
+    expect((await deleteVerdict(mixed, aContext(root, [mixed]))).ok).toBe(true)
     const empty = join(root, 'empty')
     mkdirSync(empty)
     writeFileSync(join(empty, '.DS_Store'), '')

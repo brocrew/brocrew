@@ -370,21 +370,14 @@ describe('§3 · the list', () => {
   )
 })
 
-describe('§4 · not BroBot’s', () => {
-  it('⛔ a person’s files at its top: five named, then how many more — the Trash never reached; moved out, it goes', async () => {
+describe('§4 · whatever else it holds', () => {
+  it('⚑ the updater’s id and a person’s files at its top go with it, whole, to the Trash (card 1644)', async () => {
     const root = aRoot()
     const folder = aWorkspace(root, 'mixed')
-    const theirs = ['a.txt', 'b.txt', 'c.txt', 'd.txt', 'e.txt', 'f.txt', 'g.txt']
-    for (const name of theirs) writeFileSync(join(folder, name), name)
-    const context = aContext(root, [folder])
-    await refusedBoth(
-      folder,
-      context,
-      root,
-      'This folder holds files BroCrew did not write: a.txt, b.txt, c.txt, d.txt, e.txt, and 2 more. Move them out first, or delete the folder yourself.',
-    )
-    for (const name of theirs) rmSync(join(folder, name))
-    await goesToTheTrash(folder, context, root, folder)
+    writeFileSync(join(folder, '.updaterId'), 'an id')
+    for (const name of ['a.txt', 'b.txt']) writeFileSync(join(folder, name), name)
+    mkdirSync(join(folder, 'Photos'))
+    await goesToTheTrash(folder, aContext(root, [folder]), root, folder)
   })
 
   it.skipIf(!posix)(
