@@ -8,6 +8,7 @@ import type {
   RuntimeEventMessage,
 } from '../../../shared/runtime-ipc'
 import { markReopened } from './transcript'
+import { historyMessage } from './transcript-window'
 import { createProviderBlockStore } from './provider-limit-facts'
 import {
   acceptEvent,
@@ -98,16 +99,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
         epoch = null
       }
       record.nextOrdinal = past.ordinal
-      acceptEvent(record, {
-        sessionId: handed.sessionId,
-        ordinal: past.ordinal,
-        at: past.at,
-        event: past.event,
-        ...(past.workAncestry === undefined ? {} : { workAncestry: past.workAncestry }),
-        ...(past.ancestryContext === undefined ? {} : { ancestryContext: past.ancestryContext }),
-        ...(past.humanFinal === undefined ? {} : { humanFinal: past.humanFinal }),
-        ...(past.errorFacts === undefined ? {} : { errorFacts: past.errorFacts }),
-      })
+      acceptEvent(record, historyMessage(past, handed.sessionId))
     }
     // A page that ends before the epoch is all previous life; cross it at the end.
     if (epoch !== null) markReopened(record.control)

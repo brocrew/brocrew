@@ -12,6 +12,7 @@ import { nextId, itemById } from './items'
 import {
   releaseOldDiffBodies,
   closeStreaming,
+  closeThinking,
   dropProvisional,
   markPermissionAnswered,
   markUserInputAnswered,
@@ -348,9 +349,7 @@ export function foldEvent(
       // model has stopped writing prose and started doing something else, and text that resumes
       // afterwards is a new block rather than a continuation of the old one.
       if (event.phase === 'complete') {
-        const open = itemById(state, state.thinkingId ?? undefined)
-        if (open?.kind === 'thinking') open.streaming = false
-        state.thinkingId = null
+        closeThinking(state)
         return
       }
       // A delta carrying NOTHING is a part boundary (Codex's `summaryPartAdded`), so it does the

@@ -343,13 +343,21 @@ export function questionSent(state: TranscriptState, requestId: string): Outgoin
   for (const words of state.outgoingAhead) {
     if ('asked' in words && words.asked?.requestId === requestId) return words.asked
   }
+  return askedInARow(state, requestId)?.asked ?? null
+}
+
+function askedInARow(
+  state: TranscriptState,
+  requestId: string,
+): { id: string; asked: OutgoingQuestion } | undefined {
   for (let i = state.items.length - 1; i >= 0; i -= 1) {
     const item = state.items[i]
     if (item?.kind !== 'tool' || item.outgoing === undefined || !('asked' in item.outgoing))
       continue
-    if (item.outgoing.asked?.requestId === requestId) return item.outgoing.asked
+    const { asked } = item.outgoing
+    if (asked?.requestId === requestId) return { id: item.id, asked }
   }
-  return null
+  return undefined
 }
 
 /** End actions when their own piece ends, including rows waiting for their tool call. */
@@ -417,13 +425,7 @@ export function questionAsked(event: QuestionAskedEvent): OutgoingQuestion | nul
  * that card. `undefined` while its row waits ahead of its call.
  */
 export function askedQuestionItemIn(state: TranscriptState, requestId: string): string | undefined {
-  for (let i = state.items.length - 1; i >= 0; i -= 1) {
-    const item = state.items[i]
-    if (item?.kind !== 'tool' || item.outgoing === undefined || !('asked' in item.outgoing))
-      continue
-    if (item.outgoing.asked?.requestId === requestId) return item.id
-  }
-  return undefined
+  return askedInARow(state, requestId)?.id
 }
 
 /**
