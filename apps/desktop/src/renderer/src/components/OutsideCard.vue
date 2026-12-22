@@ -124,7 +124,7 @@ const heading = computed(() => {
           :aria-description="exchange.stateDetail"
           @click="toggle"
         >
-          <svg class="chev" :class="{ down: expanded }" aria-hidden="true">
+          <svg class="icon chev" :class="{ down: expanded }" aria-hidden="true">
             <use href="#i-chevron" />
           </svg>
           <strong class="exchange-heading" :title="heading">{{ heading }}</strong>
@@ -176,6 +176,7 @@ const heading = computed(() => {
           class="exchange-link"
           type="button"
           data-cy="exchange-where"
+          :data-held="String(exchange.where.held)"
           @click="emit('openConversation', exchange.where.conversation)"
         >
           {{ exchange.where.action }}

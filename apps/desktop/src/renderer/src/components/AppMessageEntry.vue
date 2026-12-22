@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import SystemTranscriptEntryFrame from './SystemTranscriptEntryFrame.vue'
 import ModelGotSwitch from './ModelGotSwitch.vue'
 import OutsideCard from './OutsideCard.vue'
+import MarkdownWords from './MarkdownWords.vue'
 import { clockTime } from '../../../shared/clock'
 import { fullTime } from '../lib/clock'
 import { noticeMark, THE_APP_IS_THE_AUTHOR } from '../../../shared/app-notice'
@@ -57,7 +58,7 @@ const wrapper = computed(() =>
       :data-at="clockTime(item.at)"
       :title="fullTime(item.at)"
     >
-      {{ item.text }}
+      <MarkdownWords :text="item.text" />
     </div>
     <ModelGotSwitch
       :words="item.text"
