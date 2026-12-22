@@ -481,12 +481,11 @@ export class OpencodeSessionHandle implements SessionHandle {
     await set('mode', this.plan.requested === 'planning' ? 'plan' : 'build')
     this.plan.adopt()
     // Offered only for a model that has levels to choose between.
-    const effort = this.offered.get('effort')
-    if (effort !== undefined) {
-      const asked = this.efforts.requested ?? 'default'
-      if (effort.values.has(asked)) await set('effort', asked)
-    }
-    this.efforts.adopt()
+    const asked = this.efforts.requested
+    const offers = this.offered.get('effort')?.values.has(asked ?? 'default') === true
+    if (offers) await set('effort', asked ?? 'default')
+    // A level the model does not offer was not sent, so it is not the one in effect.
+    this.efforts.adoptSent(offers ? asked : undefined)
   }
 
   /** Keep the options an answer or an update states. */

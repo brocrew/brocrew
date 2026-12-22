@@ -11,120 +11,12 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { StdioRequestRefused, type StdioIncoming } from '../src/internal/stdio-transport'
-import { AsyncQueue } from '../src/internal/async-queue'
+import { StdioRequestRefused } from '../src/internal/stdio-transport'
 import { OpencodeRuntime, readEndpointModels } from '../src/opencode'
-import type { OpencodeLaunch } from '../src/opencode/launch'
 import { OpencodeSessionHandle } from '../src/opencode/session-handle'
 import { ResumeError, type SessionHandle, type StartOptions } from '../src/runtime'
 import type { AgentToolset, RuntimeEvent } from '../src/index'
-
-type Frame = Record<string, unknown>
-
-class ScriptedAcp {
-  readonly requests: { method: string; params: Frame }[] = []
-  readonly notified: { method: string; params: Frame }[] = []
-  readonly responses: { id: string | number; result?: unknown; error?: unknown }[] = []
-  readonly pid = 4242
-  launch: OpencodeLaunch | undefined
-  /** The answer owed for the prompt that is out. */
-  prompt: { resolve(value: unknown): void; reject(error: unknown): void } | undefined
-  resumeError: unknown
-  /** A run with no prompt out, as the steering method finds it. */
-  running = false
-  private readonly queue = new AsyncQueue<StdioIncoming>()
-  private readonly terminal = new AbortController()
-  readonly closedSignal = this.terminal.signal
-  /** The effort levels each model is offered with, by OpenCode's address of it. */
-  levels: Record<string, string[]> = {}
-  private readonly settings = new Map([
-    ['model', 'brocrew/small-model'],
-    ['mode', 'build'],
-  ])
-
-  private configOptions(): Frame {
-    const values: Record<string, string[]> = {
-      model: ['brocrew/small-model', 'brocrew/other-model'],
-      mode: ['build', 'plan'],
-    }
-    const settings = new Map(this.settings)
-    const levels = this.levels[settings.get('model')!]
-    if (levels) {
-      values['effort'] = [...levels, 'default']
-      settings.set('effort', settings.get('effort') ?? 'default')
-    } else settings.delete('effort')
-    return {
-      configOptions: [...settings].map(([id, currentValue]) => ({
-        id,
-        currentValue,
-        options: values[id]!.map((value) => ({ value })),
-      })),
-    }
-  }
-
-  request(method: string, params: unknown): Promise<unknown> {
-    const frame = params as Frame
-    this.requests.push({ method, params: frame })
-    switch (method) {
-      case 'session/new':
-        return Promise.resolve({ sessionId: 'ses_1', ...this.configOptions() })
-      case 'session/resume':
-        if (this.resumeError !== undefined) return Promise.reject(this.resumeError)
-        return Promise.resolve(this.configOptions())
-      case 'session/set_config_option':
-        // A newly picked model starts at no level of its own.
-        if (frame['configId'] === 'model') this.settings.delete('effort')
-        this.settings.set(frame['configId'] as string, frame['value'] as string)
-        return Promise.resolve(this.configOptions())
-      case '_session/steering':
-        return this.running
-          ? Promise.reject(new StdioRequestRefused(method, { code: -32602, message: 'no data' }))
-          : Promise.resolve({ outcome: 'promptRequired', reason: 'noRunningTurn' })
-      case 'session/prompt':
-        return new Promise((resolve, reject) => {
-          this.prompt = { resolve, reject }
-        })
-      default:
-        return Promise.resolve({})
-    }
-  }
-
-  notify(method: string, params: unknown): void {
-    this.notified.push({ method, params: params as Frame })
-  }
-
-  respond(id: string | number, result: unknown): void {
-    this.responses.push({ id, result })
-  }
-
-  respondError(id: string | number, code: number, message: string): void {
-    this.responses.push({ id, error: { code, message } })
-  }
-
-  incoming(): AsyncIterable<StdioIncoming> {
-    return this.queue
-  }
-
-  update(update: Frame, sessionId = 'ses_1'): void {
-    const params = { sessionId, update }
-    this.queue.push({ kind: 'notification', method: 'session/update', params })
-  }
-
-  ask(id: number, method: string, params: Frame): void {
-    this.queue.push({ kind: 'request', id, method, params: { sessionId: 'ses_1', ...params } })
-  }
-
-  die(): void {
-    this.terminal.abort(new Error('opencode acp exited'))
-    this.queue.close()
-  }
-
-  close(): Promise<void> {
-    this.terminal.abort(new Error('closed'))
-    this.queue.close()
-    return Promise.resolve()
-  }
-}
+import { ScriptedAcp, type Frame } from './helpers/scripted-opencode-acp'
 
 const toolset: AgentToolset = {
   server: 'brobot',
@@ -151,8 +43,6 @@ let keyless = false
 let sentKeys: (string | undefined)[] = []
 /** What `/api/show` answers for a model; a model left out is one the server says nothing of. */
 let shows: Record<string, unknown> = {}
-/** The rows of the endpoint's model list. */
-let rows: Frame[] = []
 /** Set to have the endpoint answer something else. */
 let answers: { status: number; body?: string } | undefined
 let endpoint: Server
@@ -165,7 +55,6 @@ beforeEach(async () => {
   sentKeys = []
   answers = undefined
   shows = {}
-  rows = [{ id: 'small-model' }, { id: 'other-model' }]
   endpoint = createServer((request, response) => {
     if (request.url === '/api/show') {
       let body = ''
@@ -185,7 +74,7 @@ beforeEach(async () => {
       response.writeHead(401).end()
       return
     }
-    response.end(JSON.stringify({ data: rows }))
+    response.end(JSON.stringify({ data: [{ id: 'small-model' }, { id: 'other-model' }] }))
   })
   await new Promise<void>((resolve) => endpoint.listen(0, '127.0.0.1', resolve))
   const address = endpoint.address() as { port: number }
@@ -213,7 +102,8 @@ const options = (more: Partial<StartOptions> = {}): StartOptions => ({
   ...more,
 })
 
-async function started(more: Partial<StartOptions> = {}, acp = new ScriptedAcp()) {
+async function started(more: Partial<StartOptions> = {}) {
+  const acp = new ScriptedAcp()
   const handle = await runtimeOver(acp).start(options(more))
   handles.push(handle)
   const events: RuntimeEvent[] = []
@@ -383,96 +273,6 @@ describe('an OpenCode launch', () => {
       { id: 'small-model', label: 'small-model', isDefault: true },
       { id: 'other-model', label: 'other-model' },
     ])
-  })
-})
-
-describe('the effort levels an endpoint reports', () => {
-  const effort = { supported_levels: ['low', 'high', 'max'], default_level: 'high' }
-  const declared = (acp: ScriptedAcp) =>
-    Object.fromEntries(
-      Object.entries(configOf(acp).providers['brocrew']!.models).map(([id, model]) => [
-        id,
-        (model as { capabilities: { reasoning: unknown } }).capabilities.reasoning,
-      ]),
-    )
-  const efforts = (acp: ScriptedAcp) =>
-    acp.requests
-      .filter((request) => request.params['configId'] === 'effort')
-      .map((request) => request.params['value'])
-
-  beforeEach(() => {
-    rows = [{ id: 'small-model', effort }, { id: 'other-model' }]
-  })
-
-  it('are listed with their default, and a model with none reported says nothing', async () => {
-    const [small, other] = await runtimeOver(new ScriptedAcp()).listModels({ providerHome: home })
-    expect(small?.efforts?.map((level) => level.id)).toEqual(['low', 'high', 'max'])
-    expect(small?.defaultEffort).toBe('high')
-    expect(other).toEqual({ id: 'other-model', label: 'other-model' })
-  })
-
-  it.each([
-    ['no list', { default_level: 'high' }],
-    ['an empty list', { supported_levels: [] }],
-    ['a list of anything but names', { supported_levels: [3, null] }],
-    ['text', 'high'],
-  ])('are left out when the endpoint sends %s', async (_, sent) => {
-    rows = [{ id: 'small-model', effort: sent }]
-    const listed = await runtimeOver(new ScriptedAcp()).listModels({ providerHome: home })
-    expect(listed).toEqual([{ id: 'small-model', label: 'small-model', isDefault: true }])
-  })
-
-  it('leave out a default that is not one of them', async () => {
-    rows = [{ id: 'small-model', effort: { ...effort, default_level: 'extreme' } }]
-    const [small] = await runtimeOver(new ScriptedAcp()).listModels({ providerHome: home })
-    expect(small?.efforts).toHaveLength(3)
-    expect(small).not.toHaveProperty('defaultEffort')
-  })
-
-  it('are declared to OpenCode, which is told not to make up any for the others', async () => {
-    const { acp } = await started()
-    expect(declared(acp)).toEqual({
-      'small-model': { supported: true, effort: ['low', 'high', 'max'] },
-      'other-model': { supported: true },
-    })
-  })
-
-  it('are all declared for a model the list leaves out, as the picker offers them', async () => {
-    const { acp } = await started({ model: 'added-model' })
-    expect(declared(acp)['added-model']).toEqual({
-      supported: true,
-      effort: ['low', 'high', 'max'],
-    })
-  })
-
-  it('are set before the first prompt, and again after a change of effort or model', async () => {
-    const acp = new ScriptedAcp()
-    acp.levels = { 'brocrew/small-model': ['low', 'high', 'max'] }
-    const { handle } = await started({ reasoningEffort: 'low' }, acp)
-    expect(efforts(acp)).toEqual(['low'])
-    expect(handle.agentInfo).toMatchObject({
-      reasoningEffort: 'low',
-      reasoningEffortReported: true,
-    })
-    const turn = async () => {
-      await handle.send('go')
-      acp.prompt!.resolve({ stopReason: 'end_turn' })
-      await vi.waitFor(() => expect(handle.status()).toBe('idle'))
-    }
-    await handle.setReasoningEffort('max')
-    await turn()
-    expect(efforts(acp)).toEqual(['low', 'max'])
-
-    await handle.setModel('other-model')
-    await handle.setReasoningEffort(undefined)
-    await turn()
-    expect(efforts(acp)).toEqual(['low', 'max'])
-    expect(handle.agentInfo).not.toHaveProperty('reasoningEffort')
-
-    await handle.setModel('small-model')
-    await handle.setReasoningEffort('high')
-    await turn()
-    expect(efforts(acp)).toEqual(['low', 'max', 'high'])
   })
 })
 
