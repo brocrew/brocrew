@@ -410,11 +410,15 @@ export class DeleteAndArchive {
       let showEndings: readonly (() => void)[]
       let givenFromOutside: readonly PieceAConversationGave[]
       let takenBackBelow: readonly { readonly ready: TakeBackReady; readonly show: () => void }[]
+      let historyRemoved = false
       try {
-        // What the history trim removes goes first, a batch at a time with main free between
+        // The kinds the history trim removes go first, a batch at a time with main free between
         // batches, so the one transaction below holds main only for the rows its decisions read.
         for (const conversation of tree) {
-          while (this.deps.store.removeHistoryRows(conversation) === HISTORY_ROWS_PER_BATCH) {
+          for (;;) {
+            const went = this.deps.store.removeHistoryRows(conversation)
+            if (went > 0) historyRemoved = true
+            if (went < HISTORY_ROWS_PER_BATCH) break
             await new Promise((resolve) => setImmediate(resolve))
           }
         }
@@ -498,9 +502,10 @@ export class DeleteAndArchive {
           done: true,
           removed,
           left,
-          recordsKept:
-            'BroCrew couldn’t delete its records, so they are as they were; something may have ' +
-            'been added to this conversation since the list was read. Delete again to try once more.',
+          recordsKept: historyRemoved
+            ? 'Couldn’t finish deleting. Some history is already gone. Delete again to finish.'
+            : 'BroCrew couldn’t delete its records, so they are as they were; something may have ' +
+              'been added to this conversation since the list was read. Delete again to try once more.',
         }
       }
       recordsDeleted = true

@@ -1,13 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 
 /**
- * Card 1638: deleting a long conversation's records first removes the rows the history trim
+ * Card 1638: deleting a long conversation's records first removes the kinds the history trim
  * removes, a batch at a time, and only then deletes the tree in one transaction. Between two
- * batches main answers other reads; the rows the delete's decisions read stay until the end.
+ * batches main answers other reads; the rows the delete's decisions read stay until the end. A
+ * delete that fails after a batch removed rows says so.
  */
 const STREAMED = 2_500
+const AS_THEY_WERE = 'BroCrew couldn’t delete its records, so they are as they were'
+const PARTLY_GONE = 'Couldn’t finish deleting. Some history is already gone. Delete again to finish.'
 
 describe('a tree delete', () => {
   const world = aToolWatchingWorld({
@@ -15,8 +18,10 @@ describe('a tree delete', () => {
     clockStart: 9_000_000,
     runtime: ToolWatchingResumeRuntime,
   })
+  afterEach(() => vi.restoreAllMocks())
 
-  it('removes its history a batch at a time, answering reads between batches', async () => {
+  /** A conversation with `streamed` streamed rows and one ask, and a count of its rows by kind. */
+  const aLongConversation = async (streamed: number) => {
     const id = await world.personOpens('long-talker')
     const insert = world.db.prepare(
       `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
@@ -24,7 +29,7 @@ describe('a tree delete', () => {
     )
     world.db.transaction(() => {
       const first = world.store.nextOrdinal(id)
-      for (let n = 0; n < STREAMED; n++) {
+      for (let n = 0; n < streamed; n++) {
         insert.run(
           `streamed-${n}`,
           id,
@@ -36,7 +41,7 @@ describe('a tree delete', () => {
       insert.run(
         'asked',
         id,
-        first + STREAMED,
+        first + streamed,
         'user_turn',
         '{"type":"user_turn","text":"A fictional ask."}',
       )
@@ -47,6 +52,12 @@ describe('a tree delete', () => {
           .prepare('SELECT count(*) AS n FROM events WHERE session_id = ? AND type = ?')
           .get(id, type) as { n: number }
       ).n
+    return { id, left }
+  }
+  const deletes = (id: string) => world.host.deleteConversation(id, ['records'], world.window)
+
+  it('removes its history a batch at a time, answering reads between batches', async () => {
+    const { id, left } = await aLongConversation(STREAMED)
     expect(left('assistant_delta')).toBe(STREAMED)
 
     // A read made each time main is free, while the delete runs.
@@ -60,7 +71,7 @@ describe('a tree delete', () => {
       setImmediate(read)
     }
     setImmediate(read)
-    const deleted = await world.host.deleteConversation(id, ['records'], world.window)
+    const deleted = await deletes(id)
     reading = false
 
     expect(deleted, JSON.stringify(deleted)).toMatchObject({ done: true, left: [] })
@@ -68,5 +79,31 @@ describe('a tree delete', () => {
     expect(between.every(({ asked }) => asked === 1)).toBe(true)
     expect(world.store.recordedOne(id)).toBeNull()
     expect(left('assistant_delta') + left('user_turn')).toBe(0)
+  })
+
+  it('says some history is gone when it fails after removing some, and deleting again finishes', async () => {
+    const { id, left } = await aLongConversation(STREAMED)
+    vi.spyOn(world.store, 'deleteTheTree').mockImplementationOnce(() => {
+      throw new Error('fictional failure')
+    })
+    expect(await deletes(id)).toMatchObject({ done: true, recordsKept: PARTLY_GONE })
+    expect(world.store.recordedOne(id)).not.toBeNull()
+    expect(left('assistant_delta')).toBe(0)
+    expect(left('user_turn')).toBe(1)
+
+    expect(await deletes(id)).toMatchObject({ done: true, recordsKept: null })
+    expect(world.store.recordedOne(id)).toBeNull()
+  })
+
+  it('still says the records are as they were when it fails before removing any', async () => {
+    const { id, left } = await aLongConversation(0)
+    vi.spyOn(world.store, 'removeHistoryRows').mockReturnValue(0)
+    vi.spyOn(world.store, 'deleteTheTree').mockImplementationOnce(() => {
+      throw new Error('fictional failure')
+    })
+    const kept = await deletes(id)
+    expect(kept).toMatchObject({ done: true })
+    expect(kept.done && kept.recordsKept).toContain(AS_THEY_WERE)
+    expect(left('user_turn')).toBe(1)
   })
 })
