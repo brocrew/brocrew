@@ -780,7 +780,15 @@ export function buildToolDefs(): ToolDef[] {
           accept: a.accept === true,
           ...(a.promptText !== undefined ? { promptText: a.promptText as string } : {}),
         })
-        return { json: { ok: true, applied: `to the ${applied} dialog` } }
+        return {
+          json: {
+            ok: true,
+            applied:
+              applied === 'closed'
+                ? 'nothing: the dialog was already answered or closed'
+                : `to the ${applied} dialog`,
+          },
+        }
       },
     },
     ...buildFileToolDefs(),

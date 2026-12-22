@@ -112,8 +112,22 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
       throw new PublicToolError("The attachments are too big: Gmail's limit is 25 MB in all.")
     return named.map(readFileAt)
   }
-  const saveName = (name: string): string =>
-    `${randomBytes(4).toString('hex')}_${name.replace(/[^\p{L}\p{N}._ -]+/gu, '_').slice(0, 100)}`
+  /** A new file in downloads, removed again if writing it fails. A name already taken is refused. */
+  async function save(name: string, contents: Readable, signal?: AbortSignal): Promise<string> {
+    const safe = name.replace(/[^\p{L}\p{N}._ -]+/gu, '_').slice(0, 100)
+    const file = path.join(config.downloads, `${randomBytes(4).toString('hex')}_${safe}`)
+    const out = fs.createWriteStream(file, { flags: 'wx', mode: 0o600 })
+    let made = false
+    out.once('open', () => (made = true))
+    try {
+      // The pipeline also closes Google's answer when the file cannot be opened.
+      await pipeline(contents, out, { signal })
+    } catch (error) {
+      if (made) fs.rmSync(file, { force: true })
+      throw error
+    }
+    return file
+  }
 
   const draftProps: Record<string, Prop> = {
     account,
@@ -249,11 +263,10 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
       },
       async (a, m) => {
         const bytes = await m.attachment(a.id as string, a.attachment as string)
-        const file = path.join(
-          config.downloads,
-          saveName((a.name as string | undefined) ?? 'attachment'),
+        const file = await save(
+          (a.name as string | undefined) ?? 'attachment',
+          Readable.from([bytes]),
         )
-        fs.writeFileSync(file, bytes, { flag: 'wx', mode: 0o600 })
         return json({ saved: file, bytes: bytes.length })
       },
     ),
@@ -373,17 +386,8 @@ export function createGoogleTools(deps: ToolDeps): ToolHandler[] {
           got.ext && !got.file.name.toLowerCase().endsWith(`.${got.ext}`)
             ? `${got.file.name}.${got.ext}`
             : got.file.name
-        const file = path.join(config.downloads, saveName(named))
-        const out = fs.createWriteStream(file, { flags: 'wx', mode: 0o600 })
-        let made = false
-        out.once('open', () => (made = true))
-        try {
-          await pipeline(Readable.fromWeb(got.response.body as never), out, { signal })
-        } catch (error) {
-          // Only a file this call made is cleaned up: a name already taken is someone else's.
-          if (made) fs.rmSync(file, { force: true })
-          throw error
-        }
+        const body = Readable.fromWeb(got.response.body as never)
+        const file = await save(named, body, signal)
         return json({ saved: file, name: got.file.name, bytes: fs.statSync(file).size })
       },
     ),

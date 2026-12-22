@@ -116,14 +116,17 @@ type mediaUploader interface {
 	UploadReader(ctx context.Context, plaintext io.Reader, tempFile io.ReadWriteSeeker, appInfo whatsmeow.MediaType) (whatsmeow.UploadResponse, error)
 }
 
-func cleanScratch(dir string) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return
-	}
-	for _, e := range entries {
-		if strings.HasPrefix(e.Name(), "upload-") {
-			_ = os.Remove(filepath.Join(dir, e.Name()))
+// cleanLeftovers removes what an exit during an upload or a media download left half-written.
+func cleanLeftovers(cfg config) {
+	for dir, leftover := range map[string]func(string) bool{
+		cfg.ScratchDir:   func(name string) bool { return strings.HasPrefix(name, "upload-") },
+		cfg.DownloadsDir: func(name string) bool { return strings.HasSuffix(name, ".part") && mediaOutName.MatchString(name) },
+	} {
+		entries, _ := os.ReadDir(dir)
+		for _, e := range entries {
+			if leftover(e.Name()) {
+				_ = os.Remove(filepath.Join(dir, e.Name()))
+			}
 		}
 	}
 }

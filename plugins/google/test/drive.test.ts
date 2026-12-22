@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { ANA, boot, temporary } from './harness.js'
-import type { FakeFile } from './fakeGoogle.js'
+import { FakeGoogle, type FakeFile } from './fakeGoogle.js'
 
 const when = '2026-12-01T10:00:00.000Z'
 const file = (id: string, name: string, mimeType: string, bytes?: string): FakeFile => ({
@@ -14,8 +14,8 @@ const file = (id: string, name: string, mimeType: string, bytes?: string): FakeF
   modifiedTime: when,
 })
 const FOLDER = 'application/vnd.google-apps.folder'
-async function drive() {
-  const f = await boot({ linked: [{ email: ANA }] })
+async function drive(google = new FakeGoogle(), fetch: typeof google.fetch = google.fetch) {
+  const f = await boot({ google, linked: [{ email: ANA }], deps: { fetch } })
   f.google
     .box(ANA)
     .files.push(
@@ -79,6 +79,19 @@ it('downloads a file to downloads; Google documents are exported', async () => {
   expect(await f.refused('drive_download', { id: 'd2', as: 'mp3' })).toContain(
     '"as" must be one of',
   )
+})
+
+it("closes Google's answer when the file cannot be made", async () => {
+  const google = new FakeGoogle()
+  const closed = vi.fn()
+  const f = await drive(google, async (...request) =>
+    String(request[0]).includes('alt=media')
+      ? new Response(new ReadableStream({ cancel: closed }))
+      : google.fetch(...request),
+  )
+  fs.rmSync(f.config.downloads, { recursive: true })
+  await f.refused('drive_download', { id: 'd2' })
+  await vi.waitFor(() => expect(closed).toHaveBeenCalled())
 })
 
 it('saves new files from text or from a file, and makes folders', async () => {

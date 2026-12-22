@@ -67,12 +67,23 @@ export interface TabState {
     at: number
   }>
 }
-export async function answerDialog(tab: TabState, plan: DialogPlan): Promise<'open' | 'next'> {
+export async function answerDialog(
+  tab: TabState,
+  plan: DialogPlan,
+): Promise<'open' | 'closed' | 'next'> {
   const pending = tab.pendingDialog
   if (pending) {
-    await (plan.accept ? pending.accept(plan.promptText) : pending.dismiss())
+    let answered: 'open' | 'closed' = 'open'
+    try {
+      await (plan.accept ? pending.accept(plan.promptText) : pending.dismiss())
+    } catch (error) {
+      // Playwright is not told when a person closes a dialog in the window; it only refuses the
+      // answer, Chrome's words first and its own on every later try.
+      if (!/No dialog is showing|already handled/.test(String(error))) throw error
+      answered = 'closed'
+    }
     if (tab.pendingDialog === pending) tab.pendingDialog = null
-    return 'open'
+    return answered
   }
   tab.dialogPlan = plan
   return 'next'
