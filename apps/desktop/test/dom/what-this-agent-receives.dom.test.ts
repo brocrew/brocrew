@@ -634,7 +634,7 @@ describe('when the read fails', () => {
       'Couldn’t read what it was given. Try Read again.',
       'Cannot read properties of undefined',
     ],
-  ])('says what to do: joins %s as sentences and keeps code under Details', async (_, error, said, detail) => {
+  ])('joins %s as sentences and keeps code under Details', async (_, error, said, detail) => {
     ;(window as { api?: unknown }).api = {
       runtime: { whatThisAgentWasGiven: vi.fn(async () => Promise.reject(error)) },
     }
