@@ -12,15 +12,14 @@ let busy = false
 function explain(db, sql) {
   const args = []
   const named = {}
+  for (const found of sql.matchAll(/[@:]([A-Za-z_]\w*)/g)) named[found[1]] = null
   for (let attempt = 0; attempt < 80; attempt += 1) {
     try {
       const statement = original.call(db, `EXPLAIN QUERY PLAN ${sql}`)
       return statement.all(...args, ...(Object.keys(named).length > 0 ? [named] : []))
     } catch (error) {
       const message = error instanceof Error ? error.message : ''
-      const missing = /Missing named parameter "(\w+)"/.exec(message)
-      if (missing) named[missing[1]] = null
-      else if (/Too few parameter values/.test(message)) args.push(null)
+      if (/Too few parameter values/.test(message)) args.push(null)
       else throw error
     }
   }
