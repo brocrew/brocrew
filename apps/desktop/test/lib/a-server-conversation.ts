@@ -64,6 +64,7 @@ export function fixture(
   const turns = serverTurns()
   let beforeReconnectReply: (() => Promise<void>) | undefined
   let beforeCloseReply: (() => Promise<void>) | undefined
+  let beforeStatusReply: (() => Promise<void>) | undefined
   let nextInputDropped: (() => void) | undefined
   let nextWriteFails: true | string | undefined
   let cutUnnoticed = () => {}
@@ -101,10 +102,12 @@ export function fixture(
     }
     const handle = server.handle.bind(server)
     vi.spyOn(server, 'handle').mockImplementation((operation, run) => {
-      if (operation !== 'turn.reconnect' && operation !== 'turn.call') return handle(operation, run)
+      if (!['turn.reconnect', 'turn.call', 'turn.status'].includes(operation))
+        return handle(operation, run)
       return handle(operation, async (args, link) => {
         const result = await run(args, link)
         if (operation === 'turn.reconnect') await beforeReconnectReply?.()
+        else if (operation === 'turn.status') await beforeStatusReply?.()
         else if ((args as { method?: string }).method === 'close') await beforeCloseReply?.()
         return result
       })
@@ -184,6 +187,9 @@ export function fixture(
     answerMayLeave,
     holdReconnectReply: (wait: () => Promise<void>) => {
       beforeReconnectReply = wait
+    },
+    holdStatusReply: (wait: () => Promise<void>) => {
+      beforeStatusReply = wait
     },
     holdCloseReply: (wait: () => Promise<void>) => {
       beforeCloseReply = wait

@@ -38,7 +38,7 @@ interface LaunchingHost {
   /** A start failed, whoever asked for it. */
   aStartFailed(sessionId: string, error: unknown): void
   /** A reopen's launch failed, perhaps after this app stopped waiting for it. */
-  aReopenFailed(sessionId: string, error: unknown): void
+  aReopenFailed(sessionId: string): void
   stateMayHaveMoved(conversation: string): void
   terminationOf(handle: SessionHandle, teardown: Promise<void>, launch?: Launch): Promise<void>
   settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean>
@@ -280,8 +280,7 @@ export class Launching {
       }
     }
     const started = (async () => launch(progress))()
-    if (opening.kind === 'resume')
-      void started.catch((error: unknown) => this.host.aReopenFailed(slot.id, error))
+    if (opening.kind === 'resume') void started.catch(() => this.host.aReopenFailed(slot.id))
     // Settled EITHER WAY, deliberately: this race asks only whether the launch is over. What it
     // answered with is `await started` below, which is the one place a rejection is reported from —
     // reporting it from here would swallow the adapter's own error.

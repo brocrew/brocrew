@@ -80,10 +80,11 @@ export class ReopenAndAttach {
       throw new SessionUnavailable('nothing-names-a-model', 'Choose a connection and model.')
     }
     const profileId = row.profileId ?? DEFAULT_PROFILE_ID
+    const lastOnAServer = recordedServerLaunch(this.host.deps.store, sessionId)
     const connection = this.host.deps.door.chosen(
       row.provider,
       named?.connectionId ??
-        recordedServerLaunch(this.host.deps.store, sessionId)?.connectionId ??
+        lastOnAServer?.connectionId ??
         this.host.deps.store.connectionOf(sessionId),
     )
     // Everything in the agent's folders for this reopen, as at a start: the sign-in, the skills and
@@ -173,6 +174,9 @@ export class ReopenAndAttach {
           startedByAgent: slot.spawnedBy !== null,
           ...agent.folderOptions,
           approvalMode,
+          ...(lastOnAServer?.connectionId === connection.id
+            ? { lastServerSessionKey: lastOnAServer.serverSessionKey }
+            : {}),
           signal: slot.launch.signal, // as in `startSession` (070)
           ...(reasoningEffort ? { reasoningEffort } : {}),
           model,

@@ -1,9 +1,5 @@
 import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
-import {
-  aServerNotReached,
-  theKeyOfACutLaunch,
-  type ForwardedServer,
-} from '@brobot2/runtime/remote'
+import { aServerNotReached, theKeyAfter, type ForwardedServer } from '@brobot2/runtime/remote'
 import type { Provider } from '@brobot2/shared'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { withDeadline } from '@brobot2/runtime'
@@ -80,13 +76,13 @@ export class ServerConversationRecovery {
   private readonly waitingForTheirServer = new Set<string>()
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
+  /**
+   * The put-aways under way: whoever starts a conversation meanwhile waits for the same one, so
+   * none is still closing by key once its next program is launched under it.
+   */
+  private readonly puttingAway = new Map<string, Promise<boolean>>()
   /** Conversations whose server said, in this run, that nothing it ran for them is left. */
   private readonly askedThisRun = new Set<string>()
-  /**
-   * The key of a reopen whose link was lost before it was answered. Its server may have gone on to
-   * run the program, under a key no launch recorded.
-   */
-  private readonly cutReopens = new Map<string, string>()
 
   constructor(
     private readonly readDeps: () => Pick<RuntimeHostDeps, 'store' | 'door' | 'pluginAttachments'>,
@@ -486,9 +482,9 @@ export class ServerConversationRecovery {
     }
   }
 
-  aReopenFailed(sessionId: string, error: unknown): void {
-    const key = theKeyOfACutLaunch(error)
-    if (key !== null) this.cutReopens.set(sessionId, key)
+  /** Its server may have gone on with it all the same, so it is asked again before the next one. */
+  aReopenFailed(sessionId: string): void {
+    this.askedThisRun.delete(sessionId)
   }
 
   /**
@@ -504,11 +500,20 @@ export class ServerConversationRecovery {
    * Says whether that word is still owed: the server was asked and could not answer, so nothing
    * may start onto the transcript yet.
    */
-  async putAwayWhatItLeftThere(sessionId: string): Promise<boolean> {
+  putAwayWhatItLeftThere(sessionId: string): Promise<boolean> {
+    const already = this.puttingAway.get(sessionId)
+    if (already !== undefined) return already
+    const asked = this.askItsServerToPutItAway(sessionId).finally(() =>
+      this.puttingAway.delete(sessionId),
+    )
+    this.puttingAway.set(sessionId, asked)
+    return asked
+  }
+
+  private async askItsServerToPutItAway(sessionId: string): Promise<boolean> {
     if (this.host.slot(sessionId)) return false
     const held = this.host.launches().released(sessionId) !== null
-    const cut = this.cutReopens.get(sessionId)
-    if (!held && cut === undefined && this.askedThisRun.has(sessionId)) return false
+    if (!held && this.askedThisRun.has(sessionId)) return false
     const store = this.deps.store
     const row = store.recordedOne(sessionId)
     const launch = recordedServerLaunch(store, sessionId)
@@ -516,12 +521,14 @@ export class ServerConversationRecovery {
     if (!row || !launch || !server) return false
     // A conversation still recorded as running is met again, not put away.
     if (!held && row.status !== 'ended' && row.status !== 'errored') return false
+    // A reopen whose link was lost before it was answered was never recorded: what its server runs
+    // for it is known by the key after the recorded one.
     // An agent host that answers but never reports the program's exit would hold every reopen.
     const asking = (async () => {
-      for (const key of cut === undefined
-        ? [launch.serverSessionKey]
-        : [cut, launch.serverSessionKey]) {
+      for (const key of [theKeyAfter(launch.serverSessionKey), launch.serverSessionKey]) {
         if ((await server.runtime.checkStatus(key)).status === 'gone') continue
+        // One launched since then is known by the same key, and is not what was left there.
+        if (this.host.slot(sessionId)) return
         const { status, session } = await server.runtime.reconnect(key, undefined, row.cwd)
         if (session && !session.released) {
           const exited = session.awaitProcessExit?.()
@@ -535,7 +542,6 @@ export class ServerConversationRecovery {
       await withDeadline(asking, this.host.closeDrainTimeoutMs() * 2, 'the put-away on its server')
       this.host.launches().letGo(sessionId)
       this.askedThisRun.add(sessionId)
-      this.cutReopens.delete(sessionId)
       return false
     } catch (error) {
       console.warn(

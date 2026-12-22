@@ -1987,7 +1987,7 @@ export class RuntimeHost implements LiveHost {
     rememberHomeLaunch: (provider, profileId, launch) =>
       this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch),
     aStartFailed: (sessionId, error) => this.serverConversations.aStartFailed(sessionId, error),
-    aReopenFailed: (sessionId, error) => this.serverConversations.aReopenFailed(sessionId, error),
+    aReopenFailed: (sessionId) => this.serverConversations.aReopenFailed(sessionId),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     terminationOf: (handle, teardown, launch) =>
       this.teardown.terminationOf(handle, teardown, launch),
