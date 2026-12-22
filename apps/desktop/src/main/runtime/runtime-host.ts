@@ -17,6 +17,7 @@ import type {
   TakeOnWorkOutcome,
   CreateAgentOutcome,
   ProposeRulesOutcome,
+  RulesProposal,
   AgentOwnNotesOutcome,
   AgentRulesOutcome,
   McpServerRequestOutcome,
@@ -6431,13 +6432,7 @@ export class RuntimeHost implements LiveHost {
 
   proposeAgentRules(
     me: string,
-    said: {
-      readonly about: string
-      readonly text: string
-      readonly why: string
-      readonly relaying: boolean
-      readonly expectedVersion?: number
-    },
+    said: RulesProposal,
     by: Caller,
   ): ProposeRulesOutcome {
     return this.agentBookAndModels.proposeAgentRules(me, said, by)
@@ -6794,9 +6789,7 @@ export class RuntimeHost implements LiveHost {
     by: Caller,
   ): Promise<MethodChangeResult> {
     const actor = whoDidIt(by)
-    const methods = this.deps.savedMethods
-    if (!methods) return { ok: false, reason: 'source-unavailable' }
-    return this.agentBookAndModels.trackAgentKnowledge(
+    return this.changeAgentMethods((methods) =>
       methods.remove(foldProfileName(profile), selection, actor),
     )
   }
@@ -6807,11 +6800,17 @@ export class RuntimeHost implements LiveHost {
     by: Caller,
   ): Promise<MethodChangeResult> {
     const actor = whoDidIt(by)
-    const methods = this.deps.savedMethods
-    if (!methods) return { ok: false, reason: 'source-unavailable' }
-    return this.agentBookAndModels.trackAgentKnowledge(
+    return this.changeAgentMethods((methods) =>
       methods.undo(foldProfileName(profile), changeId, actor),
     )
+  }
+
+  private changeAgentMethods(
+    change: (methods: NonNullable<RuntimeHostDeps['savedMethods']>) => Promise<MethodChangeResult>,
+  ): MethodChangeResult | Promise<MethodChangeResult> {
+    const methods = this.deps.savedMethods
+    if (!methods) return { ok: false, reason: 'source-unavailable' }
+    return this.agentBookAndModels.trackAgentKnowledge(change(methods))
   }
 
   async checkInterruptedAgentMethods(profile: string, by: Caller): Promise<MethodChangeResult> {

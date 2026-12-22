@@ -46,6 +46,7 @@ import type {
   AgentOwnNotesOutcome,
   AgentRulesOutcome,
   ProposeRulesOutcome,
+  RulesProposal,
 } from './host-command-contracts'
 
 /** Shows a row once the write that recorded it is kept. */
@@ -103,6 +104,17 @@ function recruiterOf(createdBy: IdentityCreator | null): string | null {
 }
 
 /** Read and version rules and own notes, and settle proposals against their recorded baseline. */
+/** Rules and a reason within the size limit, and the reason says something. */
+function rulesAndWhyFit(said: { readonly text: unknown; readonly why: unknown }): boolean {
+  return (
+    typeof said.text === 'string' &&
+    said.text.length <= OWN_INSTRUCTIONS_CHARS &&
+    typeof said.why === 'string' &&
+    said.why.trim() !== '' &&
+    said.why.length <= OWN_INSTRUCTIONS_CHARS
+  )
+}
+
 export class InstructionDecisions {
   constructor(private readonly ops: InstructionDecisionOperations) {}
 
@@ -281,13 +293,7 @@ export class InstructionDecisions {
 
   proposeAgentRules(
     me: string,
-    said: {
-      readonly about: string
-      readonly text: string
-      readonly why: string
-      readonly relaying: boolean
-      readonly expectedVersion?: number
-    },
+    said: RulesProposal,
     by: Caller,
   ): ProposeRulesOutcome {
     const author = this.ops.rulesAuthor(me, by)
@@ -298,13 +304,7 @@ export class InstructionDecisions {
         rail: 'malformed-request',
         detail: { problems: ['already_agreed is not supported; leave it out'] },
       }
-    if (
-      typeof said.text !== 'string' ||
-      said.text.length > OWN_INSTRUCTIONS_CHARS ||
-      typeof said.why !== 'string' ||
-      said.why.trim() === '' ||
-      said.why.length > OWN_INSTRUCTIONS_CHARS
-    )
+    if (!rulesAndWhyFit(said))
       return {
         ok: false,
         rail: 'malformed-request',
@@ -404,15 +404,7 @@ export class InstructionDecisions {
           ...(profile === author.profile ? { self: true } : {}),
         },
       }
-    if (
-      !Number.isSafeInteger(said.expectedVersion) ||
-      said.expectedVersion < 0 ||
-      typeof said.text !== 'string' ||
-      said.text.length > OWN_INSTRUCTIONS_CHARS ||
-      typeof said.why !== 'string' ||
-      said.why.trim() === '' ||
-      said.why.length > OWN_INSTRUCTIONS_CHARS
-    )
+    if (!Number.isSafeInteger(said.expectedVersion) || said.expectedVersion < 0 || !rulesAndWhyFit(said))
       return {
         ok: false,
         rail: 'malformed-request',

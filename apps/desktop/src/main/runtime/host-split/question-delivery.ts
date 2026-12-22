@@ -4,7 +4,7 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import { LedgerWrites } from './ledger-writes'
 import { SendBlock } from './send-block'
 import type { RuntimeHostDeps } from '../host-dependencies'
-import { KeptFiles } from '../kept-files'
+import { KeptFiles, type FilesToKeep, type TitledFile } from '../kept-files'
 import { describeConversation } from '../../../shared/conversation-address'
 import { outboundQuestionText } from '../outbound-question-words'
 import { questionPromptForModel } from '../send-overflow'
@@ -93,7 +93,7 @@ export class QuestionDelivery {
 
   recordMadeFiles(
     piece: string,
-    files: readonly (OfferedFile & { readonly title: string })[],
+    files: readonly TitledFile[],
     addedBy: string,
     at: number,
   ): Promise<readonly ResourceRow[]> {
@@ -104,18 +104,14 @@ export class QuestionDelivery {
     conversation: string,
     spelled: readonly string[],
     admitFiles?: (files: readonly OfferedFile[]) => T | null,
-  ):
-    | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
-    | { readonly ok: false; readonly refusal: ResourceRefusal | T } {
+  ): FilesToKeep<ResourceRefusal | T> {
     return this.host.keptFiles().keptFor(conversation, spelled, admitFiles)
   }
 
   keepFilesForSend(
     conversation: string,
     spelled: readonly string[],
-  ):
-    | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
-    | { readonly ok: false; readonly refusal: ResourceRefusal } {
+  ): FilesToKeep {
     return this.host.keptFiles().keepFilesForSend(conversation, spelled)
   }
 

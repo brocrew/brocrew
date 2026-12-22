@@ -166,31 +166,23 @@ export function createReplyToParentTool(
             : ''
         // **D-016 · commit 6 · R5 — a person's own request, answered and delivered nowhere**:
         // there is no conversation it went to, so the payload carries no `delivered` at all.
+        const answered = {
+          outcome: 'ok',
+          piece: replied.piece,
+          label: replied.label,
+          state: 'answered',
+          resources: replied.resources,
+          ...(replied.resultDocument === undefined ? {} : { result_document: replied.resultDocument }),
+        } as const
         if (replied.delivered === null) {
           return answer(
-            {
-              outcome: 'ok',
-              piece: replied.piece,
-              label: replied.label,
-              state: 'answered',
-              resources: replied.resources,
-              ...(replied.resultDocument === undefined
-                ? {}
-                : { result_document: replied.resultDocument }),
-            },
+            answered,
             `${replied.label} answered · it was a person’s own request, so the reply went to no other conversation — tell them here.${kept}${main}${saveMethod}${overflow}`,
           )
         }
         return answer(
           {
-            outcome: 'ok',
-            piece: replied.piece,
-            label: replied.label,
-            state: 'answered',
-            resources: replied.resources,
-            ...(replied.resultDocument === undefined
-              ? {}
-              : { result_document: replied.resultDocument }),
+            ...answered,
             delivered: replied.delivered,
             ...(replied.receipt === undefined ? {} : { receipt: replied.receipt }),
             ...(replied.why === undefined ? {} : { why: replied.why }),
