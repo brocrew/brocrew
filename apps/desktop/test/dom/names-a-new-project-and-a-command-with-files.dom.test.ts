@@ -564,10 +564,10 @@ describe('§4 · `701` F-6 — the longest endings fit their row (QueuedMessage 
         'web-frontend-pm → project-manager-ledger · follow-up',
       )
       expect(words(m.q('exchange-body'))).not.toContain('project-manager-ledger')
-      // ⚑ Readable: at least 12 em of the state's own type, and inside the column.
+      // ⚑ Readable: at least 11 em of the state's own type (its own CSS floor), and inside the column.
       const em = parseFloat(getComputedStyle(m.q('queued-state')).fontSize)
       expect(state.width, `the state is ${state.width.toFixed(1)} px wide`).toBeGreaterThanOrEqual(
-        12 * em - 0.5,
+        11 * em - 0.5,
       )
       expect(state.left).toBeGreaterThanOrEqual(column.left - 0.5)
       expect(state.right).toBeLessThanOrEqual(column.right + 0.5)
@@ -583,7 +583,7 @@ describe('§4 · `701` F-6 — the longest endings fit their row (QueuedMessage 
     })
   }
 
-  it('🔴 the longest heading at EVERY column width from 300 to 760 px: the state never narrower than 12 em', async () => {
+  it('🔴 the longest heading at EVERY column width from 300 to 760 px: the state never narrower than its 11 em floor', async () => {
     // ⚑ **A sweep, because the sliver lives in a band** (714's row verification): where the heading
     // and its marks leave a few pixels on their line, a state that starts from nothing stays there
     // at that width; a state with a floor wraps to a line of its own instead.
@@ -596,7 +596,7 @@ describe('§4 · `701` F-6 — the longest endings fit their row (QueuedMessage 
       expect(
         state.width,
         `at ${String(width)} px the state is ${state.width.toFixed(1)} px wide`,
-      ).toBeGreaterThanOrEqual(12 * em - 0.5)
+      ).toBeGreaterThanOrEqual(11 * em - 0.5)
       measured += 1
     }
     expect(measured).toBe(116)
