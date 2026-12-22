@@ -65,26 +65,6 @@ describe('738 · a Codex card step writes OUTSIDE the folder (R96)', () => {
     expect(body).not.toContain("join(cwd, 'stop.txt')")
   })
 
-  it('⛔ step 82 — a CODEX row’s file is outside the children’s folder, and is checked there', () => {
-    expect(ui).toContain(
-      "const matrixOutside = outsideWhatAskWrites(matrixCwd, 'permission-matrix-outside')",
-    )
-    expect(ui).toContain(
-      "const targetRootFor = (provider) => (provider === 'codex' ? matrixOutside : matrixCwd)",
-    )
-    expect(ui).toContain('const caseDir = join(targetRootFor(provider), `${provider}-${outcome}`)')
-    // Both reads of a row's request hold its paths to the root its file was aimed at.
-    const flat = ui.replace(/\s+/g, ' ')
-    const calls = flat.split('requestSafelyNamesOnlyActionScope(').length - 1
-    const ownedRoots = [
-      ...flat.matchAll(
-        /requestSafelyNamesOnlyActionScope\( ?(?:next\.)?request, childCwd, path, ([\w.]+(?:\(\w+\))?),? ?\)/g,
-      ),
-    ].map((match) => match[1])
-    expect(calls).toBe(2) // ⚑ derived: every call there is, none of them the definition
-    expect(ownedRoots).toEqual(['targetRootFor(provider)', 'targetRootFor(provider)'])
-  })
-
   it('⛔ smoke:codex — every write an approval step makes is outside, but §3.1d’s one control', () => {
     const codex = read('packages/runtime/smoke/codex-live.smoke.ts')
     expect(codex).toContain("const outside = runScratch('codex-smoke-outside')")

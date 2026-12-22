@@ -18,8 +18,6 @@ const WIDE = 'allow_all_for_session' as const satisfies PermissionOutcome
 const PLACE: Record<PermissionOutcome, number | 'apart'> = {
   allow: 0,
   allow_for_session: 1,
-  // Keep each numbered entry on its own line: scripts/ui-live-smoke/step-82-setup.mjs reads
-  // the row outcomes from this table with a per-line regex.
   allow_always: 2,
   deny: 3,
   cancel: 4,

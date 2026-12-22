@@ -4,7 +4,6 @@
  */
 
 import { ACTIVE_TRANSCRIPT_HISTORY } from '../lib/transcript-evidence.mjs'
-import { carrierOf, securityBlockWasCarried } from '../lib/permission-matrix-security.mjs'
 import { whatTheFrontDoorCannotCarry } from '../lib/front-door.mjs'
 import { placedDoorSends } from '../lib/app-source.mjs'
 import { waitFor } from './waits.mjs'
@@ -88,38 +87,6 @@ async function endTheConversationAndWait(cdp) {
     30_000,
   )
   return closing
-}
-
-/**
- * Write the security block as each live identity's own instructions, through the person's door, and
- * read it back byte-equal, so every later launch of those identities renders it into its bundle and
- * no model transcribes it.
- *
- * `instructAgent` answers `null` for a slug with no identity row, and a launch composes the newest
- * rules into its bundle (`WHEN_SAVED_RULES_APPLY`): call this after the identities' no-turn
- * handshakes and before any provider turn. Each identity's instructions must be this block and
- * nothing else (one version in a fresh workspace, more where an earlier run wrote it too), so the
- * run renders exactly these bytes.
- */
-async function carrySecurityBlock(cdp, identities, block) {
-  const carrier = await cdp.evaluate(`
-    const carrierOf = ${carrierOf.toString()}
-    const block = ${JSON.stringify(block)}
-    const answers = []
-    for (const profileId of ${JSON.stringify(identities)}) {
-      const saved = await window.api.runtime.instructAgent({ profileId, text: block })
-        .catch((error) => ({ error: String(error) }))
-      const read = await window.api.runtime.agentInstructions({ profileId })
-      answers.push(carrierOf(profileId, block, saved, read))
-    }
-    return answers`)
-  if (!securityBlockWasCarried(carrier, identities)) {
-    throw new Error(
-      `the security block could not be written as ${JSON.stringify(identities)}'s own ` +
-        `instructions: ${JSON.stringify(carrier)}`,
-    )
-  }
-  return carrier
 }
 
 /** Confirm the model is on the sign-in connection's provider list before giving work. */
@@ -550,7 +517,6 @@ export {
   openLauncher,
   refuseWhatTheFrontDoorCannotAsk,
   startedThroughTheFrontDoor,
-  carrySecurityBlock,
   checkGiveLaunchChoice,
   clickWhenReady,
   ensureHistoryAvailable,
