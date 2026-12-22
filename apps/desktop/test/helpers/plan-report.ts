@@ -22,6 +22,7 @@ export default function setup(): () => void {
     for (const row of unique.values()) {
       if (row.error !== undefined) {
         errors += 1
+        console.info(`PLANX ERROR ${row.error} :: ${row.sql.slice(0, 220)}`)
         continue
       }
       const names = new Set<string>()
@@ -36,8 +37,9 @@ export default function setup(): () => void {
     console.info(`PLANX statements recorded ${String(unique.size)}, unexplained ${String(errors)}`)
     for (const [name, sqls] of [...byIndex].sort((a, b) => a[0].localeCompare(b[0]))) {
       console.info(`PLANX INDEX ${name} used by ${String(sqls.length)} statements`)
-      for (const sql of sqls.slice(0, 4)) console.info(`PLANX   ${name} :: ${sql.slice(0, 420)}`)
+      for (const sql of sqls.slice(0, 14)) console.info(`PLANX   ${name} :: ${sql.slice(0, 500)}`)
     }
     console.info(`PLANX statements naming events but using no events plan line: ${String(none.length)}`)
+    for (const sql of none.slice(0, 30)) console.info(`PLANX NONE :: ${sql.slice(0, 260)}`)
   }
 }
