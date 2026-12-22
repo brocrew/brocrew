@@ -61,8 +61,6 @@ it.each(['cold', 'uncounted', 'counted'] as const)(
       world.db
         .prepare("UPDATE events SET payload = payload WHERE session_id = ? AND type = 'work_given'")
         .run(owner)
-      expect(world.store.piecesAtHand(owner)).toBeNull()
-      expect(world.store.questionsRoutedToAtHand(owner)).toEqual([])
       if (read !== 'cold') {
         const unread = read === 'counted' ? rowsUnreadOnce() : undefined
         expect(world.store.piecesGivenBy(giver, unread)).toContainEqual(
@@ -75,13 +73,6 @@ it.each(['cold', 'uncounted', 'counted'] as const)(
       const first = world.sent.length
       await host.send(owner, 'Continue the work.', world.window)
       const sent = world.sent.slice(first).find((turn) => turn.as === 'helper')?.words
-      const waiting =
-        read === 'counted'
-          ? [
-              'Waiting on you:',
-              '- conversation W1 · Room planner gave you the current task and is waiting for it.',
-            ]
-          : []
       expect(sent).toBe(
         [
           'Sent by a person, typed into this app.',
@@ -95,7 +86,8 @@ it.each(['cold', 'uncounted', 'counted'] as const)(
           '—',
           'This app adds what follows; the message above comes first.',
           'It is Thursday, January 1, 1970 at 02:40 AM.',
-          ...waiting,
+          'Waiting on you:',
+          '- conversation W1 · Room planner gave you the current task and is waiting for it.',
           'Your current work: task W1.1 · Book the room, in conversation W1.1 · Book the room.',
           'Update outdated work with update_work.',
           'Who started this conversation (observed at 1970-01-01T02:40:00.000Z).',

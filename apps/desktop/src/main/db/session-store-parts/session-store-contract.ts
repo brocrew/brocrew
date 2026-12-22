@@ -682,8 +682,6 @@ export interface SessionStore
     sessionId: string,
     unread?: RowsUnread,
   ): ReadonlyMap<string, Pick<RaisedQuestion, 'piece' | 'raisedBy'>>
-  piecesAtHand(owner: string): readonly PieceRow[] | null
-  questionsRoutedToAtHand(parentSessionId: string): readonly RoutedRequest[] | null
   whenAPersonLastWrote(sessionId: string): number | null
   requestsItsLastEndedTurnInterrupted(sessionId: string): readonly string[]
   lastEndedTurn(sessionId: string, unread?: RowsUnread): LastEndedTurn | null

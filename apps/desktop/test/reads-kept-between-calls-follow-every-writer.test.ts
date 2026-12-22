@@ -719,9 +719,11 @@ describe('one conversation’s folds, carried forward', () => {
   it('a row inserted or deleted in plain SQL below a kept fold is read, and nothing kept answers for it', () => {
     conversation('c')
     aRoutingAtZero({ to: 'the-parent', parent: 'p' })
-    expect(store.questionsRoutedToAtHand('p')?.map((one) => one.state)).toEqual(['open'])
+    expect(store.questionsRoutedTo('p', rowsUnreadOnce()).map((one) => one.state)).toEqual(['open'])
     const decision = raw('c', 'user_decision', aDecision, NOW - HOUR, 5)
-    expect(store.questionsRoutedToAtHand('p')).toBeNull()
+    expect(store.questionsRoutedTo('p', rowsUnreadOnce()).map((one) => one.state)).toEqual([
+      'answered',
+    ])
     expect(store.routedRequestsOf('c', rowsUnreadOnce()).map((one) => one.state)).toEqual([
       'answered',
     ])

@@ -194,3 +194,19 @@ export interface LastEndedTurn extends StopReading {
 export function askedByClause(ask: Pick<AskToStop, 'by' | 'asker'> | null): string {
   return ask === null ? '' : `, by ${stoppedBy(ask.by, ask.asker)}`
 }
+
+/**
+ * True when the person's Stop ended the conversation's last ended turn. The questions it owed then
+ * are not put to it again on its next turn: no reminder, and no line under who waits on it.
+ */
+export function aPersonStoppedIt(
+  last: LastEndedTurn | null,
+  itsLastStop: () => AskToStop | null,
+): last is LastEndedTurn {
+  return (
+    last !== null &&
+    last.who === 'a-person' &&
+    (last.how === 'it-finished' || last.how === 'it-was-stopped') &&
+    itsLastStop()?.turn === 'the-turn-that-ended-last'
+  )
+}

@@ -15,6 +15,7 @@ import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type { SessionStore, WorkRow } from '../db/session-store'
 import type { RowsUnread } from '../../shared/rows-unread'
 import { TASK_IS_OPEN } from '../../shared/work-report-contracts'
+import { aPersonStoppedIt } from '../../shared/how-work-stopped'
 import {
   composeWhatEachPieceIsWaitingOn,
   NOTHING_IT_WAITS_ON,
@@ -46,8 +47,10 @@ interface WorkReadSources {
     | 'turnBlockRootLines'
     | 'instructionAsksWaitingIn'
     | 'replyQuestionWithoutARequest'
-    | 'piecesAtHand'
-    | 'questionsRoutedToAtHand'
+    | 'piecesOwnedBy'
+    | 'questionsRoutedTo'
+    | 'lastEndedTurn'
+    | 'lastAskToStop'
     | 'piecesGivenBy'
   >
   readonly checkCommitted: () => void
@@ -415,7 +418,7 @@ export class WorkReads {
               ]
             : []
         })
-      facts.waiting = this.whoWaitsOnItAtHand(conversation)
+      facts.waiting = this.whoWaitsOnIt(conversation)
       return { facts, mine, instructions, personRequests }
     } catch (error) {
       console.warn(`turn block facts unavailable for ${conversation}: ${errorMessage(error)}`)
@@ -706,21 +709,32 @@ export class WorkReads {
     }
   }
 
-  /** Use only already-folded work and routings; unknown facts remain null. */
-  whoWaitsOnItAtHand(conversation: string): WhoWaitsOnIt | null {
+  /**
+   * The givers of its open pieces and the askers of its open questions, the same for the same
+   * ledgers however much of them is kept. Null when a row of its own ledger cannot be read; the
+   * askers' ledgers are read uncounted, so a torn row elsewhere does not empty every block. A
+   * question open when the person stopped its last turn is left out until it ends another turn.
+   */
+  whoWaitsOnIt(conversation: string): WhoWaitsOnIt | null {
     try {
-      const pieces = this.sources.currentStore().piecesAtHand(conversation)
-      if (pieces === null) return null
+      const store = this.sources.currentStore()
+      const unread = rowsUnreadOnce()
+      const pieces = store.piecesOwnedBy(conversation, unread)
       const latest = new Map<string, RoutedRequest>()
       for (const id of this.sources.idsForTurnRead(conversation)) {
-        const routed = this.sources.currentStore().questionsRoutedToAtHand(id)
-        if (routed === null) return null
-        for (const request of routed) {
+        for (const request of store.questionsRoutedTo(id)) {
           const itsKey = questionKey(request.askedBy, request.requestId)
           latest.delete(itsKey)
           latest.set(itsKey, request)
         }
       }
+      const last = store.lastEndedTurn(conversation, unread)
+      const stoppedAt = aPersonStoppedIt(last, () =>
+        store.lastAskToStop(conversation, unread, 'work_interrupted'),
+      )
+        ? last.endedAt
+        : null
+      if (unread.count > 0 || unread.ledgersSkipped > 0) return null
       return {
         givers: pieces.flatMap((piece) =>
           TASK_IS_OPEN[piece.state] && piece.giver !== null
@@ -733,7 +747,9 @@ export class WorkReads {
             : [],
         ),
         askers: [...latest.values()].flatMap((request) =>
-          REQUEST_IS_OPEN[request.state] && request.went.to !== 'a-person'
+          REQUEST_IS_OPEN[request.state] &&
+          request.went.to !== 'a-person' &&
+          (stoppedAt === null || request.at > stoppedAt)
             ? [
                 {
                   who: this.sources.conversationLine(request.askedBy),

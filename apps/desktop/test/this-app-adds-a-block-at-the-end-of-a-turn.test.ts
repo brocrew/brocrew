@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeProviderSessions, FakeRuntime, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { AgentToolset, ResumeOptions, SessionRef, StartOptions } from '@brobot2/runtime'
 import type { Provider } from '@brobot2/shared'
@@ -52,8 +52,8 @@ const shipped = readBuiltInSkills(
 
 /**
  * Every turn this app hands an agent ends with a block of the app's own words: the time; on a turn
- * the app started, when the person last wrote; and, where
- * the store already holds them, the agent's open questions to the person and who waits on it.
+ * the app started, when the person last wrote; and the agent's open questions to the person and
+ * who waits on it, the same for the same ledger however much of it a store keeps.
  *
  * A real host, a real SQLite ledger and the real rails; the only double is the provider. In `ask`
  * mode each of the double's turns waits on a card, and ends when the card is answered.
@@ -1612,9 +1612,7 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       // ⛔ Current by construction: a row its folds read, written past this store, is noticed as
       // the lists are asked for, though nothing told the store to forget them.
       theWindowLooks()
-      expect(store.piecesAtHand(worker)).not.toBeNull()
       aRowWrittenPastTheStore(worker)
-      expect(store.piecesAtHand(worker)).toBeNull()
       const afterExternalWrite = await composedEndOfTheCurrentLife(worker)
       const shownQuestions = [one, two].filter((id) => afterExternalWrite.includes(id))
       expect([0, 2]).toContain(shownQuestions.length)
@@ -1656,11 +1654,12 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(asItArrived).toContain(forItsGiver)
       expect(asItArrived).toContain(again)
       expect(asItArrived).not.toContain(forThePerson)
-      // Transaction-local folds are never published as at-hand facts.
+      // ⛔ Inside a transaction, where no fold is kept, the block says what it says outside one.
       const prepared = await prepareEnd(pm)
       const cold = db.transaction(() => renderPreparedEnd(pm, prepared))()
-      expect(cold).not.toContain('Waiting on you')
-      expect(cold).not.toContain(forItsGiver)
+      expect(cold).toContain(forItsGiver)
+      expect(cold).toContain(again)
+      expect(cold).not.toContain(forThePerson)
       const stale = await theBlockOfATurn(pm, 'and now?', pmSurface, pmSurface)
       expect(stale).toContain(forItsGiver)
       expect(stale).toContain(again)
@@ -1670,12 +1669,35 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       expect(current).toContain(forItsGiver)
       expect(current).toContain(again)
 
-      // ⛔ …and by construction for the asker's ledger too: a row written past this store leaves
-      // nothing at hand for the one it routes to.
+      // ⛔ …and for the asker's ledger too: a row written past this store is read, and the one it
+      // routes to is still told who waits on it.
       theWindowLooks()
-      expect(store.questionsRoutedToAtHand(pm)).not.toBeNull()
       aRowWrittenPastTheStore(worker)
-      expect(store.questionsRoutedToAtHand(pm)).toBeNull()
+      const afterExternalWrite = await composedEndOfTheCurrentLife(pm)
+      expect(afterExternalWrite).toContain(forItsGiver)
+      expect(afterExternalWrite).toContain(again)
+
+      // ⛔ A torn routing row in a ledger that routes nothing to it leaves the block standing.
+      store.create({
+        id: 'bystander',
+        provider: 'claude',
+        cwd: root,
+        approvalMode: 'ask',
+        profileId: 'bystander',
+      })
+      db.prepare(
+        'INSERT INTO events(id,session_id,generation,ordinal,type,payload,created_at) VALUES(?,?,0,?,?,?,?)',
+      ).run(
+        'torn-routing',
+        'bystander',
+        store.nextOrdinal('bystander'),
+        'request_routed',
+        '{',
+        tick(),
+      )
+      const besideATornRow = await composedEndOfTheCurrentLife(pm)
+      expect(besideATornRow).toContain(forItsGiver)
+      expect(besideATornRow).toContain(again)
     })
 
     it('keeps a known waiting notice beside the helper summary, and never claims empty in a cold block', async () => {
@@ -1685,10 +1707,9 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       const forItsGiver = await asks(workerTools, piece, 'which branch?', 'the-parent')
       await waitFor(() => handedOver(pm).length === before + 1, 'the parent question to arrive')
       await finishAskAndItsReminder(pm, forItsGiver, window)
-      // A row written past the store leaves no kept fold at hand, even when reconciliation warmed one.
+      // A row written past the store is read, even where reconciliation warmed the folds.
       const prepared = await prepareEnd(pm)
       aRowWrittenPastTheStore(pm)
-      expect(store.piecesAtHand(pm)).toBeNull()
       const cold = renderPreparedEnd(pm, prepared)
       expect(cold).not.toContain(TURN_BLOCK_WORDS.nobody)
       expect(cold).not.toContain(forThePerson)
@@ -1736,15 +1757,20 @@ describe('this app adds a block at the end of what a turn hands its agent', () =
       theWindowLooks()
       // The window's reads may keep the stranger's pieces; a row since leaves them out of date.
       store.append(stranger, store.nextOrdinal(stranger), { type: 'status', state: 'idle' }, tick())
-      expect(store.piecesAtHand(stranger)).toBeNull()
+      const piecesRead = (['piecesOwnedBy', 'openPiecesOf', 'workAnAskerShows'] as const).map(
+        (read) => vi.spyOn(store, read),
+      )
       const block = await theBlockOfATurn(worker, 'who waits on me?', surface, surface)
       expect(block).toContain(
         `- ${host.nameByItsWork(stranger)} gave you task W9.9 and is waiting for it.`,
       )
       // ⚑ Its real giver, which the table does place above its piece, is still named by its work.
       expect(block).toMatch(/- .+ gave you task W\S+ and is waiting for it/)
-      // ⛔ Nothing folded the stranger's ledger for a name.
-      expect(store.piecesAtHand(stranger)).toBeNull()
+      // ⛔ No piece read was asked of the stranger's ledger for a name.
+      for (const read of piecesRead) {
+        expect(read.mock.calls.filter(([owner]) => owner === stranger)).toEqual([])
+        read.mockRestore()
+      }
     })
 
     it('⚑ every turn repeats current waits and shows new questions immediately', async () => {
