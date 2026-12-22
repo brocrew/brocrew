@@ -31,7 +31,8 @@ function templateOf(path: string): string {
 
 /** Every list or bar that shows a conversation, and so mounts the shared row. */
 const CONVERSATION_SURFACES = [
-  'ConversationGroup.vue',
+  // A rail section's rows, each drawn by the section's own item (1643).
+  'ConversationGroupItem.vue',
   'SessionLibraryRow.vue',
   'CommandPalette.vue',
   'ForestCard.vue',
@@ -44,6 +45,9 @@ const CONVERSATION_SURFACES = [
 describe('one conversation row', () => {
   it('the rail draws its conversations through the shared group', () => {
     expect(templateOf(join(components, 'SideRail.vue'))).toContain('<ConversationGroup')
+    expect(templateOf(join(components, 'ConversationGroup.vue'))).toContain(
+      '<ConversationGroupItem',
+    )
   })
 
   it.each(CONVERSATION_SURFACES)('%s draws its conversations with ConversationRow', (file) => {

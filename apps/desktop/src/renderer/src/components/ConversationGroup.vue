@@ -1,10 +1,7 @@
 <script setup lang="ts">
 import type { AgentIdentities, LibraryEntry } from '../../../shared/runtime-ipc'
-import { conversationTitle, workerDescription } from '../lib/conversation-list'
-import { vButtonKeys } from '../lib/button-keys'
 import type { useRailRowViews } from '../composables/useRailRowViews'
-import ConversationRow from './ConversationRow.vue'
-import ConversationStarButton from './ConversationStarButton.vue'
+import ConversationGroupItem from './ConversationGroupItem.vue'
 import WaitingBadge from './WaitingBadge.vue'
 import type { RailSectionKey } from '../composables/useRailSections'
 import type { useRailSections } from '../composables/useRailSections'
@@ -27,6 +24,8 @@ const emit = defineEmits<{
   more: []
   select: [section: RailSectionKey, sessionId: string]
 }>()
+const onSelect = (section: RailSectionKey, sessionId: string): void =>
+  emit('select', section, sessionId)
 </script>
 
 <template>
@@ -78,92 +77,27 @@ const emit = defineEmits<{
       class="rail-group-rows"
       :data-cy="`rail-rows-${section.key}`"
     >
-      <template v-for="row in section.rows" :key="row.sessionId">
-        <p
-          v-if="section.workerHeads.has(row.sessionId)"
-          class="rail-worker-heading"
-          data-cy="rail-worker-heading"
-          :data-identity="section.workerHeads.get(row.sessionId)?.identity"
-          :data-giver="section.workerHeads.get(row.sessionId)?.giver"
-          :title="section.workerHeads.get(row.sessionId)?.label"
-        >
-          {{ section.workerHeads.get(row.sessionId)?.label }}
-        </p>
-        <div class="rail-row" :class="{ 'with-star': showStars }">
-          <div
-            class="rail-item"
-            :class="{ active: row.sessionId === onScreenId }"
-            :data-worker="row.worker ? true : undefined"
-            role="button"
-            tabindex="0"
-            :data-cy="`open-${section.key === 'starred' ? 'starred' : 'session'}-${row.sessionId}`"
-            :data-session-id="row.sessionId"
-            :data-active="row.sessionId === onScreenId"
-            :aria-label="views.rowTitle(row)"
-            :aria-description="
-              [
-                row.worker ? workerDescription(row.worker, agents?.identities ?? null) : null,
-                row.detail,
-                views.identityOf(row)?.address,
-                !row.worker && row.named && views.identityOf(row)
-                  ? conversationTitle(row.label, row.named)
-                  : null,
-                views.identityOf(row)?.author?.kind === 'person' ? 'Named by you' : null,
-              ]
-                .filter(Boolean)
-                .join(' ') || undefined
-            "
-            :aria-describedby="
-              !row.brobot && row.opening && !views.identityOf(row)
-                ? `${section.rowIdPrefix}-opening-${row.sessionId} ${section.rowIdPrefix}-state-${row.sessionId}`
-                : `${section.rowIdPrefix}-state-${row.sessionId}`
-            "
-            :title="
-              collapsed
-                ? [
-                    row.worker && row.named ? row.label : null,
-                    views.rowTitle(row),
-                    !row.brobot ? views.identityOf(row)?.address : null,
-                    row.worker ? workerDescription(row.worker, agents?.identities ?? null) : null,
-                  ]
-                    .filter(Boolean)
-                    .join('\n')
-                : row.worker
-                  ? workerDescription(row.worker, agents?.identities ?? null)
-                  : undefined
-            "
-            @click="emit('select', section.key, row.sessionId)"
-            v-button-keys
-          >
-            <ConversationRow
-              :row="views.railView(row)"
-              :minute="railMinute"
-              :id-prefix="section.rowIdPrefix"
-              layout="contents"
-              :worker="!!row.worker"
-              :cy="views.railCy(row)"
-            >
-              <template #lead>
-                <svg v-if="row.facets === null" class="icon" aria-hidden="true">
-                  <use href="#i-chat" />
-                </svg>
-                <span
-                  v-if="collapsed && row.named"
-                  class="work-label"
-                  aria-hidden="true"
-                  :data-cy="`rail-work-label-${row.sessionId}`"
-                  >{{ row.named.label }}</span
-                >
-              </template>
-            </ConversationRow>
-          </div>
-          <ConversationStarButton
-            v-if="showStars"
-            class="rail-star"
-            :target="starredEntries.get(row.sessionId) ?? row.sessionId"
-          />
-        </div>
-      </template>
+      <ConversationGroupItem
+        v-for="row in section.rows"
+        :key="row.sessionId"
+        :row="row"
+        :view="views.railView(row)"
+        :cy="views.railCy(row)"
+        :title="views.rowTitle(row)"
+        :identity="views.identityOf(row)"
+        :heading-label="section.workerHeads.get(row.sessionId)?.label"
+        :heading-identity="section.workerHeads.get(row.sessionId)?.identity"
+        :heading-giver="section.workerHeads.get(row.sessionId)?.giver"
+        :section-key="section.key"
+        :row-id-prefix="section.rowIdPrefix"
+        :on-screen="row.sessionId === onScreenId"
+        :collapsed="collapsed"
+        :agents="agents"
+        :rail-minute="railMinute"
+        :show-stars="showStars"
+        :star-target="starredEntries.get(row.sessionId) ?? row.sessionId"
+        @select="onSelect"
+      />
     </div>
     <button
       v-if="section.key === 'recent' && section.open && moreRecent > 0"
