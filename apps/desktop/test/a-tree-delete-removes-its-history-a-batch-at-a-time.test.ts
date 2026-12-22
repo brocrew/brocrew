@@ -3,10 +3,10 @@ import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
 
 /**
- * Card 1638: deleting a long conversation's records first removes the kinds the history trim
- * removes, a batch at a time, and only then deletes the tree in one transaction. Between two
- * batches main answers other reads; the rows the delete's decisions read stay until the end. A
- * delete that fails after a batch removed rows says so.
+ * Card 1638: deleting a long conversation's records first removes every row the delete does not
+ * read, a batch at a time, and only then deletes the tree in one transaction. Between two batches
+ * main answers other reads; the rows the delete's decisions read (its folds, and the messages its
+ * files were sent in) stay until the end. A delete that fails after a batch removed rows says so.
  */
 const STREAMED = 2_500
 const AS_THEY_WERE = 'BroCrew couldn’t delete its records, so they are as they were'
@@ -21,7 +21,7 @@ describe('a tree delete', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
-  /** A conversation with `streamed` streamed rows and one ask, and a count of its rows by kind. */
+  /** A conversation with `streamed` streamed rows, one ask and one sent message, and a count. */
   const aLongConversation = async (streamed: number) => {
     const id = await world.personOpens('long-talker')
     const insert = world.db.prepare(
@@ -35,8 +35,10 @@ describe('a tree delete', () => {
           `streamed-${n}`,
           id,
           first + n,
-          'assistant_delta',
-          '{"type":"assistant_delta","text":"fictional words"}',
+          n % 2 === 0 ? 'assistant_delta' : 'tool_result',
+          n % 2 === 0
+            ? '{"type":"assistant_delta","text":"fictional words"}'
+            : '{"type":"tool_result","toolCallId":"fictional","output":"fictional output"}',
         )
       }
       insert.run(
@@ -46,6 +48,13 @@ describe('a tree delete', () => {
         'user_turn',
         '{"type":"user_turn","text":"A fictional ask."}',
       )
+      insert.run(
+        'sent',
+        id,
+        first + streamed + 1,
+        'message_sent',
+        '{"type":"message_sent","to":"fictional-elsewhere","text":"A fictional note."}',
+      )
     })()
     const left = (type: string) =>
       (
@@ -53,22 +62,23 @@ describe('a tree delete', () => {
           .prepare('SELECT count(*) AS n FROM events WHERE session_id = ? AND type = ?')
           .get(id, type) as { n: number }
       ).n
-    return { id, left }
+    const streamedLeft = () => left('assistant_delta') + left('tool_result')
+    return { id, left, streamedLeft }
   }
   const deletes = (id: string) => world.host.deleteConversation(id, ['records'], world.window)
 
   it('removes its history a batch at a time, answering reads between batches', async () => {
-    const { id, left } = await aLongConversation(STREAMED)
-    expect(left('assistant_delta')).toBe(STREAMED)
+    const { id, left, streamedLeft } = await aLongConversation(STREAMED)
+    expect(streamedLeft()).toBe(STREAMED)
 
     // A read made each time main is free, while the delete runs.
-    const between: { streamed: number; asked: number }[] = []
+    const between: { results: number; asked: number; sent: number }[] = []
     let reading = true
     const read = () => {
       if (!reading) return
-      const streamed = left('assistant_delta')
+      const streamed = streamedLeft()
       if (streamed > 0 && streamed < STREAMED && world.store.recordedOne(id) !== null)
-        between.push({ streamed, asked: left('user_turn') })
+        between.push({ results: left('tool_result'), asked: left('user_turn'), sent: left('message_sent') })
       setImmediate(read)
     }
     setImmediate(read)
@@ -77,20 +87,22 @@ describe('a tree delete', () => {
 
     expect(deleted, JSON.stringify(deleted)).toMatchObject({ done: true, left: [] })
     expect(between.length).toBeGreaterThan(0)
-    expect(between.every(({ asked }) => asked === 1)).toBe(true)
+    // Tool results go in the batches too, not only the kinds the history trim removes.
+    expect(between.some(({ results }) => results < STREAMED / 2)).toBe(true)
+    expect(between.every(({ asked, sent }) => asked === 1 && sent === 1)).toBe(true)
     expect(world.store.recordedOne(id)).toBeNull()
-    expect(left('assistant_delta') + left('user_turn')).toBe(0)
+    expect(streamedLeft() + left('user_turn') + left('message_sent')).toBe(0)
   })
 
   it('says some history is gone when it fails after removing some, and deleting again finishes', async () => {
-    const { id, left } = await aLongConversation(STREAMED)
+    const { id, left, streamedLeft } = await aLongConversation(STREAMED)
     vi.spyOn(world.store, 'deleteTheTree').mockImplementationOnce(() => {
       throw new Error('fictional failure')
     })
     expect(await deletes(id)).toMatchObject({ done: true, recordsKept: PARTLY_GONE })
     expect(world.store.recordedOne(id)).not.toBeNull()
-    expect(left('assistant_delta')).toBe(0)
-    expect(left('user_turn')).toBe(1)
+    expect(streamedLeft()).toBe(0)
+    expect(left('user_turn') + left('message_sent')).toBe(2)
 
     expect(await deletes(id)).toMatchObject({ done: true, recordsKept: null })
     expect(world.store.recordedOne(id)).toBeNull()
@@ -98,7 +110,7 @@ describe('a tree delete', () => {
 
   it('still says the records are as they were when it fails before removing any', async () => {
     const { id, left } = await aLongConversation(0)
-    vi.spyOn(world.store, 'removeHistoryRows').mockReturnValue(0)
+    vi.spyOn(world.store, 'removeRowsBeforeTheDelete').mockReturnValue(0)
     vi.spyOn(world.store, 'deleteTheTree').mockImplementationOnce(() => {
       throw new Error('fictional failure')
     })

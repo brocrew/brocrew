@@ -123,6 +123,64 @@ describe('a group with outside work tied to it', () => {
     )
   })
 
+  it('decides the same when the rows its delete does not read go first (card 1638)', async () => {
+    /** 1,500 rows no decision of the delete reads, at the end of `id`'s ledger. */
+    const unreadRows = (id: string) =>
+      world.db
+        .prepare(
+          `WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 1499)
+           INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+           SELECT ? || '-unread-' || i, ?, 0, ? + i, 'tool_result',
+                  '{"type":"tool_result","output":"fictional"}', 9000000 FROM n`,
+        )
+        .run(id, id, world.store.nextOrdinal(id))
+    /** A group given work and asked a question from outside, deleted; what its giver then holds. */
+    const decided = async (batched: boolean) => {
+      const { pm, helper, helperLabel, workerProfile } = await aGroup()
+      const giver = await world.personOpens(`outside-giver-${String(batched)}`)
+      await gives(giver, workerProfile, helperLabel, 'the index')
+      const asked = await world.toolsOf(giver).call('ask_question', {
+        who_answers: 'an-agent',
+        agent: helperLabel,
+        question: 'Which fictional tone?',
+      })
+      expect(asked['outcome'], JSON.stringify(asked)).not.toBe('refused')
+      unreadRows(pm)
+      unreadRows(helper)
+      const inOneGo = batched
+        ? null
+        : vi.spyOn(world.store, 'removeRowsBeforeTheDelete').mockReturnValue(0)
+      await deletes(pm)
+      inOneGo?.mockRestore()
+      await waitFor(
+        () => told(giver, 'a-piece-it-gave-a-person-closed', 'A person closed'),
+        'the giver to be told its piece ended',
+      )
+      await waitFor(
+        () => world.rowsOf(giver, 'question_recipient_ended').length > 0,
+        'its question to end',
+      )
+      return {
+        ended: world.rowsOf(giver, 'question_recipient_ended').map(({ event }) => ({
+          ...event,
+          requestId: 'its question',
+          recipient: event.recipient === helper ? 'the helper' : event.recipient,
+        })),
+        notices: world
+          .ledger(giver)
+          .flatMap((event) =>
+            (event.type === 'message_queued' || event.type === 'user_turn') &&
+            event.appNotice !== undefined
+              ? [event.appNotice]
+              : [],
+          ),
+        pieces: world.store.piecesOwnedBy(giver).map((one) => one.state),
+      }
+    }
+    const inOneTransaction = await decided(false)
+    expect(await decided(true)).toEqual(inOneTransaction)
+  })
+
   it('can be deleted when one of its conversations added files to outside work', async () => {
     const { pm, helper } = await aGroup()
     const giver = await world.personOpens('outside-giver')
