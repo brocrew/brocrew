@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
+import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 
 /**
  * Card 1638: deleting a long conversation's records first removes every row the delete does not
  * read, a batch at a time, and only then deletes the tree in one transaction. Between two batches
  * main answers other reads; the rows the delete's decisions read (its folds, and the messages its
- * files were sent in) stay until the end. A delete that fails after a batch removed rows says so.
+ * files were sent in) stay until the end. That transaction tells the window once that everything
+ * changed, instead of row by row. A delete that fails after a batch removed rows says so.
  */
 const STREAMED = 2_500
 const AS_THEY_WERE = 'BroCrew couldn’t delete its records, so they are as they were'
@@ -122,5 +124,24 @@ describe('a tree delete', () => {
     expect(kept).toMatchObject({ done: true })
     expect(kept.done && kept.recordsKept).toContain(AS_THEY_WERE)
     expect(left('user_turn')).toBe(1)
+  })
+
+  it('tells the window once that everything changed, and keeps its watch afterwards', async () => {
+    const { id } = await aLongConversation(0)
+    const sample = windowWriterSampler(world.db, () => true)
+    const watching = () =>
+      (
+        world.db
+          .prepare(`SELECT count(*) AS n FROM sqlite_temp_master WHERE type = 'trigger'`)
+          .get() as { n: number }
+      ).n
+    const triggers = watching()
+    const before = sample({ kind: 'listing' })!
+    expect(await deletes(id)).toMatchObject({ done: true, recordsKept: null })
+    const after = sample({ kind: 'listing' })!
+    // Not which conversations changed, row by row: that everything did, so every reading is read again.
+    expect(sample.touchedOwners!(before, after)).toBeNull()
+    expect(sample.changedOwners!(before, after)).toBeNull()
+    expect(watching()).toBe(triggers)
   })
 })
