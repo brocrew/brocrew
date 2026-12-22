@@ -17,6 +17,7 @@ import {
   RecordingSink,
 } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
+import { waitFor } from './helpers/test-timing'
 
 /**
  * Card 1344: the window's waiting tab took each running conversation's open given work from the
@@ -66,6 +67,7 @@ it("the window's waiting tab reads open given work from the worker, and says wha
     window,
   )
   const tools = order.at(-1)!
+  const helpers: string[] = []
   for (const title of ['The schema', 'The review']) {
     const given = await callOn(tools, 'give_work', {
       to: 'new',
@@ -76,20 +78,33 @@ it("the window's waiting tab reads open given work from the worker, and says wha
       brief: `Fictional ${title.toLowerCase()}`,
     })
     expect(given.outcome, JSON.stringify(given)).toBe('ok')
+    helpers.push(given.agent as string)
   }
+  // Each helper's first turn is handed over, so nothing else reads while the two answers are made.
+  await waitFor(
+    () => helpers.every((id) => store.events(id).some(({ event }) => event.type === 'user_turn')),
+    'each helper to be handed its brief',
+  )
 
   // Each answer is composed afresh, not taken from the one kept at the listing's version.
   type Kept = { workspaceAnswers: { listingAnswersKept: Map<string, unknown> } }
   const kept = (host as unknown as Kept).workspaceAnswers.listingAnswersKept
-  const givenReads = vi.spyOn(store, 'piecesGivenBy')
-  kept.clear()
-  const forTheWindow = await host.readForWindow(() => host.whatEachConversationIsWaitingOn())
-  expect(givenReads).not.toHaveBeenCalled()
+  const composed = () => {
+    kept.clear()
+    const givenReads = vi.spyOn(store, 'piecesGivenBy')
+    try {
+      const { conversations } = host.whatEachConversationIsWaitingOn()
+      return { conversations, givenReadsOnMain: givenReads.mock.calls.length }
+    } finally {
+      givenReads.mockRestore()
+    }
+  }
+  const forTheWindow = await host.readForWindow(composed)
+  const onMain = composed()
 
-  kept.clear()
-  const onMain = host.whatEachConversationIsWaitingOn().conversations
-  expect(givenReads).toHaveBeenCalled()
-  expect(forTheWindow.conversations).toEqual(onMain)
+  expect(forTheWindow.givenReadsOnMain).toBe(0)
+  expect(onMain.givenReadsOnMain).toBeGreaterThan(0)
+  expect(forTheWindow.conversations).toEqual(onMain.conversations)
   const adas = forTheWindow.conversations.find((one) => one.conversation === ada)
   expect(adas?.waitingOnTheWorkOf).toHaveLength(2)
 })
