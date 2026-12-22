@@ -223,6 +223,15 @@ export type CreateAgentOutcome =
       readonly detail: Readonly<Record<string, unknown>>
     }
 
+/** An agent's request to change another agent's standing rules, as it asked. */
+export interface RulesProposal {
+  readonly about: string
+  readonly text: string
+  readonly why: string
+  readonly relaying: boolean
+  readonly expectedVersion?: number
+}
+
 /** The instruction request actually written, or the refusal that prevented it. */
 export type ProposeRulesOutcome =
   | { readonly ok: true; readonly wrote: 'a-request'; readonly askId: string }

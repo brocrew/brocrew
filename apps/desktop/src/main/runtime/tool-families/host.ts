@@ -40,6 +40,7 @@ import type {
   McpServerAsked,
   McpServerRequestOutcome,
   ProposeRulesOutcome,
+  RulesProposal,
   TakeBackOutcome,
   TakeOnWorkOutcome,
   UpdateWorkInput,
@@ -288,15 +289,5 @@ export interface AgentToolHost {
     said: AgentRulesWrite,
     by: Caller,
   ): Promise<AgentRulesOutcome<AgentRulesReceipt>>
-  proposeAgentRules(
-    me: string,
-    said: {
-      readonly about: string
-      readonly text: string
-      readonly why: string
-      readonly relaying: boolean
-      readonly expectedVersion?: number
-    },
-    by: Caller,
-  ): ProposeRulesOutcome
+  proposeAgentRules(me: string, said: RulesProposal, by: Caller): ProposeRulesOutcome
 }

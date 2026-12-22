@@ -68,6 +68,14 @@ import {
   type TextHolds,
 } from './kept-file-search'
 
+/** An offered file with the title read from its bytes. */
+export type TitledFile = OfferedFile & { readonly title: string }
+
+/** Every file read and checked for keeping, or why they could not be. */
+export type FilesToKeep<Refusal = ResourceRefusal> =
+  | { readonly ok: true; readonly files: readonly TitledFile[] }
+  | { readonly ok: false; readonly refusal: Refusal }
+
 /** Bytes to keep, under the folder and the name a row names them by. */
 export interface BytesToKeep {
   readonly bytes: Buffer
@@ -141,7 +149,7 @@ export function anOverflowToKeep(
 /** The files a conversation hands over, in order, as resources under ids minted now. */
 export function madeFilesToKeep(
   piece: string,
-  files: readonly (OfferedFile & { readonly title: string })[],
+  files: readonly TitledFile[],
   addedBy: string,
 ): ResourceToKeep[] {
   return files.map((file) => ({
@@ -550,7 +558,7 @@ export class KeptFiles {
   async keepForAPiece(
     piece: string,
     role: ResourceRole,
-    files: readonly (OfferedFile & { readonly title: string })[],
+    files: readonly TitledFile[],
     addedBy: string,
     at: number,
     overflows: readonly ({ overflow: SendOverflow; role: ResourceRole } | null)[],
@@ -579,7 +587,7 @@ export class KeptFiles {
 
   recordMadeFiles(
     piece: string,
-    files: readonly (OfferedFile & { readonly title: string })[],
+    files: readonly TitledFile[],
     addedBy: string,
     at: number,
   ): Promise<readonly ResourceRow[]> {
@@ -615,9 +623,7 @@ export class KeptFiles {
     conversation: string,
     spelled: readonly string[],
     admitFiles?: (files: readonly OfferedFile[]) => T | null,
-  ):
-    | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
-    | { readonly ok: false; readonly refusal: ResourceRefusal | T } {
+  ): FilesToKeep<ResourceRefusal | T> {
     if (spelled.length === 0) return { ok: true, files: [] }
     const offered = this.filesForKeeping(conversation, spelled)
     if (!offered.ok) return offered
@@ -672,17 +678,12 @@ export class KeptFiles {
     return { ok: true, files }
   }
 
-  keepFilesForSend(
-    conversation: string,
-    spelled: readonly string[],
-  ):
-    | { readonly ok: true; readonly files: readonly (OfferedFile & { readonly title: string })[] }
-    | { readonly ok: false; readonly refusal: ResourceRefusal } {
+  keepFilesForSend(conversation: string, spelled: readonly string[]): FilesToKeep {
     if (spelled.length === 0) return { ok: true, files: [] }
     const offered = this.filesForKeeping(conversation, spelled)
     if (!offered.ok) return offered
     const { root } = offered
-    const files: (OfferedFile & { readonly title: string })[] = []
+    const files: TitledFile[] = []
     const made: { readonly sha256: string; readonly name: string }[] = []
     for (const file of offered.files) {
       const kept = keepPlainSendFile(root, file.name, file.bytes)

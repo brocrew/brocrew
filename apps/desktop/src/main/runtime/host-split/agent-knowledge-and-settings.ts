@@ -37,6 +37,7 @@ import type {
   CreateAgentOutcome,
   AgentOwnNotesOutcome,
   ProposeRulesOutcome,
+  RulesProposal,
   AgentRulesOutcome,
 } from './host-command-contracts'
 import type { RulesAuthor } from '../../../shared/own-instructions'
@@ -250,17 +251,7 @@ export class AgentKnowledgeAndSettings {
   }
 
   /** Known agents may propose changes. Historical relay grants no longer authorize a write. */
-  proposeAgentRules(
-    me: string,
-    said: {
-      readonly about: string
-      readonly text: string
-      readonly why: string
-      readonly relaying: boolean
-      readonly expectedVersion?: number
-    },
-    by: Caller,
-  ): ProposeRulesOutcome {
+  proposeAgentRules(me: string, said: RulesProposal, by: Caller): ProposeRulesOutcome {
     return this.host.instructionDecisions().proposeAgentRules(me, said, by)
   }
 

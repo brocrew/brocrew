@@ -46,6 +46,7 @@ import type {
   AgentOwnNotesOutcome,
   AgentRulesOutcome,
   ProposeRulesOutcome,
+  RulesProposal,
 } from './host-command-contracts'
 
 /** Shows a row once the write that recorded it is kept. */
@@ -100,6 +101,17 @@ interface InstructionDecisionOperations {
 /** The profile that created an identity, the one agent profile that may change its rules. */
 function recruiterOf(createdBy: IdentityCreator | null): string | null {
   return createdBy?.by === 'an-agent' ? foldProfileName(createdBy.agent) : null
+}
+
+/** Rules and a reason within the size limit, and the reason says something. */
+function rulesAndWhyFit(said: { readonly text: unknown; readonly why: unknown }): boolean {
+  return (
+    typeof said.text === 'string' &&
+    said.text.length <= OWN_INSTRUCTIONS_CHARS &&
+    typeof said.why === 'string' &&
+    said.why.trim() !== '' &&
+    said.why.length <= OWN_INSTRUCTIONS_CHARS
+  )
 }
 
 /** Read and version rules and own notes, and settle proposals against their recorded baseline. */
@@ -279,17 +291,7 @@ export class InstructionDecisions {
     return mark.accepted
   }
 
-  proposeAgentRules(
-    me: string,
-    said: {
-      readonly about: string
-      readonly text: string
-      readonly why: string
-      readonly relaying: boolean
-      readonly expectedVersion?: number
-    },
-    by: Caller,
-  ): ProposeRulesOutcome {
+  proposeAgentRules(me: string, said: RulesProposal, by: Caller): ProposeRulesOutcome {
     const author = this.ops.rulesAuthor(me, by)
     if (author === null) return { ok: false, rail: 'may-not-write-rules', detail: { you: null } }
     if (said.relaying)
@@ -298,13 +300,7 @@ export class InstructionDecisions {
         rail: 'malformed-request',
         detail: { problems: ['already_agreed is not supported; leave it out'] },
       }
-    if (
-      typeof said.text !== 'string' ||
-      said.text.length > OWN_INSTRUCTIONS_CHARS ||
-      typeof said.why !== 'string' ||
-      said.why.trim() === '' ||
-      said.why.length > OWN_INSTRUCTIONS_CHARS
-    )
+    if (!rulesAndWhyFit(said))
       return {
         ok: false,
         rail: 'malformed-request',
@@ -407,11 +403,7 @@ export class InstructionDecisions {
     if (
       !Number.isSafeInteger(said.expectedVersion) ||
       said.expectedVersion < 0 ||
-      typeof said.text !== 'string' ||
-      said.text.length > OWN_INSTRUCTIONS_CHARS ||
-      typeof said.why !== 'string' ||
-      said.why.trim() === '' ||
-      said.why.length > OWN_INSTRUCTIONS_CHARS
+      !rulesAndWhyFit(said)
     )
       return {
         ok: false,

@@ -253,37 +253,23 @@ function fold(rows: readonly DigestRow[], name: (id: string) => string): Tally {
         )
         break
       }
-      case 'work_taken_back': {
+      case 'work_taken_back':
+      case 'work_closed': {
         const named = tally.given.get(event.piece)
         tally.spokenFor.add(event.piece)
         // Its questions end with it; no row of their own is written.
         for (const asked of tally.questionsAboutPiece.get(event.piece) ?? []) tally.ended.add(asked)
-        if (event.actor === undefined ? event.by === null : event.actor.who === 'a-person') {
-          bump(
-            tally,
-            'work-taken-back-by-a-person',
-            row.at,
-            named === undefined ? null : pieceLine(named.label, named.title),
-          )
-          break
-        }
+        const byAPerson =
+          event.actor === undefined ? event.by === null : event.actor.who === 'a-person'
         bump(
           tally,
-          'work-taken-back',
-          row.at,
-          named === undefined ? null : pieceLine(named.label, named.title),
-        )
-        break
-      }
-      case 'work_closed': {
-        const named = tally.given.get(event.piece)
-        tally.spokenFor.add(event.piece)
-        for (const asked of tally.questionsAboutPiece.get(event.piece) ?? []) tally.ended.add(asked)
-        bump(
-          tally,
-          (event.actor === undefined ? event.by === null : event.actor.who === 'a-person')
-            ? 'work-closed-by-a-person'
-            : 'work-closed',
+          event.type === 'work_closed'
+            ? byAPerson
+              ? 'work-closed-by-a-person'
+              : 'work-closed'
+            : byAPerson
+              ? 'work-taken-back-by-a-person'
+              : 'work-taken-back',
           row.at,
           named === undefined ? null : pieceLine(named.label, named.title),
         )
