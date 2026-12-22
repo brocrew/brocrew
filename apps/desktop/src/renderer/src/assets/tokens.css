@@ -48,7 +48,8 @@
   --accent-glow-weak: 0 0 0 3px rgba(255, 138, 92, 0.1);
   --success-text: #a9dec2;
   --success-border: rgba(101, 214, 158, 0.16);
-  /* Diff content is always paper, including when opened over navy chrome. */
+  /* Diff content is always paper, including when opened over navy chrome. These are
+     Classic's; a theme's are worked out with its paper. */
   --diff-add-bg: #edf8f3;
   --diff-add-edge: #167458;
   --diff-del-bg: #fff0f1;
@@ -588,6 +589,11 @@
   --paper-bar: color-mix(in oklab, var(--content-ink) 3%, var(--content-paper));
   --paper-seg-bg: var(--content-paper);
   --paper-ink: var(--content-ink);
+  /* Changed lines are the theme's own green and red on that paper. */
+  --diff-add-bg: color-mix(in oklab, var(--status-success) 12%, var(--content-paper));
+  --diff-add-edge: color-mix(in oklab, var(--status-success) 85%, var(--content-ink));
+  --diff-del-bg: color-mix(in oklab, var(--status-danger) 12%, var(--content-paper));
+  --diff-del-edge: color-mix(in oklab, var(--status-danger) 85%, var(--content-ink));
   --paper-ink2: color-mix(in oklab, var(--content-ink) 85%, var(--content-paper));
   --paper-muted: color-mix(in oklab, var(--content-ink) 76%, var(--content-paper));
   --paper-line: color-mix(in oklab, var(--content-ink) var(--line-strength), var(--content-paper));

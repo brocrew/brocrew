@@ -308,12 +308,12 @@ const bars = computed(() => {
 }
 
 .pos {
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .neg {
   margin-left: var(--space-3);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .scope {
