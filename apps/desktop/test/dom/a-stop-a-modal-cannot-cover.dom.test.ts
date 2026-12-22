@@ -549,7 +549,11 @@ describe('Overlay dialogs', () => {
     const path = PATHS.find((one) => one.cy === 'input-popup')!
     const m = await overlay(path.open, 1200, 800)
     const box = m.q('input-popup').getBoundingClientRect()
-    const lane = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--lane-clear'))
+    const probe = document.body.appendChild(document.createElement('div'))
+    probe.style.width = 'var(--lane-clear)'
+    const lane = probe.getBoundingClientRect().width
+    probe.remove()
+    expect(lane).toBeGreaterThan(0)
     expect(box.left).toBeGreaterThanOrEqual(lane)
     expect(box.width).toBeGreaterThan(900)
   })
