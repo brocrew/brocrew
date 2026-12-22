@@ -1,8 +1,7 @@
 import { turnEndingSchema } from '@brobot2/shared'
 import type { AppDatabase, AppStatement } from './connection'
-import { anIndexExists } from './fold-cover-indexes'
 import { LAST_ENDING_INDEX } from './last-ending-index'
-import { preparedOnFirstUse } from './statements'
+import { inTheSchema, preparedOnFirstUse } from './statements'
 import { QUEUED_ROWS_OF_A_MESSAGE } from './queued-message-rows'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
 import { thePiecesTheTurnNames } from '../../shared/piece-fold'
@@ -68,7 +67,7 @@ export function createTurnEvidenceRead(
   // row, which holds its whole prompt, is read only for one that is (a cold list build read every
   // conversation's prompt page for this). Without the index the turn table answers as before.
   const newestTurnClosedAt = preparedOnFirstUse(() => ({
-    statement: anIndexExists(db, LAST_ENDING_INDEX.name)
+    statement: inTheSchema(db, 'index', LAST_ENDING_INDEX.name)
       ? db.prepare(
           `SELECT closed_at FROM turn INDEXED BY ${LAST_ENDING_INDEX.name}
             WHERE session_id = ? AND generation = ? ORDER BY ordinal DESC LIMIT 1`,
