@@ -678,10 +678,7 @@ export class KeptFiles {
     return { ok: true, files }
   }
 
-  keepFilesForSend(
-    conversation: string,
-    spelled: readonly string[],
-  ): FilesToKeep {
+  keepFilesForSend(conversation: string, spelled: readonly string[]): FilesToKeep {
     if (spelled.length === 0) return { ok: true, files: [] }
     const offered = this.filesForKeeping(conversation, spelled)
     if (!offered.ok) return offered

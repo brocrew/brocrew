@@ -6430,11 +6430,7 @@ export class RuntimeHost implements LiveHost {
     return this.agentBookAndModels.markOwnNotesSeen(profile, throughVersion, by)
   }
 
-  proposeAgentRules(
-    me: string,
-    said: RulesProposal,
-    by: Caller,
-  ): ProposeRulesOutcome {
+  proposeAgentRules(me: string, said: RulesProposal, by: Caller): ProposeRulesOutcome {
     return this.agentBookAndModels.proposeAgentRules(me, said, by)
   }
 

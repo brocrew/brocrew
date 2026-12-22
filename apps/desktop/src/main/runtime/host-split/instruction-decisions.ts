@@ -291,11 +291,7 @@ export class InstructionDecisions {
     return mark.accepted
   }
 
-  proposeAgentRules(
-    me: string,
-    said: RulesProposal,
-    by: Caller,
-  ): ProposeRulesOutcome {
+  proposeAgentRules(me: string, said: RulesProposal, by: Caller): ProposeRulesOutcome {
     const author = this.ops.rulesAuthor(me, by)
     if (author === null) return { ok: false, rail: 'may-not-write-rules', detail: { you: null } }
     if (said.relaying)
@@ -404,7 +400,11 @@ export class InstructionDecisions {
           ...(profile === author.profile ? { self: true } : {}),
         },
       }
-    if (!Number.isSafeInteger(said.expectedVersion) || said.expectedVersion < 0 || !rulesAndWhyFit(said))
+    if (
+      !Number.isSafeInteger(said.expectedVersion) ||
+      said.expectedVersion < 0 ||
+      !rulesAndWhyFit(said)
+    )
       return {
         ok: false,
         rail: 'malformed-request',

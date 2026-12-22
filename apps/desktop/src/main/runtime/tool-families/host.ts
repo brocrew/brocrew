@@ -289,9 +289,5 @@ export interface AgentToolHost {
     said: AgentRulesWrite,
     by: Caller,
   ): Promise<AgentRulesOutcome<AgentRulesReceipt>>
-  proposeAgentRules(
-    me: string,
-    said: RulesProposal,
-    by: Caller,
-  ): ProposeRulesOutcome
+  proposeAgentRules(me: string, said: RulesProposal, by: Caller): ProposeRulesOutcome
 }

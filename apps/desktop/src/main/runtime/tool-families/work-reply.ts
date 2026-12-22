@@ -172,7 +172,9 @@ export function createReplyToParentTool(
           label: replied.label,
           state: 'answered',
           resources: replied.resources,
-          ...(replied.resultDocument === undefined ? {} : { result_document: replied.resultDocument }),
+          ...(replied.resultDocument === undefined
+            ? {}
+            : { result_document: replied.resultDocument }),
         } as const
         if (replied.delivered === null) {
           return answer(

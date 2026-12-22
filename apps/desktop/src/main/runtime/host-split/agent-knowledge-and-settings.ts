@@ -251,11 +251,7 @@ export class AgentKnowledgeAndSettings {
   }
 
   /** Known agents may propose changes. Historical relay grants no longer authorize a write. */
-  proposeAgentRules(
-    me: string,
-    said: RulesProposal,
-    by: Caller,
-  ): ProposeRulesOutcome {
+  proposeAgentRules(me: string, said: RulesProposal, by: Caller): ProposeRulesOutcome {
     return this.host.instructionDecisions().proposeAgentRules(me, said, by)
   }
 

@@ -108,10 +108,7 @@ export class QuestionDelivery {
     return this.host.keptFiles().keptFor(conversation, spelled, admitFiles)
   }
 
-  keepFilesForSend(
-    conversation: string,
-    spelled: readonly string[],
-  ): FilesToKeep {
+  keepFilesForSend(conversation: string, spelled: readonly string[]): FilesToKeep {
     return this.host.keptFiles().keepFilesForSend(conversation, spelled)
   }
 
