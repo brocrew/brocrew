@@ -11,11 +11,21 @@
   color: var(--text);
 }
 
+/* A dialog clear of the stop lane alone, which sits in the left corner (`OverlayHost`'s
+   `.overlay-corner`): the left margin keeps it clear and the dialog takes the rest of the width. */
+.list-dialog.left-lane {
+  width: min(var(--list-dialog-w, 560px), calc(100% - var(--lane-clear) - var(--space-5)));
+  margin-right: var(--space-5);
+  margin-left: var(--lane-clear);
+}
+
 /* Below the app's 800 px floor the side lanes can't stay clear: the dialog takes the window less a
    gutter, and the corner lane draws over its edge. */
 @media (max-width: 799px) {
-  .list-dialog {
+  .list-dialog,
+  .list-dialog.left-lane {
     width: min(var(--list-dialog-w, 560px), calc(100% - 2 * var(--space-5)));
+    margin-inline: 0;
   }
 }
 

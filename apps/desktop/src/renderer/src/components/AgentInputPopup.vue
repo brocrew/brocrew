@@ -160,7 +160,7 @@ const versionLine = computed(() =>
 <template>
   <!-- The host is the dialog (`OverlayHost`'s `role="dialog"`); this is a labelled region in it. -->
   <ListDialogShell
-    class="input-popup"
+    class="input-popup left-lane"
     title-id="input-popup-title"
     data-cy="input-popup"
     data-subject="agent"
