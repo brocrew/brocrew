@@ -22,9 +22,9 @@ it('saves the address its kind starts with, with nothing typed', async () => {
   })
   const view = mountConnections('codex', { signInAuth: { state: 'absent', reason: 'No login.' } })
   const inSheet = <T extends Element = HTMLElement>(cy: string) =>
-    document.querySelector('[data-cy=connection-key-sheet]')!.querySelector<T & Element>(
-      `[data-cy=${cy}]`,
-    )!
+    document
+      .querySelector('[data-cy=connection-key-sheet]')!
+      .querySelector<T & Element>(`[data-cy=${cy}]`)!
   await settle()
   view.q('connection-add-codex-local').click()
   await settle()
