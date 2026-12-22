@@ -7276,6 +7276,12 @@ export class RuntimeHost implements LiveHost {
         if (result.status === 'rejected') failures.push(result.reason)
       for (const conversation of [...this.wakeUps.keys()]) this.forgetItsWakeUp(conversation)
       this.limitHold.close()
+      // A server conversation stopped while out of reach still waits for its server's word that its
+      // program there ended. As for a live one, that program's end is not this quit's to wait for;
+      // admission is closed, so nothing starts onto its transcript meanwhile.
+      for (const subject of new Set(this.launches.subjects()))
+        if (recordedServerLaunch(this.deps.store, subject) !== undefined)
+          this.launches.letGo(subject)
       const terminated = settledWithin(this.launches.pending(), this.closeDrainTimeoutMs * 2)
       const sessionsClosed = await Promise.allSettled(
         [...this.slots.keys()].map((id) => this.close(id, THE_APP_ITSELF)),
