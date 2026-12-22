@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createSSRApp, h } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { FakeProviderSessions } from '@brobot2/runtime/testing'
@@ -66,6 +66,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
   let window: DiscardingSink
   let counter: number
   let clock: number
+  let handles: FakeSessionHandle[]
 
   beforeEach(() => {
     userData = mkdtempSync(join(tmpdir(), 'brobot2-nobody-holds-'))
@@ -76,7 +77,7 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
     const tick = (): number => clock++
     store = createSessionStore(db, tick)
     counter = 0
-    const handles: FakeSessionHandle[] = []
+    handles = []
     const issued = new FakeProviderSessions()
     host = new RuntimeHost({
       store,
@@ -258,10 +259,12 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
     'a person’s %s answers it without taking it over: the row leaves and its own card says so',
     async (outcome) => {
       const { helper, card } = await aHelperParks()
+      const provider = vi.spyOn(handles.at(-1)!, 'respondPermission')
       const person = new DiscardingSink('webContents:9', true)
       await expect(
         host.respondPermission(helper, card, { outcome }, person),
       ).resolves.toMatchObject({ outcome: 'taken' })
+      expect(provider.mock.calls).toMatchObject([[card, { outcome }]])
       expect(ledger(helper).filter((event) => event.type === 'user_decision')).toMatchObject([
         { requestId: card, outcome, by: { who: 'a-person' } },
       ])
