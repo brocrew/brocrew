@@ -148,14 +148,18 @@ process.exit(Number(process.env.FAKE_EXIT))
     git('switch', '-qc', 'scratch')
     const planted = commit('A scratch change')
     git('update-ref', 'refs/remotes/origin/scratch', planted)
-    const finding = { RuleID: 'generic-api-key', File: 'notes.txt', StartLine: 3, Commit: planted }
-    const { status, out } = scan('INF 2 commits scanned.\nWRN leaks found: 1', 1, [
-      { ...finding, Secret: VALUE, Match: `key = ${VALUE}` },
+    const finding = { RuleID: 'generic-api-key', File: 'notes.txt', StartLine: 3, Secret: VALUE }
+    // A commit git cannot place is still named, and the findings after it are too.
+    const { status, out } = scan('INF 2 commits scanned.\nWRN leaks found: 2', 1, [
+      { ...finding, Commit: 'f'.repeat(40) },
+      { ...finding, Commit: planted, Match: `key = ${VALUE}` },
     ])
     expect(status).toBe(1)
+    expect(out).toContain('generic-api-key  notes.txt:3  commit fffffffff  on no branch or tag')
     expect(out).toContain(
       `generic-api-key  notes.txt:3  commit ${planted.slice(0, 9)}  on origin/scratch`,
     )
+    expect(out).toContain('gitleaks stopped the scan (exit 1)')
     expect(out).not.toContain(VALUE)
   })
 
