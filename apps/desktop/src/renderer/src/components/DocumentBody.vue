@@ -12,7 +12,7 @@ import SegmentedControl from './SegmentedControl.vue'
  * That is the point: a document cannot read one way on one surface and another way on the next,
  * because every surface is this component reading the same field.
  *
- * The paper is a deliberate light island in a dark app, at the PO's request: chrome stays dark,
+ * The paper is a deliberate light island in a dark app: chrome stays dark,
  * the document is on white, because that is what a document looks like. The Markdown/Raw toggle is
  * the other half of the rule — rendered to read, raw to check what was actually written, and never
  * a rendering you cannot get behind.

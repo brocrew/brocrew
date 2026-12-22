@@ -304,8 +304,8 @@ export function acceptEvent(record: SessionRecord, message: RuntimeEventMessage)
     // reading view, so demoting the out-of-order case would have been softening it out of existence
     // — which is exactly what 320 §5 refuses.
     //
-    // 🔴 **623 · and what 320 left is a sentence that cannot be taken back** (`HO-095` §2). ⛔ The PO
-    // read *"event stream gap: expected ordinal 486, got 487"* and asked *was an event lost, or did
+    // 🔴 **623 · and what 320 left is a sentence that cannot be taken back** (`HO-095` §2). ⛔ *"event
+    // stream gap: expected ordinal 486, got 487"* leaves a reader asking *was an event lost, or did
     // the numbering skip* — ⚠️ **and this instrument answered neither, because it never looked
     // again.** ⚑ `320`'s own measurement is the proof: feed it `182` then `181` and it prints the
     // gap, then prints *"not lost, only late"* one event later, and leaves the first standing over

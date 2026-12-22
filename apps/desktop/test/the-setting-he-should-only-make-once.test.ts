@@ -38,7 +38,7 @@ const PROJECT_MANAGER_PROFILE_ID = 'project-manager'
  * 🔴 **Can a person's default reach a SPAWNED conversation?** `HO-036` §2 says a child takes its
  * PARENT's mode, and the half the withdrawal did NOT withdraw is *a child cannot grant itself more
  * than its parent holds*. ⚠️ **A person's default and a parent's mode are two different inputs to
- * one field**, and a feature that let the first win would reverse a rail the PO deliberately kept.
+ * one field**, and a feature that let the first win would reverse a rail deliberately kept.
  *
  * ⚑ **The answer is structural and this file proves it in two directions**, because a behavioural
  * test alone could not:

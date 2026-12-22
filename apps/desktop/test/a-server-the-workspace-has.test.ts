@@ -54,7 +54,7 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  *
  * ⛔ **§5 enumerates what is newly reachable and §6 enumerates what is NOT**, because the comfort
  * available to a narrowing is not available here: every combination this dispatch newly admits has
- * to be named, and checked against what the PO ruled rather than against what they did not picture.
+ * to be named, and checked against the rule rather than against what nobody pictured.
  *
  * ## ⚑ A REAL local MCP server, because registration is a HANDSHAKE
  *
@@ -351,7 +351,7 @@ describe('524 · a server the workspace has', () => {
     })
 
     // 🔴 **RE-AIMED at `605`.** ⛔ This said *it reaches no CODEX conversation*, on `HO-042` §3.
-    // ⚑ The PO withdrew that ruling (`HO-090` §1) and `605` measured the reach on the wire, so
+    // ⚑ That was withdrawn (`HO-090` §1) and `605` measured the reach on the wire, so
     // the row keeps its subject — *an everyone's server reaches BOTH providers' conversations* —
     // and reverses its verdict on the arm that moved.
     it('⛔ an EVERYONE’S server reaches a CODEX conversation too', async () => {

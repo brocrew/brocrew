@@ -553,7 +553,7 @@ describe('§3 · a rejected answer is drawn as a rejection, not as a settlement'
 /* ═══ §3a · standing rule 18: in flight is not DONE, and neither is it silence (473 relay 1) ══ */
 
 /**
- * 🔴 **The PO's rule, and the line it draws** — standing rule §18, made standing by this defect:
+ * 🔴 **The rule, and the line it draws** — standing rule §18, made standing by this defect:
  *
  * > **A surface may not report an act as DONE until the act is recorded.**
  *

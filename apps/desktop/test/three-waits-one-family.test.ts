@@ -334,7 +334,7 @@ describe('609 · three waits, one family', () => {
   /**
    * 🔴 **§4 · *waiting on a worker* is READ from the hand-over row — `HO-088` §5.1's whole point.**
    *
-   * ⛔ **The PO refused deriving it from whether the child looks idle**, and gave two failure
+   * ⛔ **It is not derived from whether the child looks idle**, which fails in two
    * directions. ⚑ This section puts both on the path the code walks.
    */
   describe('§4 · the hand-over row, and never a child’s state', () => {

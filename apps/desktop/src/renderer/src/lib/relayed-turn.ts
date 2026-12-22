@@ -29,7 +29,7 @@ import { pieceLine } from '../../../shared/piece-called'
  * an actor which used to be uninventable is now resolvable.** ⚠️ The conversation id is still not
  * printed anywhere a person reads, because that half did not move.
  *
- * ## ⚠️ What was wrong with the constant, in the PO's words
+ * ## ⚠️ What was wrong with the constant
  *
  * Read the actual relayer on each hop. A chain can pass from BroBot through a manager to a worker; labeling every forwarded message BroBot would misattribute the manager's words.
  */

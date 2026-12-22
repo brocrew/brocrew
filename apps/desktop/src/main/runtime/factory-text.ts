@@ -30,7 +30,7 @@ import type { PromptIdentity } from '../../shared/instruction-types'
  *
  * ### ⛔ What a dropped clause costs — verified at `555`, and every row is weaker than HO-062 wrote it
  *
- * ⚑ **The PO's argument is that each loss fails LOUDLY into a mechanism we built, which is a better
+ * ⚑ **The argument is that each loss fails LOUDLY into a mechanism we built, which is a better
  * answer than *we checked and it is fine*.** ⚠️ **It holds, and each row has a limit that was not in
  * the table.** None of the three is silent; none of the three is as loud as stated.
  *

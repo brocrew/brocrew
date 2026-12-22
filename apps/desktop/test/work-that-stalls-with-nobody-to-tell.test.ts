@@ -435,7 +435,7 @@ describe('557 · work that stalls with nobody left to tell', () => {
     })
   })
 
-  describe('§5 · it is a READ, and the PO’s withdrawn timeout stays withdrawn', () => {
+  describe('§5 · it is a READ, and the withdrawn timeout stays withdrawn', () => {
     it('🔴 the answer does not move with the clock — nothing here expires and nothing fires', async () => {
       const { nobody } = await aStallEachWay()
       const first = idsNamedToAPerson()

@@ -82,7 +82,7 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  *
  * ## ⛔ The defect, in the facts a person was left with
  *
- * ⚠️ **The PO read his own ledger and found this:**
+ * ⚠️ **A real ledger showed this:**
  *
  * ```
  * refused: spawn_agent · profile-already-live · while this holds · retrying may work
@@ -457,8 +457,8 @@ describe('425 · a refusal carries its remedy', () => {
         ['SPAWN_RAILS', 'conversation-title-needed'],
         ['SPAWN_RAILS', 'a-service-has-one-conversation'],
         ['INTERRUPT_RAILS', 'a-person-is-being-asked'],
-        // ⚑ **`496`'s rail, and the biconditional decided it before the table was written.** ⛔ The
-        // PO named a real act — *withdraw the work, or wait for the person* — and neither half makes
+        // ⚑ **`496`'s rail, and the biconditional decided it before the table was written.** ⛔ There
+        // is a real act — *withdraw the work, or wait for the person* — and neither half makes
         // the identical call succeed: `withdrawTask` leaves the child parked on the card, so
         // `withdraw-the-work-or-ask-about-it` here would be advice for a DIFFERENT call in the field
         // `425` §2 reserves for THIS one. ⚠️ **The sentence carries the act instead**, which
@@ -1083,7 +1083,7 @@ describe('425 · a refusal carries its remedy', () => {
       const said = theNoticeFor(row).text
       expect(said).toContain('it can shorten the summary and give the path to the full version')
       expect(said).not.toContain('shorten-the-summary-and-attach-the-long-form')
-      // ⛔ **The facts the PO was left with are all still there** — the remedy is beside them.
+      // ⛔ **The facts a person was left with are all still there** — the remedy is beside them.
       expect(said).toContain('reply_to_parent')
       expect(said).toContain('summary-too-long')
       expect(said).not.toContain(PERMANENCE_SAID['while-this-holds'])
@@ -1148,7 +1148,7 @@ describe('425 · a refusal carries its remedy', () => {
 
   describe('§5 · where the app does not know, neither reader is told anything', () => {
     it('🔴 absent, null and a word from a later build all draw NOTHING — with a present one beside', () => {
-      // ⛔ **The PO's live database is the fixture.** Every `tool_refused` row written before this
+      // ⛔ **A real database is the model for this fixture.** Every `tool_refused` row written before this
       // dispatch arrives with no field at all, and the app must read them without apologising.
       const bare: ToolRefusedEvent = {
         type: 'tool_refused',

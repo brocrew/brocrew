@@ -140,7 +140,7 @@ describe('§1 · the permission card — always a person, and it says so', () =>
 describe('§2 · the question card — where the actor genuinely varies', () => {
   it('🔴 a PARENT AGENT’s answer says `an agent`, and the conversation id is nowhere on the card', () => {
     // ⛔ **`413 §4`**: *"the id is printed HERE and nowhere a person reads"*. The Events tab draws
-    // `sess_the_parent`; this surface draws the kind. ⚑ This is the PO's own distinction — *the
+    // `sess_the_parent`; this surface draws the kind. ⚑ This is the distinction — *the
     // project manager handled it* — made visible on the surface the escalation lands on.
     const item = questionCard({ who: 'an-agent', agent: 'sess_the_parent' })
     const m = mount(QuestionCard, { item }, { width: 900 })

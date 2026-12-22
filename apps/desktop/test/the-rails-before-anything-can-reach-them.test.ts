@@ -42,7 +42,7 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  * that starts a conversation is a give that finds none — so every rail below is asked of it, AS the
  * giving conversation, and `admitGive` is the one function that answers in R2's order.
  *
- * ## ⚑ Criterion 3, which the PO said they would protect if the slice ran long
+ * ## ⚑ Criterion 3
  *
  * *"A gate nobody has watched fail is a claim."* So **every rail below is performed** — the same
  * call, one fact over, allowed and then refused — and **every refusal is paired with the positive

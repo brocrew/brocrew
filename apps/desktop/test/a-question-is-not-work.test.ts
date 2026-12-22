@@ -48,7 +48,7 @@ import { stillHeld } from './lib/mailbox-held'
  * ## ⚑ The four properties, and where each is measured
  *
  *  - **§1 · property 1** — *an agent can ask about work it gave without that question becoming new
- *    work.* The caller DECLARES (HO-021 §4: the flag was in the PO's own tool sketch and never
+ *    work.* The caller DECLARES (HO-021 §4: the flag was in the first tool sketch and never
  *    reached the specification), the app does not guess, and what a model is TOLD moves with it.
  *  - **§2 · property 3** — *a child holding an open task does not receive a second piece of work.*
  *    ⛔ Two rails answer that, in an order this section pins: `354`'s singleton first, because words
@@ -60,7 +60,7 @@ import { stillHeld } from './lib/mailbox-held'
  *    paired positive, and by a three-tier chain in which a project manager holding an open task of
  *    its own receives its worker's reply.
  *  - **§4 · the fourth property** — *a reply that cannot be delivered is surfaced, never swallowed.*
- *    ⚑ The PO placed a lost reply above every other failure in this round: *"the one failure mode
+ *    ⚑ A lost reply is the worst failure here: *"the one failure mode
  *    with no signal."*
  *
  * ## ⚠️ What this suite does NOT do

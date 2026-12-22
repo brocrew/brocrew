@@ -670,7 +670,7 @@ describe('§7 · what the band deliberately does not say', () => {
 /**
  * 🔴 **577 · the band draws BELOW the pane's own answer, and hides nothing** (`EXT-010` §3.2).
  *
- * ⛔ **The PO, on this band: *"it is mostly explanation — two paragraphs about spawned
+ * ⛔ **The complaint about this band: *"it is mostly explanation — two paragraphs about spawned
  * conversations, on a conversation with no children"*, with the remedy *"behind a disclosure, or
  * below"*.** ⚠️ **Measured in this engine at `--drawer-w-narrow` before the change: the band was
  * 330px tall and `session-panel-empty` — the one sentence the pane exists to say — began 551px

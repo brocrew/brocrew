@@ -282,7 +282,7 @@ export function nobodyRecordedAnswering(count: number): string {
  * ⛔ **The words are {@link WHO_DID_IT_SAYS}' and never the conversation's id.** {@link didIt}
  * draws the id, deliberately, for the ledger made readable, and `413` §4
  * put the id *"HERE and nowhere a person reads"*. ⚠️ A request card is somewhere a person reads,
- * so it gets the KIND — which is also the whole of what the PO asked this to distinguish: *I
+ * so it gets the KIND — which is also the whole of what this has to distinguish: *I
  * decided this* from *the project manager handled it*.
  *
  * ⚑ **A clause**, which is {@link stoppedBy}'s shape: the card supplies the subject it sits beside

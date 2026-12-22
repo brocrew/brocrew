@@ -27,7 +27,7 @@ describe('499 · D-038 · the two Codex profiles each mode sends', () => {
 /**
  * 🔴 **499 §3.2 · whose deferral the mid-turn mode change is — asserted, per provider.**
  *
- * ⛔ **The PO asked and would not guess:** *"Changing the mode does not take effect until the next
+ * ⛔ **The question:** *"Changing the mode does not take effect until the next
  * turn… I do not know whether that is the provider's behaviour or ours."* ⚑ **The answer is split,
  * and this section is what stops the two halves being restated wrongly a third time** — the
  * docblock in `approval-mode.ts` said *"Claude bakes the mode into the `Options` of a query"* for

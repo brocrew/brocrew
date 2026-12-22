@@ -19,8 +19,8 @@ import { assertClipped, assertDrawn, drawnReady, lineCount } from './drawn'
  * sentence; it read as a short one that stops.** ⚑ **Since `672` a `warn` notice WRAPS** — which
  * is every sentence here — so a long one is drawn whole and the cut cannot happen; ⚠️ **what this
  * file now holds is the ONE-LINE budget itself**, as a line count (`lineCount`), because a sentence
- * past the measure would turn this hairline into a paragraph. 🔴 The PO's ruling is *"if it matters, say what it
- * means for them"*, and a reworded line whose second half is cut off fails that ruling exactly as
+ * past the measure would turn this hairline into a paragraph. 🔴 The rule is *"if it matters, say what it
+ * means for them"*, and a reworded line whose second half is cut off fails that rule exactly as
  * `expected 486, got 487` did — ⚑ better words, same defect.
  *
  * ## ⚑ Why it is measured and not read

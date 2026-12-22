@@ -13,7 +13,7 @@ import { mount, unmountAll } from './harness'
  * layer short of the ruling: a string with no `<script` in it can still become a script if
  * something downstream sets it as HTML, and *"a person sees no script"* is a claim about a
  * DOCUMENT, not about a string. ⚑ Here the component is really mounted, the bytes are really in
- * the page, and the question asked is the PO's own: **did anything run?**
+ * the page, and the question asked is: **did anything run?**
  *
  * ## ⚠️ The hazard is on the path the code walks
  *

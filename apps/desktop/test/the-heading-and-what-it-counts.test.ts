@@ -28,7 +28,7 @@ import type { RuntimeEvent } from '../src/shared/runtime-ipc'
  * prose — correct behaviour, it had been told to stop and ask — and the right pane beside it said
  * *"Nothing is waiting"*.**
  *
- * ⚑ **The PO named two legal repairs and did not choose**: either the pane counts only STRUCTURED
+ * ⚑ **There were two legal repairs**: either the pane counts only STRUCTURED
  * waits and its HEADING is the thing that is wrong, or a prose *Waiting on you* is a wait the COUNT
  * should see. ⛔ **`577` derived the first from the code**, and this file is what makes the repair
  * durable rather than a better sentence somebody can silently un-write.
@@ -37,7 +37,7 @@ import type { RuntimeEvent } from '../src/shared/runtime-ipc'
  *
  * ⛔ **Before this file, seventeen assertions read the heading and every one of them typed the
  * words out.** They all stay green through an edit that changes the heading and what it counts
- * TOGETHER — which is exactly the drift the PO is asking to be caught. ⚑ **Neither side of the
+ * TOGETHER — which is exactly the drift to be caught. ⚑ **Neither side of the
  * comparison below is typed here:**
  *
  * | side | where it comes from | what moves it |
@@ -198,7 +198,7 @@ describe('§3 · the heading names exactly that, and every arm says the same thi
 })
 
 describe('§4 · the screen EXT-010 §3.1 was taken from', () => {
-  /** The turn the PO watched: the agent asked in its own words and called nothing. */
+  /** The turn as it was seen: the agent asked in its own words and called nothing. */
   const ASKED_IN_PROSE: readonly RuntimeEvent[] = [
     // ⛔ Through `unknown`: `user_turn` is an event THIS APP authors, so a direct cast is the
     // mistake `tsc` names.

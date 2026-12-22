@@ -41,7 +41,7 @@ import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
  *
  * > ⚑ **`HO-080` §1:** *"A successful turn on a provider retracts that provider's walls."*
  *
- * 🔴 **The PO's argument is an ASYMMETRY and this file is written around it**: clearing too eagerly
+ * 🔴 **The argument is an ASYMMETRY and this file is written around it**: clearing too eagerly
  * costs one refused turn and corrects itself; clearing too timidly states something false
  * indefinitely. ⛔ So the rows below measure the retraction where it FIRES and where it must NOT,
  * and standing rule 3's pairing — *a refusal beside the same call one fact over allowed* — is the
@@ -153,7 +153,7 @@ describe('§1 · a provider that worked after the wall has disproved it', () => 
     expect(foldProviderLimits(both, [aTurnCompleted('claude', NOW - HOUR)], NOW)).toEqual([])
   })
 
-  it('🔴 and when it bites again the wall comes back — the PO’s asymmetry, measured', () => {
+  it('🔴 and when it bites again the wall comes back — the asymmetry, measured', () => {
     // ⛔ **`HO-080` §1.1: *clear too eagerly and the wall returns the moment it bites again*.** ⚑
     // This is the self-correction the ruling rests on, and it is a property of the fold rather
     // than a hope: a NEWER wall is newer than the record that retracted the older one.
@@ -336,7 +336,7 @@ describe('§4 · `HO-080` §2 — two records, one sentence, and it does not ove
     )
 
   it('🔴 his screenshot: two records, ONE condition, and the unknown is admitted in it', () => {
-    // > ⛔ **The PO:** *"if one wall has no known reset, knowing the other lifts at 04:10 does not
+    // > ⛔ *"If one wall has no known reset, knowing the other lifts at 04:10 does not
     // > tell a person Claude works at 04:10. Two sentences let them read the reassuring one."*
     const records = twoProviderLimits()
     expect(records).toHaveLength(2)

@@ -8,7 +8,7 @@ import { parse as parseSfc } from 'vue/compiler-sfc'
  *
  * ⚑ **`visible-copy.ts` answers *what can a person USING the app read*, and it excludes prose by
  * construction** — comments never enter an AST. ⚠️ **This module answers the opposite question**,
- * because `555`'s subject IS the prose: a Product Owner withdrew `HO-023` §7 and its sentence is
+ * because `555`'s subject IS the prose: `HO-023` §7 was withdrawn and its sentence is
  * still load-bearing in docblocks, and a census that stripped comments would be blind to every
  * instance of the thing it exists to find.
  *

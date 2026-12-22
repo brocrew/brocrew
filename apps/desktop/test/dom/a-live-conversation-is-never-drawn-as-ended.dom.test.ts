@@ -11,7 +11,7 @@ beforeAll(answerTheCatalogue)
 /**
  * # 🔴 421 · a live conversation is never drawn as ended — at the width the rail really is
  *
- * ⛔ **HO-023 §2.3, in the PO's words:** *"Listing it under **Closed conversations**, labelling it
+ * ⛔ **HO-023 §2.3:** *"Listing it under **Closed conversations**, labelling it
  * **ended**, and offering **Reopen** — then refusing the reopen by naming a window that does not
  * exist — is four surfaces lying in sequence."* Three of those four are things a person READS off a
  * 200px column, and a string comparison cannot tell you whether they were readable.

@@ -256,7 +256,7 @@ describe('349 §3b · a person taking a conversation over is told an agent can s
   it('⚠️ neither surface is GIVEN an owner id, and neither renders one', async () => {
     // ⛔ **085's rule, and the reason the wire field is a fact rather than an identity.** The
     // commander is an `ownerId` — `agent:sess_…`, `webContents:3` — and there is no spawn-tree UI
-    // to resolve one into a name (the PO deferred it). `CreatedSession` therefore carries
+    // to resolve one into a name (deferred). `CreatedSession` therefore carries
     // `hasACommander` and not `commandedBy`; the id stays on `UnclaimedSession`, which no screen
     // reads.
     //

@@ -141,7 +141,7 @@ export class QuestionAnswers {
    *
    * ⚠️ **611 · it read *"`because === null` is the guarantee"*** (HO-088 §2.3, standing rule 8.1).
    * ⛔ That spelling withheld the words from BOTH `a-person` arms the day a second one existed,
-   * and the PO ruled the other way for the new one: *"Ada still SEES that Ali asked and sees the
+   * which is wrong for the new one: *"Ada still SEES that Ali asked and sees the
    * answer — she delegated the asking, not her sight of it."* ⚑ **What is still withheld is a
    * PERMISSION's text**, which is what `433`'s bound was ever about.
    *

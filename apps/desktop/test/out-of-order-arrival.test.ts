@@ -176,7 +176,7 @@ describe('320 · an arrival that is out of order', () => {
     // 🔴 **623 · and now the first sentence is TAKEN BACK, which is the half `320` could not write**
     // (`HO-095` §2). ⛔ **This is the whole finding.** `320` left two notices standing over each
     // other: one saying something was missing and one, an event later, saying it was not — and the
-    // alarming one never moved. ⚠️ **That is the shape of what the PO photographed**: *"expected
+    // alarming one never moved. ⚠️ **That is the shape of what was seen**: *"expected
     // ordinal 486, got 487"*, one event wide, directly after a refused call and its retry. ⚑ The
     // window knew, one arrival later, and had no way to say so.
     //

@@ -123,7 +123,7 @@ const fileManager = fileManagerHere()
   <!-- 🔴 **An INDEX since `527`, and the grouping is the ruling** (`HO-050` §1.1).
 
        ⛔ **It was one `<dl>` with the conversation's working directory four rows above the agent's
-       memory.** The PO: *"A surface that shows them together teaches the wrong model."* ⚑ **The
+       memory.** *"A surface that shows them together teaches the wrong model."* ⚑ **The
        fix is not a reorder** — two rows in a list are still one list — **it is two headed groups,
        each saying what its own lifetime IS**, because *"the grouping in the index is where the
        distinction gets taught."*
@@ -173,7 +173,7 @@ const fileManager = fileManagerHere()
         <!-- 🔴 **529 · what this conversation does when you are not the one asking** (`HO-050`
              §1.2). ⛔ **Two ROWS in the index's own idiom**, not a block of their own: a value on
              the line and the sentence behind a *what this is*, which is `356 §1`'s rule for this
-             panel. ⚑ Both are the conversation's — apply the PO's test and neither survives it.
+             panel. ⚑ Both are the conversation's — apply that test and neither survives it.
              ⚠️ **Absent when there is nothing to say**, which is the ordinary conversation. -->
         <!-- 🔴 739 · `730` F-1 — *not asked again*, and without what was KEPT here (the agent's
              group lists that). -->
@@ -356,7 +356,7 @@ const fileManager = fileManagerHere()
 
       <!-- 🔴 **The index ENTRY, and the whole of `527` §2.2 is in this button** (`HO-050` §1.2).
 
-           ⛔ **It opens wide; it does not navigate.** The PO: *"a person reading a transcript who
+           ⛔ **It opens wide; it does not navigate.** *"A person reading a transcript who
            has to leave it to find out what the agent was told has lost the thread… an index entry
            that opens wide satisfies both; a separate screen he has to navigate to does not."* The
            pane, the transcript and this drawer stay mounted underneath — see
@@ -430,7 +430,7 @@ const fileManager = fileManagerHere()
   text-transform: uppercase;
 }
 
-/* ⚑ **The sentence that TEACHES the split**, which is the PO's *"the grouping in the index is
+/* ⚑ **The sentence that TEACHES the split**, which is *"the grouping in the index is
    where the distinction gets taught"*. It is prose, so it takes a prose size and the sans face —
    `525` measured the mock's compact prose at 10 px. */
 .group-says {

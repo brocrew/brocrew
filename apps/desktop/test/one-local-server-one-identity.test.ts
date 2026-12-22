@@ -231,7 +231,7 @@ describe('one local server, one identity', () => {
       const row = await registerRestricted({ name: 'jira', url: server.url })
       expect(row.id).toBe(externalMcpServerRowId('jira'))
 
-      // 3 · ⛔ **and grants it to ONE identity**, which is the word the PO changed.
+      // 3 · ⛔ **and grants it to ONE identity**, which is the word that changed.
       seedLegacyMcpGrant(db, 'worker', row.id)
       expect(await grantedTo('worker')).toEqual([row.id])
       expect(await grantedTo(DEFAULT_PROFILE_ID)).toEqual([])
@@ -283,7 +283,7 @@ describe('one local server, one identity', () => {
 
     // 🔴 **RE-AIMED at `605`, and the ruling it tested is WITHDRAWN.** ⛔ This asserted that a
     // Codex launch is handed nothing, on `HO-042` §3 — *"a card that cannot name its subject
-    // cannot meet criterion 20"*. ⚑ The PO withdrew that (`HO-090` §1), `605` built the card and
+    // cannot meet criterion 20"*. ⚑ That was withdrawn (`HO-090` §1), `605` built the card and
     // measured the reach end to end, so the SUBJECT is unchanged — *what does a Codex launch get,
     // and does the declaration say the same thing* — and every expectation flipped with the world.
     it('🔴 a CODEX launch is handed the grant, and the declaration says the same', async () => {

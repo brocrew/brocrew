@@ -173,7 +173,7 @@ describe('§1 · a run is a span of settled, ordinary tool calls', () => {
   })
 
   it('breaks the span on a refusal of EVERY permanence, not just the permanent one', () => {
-    // ⚠️ **Driven over the closed vocabulary rather than over the one the PO happened to show.**
+    // ⚠️ **Driven over the closed vocabulary rather than over the one that happened to show.**
     // `RAIL_PERMANENCES` is a list first so it can be walked (`353`'s idiom).
     //
     // ⛔ **What this guards is a BRANCH that does not exist yet, and saying so is the point.**

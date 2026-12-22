@@ -843,7 +843,7 @@ describe('591 · a question does not expire on a clock', () => {
       // ⚑ **What it should have been asking is about the FOLD, which is where `400`'s rule lives**
       // — and that answer has not changed.
       // 🔴 **624 · re-aimed onto the words that replaced it** (`HO-095` §5.2). ⛔ *and it replied
-      // nothing* was false beside `614`'s quotation of the agent's own last words, and the PO's
+      // nothing* was false beside `614`'s quotation of the agent's own last words, and the
       // replacement is a decomposition: *the turn ended with the task still open, and here is the
       // last thing it said.* ⚑ **The assertion is unchanged in kind** — this census exists to pin
       // that the fold's own account of `turn_ended` is a sentence and not a bare word — so it is

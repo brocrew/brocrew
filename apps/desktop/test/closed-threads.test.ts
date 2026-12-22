@@ -262,7 +262,7 @@ describe('214 §1 · a restored bundle is not something to pick up again', () =>
 /**
  * # 🔴 421 · A conversation the app is RUNNING is never drawn as ended — D-017b: nor is any other
  *
- * ⛔ **HO-023 §2.3, in the PO's words:** *"Listing it under **Closed conversations**, labelling it
+ * ⛔ **HO-023 §2.3:** *"Listing it under **Closed conversations**, labelling it
  * **ended**, and offering **Reopen** — then refusing the reopen by naming **a window that does not
  * exist** — is four surfaces lying in sequence."*
  *

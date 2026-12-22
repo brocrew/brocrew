@@ -25,7 +25,7 @@ import type { WhoStoppedIt } from './who-did-it'
  * beside the agent's own prose, and `HO-095` §3 traces what the pair cost: a false stall woke
  * BroBot, took a turn to disprove, and ended with a FALSE LESSON written to its permanent memory.
  *
- * ⚑ **The PO's replacement is a decomposition and not a rewording:** *the turn ended with the
+ * ⚑ **The replacement is a decomposition and not a rewording:** *the turn ended with the
  * task still open, and here is the last thing it said.* 🔴 **Two facts, both true, neither
  * implying the other** — the first is this entry, the second is the last exchange (`exchangePreviewLines` since D-012), and the
  * line that used to fold them into one claim is gone.

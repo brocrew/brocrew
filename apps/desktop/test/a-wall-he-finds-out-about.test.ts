@@ -41,7 +41,7 @@ import { WALK_COVERS } from '../src/shared/questions'
  *
  * ⚠️ **Both providers hit a weekly wall inside two days of real use.** ⛔ The only record was a
  * non-fatal `error` row in a transcript nobody was reading — so the fact that his agents were about
- * to stop working reached no surface at all. 🔴 The PO: *"A provider limit that will stop his agents
+ * to stop working reached no surface at all. 🔴 *"A provider limit that will stop his agents
  * working is not a ledger event. It belongs where everything else that needs him belongs — the
  * queue."*
  *
