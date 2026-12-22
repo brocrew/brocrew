@@ -32,6 +32,7 @@ const endingOver = (index: string) => `(SELECT t.end_reason FROM turn t INDEXED 
                                 ORDER BY t.ordinal DESC LIMIT 1) AS last_end_reason`
 const ENDING = endingOver('turn_session_ordinal_uq')
 const ENDING_COVERED = endingOver('turn_ending_idx')
+const ENDING_FULL = endingOver('turn_full_idx')
 const sqlOf = (has: string, ending: string) =>
   `SELECT ${SESSION_COLUMNS}, ${has}, ${REST}, ${ending}
      FROM provider_session LEFT JOIN derived_generation g ON g.session_id = provider_session.id
@@ -42,8 +43,8 @@ const sortedOf = (has: string, ending: string) =>
      FROM ordered AS provider_session LEFT JOIN derived_generation g ON g.session_id = provider_session.id
     ORDER BY provider_session.updated_at DESC`
 const VARIANTS: Record<string, string> = {
-  coveredSorted: sortedOf(HAS_EVENTS, ENDING_COVERED),
-  sortedOnly: sortedOf(HAS_EVENTS, 'NULL AS last_end_reason'),
+  fullEnding: sqlOf(HAS_EVENTS, ENDING_FULL),
+  fullNoHas: sqlOf('0 AS has_events', ENDING_FULL),
   current: sqlOf(HAS_EVENTS, ENDING),
   coveredEnding: sqlOf(HAS_EVENTS, ENDING_COVERED),
   coveredNoHas: sqlOf('0 AS has_events', ENDING_COVERED),
@@ -149,6 +150,7 @@ describe('catalogue timing on a Default-scale shaped database', () => {
       }
       const indexBegan = performance.now()
       db.exec(`CREATE INDEX turn_ending_idx ON turn(session_id, generation, ordinal DESC, end_reason) WHERE closed_at IS NOT NULL`)
+      db.exec(`CREATE INDEX turn_full_idx ON turn(session_id, generation, ordinal, closed_at, end_reason)`)
       console.info(`CATX built the covering turn index in ${(performance.now() - indexBegan).toFixed(0)} ms`)
       db.pragma('wal_checkpoint(TRUNCATE)')
       db.close()
