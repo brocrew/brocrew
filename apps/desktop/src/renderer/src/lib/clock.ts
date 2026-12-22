@@ -1,4 +1,4 @@
-import { MAX_INSTANT, dayAndClockFormat } from '../../../shared/clock'
+import { dayAndClockFormat, ofAMoment } from '../../../shared/clock'
 import { localDayStartAt, localFormat } from '../../../shared/local-time'
 
 /**
@@ -39,7 +39,7 @@ import { localDayStartAt, localFormat } from '../../../shared/local-time'
  * ⚠️ **The guard had to WIDEN, and this is the one place the two APIs are not interchangeable.**
  * `Date.prototype.toLocaleTimeString` on an out-of-range time value returns the string
  * `"Invalid Date"`; `Intl.DateTimeFormat.prototype.format` runs `TimeClip` and **throws a
- * `RangeError`** past {@link MAX_INSTANT}. `Number.isFinite` lets those through — `9e15` is finite
+ * `RangeError`** past `MAX_INSTANT`. `Number.isFinite` lets those through — `9e15` is finite
  * — so a bundle carrying one would have thrown inside a Vue render, on a surface with no error
  * boundary, and blanked the transcript where the old code printed a wrong-looking string. ⛔ A
  * moment that is not one now reads as the empty string, which is what this function already
@@ -56,10 +56,7 @@ const fullFormat = localFormat({
 })
 
 /** The whole moment, for the tooltip — seconds included, because turns are fast. */
-export function fullTime(at: number | undefined): string {
-  if (at === undefined || !Number.isFinite(at) || Math.abs(at) > MAX_INSTANT) return ''
-  return fullFormat(at)
-}
+export const fullTime = ofAMoment(fullFormat)
 
 const dayFormat = localFormat({ year: 'numeric', month: 'numeric', day: 'numeric' })
 
@@ -67,23 +64,14 @@ const dayFormat = localFormat({ year: 'numeric', month: 'numeric', day: 'numeric
  * ⚑ **D-031 · the day alone** — `toLocaleDateString()`'s own options, on the Mac's calendar, behind
  * {@link fullTime}'s guard.
  */
-export function calendarDay(at: number | undefined): string {
-  if (at === undefined || !Number.isFinite(at) || Math.abs(at) > MAX_INSTANT) return ''
-  return dayFormat(at)
-}
+export const calendarDay = ofAMoment(dayFormat)
 
 const shortDayFormat = localFormat({ day: 'numeric', month: 'short' })
 
 /** A dated row's moment, "3 Dec, 23:23" as this machine writes it. */
-export function shortStamp(at: number | undefined): string {
-  if (at === undefined || !Number.isFinite(at) || Math.abs(at) > MAX_INSTANT) return ''
-  return dayAndClockFormat(at)
-}
+export const shortStamp = ofAMoment(dayAndClockFormat)
 
-export function shortDay(at: number | undefined): string {
-  if (at === undefined || !Number.isFinite(at) || Math.abs(at) > MAX_INSTANT) return ''
-  return shortDayFormat(at)
-}
+export const shortDay = ofAMoment(shortDayFormat)
 
 /**
  * "4m ago" — precise enough to pick the right conversation out of a list, without a date library.

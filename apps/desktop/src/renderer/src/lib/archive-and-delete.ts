@@ -7,6 +7,7 @@ import type {
 import type { RuntimeBridge } from '../../../shared/runtime-ipc'
 import { draftKey, type DraftBook } from './drafts'
 import type { ResolveMessageLink } from './message-links'
+import { askOr } from './read-or-null'
 import { readableError } from './session-record'
 
 /**
@@ -23,54 +24,43 @@ export type ArchiveBridge = Pick<
   'archiveConversation' | 'restoreConversation' | 'checkDeleteConversation' | 'deleteConversation'
 >
 
+const notDone = (cause: unknown) => ({ done: false as const, refusal: readableError(cause) })
+
 /** Archive one conversation and the helpers below it. A call that threw reads as a refusal. */
-export async function archiveConversation(
+export function archiveConversation(
   bridge: Pick<ArchiveBridge, 'archiveConversation'>,
   sessionId: string,
 ): Promise<ArchiveOutcome> {
-  try {
-    return await bridge.archiveConversation({ sessionId })
-  } catch (cause) {
-    return { done: false, refusal: readableError(cause) }
-  }
+  return askOr(() => bridge.archiveConversation({ sessionId }), notDone)
 }
 
 /** Bring an archived conversation and its archived tree back. */
-export async function restoreConversation(
+export function restoreConversation(
   bridge: Pick<ArchiveBridge, 'restoreConversation'>,
   sessionId: string,
 ): Promise<ArchiveOutcome> {
-  try {
-    return await bridge.restoreConversation({ sessionId })
-  } catch (cause) {
-    return { done: false, refusal: readableError(cause) }
-  }
+  return askOr(() => bridge.restoreConversation({ sessionId }), notDone)
 }
 
 /** Read what a delete would remove. A call that threw reads as a refusal. */
-export async function checkDelete(
-  bridge: ArchiveBridge,
-  sessionId: string,
-): Promise<DeleteVerdict> {
-  try {
-    return await bridge.checkDeleteConversation({ sessionId })
-  } catch (cause) {
-    return { ok: false, refusal: readableError(cause) }
-  }
+export function checkDelete(bridge: ArchiveBridge, sessionId: string): Promise<DeleteVerdict> {
+  return askOr<DeleteVerdict>(
+    () => bridge.checkDeleteConversation({ sessionId }),
+    (cause) => ({ ok: false, refusal: readableError(cause) }),
+  )
 }
 
 /** Delete the ticked parts, and nothing else. */
-export async function deleteTicked(
+export function deleteTicked(
   bridge: ArchiveBridge,
   sessionId: string,
   parts: readonly DeletePart[],
   ticked: ReadonlySet<string>,
 ): Promise<DeleteOutcome> {
-  try {
-    return await bridge.deleteConversation({ sessionId, parts: partsToSend(parts, ticked) })
-  } catch (cause) {
-    return { done: false, refusal: readableError(cause) }
-  }
+  return askOr(
+    () => bridge.deleteConversation({ sessionId, parts: partsToSend(parts, ticked) }),
+    notDone,
+  )
 }
 
 /**

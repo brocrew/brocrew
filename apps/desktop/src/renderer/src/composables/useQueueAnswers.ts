@@ -6,6 +6,7 @@ import type {
   PersonsQuestion,
 } from '../../../shared/question-contracts'
 import type { AnswerAck, UserInputResponse } from '../../../shared/runtime-ipc'
+import { PERSONS_ROW_KEY } from '../../../shared/persons-published'
 import {
   answerableByKey,
   answeredFromHere,
@@ -82,9 +83,7 @@ export function useQueueAnswers({
   /** Whether the host still lists the card, as a queue decision or as a pending card. */
   const stillAsked = (): Set<string> =>
     new Set([
-      ...(decided.value?.rows ?? []).map(
-        (one) => `${one.request.askedBy}:${one.request.requestId}`,
-      ),
+      ...(decided.value?.rows ?? []).map(PERSONS_ROW_KEY.decisions),
       ...pendingCards.value.map((card) => `${card.sessionId}:${card.asked.id}`),
     ])
 
@@ -160,9 +159,7 @@ export function useQueueAnswers({
     }
     const stillListed =
       !lastLookAnswered.value.questions ||
-      (escalated.value?.rows ?? []).some(
-        (one) => `${one.request.askedBy}:${one.request.requestId}` === row.key,
-      )
+      (escalated.value?.rows ?? []).some((one) => PERSONS_ROW_KEY.questions(one) === row.key)
     if (stillListed) return said
     say(said)
     return null

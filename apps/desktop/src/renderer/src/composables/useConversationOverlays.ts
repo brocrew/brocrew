@@ -1,4 +1,4 @@
-import { computed, ref, shallowReactive, watch, type ComputedRef } from 'vue'
+import { computed, ref, shallowReactive, watch, type ComputedRef, type Ref } from 'vue'
 import type { RunTarget } from '../lib/panel-runs'
 import type {
   ChildWorkInput,
@@ -29,15 +29,16 @@ export function useConversationOverlays(
   transcript: ComputedRef<SessionRecord['transcript']>,
   canAsk: () => boolean,
 ) {
+  const ofThisConversation = <Held extends { sessionId: string }>(held: Ref<Held | null>) =>
+    computed(() => (held.value?.sessionId === props.record.sessionId ? held.value : null))
+
   /**
    * One image viewer for the transcript and the Assets index. It carries its session id because
    * the pane is not keyed by conversation: openFor hides it elsewhere, and the watcher clears it.
    */
   const viewing = ref<{ sessionId: string; path: string; prompt?: string } | null>(null)
 
-  const openFor = computed(() =>
-    viewing.value?.sessionId === props.record.sessionId ? viewing.value : null,
-  )
+  const openFor = ofThisConversation(viewing)
 
   /**
    * Carries the session id, as viewing does, so a sheet does not stay open over another
@@ -57,9 +58,7 @@ export function useConversationOverlays(
     result: WorkflowOutputResult
   } | null>(null)
 
-  const outputFor = computed(() =>
-    readingOutput.value?.sessionId === props.record.sessionId ? readingOutput.value : null,
-  )
+  const outputFor = ofThisConversation(readingOutput)
 
   /**
    * Which copy an opened run is read from: the conversation as it is now, which the side panel's
@@ -105,9 +104,7 @@ export function useConversationOverlays(
     result: ChildWorkResult
   } | null>(null)
 
-  const childFor = computed(() =>
-    readingChild.value?.sessionId === props.record.sessionId ? readingChild.value : null,
-  )
+  const childFor = ofThisConversation(readingChild)
 
   /**
    * answer may be null inside a non-null value: the person asked and the app holds nothing.
@@ -133,9 +130,7 @@ export function useConversationOverlays(
     canAsk() ||
     heldAnswers.has(answerKey(props.record.sessionId, callId))
 
-  const answerFor = computed(() =>
-    readingAnswer.value?.sessionId === props.record.sessionId ? readingAnswer.value : null,
-  )
+  const answerFor = ofThisConversation(readingAnswer)
 
   let answerRequest = 0
   function closeToolAnswer(): void {

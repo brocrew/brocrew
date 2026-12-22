@@ -19,6 +19,7 @@ import type { ResolveMessageLink } from '../lib/message-links'
 import { whenTheWorldMoves } from '../lib/the-world-moved'
 import { appClosing } from '../lib/app-closing'
 import { followSavedTitles, publishTitles } from './useConversationIdentities'
+import { askOr } from '../lib/read-or-null'
 import { readableError } from '../lib/session-record'
 import { LOOK_EVERY_MS, type PersonsQueue } from '../lib/persons-queue'
 import { pickInAConversation } from '../lib/model-lists'
@@ -766,14 +767,11 @@ export function useRuntimeScreenReadings({
     castFacts.update({
       goTo: (conversation) => void goToTheWork(conversation),
       compact: (conversation) => store.compact(conversation),
-      pickModel: async (conversation, pick) => {
-        try {
+      pickModel: (conversation, pick) =>
+        askOr(async () => {
           await pickInAConversation(store, conversation, pick, 'throw')
           return null
-        } catch (cause) {
-          return readableError(cause)
-        }
-      },
+        }, readableError),
     })
   })
   onUnmounted(() => {

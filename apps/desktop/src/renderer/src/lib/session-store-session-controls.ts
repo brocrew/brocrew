@@ -1,3 +1,4 @@
+import { askOr } from './read-or-null'
 import { readableError, reopenAtLatest } from './session-record'
 import type { SessionCommands } from './session-store-commands'
 import type { SessionStore } from './session-store-contract'
@@ -77,12 +78,10 @@ export function createSessionControls(
         const { refused } = await forSessionSaying(sessionId, () => bridge.compact({ sessionId }))
         return refused === null ? null : readableError(refused)
       }
-      try {
+      return askOr(async () => {
         await bridge.compact({ sessionId })
         return null
-      } catch (cause) {
-        return readableError(cause)
-      }
+      }, readableError)
     },
 
     async refreshConfig(sessionId) {

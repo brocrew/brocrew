@@ -78,14 +78,13 @@ export interface StalledWorkRow {
  * PersonsQueueKind: there is no answer to send. The button only opens the holder's
  * conversation; it does not clear the row.
  */
-export interface StalledWorkView {
+export type StalledWorkView = PiecesView<StalledWorkRow>
+
+/** Pieces read off the ledgers, with the two ways the list can be short. */
+interface PiecesView<Row> {
+  readonly rows: readonly Row[]
   /**
-   * Ordered main-side by stall time. Pieces a person gave are left out there
-   * (aStallItsGiverCanBeToldOf).
-   */
-  readonly rows: readonly StalledWorkRow[]
-  /**
-   * The stall read did not answer, so the band may be short. Kept off PersonsQueueView.stale
+   * The most recent look did not answer, so the list may be short. Kept off PersonsQueueView.stale
    * for the reason given on ProviderLimitsView.unread.
    */
   readonly unread: boolean
@@ -97,6 +96,23 @@ export interface StalledWorkView {
 }
 
 /**
+ * `null` until a look has landed. A failed look before any landed gives an empty list with
+ * `unread` set, so it does not read as an all-clear.
+ */
+function piecesView<Piece, Row>(
+  walked: LedgerWalk<Piece> | null,
+  lastLookAnswered: boolean,
+  rowOf: (piece: Piece) => Row,
+): PiecesView<Row> | null {
+  if (walked === null) return lastLookAnswered ? null : { rows: [], unread: true }
+  return {
+    rows: walked.rows.map(rowOf),
+    unread: !lastLookAnswered,
+    short: unreadSays(walked.rowsUnread, walked.ledgersSkipped),
+  }
+}
+
+/**
  * Rows come from the read of stalls their giver was not told about, which is why the lead
  * says so.
  */
@@ -104,32 +120,24 @@ export function stalledWorkLead(work: StalledWork): string {
   return `${work.label} with ${work.ownerName} has stalled. ${work.giverName} wasn’t told.`
 }
 
-/**
- * `null` until a look has landed. A failed look before any landed gives an empty band with
- * `unread` set, so it does not read as an all-clear.
- */
+/** Ordered main-side by stall time, without the pieces a person gave (aStallItsGiverCanBeToldOf). */
 export function stalledWorkView(
   stalledWorkForAPerson: LedgerWalk<StalledWork> | null,
   lastLookAnswered: boolean,
   now: number,
   held: ReadonlySet<string>,
 ): StalledWorkView | null {
-  if (stalledWorkForAPerson === null) return lastLookAnswered ? null : { rows: [], unread: true }
-  return {
-    rows: stalledWorkForAPerson.rows.map((work) => ({
-      key: stalledWorkKey(work),
-      sessionId: work.owner,
-      says: stalledWorkLead(work),
-      said: stalledWorkSaid(work),
-      what: work.title,
-      since: work.stalledAt === null ? null : agoWords(work.stalledAt, now),
-      at: work.stalledAt,
-      held: held.has(work.owner),
-      action: OPEN_THE_CONVERSATION,
-    })),
-    unread: !lastLookAnswered,
-    short: unreadSays(stalledWorkForAPerson.rowsUnread, stalledWorkForAPerson.ledgersSkipped),
-  }
+  return piecesView(stalledWorkForAPerson, lastLookAnswered, (work) => ({
+    key: stalledWorkKey(work),
+    sessionId: work.owner,
+    says: stalledWorkLead(work),
+    said: stalledWorkSaid(work),
+    what: work.title,
+    since: work.stalledAt === null ? null : agoWords(work.stalledAt, now),
+    at: work.stalledAt,
+    held: held.has(work.owner),
+    action: OPEN_THE_CONVERSATION,
+  }))
 }
 
 /** One agent's ask to set an identity's rules, as Waiting on you and the overlay corner draw it. */
@@ -154,9 +162,12 @@ export interface InstructionAskRow {
  * Instruction asks, beside the queue's rows, not as a PersonsQueueKind: an ask is decided on
  * its row (decideInstruction). A person owes it, so it is counted with the rows (cornerHead).
  */
-export interface InstructionAsksView {
+export type InstructionAsksView = AsksView<InstructionAskRow>
+
+/** What agents ask of the person that has no card in a conversation, each decided on its row. */
+interface AsksView<Row> {
   /** Every ask nobody has answered, in the host's order. */
-  readonly rows: readonly InstructionAskRow[]
+  readonly rows: readonly Row[]
   /** ⛔ **No look for asks has answered yet** — {@link PersonsQueueView.partial}'s fact, for this list. */
   readonly partial: boolean
   /**
@@ -170,25 +181,29 @@ export interface InstructionAsksView {
  * `null` until a look has landed. A failed look before any landed gives an empty list, so it
  * does not read as an all-clear.
  */
+function asksView<Ask, Row>(
+  asks: readonly Ask[] | null,
+  lastLookAnswered: boolean,
+  rowOf: (ask: Ask) => Row,
+): AsksView<Row> | null {
+  if (asks === null && lastLookAnswered) return null
+  return { rows: (asks ?? []).map(rowOf), partial: asks === null, stale: !lastLookAnswered }
+}
+
 export function instructionAsksView(
   instructionAsksForAPerson: readonly InstructionAskWaiting[] | null,
   lastLookAnswered: boolean,
   nameOf: (slug: string) => string,
 ): InstructionAsksView | null {
-  if (instructionAsksForAPerson === null && lastLookAnswered) return null
-  return {
-    rows: (instructionAsksForAPerson ?? []).map((one) => ({
-      askId: one.asked.askId,
-      askedBy: nameOf(one.asked.proposedBy),
-      about: nameOf(one.asked.about),
-      why: one.asked.why,
-      text: one.asked.text,
-      at: one.at,
-      sessionId: one.conversation,
-    })),
-    partial: instructionAsksForAPerson === null,
-    stale: !lastLookAnswered,
-  }
+  return asksView(instructionAsksForAPerson, lastLookAnswered, (one) => ({
+    askId: one.asked.askId,
+    askedBy: nameOf(one.asked.proposedBy),
+    about: nameOf(one.asked.about),
+    why: one.asked.why,
+    text: one.asked.text,
+    at: one.at,
+    sessionId: one.conversation,
+  }))
 }
 
 /** The press that opens a stopped piece's holder; the one that takes it back is `TAKE_BACK`. */
@@ -214,14 +229,7 @@ export interface StoppedWorkRow {
   readonly at: number
 }
 
-/** The stopped pieces, with the stalled band's two holes. */
-export interface StoppedWorkView {
-  readonly rows: readonly StoppedWorkRow[]
-  /** The most recent look did not answer, so the list may be short. */
-  readonly unread: boolean
-  /** The look answered and could not read some rows; `null` when there is nothing to say. */
-  readonly short?: string | null
-}
+export type StoppedWorkView = PiecesView<StoppedWorkRow>
 
 /**
  * The untold and told reads can list one piece in both. The newer stop wins; on a tie, or an
@@ -260,25 +268,19 @@ export function stopKey(row: StoppedWorkRow): string {
   return `${row.key}@${String(row.at)}`
 }
 
-/** Its one derivation: `null` is nobody has looked yet, not that nothing has stopped. */
 export function stoppedWorkView(
   walked: LedgerWalk<StoppedWorkForAPerson> | null,
   lastLookAnswered: boolean,
 ): StoppedWorkView | null {
-  if (walked === null) return lastLookAnswered ? null : { rows: [], unread: true }
-  return {
-    rows: walked.rows.map((one) => ({
-      key: one.piece,
-      sessionId: one.holder,
-      who: `${one.label} with ${one.holderName}`,
-      label: one.label,
-      what: one.title,
-      says: `stopped at ${clockTime(one.at)}. Look, or take it back for ${one.giverName || 'its giver'}.`,
-      at: one.at,
-    })),
-    unread: !lastLookAnswered,
-    short: unreadSays(walked.rowsUnread, walked.ledgersSkipped),
-  }
+  return piecesView(walked, lastLookAnswered, (one) => ({
+    key: one.piece,
+    sessionId: one.holder,
+    who: `${one.label} with ${one.holderName}`,
+    label: one.label,
+    what: one.title,
+    says: `stopped at ${clockTime(one.at)}. Look, or take it back for ${one.giverName || 'its giver'}.`,
+    at: one.at,
+  }))
 }
 
 /** One agent's request to register an MCP server, as the person reads it on its card. */
@@ -309,39 +311,26 @@ export interface McpServerRequestRow {
  * instruction asks and for their reason: a request has no card in a conversation, and it is decided
  * on its row. It is owed by a person, so it is counted wherever what needs you is counted.
  */
-export interface McpServerRequestsView {
-  /** Every request nobody has decided, in the host's order. */
-  readonly rows: readonly McpServerRequestRow[]
-  /** No look for requests has answered yet. */
-  readonly partial: boolean
-  /** The most recent look for requests did not answer, so what is drawn is the one before. */
-  readonly stale: boolean
-}
+export type McpServerRequestsView = AsksView<McpServerRequestRow>
 
-/** The requests' one derivation. `null` is nobody has looked yet, not no agent is asking. */
 export function mcpServerRequestsView(
   walked: readonly McpServerRequestForAPerson[] | null,
   lastLookAnswered: boolean,
   nameOf: (slug: string) => string,
 ): McpServerRequestsView | null {
-  if (walked === null && lastLookAnswered) return null
-  return {
-    rows: (walked ?? []).map(({ requested, askerCalled, at, conversation }) => {
-      const agents = requested.whoGetsIt === 'everyone' ? null : (requested.agents ?? [])
-      return {
-        requestId: requested.requestId,
-        askedBy: nameOf(requested.requestedBy),
-        askerCalled,
-        name: requested.name,
-        url: requested.url,
-        reaches: requested.reaches,
-        only: agents === null ? null : agents.map(nameOf),
-        reopensTheAsker: agents === null || agents.includes(requested.requestedBy),
-        at,
-        sessionId: conversation,
-      }
-    }),
-    partial: walked === null,
-    stale: !lastLookAnswered,
-  }
+  return asksView(walked, lastLookAnswered, ({ requested, askerCalled, at, conversation }) => {
+    const agents = requested.whoGetsIt === 'everyone' ? null : (requested.agents ?? [])
+    return {
+      requestId: requested.requestId,
+      askedBy: nameOf(requested.requestedBy),
+      askerCalled,
+      name: requested.name,
+      url: requested.url,
+      reaches: requested.reaches,
+      only: agents === null ? null : agents.map(nameOf),
+      reopensTheAsker: agents === null || agents.includes(requested.requestedBy),
+      at,
+      sessionId: conversation,
+    }
+  })
 }

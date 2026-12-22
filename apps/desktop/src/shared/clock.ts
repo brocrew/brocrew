@@ -23,10 +23,13 @@ export const MAX_INSTANT = 8.64e15
 
 const clockFormat = localFormat({ hour: '2-digit', minute: '2-digit' })
 
-export function clockTime(at: number | undefined): string {
-  if (at === undefined || !Number.isFinite(at) || Math.abs(at) > MAX_INSTANT) return ''
-  return clockFormat(at)
-}
+/** `format`, with every input that is not a moment read as the empty string. */
+export const ofAMoment =
+  (format: (at: number) => string) =>
+  (at: number | undefined): string =>
+    at === undefined || !Number.isFinite(at) || Math.abs(at) > MAX_INSTANT ? '' : format(at)
+
+export const clockTime = ofAMoment(clockFormat)
 
 export const dayAndClockFormat = localFormat({
   day: 'numeric',

@@ -1,3 +1,4 @@
+import { PERSONS_ROW_KEY } from '../../../shared/persons-published'
 import type { PersonsQuestionsRead } from '../../../shared/persons-questions-read'
 import { listsOnlyBehind } from './lists-behind'
 import type {
@@ -195,6 +196,25 @@ export function createPersonsQueue(): PersonsQueue {
       if (stillMine()) pending.delete(key)
     }
     return { stillMine, finish }
+  }
+
+  /** Take one piece back by its label. `drawn` is what its card shows until the answer is read. */
+  const takeBack = <Drawn extends object>(
+    label: string,
+    key: string,
+    drawn: Drawn,
+    pending: Map<string, Drawn & { press: number }>,
+    results: Map<string, Drawn & { said: string }>,
+  ): void => {
+    const door = doors?.handBack
+    if (door === undefined || pending.has(key)) return
+    const press = ++takeBackPresses
+    const { stillMine, finish } = beginPress(pending, results, key, { ...drawn, press })
+    void door(label)
+      .then((said) => {
+        if (stillMine()) results.set(key, { ...drawn, said })
+      })
+      .finally(finish)
   }
 
   // A question the host marked as an action is a to-do, drawn on its own card and not as a question.
@@ -401,16 +421,7 @@ export function createPersonsQueue(): PersonsQueue {
       doors?.open(row.sessionId)
     },
     handBack(row) {
-      const door = doors?.handBack
-      const key = stopKey(row)
-      if (door === undefined || handingBack.has(key)) return
-      const press = ++takeBackPresses
-      const { stillMine, finish } = beginPress(handingBack, handedBack, key, { row, press })
-      void door(row.label)
-        .then((said) => {
-          if (stillMine()) handedBack.set(key, { row, said })
-        })
-        .finally(finish)
+      takeBack(row.label, stopKey(row), { row }, handingBack, handedBack)
     },
     stoppedCards,
     closingWork,
@@ -472,16 +483,7 @@ export function createPersonsQueue(): PersonsQueue {
     },
     workCards,
     takeBackEntry(part, entry) {
-      const door = doors?.handBack
-      const key = entryKey(part, entry)
-      if (door === undefined || takingEntry.has(key)) return
-      const press = ++takeBackPresses
-      const { stillMine, finish } = beginPress(takingEntry, entrySaid, key, { entry, press })
-      void door(entry.label)
-        .then((said) => {
-          if (stillMine()) entrySaid.set(key, { entry, said })
-        })
-        .finally(finish)
+      takeBack(entry.label, entryKey(part, entry), { entry }, takingEntry, entrySaid)
     },
     dismissEntry(part, entry) {
       entrySaid.delete(entryKey(part, entry))
@@ -538,9 +540,7 @@ export function createPersonsQueue(): PersonsQueue {
       ended.end(next?.ended ?? [])
       // A press goes when its row leaves the list.
       if (next !== null) {
-        const listed = new Set(
-          next.rows.map((one) => `${one.request.askedBy}:${one.request.requestId}`),
-        )
+        const listed = new Set(next.rows.map(PERSONS_ROW_KEY.questions))
         for (const key of [...presses.keys()]) if (!listed.has(key)) presses.delete(key)
       }
       answered.value = next

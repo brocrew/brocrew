@@ -598,6 +598,13 @@ export function useTeamProfileCanvas(options: {
     forcedColors.value = forced?.matches ?? false
     rebuild()
   }
+  const followTheme = (canvas: HTMLElement | null): void => {
+    for (let ancestor = canvas; ancestor; ancestor = ancestor.parentElement)
+      theme?.observe(ancestor, {
+        attributes: true,
+        attributeFilter: ['style', 'class', 'data-theme', 'data-chat-theme'],
+      })
+  }
   onMounted(() => {
     media = matchMedia('(prefers-reduced-motion: reduce)')
     forced = matchMedia('(forced-colors: active)')
@@ -610,14 +617,7 @@ export function useTeamProfileCanvas(options: {
     observer = new ResizeObserver(resize)
     if (options.canvas.value) observer.observe(options.canvas.value)
     theme = new MutationObserver(requestDraw)
-    let ancestor: HTMLElement | null = options.canvas.value
-    while (ancestor) {
-      theme.observe(ancestor, {
-        attributes: true,
-        attributeFilter: ['style', 'class', 'data-theme', 'data-chat-theme'],
-      })
-      ancestor = ancestor.parentElement
-    }
+    followTheme(options.canvas.value)
     resize()
     rebuild()
   })
@@ -627,14 +627,7 @@ export function useTeamProfileCanvas(options: {
       observer?.disconnect()
       if (element) {
         observer?.observe(element)
-        let ancestor: HTMLElement | null = element
-        while (ancestor) {
-          theme?.observe(ancestor, {
-            attributes: true,
-            attributeFilter: ['style', 'class', 'data-theme', 'data-chat-theme'],
-          })
-          ancestor = ancestor.parentElement
-        }
+        followTheme(element)
         resize()
         rebuild()
       }

@@ -13,6 +13,7 @@ import { agentName } from '../../../shared/runtime-ipc'
 
 import type { ExternalMcpServerReach } from '../../../shared/external-mcp'
 import { HOLDING_SAYS, type ItsProvider, type StartedOn } from '../../../shared/agent-roster'
+import { askOr, readOrNull } from './read-or-null'
 import { readableError } from './session-record'
 import { HOW_TO_CREATE_AN_AGENT } from './where-agents-are-created'
 
@@ -125,13 +126,16 @@ export function providerForALaunch(
   return asked ?? runsOnIn(list, slug)?.provider ?? fallback
 }
 
+const stillWaiting = (cause: unknown): AnswerAck => ({
+  outcome: 'refused',
+  reason: readableError(cause),
+  stillOpen: true,
+})
+
 export function createAgentStore(bridge: ClientAgentApi): AgentStore {
   const identities = ref<AgentIdentities | null>(null)
   const loaded = ref(false)
   const loadError = ref<string | null>(null)
-
-  /** readableError strips Electron's "Error invoking remote method" wrapper from a rejection. */
-  const sentence = (error: unknown): string => readableError(error)
 
   /**
    * Main reads the profile folders off its thread, so two reads in flight (a save's, then a
@@ -165,7 +169,7 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
       // The list is left as it was on failure: a failed read has not learned there are none.
       if (mine > listAt && mine > errorAt) {
         errorAt = mine
-        loadError.value = sentence(error)
+        loadError.value = readableError(error)
       }
     } finally {
       reading--
@@ -173,6 +177,12 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
       // `loaded` waits for ever on the one path where something has gone wrong.
       loaded.value = true
     }
+  }
+
+  /** Reads the list again after a write that took: `failed` is said when that read fails. */
+  const reloadedOr = async (failed: string): Promise<string | null> => {
+    await load()
+    return loadError.value === null ? null : failed
   }
 
   // Keep the saved row visible if the refresh fails; replacing by slug preserves its order.
@@ -206,34 +216,25 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         await patchAndRefresh(saved)
         return { ok: true }
       } catch (error) {
-        return { ok: false, reason: sentence(error) }
+        return { ok: false, reason: readableError(error) }
       }
     },
 
-    async renameTo(profileId, displayName) {
-      try {
+    renameTo: (profileId, displayName) =>
+      askOr(async () => {
         const saved = await bridge.setAgentDisplayName({ profileId, displayName })
         if (saved === null) {
           return `No agent called ${profileId}.`
         }
         await patchAndRefresh(saved)
         return null
-      } catch (error) {
-        return sentence(error)
-      }
-    },
+      }, readableError),
 
-    async instructionsFor(profileId) {
-      try {
-        return await bridge.agentInstructions({ profileId })
-      } catch {
-        // Null, not a throw, so the sheet can show that it could not read.
-        return null
-      }
-    },
+    // Null, not a throw, so the sheet can show that it could not read.
+    instructionsFor: (profileId) => readOrNull(() => bridge.agentInstructions({ profileId })),
 
-    async instruct(profileId, text, broughtBack, baseline) {
-      try {
+    instruct: (profileId, text, broughtBack, baseline) =>
+      askOr(async () => {
         const saved = await bridge.instructAgent({
           profileId,
           text,
@@ -253,31 +254,18 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         }
         // No patch or re-read: rules are not on AgentIdentity.
         return null
-      } catch (error) {
-        return sentence(error)
-      }
-    },
+      }, readableError),
 
-    async decideInstruction(askId, approve) {
-      try {
-        return await bridge.decideInstruction({ askId, approve })
-      } catch (error) {
-        return { outcome: 'refused', reason: sentence(error), stillOpen: true }
-      }
-    },
+    decideInstruction: (askId, approve) =>
+      askOr(() => bridge.decideInstruction({ askId, approve }), stillWaiting),
 
-    async decideMcpServerRequest(requestId, approve) {
-      try {
-        return await bridge.decideMcpServerRequest({ requestId, approve })
-      } catch (error) {
-        return { outcome: 'refused', reason: sentence(error), stillOpen: true }
-      }
-    },
+    decideMcpServerRequest: (requestId, approve) =>
+      askOr(() => bridge.decideMcpServerRequest({ requestId, approve }), stillWaiting),
 
     async remove(profileId) {
       // Named before the removal: after the re-read the row is gone.
       const called = agentName(profileId, identities.value?.identities ?? null)
-      try {
+      return askOr(async () => {
         const went = await bridge.removeAgent({ profileId })
         if (!went.ok) {
           if (went.rail === 'no-such-agent') {
@@ -289,18 +277,12 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         }
         // Re-read rather than spliced: the database orders the list. A failed re-read still means
         // the row is gone, so say that instead of returning the load error.
-        await load()
-        if (loadError.value !== null) {
-          return `${called} removed. Reopen Team to refresh.`
-        }
-        return null
-      } catch (error) {
-        return sentence(error)
-      }
+        return reloadedOr(`${called} removed. Reopen Team to refresh.`)
+      }, readableError)
     },
 
-    async create(said) {
-      try {
+    create: (said) =>
+      askOr(async () => {
         // Rebuilt rather than forwarded, so the preload gets only a literal this store built.
         const created = await bridge.createAgent({
           slug: said.slug,
@@ -317,19 +299,12 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         })
         // Re-read: the database orders identities. load() swallows its own error, so a failed
         // re-read is reported here.
-        await load()
-        if (loadError.value !== null) {
-          // Named from the row main wrote, which may hold a name main chose for a blank one.
-          return `${agentName(created.slug, [created])} created. Reopen Team to refresh.`
-        }
-        return null
-      } catch (error) {
-        return sentence(error)
-      }
-    },
+        // Named from the row main wrote, which may hold a name main chose for a blank one.
+        return reloadedOr(`${agentName(created.slug, [created])} created. Reopen Team to refresh.`)
+      }, readableError),
 
-    async registerExternalMcp(said) {
-      try {
+    registerExternalMcp: (said) =>
+      askOr(async () => {
         // Rebuilt for create's reason: the fields come off Vue refs.
         await bridge.registerExternalMcpServer({
           name: said.name,
@@ -338,32 +313,18 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
         })
         // Re-read: the database orders servers. A failed re-read is reported, not passed off as
         // success.
-        await load()
-        if (loadError.value !== null) {
-          return `${said.name} registered. Reopen the list to refresh.`
-        }
-        return null
-      } catch (error) {
-        return sentence(error)
-      }
-    },
+        return reloadedOr(`${said.name} registered. Reopen the list to refresh.`)
+      }, readableError),
 
-    async removeExternalMcp(serverId) {
-      try {
+    removeExternalMcp: (serverId) =>
+      askOr(async () => {
         await bridge.removeExternalMcpServer({ serverId })
         // `false` (already gone) is not a refusal.
-        await load()
-        if (loadError.value !== null) {
-          return 'Tools removed. Reopen the list to refresh.'
-        }
-        return null
-      } catch (error) {
-        return sentence(error)
-      }
-    },
+        return reloadedOr('Tools removed. Reopen the list to refresh.')
+      }, readableError),
 
-    async setApprovalDefault(mode) {
-      try {
+    setApprovalDefault: (mode) =>
+      askOr(async () => {
         const now = await bridge.setDefaultApprovalMode({ mode })
         // Use the stored default. A write that did not take can still read back 'ask'.
         const held = identities.value
@@ -379,9 +340,6 @@ export function createAgentStore(bridge: ClientAgentApi): AgentStore {
           if (overtaken) await load()
         }
         return null
-      } catch (error) {
-        return sentence(error)
-      }
-    },
+      }, readableError),
   }
 }

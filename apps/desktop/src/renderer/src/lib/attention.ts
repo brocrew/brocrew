@@ -201,15 +201,20 @@ const URGENCY_OF_KIND: Readonly<Record<AttentionRequest['kind'], number>> = {
   question: 1,
 }
 
-function byUrgency(a: AttentionRequest, b: AttentionRequest): number {
-  if (a.at !== b.at) {
-    if (a.at === null) return 1
-    if (b.at === null) return -1
-    return a.at - b.at
+/** Oldest first and a row with no time last; ties go by kind, then by key, so the order is stable. */
+export const oldestFirst =
+  <Row extends { readonly kind: string; readonly key: string }>(
+    since: (row: Row) => number | null,
+    rank: Readonly<Record<Row['kind'], number>>,
+  ) =>
+  (a: Row, b: Row): number => {
+    const [from, to] = [since(a), since(b)]
+    if (from !== to) return from === null ? 1 : to === null ? -1 : from - to
+    if (a.kind !== b.kind) return rank[a.kind as Row['kind']] - rank[b.kind as Row['kind']]
+    return a.key < b.key ? -1 : 1
   }
-  if (a.kind !== b.kind) return URGENCY_OF_KIND[a.kind] - URGENCY_OF_KIND[b.kind]
-  return a.key < b.key ? -1 : 1
-}
+
+const byUrgency = oldestFirst<AttentionRequest>((request) => request.at, URGENCY_OF_KIND)
 
 /**
  * Everything waiting on the user, oldest first. Read off each record's `control` fold rather than
