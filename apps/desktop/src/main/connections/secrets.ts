@@ -135,7 +135,7 @@ export class ApiKeys {
   ): Promise<string | null> {
     const why = whyNotAKey(key)
     if (why !== null) return why
-    this.changed(connectionId)
+    this.recordChanged(connectionId)
     const name = recordName(connectionId)
     try {
       await this.change((file) => {
@@ -156,7 +156,7 @@ export class ApiKeys {
   }
 
   async remove(provider: Provider, connectionId = builtIn(provider)): Promise<boolean> {
-    this.changed(connectionId)
+    this.recordChanged(connectionId)
     let had = false
     const name = recordName(connectionId)
     await this.change((file) => {
@@ -178,7 +178,8 @@ export class ApiKeys {
     return file === null || file.cantRead?.includes(recordName(connectionId)) === true
   }
 
-  private changed(connectionId: string): void {
+  /** A change to this connection's key or endpoint invalidates its prepared route. */
+  recordChanged(connectionId: string): void {
     this.changes.set(connectionId, (this.changes.get(connectionId) ?? 0) + 1)
   }
 

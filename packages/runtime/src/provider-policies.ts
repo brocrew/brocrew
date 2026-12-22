@@ -65,6 +65,8 @@ export interface ProviderChildWorkRequest<H extends ProviderHostValues> {
 }
 
 export interface TranscriptPolicy<H extends ProviderHostValues> {
+  /** Said where the provider's own record would be read, by an adapter that reads none. */
+  readonly noOwnRecord?: string
   eventForDisplay?(event: ProviderDisplayEvent<H>): ProviderDisplayEvent<H>
   splitToolName?(name: string): { server: string; tool: string } | null
   readEarlierModel?(home: string, file: string): string | null
@@ -201,7 +203,8 @@ export interface SkillPolicy<H extends ProviderHostValues> {
   }
 }
 export interface SnapshotPolicy<H extends ProviderHostValues> {
-  fileFor(platform: NodeJS.Platform): H['snapshot']
+  /** `null`: no capture of this provider's own instructions is bundled. */
+  fileFor(platform: NodeJS.Platform): H['snapshot'] | null
   modelForLookup?(model: string): string
 }
 

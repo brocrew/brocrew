@@ -21,6 +21,7 @@ export interface ConnectionView {
   readonly name: string
   readonly description?: string | null
   readonly status: ConnectionStatus
+  readonly fields?: Readonly<Record<string, string>>
   /** A server's connection: the SSH host its agents run on. */
   readonly host?: string
   /** When a key connection's key was saved. */
@@ -47,6 +48,8 @@ export interface KindField {
   readonly label: string
   /** What an empty field shows. */
   readonly placeholder?: string
+  /** What the field holds as a new connection's form opens. */
+  readonly initial?: string
   /** Typed hidden, and never sent back to a screen. */
   readonly secret: boolean
 }

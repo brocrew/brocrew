@@ -103,6 +103,8 @@ export interface ModelChoice {
   /** The model an alias id points at; the id is still what is sent. */
   resolvesTo?: string
   isDefault?: true
+  /** Set when the model is known not to work here: why, in a few words. It cannot be chosen. */
+  unusable?: string
   /** One line about what it is for, when the provider supplies one. */
   description?: string
   /** A provider notice about this model, such as its successor. */

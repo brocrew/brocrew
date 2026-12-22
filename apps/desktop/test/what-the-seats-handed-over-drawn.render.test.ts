@@ -46,6 +46,7 @@ const CATALOGUE: Record<Provider, ModelChoice[]> = {
       efforts: ['low', 'high'].map((id) => ({ id, label: id })),
     },
   ],
+  opencode: [{ id: 'qwen3.5:9b', label: 'qwen3.5:9b' }],
 }
 
 holdTheCatalogue()

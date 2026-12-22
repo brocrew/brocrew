@@ -7,6 +7,8 @@ interface OwnedConnection {
   /** Absent for a launch no connection was recorded for. */
   readonly record?: ProviderConnection
   readonly folder: string
+  /** Makes the folder ready when a kind needs it before preparing its sign-in. */
+  prepareFolder?(): Promise<string>
   /** This connection's own secret, and no other's. */
   secret(): string | null | Promise<string | null>
 }
@@ -23,6 +25,8 @@ export interface ConnectionKind<Start> {
   readonly help?: { readonly label: string; readonly url: string }
   /** Its connections run on an SSH host, not on this Mac. */
   readonly onAServer?: true
+  /** Parses the kind's public baseUrl field when it adds or edits a model endpoint. */
+  readonly modelUrl?: (value: string) => string
   prepare(connection: OwnedConnection): Promise<Start>
   signIn?(connection: OwnedConnection, signal?: AbortSignal): Promise<ProviderSignIn>
 }

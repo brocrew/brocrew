@@ -80,7 +80,7 @@ describe('four states, and a bare empty list is none of them', () => {
   it('an agent that has never run answers `no-home` — NOT "hasn’t written anything down yet"', () => {
     const reading = read('never-ran')
     // Both providers, with no identity row at all: a store is a fact about a directory.
-    expect(reading.stores.map((store) => store.provider)).toEqual(['claude', 'codex'])
+    expect(reading.stores.map((store) => store.provider)).toEqual(['claude', 'codex', 'opencode'])
     for (const store of reading.stores) {
       expect(store.state).toBe('no-home')
       expect(store.dir).toBeNull()

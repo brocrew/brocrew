@@ -73,8 +73,9 @@ describe('native setup completion reaches existing runtime readiness notificatio
         codex: [
           { window: 'weekly', usedPercent: 12, resetsAt: Date.now() + 60_000, at: Date.now() },
         ],
+        opencode: [],
       },
-      seen: { claude: [], codex: [] },
+      seen: { claude: [], codex: [], opencode: [] },
     }
     host = new RuntimeHost({
       store: NULL_SESSION_STORE,

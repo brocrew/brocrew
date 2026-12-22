@@ -40,6 +40,7 @@ const supplied = () =>
   }))
 function picker(
   readCatalogue: () => Promise<ReturnType<typeof supplied>> = async () => supplied(),
+  models: (provider: Provider) => ModelList = list,
 ) {
   const catalogue = vi.fn(readCatalogue)
   const add = vi.fn(async () => [])
@@ -53,7 +54,7 @@ function picker(
     providerCatalogue: catalogue,
     onProvidersChanged: () => () => {},
     providerLaunchChoices: async ({ provider }: { provider: Provider }) => ({
-      ...launchFacts(list(provider)),
+      ...launchFacts(models(provider)),
       ready: true,
     }),
     resolveProviderLaunch: async (input: Parameters<typeof resolveProviderLaunch>[0]) =>
@@ -151,4 +152,29 @@ it('keeps generic sections when the selected catalogue has no names', async () =
   expect(view.q('model-picker-providers').textContent).toContain('This provider')
   expect(view.q('model-picker-providers').textContent).not.toMatch(/Claude|Codex/)
   expect(ambientCatalogue).not.toHaveBeenCalled()
+})
+
+it('shows a model that cannot work with why, and does not let it be chosen', async () => {
+  const { view } = picker(undefined, (provider) => ({
+    ...list(provider),
+    models: [
+      ...list(provider).models,
+      {
+        id: 'no-tools-model',
+        label: 'no-tools-model',
+        unusable: 'No tool support',
+        addedBy: 'the-provider',
+      },
+    ],
+  }))
+  await settle()
+  view.q('model-picker-face').click()
+  await expect.poll(() => view.all('model-picker-row').length).toBe(2)
+  const refused = view.all('model-picker-row')[1]!
+  expect(refused.textContent).toContain('No tool support')
+  expect(refused.querySelector('input')!.disabled).toBe(true)
+  const faded = getComputedStyle(refused.querySelector('label')!)
+  expect([faded.opacity, faded.cursor]).not.toEqual(['1', 'pointer'])
+  expect(view.all('model-picker-row')[0]!.querySelector('input')!.disabled).toBe(false)
+  expect(view.q('model-picker-add-open').textContent).toContain('+ Add a Fern model')
 })

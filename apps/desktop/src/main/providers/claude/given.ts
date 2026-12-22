@@ -5,7 +5,7 @@ import {
   type GivenDeferral,
   type PartSize,
 } from '../../../shared/what-this-agent-was-given'
-import type { GivenPolicy } from '../given-policy'
+import { mcpNamesOfEach, type GivenPolicy } from '../given-policy'
 import { launchSetting } from './launch-settings'
 import { CLAUDE_TOOL_NAMING } from '@brobot2/runtime/claude'
 import { qualifyWith } from '@brobot2/runtime'
@@ -20,17 +20,7 @@ function toolNames(
   return {
     declarations,
     namesOnlyText: declarations.join('\n'),
-    published: published?.filter((name) => name.startsWith(`mcp__${server}__`)) ?? null,
-    external: externalServers.map((name) => {
-      const prefix = `mcp__${name}__`
-      return {
-        name,
-        tools:
-          published
-            ?.filter((tool) => tool.startsWith(prefix))
-            .map((tool) => tool.slice(prefix.length)) ?? null,
-      }
-    }),
+    ...mcpNamesOfEach(server, published, externalServers),
   }
 }
 

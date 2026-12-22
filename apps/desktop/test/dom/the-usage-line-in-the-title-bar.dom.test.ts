@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { page, userEvent } from 'vitest/browser'
 import { defineComponent, h, nextTick, provide } from 'vue'
-import { PROVIDER_DESCRIPTORS } from '@brobot2/shared'
+import { PROVIDER_DESCRIPTORS, type Provider } from '@brobot2/shared'
 import { desktopClient } from '../lib/desktop-client'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { providerConnectionFixtures, providersBridge } from '../../look/fixtures/providers'
@@ -43,7 +43,7 @@ afterEach(async () => {
   await page.viewport(ORIGINAL.width, ORIGINAL.height)
 })
 
-type Usage = Record<'claude' | 'codex', ProviderUsageReading[]>
+type Usage = Record<Provider, ProviderUsageReading[]>
 
 async function settledTitle(): Promise<void> {
   await drawnReady()
@@ -106,6 +106,7 @@ const READ: Usage = (() => {
         period: { word: 'weekly', durationMs: 7 * 24 * HOUR, bucket: false, bucketName: null },
       },
     ],
+    opencode: [],
   }
 })()
 
@@ -160,7 +161,7 @@ describe('the title bar’s usage', () => {
   })
 
   it('⚑ before the running list is read it says unknown without inventing provider windows', async () => {
-    const m = await bar({ claude: [], codex: [] }, null)
+    const m = await bar({ claude: [], codex: [], opencode: [] }, null)
     expect(m.q('app-usage').title).toBe('Agents: not read yet. Their memory: not read yet')
     expect(usagePills(m)).toHaveLength(0)
     expect(m.all('app-usage-memory')).toHaveLength(0)
@@ -282,6 +283,7 @@ it('places fictional raw windows by supplied period facts and excludes supplied 
       },
     ],
     codex: [],
+    opencode: [],
   })
   const line = mounted.q('app-usage')
   expect(line.title).toContain('weekly usage: 23% used')

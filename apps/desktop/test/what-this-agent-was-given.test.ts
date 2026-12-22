@@ -390,7 +390,7 @@ describe('what an agent was given', () => {
     // The provider's own parts, from the snapshot this build carries for the model it runs.
     const snapshot = read.providerParts.snapshot
     expect(read.providerParts.model).toBe('opus')
-    expect(snapshot?.label).toBe(SNAPSHOT_FILES.claude.label)
+    expect(snapshot?.label).toBe(SNAPSHOT_FILES.claude!.label)
     expect(snapshot?.parts.map((one) => one.id)).toContain('claude.prompt')
     expect(read.providerParts.why).toBeNull()
     expect(read.size.provider).toEqual({
@@ -417,7 +417,7 @@ describe('what an agent was given', () => {
     )
     expect(other.providerParts).toMatchObject({ model: 'claude-nonesuch-1', snapshot: null })
     expect(other.providerParts.why).toBe(
-      `claude-nonesuch-1 was not captured ${SNAPSHOT_FILES.claude.label}.`,
+      `claude-nonesuch-1 was not captured ${SNAPSHOT_FILES.claude!.label}.`,
     )
     expect(other.size.provider).toBeNull()
   })

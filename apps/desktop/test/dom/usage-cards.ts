@@ -1,3 +1,4 @@
+import type { Provider } from '@brobot2/shared'
 import type { ProviderUsageReading } from '../../src/shared/runtime-ipc'
 import { nextTick } from 'vue'
 import { expect } from 'vitest'
@@ -51,7 +52,7 @@ export function windowsIn(card: Element): HTMLElement[] {
 export const words = (el: Element): string => (el.textContent ?? '').replace(/\s+/g, ' ').trim()
 
 /** A fictional account names its windows before their measurements arrive. */
-export function unreadUsage(): Record<'claude' | 'codex', ProviderUsageReading[]> {
+export function unreadUsage(): Record<Provider, ProviderUsageReading[]> {
   const pending = (window: string, word: string, durationMs: number): ProviderUsageReading => ({
     window,
     period: { word, durationMs, bucket: false, bucketName: null },
@@ -65,5 +66,6 @@ export function unreadUsage(): Record<'claude' | 'codex', ProviderUsageReading[]
       pending('seven_day', 'weekly', 604_800_000),
     ],
     codex: [pending('a 7-day window', 'weekly', 604_800_000)],
+    opencode: [],
   }
 }

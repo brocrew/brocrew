@@ -35,7 +35,7 @@ it('adds, checks and launches a Claude server without using the Mac login or sav
     throw new Error('A server must not prepare a Mac login or key')
   })
   const access = Object.fromEntries(
-    (['claude', 'codex'] as const).map((provider) => [
+    (['claude', 'codex', 'opencode'] as const).map((provider) => [
       provider,
       {
         auth: { signInHeld: () => true, check: checkLogin },

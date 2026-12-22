@@ -57,6 +57,11 @@ function fixture() {
   const inputs = inputsFactory()(env, {
     claude: { findProgram, renewal, readLogin, versionReader: claudeVersions },
     codex: { resolveProgram, versionReader: codexVersions, transportFactory: transport, changeKey },
+    opencode: {
+      findProgram: (): never => {
+        throw new Error('No OpenCode in this test')
+      },
+    },
   })
   return {
     env,
@@ -264,6 +269,7 @@ it('reads the bound version services without constructing a second cache', async
   await expect(read()).resolves.toEqual({
     claude: { version: '2.1.0' },
     codex: { version: '0.160.0' },
+    opencode: expect.objectContaining({ version: null, reason: 'No OpenCode in this test' }),
   })
   expect(f.claudeVersion.mock.invocationCallOrder[0]).toBeLessThan(
     f.codexVersion.mock.invocationCallOrder[0] ?? 0,

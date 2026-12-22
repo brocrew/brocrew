@@ -23,6 +23,7 @@ export { limitWindowFromNotice, usedFigureFromNotice } from './provider-limit-wi
 export {
   compatibilityConnectionId,
   additionalConnectionId,
+  hasProgramSignIn,
   ProviderConnectionUnavailable,
   onAServer,
 } from './provider-connections'

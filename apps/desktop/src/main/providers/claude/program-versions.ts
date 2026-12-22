@@ -8,7 +8,8 @@ import type {
 } from '../../../shared/runtime-ipc'
 import { CLAUDE_CODE_SETUP_URL, type ClaudeCopy, type ClaudeProgram } from './program'
 import { runVersionInItsOwnHome } from '../program-version-run'
-import { CLAUDE_CODE_TESTED, standingOf } from './tested-versions'
+import { CLAUDE_CODE_TESTED } from './tested-versions'
+import { standingOf } from '../program-policy'
 
 /** Bind once without resolving a program; cache only the same file's answers. */
 export function claudeVersionReader(

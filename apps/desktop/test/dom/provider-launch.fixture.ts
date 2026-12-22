@@ -117,10 +117,11 @@ export function signInConnections(): ProviderConnection[] {
 
 /** These fictional readings belong to the fixture's compatibility sign-ins. */
 export function attributedUsageFixtures(
-  readings: Readonly<Record<Provider, readonly ProviderUsageReading[]>>,
+  /** A provider left out has no readings. */
+  readings: Readonly<Partial<Record<Provider, readonly ProviderUsageReading[]>>>,
 ): Record<Provider, ProviderUsageReading[]> {
   return providerRecord((provider) =>
-    readings[provider].map((reading) => ({
+    (readings[provider] ?? []).map((reading) => ({
       ...reading,
       connectionId: compatibilityConnectionId(provider, 'sign-in'),
     })),

@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
-import { providerRoster } from '../lib/app-source.mjs'
+import { runInNewContext } from 'node:vm'
+import { describe, expect, it, vi } from 'vitest'
+import { launchSetupProbe, providerRoster } from '../lib/app-source.mjs'
 import {
   A_STANDING_STOPS_SETUP,
   appExeIn,
@@ -15,7 +16,6 @@ import {
   isPublishedRelease,
   jobSummary,
   lastResortStop,
-  LAUNCH_SETUP_PROVIDERS,
   launchSetupExpected,
   packagingNames,
   providerReady,
@@ -670,9 +670,39 @@ describe('the app’s setup at launch, as the check expects it', () => {
     ...over,
   })
 
-  it('asks about the app’s own providers in its order, and stops on the standings the app warns of', () => {
+  it('asks about the app’s own providers in its order, and stops on the standings the app warns of', async () => {
+    const { roster, source } = launchSetupProbe()
+    expect(providerRoster()).toEqual(roster)
+    const providers = roster.map(({ provider }) => provider)
+    const runtime = {
+      providerVersions: vi.fn(async () => ({ opencode: installed('tested') })),
+      providerSetup: vi.fn(async () => ({ opencode: null })),
+      apiKeyStatus: vi.fn(async () => ({ set: false })),
+      checkProviderAuth: vi.fn(async ({ provider }) => {
+        if (provider === 'opencode') throw new Error('Fictional auth read failed')
+        return account
+      }),
+    }
+    const read = await runInNewContext(`(async () => { ${source} })()`, {
+      window: { api: { runtime } },
+    })
+    expect(runtime.providerVersions).toHaveBeenCalledExactlyOnceWith()
+    expect(runtime.providerSetup).toHaveBeenCalledExactlyOnceWith()
+    expect(runtime.apiKeyStatus.mock.calls).toEqual(providers.map((provider) => [{ provider }]))
+    expect(runtime.checkProviderAuth.mock.calls).toEqual(
+      providers.map((provider) => [{ provider, profileId: 'brobot' }]),
+    )
+    expect(read).toEqual({
+      versions: { answer: { opencode: installed('tested') } },
+      setup: { answer: { opencode: null } },
+      keys: Object.fromEntries(providers.map((provider) => [provider, { answer: { set: false } }])),
+      auth: {
+        claude: { answer: account },
+        codex: { answer: account },
+        opencode: { error: 'Error: Fictional auth read failed' },
+      },
+    })
     const shared = readFileSync(join(ROOT, 'apps/desktop/src/shared/runtime-ipc.ts'), 'utf8')
-    expect(providerRoster()).toEqual(LAUNCH_SETUP_PROVIDERS)
     const warns = /export const A_STANDING_WARNS:[^=]*= \{([^}]*)\}/.exec(shared)
     expect(warns, 'A_STANDING_WARNS is no longer where this reads it').not.toBeNull()
     expect(

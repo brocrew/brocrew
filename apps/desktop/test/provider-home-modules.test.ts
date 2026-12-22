@@ -1,3 +1,4 @@
+import { idleOpencode } from './helpers/idle-opencode'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -271,6 +272,7 @@ function fixture(renewLogin?: () => Promise<'renewed'>) {
       home: { provisionHome: provision },
       auth: { command },
     },
+    opencode: idleOpencode,
   })
   return {
     modules,
@@ -358,7 +360,7 @@ describe('bound provider home modules', () => {
 
   it('registers without resolving a program, reading credentials or touching a home', () => {
     const state = fixture()
-    expect(state.pathsFor).toHaveBeenCalledTimes(2)
+    expect(state.pathsFor).toHaveBeenCalledTimes(3)
     for (const operation of [
       state.command,
       state.program,

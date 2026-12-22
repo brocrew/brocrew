@@ -20,6 +20,7 @@ import {
   theEffortsOffered,
   theFormStartsOn,
   type PickedModel,
+  withArticle,
 } from '../lib/model-lists'
 import { readableError } from '../lib/session-record'
 import { ROLE_PROPERTIES } from '../lib/text-roles'
@@ -218,7 +219,9 @@ const pick = computed<PickedModel | null>(() =>
   draft.value === null ||
   draftEffort.value === undefined ||
   (props.requireLaunchPair && selectedConnectionId.value === undefined) ||
-  sections.value.find((section) => section.provider === draft.value?.provider)?.selectable !== true
+  sections.value.find((section) => section.provider === draft.value?.provider)?.selectable !==
+    true ||
+  theListedRow(draftList.value?.models ?? [], draft.value.model)?.unusable !== undefined
     ? null
     : {
         ...draft.value,
@@ -776,13 +779,13 @@ async function focusAddOpen(provider: Provider): Promise<void> {
             :data-added-by="one.row?.addedBy ?? 'nobody'"
             :title="one.id"
           >
-            <label class="pick">
+            <label class="pick" :class="{ unusable: one.row?.unusable }">
               <input
                 type="radio"
                 :name="`${panelId}-model`"
                 :value="`${section.provider}:${one.id}`"
                 :checked="draft?.provider === section.provider && sameModel(draft.model, one.id)"
-                :disabled="props.readOnly"
+                :disabled="props.readOnly || one.row?.unusable !== undefined"
                 @change="draftModel(section.provider, one.id)"
                 @keydown.enter.prevent="commit"
               />
@@ -792,6 +795,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
                 <span v-if="one.row?.isDefault" class="tag">default</span>
                 <span v-if="one.row?.note" class="warn" :title="one.row.note">⚠</span>
                 <span v-if="one.mark" class="tag">{{ one.mark }}</span>
+                <span v-if="one.row?.unusable" class="tag">{{ one.row.unusable }}</span>
                 <span v-if="one.row?.addedBy === 'a-person'" class="tag">added by you</span>
                 <span
                   v-if="
@@ -846,7 +850,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
             data-cy="model-picker-add-open"
             @click="openAdd(section.provider)"
           >
-            + Add a {{ section.name }} model…
+            + Add {{ withArticle(section.name) }} model…
           </button>
           <p
             v-if="listSaid[section.provider]"

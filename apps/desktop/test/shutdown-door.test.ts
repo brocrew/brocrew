@@ -167,7 +167,8 @@ const SAMPLES: Record<RuntimeCommandKind, RuntimeCommand> = {
     kind: 'addProviderConnection',
     provider: 'claude',
     name: 'Fictional added connection',
-    key: 'fictional-key',
+    kindId: 'claude-api-key',
+    fields: { key: 'fictional-key' },
   },
   addServerConnection: {
     kind: 'addServerConnection',

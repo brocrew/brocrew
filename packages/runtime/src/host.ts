@@ -20,6 +20,7 @@ import {
 } from './codex'
 import { createRemoteRuntime } from './remote/runtime'
 import { turnOperations } from './remote/server'
+import { createOpencodeRuntime, type OpencodeStart } from './opencode'
 
 /**
  * The failures of a launch on this machine that the app tells apart by type: a missing program,
@@ -33,6 +34,7 @@ export const failureTypesOnThisMachine: FailureTypes = {
 
 /** Where each provider's program is on this machine, and what it may read there. */
 export interface HostPrograms {
+  readonly opencode?: { readonly command: () => string }
   readonly claude?: {
     readonly program: () => string
     readonly managedRoot?: string
@@ -47,6 +49,7 @@ export interface HostPrograms {
 
 /** What one launch of each provider runs on: a key or a sign-in, as its connection prepared it. */
 export interface ProviderStarts {
+  readonly opencode: OpencodeStart
   readonly claude: ClaudeStart | 'default'
   readonly codex: CodexStart
 }
@@ -57,6 +60,7 @@ export interface ProviderStarts {
  */
 export function agentHost(programs: HostPrograms) {
   const build: { [P in keyof ProviderStarts]: (start: ProviderStarts[P]) => AgentRuntime } = {
+    opencode: (start) => createOpencodeRuntime(programs.opencode!.command(), start),
     claude: (given) => {
       const claude = programs.claude!
       const start = given === 'default' ? undefined : given
@@ -95,6 +99,8 @@ export function agentHost(programs: HostPrograms) {
 
 /** What one launch on the app's machine starts on, as the app prepared it: plain values only. */
 export interface StartsOn {
+  /** The OpenAI-compatible address a model connection owns. */
+  readonly baseUrl?: string
   /** The connection's saved key; none: the sign-in on this machine. */
   readonly apiKey?: string | null
   /** The login the app read for this launch, once, when there is no key. */
@@ -108,6 +114,7 @@ function startsOnThisMachine(programs: HostPrograms): {
   [P in keyof ProviderStarts]: (on: StartsOn) => ProviderStarts[P]
 } {
   return {
+    opencode: (on) => ({ baseUrl: on.baseUrl!, ...(on.apiKey ? { apiKey: on.apiKey } : {}) }),
     claude: (on) => ({
       apiKeyProvider: () => on.apiKey ?? null,
       launchTokenProvider: () => on.login ?? null,

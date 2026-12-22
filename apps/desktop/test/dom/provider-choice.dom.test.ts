@@ -240,7 +240,7 @@ it('offers setup with no send control or keyboard launch when no provider is rea
     draft: 'Write a menu',
     handing: createAttachmentBook().handing(NEW_CONVERSATION),
     defaultProvider: 'codex',
-    providerReadiness: { claude: false, codex: false },
+    providerReadiness: { claude: false, codex: false, opencode: false },
     defaultApprovalMode: 'ask',
     approvalDefaultChosen: true,
     capabilities: null,

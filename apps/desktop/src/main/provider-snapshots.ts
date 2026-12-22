@@ -1,4 +1,4 @@
-import { SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
+import { providerDescriptor, SUPPORTED_PROVIDERS, type Provider } from '@brobot2/shared'
 import {
   sizeOf,
   type KeptPart,
@@ -13,9 +13,11 @@ import { providerKnowledge } from './providers/index'
  * Read from the bundled captures (?raw JSON imports); no provider program is started.
  */
 
+type SnapshotFiles = Readonly<Record<Provider, ProviderSnapshotFile | null>>
+
 /** Getters, so a platform's capture is decoded only when read. */
-function lazyFilesFor(platform: NodeJS.Platform): Readonly<Record<Provider, ProviderSnapshotFile>> {
-  const files = {} as Record<Provider, ProviderSnapshotFile>
+function lazyFilesFor(platform: NodeJS.Platform): SnapshotFiles {
+  const files = {} as Record<Provider, ProviderSnapshotFile | null>
   for (const provider of SUPPORTED_PROVIDERS) {
     Object.defineProperty(files, provider, {
       enumerable: true,
@@ -36,9 +38,7 @@ export function capturedOnFor(platform: NodeJS.Platform): 'linux' | 'macos' {
   return platform === 'linux' ? 'linux' : 'macos'
 }
 
-export function snapshotFilesFor(
-  platform: NodeJS.Platform,
-): Readonly<Record<Provider, ProviderSnapshotFile>> {
+export function snapshotFilesFor(platform: NodeJS.Platform): SnapshotFiles {
   return SNAPSHOT_FILES_BY_PLATFORM[capturedOnFor(platform)]
 }
 
@@ -70,9 +70,13 @@ function partOf(kept: KeptPart, texts: Readonly<Record<string, string>>): Snapsh
 export function snapshotFor(
   provider: Provider,
   model: string | null,
-  files: Readonly<Record<Provider, ProviderSnapshotFile>> = SNAPSHOT_FILES,
+  files: SnapshotFiles = SNAPSHOT_FILES,
 ): SnapshotAnswer {
   const file = files[provider]
+  if (file === null) {
+    const why = `BroCrew has no capture of ${providerDescriptor(provider).displayName}’s own instructions.`
+    return { found: false, why, models: [] }
+  }
   const asked = model ?? file.defaultModel
   const models = Object.keys(file.models)
   const bare =

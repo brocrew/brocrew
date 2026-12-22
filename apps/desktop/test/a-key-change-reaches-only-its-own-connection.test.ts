@@ -80,8 +80,9 @@ async function fixture() {
     const added = (await run({
       kind: 'addProviderConnection',
       provider: 'codex',
+      kindId: 'codex-api-key',
       name,
-      key,
+      fields: { key },
     })) as { connection: ProviderConnection }
     return added.connection
   }
@@ -125,7 +126,8 @@ it('adds a connection with its key, and a refused key adds nothing', async () =>
     kind: 'addProviderConnection',
     provider: 'codex',
     name: 'Fictional harbour',
-    key: 'two words',
+    kindId: 'codex-api-key',
+    fields: { key: 'two words' },
   })
   expect(refused).toEqual({ refused: 'Paste the key without spaces.' })
   expect(listProviderConnections(world.db, 'codex').map((row) => row.name)).not.toContain(

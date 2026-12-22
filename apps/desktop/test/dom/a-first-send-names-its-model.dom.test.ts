@@ -18,7 +18,7 @@ const connectionId = 'claude:sign-in'
 const listedDefault = 'fictional-new-model'
 const chosen = 'fictional-earlier-model'
 
-function stoppedWithNoModel(lastPicked: ModelAndEffort | null) {
+function stoppedWithNoModel(lastPicked: ModelAndEffort | null, cannotWork = new Set<string>()) {
   const prior = record([])
   prior.phase = 'recorded'
   prior.meta = {
@@ -49,7 +49,11 @@ function stoppedWithNoModel(lastPicked: ModelAndEffort | null) {
         models: theList(
           [
             { id: listedDefault, label: listedDefault, isDefault: true },
-            { id: chosen, label: chosen },
+            {
+              id: chosen,
+              label: chosen,
+              ...(cannotWork.has(chosen) && { unusable: 'No tool support' }),
+            },
           ],
           [],
         ),
@@ -75,7 +79,7 @@ function stoppedWithNoModel(lastPicked: ModelAndEffort | null) {
     {},
     { width: 1200 },
   )
-  return { view, send }
+  return { view, send, lists }
 }
 
 it('greys out the first send until a connection and model show in the existing picker', async () => {
@@ -109,4 +113,22 @@ it('preselects the last model for the recorded connection', async () => {
     connectionId,
     model: chosen,
   })
+})
+
+it('drops a held pick once the list says its model cannot work', async () => {
+  const cannotWork = new Set<string>()
+  const { view, lists } = stoppedWithNoModel(null, cannotWork)
+  await settleProviderLaunch()
+  view.q('model-picker-face').click()
+  await settleProviderLaunch()
+  const row = view.all('model-picker-row').find((entry) => entry.textContent?.includes(chosen))
+  row?.querySelector<HTMLInputElement>('input')?.click()
+  await settleProviderLaunch()
+  view.q('model-picker-take').click()
+  await settleProviderLaunch()
+  cannotWork.add(chosen)
+  await lists.reread(provider)
+  await settleProviderLaunch()
+  expect(view.q('model-picker-face').textContent).toContain('Choose a model')
+  expect((view.q('send-prompt') as HTMLButtonElement).disabled).toBe(true)
 })

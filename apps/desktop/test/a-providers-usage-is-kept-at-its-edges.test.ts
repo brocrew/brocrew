@@ -222,8 +222,9 @@ describe('F096 · a provider’s usage, kept at its edges', () => {
       readings: {
         claude: [],
         codex: [{ window: 'weekly', usedPercent: 11, resetsAt: null, at: 1_000, account: tag }],
+        opencode: [],
       },
-      seen: { claude: [], codex: [] },
+      seen: { claude: [], codex: [], opencode: [] },
       readOn: { codex: tag },
     })
 
