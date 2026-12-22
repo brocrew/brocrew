@@ -1,6 +1,7 @@
 import { nativeRun, scheduledRun } from '../native-run'
 import type { ScheduleReceipt, ScheduledWorkEvent } from '../events'
 import { MAX_SCHEDULED_JOBS, MAX_SCHEDULE_TEXT } from '../scheduled-work'
+import { isPlainRecord as isFields } from '../wire-values'
 
 /**
  * The provider's scheduling calls, read at its `PreToolUse` and `PostToolUse` hooks and published as
@@ -52,9 +53,6 @@ interface Clock {
 const systemClock: Clock = { wall: () => Date.now(), mono: () => performance.now() }
 
 type Fields = Record<string, unknown>
-
-const isFields = (value: unknown): value is Fields =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
 
 const text = (value: unknown): string | undefined =>
   typeof value === 'string' && value.length > 0 && value.length <= MAX_SCHEDULE_TEXT

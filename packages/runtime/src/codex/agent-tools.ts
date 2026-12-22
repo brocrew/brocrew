@@ -1,4 +1,5 @@
 import type { AgentToolAnswer, AgentToolset } from '../agent-tools'
+import { isPlainRecord } from '../wire-values'
 import type { DynamicToolCallResponse } from './protocol/v2'
 
 /** One `item/tool/call`, read off the wire — the fields this module needs and no others. */
@@ -52,7 +53,7 @@ export async function runCodexToolCall(
   }
   const tool = toolset.tools.find((one) => one.name === call.tool)
   if (tool === undefined) return failed(`${call.tool} is not a tool this session offers`)
-  if (!isPlainObject(call.arguments)) {
+  if (!isPlainRecord(call.arguments)) {
     return failed(`${call.tool} was called with arguments that are not an object`)
   }
   try {
@@ -81,8 +82,4 @@ export function codexToolResponse(result: CodexToolResult): DynamicToolCallRespo
 
 function failed(text: string): CodexToolResult {
   return { failure: text }
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }

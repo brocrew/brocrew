@@ -21,20 +21,17 @@ const NOTICE = /^<task-notification>\s*<task-id>[^<]*<\/task-id>/
 
 const NOTICE_END = '</task-notification>'
 
+type TaskSubtype = 'task_started' | 'task_progress' | 'task_updated' | 'task_notification'
+const isTaskSubtype = (subtype: string): subtype is TaskSubtype =>
+  /^task_(started|progress|updated|notification)$/.test(subtype)
+
 export function subAgentEvent(
   message: Extract<SDKMessage, { type: 'system' }>,
   tasks: SubAgentTasks,
   background: BackgroundTasks,
 ): RuntimeEvent | null {
   const subtype = message.subtype
-  if (
-    subtype !== 'task_started' &&
-    subtype !== 'task_progress' &&
-    subtype !== 'task_updated' &&
-    subtype !== 'task_notification'
-  ) {
-    return null
-  }
+  if (!isTaskSubtype(subtype)) return null
   const agentId = readString(message, 'task_id')
   if (!agentId) return null
   const parentToolCallId = readString(message, 'tool_use_id')
@@ -108,14 +105,7 @@ export function workflowRunEvent(
   background: BackgroundTasks,
 ): RuntimeEvent | null {
   const subtype = message.subtype
-  if (
-    subtype !== 'task_started' &&
-    subtype !== 'task_progress' &&
-    subtype !== 'task_updated' &&
-    subtype !== 'task_notification'
-  ) {
-    return null
-  }
+  if (!isTaskSubtype(subtype)) return null
   const taskId = readString(message, 'task_id')
   if (!taskId) return null
 
@@ -185,7 +175,7 @@ export function workflowRunEvent(
 }
 
 function admitsWorkflow(
-  subtype: 'task_started' | 'task_progress' | 'task_updated' | 'task_notification',
+  subtype: TaskSubtype,
   taskId: string,
   message: Extract<SDKMessage, { type: 'system' }>,
   carriesRoster: boolean,
@@ -262,7 +252,7 @@ function readWorkflowProgress(entries: readonly unknown[]): {
 }
 
 function admitsSubAgent(
-  subtype: 'task_started' | 'task_progress' | 'task_updated' | 'task_notification',
+  subtype: TaskSubtype,
   agentId: string,
   kind: string,
   message: Extract<SDKMessage, { type: 'system' }>,

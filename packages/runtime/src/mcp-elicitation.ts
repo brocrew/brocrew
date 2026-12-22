@@ -1,5 +1,5 @@
 import type { JsonValue } from './json-value'
-import { isPlainRecord } from './wire-values'
+import { isPlainRecord, readString } from './wire-values'
 
 export interface McpElicitation {
   readonly serverName: string
@@ -17,11 +17,6 @@ interface ElicitationField {
 }
 
 export const SKIPPED = 'Leave this one out'
-
-export function readString(from: Record<string, unknown>, key: string): string {
-  const value = from[key]
-  return typeof value === 'string' ? value : ''
-}
 
 function requiredKeys(schema: unknown): Set<string> {
   const listed = isPlainRecord(schema) ? schema['required'] : undefined

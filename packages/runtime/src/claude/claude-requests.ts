@@ -184,6 +184,16 @@ export class ClaudeRequests {
     if (leaves && this.settings.planning) this.settings.settlePlan(false)
   }
 
+  /** Ends the wait for an answer. On a session that is shutting down it drops it, and says no. */
+  private waitIsOver(): boolean {
+    if (this.session.isShuttingDown()) {
+      this.session.machine.abandonWait()
+      return false
+    }
+    this.session.machine.endWait()
+    return true
+  }
+
   private worksIn(): readonly string[] {
     return [this.cwd, ...this.settings.effectiveWorkFolders]
   }
@@ -316,12 +326,7 @@ export class ClaudeRequests {
 
     const decision = await reservation.response
     this.offeredDecisions.delete(id)
-    if (this.session.isShuttingDown()) {
-      this.session.machine.abandonWait()
-      return { behavior: 'deny', message: 'session closed' }
-    }
-
-    this.session.machine.endWait()
+    if (!this.waitIsOver()) return { behavior: 'deny', message: 'session closed' }
 
     switch (decision.outcome) {
       case 'allow':
@@ -431,11 +436,7 @@ export class ClaudeRequests {
     this.askedQuestions.delete(id)
     this.planGestures.delete(id)
 
-    if (this.session.isShuttingDown()) {
-      this.session.machine.abandonWait()
-      return { behavior: 'deny', message: 'declined by user' }
-    }
-    this.session.machine.endWait()
+    if (!this.waitIsOver()) return { behavior: 'deny', message: 'declined by user' }
 
     if (response.kind !== 'answer') {
       const reason = response.reason?.trim() ?? ''
@@ -502,11 +503,7 @@ export class ClaudeRequests {
       this.askedQuestions.delete(id)
       this.elicitationForms.delete(id)
       const settled = nobodyAnswered()
-      if (this.session.isShuttingDown()) {
-        this.session.machine.abandonWait()
-        return { action: 'cancel' }
-      }
-      this.session.machine.endWait()
+      if (!this.waitIsOver()) return { action: 'cancel' }
       if (settled) return { action: 'cancel' }
       if (response.kind !== 'answer') return { action: 'decline' }
       const forward = answerToForward(questions, response.answers)
@@ -552,11 +549,7 @@ export class ClaudeRequests {
     const decision = await reservation.response
     this.offeredDecisions.delete(id)
     const settled = nobodyAnswered()
-    if (this.session.isShuttingDown()) {
-      this.session.machine.abandonWait()
-      return { action: 'cancel' }
-    }
-    this.session.machine.endWait()
+    if (!this.waitIsOver()) return { action: 'cancel' }
     if (settled) return { action: 'cancel' }
 
     if (decision.outcome === 'allow') {

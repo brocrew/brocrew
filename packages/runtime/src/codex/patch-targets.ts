@@ -1,3 +1,4 @@
+import { keepNewest } from '../internal/keep-newest'
 import type { FileChange } from '../file-change'
 import { isRecord, readString } from '../wire-values'
 
@@ -107,12 +108,7 @@ export class PatchTargets {
     // A frame that did not declare all identities is not recorded.
     if (key === null || targets.length === 0) return
     this.byItem.set(key, targets)
-    // Map iteration is insertion-ordered, so the first key is the oldest item.
-    while (this.byItem.size > PatchTargets.MAX_ITEMS) {
-      const oldest = this.byItem.keys().next().value
-      if (oldest === undefined) break
-      this.byItem.delete(oldest)
-    }
+    keepNewest(this.byItem, PatchTargets.MAX_ITEMS)
   }
 
   /**

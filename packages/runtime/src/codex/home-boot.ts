@@ -1,5 +1,4 @@
-import { realpathSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { realOrResolved } from '../internal/real-path'
 
 /**
  * One `codex app-server` boots on a home at a time: two creating sqlite state there at once
@@ -26,15 +25,6 @@ export class CodexHomeBootAbandoned extends Error {
  * own release and never rejects; the set is deleted when the last of them lets go.
  */
 const booting = new Map<string, Set<Promise<void>>>()
-
-/** Canonical path, so `/var/...` and `/private/var/...` are one home. */
-function homeKey(providerHome: string): string {
-  try {
-    return realpathSync(providerHome)
-  } catch {
-    return resolve(providerHome)
-  }
-}
 
 /** `ahead` never rejects (booting promises are only resolved), so no rejection handler. */
 function waitAtMost(
@@ -69,7 +59,8 @@ export async function beginCodexHomeBoot(
   providerHome: string,
   opts: { waitMs?: number; signal?: AbortSignal } = {},
 ): Promise<() => void> {
-  const home = homeKey(providerHome)
+  // Canonical path, so `/var/...` and `/private/var/...` are one home.
+  const home = realOrResolved(providerHome)
   const live = booting.get(home) ?? new Set<Promise<void>>()
   booting.set(home, live)
   // Snapshot before joining: this boot waits for everyone already here; later arrivals wait for it.

@@ -1,15 +1,7 @@
 import { execFileSync } from 'node:child_process'
-import { realpathSync } from 'node:fs'
 import { devNull, homedir } from 'node:os'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-
-function canonicalFolder(folder: string): string {
-  try {
-    return realpathSync(folder)
-  } catch {
-    return resolve(folder)
-  }
-}
+import { realOrResolved } from '../internal/real-path'
 
 function settingsFolder(cwd: string): string {
   const startingFolder = resolve(cwd)
@@ -42,7 +34,7 @@ function settingsFolder(cwd: string): string {
     return startingFolder
   }
 
-  if (canonicalFolder(checkout) === canonicalFolder(homedir())) return startingFolder
+  if (realOrResolved(checkout) === realOrResolved(homedir())) return startingFolder
   return checkout
 }
 

@@ -1,5 +1,7 @@
 /** Live command output, held per session for on-demand reads. */
 
+import { keepNewest } from './internal/keep-newest'
+
 /** Per-command tail length, in code points. */
 export const MAX_COMMAND_TAIL = 8_000
 
@@ -37,7 +39,7 @@ export class CommandTails {
       // A delta after close reopens the tail: the provider is still producing.
       closed: false,
     })
-    this.evict()
+    keepNewest(this.tails, MAX_COMMAND_TAILS)
   }
 
   /** Keeps the tail readable after the end. Creates nothing for a command that never streamed. */
@@ -61,13 +63,5 @@ export class CommandTails {
   /** Read by tests. */
   get size(): number {
     return this.tails.size
-  }
-
-  private evict(): void {
-    while (this.tails.size > MAX_COMMAND_TAILS) {
-      const oldest = this.tails.keys().next()
-      if (oldest.done === true) return
-      this.tails.delete(oldest.value)
-    }
   }
 }
