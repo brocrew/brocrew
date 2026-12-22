@@ -37,7 +37,7 @@ it('keeps legacy release metadata without authors while binding the current app'
 
 it.each([
   ['chrome', '0.2.20'],
-  ['whatsapp', '0.2.20'],
+  ['whatsapp', '0.2.71'],
 ])('binds %s sharedData archives to paired host %s', async (id, minimum) => {
   for (const sharedData of [true, false]) {
     const options = fixture()
