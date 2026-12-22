@@ -522,10 +522,10 @@ export function theDraftEffort(
 }
 
 /** A pick, unless the list says its model cannot work here. */
-function ifUsable(
-  pick: ModelAndEffort | null,
+export function ifUsable<Held extends ModelAndEffort>(
+  pick: Held | null,
   choices: ProviderLaunchChoices | null,
-): ModelAndEffort | null {
+): Held | null {
   if (pick === null) return null
   return theListedRow(choices?.list.models ?? [], pick.model)?.unusable === undefined ? pick : null
 }

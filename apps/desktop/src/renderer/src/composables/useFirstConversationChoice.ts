@@ -1,7 +1,7 @@
 import { computed, reactive, watch, type Ref } from 'vue'
 import type { ConversationStartChoice } from '../../../shared/runtime-ipc'
 import type { ModelPickerProps } from '../lib/model-picker-section'
-import { theFormStartsOn, type ModelLists, type PickedModel } from '../lib/model-lists'
+import { ifUsable, theFormStartsOn, type ModelLists, type PickedModel } from '../lib/model-lists'
 import type { SessionRecord } from '../lib/session-record'
 
 function waitingForItsModel(record: SessionRecord | null | undefined) {
@@ -34,7 +34,10 @@ export function useFirstConversationChoice(
 
   function shownFor(meta: NonNullable<typeof waiting.value>): PickedModel | null {
     const picked = picks.get(meta.sessionId)
-    if (picked !== undefined) return picked
+    if (picked !== undefined) {
+      const listed = lists.choices(picked.provider, meta.profileId, picked.connectionId)
+      return ifUsable(picked, listed)
+    }
     const choices = lists.choices(meta.provider, meta.profileId, meta.connectionId)
     const last = theFormStartsOn(choices)
     const connectionId = meta.connectionId ?? choices?.defaultConnectionId
