@@ -10,6 +10,7 @@ import {
   syncDirectory,
   syncDirectoryAt,
 } from './private-files'
+import { pathExists } from '../recovery/files'
 
 export class PluginHostError extends Error {
   constructor(
@@ -73,14 +74,7 @@ export async function publishPrivateDirectory(
     await directory(path)
     await verify(path)
   }
-  const exists = await lstat(kept).then(
-    () => true,
-    (error: NodeJS.ErrnoException) => {
-      if (error.code === 'ENOENT') return false
-      throw error
-    },
-  )
-  if (exists) await checked(kept)
+  if (await pathExists(kept)) await checked(kept)
   else {
     const stage = await privateChild(root, `.stage-${randomUUID()}`)
     try {

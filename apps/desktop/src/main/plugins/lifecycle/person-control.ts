@@ -101,6 +101,20 @@ export const ConsumerCommand = z.discriminatedUnion('kind', [
     receipt: ProjectionReceipt.nullable(),
   }),
 ])
+type PersonSession = {
+  channel: PersonChannel
+  workspaceId?: string
+  handle?: LifecycleWorkspace
+  attaching: boolean
+  lost: boolean
+  failed: boolean
+  ledgerV2?: boolean
+  mutationNegotiated?: boolean
+  preparations: Map<string, PreparedPluginMutation>
+  transfers: Map<string, AbortController>
+  legacyIds?: readonly string[]
+  detaching?: Promise<void>
+}
 export async function servePersonPluginControl(options: {
   root: string
   key: string
@@ -121,27 +135,9 @@ export async function servePersonPluginControl(options: {
   if (isSocketFile() && Buffer.byteLength(path) > SOCKET_PATH_BYTES)
     throw new PluginSupervisorError('path-too-long')
   const channels = new Set<PersonChannel>(),
-    sessions = new Set<{
-      channel: PersonChannel
-      workspaceId?: string
-      handle?: LifecycleWorkspace
-      attaching: boolean
-      lost: boolean
-      failed: boolean
-      ledgerV2?: boolean
-      mutationNegotiated?: boolean
-      preparations: Map<string, PreparedPluginMutation>
-      transfers: Map<string, AbortController>
-      legacyIds?: readonly string[]
-      detaching?: Promise<void>
-    }>()
+    sessions = new Set<PersonSession>()
   let closing = false
-  const detach = (session: {
-    channel: PersonChannel
-    handle?: LifecycleWorkspace
-    failed: boolean
-    detaching?: Promise<void>
-  }): Promise<void> =>
+  const detach = (session: PersonSession): Promise<void> =>
     (session.detaching ??= (async () => {
       if (session.failed && session.channel.open) throw new PluginSupervisorError('cleanup-pending')
       const handle = session.handle
@@ -226,6 +222,8 @@ export async function servePersonPluginControl(options: {
         )
           throw new PluginSupervisorError('incompatible')
         const visible = (id: string) => !session.legacyIds || session.legacyIds.includes(id)
+        const visibleCards = async () =>
+          (await options.controller.status()).cards.filter((card) => visible(card.id))
         const withTransfer = async <T>(
           requestId: string | undefined,
           pluginId: string,
@@ -304,62 +302,54 @@ export async function servePersonPluginControl(options: {
             }
           case 'list':
             if (!session.legacyIds) throw new PluginSupervisorError('incompatible')
-            return (await options.controller.status()).cards
-              .filter((card) => visible(card.id))
-              .map(({ id, name, state, installed, priorityClamped }) => ({
+            return (await visibleCards()).map(
+              ({ id, name, state, installed, priorityClamped }) => ({
                 id,
                 name,
                 state,
                 installed,
                 ...(priorityClamped !== undefined ? { priorityClamped } : {}),
-              }))
+              }),
+            )
           case 'list-v2':
             // Clients of older list kinds validate their reply strictly, so newer fields are
             // removed.
-            return (await options.controller.status()).cards
-              .filter((card) => visible(card.id))
-              .map((card) => {
-                const legacy = { ...card }
-                delete legacy.unavailableReason
-                delete legacy.startupDiagnostic
-                delete legacy.toolsUnavailable
-                delete legacy.toolsCause
-                delete legacy.toolsPending
-                return legacy
-              })
+            return (await visibleCards()).map((card) => {
+              const legacy = { ...card }
+              delete legacy.unavailableReason
+              delete legacy.startupDiagnostic
+              delete legacy.toolsUnavailable
+              delete legacy.toolsCause
+              delete legacy.toolsPending
+              return legacy
+            })
           case 'list-tool-health':
-            return (await options.controller.status()).cards
-              .filter((card) => visible(card.id))
-              .map((card) => {
-                const health = { ...card }
-                delete health.unavailableReason
-                delete health.startupDiagnostic
-                delete health.toolsCause
-                delete health.toolsPending
-                return health
-              })
+            return (await visibleCards()).map((card) => {
+              const health = { ...card }
+              delete health.unavailableReason
+              delete health.startupDiagnostic
+              delete health.toolsCause
+              delete health.toolsPending
+              return health
+            })
           case 'list-tool-cause':
-            return (await options.controller.status()).cards
-              .filter((card) => visible(card.id))
-              .map((card) => {
-                const legacy = { ...card }
-                delete legacy.unavailableReason
-                delete legacy.startupDiagnostic
-                delete legacy.toolsPending
-                if (!legacy.toolsUnavailable && legacy.state === 'Running') delete legacy.toolsCause
-                return legacy
-              })
+            return (await visibleCards()).map((card) => {
+              const legacy = { ...card }
+              delete legacy.unavailableReason
+              delete legacy.startupDiagnostic
+              delete legacy.toolsPending
+              if (!legacy.toolsUnavailable && legacy.state === 'Running') delete legacy.toolsCause
+              return legacy
+            })
           case 'list-startup-diagnostic':
-            return (await options.controller.status()).cards
-              .filter((card) => visible(card.id))
-              .map((card) => {
-                const legacy = { ...card }
-                delete legacy.toolsPending
-                if (!legacy.toolsUnavailable && legacy.state === 'Running') delete legacy.toolsCause
-                return legacy
-              })
+            return (await visibleCards()).map((card) => {
+              const legacy = { ...card }
+              delete legacy.toolsPending
+              if (!legacy.toolsUnavailable && legacy.state === 'Running') delete legacy.toolsCause
+              return legacy
+            })
           case 'list-tool-starting':
-            return (await options.controller.status()).cards.filter((card) => visible(card.id))
+            return visibleCards()
           case 'list-display':
           case 'list-actions': {
             const status = await options.controller.status()
@@ -495,21 +485,6 @@ export async function servePersonPluginControl(options: {
     )
     // Closed after 2 s without an attach request, so it can't hold one of the 64 slots.
     const authentication = setTimeout(() => channel.close(), 2000)
-    type PersonSession = {
-      channel: PersonChannel
-      workspaceId?: string
-      handle?: LifecycleWorkspace
-      attaching: boolean
-      lost: boolean
-      failed: boolean
-      ledgerV2?: boolean
-      mutationNegotiated?: boolean
-      preparations: Map<string, PreparedPluginMutation>
-      transfers: Map<string, AbortController>
-      legacyIds?: readonly string[]
-      detaching?: Promise<void>
-    }
-
     const session: PersonSession = {
       channel,
       preparations: new Map(),

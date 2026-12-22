@@ -2,7 +2,7 @@ import { loadRepoPluginList, parseRepoPluginList } from '../catalogue/repo-list'
 import { localPluginArchive } from '../catalogue/local'
 import { devPluginArchive } from '../catalogue/dev-source'
 import { join } from 'node:path'
-import { lstat } from 'node:fs/promises'
+import { pathExists } from '../../recovery/files'
 import { GlobalPluginState } from '../state/store'
 import { immutableFile, sourceBytes, verifyImmutableFile } from '../node-host-files'
 import { PLUGIN_LIMITS, pluginSha256 } from '../package-digests'
@@ -59,24 +59,11 @@ export async function bootstrapPluginLifecycle(options: {
     legacyRepoList = { bytes, sha256: repo.legacyRepoList.sha256, appVersion: repo.appVersion }
   }
   const root = join(options.root, 'state')
-  const exists = await lstat(root).then(
-    () => true,
-    (error) => {
-      if (error.code === 'ENOENT') return false
-      throw error
-    },
-  )
+  const exists = await pathExists(root)
   if (!exists) {
     // A partial/removed guard is never silently initialized again. Birth is outside all restore sets.
     const marker = join(options.root, 'lifecycle-state-born')
-    await lstat(marker).then(
-      () => {
-        throw new Error('unavailable')
-      },
-      (error) => {
-        if (error.code !== 'ENOENT') throw error
-      },
-    )
+    if (await pathExists(marker)) throw new Error('unavailable')
     await immutableFile(marker, Buffer.from('1\n'))
   }
   const state = exists

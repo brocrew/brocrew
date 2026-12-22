@@ -34,6 +34,22 @@ export const PLUGIN_HOST_SCRIPTS = [
 ] as const
 /** The pinned executable's name, as `scripts/prepare-plugin-node.mjs` prepares it. */
 const NODE = process.platform === 'win32' ? 'node.exe' : 'node'
+/** The pinned Node's runtime.json, or a refusal when it doesn't describe a Node 24+ for here. */
+async function runtimeMetadata(folder: string) {
+  const metadata = JSON.parse(
+    (await sourceBytes(join(folder, 'runtime.json'), 4096)).toString('utf8'),
+  )
+  if (
+    metadata.format !== 1 ||
+    metadata.platform !== process.platform ||
+    metadata.arch !== process.arch ||
+    !/^\d+\.\d+\.\d+$/.test(metadata.version) ||
+    Number(metadata.version.split('.')[0]) < 24 ||
+    !/^[a-f0-9]{64}$/.test(metadata.sha256)
+  )
+    throw new PluginHostError('runtime')
+  return metadata
+}
 const identity = (metadata: unknown, scripts: Map<string, Buffer>) =>
   digest(
     Buffer.from(
@@ -53,18 +69,8 @@ export async function preparePluginNodeRuntime(options: {
   let finish = pluginStartupTrace.begin('runtime-hash')
   try {
     const base = join(options.resourcesRoot, 'plugin-node')
-    const metadata = JSON.parse(
-      (await sourceBytes(join(base, 'runtime.json'), 4096)).toString('utf8'),
-    )
-    if (
-      Object.keys(metadata).sort().join(',') !== 'arch,format,platform,sha256,version' ||
-      metadata.format !== 1 ||
-      metadata.platform !== process.platform ||
-      metadata.arch !== process.arch ||
-      !/^\d+\.\d+\.\d+$/.test(metadata.version) ||
-      Number(metadata.version.split('.')[0]) < 24 ||
-      !/^[a-f0-9]{64}$/.test(metadata.sha256)
-    )
+    const metadata = await runtimeMetadata(base)
+    if (Object.keys(metadata).sort().join(',') !== 'arch,format,platform,sha256,version')
       throw new PluginHostError('runtime')
     const nodeLimit = 256 * 1024 * 1024
     // The pinned executable's bytes are read only when this launch copies it (the first launch of a
@@ -143,18 +149,7 @@ export async function resumePluginNodeRuntime(options: {
     if (!isAbsolute(options.directory) || !/^[a-f0-9]{64}$/.test(options.id))
       throw new PluginHostError('runtime')
     const kept = await privateChild(dirname(options.directory), basename(options.directory), false)
-    const metadata = JSON.parse(
-      (await sourceBytes(join(kept, 'runtime.json'), 4096)).toString('utf8'),
-    )
-    if (
-      metadata.format !== 1 ||
-      metadata.platform !== process.platform ||
-      metadata.arch !== process.arch ||
-      !/^\d+\.\d+\.\d+$/.test(metadata.version) ||
-      Number(metadata.version.split('.')[0]) < 24 ||
-      !/^[a-f0-9]{64}$/.test(metadata.sha256)
-    )
-      throw new PluginHostError('runtime')
+    const metadata = await runtimeMetadata(kept)
     const scripts = new Map<string, Buffer>()
     for (const name of [...PLUGIN_HOST_SCRIPTS, 'LICENSE'])
       scripts.set(
