@@ -1,15 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { privateFolder } from '../privatePaths.js'
+import { privateFolder, unavailable, within } from '../privatePaths.js'
 
-const unavailable = () => new Error('Plugin unavailable. Try again.')
-const within = (root: string, file: string) => {
-  const relative = path.relative(root, file)
-  return (
-    relative === '' ||
-    (!path.isAbsolute(relative) && relative !== '..' && !relative.startsWith(`..${path.sep}`))
-  )
-}
 /** A launch-time real root, never a filename or a newly adopted symlink target. */
 export class PrivateDownloadFiles {
   private readonly real: string

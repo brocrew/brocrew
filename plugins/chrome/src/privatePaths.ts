@@ -1,1 +1,1 @@
-export { privateFolder } from '../../shared/private-paths.js'
+export { privateFolder, unavailable, within } from '../../shared/private-paths.js'

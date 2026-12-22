@@ -1,38 +1,23 @@
 import {
+  objectSchema,
   stringProperty,
   numberProperty,
   type StringProperty,
   type NumberProperty,
+  type ToolSpec as SharedToolSpec,
 } from '../../../shared/schema-property.js'
 import { validateArgs } from '../shared/strictArgs.js'
 import type { FlatSchema, PropSchema } from '../shared/strictArgs.js'
 import { PublicToolError } from '../shared/toolServer.js'
 export type PropSpec = StringProperty | NumberProperty
-export interface ToolSpec {
-  name: string
-  description: string
-  props: Record<string, PropSpec>
-  required?: readonly string[]
-  /** The arguments that name files the tool takes. */
-  files?: readonly string[]
-}
-export function jsonSchemaOf(spec: ToolSpec): {
-  type: 'object'
-  properties: Record<string, unknown>
-  required?: string[]
-  additionalProperties: false
-} {
+export type ToolSpec = SharedToolSpec<PropSpec>
+export function jsonSchemaOf(spec: ToolSpec): ReturnType<typeof objectSchema> {
   const properties: Record<string, unknown> = {}
   for (const [key, p] of Object.entries(spec.props)) {
     if (p.type === 'string') properties[key] = stringProperty(p, false)
     else properties[key] = numberProperty(p)
   }
-  return {
-    type: 'object',
-    properties,
-    ...(spec.required?.length ? { required: [...spec.required] } : {}),
-    additionalProperties: false,
-  }
+  return objectSchema(properties, spec.required)
 }
 export function parseArgs(spec: ToolSpec, raw: unknown): Record<string, unknown> {
   const properties: Record<string, PropSchema> = {}

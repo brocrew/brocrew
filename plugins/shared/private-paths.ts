@@ -1,8 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-const unavailable = (): Error => new Error('Plugin unavailable. Try again.')
-function within(root: string, target: string): boolean {
+export const unavailable = (): Error => new Error('Plugin unavailable. Try again.')
+export function within(root: string, target: string): boolean {
   const relative = path.relative(root, target)
   return (
     relative === '' ||

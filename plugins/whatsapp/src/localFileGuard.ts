@@ -1,8 +1,8 @@
 import {
   assertFilePath,
   assertFilePathPrefix,
-  below,
   pathFor,
+  realPathInsideRoots,
 } from '../../shared/local-file-path.js'
 import { openResolvedFile } from '../../shared/file-reader.js'
 import * as fs from 'node:fs'
@@ -48,31 +48,12 @@ export function openGuardedFile(input: unknown, cfg: LocalFileGuardConfig): Guar
   const realpath = (p: string): string => (win ? io.realpathSync.native(p) : io.realpathSync(p))
   const lead = assertFilePathPrefix(input, win, refuse)
   if (!P.isAbsolute(lead)) refuse('the path is not absolute')
-  const requested = P.resolve(lead)
-  let real: string
-  try {
-    real = realpath(requested)
-  } catch {
-    refuse('the file does not exist or cannot be read')
-  }
-  let matched = false
-  for (const root of cfg.roots) {
-    const hostRoot = P.resolve(root)
-    let realRoot: string
-    try {
-      realRoot = realpath(hostRoot)
-    } catch {
-      continue
-    }
-    if (below(real, realRoot, P.sep, win) !== null) {
-      matched = true
-      break
-    }
-  }
-  if (!matched) {
-    refuse(
-      `it is outside the allowed folder (${cfg.roots.join(', ')}), or a link points outside it`,
-    )
-  }
+  const real = realPathInsideRoots(
+    P.resolve(lead),
+    cfg.roots.map((root) => P.resolve(root)),
+    cfg.roots.join(', '),
+    { realpath, P, win },
+    refuse,
+  )
   return openResolvedFile(real, cfg, io, win, LocalFileGuardError)
 }
