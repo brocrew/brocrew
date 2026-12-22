@@ -1,0 +1,38 @@
+name: One-off quick switch (temporary)
+on:
+  push:
+    branches: ['picture/quick-switch']
+permissions:
+  contents: read
+jobs:
+  claude:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Claude Code's documented settings point it at the stand-in, with a made-up key
+        run: |
+          sudo mkdir -p "/Library/Application Support/ClaudeCode"
+          echo '{"env":{"ANTHROPIC_BASE_URL":"http://127.0.0.1:8765","ANTHROPIC_API_KEY":"sk-ant-fictional-not-a-real-key","CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC":"1"}}' | sudo tee "/Library/Application Support/ClaudeCode/managed-settings.json" >/dev/null
+          # A made-up login on this throwaway runner, so the app counts Claude as signed in.
+          security add-generic-password -U -A -s "Claude Code-credentials" -a "$USER" -w '{"claudeAiOauth":{"accessToken":"sk-ant-oat01-fictional","refreshToken":"fictional","expiresAt":9999999999999,"scopes":["user:inference"]}}'
+      - run: pnpm --filter @brobot2/desktop run rebuild:electron
+      - run: pnpm --filter @brobot2/desktop exec electron-vite build
+      - run: PROVIDER=claude PICTURE_OUT="$RUNNER_TEMP/pictures" node picture/drive-switch.cjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: picture
+          path: |
+            ${{ runner.temp }}/pictures/*.png
+            ${{ runner.temp }}/pictures/*.txt
+            ${{ runner.temp }}/pictures/*.log
+          retention-days: 7
