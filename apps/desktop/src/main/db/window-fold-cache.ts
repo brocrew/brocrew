@@ -72,7 +72,10 @@ function retainedBytes(value: unknown, limit: number, rows: { brief: string }[])
  * 70 MiB while a read folds, so a full budget stays well under the worker's 1,024 MiB old
  * generation.
  */
-export function windowFoldCache(limit = 640 * 1024 * 1024): SnapshotFoldAnswers {
+export function windowFoldCache(
+  limit = 640 * 1024 * 1024,
+  noteWholeFold?: SnapshotFoldAnswers['noteWholeFold'],
+): SnapshotFoldAnswers {
   type Answer = KeptFold<unknown>
   const measured = new WeakMap<Answer, { bytes: number; rows: { brief: string }[] }>()
   let bytes = 0
@@ -112,6 +115,8 @@ export function windowFoldCache(limit = 640 * 1024 * 1024): SnapshotFoldAnswers 
   }
 
   class Folds extends Map<string, Map<string, Answer>> {
+    readonly noteWholeFold = noteWholeFold
+
     override get(name: string): Answers {
       let answers = super.get(name) as Answers | undefined
       if (answers === undefined) {

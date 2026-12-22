@@ -10,7 +10,10 @@ export interface KeptFold<T> {
   readonly newest: number | null
   readonly answer: T
 }
-export type SnapshotFoldAnswers = Map<string, Map<string, KeptFold<unknown>>>
+export type SnapshotFoldAnswers = Map<string, Map<string, KeptFold<unknown>>> & {
+  /** Told of each ledger folded whole, neither kept nor carried forward, and how long it took. */
+  readonly noteWholeFold?: (kind: string, sessionId: string, ms: number) => void
+}
 type CarriedForward<T> = (sessionId: string, generation: number, after: number, held: T) => T | null
 
 /**
@@ -140,7 +143,7 @@ export function createLedgerFoldState(
   }
 
   function keptUntilItsLedgerGrows<T>(
-    fold: (sessionId: string, noteSkip?: SkipNote) => T,
+    foldWhole: (sessionId: string, noteSkip?: SkipNote) => T,
     carriedForward?: CarriedForward<T>,
     snapshotKey?: string,
   ): ((sessionId: string, noteSkip?: SkipNote, unkept?: (sessionId: string) => T) => T) & {
@@ -150,6 +153,19 @@ export function createLedgerFoldState(
       new Map()) as Map<string, KeptFold<T>>
     if (snapshotKey !== undefined) snapshotAnswers?.set(snapshotKey, folded)
     keptFolds.push(folded)
+    const note = snapshotAnswers?.noteWholeFold
+    // Each fold made whole is timed for `noteWholeFold`; an `unkept` read is timed by its keeper.
+    const fold =
+      note === undefined || snapshotKey === undefined
+        ? foldWhole
+        : (sessionId: string, noteSkip?: SkipNote): T => {
+            const began = performance.now()
+            try {
+              return foldWhole(sessionId, noteSkip)
+            } finally {
+              note(snapshotKey, sessionId, performance.now() - began)
+            }
+          }
     const keep = (sessionId: string, kept: KeptFold<T>): void => {
       // Most recently used last, so the cap drops the conversation unread longest.
       folded.delete(sessionId)
@@ -160,7 +176,7 @@ export function createLedgerFoldState(
       }
     }
     // The same answer, only where it is kept and still current: this read never makes the fold.
-    onlyIfKept.set(fold, (sessionId) => {
+    onlyIfKept.set(foldWhole, (sessionId) => {
       if (!theFoldsMayBeKept()) return null
       const { generation, newest } = foldHead(sessionId)
       const held = folded.get(sessionId)

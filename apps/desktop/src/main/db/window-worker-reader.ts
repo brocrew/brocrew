@@ -1,6 +1,7 @@
 import type { Worker } from 'node:worker_threads'
 import {
   takesAFoldToken,
+  wholeFoldsMade,
   windowReadQuery,
   windowReadResult,
   type WindowReadQuery,
@@ -254,7 +255,21 @@ export class WindowWorkerReader implements WindowStoreReader {
       if (pending?.timing === undefined) return
       if (pending.timing.phase !== (phase === 'start' ? 'posted' : 'start')) return
       pending.timing.phase = phase
-      this.reportTiming(phase, { id, kind: pending.kind, atUs })
+      const whole = phase === 'end' ? wholeFoldsMade.safeParse(message.whole) : undefined
+      this.reportTiming(phase, {
+        id,
+        kind: pending.kind,
+        atUs,
+        ...(whole?.success === true
+          ? {
+              whole: {
+                folds: whole.data.folds,
+                ms: whole.data.ms,
+                top: whole.data.top.map(([kind, sessionId, ms]) => `${kind} ${sessionId} ${ms} ms`),
+              },
+            }
+          : {}),
+      })
       return
     }
     if (message.type === 'ready') {

@@ -43,11 +43,13 @@ if (parentPort !== null) {
       process.env.BROCREW_WINDOW_READ_TIMING === '1'
         ? (id: number, phase: 'start' | 'end') => {
             try {
+              const whole = phase === 'end' ? reader.wholeFoldsMade() : undefined
               port.postMessage({
                 type: 'debug-window-read-timing',
                 id,
                 phase,
                 atUs: Number(process.hrtime.bigint() / 1_000n),
+                ...(whole === undefined ? {} : { whole }),
               })
             } catch {
               // A failed timing send cannot turn a valid read into a failure.

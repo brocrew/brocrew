@@ -283,7 +283,20 @@ it.each([false, true])(
       )
       const timing = (id: number) => {
         worker.emit('message', { type: 'debug-window-read-timing', id, phase: 'start', atUs: 100 })
-        worker.emit('message', { type: 'debug-window-read-timing', id, phase: 'end', atUs: 200 })
+        worker.emit('message', {
+          type: 'debug-window-read-timing',
+          id,
+          phase: 'end',
+          atUs: 200,
+          whole: {
+            folds: 14,
+            ms: 6120,
+            top: [
+              ['reconciliation', 'sess_fictional_a', 3812],
+              ['routes', 'sess_fictional_b', 900],
+            ],
+          },
+        })
       }
       const fail = (id: number) =>
         worker.emit('message', { type: 'failed', id, reason: 'worker-read-failed' })
@@ -301,6 +314,10 @@ it.each([false, true])(
         expect(written).toMatch(/\(window-reader-timing\) enqueue.*kind: 'routes'.*token: false/)
         expect(written).toMatch(/\[debug\] \(window-reader-timing\) start.*workerId: 77.*atUs: 100/)
         expect(written).toMatch(/\[debug\] \(window-reader-timing\) end.*workerId: 77.*atUs: 200/)
+        // What the read folded whole, by kind, conversation and ms (1632).
+        expect(written).toContain(
+          "whole: { folds: 14, ms: 6120, top: [ 'reconciliation sess_fictional_a 3812 ms', 'routes sess_fictional_b 900 ms' ] }",
+        )
         expect(written).toContain('(window-reader-timing) release')
 
         setDebug(false)

@@ -99,6 +99,7 @@ describe('window reader owns its native connection until confirmed exit', () => 
   it.each([false, true])('emits worker phases only for a Debug %s generation', async (debug) => {
     const port = Object.assign(new EventEmitter(), { postMessage: vi.fn(), close: vi.fn() })
     const read = vi.fn(() => result)
+    const whole = { folds: 1, ms: 2, top: [['routes', 'sess_fictional', 2]] }
     vi.resetModules()
     vi.doMock('node:worker_threads', async () => ({
       ...(await vi.importActual<typeof import('node:worker_threads')>('node:worker_threads')),
@@ -108,6 +109,7 @@ describe('window reader owns its native connection until confirmed exit', () => 
     vi.doMock('../src/main/db/window-read-engine', () => ({
       WindowReadEngine: class {
         read = read
+        wholeFoldsMade = () => whole
       },
     }))
     vi.stubEnv('BROCREW_WINDOW_READ_TIMING', debug ? '1' : '0')
@@ -120,8 +122,15 @@ describe('window reader owns its native connection until confirmed exit', () => 
         throw new Error('fictional worker failure')
       })
       port.emit('message', { type: 'read', id: 2, query: { kind: 'routes' } })
+      // The end mark carries what the read folded whole (1632).
       const phase = (id: number, phase: 'start' | 'end') => [
-        { type: 'debug-window-read-timing', id, phase, atUs: expect.any(Number) },
+        {
+          type: 'debug-window-read-timing',
+          id,
+          phase,
+          atUs: expect.any(Number),
+          ...(phase === 'end' ? { whole } : {}),
+        },
       ]
       expect(port.postMessage.mock.calls).toEqual([
         ...(debug ? [phase(1, 'start'), phase(1, 'end')] : []),
