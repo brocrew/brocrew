@@ -139,6 +139,11 @@ h4 {
   gap: var(--space-3);
 }
 
+.pick.unusable {
+  cursor: not-allowed;
+  opacity: var(--disabled-opacity);
+}
+
 .words {
   display: flex;
   min-width: 0;

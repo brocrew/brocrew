@@ -25,11 +25,13 @@ function startOf(record?: ProviderConnection): OpencodeStart {
   return { baseUrl: record.baseUrl }
 }
 
+const OLLAMA_HERE = 'http://127.0.0.1:11434/v1'
+
 export const opencodeLocal: ConnectionKind<OpencodeStart> = {
   id: 'opencode-local',
   provider: 'opencode',
   label: 'Ollama server',
-  fields: [{ ...baseUrlField, label: 'Ollama address', placeholder: 'http://localhost:11434/v1' }],
+  fields: [{ ...baseUrlField, label: 'Ollama address', initial: OLLAMA_HERE, placeholder: OLLAMA_HERE }],
   note: 'This computer or another; compatible servers work too.',
   help: { label: 'Set up Ollama', url: 'https://docs.ollama.com/integrations/opencode' },
   modelUrl,

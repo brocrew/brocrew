@@ -779,7 +779,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
             :data-added-by="one.row?.addedBy ?? 'nobody'"
             :title="one.id"
           >
-            <label class="pick">
+            <label class="pick" :class="{ unusable: one.row?.unusable }">
               <input
                 type="radio"
                 :name="`${panelId}-model`"

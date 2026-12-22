@@ -45,7 +45,7 @@ const nameField = useId()
 const fieldId = useId()
 const nameDraft = ref(props.suggestedName ?? '')
 const drafts = reactive<Record<string, string>>(
-  Object.fromEntries(shown.value.map((field) => [field.name, ''])),
+  Object.fromEntries(shown.value.map((field) => [field.name, field.initial ?? ''])),
 )
 const filled = computed(
   () =>
