@@ -69,6 +69,28 @@ describe('a model pick that is on its way', () => {
     expect(record.switching).toBe(0)
   })
 
+  it('draws the newer pick when the older answer comes after it', async () => {
+    const settings = (model: string) => ({ settings: { model }, thePick: null }) as never
+    const answers: ((model: string) => void)[] = []
+    const own = fakeBridge()
+    own.setSessionSetting = () =>
+      new Promise((resolve) => void answers.push((model) => resolve(settings(model))))
+    const other = createSessionStore(own)
+    const otherId = (await other.create({ provider: 'codex' })) ?? ''
+    const shown = other.get(otherId)!
+    shown.meta = { ...shown.meta!, settings: { model: 'fictional-first' } } as never
+    const older = other.setSessionSetting(otherId, { kind: 'model', value: 'fictional-a' })
+    const newer = other.setSessionSetting(otherId, { kind: 'model', value: 'fictional-b' })
+    // The host answers the newer first; the overtaken one then answers with what stands.
+    answers[1]!('fictional-b')
+    await newer
+    expect(shown.switching).toBe(1)
+    answers[0]!('fictional-b')
+    await older
+    expect(shown.switching).toBe(0)
+    expect(shown.meta?.settings.model).toBe('fictional-b')
+  })
+
   it('does not hold sends for plan mode', async () => {
     const { store, id, record } = await aConversation()
     void store.setSessionSetting(id, { kind: 'planMode', on: true })
