@@ -10,7 +10,8 @@ import { ToolWatchingResumeRuntime } from './lib/provider-double'
  */
 const STREAMED = 2_500
 const AS_THEY_WERE = 'BroCrew couldn’t delete its records, so they are as they were'
-const PARTLY_GONE = 'Couldn’t finish deleting. Some history is already gone. Delete again to finish.'
+const PARTLY_GONE =
+  'Couldn’t finish deleting. Some history is already gone. Delete again to finish.'
 
 describe('a tree delete', () => {
   const world = aToolWatchingWorld({
