@@ -29,7 +29,7 @@ import { phoneStarredEntry } from './helpers/phone-starred-entry'
 
 const burners = Array.from({ length: cpus().length }, () => new Worker('while (true) {}', { eval: true }))
 afterAll(() => Promise.all(burners.map((one) => one.terminate())))
-for (let round = 0; round < 30; round++)
+for (let round = 0; round < 300; round++)
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   `zz timing round ${round}`,
   async () => {
@@ -219,6 +219,11 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           event: { type: 'user_turn', text, sent: text },
         })
       },
+    }
+    const queueRead = host.personsQueue
+    host.personsQueue = () => {
+      log('host personsQueue approvalStarted=' + String(approvalStarted) + ' approved=' + String(approved))
+      return queueRead()
     }
     try {
       access = await servePhoneOver(host, {
