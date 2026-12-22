@@ -52,9 +52,7 @@
   cursor: pointer;
 }
 
-.line-chevron {
-  width: 9px;
-  height: 9px;
+.bb-chevron {
   color: var(--muted);
 }
 
@@ -66,9 +64,8 @@
   align-self: flex-start;
 }
 
-.line-open .line-chevron {
+.line-open .bb-chevron {
   margin-top: var(--space-2);
-  transform: rotate(90deg);
 }
 
 .line-open .line-words {

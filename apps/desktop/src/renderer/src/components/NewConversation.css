@@ -158,10 +158,6 @@ h2 {
   color: var(--text-soft);
 }
 
-.why.consequence .glance {
-  color: var(--waiting);
-}
-
 .approval {
   display: flex;
   width: 100%;
