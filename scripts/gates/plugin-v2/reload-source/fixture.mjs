@@ -14,7 +14,7 @@ import { openDatabase } from '../../../apps/desktop/src/main/db/connection.ts'
 import { applyMigrations } from '../../../apps/desktop/src/main/db/migrate.ts'
 import { createSessionStore } from '../../../apps/desktop/src/main/db/session-store.ts'
 import { NO_DISCOVERY } from '../../../apps/desktop/src/main/adopt/discover-sessions.ts'
-import { SOURCE, TREE, MODE, SDK_VERSION, RELOAD_HELD_MS, assertBehavior, DELIVERY_WORDS, deliveryMessages, deliveryEvidence, lifecycleEvidence } from './contract.mjs'
+import { SOURCE, TREE, MODE, SDK_VERSION, RELOAD_HELD_MS, heldSince, assertBehavior, DELIVERY_WORDS, deliveryMessages, deliveryEvidence, lifecycleEvidence } from './contract.mjs'
 
 export const WORDS = DELIVERY_WORDS
 export const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
@@ -256,9 +256,7 @@ export function makeRuntime(home, skills, sessionId, { mainApp = false } = {}) {
 // The reload outlasts the removed 60 s limit with nothing failed, sent or closed (card 197).
 async function holdReload(query, failures, label) {
   await until(() => query.reloadCalls === 1, `${label} reload requested`)
-  await delay(Math.max(0, RELOAD_HELD_MS - (performance.now() - query.reloadAt)))
-  const heldMs = Math.round(performance.now() - query.reloadAt)
-  assert(heldMs >= RELOAD_HELD_MS)
+  const heldMs = await heldSince(query.reloadAt, RELOAD_HELD_MS)
   assert.equal(failures(), 0, `${label} reload failed before the CLI exited`)
   assert.equal(query.pushes.length, 0)
   assert.equal(query.closeCalls, 0, `${label} query closed while its reload was held`)
