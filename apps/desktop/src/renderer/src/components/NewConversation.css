@@ -154,10 +154,6 @@ h2 {
   text-transform: uppercase;
 }
 
-.glance {
-  color: var(--text-soft);
-}
-
 .approval {
   display: flex;
   width: 100%;
