@@ -1,10 +1,6 @@
-import { EventEmitter } from 'node:events'
-import { PassThrough } from 'node:stream'
-import { RemoteLink } from '@brobot2/shared/remote-link'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import { afterEach, expect, it, vi } from 'vitest'
-import { addProviderConnection } from '../src/main/connections/records'
-import { agentHostBridge } from '../src/main/remote-server/session-link'
+import { addProviderConnection, removeProviderConnection } from '../src/main/connections/records'
 import { RuntimeHost } from './helpers/test-host'
 import { aFernCodexWorld, closeAfterEach } from './helpers/a-fern-codex-world'
 import type { AServiceWorld } from './helpers/a-service-world'
@@ -12,32 +8,16 @@ import { withADoor } from './helpers/a-door'
 
 /**
  * The window holds a conversation's sends until its pick is answered. A stopped program or a removed
- * connection does not end a list read already out: the read ends on its own limit, and the pick has
- * to be answered then. A lost server link refuses the calls waiting on it.
+ * connection does not end a list read already out, so the pick is still waiting after either; what
+ * these show is that it is answered once the read itself ends.
  */
-
-vi.mock('../src/main/remote-server/ssh', () => ({
-  spawnSsh: () => {
-    const stdin = new PassThrough()
-    const stdout = new PassThrough()
-    const server = new RemoteLink(stdin, stdout)
-    server.handle('session.call', () => new Promise(() => {}))
-    return Object.assign(new EventEmitter(), {
-      stdin,
-      stdout,
-      stderr: new PassThrough(),
-      kill: () => {
-        server.close()
-        return true
-      },
-    })
-  },
-}))
 
 let world: AServiceWorld
 let host: RuntimeHost | undefined
+/** Ends a read a failed test left out, so closing the host does not wait on it. */
+let endTheRead = (): void => {}
 closeAfterEach(() => ({ host: host!, world }))
-afterEach(() => vi.useRealTimers())
+afterEach(() => endTheRead())
 
 const outcomeOf = (pick: Promise<unknown>) =>
   Promise.race([
@@ -53,11 +33,8 @@ async function aPickOnItsWay(connectionOfItsOwn: boolean) {
   const codex = aFernCodexWorld(true)
   world = codex.world
   let answer = (): void => {}
-  let fail = (_why: Error): void => {}
-  const held = new Promise<void>((done, refuse) => {
-    answer = done
-    fail = refuse
-  })
+  const held = new Promise<void>((done) => (answer = done))
+  endTheRead = answer
   const added = connectionOfItsOwn
     ? addProviderConnection(world.db, { provider: 'codex', name: 'Fictional bakery' })
     : undefined
@@ -91,38 +68,50 @@ async function aPickOnItsWay(connectionOfItsOwn: boolean) {
       profileId: 'fern',
       ...(added && { connectionId: added.id }),
       model: 'fictional-small',
+      // Naming the effort too leaves the list unread until the pick.
+      reasoningEffort: 'low',
     },
     world.window,
   )
+  await vi.waitFor(() => expect(handles).toHaveLength(1))
+  expect(listed).not.toHaveBeenCalled()
   const pick = host.setSessionSetting(
     sessionId,
     { kind: 'model', model: 'fictional-large' },
     world.window,
   )
   await vi.waitFor(() => expect(listed).toHaveBeenCalled())
-  return { added, pick, handles, answer: () => answer(), fail: (why: Error) => fail(why) }
+  return { added, pick, handles, answer: () => answer() }
+}
+
+const stillWaiting = async (pick: Promise<unknown>) => {
+  let answered = false
+  void pick.then(
+    () => (answered = true),
+    () => (answered = true),
+  )
+  await new Promise((done) => setTimeout(done, 200))
+  return !answered
 }
 
 it('is answered once its list read ends, though the program stopped meanwhile', async () => {
-  const { pick, handles, fail } = await aPickOnItsWay(false)
+  const { pick, handles, answer } = await aPickOnItsWay(false)
   const outcome = outcomeOf(pick)
   handles[0]!.simulateError('the fictional program stopped', true)
-  fail(new Error('the fictional program stopped'))
+  expect(await stillWaiting(pick)).toBe(true)
+  answer()
   expect(await outcome).not.toBe('still waiting')
 })
 
 it('is answered once its list read ends, though its connection was removed meanwhile', async () => {
   const { added, pick, answer } = await aPickOnItsWay(true)
   const outcome = outcomeOf(pick)
-  world.db.prepare('UPDATE provider_connection SET enabled = 0 WHERE id = ?').run(added!.id)
+  await removeProviderConnection(
+    world.db,
+    { remove: async () => {} },
+    { provider: 'codex', connectionId: added!.id },
+  )
+  expect(await stillWaiting(pick)).toBe(true)
   answer()
   expect(await outcome).not.toBe('still waiting')
-})
-
-it('has a call waiting on a server refused when the link closes', async () => {
-  const bridge = agentHostBridge({ connection: 'fictional-lost', host: 'fictional-host' })
-  const asked = bridge.ask('session.call', { key: 'session' })
-  const outcome = outcomeOf(asked)
-  bridge.close()
-  expect(await outcome).toBe('refused')
 })

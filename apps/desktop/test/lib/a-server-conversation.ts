@@ -69,6 +69,7 @@ export function fixture(
   let cutUnnoticed = () => {}
   let goSilent = () => {}
   let serverExits = () => {}
+  let serverEnd: RemoteLink | undefined
   const bridge = (operations = turns) => {
     const toServer = new Transform({
       transform(chunk, _encoding, done) {
@@ -112,6 +113,7 @@ export function fixture(
       })
     })
     operations.bind(server)
+    serverEnd = server
     return client
   }
   let client = bridge()
@@ -203,6 +205,8 @@ export function fixture(
      * runs for the conversation keeps running, as across a network that dropped without a word.
      */
     loseTheLinkUnnoticed: () => cutUnnoticed(),
+    /** The server's end of the current link, to serve an operation this fixture does not. */
+    theServerEnd: () => serverEnd!,
     /** The server's output ends, as when the ssh that carries it exits. */
     theServerGoesAway: () => serverExits(),
     /** Nothing the app sends arrives any more, and neither end knows it yet. */
