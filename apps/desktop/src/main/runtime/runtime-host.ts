@@ -5746,6 +5746,7 @@ export class RuntimeHost implements LiveHost {
     refusedLoginOfProfile: (provider, profileId) =>
       this.providerCredentials.refusedLoginOfProfile(provider, profileId),
     runFinalize: (session, ending) => this.runFinalize(session, ending),
+    deliver: (session, event) => this.deliver(session, event),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     theWorldMoved: (what) => this.theWorldMoved(what),
     settledWithin: (promise, ms) => settledWithin(promise, ms),
