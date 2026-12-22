@@ -144,4 +144,9 @@ it('does not say a level is in effect that the model does not offer', async () =
   await handle.setReasoningEffort('low')
   expect(await turn()).toEqual(['effort=low', 'session/prompt'])
   expect(handle.settings.reasoningEffort).toEqual({ effective: 'low', requested: 'low' })
+
+  // The program keeps sending the level it holds, so that one is still in effect.
+  await handle.setReasoningEffort('extreme')
+  expect(await turn()).toEqual(['session/prompt'])
+  expect(handle.settings.reasoningEffort).toEqual({ effective: 'low', requested: 'extreme' })
 })
