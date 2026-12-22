@@ -37,6 +37,8 @@ export function fixtureRuntimeBridge(
     release: (input) => run({ kind: 'release', ...input }),
     listResumable: () => run({ kind: 'listResumable' }),
     listUnresumable: () => run({ kind: 'listUnresumable' }),
+    currentEpoch: () => run({ kind: 'currentEpoch' }),
+    listConversations: () => run({ kind: 'listConversations' }),
     onEvent: (listener) => subscribe(events, listener),
     onLiveness: (listener) => subscribe(liveness, listener),
     onChanged: (listener) => (changed === undefined ? () => {} : subscribe(changed, listener)),
