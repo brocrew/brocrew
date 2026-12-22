@@ -1,0 +1,43 @@
+name: One-off quick switch, third provider (temporary)
+on:
+  push:
+    branches: ['picture/model-limits']
+permissions:
+  contents: read
+jobs:
+  opencode:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: The pinned OpenCode program, which can be made to stop answering
+        run: |
+          mkdir -p "$RUNNER_TEMP/home/.opencode/bin" "$RUNNER_TEMP/pictures"
+          cp picture/opencode-shim.sh "$RUNNER_TEMP/opencode-shim"
+          cd "$RUNNER_TEMP"
+          curl -sSfL -o oc.zip https://github.com/anomalyco/opencode/releases/download/v2.4.5/opencode-darwin-arm64.zip
+          unzip -q -o oc.zip -d home/.opencode/bin
+          mv home/.opencode/bin/opencode home/.opencode/bin/opencode-real
+          sed -e "s#__REAL__#$PWD/home/.opencode/bin/opencode-real#" -e "s#__PICTURES__#$PWD/pictures#" opencode-shim > home/.opencode/bin/opencode
+          chmod +x home/.opencode/bin/opencode
+          home/.opencode/bin/opencode --version
+      - run: pnpm --filter @brobot2/desktop run rebuild:electron
+      - run: pnpm --filter @brobot2/desktop exec electron-vite build
+      - run: HOME="$RUNNER_TEMP/home" CFFIXED_USER_HOME="$RUNNER_TEMP/home" PROVIDER=opencode PICTURE_OUT="$RUNNER_TEMP/pictures" node picture/drive-switch.cjs
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: picture
+          path: |
+            ${{ runner.temp }}/pictures/*.png
+            ${{ runner.temp }}/pictures/*.txt
+            ${{ runner.temp }}/pictures/*.log
+          retention-days: 7
