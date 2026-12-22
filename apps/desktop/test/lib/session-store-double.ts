@@ -15,6 +15,7 @@ import type {
   SessionLivenessMessage,
   SessionLiveness,
 } from '../../src/shared/runtime-ipc'
+import { emptyStateReads } from './listing-of'
 
 /**
  * Every command first meets the wire's checks: the structured clone ipcRenderer.invoke
@@ -171,12 +172,9 @@ function fakeBridge() {
     },
     readLimitsDisplay: async () => ({ is: 'unavailable', databaseEpoch: 1, signInEpoch: 1 }),
     onLimitsDisplayChanged: () => () => {},
-    currentEpoch: async () => ({ run: 'fictional-run', n: 0 }),
+    ...emptyStateReads(),
     personsQueue: async () => {
       throw new Error('the stamped queue is not read by this store yet')
-    },
-    listConversations: async () => {
-      throw new Error('the stamped listing is not read by this store yet')
     },
     recentActivity: async (window) => ({
       window,

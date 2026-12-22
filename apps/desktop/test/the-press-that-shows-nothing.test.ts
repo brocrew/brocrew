@@ -17,6 +17,7 @@ import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import { requestDraft, type SessionRecord } from '../src/renderer/src/lib/session-record'
 import type { AnswerAck, RuntimeBridge, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
+import { emptyStateReads } from './lib/listing-of'
 
 /**
  * 🔴 **468 · the press that shows nothing for five seconds — and the five seconds were not blank.**
@@ -74,6 +75,7 @@ function bridgeHolding(): {
   // object would be green here and reject with `DataCloneError` in the shipped app. ⚑ This file
   // joined that census's derived roster the moment it built a store, and the census said so.
   const bridge = everythingOverTheWire({
+    ...emptyStateReads(),
     claim: async () => handover(),
     respondPermission: () =>
       new Promise<AnswerAck>((resolve) => {

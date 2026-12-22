@@ -11,6 +11,7 @@ import {
   type RuntimeBridge,
 } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
+import { emptyStateReads } from './lib/listing-of'
 
 /**
  * # 🔴 739 · Draw 4 — a command that has had no answer lets go of `busy`, and says so (`737` F-6)
@@ -165,6 +166,7 @@ async function aConversationWhoseCommandsWait() {
   const leaves: Parked<void>[] = []
   const switches: Parked<ApprovalModeDisclosure>[] = []
   const bridge = everythingOverTheWire({
+    ...emptyStateReads(),
     onEvent: () => () => undefined,
     onLiveness: () => () => undefined,
     attachOpen: async () => [HANDED],
@@ -452,6 +454,7 @@ async function aConversationWhoseAnswerWaits() {
     },
   }
   const bridge = everythingOverTheWire({
+    ...emptyStateReads(),
     onEvent: () => () => undefined,
     onLiveness: () => () => undefined,
     attachOpen: async () => [handed],

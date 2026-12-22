@@ -31,6 +31,7 @@ import type { SessionRecord } from '../src/renderer/src/lib/session-record'
 import { isAwaitingAnswer, type PermissionOutcome } from '../src/renderer/src/lib/transcript'
 import type { AnswerAck, RuntimeBridge, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { asTheWireWouldCarry, everythingOverTheWire } from './lib/the-wire'
+import { emptyStateReads } from './lib/listing-of'
 
 /**
  * # 🔴 The press that cloned nothing (473, from `469`'s criterion-17 measurement)
@@ -178,6 +179,7 @@ function windowOverAWire(
   const seen: unknown[] = []
   let listener: ((message: RuntimeEventMessage) => void) | null = null
   const bridge = everythingOverTheWire({
+    ...emptyStateReads(),
     claim: async () => handover(entries),
     respondPermission: (input: unknown) => {
       seen.push(input)

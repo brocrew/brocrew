@@ -40,6 +40,7 @@ import {
   personsQueueWorld,
   routedProviderQuestion,
 } from './helpers/queue-fixtures'
+import { emptyStateReads } from './lib/listing-of'
 
 /**
  * 🔴 **401 · the queue that ends at a person, the half with no DOM in it.**
@@ -647,6 +648,7 @@ describe('§6 · the third population reaches every summary Home makes', () => {
 /** A bridge with the decisions read on it, carried over the wire as the app's is. */
 function bridgeThat(decisions: () => Promise<readonly PersonsDecision[]>): RuntimeBridge {
   return everythingOverTheWire({
+    ...emptyStateReads(),
     decisionsForAPerson: decisions,
     onEvent: () => () => {},
     onLiveness: () => () => {},

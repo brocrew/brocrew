@@ -20,6 +20,7 @@ import { createSessionStore as createRendererStore } from '../src/renderer/src/l
 import type { ProcessMemory, RuntimeBridge } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
 import { waitFor } from './helpers/test-timing'
+import { emptyStateReads } from './lib/listing-of'
 
 /**
  * # D-018 · the memory a running agent holds is read by pid, and never kept
@@ -488,6 +489,7 @@ describe('§2 · the host reads the memory of the processes it runs, by pid', ()
  */
 const bridgeThat = (over: Record<string, unknown>): RuntimeBridge =>
   everythingOverTheWire({
+    ...emptyStateReads(),
     onEvent: () => () => {},
     onLiveness: () => () => {},
     ...over,

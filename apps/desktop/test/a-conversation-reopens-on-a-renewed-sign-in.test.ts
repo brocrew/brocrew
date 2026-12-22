@@ -26,6 +26,7 @@ import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import type { ResumedSession, RuntimeBridge, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { emptyStateReads } from './lib/listing-of'
 
 // Real host, ledger and Claude adapter over scripted SDK frames and a synthetic machine login.
 
@@ -62,6 +63,7 @@ class Window {
       return structuredClone(answered) as T
     }
     const bridge: Partial<RuntimeBridge> = {
+      ...emptyStateReads(),
       createSession: (input) => run('createSession', { ...input }),
       resume: async (input) => {
         const handed = await run<ResumedSession>('resume', { ...input })

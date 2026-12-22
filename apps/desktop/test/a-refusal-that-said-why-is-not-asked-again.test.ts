@@ -25,6 +25,7 @@ import {
 } from '../src/shared/runtime-ipc'
 import { ProviderDouble, anOpenGate, type ResumeGate } from './lib/provider-double'
 import { everythingOverTheWire } from './lib/the-wire'
+import { emptyStateReads } from './lib/listing-of'
 
 /**
  * # 🔴 725 draw 7 · `716` F-1 — a refusal that said why is not asked about again: the store and the screen
@@ -110,6 +111,7 @@ function aBridgeThatAnswersAsMainDoes() {
   const cancelled: string[] = []
   const reopens: string[] = []
   const bridge = {
+    ...emptyStateReads(),
     onEvent: () => () => {},
     onLiveness: () => () => {},
     attachOpen: () => Promise.resolve({ sessions: [] }),
@@ -361,6 +363,7 @@ describe('§3 · the renderer’s store over main’s own dispatcher — the wor
     const run = async <T>(command: RuntimeCommand): Promise<T> =>
       (await executeRuntimeCommand(host, window, command)) as T
     const bridge: Partial<RuntimeBridge> = {
+      ...emptyStateReads(),
       createSession: (input) => run({ kind: 'createSession', ...input }),
       attachOpen: () => run({ kind: 'attachOpen' }),
       onEvent: () => () => {},

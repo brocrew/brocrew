@@ -23,6 +23,7 @@ import { everythingOverTheWire } from './lib/the-wire'
 import { claudeOnAResume, type ResumeControl } from './lib/provider-double'
 import { numberedFixtureHostPaths } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
+import { emptyStateReads } from './lib/listing-of'
 // ⚑ **673 · Claude's resume shape lives in the shared double now** — moved from here, with the two
 // changes named in its header (`send` passes every argument; a question's ids are renamed too).
 
@@ -169,6 +170,7 @@ class Window {
       return carried
     }
     const bridge: Partial<RuntimeBridge> = {
+      ...emptyStateReads(),
       createSession: (input) => run('createSession', { ...input }),
       resume: async (input) => kept(await run<ResumedSession>('resume', { ...input })),
       // ⚑ **D-017b** — a record whose fold ends is looked at again, through this door. ⚠️ Not
