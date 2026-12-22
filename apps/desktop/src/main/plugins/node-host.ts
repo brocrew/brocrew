@@ -561,6 +561,17 @@ export function createPluginNodeHost(options: {
           })
       }
     })
+    const writeExit = (exited: boolean) =>
+      writeReceipt(run, 'exit.json', {
+        format: 1,
+        runId,
+        pluginId: manifest.id,
+        releaseDigest: spec.releaseDigest,
+        guardianPid: child.pid,
+        writerPid: process.pid,
+        groups: [...groups],
+        exited,
+      })
     let finished = false
     const finish = async (
       exit?: { code: number | null; signal: NodeJS.Signals | null },
@@ -604,16 +615,7 @@ export function createPluginNodeHost(options: {
       )
       if (!proof) {
         try {
-          writeReceipt(run, 'exit.json', {
-            format: 1,
-            runId,
-            pluginId: manifest.id,
-            releaseDigest: spec.releaseDigest,
-            guardianPid: child.pid,
-            writerPid: process.pid,
-            groups: [...groups],
-            exited: clean,
-          })
+          writeExit(clean)
         } catch {
           /* Without exit.json, recovery has to prove the run stopped some other way. */
         }
@@ -658,16 +660,7 @@ export function createPluginNodeHost(options: {
           return false
         }
         try {
-          writeReceipt(run, 'exit.json', {
-            format: 1,
-            runId,
-            pluginId: manifest.id,
-            releaseDigest: spec.releaseDigest,
-            guardianPid: child.pid,
-            writerPid: process.pid,
-            groups: [...groups],
-            exited: true,
-          })
+          writeExit(true)
         } catch {
           // The groups are gone either way. Without exit.json, recovery proves it again.
         }

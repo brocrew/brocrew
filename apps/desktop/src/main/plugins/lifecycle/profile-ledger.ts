@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { lstat, readdir, unlink } from 'node:fs/promises'
+import { readdir, unlink } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import {
@@ -12,7 +12,7 @@ import {
 } from '../node-host-files'
 import { openFileNotThroughALink, pinDirectory } from '../private-files'
 import { refuse } from './refusals'
-import { writeAtomically } from '../../recovery/files'
+import { pathExists, writeAtomically } from '../../recovery/files'
 const Previous = z
   .string()
   .regex(/^[a-f0-9]{64}$/)
@@ -46,21 +46,9 @@ export class PluginProfileLedger {
     const parent = await privateChild(this.root, 'profile-apply')
     const name = digest(Buffer.from(installId)),
       kept = join(parent, name)
-    const exists = await lstat(kept).then(
-      () => true,
-      (error: NodeJS.ErrnoException) => {
-        if (error.code === 'ENOENT') return false
-        throw error
-      },
-    )
+    const exists = await pathExists(kept)
     if (!exists) {
-      const floor = await lstat(join(parent, installId + '.floor')).then(
-        () => true,
-        (error: NodeJS.ErrnoException) => {
-          if (error.code === 'ENOENT') return false
-          throw error
-        },
-      )
+      const floor = await pathExists(join(parent, installId + '.floor'))
       if (floor) return refuse() // Never reset an installation whose committed ledger was removed.
       if (!create) return null
       if ((await readdir(parent)).length >= 12288) return refuse()
