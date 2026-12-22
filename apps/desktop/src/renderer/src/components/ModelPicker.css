@@ -169,7 +169,6 @@ h4 {
   color: var(--waiting);
 }
 
-.delete,
 .add-open {
   padding: 0 var(--space-2);
   border: none;
@@ -183,11 +182,6 @@ h4 {
   align-self: flex-start;
   padding: 0;
   color: var(--accent-text);
-}
-
-.delete .icon {
-  width: 10px;
-  height: 10px;
 }
 
 .adding {

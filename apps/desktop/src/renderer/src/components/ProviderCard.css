@@ -252,19 +252,6 @@ details[data-cy='provider-version-others'] > summary {
   font-size: var(--type-caption);
   overflow-wrap: anywhere;
 }
-.delete {
-  display: grid;
-  place-items: center;
-  padding: var(--space-2);
-  border: none;
-  background: none;
-  color: var(--muted);
-  cursor: pointer;
-}
-.delete .icon {
-  width: var(--icon-sm);
-  height: var(--icon-sm);
-}
 .usage-empty {
   padding: var(--space-6);
   border: var(--border-width) solid var(--accent-border-weak);

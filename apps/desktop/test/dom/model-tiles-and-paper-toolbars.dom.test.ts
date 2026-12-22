@@ -168,6 +168,8 @@ it.each(PROVIDERS)(
   async (theme, provider) => {
     const { view, remove, finishDelete } = await card(theme, provider)
     const button = view.q('provider-model-delete') as HTMLButtonElement
+    // The same × the model picker draws.
+    expect(button.classList.contains('delete-model')).toBe(true)
     expect(button.disabled).toBe(false)
     const cursor = getComputedStyle(button).cursor
     readable(button)
