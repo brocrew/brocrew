@@ -23,6 +23,8 @@ import { executeConnectionCommand } from './ipc-connection-commands'
 import { executeAgentGivenCommand } from './ipc-agent-given-commands'
 import { ANSWERED_DURING_A_QUIT, refusedDuringAQuit } from './ipc-doors'
 import { askingAs } from '../window-read-askers'
+import { aListingPostedAsk, WindowListingPostings } from './window-listing-postings'
+import type { ListingAnswer } from '../../shared/listing-published'
 
 export { runtimeCommandSchema } from './ipc-schemas'
 export { refusedDuringAQuit } from './ipc-doors'
@@ -657,13 +659,23 @@ export function registerRuntimeIpc(options: {
     options.pageReceipt === undefined
       ? options.ipc
       : takingThePagesReports(options.ipc, options.pageReceipt)
+  const listings = new WindowListingPostings()
   ipc.handle(RUNTIME_COMMAND_CHANNEL, async (event, raw) => {
     if (aCommandsKind(raw) === 'teamProfileGraph' && event.sender.isDestroyed())
       throw new Error('Window closed.')
-    const run = () => executeRuntimeCommand(options.host, options.sinkFor(event), raw)
-    return askingAs(aCommandsKind(raw), run).catch((error: unknown) => {
+    // 1516 · The listing a window asks for as changed rows is read as any listing is, then posted.
+    const posted = aListingPostedAsk(raw)
+    const command = posted === undefined ? raw : { kind: 'listConversations' }
+    const run = () => executeRuntimeCommand(options.host, options.sinkFor(event), command)
+    const answer = askingAs(aCommandsKind(command), run).catch((error: unknown) => {
       throw withoutItsClassName(error)
     })
+    // Posted as it resolves, so a window's answers are numbered in the order they reach it.
+    return posted === undefined
+      ? answer
+      : answer.then((listing) =>
+          listings.post(event.sender, listing as ListingAnswer, posted.restart),
+        )
   })
 }
 

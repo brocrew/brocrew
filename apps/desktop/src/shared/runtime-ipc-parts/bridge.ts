@@ -1,4 +1,5 @@
 import type { PauseAct } from './commands'
+import type { ListingPosting } from '../answer-repeats'
 import type { AgentIdentity } from '../agent-identity-contracts'
 import type {
   AgentMemoryAmended,
@@ -243,6 +244,8 @@ export interface RuntimeBridge extends ProviderBridge {
   personsQueue(): Promise<PersonsQueueAnswer>
   /** Both halves of the listing as one stamped publication. */
   listConversations(): Promise<ListingAnswer>
+  /** 1516 · The same listing as changed rows; the window puts its own rows back. A desktop page only. */
+  listConversationsPosted?(restart?: true): Promise<ListingPosting>
   listRecentConversations(): Promise<readonly RecentConversation[]>
   digest(from: number, to: number): Promise<DigestReading>
   recentActivity(input: { from: number; to: number }): Promise<RecentActivityReading>

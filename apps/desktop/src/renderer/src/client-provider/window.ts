@@ -1,11 +1,12 @@
 import type { PagePerformanceReport } from '../../../shared/page-performance'
 import { createDesktopProviderApi } from './desktop'
+import { takingTheListingAsPosted } from './listing-taken-posted'
 
 export const desktopProviderApi = createDesktopProviderApi(
   () => window.api.runtime,
   () => window.api?.providerSetup,
   () => window.api?.recoveryRetention,
-  () => globalThis.window?.api?.runtime,
+  takingTheListingAsPosted(() => globalThis.window?.api?.runtime),
   () => globalThis.window?.api,
   () => window.api?.plugins,
   () => globalThis.window?.api?.logging,
