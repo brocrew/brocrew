@@ -42,6 +42,7 @@ import {
   type WorkDbRow,
 } from './session-store-rows'
 import {
+  countedOrKept,
   ledgersSkippedOf,
   noSuchConversation,
   pieceStallOrdinals,
@@ -87,7 +88,6 @@ type FromPieceFolds = Pick<
 interface WorkGivenPartDeps
   extends FromTurnReads, FromWorkStatements, FromAgentIdentities, FromPieceFolds {
   readonly db: AppDatabase
-  readonly oneSnapshot: boolean
   readonly committed: ReturnType<typeof committedChangesOf>
   readonly ledgerWrites: ReturnType<typeof ledgerWritesFor>
 }
@@ -136,7 +136,6 @@ type WorkGivenMethods = Pick<
 export function createWorkGivenPart(deps: WorkGivenPartDeps) {
   const {
     db,
-    oneSnapshot,
     committed,
     ledgerWrites,
     activeGeneration,
@@ -650,13 +649,9 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     },
 
     workReportedTo(sessionId) {
-      if (!oneSnapshot) return stallsToldToSession(sessionId)
-      // Read with a note so a complete fold is kept; a ledger with an unread row is read as before.
-      let unread = false
-      const told = stallsToldToSession(sessionId, () => {
-        unread = true
-      })
-      return unread ? stallsToldToSession(sessionId) : told
+      return countedOrKept(undefined, sessionId, (noteSkip) =>
+        stallsToldToSession(sessionId, noteSkip),
+      )
     },
     legacyOrdinaryStallWasReported(owner, piece, giver) {
       const cut = selectLegacyStallCut.get(owner) as

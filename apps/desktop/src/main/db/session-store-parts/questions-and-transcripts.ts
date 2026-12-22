@@ -53,7 +53,7 @@ import {
   type ProviderFailureEpisode,
   type ProviderFailureEvidence,
 } from './session-store-rows'
-import { readOrSkip, theFoldIndexHolds } from './store-helpers'
+import { countedOrKept, readOrSkip, theFoldIndexHolds } from './store-helpers'
 import type { createTurnReadsPart } from './turn-reads'
 import type { createAgentIdentitiesPart } from './agent-identities'
 import type { createPieceFoldsPart } from './piece-folds'
@@ -777,11 +777,14 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
         : null
     },
     questionsRaisedIn(sessionId, unread) {
-      // The kept fold answers without a count too: many callers ask once per question they read.
-      return questionsRaisedInSession(sessionId, unread?.in(sessionId) ?? (() => {}))
+      return countedOrKept(unread, sessionId, (noteSkip) =>
+        questionsRaisedInSession(sessionId, noteSkip),
+      )
     },
     questionStatesIn(sessionId, unread) {
-      return questionStatesInSession(sessionId, unread?.in(sessionId))
+      return countedOrKept(unread, sessionId, (noteSkip) =>
+        questionStatesInSession(sessionId, noteSkip),
+      )
     },
     whoRoutedToWhom(parents) {
       return (
