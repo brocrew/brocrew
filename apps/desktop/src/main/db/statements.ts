@@ -58,3 +58,22 @@ export function readsFrom(rows: (args: unknown[]) => Rows) {
     },
   }
 }
+
+/**
+ * `db` with each SQL function registered once, by name; a later one of that name is taken as the same
+ * function. Registering one again expires every statement of the connection, after a walk over all of
+ * them.
+ */
+export function registeringOnce(db: AppDatabase): AppDatabase {
+  const registered = new Set<string>()
+  const register = (name: string, ...rest: unknown[]): AppDatabase => {
+    if (!registered.has(name)) {
+      Reflect.apply(db.function, db, [name, ...rest])
+      registered.add(name)
+    }
+    return db
+  }
+  return new Proxy(db, {
+    get: (target, key) => (key === 'function' ? register : itsOwn(target, key)),
+  })
+}

@@ -1,6 +1,6 @@
 import { TURN_HELPER_PAGE } from '../../shared/turn-helper-bounds'
-import { openWorkerReader, type AppDatabase } from './connection'
-import { preparingWith, statementWith } from './statements'
+import { openWorkerReader, type AppDatabase, type AppStatement } from './connection'
+import { preparingWith, registeringOnce, statementWith } from './statements'
 import { findTargetPosition } from './target-history'
 import { randomUUID } from 'node:crypto'
 import type { SnapshotFoldAnswers } from './ledger-fold-state'
@@ -280,6 +280,16 @@ export class WindowReadEngine {
   private readonly readings = new Map<string, OwnerReadings>()
 
   /**
+   * Every statement the reads compile, by its SQL, for as long as the connection is open (card 1648).
+   * Each read makes a store of its own, some 250 statements. A dropped statement keeps its native
+   * memory, which V8 does not see, until this thread is back at its event loop, and reads that
+   * follow each other without a pause put that off: over a gigabyte piled up in half a minute.
+   */
+  private readonly statements = new Map<string, AppStatement>()
+  /** What each read's store is made on. */
+  private readonly connection: AppDatabase
+
+  /**
    * Without `madeBy` a cold read seeds nothing from the checkpoint, and a checkpoint read returns
    * no rows.
    */
@@ -288,6 +298,16 @@ export class WindowReadEngine {
     private readonly madeBy?: string,
   ) {
     this.db = openWorkerReader(file, 'window-reader', () => new WindowReadUnavailable())
+    this.connection = registeringOnce(this.db)
+  }
+
+  /** The kept statement for `sql`, or one of its own for a use while the kept one is being read. */
+  private statementOf(sql: string): AppStatement {
+    const kept = this.statements.get(sql)
+    if (kept?.busy === false) return kept
+    const made = this.db.prepare(sql)
+    if (kept === undefined) this.statements.set(sql, made)
+    return made
   }
 
   read(input: WindowReadQuery, abandoned: () => boolean = () => false): WindowReadResult {
@@ -337,14 +357,15 @@ export class WindowReadEngine {
     // One snapshot: a repeated `get` with the same SQL and all-string arguments reuses the row;
     // noteRead still runs on every call.
     const rowsRead = new Map<string, Record<string, string | number | null> | undefined>()
-    const cancellable = preparingWith(this.db, (sql) => {
-      const native = this.db.prepare(sql)
+    const cancellable = preparingWith(this.connection, (sql) => {
+      // Compiled here, so SQL that cannot be compiled is refused where it is prepared.
+      const compiled = this.statementOf(sql)
       const noteRead = (args: unknown[]) => this.noteRead(args)
-      return statementWith(native, {
+      return statementWith(compiled, {
         all: (...args: unknown[]) => {
           noteRead(args)
           const result: unknown[] = []
-          for (const row of native.iterate(...args)) {
+          for (const row of this.statementOf(sql).iterate(...args)) {
             checkCancelled()
             result.push(row)
           }
@@ -353,13 +374,14 @@ export class WindowReadEngine {
         get: (...args: unknown[]) => {
           noteRead(args)
           checkCancelled()
-          if (!args.every((arg) => typeof arg === 'string')) return native.get(...args)
+          if (!args.every((arg) => typeof arg === 'string'))
+            return this.statementOf(sql).get(...args)
           const key = `${sql}\u0000${JSON.stringify(args)}`
           if (rowsRead.has(key)) {
             const kept = rowsRead.get(key)
             return kept === undefined ? undefined : { ...kept }
           }
-          const row: unknown = native.get(...args)
+          const row: unknown = this.statementOf(sql).get(...args)
           if (row === undefined || scalarRow(row)) {
             rowsRead.set(key, row)
             return row === undefined ? undefined : { ...row }
@@ -368,7 +390,7 @@ export class WindowReadEngine {
         },
         *iterate(...args: unknown[]) {
           noteRead(args)
-          for (const row of native.iterate(...args)) {
+          for (const row of this.statementOf(sql).iterate(...args)) {
             checkCancelled()
             yield row
           }
