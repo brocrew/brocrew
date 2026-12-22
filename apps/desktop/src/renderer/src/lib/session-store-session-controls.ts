@@ -125,12 +125,20 @@ export function createSessionControls(
     async setSessionSetting(sessionId, body, refusals = 'record') {
       if (!sessions.has(sessionId))
         return (await bridge.setSessionSetting({ sessionId, body })).thePick
-      const { value: changed, refused } = await forSessionSaying(sessionId, () =>
-        bridge.setSessionSetting({ sessionId, body }),
-      )
+      const { value: changed, refused } = await forSessionSaying(sessionId, async (record) => {
+        // The host applies a pick only after it has read the model list, so sends wait for its
+        // answer. Ended inside the command, so a row left meanwhile is let go only after it.
+        const switching = body.kind === 'planMode' ? 0 : 1
+        record.switching = (record.switching ?? 0) + switching
+        try {
+          const changed = await bridge.setSessionSetting({ sessionId, body })
+          if (record.meta) record.meta = { ...record.meta, settings: changed.settings }
+          return changed
+        } finally {
+          record.switching -= switching
+        }
+      })
       if (refused !== null && refusals === 'throw') throw refused
-      const record = sessions.get(sessionId)
-      if (changed && record?.meta) record.meta = { ...record.meta, settings: changed.settings }
       return changed?.thePick
     },
     async endPlanMode(sessionId, text) {
