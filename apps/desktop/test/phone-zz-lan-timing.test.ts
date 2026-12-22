@@ -29,7 +29,7 @@ import { phoneStarredEntry } from './helpers/phone-starred-entry'
 
 const burners = Array.from({ length: cpus().length }, () => new Worker('while (true) {}', { eval: true }))
 afterAll(() => Promise.all(burners.map((one) => one.terminate())))
-for (let round = 0; round < 300; round++)
+for (let round = 0; round < 6; round++)
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   `zz timing round ${round}`,
   async () => {
@@ -308,6 +308,14 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         const waitingOnYou = paired.locator('section[aria-label="Waiting on you"]')
         const allow = waitingOnYou.locator('[data-permission-decision="allow"]')
         await paired.getByRole('button', { name: /^Waiting on you/ }).click()
+        // The experiment: the phone's own queue read after its answer reaches the Mac late, as on a loaded runner.
+        await paired.route('**/api/command', async (route) => {
+          if (route.request().postDataJSON().kind === 'personsQueue') {
+            log('holding a personsQueue read')
+            await new Promise((resolve) => setTimeout(resolve, 600))
+          }
+          await route.continue()
+        })
         await allow.click()
         await expect.poll(() => snapshotApproved).toBe(true)
         await allow.waitFor({ state: 'hidden' })
