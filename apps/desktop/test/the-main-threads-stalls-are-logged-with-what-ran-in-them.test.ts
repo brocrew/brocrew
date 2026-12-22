@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
+import { describe, expect, it, vi } from 'vitest'
 import {
   MainThreadWork,
   WhatTheAppWasDoing,
@@ -15,8 +17,8 @@ import {
  * # The stall recorder · a late tick is logged with the work that ran in it
  *
  * `stall-watch.ts` takes its clock, its CPU reading, its interval and its deferral as options, so
- * every rule below runs on a fake clock with no timer and no garbage collector. No other test
- * imports the file.
+ * every rule below runs on a fake clock with no timer. Only the count of full collections uses the
+ * real garbage collector. No other test imports the file.
  *
  * | § | what it pins | why the existing tests do not reach it |
  * |---|---|---|
@@ -26,7 +28,7 @@ import {
  * | 4 | a stall's line names at most six kinds of work, longest first, none under a millisecond, and says how often a repeated one ran | nothing calls `take()` or `aStallSays` |
  * | 5 | the line says most of the stall ran outside the timed work only when the longest total covers under half of it; collection time counts as cover | same |
  * | 6 | a timed method that throws is still counted; a non-method property comes back as is; each method has one wrapper | nothing calls `timedMethods` |
- * | 7 | the health line counts ticks, stalls and waits per period, says when the watch stopped ticking, and runs on its own timer | nothing reads the counts |
+ * | 7 | the health line counts ticks, stalls, waits and full collections per period, says when the watch stopped ticking, and runs on its own timer | nothing reads the counts |
  * | 8 | after nine hours the watch still counts and logs; a log that throws does not stop it | same |
  * | 9 | ticks each late by less than the floor, back to back, are one run, logged when they add up to the floor | nothing logged them |
  *
@@ -339,7 +341,7 @@ describe('§7 · the health line', () => {
     const counts = watch.watch.takeCounts()
     expect(counts).toMatchObject({ ticks: 3, stalls: 1, waits: 1, longestLateMs: 2000 })
     expect(watchHealthSays(counts, 600_000, watch.now())).toBe(
-      'the stall watch ticked 3 times in the last 10 min: 1 stall, 1 wait, 0 late while asleep or out of sight; longest late tick 2000 ms',
+      'the stall watch ticked 3 times in the last 10 min: 1 stall, 1 wait, 0 late while asleep or out of sight; longest late tick 2000 ms; 0 full garbage collections',
     )
     expect(watch.watch.takeCounts()).toMatchObject({ ticks: 0, stalls: 0, waits: 0 })
   })
@@ -353,6 +355,7 @@ describe('§7 · the health line', () => {
           waits: 0,
           asleep: 0,
           outOfSight: 0,
+          fullCollections: 0,
           longestLateMs: 0,
           lastTickAt: 1_000,
         },
@@ -360,6 +363,24 @@ describe('§7 · the health line', () => {
         601_000,
       ),
     ).toBe('the stall watch did not tick in the last 10 min; it last ticked 600 s ago')
+  })
+
+  it('⚑ counts the full collections of the real garbage collector', async () => {
+    const watch = startStallWatch({ work: new MainThreadWork(() => 0), log: () => {} })
+    try {
+      setFlagsFromString('--expose_gc')
+      const collect = runInNewContext('gc') as () => void
+      collect()
+      collect()
+      let seen = 0
+      await vi.waitFor(() => {
+        seen += watch.takeCounts().fullCollections
+        expect(seen).toBeGreaterThanOrEqual(2)
+      })
+    } finally {
+      setFlagsFromString('--no-expose_gc')
+      watch.stop()
+    }
   })
 
   it('⚑ runs on a timer of its own, adds what else it is given, and outlives a throwing addition', () => {

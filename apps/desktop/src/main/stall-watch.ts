@@ -1,4 +1,4 @@
-import { performance, PerformanceObserver } from 'node:perf_hooks'
+import { constants, performance, PerformanceObserver } from 'node:perf_hooks'
 
 /**
  * Logs when the main thread falls behind and what timed work ran meanwhile.
@@ -232,6 +232,8 @@ export interface WatchCounts {
   readonly waits: number
   readonly asleep: number
   readonly outOfSight: number
+  /** Full garbage collections of the main thread's memory. */
+  readonly fullCollections: number
   /** The longest lateness of any tick, logged or not. */
   readonly longestLateMs: number
   /** When the watch last ticked, on its clock, or `null` before its first tick. */
@@ -287,6 +289,7 @@ export function startStallWatch(options: {
     waits: 0,
     asleep: 0,
     outOfSight: 0,
+    fullCollections: 0,
     longestLateMs: 0,
     lastTickAt: null as number | null,
   }
@@ -390,6 +393,8 @@ export function startStallWatch(options: {
       collections = collections.filter((entry) => entry.startTime >= horizon)
       for (const entry of list.getEntries()) {
         collections.push({ startTime: entry.startTime, duration: entry.duration })
+        const { kind } = entry.detail as { readonly kind?: number }
+        if (kind === constants.NODE_PERFORMANCE_GC_MAJOR) counts.fullCollections += 1
       }
     })
     gc.observe({ entryTypes: ['gc'] })
@@ -407,6 +412,7 @@ export function startStallWatch(options: {
         waits: 0,
         asleep: 0,
         outOfSight: 0,
+        fullCollections: 0,
         longestLateMs: 0,
         lastTickAt: taken.lastTickAt,
       }
@@ -431,7 +437,8 @@ export function watchHealthSays(counts: WatchCounts, periodMs: number, at: numbe
     `${counts.stalls} ${counts.stalls === 1 ? 'stall' : 'stalls'}, ` +
     `${counts.waits} ${counts.waits === 1 ? 'wait' : 'waits'}, ` +
     `${quiet} late while asleep or out of sight; ` +
-    `longest late tick ${Math.round(Math.max(0, counts.longestLateMs))} ms`
+    `longest late tick ${Math.round(Math.max(0, counts.longestLateMs))} ms; ` +
+    `${counts.fullCollections} full garbage ${counts.fullCollections === 1 ? 'collection' : 'collections'}`
   )
 }
 
