@@ -2,6 +2,7 @@
 import { computed, ref } from 'vue'
 import { useMinuteClock } from '../composables/useMinuteClock'
 import { useScheduledWork } from '../composables/useScheduledWork'
+import { moveHorizontalTab } from '../lib/tab-stops'
 import {
   scheduledCaption,
   scheduledRowWords,
@@ -85,14 +86,16 @@ async function act(section: ScheduledSection, entry: ScheduledEntry): Promise<vo
       <template v-else-if="work.rows.value">
         <nav class="bb-tabs" role="tablist" aria-label="Scheduled">
           <button
-            v-for="one in TABS"
+            v-for="(one, index) in TABS"
             :key="one.key"
             type="button"
             role="tab"
             class="bb-tab"
             :aria-selected="tab === one.key"
+            :tabindex="tab === one.key ? 0 : -1"
             :data-cy="`scheduled-tab-${one.key}`"
             @click="tab = one.key"
+            @keydown="moveHorizontalTab($event, index)"
           >
             {{ one.name }}
           </button>
