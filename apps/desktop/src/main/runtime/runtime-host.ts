@@ -1993,6 +1993,7 @@ export class RuntimeHost implements LiveHost {
     launchTimeouts: () => this.launchTimeouts,
     recordStartAttempt: () => this.recordStartAttempt,
     settledWithin: (promise, ms) => settledWithin(promise, ms),
+    readItsEvidenceOffMain: (...args) => this.serviceStarts.readItsEvidenceOffMain(...args),
   })
 
   private readonly changeTracking = new ChangeTracking(() => this.deps, {
@@ -4435,8 +4436,7 @@ export class RuntimeHost implements LiveHost {
     tellWhoeverGaveTheWork: (holder) => this.stallNotices.tellWhoeverGaveTheWork(holder),
     takeLedgerOrdinal: (session) => this.registration.takeLedgerOrdinal(session),
     record: (session, write, table) => this.registration.record(session, write, table),
-    aScheduleRowWasKept: (conversation, ordinal, event, at) =>
-      this.wakeUpArming.aScheduleRowWasKept(conversation, ordinal, event, at),
+    aScheduleRowWasKept: (...args) => this.serviceStarts.aScheduleRowWasKept(...args),
     noteItsLaunchedRow: (session, ordinal) => this.noteItsLaunchedRow(session, ordinal),
   })
 
@@ -7843,8 +7843,7 @@ export class RuntimeHost implements LiveHost {
       this.deliveryFailures = value
     },
     forgetTheWalls: () => this.limitHold.forgetTheWalls(),
-    aScheduleRowWasKept: (conversation, ordinal, event, at) =>
-      this.wakeUpArming.aScheduleRowWasKept(conversation, ordinal, event, at),
+    aScheduleRowWasKept: (...args) => this.serviceStarts.aScheduleRowWasKept(...args),
     aWindowSeesIt: (session) => this.aWindowSeesIt(session),
     compactBeforeTheNextInput: (session) =>
       this.compactionRequests.compactBeforeTheNextInput(session),

@@ -25,7 +25,7 @@ import {
   createScheduleAttemptsOwner,
   type ScheduleStartReservation,
 } from '../schedule-attempts-owner'
-import { isScheduleEvidence, heldUntil, ScheduleEvidence } from '../schedule-evidence'
+import { heldUntil, ScheduleEvidence } from '../schedule-evidence'
 import { type Startable } from './deliveries'
 import { type HostedSession } from './hosted-session'
 import {
@@ -96,17 +96,6 @@ export class WakeUpArming {
 
   private get deps(): WakeUpArmingDeps {
     return this.readDeps()
-  }
-
-  aScheduleRowWasKept(
-    conversation: string,
-    ordinal: number,
-    event: { readonly type: string },
-    at: number,
-  ): void {
-    const evidence = this.host.scheduleEvidence().get(conversation)
-    if (evidence === undefined || !isScheduleEvidence(event.type, event)) return
-    evidence.add({ ordinal, at, rowType: event.type, payload: event })
   }
 
   theLevelItPlans(

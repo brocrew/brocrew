@@ -1,6 +1,6 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { PerAnswerReads } from './per-answer-reads'
-import { oncePerAnswer } from '../../db/session-store'
+import { oncePerAnswer, type SessionStore } from '../../db/session-store'
 import type { LaunchRegistry } from '../launch-registry'
 import { THE_ONE_CLOCK_ERA, type PlannedWake } from './schedule-planning'
 import type { RuntimeHostDeps } from '../host-dependencies'
@@ -29,7 +29,11 @@ import {
   type ProfileExecution,
   type ProfileExecutionRead,
 } from '../../profile-execution-file'
-import { ScheduleEvidence } from '../schedule-evidence'
+import {
+  isScheduleEvidence,
+  ScheduleEvidence,
+  type ScheduleEvidenceRow,
+} from '../schedule-evidence'
 import { isRunnableHeldMessage, somethingRunnableIsHeld } from './deliveries'
 import { type WordsForTheNextStart, type HostedSession } from './hosted-session'
 import { SCHEDULES_HELD, type WakeUp } from './wakes-and-restarts'
@@ -44,7 +48,7 @@ import type { DeliveryAndWindow } from './delivery-and-window'
 import type { SendNotices } from './send-notices'
 import type { LedgerWrites } from './ledger-writes'
 
-type ServiceStartsDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store'>
+type ServiceStartsDeps = Pick<RuntimeHostDeps, 'profileExecution' | 'store' | 'windowReader'>
 
 /** What ServiceStarts reaches in RuntimeHost, each read only when called. */
 interface ServiceStartsHost {
@@ -613,8 +617,14 @@ export class ServiceStarts {
       this.host.scheduleEvidence().set(conversation, held)
       return held
     }
+    return this.hold(conversation, this.deps.store.scheduleEvidenceRows(conversation))
+  }
+
+  private hold(
+    conversation: string,
+    read: ReturnType<SessionStore['scheduleEvidenceRows']>,
+  ): ScheduleEvidence {
     const evidence = new ScheduleEvidence(conversation, () => THE_ONE_CLOCK_ERA)
-    const read = this.deps.store.scheduleEvidenceRows(conversation)
     for (const row of read.rows) evidence.add(row)
     const unmarked = this.host.scheduleAttemptBook().resetUnmarkedAt(conversation)
     if (unmarked !== undefined) evidence.itsProviderWasResetAt(unmarked)
@@ -631,5 +641,68 @@ export class ServiceStarts {
       if (oldest !== undefined) this.host.scheduleEvidence().delete(oldest)
     }
     return evidence
+  }
+
+  /** The conversations whose scheduling rows the window worker is reading, and the rows kept for each since. */
+  private readonly beingRead = new Map<string, ScheduleEvidenceRow[]>()
+
+  /**
+   * Reads a conversation's scheduling rows in the window worker, so that the first time its
+   * evidence is asked for it is already held and main does not read it. What was kept for the
+   * conversation while the worker read is added after the rows it read, as it would be to evidence
+   * already held, so the evidence is what main's own read would give. A conversation with no
+   * scheduling call in its ledger holds nothing here: its evidence is read at its first use, as it
+   * always was.
+   */
+  readItsEvidenceOffMain(conversation: string): void {
+    const reader = this.deps.windowReader
+    if (
+      reader === undefined ||
+      this.host.scheduleEvidence().has(conversation) ||
+      this.beingRead.has(conversation)
+    )
+      return
+    const kept: ScheduleEvidenceRow[] = []
+    this.beingRead.set(conversation, kept)
+    void reader
+      .read({ kind: 'schedule-evidence', sessionId: conversation })
+      .then(
+        (answer) => {
+          if (
+            answer.kind !== 'schedule-evidence' ||
+            this.host.scheduleEvidence().has(conversation) ||
+            this.host.launches().closed ||
+            !answer.rows.some((row) => row.rowType === 'scheduled_work')
+          )
+            return
+          const read = new Set(answer.rows.map((row) => `${String(row.at)}:${String(row.ordinal)}`))
+          const evidence = this.hold(conversation, answer)
+          for (const row of kept)
+            if (!read.has(`${String(row.at)}:${String(row.ordinal)}`)) evidence.add(row)
+        },
+        () => {},
+      )
+      .catch((error: unknown) => {
+        console.warn(
+          `runtime host could not hold ${conversation}'s scheduling evidence: ${errorMessage(error)}`,
+        )
+      })
+      .finally(() => {
+        if (this.beingRead.get(conversation) === kept) this.beingRead.delete(conversation)
+      })
+  }
+
+  /** One more row of a conversation's ledger, added to the evidence held for it, if any is. */
+  aScheduleRowWasKept(
+    conversation: string,
+    ordinal: number,
+    event: { readonly type: string },
+    at: number,
+  ): void {
+    if (!isScheduleEvidence(event.type, event)) return
+    const row = { ordinal, at, rowType: event.type, payload: event }
+    const evidence = this.host.scheduleEvidence().get(conversation)
+    if (evidence !== undefined) evidence.add(row)
+    else this.beingRead.get(conversation)?.push(row)
   }
 }

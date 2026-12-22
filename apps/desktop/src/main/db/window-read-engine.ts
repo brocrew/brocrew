@@ -740,6 +740,8 @@ export class WindowReadEngine {
           kind: 'turn-block-candidates',
           rows: store.turnBlockCandidates(query.sessionId, TURN_HELPER_PAGE, query.after),
         }
+      } else if (query.kind === 'schedule-evidence') {
+        result = { kind: 'schedule-evidence', ...store.scheduleEvidenceRows(query.sessionId) }
       } else if (query.kind === 'open-requests') {
         const unread = rowsUnreadOnce()
         const asked = store.questionsAPersonMustAnswer(unread, query.requests)
