@@ -282,6 +282,11 @@ interface HostedSession extends LiveHistoryState {
   /** This app is closing it to start it again with the tools a person approved. */
   reopeningForItsTools?: true
   reopenedForWhatWaited?: { readonly at: number; stopped: boolean; didNotHelp?: true }
+  /**
+   * A person allowed something for this conversation. The provider holds that grant in the process
+   * this life runs, so a reopen would end it.
+   */
+  grantedForTheConversation?: true
   runsOnAnOlderLogin?: true
 }
 
