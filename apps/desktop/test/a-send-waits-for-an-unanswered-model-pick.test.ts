@@ -137,15 +137,23 @@ describe('a model pick that is on its way', () => {
   })
 
   it('lets go of a row left meanwhile once its pick is answered', async () => {
-    const { store, id, answers } = await aConversation()
-    const bridged = store.get(id)!
-    bridged.phase = 'recorded'
+    const bridge = fakeBridge()
+    let answer = (): void => {}
+    bridge.setSessionSetting = () =>
+      new Promise((resolve) => {
+        answer = () => resolve({ settings: {}, thePick: null } as never)
+      })
+    const store = createSessionStore(bridge)
+    const id = 'sess_left'
+    const ended = { type: 'status', state: 'ended' } as never
+    bridge.__history.set(id, [{ ordinal: 0, at: 1_700_000_000_000, event: ended }])
+    await store.look(id)
     vi.useFakeTimers()
     const pick = store.setSessionSetting(id, PICK)
     await vi.advanceTimersByTimeAsync(20_000)
     store.forget(id)
     expect(store.get(id)).not.toBeNull()
-    answers[0]!.resolve()
+    answer()
     await pick
     expect(store.get(id)).toBeNull()
   })
