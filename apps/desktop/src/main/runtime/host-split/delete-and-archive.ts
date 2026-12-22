@@ -5,6 +5,7 @@ import { type SessionEnding } from '../session-disclosures'
 import { type Caller } from '../conversation-caller'
 import { providerDefinitions } from '../../providers/index'
 import { join } from 'node:path'
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { providerSchema, type Provider } from '@brobot2/shared'
 import { type ArchivedConversations } from '../../archived-file'
 import {
@@ -417,7 +418,8 @@ export class DeleteAndArchive {
           for (;;) {
             if (this.deps.store.removeHistoryRows(conversation) === 0) break
             historyRemoved = true
-            await new Promise((resolve) => setImmediate(resolve))
+            // A real turn of the event loop, whatever a caller has done to its timers.
+            await nextTurn()
           }
         }
         for (;;) {
