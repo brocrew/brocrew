@@ -64,3 +64,12 @@ it('starts on the newest pick it offers, and keeps the other', () => {
   expect(form).toMatchObject({ provider: 'claude', connectionId: 'claude:sign-in' })
   expect(store.pickedKeys()).toContain(rye.id)
 })
+
+it('does not start on a provider saved for the agent that it does not offer', () => {
+  vi.spyOn(store, 'providerOf').mockReturnValue('opencode')
+  const form = host.resolveProviderLaunch({
+    askedProvider: null,
+    providers: [{ provider: 'claude', ready: null }],
+  })
+  expect(form.provider).toBe('codex')
+})

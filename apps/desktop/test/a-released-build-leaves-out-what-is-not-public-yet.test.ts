@@ -40,7 +40,7 @@ async function inABuild(released: boolean | undefined) {
 }
 
 const saved = (id: string, provider: ConnectionView['provider']) =>
-  ({ id, provider, name: id }) as ConnectionView
+  ({ id, provider, name: id, status: { state: 'usable', expiresAt: null } }) as ConnectionView
 const connections = [saved('oat', 'claude'), saved('rye', 'opencode')]
 
 it('offers a person and an agent no OpenCode in a released build', async () => {

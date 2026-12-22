@@ -164,6 +164,18 @@ describe('signed validation without a paid Windows build', () => {
     return root
   }
 
+  it('stamps every part of what the release workflow builds as released', () => {
+    const { jobs } = load(readFileSync(join(repo, '.github/workflows/release.yml'), 'utf8'))
+    const windows = jobs.windows.steps.find((step) => step.name?.startsWith('Build and package'))
+    expect(windows.env.BROCREW_RELEASE_BUILD).toBe('1')
+    const mac = jobs.macos.steps.find((step) => step.uses === './.github/actions/signed-mac')
+    expect(mac.with.released).toBe('1')
+    // The phone page is a build of its own.
+    expect(readFileSync(join(repo, 'apps/desktop/build-phone.mjs'), 'utf8')).toContain(
+      "__BROCREW_RELEASE_BUILD__: JSON.stringify(process.env.BROCREW_RELEASE_BUILD === '1')",
+    )
+  })
+
   it('uses the release Mac flags and Developer ID action without any Windows signing route', () => {
     const mac = workflow()
     const job = mac.jobs['signed-release-validation']
