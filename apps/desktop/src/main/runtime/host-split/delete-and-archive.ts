@@ -503,7 +503,7 @@ export class DeleteAndArchive {
           removed,
           left,
           recordsKept: rowsRemoved
-            ? 'Couldn’t finish deleting. Some history is already gone. Delete again to finish.'
+            ? 'Couldn’t finish deleting. Most of its history is already gone. Delete again to finish.'
             : 'BroCrew couldn’t delete its records, so they are as they were; something may have ' +
               'been added to this conversation since the list was read. Delete again to try once more.',
         }

@@ -301,7 +301,7 @@ describe('a group with outside work tied to it', () => {
     // Its history went first, as the delete says, but nothing below it was taken back.
     expect(failed).toMatchObject({
       done: true,
-      recordsKept: expect.stringContaining('Some history is already gone'),
+      recordsKept: expect.stringContaining('Most of its history is already gone'),
     })
     const piece = world.store.piecesOwnedBy(holder).find((one) => one.piece === footer.piece)
     expect(piece?.state).not.toBe('withdrawn')
