@@ -111,7 +111,7 @@ const heading = computed(() => {
       <header
         v-if="exchange"
         class="exchange-head"
-        :class="{ explained: exchange.stateDetail }"
+        :class="{ explained: exchange.stateDetail, attention: exchange.attention }"
         data-cy="exchange-head"
       >
         <button
@@ -156,8 +156,8 @@ const heading = computed(() => {
           class="exchange-attention bb-chip bb-chip--pill bb-chip--waiting"
           data-cy="exchange-attention"
           :title="exchange.attention"
-          ><svg class="icon" aria-hidden="true"><use href="#i-user" /></svg
-          ><span class="attention-words">{{ exchange.attention }}</span></span
+          ><svg class="icon" aria-hidden="true"><use href="#i-user" /></svg>
+          {{ exchange.attention }}</span
         >
         <span class="exchange-time" :title="fullTime(exchange.at)">{{
           clockTime(exchange.at)
@@ -207,7 +207,6 @@ const heading = computed(() => {
    the medium radius, a washed surface. ⛔ Not by its class: a scoped class from another component
    matches nothing here. */
 .outside {
-  container: exchange-line / inline-size;
   padding: var(--space-5) var(--space-6);
   border: var(--border-width) solid var(--line);
   border-radius: var(--radius-md);
@@ -303,20 +302,20 @@ const heading = computed(() => {
   margin-inline-end: var(--space-2);
   vertical-align: -1px;
 }
-/* On a narrow line the chip keeps only its person glyph, so the toggle keeps room to be pressed.
-   The words stay for a screen reader and on hover. */
-@container exchange-line (max-width: 520px) {
-  .exchange-attention .icon {
-    margin-inline-end: 0;
-  }
-  .attention-words {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
+/* A line with a mark keeps a third of its width for the toggle, so a narrow one can still be
+   opened: the chip shrinks to its glyph and the way to the conversation shortens first. */
+.exchange-head.attention .exchange-toggle {
+  min-width: 30%;
+}
+.exchange-head.attention .exchange-attention {
+  min-width: calc(11px + 2 * var(--space-4) + 2 * var(--border-width));
+}
+.exchange-head.attention .exchange-link {
+  overflow: hidden;
+  min-width: 0;
+  flex: 0 1 auto;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .exchange-outcome {
   flex: none;
