@@ -161,7 +161,7 @@ export function createLedgerFoldState(
     foldWhole: (sessionId: string, noteSkip?: SkipNote) => T,
     carriedForward?: CarriedForward<T>,
     snapshotKey?: string,
-  ): ((sessionId: string, noteSkip?: SkipNote, unkept?: (sessionId: string) => T) => T) & {
+  ): ((sessionId: string, noteSkip?: SkipNote) => T) & {
     forget(sessionId: string): void
   } {
     const folded = ((snapshotKey === undefined ? undefined : snapshotAnswers?.get(snapshotKey)) ??
@@ -169,7 +169,7 @@ export function createLedgerFoldState(
     if (snapshotKey !== undefined) snapshotAnswers?.set(snapshotKey, folded)
     keptFolds.push(folded)
     const note = snapshotAnswers?.noteWholeFold
-    // Each fold made whole is timed for `noteWholeFold`; an `unkept` read is timed by its keeper.
+    // Each fold made whole is timed for `noteWholeFold`.
     const fold =
       note === undefined || snapshotKey === undefined
         ? foldWhole
@@ -201,7 +201,7 @@ export function createLedgerFoldState(
     })
     // Without `noteSkip` there is no telling whether the fold read every row, so such a read
     // keeps nothing.
-    const read = (sessionId: string, noteSkip?: SkipNote, unkept?: (sessionId: string) => T): T => {
+    const read = (sessionId: string, noteSkip?: SkipNote): T => {
       if (!theKeptFoldsMayAnswer()) return fold(sessionId, noteSkip)
       const { generation, newest } = foldHead(sessionId)
       const held = folded.get(sessionId)
@@ -229,7 +229,7 @@ export function createLedgerFoldState(
           folded.delete(sessionId)
         }
       }
-      if (noteSkip === undefined) return (unkept ?? fold)(sessionId)
+      if (noteSkip === undefined) return fold(sessionId)
       let readEveryRow = true
       const answer = fold(sessionId, (ordinal, cause) => {
         readEveryRow = false

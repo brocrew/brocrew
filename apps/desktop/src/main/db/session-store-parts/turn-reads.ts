@@ -478,8 +478,15 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     routedRequestsKept(sessionId, noteSkip).answer
   const questionsRaisedInSession = keptUntilItsLedgerGrows(
     foldQuestionsRaisedInSession,
-    // The newest row of a question is the question: appended rows are read on top of the kept map.
-    (sessionId, generation, after, held) => {
+    questionsCarriedForward((question) => question),
+    'questions',
+  )
+  /**
+   * A kept map of questions carried over the rows after `after`, each projected; null when one of
+   * them cannot be read. The newest row of a question is the question, so they are read on top.
+   */
+  function questionsCarriedForward<T>(project: (question: RaisedQuestion) => T) {
+    return (sessionId: string, generation: number, after: number, held: ReadonlyMap<string, T>) => {
       if (selectQuestionsRaisedMoved.get({ session: sessionId, generation, after }) === undefined)
         return held
       let readable = true
@@ -490,13 +497,12 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         () => {
           readable = false
         },
-        (question) => question,
+        project,
       )
       if (!readable) return null
       return added.size === 0 ? held : new Map([...held, ...added])
-    },
-    'questions',
-  )
+    }
+  }
   function recordedTurnOpeningOf(sessionId: string, turnId: string): UserTurnEvent | null {
     const generation = activeGeneration(sessionId)
     const owned = (selectTurnOwned ??= db.prepare(
@@ -988,6 +994,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     theKeptOnly,
     routedRequestsOfSession,
     questionsRaisedInSession,
+    questionsCarriedForward,
     recordedTurnOpeningOf,
     pieceFoldFloors,
     reconciliationCut,
