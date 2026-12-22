@@ -24,6 +24,7 @@ import type {
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
 import { META, mount, unmountAll, type Mounted } from './harness'
 import { deferred, settleTicks } from '../helpers/test-timing'
+import { emptyStateReads } from '../lib/listing-of'
 
 const NOW = Date.now()
 const current = {
@@ -137,6 +138,7 @@ async function screens() {
     throw new Error('Reading provider status must not start or send')
   }
   const bridge = {
+    ...emptyStateReads(),
     onEvent: () => () => {},
     onLiveness: (receive: (message: SessionLivenessMessage) => void) => {
       wire.liveness = receive

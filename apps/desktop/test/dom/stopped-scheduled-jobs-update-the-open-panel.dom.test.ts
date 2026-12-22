@@ -14,6 +14,7 @@ import { readLocalTimeFrom } from '../../src/shared/local-time'
 import { META, mount, paneProps, unmountAll, visible } from './harness'
 import { drawnReady } from './drawn'
 import { SCHEDULE_NOW, scheduledJobStartReasonsFixture } from './scheduled-job-summary.fixture'
+import { emptyStateReads } from '../lib/listing-of'
 
 const stores: SessionStore[] = []
 const sessionId = 'sess_synthetic_stopped_schedule'
@@ -45,6 +46,7 @@ describe('a stopped conversation receives its current scheduled level in the ope
     ]
     const calls: string[] = []
     const store = createSessionStore({
+      ...emptyStateReads(),
       onEvent: (accept: (message: RuntimeEventMessage) => void) => {
         listener = accept
         return () => {

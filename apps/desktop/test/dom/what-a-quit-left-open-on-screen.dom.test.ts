@@ -62,6 +62,7 @@ import {
   permissionButtons,
   permissionOnQueue,
 } from './harness'
+import { emptyStateReads } from '../lib/listing-of'
 
 /**
  * # 🔴 701 · what a quit left open, on screen — what a person SEES, each with its control
@@ -284,6 +285,7 @@ async function looked(): Promise<SessionStore> {
     liveFrom: ENTRIES.length,
   } as unknown as ResumedSession
   const store = createSessionStore({
+    ...emptyStateReads(),
     onEvent: () => () => {},
     onLiveness: () => () => {},
     look: () => Promise.resolve(handed),
@@ -466,6 +468,7 @@ describe('§1 · 692 F-a/F-b — a conversation the quit left open opens in the 
       at(3, ev({ type: 'message_unqueued', reason: 'cancelled' })),
     ]
     const store = createSessionStore({
+      ...emptyStateReads(),
       onEvent: () => () => {},
       onLiveness: () => () => {},
       look: () =>

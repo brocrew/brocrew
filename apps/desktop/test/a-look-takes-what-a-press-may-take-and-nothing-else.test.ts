@@ -655,6 +655,7 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
       const stoppedLooking: string[] = []
       const gates: { answer: (handed: ResumedSession) => void; refuse: (why: Error) => void }[] = []
       const bridge = {
+        ...emptyStateReads(),
         attachOpen: async () => [],
         listResumable: async () => [],
         listUnresumable: async () => [],

@@ -13,6 +13,7 @@ import {
 } from '../../src/renderer/src/lib/kept-drafts'
 import { draftsKeptBy } from './draft-saves.fixture'
 import { mount, paneProps, record, unmountAll } from './harness'
+import { emptyStateReads } from '../lib/listing-of'
 
 afterEach(unmountAll)
 
@@ -30,6 +31,7 @@ function openQueue() {
   const queue = vi.fn(() => reply)
   const interrupt = vi.fn(async () => {})
   const store = createSessionStore({
+    ...emptyStateReads(),
     attachOpen: async () => [],
     onEvent: (listener: Parameters<ClientSessionApi['onEvent']>[0]) => {
       hear = listener

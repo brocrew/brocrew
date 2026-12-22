@@ -4,6 +4,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import { createSessionStore } from '../../src/renderer/src/lib/session-store'
 import type { ResumedSession, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { META, mount, paneProps, unmountAll, visible } from './harness'
+import { emptyStateReads } from '../lib/listing-of'
 
 /**
  * # 🔴 737 · `730` F-7 — a conversation is busy until the LAST of its commands settles, or its bound (`A_COMMAND_IS_WAITED_ON_MS`) passes
@@ -38,6 +39,7 @@ async function aPlanningConversationWhoseStopsWait() {
     handover: 'attached',
   }
   const bridge = {
+    ...emptyStateReads(),
     onEvent: () => () => undefined,
     onLiveness: () => () => undefined,
     attachOpen: async () => [handed],

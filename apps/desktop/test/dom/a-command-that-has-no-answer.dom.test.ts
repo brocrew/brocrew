@@ -18,6 +18,7 @@ import type {
 import { everythingOverTheWire } from '../lib/the-wire'
 import { assertDrawn, drawnReady } from './drawn'
 import { META, mount, paneProps, permission, unmountAll, visible, type Mounted } from './harness'
+import { emptyStateReads } from '../lib/listing-of'
 
 /**
  * # 🔴 739 · Draw 4, DRAWN — a command that has had no answer lets go of its buttons, and says so
@@ -150,6 +151,7 @@ async function aPlanningConversationWhoseLeaveWaits(turn: 'idle' | 'running' = '
     handover: 'attached',
   }
   const bridge = everythingOverTheWire({
+    ...emptyStateReads(),
     onEvent: () => () => undefined,
     onLiveness: () => () => undefined,
     attachOpen: async () => [handed],
@@ -363,6 +365,7 @@ async function aConversationWhoseAnswerWaits(earlier = 0) {
     handover: 'attached',
   }
   const bridge = everythingOverTheWire({
+    ...emptyStateReads(),
     onEvent: () => () => undefined,
     onLiveness: () => () => undefined,
     attachOpen: async () => [handed],
