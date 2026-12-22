@@ -1,4 +1,9 @@
-import { constants, performance, PerformanceObserver } from 'node:perf_hooks'
+import {
+  constants,
+  performance,
+  PerformanceObserver,
+  type NodeGCPerformanceDetail,
+} from 'node:perf_hooks'
 
 /**
  * Logs when the main thread falls behind and what timed work ran meanwhile.
@@ -393,8 +398,8 @@ export function startStallWatch(options: {
       collections = collections.filter((entry) => entry.startTime >= horizon)
       for (const entry of list.getEntries()) {
         collections.push({ startTime: entry.startTime, duration: entry.duration })
-        const { kind } = entry.detail as { readonly kind?: number }
-        if (kind === constants.NODE_PERFORMANCE_GC_MAJOR) counts.fullCollections += 1
+        const { detail } = entry as typeof entry & { readonly detail: NodeGCPerformanceDetail }
+        if (detail.kind === constants.NODE_PERFORMANCE_GC_MAJOR) counts.fullCollections += 1
       }
     })
     gc.observe({ entryTypes: ['gc'] })
