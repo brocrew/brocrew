@@ -6,15 +6,15 @@ import { RecordingSink } from './lib/host-fixture'
  * The window holds sends until a pick is answered. A server that goes away while its model list is
  * being read has to answer it: nothing here ends the read or the pick but the lost transport.
  */
-it('refuses a pick whose server went away while its list was being read', async () => {
-  const { host, fake, world, connection, theServerGoesAway, close } = fixture('normal')
+it('answers a pick whose server went away while its list was being read', async () => {
+  const { host, world, connection, theServerEnd, theServerGoesAway, close } = fixture('normal')
   const app = host()
   const sink = new RecordingSink('webContents:1')
   try {
     const sessionId = await create(app, sink, connection.id)
-    const listing = vi
-      .spyOn(fake, 'listModels')
-      .mockImplementation(() => new Promise<never>(() => {}))
+    // A server conversation's list is asked of the server itself, which here never answers.
+    const listing = vi.fn(() => new Promise<never>(() => {}))
+    theServerEnd().handle('models', listing)
     let outcome = 'still waiting'
     const pick = app
       .setSessionSetting(sessionId, { kind: 'model', model: 'fake-codex-b' }, sink)
