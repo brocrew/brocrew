@@ -4091,8 +4091,13 @@ export class RuntimeHost implements LiveHost {
     const barrier = this.homeCopyBarriers.get(key)
     const launch = this.slots.get(sessionId)?.launch
     const home = launch === undefined ? undefined : this.homeLaunches.get(launch)
-    if (home !== undefined) home.key = key
-    if (barrier !== undefined) {
+    // A program on a server signs in there: it neither uses nor waits for this Mac's home.
+    const onTheServer = onAServer(
+      this.deps.door.recorded().find((one) => one.id === agent.connectionId),
+    )
+    if (onTheServer && launch !== undefined) this.homeLaunches.delete(launch)
+    else if (home !== undefined) home.key = key
+    if (barrier !== undefined && !onTheServer) {
       if (launch !== undefined) this.homeCopyWaitingLaunches.add(launch)
       void this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, key)
       try {
@@ -4102,7 +4107,7 @@ export class RuntimeHost implements LiveHost {
         if (launch !== undefined) this.homeCopyWaitingLaunches.delete(launch)
       }
     }
-    await this.homeCopyJobs.get(key)
+    if (!onTheServer) await this.homeCopyJobs.get(key)
     const renewedForIt = this.renewedForItsReopen.delete(sessionId)
     const launched = await this.deps.door.launchAgent({
       ...agent,
@@ -5688,6 +5693,7 @@ export class RuntimeHost implements LiveHost {
       homeCopyRestarts: () => this.homeCopyRestarts,
       homeCopyJobs: () => this.homeCopyJobs,
       slots: () => this.slots,
+      runsOnAServer: (sessionId) => this.runsOnAServer(sessionId),
       signInStops: () => this.signInStops,
       launches: () => this.launches,
       profiles: (provider) => this.profiles(provider),
