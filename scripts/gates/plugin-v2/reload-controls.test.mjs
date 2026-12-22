@@ -320,7 +320,7 @@ test('a held reload lasts its full time by performance.now() even when timers fi
   t.after(() => {
     globalThis.setTimeout = timer
   })
-  // A timer that counts from a stale loop time fires before its delay has passed on this clock.
+  // Timers that end before their delay has passed on this clock.
   globalThis.setTimeout = (resolve, ms) => timer(resolve, Math.max(0, ms - 20))
   const since = performance.now()
   const held = await heldSince(since, 50)

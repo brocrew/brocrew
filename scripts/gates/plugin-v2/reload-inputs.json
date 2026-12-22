@@ -7,7 +7,7 @@
     {
       "path": "contract.mjs",
       "bytes": 8543,
-      "sha256": "3e2bba0488ab5a6a4071db091fbc149ca00c52d9f737dfd51be7812495ea9423",
+      "sha256": "d21becd9ca73642f2995c84ab753ddd3afb18ac3cfb5a22e49dbc5e94c051a04",
       "name": "contract.mjs"
     },
     {
@@ -30,5 +30,5 @@
     }
   ],
   "actualSDK": null,
-  "modulePinsSha256": "20a3b195ba2db367180c38ac8af654435e75d8d31d11dbc81156991fa35bdf85"
+  "modulePinsSha256": "a2a77044b15c09c0938a888e6b0ae5b8e673958c1f18aa3c0e0832775398d2f2"
 }

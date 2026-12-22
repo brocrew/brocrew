@@ -9,8 +9,8 @@ export const SDK_VERSION = '0.3.287'
 // and only the CLI's exit ends it.
 export const RELOAD_HELD_MS = 65_000
 export const RELOAD_JOURNEY_WAIT_MS = RELOAD_HELD_MS + 20_000
-// Waits until `ms` have passed since `since` by performance.now(): a timer can fire before that clock
-// says its time is up, because it counts from the event loop's cached time.
+// Waits until `ms` have passed since `since` by performance.now(): a timer counts whole milliseconds,
+// so it can end a millisecond or two before that clock says its time is up.
 export async function heldSince(since, ms) {
   let held
   while ((held = performance.now() - since) < ms) await new Promise(resolve => setTimeout(resolve, ms - held))
