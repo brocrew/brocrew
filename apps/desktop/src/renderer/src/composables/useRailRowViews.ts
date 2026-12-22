@@ -7,6 +7,7 @@ import type {
 import type { AgentIdentities } from '../../../shared/runtime-ipc'
 import { useConversationIdentities } from './useConversationIdentities'
 import { conversationRowTitle, conversationRowView } from '../lib/conversation-row-view'
+import { keptIfSame } from '../lib/kept-if-same'
 import type { ConversationRowCy, ConversationRowView } from '../lib/conversation-row'
 import type { RailSectionRow } from './useRailSections'
 
@@ -51,15 +52,31 @@ export function useRailRowViews(
   }
 
   const rowTitle = (row: RailSectionRow): string => conversationRowTitle(row, identityOf(row))
-  const railView = (row: RailSectionRow): ConversationRowView =>
-    conversationRowView(row, {
+  /**
+   * 1516 · The same view object while the row draws the same, so a rail row whose view did not change
+   * is not drawn again: Vue compares a row's props by identity.
+   */
+  const views = new Map<string, ConversationRowView>()
+  const railView = (row: RailSectionRow): ConversationRowView => {
+    const view = conversationRowView(row, {
       identity: identityOf(row),
       agents: props.agents,
       minute: railMinute.value,
       providerLabel,
     })
+    const kept = keptIfSame(views.get(row.sessionId), view)
+    views.set(row.sessionId, kept)
+    return kept
+  }
 
+  const hooks = new Map<string, ConversationRowCy>()
   function railCy(row: RailSectionRow): ConversationRowCy {
+    const kept = keptIfSame(hooks.get(row.sessionId), railCyOf(row))
+    hooks.set(row.sessionId, kept)
+    return kept
+  }
+
+  function railCyOf(row: RailSectionRow): ConversationRowCy {
     return {
       title: row.brobot
         ? `rail-brobot-title-${row.sessionId}`
