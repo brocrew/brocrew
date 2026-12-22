@@ -139,6 +139,8 @@ let home: string
 /** The endpoint takes requests without a key, and what each one carried. */
 let keyless = false
 let sentKeys: (string | undefined)[] = []
+/** What `/api/show` answers for a model; a model left out is one the server says nothing of. */
+let shows: Record<string, unknown> = {}
 /** Set to have the endpoint answer something else. */
 let answers: { status: number; body?: string } | undefined
 let endpoint: Server
@@ -150,7 +152,17 @@ beforeEach(async () => {
   keyless = false
   sentKeys = []
   answers = undefined
+  shows = {}
   endpoint = createServer((request, response) => {
+    if (request.url === '/api/show') {
+      let body = ''
+      request.on('data', (chunk) => (body += chunk))
+      request.on('end', () => {
+        const shown = shows[(JSON.parse(body) as { model: string }).model]
+        response.writeHead(shown ? 200 : 404).end(JSON.stringify(shown ?? {}))
+      })
+      return
+    }
     sentKeys.push(request.headers.authorization)
     if (answers) {
       response.writeHead(answers.status).end(answers.body)
@@ -359,6 +371,71 @@ describe('an OpenCode launch', () => {
       { id: 'small-model', label: 'small-model', isDefault: true },
       { id: 'other-model', label: 'other-model' },
     ])
+  })
+})
+
+describe('a model the server says cannot use tools', () => {
+  const onAServer = (acp: ScriptedAcp) =>
+    new OpencodeRuntime('/opt/opencode', { baseUrl }, () => acp)
+
+  beforeEach(() => {
+    keyless = true
+    shows = { 'small-model': { capabilities: ['completion'] } }
+  })
+
+  it('is listed with why, and another is the default', async () => {
+    const listed = await onAServer(new ScriptedAcp()).listModels({ providerHome: home })
+    expect(listed).toEqual([
+      { id: 'small-model', label: 'small-model', unusable: 'No tool support' },
+      { id: 'other-model', label: 'other-model', isDefault: true },
+    ])
+  })
+
+  it('is refused at a start before any program starts', async () => {
+    const acp = new ScriptedAcp()
+    await expect(onAServer(acp).start(options())).rejects.toThrow('can’t use tools')
+    expect(acp.requests).toEqual([])
+  })
+
+  it('leaves a model the server says nothing about selectable', async () => {
+    shows = { 'small-model': {} }
+    const listed = await onAServer(new ScriptedAcp()).listModels({ providerHome: home })
+    expect(listed.map((model) => model.unusable)).toEqual([undefined, undefined])
+  })
+})
+
+describe('an OpenCode turn a model cannot run', () => {
+  it.each([
+    [
+      'Internal error: registry/library/no-tools-model does not support tools',
+      'This model can’t use tools. Pick another model.',
+    ],
+    [
+      'Internal error: request (100 tokens) exceeds the available context size (50 tokens)',
+      'This model’s context is too small (50). Pick another model.',
+    ],
+  ])('says %s in one plain line, and runs on the next model', async (raw, line) => {
+    const { acp, handle, arrived, seen } = await started()
+    await handle.send('go')
+    acp.prompt!.reject(new StdioRequestRefused('session/prompt', { code: -32603, message: raw }))
+    expect(await arrived('turn')).toMatchObject({ state: 'failed' })
+    expect(seen('error')).toEqual([
+      expect.objectContaining({
+        message: raw,
+        presentation: expect.objectContaining({ message: line }),
+      }),
+    ])
+    await handle.setModel('other-model')
+    await handle.send('again')
+    await vi.waitFor(() =>
+      expect(acp.requests.filter((one) => one.method === 'session/prompt')).toHaveLength(2),
+    )
+    expect(acp.requests).toContainEqual({
+      method: 'session/set_config_option',
+      params: { sessionId: 'ses_1', configId: 'model', value: 'brocrew/other-model' },
+    })
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' }))
   })
 })
 
