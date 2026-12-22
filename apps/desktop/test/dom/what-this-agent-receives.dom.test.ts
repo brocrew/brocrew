@@ -672,9 +672,7 @@ describe('when the read fails', () => {
     )
     await settle()
     expect(m.q('input-popup-why').textContent).toBe(said)
-    expect(m.host.querySelector('[data-cy="error-details-text"]')?.textContent ?? null).toBe(
-      detail,
-    )
+    expect(m.host.querySelector('[data-cy="error-details-text"]')?.textContent ?? null).toBe(detail)
   })
 })
 

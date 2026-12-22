@@ -226,8 +226,10 @@ const versionLine = computed(() =>
       tabindex="0"
       data-cy="input-popup-body"
     >
-      <p v-if="given === null" class="not-yet" data-cy="input-popup-why">{{ givenWhy }}</p>
-      <ErrorDetails v-if="given === null && givenFault" :detail="givenFault" />
+      <template v-if="given === null">
+        <p class="not-yet" data-cy="input-popup-why">{{ givenWhy }}</p>
+        <ErrorDetails v-if="givenFault" :detail="givenFault" />
+      </template>
 
       <!-- Overview -->
       <template v-else-if="tab === 0">
