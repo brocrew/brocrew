@@ -30,6 +30,7 @@ import {
   grantedFor,
 } from '../lib/permission-offer'
 import { serversAskOf, whatThisAnswerDoes } from '../lib/user-input-offer'
+import CardTime from './CardTime.vue'
 import { whoAnsweredIt } from '../../../shared/who-did-it'
 import type { RequestDraft, TakenWithoutThisWindow } from '../lib/session-record'
 import type { PermissionItem, PermissionOutcome, TranscriptItem } from '../lib/transcript'
@@ -397,7 +398,7 @@ function decide(outcome: PermissionOutcome): void {
            say. The words come from the shared vocabulary and never from this file. -->
       <span v-if="answeredBy" class="who" data-cy="permission-answered-by">{{ answeredBy }}</span>
       <span v-if="item.note" class="note" data-cy="permission-note">{{ item.note }}</span>
-      <span class="time" :title="fullTime(item.at)">{{ clockTime(item.at) }}</span>
+      <CardTime :at="clockTime(item.at)" :title="fullTime(item.at)" />
       <svg class="icon chevron" :class="{ open }"><use href="#i-chevron" /></svg>
     </button>
 

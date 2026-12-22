@@ -92,11 +92,10 @@ describe('§1 · the permission card — always a person, and it says so', () =>
     expect(m.q('permission-answered-by').textContent?.trim()).toBe('by a person')
   })
 
-  it('⛔ a row written before `477` draws `465`’s sentence, and never a blank', () => {
+  it('⛔ a row written before `477` says nothing about who answered it', () => {
     const m = mount(PermissionCard, { item: permissionCard(undefined) }, { width: 900 })
-    const said = m.q('permission-answered-by')
-    expect(said.textContent?.trim()).toBe('Nothing in the ledger records who answered it')
-    expect(visible(said)).toBe(true)
+    expect(m.q('permission-verdict').textContent?.trim()).toBe('Approved')
+    expect(m.all('permission-answered-by')).toHaveLength(0)
   })
 
   it('🔴 a card a TEARDOWN settled draws NOTHING about an actor — the third population', () => {
@@ -152,11 +151,9 @@ describe('§2 · the question card — where the actor genuinely varies', () => 
     expect(m.q('user-input-answered-by').textContent?.trim()).toBe('by a person')
   })
 
-  it('⛔ an old row draws the sentence, and a teardown draws nothing', () => {
+  it('⛔ an old row and a teardown both draw nothing about who answered', () => {
     const old = mount(QuestionCard, { item: questionCard(undefined) }, { width: 900 })
-    expect(old.q('user-input-answered-by').textContent?.trim()).toBe(
-      'Nothing in the ledger records who answered it',
-    )
+    expect(old.all('user-input-answered-by')).toHaveLength(0)
 
     const item = card('userInput', [QUESTION], 'settled when this conversation was last open')
     const torn = mount(QuestionCard, { item }, { width: 900 })
@@ -167,17 +164,15 @@ describe('§2 · the question card — where the actor genuinely varies', () => 
   })
 })
 
-describe('§3 · the line still fits when the sentence is the long one', () => {
+describe('§3 · the settled line keeps its card width', () => {
   // 360 as well as 420: at 420 whether the clause fits on one line depends on the fonts a machine
   // has, so 360 is where it cannot fit anywhere and the line must still keep the card's width.
   it.each([420, 360])(
     '⛔ the settled line does not push its own card sideways at %ipx',
     (width) => {
-      // 🔴 **The absent arm is 45 characters**, the longest thing on this line and the one that could
-      // make a settled card scroll horizontally; it wraps rather than widening the line. ⚠️
-      // **Measured, not reasoned about**: `.what` is the cell that gives way, and whether it gives
+      // ⚠️ **Measured, not reasoned about**: `.what` is the cell that gives way, and whether it gives
       // way ENOUGH is a question only a laid-out box can answer.
-      const item = permissionCard(undefined)
+      const item = permissionCard({ who: 'a-person' })
       item.request = {
         ...item.request,
         detail: `git log --oneline --graph --decorate --all ${'x'.repeat(400)}`,
@@ -188,8 +183,8 @@ describe('§3 · the line still fits when the sentence is the long one', () => {
       expect(line.scrollWidth, 'the settled line overflows the card').toBeLessThanOrEqual(
         line.clientWidth,
       )
-      // ⚑ …and the clause itself is whole rather than clipped, which is why it is the cell that does
-      // NOT give way: an actor truncated to `by a pe…` is a fact half-stated.
+      // ⚑ …and the clause itself is whole rather than clipped: an actor truncated to `by a pe…` is a
+      // fact half-stated.
       expect(said.scrollWidth).toBeLessThanOrEqual(said.clientWidth)
       // ⛔ **The control**: the thing that DID give way is the one the card says gives way.
       const what = m.q('permission-what')

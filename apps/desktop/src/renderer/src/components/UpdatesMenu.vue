@@ -7,6 +7,7 @@ import type {
 } from '../../../shared/updates'
 import OverlayHost from './OverlayHost.vue'
 import SheetShell from './SheetShell.vue'
+import ProgressBar from './ProgressBar.vue'
 import { clockTime } from '../../../shared/clock'
 import { useUpdates } from '../composables/useUpdates'
 import { readableError } from '../lib/session-record'
@@ -187,10 +188,10 @@ onMounted(async () => {
           <p class="said" data-cy="updates-said">
             Downloading BroCrew {{ state.version }} · {{ Math.round(state.percent) }}%
           </p>
-          <progress
-            class="progress"
-            max="100"
-            :value="state.percent"
+          <ProgressBar
+            phase="downloading"
+            :received="state.percent"
+            :total="100"
             :aria-label="`Downloading BroCrew ${state.version}`"
             data-cy="updates-progress"
           />
@@ -361,10 +362,6 @@ onMounted(async () => {
   margin: 0;
   color: var(--faint);
   font-size: var(--type-caption);
-}
-
-.progress {
-  width: 100%;
 }
 
 .stops {

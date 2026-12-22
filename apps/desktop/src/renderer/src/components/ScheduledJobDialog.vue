@@ -112,7 +112,7 @@ const own = computed(() => {
 
 <style scoped>
 .list-dialog {
-  width: min(var(--dialog-w), calc(100% - 2 * var(--lane-clear)));
+  --list-dialog-w: var(--dialog-w);
 }
 
 .job-body {

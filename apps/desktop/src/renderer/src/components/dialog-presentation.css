@@ -1,6 +1,6 @@
 .list-dialog {
   display: flex;
-  width: min(560px, calc(100% - 2 * var(--lane-clear)));
+  width: min(var(--list-dialog-w, 560px), calc(100% - 2 * var(--lane-clear)));
   max-height: min(var(--dialog-max-h), calc(100dvh - var(--dialog-gutter) * 2));
   flex-direction: column;
   overflow: hidden;
@@ -9,6 +9,14 @@
   background: var(--panel);
   box-shadow: var(--shadow);
   color: var(--text);
+}
+
+/* Below the app's 800 px floor the side lanes can't stay clear: the dialog takes the window less a
+   gutter, and the corner lane draws over its edge. */
+@media (max-width: 799px) {
+  .list-dialog {
+    width: min(var(--list-dialog-w, 560px), calc(100% - 2 * var(--space-5)));
+  }
 }
 
 .list-head {

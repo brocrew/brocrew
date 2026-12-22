@@ -979,7 +979,7 @@ describe("463 · a night's backlog, rehearsed", () => {
     expect(said).not.toContain('answered by an agent')
     // ⚠️ **And the absence clause is NOT drawn**, because every answered request in this window
     // records who — `465`'s sentence is scoped to the rows it is true of.
-    expect(rumour?.text).not.toContain('Nothing in the ledger records')
+    expect(rumour?.text).not.toContain('Nobody is recorded as answering')
     const durableAnswer = store
       .events(agentAnswer.worker)
       .find(

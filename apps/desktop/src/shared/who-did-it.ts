@@ -269,12 +269,10 @@ export function whoDidItSays(said: string): string {
  * written — before this app recorded who — and nothing backfills, so this stays the true thing to
  * say about that population for ever.
  *
- * @param verb what was done to the thing nobody is recorded as having done — `answered` for a
- *   request, `settled` for a proposal.
- * @param count how many rows in this population; one row says `it`, several say `them`.
+ * @param count how many answered requests name nobody; one says `it`, several say `them`.
  */
-export function nothingRecordsWho(verb: string, count: number): string {
-  return `Nothing in the ledger records who ${verb} ${count === 1 ? 'it' : 'them'}`
+export function nobodyRecordedAnswering(count: number): string {
+  return `Nobody is recorded as answering ${count === 1 ? 'it' : 'them'}`
 }
 
 /**
@@ -287,15 +285,14 @@ export function nothingRecordsWho(verb: string, count: number): string {
  * so it gets the KIND — which is also the whole of what the PO asked this to distinguish: *I
  * decided this* from *the project manager handled it*.
  *
- * ⚑ **A clause and not a sentence on the named arm**, which is {@link stoppedBy}'s shape: the card
- * supplies the subject it sits beside (its own verdict word) and this supplies the claim. ⛔ **The
- * absent arm IS a sentence**, because there is no actor for a clause to name and a bare `by …`
- * would need one.
+ * ⚑ **A clause**, which is {@link stoppedBy}'s shape: the card supplies the subject it sits beside
+ * (its own verdict word) and this supplies the claim. Null when no answerer is recorded: the card
+ * then says nothing about who.
  *
  * ⚠️ **Only for a request that was ANSWERED.** A card settled by a teardown was answered by
  * nobody at all — a third population, and neither of these two arms is true of it — so the
  * surfaces draw this only where a decision exists.
  */
-export function whoAnsweredIt(actor: ActedBy | undefined): string {
-  return actor === undefined ? nothingRecordsWho('answered', 1) : `by ${whoDidItSays(actor.who)}`
+export function whoAnsweredIt(actor: ActedBy | undefined): string | null {
+  return actor === undefined ? null : `by ${whoDidItSays(actor.who)}`
 }

@@ -231,7 +231,7 @@ describe('a row the host lists says the host’s state', () => {
     const badge = all.q('rail-needs-you')
     expect(visible(badge)).toBe(true)
     expect(said(badge)).toBe('1')
-    expect(badge.getAttribute('title')).toBe('needs you: 1')
+    expect(badge.getAttribute('title')).toBeNull()
     expect(drawnOrder(all)).toHaveLength(6)
     unmountAll()
 
