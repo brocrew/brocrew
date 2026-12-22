@@ -559,7 +559,7 @@ describe('D-016c · the giver briefs, closes and hands files to a piece it gave'
       expect(
         (rootFiles.resources as ReadonlyArray<{ role: string }>).map((one) => one.role),
       ).toEqual(['made'])
-      // …and W1's record lists them, as a piece's are (D-023 R1).
+      // …and its record lists them, as a piece's are (D-023 R1).
       const record = await callOn(solo, 'list_tasks', { piece: soloRoot.label })
       expect(JSON.stringify(record), 'the root record lists no files').toContain('"name":"a.md"')
     })

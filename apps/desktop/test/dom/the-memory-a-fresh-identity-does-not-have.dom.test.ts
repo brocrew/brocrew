@@ -101,7 +101,7 @@ describe('the Info entry at both drawer widths', () => {
       { width, height: 900 },
     )
 
-  /** The drawer's floor and ceiling, read from `tokens.css` (W4.183: fluid between the two). */
+  /** The drawer's floor and ceiling, read from `tokens.css` (fluid between the two). */
   function drawerWidths(): number[] {
     const style = getComputedStyle(document.documentElement)
     return ['--drawer-w-min', '--drawer-w-max'].map((name) => {

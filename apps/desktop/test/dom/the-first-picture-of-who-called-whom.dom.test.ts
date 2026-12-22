@@ -64,7 +64,7 @@ describe('§0 · the premise — two conversations of one identity', () => {
    * band built on it would draw one row for two different agents doing two different things.
    */
   it('🔴 two children of ONE identity are two tiles with one name and two conversation ids', async () => {
-    // ⚑ W4.183 · at the panel's widest, where two cards share a row (one per row toward 360px).
+    // ⚑ at the panel's widest, where two cards share a row (one per row toward 360px).
     const m = await show({
       identities: [identity('worker', 'Worker')],
       read: answer({

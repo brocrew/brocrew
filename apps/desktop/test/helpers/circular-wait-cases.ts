@@ -20,7 +20,7 @@ interface CircleContext {
   receipts(owner: string, piece: string): readonly ReconciliationReceipt[]
 }
 
-/** W7's words for an agent whose piece and another wait on each other (card 589, 27 Nov). */
+/** The words for an agent whose piece and another wait on each other (card 589). */
 const toldOfTheCircle = (label: string, other: string) =>
   `${label} needs attention: This and ${other} wait on each other. If your last message already gave the finished result, hand it back now with reply_to_parent and don't repeat it. Carry on with it, finish it, or say what it waits on with update_work (on).`
 

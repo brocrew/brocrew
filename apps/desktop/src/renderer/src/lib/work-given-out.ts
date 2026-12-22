@@ -181,7 +181,7 @@ export interface WorkGivenOutView {
   /**
    * 🔴 **How old this reading is, in a person's words** — `agoWords(reading.at, now)`.
    *
-   * ⛔ **`null` while the newest read answered** (W4.74, D-033): the list is read again on every
+   * ⛔ **`null` while the newest read answered** (D-033): the list is read again on every
    * move of its work, so an answered reading is the current one whatever its age, and an age under
    * it would say *stale* about a list that is not. ⚑ Said for rows KEPT after a read that did not
    * answer — the ones that may be behind.

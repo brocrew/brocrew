@@ -665,7 +665,7 @@ describe('the release feed', () => {
   })
 })
 
-describe('§6 · 🔴 W4.128 — after a Windows update, BroBot reopens the workspace it was running', () => {
+describe('§6 · 🔴 after a Windows update, BroBot reopens the workspace it was running', () => {
   /** A command line as Node builds it on Windows (libuv): quoted when it holds a space or a quote. */
   function nodesCommandLine(args: readonly string[]): string {
     return args

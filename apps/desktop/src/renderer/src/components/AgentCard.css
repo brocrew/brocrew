@@ -18,7 +18,7 @@
   padding: var(--space-4) var(--space-5);
   border: 0;
   border-radius: var(--radius-lg);
-  /* ⚑ W4.183 · v3's lilac: the accent mixed into the panel, so it follows the drawer's surface. */
+  /* ⚑ v3's lilac: the accent mixed into the panel, so it follows the drawer's surface. */
   background: var(--accent-mix-12);
   color: var(--text-soft);
   font: inherit;
@@ -221,7 +221,7 @@
 }
 
 .inputs-door {
-  /* ⚑ Ida's review: aligned with the panel's content, not centred like a heading. */
+  /* Aligned with the panel's content, not centred like a heading. */
   align-self: flex-start;
   margin: 0 var(--space-6) var(--space-4);
 }

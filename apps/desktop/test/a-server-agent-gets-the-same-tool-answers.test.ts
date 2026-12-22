@@ -102,7 +102,7 @@ async function behindAHost(
   return received!
 }
 
-/** Chen's step 0 inputs: none, an empty one, an unknown word in every choice, wrong types, an unknown field. */
+/** The inputs each tool is given: none, an empty one, an unknown word in every choice, wrong types, an unknown field. */
 function inputsFor(schema: Record<string, unknown>): (Record<string, unknown> | undefined)[] {
   const properties = (schema['properties'] ?? {}) as Record<string, Record<string, unknown>>
   const unknownWords: Record<string, unknown> = {}

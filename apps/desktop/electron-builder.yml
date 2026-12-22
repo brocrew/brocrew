@@ -49,7 +49,7 @@
 # A binary cannot execute from inside app.asar, so the whole vendor tree is copied beside it:
 #   <app>.app/Contents/Resources/codex-vendor/aarch64-apple-darwin/bin/codex
 # which is exactly `join(process.resourcesPath, 'codex-vendor', triple, 'bin', 'codex')`.
-# ⚑ W4.90 — the name the OS shows: the bundle (`BroCrew.app`), the menu bar, the Dock, Cmd-Tab, the
+# ⚑ the name the OS shows: the bundle (`BroCrew.app`), the menu bar, the Dock, Cmd-Tab, the
 # Windows executable, its shortcuts, its entry in Apps, and both installers. ⛔ The app id stays:
 # macOS knows the app by it, and the NSIS installer's registry keys are a UUID of it, so an
 # installer of BroCrew replaces an install of BroBot or BroBot2 rather than adding a second app. ⛔ And the
@@ -191,12 +191,12 @@ win:
     - from: resources/plugin-supervisor
       to: plugin-supervisor
       filter: ['**/*.cjs']
-# ⚑ W4.90 — `BroCrew-<version>-arm64.dmg`, said rather than left to the default.
+# ⚑ `BroCrew-<version>-arm64.dmg`, said rather than left to the default.
 dmg:
   artifactName: ${productName}-${version}-${arch}.${ext}
 nsis:
   # A per-user install: no administrator prompt, and the tester can choose the folder.
-  # ⚑ W4.90 — an install of BroBot or BroBot2 is replaced, not joined: same app id, so the same
+  # ⚑ an install of BroBot or BroBot2 is replaced, not joined: same app id, so the same
   # registry keys; the installer runs the old uninstaller (keeping app data) and installs into the old
   # folder, nested: a person's install lands in `…\Programs\BroBot\BroCrew`, and a silent update
   # keeps the folder it finds.

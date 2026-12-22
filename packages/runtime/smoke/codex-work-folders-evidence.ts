@@ -1,5 +1,5 @@
 /**
- * ⚑ **W4.189 · what `codex-work-folders-probe.smoke.ts` reads off the wire and the model-bound
+ * ⚑ **what `codex-work-folders-probe.smoke.ts` reads off the wire and the model-bound
  * requests, as pure functions** — so the rig only COLLECTS, and a cheap gate can hold these to
  * planted frames (`pin-a-live-only-instrument-from-a-cheap-gate`).
  */

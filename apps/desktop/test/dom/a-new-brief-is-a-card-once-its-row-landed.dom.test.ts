@@ -44,7 +44,7 @@ const inventory: TranscriptEvent = {
   published: null,
 } as unknown as TranscriptEvent
 
-const OWNER = 'sess_0d870a6d-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
+const OWNER = 'sess_0d1e2f3a-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
 const TITLE = 'Make the rail say what the card says'
 /** ⚑ Well past the 200 characters a call's arguments are cut at. */
 const NEW_BRIEF =

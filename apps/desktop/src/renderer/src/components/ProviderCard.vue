@@ -55,7 +55,7 @@ import ProviderVersionPart from './ProviderVersionPart.vue'
 /**
  * ⚑ One provider, for BroBot's own profile — the one a new conversation runs on: whether it is
  * ready and on which login, its API key, its program's version, its usage, what its agents use right
- * now, and its models. ⚑ W4.26 · the screen reads the provider-wide facts (version, usage, what is
+ * now, and its models. ⚑ the screen reads the provider-wide facts (version, usage, what is
  * running, the change notices) and hands them down; the card reads the login and the key itself.
  *
  * 🔒 **The key field**: the key is in the field until it is sent, and the field is cleared as it is

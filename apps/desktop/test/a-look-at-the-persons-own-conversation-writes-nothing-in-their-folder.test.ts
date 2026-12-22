@@ -168,7 +168,7 @@ describe.sequential('⛔ F093 · nothing is composed into the person’s own pro
 
     const read = await host.whatThisAgentWasGiven('sess_ours')
     expect(read.launch.recorded).toBe(false)
-    // ⚑ W4.177 — it ran before this app took it in, so it was launched: not by a launch kept here.
+    // ⚑ it ran before this app took it in, so it was launched: not by a launch kept here.
     expect(read.launch.recorded === false && read.launch.why).toBe('before-this-build')
     expect(read.files[0]?.kind).toBe('profile-instructions')
     expect(read.files[0]?.textIs).toBe('composed-now')

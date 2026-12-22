@@ -5,7 +5,7 @@
 export const THIS_CONVERSATION_HEADER = 'Composed by BroCrew for this conversation:'
 
 /**
- * 🔴 **W4.179 — what a Codex thread already holds of this conversation's own text, and what a new
+ * 🔴 **what a Codex thread already holds of this conversation's own text, and what a new
  * life of it still owes.**
  *
  * ⚑ **Why.** On Codex, BroBot's text about this conversation (`## The brobot tools`, `## This

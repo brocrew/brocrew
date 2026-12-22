@@ -704,9 +704,9 @@ describe('682 · a person’s choice holds the whole launch', () => {
       expect(lastResume()).toMatchObject({ model: 'wide', reasoningEffort: 'high' })
     })
 
-    it('🔴 W4.28 · a conversation whose row recorded `high` wakes on `high` — the new fallback reaches only what named nothing', async () => {
+    it('🔴 a conversation whose row recorded `high` wakes on `high` — the new fallback reaches only what named nothing', async () => {
       const { pm, worker } = await anEndedWorker('claude')
-      // ⚑ The pair every Claude conversation started on before W4.28, planted on its row.
+      // ⚑ The pair every Claude conversation once started on, planted on its row.
       store.setModel(worker, 'default')
       store.setReasoningEffort(worker, 'high')
       await wake(pm, worker)

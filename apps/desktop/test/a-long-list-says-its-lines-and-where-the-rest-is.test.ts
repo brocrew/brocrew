@@ -18,7 +18,7 @@ import { fullReplyPath, splitFullReply, toolTextViaClaude, wholeReply } from './
 /**
  * 🔴 **484 · a long list or record says its actionable lines, and where the rest is.**
  *
- * Majid, 25 Nov: when list_tasks, list_agents, get_agent_status, list_profiles or list_questions
+ * When list_tasks, list_agents, get_agent_status, list_profiles or list_questions
  * would answer at length, the reply is a short form ending `Full reply: <path>`, and the whole reply
  * is in that file in the system temp folder. A reply that is already short is unchanged. Both
  * providers send the same words, because the reply is made above both adapters; §4 drives the

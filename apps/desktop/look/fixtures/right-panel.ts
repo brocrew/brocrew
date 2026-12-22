@@ -96,7 +96,7 @@ const READ: WhoCalledWhom = {
     'every-piece-of-work-this-one-was-given',
   ),
   readAt: NOW,
-  // ⚑ W4.203 · the ended developer's last report: model, effort and context with its time.
+  // ⚑ the ended developer's last report: model, effort and context with its time.
   lastReported: {
     sess_ali: {
       model: 'claude-sonnet-5-5',
@@ -222,7 +222,7 @@ export function panelEvents(): [unknown, number][] {
       },
       NOW - 3_600_000,
     ],
-    // ⚑ W4.208 · two compactions, for the Context popup's history.
+    // ⚑ two compactions, for the Context popup's history.
     [
       {
         type: 'compaction',

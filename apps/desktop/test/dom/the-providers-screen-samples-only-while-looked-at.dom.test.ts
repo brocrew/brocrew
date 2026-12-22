@@ -21,7 +21,7 @@ import type {
 import { mount, unmountAll, type Mounted } from './harness'
 
 /**
- * # W4.26 · the Providers screen — what is running is sampled only while a person is looking
+ * # the Providers screen — what is running is sampled only while a person is looking
  *
  * ⚑ **`25cca325`'s cost rule** (`providers-screen-2.md`, *Cost*): `providerResources()` is asked
  * every 5 s **only while the screen is mounted, the window has focus and the page is visible**; the

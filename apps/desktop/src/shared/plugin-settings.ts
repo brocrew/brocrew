@@ -91,7 +91,7 @@ export function canonicalPluginDisclosure(value: unknown): string {
   }
   return JSON.stringify(sort(value))
 }
-/** W4-approved static disclosure text. Package data is validated separately and escaped by Vue. */
+/** Approved static disclosure text. Package data is validated separately and escaped by Vue. */
 export const PLUGIN_DISCLOSURE_WORDS = Object.freeze({
   by: 'by',
   readWrite: 'Reads and writes',

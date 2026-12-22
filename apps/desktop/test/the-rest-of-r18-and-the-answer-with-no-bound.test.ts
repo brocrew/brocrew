@@ -343,7 +343,7 @@ describe('676 · the rest of R18, and the answer with no bound', () => {
       // ⚑ **D-016 · commit 7 · R3** — the asker named by the piece it owns, where it printed its id.
       // ⚑ Held behind a turn parked on a person's card, which an answer's stop never cuts.
       const asker = `conversation ${task.label} · build it`
-      // ⚑ W4.134 — in full once, then by its name alone.
+      // ⚑ in full once, then by its name alone.
       const again = host.whatToCallTheConversation(worker)
       // ⚑ What it waits for is said once: the person's answer its turn is stopped on, then why the
       // stop was not asked of that turn.

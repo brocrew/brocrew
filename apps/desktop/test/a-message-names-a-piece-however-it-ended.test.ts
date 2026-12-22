@@ -539,7 +539,7 @@ describe('F086 · F087 · F088 · a message names a piece however it ended', () 
     // an about-sentence (a brief hands its piece over; it is not ABOUT one), so it cannot muddy these.
     const secondSection = theSectionOf(secondTurn, SECOND, [FIRST])
     const firstSection = theSectionOf(firstTurn, FIRST, [SECOND])
-    // ⚑ W4.187 · a piece's title is said once a turn: where that brief went in the same turn, ahead
+    // ⚑ a piece's title is said once a turn: where that brief went in the same turn, ahead
     // of the note, it said the new title, and the note names the piece by its label alone.
     const renamed = `${second.label} · second piece, renamed`
     const byTheBrief = secondSection.indexOf(renamed) < secondSection.indexOf(ABOUT)

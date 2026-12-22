@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { runtimeScreenCode } from './lib/runtime-screen-source'
 
 /**
- * # 🔴 W4.74 · D-033 · the one glance left on a clock, and no re-read of the work on one
+ * # 🔴 D-033 · the one glance left on a clock, and no re-read of the work on one
  *
  * ⚑ Since D-033 the host pushes every move of a piece as `work`, so `RuntimeScreen` dropped its
  * three half-minute re-reads (the Team page's forest, the band, the Work tab). ⚑ One glance is left,

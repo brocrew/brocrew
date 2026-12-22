@@ -4,7 +4,7 @@ import { RecordingSink } from './lib/host-fixture'
 import { F093World } from './lib/f093-host'
 
 /**
- * 1572 · a look froze Majid's main thread for 0.7–0.9 s with almost none of it in a named store
+ * 1572 · a look froze the main thread for 0.7–0.9 s with almost none of it in a named store
  * call. Each part of a look is now named in the stall table, so the next such line says which.
  */
 let world: F093World

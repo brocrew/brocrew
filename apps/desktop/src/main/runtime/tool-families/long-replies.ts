@@ -6,7 +6,7 @@ import { type AgentToolAnswer } from '@brobot2/runtime'
 /**
  * **484 · a long list or record says its actionable lines inline, and where the rest is.**
  *
- * Majid, 25 Nov: when a reply would be long, the tool answers with a short form that ends
+ * When a reply would be long, the tool answers with a short form that ends
  * `Full reply: <path>`, and the whole reply goes to a fresh file in the system temp folder. Agents
  * on both providers open it with their own tools; the folder is the system's to clear, so nothing
  * here keeps or prunes these files. The text is made here, above both providers' adapters, so they

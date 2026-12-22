@@ -480,7 +480,7 @@ describe('transcript fold — an agent the agent dispatched (029)', () => {
    * ⚑ **035's chain and this one are the same picture from two providers, and only one of them has
    * a middle link.** Claude forwards a child's tool blocks into the parent stream, so the `Agent`
    * call that spawns a depth-2 agent is on our wire and the block above nests the card under it —
-   * measured, twice, in `sess_6b4380fa`. Codex runs each child on its own thread with its own
+   * measured, twice, in a real ledger. Codex runs each child on its own thread with its own
    * connection, so the equivalent call is announced to the CHILD and never to us: the grandchild
    * arrives as `{agentId, idKind:'thread', origin:'observed'}` and nothing else.
    *

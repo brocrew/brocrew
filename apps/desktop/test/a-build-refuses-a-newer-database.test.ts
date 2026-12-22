@@ -23,7 +23,7 @@ import {
 } from '../src/main/recovery/database-facts'
 
 /**
- * 🔴 **W4.105 · A1 — a build refuses a database a newer build migrated.**
+ * 🔴 **A1 — a build refuses a database a newer build migrated.**
  *
  *  - §1 · the premise: Drizzle's migrator says nothing on a newer database — it applies nothing.
  *  - §2 · the passes: a new database, one this build migrated, one an older build migrated.

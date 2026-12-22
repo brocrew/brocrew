@@ -346,7 +346,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
     let issued: FakeProviderSessions
     let counter = 0
     /**
-     * ⚑ This test's host on this test's store — again after a restart (W4.172), with the moments the
+     * ⚑ This test's host on this test's store — again after a restart, with the moments the
      * sign-in changed kept in its data folder, as `main/index.ts` keeps them.
      */
     function aHost(more: Partial<ConstructorParameters<typeof RuntimeHost>[0]> = {}): RuntimeHost {
@@ -682,7 +682,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       expect(host.limitsForAPerson().rows).toHaveLength(1)
     })
 
-    it('🔴 W4.172 · a sign-in change is kept across a restart: the old sign-in’s limit holds nothing after it, and a limit the new one reached still holds', async () => {
+    it('🔴 a sign-in change is kept across a restart: the old sign-in’s limit holds nothing after it, and a limit the new one reached still holds', async () => {
       const held = await anIdleConversationAndItsHandle()
       const other = await anIdleConversationAndItsHandle()
       anotherWall(claudeWall(Date.now() + 60_000))
@@ -712,7 +712,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       expect(host.limitsForAPerson().rows).toHaveLength(1)
     })
 
-    it('⛔ W4.172 · the control: without the kept moment, the old sign-in’s limit holds again after a restart', async () => {
+    it('⛔ the control: without the kept moment, the old sign-in’s limit holds again after a restart', async () => {
       const other = await anIdleConversationAndItsHandle()
       // ⚑ Work in the background holds the reopen a person's words would make, so these sends
       // only report the switch: nothing goes in that could clear a limit.
@@ -737,7 +737,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       )
     })
 
-    it('⛔ W4.172 · a kept moment still ahead of the clock is set aside: it would hide every limit until then', async () => {
+    it('⛔ a kept moment still ahead of the clock is set aside: it would hide every limit until then', async () => {
       await host.closeAll()
       signInChangesIn(db).write(new Map([['claude', Date.now() + 86_400_000]]))
       anotherWall(claudeWall(Date.now() + 60_000))
@@ -745,7 +745,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       expect(host.limitsForAPerson().rows).toHaveLength(1)
     })
 
-    it('🔴 W4.172 · a switch made while everything waits for a limit is noticed at the next look, though nothing new is sent', async () => {
+    it('🔴 a switch made while everything waits for a limit is noticed at the next look, though nothing new is sent', async () => {
       await host.closeAll()
       host = aHost({ lookAtTheLimitAgainMs: 60 })
       const held = await anIdleConversationAndItsHandle()
@@ -762,7 +762,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       expect(store.events(held.id).some((entry) => entry.event.type === 'reopened')).toBe(true)
     })
 
-    it('🔴 W4.172 · the look asks the oldest conversation, whatever it holds: a switch is found though only a conversation begun after it holds words', async () => {
+    it('🔴 the look asks the oldest conversation, whatever it holds: a switch is found though only a conversation begun after it holds words', async () => {
       await host.closeAll()
       host = aHost({ lookAtTheLimitAgainMs: 60 })
       const idle = await anIdleConversationAndItsHandle()
@@ -795,7 +795,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       expect(asked).toBeLessThanOrEqual(1)
     })
 
-    it('🔴 W4.172 · the receipt says what really ends the wait: the reset at the latest, sooner when Claude takes work again', async () => {
+    it('🔴 the receipt says what really ends the wait: the reset at the latest, sooner when Claude takes work again', async () => {
       const id = await anIdleConversation()
       anotherWall(claudeWall(Date.now() + 60_000))
       await host.queueMessage(id, 'the app has news for it', THE_APP_ITSELF)
@@ -810,7 +810,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       expect(said).not.toContain('It also waits for the turn')
     })
 
-    it('🔴 W4.172 · held behind a turn at a limit, the receipt says it waits for both — and the reset is armed though the conversation is busy', async () => {
+    it('🔴 held behind a turn at a limit, the receipt says it waits for both — and the reset is armed though the conversation is busy', async () => {
       await host.closeAll()
       host = aHost({ lookAtTheLimitAgainMs: 60 })
       const { sessionId: parked } = await host.createSession(
@@ -841,7 +841,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       await waitFor(() => host.limitsForAPerson().rows.length === 0, 'the look to find the switch')
     })
 
-    it('⚑ W4.172 · …and Codex’s says only what Codex has: a completed turn', async () => {
+    it('⚑ …and Codex’s says only what Codex has: a completed turn', async () => {
       const { sessionId: id } = await host.createSession(
         { ...aCodexChoice, approvalMode: 'auto', cwd: root },
         window,
@@ -855,7 +855,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       )
     })
 
-    it('🔴 W4.172 · reopened on a new sign-in that is at a limit too, the receipt says the reopen alone does not send it', async () => {
+    it('🔴 reopened on a new sign-in that is at a limit too, the receipt says the reopen alone does not send it', async () => {
       const late = await anIdleConversationAndItsHandle()
       const other = await anIdleConversationAndItsHandle()
       anotherWall(claudeWall(Date.now() + 60_000))
@@ -884,7 +884,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       )
     })
 
-    it('🔴 W4.172 · a reopen that waits for something, at a limit: the receipt says when it reopens and that the limit holds after it, and it does', async () => {
+    it('🔴 a reopen that waits for something, at a limit: the receipt says when it reopens and that the limit holds after it, and it does', async () => {
       const other = await anIdleConversationAndItsHandle()
       const { sessionId: parked } = await host.createSession(
         { provider: 'claude', approvalMode: 'ask', cwd: root },
@@ -925,7 +925,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       )
     })
 
-    it('⛔ W4.172 · a life this app reopened that reads as moved again at once is a launch read differently: no change is noted, and the limit still holds', async () => {
+    it('⛔ a life this app reopened that reads as moved again at once is a launch read differently: no change is noted, and the limit still holds', async () => {
       const reads = { moved: false }
       /** ⚑ How far this host's clock runs ahead of the wall clock. */
       const ahead = { ms: 0 }
@@ -983,7 +983,7 @@ describe('F074 · a usage limit is named, and what the app would start waits for
       expect(turns(held.id).some((text) => text.includes('the app has news for it'))).toBe(false)
     })
 
-    it('⚑ W4.172 · …and with no limit after the switch, it goes in as it starts, as it says', async () => {
+    it('⚑ …and with no limit after the switch, it goes in as it starts, as it says', async () => {
       const late = await anIdleConversationAndItsHandle()
       const other = await anIdleConversationAndItsHandle()
       anotherWall(claudeWall(Date.now() + 60_000))

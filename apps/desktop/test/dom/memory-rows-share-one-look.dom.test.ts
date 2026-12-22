@@ -6,7 +6,7 @@ import ConversationPane from '../../src/renderer/src/components/ConversationPane
 import { mount, paneProps, record, unmountAll } from './harness'
 
 /**
- * 🎨 **W7.128 · the three memory rows are one row** (card 434, Majid's approved mockup): a kept
+ * 🎨 **the three memory rows are one row** (card 434): a kept
  * note, a citation and the loaded index draw with one component, in the column a message uses,
  * and only kept and loaded offer the Memory store.
  */
@@ -58,7 +58,7 @@ async function drawn(event: TranscriptEvent, opened: string[] = []) {
   return view
 }
 
-describe('W7.128 · one look for every memory row', () => {
+describe('one look for every memory row', () => {
   for (const kind of KINDS) {
     it(`${kind.heading}: drawn once, with its heading, in the message column`, async () => {
       const view = await drawn(kind.event)

@@ -1,5 +1,5 @@
 /**
- * 🔴 **Questions an agent asked WITHOUT waiting for the answer** (provider follow-ups 1, W4's ruling)
+ * 🔴 **Questions an agent asked WITHOUT waiting for the answer**
  * — Codex's `request_user_input_async`, which `gpt-6.1-sol` offers: the agent writes its questions
  * into a message and its turn goes on. Nothing is waiting on the answer, so a choice picked here is
  * **an ordinary message to the conversation** — sent now if it is idle, held until its turn ends if

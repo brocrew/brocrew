@@ -439,7 +439,7 @@ describe('the answer that is not on the list, and the words around it (143)', ()
 
   it('a described option gets room; an undescribed question keeps its chip row', async () => {
     // ⚠️ **142 measured why this is a layout change and not a longer pill**: seven real descriptions
-    // reassembled from `sess_71a5b654` ran 105–177 characters, mean 142.7. A 28px chip cannot hold
+    // reassembled from a real conversation ran 105–177 characters, mean 142.7. A 28px chip cannot hold
     // one, which is what 139 and 108 both refused `description` on.
     const described = card([DESCRIBED])
     const row = described.m.host.querySelector('.options')!

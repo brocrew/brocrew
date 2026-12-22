@@ -21,7 +21,7 @@ import { closeAndRemove } from './helpers/scratch-host'
 /**
  * # 🔴 D-013 · work running in the background isn't stalled (plan §3.7, §7)
  *
- * ⚑ BroBot saw both halves live on `83be6132` (F019): Camille ran `sleep 40` in the background and
+ * ⚑ BroBot saw both halves live on `83be6132` (F019): an agent ran `sleep 40` in the background and
  * ended its turn, so its work read *stalled* and its giver was told it wasn't moving; then its
  * background wake answered, and nothing recorded that as a turn.
  *

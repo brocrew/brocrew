@@ -7,7 +7,7 @@
 //
 // ⚑ A tag names its platforms: `windows-beta-N` builds Windows, `mac-beta-N` builds the Mac, and
 // `beta-N` builds both into ONE prerelease, so each job's text is the same whichever job makes the
-// release first. ⚑ W4.109 — a version tag (`v0.1.0`, `v0.2.0-beta.1`) is a release of both,
+// release first. ⚑ a version tag (`v0.1.0`, `v0.2.0-beta.1`) is a release of both,
 // the one BroCrew's updater reads. ⛔ A tag that names none is an error: a workflow that publishes on
 // it publishes nothing a person could be told how to install.
 //
@@ -19,7 +19,7 @@ const ANTHROPIC_KEYS = 'https://platform.claude.com/settings/keys'
 const OPENAI_KEYS = 'https://platform.openai.com/api-keys'
 const CLAUDE_CODE_SETUP = 'https://code.claude.com/docs/en/setup'
 
-/** ⚑ W4.109 — a version tag: `vX.Y.Z` (a release) or `vX.Y.Z-beta.N` (a beta), else null. */
+/** ⚑ a version tag: `vX.Y.Z` (a release) or `vX.Y.Z-beta.N` (a beta), else null. */
 export function versionOf(tag) {
   const match = /^v(\d+\.\d+\.\d+)(-beta\.\d+)?$/.exec(tag)
   return match === null

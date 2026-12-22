@@ -209,7 +209,7 @@ interface Shown {
 }
 
 async function show(over: Shown = {}): Promise<Mounted> {
-  // ⚑ W4.183 · the drawer docks up to 560px now, so the graph needs this much room to sit at zoom 1.
+  // ⚑ the drawer docks up to 560px now, so the graph needs this much room to sit at zoom 1.
   await page.viewport(1300, 808)
   screenFacts().update({ railSays: over.rail ?? null })
   const opened = over.opened ?? []

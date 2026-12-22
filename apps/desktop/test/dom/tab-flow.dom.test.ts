@@ -237,7 +237,7 @@ const Harness = defineComponent({
  *
  * ⛔ **Presses only what the TABLE claims** — `[data-cy^="info-why-"]` and `instructions-why` — so
  * this cannot smuggle an unclaimed hook onto the screen and make the exempt-list rule pass over it.
- * ⚑ `718`'s `context-compact-now` left with the Context tab (W4.208): it is in a popup now.
+ * ⚑ `718`'s `context-compact-now` left with the Context tab: it is in a popup now.
  */
 async function openDisclosures(host: HTMLElement): Promise<void> {
   const body = host.querySelector('.drawer-body')

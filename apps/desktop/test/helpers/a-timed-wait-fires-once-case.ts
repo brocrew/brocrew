@@ -24,8 +24,8 @@ interface FiresOnceContext {
 }
 
 /**
- * 🔴 846 · W1's rule: a timed wait fires once, and fires again only when the agent sets a new time.
- * Ali's RC28 run: a child woke at its time, left the wait as it was, and got the same notice again
+ * 🔴 846 · a timed wait fires once, and fires again only when the agent sets a new time.
+ * Seen in a release candidate: a child woke at its time, left the wait as it was, and got the same notice again
  * when the app restarted.
  */
 export function registerATimedWaitFiresOnceCases(context: FiresOnceContext): void {

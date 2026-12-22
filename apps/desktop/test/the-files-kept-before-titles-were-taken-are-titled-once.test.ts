@@ -22,7 +22,7 @@ import type { RuntimeChangeMessage } from '../src/shared/runtime-ipc'
  * kept now is titled by (`resourceTitle`): a Markdown file or a page is read through
  * `resourceBytes`, which re-checks the hash; a file whose bytes are gone, unreadable or changed, and
  * every other form, is titled by its name. ⚑ It answers how many it titled and, since its second
- * half (W4.98), how many files an older reader titled (by their name, or by a heading before front
+ * half, how many files an older reader titled (by their name, or by a heading before front
  * matter was read) it titled again — none of the rows here, whose title is what their bytes give or
  * whose bytes cannot be read. This file measures it over a real
  * `RuntimeHost`, a real SQLite store and a real resources tree in a temp `userData`, on the Fake

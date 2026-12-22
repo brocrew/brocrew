@@ -1336,7 +1336,7 @@ describe('395 · the interruption that looks like a provider fault', () => {
         spawnedBy: true,
         parent: true,
         // ⚑ **D-016 · commit 7 · R2** · the work that names this conversation — what `list_agents`'
-        // line leads with — ⚑ and (W4.209) what to call its parent, by the piece it started it from.
+        // line leads with — ⚑ and what to call its parent, by the piece it started it from.
         named: true,
         parentCalled: true,
         // ⚑ **D-016** · the spawn's time and reason went with `spawn_agent`; the card names the work

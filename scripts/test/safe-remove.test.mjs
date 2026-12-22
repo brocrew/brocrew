@@ -576,7 +576,7 @@ describe('🔴 the two containment directions the first draft did not have', () 
   })
 })
 
-describe('🔴 W4.124 · a never-touch folder by its other spelling is the same folder', () => {
+describe('🔴 a never-touch folder by its other spelling is the same folder', () => {
   /**
    * macOS shows every folder on its Data volume twice: at `/`, and under the volume's own mount point
    * `/System/Volumes/Data`. `realpath(3)` returns either spelling as given, so string comparisons of

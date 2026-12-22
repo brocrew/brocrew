@@ -161,7 +161,7 @@ export type GivenLaunch =
       /**
        * `before-this-build`: its last launch is not one this app recorded — before launches were
        * recorded, by another app (an imported conversation), or by its provider in a home this app
-       * made before this app took it in (an adopted one, W4.177). `not-kept`: its launch could not
+       * made before this app took it in (an adopted one). `not-kept`: its launch could not
        * keep a record. `never-launched`: nothing has been launched yet.
        */
       readonly why: 'before-this-build' | 'not-kept' | 'never-launched'

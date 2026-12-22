@@ -289,9 +289,9 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
       feed(createTranscript(), reading({ kind: 'proportional', used: 90_000, window: 200_000 })),
       facets,
     )
-    // ⚑ W4.183 · a run-strip item now; its figure drawn, its detail on its title.
+    // ⚑ a run-strip item now; its figure drawn, its detail on its title.
     expect(full).toContain('class="run-figure context"')
-    // ⚑ W4.183 · v3 draws the context in tokens; the share of the window is on its title.
+    // ⚑ v3 draws the context in tokens; the share of the window is on its title.
     expect(full).toContain(`>${formatTokens(90_000)}<`)
     expect(full).toContain(`45% of ${groupTokens(200_000)} tokens`)
     const counted = await render(
@@ -302,7 +302,7 @@ describe('the panel renders as a way in, and says so when there is nothing (037)
     expect(counted).not.toContain('%<')
   })
 
-  // ⚑ **W4.208 · the figure is the Context popup's door**, so it is drawn before the first reading
+  // ⚑ **the figure is the Context popup's door**, so it is drawn before the first reading
   // too — as an em-dash, never a zero and never a figure made of nothing.
   it('⚑ THE CONTROL — nothing reported, an em-dash and no figure', async () => {
     const html = await render(createTranscript(), { facets: { doing: 'idle' as const } })

@@ -117,7 +117,7 @@ describe('§2 · the installer starts only after the app has shut down', () => {
     ])
   })
 
-  it('🔴 W4.128 · another folder: chose → shut down → BroCrew’s own installer and way back — and not electron-updater’s', () => {
+  it('🔴 another folder: chose → shut down → BroCrew’s own installer and way back — and not electron-updater’s', () => {
     const folder = 'C:\\Users\\r\\BroBot workspaces\\Research one'
     const ours = `updates: installing C:\\Users\\r\\AppData\\Local\\@brobot2desktop-updater\\pending\\BroCrew-Setup-${VERSION_B}-x64.exe, then reopening BroCrew with --user-data-dir=${folder}`
     expect(

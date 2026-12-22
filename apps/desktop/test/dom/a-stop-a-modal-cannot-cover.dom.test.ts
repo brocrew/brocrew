@@ -266,7 +266,7 @@ const PATHS = [
     cy: 'session-tools',
     open: () => h(SessionTools, { tools: TOOLS }),
   },
-  // W4.183 · the agent panel's two popups, at their widest: every piece, and every file.
+  // the agent panel's two popups, at their widest: every piece, and every file.
   {
     host: 'SessionPanel',
     panel: 'AllTasksDialog',

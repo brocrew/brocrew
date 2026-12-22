@@ -630,7 +630,7 @@ describe('adopting existing sessions', () => {
     // ⚑ `717` F-1, step 10, measured: the front door's Claude conversation was closed 29 ms after
     // its send, before `system/init`; its row kept `external_ref` NULL; the CLI still wrote
     // `07647b98-….jsonl`, opening with this app's own preamble — and the next scan adopted it as
-    // `sess_88e89dcc`. One conversation, two rows.
+    // a second one. One conversation, two rows.
     //
     // ⚠️ **The REAL Claude adapter (and its real `sessionExists`) over a scripted `Query`, the real
     // discovery walk and the real store** — the question is whether the launch, the close and the

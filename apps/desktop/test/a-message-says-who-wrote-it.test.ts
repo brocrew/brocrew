@@ -639,7 +639,7 @@ describe('624 · a message says who wrote it', () => {
       // build whose vocabulary has moved reaches this reader as a word it does not know —
       // `endingMeans`' shape, and the caption is the one position on the row whose whole job is
       // to say why the words are there. ⚑ **D-016 · the reachable ones are retired words**: an old
-      // ledger's `a-decision-a-person-made`, and since W4.178 its
+      // ledger's `a-decision-a-person-made`, and since then its
       // `a-question-that-will-not-be-answered`, each read as one generic sentence rather than itself.
       for (const unknown of [
         'a-word-from-a-later-build',
@@ -686,7 +686,7 @@ describe('624 · a message says who wrote it', () => {
       piece: 'work_30277c05-0000-4000-8000-000000000001',
       label: 'W1.2',
       title: 'plan the world-clock page',
-      owner: 'sess_a2d504f1-0000-4000-8000-000000000002',
+      owner: 'sess_a1b2c3d4-0000-4000-8000-000000000002',
       questionLostAtRestart: false,
     } as const
 

@@ -15,7 +15,7 @@ import {
 } from '../src/main/data-folder'
 
 /**
- * 🔴 **W4.90 — the product's name in packaging, and nobody's data moves.**
+ * 🔴 **the product's name in packaging, and nobody's data moves.**
  *
  *  - §1 · the pin: no launch that names no folder of its own can land anywhere but the folder every
  *    build has used, and a launch that names one keeps it.
@@ -125,7 +125,7 @@ describe('§3 · the names the OS shows, and the identity it keeps', () => {
   })
 })
 
-describe('§4 · W4.105 · A0 — what the footer calls the workspace', () => {
+describe('§4 · A0 — what the footer calls the workspace', () => {
   const aFolder = (name: string): string => {
     const root = mkdtempSync(join(tmpdir(), 'brobot-workspace-name-'))
     roots.push(root)

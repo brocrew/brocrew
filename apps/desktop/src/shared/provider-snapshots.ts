@@ -1,7 +1,7 @@
 import type { Provider } from '@brobot2/shared'
 
 /**
- * 🔴 **W4.164 · F093 R3 — what each bundled provider puts in front of its model on its own**: its
+ * 🔴 **F093 R3 — what each bundled provider puts in front of its model on its own**: its
  * system prompt, the fixed parts of its context, and its built-in tools — captured from the
  * provider's own model-bound request, per bundled version and per model, by
  * `pnpm run snapshots:providers` (`apps/desktop/smoke/provider-snapshots.smoke.ts`).
@@ -62,7 +62,7 @@ export interface SnapshotPart {
   /** For the tools: each one. */
   readonly tools?: readonly SnapshotTool[]
   /**
-   * 🔴 **W4.186 · what of this part differs from one conversation to another**, in plain words —
+   * 🔴 **what of this part differs from one conversation to another**, in plain words —
    * by the agent's own setup (its servers, its skills, its sub-agent types) or by the account it
    * runs on (the features it has). ⚑ The snapshot was captured with none of those, so for such a
    * part it is what Claude Code sends with nothing added, never this agent's exact list. ⚠️ Said

@@ -189,7 +189,7 @@ const view = computed(() =>
         {{ view.short }}
       </p>
 
-      <!-- 🔴 **How old this is** — said only for rows kept after a read that did not answer (W4.74):
+      <!-- 🔴 **How old this is** — said only for rows kept after a read that did not answer:
            an answered list is read again on every move of its work, so it is the current one. -->
       <p v-if="view.asOf" class="covers" data-cy="work-age">Last updated {{ view.asOf }}</p>
     </template>

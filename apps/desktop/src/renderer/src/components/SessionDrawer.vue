@@ -330,7 +330,7 @@ function steer(event: KeyboardEvent, at: number): DrawerTab | null {
 
 .session-drawer {
   display: flex;
-  /* ⚑ W4.183 · it fills its track: the agent card inside sizes against it (an inline-size
+  /* ⚑ it fills its track: the agent card inside sizes against it (an inline-size
      container), so the drawer cannot take its width from its content. */
   width: 100%;
   min-width: 0;

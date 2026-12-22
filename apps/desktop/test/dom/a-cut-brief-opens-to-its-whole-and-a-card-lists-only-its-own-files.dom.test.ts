@@ -56,7 +56,7 @@ import { AT, edge, givenW13, kept } from './work-card-files.fixture'
 
 /* ------------------------------------------------------------------ fixtures */
 
-const OWNER = 'sess_0d870a6d-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
+const OWNER = 'sess_0d1e2f3a-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
 
 const IDS = [{ id: 'aid:dev', slug: 'dev', displayName: 'Ayo' }] as unknown as AgentIdentity[]
 

@@ -542,7 +542,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     await waitFor(() => stopped(0), 'A to be stopped without its schedule')
   })
 
-  /** ⚑ W4.210 · the countdown the host holds for this one conversation. */
+  /** ⚑ the countdown the host holds for this one conversation. */
   const countdownOf = (id: string): Countdown => {
     const timer = (
       host as unknown as {
@@ -563,7 +563,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     return [(status.agent as { state: string }).state, row?.state ?? '']
   }
 
-  it('⚑ W4.210 · an agent whose ask against another’s rules waits on a person is stopped, the ask stays in front of them, and their decision starts nothing and clears it', async () => {
+  it('⚑ an agent whose ask against another’s rules waits on a person is stopped, the ask stays in front of them, and their decision starts nothing and clears it', async () => {
     await bringIdentityIntoBeing('worker-b')
     await bringIdentityIntoBeing('agent-a')
     const a = await opens('agent-a')
@@ -609,7 +609,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     expect(listed(a)?.state.is).toBe('idle')
   })
 
-  it('⚑ W4.210 · an agent a person wrote to, with work it was given open, is stopped, owes no reply without an open request, and starts again on their next message', async () => {
+  it('⚑ an agent a person wrote to, with work it was given open, is stopped, owes no reply without an open request, and starts again on their next message', async () => {
     const { pm, quiet } = await aPmAndTwoWorkers()
     // The brief's turn ends (the giver's), then a person writes and that turn ends with the piece open.
     await letTheTurnFinish(quiet)
@@ -658,7 +658,7 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
     expect(runningOf(quiet)).toBe('in-a-window')
   })
 
-  it('⚑ W4.210 · an agent that asked a person is stopped, still needs you, and the person’s answer in the window starts it again and reaches it', async () => {
+  it('⚑ an agent that asked a person is stopped, still needs you, and the person’s answer in the window starts it again and reaches it', async () => {
     const { pm, quiet } = await aPmAndTwoWorkers()
     await letTheTurnFinish(quiet)
     const asked = await callOn(agentToolsFor(host, quiet), 'ask_question', {
@@ -703,8 +703,8 @@ describe('D-018 · a quiet conversation is stopped by the app, and woken by its 
   })
 
   /**
-   * ⚑ The answer path through an agent's tools, checked for W4.210: waiting on an answer was
-   * already stoppable (D-017 · R4), so this pins the restart, not the change.
+   * ⚑ The answer path through an agent's tools: waiting on an answer was already
+   * stoppable (D-017 · R4), so this pins the restart.
    */
   it('an agent that asked its giver is stopped, and the giver’s answer through its tools starts it again and reaches it', async () => {
     const { pm, asks } = await oneAsksAndBothTurnsEnd()

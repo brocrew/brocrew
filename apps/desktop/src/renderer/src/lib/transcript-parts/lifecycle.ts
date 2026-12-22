@@ -774,7 +774,7 @@ export function detachment(
 export const QUIET_BY_ITS_LABEL: ReadonlySet<string> = new Set([
   'command_lifecycle',
   'vcs_state_changed',
-  // ⚑ Claude's `{"type":"ping"}` stream keepalive, once stored as a malformed frame (W1, F081).
+  // ⚑ Claude's `{"type":"ping"}` stream keepalive, once stored as a malformed frame (F081).
   'ping (incomplete)',
 ])
 

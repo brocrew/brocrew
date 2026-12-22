@@ -217,7 +217,7 @@ describe('728 · R93 — a server’s form on Claude', () => {
     }
   })
 
-  it('⛔ a url form (since CLI 2.1.287 it reaches the host) gets the server’s card with its link — and since W4.28, *I opened it*', async () => {
+  it('⛔ a url form (since CLI 2.1.287 it reaches the host) gets the server’s card with its link — and *I opened it*', async () => {
     const urlForm = {
       serverName: 'probe728',
       message: 'Visit a page.',
@@ -309,7 +309,7 @@ describe('provider follow-ups 1 · the link a server asks a person to open', () 
   it('is carried as sent, and said as the server’s', () => {
     const asked = ask('https://example.invalid/auth')
     expect(asked?.url).toBe('https://example.invalid/auth')
-    // ⚑ The link FIRST, so the card's length bound can never cut it (W4.28 review).
+    // ⚑ The link FIRST, so the card's length bound can never cut it.
     expect(elicitationWords(asked!)).toBe(
       '\n\nkibana’s link: https://example.invalid/auth\n\nkibana says: Sign in.',
     )
@@ -334,7 +334,7 @@ describe('provider follow-ups 1 · the link a server asks a person to open', () 
   })
 })
 
-describe('W4.28 · *I opened it* — only a person’s press answers it', () => {
+describe('*I opened it* — only a person’s press answers it', () => {
   const URL_FORM = {
     serverName: 'probe728',
     message: 'Visit a page.',

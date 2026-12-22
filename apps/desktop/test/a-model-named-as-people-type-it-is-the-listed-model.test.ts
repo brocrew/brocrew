@@ -11,7 +11,7 @@ import {
 } from '../src/renderer/src/lib/model-lists'
 
 /**
- * # W4.42 · a model named in another letter case, or with spaces around it, is the same model
+ * # a model named in another letter case, or with spaces around it, is the same model
  * (`5d5a991a`)
  *
  * ⚑ A last pick stored as `claude-opus-5-5[1M]` is the list's `claude-opus-5-5[1m]`: the picker adds

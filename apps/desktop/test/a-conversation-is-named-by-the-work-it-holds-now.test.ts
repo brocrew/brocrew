@@ -357,7 +357,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
       const ali = given.agent as string
       await waitFor(() => handedTo(ali).length > 0, 'the brief to reach Ali')
       const brief = handedTo(ali)[0] ?? ''
-      // ⚑ W4.187 · the direction line names the sender by its name alone: the sender line named it in full.
+      // ⚑ the direction line names the sender by its name alone: the sender line named it in full.
       expect(brief).toContain('Ada, the owner of W1.1 · Build the world clock page')
       expect(brief).not.toContain('W1.2')
     })
@@ -443,7 +443,7 @@ describe('F033 · a conversation is named by the work it holds now', () => {
         handedTo(ali).find((one) => one.includes('the routes you wired are live'))
       await waitFor(() => theNote() !== undefined, 'the note to reach Ali')
       const note = theNote() ?? ''
-      // ⚑ W4.187 · the direction line names the sender by its name alone: the sender line named it in full.
+      // ⚑ the direction line names the sender by its name alone: the sender line named it in full.
       expect(note.split('\n')[0]).toBe(
         'echo: From Ada (conversation W1.1 · Build the world clock page), about task W1.1.1 · Wire the routes (answered), in your conversation W1.1.1 · Wire the routes.',
       )

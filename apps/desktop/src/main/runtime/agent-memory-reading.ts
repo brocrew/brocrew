@@ -188,7 +188,7 @@ function storeFor(
     amendable: amendable(item.path, item.link, root),
     ...modified(item.path),
   }))
-  // ⚑ **W4.177 — and, as a page would say it, how many there are and where the next page starts**:
+  // ⚑ **and, as a page would say it, how many there are and where the next page starts**:
   // this read lists the store's fixed files and its first topic files or notes, as page one does.
   const { total, nextAfter } = memoryStoreCounts(provider, home)
   return {

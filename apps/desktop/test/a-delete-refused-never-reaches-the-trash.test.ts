@@ -24,7 +24,7 @@ import { readWorkspaceList, rememberWorkspace } from '../src/main/workspaces'
 import { aShortFolder } from './lib/a-short-folder'
 
 /**
- * 🔴 **W4.154 · F092 — every refusal of a delete, through the DELETE itself, each beside the case one
+ * 🔴 **F092 — every refusal of a delete, through the DELETE itself, each beside the case one
  * fact over that goes** (`delete-workspace.ts`). `delete-workspace.test.ts` asks most refusals of
  * `deleteVerdict` alone; here each one is asked of `deleteWorkspace` too, and the Trash it is handed
  * says whether it was ever reached.

@@ -247,7 +247,7 @@ describe('CodexRuntime — approvals', () => {
     const card = events.find((e) => e.type === 'user_input_request')
     expect(card?.type === 'user_input_request' ? card.isBlocking : undefined).toBe(false)
     // ⛔ Codex 0.160.0's `request_user_input` awaits the answer whatever `isBlocking` says, so the
-    // conversation is waiting on the person — W4's ruling (a) on provider follow-ups 1.
+    // conversation is waiting on the person.
     expect(handle.status()).toBe('waiting_permission')
     await handle.close()
     await consumer
@@ -568,7 +568,7 @@ describe('CodexRuntime — approvals', () => {
     await consumer
   })
 
-  it('605 · W4.28 · a url request draws the server’s card with its link and *I opened it* — never silence', async () => {
+  it('605 · a url request draws the server’s card with its link and *I opened it* — never silence', async () => {
     const { transport, handle, events, consumer } = await startCodexInTurn()
     transport.serverRequest(64, 'mcpServer/elicitation/request', {
       turnId: null,
@@ -600,7 +600,7 @@ describe('CodexRuntime — approvals', () => {
       id: 64,
       result: { action: 'decline', content: null, _meta: null },
     })
-    // ⚑ **W4.28 · *I opened it* is the server's `accept`, with no content** (MCP's url mode).
+    // ⚑ ***I opened it* is the server's `accept`, with no content** (MCP's url mode).
     transport.serverRequest(65, 'mcpServer/elicitation/request', {
       turnId: null,
       serverName: 'kibana',
@@ -649,7 +649,7 @@ describe('CodexRuntime — approvals', () => {
     // the test that existed sent only the two refusals and could not see it.
     const { transport, handle, events, consumer } = await startCodexInTurn()
     // ⚑ `openai/form` — an untyped schema this app cannot draw, so the card still offers no positive
-    // (a url request offers *I opened it* since W4.28).
+    // (a url request offers *I opened it*).
     transport.serverRequest(73, 'mcpServer/elicitation/request', {
       turnId: null,
       serverName: 'kibana',
@@ -1305,7 +1305,7 @@ describe('CodexRuntime — approvals', () => {
   })
 
   it('⚑ 723 · R80 CONTROL — a `url` frame wearing the marker is the server’s card, never Codex’s approval', async () => {
-    // ⛔ Only a FORM is read as Codex's approval. ⚑ Since W4.28 the server's url card offers
+    // ⛔ Only a FORM is read as Codex's approval. ⚑ The server's url card offers
     // *I opened it* — the person's own word that they made the visit, which `723`'s review said a
     // bare `accept` would have claimed for them.
     const { transport, handle, events, consumer } = await startCodexInTurn()

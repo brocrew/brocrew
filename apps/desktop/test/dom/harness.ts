@@ -166,7 +166,7 @@ export function parseColor(value: string): Rgba | null {
     const alpha = digits.length === 4 || digits.length === 8 ? channel(3) / 255 : 1
     return [channel(0), channel(1), channel(2), alpha]
   }
-  // ⚑ **W4.183 · `color(srgb r g b / a)`** — what Chromium computes a `color-mix()` to, with each
+  // ⚑ **`color(srgb r g b / a)`** — what Chromium computes a `color-mix()` to, with each
   // channel from 0 to 1. The card's tints are the theme's accent mixed into its panel.
   const srgb = /^color\(srgb\s+([^)]+)\)$/.exec(value.trim())
   if (srgb) {

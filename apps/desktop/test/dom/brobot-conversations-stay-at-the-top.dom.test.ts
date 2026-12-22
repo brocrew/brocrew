@@ -111,7 +111,7 @@ async function draw(
   await expect.poll(() => m.all('conversations-loading').length).toBe(0)
   m.host.style.width = '252px'
   m.q('side-rail').style.cssText += '; width:100%; min-width:0; flex:1 1 0'
-  // Model W1's measured row budget; the Electron check verifies the real enclosing layout.
+  // Model the measured row budget; the Electron check verifies the real enclosing layout.
   const scroll = m.host.querySelector<HTMLElement>('.rail-scroll')!
   scroll.style.paddingRight = '23px'
   await drawnReady()

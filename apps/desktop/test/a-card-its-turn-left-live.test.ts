@@ -22,7 +22,7 @@ import { WINDOW_MAX_EVENTS } from '../src/renderer/src/lib/transcript-window'
 /**
  * 🔴 **D-001 · `738` P-1 — a card its turn ended under, while the host still held it.**
  *
- * ⚑ Measured on `sess_0d870a6d` (`smoke:ui` 47, batch 2): BroBot on Codex in `ask` called
+ * ⚑ Measured in a UI smoke run: BroBot on Codex in `ask` called
  * `spawn_agent` from a code-mode cell, the card went up (`number:2`), the model gave up waiting and
  * the turn COMPLETED with the cell still awaiting the call. No `request_resolved` came, and the
  * status stayed `waiting_permission` (the machine keeps a wait across a terminal, 122). ⛔ The fold

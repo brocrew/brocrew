@@ -42,11 +42,11 @@ export function mainProcesses(rows) {
 
 /**
  * 🔴 **The order the app wrote its last lines in** — the proof that the installer started only
- * after the app had shut down (W4.109's fix): BroBot chose to restart, its teardown reported, and
+ * after the app had shut down: BroBot chose to restart, its teardown reported, and
  * only then was the installer started, from the app's `quit`. ⚑ Read from one file the app wrote
  * both its outputs into, so the order is the order of the writes.
  *
- * ⚑ **Two ways back** (W4.128): the default workspace's is the installer's own (electron-updater
+ * ⚑ **Two ways back**: the default workspace's is the installer's own (electron-updater
  * runs it with `--force-run`); another folder's is BroBot's (a waiting PowerShell runs the
  * installer, then BroBot on `folder`), and then electron-updater starts nothing.
  */

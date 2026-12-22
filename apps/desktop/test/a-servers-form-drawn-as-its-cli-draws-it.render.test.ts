@@ -376,7 +376,7 @@ describe('§0 · what main’s host sends — the premise every section below st
     expect(named).toEqual(composedZeroFieldCard('number:71'))
   })
 
-  it('⚑ the url form reaches the window marked as the server’s too — since W4.28 with *I opened it*', () => {
+  it('⚑ the url form reaches the window marked as the server’s too — with *I opened it*', () => {
     const { card: sent } = captured.urlNoTurn
     // ⚑ provider follow-ups 1 · …carrying the page the server asks for, as the server sent it.
     expect(sent.mcpServerAsks).toEqual({ server: SERVER, url: 'https://example.invalid/auth' })
@@ -438,7 +438,7 @@ describe('§1 · the conversation’s card — the server asking, in the CLI’s
     ])
   })
 
-  it('🔴 the url form is the server’s card too — *MCP server* — and its Allow is *I opened it* (W4.28)', async () => {
+  it('🔴 the url form is the server’s card too — *MCP server* — and its Allow is *I opened it*', async () => {
     const html = await card(cardItem(captured.urlNoTurn))
     // ⛔ What `main` draws.
     expect(chipsOf(html)).not.toContain('command')

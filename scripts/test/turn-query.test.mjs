@@ -172,8 +172,8 @@ describe('704 · what Codex did with the turn step 48 interrupted', () => {
   })
 
   it('🔒 the ref query refuses an id of an unexpected shape, like the turn query', () => {
-    expect(providerRefQuery('sess_2b8cb119-0031-40ef-825a-9f506acf5b85')).toContain(
-      "WHERE id = 'sess_2b8cb119-0031-40ef-825a-9f506acf5b85'",
+    expect(providerRefQuery('sess_2a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d')).toContain(
+      "WHERE id = 'sess_2a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d'",
     )
     expect(() => providerRefQuery("x' OR '1'='1")).toThrow(/unexpected shape/)
     expect(() => providerRefQuery(null)).toThrow(/unexpected shape/)

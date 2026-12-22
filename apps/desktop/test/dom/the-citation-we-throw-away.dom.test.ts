@@ -91,7 +91,7 @@ describe('319 §1.4 · it says who reported it, and does not blur into the write
    */
   it('says the provider reported it AND that it is the agent’s own account', () => {
     const view = pane([recall()])
-    // W7.128's approved words: reported with the reply, which is the provider's account.
+    // The approved words: reported with the reply, which is the provider's account.
     expect(view.q('memory-recall-provenance').textContent?.trim()).toBe('Reported with the reply')
     expect(view.q('memory-recall-heading').textContent?.trim()).toBe('Cited memory')
     expect(view.q('memory-recall').textContent?.toLowerCase()).not.toContain('tool call')

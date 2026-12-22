@@ -597,7 +597,7 @@ describe('713 §1 · R59 — the host, over the REAL Codex adapter', () => {
     // R3 — the piece the pm owns, composed from the product's own parts.
     const pmNamed = app.store.workThatNames(pm)
     if (pmNamed === null) throw new Error('the pm holds no piece, so no piece addresses it')
-    // ⚑ W4.178 · the agent's `/compact` is the brief of a give: a brief says nothing of a note.
+    // ⚑ the agent's `/compact` is the brief of a give: a brief says nothing of a note.
     const answering = theDirectionLine(
       `${agentName('pm-713', app.store.agentIdentities())}, ${theOwnerOf(pmNamed)}`,
       'caller',

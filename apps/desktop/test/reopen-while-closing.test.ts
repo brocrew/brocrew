@@ -21,7 +21,7 @@ import { RecordingSink } from './lib/host-fixture'
  *
  * ```
  * timed out waiting for the resumed session — the screen says status= sessions=0 events=0
- * error="session is already open: sess_16c09777-…"
+ * error="session is already open: sess_…"
  * ```
  *
  * ⚠️ **It is not a race between two users.** It is one user doing the only thing the app offers

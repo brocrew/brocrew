@@ -17,7 +17,7 @@ import { sameLocalDay } from '../src/shared/local-time'
 import { permanenceInWords } from '../src/main/runtime/agent-tool-answer-words'
 
 /**
- * 🔴 **W4.154 · F089–F091 — the words a model reads, WORD FOR WORD** (`52872cc0`, `8e0773c3`).
+ * 🔴 **F089–F091 — the words a model reads, WORD FOR WORD** (`52872cc0`, `8e0773c3`).
  *
  * The devs' own tests compare these refusals with the functions and constants that build them
  * (the take-back formatter), so a sentence
@@ -45,7 +45,7 @@ const heldEndedWords = (label: string, title: string, outcome: string, ending: s
   `Not changed: task ${label} · ${title} has ended (${outcome}) and keeps that outcome. ${ending}. Stop work on it; no further reply is owed.`
 
 /** `FakeRuntime` with the toolset each launch was handed captured, so a test can act as that agent. */
-describe('W4.154 · F089–F091 · a piece you hold, or yourself, said word for word', () => {
+describe('F089–F091 · a piece you hold, or yourself, said word for word', () => {
   let userData: string
   let root: string
   let db: AppDatabase

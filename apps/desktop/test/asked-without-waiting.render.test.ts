@@ -11,7 +11,7 @@ import {
 } from '../src/renderer/src/lib/asked-without-waiting'
 
 /**
- * 🔴 **Provider follow-ups 1 · questions an agent asked WITHOUT waiting, as choices** — W4's ruling:
+ * 🔴 **Provider follow-ups 1 · questions an agent asked WITHOUT waiting, as choices**:
  * picking one sends the answer as an ordinary message to the conversation (held if it is busy),
  * because the turn has moved on and nothing awaits it — and the card says so plainly.
  */

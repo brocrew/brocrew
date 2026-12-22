@@ -6,7 +6,7 @@ import {
 } from '../src/renderer/src/lib/command-palette'
 
 /**
- * # W4.10 · ⌘K reaches the Providers screen by what a person is looking for (`2caad6d2`)
+ * # ⌘K reaches the Providers screen by what a person is looking for (`2caad6d2`)
  *
  * ⚑ `command-palette.test.ts` pins that `go-providers` is built, in the rail's order. What it does
  * not reach is the reason the row carries keywords at all: a person with a key to add, a limit to

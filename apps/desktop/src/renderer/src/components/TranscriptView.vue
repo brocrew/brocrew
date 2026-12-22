@@ -532,7 +532,7 @@ defineExpose({ focusItem })
           :can-open="props.canOpenImages"
           @open="() => $emit('openImage', row.item as ImageItem)"
         />
-        <!-- ⛔ **The conversation's memory, in both modes** (318, 319, 332, W7.128): a note kept in
+        <!-- ⛔ **The conversation's memory, in both modes** (318, 319, 332): a note kept in
            the store during a turn, files the agent cited, and the index loaded at launch. One row,
            one look. Store access is gated by the surface because `ReadingPane` has no drawer. -->
         <MemoryEntry

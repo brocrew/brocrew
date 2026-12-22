@@ -27,7 +27,7 @@ import { holdTheCatalogue } from './lib/answered-catalogue'
 holdTheCatalogue()
 
 /**
- * # W4.26 · W4.63 — the Providers card's usage, in a person's words
+ * # The Providers card's usage, in a person's words
  *
  * ⚑ **`25cca325`** added `readingSays`: one line per metered window, near a limit or not —
  * *"Weekly limit: 42% used; it resets in 4 days."* — the reset relative to now, its exact moment on

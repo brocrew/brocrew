@@ -539,11 +539,11 @@ describe('switching the approval mode mid-conversation — Codex (034)', () => {
 })
 
 /**
- * 🔴 **W4.189 · a give's folder is a work-folder grant on the conversation** — on Codex, extra
+ * 🔴 **a give's folder is a work-folder grant on the conversation** — on Codex, extra
  * `writableRoots` of the `ask` sandbox: on every `turn/start`, and on the thread itself at
  * `thread/start` and `thread/resume`. ⛔ Nothing in `auto`. ⚑ Next-turn, like the settings 076 made.
  */
-describe('W4.189 · work folders are writable roots of the ask sandbox — Codex', () => {
+describe('work folders are writable roots of the ask sandbox — Codex', () => {
   const sandboxOf = (transport: FakeTransport, turn: number) =>
     turnParams(transport)[turn]?.['sandboxPolicy']
   const configOf = (transport: FakeTransport, method: 'thread/start' | 'thread/resume') =>

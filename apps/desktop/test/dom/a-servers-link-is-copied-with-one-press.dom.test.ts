@@ -6,9 +6,9 @@ import type { PermissionItem, PermissionOutcome } from '../../src/renderer/src/l
 import { mount, unmountAll, type Mounted } from './harness'
 
 /**
- * # W4.42 · an MCP server's link card has a Copy link button (`cd842ee3`)
+ * # an MCP server's link card has a Copy link button (`cd842ee3`)
  *
- * ⚑ Gabi: *"a copy button or link control for the server's link"*. One press copies the address the
+ * ⚑ One press copies the address the
  * server asked the person to open; the card then says *"Copied. Open it in your browser, then answer
  * here."*, or, when the system refuses, *"Couldn’t copy it. Select the link in the text below
  * instead."*

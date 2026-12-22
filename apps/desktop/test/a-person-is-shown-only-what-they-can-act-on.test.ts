@@ -6,8 +6,8 @@ import {
 } from '../src/shared/work-incidents'
 
 /**
- * *Work that needs you* lists what a person can do something about. The three things Majid saw on
- * 3 Dec and could do nothing about were a piece held on purpose and not marked held (a stall the
+ * *Work that needs you* lists what a person can do something about. Three things
+ * it once showed that a person could do nothing about were a piece held on purpose and not marked held (a stall the
  * holder and its giver own), a piece whose second part waits on a release and is not marked (the
  * same), and a wait on something that had already ended (the holder's mark to settle).
  */

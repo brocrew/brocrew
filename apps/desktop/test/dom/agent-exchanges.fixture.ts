@@ -2,7 +2,7 @@ import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import type { AgentIdentity } from '../../src/shared/runtime-ipc'
 
 export const EXCHANGE_AT = Date.UTC(2026, 9, 7, 16, 55)
-export const EXCHANGE_OTHER = 'sess_0d870a6d-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
+export const EXCHANGE_OTHER = 'sess_0d1e2f3a-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
 export const EXCHANGE_WORDS =
   '# Bakery plan\n\n**Read** the `menu` and [guide](https://example.com/guide).\n\n- Keep the colours.\n- Test the buttons.\n\n```ts\nconst ready = true\n```\n\nThe whole brief ends here.'
 export const EXCHANGE_IDS = [

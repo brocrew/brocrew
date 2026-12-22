@@ -6,7 +6,7 @@
 /**
  * How much of one kind of stored provider chatter (an `unknown` event, by its provider, category
  * and label) history keeps: `newest` rows per conversation at any age, the rest removed. A kind
- * with no entry keeps the ordinary rule. Decided with Majid on 26 Nov 2026 (W26, provider-events-list).
+ * with no entry keeps the ordinary rule.
  */
 export interface KeptChatter {
   /** The category the adapter files this kind under; a row filed otherwise keeps the ordinary rule. */

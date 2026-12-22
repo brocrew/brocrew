@@ -21,8 +21,8 @@ import {
 import { CLAUDE_COMPACTION_NOTE } from '../provider-capability-fixture'
 
 /**
- * **The context meter in a real engine** (087 acceptance 8) — the Dropped tab's body until W4.208,
- * the Context popup the card's context figure opens since.
+ * **The context meter in a real engine** (087 acceptance 8) — once the Dropped tab's body, now
+ * the Context popup the card's context figure opens.
  *
  * The first new surface built since 083's harness landed, and it is *exactly the shape of the defect
  * that justified building it*: a theme-scoped column beside paper, whose appearance is decided by
@@ -47,7 +47,7 @@ const compaction = (over: Record<string, unknown> = {}): TranscriptEvent =>
   ({ type: 'compaction', source: 'compact_boundary', ...over }) as never
 
 /**
- * ⚑ **W4.208** — the pane, its drawer on Open, and the card's context figure pressed, in a window
+ * ⚑ the pane, its drawer on Open, and the card's context figure pressed, in a window
  * at least the app's own floor wide: the popup is sized against the window, and the runner's
  * default 414 px page leaves it no room at all.
  *
@@ -253,7 +253,7 @@ describe('pressure is a different register from attention (086 §2)', () => {
 })
 
 describe('pressure raises no attention trace (086 §2 / 087 §3)', () => {
-  // ⚑ **W4.208 · the strip's level line left with the Context tab**; what stays is the rule it
+  // ⚑ **the strip's level line left with the Context tab**; what stays is the rule it
   // kept: a full context window is not a question.
   it('at the redline the amber attention dot and bar are still nowhere', async () => {
     const m = await openContext(reading({ kind: 'proportional', used: 258000, window: 258400 }))

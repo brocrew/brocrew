@@ -49,7 +49,7 @@ function indexOfTheMessage(provider: Provider, all: readonly string[], words: st
 const asked = (text: string, over: Partial<TurnAsked> = {}): TurnAsked => ({
   by: 'handed-over',
   text,
-  // ⚑ W4.204 · no earlier message with this text: the first.
+  // ⚑ no earlier message with this text: the first.
   before: [],
   life: null,
   ...over,

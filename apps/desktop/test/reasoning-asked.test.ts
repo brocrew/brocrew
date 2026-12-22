@@ -47,7 +47,7 @@ import { EFFORT_LAUNCH_CASES } from './fixtures/effort-launches'
 
 /**
  * ⚑ **D-042 · the provider's answer for one case** — the corpus's `models`, as `ClaudeRuntime` now
- * maps Claude's rows: `defaultEffort: 'medium'` on a row that lists `medium` (W4.28; `high` until then, F3), none on a row that
+ * maps Claude's rows: `defaultEffort: 'medium'` on a row that lists `medium` (`high` until then, F3), none on a row that
  * lists no levels. `null` is *"nobody has answered"*, which the host's probe reads as a refusal.
  */
 class Answering extends FakeRuntime {
@@ -66,7 +66,7 @@ class Answering extends FakeRuntime {
  * ⚑ **D-042 · the header each launch R1 completes now reads** — by hand, keyed by the corpus's own
  * case names. Every other case reads the corpus's `header`, unchanged.
  *
- *  - nothing named → Claude's `default` at `medium` (W4.28), by name: no list is needed to say it.
+ *  - nothing named → Claude's `default` at `medium`, by name: no list is needed to say it.
  *  - `opus` named alone → its row's own default effort, `medium`.
  *  - an id the list never mentioned, named alone → the provider's default effort, `medium`.
  *

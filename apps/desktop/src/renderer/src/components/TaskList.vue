@@ -299,14 +299,14 @@ const pressable = (one: CastTask): boolean => props.canOpen && one.piece.from !=
   font-size: var(--type-body);
   -webkit-line-clamp: 3;
   line-height: 1.5;
-  /* ⚑ W4.183 · a long path or link in a brief wraps rather than running past the box at 360px. */
+  /* ⚑ a long path or link in a brief wraps rather than running past the box at 360px. */
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
 .tbrief.open {
   display: block;
-  /* ⚑ W4.183 · open, it hides nothing — so it clips nothing, not even a glyph's overhang. */
+  /* ⚑ open, it hides nothing — so it clips nothing, not even a glyph's overhang. */
   overflow: visible;
 }
 

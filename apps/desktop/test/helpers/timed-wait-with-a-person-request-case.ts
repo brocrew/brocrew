@@ -28,7 +28,7 @@ const theTimeHasCome = (context: TimedWaitContext, owner: string) =>
 
 /**
  * 🔴 799 · a conversation that owes the person an answer elsewhere still wakes when its own timed
- * wait comes due: W1 decided a timed wait fires at its time, whatever is open to the person.
+ * wait comes due: a timed wait fires at its time, whatever is open to the person.
  */
 export function registerTimedWaitWithAPersonRequestCase(context: TimedWaitContext): void {
   it('wakes an expired timed wait while the conversation has an open request to the person', async () => {
@@ -55,7 +55,7 @@ export function registerTimedWaitWithAPersonRequestCase(context: TimedWaitContex
     expect(theTimeHasCome(context, owner)).toHaveLength(1)
   })
 
-  // W1 (19:16Z): the agent's newest word decides. Sara asked the person about a piece at 12:58 and
+  // The agent's newest word decides. An agent asked the person about a piece at 12:58 and
   // set a timed wait on that same piece at 18:22; the wait wakes at its time. A request made after
   // the wait still holds the piece (the older-expired-line case in a-work-wait-is-reconciled).
   it('wakes a timed wait set after a request to the person about the same piece', async () => {
@@ -80,7 +80,7 @@ export function registerTimedWaitWithAPersonRequestCase(context: TimedWaitContex
     expect(theTimeHasCome(context, owner)).toHaveLength(1)
   })
 
-  // W1 (19:44Z): the same rule for a question to another agent (Felix's case, from f3e7289e).
+  // The same rule for a question to another agent.
   const askAnotherAgent = async (owner: string, piece: string) => {
     const other = await context.create()
     const asked = await agentToolsFor(context.host(), owner)
@@ -146,7 +146,7 @@ export function registerTimedWaitWithAPersonRequestCase(context: TimedWaitContex
     heldWhenAddedAfter(askAnotherAgent),
   )
 
-  // W1 (19:44Z), third case (Felix, 72c7e859): an open piece given out holds the parent's expired
+  // Third case: an open piece given out holds the parent's expired
   // timed wait only when given after the wait was set.
   const giveAChild = async (owner: string) => {
     const tools = agentToolsFor(context.host(), owner).tools

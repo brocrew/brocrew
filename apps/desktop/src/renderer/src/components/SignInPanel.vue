@@ -58,7 +58,7 @@ const props = defineProps<{
   /** The outcome of the last gesture, in the words of whoever produced it. Never a credential. */
   notice: string | null
   noticeSummary?: string | null
-  /** ⚑ W4.10 · offer the Providers screen, where a key can be added — off where this IS that screen. */
+  /** ⚑ offer the Providers screen, where a key can be added — off where this IS that screen. */
   offerProviders?: boolean
 }>()
 

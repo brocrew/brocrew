@@ -5,7 +5,7 @@ import { aMoveRequestFixture } from './helpers/move-request-world'
 /**
  * Card 843: the person archives a worker that holds a piece of work. Its giver is told the work is
  * not being worked on, once, whether or not the worker had a question to the person open. That
- * question stays off Waiting on you while the worker is archived (W1, 29 Nov: option B).
+ * question stays off Waiting on you while the worker is archived.
  */
 describe('the person archives a worker that holds a piece of work', () => {
   const move = aMoveRequestFixture()

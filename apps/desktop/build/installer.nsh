@@ -1,4 +1,4 @@
-; W4.128 · After an update, BroCrew opens again on the workspace it was running.
+; After an update, BroCrew opens again on the workspace it was running.
 ;
 ; NSIS's own way back after an update starts BroCrew from its Start-menu shortcut with `--updated`
 ; and nothing else, which is the default workspace. For any other workspace BroCrew starts this

@@ -1,8 +1,8 @@
 /**
  * 🔴 **What every text on the Dropped and Changes tabs IS** (529; Changes added by `541`), in
  * `text-roles.ts`'s vocabulary. The Controls tab's roster went with the tab: its settings are on
- * the agent card now. ⚑ The Dropped tab's body is the Context popup's since
- * W4.208, and its roster went with it.
+ * the agent card now. ⚑ The Dropped tab's body is the Context popup's now,
+ * and its roster went with it.
  *
  * ⛔ **`525` measured all three tabs and none of them scrolls** — 1.00 screens each at 368×1000 —
  * **so the defect here is not length, it is that substantive prose is set at micro sizes.** Its own

@@ -42,7 +42,7 @@ const dot = computed(() => priorityDotToken(props.facets))
   <!-- ⚑ **The whole name on the block's own title** — the name clips at its width, and an agent
        card draws a spawned agent's longer name here too. -->
   <div class="session-bot" data-cy="session-bot" :title="name">
-    <!-- ⚑ W4.183 · the plate, and whatever the card puts under it (v3's workspace dock). -->
+    <!-- ⚑ the plate, and whatever the card puts under it (v3's workspace dock). -->
     <!-- ⚠️ A span, never a div: the plate block holds no div (`session-panel.render.test.ts`). -->
     <span class="bot-rail">
       <AgentState v-bind="props.facets" :size="PLATE" :label="name" :state="props.state" />

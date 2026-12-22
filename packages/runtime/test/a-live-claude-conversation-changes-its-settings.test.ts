@@ -215,13 +215,13 @@ describe('the settings a live conversation can change (076)', () => {
 })
 
 /**
- * 🔴 **W4.189 · a give's folder is a work-folder grant on the conversation** — on Claude,
+ * 🔴 **a give's folder is a work-folder grant on the conversation** — on Claude,
  * `permissions.additionalDirectories` in the flag layer, BESIDE the kept rules the launch put there.
  * ⚠️ A `permissions` sent through `applyFlagSettings` replaces the whole object (`sdk.d.ts`), so a
  * change that forgot them would drop every rule a person kept. ⚑ Next-turn, like the settings 076
  * made, and adopted only once the CLI took it.
  */
-describe('W4.189 · work folders ride the flag layer beside the kept rules — Claude', () => {
+describe('work folders ride the flag layer beside the kept rules — Claude', () => {
   /** ⚑ Kept as the CLI keeps them in the provider home's own `settings.json` (736). */
   const KEPT = { allow: ['Bash(make build *)'], deny: ['Bash(rm *)'] }
   let home: string

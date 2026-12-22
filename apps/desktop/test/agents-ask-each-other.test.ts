@@ -715,7 +715,7 @@ describe('D-009 · agents ask each other, and the answer comes back', () => {
         () => toldIn(ada.id).some((text) => text.includes('still the one in schema.sql')),
         'the answer to start Ada and reach it',
       )
-      // ⛔ **W4.91 · held is not started.** `toldIn` counts a `message_queued` row, which the answer
+      // ⛔ **held is not started.** `toldIn` counts a `message_queued` row, which the answer
       // writes into Ada's ledger before it starts her — so the line above passes with no start at
       // all (1009 M13 survived it). ⚑ The words go in as Ada's TURN only once she runs.
       await waitFor(

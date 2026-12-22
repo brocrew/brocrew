@@ -32,7 +32,7 @@ import { ROLE_ORDER } from '../lib/text-role-order'
  *   now; the yolo disclosure stayed, because `514` F1 is *a caveat placed after the verdict
  *   argues with a decision the reader has already taken*.
  * - **§1.3 · the context meter leads with the consequence** — what is dropped, not the window
- *   arithmetic. ⚑ It was the Dropped tab, and is the Context popup since W4.208.
+ *   arithmetic. ⚑ It was the Dropped tab, and is the Context popup now.
  *
  * ⚑ **And `526`'s lever applies to both**: every size on either surface names a ROLE, and the two
  * places the meter repeats a row sit in a line box declared as a fixed LENGTH, so what a row costs
@@ -183,7 +183,7 @@ async function drawerAt(
 }
 
 /**
- * 🔴 **W4.208 · the context meter, in its popup** — the drawer on its Open tab, and the card's
+ * 🔴 **the context meter, in its popup** — the drawer on its Open tab, and the card's
  * context figure pressed. ⚑ The meter is the Dropped tab's body, whole, so its rosters still answer
  * for every text on it.
  */
@@ -671,7 +671,7 @@ describe('529 §5 · the strip still fits', () => {
  * heights, which is the reading a ratio of 1.00 hides, alongside the ratio `525` published.
  */
 describe('529 §6 · legible did not cost a screen', () => {
-  // ⚑ **W4.208 · the meter is a popup now**, as wide whatever the drawer's width.
+  // ⚑ **the meter is a popup now**, as wide whatever the drawer's width.
   it('⛔ the Context popup still fits one screen', async () => {
     const m = await contextAt(withHistory())
     const body = m.q('context-dialog').querySelector<HTMLElement>('.list-body')!

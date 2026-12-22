@@ -304,7 +304,7 @@ export function composedToolCard(
 export function composedServerCard(id: string): PermissionRequest {
   const elicitation = codexElicitation(A_SERVER_ASKS)
   if (elicitation === null) throw new Error('not an elicitation')
-  // ⚑ W4.28 — a url request whose link the card shows offers *I opened it* (`allow`).
+  // ⚑ a url request whose link the card shows offers *I opened it* (`allow`).
   const offer = publishedOffer(['allow'])
   return {
     type: 'permission_request',
