@@ -23,7 +23,7 @@ function summary(): string {
     profile: 'print-coordinator',
     title: TITLE,
     brief:
-      'Batches are simpler. A second line is faster on busy days. Compare both and pick one with the reasons.',
+      'Batches are simpler. A second line is faster on busy days. Compare both on last week’s pages, say what each would cost, and pick one with the reasons.',
   })
   return `${whole.slice(0, 240)}…`
 }

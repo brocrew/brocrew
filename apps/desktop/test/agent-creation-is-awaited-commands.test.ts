@@ -5,7 +5,7 @@ import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
- * Card 327 W5c: a new agent's name, and the first rules its creator gave it, are written by the time
+ * Card 327: a new agent's name, and the first rules its creator gave it, are written by the time
  * the creation door answers, and before the roster is told. Every expectation reads the store the
  * moment the caller answers. The second run makes each command start a turn later, as it will once
  * the writer runs on its own worker, so a caller that does not await one answers before its write.
