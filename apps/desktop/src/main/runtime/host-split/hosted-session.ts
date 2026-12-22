@@ -61,6 +61,8 @@ type RecordedProviderFailure = Exclude<ProviderFailureEpisode, string>
 interface ProviderFailureRecipient {
   readonly pieces: Map<string, string>
   readonly questions: Set<string>
+  /** The first words of each message or answer of theirs the refused turn carried. */
+  readonly sent: string[]
 }
 
 /** A service's turn working on a piece: the life it runs in, and how many of its turns had ended. */

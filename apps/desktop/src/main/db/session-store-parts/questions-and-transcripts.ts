@@ -483,7 +483,27 @@ export function createQuestionsPart(deps: QuestionsPartDeps) {
           opening,
           turn as unknown as UserTurnEvent,
         )
-        return { generation, terminalOrdinal, turnId: id, cause, asks }
+        // Givers and askers are told of any failure; a message's or an answer's sender only
+        // when the provider refused the turn, since it was told only that it was delivered.
+        const sent =
+          cause.because === 'blocked-by-provider'
+            ? theMessagesOf(turn as unknown as UserTurnEvent).flatMap((part) =>
+                part.relayedFrom !== undefined &&
+                part.appNotice === undefined &&
+                (part.says !== undefined || part.answeredQuestion !== undefined)
+                  ? [
+                      {
+                        from: part.relayedFrom,
+                        words:
+                          part.text.length > PREVIEW_CAP
+                            ? `${part.text.slice(0, PREVIEW_CAP)}…`
+                            : part.text,
+                      },
+                    ]
+                  : [],
+              )
+            : []
+        return { generation, terminalOrdinal, turnId: id, cause, asks, sent }
       }
       return turns.length === CLOSED_TURNS_FOR_PROVIDER_FAILURE ? 'unknown' : 'none'
     })

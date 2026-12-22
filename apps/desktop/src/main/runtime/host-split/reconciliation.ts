@@ -774,6 +774,7 @@ export class Reconciliation {
     const { address, title } = this.host.questionConversation(holder)
     const pieces = [...recipient.pieces.values()].join(', ')
     const questions = [...recipient.questions].join(', ')
+    const sent = recipient.sent.join(', ')
     const text =
       providerFailureDiagnosis(
         `Conversation ${address} · ${title}`,
@@ -783,7 +784,8 @@ export class Reconciliation {
         episode.cause.limit,
       ) +
       (pieces === '' ? '' : `\n\nAffected tasks: ${pieces}.`) +
-      (questions === '' ? '' : `\n\nUnanswered questions: ${questions}.`)
+      (questions === '' ? '' : `\n\nUnanswered questions: ${questions}.`) +
+      (sent === '' ? '' : `\n\nWhat you sent that it refused: ${sent}.`)
     const prepared = await this.host.prepareTextForSend(holder, 'provider failure notice', text)
     if (!prepared.ok) return
     const notice: ProviderFailureReconciliationEvent = prior ?? {

@@ -481,7 +481,11 @@ export class ReconciliationNotices {
       const target = this.host.theOneInItsPlace(id)
       const found = recipients.get(target)
       if (found !== undefined) return found
-      const recipient = { pieces: new Map<string, string>(), questions: new Set<string>() }
+      const recipient = {
+        pieces: new Map<string, string>(),
+        questions: new Set<string>(),
+        sent: [] as string[],
+      }
       recipients.set(target, recipient)
       return recipient
     }
@@ -521,6 +525,7 @@ export class ReconciliationNotices {
       )
         forRecipient(asker).questions.add(requestId)
     }
+    for (const { from, words } of episode.sent) forRecipient(from).sent.push(`“${words}”`)
     return { recipients, complete: unread.count === 0 && unread.ledgersSkipped === 0 }
   }
 }
