@@ -1,7 +1,7 @@
 import { alive } from '../../../packages/runtime/test/helpers/process-alive'
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtempSync, mkdirSync, rmSync, realpathSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, rmSync, realpathSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
@@ -13,12 +13,27 @@ import { processesBelowThisApp, stopOrphanedCommands } from '../src/main/command
  * A Quit once left an agent's shell and its `sleep 140` running: the provider was stopped, the
  * shell sat in its own process group with parent 1, and the sweep only looked at folders inside
  * `worker-output`. The conversation's own folder is anywhere, so the sweep now also ends what was
- * running under this app before its sessions closed.
+ * running under this app before its sessions closed. That needs only `ps`; a machine without `lsof`
+ * (a slim Linux, for one) still ends it.
  */
-it.skipIf(process.platform === 'win32')(
-  'ends an orphaned command that was under the app before quit, and leaves other orphans alone',
-  async () => {
+it.skipIf(process.platform === 'win32').each(['with lsof', 'where lsof is missing'] as const)(
+  'ends an orphaned command that was under the app before quit, and leaves other orphans alone (%s)',
+  async (lsof) => {
     const root = realpathSync(mkdtempSync(join(tmpdir(), 'quit-leak-')))
+    // Only `ps` on the path, so the folder listing's `lsof` cannot be found.
+    const onlyPs = join(root, 'only-ps')
+    mkdirSync(onlyPs)
+    const ps = execFileSync('sh', ['-c', 'command -v ps'], { encoding: 'utf8' }).trim()
+    symlinkSync(ps, join(onlyPs, 'ps'))
+    const path = process.env['PATH']
+    const sweep = async (under: ReadonlyMap<number, string>) => {
+      if (lsof === 'where lsof is missing') process.env['PATH'] = onlyPs
+      try {
+        await stopOrphanedCommands(root, under)
+      } finally {
+        process.env['PATH'] = path
+      }
+    }
     const projectFolder = join(root, 'a-project')
     mkdirSync(join(root, 'worker-output'))
     mkdirSync(projectFolder)
@@ -64,9 +79,9 @@ it.skipIf(process.platform === 'win32')(
       ).toBe(1)
       expect(alive(shell)).toBe(true)
 
-      await stopOrphanedCommands(root, sameNumberOtherProgram)
+      await sweep(sameNumberOtherProgram)
       expect(alive(shell)).toBe(true)
-      await stopOrphanedCommands(root, under)
+      await sweep(under)
 
       expect(alive(shell)).toBe(false)
       expect(alive(stranger.pid!)).toBe(true)
