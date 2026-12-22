@@ -284,6 +284,22 @@ export function deriveRoutedRequests(
   notWellFormed?: (ordinal: number) => void,
   checkState?: (state: readonly unknown[], complete?: boolean) => void,
 ): readonly RoutedRequest[] {
+  const fold = routedRequestsFold(askedBy, checkState)
+  for (const entry of entries) fold.add(entry, notWellFormed)
+  return fold.answer()
+}
+
+/** {@link deriveRoutedRequests} that can be carried on: more rows added later give the answer a whole fold of all of them would. */
+export interface RoutedRequestsFold {
+  add(entry: PersistedEventInfo, notWellFormed?: (ordinal: number) => void): void
+  /** The answer so far; adding more rows afterwards does not change it. */
+  answer(): readonly RoutedRequest[]
+}
+
+export function routedRequestsFold(
+  askedBy: string,
+  checkState?: (state: readonly unknown[], complete?: boolean) => void,
+): RoutedRequestsFold {
   const rows: RoutedRequest[] = []
   const open = new Map<string, number>()
   // ⚑ **The LATEST row each id opened** (398) — because {@link settle} deletes from `open` and a
@@ -306,25 +322,25 @@ export function deriveRoutedRequests(
     open.delete(requestId)
   }
 
-  for (const entry of entries) {
+  const add = (entry: PersistedEventInfo, notWellFormed?: (ordinal: number) => void): void => {
     checkState?.([rows, open, everSeen, oursToOutlive, pieceOf, passedUp])
     const event = entry.event
     if (event.type === 'launched') {
       questionsOutliveAStop = true
-      continue
+      return
     }
     if (event.type === 'question_asked') {
       oursToOutlive.add(event.requestId)
       if (event.piece !== undefined) pieceOf.set(event.requestId, event.piece)
       if (typeof event.passedUpFrom === 'string') passedUp.add(event.requestId)
-      continue
+      return
     }
     if (event.type === 'request_routed') {
       if (!aWellFormedRouting(event)) {
         notWellFormed?.(entry.ordinal)
-        continue
+        return
       }
-      if (open.has(event.requestId)) continue
+      if (open.has(event.requestId)) return
       open.set(event.requestId, rows.length)
       // ⚑ **Overwritten, never guarded** (398). One id CAN legitimately open a second row — a
       // request id repeated across a resume, which `396` §3 measured — and this map exists only so a
@@ -344,7 +360,7 @@ export function deriveRoutedRequests(
         endedAt: null,
         escalatedAt: null,
       })
-      continue
+      return
     }
     if (event.type === 'user_decision') {
       // ⛔ **The two user-input outcomes by name, and everything else is a permission's.**
@@ -360,14 +376,14 @@ export function deriveRoutedRequests(
             : 'decided',
         entry.at,
       )
-      continue
+      return
     }
     if (event.type === 'request_stranded') {
       // ⛔ **`settle` is a no-op for a row that is already closed**, which is what makes a second
       // sweep over a ledger it has already repaired cost nothing and change nothing — the same
       // property `settleStrandedMessages` gets from its `NOT EXISTS`, here from the fold.
       settle(event.requestId, 'stranded', entry.at)
-      continue
+      return
     }
     if (event.type === 'request_resolved') {
       // ⚠️ **`id`, not `requestId`, and the difference is the provider's** — `requestResolvedSchema`
@@ -375,23 +391,23 @@ export function deriveRoutedRequests(
       // app writes calls it `requestId`. ⛔ Two spellings of one correlation, and the fold has to
       // know both or a withdrawal would silently match nothing.
       settle(event.id, 'withdrawn', entry.at)
-      continue
+      return
     }
     if (event.type === 'question_withdrawn') {
       // 🔴 **D-009 · the asker withdrew it** — `withdrawn`, the asker's side ending it, as a
       // provider withdrawing its own request already reads. Idempotent through {@link settle}.
       settle(event.requestId, 'withdrawn', entry.at)
-      continue
+      return
     }
     if (event.type === 'question_ended_with_its_piece') {
       // A question this conversation passed up ends as the one it carried did, when its piece ended.
       settle(event.requestId, event.ending, entry.at)
-      continue
+      return
     }
     if (event.type === 'question_recipient_ended') {
       // 🔴 **D-009 · the conversation it was addressed to ended without answering it.**
       settle(event.requestId, 'recipient-ended', entry.at)
-      continue
+      return
     }
     if (event.type === 'work_taken_back') {
       // ⛔ **D-016 · the piece was taken back, so every question still open about it ends with it**
@@ -401,7 +417,7 @@ export function deriveRoutedRequests(
       for (const requestId of [...open.keys()]) {
         if (pieceOf.get(requestId) === event.piece) settle(requestId, 'work-withdrawn', entry.at)
       }
-      continue
+      return
     }
     if (event.type === 'work_closed') {
       // ⛔ **D-016 · the piece was closed by its giver** — the take-back arm above, ending in its own
@@ -409,7 +425,7 @@ export function deriveRoutedRequests(
       for (const requestId of [...open.keys()]) {
         if (pieceOf.get(requestId) === event.piece) settle(requestId, 'work-closed', entry.at)
       }
-      continue
+      return
     }
     if (event.type === 'work_replied') {
       // ⛔ The piece was handed back, so every question and to-do still open about it ends with it —
@@ -417,7 +433,7 @@ export function deriveRoutedRequests(
       for (const requestId of [...open.keys()]) {
         if (pieceOf.get(requestId) === event.piece) settle(requestId, 'work-replied', entry.at)
       }
-      continue
+      return
     }
     if (event.type === 'request_interrupted') {
       // ⛔ **Written BEFORE the provider is asked** (`RuntimeHost.askTheWorkToStop`), which is what
@@ -426,7 +442,7 @@ export function deriveRoutedRequests(
       // `request_stranded`'s reason: a second interruption over a ledger the first already closed
       // costs nothing and changes nothing.
       settle(event.requestId, 'interrupted', entry.at)
-      continue
+      return
     }
     if (event.type === 'request_escalated') {
       // 🔴 **The one branch that is not a transition** (398). It stamps and returns; the state
@@ -441,10 +457,10 @@ export function deriveRoutedRequests(
       // ⚠️ **First stamp wins.** The writer refuses to escalate twice, and this refuses to record it
       // if it ever did — the moment a person was first told is not a thing a later row may move.
       const index = everSeen.get(event.requestId)
-      if (index === undefined) continue
-      if (rows[index]!.escalatedAt !== null) continue
+      if (index === undefined) return
+      if (rows[index]!.escalatedAt !== null) return
       rows[index] = { ...rows[index]!, escalatedAt: entry.at }
-      continue
+      return
     }
     if (event.type === 'status' && STATES_THAT_END_THE_PROVIDER.has(event.state)) {
       // ⚠️ **A snapshot, because {@link settle} writes to the map it is walking.**
@@ -455,12 +471,18 @@ export function deriveRoutedRequests(
     }
   }
 
-  // Nothing passes questions up any more, so a copy still open here has nobody to carry its answer.
-  for (const [requestId, index] of [...open]) {
-    if (passedUp.has(requestId)) settle(requestId, 'forwarding-retired', rows[index]!.at)
+  // Nothing passes questions up any more, so a copy still open at the end has nobody to carry its
+  // answer. Closed on a copy, so a row added later still finds it open.
+  const answer = (): readonly RoutedRequest[] => {
+    const answered = [...rows]
+    for (const [requestId, index] of open) {
+      if (passedUp.has(requestId))
+        answered[index] = { ...answered[index]!, state: 'forwarding-retired', endedAt: answered[index]!.at }
+    }
+    checkState?.([answered, open, everSeen, oursToOutlive, pieceOf, passedUp], true)
+    return answered
   }
-  checkState?.([rows, open, everSeen, oursToOutlive, pieceOf, passedUp], true)
-  return rows
+  return { add, answer }
 }
 
 /**
