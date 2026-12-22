@@ -28,9 +28,9 @@ export interface MemoryWatchOptions {
   floorBytes?: number
   stepBytes?: number
   /**
-   * When the figure falls below this, the resident-step record resets so the next climb is logged
-   * from the floor (the confirm path's footprint step does not reset); set for the agents, whose
-   * processes come and go, and left out for the app itself.
+   * When the figure falls below this, the step records (resident and footprint) reset so the next
+   * climb is logged from the floor, with its breakdown. Without it a second climb into a step
+   * already logged is never said.
    */
   rearmBelowBytes?: number
   intervalMs?: number
@@ -86,7 +86,10 @@ export function startMemoryWatch(options: MemoryWatchOptions): MemoryWatch {
     if (stopped) return
     pruneDatabaseMemory()
     const rss = options.sample()
-    if (options.rearmBelowBytes !== undefined && rss < options.rearmBelowBytes) reported = 0
+    if (options.rearmBelowBytes !== undefined && rss < options.rearmBelowBytes) {
+      reported = 0
+      confirmedStep = 0
+    }
     if (rss < floor) return
     const crossed = floor + Math.floor((rss - floor) / step) * step
     const confirm = options.confirm

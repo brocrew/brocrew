@@ -54,6 +54,8 @@ export function startAppMemoryWatch(host: () => MemoryWatchHost | null): void {
   const stopInterval = (handle: unknown): void =>
     clearInterval(handle as ReturnType<typeof setInterval>)
   startMemoryWatch({
+    // Falling well below the floor and climbing again is a new climb, said again with its breakdown.
+    rearmBelowBytes: 1.5 * 1024 ** 3,
     footprintCounts: () => host()?.heldRootCounts(),
     sample: () => {
       appMetrics = app.getAppMetrics()
