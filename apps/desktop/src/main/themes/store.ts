@@ -71,7 +71,7 @@ export interface ThemeStoreOptions {
   readonly trash: (path: string) => Promise<void>
   readonly openFolder: (path: string) => Promise<void>
   readonly files?: ThemeCommitFiles
-  readonly watch?: (path: string, recursive: boolean, changed: () => void) => () => void
+  readonly watch?: typeof pollFolder
   readonly assertWorkspace?: () => void
 }
 
@@ -166,13 +166,14 @@ export class ThemeStore implements ThemeAssetRegistry {
     const observe = this.options.watch ?? pollFolder
     const userRoot = await themeDirectory(this.options.userData)
     if (this.closed) return this.snapshot()
-    for (const [path, recursive] of [
-      [this.libraryRoot, true],
-      [userRoot, false],
+    for (const [path, recursive, options] of [
+      [this.libraryRoot, true, {}],
+      // The database lives here too and changes all the time; only the choice is ours.
+      [userRoot, false, { only: [ACTIVE_THEME_FILE] }],
     ] as const) {
       if (path === null) continue
       try {
-        this.watchers.push(observe(path, recursive, changed))
+        this.watchers.push(observe(path, recursive, changed, options))
       } catch {
         changed()
       }
