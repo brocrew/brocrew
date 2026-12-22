@@ -645,6 +645,8 @@ export class ServiceStarts {
 
   /** Conversations whose rows the worker is reading, each with the rows kept since it began. */
   private readonly beingRead = new Map<string, ScheduleEvidenceRow[]>()
+  /** The reads go one at a time, so they never fill the worker's few places the window's reads wait in. */
+  private lastRead: Promise<unknown> = Promise.resolve()
 
   /**
    * Reads a conversation's scheduling rows in the window worker, so that the first time its
@@ -664,8 +666,8 @@ export class ServiceStarts {
       return
     const kept: ScheduleEvidenceRow[] = []
     this.beingRead.set(conversation, kept)
-    void reader
-      .read({ kind: 'schedule-evidence', sessionId: conversation })
+    this.lastRead = this.lastRead
+      .then(() => reader.read({ kind: 'schedule-evidence', sessionId: conversation }))
       .then(
         (answer) => {
           if (

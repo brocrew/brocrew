@@ -12,7 +12,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import type { WindowStoreReader } from '../src/main/database/window-read-protocol'
 import { windowWriterSampler } from '../src/main/database/window-writer-stamp'
 import { ScheduleEvidence } from '../src/main/runtime/schedule-evidence'
-import { RuntimeHost, THE_APP_ITSELF } from './helpers/test-host'
+import { RuntimeHost } from './helpers/test-host'
 import { startAWindowReader } from './helpers/start-a-window-reader'
 import { RecordingSink, numberedFixtureHostPaths } from './lib/host-fixture'
 import { aJobCancelled, aJobMade } from './lib/scheduling-calls-fixture'
@@ -108,6 +108,16 @@ const handlesOf = (id: string) =>
 const heldEvidence = (host: RuntimeHost): Map<string, ScheduleEvidence> =>
   (host as unknown as { scheduleEvidence: Map<string, ScheduleEvidence> }).scheduleEvidence
 
+/** The levels this app wrote into the ledger from the receipts, as the jobs each names. */
+const levelsTold = (id: string): string[][] =>
+  store
+    .events(id)
+    .flatMap(({ event }) =>
+      event.type === 'scheduled_work' && event.jobs !== undefined && event.source === 'app/receipts'
+        ? [event.jobs.map((job) => job.id)]
+        : [],
+    )
+
 let call = 0
 const makes = (id: string, job: typeof ONE_SHOT) =>
   doubleOf(id).simulateScheduledWork(aJobMade(job, `toolu_make_${String(++call)}`, clock))
@@ -151,10 +161,7 @@ it('🔴 the evidence is read by the worker while the provider starts, and the f
   expect(heldEvidence(host).get(a)?.itsLifeIsOpen).toBe(true)
 
   makes(a, LATER)
-  await waitFor(
-    () => host.agentCard(a, THE_APP_ITSELF, a)?.state.is === 'scheduled',
-    'the job to be planned',
-  )
+  await waitFor(() => levelsTold(a).at(-1)?.join() === 'job-b', 'the job to be planned')
   expect(mainReads).not.toHaveBeenCalled()
 })
 
