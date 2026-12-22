@@ -1252,7 +1252,6 @@ export class RuntimeHost implements LiveHost {
           ? this.modelProbe.askProviderForModels(provider, profileId)
           : this.modelProbe.askProviderForModels(provider, profileId, connectionId),
       () => this.launches.closed,
-      (conversation) => this.giveWorkDoors.theProviderOfConversation(conversation),
       () => this.now(),
       catalogueMoves(this.theWorldMoved.bind(this), this.providersMoved.bind(this)),
       errorMessage,

@@ -42,7 +42,6 @@ function catalogue(
     () => [DEFAULT_PROFILE_ID, 'fern'],
     probe,
     closing,
-    () => null,
     () => 100,
     () => {},
     String,
