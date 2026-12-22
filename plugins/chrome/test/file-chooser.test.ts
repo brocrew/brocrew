@@ -73,12 +73,15 @@ const HEADLESS_CHROME = {
 // Linux, against 0.4 s for every later one. Two runs timed out while opening the page, most likely
 // in it. Wait for that start here, so each test's limit covers what the plugin does, and always say
 // how long it took. A Chrome that never starts still fails, at Playwright's launch limit (180 s)
-// with its output.
+// with its output. It opens a page before it closes: on hosted Windows, closing a Chrome that has only
+// just started can leave child processes that the close then waits for (1 in 334 tries; none in 335
+// with a page).
 beforeAll(async () => {
   const startedAt = Date.now()
   const first = await chromium.launch(HEADLESS_CHROME).finally(() => {
     console.log(`The first Chrome start took ${Date.now() - startedAt} ms.`)
   })
+  await first.newPage()
   await first.close()
 }, 220_000)
 
