@@ -219,6 +219,31 @@ describe('Own notes in the agent book', () => {
     expect(f.saveOwnNotes).not.toHaveBeenCalled()
   })
 
+  it('asks before it removes a note, and Cancel leaves the note alone', async () => {
+    const f = fixture()
+    const view = openBook(f)
+    view.q('profile-tab-notes').click()
+    await vi.waitFor(() => expect(view.host.querySelector('[data-cy="own-note"]')).not.toBeNull())
+    view.q('own-note').querySelector<HTMLElement>('[data-cy="entry-open"]')!.click()
+    await nextTick()
+    view.q('own-notes-remove').click()
+    await nextTick()
+    expect(view.q('own-note').textContent).toContain('Remove this note?')
+    view.q('own-notes-remove-cancel').click()
+    await nextTick()
+    expect(view.all('own-notes-remove-confirm')).toHaveLength(0)
+    expect(f.saveOwnNotes).not.toHaveBeenCalled()
+
+    view.q('own-notes-remove').click()
+    await nextTick()
+    view.q('own-notes-remove-confirm').click()
+    await vi.waitFor(() =>
+      expect(f.saveOwnNotes).toHaveBeenCalledWith(
+        expect.objectContaining({ profileId: 'quill', expectedVersion: 2 }),
+      ),
+    )
+  })
+
   it('shows notes unread even when standing rules have no unread changes', async () => {
     const f = fixture()
     const view = mount(throughTheClient(AgentBookButton, f.bridge), { profileSlug: 'quill' })

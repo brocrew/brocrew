@@ -12,6 +12,7 @@ import type {
 } from '../../../shared/saved-method-library'
 import { useClientApi } from '../client-provider/injection'
 import { fullTime, shortDay, shortStamp } from '../lib/clock'
+import ConfirmPress from './ConfirmPress.vue'
 import LoadingCards from './LoadingCards.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import SheetEntry from './SheetEntry.vue'
@@ -409,18 +410,15 @@ const pending = computed(() => history.value.some((one) => one.outcome === 'pend
     <div v-if="pending || preview?.kind === 'check'" class="notice">
       <template v-if="preview?.kind === 'check'">
         <p>Record the files as they are now? Nothing is restored.</p>
-        <button
-          type="button"
-          class="primary"
-          data-cy="method-confirm"
-          :disabled="busy || previewRefused"
-          @click="confirm"
-        >
-          Check and record
-        </button>
-        <button type="button" data-cy="method-cancel" :disabled="busy" @click="cancel">
-          Cancel
-        </button>
+        <ConfirmPress
+          act="Check and record"
+          tone="primary"
+          :busy="busy"
+          :blocked="previewRefused"
+          cy="method"
+          @confirm="confirm"
+          @cancel="cancel"
+        />
       </template>
       <template v-else>
         <p>A change didn't finish.</p>
@@ -467,18 +465,15 @@ const pending = computed(() => history.value.some((one) => one.outcome === 'pend
             <template v-if="change.canUndo" #actions>
               <template v-if="preview?.kind === 'undo' && preview.change.id === change.id">
                 <span>Restore the earlier files?</span>
-                <button
-                  type="button"
-                  class="primary"
-                  data-cy="method-confirm"
-                  :disabled="busy || previewRefused"
-                  @click="confirm"
-                >
-                  {{ busy ? 'Working…' : 'Undo this change' }}
-                </button>
-                <button type="button" data-cy="method-cancel" :disabled="busy" @click="cancel">
-                  Cancel
-                </button>
+                <ConfirmPress
+                  :act="busy ? 'Working…' : 'Undo this change'"
+                  tone="primary"
+                  :busy="busy"
+                  :blocked="previewRefused"
+                  cy="method"
+                  @confirm="confirm"
+                  @cancel="cancel"
+                />
               </template>
               <button
                 v-else
@@ -572,18 +567,15 @@ const pending = computed(() => history.value.some((one) => one.outcome === 'pend
                   </p>
                   <p v-else>Delete this method and its index lines?</p>
                   <p v-if="previewRefused" class="hint">Out of date. Cancel and try again.</p>
-                  <button
-                    type="button"
-                    class="danger"
-                    data-cy="method-confirm"
-                    :disabled="busy || previewRefused"
-                    @click="confirm"
-                  >
-                    {{ busy ? 'Working…' : 'Delete' }}
-                  </button>
-                  <button type="button" data-cy="method-cancel" :disabled="busy" @click="cancel">
-                    Cancel
-                  </button>
+                  <ConfirmPress
+                    :act="busy ? 'Working…' : 'Delete'"
+                    tone="danger"
+                    :busy="busy"
+                    :blocked="previewRefused"
+                    cy="method"
+                    @confirm="confirm"
+                    @cancel="cancel"
+                  />
                 </div>
                 <button
                   v-else
