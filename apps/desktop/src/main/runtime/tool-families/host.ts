@@ -160,7 +160,7 @@ export interface AgentToolHost {
   ): Promise<ArchivedListed>
   whenItWasArchived(id: string): number | null
   agentCard(id: string, by: Caller, me: string | null): AgentCard | null
-  agentStatus(id: string, by: Caller, me: string): AgentStatusRead | null
+  agentStatus(id: string, by: Caller, me: string): Promise<AgentStatusRead | null>
   servicePieceForStatus(owner: string): string | null | undefined
   whatOpenedItsLastTurn(id: string): {
     readonly took: ReceivedInATurn | null

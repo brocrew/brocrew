@@ -201,31 +201,38 @@ export class AgentDirectoryReads {
   }
 
   agentCard(id: string, by: Caller, me: string | null): AgentCard | null {
-    return this.readAgentCard(id, by, me)
+    const sessionId = this.host.theOneInItsPlace(id)
+    const slot = this.host.slots().get(sessionId)
+    if (slot === undefined) return this.host.stoppedCardFor(sessionId, by, me)
+    return this.host.cardFor(slot, this.host.cardReads())
   }
 
-  agentStatus(id: string, by: Caller, me: string): AgentStatusRead | null {
+  /**
+   * Its card. What it gave that is still open is read in the window worker, as list_agents reads
+   * it: each giver's fold reads every ledger it gave to.
+   */
+  async agentStatus(id: string, _by: Caller, me: string): Promise<AgentStatusRead | null> {
+    void _by
+    const sessionId = this.host.theOneInItsPlace(id)
+    const given = await this.host.openWorkOfEach([sessionId])
+    const reads = { ...this.host.cardReads(), given }
     const failures: AgentStatusRead['failures'][number][] = []
-    const card = this.readAgentCard(id, by, me, (piece) => {
+    const seeHeldPiece = (piece: PieceRow): void => {
       const failure = piece.providerTurnFailure
       if (piece.giver === me && failure !== undefined)
         failures.push({ piece: piece.piece, failure })
-    })
+    }
+    const slot = this.host.slots().get(sessionId)
+    const stopped = slot === undefined ? this.host.startable(sessionId) : null
+    const card =
+      slot !== undefined
+        ? this.host.cardFor(slot, reads, seeHeldPiece)
+        : stopped === null
+          ? null
+          : this.host.stoppedCard(stopped, reads, seeHeldPiece)
     if (card === null) return null
     if (failures.length !== 0) return { card, failures, questionFailure: null }
     return { card, failures, ...this.host.readQuestionFailure(card.agent, me) }
-  }
-
-  private readAgentCard(
-    id: string,
-    by: Caller,
-    me: string | null,
-    seeHeldPiece?: (piece: PieceRow) => void,
-  ): AgentCard | null {
-    const sessionId = this.host.theOneInItsPlace(id)
-    const slot = this.host.slots().get(sessionId)
-    if (slot === undefined) return this.host.stoppedCardFor(sessionId, by, me, seeHeldPiece)
-    return this.host.cardFor(slot, this.host.cardReads(), seeHeldPiece)
   }
 
   /** Whether this caller's words may reach that conversation, at the send and command doors. */

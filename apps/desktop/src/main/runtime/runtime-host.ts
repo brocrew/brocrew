@@ -2626,7 +2626,7 @@ export class RuntimeHost implements LiveHost {
     return this.agentDirectoryReads.agentCard(id, by, me)
   }
 
-  agentStatus(id: string, by: Caller, me: string): AgentStatusRead | null {
+  agentStatus(id: string, by: Caller, me: string): Promise<AgentStatusRead | null> {
     return this.agentDirectoryReads.agentStatus(id, by, me)
   }
 
