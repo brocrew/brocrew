@@ -89,7 +89,8 @@ it('says when a person last wrote exactly as the turn rows say, for each kind of
   expect(answers(withIndex)).toEqual(without)
   const reading = prepared.mock.calls
     .map(([sql]) => String(sql))
-    .filter((sql) => sql.includes('created_at AS at') && sql.includes('ORDER BY ordinal DESC'))
+    .filter((sql) => sql.includes(`INDEXED BY ${TURN_FOLD_INDEX.name}`))
   expect(reading).toHaveLength(1)
-  expect(reading[0]).toContain(`INDEXED BY ${TURN_FOLD_INDEX.name}`)
+  const plan = db.prepare(`EXPLAIN QUERY PLAN ${reading[0]!}`).all('a-conversation', 0, 200)
+  expect(JSON.stringify(plan)).toContain(`USING INDEX ${TURN_FOLD_INDEX.name}`)
 })
