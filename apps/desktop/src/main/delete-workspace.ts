@@ -1,6 +1,5 @@
 import { readlinkSync, realpathSync } from 'node:fs'
 import { lstat, readdir, realpath, stat } from 'node:fs/promises'
-import { hostname } from 'node:os'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { WorkspaceDeleted, WorkspaceDeleteVerdict } from '../shared/workspaces'
 import { EXPORTS_DIRNAME } from '../../../../scripts/lib/data-folder.mjs'
@@ -153,7 +152,7 @@ async function listedSpelling(asked: string, listed: readonly string[]): Promise
  * `<host>-<pid>`), which every running BroBot takes before anything else. ⚑ On macOS and Linux;
  * Windows keeps no such link.
  */
-function aBrowserHolds(folder: string): 'open' | 'closed' | { unknown: string } {
+function aBrowserHolds(folder: string): 'open' | 'closed' {
   let said: string
   try {
     said = readlinkSync(join(folder, 'SingletonLock'))
@@ -161,15 +160,11 @@ function aBrowserHolds(folder: string): 'open' | 'closed' | { unknown: string } 
     // No lock, or one that is not a link: no sign that it runs, so the gate decides.
     return 'closed'
   }
-  const named = /^(.*)-(\d+)$/.exec(said)
-  const pid = Number(named?.[2])
+  const named = /-(\d+)$/.exec(said)
+  const pid = Number(named?.[1])
   if (named === null || !Number.isSafeInteger(pid) || pid <= 0) return 'closed'
-  // ⚑ A lock another computer took — a folder on a disk two share, or one copied from another.
-  if (named[1] !== hostname()) {
-    return {
-      unknown: `This workspace was last opened on another computer (${named[1]}), and BroCrew cannot tell whether it is open there. If it is not, delete the folder yourself.`,
-    }
-  }
+  // ⚑ Its process, whatever host it names: this Mac renamed since the lock was taken, or a copy
+  // from another computer, is open only while that process runs here (card 1647).
   try {
     process.kill(pid, 0)
     return 'open'
@@ -180,7 +175,7 @@ function aBrowserHolds(folder: string): 'open' | 'closed' | { unknown: string } 
 
 /**
  * The gate can fail open (a BroBot runs without its socket), so off Windows Chromium's lock is
- * also read when the gate does not say open; a live or unreadable lock refuses.
+ * also read when the gate does not say open; a lock naming a live process refuses.
  */
 async function runsOn(folder: string, context: DeleteContext): Promise<string | null> {
   const gate = await context.ask(folder)
@@ -188,7 +183,6 @@ async function runsOn(folder: string, context: DeleteContext): Promise<string | 
   if (gate === 'open' || lock === 'open') {
     return 'This workspace is open. Quit it first, then delete it.'
   }
-  if (lock !== null && lock !== 'closed') return lock.unknown
   if (gate === 'unknown' && lock === null) {
     return 'BroCrew cannot tell whether this workspace is open. Quit it if it is, then try again.'
   }
