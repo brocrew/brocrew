@@ -27,6 +27,7 @@ import { installAgentHost, NODE_VERSION, removeAgentHost } from '../src/main/rem
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ServerLink } from '../src/main/connections/server-link'
 import { aDoorOverServers } from './helpers/a-door'
+import { pollUntil } from './helpers/test-timing'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const childProcess = await importOriginal<typeof import('node:child_process')>()
@@ -75,6 +76,8 @@ fi
 # handed on through another descriptor: dash gives a background command /dev/null for input first.
 exec 3<&0
 ( HOME="${root}/h" PATH="${root}/bin:$PATH" sh -c "$*"; code=$?; echo "$code $*" >> "${root}/done.log"; exit $code ) <&3 3<&- &
+# The test waits for this to end before it removes the folder: it writes in it as it ends.
+echo $! >> "${root}/background"
 trap 'exit 143' TERM
 wait $!
 `
@@ -175,9 +178,40 @@ beforeAll(async () => {
 afterAll(() => rmSync(work, { recursive: true, force: true }))
 
 beforeEach(aServer)
-afterEach(() => {
-  for (const file of readdirSync(server))
-    if (file.startsWith('pid-')) stopUnit(file.slice('pid-'.length))
+const running = (pid: number): boolean => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+/**
+ * Ends what runs on the stand-in server and waits until none of it does. A check cancelled while
+ * its work is on the server leaves that work running, as on a real server, and it writes into the
+ * folder as it ends: removing the folder before then fails, because the folder is not empty.
+ */
+async function stopTheServer(): Promise<void> {
+  const background = (): number[] =>
+    existsSync(join(server, 'background'))
+      ? readFileSync(join(server, 'background'), 'utf8').split('\n').filter(Boolean).map(Number)
+      : []
+  await pollUntil(
+    () => {
+      let units = false
+      for (const file of readdirSync(server))
+        if (file.startsWith('pid-')) {
+          stopUnit(file.slice('pid-'.length))
+          units = running(Number(readFileSync(join(server, file), 'utf8'))) || units
+        }
+      return !units && !background().some(running)
+    },
+    'the stand-in server to end what it runs',
+    { intervalMs: 5, timeoutMs: 10_000 },
+  )
+}
+afterEach(async () => {
+  await stopTheServer()
   rmSync(server, { recursive: true, force: true })
 })
 
