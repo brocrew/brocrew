@@ -377,7 +377,7 @@ export const TURN_END_WORD = {
 } as const satisfies Record<'completed' | 'failed' | 'interrupted', string>
 
 /**
- * 🔴 **725 · R71 — an ending THIS APP wrote, said as its own word** (`709` F-1, ruled by the PM):
+ * 🔴 **725 · R71 — an ending THIS APP wrote, said as its own word** (`709` F-1):
  * *"a stop the app forces is recorded as the app's act (`wordOf: 'this-app'`), never as the
  * provider's."*
  *

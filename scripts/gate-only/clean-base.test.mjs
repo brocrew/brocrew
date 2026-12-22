@@ -35,7 +35,7 @@ import {
  *
  * ⚑ The tests that never start the script — the source censuses, the manifest's constants, the
  * `planCleanBase` / `planProviderHomes` units — went back to
- * `scripts/test/clean-base-without-running-it.test.mjs` (the PM's ruling R45), so the mutation rows
+ * `scripts/test/clean-base-without-running-it.test.mjs` (R45), so the mutation rows
  * they kill can be re-verified RED by `verify_row.py` again. ⚠️ Every test left here runs
  * `node scripts/clean-base.mjs`, so this file runs only inside the whole `pnpm run ci`
  * (`vitest.gate-only.config.ts`), and the rows only it kills keep the verdicts they last earned.
@@ -1112,7 +1112,7 @@ describe('§10 · the pasted-image root', () => {
  * so a keep that took the wrong file cannot pass either.
  */
 describe('§11 · ⛔ 539 · a flag that says it keeps something keeps it', () => {
-  /** His shape: the userData one level down, and `--dir` naming the directory above it. */
+  /** The shape on a real machine: the userData one level down, and `--dir` naming the directory above it. */
   function parentOfAUserData(profiles = ['default'], enclosing = ['@brobot2']) {
     const root = fixture()
     const parent = join(root, ...enclosing)

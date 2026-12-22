@@ -20,8 +20,8 @@ import { askedOfAPerson, routedProviderQuestion } from '../helpers/queue-fixture
  *
  * ⚠️ **`NO_ANSWER_HERE_WORDS` is private to the component**, and the claim is about the SENTENCE a
  * person is given — not about the arm's name. ⚑ A node test asserting the arm proves the fold; it
- * cannot prove the words, and the words are the whole of `589`'s defect: *"it says I need to
- * approve something but there is nothing to approve"*.
+ * cannot prove the words, and the words are the whole of `589`'s defect: the
+ * app said something needed approving when there was nothing to approve.
  *
  * ## ⚑ It is not a snapshot test
  *

@@ -28,9 +28,8 @@ import { askedOfAPerson, personsQueueWorld, routedProviderQuestion } from './hel
  *
  * ## The answer must be available where the question was announced
  *
- * > ***"it says I need to approve something but there is nothing to approve"***
- *
- * ⚠️ **`589` measured him following the instruction and finding nothing.** A question
+ * ⚠️ **`589` measured the opposite: the app said something needed approving, and there was nothing
+ * to approve where it pointed.** A question
  * `ask_question` raised draws no card — `transcript.ts` folds `question_asked` into a notice —
  * `attentionQueue` therefore makes no item for it, and the one surface that listed it could offer
  * nothing but a sentence saying so.

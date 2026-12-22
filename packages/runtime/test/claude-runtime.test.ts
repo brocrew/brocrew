@@ -752,7 +752,7 @@ describe('ClaudeRuntime — permissions via canUseTool', () => {
      * me."* ⚠️ *"Double-gating them means every task needs a human click to close, which breaks the
      * loop the tools exist to make."*
      *
-     * ⛔ **Since 15 Dec 2026 the class IS the app's own tools**: the person decided that none of
+     * ⛔ **Since 15 Dec 2026 the class IS the app's own tools**: none of
      * them asks. The negatives below are what is not ours — a built-in keeps the CLI's own ask.
      */
     describe('this app’s own verbs, gated by rails rather than by a card (486)', () => {

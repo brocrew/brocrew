@@ -44,8 +44,8 @@ import { BROBOTS_ADDITION } from './lib/the-core'
  * 🔴 **733 · the promise went; the LIST's half of it stays true, and is held here.**
  *
  * ⛔ **This block was *"nothing reads a credential file (CREDENTIAL_FILES_ARE_NOT_READ)"*** and its
- * first test pinned the constant's clauses — *"Nothing here reads"*, *"Reveal"*. ⚑ **Retired by the
- * PM's ruling on `731` F-2** (R92: *"not on what BroBot itself opens for a person"*): the Info
+ * first test pinned the constant's clauses — *"Nothing here reads"*, *"Reveal"*. ⚑ **Retired by
+ * `731` F-2** (R92: *"not on what BroBot itself opens for a person"*): the Info
  * panel's Open reads any config file it lists, `auth.json` included, so the promise is false and the
  * constant went with it. ⚠️ **What is still true is narrower**: the config LIST that the panel draws
  * carries no content — a file's bytes cross only when a person presses its Open

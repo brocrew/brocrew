@@ -16,7 +16,7 @@ import { drawerProps, META, mount, unmountAll, type Mounted } from './harness'
  * included** (`731` F-2, R92).
  *
  * ⛔ **On `main` the rows offered Finder and nothing else**, and the row's own comment said why:
- * *"Finder and nothing else, and `auth.json` is the reason it is not Open"*. The PM: *"Offer Open as
+ * *"Finder and nothing else, and `auth.json` is the reason it is not Open"*. The rule: *"Offer Open as
  * for any other file, and drop the credential wording."* ⚑ So the row gets the provider rows'
  * pair: Open reads the file onto the app's own paper, Finder shows it where it lives.
  *

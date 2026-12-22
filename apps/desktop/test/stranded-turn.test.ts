@@ -274,7 +274,7 @@ describe('a provider that goes on working after its turn ended (122)', () => {
    * contradictory ledger"* (141). The contradiction only exists where both halves are.
    */
   it('a whitespace-only option label NEVER BECOMES A CARD, and the model is told why (150)', async () => {
-    // ⛔ **148 M6, and the PM ruled: fix it.** This used to publish the card and refuse the ANSWER,
+    // ⛔ **148 M6, fixed.** This used to publish the card and refuse the ANSWER,
     // which left a chip on screen that could be clicked forever: `pick` stored the blank, `chosen`
     // trimmed it away, `aria-pressed` reverted, Answer stayed disabled, and the explanatory hint
     // renders only for multi-select. **A control that cannot act** (106).

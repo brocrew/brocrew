@@ -839,7 +839,7 @@ describe('675 · the act inside the cut', () => {
   it('🔴 731 · no refusal makes a FOLDER part of its act — a folder is named only in the factory habit', () => {
     // ⛔ On `main` two did: `DOCUMENT_RAILS|resource-not-a-document` (*"Keep it in the project folder
     // and name its path…"*) and `REPLY_RAILS|summary-too-long` (*"…in a Markdown file in your working
-    // directory…"*). The PM, ruling on `726` §9: where a file goes is a habit, *"never a condition for
+    // directory…"*). The rule (`726` §9): where a file goes is a habit, *"never a condition for
     // anything to work"* — and since `726` `resource_path` takes a file anywhere.
     const habit = 'Use the assigned folder.'
     const namesAFolder = (sentence: string): boolean =>

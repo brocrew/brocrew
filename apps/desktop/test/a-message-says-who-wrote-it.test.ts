@@ -49,8 +49,7 @@ import { callOn } from './helpers/call-tool'
  *
  * ## ⛔ The through-line, because these are one defect wearing four coats
  *
- * > 🔴 **A record may not assert something nobody did.** ⚑ Criterion 18, invoked by the PO in
- * > three documents running.
+ * > 🔴 **A record may not assert something nobody did.** ⚑ Criterion 18.
  *
  * ⚠️ **Every item is that**: an authorship nobody claimed, an offer to cancel a thing already
  * done, a caption about an act that did not happen, and a report of a silence that was not

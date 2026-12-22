@@ -30,7 +30,7 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  *
  * ## The roster must distinguish the conversations on screen
  *
- * ⚠️ **He asked Ali to relay a message to Ada. Ali answered:** *"I don't see anyone named 'Ada'
+ * ⚠️ **Asked to relay a message to Ada, Ali answered:** *"I don't see anyone named 'Ada'
  * among the agents/conversations visible to me in this app… Could you clarify who Ada is?"* — and,
  * asked what it COULD see, *"Neither is named 'Ada' — that first one's ID just happens to contain
  * 'ada' as a substring, but it's not a person or an agent called Ada."*

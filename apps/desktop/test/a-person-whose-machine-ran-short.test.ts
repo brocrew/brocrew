@@ -99,7 +99,7 @@ import { providerModulesIn } from './helpers/provider-modules-in'
 /**
  * # 🔴 710 · R52 — a shortage at a person's own New Conversation is a person's sentence
  *
- * ⚑ **PM ruling R52** (`707` F-3), whole: *"When the machine runs short as a person starts a
+ * ⚑ **Ruling R52** (`707` F-3), whole: *"When the machine runs short as a person starts a
  * conversation, they read a sentence that says what happened and what they can do (a
  * `SessionUnavailable` reason the launcher already draws). ⛔ Never the raw errno, never the SDK's
  * `TypeError`, never a conversation that looks started and never ran, and (standing rule 8.4) never

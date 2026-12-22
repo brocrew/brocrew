@@ -269,7 +269,7 @@ describe('🔒 the reader refuses what it must', () => {
   })
 
   it('⚑ THE CONTROL, kept · a LOOP of links is refused — there is no file at the end of it', () => {
-    // ⚑ The PM: *"Keep any link rule whose reason is NOT a credential (a loop, a missing target)"*.
+    // ⚑ The rule: *"Keep any link rule whose reason is NOT a credential (a loop, a missing target)"*.
     symlinkSync(join(cwd, 'CLAUDE.md'), join(cwd, 'CLAUDE.md'))
 
     const result = read()

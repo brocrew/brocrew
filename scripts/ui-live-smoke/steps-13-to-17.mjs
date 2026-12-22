@@ -77,7 +77,7 @@ export async function stepsFrom13To17({
             // name it in a docblock, outside the template.
             // (No backticks in here either: this whole block is one template literal.)
             asked: [...el.querySelectorAll('[data-cy]')].map((node) => node.dataset.cy),
-            // 169 §1 · whether the one control on this page can ACT. The PM found it enabled over a
+            // 169 §1 · whether the one control on this page can ACT. It was once enabled over a
             // profile name the host refuses, so presence is no longer the interesting fact.
             sendEnabled: (() => {
               const b = document.querySelector('[data-cy=send-prompt]')

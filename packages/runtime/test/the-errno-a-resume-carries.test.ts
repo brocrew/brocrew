@@ -30,7 +30,7 @@ import { codesFrom } from './fixtures/error-codes-down-a-cause-chain'
 /**
  * # 🔴 705 · R39 — a shortage that clears by itself is not *until a person changes it*
  *
- * ⚑ **PM ruling R39** (`697` H-c): *"a transient setup failure (`spawn EMFILE`) is never until a
+ * ⚑ **Ruling R39** (`697` H-c): *"a transient setup failure (`spawn EMFILE`) is never until a
  * person changes it — a retryable word that says so."* ⛔ **This file is the adapters' half: a word
  * can only be chosen by TYPE if the errno is still in the `ResumeError`'s cause chain**, and on
  * `main` it was in NEITHER adapter's chain for the shortage the ruling names:

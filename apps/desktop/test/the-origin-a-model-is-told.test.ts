@@ -739,7 +739,7 @@ describe('414 · the origin a model is told', () => {
     // a piece's row carries the giver's conversation and no profile, so there is no second reading
     // of the identity left to share, and the method it read is gone with the task it assigned.
 
-    it('⛔ and the frame does NOT depend on a task existing — 412 F1 is with the PO', () => {
+    it('⛔ and the frame does NOT depend on a task existing', () => {
       // ⚠️ **Every agent-to-agent message becomes a task today**, and `412` F1 proposes that some
       // of them stop. ⛔ An origin derived from *"is this work"* would go dark for every message
       // the day that lands. ⚑ Asserted where the two readings DIVERGE, which is the only place a

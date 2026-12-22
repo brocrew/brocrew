@@ -455,7 +455,7 @@ describe('373 · a parent that survives a restart', () => {
     })
 
     /**
-     * 🔴 **692 · this bound held only after a CRASH** (PM ruling R34), and ⚑ **D-017 · R1/R2 lifted
+     * 🔴 **692 · this bound held only after a CRASH** (R34), and ⚑ **D-017 · R1/R2 lifted
      * it there too**: a message starts a stopped conversation however it stopped, so a parent's
      * message to the child a crash closed STARTS it — with the commander the start re-derives from
      * the provenance row, which is the derivation this file is about. ⛔ It was *"a command needs a

@@ -25,9 +25,9 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
  *
  * > *"The full response is document `doc:default:4:response`. Read it with `read_document`."*
  *
- * ⛔ **He asked where he opens it. There was nowhere.** ⚑ The bytes existed — 2,295 of them, the
- * substance of the answer rather than a header — and the app printed their id into his transcript
- * beside an instruction he cannot follow.
+ * ⛔ **There was nowhere to open it.** ⚑ The bytes existed — 2,295 of them, the
+ * substance of the answer rather than a header — and the app printed their id into the transcript
+ * beside an instruction a person cannot follow.
  *
  * ## ⚑ D-016 · the document became a RESOURCE, and the door stayed
  *

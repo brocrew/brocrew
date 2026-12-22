@@ -138,7 +138,7 @@ describe('§1 · a refused call and its retry take contiguous ordinals', () => {
     expect(ledger).toEqual(ledger.map((_, at) => at))
     // ⚑ …and they are the SAME ordinals, which is the half a wire-only or ledger-only read misses:
     // a row written and never sent, and a row sent and never written, are both invisible to one of
-    // them and both produce exactly the sentence the PO photographed.
+    // them and both produce exactly the sentence a person saw.
     expect(wire).toEqual(ledger)
   })
 

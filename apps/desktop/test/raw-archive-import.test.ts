@@ -641,7 +641,7 @@ describe('an archived authentication failure (110)', () => {
 })
 
 /**
- * 🔴 **680 · a refusal is not the speaker's words in an IMPORTED conversation either** (PM ruling
+ * 🔴 **680 · a refusal is not the speaker's words in an IMPORTED conversation either** (ruling
  * R28a, for every error word). The importer carried 110's copy of the rule — the credential word
  * alone — so an adopted transcript holding the version-floor refusal drew it as the assistant's.
  */

@@ -167,7 +167,7 @@ afterEach(() => {
 
 describe('the launcher can attach (217 §1)', () => {
   it('the attachment control is on the launcher', () => {
-    // The PM read the launcher's controls out of the live DOM at 3151a36 and got
+    // The launcher's controls, read out of the live DOM at 3151a36, were
     // profile-select · profile-owns · cwd-choose · cwd-input · model-input · model-choices ·
     // prompt-input · send-prompt — and no attach control. `visible`, not merely present.
     view = launcher()

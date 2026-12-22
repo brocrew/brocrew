@@ -190,7 +190,7 @@ describe('250 · the header pill', () => {
 describe('250 · the rail row', () => {
   it('🔴 says "Claude · running in the background", not "Claude · idle"', async () => {
     const html = await rail(TURN_OVER)
-    // ⚑ **F023 · the PM's phrase**, and the rail appends what it is running when the row names it.
+    // ⚑ **F023 · the phrase**, and the rail appends what it is running when the row names it.
     expect(html).toContain('Claude · running in the background')
     expect(html).toContain('data-standing="background"')
   })

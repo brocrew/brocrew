@@ -27,7 +27,7 @@ import { theConversationCalled } from '../src/shared/piece-called'
  * > close this task."***
  *
  * ⚑ **The worry was correct and the remedy was wrong.** This file holds the two halves of the fix
- * the PO put together — *"the first is a hope, the second catches it when the hope fails"*:
+ * — *"the first is a hope, the second catches it when the hope fails"*:
  *
  *  - **§1** — the shared factory text says it conditionally, when an agent holds work.
  *  - **§2** — 🔴 **the rail neither half had**: every tool name the composed text mentions is a
@@ -237,7 +237,7 @@ describe('§3 · ⛔ the refusal names a performable act — in the caller’s o
     expect(toolRemedyOf('no-piece-by-that-name')).toBeNull()
   })
 
-  it('⛔ the refusal the PO called correct-and-useless still fires where it is the truth', () => {
+  it('⛔ the refusal that was correct and useless still fires where it is the truth', () => {
     // A missing piece can be looked up. It does not imply work the caller holds.
     const said = sentenceOf('no-piece-by-that-name')
     expect(said).toContain('no piece by that name')

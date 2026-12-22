@@ -10,7 +10,7 @@ import { callOn } from './helpers/call-tool'
 /**
  * # 🔴 553 · anyone may ask; work needs a relationship
  *
- * **Two PO rulings, and the first one narrows what `549` shipped three hours earlier.**
+ * **Two rules, and the first one narrows what `549` shipped three hours earlier.**
  *
  * > ⚑ **HO-060 §2:** *Anyone may ask anyone. Assigning work requires a relationship.*
  * > ⛔ **§2.2, the property rather than the mechanism:** *You spawned it, or a person granted you

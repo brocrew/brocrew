@@ -306,8 +306,8 @@ export function acceptEvent(record: SessionRecord, message: RuntimeEventMessage)
     // reading view, so demoting the out-of-order case would have been softening it out of existence
     // — which is exactly what 320 §5 refuses.
     //
-    // 🔴 **623 · and what 320 left is a sentence that cannot be taken back** (`HO-095` §2). ⛔ The PO
-    // read *"event stream gap: expected ordinal 486, got 487"* and asked *was an event lost, or did
+    // 🔴 **623 · and what 320 left is a sentence that cannot be taken back** (`HO-095` §2). ⛔ *"event
+    // stream gap: expected ordinal 486, got 487"* leaves a reader asking *was an event lost, or did
     // the numbering skip* — ⚠️ **and this instrument answered neither, because it never looked
     // again.** ⚑ `320`'s own measurement is the proof: feed it `182` then `181` and it prints the
     // gap, then prints *"not lost, only late"* one event later, and leaves the first standing over
@@ -327,8 +327,8 @@ export function acceptEvent(record: SessionRecord, message: RuntimeEventMessage)
   // ⛔ **ADVANCES — it never goes backwards** (320, measured). This was an assignment, and a late
   // arrival therefore walked the counter BACK: 181 landing after 182 reset it from 183 to 182, so
   // the NEXT event, 183, arriving in perfect sequence, was reported as a gap as well. One reorder,
-  // **three** notices — the third dated to whatever the user did next, which is why he photographed
-  // two and would have got a third the moment he typed. ⚠️ An instrument that manufactures a false
+  // **three** notices — the third dated to whatever the user did next, which is why two
+  // were seen, with a third due at the next message. ⚠️ An instrument that manufactures a false
   // positive out of a true one is one you stop believing, which is the whole cost of this line.
   //
   // ⚑ **A deliberate rewind is somebody else's assignment, not this one.** `openWindow` re-anchors

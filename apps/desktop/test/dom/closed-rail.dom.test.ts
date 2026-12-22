@@ -509,7 +509,7 @@ it('keeps recorded controls and the existing search on the one Library row', asy
  * **153 §4 · the string 151 named and left.**
  *
  * ⛔ *"Everything here, and everything in your provider homes."* 151 rewrote three refusals out of
- * this vocabulary and reported this line as outside its scope; the PM ruled that it is the FIRST
+ * this vocabulary and reported this line as outside its scope; but it is the FIRST
  * place a user meets the phrase, which makes it the worst place to leave it. *"Provider home"* is a
  * term for a directory layout — it appears in this repo's own module names — and it is being asked
  * to explain what is behind a link.
@@ -543,9 +543,9 @@ describe('the rail says where the Sessions list comes from, in words (153 §4)',
  * A read-only conversation found outside BroBot must not appear among the app’s own
  * conversation rail rows.
  *
- * He was right about the row: one of his own Claude conversations, from his own project, swept out
- * of `~/.claude` by `046`/`047` and indexed whole. ⚑ **It was not a bug in the sweep, it was the
- * wrong surface.** `047`'s split — *"what do we hold"* against *"what can I pick up again"* — puts
+ * The row was a person's own Claude conversation, from their own project, swept out of `~/.claude`
+ * by `046`/`047` and indexed whole. ⚑ **It was not a bug in the sweep, it was the wrong surface.**
+ * `047`'s split — *"what do we hold"* against *"what can I pick up again"* — puts
  * an adopted row in the first and never the second, and it was sitting in the list whose entire
  * purpose is picking things up.
  *

@@ -456,7 +456,7 @@ describe('§3 · R81 — the Cancel that cannot stop the turn says so, under its
 /* ------------------------------------------------------------------ §4 · Home */
 
 describe('§4 · Home — the same requests, in the same words', () => {
-  // 🔴 743 · re-aimed — `739` F-1, ruled by the PM: *"Where Always allow is a one-click answer
+  // 🔴 743 · re-aimed — `739` F-1: *"Where Always allow is a one-click answer
   // (Home, the person's queue), Allow for this conversation is too."* It pinned the sentence saying
   // the grant was not offered here.
   it('🔴 the MCP row offers *Allow once*, and the grant — the tool, the server — under the card’s warning', async () => {

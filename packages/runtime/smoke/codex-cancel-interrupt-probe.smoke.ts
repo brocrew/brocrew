@@ -25,8 +25,8 @@ import { runEvidence, runScratch } from './run-paths'
  * ## ⛔ The question, and why nothing in the repository could answer it
  *
  * `HO-032` §1 ruled that Cancel on an agent-tool card must send the interrupt instead of latching
- * a local bit. ⚠️ **The PO made one thing this dispatch's to measure:** *"An agent blocked awaiting
- * a tool result may not interrupt tidily, and that is yours to measure."* ⛔ **Against the
+ * a local bit. ⚠️ **The one thing to measure here:** does an agent blocked awaiting
+ * a tool result interrupt tidily? ⛔ **Against the
  * provider, not against our adapter's expectations** — when `492` wrote this, the adapter had never
  * sent `turn/interrupt` on this path and every test asserted the frame's ABSENCE. ⚑ `492` itself
  * changed that: `codex-runtime.ts`'s `handleAgentToolCall` now sends it on Cancel, and
@@ -40,7 +40,7 @@ import { runEvidence, runScratch } from './run-paths'
  *
  * | arm | what the probe does | what it answers |
  * |---|---|---|
- * | **A · never-answer** | leaves `item/tool/call` outstanding, then `turn/interrupt` | the PO's question, literally: the turn is blocked on us and we interrupt it |
+ * | **A · never-answer** | leaves `item/tool/call` outstanding, then `turn/interrupt` | the question, literally: the turn is blocked on us and we interrupt it |
  * | **B · answer-then-interrupt** | answers with the product's own declined payload, then `turn/interrupt` | the shape the repair ships — does the ordering matter |
  * | **C · answer-only** | answers declined and never interrupts | ⛔ **the control**: the same decline, one fact over, so `interrupted` cannot be read off a turn that would have said it anyway |
  * | **D · two-calls** | holds two calls open, declines the first, then `turn/interrupt` | whether the provider clears the card nobody pressed — the second test, below |
@@ -535,7 +535,7 @@ async function measureThreeArms(): Promise<void> {
   expect(neverAnswer.answeredAt, 'A · nothing was answered').toBeNull()
   expect(neverAnswer.modelRequests, 'A · the model was asked exactly once').toBe(1)
 
-  // 🔴 **The answer to the PO's question.**
+  // 🔴 **The answer to the question.**
   expect(neverAnswer.interruptError, 'A · turn/interrupt was accepted').toBeNull()
   expect(neverAnswer.interruptResolvedAt, 'A · turn/interrupt resolved').not.toBeNull()
   expect(neverAnswer.turnStatus, 'A · and the turn ended, saying how').toBe('interrupted')

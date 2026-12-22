@@ -22,7 +22,7 @@ import { mount, unmountAll, visible } from './harness'
  * # 🔴 605 · the card that cannot name its call, as a person reads it
  *
  * ⛔ **`HO-042` §3 refused this card** — *"a card that cannot name its subject cannot meet
- * criterion 20 … That is not a weaker card. It is a worse one."* ⚑ **The PO has withdrawn it**
+ * criterion 20 … That is not a weaker card. It is a worse one."* ⚑ **That is withdrawn**
  * (`HO-090` §1): *"A card that says plainly this is a tool call and we cannot yet tell you which
  * is HONEST."*
  *

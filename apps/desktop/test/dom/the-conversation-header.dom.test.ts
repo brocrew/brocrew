@@ -387,7 +387,7 @@ describe('§1 · the act that carries a word keeps it, at every width the app ca
 
 describe('§2 · the standing carries visible priority over everything else on the strip (EXT-010 §1.4)', () => {
   /**
-   * 🔴 **The PO's sentence, as a property rather than a picture.**
+   * 🔴 **One sentence, as a property rather than a picture.**
    *
    * > ⛔ *"`Idle` is the only thing telling a person the turn has finished — same size, same
    * > weight, same treatment as `not planning`."*

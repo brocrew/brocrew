@@ -18,7 +18,7 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
 /**
  * # 🔴 705 · R38 — anywhere a person may read it, a task is *Task #N*
  *
- * ⚑ **PM ruling R38** (`697` H-b): *"anywhere a person may read it, a task is Task #N, never a bare
+ * ⚑ **Ruling R38** (`697` H-b): *"anywhere a person may read it, a task is Task #N, never a bare
  * #N (model text read through the digest too)."*
  *
  * ⛔ **What `main` still spelled, found by the search in §3** (`lib/task-spellings.ts`' four shapes,

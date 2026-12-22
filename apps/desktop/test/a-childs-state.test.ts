@@ -235,7 +235,7 @@ describe('632 · a child avatar shows what the child is doing', () => {
       expect(card.facets.doing).not.toBe('idle')
     })
 
-    it('⚑ …and the PARENT wears one too, which is the other half of his sentence', async () => {
+    it('⚑ …and the PARENT wears one too, which is the other half of it', async () => {
       const { parent, child, label } = await aParentStartsAChild()
       const reading = await theParentGivesItWork(parent, child, label)
       // ⛔ The card folded FROM THE CHILD names the parent — the way up the panel draws.

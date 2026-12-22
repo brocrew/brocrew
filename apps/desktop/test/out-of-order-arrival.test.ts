@@ -11,9 +11,9 @@ import {
 /**
  * 🔴 **What the renderer DOES with an arrival that is out of order** (320 §4.2).
  *
- * ⚠️ **Written to MEASURE, not to argue.** The PM asked two things I could not answer by reading:
- * whether the late event is silently dropped, and whether the two notices he photographed are all
- * of them. Both answers are here as assertions, and both surprised me.
+ * ⚠️ **Written to MEASURE, not to argue.** Reading alone could not answer two things:
+ * whether the late event is silently dropped, and whether the two notices that were seen are all
+ * of them. Both answers are here as assertions.
  *
  * ⛔ **The producer of a low arrival is gone** — `320` fixed `runtime-host.ts` so a `memory_note`
  * can no longer overtake the status that caused it. This file is deliberately NOT about that fix.
@@ -94,7 +94,7 @@ const late = (ordinal: number): RuntimeEventMessage => ({
   event: { type: 'assistant_message', text: LATE },
 })
 
-/** A record sitting at the tail mid-turn, waiting for ordinal 181 — exactly where his window was. */
+/** A record sitting at the tail mid-turn, waiting for ordinal 181 — exactly where the window was. */
 function waitingFor181() {
   const record = createSessionRecord(SESSION)
   const first = page(176, 5)
@@ -160,7 +160,7 @@ describe('320 · an arrival that is out of order', () => {
 
   it('says it ARRIVED LATE when nothing is missing, and does not call that a gap', () => {
     // ⚑ **The ruling of 320 §5.** The notice earned its place — it caught a real defect on its first
-    // day — and it was not too loud. It was WRONG: it told him the stream had a hole in it when the
+    // day — and it was not too loud. It was WRONG: it said the stream had a hole in it when the
     // app held every event and had merely been handed two of them the wrong way round. Softening it
     // would have been the wrong repair; making it true is the right one.
     const record = waitingFor181()
@@ -176,7 +176,7 @@ describe('320 · an arrival that is out of order', () => {
     // 🔴 **623 · and now the first sentence is TAKEN BACK, which is the half `320` could not write**
     // (`HO-095` §2). ⛔ **This is the whole finding.** `320` left two notices standing over each
     // other: one saying something was missing and one, an event later, saying it was not — and the
-    // alarming one never moved. ⚠️ **That is the shape of what the PO photographed**: *"expected
+    // alarming one never moved. ⚠️ **That is the shape of what was seen**: *"expected
     // ordinal 486, got 487"*, one event wide, directly after a refused call and its retry. ⚑ The
     // window knew, one arrival later, and had no way to say so.
     //

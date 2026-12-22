@@ -121,7 +121,7 @@ class ToolWatchingRuntime extends FakeRuntime {
 /**
  * 🔴 **429 · taking work back, and never handing it over twice** (HO-023 §5 + §4.3).
  *
- * ## ⛔ The two rulings are one mechanism, and the PO put them in this order deliberately
+ * ## ⛔ The two rulings are one mechanism, and their order is deliberate
  *
  * **HO-023 §4.3:** *"`withdraw_task` … composes with the fifth property exactly right: withdraw then
  * reassign is legitimate; reassign without withdrawing is the duplicate."*

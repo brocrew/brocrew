@@ -29,11 +29,8 @@ import { RecordingSink, syntheticProviderHome, neutralHostDeps } from './lib/hos
 import { forestOf, forestSnapshotOf } from './lib/forest-of-host'
 
 /**
- * The whole forest is drawn from the person downward:
- *
- * > ⚑ ***"In the Team ui: I want a tab to switch to a graph vue. we see the user at the top,
- * > followed by all brobot conversations right after, and each brobot converation with its own
- * > children etc.. each of them represent a task or converation."***
+ * The whole forest is drawn from the person downward: every BroBot conversation right below, and
+ * each conversation's own children below it. Each node is a task or a conversation.
  *
  * ## ⛔ What each section is for
  *

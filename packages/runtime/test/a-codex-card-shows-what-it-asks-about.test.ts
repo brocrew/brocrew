@@ -312,7 +312,7 @@ describe('CodexRuntime — approval scope disclosure (007 P1-7)', () => {
   })
 
   it('names the files a patch will write, correlated by itemId (181 §1)', async () => {
-    // ⛔ **The defect: `apply_patch · file` and nothing else**, measured live by the PM on
+    // ⛔ **The defect: `apply_patch · file` and nothing else**, measured live on
     // `gpt-5.6-sol`. `FileChangeRequestApprovalParams` carries no paths — but the `fileChange` item
     // under the SAME `itemId` does, and `probe:file-approval-paths` measured it arriving **two
     // frames earlier** in four approvals across two runs. So the card can name the file, and 071's

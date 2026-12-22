@@ -43,8 +43,8 @@ const STARTED: Awaited<ReturnType<FakeRuntime['start']>>[] = []
 /**
  * The roster says whom the caller can talk to and whether talking wakes them.
  *
- * ⛔ **His words, 2026-09-22:** *"when a conversation turn is ended, the list_agents does not
- * return that agent. can the list agent returns all agents including stopped ones?"*
+ * ⛔ The report was that an agent whose turn has ended is missing from `list_agents`; the list must
+ * hold stopped agents too.
  *
  * ⚠️ **The word `turn` is the one thing that is not it**, and §1.1 is that measurement: a turn
  * that ended leaves the slot exactly where it was and the card reads `idle`. ⚑ **D-017 · R2 — and
@@ -198,7 +198,7 @@ describe('642 · who can I talk to', () => {
   })
 
   /**
-   * 🔴 **692 · a restart empties it only when the restart was a CRASH** (PM ruling R34).
+   * 🔴 **692 · a restart empties it only when the restart was a CRASH** (R34).
    *
    * ⛔ **This said *"a RESTART empties it"* and measured a graceful quit**, which was true until R34
    * ruled that *"a conversation the app closed ONLY because the app quit comes back OPEN"*. ⚑ So the

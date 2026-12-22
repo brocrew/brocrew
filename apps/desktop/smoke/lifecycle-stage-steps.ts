@@ -80,7 +80,7 @@ export const RESOURCE_MARK = 'BROBOT-402-FINDINGS'
  *
  * ⚑ **Both lower tiers are CREATED, each by the tier above it, by the give that starts them**: every
  * agent may give work and one give brings a new agent into existence, starts its conversation and
- * hands it the work (D-016), so no person sets anything up. ⛔ The PM's ruling for R17: *never re-grant `project-manager` to make the old story
+ * hands it the work (D-016), so no person sets anything up. ⛔ The rule for R17: *never re-grant `project-manager` to make the old story
  * pass — a smoke measures the product, it does not rebuild the product it remembers.*
  *
  * ⚠️ **Both slugs are this file's**, because the tier above names what it creates; they are the

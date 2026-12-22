@@ -7,7 +7,7 @@ import { META, mount, paneProps, record, permission, unmountAll, visible } from 
 /**
  * **147 · what the user is told when the machine sign-in moves, and what it does NOT cost them.**
  *
- * ⚑ **The acceptance criterion the PM said he cared most about is the last describe block.** An
+ * ⚑ **The acceptance criterion that matters most is the last describe block.** An
  * automatic resume would have settled every open card — `markReopened` → `settlePending` — which is
  * 146 §1 arriving by a second road. The app does not resume; it draws a bar. So the card a user was
  * halfway through answering is still there, still awaiting, still answerable, with the bar above it.

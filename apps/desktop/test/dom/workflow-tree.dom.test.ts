@@ -137,7 +137,7 @@ describe('the expanded tree (108)', () => {
     head.click()
     await nextTick()
 
-    // …and now the rows are there, which is what he asked for.
+    // …and now the rows are there.
     expect(head.getAttribute('aria-expanded')).toBe('true')
     const rows = view.all('workflow-agent')
     expect(rows).toHaveLength(2)
@@ -309,7 +309,7 @@ describe('the expanded tree (108)', () => {
   })
 
   it("the person's prefix is surfaced where it LANDS, and identity never depends on it (112)", async () => {
-    // Measured: the prefix he asked his agents for arrives as `lastToolSummary`.
+    // Measured: the prefix a person asked the agents for arrives as `lastToolSummary`.
     const view = await open(
       run({
         phases: [{ index: 1, title: 'Fixtures' }],

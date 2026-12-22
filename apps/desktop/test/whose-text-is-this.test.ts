@@ -177,9 +177,7 @@ describe('§1 · the vocabulary has no escape hatch (583 §5.1)', () => {
   })
 
   /**
-   * Assert the visible text bound on this surface.
-   *
-   * > ⛔ *"I don't know to read all that stuff in the UI just visuals and very light text."*
+   * Assert the visible text bound on this surface: visuals and very light text, never a wall to read.
    *
    * ⚠️ **The first grouped version put {@link WhoseWords.says} under every heading** — six
    * paragraphs, which is `HO-073` §4's wall rearranged. ⚑ The short line is what a person reads

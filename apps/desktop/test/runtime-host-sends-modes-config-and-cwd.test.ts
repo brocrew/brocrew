@@ -443,7 +443,7 @@ describe('RuntimeHost — the agent config rows (081)', () => {
 })
 
 /**
- * The workspace, through the host (Slice 2 · 006) — and the PO's open question: a conversation's
+ * The workspace, through the host (Slice 2 · 006) — and one open question: a conversation's
  * cwd is chosen at create, RECORDED, and replayed on resume. It is never re-derived, so a resumed
  * conversation reopens the same directory even if the default has since moved.
  */
@@ -542,7 +542,7 @@ describe('RuntimeHost — the workspace cwd is recorded and replayed (006)', () 
     await host.closeAll()
   })
 
-  it('RESUME reopens the RECORDED cwd, even after the default has moved (the PO question)', async () => {
+  it('RESUME reopens the RECORDED cwd, even after the default has moved', async () => {
     // The answer to "does an agent's working directory persist across resume?": it is recorded on
     // the session's ref at create and REPLAYED — never re-derived. A later launch whose default cwd
     // has moved must not drag an existing conversation along with it.

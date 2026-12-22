@@ -13,7 +13,7 @@
  * predicate under test. A corpus that asked `isPathSegment` what it expects would agree with
  * anything `isPathSegment` came to believe.
  *
- * ⚑ **The first four are the PM's own measurement** on `8f30309`, typed into the running app.
+ * ⚑ **The first four were measured** on `8f30309`, typed into the running app.
  */
 export interface ProfileNameCase {
   /** What is typed into the name box. */
@@ -25,7 +25,7 @@ export interface ProfileNameCase {
 }
 
 export const PROFILE_NAME_CASES: readonly ProfileNameCase[] = [
-  // ── the four the PM measured, with Send lit over every one of them ──
+  // ── the four measured, with Send lit over every one of them ──
   { name: '..', legal: false, why: 'the parent directory' },
   { name: 'a/b', legal: false, why: 'a separator: two directories, not one' },
   { name: '../../escape', legal: false, why: 'a walk out of the managed root' },

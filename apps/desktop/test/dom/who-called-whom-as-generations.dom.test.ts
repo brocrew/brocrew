@@ -269,10 +269,10 @@ describe('668 · who called whom, as generations', () => {
   // §3 · the ring follows a reopen without a remount
   // ─────────────────────────────────────────────────────────────────────────────────────────
 
-  describe('§3 · the person’s dotted ring — measured through his own sequence', () => {
+  describe('§3 · the person’s dotted ring — measured through the sequence that showed it', () => {
     it('🔴 closed → reopened elsewhere → back on the tab: the ring is the live one, same node, no remount', async () => {
       await page.viewport(1300, 1000)
-      // ⚑ **The poll's answer when he came back**: running now, and not yet named by a live reading.
+      // ⚑ **The poll's answer when the person came back**: running now, and not yet named by a live reading.
       // Until the screen hands the window's own record, the plate has no DOING to draw.
       const held = ref<readonly string[]>([])
       const said = ref<ReadonlyMap<string, RailSays> | undefined>(undefined)
@@ -299,7 +299,7 @@ describe('668 · who called whom, as generations', () => {
       running.value = 'in-a-window'
       held.value = ['sess_ada']
       await nextTick()
-      // ⛔ **his exact state, before 668's fix** — held, but the plate from the poll alone: the dashed
+      // ⛔ **the exact state, before 668's fix** — held, but the plate from the poll alone: the dashed
       // ring, while the rail beside it drew the live one
       expect(plate('sess_ada').dataset.doing).toBe('unknown')
 

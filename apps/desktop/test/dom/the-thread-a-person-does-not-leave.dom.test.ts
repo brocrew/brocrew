@@ -123,7 +123,7 @@ function factOf(cy: string): FactEntry | null {
  * every element that carries a fact and asks which subject HEADS it, per element and in both
  * directions: `a-file-level-contains-cannot-tell-sibling-declarations-apart`.
  *
- * ## ⚑ …and the half the PO added, which is about not losing the thread
+ * ## ⚑ …and the second half, which is about not losing the thread
  *
  * > ⚠️ **"A person reading a transcript who has to leave it to find out what the agent was told
  * > has lost the thread."** ⚑ **"An index entry that opens wide satisfies both; a separate screen
@@ -332,7 +332,7 @@ describe('§1 · the index is two headed groups, and the heading says what the l
       expect(group.textContent, `${subject}'s group is not headed`).toContain(
         SUBJECT_WORDS[subject].title,
       )
-      // ⚑ **The PO's own sentence, drawn.** *"The grouping in the index is where the distinction
+      // ⚑ **The rule, drawn.** *"The grouping in the index is where the distinction
       // gets taught"* — a group headed with a word and nothing else teaches a vocabulary, not a
       // rule, and the reader would have to be taught the word first.
       expect(group.textContent, `${subject}'s group states no lifetime`).toContain(

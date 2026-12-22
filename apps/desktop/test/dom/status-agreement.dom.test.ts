@@ -336,7 +336,7 @@ describe('the four surfaces answer once (099)', () => {
   })
 
   it('⚠️ the ten seconds BEFORE it — a reply streaming after the host said idle', async () => {
-    // The other direction, and 042's. Between 19:35:50 and 19:36:07 his model streamed a whole
+    // The other direction, and 042's. Between 19:35:50 and 19:36:07 the model streamed a whole
     // message with the turn already closed, so `status` said `idle` while text was arriving. The
     // honest answer is that it is replying, and every surface has to say so — a top bar reading
     // `Idle` over visibly arriving text is the same defect with the roles swapped.
@@ -476,7 +476,7 @@ describe('the four surfaces answer once (099)', () => {
     // ⚑ **449 · the row gained WHERE it is working**, and the equality is kept end-to-end rather
     // than loosened to a `toContain`: what this file is for is two surfaces saying one thing, and a
     // substring match would stop noticing a third fact arriving on one of them.
-    // ⚑ **F023 · the PM's phrase, with what it is running** — the row's own command, as the bar
+    // ⚑ **F023 · the phrase, with what it is running** — the row's own command, as the bar
     // names it.
     await expect
       .poll(() => railWord?.textContent?.trim())

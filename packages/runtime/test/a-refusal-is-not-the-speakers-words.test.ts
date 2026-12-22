@@ -13,7 +13,7 @@ import { AnnouncedCli, recognisedRefusal } from '../src/claude/provider-refusal'
 import { parseRuntimeEvent } from '../src/events'
 
 /**
- * 🔴 **680 · a refusal is not the speaker's words — PM ruling R28, on the frames themselves.**
+ * 🔴 **680 · a refusal is not the speaker's words — Ruling R28, on the frames themselves.**
  *
  * ⚑ **Every frame below is one the SDK really handed this adapter**, kept by
  * `smoke/model-floor-refusal-probe.smoke.ts` on 2026-09-24 through the product's own `ClaudeRuntime`

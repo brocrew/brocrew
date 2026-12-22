@@ -499,7 +499,7 @@ describe('session persistence', () => {
   })
 
   /**
-   * **The ref is on disk before anyone is told it exists** (163 §2, the PM's ruling).
+   * **The ref is on disk before anyone is told it exists** (163 §2).
    *
    * *"If the UI can render it, the app has it."* The window and the row are written from the same
    * `deliver` call — the ledger row first, the message after — so there is no "next convenient

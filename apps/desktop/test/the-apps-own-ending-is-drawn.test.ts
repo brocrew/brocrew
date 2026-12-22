@@ -27,7 +27,7 @@ import { pollUntil } from './helpers/test-timing'
 /**
  * # 🔴 725 · Draw 3 — R71: an ending THIS APP wrote is drawn as the app's word
  *
- * ⚑ **The ruling, verbatim** (`709` F-1, ruled by the PM): *"a stop the app forces is recorded as
+ * ⚑ **The ruling, verbatim** (`709` F-1): *"a stop the app forces is recorded as
  * the app's act (`wordOf: 'this-app'`), never as the provider's."* ⚑ `720` put the mark on the
  * machine's three own endings — `forceEnd` (a Claude Stop after its receipt, every Close),
  * `failTurn`, a fatal error's terminal — and on nothing a provider said. On `main` the renderer read

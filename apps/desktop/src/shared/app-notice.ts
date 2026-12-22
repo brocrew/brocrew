@@ -2,7 +2,7 @@
  * 🔴 **Words this app wrote ITSELF, about something it observed** (624, `HO-095` §6.1) — the
  * vocabulary, and the sentences every surface reads it through.
  *
- * ## ⛔ The defect, in the PO's words
+ * ## ⛔ The defect
  *
  * Give held approval carriers app-notice provenance. Without it, `QueuedMessage.vue` can label them You and offer cancellation, then `transcript.ts` can classify delivery as a plan go-ahead. Neither describes an app-authored proposal decision correctly.
  *
@@ -117,7 +117,7 @@ export type AppNotice = (typeof APP_NOTICES)[number]
 /**
  * 🔴 **Who the row is headed by** (624, `HO-095` §6.1) — and it is a CATEGORY, not a name.
  *
- * ## ⛔ Not `BroBot`, and that is the PO's own correction
+ * ## ⛔ Not `BroBot`
  *
  * Use an app category rather than {@link DEFAULT_PROFILE_LABEL}, which names the BroBot agent receiving the carrier. The agent did not write those words. `relayed-turn.ts` similarly uses `AN_UNNAMED_RELAYER` when the sender cannot be named.
  *

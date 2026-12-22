@@ -1265,8 +1265,8 @@ describe('393 · a reply, and its absence', () => {
       // ⛔ **It read *"cannot be answered — and the refusal says which ending it was"***: `379` had a
       // quit derive a running task to `abandoned`, `393` recorded the consequence — *the child cannot
       // then close the work it was doing* — and both left it, because whether a quit should abandon
-      // running work was the PO's to rule. ⚑ **HO-018 §2.3 ruled it**: *"I meant the app being killed
-      // while work is in progress… nothing about a quit tells us the work failed."*
+      // running work was still open. ⚑ **HO-018 §2.3 settled it**: the app being killed while work is in
+      // progress says nothing about whether the work failed.
       //
       // ⚠️ **Replaced by the opposite claim rather than adjusted until it passed** (`396`'s rule),
       // and the whole loop is exercised: quit mid-turn, relaunch, resume both sides, and the child

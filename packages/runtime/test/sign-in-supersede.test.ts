@@ -14,7 +14,7 @@ import { AsyncQueue } from '../src/internal/async-queue'
  *
  * ## §1 first, because the ticket says the rest is void if the inference is wrong
  *
- * The PM's reading was that the token is read ONCE per launch and never per turn, so a running
+ * The first reading was that the token is read ONCE per launch and never per turn, so a running
  * session is pinned to whatever the machine login was when its child started. That is asserted here
  * against a COUNTING provider rather than read off the source: `consultedOncePerLaunch` sends four
  * turns and expects exactly one consultation. It held.

@@ -115,7 +115,7 @@ describe('⛔ a filter is a round trip, never a predicate over the page (120 §0
 
   it('⛔ arrives narrowed by NOTHING, and Origin least of all (154 §2b)', async () => {
     /**
-     * ⛔ **The PM's ruling, in the ticket that renamed this page:** *"Do NOT default the Origin
+     * ⛔ **The rule, in the ticket that renamed this page:** *"Do NOT default the Origin
      * facet to `user-home`."* The rail stopped showing conversations found in the user's own
      * folder, and the obvious-looking follow-up — open the page on those rows, since it is now the
      * only way to reach them — is a different bug. ⚑ **`121`'s own rule: the empty option is not a

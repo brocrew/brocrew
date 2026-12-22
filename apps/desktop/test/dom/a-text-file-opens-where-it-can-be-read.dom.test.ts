@@ -7,7 +7,7 @@ import { mount, unmountAll } from './harness'
  * 🔴 **731 · a text file opens on the pane it can be read in, and a refusal says what is true.**
  *
  * ⛔ Until `731` a workflow's output had to carry one of eight text extensions, so only prose and
- * four data formats ever arrived, and `startRaw` named the four. The PM ruled the list away (`726`
+ * four data formats ever arrived, and `startRaw` named the four. The list went (`726`
  * §9: *"a text viewer opens any readable text file a person names"*), and the review found what the
  * list had been doing by accident: a `.sh` now arrived on the Markdown pane, its `# comment` a
  * heading. ⚑ So the pane is asked of PROSE (`shared/documents.ts` `textViewFor`), and a page is source only, as the

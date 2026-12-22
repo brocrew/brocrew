@@ -19,7 +19,7 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 /**
  * # 🔴 716 · R62 — a conversation still closing says so, beside `running`
  *
- * ⚑ **PM ruling R62** (`712` F-2, amends R57): *"A conversation still closing keeps Resume. The
+ * ⚑ **Ruling R62** (`712` F-2, amends R57): *"A conversation still closing keeps Resume. The
  * standing main ruling wins: the reopen is the gesture that works (the host waits up to 10 s for the
  * close, then reopens). The row says it is still closing and that Resume waits for it. ⚑ Main owes
  * the fact: `closing: boolean` beside `running` (not a fourth `RunningState`) on

@@ -38,7 +38,7 @@ import { waitFor } from './lib/host-fixture'
  *    out of the window, so every list now carries `running` and no kept-open word, and a
  *    conversation the quit stopped reads as one a person closed.
  *  - **§5 · moved** — `711`'s finding (a notice taken back because the giver ASKED about the work
- *    left the giver's slot and its ledger apart) was pinned here as measurements, and PM ruling R69
+ *    left the giver's slot and its ledger apart) was pinned here as measurements, and Ruling R69
  *    repaired it: `a-giver-that-asked-was-told.test.ts` §1 holds them now, turned round.
  *
  * ⚑ **On both provider shapes** — the Fake's, and Claude's silent-until-its-first-turn resume.

@@ -7,7 +7,7 @@ import { OPEN_THE_CONVERSATION } from './taking-over'
  *
  * ## ⛔ Derived from the REPORT, never from the sentence beside it
  *
- * ⚠️ **The row he was reading named two session ids and a task id — in its PROSE.**
+ * ⚠️ **Such a row names two session ids and a task id — in its PROSE.**
  * `undrivenWorkText` wrote *"Task #5 (task_…) with sess_A is not being worked on: the turn it was
  * running in was stopped, by sess_B."*, and `WorkReportEntry` prints that string verbatim. ⛔ **A
  * control parsed out of it would be the one thing `work-report.ts` forbids by name** — *"Nothing

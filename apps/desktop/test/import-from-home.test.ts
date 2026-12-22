@@ -635,7 +635,7 @@ describe('importing one conversation from a provider home', () => {
  * ⚑ **D-017b · the cheap path (`libraryEntry`, `118` §7.4) is gone with the Read press it served**:
  * a recorded conversation opens in its one full view (`RuntimeHost.look`), so its cases went with it.
  *
- * **Import on the row** (`118` §8.3, PM ruling: *"put it on the row"*). An adopted row whose
+ * **Import on the row** (`118` §8.3: *"put it on the row"*). An adopted row whose
  * transcript we do not hold has said *"prior messages not imported yet"* since 087, with no
  * control anywhere that performed it — ⛔ `106`'s unwired control wearing the other face.
  */

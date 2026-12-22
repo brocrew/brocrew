@@ -80,7 +80,7 @@ const OFFERED = ['model-picker-face'] as const
  * ## ⚑ 579 · what moved out of `always`, and it is the whole of `EXT-010` §2.1
  *
  * ⛔ **`profile-credential` and `launch-approval-bound` are no longer here.** They are the two
- * blocks the PO sent behind a disclosure — *"a sign-in explanation nobody opening a conversation is
+ * blocks that went behind a disclosure — *"a sign-in explanation nobody opening a conversation is
  * wondering about, and a paragraph explaining what a setting is"* — so they belong to the state a
  * PRESS puts the column in, enumerated in {@link STATES} like every other state. ⚠️ **Their hooks
  * are unchanged**, which is what lets every instrument that reads them go on reading the same

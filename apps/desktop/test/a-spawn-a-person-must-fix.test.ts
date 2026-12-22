@@ -39,7 +39,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 /**
  * # 🔴 710 · R51 — a spawn a person must fix has a permanent word of its own
  *
- * ⚑ **PM ruling R51** (`707` F-2), whole: *"A Claude spawn whose binary is missing (`ENOENT` after
+ * ⚑ **Ruling R51** (`707` F-2), whole: *"A Claude spawn whose binary is missing (`ENOENT` after
  * its pipes), or any spawn errno that no wait can clear, is refused with a permanent, non-retryable
  * word that says what is wrong in words. It is never a broken tool, never `ok`, and never borrows the
  * retryable shortage word. It mirrors the wake's permanent `that-conversation-could-not-be-resumed`."*

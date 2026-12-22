@@ -184,7 +184,7 @@ const externalMcpIsHeldBack = computed(() => externalMcpStatus.value?.state !== 
 /**
  * 🔴 **524 · why the block is answering for a provider nobody chose** (`HO-048` §3).
  *
- * ⛔ **The PO asked whether resolving the EFFECTIVE provider is cheap. It was already done** —
+ * ⛔ **Resolving the EFFECTIVE provider was already done** —
  * {@link runsOn} is `providerForALaunch(identities, slug, DEFAULT_PROVIDER)` and has been since
  * `433`, so this block has never asked *what does this identity's provider support*. ⚠️ **What the
  * measurement found instead was that resolving it did not make the held-back state disappear**:

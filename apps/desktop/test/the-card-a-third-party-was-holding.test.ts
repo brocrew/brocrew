@@ -330,7 +330,7 @@ describe('496 · the card a third party was holding', () => {
         'a-person-is-being-asked',
       )
 
-      // 🔴 **The PO's sequence, finished**: withdraw, the person answers, the child comes back idle.
+      // 🔴 **The sequence, finished**: withdraw, the person answers, the child comes back idle.
       // ⚑ D-017 — there is no end to call after it: nothing ends a conversation.
       await host.respondPermission(worker, cardOn(worker), { outcome: 'allow' }, window)
       await waitFor(() => workerHandle.status() === 'idle', 'the child to come back to idle')

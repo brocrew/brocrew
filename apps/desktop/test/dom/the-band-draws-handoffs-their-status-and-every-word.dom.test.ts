@@ -670,7 +670,7 @@ describe('§7 · what the band deliberately does not say', () => {
 /**
  * 🔴 **577 · the band draws BELOW the pane's own answer, and hides nothing** (`EXT-010` §3.2).
  *
- * ⛔ **The PO, on this band: *"it is mostly explanation — two paragraphs about spawned
+ * ⛔ **The complaint about this band: *"it is mostly explanation — two paragraphs about spawned
  * conversations, on a conversation with no children"*, with the remedy *"behind a disclosure, or
  * below"*.** ⚠️ **Measured in this engine at `--drawer-w-narrow` before the change: the band was
  * 330px tall and `session-panel-empty` — the one sentence the pane exists to say — began 551px
@@ -687,8 +687,8 @@ describe('§7 · what the band deliberately does not say', () => {
  *
  * ## The ordering remains measured after the layout changes
  *
- * ⚠️ **His words:** *"'No permissions, questions or proposals are on a card here' should be after
- * the list of agents avatars."* ⛔ **What changed is not the arithmetic — it is what the band IS.**
+ * ⚠️ *No permissions, questions or proposals are on a card here* came after the list of agents'
+ * avatars, and has since been removed. ⛔ **What changed is not the arithmetic — it is what the band IS.**
  * `577` measured a band that opened with two paragraphs about spawned conversations; since `631`
  * its first element is the row of child avatars a person came to the panel to read, and burying
  * those under a sentence about their absence inverts the ask.

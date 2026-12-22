@@ -13,7 +13,7 @@ import { mount, unmountAll } from './harness'
  * layer short of the ruling: a string with no `<script` in it can still become a script if
  * something downstream sets it as HTML, and *"a person sees no script"* is a claim about a
  * DOCUMENT, not about a string. ⚑ Here the component is really mounted, the bytes are really in
- * the page, and the question asked is the PO's own: **did anything run?**
+ * the page, and the question asked is: **did anything run?**
  *
  * ## ⚠️ The hazard is on the path the code walks
  *
@@ -154,7 +154,7 @@ describe('635 · a page is shown, never run', () => {
 
   it('🔴 731 · …and points at no project folder — the kept copy was never there', () => {
     // ⛔ On `main` both sentences ended *"— open the project folder to look at it"*: `HO-097`'s
-    // premise, which the PM ruled a habit (`726` §9). The copy is in this app's resources folder.
+    // premise, which is only a habit (`726` §9). The copy is in this app's resources folder.
     for (const [form, name] of [
       ['image', '002-response.png'],
       ['pdf', '003-response.pdf'],

@@ -55,8 +55,8 @@ class RecordingSink extends WindowSink {
    * 🔴 **The first pair that ARRIVED in the wrong order, or `null`** (320).
    *
    * ⚠️ **This reads `messages`, not the ledger, and that is the whole point.** 320's defect left the
-   * ledger perfectly contiguous — the PM checked ordinals 175-182 against his real database before
-   * blaming anything — and every assertion in this file read either the events or the recorded rows,
+   * ledger perfectly contiguous — ordinals 175-182 were checked in a real database before anything
+   * was blamed — and every assertion in this file read either the events or the recorded rows,
    * so all of them stayed green while the renderer printed *"event stream gap"* twice. The order
    * messages reach a sink is a different fact from the order they were written in, and until this
    * method existed nothing here could see it.

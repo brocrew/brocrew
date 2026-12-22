@@ -40,7 +40,7 @@ import { mount, unmountAll, visible, type Mounted } from './harness'
 
 const NOW = Date.UTC(2026, 8, 18, 12, 0, 0)
 
-/** MEASURED — `533` §0, off his own ledger, five times in one conversation. */
+/** MEASURED — `533` §0, off a real ledger, five times in one conversation. */
 const CLAUDE_SAID =
   'claude is approaching its rate limit (seven_day); resets 2026-09-23T11:00:00.000Z'
 /** MEASURED — `533` §0, twice in one conversation. */
@@ -120,7 +120,7 @@ beforeAll(async () => {
   await answerTheCatalogue()
 })
 
-describe('§1 · his two walls, on the surface he was not being told on', () => {
+describe('§1 · the two walls, on the surface that did not tell of them', () => {
   it('🔴 both providers are drawn, consequence first, and a person can read the words', async () => {
     supply([wall(CLAUDE_SAID, null), wall(CODEX_SAID, 99)])
     const m = await draw()
@@ -163,7 +163,7 @@ describe('§1 · his two walls, on the surface he was not being told on', () => 
   })
 
   it('🔴 five identical events are ONE row on screen, and two providers are two', async () => {
-    // ⛔ **§2.3 and §4.4 of the brief, at the surface.** His run recorded the claude sentence five
+    // ⛔ **§2.3 and §4.4 of the brief, at the surface.** One run recorded the claude sentence five
     // times; the fold is on the provider and the window, and this is what that looks like drawn.
     supply([
       ...[1, 2, 3, 4, 5].map((n) => wall(CLAUDE_SAID, null, NOW - 60_000 * n)),

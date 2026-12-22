@@ -34,7 +34,7 @@ import { pollUntil } from './helpers/test-timing'
 
 /**
  * 🔴 **D-016c · a stop changes nothing about a piece — the four places it is decided**
- * (the PM's ruling (c), and (b) for the caller).
+ * (ruling (c), and (b) for the caller).
  *
  * ⚑ **§1 · the machine.** 🔴 **F080** — a burst nobody bid for (`noteProviderWork`) is a turn its
  * provider started (`provider_turn`), and it ends on its own `turn` row, marked `startedBy`:

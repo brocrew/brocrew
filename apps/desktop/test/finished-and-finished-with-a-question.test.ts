@@ -38,7 +38,7 @@ import { closeAndRemove } from './helpers/scratch-host'
  * 🔴 **406 · finished, and finished with a question** — HO-019 §2's property, and the two defects
  * that stood between it and a person.
  *
- * ⚑ The PO's words, quoted in the brief that asked for this:
+ * ⚑ The rule:
  *
  * > ⚑ **A person must be able to tell, AT A GLANCE AND WITHOUT READING, the difference between
  * > *finished and needs nothing from me* and *finished and needs a decision*.**

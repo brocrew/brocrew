@@ -24,7 +24,7 @@ import {
 } from '../../../packages/runtime/test/fixtures/a-codex-that-refuses'
 
 /**
- * 🔴 **692 · a restart keeps what was open** (PM ruling R34).
+ * 🔴 **692 · a restart keeps what was open** (R34).
  *
  * A graceful quit can stop idle conversations without erasing them from the next launch.
  * Relaunch must retain the root conversation and its helpers in the conversation list.

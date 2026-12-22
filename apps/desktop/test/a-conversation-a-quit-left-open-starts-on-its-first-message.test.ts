@@ -37,7 +37,7 @@ import { callOn } from './helpers/call-tool'
 /**
  * # 🔴 701 · a conversation the QUIT left open starts on its first message — ⚑ D-017b: EVERY one does
  *
- * ⚑ **The ruling (`692`, PM R34b):** *"it starts when something is SENT to it."* `701` built that
+ * ⚑ **The ruling (`692`, R34b):** *"it starts when something is SENT to it."* `701` built that
  * for the conversations the quit left open: a reduced pane drawn from two reads, whose first send
  * started it (`kept-open.ts`' `startBySending` — in ONE act since `737`: `store.startAndSend`, the
  * host's `startAndSend`), and an End for it (`endKeptOpen`).
@@ -60,7 +60,7 @@ import { callOn } from './helpers/call-tool'
  * in this repository mounts `RuntimeScreen`; a census pins that the screen does what §1 does
  * (comments stripped, calls asserted).
  *
- * ⚑ Ordered by `701` (PM), from `692` F-a / F-b; re-aimed by D-017b.
+ * ⚑ Ordered by `701`, from `692` F-a / F-b; re-aimed by D-017b.
  */
 
 const here = dirname(fileURLToPath(import.meta.url))

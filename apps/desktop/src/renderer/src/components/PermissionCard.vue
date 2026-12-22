@@ -603,7 +603,7 @@ function decide(outcome: PermissionOutcome): void {
            while this is open, so a second copy would only be another thing to keep in agreement. -->
       <!-- 🔴 **Every button says what it does** (482, HO-030 §2). ⛔ *Cancel turn* was one word
            that happened to be right about SCOPE and silent about everything else, and four buttons
-           beside it said nothing at all — the PO's *"an inconsistent explanation is worse than a
+           beside it said nothing at all — *"an inconsistent explanation is worse than a
            uniformly absent one"*. ⚠️ **The label is not replaced:** the word is what you press and
            the line is what happens, and the line carries a clause the word cannot ("and this
            request is refused"). -->

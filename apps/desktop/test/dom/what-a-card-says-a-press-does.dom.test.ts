@@ -144,7 +144,7 @@ describe('§1 · every button on a permission card says what it does, in the que
     }
   })
 
-  // 🔴 743 · re-aimed — `739` F-1, ruled by the PM: the queue offers the wholesale grant too (after
+  // 🔴 743 · re-aimed — `739` F-1: the queue offers the wholesale grant too (after
   // its row, under the card's warning), so its line is joined like every other. It pinned the queue
   // NOT drawing it.
   it('⛔ …including the wholesale grant, which the queue draws too — in the card’s own words', () => {

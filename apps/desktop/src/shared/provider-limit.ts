@@ -12,7 +12,7 @@ import { PROVIDER_NAME } from './provider-names'
  *
  * ## Preserve observed provider-limit conditions
  *
- * ⚠️ **Two real test runs, two days, both providers, and he saw neither:**
+ * ⚠️ **Two real test runs, two days, both providers, and neither was seen:**
  *
  * | run | the event, verbatim, non-fatal | occurrences |
  * |---|---|---:|
@@ -20,7 +20,7 @@ import { PROVIDER_NAME } from './provider-names'
  * | 2026-09-18 | `claude is approaching its rate limit (seven_day); resets 2026-09-23T11:00:00.000Z` | 5 |
  *
  * ⛔ **Both providers hit a weekly wall inside two days of real use and the only place it was
- * recorded was a non-fatal `error` row in a transcript nobody was reading.** 🔴 The PO's ruling:
+ * recorded was a non-fatal `error` row in a transcript nobody was reading.** 🔴 The rule:
  * *"A provider limit that will stop his agents working is not a ledger event. It belongs where
  * everything else that needs him belongs — the queue."*
  *
@@ -46,7 +46,7 @@ import { PROVIDER_NAME } from './provider-names'
  * > ⚑ **`HO-080` §1:** *"A successful turn on a provider retracts that provider's walls."*
  *
  * 🔴 **So {@link foldProviderLimits} takes a second list** — see {@link ProviderTakingWork} and
- * {@link retractedBy} for which records count and which walls they may end. ⛔ **The PO's argument
+ * {@link retractedBy} for which records count and which walls they may end. ⛔ **The argument
  * is an ASYMMETRY**: clearing too eagerly costs one refused turn and corrects itself, and clearing
  * too timidly states something false indefinitely.
  *
@@ -160,7 +160,7 @@ export interface ProviderLimitSeen {
 }
 
 /**
- * ⛔ **The consequence, and it is the whole of what the PO ruled on** (533 §1.1).
+ * ⛔ **The consequence, and it is the whole of the rule** (533 §1.1).
  *
  * > ⚠️ ***approaching the seven-day limit, resets on the 23rd*** **is a fact.**
  * > ⚑ ***work on this provider will stop and here is when it comes back*** **is the sentence a
@@ -375,7 +375,7 @@ const retractedBy = (wall: ProviderLimitSeen, takingWork: readonly ProviderTakin
  *
  * ## ⛔ Why the fold is on the WINDOW and not on the event
  *
- * ⚠️ **His run recorded the same claude sentence five times in one conversation**, and Codex's line
+ * ⚠️ **One run recorded the same claude sentence five times in one conversation**, and Codex's line
  * carries a percentage that climbs — so two frames about one wall are two different strings. ⛔
  * **One provider at one limit is ONE thing a person needs to know**, and the newest observation is
  * the one that is true: it carries the current percentage and the current reset.
@@ -604,7 +604,7 @@ export function providerLimitSays(seen: ProviderLimitSeen, now: number): string 
  * 🔴 **When work comes back when a provider has walled MORE THAN ONCE — at the confidence of the
  * WEAKEST record** (586, `HO-080` §2).
  *
- * > ⚑ **The PO, and the reasoning matters more than the wording:** ⛔ ***"if one wall has no known
+ * > ⚑ **The reasoning matters more than the wording:** ⛔ ***"if one wall has no known
  * > reset, knowing the other lifts at 04:10 does not tell a person Claude works at 04:10. Two
  * > sentences let them read the reassuring one."***
  *
@@ -660,14 +660,14 @@ function providerConditionSays(
 /**
  * 🔴 **ONE condition per provider, which is the question a person actually has** (586, `HO-080` §2).
  *
- * > ⚑ **The PO: *keep both records; show one condition per provider, stated at the confidence of
+ * > ⚑ ***Keep both records; show one condition per provider, stated at the confidence of
  * > the weakest record.*** ⛔ **`585` is right that collapsing the RECORDS could hide a real second
  * > limit — so nothing is collapsed here.** ⚠️ {@link foldProviderLimits} still answers with every
  * > wall still standing; this groups them for the one surface that draws a sentence.
  *
  * ## Use one condition row per provider
  *
- * ⚠️ **His screenshot held two claude rows** (`585`): one `rate_limit_event` with `five_hour` and a
+ * ⚠️ **One screen held two claude rows** (`585`): one `rate_limit_event` with `five_hour` and a
  * reset, and one assistant-level `error: 'rate_limit'` with no window and no reset. ⛔ They fold
  * under `claude five_hour` and `claude ` — two different keys, both `stopped`, both true — **and on
  * screen they read as one condition contradicting itself.** 🔴 The band even gave both rows the

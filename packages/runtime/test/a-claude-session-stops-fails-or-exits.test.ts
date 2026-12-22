@@ -572,7 +572,7 @@ it('does not end a later turn when acknowledgement of an earlier Stop arrives', 
 })
 
 /**
- * ⛔ **`terminated` must mean terminated** (233, from 229 H1, verified by the PM).
+ * ⛔ **`terminated` must mean terminated** (233, from 229 H1).
  *
  * 202 made `close()` wait for the SDK's exit receipt, and the measurement it recorded is still
  * right: `await return()` takes 186–280 ms and no child is alive at that moment, 0/3 trials. What

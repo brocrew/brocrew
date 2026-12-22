@@ -285,7 +285,7 @@ describe('the top edge, and it was already right (313 §3.2)', () => {
     expect((s.older() as HTMLButtonElement).disabled).toBe(false)
   })
 
-  it('🔴 …and both edges really can go dark at once, which is what happened to him', async () => {
+  it('🔴 …and both edges really can go dark at once, which is what was measured', async () => {
     // The measured state: one prepend reached ordinal 0, so `hasOlder` went false in the same patch
     // that took `atTail` false. Before 313 this screen had NO control at either end.
     const s = stranded({ atTail: false, hasOlder: false })

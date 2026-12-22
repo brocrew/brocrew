@@ -26,8 +26,8 @@ import { mount, unmountAll, visible, type Mounted } from './harness'
 /**
  * # 🔴 481 · Home's queue says what each answer does
  *
- * ⛔ **HO-030 §2 ruled criterion 20 over every surface a person can answer from**, and the PO's
- * reason was habit rather than coverage: *"An inconsistent explanation is worse than a uniformly
+ * ⛔ **Criterion 20 holds on every surface a person can answer from** (HO-030 §2), and the
+ * reason is habit rather than coverage: *"An inconsistent explanation is worse than a uniformly
  * absent one, because it trains the reader out of looking."* ⚑ **Home is the surface where that
  * costs most** — it is criterion 17's own, *everything waiting on him in one place*, so a person
  * who clears a backlog from here would meet the press every time and the sentence never.

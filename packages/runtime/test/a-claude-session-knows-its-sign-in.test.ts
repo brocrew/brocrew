@@ -499,7 +499,7 @@ describe('ClaudeRuntime — a credential refused mid-session (110)', () => {
 })
 
 /**
- * 🔴 **680 · the version-floor refusal, frame by frame through the real adapter** (PM ruling R28).
+ * 🔴 **680 · the version-floor refusal, frame by frame through the real adapter** (R28).
  *
  * Use the SDK-captured `fixtures/claude-model-floor-refusal.json` frames to check wiring
  * beyond `normalize.ts` unit tests. The handle supplies its own `AnnouncedCli`, so the

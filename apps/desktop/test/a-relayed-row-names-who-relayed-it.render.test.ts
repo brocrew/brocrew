@@ -49,9 +49,9 @@ import { numberedFixtureHostPaths, DiscardingSink } from './lib/host-fixture'
  *
  * ## ⚠️ Why a single relayer could not have measured this
  *
- * ⛔ **`537` F3 found the defect and `HO-054` §3 named why it survived so long:** *"a constant that
- * happens to be right in the photograph he sent is wrong on every hop below it, and he would have
- * found it as a lie about a project manager."* 🔴 **A fixture with one resolvable relayer cannot
+ * ⛔ **`537` F3 found the defect and `HO-054` §3 named why it survived so long:** a constant that
+ * happens to be right in one screenshot is wrong on every hop below it, where it names the wrong
+ * agent. 🔴 **A fixture with one resolvable relayer cannot
  * tell a correct resolution from a lucky constant.** ⚑ So every surface assertion below carries TWO
  * relayers in ONE render (standing rule 12) — one this app can name and one it cannot — and the
  * second is a state a person meets today rather than a contrivance: **every relayed row written

@@ -87,9 +87,9 @@ export const OWN_INSTRUCTIONS_CHARS = 16_000
  *
  * ## 🔴 618 · a FOURTH, and it is RULED rather than a widening this file took
  *
- * ⚑ **`HO-094` §1 is the authority and it is the PO's own words:** *"Instructions written by the
+ * ⚑ **`HO-094` §1 is the authority:** *"Instructions written by the
  * agent that created an identity, at the moment it created it, are recorded as exactly that. Not a
- * person's. Not a proposal. Not a relay."* ⛔ **The PO priced the member himself** — *"`WROTE_IT_MEANS`
+ * person's. Not a proposal. Not a relay."* ⛔ **What the member costs** — *"`WROTE_IT_MEANS`
  * is exhaustive and every reader pays for it; that is the cost of the record being true, and it is
  * the right cost."* ⚠️ **The NAME and the SENTENCE are `618`'s**, and the reading below is how they
  * were chosen rather than a restatement of the ruling.

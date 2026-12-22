@@ -11,7 +11,7 @@ describe('634 · three sentences that described an older app', () => {
 
   describe('§2 · the paragraph behind Info’s commander row', () => {
     it('⛔ the paragraph answers the third question, which nothing answered before', () => {
-      // ⚠️ **The PO asked three things**: whether the conversation will move, whether his own
+      // ⚠️ **There are three questions**: whether the conversation will move, whether his own
       // messages compete, whether it matters. ⚑ This is the second, and it is on the paragraph
       // because that is where detail lives (`527`).
       expect(ANOTHER_CALLER_MAY_REACH_IN).toContain('You can still send messages')

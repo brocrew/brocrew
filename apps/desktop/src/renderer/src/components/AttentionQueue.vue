@@ -32,8 +32,8 @@ import QuestionCard from './QuestionCard.vue'
  *
  * ## 🔴 481 · *what is on offer* now says what each offer DOES, and that is not a seventh fact
  *
- * ⛔ **HO-030 §2 ruled criterion 20 over every surface a person can answer from**, and the PO's
- * reason was habit rather than coverage: *"An inconsistent explanation is worse than a uniformly
+ * ⛔ **Criterion 20 holds on every surface a person can answer from** (HO-030 §2), and the
+ * reason is habit rather than coverage: *"An inconsistent explanation is worse than a uniformly
  * absent one, because it trains the reader out of looking."* ⚑ **This surface is the one where
  * that costs most** — it is criterion 17's own, *everything waiting on him in one place*, so a
  * person who clears a backlog from here would meet the press every time and the sentence never.
@@ -118,7 +118,7 @@ function answer(request: AttentionRequest, response: UserInputResponse): void {
               tail: 'attention-who',
             }"
           />
-          <!-- HOW LONG it has been waiting. The PM's 63 seconds is why this is on the row. -->
+          <!-- HOW LONG it has been waiting. A wait of 63 seconds is why this is on the row. -->
           <span class="request-age" data-cy="attention-age">{{ age(request) }}</span>
         </header>
 

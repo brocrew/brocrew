@@ -17,7 +17,7 @@ export interface AskQuestionArguments {
   readonly question: string
   readonly resources?: readonly string[]
   /**
-   * **611 · who it is for** (HO-088 §2.2) — REQUIRED, and the PO ruled why.
+   * **611 · who it is for** (HO-088 §2.2) — REQUIRED, and why:
    *
    * Require the caller to choose the recipient. The person can speak to any agent at any time, so defaulting to the last speaker could redirect the next work question away from its giver.
    */

@@ -18,7 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
 /**
- * # 🔴 681 · a starting child is already in its project (PM ruling R30)
+ * # 🔴 681 · a starting child is already in its project (R30)
  *
  * ⛔ **`657` F-a:** a parent could not end its own child while that child was still starting —
  * `end_agent` answered a permanent project refusal, because the boundary read the TARGET's project

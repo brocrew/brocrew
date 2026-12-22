@@ -199,7 +199,7 @@ describe('§2 · the resource rails’ remedy, in words that state no condition 
   })
 
   it('⚑ THE CONTROL — the stored code word is kept, and read back, and the other clauses are as they were', () => {
-    // ⚑ The PM: *"The stored code word may stay as a code."* It is in `tool_refused` rows already
+    // ⚑ The rule: *"The stored code word may stay as a code."* It is in `tool_refused` rows already
     // written, and a build that stopped recognising it would draw those rows with no remedy at all.
     expect(isRefusalRemedy(WORD)).toBe(true)
     expect(resourceRemedyOf('resource-unreadable')).toBe(WORD)
