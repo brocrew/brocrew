@@ -308,6 +308,12 @@ describe('a model that cannot work here', () => {
     expect(theFormStartsOn(list({ models, lastPicked }))).toBeNull()
   })
 
+  it('is not sent, though it was picked before the list said so', () => {
+    const models = [row('no-tools-model', [], { unusable: 'No tool support' })]
+    const held = { ...NO_LAUNCH_CHOICES, model: 'no-tools-model' }
+    expect(theFormSends(held, list({ models }))).toBeNull()
+  })
+
   it('is added to a provider by its own article', () => {
     expect([withArticle('Codex'), withArticle('OpenCode')]).toEqual(['a Codex', 'an OpenCode'])
   })
