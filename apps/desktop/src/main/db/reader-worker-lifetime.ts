@@ -41,6 +41,8 @@ type Job<Request, Context, Result> = {
   flag: Int32Array
   progress: number
   timer?: ReturnType<typeof setTimeout>
+  /** The worker it was handed to; until then it waits for one, and no other worker's exit ends it. */
+  worker?: Owned
 }
 type Owned = {
   worker: ReaderWorker
@@ -178,6 +180,7 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
       }
     }
     if (this.active !== job) return
+    job.worker = this.owned
     this.watch(job, this.owned)
     if (this.owned.ready) this.post(job, this.owned)
   }
@@ -212,7 +215,8 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
       if (!owned.failed && !this.closed && !owned.expired) this.rules.failure?.()
       owned.failed = true
       owned.resolveExit()
-      if (this.owned === owned)
+      // A read still waiting for this exit before its replacement starts is not ended by it.
+      if (this.owned === owned && this.active?.worker === owned)
         this.finish(
           this.closed
             ? this.rules.unavailable('closed')
@@ -305,7 +309,8 @@ export class ReaderWorkerLifetime<Request, Context, Result> {
   private fail(owned: Owned): void {
     if (!owned.failed && !this.closed) this.rules.failure?.()
     owned.failed = true
-    if (this.active !== undefined) {
+    // Only the read handed to this worker ends with it; one waiting for its exit goes on.
+    if (this.active?.worker === owned) {
       Atomics.store(this.active.flag, 0, 1)
       clearTimeout(this.active.timer)
       this.active.resolve(this.rules.unavailable(this.closed ? 'closed' : 'worker'))
