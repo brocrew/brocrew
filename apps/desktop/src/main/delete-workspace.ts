@@ -152,17 +152,17 @@ async function listedSpelling(asked: string, listed: readonly string[]): Promise
  * `<host>-<pid>`), which every running BroBot takes before anything else. ⚑ On macOS and Linux;
  * Windows keeps no such link.
  */
-function aBrowserHolds(folder: string): 'open' | 'closed' {
+function aBrowserHolds(folder: string): 'open' | 'closed' | null {
   let said: string
   try {
     said = readlinkSync(join(folder, 'SingletonLock'))
-  } catch {
-    // No lock, or one that is not a link: no sign that it runs, so the gate decides.
-    return 'closed'
+  } catch (error) {
+    // No lock: nothing runs on it. One that cannot be read says nothing, and the gate decides.
+    return (error as NodeJS.ErrnoException).code === 'ENOENT' ? 'closed' : null
   }
   const named = /-(\d+)$/.exec(said)
   const pid = Number(named?.[1])
-  if (named === null || !Number.isSafeInteger(pid) || pid <= 0) return 'closed'
+  if (named === null || !Number.isSafeInteger(pid) || pid <= 0) return null
   // ⚑ Its process, whatever host it names: this Mac renamed since the lock was taken, or a copy
   // from another computer, is open only while that process runs here (card 1647).
   try {
@@ -230,6 +230,10 @@ function againstAWorkspace(real: string, folder: string, what: string): string |
   return null
 }
 
+/** Gone, or not this account's to read: the only failures a walk may pass over. */
+const mayNotRead = (error: unknown): boolean =>
+  ['ENOENT', 'EACCES', 'EPERM'].includes((error as NodeJS.ErrnoException).code ?? '')
+
 /**
  * What the folder holds, read without following a link and without blocking: its size, or a
  * refusal — a folder below it with a sign of a workspace, or another disk mounted inside it.
@@ -252,9 +256,11 @@ async function whatItHolds(
     let names: string[]
     try {
       names = await readdir(folder)
-    } catch {
-      // A part this account cannot read holds no workspace its BroCrew runs: it goes with the rest.
-      continue
+    } catch (error) {
+      // A part this account may not read holds no workspace its BroCrew runs: it goes with the rest.
+      // Any other failure could hide one, so it refuses.
+      if (mayNotRead(error)) continue
+      return { refusal: `BroCrew cannot read part of this folder: ${folder}` }
     }
     if (folder !== root && names.some((name) => BROBOT_FOLDER_SIGNS.includes(name))) {
       return { refusal: `This folder holds another workspace: ${folder}` }
@@ -264,9 +270,10 @@ async function whatItHolds(
       let seen
       try {
         seen = await lstat(path, { bigint: true })
-      } catch {
-        // ⚑ Gone since it was listed (a browser's temporary file), or not readable: not counted.
-        continue
+      } catch (error) {
+        // ⚑ Gone since it was listed (a browser's temporary file), or not ours to read: not counted.
+        if (mayNotRead(error)) continue
+        return { refusal: `BroCrew cannot read part of this folder: ${path}` }
       }
       if (seen.isDirectory()) {
         // ⛔ The Trash would take the other disk along, and emptying it would erase that disk's files.
@@ -399,7 +406,9 @@ async function check(asked: string, context: DeleteContext): Promise<Checked> {
     const otherReal = await whereItIs(other)
     if (otherReal == null) continue
     const where = whereItStands(real, otherReal)
-    if (where === 'is') rows.push(other)
+    // ⚑ On a disk without file ids every folder reads as the same one: a row counts as this folder
+    // only when the folders agree too.
+    if (where === 'is' && sameFolder(real, otherReal)) rows.push(other)
     if (where === 'holds') return refused(`This folder holds the workspace ${other}.`)
     if (where === 'inside') return refused(`This folder is inside the workspace ${other}.`)
   }
