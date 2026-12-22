@@ -150,6 +150,8 @@ describe('model picker host refusals and pending gestures', () => {
     await nextTick()
     expect(button(m, 'model-picker-add').disabled).toBe(true)
     expect(button(m, 'model-picker-delete').disabled).toBe(true)
+    // The same × the provider card draws.
+    expect(button(m, 'model-picker-delete').classList.contains('delete-model')).toBe(true)
     button(m, 'model-picker-add').click()
     expect(host.addHandAddedModel).toHaveBeenCalledExactlyOnceWith({
       provider: 'codex',

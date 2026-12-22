@@ -29,6 +29,7 @@ import { useProviderNames } from '../composables/useProviderNames'
 import { useProviderConnections } from '../composables/useProviderConnections'
 import { useModelLists } from '../composables/useModelLists'
 import ConnectionStatusBadge from './ConnectionStatusBadge.vue'
+import DeleteModelButton from './DeleteModelButton.vue'
 import ErrorDetails from './ErrorDetails.vue'
 
 const props = withDefaults(defineProps<ModelPickerProps>(), modelPickerDefaults)
@@ -803,17 +804,14 @@ async function focusAddOpen(provider: Provider): Promise<void> {
                 >
               </span>
             </label>
-            <button
+            <DeleteModelButton
               v-if="!props.readOnly && one.row?.addedBy === 'a-person'"
-              class="delete"
-              type="button"
+              :model="one.id"
+              :provider-name="section.name"
               data-cy="model-picker-delete"
-              :aria-label="`Delete ${one.id} from your ${section.name} models`"
               :disabled="busy"
               @click="remove(section.provider, one.id)"
-            >
-              <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
-            </button>
+            />
           </div>
 
           <div v-if="!props.readOnly && adding === section.provider" class="adding">

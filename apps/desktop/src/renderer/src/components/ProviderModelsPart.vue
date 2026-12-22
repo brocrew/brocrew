@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
 import { modelListSays, newConversationModelWords } from '../lib/provider-card-says'
 import type { ModelLists } from '../lib/model-lists'
+import DeleteModelButton from './DeleteModelButton.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import LoadingCards from './LoadingCards.vue'
 
@@ -133,17 +134,14 @@ function readModelsAgain(): void {
         <span class="tag model-efforts">{{
           (row.efforts ?? []).map((effort) => effort.label).join(' · ') || 'No effort levels'
         }}</span>
-        <button
+        <DeleteModelButton
           v-if="row.addedBy === 'a-person' && !brief"
-          class="delete"
-          type="button"
+          :model="row.id"
+          :provider-name="name"
           data-cy="provider-model-delete"
-          :aria-label="`Delete ${row.id} from your ${name} models`"
           :disabled="modelBusy"
           @click="removeModel(row.id)"
-        >
-          <svg class="icon" aria-hidden="true"><use href="#i-x" /></svg>
-        </button>
+        />
       </li>
     </ul>
     <p v-if="!brief && list" class="line quiet" data-cy="provider-starts-on">
