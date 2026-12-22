@@ -29,7 +29,11 @@ import {
   type PersonsQueueDoors,
   type PersonsQueueRow,
 } from '../src/renderer/src/lib/persons-queue'
-import { applyEvent, createTranscript } from '../src/renderer/src/lib/transcript'
+import {
+  applyEvent,
+  createTranscript,
+  type TranscriptState,
+} from '../src/renderer/src/lib/transcript'
 import { syntheticProviderHome, neutralHostDeps, DiscardingSink } from './lib/host-fixture'
 import { callOn } from './helpers/call-tool'
 import { waitFor } from './helpers/test-timing'
@@ -137,10 +141,15 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
     return { pm, helper, card: asked.id }
   }
 
-  /** The row the helper's own card gets once a window has loaded its whole ledger. */
-  const theOpenedCard = (helper: string, card: CardNobodyHolds): AttentionRequest => {
+  const theOpenedTranscript = (helper: string): TranscriptState => {
     const control = createTranscript()
     for (const entry of store.events(helper)) applyEvent(control, entry.event, entry.at)
+    return control
+  }
+
+  /** The row the helper's own card gets once a window has loaded its whole ledger. */
+  const theOpenedCard = (helper: string, card: CardNobodyHolds): AttentionRequest => {
+    const control = theOpenedTranscript(helper)
     const conversation: ConversationWithCards = {
       sessionId: helper,
       meta: { provider: card.provider, profileId: card.profileId },
@@ -245,19 +254,29 @@ describe('a helper nobody opened is answered from Waiting on you', () => {
     expect(row?.noAnswerHere).toBe('not-yours-yet')
   })
 
-  it('a person’s press answers it without taking it over, and the row leaves', async () => {
-    const { helper, card } = await aHelperParks()
-    const person = new DiscardingSink('webContents:9', true)
-    await expect(
-      host.respondPermission(helper, card, { outcome: 'allow' }, person),
-    ).resolves.toMatchObject({ outcome: 'taken' })
-    expect(ledger(helper).filter((event) => event.type === 'user_decision')).toMatchObject([
-      { requestId: card, outcome: 'allow', by: { who: 'a-person' } },
-    ])
-    const slots = (host as unknown as { slots: Map<string, { ownerId: string | null }> }).slots
-    expect(slots.get(helper)?.ownerId).toBeNull()
-    expect(host.decisionsForAPerson().rows).toEqual([])
-  })
+  it.each(['allow', 'deny', 'cancel'] as const)(
+    'a person’s %s answers it without taking it over: the row leaves and its own card says so',
+    async (outcome) => {
+      const { helper, card } = await aHelperParks()
+      const person = new DiscardingSink('webContents:9', true)
+      await expect(
+        host.respondPermission(helper, card, { outcome }, person),
+      ).resolves.toMatchObject({ outcome: 'taken' })
+      expect(ledger(helper).filter((event) => event.type === 'user_decision')).toMatchObject([
+        { requestId: card, outcome, by: { who: 'a-person' } },
+      ])
+      const slots = (host as unknown as { slots: Map<string, { ownerId: string | null }> }).slots
+      expect(slots.get(helper)?.ownerId).toBeNull()
+      expect(host.decisionsForAPerson().rows).toEqual([])
+      expect(theOpenedTranscript(helper).items).toContainEqual(
+        expect.objectContaining({
+          kind: 'permission',
+          request: expect.objectContaining({ id: card }),
+          outcome,
+        }),
+      )
+    },
+  )
 
   it('never its commander; a person answers the held card', async () => {
     const { pm, helper, card } = await aHelperParks()
