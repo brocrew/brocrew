@@ -1,4 +1,5 @@
 import { heldProviderName } from './held-provider-names'
+import { aSentence } from '../../../shared/a-sentence'
 import type { PersistedEventInfo } from '../../../shared/conversation-events'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { RuntimeStatesMessage } from '../../../shared/runtime-ipc'
@@ -654,8 +655,7 @@ export function readableError(error: unknown): string {
 
 /** The error's words ending in a stop, so a sentence can follow them. */
 export function readableSentence(error: unknown): string {
-  const words = readableError(error).trimEnd()
-  return /[.!?…]["'”’)]*$/u.test(words) ? words : `${words}.`
+  return aSentence(readableError(error))
 }
 
 /** A fault in the app's own code (a TypeError and the like): its words name code, not a reason. */
