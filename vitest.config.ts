@@ -1,7 +1,11 @@
 import { resolve } from 'node:path'
+import { tmpdir } from 'node:os'
 import { defineConfig } from 'vitest/config'
 import desktop from './apps/desktop/vitest.config'
 import { THE_GUARD, theTestsEnv } from './scripts/lib/tests-run-in-a-fictional-home.mjs'
+
+process.env.PLANX_FILE = resolve(tmpdir(), 'planx.jsonl')
+process.env.NODE_OPTIONS = `${process.env.NODE_OPTIONS ?? ''} --require ${resolve(import.meta.dirname, 'apps/desktop/test/helpers/plan-recorder.cjs')}`
 
 // Every project's tests run in a fictional home, and refuse to run where they can see the real one.
 const sealed = { env: theTestsEnv(), setupFiles: [THE_GUARD] }
@@ -20,6 +24,7 @@ export const desktopProject = {
 // Renderer/component tests are intentionally out of scope for Step 0.
 export default defineConfig({
   test: {
+    globalSetup: [resolve(import.meta.dirname, 'apps/desktop/test/helpers/plan-report.ts')],
     projects: [
       {
         test: {

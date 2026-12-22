@@ -1,6 +1,7 @@
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { migrate } from 'drizzle-orm/better-sqlite3/migrator'
 import type { AppDatabase } from './connection'
+import { createRoutingParentIndex } from './routing-parent-index'
 
 export function applyMigrations(sqlite: AppDatabase, migrationsFolder: string): void {
   const db = drizzle(sqlite)
@@ -16,6 +17,7 @@ export function applyMigrations(sqlite: AppDatabase, migrationsFolder: string): 
       sqlite.exec('ALTER TABLE provider_connection ADD COLUMN ssh_host text')
     addHourlyColumns(sqlite)
     addOwnNoteVersions(sqlite)
+    createRoutingParentIndex(sqlite, () => undefined)
   } finally {
     sqlite.pragma(foreignKeys ? 'foreign_keys = ON' : 'foreign_keys = OFF')
   }
