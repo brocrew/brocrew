@@ -7,5 +7,6 @@
  */
 export const LAST_ENDING_INDEX = {
   name: 'turn_last_ending_idx',
-  on: `turn(session_id, generation, ordinal, end_reason) WHERE closed_at IS NOT NULL`,
+  // `closed_at` is in the key so the read is answered from the index alone.
+  on: `turn(session_id, generation, ordinal, closed_at, end_reason)`,
 } as const
