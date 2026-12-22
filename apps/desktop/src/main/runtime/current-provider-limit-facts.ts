@@ -476,16 +476,6 @@ export class CurrentProviderLimitFacts {
     return { status: 'current', value: { is: 'provider-limit', provider, resetsAt: gate.until } }
   }
 
-  hasStoppedEpisode(conversation: string, life: object | null, provider: Provider): boolean {
-    const episode = this.episodes.get(conversation)
-    return (
-      life !== null &&
-      episode?.life === life &&
-      episode.provider === provider &&
-      episode.wall !== undefined
-    )
-  }
-
   block(
     conversation: string,
     life: object | null,
