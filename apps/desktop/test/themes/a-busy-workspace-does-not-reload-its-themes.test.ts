@@ -8,12 +8,14 @@ import { childTheme, createHostFixture, putTheme, type HostFixture } from './hos
 
 /**
  * The workspace's folder holds the chosen theme and also the database, which changes all the time
- * while agents work. A reload decodes every picture of every theme, so only the choice may cause one.
+ * while agents work. A reload decodes every picture of every theme, so only the choice, or a
+ * change in the themes folder, may cause one.
  */
 
 const LOOK_MS = 10
 /** Many looks, and longer than the 300 ms the store waits for a burst to end. */
 const LONG_ENOUGH_TO_RELOAD_MS = 600
+const WITHIN = { timeout: 5_000 }
 
 let fixture: HostFixture
 beforeEach(async () => {
@@ -21,7 +23,7 @@ beforeEach(async () => {
 })
 afterEach(() => fixture.cleanup())
 
-it('reloads the themes when the choice changes, not when the database does', async () => {
+it('reloads the themes when the choice or a theme changes, not when the database does', async () => {
   await putTheme(fixture.library, 'chosen', childTheme('chosen'))
   const store = fixture.store({
     watch: (path, recursive, changed, options) =>
@@ -39,5 +41,11 @@ it('reloads the themes when the choice changes, not when the database does', asy
   expect(refresh).not.toHaveBeenCalled()
 
   await writeActiveTheme(fixture.userData, 'chosen')
-  await vi.waitFor(() => expect(store.snapshot().active).toBe('chosen'), { timeout: 5_000 })
+  await vi.waitFor(() => expect(store.snapshot().active).toBe('chosen'), WITHIN)
+
+  const names = () => store.snapshot().themes.map((theme) => theme.name)
+  await putTheme(fixture.library, 'added', childTheme('added', 'Added'))
+  await vi.waitFor(() => expect(names()).toContain('Added'), WITHIN)
+  await putTheme(fixture.library, 'added', childTheme('added', 'Edited since'))
+  await vi.waitFor(() => expect(names()).toContain('Edited since'), WITHIN)
 })
