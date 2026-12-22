@@ -23,6 +23,7 @@ export async function stoppedWhileOutOfReach(
   } = {},
 ) {
   const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const idle = heldIdleStops()
   const made = fixture('normal', [], undefined, provider)
   const steps: string[] = []
   const exits: FakeProcessExit[] = []
@@ -46,7 +47,7 @@ export async function stoppedWhileOutOfReach(
   made.resume.mockImplementation((ref, options) =>
     withItsExit(FakeRuntime.prototype.resume.call(made.fake, ref, options)),
   )
-  const app = made.host(false, { idleStopAfterMs: 300, closeDrainTimeoutMs: 200 })
+  const app = made.host(false, { idleStopAfterMs: IDLE_STOP_MS, closeDrainTimeoutMs: 200 })
   const sink = new RecordingSink('fictional-window')
   const id = await create(app, sink, made.connection.id, undefined, provider)
   const done = async () => {
@@ -55,6 +56,7 @@ export async function stoppedWhileOutOfReach(
     await app.closeAll()
     made.close()
     await made.world.cleanUp()
+    idle.restore()
     warned.mockRestore()
   }
   try {
@@ -63,11 +65,12 @@ export async function stoppedWhileOutOfReach(
     await watching?.(app, sink, id)
     if (unnoticed) made.loseTheLinkUnnoticed()
     else made.client.close()
-    // The idle stop can follow at once, so the window may already have been told it ended.
     await vi.waitFor(() =>
       expect(sink.liveness.map(({ state }) => state)).toContain('disconnected'),
     )
-    // Idle for longer than the stop's countdown while the server cannot be reached.
+    // Its idle countdown runs out only now, while the server cannot be reached.
+    await vi.waitFor(() => expect(idle.waiting()).toBeGreaterThan(0))
+    idle.runOut()
     await vi.waitFor(() => expect(app.sessionIds).not.toContain(id), { timeout: 5_000 })
   } catch (error) {
     await done()
@@ -84,5 +87,47 @@ export async function stoppedWhileOutOfReach(
     done,
     send: (text: string) => executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text }),
     turns: () => made.world.store.events(id).filter(({ event }) => event.type === 'user_turn'),
+  }
+}
+
+/** The idle stop's countdown, recognised by this length and run out only when a test says so. */
+const IDLE_STOP_MS = 24 * 60 * 60_000
+
+/**
+ * Holds every idle-stop countdown until {@link runOut}: on a slow runner a real short one ran out
+ * before the link was lost, and the conversation stopped while its server was still reachable.
+ */
+function heldIdleStops() {
+  const countdowns = new Map<unknown, () => void>()
+  const set = globalThis.setTimeout
+  const clear = globalThis.clearTimeout
+  const setting = vi.spyOn(globalThis, 'setTimeout').mockImplementation(((
+    run: (...args: unknown[]) => void,
+    ms?: number,
+    ...args: unknown[]
+  ) => {
+    const countdown = set(run, ms, ...args)
+    if (ms === IDLE_STOP_MS) countdowns.set(countdown, () => run(...args))
+    return countdown
+  }) as typeof setTimeout)
+  const clearing = vi.spyOn(globalThis, 'clearTimeout').mockImplementation(((
+    countdown?: Parameters<typeof clearTimeout>[0],
+  ) => {
+    countdowns.delete(countdown)
+    clear(countdown)
+  }) as typeof clearTimeout)
+  return {
+    waiting: () => countdowns.size,
+    runOut: () => {
+      for (const [countdown, run] of [...countdowns]) {
+        countdowns.delete(countdown)
+        clear(countdown as Parameters<typeof clearTimeout>[0])
+        run()
+      }
+    },
+    restore: () => {
+      setting.mockRestore()
+      clearing.mockRestore()
+    },
   }
 }
