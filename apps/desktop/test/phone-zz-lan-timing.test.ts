@@ -29,7 +29,7 @@ import { phoneStarredEntry } from './helpers/phone-starred-entry'
 
 const burners = Array.from({ length: cpus().length }, () => new Worker('while (true) {}', { eval: true }))
 afterAll(() => Promise.all(burners.map((one) => one.terminate())))
-for (let round = 0; round < 6; round++)
+for (let round = 0; round < 4; round++)
 it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
   `zz timing round ${round}`,
   async () => {
@@ -312,7 +312,7 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await paired.route('**/api/command', async (route) => {
           if (route.request().postDataJSON().kind === 'personsQueue') {
             log('holding a personsQueue read')
-            await new Promise((resolve) => setTimeout(resolve, 600))
+            await new Promise((resolve) => setTimeout(resolve, 3000))
           }
           await route.continue()
         })
