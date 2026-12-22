@@ -563,7 +563,10 @@ export class WindowReadEngine {
         const readWhatWasReportedTo = (pieces: readonly { readonly giver: string | null }[]) => {
           for (const { giver } of pieces)
             if (giver !== null && !reported.has(giver))
-              reported.set(giver, read(() => [...store.workReportedTo(giver)]))
+              reported.set(
+                giver,
+                read(() => [...store.workReportedTo(giver)]),
+              )
         }
         for (const sessionId of owners) {
           checkCancelled()

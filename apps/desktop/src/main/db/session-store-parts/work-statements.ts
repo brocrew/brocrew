@@ -70,77 +70,77 @@ type WorkStatementsMethods = Pick<
 export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
   const { db, now, random, oneSnapshot, committed, connection, activeGeneration, appendTx } = deps
   const spawnSql = preparedOnFirstUse(() => ({
-      listIdentities: db.prepare(`SELECT ${IDENTITY_COLUMNS} FROM agent_identity ORDER BY slug`),
-      identityPage: db.prepare(
-        `SELECT id, slug, display_name AS displayName, created_at AS createdAt
+    listIdentities: db.prepare(`SELECT ${IDENTITY_COLUMNS} FROM agent_identity ORDER BY slug`),
+    identityPage: db.prepare(
+      `SELECT id, slug, display_name AS displayName, created_at AS createdAt
            FROM agent_identity WHERE slug COLLATE NOCASE > ? ORDER BY slug COLLATE NOCASE LIMIT ?`,
-      ),
-      countIdentities: db.prepare('SELECT COUNT(*) AS count FROM agent_identity'),
-      ensureIdentityRow: db.prepare(
-        `INSERT OR IGNORE INTO agent_identity
+    ),
+    countIdentities: db.prepare('SELECT COUNT(*) AS count FROM agent_identity'),
+    ensureIdentityRow: db.prepare(
+      `INSERT OR IGNORE INTO agent_identity
            (id, slug, display_name, provider, created_at, created_by)
          VALUES (?, ?, ?, ?, ?, ?)`,
-      ),
-      namesInUse: db.prepare(`SELECT slug, display_name AS displayName FROM agent_identity`),
-      identityBySlug: db.prepare(`SELECT ${IDENTITY_COLUMNS} FROM agent_identity WHERE slug = ?`),
-      identityById: db.prepare(`SELECT ${IDENTITY_COLUMNS} FROM agent_identity WHERE id = ?`),
-      identityNameById: db.prepare(
-        'SELECT id, slug, display_name AS displayName FROM agent_identity WHERE id = ?',
-      ),
-      writeProvider: db.prepare(`UPDATE agent_identity SET provider = ? WHERE id = ?`),
-      writeDisplayName: db.prepare(`UPDATE agent_identity SET display_name = ? WHERE id = ?`),
+    ),
+    namesInUse: db.prepare(`SELECT slug, display_name AS displayName FROM agent_identity`),
+    identityBySlug: db.prepare(`SELECT ${IDENTITY_COLUMNS} FROM agent_identity WHERE slug = ?`),
+    identityById: db.prepare(`SELECT ${IDENTITY_COLUMNS} FROM agent_identity WHERE id = ?`),
+    identityNameById: db.prepare(
+      'SELECT id, slug, display_name AS displayName FROM agent_identity WHERE id = ?',
+    ),
+    writeProvider: db.prepare(`UPDATE agent_identity SET provider = ? WHERE id = ?`),
+    writeDisplayName: db.prepare(`UPDATE agent_identity SET display_name = ? WHERE id = ?`),
 
-      deleteIdentity: db.prepare(`DELETE FROM agent_identity WHERE id = ?`),
-      conversationsPerIdentity: db.prepare(
-        `SELECT agent_identity_id AS identity, provider, count(*) AS conversations,
+    deleteIdentity: db.prepare(`DELETE FROM agent_identity WHERE id = ?`),
+    conversationsPerIdentity: db.prepare(
+      `SELECT agent_identity_id AS identity, provider, count(*) AS conversations,
                 count(external_ref) AS started
            FROM provider_session
           WHERE agent_identity_id IS NOT NULL
           GROUP BY agent_identity_id, provider`,
-      ),
-      /** One identity's started conversations on each provider, through `provider_session_identity_idx`. */
-      startedOnOf: db.prepare(
-        `SELECT provider, count(*) AS started FROM provider_session
+    ),
+    /** One identity's started conversations on each provider, through `provider_session_identity_idx`. */
+    startedOnOf: db.prepare(
+      `SELECT provider, count(*) AS started FROM provider_session
           WHERE agent_identity_id = ? AND external_ref IS NOT NULL
           GROUP BY provider`,
-      ),
-      identityOfSession: db.prepare(
-        `SELECT identity.slug AS profile_slug
+    ),
+    identityOfSession: db.prepare(
+      `SELECT identity.slug AS profile_slug
            FROM provider_session s
            JOIN agent_identity identity ON identity.id = s.agent_identity_id
           WHERE s.id = ?`,
-      ),
-      writeIdentityOnSession: db.prepare(
-        `UPDATE provider_session SET agent_identity_id = ? WHERE id = ?`,
-      ),
-      readApprovalDefault: db.prepare(
-        `SELECT default_approval_mode FROM app_policy WHERE id = 'policy'`,
-      ),
-      writeApprovalDefault: db.prepare(
-        `UPDATE app_policy SET default_approval_mode = ? WHERE id = 'policy'`,
-      ),
-      readParent: db.prepare(`SELECT parent_session_id FROM provider_session WHERE id = ?`),
-      spawnedBy: db.prepare(
-        `SELECT s.id AS id, s.provider AS provider, identity.slug AS identity
+    ),
+    writeIdentityOnSession: db.prepare(
+      `UPDATE provider_session SET agent_identity_id = ? WHERE id = ?`,
+    ),
+    readApprovalDefault: db.prepare(
+      `SELECT default_approval_mode FROM app_policy WHERE id = 'policy'`,
+    ),
+    writeApprovalDefault: db.prepare(
+      `UPDATE app_policy SET default_approval_mode = ? WHERE id = 'policy'`,
+    ),
+    readParent: db.prepare(`SELECT parent_session_id FROM provider_session WHERE id = ?`),
+    spawnedBy: db.prepare(
+      `SELECT s.id AS id, s.provider AS provider, identity.slug AS identity
            FROM provider_session s
            LEFT JOIN agent_identity identity ON identity.id = s.agent_identity_id
           WHERE s.parent_session_id = ?
           ORDER BY s.created_at, s.id`,
-      ),
-      // The same direct children as spawnedBy, including children absent from the visible listing.
-      startedHereCounts: db.prepare(
-        `SELECT parent.id AS id,
+    ),
+    // The same direct children as spawnedBy, including children absent from the visible listing.
+    startedHereCounts: db.prepare(
+      `SELECT parent.id AS id,
                 (SELECT count(*) FROM provider_session s WHERE s.parent_session_id = parent.id) AS count
            FROM provider_session parent`,
-      ),
-      conversationBinding: db.prepare(
-        `SELECT s.provider AS provider, identity.slug AS identity
+    ),
+    conversationBinding: db.prepare(
+      `SELECT s.provider AS provider, identity.slug AS identity
            FROM provider_session s
            LEFT JOIN agent_identity identity ON identity.id = s.agent_identity_id
           WHERE s.id = ?`,
-      ),
-      writeParent: db.prepare(`UPDATE provider_session SET parent_session_id = ? WHERE id = ?`),
-    }))
+    ),
+    writeParent: db.prepare(`UPDATE provider_session SET parent_session_id = ? WHERE id = ?`),
+  }))
 
   const IDENTITY_COLUMNS = 'id, slug, display_name, provider, created_at, created_by'
 
@@ -220,13 +220,13 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
       WHERE provider = ? AND json_extract(external_ref, '$.sessionId') = ?`,
   )
   const launchSql = preparedOnFirstUse(() => ({
-      write: db.prepare(`UPDATE provider_session SET launched_as = ? WHERE id = ?`),
-      select: db.prepare(`SELECT id FROM provider_session WHERE provider = ? AND launched_as = ?`),
-      name: db.prepare(
-        `UPDATE provider_session SET external_ref = ?
+    write: db.prepare(`UPDATE provider_session SET launched_as = ? WHERE id = ?`),
+    select: db.prepare(`SELECT id FROM provider_session WHERE provider = ? AND launched_as = ?`),
+    name: db.prepare(
+      `UPDATE provider_session SET external_ref = ?
           WHERE id = ? AND external_ref IS NULL AND launched_as = ?`,
-      ),
-    }))
+    ),
+  }))
   const writeGeneration = db.prepare(
     `INSERT INTO derived_generation
        (session_id, active, normalizer_version, derived_through, building, highest, failure, updated_at)
@@ -238,50 +238,50 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
   )
 
   const workSql = preparedOnFirstUse(() => ({
-      bump: db.prepare(
-        `INSERT INTO work_sequence (scope, last) VALUES (?, 1)
+    bump: db.prepare(
+      `INSERT INTO work_sequence (scope, last) VALUES (?, 1)
            ON CONFLICT(scope) DO UPDATE SET last = last + 1`,
-      ),
-      last: db.prepare(`SELECT last FROM work_sequence WHERE scope = ?`),
-      insert: db.prepare(
-        `INSERT INTO work
+    ),
+    last: db.prepare(`SELECT last FROM work_sequence WHERE scope = ?`),
+    insert: db.prepare(
+      `INSERT INTO work
            (id, parent_id, number, owner_session_id, given_by_session_id, title, brief, folder,
             created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ),
-      byId: db.prepare(`SELECT ${WORK_COLUMNS} FROM work WHERE id = ?`),
-      rootNumbered: db.prepare(
-        `SELECT ${WORK_COLUMNS} FROM work WHERE parent_id IS NULL AND number = ?`,
-      ),
-      childNumbered: db.prepare(
-        `SELECT ${WORK_COLUMNS} FROM work WHERE parent_id = ? AND number = ?`,
-      ),
-      rootOwnedBy: db.prepare(
-        `SELECT ${WORK_COLUMNS} FROM work WHERE parent_id IS NULL AND owner_session_id = ?`,
-      ),
-      rootOwners: db.prepare(
-        `SELECT w.owner_session_id AS id FROM work AS w
+    ),
+    byId: db.prepare(`SELECT ${WORK_COLUMNS} FROM work WHERE id = ?`),
+    rootNumbered: db.prepare(
+      `SELECT ${WORK_COLUMNS} FROM work WHERE parent_id IS NULL AND number = ?`,
+    ),
+    childNumbered: db.prepare(
+      `SELECT ${WORK_COLUMNS} FROM work WHERE parent_id = ? AND number = ?`,
+    ),
+    rootOwnedBy: db.prepare(
+      `SELECT ${WORK_COLUMNS} FROM work WHERE parent_id IS NULL AND owner_session_id = ?`,
+    ),
+    rootOwners: db.prepare(
+      `SELECT w.owner_session_id AS id FROM work AS w
            JOIN provider_session AS s ON s.id = w.owner_session_id
           WHERE w.parent_id IS NULL AND s.parent_session_id IS NULL`,
-      ),
-      // ⚑ Stored order is the row's insertion order (rowid), read in the owner index's own order.
-      firstOwnedBy: db.prepare(
-        `SELECT ${WORK_COLUMNS} FROM work INDEXED BY work_owner_idx
+    ),
+    // ⚑ Stored order is the row's insertion order (rowid), read in the owner index's own order.
+    firstOwnedBy: db.prepare(
+      `SELECT ${WORK_COLUMNS} FROM work INDEXED BY work_owner_idx
           WHERE owner_session_id = ? ORDER BY rowid LIMIT 1`,
-      ),
-      firstNonRootOwnedBy: db.prepare(
-        `SELECT ${WORK_COLUMNS} FROM work INDEXED BY work_owner_idx
+    ),
+    firstNonRootOwnedBy: db.prepare(
+      `SELECT ${WORK_COLUMNS} FROM work INDEXED BY work_owner_idx
           WHERE owner_session_id = ? AND parent_id IS NOT NULL ORDER BY rowid LIMIT 1`,
-      ),
-      children: db.prepare(
-        `SELECT ${WORK_COLUMNS} FROM work
+    ),
+    children: db.prepare(
+      `SELECT ${WORK_COLUMNS} FROM work
           WHERE parent_id = ? AND number > ? ORDER BY number LIMIT ?`,
-      ),
-      countChildrenAfter: db.prepare(
-        `SELECT count(*) AS total FROM work WHERE parent_id = ? AND number > ?`,
-      ),
-      doneCondition: db.prepare(
-        `SELECT payload FROM events
+    ),
+    countChildrenAfter: db.prepare(
+      `SELECT count(*) AS total FROM work WHERE parent_id = ? AND number > ?`,
+    ),
+    doneCondition: db.prepare(
+      `SELECT payload FROM events
           WHERE session_id = ? AND +generation = ?
             AND type IN ('work_given', 'work_replied', 'work_taken_back', 'work_retitled',
                          'work_status_set', 'work_rebriefed', 'work_closed')
@@ -291,18 +291,18 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
                 json_extract(payload, '$.piece') = ? AND json_type(payload, '$.definitionOfDone') IS NOT NULL
               ELSE 1 END ELSE 1 END
           ORDER BY ordinal DESC LIMIT 1`,
-      ),
-      newestLine: db.prepare(
-        `SELECT payload, created_at, ordinal FROM events INDEXED BY events_kind_owner_idx
+    ),
+    newestLine: db.prepare(
+      `SELECT payload, created_at, ordinal FROM events INDEXED BY events_kind_owner_idx
           WHERE session_id = ? AND generation = ?
             AND type = ?
             AND CASE WHEN json_valid(payload) THEN CASE WHEN json_type(payload, '$.piece') = 'text' AND length(CAST(json_extract(payload, '$.piece') AS BLOB)) BETWEEN 1 AND 512 THEN json_extract(payload, '$.piece') END END = ?
           ORDER BY ordinal DESC
           LIMIT 1`,
-      ),
-      // A malformed newest row could name this root; never skip it to claim absence.
-      turnRootLine: db.prepare(
-        `SELECT payload, created_at, ordinal FROM events INDEXED BY events_kind_owner_idx
+    ),
+    // A malformed newest row could name this root; never skip it to claim absence.
+    turnRootLine: db.prepare(
+      `SELECT payload, created_at, ordinal FROM events INDEXED BY events_kind_owner_idx
           WHERE session_id = ? AND generation = ?
             AND type = ?
             AND CASE WHEN json_valid(payload)
@@ -310,22 +310,22 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
                 THEN json_extract(payload, '$.piece') = ? ELSE 1 END
               ELSE 1 END
           ORDER BY ordinal DESC LIMIT 1`,
-      ),
-      retitlesIn: db.prepare(
-        `SELECT payload FROM events INDEXED BY events_kind_owner_idx
+    ),
+    retitlesIn: db.prepare(
+      `SELECT payload FROM events INDEXED BY events_kind_owner_idx
           WHERE session_id = ? AND generation = ?
             AND type IN ('work_given', 'work_replied', 'work_taken_back', 'work_retitled',
                          'work_status_set', 'work_rebriefed', 'work_closed')
             AND type = 'work_retitled'
           ORDER BY ordinal DESC`,
-      ),
-      conversationsOf: db.prepare(
-        `SELECT id, parent_session_id, created_at, updated_at FROM provider_session
+    ),
+    conversationsOf: db.prepare(
+      `SELECT id, parent_session_id, created_at, updated_at FROM provider_session
           WHERE agent_identity_id = ?
           ORDER BY updated_at DESC, id DESC`,
-      ),
-      recentGivenFrom: db.prepare(
-        `SELECT s.id,
+    ),
+    recentGivenFrom: db.prepare(
+      `SELECT s.id,
                 (SELECT w.title FROM work AS w INDEXED BY work_owner_idx
                   WHERE w.owner_session_id = s.id AND w.parent_id IS NOT NULL
                   ORDER BY w.created_at DESC, w.id DESC LIMIT 1) AS title
@@ -339,42 +339,42 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
                       (SELECT agent_identity_id FROM provider_session WHERE id = @giver)))
           ORDER BY s.updated_at DESC, s.id DESC
           LIMIT @limit`,
-      ),
-      newestHeldIn: db.prepare(
-        `SELECT id, owner_session_id FROM work
+    ),
+    newestHeldIn: db.prepare(
+      `SELECT id, owner_session_id FROM work
           WHERE owner_session_id IN (SELECT value FROM json_each(?))
             AND parent_id IS NOT NULL
           ORDER BY created_at DESC, id DESC LIMIT ?`,
-      ),
-      heldInCount: db.prepare(
-        `SELECT count(*) AS total FROM work
+    ),
+    heldInCount: db.prepare(
+      `SELECT count(*) AS total FROM work
           WHERE owner_session_id IN (SELECT value FROM json_each(?))
             AND parent_id IS NOT NULL`,
-      ),
-      insertResource: db.prepare(
-        `INSERT INTO work_resource
+    ),
+    insertResource: db.prepare(
+      `INSERT INTO work_resource
            (id, work_id, role, title, summary, name, sha256, bytes, added_by_session_id, created_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ),
-      resourcesOf: db.prepare(
-        `SELECT ${RESOURCE_COLUMNS} FROM work_resource
+    ),
+    resourcesOf: db.prepare(
+      `SELECT ${RESOURCE_COLUMNS} FROM work_resource
           WHERE work_id = @piece AND (@at IS NULL OR (created_at, id) > (@at, @id))
           ORDER BY created_at, id LIMIT @limit`,
-      ),
-      countResourcesAfter: db.prepare(
-        `SELECT count(*) AS total FROM work_resource
+    ),
+    countResourcesAfter: db.prepare(
+      `SELECT count(*) AS total FROM work_resource
           WHERE work_id = @piece AND (@at IS NULL OR (created_at, id) > (@at, @id))`,
-      ),
-      filesOnPiece: db.prepare(`SELECT ${KEPT_FILE_COLUMNS} FROM work_resource WHERE work_id = ?`),
-      filesAddedBy: db.prepare(
-        `SELECT ${KEPT_FILE_COLUMNS} FROM work_resource WHERE added_by_session_id = ?`,
-      ),
-      filesUnder: db.prepare(
-        `${HELD_UNDER}
+    ),
+    filesOnPiece: db.prepare(`SELECT ${KEPT_FILE_COLUMNS} FROM work_resource WHERE work_id = ?`),
+    filesAddedBy: db.prepare(
+      `SELECT ${KEPT_FILE_COLUMNS} FROM work_resource WHERE added_by_session_id = ?`,
+    ),
+    filesUnder: db.prepare(
+      `${HELD_UNDER}
          SELECT ${KEPT_FILE_COLUMNS} FROM work_resource WHERE work_id IN (SELECT id FROM held)`,
-      ),
-      madeBy: db.prepare(
-        `SELECT ${KEPT_FILE_COLUMNS} FROM work_resource
+    ),
+    madeBy: db.prepare(
+      `SELECT ${KEPT_FILE_COLUMNS} FROM work_resource
           WHERE role = 'made'
             AND (added_by_session_id IN (SELECT id FROM provider_session WHERE agent_identity_id = @identity)
                  OR (added_by_session_id IS NULL
@@ -383,58 +383,56 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
                                       WHERE s.agent_identity_id = @identity)))
           ORDER BY created_at DESC, id DESC
           LIMIT @limit`,
-      ),
-      madeByCount: db.prepare(
-        `SELECT count(*) AS total FROM work_resource
+    ),
+    madeByCount: db.prepare(
+      `SELECT count(*) AS total FROM work_resource
           WHERE role = 'made'
             AND (added_by_session_id IN (SELECT id FROM provider_session WHERE agent_identity_id = @identity)
                  OR (added_by_session_id IS NULL
                      AND work_id IN (SELECT w.id FROM work w
                                        JOIN provider_session s ON s.id = w.owner_session_id
                                       WHERE s.agent_identity_id = @identity)))`,
-      ),
-      keptPosition: db.prepare(`SELECT rowid AS position FROM work_resource WHERE id = ?`),
-      newestKeptAnywhere: db.prepare(
-        `SELECT ${KEPT_FILE_COLUMNS} FROM work_resource
+    ),
+    keptPosition: db.prepare(`SELECT rowid AS position FROM work_resource WHERE id = ?`),
+    newestKeptAnywhere: db.prepare(
+      `SELECT ${KEPT_FILE_COLUMNS} FROM work_resource
           WHERE ${KEPT_BEFORE}
           ORDER BY rowid DESC
           LIMIT @limit`,
-      ),
-      keptAnywhereCount: db.prepare(
-        `SELECT count(*) AS total FROM (SELECT 1 FROM work_resource WHERE ${KEPT_BEFORE} LIMIT @cap)`,
-      ),
-      newestKeptUnder: db.prepare(
-        `${HELD_UNDER}
+    ),
+    keptAnywhereCount: db.prepare(
+      `SELECT count(*) AS total FROM (SELECT 1 FROM work_resource WHERE ${KEPT_BEFORE} LIMIT @cap)`,
+    ),
+    newestKeptUnder: db.prepare(
+      `${HELD_UNDER}
          SELECT ${KEPT_FILE_COLUMNS} FROM work_resource INDEXED BY work_resource_work_idx
           WHERE work_id IN (SELECT id FROM held) AND ${KEPT_BEFORE}
           ORDER BY rowid DESC
           LIMIT @limit`,
-      ),
-      keptUnderCount: db.prepare(
-        `${HELD_UNDER}
+    ),
+    keptUnderCount: db.prepare(
+      `${HELD_UNDER}
          SELECT count(*) AS total FROM (
            SELECT 1 FROM work_resource INDEXED BY work_resource_work_idx
             WHERE work_id IN (SELECT id FROM held) AND ${KEPT_BEFORE}
             LIMIT @cap)`,
-      ),
-      resourceById: db.prepare(`SELECT ${RESOURCE_COLUMNS} FROM work_resource WHERE id = ?`),
-      untitledResources: db.prepare(
-        `SELECT ${RESOURCE_COLUMNS} FROM work_resource WHERE title IS NULL ORDER BY rowid LIMIT ?`,
-      ),
-      titleResource: db.prepare(
-        `UPDATE work_resource SET title = ? WHERE id = ? AND title IS NULL`,
-      ),
-      titledResources: db.prepare(
-        `SELECT rowid AS at, ${RESOURCE_COLUMNS} FROM work_resource
+    ),
+    resourceById: db.prepare(`SELECT ${RESOURCE_COLUMNS} FROM work_resource WHERE id = ?`),
+    untitledResources: db.prepare(
+      `SELECT ${RESOURCE_COLUMNS} FROM work_resource WHERE title IS NULL ORDER BY rowid LIMIT ?`,
+    ),
+    titleResource: db.prepare(`UPDATE work_resource SET title = ? WHERE id = ? AND title IS NULL`),
+    titledResources: db.prepare(
+      `SELECT rowid AS at, ${RESOURCE_COLUMNS} FROM work_resource
           WHERE title IS NOT NULL AND rowid > @after
             AND (title = name OR created_at < @keptBefore)
           ORDER BY rowid LIMIT @limit`,
-      ),
-      retitleResource: db.prepare(
-        `UPDATE work_resource SET title = @title
+    ),
+    retitleResource: db.prepare(
+      `UPDATE work_resource SET title = @title
           WHERE id = @id AND title = @was AND @title <> @was`,
-      ),
-    }))
+    ),
+  }))
 
   const bumpSequence = (scope: string): number => {
     workSql().bump.run(scope)

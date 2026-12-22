@@ -18,11 +18,7 @@ import type { PieceRow } from '../../../shared/task-contracts'
 import { createLedgerHistoryRead } from '../../database/sqlite/ledger/history'
 import { committedChangesOf, committedRowOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
-import {
-  ROUTED_COVER_INDEX,
-  ROUTED_COVER_TERM,
-  ROUTED_ROW_PAYLOAD,
-} from '../fold-cover-indexes'
+import { ROUTED_COVER_INDEX, ROUTED_COVER_TERM, ROUTED_ROW_PAYLOAD } from '../fold-cover-indexes'
 import { inTheSchema } from '../statements'
 import { FOLD_TERM } from '../fold-index'
 import { LAST_ENDING_INDEX } from '../last-ending-index'

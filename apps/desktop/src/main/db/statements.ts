@@ -27,8 +27,13 @@ export function itsOwn(target: object, key: string | symbol): unknown {
 }
 
 /** `db` with `prepare` in place of its own; every other member is its own. */
-export function preparingWith(db: AppDatabase, prepare: (sql: string) => AppStatement): AppDatabase {
-  return new Proxy(db, { get: (target, key) => (key === 'prepare' ? prepare : itsOwn(target, key)) })
+export function preparingWith(
+  db: AppDatabase,
+  prepare: (sql: string) => AppStatement,
+): AppDatabase {
+  return new Proxy(db, {
+    get: (target, key) => (key === 'prepare' ? prepare : itsOwn(target, key)),
+  })
 }
 
 /** `statement` with `members` in place of its own of those names. */

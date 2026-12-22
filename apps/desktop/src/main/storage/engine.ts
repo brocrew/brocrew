@@ -86,7 +86,12 @@ export class StorageEngine {
       if (storageReason(error) === 'cancelled') throw error
       if (!missing(error)) this.rootErrors.set(part, storageReason(error))
     }
-    let planned = await canonicalStorageRoots(this.roots, this.canonicalData, inspect, noteRootError)
+    let planned = await canonicalStorageRoots(
+      this.roots,
+      this.canonicalData,
+      inspect,
+      noteRootError,
+    )
     this.plan = new StorageAccounting(planned)
     const others: string[] = []
     const discoverPhase = (phase: 'roaming' | 'external') =>

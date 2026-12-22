@@ -14,10 +14,7 @@ import { WindowRoutingReads } from '../src/main/db/window-routing-reads'
 import { archivedInMemory } from '../src/main/database/sqlite/workspace/archived'
 import { windowIncidentCases } from './helpers/window-incident-cases'
 import { windowLooksOnly } from './helpers/window-looks-only'
-import {
-  WindowReaderLifetime,
-  WindowWorkerReader,
-} from '../src/main/db/window-worker-reader'
+import { WindowReaderLifetime, WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import type { ReaderWorker } from '../src/main/db/reader-worker-lifetime'
 import {
   type WindowReadQuery,

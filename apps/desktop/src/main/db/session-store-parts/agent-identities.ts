@@ -34,11 +34,7 @@ import { workerRegistrationOf } from '../../worker-registration'
 import { createAgentKnowledgeHistory } from '../agent-knowledge-history'
 import type { AppDatabase, AppStatement } from '../connection'
 import { inTheSchema, preparedOnFirstUse } from '../statements'
-import {
-  PIECE_ROW_PAYLOAD,
-  PIECE_ROW_TERM,
-  PIECES_COVER_INDEX,
-} from '../fold-cover-indexes'
+import { PIECE_ROW_PAYLOAD, PIECE_ROW_TERM, PIECES_COVER_INDEX } from '../fold-cover-indexes'
 import { FOLD_TERM } from '../fold-index'
 import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
 import { agentIdentityRowId, foldProfileName, readIdentityCreator } from '../../../shared/identity'
@@ -178,17 +174,17 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
   }
 
   const modelListSql = preparedOnFirstUse(() => ({
-      read: db.prepare(
-        `SELECT hand_added, last_model, last_effort FROM provider_model_setting WHERE provider = ?`,
-      ),
-      write: db.prepare(
-        `INSERT INTO provider_model_setting (provider, hand_added, last_model, last_effort, updated_at)
+    read: db.prepare(
+      `SELECT hand_added, last_model, last_effort FROM provider_model_setting WHERE provider = ?`,
+    ),
+    write: db.prepare(
+      `INSERT INTO provider_model_setting (provider, hand_added, last_model, last_effort, updated_at)
          VALUES (?, ?, ?, ?, ?)
          ON CONFLICT (provider) DO UPDATE SET
            hand_added = excluded.hand_added, last_model = excluded.last_model,
            last_effort = excluded.last_effort, updated_at = excluded.updated_at`,
-      ),
-    }))
+    ),
+  }))
   interface APersonsList {
     readonly handAdded: readonly string[]
     readonly lastPicked: ModelAndEffort | null
@@ -224,22 +220,22 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     },
   )
   const externalMcpSql = preparedOnFirstUse(() => ({
-      listServers: db.prepare(
-        `SELECT id, name, url, registered_at, reach FROM external_mcp_server ORDER BY registered_at, name`,
-      ),
-      serverByName: db.prepare(
-        `SELECT id, name, url, registered_at, reach FROM external_mcp_server WHERE name = ?`,
-      ),
-      insertServer: db.prepare(
-        `INSERT OR IGNORE INTO external_mcp_server (id, name, url, registered_at, reach)
+    listServers: db.prepare(
+      `SELECT id, name, url, registered_at, reach FROM external_mcp_server ORDER BY registered_at, name`,
+    ),
+    serverByName: db.prepare(
+      `SELECT id, name, url, registered_at, reach FROM external_mcp_server WHERE name = ?`,
+    ),
+    insertServer: db.prepare(
+      `INSERT OR IGNORE INTO external_mcp_server (id, name, url, registered_at, reach)
          VALUES (?, ?, ?, ?, ?)`,
-      ),
-      deleteServer: db.prepare(`DELETE FROM external_mcp_server WHERE id = ?`),
-      /** Historical grant IDs carried on an identity read. */
-      grantsOf: db.prepare(
-        `SELECT server_id FROM external_mcp_server_grant WHERE identity_id = ? ORDER BY server_id`,
-      ),
-    }))
+    ),
+    deleteServer: db.prepare(`DELETE FROM external_mcp_server WHERE id = ?`),
+    /** Historical grant IDs carried on an identity read. */
+    grantsOf: db.prepare(
+      `SELECT server_id FROM external_mcp_server_grant WHERE identity_id = ? ORDER BY server_id`,
+    ),
+  }))
 
   const knowledgeHistory = createAgentKnowledgeHistory(
     db,

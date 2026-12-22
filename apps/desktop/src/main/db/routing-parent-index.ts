@@ -1,11 +1,7 @@
 import type { AppDatabase } from './connection'
 import { TURN_ENDING_EVIDENCE_INDEX, TURN_ENDING_EVIDENCE_TERM } from './turn-ending-evidence'
 import { CARD_TARGET } from './card-target-index'
-import {
-  PIECES_COVER_INDEX,
-  QUESTIONS_COVER_INDEX,
-  ROUTED_COVER_INDEX,
-} from './fold-cover-indexes'
+import { PIECES_COVER_INDEX, QUESTIONS_COVER_INDEX, ROUTED_COVER_INDEX } from './fold-cover-indexes'
 import { inTheSchema } from './statements'
 import { LAST_ENDING_INDEX } from './last-ending-index'
 import { QUEUED_MESSAGE_INDEX } from './queued-message-rows'
