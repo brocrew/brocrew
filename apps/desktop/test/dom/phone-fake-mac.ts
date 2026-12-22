@@ -72,6 +72,7 @@ function aPhoneWhoseLaunchChoicesSay(
       const answered = more(body)
       if (answered !== undefined) return answered
       if (kind === 'personsQueue') return Response.json({ value: queue })
+      if (kind === 'currentEpoch') return Response.json({ value: epoch })
       if (kind === 'listConversations') {
         listed = true
         return Response.json({ value: listing })
