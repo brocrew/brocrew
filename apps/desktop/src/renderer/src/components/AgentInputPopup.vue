@@ -29,11 +29,12 @@ import { MODE_DIFFERS, modeDiffersFromCopy, settingRows } from '../lib/launch-se
 import { useClientApi } from '../client-provider/injection'
 import { fullTime } from '../lib/clock'
 import { groupTokens } from '../lib/context-meter'
-import { readableError } from '../lib/session-record'
+import { isCodeFault, readableError, readableSentence } from '../lib/session-record'
 import type { TranscriptState } from '../lib/transcript'
 import WhatTheModelGot from './WhatTheModelGot.vue'
 import InstructionOverviewDisclosures from './InstructionOverviewDisclosures.vue'
 import LaunchInstructionEvidence from './LaunchInstructionEvidence.vue'
+import ErrorDetails from './ErrorDetails.vue'
 import ListDialogShell from './ListDialogShell.vue'
 import SessionTools from './SessionTools.vue'
 
@@ -83,11 +84,14 @@ function onTabKey(event: KeyboardEvent): void {
 const client = useClientApi()
 const given = ref<WhatThisAgentWasGiven | null>(null)
 const givenWhy = ref<string | null>('Reading…')
+/** A code fault's own words, kept under Details rather than in the sentence. */
+const givenFault = ref<string | null>(null)
 /** The press made last wins, not the read that answers last. */
 let asked = 0
 async function read(): Promise<void> {
   const mine = (asked += 1)
   givenWhy.value = given.value === null ? 'Reading…' : null
+  givenFault.value = null
   try {
     const answer = await client.sessions.whatThisAgentWasGiven(props.sessionId)
     if (mine !== asked) return
@@ -97,7 +101,11 @@ async function read(): Promise<void> {
     if (mine !== asked) return
     given.value = null
     tab.value = 0
-    givenWhy.value = `Couldn’t read what it was given: ${readableError(error)} Try Read again.`
+    const fault = isCodeFault(error)
+    givenWhy.value = fault
+      ? 'Couldn’t read what it was given. Try Read again.'
+      : `Couldn’t read what it was given: ${readableSentence(error)} Try Read again.`
+    givenFault.value = fault ? readableError(error) : null
   }
 }
 onMounted(() => void read())
@@ -218,7 +226,10 @@ const versionLine = computed(() =>
       tabindex="0"
       data-cy="input-popup-body"
     >
-      <p v-if="given === null" class="not-yet" data-cy="input-popup-why">{{ givenWhy }}</p>
+      <template v-if="given === null">
+        <p class="not-yet" data-cy="input-popup-why">{{ givenWhy }}</p>
+        <ErrorDetails v-if="givenFault" :detail="givenFault" />
+      </template>
 
       <!-- Overview -->
       <template v-else-if="tab === 0">

@@ -1,4 +1,5 @@
 import { heldProviderName } from './held-provider-names'
+import { aSentence } from '../../../shared/a-sentence'
 import type { PersistedEventInfo } from '../../../shared/conversation-events'
 import type { AgentState } from '../../../shared/agent-state-contracts'
 import type { RuntimeStatesMessage } from '../../../shared/runtime-ipc'
@@ -650,6 +651,18 @@ export function foldHeldEvents(record: SessionRecord): void {
 export function readableError(error: unknown): string {
   const raw = error instanceof Error ? error.message : String(error)
   return raw.replace(/^Error invoking remote method '[^']*':\s*(\w*Error:\s*)?/, '')
+}
+
+/** The error's words ending in a stop, so a sentence can follow them. */
+export function readableSentence(error: unknown): string {
+  return aSentence(readableError(error))
+}
+
+/** A fault in the app's own code (a TypeError and the like): its words name code, not a reason. */
+export function isCodeFault(error: unknown): boolean {
+  if (!(error instanceof Error)) return false
+  if (error.name !== 'Error') return true
+  return /^Error invoking remote method '[^']*':\s*(?!Error:)\w+Error:/.test(error.message)
 }
 
 export function lastReportAt(record: SessionRecord): number | null {

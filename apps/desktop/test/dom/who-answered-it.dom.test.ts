@@ -121,6 +121,20 @@ describe('§1 · the permission card — always a person, and it says so', () =>
     expect(m.all('permission-answered')).toHaveLength(0)
     expect(m.all('permission-answered-by')).toHaveLength(0)
   })
+
+  it('says a command once when the action is the command itself, as Codex sends it', () => {
+    const said = (action: string, detail: string): string => {
+      const item = permissionCard({ who: 'a-person' })
+      item.request = { ...item.request, action, detail }
+      const m = mount(PermissionCard, { item }, { width: 900 })
+      const what = m.q('permission-what').textContent!.trim()
+      m.unmount()
+      return what
+    }
+    expect(said('ls -la /tmp', 'ls -la /tmp')).toBe('ls -la /tmp')
+    expect(said('set -e\nmake build', 'set -e\nmake build')).toBe('set -e')
+    expect(said('Bash', 'npm test')).toBe('Bash · npm test')
+  })
 })
 
 describe('§2 · the question card — where the actor genuinely varies', () => {
@@ -167,20 +181,6 @@ describe('§2 · the question card — where the actor genuinely varies', () => 
 describe('§3 · the settled line keeps its card width', () => {
   // 360 as well as 420: at 420 whether the clause fits on one line depends on the fonts a machine
   // has, so 360 is where it cannot fit anywhere and the line must still keep the card's width.
-  it('says a command once when the action is the command itself, as Codex sends it', () => {
-    const said = (action: string, detail: string): string => {
-      const item = permissionCard({ who: 'a-person' })
-      item.request = { ...item.request, action, detail }
-      const m = mount(PermissionCard, { item }, { width: 900 })
-      const what = m.q('permission-what').textContent!.trim()
-      m.unmount()
-      return what
-    }
-    expect(said('ls -la /tmp', 'ls -la /tmp')).toBe('ls -la /tmp')
-    expect(said('set -e\nmake build', 'set -e\nmake build')).toBe('set -e')
-    expect(said('Bash', 'npm test')).toBe('Bash · npm test')
-  })
-
   it.each([420, 360])(
     '⛔ the settled line does not push its own card sideways at %ipx',
     (width) => {

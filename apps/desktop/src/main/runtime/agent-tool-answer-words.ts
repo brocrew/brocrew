@@ -1,3 +1,4 @@
+import { aSentence, ENDS_A_SENTENCE } from '../../shared/a-sentence'
 import { hasDirectRefusalOpening } from '../../shared/tool-outcome'
 import { CHANNEL_REFUSAL_SENTENCES, type AgentToolAnswer } from '@brobot2/runtime'
 import { clockTimeFrom } from '../../shared/clock'
@@ -151,14 +152,6 @@ const texts = (value: unknown): string[] =>
     : []
 
 const ERROR_CODE = /^E[A-Z0-9]+$/
-
-/** Ends in a stop, question mark, exclamation mark or ellipsis, before any closing quote. */
-const ENDS_A_SENTENCE = /[.!?…]["'”’)]*$/u
-
-function aSentence(words: string): string {
-  const trimmed = words.trimEnd()
-  return ENDS_A_SENTENCE.test(trimmed) ? trimmed : `${trimmed}.`
-}
 
 function capitalised(words: string): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
