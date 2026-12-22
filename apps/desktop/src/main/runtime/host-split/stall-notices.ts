@@ -25,7 +25,15 @@ import type { MailboxKind } from '../../../shared/conversation-events'
 import type { FactsAQueueCarries } from '../message-records'
 import type { QueueOutcome, RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import type { Startable } from './deliveries'
-import type { Exchange } from '../../../shared/last-exchange'
+import type {
+  Exchange,
+  TranscriptAnswer,
+  TranscriptAsked,
+  TranscriptAuthor,
+  TranscriptRead,
+} from '../../../shared/last-exchange'
+import { resolveConversationAddress } from '../../../shared/conversation-address'
+import type { RuntimeHostDeps } from '../host-dependencies'
 import type { Provider } from '@brobot2/shared'
 import type { SessionStore } from '../../db/session-store'
 
@@ -47,7 +55,7 @@ interface StallNoticesHost {
   itIsArchived(sessionId: string): boolean
   archivedAt(sessionId: string): number | null
   limitAccountOf(conversation: string, at: number): string | null
-  mayReadTheTranscriptOf(target: string): boolean
+  now(): number
   nameByItsWork(conversation: string): string
   nameByItsWorkUnder(conversation: string, piece: string | null): string
   oneWaitReadPerAnswer(
@@ -83,8 +91,16 @@ interface StallNoticesHost {
 type StallNoticesDeps = {
   readonly store: Pick<
     SessionStore,
-    'piecesGivenBy' | 'piecesOwnedBy' | 'whatTheQuitClosed' | 'workReportedTo'
+    | 'piecesGivenBy'
+    | 'piecesOwnedBy'
+    | 'whatTheQuitClosed'
+    | 'workReportedTo'
+    | 'workByLabel'
+    | 'lastExchange'
+    | 'transcript'
+    | 'recordedOne'
   >
+  readonly readAgentTranscript?: RuntimeHostDeps['readAgentTranscript']
 }
 
 /** Telling a giver its work stalled or moved, and the windows when a piece a conversation holds moved. */
@@ -511,7 +527,7 @@ export class StallNotices {
             parent.id,
           ),
           (who) => this.host.nameByItsWork(who.conversation),
-          this.host.mayReadTheTranscriptOf(piece.owner),
+          this.mayReadTheTranscriptOf(piece.owner),
           this.theRestartEnded(piece.owner, cause),
           this.host.whatStillRunsIn(piece.owner),
           this.host.slots().get(piece.owner)?.session?.lastStopEnded ?? [],
@@ -548,5 +564,52 @@ export class StallNotices {
         `runtime host could not settle the notices for ${session.id}: ${errorMessage(error)}`,
       )
     }
+  }
+
+  /** Read any known conversation's transcript, including an empty one. */
+  async readTranscript(target: string, read: TranscriptAsked): Promise<TranscriptAnswer> {
+    if (!this.mayReadTheTranscriptOf(target)) {
+      return { ok: false, refusal: 'no-such-agent' }
+    }
+    let from: TranscriptAuthor | undefined
+    if (read.from === 'a-person' || read.from === 'this-app') from = { is: read.from }
+    else if (read.from !== undefined) {
+      const conversation = resolveConversationAddress(read.from, this.deps.store)
+      if (!this.mayReadTheTranscriptOf(conversation)) {
+        return { ok: false, refusal: 'no-such-agent', field: 'from' }
+      }
+      from = { is: 'a-conversation', conversation }
+    }
+    let about: string | undefined
+    if (read.about !== undefined) {
+      const piece = this.deps.store.workByLabel(read.about)
+      if (piece === null) return { ok: false, refusal: 'no-piece-by-that-name', field: 'about' }
+      about = piece.piece
+    }
+    const query: TranscriptRead = {
+      back: read.back,
+      search: read.search,
+      ...(from === undefined ? {} : { from }),
+      ...(read.since === undefined ? {} : { since: read.since }),
+      ...(read.until === undefined ? {} : { until: read.until }),
+      ...(read.before === undefined ? {} : { before: read.before }),
+      ...(about === undefined ? {} : { about }),
+      ...(read.kind === undefined ? {} : { kind: read.kind }),
+    }
+    const name = this.host.whatToCallTheConversation(target)
+    const readAgentTranscript = this.deps.readAgentTranscript
+    const snapshot =
+      readAgentTranscript === undefined
+        ? {
+            readAt: this.host.now(),
+            lastExchange: this.deps.store.lastExchange(target),
+            ...this.deps.store.transcript(target, query),
+          }
+        : await readAgentTranscript(target, query)
+    return { ok: true, name, ...snapshot }
+  }
+
+  mayReadTheTranscriptOf(target: string): boolean {
+    return this.host.slots().has(target) || this.deps.store.recordedOne(target) !== null
   }
 }

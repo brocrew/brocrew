@@ -1,6 +1,11 @@
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { RuntimeChangeMessage, RuntimeEventMessage } from '../../../shared/runtime-ipc'
-import type { TaskOutcome, WaitOn, WorkRepliedEvent } from '../../../shared/task-contracts'
+import type {
+  PieceAConversationGave,
+  TaskOutcome,
+  WaitOn,
+  WorkRepliedEvent,
+} from '../../../shared/task-contracts'
 import { givenByAConversation } from '../../../shared/tasks'
 import type { SendReceipt, SendRecipientState } from '../../../shared/tool-outcome'
 import type { WorkReplies } from '../../database/index'
@@ -16,6 +21,8 @@ import {
   REPLY_LANDED,
   admitReply,
   refuseReply,
+  replyText,
+  workAnswered,
   type ReplyOutcome,
 } from '../reply-rails'
 import { keepSendOverflow } from '../send-overflow'
@@ -24,9 +31,20 @@ import type { ActionsAndTakeBacks } from './actions-and-take-backs'
 import type { CallerGates } from './caller-gates'
 import type { GivenWork } from './given-work'
 import type { HostedSession } from './hosted-session'
+import {
+  type WhereAReplyWent,
+  AStartAfterItsWordsWereKept,
+  whyItWasNotDelivered,
+  ITS_RECORD_WOULD_NOT_TAKE_IT,
+  type WhereHeldWordsWait,
+} from './deliveries'
+import type { FactsAQueueCarries } from '../message-records'
+import { WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS } from './whose-words'
+import type { ReplyUndeliveredEvent } from '../../../shared/conversation-events'
+import type { LedgerWrites } from './ledger-writes'
+import type { SendAndQueue } from './send-and-queue'
 import type { PieceEndings } from './piece-endings'
 import type { QuestionDelivery } from './question-delivery'
-import type { ReplyDelivery } from './reply-delivery'
 import type { Reconciliation } from './reconciliation'
 import type { RegistrationAndLedger } from './registration-and-ledger'
 import type { SessionSlot } from './session-slot'
@@ -43,7 +61,11 @@ interface WorkReplyHost {
   whatToCallTheConversation(conversation: string): string
   settlePieceBeforeUse: GivenWork['settlePieceBeforeUse']
   keptFor: QuestionDelivery['keptFor']
-  deliverReply: ReplyDelivery['deliverReply']
+  publishOurs(session: HostedSession, event: ReplyUndeliveredEvent): void
+  queueMessage: SendAndQueue['queueMessage']
+  sendFailedAfterRecording(error: unknown): Extract<SendRecipientState, { kind: 'cannot-run' }>
+  theOneInItsPlace(sessionId: string): string
+  holdUntilItStarts: LedgerWrites['holdUntilItStarts']
   requireToCommand: CallerGates['requireToCommand']
   takeLedgerOrdinal: RegistrationAndLedger['takeLedgerOrdinal']
   rememberLedgerOrdinal: RegistrationAndLedger['rememberLedgerOrdinal']
@@ -217,7 +239,7 @@ export class WorkReply {
       }
     }
     const delivery = await this.whileTheReplyIsOnItsWay(onItsWay!, () =>
-      this.host.deliverReply(
+      this.deliverReply(
         piece,
         { ...input, summary: replied.summary },
         resources,
@@ -324,5 +346,107 @@ export class WorkReply {
     return (
       on.kind === 'agent' && 'piece' in on && this.repliesOnTheirWay.has(`${owner}\n${on.piece}`)
     )
+  }
+
+  private async deliverReply(
+    piece: PieceAConversationGave,
+    input: { outcome: TaskOutcome; summary: string; needsUserAction: boolean },
+    resources: readonly ResourceRow[],
+    replier: HostedSession,
+    aNewBriefWaited: boolean,
+  ): Promise<WhereAReplyWent> {
+    const attempt = await this.deliverReplyTo(piece, input, resources, aNewBriefWaited)
+    if (!REPLY_LANDED[attempt.delivered]) {
+      this.host.publishOurs(replier, {
+        type: 'reply_undelivered',
+        piece: piece.piece,
+        parent: piece.giver,
+        because: attempt.delivered,
+        ...(attempt.why === null ? {} : { detail: attempt.why }),
+      })
+    }
+    return attempt
+  }
+
+  private async deliverReplyTo(
+    piece: PieceAConversationGave,
+    input: { outcome: TaskOutcome; summary: string; needsUserAction: boolean },
+    resources: readonly ResourceRow[],
+    aNewBriefWaited: boolean,
+  ): Promise<WhereAReplyWent> {
+    let words: { readonly text: string; readonly facts: FactsAQueueCarries } | null = null
+    let to = piece.giver
+    try {
+      words = {
+        text: replyText(
+          piece,
+          this.host.whatToCallTheConversation(piece.owner),
+          input,
+          resources,
+          aNewBriefWaited,
+        ),
+        facts: {
+          report: workAnswered(
+            piece,
+            input,
+            resources.map((one) => one.resource),
+          ),
+          carriedFor: piece.owner,
+        },
+      }
+      const outcome = await this.host.queueMessage(
+        piece.giver,
+        words.text,
+        THE_APP_ITSELF,
+        [],
+        'work',
+        words.facts,
+        WHAT_A_MESSAGE_NOBODY_DECLARED_SAYS,
+        (recipient) => {
+          to = recipient
+        },
+      )
+      return outcome.outcome === 'sent'
+        ? { to, delivered: 'sent', why: null }
+        : { to, delivered: 'held', why: null, queueId: outcome.messageId }
+    } catch (thrown) {
+      const error = thrown instanceof AStartAfterItsWordsWereKept ? thrown.failed : thrown
+      console.warn(
+        `runtime host could not deliver the reply to ${piece.label}: ${errorMessage(error)}`,
+      )
+      const state = this.host.sendFailedAfterRecording(error)
+      const why = whyItWasNotDelivered(error)
+      if (thrown instanceof AStartAfterItsWordsWereKept)
+        return { to: thrown.to, delivered: 'kept', why, state }
+      if (words === null) return { to, delivered: 'not-delivered', why, state }
+      to = this.host.theOneInItsPlace(piece.giver)
+      const kept = await this.keptForItsNextStart(to, words.text, words.facts)
+      if (kept.where === 'its-mailbox')
+        return {
+          to,
+          delivered: 'held',
+          why: null,
+          ...(kept.queueId === undefined ? {} : { queueId: kept.queueId }),
+        }
+      if (kept.where === 'its-ledger') return { to, delivered: 'kept', why, state }
+      return { to, delivered: 'not-delivered', why: ITS_RECORD_WOULD_NOT_TAKE_IT, state }
+    }
+  }
+
+  private keptForItsNextStart(
+    giver: string,
+    text: string,
+    facts: FactsAQueueCarries,
+  ): Promise<{ readonly where: WhereHeldWordsWait; readonly queueId?: string }> {
+    return new Promise((resolve) => {
+      try {
+        this.host.holdUntilItStarts(giver, text, facts, 'work', (where, queueId) =>
+          resolve({ where, ...(queueId === undefined ? {} : { queueId }) }),
+        )
+      } catch (error) {
+        console.warn(`runtime host could not hold the reply for ${giver}: ${errorMessage(error)}`)
+        resolve({ where: 'nowhere' })
+      }
+    })
   }
 }
