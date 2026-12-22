@@ -410,7 +410,7 @@ describe('a model the server says cannot use tools', () => {
 
 describe('an OpenCode turn a model cannot run', () => {
   const TOO_LITTLE =
-    'Too little context for BroCrew. Set Ollama to 64,000+ or choose another model.'
+    'Too little context for BroCrew. Raise Ollama’s context to 64,000+ or choose another model.'
 
   beforeEach(() => {
     keyless = true
@@ -464,6 +464,34 @@ describe('an OpenCode turn a model cannot run', () => {
     acp.prompt!.resolve({ stopReason: 'end_turn' })
     await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' }))
   })
+
+  it.each(['refused', 'completed'])(
+    'says one plain line when compaction fails and the prompt is then %s',
+    async (ending) => {
+      const { acp, handle, seen } = await onOllama()
+      await handle.send('go')
+      acp.update({
+        sessionUpdate: 'compaction_update',
+        status: 'failed',
+        error: 'The compaction request cannot be reduced further',
+      })
+      if (ending === 'refused') {
+        const message = 'Internal error: request (100 tokens) exceeds the available context size'
+        acp.prompt!.reject(new StdioRequestRefused('session/prompt', { code: -32603, message }))
+      } else acp.prompt!.resolve({ stopReason: 'end_turn' })
+      await vi.waitFor(() => expect(seen('turn')).toHaveLength(1))
+      // Every raw diagnostic stays; the transcript shows one line however many say the same.
+      const errors = seen('error') as Extract<RuntimeEvent, { type: 'error' }>[]
+      expect(errors).toHaveLength(ending === 'refused' ? 2 : 1)
+      for (const error of errors) {
+        expect(error.presentation).toEqual({
+          message: TOO_LITTLE,
+          level: 'error',
+          repeat: 'same-message-once',
+        })
+      }
+    },
+  )
 
   it('does not tell a keyed endpoint’s user to set Ollama', async () => {
     const { acp, handle, arrived } = await started()

@@ -521,11 +521,18 @@ export function theDraftEffort(
   return theEffortWhenNoneIsNamed(row, list?.models ?? [])
 }
 
+/** A pick, unless the list says its model cannot work here. */
+function ifUsable(
+  pick: ModelAndEffort | null,
+  choices: ProviderLaunchChoices | null,
+): ModelAndEffort | null {
+  if (pick === null) return null
+  return theListedRow(choices?.list.models ?? [], pick.model)?.unusable === undefined ? pick : null
+}
+
 /** The applicable last pick for the connection whose list was read. */
 export function theFormStartsOn(choices: ProviderLaunchChoices | null): ModelAndEffort | null {
-  const last = choices?.list.lastPicked ?? null
-  if (last === null) return null
-  return theListedRow(choices?.list.models ?? [], last.model)?.unusable === undefined ? last : null
+  return ifUsable(choices?.list.lastPicked ?? null, choices)
 }
 
 /** Send the current pick or the last pick shown on the form. */
@@ -535,7 +542,8 @@ export function theFormSends(
 ): ModelAndEffort | null {
   const model = choices.model.trim()
   if (model !== '') {
-    return { model, effort: choices.reasoningEffort === '' ? null : choices.reasoningEffort }
+    const effort = choices.reasoningEffort === '' ? null : choices.reasoningEffort
+    return ifUsable({ model, effort }, supplied)
   }
   return theFormStartsOn(supplied)
 }
