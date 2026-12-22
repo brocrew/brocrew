@@ -96,10 +96,9 @@ describe('one provider label', () => {
         (match) => /\b(PROVIDER_NAME|providerName|providerPossessives)\b/.test(match[1]!),
       ),
     )
-    // These surfaces enumerate the table's keys without displaying its names.
+    // This one enumerates the table's keys without displaying its names.
     // Written with forward slashes whatever the platform's separator is.
     expect(importing.map((path) => relative(renderer, path).split(sep).join('/'))).toEqual([
-      'components/RuntimeOverlaySheets.vue',
       'composables/useFrontDoorResolve.ts',
     ])
   })
