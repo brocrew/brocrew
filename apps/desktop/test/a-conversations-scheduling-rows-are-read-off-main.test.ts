@@ -279,17 +279,20 @@ it.each([
   ['holds a job the app knows', () => aConversationHoldingAJob(true)],
   ['holds only a job’s receipt, no level of this app’s', () => aConversationHoldingAJob(false)],
   ['had its only job cancelled', aConversationWithAScheduleBehindIt],
-])('🔴 a reset before the first scheduling call is marked when the conversation %s', async (_, made) => {
-  const a = await made()
-  const host = buildHost()
-  await host.startAndSend(a, 'hello', window)
-  await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
-  const marked = resetRows(a).length
+])(
+  '🔴 a reset before the first scheduling call is marked when the conversation %s',
+  async (_, made) => {
+    const a = await made()
+    const host = buildHost()
+    await host.startAndSend(a, 'hello', window)
+    await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
+    const marked = resetRows(a).length
 
-  doubleOf(a).simulateConversationReset()
+    doubleOf(a).simulateConversationReset()
 
-  await waitFor(() => resetRows(a).length === marked + 1, 'the reset to be marked')
-})
+    await waitFor(() => resetRows(a).length === marked + 1, 'the reset to be marked')
+  },
+)
 
 it('🔴 a job made before a reset is not started for until its provider lists it again', async () => {
   const a = await aConversationHoldingAJob(false)
