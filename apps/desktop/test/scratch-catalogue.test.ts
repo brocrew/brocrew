@@ -12,7 +12,7 @@ import { createSessionCatalogueRead } from '../src/main/db/session-catalogue-rea
 
 const SESSIONS = Number(process.env.CAT_SESSIONS ?? '3800')
 const EVENTS = Number(process.env.CAT_EVENTS ?? '2500000')
-const MEDIANS = (process.env.CAT_PROMPT_MEDIANS ?? '200,3000,20000').split(',').map(Number)
+const MEDIANS = (process.env.CAT_PROMPT_MEDIANS ?? '3000').split(',').map(Number)
 const REPS = Number(process.env.CAT_REPS ?? '3')
 
 const SESSION_COLUMNS = `provider_session.id AS id, provider, external_ref, cwd, status, approval_mode, profile_id, reasoning_effort, model, plan_mode, plan_ended_at, model_or_effort_set_by_a_person_at, reported_model, reported_effort, adopted_at, restored_at, child_descent, provider_session.created_at AS created_at, provider_session.updated_at AS updated_at`
@@ -36,7 +36,14 @@ const sqlOf = (has: string, ending: string) =>
   `SELECT ${SESSION_COLUMNS}, ${has}, ${REST}, ${ending}
      FROM provider_session LEFT JOIN derived_generation g ON g.session_id = provider_session.id
     ORDER BY provider_session.updated_at DESC`
+const sortedOf = (has: string, ending: string) =>
+  `WITH ordered AS MATERIALIZED (SELECT * FROM provider_session ORDER BY id)
+   SELECT ${SESSION_COLUMNS}, ${has}, ${REST}, ${ending}
+     FROM ordered AS provider_session LEFT JOIN derived_generation g ON g.session_id = provider_session.id
+    ORDER BY provider_session.updated_at DESC`
 const VARIANTS: Record<string, string> = {
+  coveredSorted: sortedOf(HAS_EVENTS, ENDING_COVERED),
+  sortedOnly: sortedOf(HAS_EVENTS, 'NULL AS last_end_reason'),
   current: sqlOf(HAS_EVENTS, ENDING),
   coveredEnding: sqlOf(HAS_EVENTS, ENDING_COVERED),
   coveredNoHas: sqlOf('0 AS has_events', ENDING_COVERED),
