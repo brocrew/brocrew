@@ -193,7 +193,7 @@ describe("a read a person's window or phone asked for goes ahead of every read t
 
   it("is not a read that work the person's command started asks once the command has answered", async () => {
     const { worker, reader } = await aReaderReadyFor()
-    const reads = [reader.read(small()), reader.read(small())]
+    const reads: Promise<unknown>[] = [reader.read(small()), reader.read(small())]
     let later: (() => void) | undefined
     const itsPumpRead = new Promise<unknown>((resolve) => {
       later = () => resolve(reader.read(heavy()))
