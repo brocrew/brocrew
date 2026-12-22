@@ -8,7 +8,8 @@ import type { RaisedQuestion, RoutedRequest } from '../../../shared/question-con
 import {
   anActionAsked,
   aWaitIsReadFrom,
-  deriveRoutedRequests,
+  routedRequestsFold,
+  type RoutedRequestsFold,
   questionFilesOf,
 } from '../../../shared/questions'
 import { libraryProviderId } from '../../../shared/runtime-ipc-parts/library-vocabulary'
@@ -435,10 +436,9 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     readonly answer: readonly RoutedRequest[]
     /** Ordinal of the first request_routed or question_asked row, or null. */
     readonly floor: number | null
-    readonly entries: readonly PersistedEvent[] | null
+    /** The fold itself, carried forward by the rows written after it; null in a one-snapshot read. */
+    readonly fold: RoutedRequestsFold | null
   }
-  // How many rows a routed fold keeps to be carried forward; a ledger with more is folded whole.
-  const ROUTED_ENTRIES_KEPT_AT_MOST = 1024
 
   const {
     generationOf: snapshotGeneration,
@@ -528,10 +528,8 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
 
   function foldRoutedRequestsOfSession(sessionId: string, noteSkip?: SkipNote): RoutedRequestsKept {
     const generation = activeGeneration(sessionId)
-    return readOrSkip(sessionId, noteSkip, { answer: [], floor: null, entries: [] }, () => {
+    return readOrSkip(sessionId, noteSkip, { answer: [], floor: null, fold: null }, () => {
       let floor: number | null = null
-      // Keeps only the answer, not the entries needed to carry the fold forward.
-      let actedOn: PersistedEvent[] | null = oneSnapshot ? null : []
       function* entries() {
         const keys = selectRoutedRequestEvents.iterate({
           session: sessionId,
@@ -566,26 +564,16 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         for (const entry of persistedEventsFrom(rows(), noteSkip, ROUTED_ROWS_WITHOUT)) {
           if (entry.event.type === 'request_routed' || entry.event.type === 'question_asked')
             floor = floor === null ? entry.ordinal : Math.min(floor, entry.ordinal)
-          if (actedOn !== null && aWaitIsReadFrom(entry.event)) {
-            actedOn.push(entry)
-            if (actedOn.length > ROUTED_ENTRIES_KEPT_AT_MOST) actedOn = null
-          }
           yield entry
         }
       }
-      const answer = deriveRoutedRequests(
-        sessionId,
-        entries(),
-        (ordinal) => noteUnreadRow(sessionId, ordinal, noteSkip, 'is not a well-formed routing'),
-        checkFoldState === undefined
-          ? undefined
-          : (state, complete) => checkFoldState([...state, actedOn], complete),
-      )
-      return {
-        answer,
-        floor,
-        entries: actedOn,
-      }
+      const fold = routedRequestsFold(sessionId, checkFoldState)
+      for (const entry of entries())
+        fold.add(entry, (ordinal) =>
+          noteUnreadRow(sessionId, ordinal, noteSkip, 'is not a well-formed routing'),
+        )
+      // A one-snapshot read keeps only the answer.
+      return { answer: fold.answer(), floor, fold: oneSnapshot ? null : fold }
     })
   }
 
@@ -617,24 +605,21 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
         ROUTED_ROWS_WITHOUT,
       )) {
         if (!aWaitIsReadFrom(entry.event)) continue
-        if (held.entries === null) return null
+        if (held.fold === null) return null
         added.push(entry)
-        if (held.entries.length + added.length > ROUTED_ENTRIES_KEPT_AT_MOST) return null
       }
       if (skipped) return null
     }
     if (added.length === 0) return held
-    if (held.entries === null) return null
-    const entries = [...held.entries, ...added]
+    if (held.fold === null) return null
+    // The kept fold takes the new rows in place: a null answer makes the caller drop it, and a
+    // whole fold makes a new one.
     let wellFormed = true
-    try {
-      const answer = deriveRoutedRequests(sessionId, entries, () => {
+    for (const entry of added)
+      held.fold.add(entry, () => {
         wellFormed = false
       })
-      return wellFormed ? { answer, floor: held.floor, entries } : null
-    } catch {
-      return null
-    }
+    return wellFormed ? { answer: held.fold.answer(), floor: held.floor, fold: held.fold } : null
   }
 
   function foldQuestionsRaisedInSession(
