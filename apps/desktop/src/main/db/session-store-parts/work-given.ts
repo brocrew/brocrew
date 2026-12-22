@@ -129,6 +129,7 @@ type WorkGivenMethods = Pick<
   | 'newestScheduleLevels'
   | 'newestScheduleLevel'
   | 'lastStatusAt'
+  | 'holdsSchedulingRows'
   | 'scheduleEvidenceRows'
   | 'recordedOne'
 >
@@ -197,6 +198,10 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
     `SELECT created_at AS at FROM events INDEXED BY events_fold_idx
       WHERE ${FOLD_TERM} AND session_id = ? AND type = 'status'
       ORDER BY generation DESC, ordinal DESC LIMIT 1`,
+  )
+  const selectAnySchedulingRow = db.prepare(
+    `SELECT 1 FROM events INDEXED BY events_kind_owner_idx
+      WHERE type = 'scheduled_work' AND session_id = ? LIMIT 1`,
   )
   // Keeps rowid and kind, not payload, so a long walk does not spill to a temp file; payloads are
   // read by rowid.
@@ -787,6 +792,10 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       const row = selectNewestScheduleLevel.get(sessionId) as
         Parameters<typeof scheduleLevelFromRow>[0] | undefined
       return row === undefined ? null : scheduleLevelFromRow(row)
+    },
+
+    holdsSchedulingRows(sessionId) {
+      return selectAnySchedulingRow.get(sessionId) !== undefined
     },
 
     lastStatusAt(sessionId) {

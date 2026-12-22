@@ -330,6 +330,8 @@ export interface SessionStore
     sessionId: string,
   ): ReturnType<SessionStore['newestScheduleLevels']>[number] | null
   scheduleEvidenceRows(sessionId: string): ScheduleEvidenceRead
+  /** Whether the conversation's ledger holds a scheduling row of any kind, however long ago. */
+  holdsSchedulingRows(sessionId: string): boolean
   lastStatusAt(sessionId: string): number | null
   find(sessionId: string): ResumableSession | null
   findLive(sessionId: string): LiveSessionRow | null

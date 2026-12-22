@@ -302,3 +302,28 @@ it('🔴 a reset before the first scheduling call is marked when the ledger hold
     marks: 1,
   })
 })
+
+it('🔴 a reset is marked the same for a conversation whose only job was cancelled, as it is once a call came first', async () => {
+  const a = await aConversationWithAScheduleBehindIt()
+  const host = buildHost()
+  await host.startAndSend(a, 'hello', window)
+  await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
+  const marked = resetRows(a).length
+
+  doubleOf(a).simulateConversationReset()
+
+  await waitFor(() => resetRows(a).length === marked + 1, 'the reset to be marked')
+})
+
+it('a conversation with no scheduling row in its ledger is not marked by a reset', async () => {
+  const host = buildHost()
+  const { sessionId } = await host.createSession(
+    { provider: 'claude', profileId: 'agent-b', approvalMode: 'ask', cwd: root },
+    window,
+  )
+
+  doubleOf(sessionId).simulateConversationReset()
+  await settle()
+
+  expect(resetRows(sessionId)).toHaveLength(0)
+})
