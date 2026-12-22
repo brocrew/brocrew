@@ -16,7 +16,7 @@ import { type AskHandoffInput, askLedgerReference } from '../../../shared/ask-de
 import { StoppedBeforeSend, type RuntimeEvent } from '@brobot2/runtime'
 import type { WorkRestartedEvent } from '../../../shared/task-contracts'
 import type { SessionStore } from '../../db/session-store'
-import type { WakeUpArming } from './wake-up-arming'
+import type { ServiceStarts } from './service-starts'
 
 type AskRecordingDeps = {
   readonly store: Pick<
@@ -33,7 +33,7 @@ interface AskRecordingHost {
   tellWhoeverGaveTheWork(holder: string): void
   takeLedgerOrdinal(session: HostedSession): number
   record(session: HostedSession, write: () => void, table?: string): void
-  aScheduleRowWasKept: WakeUpArming['aScheduleRowWasKept']
+  aScheduleRowWasKept: ServiceStarts['aScheduleRowWasKept']
   noteItsLaunchedRow(session: HostedSession, ordinal: number): void
   slots(): ReadonlyMap<string, SessionSlot>
   now(): () => number

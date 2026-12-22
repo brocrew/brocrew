@@ -146,6 +146,7 @@ export const windowReadQuery = z.discriminatedUnion('kind', [
       after: z.string().nullable(),
     })
     .strict(),
+  z.object({ kind: z.literal('schedule-evidence'), sessionId: conversationId }).strict(),
   z
     .object({
       kind: z.literal('activity'),
@@ -268,6 +269,12 @@ interface WindowBoardGiven {
 interface WindowTurnBlockCandidates {
   readonly kind: 'turn-block-candidates'
   readonly rows: ReturnType<SessionStore['turnBlockCandidates']>
+}
+/** The rows a conversation's scheduling evidence is built from, read where main does not wait. */
+interface WindowScheduleEvidence {
+  readonly kind: 'schedule-evidence'
+  readonly rows: ReturnType<SessionStore['scheduleEvidenceRows']>['rows']
+  readonly cut: boolean
 }
 export interface WindowLinkState {
   readonly kind: 'link-state'
@@ -430,6 +437,7 @@ export type WindowReadResult =
   | WindowPiecesGiven
   | WindowBoardGiven
   | WindowTurnBlockCandidates
+  | WindowScheduleEvidence
   | WindowLinkState
 
 const skipped = z.union([z.number().int().nonnegative().safe(), z.literal('the-whole-ledger')])
@@ -662,6 +670,22 @@ export const windowReadResult = z.discriminatedUnion('kind', [
       rows: z
         .array(z.object({ piece: z.string(), owner: z.string() }).strict())
         .max(TURN_HELPER_PAGE),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('schedule-evidence'),
+      rows: z.array(
+        z
+          .object({
+            ordinal: z.number().int().safe(),
+            at: z.number().safe(),
+            rowType: z.string(),
+            payload: z.unknown(),
+          })
+          .strict(),
+      ),
+      cut: z.boolean(),
     })
     .strict(),
   z

@@ -39,6 +39,7 @@ interface LaunchingHost {
   terminationOf(handle: SessionHandle, teardown: Promise<void>, launch?: Launch): Promise<void>
   settledWithin(promise: Promise<unknown>, ms: number): Promise<boolean>
   workRunningElsewhere(): ReadonlySet<string>
+  readItsEvidenceOffMain(conversation: string): void
 }
 
 type LaunchingDeps = { readonly store: Pick<SessionStore, 'recordedOne'> }
@@ -212,6 +213,8 @@ export class Launching {
     opening: { readonly provider: Provider; readonly kind: 'fresh' | 'resume' },
     launch: (startPhases: StartPhaseSink) => Promise<SessionHandle>,
   ): Promise<SessionHandle> {
+    // Read while the provider starts, so its scheduling evidence is there when its first job is.
+    this.host.readItsEvidenceOffMain(slot.id)
     const timeoutMs = this.host.launchTimeouts()[opening.provider][opening.kind]
     const timing = this.timeTheLaunch(slot.id, opening, timeoutMs)
     // These are stages of this launch, not activity elsewhere in the provider. Replayed stages
