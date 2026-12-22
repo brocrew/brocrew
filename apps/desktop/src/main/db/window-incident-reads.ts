@@ -24,6 +24,16 @@ import { WindowReadUnavailable } from '../database/window-reads'
 export const INCIDENT_READ_LIMIT = { entries: 512, bytes: 4 * 1024 * 1024 } as const
 type Kept = { value: unknown; bytes: number }
 
+// The worker's facts leave brief text out; reading it falls back like any omitted fact. A fact's
+// rows can be frozen, as committed rows are, so each answer's row is a shallow copy carrying this
+// one reader: a reader of its own per row gave every row a shape of its own.
+const BRIEF_UNREADABLE: PropertyDescriptor = {
+  enumerable: false,
+  get: () => {
+    throw new WindowReadUnavailable()
+  },
+}
+
 /** Supplies worker facts to one window answer, or reuses complete synchronous reads. */
 export class WindowIncidentReads {
   private readonly context = new AsyncLocalStorage<{
@@ -100,7 +110,7 @@ export class WindowIncidentReads {
     if (kept !== undefined) {
       this.kept.delete(key)
       this.kept.set(key, kept)
-      return structuredClone(kept.value) as T
+      return kept.value as T
     }
     const epoch = this.epoch
     const own = rowsUnreadOnce()
@@ -125,7 +135,7 @@ export class WindowIncidentReads {
     if (own.count !== 0 || own.ledgersSkipped !== 0) return value
     const bytes = serialize([key, value]).byteLength
     if (bytes > INCIDENT_READ_LIMIT.bytes) return value
-    this.kept.set(key, { value: structuredClone(value), bytes })
+    this.kept.set(key, { value, bytes })
     this.bytes += bytes
     while (this.kept.size > INCIDENT_READ_LIMIT.entries || this.bytes > INCIDENT_READ_LIMIT.bytes) {
       const oldest = this.kept.entries().next().value!
@@ -167,22 +177,18 @@ export class WindowIncidentReads {
       const read = scope.reads?.get(recordedReadKey(parts))
       if (read === undefined) return undefined
       for (const [session, ordinal] of read.skipped) unread?.in(session)(ordinal)
-      return { value: structuredClone(read.value) }
+      return read
     }
     const valueOf = <T>(fact: IncidentFact<T> | undefined): T => {
       if (fact == null) throw new WindowReadUnavailable()
-      return structuredClone(fact.value)
+      return fact.value
     }
-    // The snapshot leaves brief text out; reading it falls back like any omitted fact.
     const withoutBrief = <T extends object>(rows: readonly T[]) =>
-      structuredClone(rows).map(
+      rows.map(
         (row) =>
-          Object.defineProperty(row, 'brief', {
-            enumerable: false,
-            get: () => {
-              throw new WindowReadUnavailable()
-            },
-          }) as T & { readonly brief: never },
+          Object.defineProperty({ ...row }, 'brief', BRIEF_UNREADABLE) as T & {
+            readonly brief: never
+          },
       )
     const history = (owner: string) => {
       const owners = current()
@@ -271,7 +277,7 @@ export class WindowIncidentReads {
         if (key === 'routedRequestsOf')
           return (id: string, unread?: RowsUnread) => {
             const row = fact(id, unread, 'routes')
-            if (row !== undefined) return structuredClone(row.routes)
+            if (row !== undefined) return row.routes
             const read = recorded([key, id], unread)
             return read === undefined
               ? store.routedRequestsOf(id, unread)
@@ -331,7 +337,7 @@ export class WindowIncidentReads {
             const row = fact(id, unread, 'messages')
             if (row !== undefined) {
               if (maximumRows !== undefined) throw new WindowReadUnavailable()
-              return structuredClone(row.messages)
+              return row.messages
             }
             return this.context.getStore()?.active === true
               ? this.read(
@@ -345,7 +351,7 @@ export class WindowIncidentReads {
           return (id: string, unread?: RowsUnread, source?: 'work_interrupted') => {
             if (source !== undefined) return store.lastAskToStop(id, unread, source)
             const row = fact(id, unread, 'stop')
-            if (row !== undefined) return structuredClone(row.stop)
+            if (row !== undefined) return row.stop
             return this.context.getStore()?.active === true
               ? this.read(
                   JSON.stringify([key, id]),

@@ -105,7 +105,6 @@ describe('window incident dependency reuse', () => {
       expect(f.store.lastAskToStop('one', unread)).toBeNull()
       expect(f.store.reconciliationOwners()).toEqual(['one'])
       for (const [read] of [f.store.reconciliationWork(), f.store.openPiecesOf('one')]) {
-        expect(read).toBe(row)
         expect({ ...read }).toEqual(row)
         expect(() => read!.brief).toThrow(WindowReadUnavailable)
       }
