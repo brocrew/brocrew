@@ -3,7 +3,7 @@ import type { ProviderSetupAction, ProviderSetupState } from '../../shared/provi
 
 export type SetupCompletion = (provider: Provider, kind?: 'install' | 'signIn') => void
 
-export interface SetupService {
+interface SetupService {
   readonly busy: boolean
   state(): ProviderSetupState
   onState(listener: (state: ProviderSetupState) => void): () => void
