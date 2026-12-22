@@ -410,14 +410,14 @@ export class DeleteAndArchive {
       let showEndings: readonly (() => void)[]
       let givenFromOutside: readonly PieceAConversationGave[]
       let takenBackBelow: readonly { readonly ready: TakeBackReady; readonly show: () => void }[]
-      let historyRemoved = false
+      let rowsRemoved = false
       try {
-        // The kinds the history trim removes go first, a batch at a time with main free between
+        // What the delete does not read goes first, a batch at a time with main free between
         // batches, so the one transaction below holds main only for the rows its decisions read.
         for (const conversation of tree) {
           for (;;) {
-            if (this.deps.store.removeHistoryRows(conversation) === 0) break
-            historyRemoved = true
+            if (this.deps.store.removeRowsBeforeTheDelete(conversation) === 0) break
+            rowsRemoved = true
             // A real turn of the event loop, whatever a caller has done to its timers.
             await nextTurn()
           }
@@ -502,7 +502,7 @@ export class DeleteAndArchive {
           done: true,
           removed,
           left,
-          recordsKept: historyRemoved
+          recordsKept: rowsRemoved
             ? 'Couldn’t finish deleting. Some history is already gone. Delete again to finish.'
             : 'BroCrew couldn’t delete its records, so they are as they were; something may have ' +
               'been added to this conversation since the list was read. Delete again to try once more.',

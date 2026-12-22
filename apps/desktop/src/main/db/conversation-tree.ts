@@ -1,5 +1,6 @@
 import type { AppDatabase } from './connection'
 import { committedChangesOf, type CommittedChanges } from '../database/committed-changes'
+import { FOLD_EVENT_TYPES } from './fold-index'
 
 /** Every conversation in `root`'s tree: `root` first, each before the ones it started. */
 export function conversationTree(db: AppDatabase, root: string): string[] {
@@ -188,6 +189,29 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
     return { filesNoOneNames: kept.filter(noOneNames), noOneNames }
   })
   return run.immediate()
+}
+
+/**
+ * The rows a tree's delete reads before it removes them: its folds (open pieces, routed questions)
+ * and the messages its files were sent in ({@link keepWithWhoWasSentThem}).
+ */
+const READ_BY_THE_DELETE = [...FOLD_EVENT_TYPES, 'message_sent']
+const ROWS_PER_BATCH = 1000
+
+/**
+ * Removes up to {@link ROWS_PER_BATCH} of a conversation's rows that its tree's delete does not
+ * read, so the delete's one transaction holds main only for the rest. Returns how many went.
+ */
+export function removeRowsBeforeTheDelete(db: AppDatabase, conversation: string): number {
+  const remove = db.prepare(`DELETE FROM events WHERE rowid IN (
+      SELECT rowid FROM events
+       WHERE session_id = ? AND type NOT IN (${READ_BY_THE_DELETE.map((type) => `'${type}'`).join(', ')})
+       LIMIT ${ROWS_PER_BATCH})`)
+  return committedChangesOf(db).wholeStatement(
+    conversation,
+    'trimmed',
+    () => remove.run(conversation).changes,
+  )
 }
 
 /** One of a conversation's provider sessions, and the folder it ran in. */
