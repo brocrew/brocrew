@@ -80,7 +80,6 @@ import { SendBlock, type CaughtSendHold } from './host-split/send-block'
 import { WorkspaceReads } from './host-split/workspace-reads'
 import { LaunchInstructionFacts } from './host-split/launch-instruction-facts'
 import { ProcessMemoryReads } from './host-split/process-memory-reads'
-import { TranscriptReads } from './host-split/transcript-reads'
 import { SendAndQueue } from './host-split/send-and-queue'
 import { WaitsStaleAndLevels } from './host-split/waits-stale-and-levels'
 import { DeliveryAndWindow } from './host-split/delivery-and-window'
@@ -131,7 +130,6 @@ import type { FindFilesAsked, FoundFiles } from './kept-file-search'
 import { KeptFiles } from './kept-files'
 import { startRecordedMessage } from './start-recorded-message'
 import { AskRecording } from './host-split/ask-recording'
-import { ReplyDelivery } from './host-split/reply-delivery'
 import { QuitRecord } from './host-split/quit-record'
 import { WorkReply } from './host-split/work-reply'
 import { PerAnswerReads } from './host-split/per-answer-reads'
@@ -2919,7 +2917,12 @@ export class RuntimeHost implements LiveHost {
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
     settlePieceBeforeUse: (spelled) => this.givenWork.settlePieceBeforeUse(spelled),
     keptFor: (...args) => this.questionDelivery.keptFor(...args),
-    deliverReply: (...args) => this.replyDelivery.deliverReply(...args),
+    publishOurs: (session, event) => this.publishOurs(session, event),
+    queueMessage: (sessionId, text, by, attachments, kind, facts, says, onRecipient) =>
+      this.queueMessage(sessionId, text, by, attachments, kind, facts, says, onRecipient),
+    sendFailedAfterRecording: (error) => this.giveWorkDoors.sendFailedAfterRecording(error),
+    theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
     requireToCommand: (sessionId, by) => this.callerGates.requireToCommand(sessionId, by),
     takeLedgerOrdinal: (session) => this.registration.takeLedgerOrdinal(session),
     rememberLedgerOrdinal: (session, ordinal) =>
@@ -2973,16 +2976,6 @@ export class RuntimeHost implements LiveHost {
   titleTheOlderFiles(): Promise<{ titled: number; retitled: number }> {
     return this.keptFiles.titleTheOlderFiles()
   }
-
-  private readonly replyDelivery = new ReplyDelivery({
-    publishOurs: (session, event) => this.publishOurs(session, event),
-    whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
-    queueMessage: (sessionId, text, by, attachments, kind, facts, says, onRecipient) =>
-      this.queueMessage(sessionId, text, by, attachments, kind, facts, says, onRecipient),
-    sendFailedAfterRecording: (error) => this.giveWorkDoors.sendFailedAfterRecording(error),
-    theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
-    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
-  })
 
   private readonly ledgerWrites = new LedgerWrites(() => this.deps, {
     launches: () => this.launches,
@@ -3160,7 +3153,7 @@ export class RuntimeHost implements LiveHost {
       this.archived.has(sessionId) || this.settingAside.get(sessionId) === 'archive',
     archivedAt: (sessionId) => this.archived.archivedAt(sessionId),
     limitAccountOf: (conversation, at) => this.limitHold.limitAccountOf(conversation, at),
-    mayReadTheTranscriptOf: (target) => this.transcriptReads.mayReadTheTranscriptOf(target),
+    now: () => this.now(),
     nameByItsWork: (conversation) => this.nameByItsWork(conversation),
     nameByItsWorkUnder: (conversation, piece) => this.nameByItsWorkUnder(conversation, piece),
     oneWaitReadPerAnswer: (ledger, workOut) =>
@@ -7327,17 +7320,11 @@ export class RuntimeHost implements LiveHost {
     withinMessagingReach: (sessionId, by, me) => this.withinMessagingReach(sessionId, by, me),
   })
 
-  private readonly transcriptReads = new TranscriptReads(() => this.deps, {
-    slots: () => this.slots,
-    now: () => this.now(),
-    whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
-  })
-
   readTranscript(
     target: string,
     read: TranscriptAsked,
-  ): ReturnType<TranscriptReads['readTranscript']> {
-    return this.transcriptReads.readTranscript(target, read)
+  ): ReturnType<StallNotices['readTranscript']> {
+    return this.stallNotices.readTranscript(target, read)
   }
 
   private pumpEvents(session: HostedSession): Promise<void> {
