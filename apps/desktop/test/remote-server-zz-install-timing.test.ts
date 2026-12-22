@@ -195,6 +195,12 @@ afterEach(() => {
       stopUnit(file.slice('pid-'.length))
     }
   const stopped = Date.now()
+  const stray = (): string[] =>
+    spawnSync('pgrep', ['-fl', server], { encoding: 'utf8' })
+      .stdout.split('\n')
+      .filter((line) => line.trim() !== '' && !line.includes('pgrep'))
+  const before = stray()
+  if (before.length > 0) console.log('ZZSTRAY ' + String(before.length) + ' alive when the cleanup removes the folder: ' + before.slice(0, 3).map((line) => line.slice(0, 110)).join(' ; '))
   try {
     rmSync(server, { recursive: true, force: true })
   } catch (error) {
