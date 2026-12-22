@@ -8,7 +8,12 @@ import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
-import { aQuestionRouted, aRawRow, recordReads, wholeRoutedFoldsIn } from './helpers/kept-fold-ledgers'
+import {
+  aQuestionRouted,
+  aRawRow,
+  recordReads,
+  wholeRoutedFoldsIn,
+} from './helpers/kept-fold-ledgers'
 
 /**
  * Inside a store transaction a kept fold that is still current answers: every write on the store's
