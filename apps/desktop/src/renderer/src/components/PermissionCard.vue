@@ -285,12 +285,15 @@ const tone = computed(() => {
 
 /**
  * The action, then the detail's first line clipped to 72 characters, so a multi-line command
- * does not reflow the summary line.
+ * does not reflow the summary line. Codex names a command by the command itself, so when the
+ * action's first line is the detail's, it is said once.
  */
 const what = computed(() => {
-  const head = props.item.request.detail.split('\n')[0]?.trim() ?? ''
+  const { action, detail } = props.item.request
+  const head = detail.split('\n')[0]?.trim() ?? ''
   const clipped = head.length > 72 ? `${head.slice(0, 71)}…` : head
-  return [props.item.request.action, clipped].filter(Boolean).join(' · ')
+  const named = action.split('\n')[0]?.trim() === head ? '' : action
+  return [named, clipped].filter(Boolean).join(' · ')
 })
 
 /**

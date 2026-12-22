@@ -533,6 +533,31 @@ describe('Overlay dialogs', () => {
     }
   })
 
+  it('a list dialog takes a phone-width window less a gutter, the input popup too', async () => {
+    for (const cy of ['all-files-dialog', 'input-popup']) {
+      unmountAll()
+      const path = PATHS.find((one) => one.cy === cy)!
+      const m = await overlay(path.open, 390, 760, 'selfHosted' in path)
+      const box = m.q(cy).getBoundingClientRect()
+      expect(box.width, cy).toBeGreaterThan(360)
+      expect(box.left, cy).toBeGreaterThanOrEqual(0)
+      expect(box.right, cy).toBeLessThanOrEqual(390)
+    }
+  })
+
+  it('the input popup keeps clear of the stop lane at desktop width', async () => {
+    const path = PATHS.find((one) => one.cy === 'input-popup')!
+    const m = await overlay(path.open, 1200, 800)
+    const box = m.q('input-popup').getBoundingClientRect()
+    const probe = document.body.appendChild(document.createElement('div'))
+    probe.style.width = 'var(--lane-clear)'
+    const lane = probe.getBoundingClientRect().width
+    probe.remove()
+    expect(lane).toBeGreaterThan(0)
+    expect(box.left).toBeGreaterThanOrEqual(lane)
+    expect(box.width).toBeGreaterThan(900)
+  })
+
   it('🔴 the panel is still centred in the window', async () => {
     const m = await overlay(() => h(CapabilitiesSheet, { profileSlug: 'pm', runsOn: 'codex' }))
     const sheet = m.q('capabilities-sheet').getBoundingClientRect()

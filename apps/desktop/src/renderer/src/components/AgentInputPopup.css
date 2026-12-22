@@ -1,10 +1,5 @@
 .input-popup.list-dialog {
-  /* Clear of the stop lane, which sits in the left corner only (`OverlayHost`'s
-     `.overlay-corner`): the left margin keeps it clear and the reader takes the rest of the width,
-     centred in what is left. */
-  width: min(var(--dialog-w), calc(100% - var(--lane-clear) - var(--space-5)));
-  margin-right: var(--space-5);
-  margin-left: var(--lane-clear);
+  --list-dialog-w: var(--dialog-w);
   container: agent-input / inline-size;
 }
 
