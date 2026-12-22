@@ -62,4 +62,3 @@ export class PostedAnswers {
     if (seq !== undefined) this.last.set(answer.kind, { answer: keep(answer), seq })
   }
 }
-
