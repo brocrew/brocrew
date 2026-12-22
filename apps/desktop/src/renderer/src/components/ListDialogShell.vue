@@ -60,6 +60,7 @@ defineEmits<{ close: [] }>()
 
 .list-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-height: 0;
   padding: var(--dialog-padding);
   overflow: auto;

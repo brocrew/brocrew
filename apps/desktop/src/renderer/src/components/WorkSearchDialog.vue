@@ -221,7 +221,6 @@ async function runSearch(more = false): Promise<void> {
 .hit {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
   width: 100%;
   gap: var(--space-2);
   text-align: left;
