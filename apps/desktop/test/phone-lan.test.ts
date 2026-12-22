@@ -284,11 +284,9 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
         await expect.poll(() => snapshotApproved).toBe(true)
         await allow.waitFor({ state: 'hidden' })
         expect(transcriptReads).toBe(0)
-        const handoverRead = paired.waitForRequest(
-          (request) =>
-            new URL(request.url()).pathname === '/api/command' &&
-            request.postDataJSON().kind === 'attachOpen',
-        )
+        // The route below sees the phone's read and answers only after the Mac has. The test waits
+        // on that, not on the page's request event: on a loaded runner about one run in eighty
+        // never got that event for this request, although the Mac had been asked.
         const handoverSampled = deferred()
         const releaseHandover = deferred()
         await paired.route('**/api/command', async (route) => {
@@ -305,7 +303,6 @@ it.skipIf(process.env.BROCREW_TEST_PHONE !== '1')(
           approvalStarted = true
           deliver({ sessionId: approvalId, ...permission })
           access.publish({ kind: 'change', message: { what: 'persons' } })
-          await handoverRead
           await handoverSampled.promise
           deliver({
             sessionId: approvalId,
