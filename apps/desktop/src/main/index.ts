@@ -25,7 +25,7 @@ import { registerVoiceIpc } from './voice/ipc'
 import { VoiceService } from './voice/service'
 import { runVoiceHelper } from './voice/engine'
 import { databaseFile } from './recovery/layout'
-import type { ListingAnswer } from '../shared/listing-published'
+import { aListingAsk, theListingAnswered } from './runtime/window-listing-postings'
 import { createRetainedRecoveryCopies } from './retained-recovery-copies'
 import { processesBelowThisApp, stopOrphanedCommands } from './command-cleanup'
 import {
@@ -471,15 +471,16 @@ function registerIpc(
         ipcMain.handle(channel, async (event, ...args) => {
           const kind = aCommandsKind(args[0])
           const finishFirstList =
-            kind === 'listConversations' && firstListAcceptedAt === undefined
+            aListingAsk(kind) && firstListAcceptedAt === undefined
               ? pluginStartupTrace.begin('first-list', 'startup')
               : undefined
           try {
             const answer = await mainThreadWork.timed(`command ${kind}`, () =>
               listener(event, ...args),
             )
-            if (kind === 'listConversations') {
-              const refused = 'refused' in (answer as ListingAnswer)
+            const listing = theListingAnswered(kind, answer)
+            if (listing !== undefined) {
+              const refused = 'refused' in listing
               if (!refused) {
                 firstListAcceptedAt ??= performance.now()
                 signalFirstListAccepted()

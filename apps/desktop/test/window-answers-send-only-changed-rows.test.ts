@@ -1,6 +1,7 @@
 import { serialize } from 'node:v8'
 import { describe, expect, it } from 'vitest'
-import { PostedAnswers, ReceivedAnswers, type Posting } from '../src/main/db/window-answer-repeats'
+import { ReceivedAnswers, type Posting } from '../src/shared/answer-repeats'
+import { PostedAnswers } from '../src/main/window-answer-postings'
 import { WindowReaderLifetime, WindowWorkerReader } from '../src/main/db/window-worker-reader'
 import { ReadWorker, routesResult } from './helpers/window-read-worker-double'
 

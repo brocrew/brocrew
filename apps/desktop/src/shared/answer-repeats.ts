@@ -1,5 +1,3 @@
-import { isDeepStrictEqual } from 'node:util'
-
 /**
  * 1516 · The listing, routes and incidents answers run to 14–28 MB, and copying one from the window
  * reader worker to main took 250–340 ms, though only a handful of their ~50,000 rows change between
@@ -11,10 +9,15 @@ import { isDeepStrictEqual } from 'node:util'
  *
  * Both ends keep one answer per kind, and every answer posted is received, in order, on one port,
  * so the two stay in step for the life of one worker.
+ *
+ * The same holds between main and a window (1516): main posts the listing it sends the window the
+ * same way, and the window puts its rows back. Here are the parts both receiving ends share; the
+ * posting end, which compares rows with node's own deep equality, is in main
+ * (`main/window-answer-postings`).
  */
 
-type Row = unknown
-type Answer = { readonly kind: string }
+export type Row = unknown
+export type Answer = { readonly kind: string }
 
 /**
  * 1579 · What each end keeps is handed back into later answers: the worker compares its next rows
@@ -22,7 +25,8 @@ type Answer = { readonly kind: string }
  * and the window would stay wrong until that row changed some other way. Test builds freeze what
  * both ends keep, so such an edit throws where it is made.
  */
-const FREEZE_KEPT = process.env.VITEST === 'true'
+// A window has no `process`: only test builds freeze, and they run under node.
+const FREEZE_KEPT = typeof process !== 'undefined' && process.env?.VITEST === 'true'
 const frozen = new WeakSet<object>()
 
 function freezeWhole(value: unknown): void {
@@ -33,13 +37,13 @@ function freezeWhole(value: unknown): void {
   Object.freeze(value)
 }
 
-function keep(answer: unknown): unknown {
+export function keep(answer: unknown): unknown {
   if (FREEZE_KEPT) freezeWhole(answer)
   return answer
 }
 
 /** One list of rows in an answer: where it is, and what says it is the same row. */
-interface Rows {
+export interface Rows {
   readonly path: readonly string[]
   readonly key: (row: Row) => string
 }
@@ -62,11 +66,19 @@ const workRows = (at: readonly string[]): Rows[] => [
   { path: [...at, 'work', 'raised'], key: byFirst },
 ]
 
-const ROWS: Readonly<Record<string, readonly Rows[]>> = {
+/** The kind a window's listing is posted under; the answer itself has no kind. */
+export const WINDOW_LISTING = 'window-listing'
+
+export const ROWS: Readonly<Record<string, readonly Rows[]>> = {
   listing: workRows([]),
   routes: workRows([]),
   incidents: [{ path: ['owners'], key: bySessionId }, ...workRows(['routing'])],
   publication: workRows(['states']),
+  /** What main sends a window for `listConversations`, under this kind (1516). */
+  [WINDOW_LISTING]: [
+    { path: ['resumable'], key: bySessionId },
+    { path: ['unresumable'], key: bySessionId },
+  ],
 }
 
 /**
@@ -77,10 +89,11 @@ const ROWS: Readonly<Record<string, readonly Rows[]>> = {
 type Repeats = readonly {
   readonly list: number
   readonly length: number
-  readonly runs: Uint32Array
+  /** A typed array from the worker; plain numbers to a window, which contextBridge passes as is. */
+  readonly runs: Uint32Array | readonly number[]
 }[]
 
-function rowsAt(answer: unknown, path: readonly string[]): readonly Row[] | undefined {
+export function rowsAt(answer: unknown, path: readonly string[]): readonly Row[] | undefined {
   let at: unknown = answer
   for (const step of path) {
     if (at === null || typeof at !== 'object') return undefined
@@ -90,7 +103,11 @@ function rowsAt(answer: unknown, path: readonly string[]): readonly Row[] | unde
 }
 
 /** A copy of `answer` with `rows` at `path`, sharing everything else. */
-function withRowsAt(answer: unknown, path: readonly string[], rows: readonly Row[]): unknown {
+export function withRowsAt(
+  answer: unknown,
+  path: readonly string[],
+  rows: readonly Row[],
+): unknown {
   const [step, ...rest] = path
   if (step === undefined) return rows
   const container = answer as Record<string, unknown>
@@ -98,8 +115,8 @@ function withRowsAt(answer: unknown, path: readonly string[], rows: readonly Row
 }
 
 /**
- * What the worker posts beside an answer of a kind in {@link ROWS}: its number among that kind's
- * answers, and the rows main is to take from the one numbered just before it.
+ * What is posted beside an answer of a kind in {@link ROWS}: its number among that kind's answers,
+ * and the rows the receiving end is to take from the one numbered just before it.
  */
 export interface Posting<T> {
   readonly answer: T
@@ -107,57 +124,7 @@ export interface Posting<T> {
   readonly repeats?: Repeats
 }
 
-/** The worker's end: what it posted last for each kind. */
-export class PostedAnswers {
-  private readonly last = new Map<string, { readonly answer: unknown; readonly seq: number }>()
-
-  /** The answer to post, without the rows main already holds, and where those rows go. */
-  shrink<T extends Answer>(answer: T): Posting<T> {
-    const lists = ROWS[answer.kind]
-    if (lists === undefined) return { answer }
-    const kept = this.last.get(answer.kind)
-    const seq = (kept?.seq ?? 0) + 1
-    if (kept === undefined) return { answer, seq }
-    const last = kept.answer
-    let shrunk: unknown = answer
-    const repeats: { list: number; length: number; runs: Uint32Array }[] = []
-    lists.forEach(({ path, key }, list) => {
-      const rows = rowsAt(answer, path)
-      const before = rowsAt(last, path)
-      if (rows === undefined || before === undefined || before.length === 0) return
-      const where = new Map<string, number>()
-      before.forEach((row, index) => where.set(key(row), index))
-      const runs: number[] = []
-      const posted: Row[] = []
-      rows.forEach((row, index) => {
-        const was = where.get(key(row))
-        if (was === undefined || !isDeepStrictEqual(row, before[was])) {
-          posted.push(row)
-          return
-        }
-        const end = runs.length - 3
-        if (
-          end >= 0 &&
-          runs[end]! + runs[end + 2]! === index &&
-          runs[end + 1]! + runs[end + 2]! === was
-        )
-          runs[end + 2] = runs[end + 2]! + 1
-        else runs.push(index, was, 1)
-      })
-      if (runs.length === 0) return
-      shrunk = withRowsAt(shrunk, path, posted)
-      repeats.push({ list, length: rows.length, runs: Uint32Array.from(runs) })
-    })
-    return repeats.length === 0 ? { answer, seq } : { answer: shrunk as T, seq, repeats }
-  }
-
-  /** Called once the posting is sent, with the whole answer it stands for. */
-  posted(answer: Answer, seq: number | undefined): void {
-    if (seq !== undefined) this.last.set(answer.kind, { answer: keep(answer), seq })
-  }
-}
-
-/** Main's end: the last answer received of each kind, as main took it in. */
+/** The receiving end, main's or a window's: the last answer taken in of each kind. */
 export class ReceivedAnswers {
   private readonly last = new Map<string, { readonly answer: unknown; readonly seq: number }>()
 
@@ -214,3 +181,9 @@ export class ReceivedAnswers {
       this.last.set(answer.kind, { answer: keep(answer), seq })
   }
 }
+
+/** 1516 · A window's ask for the listing as changed rows; `restart` when it could not put one back. */
+export const LISTING_POSTED_KIND = 'listConversationsPosted'
+
+/** What main answers that ask: the listing without the rows the window holds, and where they go. */
+export type ListingPosting = Posting<unknown>

@@ -2,7 +2,7 @@ import { sampleWorkerMemoryAfterRead } from '../worker-memory'
 import { parentPort, workerData } from 'node:worker_threads'
 import { z } from 'zod'
 import { WindowReadEngine } from './window-read-engine'
-import { PostedAnswers } from './window-answer-repeats'
+import { PostedAnswers } from '../window-answer-postings'
 import { windowReadQuery } from '../database/window-read-protocol'
 import { WindowReadUnavailable } from '../database/window-reads'
 

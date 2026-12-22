@@ -16,6 +16,7 @@ import type {
 import type { HandedPath, SentFile } from '../shared/attachment-contracts'
 import type { SessionSettingChanged } from '../shared/model-choice-contracts'
 import type { ListingAnswer } from '../shared/listing-published'
+import { LISTING_POSTED_KIND, type ListingPosting } from '../shared/answer-repeats'
 import type { PublicationEpoch } from '../shared/data-version'
 import type { ScheduledOccurrence, ScheduledWorkId } from '../shared/scheduled-work-contract'
 import type { PersonsQueueAnswer } from '../shared/persons-published'
@@ -275,6 +276,12 @@ const runtime: RuntimeBridge = Object.freeze({
   personsQueue: (): Promise<PersonsQueueAnswer> => command({ kind: 'personsQueue' }),
   /** Both halves of the listing as one stamped publication. */
   listConversations: (): Promise<ListingAnswer> => command({ kind: 'listConversations' }),
+  // Outside the command map: main reads it as `listConversations` and posts what that answers.
+  listConversationsPosted: (restart?: true): Promise<ListingPosting> =>
+    ipcRenderer.invoke(RUNTIME_COMMAND_CHANNEL, {
+      kind: LISTING_POSTED_KIND,
+      ...(restart === undefined ? {} : { restart }),
+    }) as Promise<ListingPosting>,
   listRecentConversations: () => command({ kind: 'listRecentConversations' }),
   workGivenBy: (input: { sessionId: string }): Promise<LedgerWalk<WorkGivenOut>> =>
     command({
