@@ -65,6 +65,14 @@ export function useConversationSignIn(
     },
     () => props.desktopActions !== false,
   )
+  // A sign-in already running for this provider when the conversation opens is the one it waits for.
+  watch(
+    () => [signInSetup.state.value?.phase, signInRefused.value] as const,
+    ([phase, refused]) => {
+      if (phase === 'signing-in' && refused) signInTarget.value = props.record.sessionId
+    },
+    { immediate: true },
+  )
   async function signInAgain(): Promise<void> {
     signInRenewedFor.value = null
     signInTarget.value = props.record.sessionId
