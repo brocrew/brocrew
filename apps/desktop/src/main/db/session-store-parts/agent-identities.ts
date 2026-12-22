@@ -43,7 +43,7 @@ import { createMemoryRecoveryStore } from '../memory-recovery'
 import { createMethodChangeStore } from '../../database/sqlite/agents/method-changes'
 import type { RowsUnread } from '../../../shared/rows-unread'
 import { noteUnreadRow } from '../stored-event-codec'
-import { A_TURN, TURN_FOLD_PAYLOAD } from '../turn-fold-index'
+import { A_TURN, TURN_FOLD_INDEX, TURN_FOLD_PAYLOAD } from '../turn-fold-index'
 import { createWorkerRecordsRead } from '../worker-records-read'
 import { parseProvider } from '../../database/sqlite/agents/model-choice-storage'
 import type { SessionStore } from './session-store-contract'
@@ -328,13 +328,24 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
     },
   )
 
+  // A conversation's newest turns, newest first. From the turn index when the database has one: it
+  // holds what a reader of a turn's authorship takes (who wrote it and its parts, not the words it
+  // sent), so the read walks one run of index pages and no table row, whose prompt pages were cold
+  // when a conversation resumed. A torn row still reads as `payload` null. Otherwise through the
+  // fold index.
   const selectNewestTurnsOpened = db.prepare(
-    `SELECT CASE WHEN json_valid(payload) THEN payload END AS payload, created_at AS at
-       FROM events INDEXED BY events_fold_idx
-      WHERE ${FOLD_TERM} AND session_id = ? AND generation = ? AND type = 'user_turn'
-      ORDER BY ordinal DESC LIMIT ?`,
+    inTheSchema(db, 'index', TURN_FOLD_INDEX.name)
+      ? `${WORKER_KEEPS_ITS_HINT}SELECT CASE WHEN json_valid(${TURN_FOLD_PAYLOAD}) THEN ${TURN_FOLD_PAYLOAD} END AS payload,
+              created_at AS at
+         FROM events INDEXED BY ${TURN_FOLD_INDEX.name}
+        WHERE ${A_TURN} AND session_id = ? AND generation = ?
+        ORDER BY ordinal DESC LIMIT ?`
+      : `SELECT CASE WHEN json_valid(payload) THEN payload END AS payload, created_at AS at
+           FROM events INDEXED BY events_fold_idx
+          WHERE ${FOLD_TERM} AND session_id = ? AND generation = ? AND type = 'user_turn'
+          ORDER BY ordinal DESC LIMIT ?`,
   )
-  theFoldIndexHolds(selectNewestTurnsOpened)
+  if (!inTheSchema(db, 'index', TURN_FOLD_INDEX.name)) theFoldIndexHolds(selectNewestTurnsOpened)
   // From its covering index when the database has one, so the fold reads its ledger in one walk
   // and not one random table row at a time (card 1573); otherwise through the fold index.
   const selectPieceEvents = db.prepare(
