@@ -16,6 +16,9 @@ const BASE = (() => {
 
 const WHITE = { waiting: '#ffffff', success: '#ffffff', danger: '#ffffff', auto: '#ffffff' }
 
+/** Dark paper whose author left out the scheme, which only says how controls and scrollbars draw. */
+export const DARK_PAPER = 'dark-paper'
+
 /** Themes the check accepts, each near its limits on the surfaces this piece measures. */
 const HOSTILE: Record<string, Record<string, unknown>> = {
   'see-through-dark': {
@@ -34,6 +37,10 @@ const HOSTILE: Record<string, Record<string, unknown>> = {
     shared: { page: 0 },
     content: { accent: '#4c6ef5' },
     tokens: { content: { 'accent-solid-bg': '#3b5bdb' } },
+  },
+  [DARK_PAPER]: {
+    content: { ink: '#f2f4ff', paper: '#11233b', accent: '#2cc4f0' },
+    status: { waiting: '#ffd27a', success: '#5ee0a8', danger: '#ff8a96', auto: '#ffb36b' },
   },
   'light-frame': {
     frame: { ink: '#1b2238', paper: '#ffffff', accent: '#4338ca' },
@@ -62,5 +69,5 @@ export function wearReadabilityTheme(theme: ThemeName): void {
 }
 
 /** The stress themes' names, in order. */
-export const STRESS_THEMES = [...ACCEPTED.keys()]
+export const STRESS_THEMES = [...ACCEPTED.keys()].filter((id) => id !== DARK_PAPER)
 export const READABILITY_THEMES = [...SHIPPED, ...STRESS_THEMES]

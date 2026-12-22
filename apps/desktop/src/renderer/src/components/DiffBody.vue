@@ -150,8 +150,8 @@ const pairs = computed(() =>
 </template>
 
 <style scoped>
-/* The diff is always paper. Its invariant added/removed colours live in tokens.css,
- * alongside the paper palette, so both chrome and light hosts use readable ink. */
+/* The diff is always paper. Its added and removed colours live in tokens.css with the paper's, so
+ * they read on it wherever the diff sits. */
 .diff-paper {
   overflow: hidden;
   border: var(--border-width) solid var(--paper-line);
@@ -230,7 +230,6 @@ const pairs = computed(() =>
 .ln {
   padding-right: var(--space-3);
   color: var(--paper-muted);
-  opacity: 0.7;
   text-align: right;
   user-select: none;
 }
@@ -291,9 +290,12 @@ const pairs = computed(() =>
 }
 
 .span-all {
-  padding-left: var(--space-3);
   color: var(--paper-muted);
   grid-column: 1 / -1;
+}
+
+.ds .lc {
+  padding-left: var(--space-3);
 }
 
 .ds .lc.del {

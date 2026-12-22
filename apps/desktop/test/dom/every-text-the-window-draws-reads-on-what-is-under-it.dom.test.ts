@@ -11,7 +11,11 @@ import { applyTheme } from '../../src/renderer/src/lib/apply-theme'
 import { usePersonsQueue } from '../../src/renderer/src/lib/persons-queue'
 import { theList } from '../../src/shared/model-choice'
 import { settle } from '../../look/fixtures/window'
-import { STRESS_THEMES, wearReadabilityTheme } from '../../look/fixtures/readability-themes'
+import {
+  DARK_PAPER,
+  STRESS_THEMES,
+  wearReadabilityTheme,
+} from '../../look/fixtures/readability-themes'
 import { ACTIVITY_NOW, ACTIVITY_WINDOW, EVERY_CARD } from '../../look/fixtures/recent-activity'
 import {
   openAChildsWork,
@@ -71,6 +75,33 @@ const MODELS: RuntimeBridge['modelList'] = async ({ provider }) => ({
 /** Press `selector`, which must be there: a state whose control is missing is not brought about. */
 async function mustPress(root: ParentNode, selector: string): Promise<void> {
   if (!(await press(root, selector))) throw new Error(`there is no ${selector} to press`)
+}
+
+/** A conversation's Changes tab, its one changed file open. */
+async function aChangedFileOpen(): Promise<HTMLElement> {
+  await page.viewport(1200, 820)
+  const change = {
+    type: 'file_change',
+    source: 'provider',
+    changes: [
+      {
+        path: 'pages/hours.md',
+        status: 'modified',
+        added: 1,
+        removed: 1,
+        diff: '@@ -8,3 +8,3 @@\n Open at eight\n-Closed on Monday\n+Closed on Sunday\n Bread first',
+      },
+    ],
+  }
+  const m = mount(
+    ConversationPane,
+    paneProps({ record: record([change as never]), drawerOpen: true, drawerTab: 'changes' }),
+    { width: 1200, height: 820 },
+  )
+  await settle()
+  await mustPress(m.host, '[data-cy="changes-row-pages/hours.md"]')
+  await pause(300)
+  return m.host
 }
 
 /** Each state of the window that stacks its surfaces, brought about as a person would. */
@@ -136,6 +167,16 @@ const STATES: readonly [string, () => Promise<Element>][] = [
       m.host.querySelector('.summarised-out')?.scrollIntoView({ block: 'center' })
       await pause()
       return m.host
+    },
+  ],
+  ['a changed file open', aChangedFileOpen],
+  [
+    'a changed file open, old and new side by side',
+    async () => {
+      const host = await aChangedFileOpen()
+      await mustPress(host, '[data-cy="diff-view-split"]')
+      await pause()
+      return host
     },
   ],
   [
@@ -343,6 +384,12 @@ const PROOF: Record<string, Proof> = {
   'a compact sub-agent card': { read: ['.subagent [data-cy="subagent-head"]'] },
   'the right-hand panel floating': { read: ['.session-drawer.fit-overlay'] },
   'turns before the last compaction, scrolled into view': { read: ['.summarised-out'] },
+  'a changed file open': {
+    read: ['.dl.add .lc', '.dl.add .gut', '.dl.del .lc', '.dl.del .gut', '.dl.ctx .ln'],
+  },
+  'a changed file open, old and new side by side': {
+    read: ['.ds .lc.add', '.ds .lc.del', '.ds .ln'],
+  },
   'a dialog open': { read: ['.overlay-host .list-dialog'] },
   'a child’s work open': { read: ['[data-cy="child-work-part"]'] },
   'an answer card waiting, its answer chosen and under the pointer': {
@@ -643,6 +690,18 @@ describe('a state the sweep cannot bring about fails, rather than reading the wi
 })
 
 describe('every text the window draws reads on what is under it', () => {
+  it.each(
+    STATES.filter(([state]) => state.startsWith('a changed file open')).map(([state, bring]) => ({
+      state,
+      bring,
+    })),
+  )('on dark paper whose theme names no scheme, $state', async ({ state, bring }) => {
+    wearReadabilityTheme(DARK_PAPER)
+    const readings = await brought(state, bring)
+    const diff = document.querySelector('[data-cy="diff-body"]')!
+    expect(faintText(diff, readings).faint).toEqual([])
+  })
+
   // Each theme in each state is its own case, with its own time, and says what it cost, so a
   // slower machine shows its headroom. The theme's last case adds up what its states read.
   describe.each([...SHIPPED, ...STRESS_THEMES])('under %s', (theme) => {
