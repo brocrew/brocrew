@@ -55,7 +55,7 @@ import { waitWithin as waitFor } from './helpers/test-timing'
  *
  * ## And the terminal it ends with was landing on the wrong turn
  *
- * `sess_0bc12ca1`, 9 Aug, ordinals 410-418 — the whole defect in eight rows:
+ * One real ledger, ordinals 410-418 — the whole defect in eight rows:
  *
  * ```
  * 410  turn interrupted   ← the user pressed Stop; 074 forces the terminal locally
@@ -69,7 +69,7 @@ import { waitWithin as waitFor } from './helpers/test-timing'
  * misattributed the terminal; the third had no following message. A successfully answered
  * replacement was recorded as `failed` and shown the predecessor’s red error.
  *
- * ⚑ **Codex does not have this defect, and the one counter-example says why.** `sess_3eb99488` turn 0
+ * ⚑ **Codex does not have this defect, and the one counter-example says why.** Its turn 0
  * was interrupted and replaced 8.9 s later by a turn that completed normally — Codex correlates a
  * terminal to a `providerTurnId`, so a stale one cannot land on a turn it does not name. Claude's
  * `result` frame carries no turn id at all, which is why attribution has to be kept here. It is also
@@ -434,7 +434,7 @@ describe('the provider working outside a turn (123)', () => {
   })
 
   it('the previous burst’s terminal does not close the turn that replaced it', async () => {
-    // ⛔ **The live defect, reproduced: `sess_0bc12ca1` 410-415 and `sess_6b4380fa` turn 1.**
+    // ⛔ **The live defect, reproduced from two real ledgers.**
     const created = await host.createSession(
       {
         provider: 'claude',

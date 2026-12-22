@@ -17,7 +17,7 @@ import { waitWithin as waitFor } from './helpers/test-timing'
 /**
  * A stranded turn must have a way to end.
  *
- * The live shape, from a clone of `sess_6b4380fa` (12 Aug 00:33), reduced to the events that
+ * The live shape, from a clone of a real ledger, reduced to the events that
  * decide it:
  *
  * ```

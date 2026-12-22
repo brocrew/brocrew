@@ -52,7 +52,7 @@
  * ⛔ **Not every `'notice'` `RuntimeHost` queues reaches here.** `tellOneParent` carries a
  * {@link WorkReport}, so *work you gave out* is its subject and {@link WorkReportItem} is its entry;
  * a question answered by a PERSON (`591`) carries nothing at all. ⚑ A producer with no subject owes
- * a member here, and the `Record` below is what says so. ⚑ **W4.178 · a member with no producer
+ * a member here, and the `Record` below is what says so. ⚑ **a member with no producer
  * leaves**: *a question that will not be answered* went, since every question still has a
  * conversation that can answer it — a replaced one's pass to the one in its place; an old row
  * carrying its word reads the generic sentence.

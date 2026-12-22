@@ -74,7 +74,7 @@ describe('318 §2.1 · the write is in the conversation', () => {
   it('says it saw a file and does not claim a tool call', () => {
     const view = pane([memoryNote([HIS_NOTES[1]!])])
     const said = view.q('memory-note-provenance').textContent?.trim() ?? ''
-    // W7.128's approved words: what this app saw in the store, never a call anybody reported.
+    // The approved words: what this app saw in the store, never a call anybody reported.
     expect(said).toBe('Seen in the memory store')
     expect(view.q('memory-note-heading').textContent?.trim()).toBe('Kept memory')
     const whole = view.q('memory-note').textContent?.toLowerCase() ?? ''

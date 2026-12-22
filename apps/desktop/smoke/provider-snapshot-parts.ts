@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import type { KeptPart, SnapshotPart, SnapshotPlace } from '../src/shared/provider-snapshots'
 
 /**
- * 🔴 **W4.164 · F093 R3 — a provider's own parts, cut out of one request it sent its model.**
+ * 🔴 **F093 R3 — a provider's own parts, cut out of one request it sent its model.**
  *
  * The probe (`provider-snapshots.smoke.ts`) runs BroBot's real host against a local stand-in model
  * and hands each first request here. ⚑ **What is cut out is BroBot's**, found by what BroBot itself
@@ -143,7 +143,7 @@ function withoutBroBotIn(text: string): string {
   return (
     text
       // ⚑ BroBot's tools, by name: one placeholder where the first stood, the rest gone — ⚑ and the
-      // line break after them only where one was sent (W4.186: at a section's end there is none).
+      // line break after them only where one was sent (at a section's end there is none).
       .replace(/(?:^mcp__brobot__\w+\n?)+/m, (names) =>
         names.endsWith('\n') ? `${PLACEHOLDER.brobotToolNames}\n` : PLACEHOLDER.brobotToolNames,
       )
@@ -188,7 +188,7 @@ function claudeReminderTitle(text: string): { id: string; title: string } {
 }
 
 /**
- * 🔴 **W4.186 · what of a Claude part differs from one conversation to another** — by the agent's
+ * 🔴 **what of a Claude part differs from one conversation to another** — by the agent's
  * setup or by the account — keyed by the part's id; ⚑ the capture had BroBot's server alone, on a
  * stand-in sign-in with no account features. ⚑ Keyed by what the part is — a section is the same
  * in the context message or, on a model without one, among the first message's reminders.
@@ -259,7 +259,7 @@ function asTheContextMessageCarriesIt(rendered: string): string {
 }
 
 /**
- * 🔴 **W4.186 · the context message's sections, from Claude Code's own transcript**: each
+ * 🔴 **the context message's sections, from Claude Code's own transcript**: each
  * `attachment` it rendered in the system's role (`renderedRole`) after the first message with
  * `marker`, in order, up to the model's answer — the text each became (`rendered`), as the context
  * message carries it ({@link asTheContextMessageCarriesIt}).
@@ -424,7 +424,7 @@ export function claudeParts(
     ),
   )
 
-  // ⚑ **W4.186 · the tools the model is shown**: a tool sent `defer_loading` is not — the API keeps
+  // ⚑ **the tools the model is shown**: a tool sent `defer_loading` is not — the API keeps
   // it from the model until it is asked for by name — so Claude Code's reserved one
   // (`DeferredToolPlaceholder`, *"never call this tool"*) is not the model's (the file's notes say
   // so), and a server's are BroBot's or a person's.
@@ -464,7 +464,7 @@ export function claudeParts(
   const contextText = blocksOf(context?.content)
     .map((block) => block.text ?? '')
     .join('\n\n')
-  // 🔴 **W4.186 · its context message, section by section** — the skills list and the sub-agent
+  // 🔴 **its context message, section by section** — the skills list and the sub-agent
   // types among them, each its own part — cut where Claude Code's transcript says each began.
   // ⛔ **Every character of the message is in exactly one section**, or nothing is written: a
   // section the transcript does not name would otherwise be shown as part of another. ⚑ A model

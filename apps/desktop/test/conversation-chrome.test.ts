@@ -45,7 +45,7 @@ describe('the tab set', () => {
     // 🔴 **508 · `work` is the seventh and it was reserved by nobody** — the first tab this strip
     // has gained without 079 having held a slot for it. It sits last for the same reason the two
     // before it do.
-    // ⚑ **W4.208 · `context` left**: its meter is the Context popup on the Open tab's card.
+    // ⚑ **`context` left**: its meter is the Context popup on the Open tab's card.
     // ⚑ **`controls` left too**: its model, plan and approval mode are on the same card.
     expect(DRAWER_TABS.map((tab) => tab.id)).toEqual(['open', 'info', 'changes', 'work'])
     expect(DEFAULT_TAB).toBe('open')
@@ -150,7 +150,7 @@ describe('a remembered tab is validated, never trusted', () => {
   })
 })
 
-describe('the squeeze: the transcript always wins (079 §4, W4.183)', () => {
+describe('the squeeze: the transcript always wins (079 §4)', () => {
   /**
    * The docked drawer responds within 360–560 px; preview widths of 463 and 532 px lie inside
    * those bounds.

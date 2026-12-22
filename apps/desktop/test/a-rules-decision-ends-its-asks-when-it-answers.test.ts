@@ -4,7 +4,7 @@ import { aRulesWorld } from './helpers/rules-world'
 import { rulesWritesATurnLater } from './lib/rules-writes-a-turn-later'
 
 /**
- * Card 327 W7, row 5: a person's rules write, an undo, an approval and a refusal each end the
+ * Card 327, row 5: a person's rules write, an undo, an approval and a refusal each end the
  * rules asks they decide by the time the door answers, with their write. An asker that runs is told
  * in its own ledger at its next ordinal; one that is stopped has its stored ask settled. An ask
  * already answered is ended by nothing, as before. The second run starts each rules command a turn

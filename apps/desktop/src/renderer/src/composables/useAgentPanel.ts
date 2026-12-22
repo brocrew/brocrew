@@ -53,7 +53,7 @@ export interface AgentPanelActs {
   readonly briefOpen: Ref<boolean>
   readonly tasksDialogOpen: Ref<boolean>
   readonly filesDialogOpen: Ref<boolean>
-  /** ⚑ W4.208 · the Context popup, opened from the context figure. */
+  /** ⚑ the Context popup, opened from the context figure. */
   readonly contextDialogOpen: Ref<boolean>
   /** What the last folder act said, a refusal, or null. */
   readonly folderSaid: Ref<string | null>

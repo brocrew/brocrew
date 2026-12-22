@@ -30,7 +30,7 @@ import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
  * # The host and the renderer may not disagree about what is running (100 §3)
  *
  * ⛔ The report: *"I wanted to resume the previous conversation. I got: session is already open:
- * sess_53d78fdf-…"* — while the rail beside it said *"Nothing running. Start one above, or reopen
+ * sess_…"* — while the rail beside it said *"Nothing running. Start one above, or reopen
  * one below."* **The renderer said closed and the host said open.**
  *
  * `099` made four RENDERER surfaces agree by mounting them side by side and failing if any two

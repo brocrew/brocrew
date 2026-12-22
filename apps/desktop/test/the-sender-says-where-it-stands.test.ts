@@ -128,7 +128,7 @@ describe('D-011 · the sender says where it stands', () => {
       definitionOfDone: null,
     })
     expect(label.startsWith(`${String(owns?.label)}.`), label).toBe(true)
-    // ⚑ W4.178 · a brief, so the line says nothing of a note: its piece line asks for an answer.
+    // ⚑ a brief, so the line says nothing of a note: its piece line asks for an answer.
     expect(direction).toBe(
       theDirectionLine(`${nameOf('pm')}, the owner of ${String(owns?.label)}`, 'caller', true),
     )

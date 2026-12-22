@@ -20,7 +20,7 @@ import { runEvidence, runScratch } from './run-paths'
  *
  * Codex 0.152.0 turned its planning tool off by default — *"enable it with
  * `tools.update_plan.enabled = true`"* — so an agent stopped calling `update_plan`, and the
- * conversation's checklist (`turn/plan/updated`) went quiet. W4 ruled that BroBot turns it back on
+ * conversation's checklist (`turn/plan/updated`) went quiet. So BroBot turns it back on
  * for its Codex agents, through the per-thread config overlay it already sends
  * ({@link CODEX_PLAN_TOOL_CONFIG}, on `thread/start` and `thread/resume`). This measures that the
  * overlay is what puts the tool in front of the model.

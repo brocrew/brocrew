@@ -159,7 +159,7 @@ export function whoseConversationIs(
  *
  * ## ⛔ The whole of it is that the second arm is not the handle
  *
- * ⚠️ **`HO-095` §5.3: *"Task #1 (`task_…`) with `sess_a2d504f1…`. That is Ada. Say Ada."*** ⛔ A
+ * ⚠️ **`HO-095` §5.3: *"Task #1 (`task_…`) with `sess_…`. That is Ada. Say Ada."*** ⛔ A
  * repair that named the agent when it could and fell back to `sess_…` when it could not would
  * leave the defect alive on exactly the rows nobody tests. ⚑ {@link AN_AGENT_THIS_APP_CANNOT_NAME}
  * is a CATEGORY, which is `relayed-turn.ts`' `AN_UNNAMED_RELAYER` and `413` §4's surviving clause:

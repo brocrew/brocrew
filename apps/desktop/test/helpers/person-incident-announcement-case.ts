@@ -18,7 +18,7 @@ interface Internals {
 }
 
 /**
- * Card 793 (Felix's red test): a person incident listed, then resolved, with no other change, is
+ * Card 793: a person incident listed, then resolved, with no other change, is
  * announced to Waiting on you each time, through the same 'persons' publication as other queue
  * changes. The reconciler is closed so only the receipts written here move the count.
  */

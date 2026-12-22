@@ -58,7 +58,7 @@ import { RecordingSink as Window } from '../test/lib/host-fixture'
 import { codexOnItsSignIn } from './codex-on-its-sign-in'
 
 /**
- * 🔴 **W4.164 · F093 R3 — `pnpm run snapshots:providers`: what each bundled provider puts in front
+ * 🔴 **F093 R3 — `pnpm run snapshots:providers`: what each bundled provider puts in front
  * of its model on its own**, written to `src/main/provider-snapshots/{claude-code,codex}.json` and
  * shipped with the app. ⚑ **Run it whenever a bundled provider changes**: a test
  * (`provider-snapshots.test.ts`) fails while a snapshot's version is not the bundled one.
@@ -125,7 +125,7 @@ function seedMemory(provider: Provider, home: string): void {
 }
 
 /**
- * ⚑ **W4.186 · Claude Code's own transcript of the conversation that sent `marker`**, in its
+ * ⚑ **Claude Code's own transcript of the conversation that sent `marker`**, in its
  * profile's scratch home: where it keeps each section of its context message, by name.
  */
 function transcriptHolding(home: string, marker: string): string {

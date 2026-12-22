@@ -114,7 +114,7 @@ describe('§4 · R81 — Home’s row says the same line under its Cancel, and n
     expect(cancel.label).toBe('Cancel')
     const html = await renderHome(row)
     // ⚑ 728 · R93 — Home's Deny names the server too, from the same function.
-    // ⚑ W4.28 — and *I opened it* first, said as what the server is told.
+    // ⚑ and *I opened it* first, said as what the server is told.
     expect(permissionAnswers(html).map((one) => one.says)).toEqual([
       `${A_SERVER_ASKS.serverName} is told you opened its link`,
       `${A_SERVER_ASKS.serverName} is told no`,
@@ -170,7 +170,7 @@ describe('§4b · R81 — the person’s queue copies the live row’s line', ()
     if (row === undefined) throw new Error('the person’s queue drew no row')
     const html = await render(PersonsQueue, {})
     const answers = permissionAnswers(html)
-    // ⚑ W4.28 review — no *I opened it* on the queue: its row does not show the link.
+    // ⚑ No *I opened it* on the queue: its row does not show the link.
     expect(answers.map((one) => one.word)).toEqual(['Deny', 'Cancel request'])
     // ⛔ What `main` draws: the whole-turn line.
     expect(answers[1]?.says).not.toContain('whole turn')
@@ -188,7 +188,7 @@ describe('§4b · R81 — the person’s queue copies the live row’s line', ()
     supplyPermissionQueue([live], AT)
     const html = await render(PersonsQueue, {})
     const answers = permissionAnswers(html)
-    // ⚑ W4.28 review — no *I opened it* on the queue: its row does not show the link.
+    // ⚑ No *I opened it* on the queue: its row does not show the link.
     expect(answers.map((one) => one.word)).toEqual(['Deny', 'Cancel turn'])
     expect(answers[1]?.says).toBe(whatThisAnswerDoes(plain('cancel')))
   })

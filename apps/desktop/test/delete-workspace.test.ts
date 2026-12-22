@@ -132,7 +132,7 @@ function aTrash(root: string) {
     taken,
     trash: async (folder: string) => {
       taken.push(folder)
-      // ⛔ Only the test's own throwaway root is ever moved — a mutation run included (W4.167).
+      // ⛔ Only the test's own throwaway root is ever moved — a mutation run included.
       const plain = folder.startsWith('/System/Volumes/Data/')
         ? folder.slice('/System/Volumes/Data'.length)
         : folder
@@ -287,9 +287,9 @@ describe('§1 · every refusal, in words', () => {
     ).toBe(`This folder holds the Default workspace: ${inside}`)
   })
 
-  it('🔴 W4.155 · a workspace the list holds only by a link: inside it or around it, by where it is', async () => {
+  it('🔴 a workspace the list holds only by a link: inside it or around it, by where it is', async () => {
     const root = aRoot()
-    // ⚑ Farah's case: `real/brobot-workspace/inner`, with only `link → real` listed.
+    // ⚑ The case: `real/brobot-workspace/inner`, with only `link → real` listed.
     const outer = aWorkspace(root, 'real')
     const link = join(root, 'link')
     symlinkSync(outer, link)
@@ -329,7 +329,7 @@ describe('§1 · every refusal, in words', () => {
     )
   })
 
-  it('🔴 W4.155 · a workspace listed by a link that leads into another one', async () => {
+  it('🔴 a workspace listed by a link that leads into another one', async () => {
     const root = aRoot()
     const outer = aNeverStarted(root, 'outer')
     const outerLink = join(root, 'outer-link')
@@ -382,7 +382,7 @@ describe('§1 · every refusal, in words', () => {
   })
 
   it.skipIf(process.platform !== 'darwin' || !existsSync('/System/Volumes/Data/private'))(
-    '🔴 W4.155 · by macOS’s Data-volume spelling, either way round',
+    '🔴 by macOS’s Data-volume spelling, either way round',
     async () => {
       const root = aRoot()
       const outer = aNeverStarted(root, 'outer')

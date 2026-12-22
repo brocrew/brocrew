@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import { notesOf, platformsOf, titleOf } from '../beta-release.mjs'
 
 /**
- * 🔴 **W4.96 — what a beta tester reads on a build's release page, written once for both builds.**
+ * 🔴 **what a beta tester reads on a build's release page, written once for both builds.**
  *
  *  - §1 · a tag names its platforms, and `beta-N` names both — one prerelease, the same words from
  *    whichever job made it.

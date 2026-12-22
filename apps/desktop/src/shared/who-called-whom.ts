@@ -56,7 +56,7 @@ import type { RunningState } from './conversation-running'
  * ⛔ **Nothing a transcript says.** ⚑ **549 · this said the rail was *a product question with the
  * PO*, and HO-057 answered it**: any agent may read what another handed back. ⚠️ **That changes
  * nothing here** — a transcript is not a resource, and this shape still makes the EDGES visible and
- * nothing about the words across them. ⚑ W4.203 · beside the edges, {@link WhoCalledWhom.lastReported}
+ * nothing about the words across them. ⚑ beside the edges, {@link WhoCalledWhom.lastReported}
  * says what each conversation last ran on and how full its context was — facts about it, never its
  * words.
  */

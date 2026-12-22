@@ -228,7 +228,7 @@ describe('414 · the origin a model is told', () => {
   const answering = (pm: string, pmProfile: string): string => {
     const named = world.store.workThatNames(pm)
     if (named === null) throw new Error(`${pm} holds no piece, so no piece addresses it`)
-    // ⚑ W4.178 · every turn this answers hands over a piece: a brief says nothing of a note.
+    // ⚑ every turn this answers hands over a piece: a brief says nothing of a note.
     return theDirectionLine(
       `${agentName(pmProfile, world.store.agentIdentities())}, ${theOwnerOf(named)}`,
       'caller',
@@ -446,7 +446,7 @@ describe('414 · the origin a model is told', () => {
       aPersonIsBehindIt: false,
     } as const
 
-    it('🔴 W4.187 · a sender is named in full once: the direction line says her name alone, and her piece’s title only when nothing above has said it', () => {
+    it('🔴 a sender is named in full once: the direction line says her name alone, and her piece’s title only when nothing above has said it', () => {
       const line = messageNamingItsSender('hello', PAM, PAM_GAVE_W1_3)
       expect(line).toContain('Sent by Pam (pm), who gave you W1.3.')
       expect(line).toContain(
@@ -463,7 +463,7 @@ describe('414 · the origin a model is told', () => {
       expect(aboutHerOwn.split('The site')).toHaveLength(2)
     })
 
-    it('🔴 W4.187 · a turn of several names each sender in full once, and gives each piece’s title once — every fact still there', () => {
+    it('🔴 a turn of several names each sender in full once, and gives each piece’s title once — every fact still there', () => {
       const soFar = aTurnThatHasSaidNothing()
       const aboutTheClock = (): WhereTheSenderStands => ({
         ...PAM_GAVE_W1_3(),
@@ -502,7 +502,7 @@ describe('414 · the origin a model is told', () => {
       )
     })
 
-    it('⚑ W4.187 · in a turn of several: two new briefs of one piece give its title once; a sender with no piece keeps its conversation as the address', () => {
+    it('⚑ in a turn of several: two new briefs of one piece give its title once; a sender with no piece keeps its conversation as the address', () => {
       const soFar = aTurnThatHasSaidNothing()
       const rebriefs = (): WhereTheSenderStands => ({
         ...PAM_GAVE_W1_3(),
@@ -531,7 +531,7 @@ describe('414 · the origin a model is told', () => {
       expect(again).toContain('conversation `sess_5`')
     })
 
-    it('⛔ W4.187 · the name alone only where it names one sender: never a name another sender of the turn goes by, nor a profile’s own word', () => {
+    it('⛔ the name alone only where it names one sender: never a name another sender of the turn goes by, nor a profile’s own word', () => {
       // ⚑ Two senders both called Ada, in one turn: each stays named with its profile.
       const soFar = aTurnThatHasSaidNothing()
       const ada = (caller: string, profile: string) => ({ ...PAM, caller, profile }) as const
@@ -558,7 +558,7 @@ describe('414 · the origin a model is told', () => {
       expect(unnamed).toContain('do not reach reviewer (reviewer), the owner of W1 · The site.')
     })
 
-    it('⚑ W4.187 · a piece renamed between two mentions of one turn is said again under its new title', () => {
+    it('⚑ a piece renamed between two mentions of one turn is said again under its new title', () => {
       const soFar = aTurnThatHasSaidNothing()
       const titledAs = (title: string) => (): WhereTheSenderStands => ({
         ...PAM_GAVE_W1_3(),
@@ -573,7 +573,7 @@ describe('414 · the origin a model is told', () => {
       ).toContain('This message is about W1.3.')
     })
 
-    it('⚑ W4.187 · a piece named by its label alone earlier in the turn still gets its title when it first has one', () => {
+    it('⚑ a piece named by its label alone earlier in the turn still gets its title when it first has one', () => {
       const soFar = aTurnThatHasSaidNothing()
       const untitled = (): WhereTheSenderStands => ({
         ...PAM_GAVE_W1_3(),
@@ -642,7 +642,7 @@ describe('414 · the origin a model is told', () => {
       )
       // ⚑ D-016 · commit 7 · R3 — the direction line addresses Pam by the piece she owns.
       expect(line).toBe(
-        // ⚑ W4.187 · the direction line names Pam alone: the sender line named her in full.
+        // ⚑ the direction line names Pam alone: the sender line named her in full.
         `Sent by Pam (pm), who gave you W1.3.\n\n${theDirectionLine('Pam, the owner of W1 · The site', 'caller')}`,
       )
       expect(line.startsWith('\n')).toBe(false)

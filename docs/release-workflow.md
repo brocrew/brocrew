@@ -6,13 +6,11 @@ For RC/test builds, the release operator uses `macos.yml` with `signed_release_v
 
 This route uses the release Mac build flags (`released: '1'`), Developer ID signing and notarization, and keeps the five Mac distribution files in `mac-signing-validation-<run_id>-<run_attempt>`. It has no Windows build or SSL.com signing calls and publishes no release. Reserved tags are excluded from `release.yml`; do not use normal release tags for RC/test runs. Keep existing secrets and environments unchanged.
 
-Majid tests the release once on the RC. That human acceptance carries to the final build only for the exact same commit and release flags; any source change requires a new RC. Run the normal final release workflow once for Windows signing. Its final signed files must still pass the automated upgrade rows on both OSes, signature/notarization checks and file hash checks before publication. Retain the accepted RC commit/flags and final run/artifact IDs and hashes, then publish the existing draft bytes unchanged. No second Majid retest is required for that unchanged source and release configuration; RC acceptance does not replace checks of the newly built final files.
-
-For 0.2.30, existing draft release `450695914` already holds the actual signed RC2 files. Publish those existing bytes only on Majid's YES; do not rebuild them.
+A person tests the release once on the RC. That human acceptance carries to the final build only for the exact same commit and release flags; any source change requires a new RC. Run the normal final release workflow once for Windows signing. Its final signed files must still pass the automated upgrade rows on both OSes, signature/notarization checks and file hash checks before publication. Retain the accepted RC commit/flags and final run/artifact IDs and hashes, then publish the existing draft bytes unchanged. No second retest by a person is required for that unchanged source and release configuration; RC acceptance does not replace checks of the newly built final files.
 
 ## Required full-size made-up workspace qualification before every cut
 
-Before creating a version tag, run the full fictional workspace qualification on the exact selected release commit, on a full-size made-up workspace on our own lane (the old Mac, or another machine of ours with room for it; the test builds its own full-size made-up workspace in a temporary folder). Use AWS only if no own lane can do it, and then only with Majid's approval, because AWS costs money. The checkout must contain the release commit. The command is:
+Before creating a version tag, run the full fictional workspace qualification on the exact selected release commit, on a full-size made-up workspace on our own lane (the old Mac, or another machine of ours with room for it; the test builds its own full-size made-up workspace in a temporary folder). Use AWS only if no own lane can do it, and then only with the owner's approval, because AWS costs money. The checkout must contain the release commit. The command is:
 
 ```sh
 release_sha="$(git -C "$release_checkout" rev-parse HEAD)"

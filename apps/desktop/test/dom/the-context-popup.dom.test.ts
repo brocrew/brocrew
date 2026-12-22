@@ -8,7 +8,7 @@ import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
 import { mount, paneProps, record, unmountAll, type Mounted } from './harness'
 
 /**
- * # 🔴 W4.208 — the Context tab, retired into a popup
+ * # 🔴 the Context tab, retired into a popup
  *
  * The card’s context figure opens a Context popup containing the gauge, reading, source,
  * every compaction and its jump, and “Compact now…”. The Context tab is absent from the
@@ -75,7 +75,7 @@ async function openIt(m: Mounted): Promise<HTMLElement> {
   return dialog(m)!
 }
 
-describe('W4.208 · the Context popup', () => {
+describe('the Context popup', () => {
   it('⛔ the strip has no Context tab any more', async () => {
     const { m } = thePane()
     await nextTick()

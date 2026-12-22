@@ -134,7 +134,7 @@ const props = defineProps<{
   identities?: readonly AgentIdentity[] | null
   /** ⚑ **631 · the profile of the agent this panel is about** — threaded, never derived here. */
   profile?: string | null
-  /** ⚑ **W4.183 · the session this panel is about** — its folder and what it runs on, for v3. */
+  /** ⚑ **the session this panel is about** — its folder and what it runs on, for v3. */
   session?: CreatedSession | null
   /** What each provider can do, for the picker's remedy on a refused list. */
   capabilities?: ProviderCapabilityMap | null
@@ -391,7 +391,7 @@ const panel = computed(() => sessionPanel(props.state))
         @open-document="(resourceId) => emit('openDocument', resourceId)"
       />
     </OverlayHost>
-    <!-- 🔴 **W4.208 · "Context", in a popup** — what the Context tab drew, opened from the card's
+    <!-- 🔴 **"Context", in a popup** — what the Context tab drew, opened from the card's
          context figure. ⚑ A jump to a compaction boundary shuts it, so the transcript is seen. -->
     <OverlayHost
       v-if="agent.contextDialogOpen.value"

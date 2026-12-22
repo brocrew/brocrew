@@ -13,18 +13,17 @@ import type { LookStage } from '../capture'
  * card names it and reads the brief whole there. Made-up agents and words.
  */
 
-const SARAS = 'sess_5a7e0c1d-2b3c-4d5e-8f90-a1b2c3d4e5f6'
+const ADAS = 'sess_5a7e0c1d-2b3c-4d5e-8f90-a1b2c3d4e5f6'
 
-const TITLE =
-  'Double landing throughput: batch reviewed changes or open a second landing conversation'
+const TITLE = 'Double the print run: batch the checked pages or open a second conversation for them'
 
 /** The call's arguments as the row keeps them, cut at its bound: the brief stops after a few words. */
 function summary(): string {
   const whole = JSON.stringify({
-    profile: 'release-coordinator',
+    profile: 'print-coordinator',
     title: TITLE,
     brief:
-      'Batches are simpler. A second lane is faster on busy days. Compare both and pick one with the reasons.',
+      'Batches are simpler. A second line is faster on busy days. Compare both on last week’s pages, say what each would cost, and pick one with the reasons.',
   })
   return `${whole.slice(0, 240)}…`
 }
@@ -44,7 +43,7 @@ const EVENTS: TranscriptEvent[] = [
   { type: 'status', state: 'idle' } as never,
   {
     type: 'user_turn',
-    text: 'Have the landing either take batches of reviewed changes, or open a second landing lane.',
+    text: 'Have the print run either take batches of checked pages, or open a second line.',
   } as never,
   { type: 'status', state: 'working' } as never,
   { type: 'tool_call', id: 'g1', name: 'mcp__brobot__give_work', summary: summary(), at } as never,
@@ -52,7 +51,7 @@ const EVENTS: TranscriptEvent[] = [
     type: 'tool_result',
     id: 'g1',
     summary:
-      'W4.206 given to Sara (release-coordinator); it went to Sara straight away. Sara has it in a conversation already open.',
+      'W1.2 given to Ada (print-coordinator); it went to Ada straight away. Ada has it in a conversation already open.',
     ok: true,
     at,
   } as never,
@@ -60,32 +59,32 @@ const EVENTS: TranscriptEvent[] = [
 ]
 
 const IDENTITIES = [
-  { id: 'aid:rc', slug: 'release-coordinator', displayName: 'Sara' },
+  { id: 'aid:rc', slug: 'print-coordinator', displayName: 'Ada' },
 ] as unknown as AgentIdentity[]
 
 const GAVE: WorkEdge = {
-  piece: 'work_206',
-  label: 'W4.206',
+  piece: 'work_2',
+  label: 'W1.2',
   title: TITLE,
   from: 'sess_1',
   fromIdentity: null,
-  to: SARAS,
-  toIdentity: 'release-coordinator',
+  to: ADAS,
+  toIdentity: 'print-coordinator',
   state: 'working',
   givenAt: at,
   endedAt: null,
 }
 
-/** What the rail and the cast have read: Sara's conversation, and the work this one gave it. */
+/** What the rail and the cast have read: Ada's conversation, and the work this one gave it. */
 function readTheCast(conversation: string): void {
   const walk = <Row>(rows: Row[], kind: string) =>
     ({ rows, walk: kind, ledgers: rows.length, rowsUnread: 0 }) as never
   railFacts().update({
     listedConversations: [
       {
-        sessionId: SARAS,
-        label: 'Sara',
-        named: { label: 'W4.12', title: 'Releases and gates' },
+        sessionId: ADAS,
+        label: 'Ada',
+        named: { label: 'W2', title: 'Print runs' },
       },
     ] as never,
   })

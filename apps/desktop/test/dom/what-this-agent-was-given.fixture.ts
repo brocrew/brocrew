@@ -129,7 +129,7 @@ export function givenAnswer(over: Partial<WhatThisAgentWasGiven> = {}): WhatThis
     words: SNAPSHOT.words,
     tokens: SNAPSHOT.approxTokens,
   }
-  // W4.184 · the person's other servers' tools, by name, as Claude's tool search hands them over.
+  // the person's other servers' tools, by name, as Claude's tool search hands them over.
   const otherTools = sizeOf(['mcp__gmail__search_emails', 'mcp__gmail__read_email'].join('\n'))
   const total = sizesAdded([brobot, other, toolNames, otherTools, memory, providerSize])
   return {

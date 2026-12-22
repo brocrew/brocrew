@@ -38,7 +38,7 @@ describe('shared contracts', () => {
    * comment in `RuntimeScreen.vue` is about the last time one read on that line took its neighbour
    * down. Optional here would move that failure from this test to a blank titlebar.
    */
-  it('🔴 W4.105 · A0 — the workspace is required, and every part of it', () => {
+  it('🔴 A0 — the workspace is required, and every part of it', () => {
     const whole = {
       name: 'BroBot',
       windowTitle: 'BroBot — brobot-research',

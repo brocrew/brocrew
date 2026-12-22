@@ -14,7 +14,7 @@ import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
- * Card 327 W4: starring a conversation and importing one from a provider home write through
+ * Card 327: starring a conversation and importing one from a provider home write through
  * awaited commands. Here each command starts a turn later, as it will once the writer runs on its
  * own worker, so a caller that does not await one answers before its write: every expectation
  * below is read the moment the caller answers.

@@ -5,7 +5,7 @@ import { fakeBridge } from './lib/session-store-double'
 /**
  * # Card 103 · a person's words kept when the start they caused failed
  *
- * ⚑ Núria's decision (W4.1430.195.351): the host keeps the words once, for the conversation's next
+ * ⚑ The host keeps the words once, for the conversation's next
  * start, and answers `kept` with the start's own reason. The window then treats the send as done —
  * the held words are the one copy, so the draft clears — and says why on the conversation's
  * existing failure line.

@@ -470,7 +470,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
   })
 
   describe('the answer a give returns', () => {
-    it('W4.189 · a folder named for an agent the giver already has a conversation with is granted for that piece — a blank one, and a started one, are not', async () => {
+    it('a folder named for an agent the giver already has a conversation with is granted for that piece — a blank one, and a started one, are not', async () => {
       await aKnownAgent('worker')
       const pm = await personOpens('pm')
       const granted = `${world.root} while`
@@ -493,7 +493,7 @@ describe('D-016 · a new agent is asked for by name, and a give names the piece 
       expect(started.structured?.folder).toEqual({ folder: world.root, use: 'working-folder' })
       const to = started.structured?.label as string
 
-      // ⚑ Found: the folder is granted to the conversation it has, for that piece (W4.189).
+      // ⚑ Found: the folder is granted to the conversation it has, for that piece.
       const found = await give('Found', to, world.root)
       expect(found.structured?.outcome, found.text).toBe('ok')
       expect(found.structured?.started).toBe(false)

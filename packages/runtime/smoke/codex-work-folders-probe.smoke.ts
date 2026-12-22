@@ -40,7 +40,7 @@ import {
 import { runEvidence, runScratch } from './run-paths'
 
 /**
- * 🔴 **W4.189 · shipping gate 1 — a Codex conversation given a work folder writes there without
+ * 🔴 **shipping gate 1 — a Codex conversation given a work folder writes there without
  * asking, and only there, and the grant comes and goes with `setWorkFolders`.**
  *
  * ## ⛔ The question
@@ -126,7 +126,7 @@ const LAUNCHES = {
 type Launch = keyof typeof LAUNCHES
 
 const deadline = probeRunDeadline(
-  'W4.189 codex work-folders probe',
+  'codex work-folders probe',
   runBudgetMs(
     Object.values(LAUNCHES).flatMap((launch) => [
       OPEN_DEADLINE_MS + CLOSE_MS,
@@ -370,7 +370,7 @@ const providerStanza = (port: number): string =>
   captureProviderStanza({
     port,
     model: MODEL,
-    name: 'BroBot W4.189 work-folders capture',
+    name: 'BroBot work-folders capture',
     envKey: KEY,
   })
 
@@ -910,7 +910,7 @@ async function measureAndCheck(): Promise<void> {
   )
   put('model-request-1-whole.json', model.requests[0]?.body ?? null)
   console.log(
-    `W4.189 codex work-folders · evidence ${evidence} ·`,
+    `codex work-folders · evidence ${evidence} ·`,
     JSON.stringify({ failure, failed: verdicts.filter((one) => !one.held), checks }, null, 1),
   )
 
@@ -928,7 +928,7 @@ async function measureAndCheck(): Promise<void> {
 }
 
 it(
-  'W4.189 · a Codex work folder is writable without a card, and only while it is granted',
+  'a Codex work folder is writable without a card, and only while it is granted',
   () => deadline.within('measuring the work folders', measureAndCheck),
   deadline.testTimeoutMs,
 )

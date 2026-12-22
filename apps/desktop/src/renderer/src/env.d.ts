@@ -123,7 +123,7 @@ declare global {
       onClosing: (listener: () => void) => () => void
       runtime: RuntimeBridge
       /**
-       * 🔴 **W4.131 · A2 — workspaces** (`main/workspaces.ts` decides). ⛔ None of this chooses where
+       * 🔴 **A2 — workspaces** (`main/workspaces.ts` decides). ⛔ None of this chooses where
        * this window runs.
        */
       workspaces: {
@@ -135,9 +135,9 @@ declare global {
         checkFolder: (path: string, toMake?: boolean) => Promise<WorkspaceFolderVerdict | null>
         folderFor: (name: string) => Promise<string>
         chooseFolder: () => Promise<string | null>
-        /** W4.151 · whether a workspace may be deleted, and what would go to the Trash. */
+        /** whether a workspace may be deleted, and what would go to the Trash. */
         checkDelete: (path: string) => Promise<WorkspaceDeleteVerdict>
-        /** W4.151 · its folder to the Trash, and its row off the list. */
+        /** its folder to the Trash, and its row off the list. */
         delete: (path: string) => Promise<WorkspaceDeleted>
       }
     }

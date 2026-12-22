@@ -17,7 +17,7 @@ import { fullReplyPath, splitFullReply, toolTextViaClaude } from './lib/full-rep
 /**
  * 🔴 **555 · a long search says a line a result, and where the rest is.**
  *
- * Majid, 25 Nov: a long result goes to a file, and the reply always names its path. card 484 did
+ * A long result goes to a file, and the reply always names its path. Card 484 did
  * this for the list tools and card 485 for read_transcript; search_past_work, search_work and
  * find_files answer the same way here. Each search's own reading is stubbed with fictional rows,
  * so what is tested is the reply the tool makes of them: whole when short; when long, a count, a

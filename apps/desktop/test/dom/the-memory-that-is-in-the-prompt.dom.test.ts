@@ -52,14 +52,14 @@ function pane(events: TranscriptEvent[], over: Record<string, unknown> = {}) {
 }
 
 describe('332 §2 · the sentence, on the screen it was missing from', () => {
-  it('🔴 says the conversation opened with this profile’s memory index (W7.128 heading)', () => {
+  it('🔴 says the conversation opened with this profile’s memory index', () => {
     const view = pane(HIS_LAUNCH)
 
     expect(view.q('memory-loaded-heading').textContent?.trim()).toBe('Loaded memory index')
   })
 
   it('⛔ names both acts in the approved words: the provider loaded it, this app saw the store', () => {
-    // 601 §4.1 and 332 §2.2, in W7.128's approved caption: the provider put the index in at launch,
+    // 601 §4.1 and 332 §2.2, in the approved caption: the provider put the index in at launch,
     // and the store was seen by this app (that is how the path and the count are known).
     const view = pane(HIS_LAUNCH)
     expect(view.q('memory-loaded-provenance').textContent?.trim()).toBe(

@@ -385,7 +385,7 @@ function chipWord(card: CastCard): string | undefined {
         data-cy="cast-sub-agents"
       >
         <template #title><span title="Started here">Started here</span></template>
-        <!-- ⚑ **W4.183 · how many are at work** — v3's totals on the heading. -->
+        <!-- ⚑ **how many are at work** — v3's totals on the heading. -->
         <template v-if="telemetry && allAgents.length && totals.known" #action>
           <span class="team-totals" data-cy="cast-sub-agents-totals">
             <span class="team-total is-active"
@@ -663,7 +663,7 @@ function chipWord(card: CastCard): string | undefined {
 
       <!-- 🔴 **One moment, over all three lists** — `543` stamps it last over one synchronous
            aggregate, which is the condition `540` said a single timestamp depended on. ⛔ Absent
-           while the newest read answered: the band is read again on every move of its work (W4.74). -->
+           while the newest read answered: the band is read again on every move of its work. -->
       <p v-if="view.asOf" class="covers" data-cy="cast-age">
         Last read {{ view.asOf }}. It’s read again when its work moves.
       </p>
@@ -718,7 +718,7 @@ function chipWord(card: CastCard): string | undefined {
   margin: 0;
   padding: 0;
   gap: var(--space-4);
-  /* ⚑ W4.183 · v3: two cards a row, at every width the panel takes. */
+  /* ⚑ v3: two cards a row, at every width the panel takes. */
   grid-template-columns: repeat(2, minmax(0, 1fr));
   list-style: none;
 }
@@ -738,7 +738,7 @@ function chipWord(card: CastCard): string | undefined {
   }
 }
 
-/* ⚑ **W4.183 · v3's card** — its identity row, then what it runs on under a line; a press opens
+/* ⚑ **v3's card** — its identity row, then what it runs on under a line; a press opens
    that agent's conversation. */
 .chip-card {
   display: flex;

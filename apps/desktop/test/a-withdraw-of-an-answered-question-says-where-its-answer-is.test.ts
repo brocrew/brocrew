@@ -255,7 +255,7 @@ describe('F020 · a withdraw of a question already answered says so, and where i
       })
 
       // 🔴 Claude's own wall, with a reset ahead: the answer waits for this turn's end, and for the
-      // reset only if the limit outlives it (W4.172: a turn that completes ends the limit's hold).
+      // reset only if the limit outlives it (a turn that completes ends the limit's hold).
       aliHandle.simulateError(
         `claude is rate-limited (five_hour) — the turn may stall until it resets; resets ${new Date(world.clock + HOUR).toISOString()}`,
         false,

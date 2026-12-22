@@ -315,8 +315,8 @@ describe('the four surfaces answer once (099)', () => {
 
   it('distinguishes the background-work state from the adjacent idle state', async () => {
     // `turn completed` → `status idle` → a background sub-agent publishes `{phase:'waiting'}`
-    // twelve seconds later, with no turn left to clear it. Measured from his own ledger,
-    // sess_53d78fdf…, ordinals 781/782/794.
+    // twelve seconds later, with no turn left to clear it. Measured from
+    // a real ledger.
     const shot = await surfacesFor(scenario({ status: 'idle', activity: { phase: 'waiting' } }))
     expect(shot.headerPlate, shot.detail).toBe(false)
     expect(shot.headerWord, shot.detail).toBe(false)

@@ -278,7 +278,7 @@ describe('the status derivation — one writer, three facts (122)', () => {
 
 describe('the terminal that arrives with no turn to close (122)', () => {
   /**
-   * The live shape from `sess_6b4380fa`, reduced to the four calls that matter: a turn that ended
+   * The live shape from a real ledger, reduced to the four calls that matter: a turn that ended
    * while the provider went on working, a card raised outside it, an answer, and then the
    * provider's own terminal.
    */
@@ -603,7 +603,7 @@ describe('working outside a turn (123)', () => {
   })
 
   it('the terminal we are still owed is charged to the turn we ended, not to the next one', () => {
-    // ⛔ **The live defect: `sess_0bc12ca1` 410-415, and `sess_6b4380fa` turn 1.** 074 forces the
+    // ⛔ **The live defect, from two real ledgers.** 074 forces the
     // terminal locally so the user gets control back; the provider's own arrives 3-15 ms later, by
     // which time the replacement turn has already opened.
     const { m, events } = active()

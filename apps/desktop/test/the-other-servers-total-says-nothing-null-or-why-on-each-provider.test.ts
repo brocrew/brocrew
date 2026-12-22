@@ -18,7 +18,7 @@ import { F093World, waitFor } from './lib/f093-host'
  *    count" for servers that are not there. ⛔ Beside it, with one: `null`, and why.
  */
 
-describe('W4.184 · other servers’ tools in the total, on each provider', () => {
+describe('other servers’ tools in the total, on each provider', () => {
   let world: F093World
 
   beforeEach(() => {

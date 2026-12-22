@@ -50,7 +50,7 @@ import { sameFolder, samePath } from '../src/main/same-folder'
 import { aShortFolder } from './lib/a-short-folder'
 
 /**
- * 🔴 **W4.131 · A2 — the workspaces a person has opened, and opening another** (`workspaces.ts`).
+ * 🔴 **A2 — the workspaces a person has opened, and opening another** (`workspaces.ts`).
  *
  *  - §1 · the list: beside every workspace, written whole, a person's launch first.
  *  - §2 · no launch reads the workspace list to choose its folder: with no list, a broken one, or

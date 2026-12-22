@@ -1,5 +1,5 @@
 /**
- * 🔴 **W4.189 · a give's folder, as this app used it.**
+ * 🔴 **a give's folder, as this app used it.**
  *
  * A give can grant an existing helper conversation its work folder until that work ends, without changing its cwd.
  */

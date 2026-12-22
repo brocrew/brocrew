@@ -3,9 +3,9 @@ import { workingTogetherView, type CastReading } from '../src/renderer/src/lib/w
 import { agoWords } from '../src/renderer/src/lib/clock'
 
 /**
- * # 🔴 W4.74 · D-033 · the band says no age while its read answered, however old
+ * # 🔴 D-033 · the band says no age while its read answered, however old
  *
- * ⚑ The band (`workingTogetherView`) re-read every half minute until W4.74, and drew *"Read N ago"*
+ * ⚑ The band (`workingTogetherView`) once re-read every half minute, and drew *"Read N ago"*
  * once a reading was older than one poll. ⚑ Since D-033 every move of the work is pushed and the
  * band is read again on it, so an answered reading is the current one whatever its age — ⛔ an age
  * on it would say *stale* about a band that is not. The age is said only for a reading KEPT after a
@@ -66,7 +66,7 @@ const viewOf = (answered: boolean, readAt: number) =>
     now: NOW,
   })
 
-describe('W4.74 · the band’s age line', () => {
+describe('the band’s age line', () => {
   it('🔴 an ANSWERED reading says no age — an hour old, a day old', () => {
     for (const age of [0, 30_000, 3_600_000, 86_400_000]) {
       const view = viewOf(true, NOW - age)

@@ -541,7 +541,7 @@ describe('697 · the Fake follows the adapters', () => {
   })
 })
 
-describe('W4.189 · the Fake’s work folders follow the adapters', () => {
+describe('the Fake’s work folders follow the adapters', () => {
   it('seeded by the launch, asked for between turns, adopted at the next send — and re-seeded by a resume', async () => {
     const runtime = new FakeRuntime('codex')
     const handle = await runtime.start({

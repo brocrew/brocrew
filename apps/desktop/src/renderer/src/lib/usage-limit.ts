@@ -219,7 +219,7 @@ export function readingTitle(reading: ProviderUsageReading, now: number): string
 }
 
 /**
- * 🔴 **W4.26 · one usage reading, near a limit or not** — *"Weekly limit: 42% used; it resets in 3
+ * 🔴 **one usage reading, near a limit or not** — *"Weekly limit: 42% used; it resets in 3
  * days."* ⚑ The window in a person's words where this app has one, else the provider's own word;
  * a bucket the provider named (Codex's *"(GPT-5.3-Codex-Spark)"*) stays beside it.
  * ⛔ F096: readings are kept across a restart, so one whose window has reset since is routine — said
@@ -286,7 +286,7 @@ export function aTurnsLimitSays(
 }
 
 /**
- * 🔴 **W4.63 · a provider at its usage limit, as the Providers card heads it** — *"At its limit until
+ * 🔴 **a provider at its usage limit, as the Providers card heads it** — *"At its limit until
  * 17:50"*, *"… until 17:50 on 7 October"* another day, on the Mac's clock. ⚑ Only for a STOPPED
  * wall — the one F074's hold reads — never for one about to stop; ⛔ `null` for any other.
  * ⚑ A wall that names no reset (Codex while it says ordinary usage is not allowed), or one whose

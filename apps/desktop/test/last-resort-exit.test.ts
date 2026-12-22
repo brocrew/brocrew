@@ -330,7 +330,7 @@ describe('the last-resort exit (294)', () => {
     expect(program).toContain('due=1700000001500')
     expect(program, 'the budget restarts when the closer boots').not.toContain('Date.now()+')
     expect(program).toContain('process.ppid!==target')
-    // 🔴 W4.128 · Windows keeps a child's parent id after the parent is gone, so there the pid must
+    // 🔴 Windows keeps a child's parent id after the parent is gone, so there the pid must
     // still be a process of the app's own executable — or nothing is stopped.
     expect(program).toContain(
       'execFileSync("C:\\\\Windows\\\\System32\\\\tasklist.exe",["/FI","PID eq "+target,"/FI","IMAGENAME eq BroBot.exe","/NH","/FO","CSV"]',

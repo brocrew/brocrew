@@ -76,7 +76,7 @@ const WORKING = { type: 'status', state: 'working' } as TranscriptEvent
  * ⚑ **The pane, its Context popup open, behind a host that can SWAP the record** — the conversation
  * switch and the offer withdrawn under an open question both need a record that moves, and a prop
  * handed to `createApp` does not (`watch-and-stop-one-command.dom.test.ts`' own finding).
- * ⚑ **W4.208** — the meter left the Dropped tab for a popup the card's context figure opens.
+ * ⚑ the meter left the Dropped tab for a popup the card's context figure opens.
  */
 async function theContextPopup(
   first: ReturnType<typeof conversation>,
@@ -288,7 +288,7 @@ describe('§1 · `R60` — "Compact now…" works, after a confirm', () => {
     showing.value = conversation([], { sessionId: 'sess_2' })
     await nextTick()
     await nextTick()
-    // ⚑ **W4.208 · the popup shuts with the conversation it was opened on**…
+    // ⚑ **the popup shuts with the conversation it was opened on**…
     expect(m.host.querySelector('[data-cy="context-dialog"]')).toBeNull()
     // …and opened on B it still offers the press — only the question is gone.
     await openThePopup(m)

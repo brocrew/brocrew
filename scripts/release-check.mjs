@@ -1,4 +1,4 @@
-// W4.109 · What a release must carry for BroBot's updater, checked on the built files before they
+// What a release must carry for BroBot's updater, checked on the built files before they
 // are published — run by `.github/workflows/release.yml` on each platform's build:
 //
 //   node scripts/release-check.mjs <dist> <version> <owner/repo> <app-update.yml>

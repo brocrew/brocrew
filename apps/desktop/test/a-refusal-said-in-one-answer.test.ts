@@ -674,7 +674,7 @@ describe('never two stops', () => {
 })
 
 describe('the approved success words, spelled once', () => {
-  it('says each as W4 approved it', () => {
+  it('says each as approved', () => {
     expect(DONE).toBe('Done.')
     expect(doneWithThePiece('W1.2')).toBe('Done. W1.2.')
     expect(createdAndNamed('Ada')).toBe('Created; this app named it Ada.')

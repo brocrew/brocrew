@@ -9,7 +9,7 @@
  */
 
 @import './tokens.css';
-/* 🎨 W4.165 · the shared layer: Ida's new tokens and `bb-*` classes (see the file's own note). */
+/* 🎨 the shared layer: the design tokens and `bb-*` classes (see the file's own note). */
 @import './classes.css';
 
 /*

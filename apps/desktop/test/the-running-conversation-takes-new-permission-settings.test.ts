@@ -181,7 +181,7 @@ describe('RuntimeHost — changing a setting mid-conversation (076)', () => {
       sink,
     )
     // ⚑ **D-042 · "stop asking" is now "the model's own default", NAMED** (R1): `haiku` is no row
-    // of the Fake's list, so it runs at Claude's default effort by name, `medium` (W4.28) — still a write,
+    // of the Fake's list, so it runs at Claude's default effort by name, `medium` — still a write,
     // and ⛔ never the absence it used to write.
     expect(writes.at(-1), '"stop asking" is a write, not a skipped one').toBe(
       `effort:${created.sessionId}:medium`,

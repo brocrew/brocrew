@@ -188,7 +188,7 @@ describe('CodexSubAgents — the child thread ends the card (033)', () => {
 /**
  * The measured grandchild event sequence is replayed from the ledger.
  *
- * ⚑ **`sess_d5c8c9ca`, 13 Aug 00:37: `/root → /root/ui_test → /root/ui_test/nested_test`.** The ids
+ * ⚑ **From one real session: `/root → /root/ui_test → /root/ui_test/nested_test`.** The ids
  * and the ORDER below are transcribed from `events` ordinals 8–139 of that session, and the shape
  * is the whole finding: the depth-2 thread produced three `thread/status/changed` frames and no
  * birth, because its birth — `sub_agent_activity{agent_path:'/root/ui_test/nested_test'}` — was

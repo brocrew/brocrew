@@ -634,7 +634,7 @@ describe('§7 · what the band deliberately does not say', () => {
 
   /**
    * 🔴 **One `readAt`, over one aggregate** — `540` MI-19's condition, which `543` met. ⛔ Absent
-   * while the newest read answered, however old (W4.74, D-033: the band is read again on every move
+   * while the newest read answered, however old (D-033: the band is read again on every move
    * of its work), so a band cannot look staler than it is; said for a reading kept after a refusal.
    */
   it('🔴 the age is one moment for all three lists, and absent while the read answered', async () => {
@@ -725,7 +725,7 @@ describe('§8 · the pane draws no empty answer, and every word of the band is o
     expect(m.q('cast-children-empty').textContent).toContain(
       'Conversations this agent starts appear here.',
     )
-    // ⚑ W4.74 · an answered band says no age, however old: it is read again on every move of its
+    // ⚑ an answered band says no age, however old: it is read again on every move of its
     // work (D-033). The age line, kept after a refusal, is drawn in the open — see the age test.
     expect(m.all('cast-age')).toHaveLength(0)
     // `cast-covers` and `cast-parent-empty` are absent from the whole mounted drawer. Keep

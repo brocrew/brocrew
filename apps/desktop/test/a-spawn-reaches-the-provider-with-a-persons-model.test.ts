@@ -344,7 +344,7 @@ describe('677 §1-§2 · a spawn reaches the provider with exactly the person’
     await spawn(pm, 'worker', OPUS_HIGH)
     const byName = optionsIn('plain')
     // ⛔ **D-042 · R1 reverses `677`'s *"sends NOTHING"***: nothing runs on an unnamed default, so the
-    // control names the provider's own default — Claude's `default` alias at `medium` (W4.28; `high` until then, F3).
+    // control names the provider's own default — Claude's `default` alias at `medium`.
     expect(byName.model).toBe('default')
     expect(byName.effort).toBe('medium')
     // ⚑ …and RECORDS it, so every later start of this conversation replays one pair.

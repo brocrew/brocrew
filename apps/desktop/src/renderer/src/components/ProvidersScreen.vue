@@ -41,14 +41,14 @@ import LoadingCards from './LoadingCards.vue'
 import ErrorDetails from './ErrorDetails.vue'
 
 /**
- * # W4.10 · the Providers screen — one card per provider
+ * # the Providers screen — one card per provider
  *
  * Show each provider's status and sign-in controls. Reach this screen from the rail,
  * palette, Settings and a sign-in problem on the new-conversation form.
  *
  * ⛔ **Providers are iterated, never named** (`provider-neutrality.test.ts`).
  *
- * ## ⚑ W4.26 · the provider-wide facts, read here once for both cards
+ * ## ⚑ the provider-wide facts, read here once for both cards
  *
  * - **Versions**: on mount, on a person's Check again, and on a return to the window — so a program
  *   updated in a terminal shows. The host keeps each answer while the same file answers.
@@ -70,7 +70,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   authChanged: [profileId: string]
-  /** ⚑ W4.63 · a provider's usage moved: the walls (and so *at its limit*) are worth reading now. */
+  /** ⚑ a provider's usage moved: the walls (and so *at its limit*) are worth reading now. */
   usageMoved: []
 }>()
 

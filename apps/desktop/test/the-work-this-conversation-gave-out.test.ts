@@ -624,7 +624,7 @@ describe('508 · the work this conversation gave out', () => {
       expect(view([rowOf({ givenToProfile: null })])?.rows[0]?.who).toBe(DEFAULT_PROFILE_LABEL)
     })
 
-    it('⚠️ W4.74 · an answered list says no age, however old; rows kept after a refusal do', () => {
+    it('⚠️ an answered list says no age, however old; rows kept after a refusal do', () => {
       // ⚑ D-033 · the list is read again on every move of its work, so an answered reading is the
       // current one; only a kept one may be behind.
       expect(view([rowOf()], {}, AT + 3_600_000)?.asOf).toBeNull()

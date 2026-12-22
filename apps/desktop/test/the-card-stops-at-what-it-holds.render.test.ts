@@ -81,8 +81,8 @@ describe('the card stops at what it holds (bb5ab496)', () => {
     const reading = (r: Record<string, unknown>): TranscriptEvent =>
       ({ type: 'context_reading', reading: r, source: 'test/reading' }) as TranscriptEvent
 
-    // Exactly REDLINE (0.9, `context-meter.ts`). ⚑ W4.183 · the reading is a run-strip item now.
-    // ⚑ W4.208 · and a `<component :is>` (the Context popup's door), whose merge puts the dynamic
+    // Exactly REDLINE (0.9, `context-meter.ts`). ⚑ the reading is a run-strip item now.
+    // ⚑ and a `<component :is>` (the Context popup's door), whose merge puts the dynamic
     // key last.
     const over = await render(
       feed(createTranscript(), reading({ kind: 'proportional', used: 90_000, window: 100_000 })),

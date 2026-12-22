@@ -700,7 +700,7 @@ describe('D-027 · the work a turn of several drives', () => {
     )
   })
 
-  it('§19 · W4.187 · two notes from one sender, handed over in one turn: the sender named in full once, its piece’s title given once', async () => {
+  it('§19 · two notes from one sender, handed over in one turn: the sender named in full once, its piece’s title given once', async () => {
     const { pm, worker, label } = await app.aPmItsWorkerAndAPeer()
     const root = app.store.workThatNames(pm.id)?.label ?? ''
     const titled = await callOn(pm.tools, 'update_work', { piece: root, title: 'Ship the clock' })

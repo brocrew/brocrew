@@ -405,7 +405,7 @@ describe('the Current task box belongs to the newest piece still open', () => {
     )
     await drawnReady()
     const empty = finished.q('card-task-empty')
-    // ⚑ W4.183 · v3 draws the current piece alone; the finished one is behind "All tasks".
+    // ⚑ v3 draws the current piece alone; the finished one is behind "All tasks".
     expect(finished.all('cast-taken-work')).toHaveLength(0)
     expect(visible(empty)).toBe(true)
     expect(read(empty.querySelector('.says')!)).toBe('No current task')
@@ -454,7 +454,7 @@ describe('the Current task box belongs to the newest piece still open', () => {
     expect(visible(brief)).toBe(true)
     expect(read(brief)).toBe('Check the header.')
     expect(current[0]!.contains(brief)).toBe(true)
-    // ⚑ The newer, finished piece keeps its one line behind "All tasks" (W4.183) — and none of the
+    // ⚑ The newer, finished piece keeps its one line behind "All tasks" — and none of the
     // well, the word or the brief.
     const all = await allTasks(m)
     const newer = [...all.host.querySelectorAll<HTMLElement>('li.task')].find((li) =>

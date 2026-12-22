@@ -254,7 +254,7 @@ const versionLine = computed(() =>
             <strong>≈{{ groupTokens(given.size.otherFiles.tokens) }}</strong
             ><span>Other files</span>
           </div>
-          <!-- W4.184 · the tools as the total counts them; their whole definitions beside. -->
+          <!-- the tools as the total counts them; their whole definitions beside. -->
           <div class="bb-card total" data-cy="input-total-tools">
             <strong>≈{{ groupTokens(given.size.toolsInEveryRequest.tokens) }}</strong
             ><span>BroCrew’s tools</span>

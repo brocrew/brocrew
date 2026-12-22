@@ -25,12 +25,12 @@ describe('the sentence a refused open shows a person (100)', () => {
    * Ids as they really look, from the report and from the tests.
    *
    * ⚠️ **The bare `sess_` prefix is here on purpose and is the important one.** A test that only
-   * looked for the whole id would pass a sentence reading "…could not open sess_53d78fdf" — the
+   * looked for the whole id would pass a sentence reading "…could not open sess_5a1b2c3d" — the
    * fragment is as much of a leak as the whole, and truncating is the likeliest way one would come
    * back.
    */
   const INTERNAL = [
-    'sess_53d78fdf-3e9b-4b80-bbd0-dce624508cbd',
+    'sess_5a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
     'sess_',
     'webContents:',
     'owner:',
@@ -262,7 +262,7 @@ describe('the sentence a refused open shows a person (100)', () => {
 
   it('keeps the diagnostic on the error and the id out of the sentence', () => {
     // The split this class exists for: the log gets everything, the user gets a sentence.
-    const raw = 'session is already open: sess_53d78fdf (held for webContents:1)'
+    const raw = 'session is already open: sess_5a1b2c3d (held for webContents:1)'
     const error = new SessionUnavailable('already-open-elsewhere', raw, { openingForMs: 5 })
 
     expect(error.message).toBe(raw)

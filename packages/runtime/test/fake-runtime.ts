@@ -265,7 +265,7 @@ export class FakeSessionHandle implements SessionHandle {
   private readonly efforts: NextTurnSetting<ReasoningEffort | undefined>
 
   /**
-   * 🔴 **W4.189 · the work folders, on the same machinery** — requested by {@link setWorkFolders},
+   * 🔴 **the work folders, on the same machinery** — requested by {@link setWorkFolders},
    * adopted at the next {@link send}, and seeded from the launch context, so a host test can watch a
    * grant wait for the next turn as it does on both real adapters. ⚠️ Nothing is reached with them:
    * this double runs no tools.
@@ -326,7 +326,7 @@ export class FakeSessionHandle implements SessionHandle {
     opening: 'started' | 'resumed',
     systemHint?: string,
     approvalMode?: ApprovalMode,
-    /** The launch context's plan pair (060) and, since W4.189, its work folders. */
+    /** The launch context's plan pair (060) and its work folders. */
     launch?: { planMode?: boolean; planModeEnded?: boolean; workFolders?: readonly string[] },
     seedModel?: string,
     seedEffort?: ReasoningEffort,

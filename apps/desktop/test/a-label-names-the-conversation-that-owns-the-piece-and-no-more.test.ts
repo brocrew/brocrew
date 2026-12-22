@@ -536,7 +536,7 @@ describe('a label names the conversation that owns the piece, and no more', () =
     })
   })
 
-  it('⚑ W4.209 · a card names who started it by the piece it started it from, never by the starter’s work now', async () => {
+  it('⚑ a card names who started it by the piece it started it from, never by the starter’s work now', async () => {
     const { brobotTools, ada } = await aFamily()
     // Ali's card names the piece Ada started it from after Ada takes on another piece.
     const startedAli = 'started by Ada (the owner of W1.1 · Build the pages)'

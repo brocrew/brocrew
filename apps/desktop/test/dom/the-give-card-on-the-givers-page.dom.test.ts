@@ -38,7 +38,7 @@ const inventory: TranscriptEvent = {
   published: null,
 } as unknown as TranscriptEvent
 
-const OWNER = 'sess_0d870a6d-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
+const OWNER = 'sess_0d1e2f3a-1c2b-4e5f-8a9b-0c1d2e3f4a5b'
 
 const GIVEN: TranscriptEvent[] = [
   { type: 'user_turn', text: 'have Ayo fix the rail' },

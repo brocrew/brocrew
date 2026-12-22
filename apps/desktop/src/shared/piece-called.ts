@@ -221,7 +221,7 @@ function theOneThatEndedLast<Piece extends Pick<PieceRow, 'endedAt'>>(
  * closed ({@link theOneThatEndedLast}). No piece at all → `null`: its agent's name alone.
  *
  * ⛔ **Never the newest piece however it ended** (F033): an idle helper read as the owner of work it
- * had already handed back — Arjun as *"the owner of W1.48"* with nothing held, and Ada as working on
+ * had already handed back — one agent as *"the owner of"* a piece with nothing held, another as working on
  * a test taken back two and a half hours before. ⚑ **The last piece, marked, rather than the name
  * alone**: two conversations of one agent stay two names, and the address a sentence hands back
  * stays a label — an ended piece's label still names its owner.

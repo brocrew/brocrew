@@ -231,7 +231,7 @@ describe('the one read: origins, deferrals, and its door', () => {
     )
     const s = loaded.size
     expect(s.provider).toBeNull()
-    // W4.184 · and the other server's tools by name, which every request carries too.
+    // and the other server's tools by name, which every request carries too.
     const theirs = sizeOf(['mcp__docs__search', 'mcp__docs__fetch'].join('\n'))
     expect(s.otherServersToolsInEveryRequest).toEqual(theirs)
     expect(s.toolsInEveryRequest).toEqual(names)
@@ -255,7 +255,7 @@ describe('the one read: origins, deferrals, and its door', () => {
     expect(full.tools.deferral.kind).toBe('in-every-request')
     expect(full.tools.deferral.says).toMatch(/^Claude hands the model/)
     const f = full.size
-    // W4.184 · handed over in full, the other server's tools cannot be counted: this app keeps
+    // handed over in full, the other server's tools cannot be counted: this app keeps
     // none of their descriptions, and says so.
     expect(f.otherServersToolsInEveryRequest).toBeNull()
     expect(f.otherServersToolsWhy).toMatch(/keeps none of their descriptions/)

@@ -23,7 +23,7 @@ import {
 } from './lib/usage-limit-world'
 
 /**
- * # F095 · W4.172's rest — the kept moment, the look, and the receipt
+ * # F095 · the kept moment, the look, and the receipt
  *
  * ⚑ `a-usage-limit-is-named-and-waited-out.test.ts` §4 holds, notices a switch, keeps it across a
  * restart and says the receipt — on the 10-minute look, through the host, with one life asked.
@@ -46,7 +46,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url))
 const migrationsFolder = join(here, '../src/main/db/migrations')
 
-describe('F095 · W4.172’s rest', () => {
+describe('F095 · the rest', () => {
   // ───────────────────────────────────────────────────────────────────────────────────────────
   // §1 · the file of moments
   // ───────────────────────────────────────────────────────────────────────────────────────────

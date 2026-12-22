@@ -5,7 +5,7 @@ import type { AgentIdentity } from '../src/shared/runtime-ipc'
 import { endedRow as row, plainIdentity as identity } from './helpers/rail-rows'
 
 /**
- * 614 · On Chen's Default copy the rail lists 2,637 conversations, and each read named every row by
+ * 614 · On one real workspace the rail lists 2,637 conversations, and each read named every row by
  * searching the roster, 20–28 ms of a 75 ms task. The roster is now read once per list.
  */
 

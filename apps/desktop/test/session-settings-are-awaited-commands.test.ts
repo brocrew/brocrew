@@ -5,7 +5,7 @@ import { RecordingSink } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
- * Card 327 W5a: what a conversation's settings write is on its row by the time the door answers.
+ * Card 327: what a conversation's settings write is on its row by the time the door answers.
  * Every expectation reads the row the moment the caller answers. The
  * second run makes each command start a turn later, as it will once the writer runs on its own
  * worker, so a caller that does not await one answers before its write.

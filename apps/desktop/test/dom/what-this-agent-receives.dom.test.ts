@@ -307,7 +307,7 @@ describe('tools and the provider', () => {
     const prompt = await openPart(m, 'part:claude.prompt')
     expect(labelOf(prompt, 'input-part-author')).toBe('Provider')
     expect(labelOf(prompt, 'input-part-trust')).toBe('Provider copy · 2.1.287')
-    // W4.186 · a part that differs by agent says so; one that doesn't says nothing.
+    // a part that differs by agent says so; one that doesn't says nothing.
     expect(prompt.querySelectorAll('[data-cy="input-provider-varies"]')).toHaveLength(0)
     await press(m, 'input-tab-2')
     expect(m.q('input-provider-varies').textContent).toContain(
@@ -723,7 +723,7 @@ describe('the review’s must-fixes', () => {
     const m = popup()
     await settle()
     expect(m.q('input-total-tools-note').textContent).toContain('Tool names only')
-    // W4.184 · and the other servers' tools have a card of their own, as the total counts them.
+    // and the other servers' tools have a card of their own, as the total counts them.
     expect(m.q('input-total-other-tools').textContent).toContain('Other servers’ tools')
   })
 

@@ -122,7 +122,7 @@ export interface AgentPanelSubAgent {
   readonly contextLimit: boolean
   readonly memory: Fact<string>
   /**
-   * ⚑ **W4.203 · where each figure came from**, for its title: *last ran*, *set to*, *asked for*,
+   * ⚑ **where each figure came from**, for its title: *last ran*, *set to*, *asked for*,
    * *from its transcript*, *now*, or the time of a last reading. Absent where there is none.
    */
   readonly from: { readonly model?: string; readonly effort?: string; readonly context?: string }
@@ -210,7 +210,7 @@ const EFFORT_FROM: Readonly<Partial<Record<ReportedFrom, string>>> = {
 }
 const NOT_RECORDED = 'Not recorded.'
 
-/** ⚑ W4.203 · a sub-agent's model, effort and context: live while it runs, else its last report. */
+/** ⚑ a sub-agent's model, effort and context: live while it runs, else its last report. */
 function childFigures(
   rail: RailSays | undefined,
   last: LastReported | null,
@@ -310,7 +310,7 @@ export function agentPanel(input: AgentPanelInput): AgentPanel {
                 ? `replaced by ${card.replacedBy}`
                 : (rail?.word ?? null),
             active,
-            // ⚑ **W4.203 · what it last reported**, idle or ended alike (Esme's `lastReported`); the
+            // ⚑ **what it last reported**, idle or ended alike (`lastReported`); the
             // live reading wins while it runs. ⛔ "Not recorded." only where the record has none.
             ...childFigures(
               rail,

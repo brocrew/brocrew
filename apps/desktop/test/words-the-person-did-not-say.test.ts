@@ -770,7 +770,7 @@ describe('413 · words the person did not say', () => {
       if (named === null || profile === undefined) {
         throw new Error(`${pm} holds no piece or has no identity, so nothing addresses it`)
       }
-      // ⚑ W4.178 · every turn this answers hands over a piece: a brief says nothing of a note.
+      // ⚑ every turn this answers hands over a piece: a brief says nothing of a note.
       return theDirectionLine(
         `${agentName(profile, world.store.agentIdentities())}, ${theOwnerOf(named)}`,
         'caller',

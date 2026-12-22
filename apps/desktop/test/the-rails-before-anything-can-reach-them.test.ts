@@ -289,7 +289,7 @@ describe('341 · the rails, before anything can reach them', () => {
         },
         // A give that names no folder starts the conversation in its profile's own home.
         startedIn: profileHome(userData, 'worker'),
-        // ⚑ W4.189 · a give that names no folder records none.
+        // ⚑ a give that names no folder records none.
         givenFolder: null,
         folderNotGranted: null,
         grantReach: null,

@@ -8,7 +8,7 @@ export interface TurnAsked {
   readonly by: 'handed-over' | 'its-own-record'
   readonly text: string
   /**
-   * 🔴 **W4.204 · the earlier messages of this conversation with the same text, in order, each by
+   * 🔴 **the earlier messages of this conversation with the same text, in order, each by
    * how it is found** — each takes the first record ITS rule finds, before this turn's is looked for.
    * ⛔ A count of one kind only was wrong: a record read from the provider's own file and one this
    * app handed over can carry the same text, and the file cannot say which is which — so a message
@@ -20,7 +20,7 @@ export interface TurnAsked {
 }
 
 /**
- * 🔴 **W4.164 · F093 R1 — one turn as the model got it, read from the provider's own file**: Claude
+ * 🔴 **F093 R1 — one turn as the model got it, read from the provider's own file**: Claude
  * Code's transcript (`<home>/projects/<folder>/<session>.jsonl`) or Codex's rollout
  * (`<home>/sessions/…/rollout-….jsonl`), found the way the app finds them for an import. When the
  * file is gone, nothing else holds a copy.
@@ -30,7 +30,7 @@ export interface TurnAsked {
  * developer and user messages as sent, and its base prompt. ⚑ **Never dropped**: a record this build
  * does not know is kept raw, under its own name. ⛔ Read only, and only that one file.
  *
- * ⛔ **W4.172 · a window reaches it only inside `whatTheModelGot`** (`ipc.ts`): a person's read,
+ * ⛔ **a window reaches it only inside `whatTheModelGot`** (`ipc.ts`): a person's read,
  * refused while the app quits. It has no channel of its own.
  */
 
@@ -47,7 +47,7 @@ export interface AsSentPart {
   /** The provider's own name for it: `environment`, `deferred_tools_delta`, `developer`… */
   readonly label: string
   /**
-   * ⚑ **W4.177 — what it is, in plain words**, for a part this build knows: *"Today's date"*, *"The
+   * ⚑ **what it is, in plain words**, for a part this build knows: *"Today's date"*, *"The
    * skills Codex offers"*. ⚑ Draw it in place of {@link label} when it is there; absent for a part
    * this build does not know, whose provider name is then all there is.
    */

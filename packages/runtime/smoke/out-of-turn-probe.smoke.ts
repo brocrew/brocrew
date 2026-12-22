@@ -25,7 +25,7 @@ import { provisionProviderHome, type RuntimeEvent, type SessionHandle } from '..
  *
  * ## The trigger, taken from the ledger rather than imagined
  *
- * `sess_0bc12ca1`, 9 Aug, ordinals 270-293 — the shape, exactly:
+ * One real ledger, ordinals 270-293 — the shape, exactly:
  *
  * ```
  * 270  turn completed          ← the foreground turn really did end

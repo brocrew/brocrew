@@ -580,7 +580,7 @@ describe('§5 · the command line refuses before it acts', () => {
     expect(readFileSync(join(fallback, 'brobot2.sqlite'), 'utf8')).toBe('ledger\n')
   })
 
-  it('⛔ --packaged is gone, and refused as an unknown option — there is one data folder (W4.90)', () => {
+  it('⛔ --packaged is gone, and refused as an unknown option — there is one data folder', () => {
     // ⚑ A development build and an installed BroBot share one folder, so `--packaged` named a
     // folder no build used. ⛔ **717 · R46** — a scratch `HOME` all the same: were it ever accepted,
     // it would fall back to a directory derived from `HOME`.
@@ -590,7 +590,7 @@ describe('§5 · the command line refuses before it acts', () => {
     expect(result.stdout).not.toContain('removed')
   })
 
-  it('⚑ W4.90 · a run on the shared folder says whose data it is, and a run on another folder does not', (ctx) => {
+  it('⚑ a run on the shared folder says whose data it is, and a run on another folder does not', (ctx) => {
     // ⚠️ **darwin only**: the fallback is the Mac's app data derived from HOME alone.
     ctx.skip(process.platform !== 'darwin')
     const WHOSE =

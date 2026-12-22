@@ -70,7 +70,7 @@ export class FakeQuery implements ClaudeQuery {
     if (this.holdSettings) await this.holdSettings
   }
   /**
-   * 🔴 **W4.189 · every `applyFlagSettings` payload, whole and in order** — a work-folder change is
+   * 🔴 **every `applyFlagSettings` payload, whole and in order** — a work-folder change is
    * asserted by what it SENT, kept rules included, since a `permissions` call replaces the launch's.
    * Such a call is recorded here alone: it carries no effort, and {@link calls} stays the effort log.
    */
@@ -342,7 +342,7 @@ export async function startFake(
     /** A FAKE machine login token, when a test is about which credential was refused. */
     login?: string
     currentLogin?: () => Promise<string | null>
-    /** W4.189 · the launch's work folders, when a test is about them. */
+    /** the launch's work folders, when a test is about them. */
     workFolders?: readonly string[]
     /** A scratch folder launched in AND used as the provider home, for kept rules on disk. */
     home?: string

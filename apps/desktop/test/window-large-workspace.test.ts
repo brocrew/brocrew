@@ -17,7 +17,7 @@ import { limitsWriterSampler } from '../src/main/db/fresh-limits-snapshot'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { aLibraryHost } from './helpers/files-library-fixture'
 
-it('reads a complete W4-sized routing snapshot once across 154 overlapping window requests', async () => {
+it('reads the whole routing snapshot of 1,893 conversations once across 154 overlapping window requests', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'fictional-large-window-'))
   const file = join(directory, 'fictional.sqlite')
   const db = openDatabase(file)

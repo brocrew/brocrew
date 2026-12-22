@@ -9,7 +9,7 @@ import { LAUNCHER, useSurface } from '../src/renderer/src/composables/useSurface
  * The measured symptom: *"a user who reopens a conversation and then starts a new one gets thrown
  * back into the old one mid-sentence. What was typed is not lost — it stays in the `new` draft slot
  * — but the surface is taken away with no indication."* The smoke saw it as `the app replaced the
- * launcher with conversation sess_80cd9bdc… while its settings were being filled in`.
+ * launcher with conversation sess_… while its settings were being filled in`.
  *
  * ⚠️ **These are the assertions the live step could not be**, and that matters here specifically:
  * step 52 is red *because of* this bug, so it is the acceptance test for the fix and not a

@@ -11,18 +11,18 @@ import {
 } from './lib/turn-as-sent-fixture'
 
 /**
- * 🔴 **W4.164 · F093 R1 — one turn as the model got it, from the provider's own file.**
+ * 🔴 **F093 R1 — one turn as the model got it, from the provider's own file.**
  *
  *  - §1 · Claude Code's transcript: the message as handed over, and each reminder and context
  *    record as it rendered it, in the role it sent it in.
  *  - §2 · Codex's rollout: its developer messages and its own user messages beside the message, and
  *    its base prompt in front of every request.
- *  - §2b · ⛔ W4.172 · found by the exact text BroBot handed over (`user_turn.sent`), never by words
+ *  - §2b · ⛔ found by the exact text BroBot handed over (`user_turn.sent`), never by words
  *    inside a message, and in its own provider conversation only.
  *  - §3 · ⛔ never dropped: a record this build does not know is kept raw, under its own name.
  *  - §4 · the host: a ledger message read from the provider's file, the archive's copy when it is
  *    gone, and the same text twice found in turn.
- *  - §5 · ⛔ W4.172 · reading a conversation from a person's own `~/.codex` writes nothing there.
+ *  - §5 · ⛔ reading a conversation from a person's own `~/.codex` writes nothing there.
  *
  * ⚑ **The fixtures are a scratch probe's** (the F093 map's capture, scratch folders spelled
  * `/scratch/probe`), never a person's conversation.

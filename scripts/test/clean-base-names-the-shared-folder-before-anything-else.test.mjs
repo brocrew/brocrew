@@ -46,7 +46,7 @@ function depthAt(text, at) {
   return depth
 }
 
-describe('W4.90 · the shared folder is said first', () => {
+describe('the shared folder is said first', () => {
   it('⚑ the sentence is in main, guarded by the target being the shared folder', () => {
     expect(MAIN.startsWith('async function main() {')).toBe(true)
     expect(SAID).toBeGreaterThan(0)
@@ -82,7 +82,7 @@ describe('W4.90 · the shared folder is said first', () => {
     expect(MAIN.indexOf(WHOSE, SAID + 1)).toBe(-1)
   })
 
-  it('⚠️ W4.117 · a folder inside it, or one holding it, is named so — never said as the folder itself', () => {
+  it('⚠️ a folder inside it, or one holding it, is named so — never said as the folder itself', () => {
     const said = MAIN.slice(GUARD_AT, MAIN.indexOf('\n', SAID))
     expect(said).toContain("is: ''")
     expect(said).toContain('inside: `inside ${defaultUserData()}, `')
@@ -92,7 +92,7 @@ describe('W4.90 · the shared folder is said first', () => {
   })
 })
 
-describe('W4.90 · the folder it compares against', () => {
+describe('the folder it compares against', () => {
   it('⚑ is the one data folder on every system, read from the variables each system uses', () => {
     const roaming = join(sep, 'scratch', 'Roaming')
     const config = join(sep, 'scratch', 'config')
@@ -132,7 +132,7 @@ function plantedShared() {
  */
 const anchoredAt = (path) => trustedAnchor(path, { home: fixture(), env: {} })
 
-describe('W4.117 · the shared folder is the FOLDER, wherever the --dir leads', () => {
+describe('the shared folder is the FOLDER, wherever the --dir leads', () => {
   it('🔴 a link to it is it — where `resolve()` said another folder and the run anchored on it anyway', () => {
     const shared = plantedShared()
     const link = join(fixture(), 'to-shared')

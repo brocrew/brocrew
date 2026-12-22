@@ -1,8 +1,8 @@
 <!--
-  🎨 **One row for the conversation's memory** (W7.128, card 434): a note kept in the memory store
+  🎨 **One row for the conversation's memory** (card 434): a note kept in the memory store
   during a turn, memory files the agent cited with its reply, and the memory index the provider
-  loaded at launch. Majid approved one look for all three (Hana's mockup, aligned with the message
-  column), so they share this component and differ only in heading, provenance and contents.
+  loaded at launch. All three have one look, aligned with the message
+  column, so they share this component and differ only in heading, provenance and contents.
 
   ⛔ **Whose fact it is stays on the row**: kept and loaded are what this app saw in the store;
   cited is what the provider reported. The provenance line says which, in the approved words.

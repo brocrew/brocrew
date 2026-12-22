@@ -29,7 +29,7 @@
     <symbol id="i-folder" viewBox="0 0 24 24">
       <path d="M3 6h7l2 2h9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
     </symbol>
-    <!-- W4.183 · v3's agent panel: copy a path, the model, its context, its memory. -->
+    <!-- v3's agent panel: copy a path, the model, its context, its memory. -->
     <symbol id="i-copy" viewBox="0 0 24 24">
       <path d="M9 9h11v11H9z" />
       <path d="M5 15H4V4h11v1" />
@@ -172,7 +172,7 @@
       <circle cx="12" cy="12" r="9" />
       <path d="M12 11v5M12 7.6h.01" />
     </symbol>
-    <!-- The gauge (087) — the Dropped tab's until W4.208 retired it; the card's effort since. -->
+    <!-- The gauge (087) — the Dropped tab's until that was retired; the card's effort since. -->
     <symbol id="i-gauge" viewBox="0 0 24 24">
       <path d="M4 16a8 8 0 0 1 16 0" />
       <path d="m12 16 4-4" />

@@ -29,7 +29,7 @@ const hostedWindows =
   process.platform === 'win32' &&
   process.env.GITHUB_ACTIONS === 'true' &&
   process.env.RUNNER_ENVIRONMENT === 'github-hosted'
-// Card415: Majid-directed compile fixture headroom on hosted Windows only.
+// Card 415: compile fixture headroom on hosted Windows only.
 function execute(label, program, args) {
   const result = spawnSync(program, args, {
     encoding: 'utf8',

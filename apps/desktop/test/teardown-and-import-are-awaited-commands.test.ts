@@ -23,7 +23,7 @@ vi.mock('../src/main/db/window-fold-checkpoint', async (importOriginal) => ({
 }))
 
 /**
- * Card 327 W8a: what a close, a quit, a bundle import and the window checkpoint write is on its
+ * Card 327: what a close, a quit, a bundle import and the window checkpoint write is on its
  * rows by the time the door answers. Every expectation reads the rows the moment the caller
  * answers. The second run makes each command start a turn later, as it will once the writer runs
  * on its own worker, so a caller that does not await one answers before its write.

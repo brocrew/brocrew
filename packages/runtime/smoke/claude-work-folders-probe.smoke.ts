@@ -28,7 +28,7 @@ import { probeRunDeadline, runBudgetMs } from './probe-run-deadline'
 import { runEvidence, runScratch } from './run-paths'
 
 /**
- * 🔴 **W4.189 · shipping gate 2 — does a work folder given to an existing Claude conversation reach
+ * 🔴 **shipping gate 2 — does a work folder given to an existing Claude conversation reach
  * the CLI's own permission engine, live, without dropping a kept rule, and on resume?**
  *
  * ## ⚑ The subject
@@ -77,7 +77,7 @@ import { runEvidence, runScratch } from './run-paths'
 
 const KEY = 'probe-only'
 const MODEL = 'claude-haiku-4-5'
-const WORDS = 'W4.189 work-folders probe'
+const WORDS = 'work-folders probe'
 
 /** What the CLI might tell the model when its working directories move (evidence, not asserted). */
 const TOLD_MARKERS = [
@@ -123,11 +123,7 @@ const WAITS = [
   ]),
   EXIT_MS,
 ]
-const deadline = probeRunDeadline(
-  'W4.189 claude work-folders probe',
-  runBudgetMs(WAITS),
-  TEARDOWN_MS,
-)
+const deadline = probeRunDeadline('claude work-folders probe', runBudgetMs(WAITS), TEARDOWN_MS)
 
 /** `true` is the file's content, `false` is `null`. */
 type Reads = Record<Target, boolean>
@@ -500,7 +496,7 @@ async function driveIt(variant: Variant): Promise<Drive> {
           if (event.type === 'permission_request') {
             permissionRequests.push(scrub(JSON.stringify(event).slice(0, 2_000)))
             void opened
-              .respondPermission(event.id, { outcome: 'deny', message: 'W4.189 probe' })
+              .respondPermission(event.id, { outcome: 'deny', message: 'probe' })
               .catch(() => {})
           }
         }
@@ -684,7 +680,7 @@ function driveHolds(seen: Drive, launches: number): void {
 }
 
 it(
-  'W4.189 · drive: start, grant, remove, resume — through the product adapter, rules kept',
+  'drive: start, grant, remove, resume — through the product adapter, rules kept',
   () =>
     deadline.within('the kept drive', async () => {
       const seen = await driveIt('kept')
@@ -701,7 +697,7 @@ it(
 )
 
 it(
-  'W4.189 · arm 1 · before any grant, A is not readable without asking',
+  'arm 1 · before any grant, A is not readable without asking',
   () =>
     deadline.within('arm 1', async () => {
       readsHold('kept', 'before-grant')
@@ -721,7 +717,7 @@ it(
 )
 
 it(
-  'W4.189 · arm 2 · the grant, live: A readable, the kept deny rule survives, B untouched',
+  'arm 2 · the grant, live: A readable, the kept deny rule survives, B untouched',
   () =>
     deadline.within('arm 2', async () => {
       readsHold('kept', 'granted')
@@ -737,7 +733,7 @@ it(
 )
 
 it(
-  'W4.189 · arm 3 · the removal, live: A is not readable again',
+  'arm 3 · the removal, live: A is not readable again',
   () =>
     deadline.within('arm 3', async () => {
       readsHold('kept', 'removed')
@@ -753,7 +749,7 @@ it(
 )
 
 it(
-  'W4.189 · arm 4 · ask mode unchanged: every announced permission mode is `default`',
+  'arm 4 · ask mode unchanged: every announced permission mode is `default`',
   () =>
     deadline.within('arm 4', async () => {
       const seen = driven('kept')
@@ -774,7 +770,7 @@ it(
 )
 
 it(
-  'W4.189 · arm 5 · resume carries the grant and the kept rule',
+  'arm 5 · resume carries the grant and the kept rule',
   () =>
     deadline.within('arm 5', async () => {
       readsHold('kept', 'resumed')
@@ -788,7 +784,7 @@ it(
 )
 
 it(
-  'W4.189 · arm 7 · no kept rule: the grant alone, and the removal as `permissions: null`',
+  'arm 7 · no kept rule: the grant alone, and the removal as `permissions: null`',
   () =>
     deadline.within('arm 7', async () => {
       const seen = await driveIt('none')
@@ -812,7 +808,7 @@ it(
 )
 
 it(
-  'W4.189 · arm 6 · what the model is told (evidence), and the table',
+  'arm 6 · what the model is told (evidence), and the table',
   () =>
     deadline.within('the table', async () => {
       const tableOf = (seen: Drive | undefined): Record<string, unknown> => ({
@@ -860,7 +856,7 @@ it(
         join(runEvidence('claude-work-folders'), 'table.json'),
         `${JSON.stringify(table, null, 2)}\n`,
       )
-      console.log('[W4.189 · table]', JSON.stringify(table, null, 2))
+      console.log('[table]', JSON.stringify(table, null, 2))
       // ⛔ Every CLI child this probe caused is gone — by its own exit event, and by pid.
       const children = [...(drives.kept?.children ?? []), ...(drives.none?.children ?? [])]
       for (const child of children) {

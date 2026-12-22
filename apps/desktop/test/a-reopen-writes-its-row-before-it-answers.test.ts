@@ -9,7 +9,7 @@ import {
 } from './lib/hosts-over-a-scratch-database'
 
 /**
- * Card 327 W8b: what a reopen writes on its row is there by the time the reopen answers. Every
+ * Card 327: what a reopen writes on its row is there by the time the reopen answers. Every
  * expectation reads the row the moment the caller answers. The second run makes each command
  * start a turn later, as it will once the writer runs on its own worker, so a caller that does not
  * await one answers before its write. Only the turn a quit left open is a command: the rows a

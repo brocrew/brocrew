@@ -895,7 +895,7 @@ describe('611 · a question names who it is for', () => {
       expect(line).toContain('message_agent')
       expect(line).toContain('answer_question')
       expect(line).toContain('reply_to_parent')
-      // ⚑ W4.178 · words that hand over a piece: the same line without the note's sentence, whose
+      // ⚑ words that hand over a piece: the same line without the note's sentence, whose
       // piece line asks for `reply_to_parent`.
       const brief = theDirectionLine('Pam (pm), conversation `sess_9`', 'caller', true)
       expect(brief).not.toContain('A note expects no answer')

@@ -65,7 +65,7 @@ export type WorkspaceChanged =
   { readonly done: true } | { readonly done: false; readonly refusal: string }
 
 /**
- * 🔴 **W4.151 · F092 — whether a workspace may be deleted, and what would go**, for the confirmation:
+ * 🔴 **F092 — whether a workspace may be deleted, and what would go**, for the confirmation:
  * its folder, how much it holds, and its pasted pictures' folder when that goes with it.
  */
 export type WorkspaceDeleteVerdict =

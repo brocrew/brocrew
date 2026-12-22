@@ -591,7 +591,7 @@ describe('session persistence', () => {
     /**
      * The adopted row in the shape handed over by the store.
      *
-     * `sess_865688c3` on his machine: `profile_id` NULL with an `adopted_at` — one of his own
+     * As seen on a real machine: `profile_id` NULL with an `adopted_at` — one of the person's own
      * Claude conversations, swept out of `~/.claude` by `046`/`047`. The rail reads this field and
      * drops the row; the Sessions page reads the same field for its Origin facet. ⚠️ **Both from
      * one call to `foundInUserHome`**, which is what `032` asks and what `session-library.ts`'s own

@@ -14,7 +14,7 @@ import { jsonInWords, SHORTEST_JSON_DRAWN } from '../src/renderer/src/lib/words-
 
 const PAYLOAD = {
   outcome: 'ok',
-  agent: { agent: 'sess_2066076d', name: 'BroBot', state: 'idle', pieces: [{ label: 'W1' }] },
+  agent: { agent: 'sess_2a3b4c5d', name: 'BroBot', state: 'idle', pieces: [{ label: 'W1' }] },
 }
 const PROSE = 'BroBot (brobot) · idle · holds W1 · BroBot2: test it from inside'
 /** ⚑ The screenshot's shape — the prose, then the payload, with nothing between them. */
@@ -61,7 +61,7 @@ describe('jsonInWords', () => {
   })
 
   it('⛔ something that only LOOKS like JSON stays words', () => {
-    expect(jsonInWords("{outcome: 'ok', agent: 'sess_2066076d', state: 'idle'}")).toBeNull()
+    expect(jsonInWords("{outcome: 'ok', agent: 'sess_2a3b4c5d', state: 'idle'}")).toBeNull()
     expect(jsonInWords('{"unbalanced": [1, 2, 3}, "and more words here"')).toBeNull()
   })
 

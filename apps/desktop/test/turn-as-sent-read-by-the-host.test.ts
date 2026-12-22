@@ -19,7 +19,7 @@ import { treeOf } from './lib/folder-tree'
 import { FIRST, NOTE, lines, rewritten, sentIn } from './lib/turn-as-sent-fixture'
 
 /**
- * W4.164 · F093 R1 §4 and §5: the host reads a ledger message from the provider's file, and reading a
+ * F093 R1 §4 and §5: the host reads a ledger message from the provider's file, and reading a
  * conversation from a person's own `~/.codex` writes nothing there. Split from `turn-as-sent.test.ts` with every test name unchanged.
  */
 
@@ -396,7 +396,7 @@ describe('§4 · the host: a ledger message, read from the provider’s file', (
   })
 
   /**
-   * 🔴 **W4.204 · a message handed over after one read from the record, with the same text.** The
+   * 🔴 **a message handed over after one read from the record, with the same text.** The
    * file cannot say which of its records this app handed over, so the earlier turn takes its own
    * record first, by its own rule, and the message handed over is the next one.
    */

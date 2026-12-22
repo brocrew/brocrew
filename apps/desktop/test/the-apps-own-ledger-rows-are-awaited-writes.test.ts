@@ -6,7 +6,7 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 import { appendsATurnLater } from './lib/ledger-appends-a-turn-later'
 
 /**
- * Card 327 W7, row 1: a row this app writes into the ledger of a conversation nothing runs is in that
+ * Card 327, row 1: a row this app writes into the ledger of a conversation nothing runs is in that
  * ledger, at its next ordinal, by the time the door that wrote it answers. A window looking at the
  * conversation is shown the row once it is down, never before and never for a row that failed. Two
  * writes in flight take their ordinals, and are shown, in the order they were asked for.

@@ -166,7 +166,7 @@ const props = defineProps<{
   /** ⚑ The newest read of the files did not answer — they are the last that did, and say so. */
   filesStale?: boolean
   /**
-   * ⚑ **W4.183 · compaction, as `compaction-offer.ts` gates it** — the provider's capability and this
+   * ⚑ **compaction, as `compaction-offer.ts` gates it** — the provider's capability and this
    * conversation's send facts. ⛔ Absent draws no door.
    */
   compactCapability?: CapabilityStatus | null
@@ -185,7 +185,7 @@ const emit = defineEmits<{
   /** ⚑ **F093 · open "What this agent receives"** — the pane above raises the popup. */
   openInputs: []
   openBook: [profileSlug: string]
-  /** ⚑ **W4.183 · the person answered the confirm** — sent up as the Context popup sends it. */
+  /** ⚑ **the person answered the confirm** — sent up as the Context popup sends it. */
   compactNow: [intent: 'now' | 'queue']
 }>()
 
@@ -340,7 +340,7 @@ const context = computed(() => {
       fill: null,
       limit: false,
     }
-  // ⚑ W4.183 · v3 draws the context in tokens ("910k"); the share is on its title.
+  // ⚑ v3 draws the context in tokens ("910k"); the share is on its title.
   return {
     figure: formatTokens(reading.used),
     detail: `${percentText(reading) ?? '—'}% of ${groupTokens(reading.window)} tokens`,
@@ -553,7 +553,7 @@ const fileManager = fileManagerHere()
             <span class="run-figure-value">{{ plan.word }}</span>
           </component>
         </template>
-        <!-- 🔴 **W4.208 · the figure opens the Context popup** — the gauge, its source, every
+        <!-- 🔴 **the figure opens the Context popup** — the gauge, its source, every
              compaction and "Compact now…", which the Context tab held until it was retired. -->
         <component
           :is="props.agent ? 'button' : 'span'"
@@ -568,7 +568,7 @@ const fileManager = fileManagerHere()
           <svg class="icon" aria-hidden="true"><use href="#i-layers" /></svg>
           <span class="run-figure-value">{{ context.figure }}</span>
         </component>
-        <!-- 🔴 **W4.183 · "Compact now…"**, beside what it acts on — the Context popup's own door. -->
+        <!-- 🔴 **"Compact now…"**, beside what it acts on — the Context popup's own door. -->
         <CardCompactDoor
           v-if="props.compactCapability !== undefined"
           :capability="props.compactCapability"
@@ -645,7 +645,7 @@ const fileManager = fileManagerHere()
         <template #title>
           <span data-cy="cast-taken-heading">Current task</span>
         </template>
-        <!-- ⚑ **W4.183 · v3's "All tasks (n) →"**: the current piece alone until it is pressed. -->
+        <!-- ⚑ **v3's "All tasks (n) →"**: the current piece alone until it is pressed. -->
         <!-- ⛔ Offered wherever a piece is not already shown: the current one is, the rest are not. -->
         <template v-if="showAllTasks" #action>
           <button

@@ -69,7 +69,7 @@ const bodyId = computed(() => props.bodyId ?? madeId)
         <span class="title" :class="{ accent }"><slot name="title" /></span>
         <span v-if="count !== undefined" class="count">({{ count }})</span>
       </template>
-      <!-- ⚑ W4.183 · one act on the heading's right, as v3's "View all". -->
+      <!-- ⚑ one act on the heading's right, as v3's "View all". -->
       <span v-if="$slots.action" class="action"><slot name="action" /></span>
     </component>
     <div v-if="foldable" v-show="!folded" :id="bodyId" class="body">

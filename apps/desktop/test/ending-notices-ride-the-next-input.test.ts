@@ -934,7 +934,7 @@ describe('ending notices ride the next input', () => {
       }
     })
 
-    // Núria's decision (card 591): "at least" means an open or unknown piece could not be read. An
+    // Card 591: "at least" means an open or unknown piece could not be read. An
     // unreadable row elsewhere in a ledger whose piece from this giver verifiably ended does not.
     it('a torn row beside a piece that verifiably ended leaves the count exact', async () => {
       const { pm, store, seed } = await aPmThatRecordsGives()

@@ -440,7 +440,7 @@ describe('F046 · §3 · what counts as front matter', () => {
   })
 
   it('a real file: a front matter title and a body that opens with a heading', () => {
-    // ⚑ The file W1's check names: kept before F046 it was titled by its first heading.
+    // ⚑ Kept before F046, this file was titled by its first heading.
     expect(
       titled(
         'recheck-runtime-2026-09-30.md',

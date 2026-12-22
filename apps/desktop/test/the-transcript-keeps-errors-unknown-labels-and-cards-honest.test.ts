@@ -552,7 +552,7 @@ describe('transcript fold — a voice with an owner (128)', () => {
     // ⚠️ **The delta comes AFTER the dispatch, and that ordering is what makes this reachable.** A
     // `tool_call` closes the open block (`closeStreaming`), so the parent cannot still be mid-word
     // from before the dispatch — but a BACKGROUND child keeps talking while the parent writes its
-    // next sentence, which is exactly what `sess_6b4380fa` recorded, and then the two overlap.
+    // next sentence, which is exactly what a real ledger recorded, and then the two overlap.
     const state = feed(
       createTranscript(),
       dispatch('toolu_bg', 'audit'),
@@ -585,7 +585,7 @@ describe('transcript fold — a voice with an owner (128)', () => {
     // routing returned only on a `cardFor` HIT, so a miss fell through to the reconciler below it
     // and ran `open.text = event.text` on the parent's half-written turn. `cardFor` cannot find a
     // card that does not exist yet, and the child speaking BEFORE its `sub_agent` is the ordinary
-    // background shape — the one `sess_6b4380fa` recorded.
+    // background shape — the one a real ledger recorded.
     //
     // ⛔ **The two premises are held together here on purpose.** 128's tests split them: one made
     // the card before the delta, the other had no parent stream at all. Both passed, while their
@@ -640,7 +640,7 @@ describe('transcript fold — a voice with an owner (128)', () => {
   })
 
   it("⛔ a child's final answer is on the card ONCE, not twice (131 §2)", () => {
-    // ⚑ **Measured after 128 shipped**, in `sess_6b4380fa`: ordinal 1776 is the forwarded child
+    // ⚑ **Measured after 128 shipped**, in a real ledger: ordinal 1776 is the forwarded child
     // message and ordinal 1779 is the terminal summary — 357 characters, byte-for-byte equal. An
     // older run holds the same collision at 3,970. The fold appended one to `body` and copied the
     // other to `summary`, and `SubAgentEntry` renders both, so the answer was drawn twice inside

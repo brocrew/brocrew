@@ -1,6 +1,6 @@
 # Timeout inventory: per-call policy successor
 
-This updates the call-path portion of the inventory in `res_86414b33490543ec8dd67932193356aa`. Other startup, inventory, supervisor, runtime attachment, packaging and OS cleanup entries remain historical context from that report; they were not requalified here. This policy work never calls a host DEAD from elapsed time. Positive exact-host exit remains a separate fact.
+This updates the call-path portion of an earlier inventory. Other startup, inventory, supervisor, runtime attachment, packaging and OS cleanup entries remain historical context from that report; they were not requalified here. This policy work never calls a host DEAD from elapsed time. Positive exact-host exit remains a separate fact.
 
 | Remaining time                                                          | Source                                                      | One-line reason and result                                                                                                                                                                                   |
 | ----------------------------------------------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |

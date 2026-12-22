@@ -122,7 +122,7 @@ describe('D-019 · the rail learns what an agent is doing from the push, not by 
     expect(SCREEN.code.match(ASKS_THE_RAILS_LIST)).toHaveLength(3)
   })
 
-  it('W4.74 · the one glance left on a clock asks nothing of the rail and reads no cast', () => {
+  it('the one glance left on a clock asks nothing of the rail and reads no cast', () => {
     // The whole call, so nothing can ride beside the glance — gated or not. ⚑ D-033 · the band
     // has no tick of its own any more: every move of its work is pushed.
     expect(intervalOf('glancing = setInterval(')).toBe(

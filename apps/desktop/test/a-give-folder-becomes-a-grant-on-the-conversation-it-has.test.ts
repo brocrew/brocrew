@@ -11,7 +11,7 @@ import { derivePieces } from '../src/shared/tasks'
 import { useFolderGrantRig, type PersonWindow } from './lib/folder-grant-fixture'
 
 /**
- * # 🔴 W4.189 · A — a give's folder becomes a visible, work-linked grant on the helper's existing
+ * # 🔴 A — a give's folder becomes a visible, work-linked grant on the helper's existing
  * # conversation
  *
  * An agent allowed to give work may grant the piece’s folder to a helper’s existing
@@ -22,7 +22,7 @@ import { useFolderGrantRig, type PersonWindow } from './lib/folder-grant-fixture
  * ⛔ Real host, real SQLite ledger, real migrations; the provider is the double, whose handle adopts
  * the work folders at a turn boundary as both real adapters do. Scratch folders only.
  */
-describe('W4.189 · a give’s folder, as a grant on the conversation it has', () => {
+describe('a give’s folder, as a grant on the conversation it has', () => {
   let scratch: string
   let repoA: string
   let repoB: string
@@ -388,7 +388,7 @@ describe('W4.189 · a give’s folder, as a grant on the conversation it has', (
   })
 })
 
-describe('W4.189 · the fold: which gives grant, and when their brief went out', () => {
+describe('the fold: which gives grant, and when their brief went out', () => {
   const given = (extra: Record<string, unknown>) => ({
     ordinal: 1,
     at: 10,

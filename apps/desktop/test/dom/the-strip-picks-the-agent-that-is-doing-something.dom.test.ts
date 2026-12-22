@@ -179,7 +179,7 @@ describe('the strip picks the agent that is doing something', () => {
   // (`the-first-picture-of-who-called-whom.dom.test.ts` §1).
 })
 
-describe('W4.203 · an idle or ended sub-agent says what it last reported', () => {
+describe('an idle or ended sub-agent says what it last reported', () => {
   it('its model, effort and last context with its time — and "not recorded" only where there is none', () => {
     const m = show({
       read: answer({
