@@ -14,6 +14,7 @@ import {
   removeFromHome,
 } from '../../conversation-files'
 import type { TreeDeleted } from '../../database/index'
+import { HISTORY_ROWS_PER_BATCH } from '../../db/conversation-tree'
 import type { ResumableSession, WorkRow } from '../../db/session-store'
 import type { DeleteOutcome, DeletePart, DeleteVerdict } from '../../../shared/conversation-archive'
 import { PROVIDER_NAME } from '../../../shared/runtime-ipc'
@@ -410,6 +411,13 @@ export class DeleteAndArchive {
       let givenFromOutside: readonly PieceAConversationGave[]
       let takenBackBelow: readonly { readonly ready: TakeBackReady; readonly show: () => void }[]
       try {
+        // What the history trim removes goes first, a batch at a time with main free between
+        // batches, so the one transaction below holds main only for the rows its decisions read.
+        for (const conversation of tree) {
+          while (this.deps.store.removeHistoryRows(conversation) === HISTORY_ROWS_PER_BATCH) {
+            await new Promise((resolve) => setImmediate(resolve))
+          }
+        }
         for (;;) {
           await this.untilWhatHangsBelowCanBeTakenBack(tree)
           const result = this.deps.store.atomically(() => {

@@ -13,6 +13,7 @@ import {
   deleteTheTree,
   piecesHeldOutsideBelow,
   providerSessionsOf,
+  removeHistoryRows,
 } from '../conversation-tree'
 import { createDigestWindowRead } from '../digest-window-read'
 import { FOLD_TERM } from '../fold-index'
@@ -122,6 +123,7 @@ type WorkGivenMethods = Pick<
   | 'piecesHeldOutsideBelow'
   | 'providerSessionsOf'
   | 'deleteTheTree'
+  | 'removeHistoryRows'
   | 'spawnedBy'
   | 'startedHereCounts'
   | 'conversationBinding'
@@ -733,6 +735,10 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
         ledgerWrites.delete(id)
       }
       return deleted
+    },
+
+    removeHistoryRows(conversation) {
+      return removeHistoryRows(db, conversation)
     },
 
     spawnedBy(sessionId) {

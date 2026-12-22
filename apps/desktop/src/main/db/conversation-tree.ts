@@ -1,5 +1,7 @@
 import type { AppDatabase } from './connection'
 import { committedChangesOf, type CommittedChanges } from '../database/committed-changes'
+import { HISTORY_TYPES } from './event-retention-policy'
+import { FOLD_EVENT_TYPES } from './fold-index'
 
 /** Every conversation in `root`'s tree: `root` first, each before the ones it started. */
 export function conversationTree(db: AppDatabase, root: string): string[] {
@@ -188,6 +190,26 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
     return { filesNoOneNames: kept.filter(noOneNames), noOneNames }
   })
   return run.immediate()
+}
+
+/** The kinds the history trim removes, but fold rows: nothing a tree's delete decides reads them. */
+const HISTORY_ROWS = HISTORY_TYPES.filter((type) => !FOLD_EVENT_TYPES.includes(type))
+export const HISTORY_ROWS_PER_BATCH = 1000
+
+/**
+ * Removes up to {@link HISTORY_ROWS_PER_BATCH} of a conversation's history rows, as the trim does,
+ * so a delete of a long tree holds main only a batch at a time. Returns how many went.
+ */
+export function removeHistoryRows(db: AppDatabase, conversation: string): number {
+  const remove = db.prepare(`DELETE FROM events WHERE rowid IN (
+      SELECT rowid FROM events
+       WHERE type IN (${HISTORY_ROWS.map((type) => `'${type}'`).join(', ')}) AND session_id = ?
+       LIMIT ${HISTORY_ROWS_PER_BATCH})`)
+  return committedChangesOf(db).wholeStatement(
+    conversation,
+    'trimmed',
+    () => remove.run(conversation).changes,
+  )
 }
 
 /** One of a conversation's provider sessions, and the folder it ran in. */

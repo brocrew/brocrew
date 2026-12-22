@@ -648,6 +648,8 @@ export interface SessionStore
   providerSessionsOf(conversation: string): ProviderSessionOf[]
   /** Also deletes pieces held outside below it, in one transaction (`conversation-tree.ts`). */
   deleteTheTree(tree: readonly string[]): TreeDeleted
+  /** Up to one batch of the conversation's history rows, removed as the trim does; how many went. */
+  removeHistoryRows(conversation: string): number
   conversationBinding(sessionId: string): ConversationBinding | null
   workThisOneGaveOut(sessionId: string): LedgerWalk<WorkEdge>
   workThisOneWasGiven(sessionId: string): LedgerWalk<WorkEdge>
