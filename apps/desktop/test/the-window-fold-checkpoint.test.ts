@@ -95,6 +95,18 @@ it('a restarted reader starts from the checkpoint and gives the cold answer, fol
   expect(restarted.counted.rows).toBe(0)
 })
 
+it('a read after one was abandoned starts from the checkpoint, folding nothing, under its old token', () => {
+  const f = fixture()
+  const cold = keepTheCheckpoint(f, 'fictional-build')
+  const { engine, counted } = anEngine(f.file, 'fictional-build')
+  const listing = engine.read({ kind: 'listing' }) as WindowReadResult & { cacheToken: string }
+  const reuse = { token: listing.cacheToken, changed: [] }
+  expect(() => engine.read({ kind: 'listing', reuse }, () => true)).toThrow()
+  counted.rows = 0
+  expect(withoutToken(engine.read({ kind: 'listing', reuse }))).toEqual(cold)
+  expect(counted.rows).toBe(0)
+})
+
 it('an append, a rewrite in place and another build each fold again and still give the cold answer', () => {
   const f = fixture()
   keepTheCheckpoint(f, 'fictional-build')

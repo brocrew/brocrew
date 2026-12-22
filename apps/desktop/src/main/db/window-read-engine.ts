@@ -771,10 +771,7 @@ export class WindowReadEngine {
             states = readRoutes()
           } catch (error) {
             console.warn('window worker could not read changed states', error)
-            this.answers.clear()
-            this.forgetWholeTables()
-            this.cacheToken = undefined
-            this.readings.clear()
+            this.dropFolds()
           }
           const files: ReturnType<typeof store.filesKept>[number][] = []
           const failedFiles: string[] = []
@@ -820,23 +817,26 @@ export class WindowReadEngine {
       return result
     } catch (error) {
       if (this.db.inTransaction) this.db.exec('ROLLBACK')
-      if (keepsFolds) {
-        this.answers.clear()
-        this.forgetWholeTables()
-        this.cacheToken = undefined
-        this.readings.clear()
-      }
+      if (keepsFolds) this.dropFolds()
       throw error
     }
   }
 
   close(): void {
+    this.dropFolds()
+    this.db.close()
+  }
+
+  /**
+   * Drops every kept fold and every token given, so the next read is cold and seeds from the
+   * checkpoint rather than reading every fold again under a token it still knows.
+   */
+  private dropFolds(): void {
     this.answers.clear()
     this.forgetWholeTables()
     this.readings.clear()
     this.cacheToken = undefined
     this.tokensGiven.clear()
-    this.db.close()
   }
 
   /** Runs `read` noting the ids its statements are bound to; an enclosing reading notes them too. */
