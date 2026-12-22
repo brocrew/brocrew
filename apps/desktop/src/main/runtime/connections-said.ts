@@ -1,5 +1,11 @@
+import { OFFERED_PROVIDERS } from '@brobot2/shared'
 import { PROVIDER_NAME } from '../../shared/runtime-ipc'
 import type { ConnectionView } from '../../shared/connection-views'
+
+/** The connections agents are told of; one of a provider this build does not offer is left out. */
+export function connectionsOffered(views: readonly ConnectionView[]): readonly ConnectionView[] {
+  return views.filter((one) => OFFERED_PROVIDERS.includes(one.provider))
+}
 
 /** The label an agent can name, with an attention note only when the caller knows one. */
 export function connectionSaid(

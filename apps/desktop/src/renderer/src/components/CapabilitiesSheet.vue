@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import SheetShell from './SheetShell.vue'
 
 import { computed, ref, useId, watch } from 'vue'
@@ -233,8 +233,14 @@ watch(
 
 /* ------------------------------------------------------- what it runs on, which is not a rail */
 
-/** Provider values stay in their existing order; names come from the selected catalogue. */
-const providers = computed<Provider[]>(() => [...SUPPORTED_PROVIDERS])
+/**
+ * Provider values stay in their existing order; names come from the selected catalogue. One saved
+ * for this agent is shown even where it is no longer offered.
+ */
+const providers = computed<Provider[]>(() => {
+  const saved = identity.value?.provider
+  return [...new Set([...OFFERED_PROVIDERS, ...(saved ? [saved] : [])])]
+})
 const nameOf = useProviderNames(useClientProviders())
 const names = computed(() => providerNamesIn(nameOf))
 

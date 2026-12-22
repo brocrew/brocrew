@@ -88,6 +88,8 @@ jobs:
       - name: Build and package (NSIS, x64, unsigned)
         env:
           PACKAGE_VERSION: ${{ inputs.package_version || '0.1.8' }}
+          # A beta tag publishes this build.
+          BROCREW_RELEASE_BUILD: ${{ github.ref_type == 'tag' && '1' || '0' }}
         shell: bash
         run: pnpm --filter @brobot2/desktop package:win "-c.extraMetadata.version=$PACKAGE_VERSION"
 

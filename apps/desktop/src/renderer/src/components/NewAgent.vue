@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import SheetShell from './SheetShell.vue'
 import ModelPicker from './ModelPicker.vue'
 import { computed, ref, watch } from 'vue'
@@ -252,7 +252,7 @@ function touched(): void {
  * ⛔ **Both providers, from the shared list rather than typed** — 169 §2's rule. A literal `'codex'` in this component would be a provider decision in the
  * renderer, which `provider-neutrality.test.ts` allows in exactly two places and this is not one.
  */
-const providers = computed<Provider[]>(() => [...SUPPORTED_PROVIDERS])
+const providers = computed<Provider[]>(() => [...OFFERED_PROVIDERS])
 </script>
 
 <template>

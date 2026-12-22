@@ -1,5 +1,5 @@
 import { computed, onBeforeUnmount, ref, watch, type Ref } from 'vue'
-import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import {
   DEFAULT_PROFILE_ID,
   type Provider,
@@ -29,7 +29,7 @@ export function useLaunchProvider(
   const heldLaunchReadiness = computed(
     () =>
       Object.fromEntries(
-        SUPPORTED_PROVIDERS.map((provider) => [
+        OFFERED_PROVIDERS.map((provider) => [
           provider,
           modelLists.choices(provider)?.ready ?? null,
         ]),
@@ -37,7 +37,7 @@ export function useLaunchProvider(
   )
 
   const launchReadiness = ref<Record<Provider, boolean | null>>(
-    Object.fromEntries(SUPPORTED_PROVIDERS.map((provider) => [provider, null])) as Record<
+    Object.fromEntries(OFFERED_PROVIDERS.map((provider) => [provider, null])) as Record<
       Provider,
       boolean | null
     >,
@@ -118,7 +118,7 @@ export function useLaunchProvider(
     [enabled, defaultProfileKnown],
     ([ready, known]) => {
       if (ready && known)
-        for (const provider of SUPPORTED_PROVIDERS)
+        for (const provider of OFFERED_PROVIDERS)
           void modelLists.read(provider, DEFAULT_PROFILE_ID, { once: true })
     },
     { immediate: true },

@@ -1,5 +1,6 @@
 import { useLaunchProvider } from './useLaunchProvider'
 import { computed, useTemplateRef, watch, ref } from 'vue'
+import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import type { Provider, ProviderProgram, ProviderVersion } from '../../../shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID, PROVIDER_NAME } from '../../../shared/runtime-ipc'
 import type { ClientScreenApi } from '../../../shared/client-screen-api'
@@ -133,7 +134,7 @@ export function useFrontDoorResolve({
     const open = active.value?.meta ?? null
     return shownProfiles.value.flatMap((profileId) =>
       profileId === DEFAULT_PROFILE_ID
-        ? (Object.keys(PROVIDER_NAME) as Provider[]).map((provider) => ({ provider, profileId }))
+        ? OFFERED_PROVIDERS.map((provider) => ({ provider, profileId }))
         : open === null
           ? []
           : [{ provider: open.provider, profileId }],

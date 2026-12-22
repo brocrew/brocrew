@@ -108,7 +108,8 @@ jobs:
           owner: brocrew
           repo: brocrew
           artifact_name: mac-signing-validation-${{ github.run_id }}-${{ github.run_attempt }}
-          released: '1'
+          # Never published, so it offers what is not public yet.
+          released: '0'
         env:
           MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
           MAC_CERT_P12_PASSWORD: ${{ secrets.MAC_CERT_P12_PASSWORD }}
@@ -152,6 +153,8 @@ jobs:
       - name: Build and package (dmg, arm64, signed ad hoc)
         env:
           PACKAGE_VERSION: ${{ inputs.package_version || '0.1.8' }}
+          # A beta tag publishes this build.
+          BROCREW_RELEASE_BUILD: ${{ github.ref_type == 'tag' && '1' || '0' }}
         run: pnpm --filter @brobot2/desktop package:mac-beta "-c.extraMetadata.version=$PACKAGE_VERSION" --publish never
 
       - name: Find the disk image

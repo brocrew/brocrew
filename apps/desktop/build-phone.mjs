@@ -11,6 +11,9 @@ await build({
   configFile: false,
   root,
   publicDir: false,
+  define: {
+    __BROCREW_RELEASE_BUILD__: JSON.stringify(process.env.BROCREW_RELEASE_BUILD === '1'),
+  },
   plugins: [vue()],
   build: {
     outDir: resolve(import.meta.dirname, 'out/phone'),

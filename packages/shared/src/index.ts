@@ -15,6 +15,7 @@ export {
   DEFAULT_CONVERSATION_PROVIDER,
   DEFAULT_IDENTITY_PROVIDER,
   SUPPORTED_PROVIDERS,
+  OFFERED_PROVIDERS,
   providerDescriptor,
   providerRecord,
 } from './providers'

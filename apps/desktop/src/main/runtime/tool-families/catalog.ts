@@ -1,7 +1,12 @@
 import { TASK_OUTCOMES } from '../../../shared/task-contracts'
 import { PAST_WORK_TRANSCRIPT_INPUT } from '../../../shared/past-work-search'
 import type { QuestionRecipient } from '../../../shared/question-contracts'
-import { type Provider, providerDescriptor, providerRecord, providerSchema } from '@brobot2/shared'
+import {
+  OFFERED_PROVIDERS,
+  type Provider,
+  providerDescriptor,
+  providerRecord,
+} from '@brobot2/shared'
 import { QUESTION_RECIPIENTS, RECIPIENT_MEANS } from '../../../shared/questions'
 import { THEME_TOOL_NAMES } from '../../themes/tool-words'
 import { type ToolsToldInText } from '../factory-text'
@@ -102,9 +107,8 @@ const AGENT_KIND_INPUT = toolInputVocabulary(['normal', 'service'] as const, {
     "'service' has one top-level conversation shared by the whole workspace, recorded when the agent is created. Give it work by address or profile name. You can ask it by profile name. It takes one request at a time, in order.",
 })
 
-// Zod exposes `.options` as an array even though `z.enum` proves it non-empty at construction.
 const PROVIDER_INPUT = toolInputVocabulary(
-  providerSchema.options as [Provider, ...Provider[]],
+  OFFERED_PROVIDERS as [Provider, ...Provider[]],
   providerRecord((provider) => providerDescriptor(provider).words.providerChoice),
 )
 

@@ -22,7 +22,7 @@ import {
 } from '../../../shared/runtime-ipc'
 import { OWN_INSTRUCTIONS_CHARS } from '../../../shared/own-instructions'
 import { PIECE_TITLE_CHARS } from '../../../shared/piece-called'
-import { ProviderConnectionUnavailable, type Provider, providerSchema } from '@brobot2/shared'
+import { OFFERED_PROVIDERS, ProviderConnectionUnavailable, type Provider } from '@brobot2/shared'
 import { TOOL_INPUT_ENUMS, type ToolName, documentedToolEnum, agentToolInput } from './catalog'
 import { whatADeliveryMet } from './delivery'
 import { WORK_FIELD_WORDS } from '../../../shared/work-fields'
@@ -303,9 +303,9 @@ export function createCreateAgentTool(
         problems.push(`${CREATE_SLUG_ARGUMENT} is required and must be ${PATH_SEGMENT_RULE}`)
       }
       const provider = args[CREATE_PROVIDER_ARGUMENT]
-      if (provider !== undefined && !providerSchema.safeParse(provider).success) {
+      if (provider !== undefined && !OFFERED_PROVIDERS.some((one) => one === provider)) {
         problems.push(
-          `${CREATE_PROVIDER_ARGUMENT} must be one of ${providerSchema.options.join(', ')}, or left out`,
+          `${CREATE_PROVIDER_ARGUMENT} must be one of ${OFFERED_PROVIDERS.join(', ')}, or left out`,
         )
       }
       const rules = args[CREATE_RULES_ARGUMENT]

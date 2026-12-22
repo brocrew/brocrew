@@ -4,7 +4,7 @@ import type { ModelCatalogues } from '../../models/catalogues'
 import { PROVIDER_NAME, type ConversationStartChoice } from '../../../shared/runtime-ipc'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { missingStartChoices, refuse, type SpawnRefusal } from '../spawn-rails'
-import { connectionModelsSaid, connectionSaid } from '../connections-said'
+import { connectionModelsSaid, connectionSaid, connectionsOffered } from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { aModelTheListDoesNotHold } from '../../models/model-rails'
 
@@ -33,7 +33,7 @@ export class StartChoices {
       readonly id: string
       readonly name: string
       readonly provider: Provider
-    }[] = this.deps().door.connections.list(),
+    }[] = connectionsOffered(this.deps().door.connections.list()),
   ): readonly string[] {
     return connections.map((one) => connectionSaid(one))
   }
@@ -57,7 +57,7 @@ export class StartChoices {
   }
 
   async launchChoicesForGive() {
-    const connections = this.deps().door.connections.list()
+    const connections = connectionsOffered(this.deps().door.connections.list())
     const lists = await Promise.all(
       connections.map(async ({ id, name, provider, status }) => {
         const label = `${name} (${id})`

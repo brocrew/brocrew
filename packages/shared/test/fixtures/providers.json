@@ -311,6 +311,7 @@
       }
     },
     "debugOnly": false,
+    "notPublicYet": true,
     "ownNotesPlacement": "profile-bundle",
     "connectionKind": "standard",
     "connections": {

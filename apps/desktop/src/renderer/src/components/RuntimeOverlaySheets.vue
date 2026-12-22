@@ -13,9 +13,9 @@ export type SheetStart = (
 
 <script setup lang="ts">
 import { computed, shallowRef, ref, watch, onBeforeUnmount, nextTick } from 'vue'
+import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import {
   agentName,
-  PROVIDER_NAME,
   type Provider,
   type ProviderCapabilityMap,
   type ProviderProgram,
@@ -77,7 +77,7 @@ const placementReadiness = computed(() => {
   const profile = placement.value
   if (profile === null) return null
   return Object.fromEntries(
-    (Object.keys(PROVIDER_NAME) as Provider[]).map((provider) => {
+    OFFERED_PROVIDERS.map((provider) => {
       const check = modelLists.readiness(provider, profile.profileId)
       const ready =
         props.programs?.[provider]?.standing === 'missing'
@@ -90,13 +90,12 @@ const placementReadiness = computed(() => {
   )
 })
 
-// Every provider, not only the one placed on: the popup reports each as unknown until it is read,
+// Every provider offered, not only the one placed on: the popup reports each as unknown until it is read,
 // and "Checking providers…" waits on every unknown one.
 function readPlacementReadiness(): void {
   const profile = placement.value
   if (profile && placementProvider.value)
-    for (const provider of Object.keys(PROVIDER_NAME) as Provider[])
-      void modelLists.read(provider, profile.profileId)
+    for (const provider of OFFERED_PROVIDERS) void modelLists.read(provider, profile.profileId)
 }
 
 function placementAuthChanged(profileId: string): void {

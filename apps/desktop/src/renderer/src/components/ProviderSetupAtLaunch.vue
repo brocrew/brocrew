@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import { useClientProviders } from '../client-provider/injection'
 import { onBeforeUnmount, onMounted, ref, shallowRef, watchEffect } from 'vue'
 import type { ApiKeyStatus, Provider, ProviderVersion } from '../../../shared/runtime-ipc'
@@ -15,7 +15,7 @@ const emit = defineEmits<{
 }>()
 
 const client = useClientProviders()
-const providers = [...SUPPORTED_PROVIDERS]
+const providers = [...OFFERED_PROVIDERS]
 
 const versions = shallowRef<Readonly<Record<Provider, ProviderVersion>> | null>(null)
 const setup = shallowRef<Awaited<ReturnType<typeof readProviderSetup>>>(null)

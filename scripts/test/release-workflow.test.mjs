@@ -172,7 +172,7 @@ describe('signed validation without a paid Windows build', () => {
     expect(job['runs-on']).toContain("'macos-15'")
     expect(job.permissions).toEqual({ contents: 'read' })
     const build = job.steps.find((step) => step.uses === './.github/actions/signed-mac')
-    expect(build.with.released).toBe('1')
+    expect(build.with.released).toBe('0')
     expect(build.with.version).toBe('${{ needs.flags.outputs.signing_version }}')
     const action = load(readFileSync(join(repo, '.github/actions/signed-mac/action.yml'), 'utf8'))
     const packageStep = action.runs.steps.find((step) => step.env?.BROCREW_RELEASE_BUILD)

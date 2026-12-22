@@ -20,6 +20,7 @@ import {
 } from '../../providers/index'
 import {
   ProviderConnectionUnavailable,
+  OFFERED_PROVIDERS,
   SUPPORTED_PROVIDERS,
   type ProviderConnection,
   type Provider,
@@ -30,7 +31,7 @@ import {
   providerConnections,
   staysOnItsMachine,
 } from '../host-connections'
-import { theConnectionsSaid } from '../connections-said'
+import { connectionsOffered, theConnectionsSaid } from '../connections-said'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { theProviderForAnAgentStart } from '../../../shared/agent-roster'
 import { CHECKING_A_FOLDER } from './unclaimed-sessions'
@@ -425,6 +426,7 @@ export class AgentKnowledgeAndSettings {
         return row === undefined ? [] : [{ provider, connectionId: row.id }]
       })[0]
       if (owned === undefined) return 'deleted'
+      if (only === undefined && !OFFERED_PROVIDERS.includes(owned.provider)) continue
       // Another provider's pick is not this provider's latest.
       if (only === undefined || owned.provider === only) return owned
     }
@@ -508,7 +510,8 @@ export class AgentKnowledgeAndSettings {
   resolveProviderLaunch(asked: ResolveProviderLaunchInput): ResolvedProviderLaunch {
     const profileId = asked.profileId ?? DEFAULT_PROFILE_ID
     const catalogues = this.host.modelCatalogues()
-    const identity = theProviderForAnAgentStart(catalogues.itsProvider(profileId), () => null)
+    const own = theProviderForAnAgentStart(catalogues.itsProvider(profileId), () => null)
+    const identity = own !== null && OFFERED_PROVIDERS.includes(own) ? own : null
     // A fresh form, with no provider named, asks for the latest pick's provider and connection as if
     // he had named them, so no provider's readiness moves it elsewhere. An agent's own provider
     // stays its own; the front door has none that a conversation it once started on can set.
@@ -558,7 +561,7 @@ export class AgentKnowledgeAndSettings {
   }
 
   connectionsForAgents() {
-    return this.deps.door.connections.list()
+    return connectionsOffered(this.deps.door.connections.list())
   }
 
   /** The set-up connections an agent can name in a refusal. */

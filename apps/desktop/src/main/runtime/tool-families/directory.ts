@@ -26,7 +26,7 @@ import {
   windowsReported,
 } from '../agent-tool-answer-words'
 import { PROVIDER_NAME, type ProviderUsageReading } from '../../../shared/runtime-ipc'
-import { type Provider } from '@brobot2/shared'
+import { OFFERED_PROVIDERS, type Provider } from '@brobot2/shared'
 import { READ_ONE_WITH_READ_DOCUMENT } from '../reply-rails'
 import { type ToolName, agentToolInput } from './catalog'
 import { WHEN_THE_ASK_LANDED } from './delivery'
@@ -623,6 +623,16 @@ export function createGetAgentStatusTool(
   }
 }
 
+/** A reading per provider, without the ones this build does not offer. */
+const ofOfferedProviders = <Reading>(
+  readings: Readonly<Record<Provider, Reading>>,
+): Record<Provider, Reading> =>
+  Object.fromEntries(
+    Object.entries(readings).filter(([provider]) =>
+      OFFERED_PROVIDERS.includes(provider as Provider),
+    ),
+  ) as Record<Provider, Reading>
+
 /** The models a connection's list held when it was last read, or `undefined` when it was not. */
 export type ModelsOfAConnection = (
   connection: ConnectionView,
@@ -709,12 +719,14 @@ export function createListProfilesTool(
           ? []
           : [`More profiles: pass ${reading.next} as cursor to list_profiles.`]),
       ]
-      const providers = Object.keys(reading.usage) as Provider[]
+      const usage = ofOfferedProviders(reading.usage)
+      const windowsSeen = ofOfferedProviders(reading.windowsSeen)
+      const providers = Object.keys(usage) as Provider[]
       const short = [
         ...head,
         ...reading.profiles.map((report) => profileText(report, false)),
         ...providers.map((provider) =>
-          providerUsageText(provider, reading.usage[provider], reading.readAt),
+          providerUsageText(provider, usage[provider], reading.readAt),
         ),
       ].join('\n')
       return answer(
@@ -733,11 +745,11 @@ export function createListProfilesTool(
           count: reading.count,
           count_covers: EVERY_AGENT_THIS_APP_HOLDS,
           ...(reading.next === undefined ? {} : { next: reading.next }),
-          provider_usage: providerUsagePayload(reading.usage, reading.readAt),
+          provider_usage: providerUsagePayload(usage, reading.readAt),
           usage_windows_seen: Object.fromEntries(
-            (Object.keys(reading.windowsSeen) as Provider[]).map((provider) => [
+            (Object.keys(windowsSeen) as Provider[]).map((provider) => [
               provider,
-              reading.windowsSeen[provider].map((one) => ({
+              windowsSeen[provider].map((one) => ({
                 window: one.window,
                 first_seen: clockTimeFrom(one.first, reading.readAt),
                 last_seen: clockTimeFrom(one.last, reading.readAt),
@@ -750,9 +762,9 @@ export function createListProfilesTool(
           ...head,
           ...reading.profiles.map((report) => profileText(report)),
           ...providers.flatMap((provider) => {
-            const seen = reading.windowsSeen[provider] ?? []
+            const seen = windowsSeen[provider] ?? []
             return [
-              providerUsageText(provider, reading.usage[provider], reading.readAt),
+              providerUsageText(provider, usage[provider], reading.readAt),
               ...(seen.length === 0
                 ? []
                 : [

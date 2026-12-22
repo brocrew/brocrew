@@ -178,7 +178,7 @@ import type {
   WorkflowAgent,
   WorkflowPhase,
 } from '@brobot2/runtime'
-import { DEFAULT_IDENTITY_PROVIDER } from '@brobot2/shared/providers'
+import { DEFAULT_IDENTITY_PROVIDER, OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 export { RUNTIME_CHANGE_SUBJECTS } from './runtime-ipc-parts/change-notices'
 export type {
   ConversationTurnEnding,
@@ -478,10 +478,10 @@ export function providerName(provider: Provider): string {
  *
  * ⚑ **Derived from {@link PROVIDER_NAME}, whose type is `Record<Provider, string>`**, so adding a
  * provider to the union fails the typecheck HERE, at the one table, and every sentence below then
- * names it without being touched.
+ * names it without being touched, once this build offers it.
  */
 function providerPossessives(conjunction: 'and' | 'or'): string {
-  const names = (Object.keys(PROVIDER_NAME) as Provider[]).map((p) => `${PROVIDER_NAME[p]}'s`)
+  const names = OFFERED_PROVIDERS.map((p) => `${PROVIDER_NAME[p]}'s`)
   const last = names[names.length - 1] ?? ''
   return names.length === 1 ? last : `${names.slice(0, -1).join(', ')} ${conjunction} ${last}`
 }

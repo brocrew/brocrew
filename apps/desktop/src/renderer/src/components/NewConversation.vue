@@ -1,5 +1,5 @@
 <script lang="ts">
-import { SUPPORTED_PROVIDERS } from '@brobot2/shared/providers'
+import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import type { LaunchRefusal } from '../../../shared/runtime-ipc'
 
 /** Whether the automatic sign-in check can add anything to the launch refusal. */
@@ -286,7 +286,7 @@ async function cancelSignIn(): Promise<void> {
   await signInHere.cancel()
 }
 
-const providers = computed<Provider[]>(() => [...SUPPORTED_PROVIDERS])
+const providers = computed<Provider[]>(() => [...OFFERED_PROVIDERS])
 
 /** The parent holds the only copy of the choices. */
 function choose(patch: Partial<LaunchChoices>): void {
