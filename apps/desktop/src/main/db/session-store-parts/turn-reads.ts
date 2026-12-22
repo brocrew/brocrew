@@ -186,14 +186,21 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     for (const id of sessionIds) stampClosedByTheQuit.run(at, id)
   })
   const SESSION_COLUMNS = `provider_session.id AS id, provider, external_ref, cwd, status, approval_mode, profile_id, reasoning_effort, model, plan_mode, plan_ended_at, model_or_effort_set_by_a_person_at, reported_model, reported_effort, adopted_at, restored_at, child_descent, provider_session.created_at AS created_at, provider_session.updated_at AS updated_at`
-  const HAS_EVENTS_COLUMN = `EXISTS (SELECT 1 FROM events
-                                       WHERE events.session_id = provider_session.id
-                                         AND events.generation = coalesce(g.active, 0)
-                                         AND events.ordinal NOT IN (
-                                           SELECT registered.ordinal FROM events AS registered
-                                            WHERE registered.type = 'service_registered'
-                                              AND registered.session_id = provider_session.id
-                                              AND registered.generation = coalesce(g.active, 0))) AS has_events`
+  // A turn row is written in the same transaction as the user_turn or provider_turn event that
+  // opens it, and no trim removes those, so a conversation with a turn in its active generation has
+  // events: the small turn index says so, and the events index is read only for a conversation with
+  // no turn (card 2429).
+  const HAS_EVENTS_COLUMN = `(EXISTS (SELECT 1 FROM turn
+                                    WHERE turn.session_id = provider_session.id
+                                      AND turn.generation = coalesce(g.active, 0))
+           OR EXISTS (SELECT 1 FROM events
+                       WHERE events.session_id = provider_session.id
+                         AND events.generation = coalesce(g.active, 0)
+                         AND events.ordinal NOT IN (
+                           SELECT registered.ordinal FROM events AS registered
+                            WHERE registered.type = 'service_registered'
+                              AND registered.session_id = provider_session.id
+                              AND registered.generation = coalesce(g.active, 0)))) AS has_events`
   const GENERATION_COLUMNS = `${HAS_EVENTS_COLUMN},
             g.normalizer_version AS normalizer_version,
             g.building AS building,

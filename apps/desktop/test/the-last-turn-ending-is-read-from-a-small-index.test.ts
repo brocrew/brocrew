@@ -102,3 +102,67 @@ it('names the index in every statement that reads an ending, and the plan reads 
     .join('\n')
   expect(plan).toContain(`COVERING INDEX ${LAST_ENDING_INDEX.name}`)
 })
+
+/**
+ * Card 2429: whether a conversation has events is asked of the small turn index first, since a turn
+ * is written with the event that opens it; the events index is read only for a conversation with
+ * no turn. The answer is the one the events index gives.
+ */
+it('says a conversation has events exactly as the events index says, for each kind of ledger', () => {
+  const { db, store } = aWorld()
+  const ledgers = ['turned', 'only-registered', 'only-chatter', 'empty', 'other-life']
+  for (const id of ledgers)
+    store.create({ id, provider: 'claude', profileId: id, cwd: '/fictional', approvalMode: 'ask' })
+  const event = db.prepare(
+    `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+     VALUES (?, ?, ?, ?, ?, '{}', 1)`,
+  )
+  const turn = db.prepare(
+    `INSERT INTO turn (id, session_id, ordinal, prompt, opened_at, generation)
+     VALUES (?, ?, 0, 'words', 1, ?)`,
+  )
+  event.run('e1', 'turned', 0, 1, 'service_registered')
+  event.run('e2', 'turned', 0, 2, 'user_turn')
+  turn.run('t1', 'turned', 0)
+  event.run('e3', 'only-registered', 0, 1, 'service_registered')
+  event.run('e4', 'only-chatter', 0, 1, 'assistant_message')
+  // Its newest life is the second; the first holds a turn, the second only a registration.
+  db.prepare(
+    `INSERT INTO derived_generation (session_id, active, normalizer_version, derived_through, highest, updated_at)
+     VALUES ('other-life', 1, 1, 0, 1, 1)`,
+  ).run()
+  event.run('e5', 'other-life', 0, 1, 'user_turn')
+  turn.run('t2', 'other-life', 0)
+  event.run('e6', 'other-life', 1, 1, 'service_registered')
+
+  const said = Object.fromEntries(
+    [...store.catalogue().resumable, ...store.catalogue().unresumable].map((row) => [
+      row.sessionId,
+      row.hasTranscript,
+    ]),
+  )
+  const events = db
+    .prepare(
+      `SELECT provider_session.id AS id,
+         EXISTS (SELECT 1 FROM events
+                  WHERE events.session_id = provider_session.id
+                    AND events.generation = coalesce(g.active, 0)
+                    AND events.ordinal NOT IN (
+                      SELECT registered.ordinal FROM events AS registered
+                       WHERE registered.type = 'service_registered'
+                         AND registered.session_id = provider_session.id
+                         AND registered.generation = coalesce(g.active, 0))) AS has
+       FROM provider_session LEFT JOIN derived_generation g ON g.session_id = provider_session.id`,
+    )
+    .all() as { id: string; has: number }[]
+
+  expect(said).toMatchObject({
+    turned: true,
+    'only-registered': false,
+    'only-chatter': true,
+    empty: false,
+    'other-life': false,
+  })
+  for (const { id, has } of events.filter(({ id }) => ledgers.includes(id)))
+    expect(said[id], id).toBe(has === 1)
+})
