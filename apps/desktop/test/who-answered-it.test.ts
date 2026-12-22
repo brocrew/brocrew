@@ -19,7 +19,7 @@ import {
   WHO_DID_IT,
   WHO_DID_IT_SAYS,
   didIt,
-  nothingRecordsWho,
+  nobodyRecordedAnswering,
   whoAnsweredIt,
   type ActedBy,
 } from '../src/shared/who-did-it'
@@ -211,7 +211,7 @@ describe('who answered it', () => {
       expect(permission.outcome).toBe('allow')
       expect(permission.by).toBeUndefined()
 
-      expect(whoAnsweredIt(permission.by)).toBe('Nothing in the ledger records who answered it')
+      expect(whoAnsweredIt(permission.by)).toBeNull()
     })
 
     it('a card a TEARDOWN settled carries no actor and no ledger gap — it is a third population', () => {
@@ -268,9 +268,8 @@ describe('who answered it', () => {
       expect(didIt(actor)).toBe('sess_the_parent')
     })
 
-    it('the missing-actor sentence is shared by the card and digest', async () => {
-      expect(whoAnsweredIt(undefined)).toBe(nothingRecordsWho('answered', 1))
-      expect(whoAnsweredIt(undefined)).toBe('Nothing in the ledger records who answered it')
+    it('a missing actor: the card says nothing, the digest says nobody is recorded', async () => {
+      expect(whoAnsweredIt(undefined)).toBeNull()
 
       store.create({
         id: 'sess_old',
@@ -287,11 +286,9 @@ describe('who answered it', () => {
       const digest = distil(store.digestWindow(FROM, TO), (id) => id.replace('sess_', ''))
       const line = digest.lines.find((one) => one.kind === 'request-answered')
       expect(line, 'the digest drew no answered line').toBeDefined()
-      expect(line!.text).toContain(nothingRecordsWho('answered', 1))
+      expect(line!.text).toContain('Nobody is recorded as answering it.')
 
-      expect(nothingRecordsWho('answered', 2)).toBe(
-        'Nothing in the ledger records who answered them',
-      )
+      expect(nobodyRecordedAnswering(2)).toBe('Nobody is recorded as answering them')
     })
 
     it('a word off a replayed ledger this build has no sentence for is said as itself, never `undefined`', () => {

@@ -226,11 +226,11 @@ describe('477 · who did it', () => {
 
     // 🔴 **Both clauses, each about its own population, in one sentence.** ⛔ Two requests, one
     // named actor, one silence — and the silence is counted off the SILENT rows. A sentence that
-    // said *"Nothing in the ledger records who answered them"* about both would have lent the old
+    // said *"Nobody is recorded as answering them"* about both would have lent the old
     // row's absence to the new one; one that dropped the clause would have lent the new row's
     // person to the old one. Neither is drawn.
     expect(said('request-answered')).toBe(
-      '2 requests were answered. Who answered: 1 · a person. Nothing in the ledger records who answered it.',
+      '2 requests were answered. Who answered: 1 · a person. Nobody is recorded as answering it.',
     )
 
     // ⛔ **And a window holding ONLY old rows composes `465`'s sentence byte for byte.** ⚑ HO-029
@@ -244,7 +244,7 @@ describe('477 · who did it', () => {
       outcome: 'answered',
     })
     expect(said('request-answered', TO, NEXT_TO)).toBe(
-      '1 request was answered. Nothing in the ledger records who answered it.',
+      '1 request was answered. Nobody is recorded as answering it.',
     )
   })
 

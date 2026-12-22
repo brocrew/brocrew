@@ -237,7 +237,7 @@ describe('465 · a person who never answered', () => {
     // ⛔ **`465`'s sentence is not drawn for EITHER**, because both rows record an answerer. It is
     // still drawn — for the rows written before this app recorded one, which the next case plants.
     for (const door of ['by-a-person', 'by-an-agent'] as const) {
-      expect(said(door), door).not.toContain('Nothing in the ledger records')
+      expect(said(door), door).not.toContain('Nobody is recorded as answering')
     }
     // ⛔ **Still `observed`, and still `saidBy: null`.** ⚑ The line names an actor the ROW carries;
     // it is not an agent's claim, and `465`'s type-level requirement is untouched by this dispatch
@@ -261,7 +261,7 @@ describe('465 · a person who never answered', () => {
     const line = digestOf().lines.find((one) => one.kind === 'request-answered')
     expect(line?.count).toBe(2)
     expect(line?.text).toBe(
-      '2 requests were answered. Nothing in the ledger records who answered them.',
+      '2 requests were answered. Nobody is recorded as answering them.',
     )
   })
 
@@ -480,7 +480,7 @@ describe('465 · a person who never answered', () => {
         'is a person’s to give.',
       'question-escalated': '1 question ran past a deadline and reached a person.',
       'question-lost': '1 question was still open when the app last went away.',
-      'request-answered': '1 request was answered. Nothing in the ledger records who answered it.',
+      'request-answered': '1 request was answered. Nobody is recorded as answering it.',
       // 🔴 **709 · R43 — the row is the ASK**, and the turn line below is the provider's word: here
       // the one turn COMPLETED, so *"Work was stopped"* beside it was the relabel's sentence.
       'work-interrupted': 'Work was asked to stop 1 time.',

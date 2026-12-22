@@ -16,7 +16,7 @@ import {
   type ObservedLineKind,
   type NativeFanOut,
 } from '../../shared/digest'
-import { nothingRecordsWho, whoDidItSays } from '../../shared/who-did-it'
+import { nobodyRecordedAnswering, whoDidItSays } from '../../shared/who-did-it'
 import { whereItWent } from '../../shared/questions'
 import { ASKED_TO_STOP } from '../../shared/how-work-stopped'
 import { pieceLine } from '../../shared/piece-called'
@@ -51,9 +51,8 @@ function whoClause(counts: Map<string, number>, lead: string): string {
   return counts.size === 0 ? '' : ` ${lead}: ${eachWord(counts, whoDidItSays)}.`
 }
 
-function nobodyClause(count: number, verb: string): string {
-  // The sentence comes from shared/who-did-it, which the question and permission cards also use.
-  return count === 0 ? '' : ` ${nothingRecordsWho(verb, count)}.`
+function nobodyClause(count: number): string {
+  return count === 0 ? '' : ` ${nobodyRecordedAnswering(count)}.`
 }
 
 interface Grouped {
@@ -460,7 +459,7 @@ function sentence(kind: ObservedLineKind, group: Grouped, tally: Tally): string 
       return `${many(group.count, 'request was', 'requests were')} answered.${whoClause(
         tally.answerers,
         'Who answered',
-      )}${nobodyClause(tally.answeredByNobodyRecorded, 'answered')}`
+      )}${nobodyClause(tally.answeredByNobodyRecorded)}`
     case 'work-interrupted':
       // Counts the ask: a turn may still complete after it.
       return `Work was ${ASKED_TO_STOP} ${many(group.count, 'time', 'times')}.`

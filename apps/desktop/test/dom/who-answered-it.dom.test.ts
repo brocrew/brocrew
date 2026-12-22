@@ -92,11 +92,10 @@ describe('§1 · the permission card — always a person, and it says so', () =>
     expect(m.q('permission-answered-by').textContent?.trim()).toBe('by a person')
   })
 
-  it('⛔ a row written before `477` draws `465`’s sentence, and never a blank', () => {
+  it('⛔ a row written before `477` says nothing about who answered it', () => {
     const m = mount(PermissionCard, { item: permissionCard(undefined) }, { width: 900 })
-    const said = m.q('permission-answered-by')
-    expect(said.textContent?.trim()).toBe('Nothing in the ledger records who answered it')
-    expect(visible(said)).toBe(true)
+    expect(m.q('permission-verdict').textContent?.trim()).toBe('Approved')
+    expect(m.all('permission-answered-by')).toHaveLength(0)
   })
 
   it('🔴 a card a TEARDOWN settled draws NOTHING about an actor — the third population', () => {
@@ -152,11 +151,9 @@ describe('§2 · the question card — where the actor genuinely varies', () => 
     expect(m.q('user-input-answered-by').textContent?.trim()).toBe('by a person')
   })
 
-  it('⛔ an old row draws the sentence, and a teardown draws nothing', () => {
+  it('⛔ an old row and a teardown both draw nothing about who answered', () => {
     const old = mount(QuestionCard, { item: questionCard(undefined) }, { width: 900 })
-    expect(old.q('user-input-answered-by').textContent?.trim()).toBe(
-      'Nothing in the ledger records who answered it',
-    )
+    expect(old.all('user-input-answered-by')).toHaveLength(0)
 
     const item = card('userInput', [QUESTION], 'settled when this conversation was last open')
     const torn = mount(QuestionCard, { item }, { width: 900 })
