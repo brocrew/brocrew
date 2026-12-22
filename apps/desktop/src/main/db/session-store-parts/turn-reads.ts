@@ -286,6 +286,13 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
       ORDER BY ordinal`,
   )
   const selectQuestionsRaised = prepareQuestionsRaised(db)
+  // Whether a question row was written after a kept fold of the questions.
+  const selectQuestionsRaisedMoved = db.prepare(
+    `SELECT 1 FROM events INDEXED BY events_kind_owner_idx
+      WHERE ${FOLD_TERM} AND session_id = @session AND generation = @generation
+        AND ordinal > @after AND type IN ('user_input_request', 'question_asked')
+      LIMIT 1`,
+  )
   const selectAProviderTurnsOpening = db.prepare(
     `SELECT 1 AS began FROM events WHERE turn_id = ? AND type = 'provider_turn' LIMIT 1`,
   )
@@ -466,6 +473,8 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     foldQuestionsRaisedInSession,
     // The newest row of a question is the question: appended rows are read on top of the kept map.
     (sessionId, generation, after, held) => {
+      if (selectQuestionsRaisedMoved.get({ session: sessionId, generation, after }) === undefined)
+        return held
       let readable = true
       const rows = selectQuestionsRaised.iterate(sessionId, generation, after)
       const added = wordsIn(
@@ -954,6 +963,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     selectRoutedRequestEvents,
     selectRoutedRequestEventsAfter,
     selectQuestionsRaised,
+    selectQuestionsRaisedMoved,
     selectTheTurnsOpening,
     newestOfType,
     eventsFrom,

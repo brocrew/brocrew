@@ -120,6 +120,7 @@ export function createSessionStore(
   })
   const {
     selectQuestionsRaised,
+    selectQuestionsRaisedMoved,
     selectRoutedRequestEvents,
     selectRoutedRequestEventsAfter,
   } = turnReads
@@ -209,6 +210,7 @@ export function createSessionStore(
     selectRoutedRequestEvents,
     selectRoutedRequestEventsAfter,
     selectQuestionsRaised,
+    selectQuestionsRaisedMoved,
     selectTheDecisionOn,
   ]) {
     theFoldIndexHolds(read)
