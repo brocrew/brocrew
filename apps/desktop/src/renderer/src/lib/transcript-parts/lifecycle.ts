@@ -161,9 +161,10 @@ export function markReopened(state: TranscriptState): void {
   // session. Both are claims about NOW, and the only true one on reopen is that nothing is running.
   state.activity = null
   closeThinking(state)
-  // The replayed checklist stands as the last state that turn recorded — it is history now, and a
-  // NEW turn's plan must open its own block rather than overwrite what we just replayed (028).
+  // The replayed checklist stands as history, and a NEW turn's plan must open its own block rather
+  // than overwrite it (028). Its unfinished step is not running either, so it rests as pending.
   state.planId = null
+  restActiveSteps(state)
   stopRunningSubAgents(state) // whatever it was doing died with the last session (029)
   stopOpenToolCalls(state) // and so did whatever it had running (074)
   stopDetachedWork(state) // …and so did what it had deliberately left running (248)
@@ -274,6 +275,9 @@ export function markTerminal(state: TranscriptState, reason: string): void {
   // the two sweeps differ: a detached command survives its TURN by definition, and dies with the CLI
   // child that owns it — which is what this event says has happened.
   stopDetachedWork(state)
+  // Nor is the checklist's unfinished step running: a stream that breaks mid-turn records no turn
+  // ending to rest it.
+  restActiveSteps(state)
   // ⛔ **…but the SCHEDULE outlives this** (258 §2): the jobs stand, and this app starts the
   // conversation again in time for those its provider brings back (D-029) — see
   // {@link ScheduleRegistry.jobs}.
@@ -624,7 +628,7 @@ export function stopRunningSubAgents(state: TranscriptState, sparing?: ReadonlyS
   }
 }
 
-/** A checklist step still `active` when its turn ends did not finish: it is `pending` again. */
+/** A checklist step still `active` when its turn is over did not finish: it is `pending` again. */
 export function restActiveSteps(state: TranscriptState): void {
   for (const item of state.items) {
     if (item.kind !== 'plan') continue
