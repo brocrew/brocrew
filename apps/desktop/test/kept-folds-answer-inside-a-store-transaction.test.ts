@@ -57,7 +57,14 @@ const raw = (id: string, type: string, payload: object, at: number): void => {
   db.prepare(
     `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
      VALUES (?, ?, 0, ?, ?, ?, ?)`,
-  ).run(`raw-${id}-${store.nextOrdinal(id)}`, id, store.nextOrdinal(id), type, JSON.stringify(payload), at)
+  ).run(
+    `raw-${id}-${store.nextOrdinal(id)}`,
+    id,
+    store.nextOrdinal(id),
+    type,
+    JSON.stringify(payload),
+    at,
+  )
 }
 const routed = (id: string, requestId: string): void => {
   put(id, {
@@ -108,12 +115,7 @@ it('a write inside a store transaction makes a read in it fold the touched conve
       'answered',
     ])
     expect(wholeRoutedFolds()).toBe(1)
-    raw(
-      'c',
-      'user_decision',
-      { type: 'user_decision', requestId: 'r2', outcome: 'answered' },
-      NOW,
-    )
+    raw('c', 'user_decision', { type: 'user_decision', requestId: 'r2', outcome: 'answered' }, NOW)
     routed('c', 'r2')
     ran.length = 0
     expect(store.routedRequestsOf('c', rowsUnreadOnce()).map((one) => one.state)).toEqual([
