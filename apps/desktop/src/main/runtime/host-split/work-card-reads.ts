@@ -402,17 +402,12 @@ export class WorkCardReads {
     }
   }
 
-  stoppedCardFor(
-    sessionId: string,
-    _by: Caller,
-    _me: string | null,
-    seeHeldPiece?: (piece: PieceRow) => void,
-  ): AgentCard | null {
+  stoppedCardFor(sessionId: string, _by: Caller, _me: string | null): AgentCard | null {
     void _by
     void _me
     const stopped = this.host.startable(sessionId)
     if (stopped === null) return null
-    return this.stoppedCard(stopped, this.cardReads(), seeHeldPiece)
+    return this.stoppedCard(stopped, this.cardReads())
   }
 
   stoppedCard(

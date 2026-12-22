@@ -79,12 +79,7 @@ interface AgentDirectoryReadsHost {
     reads: CardReads,
     seeHeldPiece?: (piece: PieceRow) => void,
   ): AgentCard
-  stoppedCardFor(
-    sessionId: string,
-    _by: Caller,
-    _me: string | null,
-    seeHeldPiece?: (piece: PieceRow) => void,
-  ): AgentCard | null
+  stoppedCardFor(sessionId: string, _by: Caller, _me: string | null): AgentCard | null
   theOneInItsPlace(sessionId: string): string
   theServiceAgent(
     profile: string,

@@ -2584,8 +2584,7 @@ export class RuntimeHost implements LiveHost {
     startable: (sessionId) => this.resuming.startable(sessionId),
     stoppedCard: (stopped, reads, seeHeldPiece) =>
       this.workCardReads.stoppedCard(stopped, reads, seeHeldPiece),
-    stoppedCardFor: (sessionId, _by, _me, seeHeldPiece) =>
-      this.workCardReads.stoppedCardFor(sessionId, _by, _me, seeHeldPiece),
+    stoppedCardFor: (sessionId, _by, _me) => this.workCardReads.stoppedCardFor(sessionId, _by, _me),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     theServiceAgent: (profile) => this.serviceConversations.theServiceAgent(profile),
     theServiceOf: (conversation, rootlessReading) =>
