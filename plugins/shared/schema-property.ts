@@ -33,3 +33,28 @@ export function numberProperty(p: NumberProperty): Record<string, unknown> {
     ...(p.max !== undefined ? { maximum: p.max } : {}),
   }
 }
+export interface ToolSpec<P> {
+  name: string
+  description: string
+  props: Record<string, P>
+  required?: readonly string[]
+  /** The arguments that name files the tool takes. */
+  files?: readonly string[]
+}
+/** A tool's input schema: these properties, the required ones, and nothing else. */
+export function objectSchema(
+  properties: Record<string, unknown>,
+  required: readonly string[] | undefined,
+): {
+  type: 'object'
+  properties: Record<string, unknown>
+  required?: string[]
+  additionalProperties: false
+} {
+  return {
+    type: 'object',
+    properties,
+    ...(required?.length ? { required: [...required] } : {}),
+    additionalProperties: false,
+  }
+}

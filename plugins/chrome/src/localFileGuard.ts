@@ -3,6 +3,7 @@ import {
   assertFilePathPrefix,
   below,
   pathFor,
+  realPathInsideRoots,
   same,
   type PathApi,
 } from '../../shared/local-file-path.js'
@@ -110,32 +111,13 @@ export function openGuardedFile(
   const realpath = (p: string): string => (win ? io.realpathSync.native(p) : io.realpathSync(p))
   assertFilePathPrefix(input, win, refuse)
   const requested = P.resolve(expand(input.trim(), cfg.hostHome, P, win))
-  const mapped = toContainer(requested, cfg, P, win)
-  let real: string
-  try {
-    real = realpath(mapped)
-  } catch {
-    refuse('the file does not exist or cannot be read')
-  }
-  let matched = false
-  for (const root of cfg.roots) {
-    const hostRoot = P.resolve(expand(root, cfg.hostHome, P, win))
-    let realRoot: string
-    try {
-      realRoot = realpath(toContainer(hostRoot, cfg, P, win))
-    } catch {
-      continue
-    }
-    if (below(real, realRoot, P.sep, win) !== null) {
-      matched = true
-      break
-    }
-  }
-  if (!matched) {
-    refuse(
-      `it is outside the allowed folder (${cfg.roots.map((r) => r.replace(cfg.hostHome, '~')).join(', ')}), or a link points outside it`,
-    )
-  }
+  const real = realPathInsideRoots(
+    toContainer(requested, cfg, P, win),
+    cfg.roots.map((root) => toContainer(P.resolve(expand(root, cfg.hostHome, P, win)), cfg, P, win)),
+    cfg.roots.map((r) => r.replace(cfg.hostHome, '~')).join(', '),
+    { realpath, P, win },
+    refuse,
+  )
   const file = openResolvedFile(real, cfg, io, win, LocalFileGuardError)
   const { fd: fdFinal, size, close } = file
   return {
