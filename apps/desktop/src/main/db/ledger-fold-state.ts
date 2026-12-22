@@ -143,7 +143,7 @@ export function createLedgerFoldState(
   }
 
   function keptUntilItsLedgerGrows<T>(
-    fold: (sessionId: string, noteSkip?: SkipNote) => T,
+    foldWhole: (sessionId: string, noteSkip?: SkipNote) => T,
     carriedForward?: CarriedForward<T>,
     snapshotKey?: string,
   ): ((sessionId: string, noteSkip?: SkipNote, unkept?: (sessionId: string) => T) => T) & {
@@ -154,15 +154,18 @@ export function createLedgerFoldState(
     if (snapshotKey !== undefined) snapshotAnswers?.set(snapshotKey, folded)
     keptFolds.push(folded)
     const note = snapshotAnswers?.noteWholeFold
-    const whole = (sessionId: string, run: () => T): T => {
-      if (note === undefined || snapshotKey === undefined) return run()
-      const began = performance.now()
-      try {
-        return run()
-      } finally {
-        note(snapshotKey, sessionId, performance.now() - began)
-      }
-    }
+    // Each fold made whole is timed for `noteWholeFold`; an `unkept` read is timed by its keeper.
+    const fold =
+      note === undefined || snapshotKey === undefined
+        ? foldWhole
+        : (sessionId: string, noteSkip?: SkipNote): T => {
+            const began = performance.now()
+            try {
+              return foldWhole(sessionId, noteSkip)
+            } finally {
+              note(snapshotKey, sessionId, performance.now() - began)
+            }
+          }
     const keep = (sessionId: string, kept: KeptFold<T>): void => {
       // Most recently used last, so the cap drops the conversation unread longest.
       folded.delete(sessionId)
@@ -173,7 +176,7 @@ export function createLedgerFoldState(
       }
     }
     // The same answer, only where it is kept and still current: this read never makes the fold.
-    onlyIfKept.set(fold, (sessionId) => {
+    onlyIfKept.set(foldWhole, (sessionId) => {
       if (!theFoldsMayBeKept()) return null
       const { generation, newest } = foldHead(sessionId)
       const held = folded.get(sessionId)
@@ -206,16 +209,12 @@ export function createLedgerFoldState(
           folded.delete(sessionId)
         }
       }
-      // An `unkept` read is noted by its own keeper.
-      if (noteSkip === undefined)
-        return unkept === undefined ? whole(sessionId, () => fold(sessionId)) : unkept(sessionId)
+      if (noteSkip === undefined) return (unkept ?? fold)(sessionId)
       let readEveryRow = true
-      const answer = whole(sessionId, () =>
-        fold(sessionId, (ordinal, cause) => {
-          readEveryRow = false
-          noteSkip(ordinal, cause)
-        }),
-      )
+      const answer = fold(sessionId, (ordinal, cause) => {
+        readEveryRow = false
+        noteSkip(ordinal, cause)
+      })
       if (readEveryRow && (oneSnapshot || !db.inTransaction))
         keep(sessionId, { generation, newest, answer })
       return answer

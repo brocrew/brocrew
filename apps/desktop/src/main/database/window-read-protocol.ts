@@ -685,9 +685,7 @@ export const wholeFoldsMade = z
   .object({
     folds: z.number().int().positive().safe(),
     ms: z.number().int().nonnegative().safe(),
-    top: z
-      .array(z.tuple([z.string(), z.string(), z.number().int().nonnegative().safe()]))
-      .max(3),
+    top: z.array(z.tuple([z.string(), z.string(), z.number().int().nonnegative().safe()])).max(3),
   })
   .strict()
 export type WholeFoldsMade = z.infer<typeof wholeFoldsMade>

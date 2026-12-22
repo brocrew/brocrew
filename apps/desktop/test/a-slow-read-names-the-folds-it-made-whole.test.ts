@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import type { WindowReadResult } from '../src/main/database/window-read-protocol'
+import { windowFoldCache } from '../src/main/db/window-fold-cache'
 import { aFilesWorkspace, aGivenTaskTold } from './helpers/a-given-task-told'
 import { aFoldCountingEngine } from './helpers/fold-counting-engine'
 
@@ -15,12 +16,19 @@ function fixture() {
   for (const id of conversations) f.status(id, 'working')
   const given = aGivenTaskTold(f)
   f.status(given.holder, 'working')
+  // The holder asks the person something, so the listing folds its routes.
+  f.store.append(
+    given.holder,
+    f.store.nextOrdinal(given.holder),
+    { type: 'request_routed', requestId: 'req_fictional', to: 'a-person', parent: null } as never,
+    3,
+  )
   return { ...f, conversations, holder: given.holder }
 }
 
 const tokenOf = (result: WindowReadResult) => (result as { cacheToken: string }).cacheToken
 
-it('names the folds a read made whole, and none it kept or carried forward', () => {
+it('sums what a read folded whole, with the three longest by kind and conversation', () => {
   const f = fixture()
   const { engine } = aFoldCountingEngine(f.file)
 
@@ -33,21 +41,33 @@ it('names the folds a read made whole, and none it kept or carried forward', () 
     expect(f.conversations).toContain(sessionId)
     expect(ms).toBeGreaterThanOrEqual(0)
   }
+  expect(cold?.ms).toBeGreaterThanOrEqual(Math.max(...(cold?.top ?? []).map(([, , ms]) => ms)))
 
-  const warm = (changed: string[]) =>
+  engine.read({ kind: 'listing', reuse: { token, changed: [], touched: [] } })
+  expect(engine.wholeFoldsMade()).toBeUndefined()
+})
+
+it('notes each fold made whole, routes included, and none kept or carried forward', () => {
+  const f = fixture()
+  const { engine } = aFoldCountingEngine(f.file)
+  const noted = vi.fn<(kind: string, sessionId: string, ms: number) => void>()
+  Object.assign(engine, { answers: windowFoldCache(undefined, noted) })
+
+  const token = tokenOf(engine.read({ kind: 'listing' }))
+  expect(noted).toHaveBeenCalled()
+  const warm = (changed: string[]) => {
+    noted.mockClear()
     engine.read({ kind: 'listing', reuse: { token, changed, touched: changed } })
-  warm([])
-  expect(engine.wholeFoldsMade()).toBeUndefined()
+    return noted.mock.calls
+  }
+  expect(warm([])).toEqual([])
 
-  // A ledger named as changed is folded whole again, routes among its folds.
-  warm([f.holder])
-  const again = engine.wholeFoldsMade()
-  expect(again?.top.map(([, sessionId]) => sessionId)).toEqual(again?.top.map(() => f.holder))
-  expect(again?.top.map(([kind]) => kind)).toContain('routes')
-  expect(again?.ms).toBeGreaterThanOrEqual(0)
+  // A ledger named as changed is folded whole again, its routes among its folds.
+  const again = warm([f.holder])
+  expect(again.map(([, sessionId]) => sessionId)).toEqual(again.map(() => f.holder))
+  expect(again.map(([kind]) => kind)).toContain('routes')
 
-  // An append is carried forward.
+  // An appended row is carried forward.
   f.status(f.holder, 'idle')
-  warm([])
-  expect(engine.wholeFoldsMade()).toBeUndefined()
+  expect(warm([])).toEqual([])
 })
