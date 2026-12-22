@@ -1,7 +1,32 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { vi } from 'vitest'
-import type { AppDatabase } from '../../src/main/db/connection'
-import type { SessionStore } from '../../src/main/db/session-store'
+import { type AppDatabase, openDatabase } from '../../src/main/db/connection'
+import { applyMigrations } from '../../src/main/db/migrate'
+import { createSessionStore, type SessionStore } from '../../src/main/db/session-store'
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
+
+const migrations = join(dirname(fileURLToPath(import.meta.url)), '../../src/main/db/migrations')
+
+/** A store on a migrated file of its own, recording every read its connection runs. */
+export function aRecordedStore(prefix: string, now: number) {
+  const folder = mkdtempSync(join(tmpdir(), prefix))
+  const file = join(folder, 'brobot2.sqlite')
+  const db = openDatabase(file)
+  applyMigrations(db, migrations)
+  const ran: string[] = []
+  recordReads(db, ran)
+  const store = createSessionStore(db, () => now)
+  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  const close = (): void => {
+    vi.restoreAllMocks()
+    db.close()
+    rmSync(folder, { recursive: true, force: true })
+  }
+  return { folder, file, db, store, ran, close }
+}
 
 /** Records the SQL of every read `target` runs, whether it materializes rows or streams them. */
 export function recordReads(target: AppDatabase, ran: string[]): void {

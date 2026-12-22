@@ -1,26 +1,15 @@
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it } from 'vitest'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import type { TranscriptEvent } from '../src/shared/conversation-events'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
-import {
-  aQuestionRouted,
-  aRawRow,
-  recordReads,
-  wholeRoutedFoldsIn,
-} from './helpers/kept-fold-ledgers'
+import { aQuestionRouted, aRawRow, aRecordedStore, wholeRoutedFoldsIn } from './helpers/kept-fold-ledgers'
 
 /**
  * Inside a store transaction a kept fold that is still current answers: every write on the store's
  * connection forgets the folds of the conversation it touched, inside a transaction too, and a
  * rollback only undoes writes whose folds are already gone. Nothing folded there is kept.
  */
-const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const NOW = Date.UTC(2026, 9, 16, 4)
 
 let folder: string
@@ -28,23 +17,11 @@ let file: string
 let db: AppDatabase
 let store: SessionStore
 let ran: string[]
-
+let close: () => void
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), 'brobot2-kept-in-a-transaction-'))
-  file = join(folder, 'brobot2.sqlite')
-  db = openDatabase(file)
-  applyMigrations(db, migrations)
-  ran = []
-  recordReads(db, ran)
-  store = createSessionStore(db, () => NOW)
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  ;({ folder, file, db, store, ran, close } = aRecordedStore('brobot2-kept-in-a-transaction-', NOW))
 })
-
-afterEach(() => {
-  vi.restoreAllMocks()
-  db.close()
-  rmSync(folder, { recursive: true, force: true })
-})
+afterEach(() => close())
 
 const conversation = (id: string): void =>
   store.create({ id, provider: 'claude', cwd: folder, approvalMode: 'ask', profileId: 'agent' })

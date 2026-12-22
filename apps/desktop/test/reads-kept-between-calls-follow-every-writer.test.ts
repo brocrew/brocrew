@@ -1,20 +1,10 @@
 import type { TranscriptEvent } from '../src/shared/conversation-events'
-import { mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { type AppDatabase, openDatabase } from '../src/main/db/connection'
-import { applyMigrations } from '../src/main/db/migrate'
 import { WALL_QUEUE_AT_MOST } from '../src/main/db/provider-wall-watch'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
 import { rowsUnreadOnce } from '../src/shared/rows-unread'
-import {
-  aQuestionRouted,
-  aRawRow,
-  recordReads,
-  wholeRoutedFoldsIn,
-} from './helpers/kept-fold-ledgers'
+import { aQuestionRouted, aRawRow, aRecordedStore, wholeRoutedFoldsIn } from './helpers/kept-fold-ledgers'
 
 /**
  * The reads the main thread repeats are kept between calls and carried forward with the rows
@@ -22,7 +12,6 @@ import {
  * one conversation's routed requests, questions and receipts. Each writer that can change an answer
  * is shown to change it, and a kept answer is always what reading everything again says.
  */
-const migrations = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 const NOW = Date.UTC(2026, 9, 16, 4)
@@ -36,22 +25,11 @@ let store: SessionStore
 /** The SQL of every statement run on the store's connection, in order. */
 let ran: string[]
 
+let close: () => void
 beforeEach(() => {
-  folder = mkdtempSync(join(tmpdir(), 'brobot2-kept-reads-'))
-  file = join(folder, 'brobot2.sqlite')
-  db = openDatabase(file)
-  applyMigrations(db, migrations)
-  ran = []
-  recordReads(db, ran)
-  store = createSessionStore(db, () => NOW)
-  vi.spyOn(console, 'warn').mockImplementation(() => {})
+  ;({ folder, file, db, store, ran, close } = aRecordedStore('brobot2-kept-reads-', NOW))
 })
-
-afterEach(() => {
-  vi.restoreAllMocks()
-  db.close()
-  rmSync(folder, { recursive: true, force: true })
-})
+afterEach(() => close())
 
 const conversation = (id: string, provider: 'claude' | 'codex' = 'claude'): string => {
   store.create({ id, provider, cwd: folder, approvalMode: 'ask', profileId: 'agent' })
