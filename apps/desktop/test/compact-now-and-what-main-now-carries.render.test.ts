@@ -37,6 +37,7 @@ import type {
 import type { WhoCalledWhom, WorkEdge } from '../src/shared/who-called-whom'
 import { everythingOverTheWire } from './lib/the-wire'
 import { CLAUDE_COMPACTION_NOTE, CODEX_COMPACTION_NOTE } from './provider-capability-fixture'
+import { emptyStateReads } from './lib/listing-of'
 
 /**
  * Compact now, and what main now carries: the halves a node process can reach.
@@ -379,6 +380,7 @@ function aBridge(): { bridge: RuntimeBridge; launches: Map<string, Pending>; can
   const launches = new Map<string, Pending>()
   const cancelled: string[] = []
   const bridge = {
+    ...emptyStateReads(),
     onEvent: () => () => {},
     onLiveness: () => () => {},
     attachOpen: () => Promise.resolve({ sessions: [] }),

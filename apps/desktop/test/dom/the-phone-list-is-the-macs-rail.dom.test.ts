@@ -23,6 +23,7 @@ import { mount, unmountAll } from './harness'
 import { memoryStorage } from './memory-storage'
 import { aPhoneWhoseMacAlsoAnswers } from './phone-fake-mac'
 import { conv, forestOf, task } from './forest-fixture'
+import { emptyStateReads } from '../lib/listing-of'
 
 const DAY = 86_400_000
 const now = Date.now()
@@ -138,6 +139,7 @@ const handedOver = (id: string) => {
 async function heldOnTheMac(id: string): Promise<readonly SessionRecord[]> {
   const quiet = () => () => {}
   const store = createSessionStore({
+    ...emptyStateReads(),
     look: async () => handedOver(id),
     onEvent: quiet,
     onLiveness: quiet,

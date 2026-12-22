@@ -3,6 +3,7 @@ import { createSessionStore, type SessionStore } from '../src/renderer/src/lib/s
 import type { RuntimeBridge } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
 import { readingOf } from './lib/forest-fixture'
+import { emptyStateReads } from './lib/listing-of'
 
 const stores: SessionStore[] = []
 afterEach(() => {
@@ -25,6 +26,7 @@ describe('an unavailable host read never claims that the workspace is empty', ()
       throw new Error('The fictional host is restarting')
     })
     const bridge = everythingOverTheWire({
+      ...emptyStateReads(),
       onEvent: () => () => {},
       onLiveness: () => () => {},
       [reader]: failure,
@@ -48,6 +50,7 @@ describe('an unavailable host read never claims that the workspace is empty', ()
       .mockResolvedValueOnce(reading)
     const store = createSessionStore(
       everythingOverTheWire({
+        ...emptyStateReads(),
         onEvent: () => () => {},
         onLiveness: () => () => {},
         forestReading: read,
@@ -68,6 +71,7 @@ it('keeps a failed graph page distinct from an empty page', async () => {
     .mockResolvedValueOnce({ nodes: readingOf([]).nodes, gone: [], readAt: 55 })
   const store = createSessionStore(
     everythingOverTheWire({
+      ...emptyStateReads(),
       onEvent: () => () => {},
       onLiveness: () => () => {},
       forestNodes: read,
@@ -92,6 +96,7 @@ it('keeps the combined queue publication and partial parts in one bridge round',
   const read = vi.fn().mockResolvedValue(answer)
   const store = createSessionStore(
     everythingOverTheWire({
+      ...emptyStateReads(),
       onEvent: () => () => {},
       onLiveness: () => () => {},
       personsQueue: read,

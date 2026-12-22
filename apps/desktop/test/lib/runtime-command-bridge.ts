@@ -7,6 +7,7 @@ import type {
   RuntimeEventMessage,
   SessionLivenessMessage,
 } from '../../src/shared/runtime-ipc'
+import { emptyStateReads } from './listing-of'
 import { everythingOverTheWire } from './the-wire'
 
 function subscribe<T>(listeners: ((message: T) => void)[], listener: (message: T) => void) {
@@ -37,6 +38,7 @@ export function fixtureRuntimeBridge(
     release: (input) => run({ kind: 'release', ...input }),
     listResumable: () => run({ kind: 'listResumable' }),
     listUnresumable: () => run({ kind: 'listUnresumable' }),
+    ...emptyStateReads(),
     onEvent: (listener) => subscribe(events, listener),
     onLiveness: (listener) => subscribe(liveness, listener),
     onChanged: (listener) => (changed === undefined ? () => {} : subscribe(changed, listener)),

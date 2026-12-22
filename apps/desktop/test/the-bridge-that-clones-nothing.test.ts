@@ -13,6 +13,7 @@ import { spreadBridgeMembers } from './lib/spread-preload-bridges'
 import type { RuntimeBridge, RuntimeCommandKind } from '../src/shared/runtime-ipc'
 import { storageBridge } from '../src/preload/storage'
 import { STORAGE_CHANNELS, type CacheClearState } from '../src/shared/storage'
+import { emptyStateReads } from './lib/listing-of'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 const source = (relative: string): string => readFileSync(join(HERE, '..', relative), 'utf8')
@@ -914,6 +915,7 @@ function agentStoreOverTheWire(): {
   const roster = agentRosterForWire()
   const seen: { verb: string; input: unknown }[] = []
   const bridge = everythingOverTheWire({
+    ...emptyStateReads(),
     agentIdentities: async (input: unknown) => {
       seen.push({ verb: 'agentIdentities', input })
       return roster
@@ -952,6 +954,7 @@ function sessionStoreOverTheWire(): {
 } {
   const seen: { verb: string; input: unknown }[] = []
   const bridge = everythingOverTheWire({
+    ...emptyStateReads(),
     // The store subscribes at construction, so these two are needed; both are in NOT_THE_WIRE and
     // pass through unwrapped.
     onEvent: () => () => {},

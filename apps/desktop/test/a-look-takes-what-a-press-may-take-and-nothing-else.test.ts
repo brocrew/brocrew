@@ -25,6 +25,7 @@ import {
   type SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
 import { asTheWireWouldCarry, everythingOverTheWire } from './lib/the-wire'
+import { emptyStateReads } from './lib/listing-of'
 
 const migrationsFolder = join(dirname(fileURLToPath(import.meta.url)), '../src/main/db/migrations')
 
@@ -121,6 +122,7 @@ class AWindow {
       return (await executeRuntimeCommand(this.host, this.sink, command)) as T
     }
     const bridge: Partial<RuntimeBridge> = {
+      ...emptyStateReads(),
       createSession: (input) => run({ kind: 'createSession', ...input }),
       resume: (input) => run({ kind: 'resume', ...input }),
       startAndSend: (input) => run({ kind: 'startAndSend', ...input }),
@@ -653,6 +655,7 @@ describe('D-017b · a look takes what a press may take, and nothing else', () =>
       const stoppedLooking: string[] = []
       const gates: { answer: (handed: ResumedSession) => void; refuse: (why: Error) => void }[] = []
       const bridge = {
+        ...emptyStateReads(),
         attachOpen: async () => [],
         listResumable: async () => [],
         listUnresumable: async () => [],

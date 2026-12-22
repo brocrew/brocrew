@@ -26,6 +26,7 @@ import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
 import type { ResumedSession, RuntimeBridge, RuntimeEventMessage } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { emptyStateReads } from './lib/listing-of'
 
 // Real host, ledger and Claude adapter over scripted SDK frames and a synthetic machine login.
 
@@ -82,7 +83,7 @@ class Window {
       onLiveness: () => () => {},
       attachOpen: () => run<ResumedSession[]>('attachOpen'),
     }
-    return everythingOverTheWire(bridge) as RuntimeBridge
+    return everythingOverTheWire({ ...emptyStateReads(), ...bridge }) as RuntimeBridge
   }
 }
 
@@ -206,8 +207,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     authChanges = []
   })
 
-  const waitFor = (predicate: () => boolean, what: string) =>
-    pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
+  const waitFor = (a: () => boolean, b: string) => pollUntil(a, b, { attempts: 400, intervalMs: 5 })
 
   const eventsOf = (sessionId: string): TranscriptEvent[] =>
     ledger.events(sessionId).map((entry) => entry.event)

@@ -28,6 +28,7 @@ import type {
   SessionLivenessMessage,
 } from '../src/shared/runtime-ipc'
 import { everythingOverTheWire } from './lib/the-wire'
+import { emptyStateReads } from './lib/listing-of'
 
 /**
  * # 🔴 678 · R26 — a reopen KEEPS the other conversation's draft, measured through the real stores
@@ -77,6 +78,7 @@ class Surface {
     const run = async <T>(command: RuntimeCommand): Promise<T> =>
       (await executeRuntimeCommand(this.host, this.sink, command)) as T
     const bridge: Partial<RuntimeBridge> = {
+      ...emptyStateReads(),
       createSession: (input) => run({ kind: 'createSession', ...input }),
       resume: (input) => run({ kind: 'resume', ...input }),
       // ⚑ **D-017b** — a record whose fold ends is looked at again, through this door.

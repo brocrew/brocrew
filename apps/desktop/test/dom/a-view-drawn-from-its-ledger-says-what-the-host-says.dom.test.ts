@@ -21,6 +21,7 @@ import {
 } from '../../src/shared/runtime-ipc'
 import { META, mount, paneProps, permission, record, visible, windowCleanup } from './harness'
 import type { Mounted } from './harness'
+import { emptyStateReads } from '../lib/listing-of'
 
 /**
  * # D-017b · a view drawn from its ledger says what the host says, and a live one says what it is
@@ -143,6 +144,7 @@ async function looked(over: Handed = {}): Promise<SessionRecord> {
   if (over.cannot !== undefined) handed.cannotTakeAMessage = over.cannot
   if (over.settingsFixed !== undefined) Object.assign(handed, { settingsFixed: over.settingsFixed })
   const store = createSessionStore({
+    ...emptyStateReads(),
     onEvent: () => () => {},
     onLiveness: () => () => {},
     look: () => Promise.resolve(handed as unknown as ResumedSession),

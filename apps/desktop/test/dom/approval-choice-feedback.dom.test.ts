@@ -6,6 +6,7 @@ import { createSessionStore } from '../../src/renderer/src/lib/session-store'
 import type { ApprovalModeDisclosure, RuntimeBridge } from '../../src/shared/runtime-ipc'
 import { META, mount, paneProps, unmountAll } from './harness'
 import { assertDrawn, drawnReady } from './drawn'
+import { emptyStateReads } from '../lib/listing-of'
 
 const originalViewport = { width: window.innerWidth, height: window.innerHeight }
 beforeEach(async () => {
@@ -34,6 +35,7 @@ async function screen(mode: 'ask' | 'auto') {
   )
   let hearLiveness: Parameters<RuntimeBridge['onLiveness']>[0] = () => {}
   const store = createSessionStore({
+    ...emptyStateReads(),
     onEvent: () => () => {},
     onLiveness: (listener: Parameters<RuntimeBridge['onLiveness']>[0]) => {
       hearLiveness = listener

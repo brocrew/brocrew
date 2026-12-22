@@ -27,6 +27,7 @@ import { visibleCopy } from './lib/visible-copy'
 import { ToolWatchingResumeRuntime as ToolWatchingRuntime } from './lib/provider-double'
 import { aToolWatchingWorld } from './lib/tool-watching-world'
 import { callOn } from './helpers/call-tool'
+import { emptyStateReads } from './lib/listing-of'
 
 /**
  * ⚑ **A bridge that answers exactly one verb**, with the two subscriptions `createSessionStore`
@@ -41,6 +42,7 @@ import { callOn } from './helpers/call-tool'
  */
 const bridgeThat = (over: Record<string, unknown>): RuntimeBridge =>
   everythingOverTheWire({
+    ...emptyStateReads(),
     onEvent: () => () => {},
     onLiveness: () => () => {},
     ...over,
