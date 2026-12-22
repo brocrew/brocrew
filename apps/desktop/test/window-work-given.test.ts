@@ -19,6 +19,7 @@ import { startAWindowReader } from './helpers/start-a-window-reader'
 import { RecordingSink } from './lib/host-fixture'
 import { withoutBrief } from './helpers/window-incident-cases'
 import { answerOn } from './helpers/call-tool'
+import { waitFor } from './helpers/test-timing'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 
 const cleanup: (() => void | Promise<void>)[] = []
@@ -453,12 +454,25 @@ it('admits Files and listing while two Work replies still hold their reader perm
           expect(listing).rejects.toMatchObject({ why: 'busy' }),
         ])
       } else {
+        const meanwhile = (read: Promise<unknown>) =>
+          Promise.race([
+            read.then(
+              () => 'answered',
+              (error: { why?: string }) => error.why,
+            ),
+            new Promise((resolve) => setTimeout(() => resolve('waiting'), 200)),
+          ])
+        // Both are admitted. The worker runs one read at a time, so it holds only the first reply.
+        await waitFor(() => held.length > 0, 'the worker to answer its first read')
+        expect(await meanwhile(files)).toBe('waiting')
+        expect(await meanwhile(listing)).toBe('waiting')
+        expect(held).toHaveLength(1)
+        withhold = false
+        for (const message of held.splice(0)) transport.emit('message', message)
         await Promise.all([
           expect(files).resolves.toMatchObject({ kind: 'files' }),
           expect(listing).resolves.toMatchObject({ kind: 'listing' }),
         ])
-        expect(held).toHaveLength(occupied)
-        expect(held.filter((reply) => reply.result?.kind === 'work-given')).toHaveLength(2)
       }
     } finally {
       withhold = false

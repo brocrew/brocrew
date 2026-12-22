@@ -667,7 +667,7 @@ export function registerRuntimeIpc(options: {
     const posted = aListingPostedAsk(raw)
     const command = posted === undefined ? raw : { kind: 'listConversations' }
     const run = () => executeRuntimeCommand(options.host, options.sinkFor(event), command)
-    const answer = askingAs(aCommandsKind(command), run).catch((error: unknown) => {
+    const answer = askingAs(aCommandsKind(command), run, true).catch((error: unknown) => {
       throw withoutItsClassName(error)
     })
     // Posted as it resolves, so a window's answers are numbered in the order they reach it.

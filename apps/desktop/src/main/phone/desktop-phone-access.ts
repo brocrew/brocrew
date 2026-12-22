@@ -60,8 +60,10 @@ export function desktopPhoneAccess(assets: string, themes: () => ThemeStore) {
       assets,
       themes: themes(),
       command: (input) =>
-        askingAs(`phone ${aCommandsKind(input)}`, () =>
-          executeRuntimeCommand(host, speakAs(access.owner() ?? owner), input),
+        askingAs(
+          `phone ${aCommandsKind(input)}`,
+          () => executeRuntimeCommand(host, speakAs(access.owner() ?? owner), input),
+          true,
         ),
       localZone: theZoneReadNow,
       handFile: async (file, cwd) => [await saveSentFileStream(files, file, cwd)],

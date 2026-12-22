@@ -15,6 +15,7 @@ import {
 } from '../database/window-reads'
 import { isPlainRecord } from '@brobot2/runtime/wire-values'
 import { ReceivedAnswers } from '../../shared/answer-repeats'
+import { aPersonIsAsking } from '../window-read-askers'
 
 const monotonicUs = () => Number(process.hrtime.bigint() / 1_000n)
 
@@ -37,9 +38,9 @@ type Pending = {
 }
 
 /**
- * The reads that take the worker a good part of a second: the rest take tens of milliseconds. The
- * worker runs what it is sent in order, so one of these kept waiting here, while another is in the
- * worker, lets a small read sent meanwhile go ahead of it.
+ * The reads that take the worker a good part of a second: the rest take tens of milliseconds. One
+ * of these kept waiting here, while another is sent, lets a small read asked meanwhile go ahead of
+ * it.
  */
 const HEAVY_WINDOW_READS: ReadonlySet<WindowReadQuery['kind']> = new Set([
   'incidents',
@@ -67,10 +68,21 @@ export class WindowWorkerReader implements WindowStoreReader {
   private readonly pending = new Map<number, Pending>()
   /** The last listing, routes and incidents answers, whose rows the next one may name. */
   private readonly received = new ReceivedAnswers()
-  /** The heavy reads sent to the worker and not yet answered. */
+  /** The heavy reads sent and not yet answered. */
   private readonly heavyInWorker = new Set<number>()
-  /** Heavy reads kept back while one is in the worker, in the order they were asked. */
-  private readonly heavyKeptBack: { readonly id: number; readonly post: () => void }[] = []
+  /** Heavy reads kept back while one is sent, in the order they were asked. */
+  private readonly heavyKeptBack: { readonly id: number; readonly send: () => void }[] = []
+  /**
+   * The worker runs one read at a time, so the reads sent wait here, not in its message queue, and
+   * one a person's window or phone asked for goes ahead of every other that has not started.
+   */
+  private readonly toWorker: {
+    readonly id: number
+    readonly forThePerson: boolean
+    readonly post: () => void
+  }[] = []
+  /** The read the worker is running. */
+  private inWorker: number | undefined
   private nextId = 0
   private closed = false
   private failed = false
@@ -143,6 +155,7 @@ export class WindowWorkerReader implements WindowStoreReader {
     if (!Number.isSafeInteger(this.nextId + 1))
       throw new WindowReadUnavailable('unavailable', undefined, this.failureCause)
     const id = ++this.nextId
+    const forThePerson = aPersonIsAsking()
     const timing: ReadTiming | undefined =
       this.reportTiming === undefined
         ? undefined
@@ -163,6 +176,8 @@ export class WindowWorkerReader implements WindowStoreReader {
         this.pending.delete(id)
         const keptBack = this.heavyKeptBack.findIndex((one) => one.id === id)
         if (keptBack >= 0) this.heavyKeptBack.splice(keptBack, 1)
+        const sent = this.toWorker.findIndex((one) => one.id === id)
+        if (sent >= 0) this.toWorker.splice(sent, 1)
         cleanUp()
         pending?.reject(new WindowReadUnavailable('unavailable', undefined, this.failureCause))
         if (pending !== undefined)
@@ -172,6 +187,7 @@ export class WindowWorkerReader implements WindowStoreReader {
             atUs: monotonicUs(),
             outcome: 'cancelled-unposted',
           })
+        if (this.heavyInWorker.has(id)) this.heavyAnswered(id)
       }
     }
     const result = new Promise<WindowReadResult>((resolve, reject) => {
@@ -196,6 +212,7 @@ export class WindowWorkerReader implements WindowStoreReader {
     signal?.addEventListener('abort', abandoned, { once: true })
     const post = () => {
       posted = true
+      this.inWorker = id
       const postUs = timing === undefined ? undefined : monotonicUs()
       this.worker.postMessage({
         type: 'read',
@@ -203,20 +220,29 @@ export class WindowWorkerReader implements WindowStoreReader {
         query,
         cancellation: flag.buffer,
       })
-      if (HEAVY_WINDOW_READS.has(query.kind)) this.heavyInWorker.add(id)
       if (timing !== undefined) {
         timing.phase = 'posted'
         this.reportTiming?.('post', { id, kind: query.kind, atUs: postUs })
       }
+    }
+    const send = () => {
+      if (HEAVY_WINDOW_READS.has(query.kind)) this.heavyInWorker.add(id)
+      const behindThePersons = this.toWorker.findIndex((one) => !one.forThePerson)
+      this.toWorker.splice(
+        forThePerson && behindThePersons >= 0 ? behindThePersons : this.toWorker.length,
+        0,
+        { id, forThePerson, post },
+      )
+      this.sendNext()
     }
     void this.ready
       .then(() => {
         if (!this.pending.has(id)) return
         if (this.closed || this.failed)
           throw new WindowReadUnavailable('unavailable', undefined, this.failureCause)
-        if (HEAVY_WINDOW_READS.has(query.kind) && this.heavyInWorker.size > 0)
-          this.heavyKeptBack.push({ id, post })
-        else post()
+        if (HEAVY_WINDOW_READS.has(query.kind) && this.heavyInWorker.size > 0 && !forThePerson)
+          this.heavyKeptBack.push({ id, send })
+        else send()
       })
       .catch((error: unknown) => {
         if (!this.closed) this.fail(error instanceof Error ? error.message : String(error))
@@ -285,6 +311,11 @@ export class WindowWorkerReader implements WindowStoreReader {
       return
     }
     const receivedUs = this.reportTiming === undefined ? undefined : monotonicUs()
+    // The worker is free: the next read goes to it before this answer is taken in.
+    if (message.id === this.inWorker) {
+      this.inWorker = undefined
+      this.sendNext()
+    }
     const pending = this.pending.get(message.id)
     // A numbered answer is taken in even when nobody waits for it any more: the next may name its
     // rows (1516). Only the rows posted are validated; those put back were when they came (1586).
@@ -343,8 +374,8 @@ export class WindowWorkerReader implements WindowStoreReader {
   }
 
   /**
-   * A heavy read was answered: the next one kept back goes to the worker, after every small read
-   * sent meanwhile and before any asked later, so it waits for one heavy read and no more.
+   * A heavy read was answered: the next one kept back is sent, after every small read sent
+   * meanwhile and before any asked later, so it waits for one heavy read and no more.
    */
   private heavyAnswered(id: number): void {
     this.heavyInWorker.delete(id)
@@ -352,6 +383,15 @@ export class WindowWorkerReader implements WindowStoreReader {
       const next = this.heavyKeptBack.shift()
       if (next === undefined) return
       if (!this.pending.has(next.id) || this.closed || this.failed) continue
+      next.send()
+    }
+  }
+
+  private sendNext(): void {
+    while (this.inWorker === undefined && !this.closed && !this.failed) {
+      const next = this.toWorker.shift()
+      if (next === undefined) return
+      if (!this.pending.has(next.id)) continue
       try {
         next.post()
       } catch (error) {
