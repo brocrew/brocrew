@@ -12,7 +12,7 @@ import { createSessionCatalogueRead } from '../src/main/db/session-catalogue-rea
 
 const SESSIONS = Number(process.env.CAT_SESSIONS ?? '3800')
 const EVENTS = Number(process.env.CAT_EVENTS ?? '2500000')
-const PROMPT_MEDIAN = Number(process.env.CAT_PROMPT_MEDIAN ?? '3000')
+const MEDIANS = (process.env.CAT_PROMPT_MEDIANS ?? '200,3000,20000').split(',').map(Number)
 const REPS = Number(process.env.CAT_REPS ?? '3')
 
 const SESSION_COLUMNS = `provider_session.id AS id, provider, external_ref, cwd, status, approval_mode, profile_id, reasoning_effort, model, plan_mode, plan_ended_at, model_or_effort_set_by_a_person_at, reported_model, reported_effort, adopted_at, restored_at, child_descent, provider_session.created_at AS created_at, provider_session.updated_at AS updated_at`
@@ -25,17 +25,21 @@ const HAS_EVENTS = `EXISTS (SELECT 1 FROM events
                                               AND registered.session_id = provider_session.id
                                               AND registered.generation = coalesce(g.active, 0))) AS has_events`
 const REST = `g.normalizer_version AS normalizer_version, g.building AS building, g.failure AS failure`
-const ENDING = `(SELECT t.end_reason FROM turn t
+const endingOver = (index: string) => `(SELECT t.end_reason FROM turn t INDEXED BY ${index}
                                 WHERE t.session_id = provider_session.id
                                   AND t.generation = coalesce(g.active, 0)
                                   AND t.closed_at IS NOT NULL
                                 ORDER BY t.ordinal DESC LIMIT 1) AS last_end_reason`
+const ENDING = endingOver('turn_session_ordinal_uq')
+const ENDING_COVERED = endingOver('turn_ending_idx')
 const sqlOf = (has: string, ending: string) =>
   `SELECT ${SESSION_COLUMNS}, ${has}, ${REST}, ${ending}
      FROM provider_session LEFT JOIN derived_generation g ON g.session_id = provider_session.id
     ORDER BY provider_session.updated_at DESC`
 const VARIANTS: Record<string, string> = {
   current: sqlOf(HAS_EVENTS, ENDING),
+  coveredEnding: sqlOf(HAS_EVENTS, ENDING_COVERED),
+  coveredNoHas: sqlOf('0 AS has_events', ENDING_COVERED),
   noEnding: sqlOf(HAS_EVENTS, 'NULL AS last_end_reason'),
   noHasEvents: sqlOf('0 AS has_events', ENDING),
   bare: sqlOf('0 AS has_events', 'NULL AS last_end_reason'),
@@ -61,7 +65,7 @@ function dropCaches(): boolean {
 const median = (values: number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!
 
 describe('catalogue timing on a Default-scale shaped database', () => {
-  it('times each variant, cold and warm, in alternating order', () => {
+  it.each(MEDIANS)('times each variant, cold and warm, in alternating order (prompt median %i bytes)', (PROMPT_MEDIAN) => {
     const directory = mkdtempSync(join(tmpdir(), 'cat-timing-'))
     const file = join(directory, 'scale.sqlite')
     try {
@@ -136,10 +140,13 @@ describe('catalogue timing on a Default-scale shaped database', () => {
           }
         })()
       }
+      const indexBegan = performance.now()
+      db.exec(`CREATE INDEX turn_ending_idx ON turn(session_id, generation, ordinal DESC, end_reason) WHERE closed_at IS NOT NULL`)
+      console.info(`CATX built the covering turn index in ${(performance.now() - indexBegan).toFixed(0)} ms`)
       db.pragma('wal_checkpoint(TRUNCATE)')
       db.close()
       const bytes = statSync(file).size
-      console.info(`CATX built ${String(SESSIONS)} sessions, ${String(written)} events, ${(bytes / 1e9).toFixed(2)} GB`)
+      console.info(`CATX [prompt median ${String(PROMPT_MEDIAN)}] built ${String(SESSIONS)} sessions, ${String(written)} events, ${(bytes / 1e9).toFixed(2)} GB`)
       const canDrop = dropCaches()
       console.info(`CATX can drop the page cache: ${String(canDrop)}`)
       const names = Object.keys(VARIANTS)
@@ -171,7 +178,7 @@ describe('catalogue timing on a Default-scale shaped database', () => {
         }
       }
       for (const [key, values] of results)
-        console.info(`CATX ${key}: median ${median(values).toFixed(0)} ms, all ${values.map((v) => v.toFixed(0)).join(' ')}`)
+        console.info(`CATX [prompt median ${String(PROMPT_MEDIAN)}] ${key}: median ${median(values).toFixed(0)} ms, all ${values.map((v) => v.toFixed(0)).join(' ')}`)
       console.info(`CATX warm catalogue() whole (query plus mapping, second read): ${mapping.toFixed(0)} ms`)
     } finally {
       rmSync(directory, { recursive: true, force: true })
