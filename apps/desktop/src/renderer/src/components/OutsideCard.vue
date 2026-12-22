@@ -244,10 +244,15 @@ const heading = computed(() => {
   flex-wrap: wrap;
   row-gap: var(--space-2);
 }
+/* One line: a preview with no room for a word wraps onto a second line, which is clipped, rather
+   than showing a lone letter. */
 .exchange-toggle {
   display: flex;
+  overflow: hidden;
   min-width: 0;
+  max-height: 1lh;
   flex: 1;
+  flex-wrap: wrap;
   align-items: center;
   padding: 0;
   border: 0;
@@ -269,7 +274,7 @@ const heading = computed(() => {
 .exchange-preview {
   overflow: hidden;
   min-width: 0;
-  flex: 1;
+  flex: 1 1 4em;
   color: var(--text-soft);
   text-overflow: ellipsis;
   white-space: nowrap;
