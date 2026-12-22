@@ -643,7 +643,7 @@ export class ServiceStarts {
     return evidence
   }
 
-  /** The conversations whose scheduling rows the window worker is reading, and the rows kept for each since. */
+  /** Conversations whose rows the worker is reading, each with the rows kept since it began. */
   private readonly beingRead = new Map<string, ScheduleEvidenceRow[]>()
 
   /**

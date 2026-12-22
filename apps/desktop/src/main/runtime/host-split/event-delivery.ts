@@ -25,7 +25,7 @@ import {
 import { onAServer, type Provider } from '@brobot2/shared'
 import type { QuestionDelivery } from './question-delivery'
 import type { StallNotices } from './stall-notices'
-import type { WakeUpArming } from './wake-up-arming'
+import type { ServiceStarts } from './service-starts'
 
 /** What EventDelivery reaches in RuntimeHost, each read only when called. */
 interface EventDeliveryHost {
@@ -47,7 +47,7 @@ interface EventDeliveryHost {
   setDeliveryFailures(value: { session: HostedSession; errors: RecordWriteFailed[] } | null): void
   forgetTheWalls(): void
   theProgramLoginReaches(session: HostedSession): boolean
-  aScheduleRowWasKept: WakeUpArming['aScheduleRowWasKept']
+  aScheduleRowWasKept: ServiceStarts['aScheduleRowWasKept']
   aWindowSeesIt(session: HostedSession): boolean
   compactBeforeTheNextInput(session: HostedSession): void
   copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
