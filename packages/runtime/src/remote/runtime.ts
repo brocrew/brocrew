@@ -136,6 +136,14 @@ class RemoteSession implements RemoteSessionHandle {
   private readonly accepted = new Map<string, () => void>()
   private state!: RemoteSessionState
   private detachedForQuit = false
+  /**
+   * Settles when the app's quit lets go of a session on a server, whose program keeps running
+   * there: from then on its end is no longer this app's to wait for.
+   */
+  private letGoForQuit!: () => void
+  private readonly quitLetGo = new Promise<void>((resolve) => {
+    this.letGoForQuit = resolve
+  })
   private releasedOnServer = false
   private readonly removeEvents: () => void
   private readonly removeClosed: () => void
@@ -226,7 +234,8 @@ class RemoteSession implements RemoteSessionHandle {
       Object.assign(this, { signInCopyAtLaunch: () => this.state.machine?.signInCopyAtLaunch })
     }
     if (state.methods.includes('awaitProcessExit')) {
-      const exited = this.call<void>('awaitProcessExit')
+      // Whoever took it at the launch still holds it after the quit, so it settles then too.
+      const exited = Promise.race([this.call<void>('awaitProcessExit'), this.quitLetGo])
       // A host may ask after close, when the server has released its session entry.
       Object.assign(this, {
         awaitProcessExit: () => (this.detachedForQuit ? undefined : exited),
@@ -427,6 +436,7 @@ class RemoteSession implements RemoteSessionHandle {
     if (this.released || this.closedThere) return
     if (reason === 'app-quit' && !this.onTheAppsMachine) {
       this.detachedForQuit = true
+      this.letGoForQuit()
       this.dispose()
       this.link.close()
       return
