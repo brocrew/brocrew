@@ -302,55 +302,52 @@ export async function servePersonPluginControl(options: {
             }
           case 'list':
             if (!session.legacyIds) throw new PluginSupervisorError('incompatible')
-            return (await visibleCards())
-              .map(({ id, name, state, installed, priorityClamped }) => ({
+            return (await visibleCards()).map(
+              ({ id, name, state, installed, priorityClamped }) => ({
                 id,
                 name,
                 state,
                 installed,
                 ...(priorityClamped !== undefined ? { priorityClamped } : {}),
-              }))
+              }),
+            )
           case 'list-v2':
             // Clients of older list kinds validate their reply strictly, so newer fields are
             // removed.
-            return (await visibleCards())
-              .map((card) => {
-                const legacy = { ...card }
-                delete legacy.unavailableReason
-                delete legacy.startupDiagnostic
-                delete legacy.toolsUnavailable
-                delete legacy.toolsCause
-                delete legacy.toolsPending
-                return legacy
-              })
+            return (await visibleCards()).map((card) => {
+              const legacy = { ...card }
+              delete legacy.unavailableReason
+              delete legacy.startupDiagnostic
+              delete legacy.toolsUnavailable
+              delete legacy.toolsCause
+              delete legacy.toolsPending
+              return legacy
+            })
           case 'list-tool-health':
-            return (await visibleCards())
-              .map((card) => {
-                const health = { ...card }
-                delete health.unavailableReason
-                delete health.startupDiagnostic
-                delete health.toolsCause
-                delete health.toolsPending
-                return health
-              })
+            return (await visibleCards()).map((card) => {
+              const health = { ...card }
+              delete health.unavailableReason
+              delete health.startupDiagnostic
+              delete health.toolsCause
+              delete health.toolsPending
+              return health
+            })
           case 'list-tool-cause':
-            return (await visibleCards())
-              .map((card) => {
-                const legacy = { ...card }
-                delete legacy.unavailableReason
-                delete legacy.startupDiagnostic
-                delete legacy.toolsPending
-                if (!legacy.toolsUnavailable && legacy.state === 'Running') delete legacy.toolsCause
-                return legacy
-              })
+            return (await visibleCards()).map((card) => {
+              const legacy = { ...card }
+              delete legacy.unavailableReason
+              delete legacy.startupDiagnostic
+              delete legacy.toolsPending
+              if (!legacy.toolsUnavailable && legacy.state === 'Running') delete legacy.toolsCause
+              return legacy
+            })
           case 'list-startup-diagnostic':
-            return (await visibleCards())
-              .map((card) => {
-                const legacy = { ...card }
-                delete legacy.toolsPending
-                if (!legacy.toolsUnavailable && legacy.state === 'Running') delete legacy.toolsCause
-                return legacy
-              })
+            return (await visibleCards()).map((card) => {
+              const legacy = { ...card }
+              delete legacy.toolsPending
+              if (!legacy.toolsUnavailable && legacy.state === 'Running') delete legacy.toolsCause
+              return legacy
+            })
           case 'list-tool-starting':
             return visibleCards()
           case 'list-display':

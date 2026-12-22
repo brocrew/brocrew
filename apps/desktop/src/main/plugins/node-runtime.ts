@@ -36,7 +36,9 @@ export const PLUGIN_HOST_SCRIPTS = [
 const NODE = process.platform === 'win32' ? 'node.exe' : 'node'
 /** The pinned Node's runtime.json, or a refusal when it doesn't describe a Node 24+ for here. */
 async function runtimeMetadata(folder: string) {
-  const metadata = JSON.parse((await sourceBytes(join(folder, 'runtime.json'), 4096)).toString('utf8'))
+  const metadata = JSON.parse(
+    (await sourceBytes(join(folder, 'runtime.json'), 4096)).toString('utf8'),
+  )
   if (
     metadata.format !== 1 ||
     metadata.platform !== process.platform ||
