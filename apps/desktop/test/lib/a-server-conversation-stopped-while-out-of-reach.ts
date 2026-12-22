@@ -63,7 +63,10 @@ export async function stoppedWhileOutOfReach(
     await watching?.(app, sink, id)
     if (unnoticed) made.loseTheLinkUnnoticed()
     else made.client.close()
-    await vi.waitFor(() => expect(sink.liveness.at(-1)?.state).toBe('disconnected'))
+    // The idle stop can follow at once, so the window may already have been told it ended.
+    await vi.waitFor(() =>
+      expect(sink.liveness.map(({ state }) => state)).toContain('disconnected'),
+    )
     // Idle for longer than the stop's countdown while the server cannot be reached.
     await vi.waitFor(() => expect(app.sessionIds).not.toContain(id), { timeout: 5_000 })
   } catch (error) {
