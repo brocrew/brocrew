@@ -1,6 +1,6 @@
 .list-dialog {
   display: flex;
-  width: min(560px, calc(100% - 2 * var(--lane-clear)));
+  width: min(var(--list-dialog-w, 560px), calc(100% - 2 * var(--lane-clear)));
   max-height: min(var(--dialog-max-h), calc(100dvh - var(--dialog-gutter) * 2));
   flex-direction: column;
   overflow: hidden;
@@ -15,7 +15,7 @@
    gutter, and the corner lane draws over its edge. */
 @media (max-width: 799px) {
   .list-dialog {
-    width: min(560px, calc(100% - 2 * var(--space-5)));
+    width: min(var(--list-dialog-w, 560px), calc(100% - 2 * var(--space-5)));
   }
 }
 
