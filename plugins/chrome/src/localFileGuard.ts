@@ -113,7 +113,9 @@ export function openGuardedFile(
   const requested = P.resolve(expand(input.trim(), cfg.hostHome, P, win))
   const real = realPathInsideRoots(
     toContainer(requested, cfg, P, win),
-    cfg.roots.map((root) => toContainer(P.resolve(expand(root, cfg.hostHome, P, win)), cfg, P, win)),
+    cfg.roots.map((root) =>
+      toContainer(P.resolve(expand(root, cfg.hostHome, P, win)), cfg, P, win),
+    ),
     cfg.roots.map((r) => r.replace(cfg.hostHome, '~')).join(', '),
     { realpath, P, win },
     refuse,
