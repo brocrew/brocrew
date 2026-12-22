@@ -120,17 +120,15 @@ const levelsTold = (id: string): string[][] =>
         : [],
     )
 
-const readAheadOf = (host: RuntimeHost): Map<string, { evidence: ScheduleEvidence }> =>
-  (
-    host as unknown as {
-      serviceStarts: { readAhead: Map<string, { evidence: ScheduleEvidence }> }
-    }
-  ).serviceStarts.readAhead
-/** The scheduling rows this app wrote to mark a reset of the provider's conversation. */
-const resetsMarked = (id: string): number =>
+type ReadAhead = Map<string, { evidence: ScheduleEvidence }>
+const readAheadOf = (host: RuntimeHost): ReadAhead =>
+  (host as unknown as { serviceStarts: { readAhead: ReadAhead } }).serviceStarts.readAhead
+
+/** The rows this app wrote to mark a reset of the provider's conversation. */
+const resetRows = (id: string) =>
   store
     .events(id)
-    .filter(({ event }) => event.type === 'scheduled_work' && event.reset === true).length
+    .filter(({ event }) => event.type === 'scheduled_work' && event.reset === true)
 
 let call = 0
 const makes = (id: string, job: typeof ONE_SHOT) =>
@@ -223,16 +221,16 @@ it('⛔ a reset before the first job is not marked, as when nothing had been rea
   await host.startAndSend(a, 'hello', window)
   await waitFor(() => handlesOf(a).length === 2, 'its provider to start again')
   await waitFor(() => readAheadOf(host).has(a), 'the worker’s rows to be built')
-  const marked = resetsMarked(a)
+  const marked = resetRows(a).length
 
   doubleOf(a).simulateConversationReset()
   await settle()
-  expect(resetsMarked(a)).toBe(marked)
+  expect(resetRows(a)).toHaveLength(marked)
 
   makes(a, LATER)
   await waitFor(() => heldEvidence(host).has(a), 'the first job to use the evidence')
   doubleOf(a).simulateConversationReset()
-  await waitFor(() => resetsMarked(a) === marked + 1, 'the reset to be marked')
+  await waitFor(() => resetRows(a).length === marked + 1, 'the reset to be marked')
 })
 
 it('a worker that cannot answer leaves the first job to read its evidence on main, as before', async () => {
