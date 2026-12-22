@@ -184,6 +184,11 @@ export interface StartOptions extends ProviderRuntimeContext {
 export interface ResumeOptions extends ProviderRuntimeContext {
   /** As {@link StartOptions.replaces}. */
   replaces?: SessionHandle
+  /**
+   * The key the conversation's last launch on a server was recorded under. This one is launched
+   * under the key that follows it, so the app can ask for it there without having heard back.
+   */
+  lastServerSessionKey?: string
   /** So the caller can close a handle whose handshake then fails. */
   onSessionCreated?: (handle: SessionHandle) => void
   /** Compose instructions again on resume so profile edits take effect instead of replaying an old snapshot. */

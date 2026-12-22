@@ -514,6 +514,12 @@ function answerTheLaunch(
   }
 }
 
+/** The key the next launch of a conversation is known by on its server, from its last one's. */
+export function theKeyAfter(key: string): string {
+  const [first, launch = '1'] = key.split('.')
+  return `${first}.${Number(launch) + 1}`
+}
+
 export function createRemoteRuntime(
   provider: Provider,
   link: RemoteLink,
@@ -566,7 +572,12 @@ export function createRemoteRuntime(
     // keeps its key, and what is opened beside it gets a new one, as every launch did before.
     const replaced =
       !onTheAppsMachine && options.replaces instanceof RemoteSession ? options.replaces : undefined
-    const key = replaced?.keyForWhatReplacesIt() ?? randomUUID()
+    const last =
+      onTheAppsMachine || options.replaces !== undefined || !('lastServerSessionKey' in options)
+        ? undefined
+        : options.lastServerSessionKey
+    const key =
+      replaced?.keyForWhatReplacesIt() ?? (last === undefined ? randomUUID() : theKeyAfter(last))
     const session = new RemoteSession(link, key, failure, onTheAppsMachine, ownTools)
     const tools = offerTools(link, key, options.agentTools, around)
     const cancel = () => {
@@ -644,7 +655,7 @@ export function createRemoteRuntime(
         tools.dispose()
       }
       if (fate.threw !== undefined) throw fate.threw.error
-      throw (onTheAppsMachine ? null : aServerLostBy(link, error, key)) ?? failure(error)
+      throw (onTheAppsMachine ? null : aServerLostBy(link, error)) ?? failure(error)
     } finally {
       for (const remove of answers.forTheLaunch) remove()
       options.signal?.removeEventListener('abort', cancel)

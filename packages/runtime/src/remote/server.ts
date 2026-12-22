@@ -303,6 +303,8 @@ export function turnOperations(deps: {
           })()
           return started
         }
+        // What an earlier launch left under this key was let go of, and is not this one's.
+        if (sessions.get(key)?.handle === undefined) sessions.delete(key)
         launching.set(key, controller)
         const reached = () => bridge.current?.link
         /** Every tool server is reached through the host's proxy. */
