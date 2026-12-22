@@ -48,15 +48,25 @@ describe('a model pick that is on its way', () => {
     expect(record.switching).toBe(0)
   })
 
-  it('lets go by itself where no answer comes, and says so', async () => {
-    const { store, id, record } = await aConversation()
+  it('keeps holding past a command’s bound, says so, and lets go on the late answer', async () => {
+    const { store, id, answers, record } = await aConversation()
     vi.useFakeTimers()
-    void store.setSessionSetting(id, PICK)
-    await vi.advanceTimersByTimeAsync(14_000)
+    const pick = store.setSessionSetting(id, PICK)
+    await vi.advanceTimersByTimeAsync(90_000)
     expect(record.switching).toBe(1)
-    await vi.advanceTimersByTimeAsync(1_500)
-    expect(record.switching).toBe(0)
     expect(record.unanswered).toBe(1)
+    answers[0]!.resolve()
+    await pick
+    expect(record.switching).toBe(0)
+    expect(record.unanswered).toBe(0)
+  })
+
+  it('lets go at once on a refusal thrown back to the picker', async () => {
+    const { store, id, answers, record } = await aConversation()
+    const pick = store.setSessionSetting(id, PICK, 'throw')
+    answers[0]!.reject(new Error('That model is not available.'))
+    await expect(pick).rejects.toThrow('That model is not available.')
+    expect(record.switching).toBe(0)
   })
 
   it('does not hold sends for plan mode', async () => {
