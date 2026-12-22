@@ -48,6 +48,8 @@ interface FinalizeAndArchiveHost {
   announceTheWorkItHolds(sessionId: string): void
   armItsWakeUp: WakeUpArming['armItsWakeUp']
   armItsWakeUpAtItsStop(session: HostedSession): void
+  /** Runs `start` for the words a stop held, on each check of its server until it starts. */
+  startOnceItsServerIsBack(sessionId: string, start: () => Promise<void>): void
   aServiceMayTakeItsNext(conversation: string): void
   close(sessionId: string, by: Caller): Promise<void>
   copyHomeWhenIdle(provider: Provider, key: string): Promise<void>
@@ -188,20 +190,27 @@ export class FinalizeAndArchive {
     this.host.theWorldMoved('conversations')
     this.host.announceTheWorkItHolds(session.id)
     this.host.launches().finish(session.launch, session.terminated ?? undefined)
+    const startsForWhatItHeld = (): boolean =>
+      this.host
+        .heldAtAStop()
+        .get(session.id)
+        ?.some(
+          (queued) =>
+            isRunnableHeldMessage(queued) &&
+            queued.authorship.appNotice !== 'a-scheduled-job-that-will-not-run',
+        ) === true &&
+      !this.host.signInStops().has(session) &&
+      session.diedOnAStaleSignIn !== true
+    // Out of reach, its server says nothing of the stop until it is back.
+    if (
+      onAServer(session.connection) &&
+      startsForWhatItHeld() &&
+      !this.host.signInRestarts().has(session)
+    )
+      this.host.startOnceItsServerIsBack(session.id, () => this.startForWhatItHeld(session))
     void Promise.resolve(session.terminated).then(
       () => {
-        if (
-          this.host
-            .heldAtAStop()
-            .get(session.id)
-            ?.some(
-              (queued) =>
-                isRunnableHeldMessage(queued) &&
-                queued.authorship.appNotice !== 'a-scheduled-job-that-will-not-run',
-            ) &&
-          !this.host.signInStops().has(session) &&
-          session.diedOnAStaleSignIn !== true
-        ) {
+        if (startsForWhatItHeld()) {
           const start = (): Promise<void> => this.startForWhatItHeld(session)
           return this.host.signInRestarts().has(session)
             ? this.host.signInReopens().run(start)

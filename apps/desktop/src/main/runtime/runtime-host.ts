@@ -5813,6 +5813,8 @@ export class RuntimeHost implements LiveHost {
           itsLedgerSays,
         ),
       armItsWakeUpAtItsStop: (session) => this.wakeUpArming.armItsWakeUpAtItsStop(session),
+      startOnceItsServerIsBack: (sessionId, start) =>
+        this.serverConversations.startOnceItsServerIsBack(sessionId, start),
       close: (sessionId, by) => this.close(sessionId, by),
       copyHomeWhenIdle: (provider, key) =>
         this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, key),
@@ -7090,6 +7092,7 @@ export class RuntimeHost implements LiveHost {
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
     reattached: (session) =>
       this.windowLooksAndClaims.serverReattached(session.id, livenessFor(session)),
+    heldAtAStop: () => this.heldAtAStop,
     slot: (id) => this.slots.get(id),
     slots: () => this.slots.values(),
     quitting: () => this.quitRecorded,

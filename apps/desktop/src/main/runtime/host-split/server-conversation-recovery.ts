@@ -53,6 +53,7 @@ interface ConversationHost {
   ): Promise<ResumedSession>
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
   reattached(session: HostedSession): void
+  heldAtAStop(): ReadonlyMap<string, unknown>
 }
 
 export class ServerConversationRecovery {
@@ -60,6 +61,8 @@ export class ServerConversationRecovery {
   private retryTimer: ReturnType<typeof setInterval> | undefined
   private closed = false
   private afterRestart: string[] = []
+  /** The start each stopped conversation is owed for the words it held, once its server is back. */
+  private readonly startsOwed = new Map<string, () => Promise<void>>()
   /** Conversations met again on a new link, which carry no plugin refresh of their own. */
   private readonly metAgain = new WeakSet<HostedSession>()
   /** Conversations whose server said, in this run, that nothing it ran for them is left. */
@@ -96,7 +99,21 @@ export class ServerConversationRecovery {
     this.afterRestart = this.afterRestart.filter(
       (id) => this.checking.has(id) || this.needsStatus(id),
     )
-    return [...new Set([...this.afterRestart, ...this.disconnected().map((session) => session.id)])]
+    for (const id of this.startsOwed.keys())
+      if (this.host.slot(id) || !this.host.heldAtAStop().has(id)) this.startsOwed.delete(id)
+    return [
+      ...new Set([
+        ...this.afterRestart,
+        ...this.disconnected().map((session) => session.id),
+        ...this.startsOwed.keys(),
+      ]),
+    ]
+  }
+
+  startOnceItsServerIsBack(sessionId: string, start: () => Promise<void>): void {
+    this.startsOwed.set(sessionId, start)
+    this.askedThisRun.delete(sessionId)
+    this.refreshRetry()
   }
 
   refreshRetry(): void {
@@ -116,6 +133,13 @@ export class ServerConversationRecovery {
     await Promise.all(
       this.retryIds().map(async (id) => {
         try {
+          const start = this.startsOwed.get(id)
+          if (start !== undefined) {
+            await start()
+            // Its server has answered for the stop: tried once from here, as on this Mac.
+            if (this.askedThisRun.has(id)) this.startsOwed.delete(id)
+            return
+          }
           await this.checkStatus(
             id,
             this.host.slot(id)?.session?.sink ?? NO_SURFACE,
