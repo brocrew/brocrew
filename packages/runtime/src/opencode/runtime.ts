@@ -44,12 +44,14 @@ export class OpencodeRuntime implements AgentRuntime {
     const ids = models.map((model) => model.id)
     const { unusable } = await unusableModels(this.connection, ids, context.signal)
     const first = ids.find((id) => !unusable.has(id))
-    return ids.map((id) => {
+    return models.map(({ id, efforts, defaultEffort }) => {
       const why = unusable.get(id)
       return {
         id,
         label: id,
         ...(id === first && { isDefault: true as const }),
+        ...(efforts && { efforts: efforts.map((level) => ({ id: level, label: level })) }),
+        ...(defaultEffort !== undefined && { defaultEffort }),
         ...(why !== undefined && { unusable: why }),
       }
     })

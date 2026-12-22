@@ -863,7 +863,11 @@ async function focusAddOpen(provider: Provider): Promise<void> {
         </section>
 
         <fieldset
-          v-if="draft !== null && selectedProvider === draft.provider"
+          v-if="
+            draft !== null &&
+            selectedProvider === draft.provider &&
+            (levels.length > 0 || effortSilence)
+          "
           class="efforts"
           data-cy="model-picker-efforts"
         >

@@ -96,10 +96,15 @@ function catalogue(provider: Provider): ModelList {
         label: 'Recommended',
         resolvesTo: 'listed-model',
         isDefault: true,
-        efforts: [],
+        efforts: [{ id: 'high', label: 'high' }],
         addedBy: 'the-provider',
       },
-      { id: 'own-model', label: 'Own model', efforts: [], addedBy: 'a-person' },
+      {
+        id: 'own-model',
+        label: 'Own model',
+        efforts: [{ id: 'high', label: 'high' }],
+        addedBy: 'a-person',
+      },
     ],
   }
 }
