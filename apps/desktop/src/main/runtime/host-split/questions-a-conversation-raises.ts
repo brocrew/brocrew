@@ -16,6 +16,7 @@ import {
   type AnswerDelivery,
   type IntoItsLedger,
   type WhereHeldWordsWait,
+  anAnswerKeptForItsServer,
   anAnswerKeptForItsStart,
   whyItWasNotDelivered,
 } from './deliveries'
@@ -99,6 +100,7 @@ interface QuestionsItRaisesHost {
   questionDestination(address: string): string | null
   queueMessage: SendAndQueue['queueMessage']
   receiptForSend(facts: SendFacts): ReturnType<typeof sendReceipt>
+  startsOnceItsServerIsBack(conversation: string): boolean
   recordAskRows: AskRecording['recordRows']
   rememberWordsHeldAtAStop(sessionId: string, held: QueuedMessage): void
   runsNow(sessionId: string): boolean
@@ -346,10 +348,10 @@ export class QuestionsItRaises {
     const who = name ?? 'The asking conversation'
     if (where === 'nowhere') return `${who} wasn't told: saving it failed.`
     if (aToDo) return `${who} gets it on its next start.`
-    return anAnswerKeptForItsStart(
-      name ?? 'the conversation that asked',
-      whyItWasNotDelivered(error),
-    )
+    const asked = name ?? 'the conversation that asked'
+    return this.host.startsOnceItsServerIsBack(asker)
+      ? anAnswerKeptForItsServer(asked)
+      : anAnswerKeptForItsStart(asked, whyItWasNotDelivered(error))
   }
 
   private prepareMoveOffer(

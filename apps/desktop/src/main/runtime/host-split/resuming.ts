@@ -43,7 +43,7 @@ interface ResumingHost {
   beginOwnedWait(ownerId: string): { readonly ownerId: string; released: boolean }
   bringBackFromTheArchive(sessionId: string): BringingBack | null
   canFirstStartAsANormalConversation(row: RecordedSession): boolean
-  cleanUpAFailedStart(slot: SessionSlot): Promise<void>
+  cleanUpAFailedStart(slot: SessionSlot, error: unknown): Promise<void>
   judgeItsWakeUpAgain(conversation: string): boolean | Promise<boolean>
   keptStopped(sessionId: string): boolean
   putBackWhatAFailedStartBroughtBack(sessionId: string, back: BringingBack): void
@@ -313,7 +313,7 @@ export class Resuming {
       try {
         return await this.host.reopenSession(slot, sink ?? NO_SURFACE, because, page, choice)
       } catch (error) {
-        await this.host.cleanUpAFailedStart(slot)
+        await this.host.cleanUpAFailedStart(slot, error)
         // Its provider no longer has the thread, and no turn ever went into it: there is nothing to
         // resume, so the conversation starts afresh, as a first message's does.
         if (!(theProviderLostIt(error) && this.deps.store.forgetAThreadNoTurnWentInto(sessionId))) {

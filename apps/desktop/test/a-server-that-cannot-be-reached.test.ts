@@ -95,7 +95,9 @@ it('a message that has to start a conversation again on a server that is down is
       },
     })
     expect(kept.text).toContain(SAID_NOT_STARTED)
-    expect(kept.text).toContain('send a message to W2')
+    expect(kept.text).toContain(
+      "BroCrew starts it and delivers this once the server is back, so don't send it again. If BroCrew restarts first, any new message to W2 delivers this too.",
+    )
   }))
 
 it('a give that starts a new conversation on a server that is down says why, and the same address starts it once the server is back', () =>

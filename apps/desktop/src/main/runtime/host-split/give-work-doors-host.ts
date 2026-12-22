@@ -13,6 +13,7 @@ import type { QuestionDelivery } from './question-delivery'
 /** The live RuntimeHost state and operations the give-work doors use. */
 export interface GiveWorkDoorsHost {
   giveWorkRunner(): GiveWork
+  startsOnceItsServerIsBack(conversation: string): boolean
   heldBy(conversation: string): readonly HeldPiece[]
   thePieceItIsOn(service: string): PieceRow | null
   filesForKeeping(

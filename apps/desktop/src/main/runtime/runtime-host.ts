@@ -1986,6 +1986,7 @@ export class RuntimeHost implements LiveHost {
     keyChange: () => this.providerCredentials.keyChange(),
     rememberHomeLaunch: (provider, profileId, launch) =>
       this.homeLaunchesAndSignIns.rememberHomeLaunch(provider, profileId, launch),
+    aStartFailed: (sessionId, error) => this.serverConversations.aStartFailed(sessionId, error),
     aReopenFailed: (sessionId, error) => this.serverConversations.aReopenFailed(sessionId, error),
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     terminationOf: (handle, teardown, launch) =>
@@ -3054,6 +3055,7 @@ export class RuntimeHost implements LiveHost {
     queueMessage: (sessionId, text, by, attachments, kind, facts, says, onRecipient) =>
       this.queueMessage(sessionId, text, by, attachments, kind, facts, says, onRecipient),
     receiptForSend: (facts) => this.receiptForSend(facts),
+    startsOnceItsServerIsBack: (id) => this.startsOnceItsServerIsBack(id),
     recordAskRows: (session, events) => this.askRecording.recordRows(session, events),
     rememberWordsHeldAtAStop: (sessionId, held) => this.rememberWordsHeldAtAStop(sessionId, held),
     runsNow: (sessionId) => this.runsNow(sessionId),
@@ -4711,6 +4713,7 @@ export class RuntimeHost implements LiveHost {
 
   private makeGiveWorkDoors(): GiveWorkDoors {
     return new GiveWorkDoors({
+      startsOnceItsServerIsBack: (id) => this.startsOnceItsServerIsBack(id),
       giveWorkRunner: () => this.giveWorkRunner,
       heldBy: (...args) => this.givenWork.heldBy(...args),
       thePieceItIsOn: (...args) => this.serviceConversations.thePieceItIsOn(...args),
@@ -4851,6 +4854,8 @@ export class RuntimeHost implements LiveHost {
 
   private makeDeliveryAndWindow(): DeliveryAndWindow {
     return new DeliveryAndWindow({
+      startOnceItsServerIsBack: (sessionId) =>
+        this.serverConversations.startOnceItsServerIsBack(sessionId),
       restoreArchiveForADelivery: (conversation) =>
         this.finalizeAndArchive.restoreArchiveForADelivery(conversation),
       aPersonsWindowMayTakeIt: (...args) => this.queuedDeliveries.aPersonsWindowMayTakeIt(...args),
@@ -5808,18 +5813,15 @@ export class RuntimeHost implements LiveHost {
           itsLedgerSays,
         ),
       armItsWakeUpAtItsStop: (session) => this.wakeUpArming.armItsWakeUpAtItsStop(session),
+      startOnceItsServerIsBack: (sessionId) =>
+        this.serverConversations.startOnceItsServerIsBack(sessionId),
       close: (sessionId, by) => this.close(sessionId, by),
       copyHomeWhenIdle: (provider, key) =>
         this.homeLaunchesAndSignIns.copyHomeWhenIdle(provider, key),
       ensureRunning: (sessionId, window) => this.deliveryAndWindow.ensureRunning(sessionId, window),
       forgetItsWakeUp: (conversation) => this.forgetItsWakeUp(conversation),
       handOnWhatItHeld: (session) => this.heldQueue.handOnWhatItHeld(session),
-      hasRunnableMessagesWaitingIn: (sessionId) => {
-        const accepted = this.acceptedWithoutReceipt.get(sessionId)
-        return this.deps.store
-          .messagesWaitingIn(sessionId)
-          .some((row) => !accepted?.has(row.messageId) && isRunnableHeldMessage(row))
-      },
+      hasRunnableMessagesWaitingIn: (sessionId) => this.hasRunnableMessagesWaitingIn(sessionId),
       moveTheListing: () => this.moveTheListing(),
       moveThePersons: () => this.moveThePersons(),
       now: () => this.now(),
@@ -7080,11 +7082,36 @@ export class RuntimeHost implements LiveHost {
     return this.windowLooksAndClaims.look(sessionId, sink, claim, arrived)
   }
 
+  /** Whether this app starts a stopped conversation by itself once its server can be reached. */
+  private startsOnceItsServerIsBack(sessionId: string): boolean {
+    if (this.everythingPaused.paused || !this.serverConversations.waitsForItsServer(sessionId))
+      return false
+    try {
+      return this.reconciliationNotices.reconciliationMayWake(sessionId)
+    } catch {
+      return false
+    }
+  }
+
+  private hasRunnableMessagesWaitingIn(sessionId: string): boolean {
+    const accepted = this.acceptedWithoutReceipt.get(sessionId)
+    return this.deps.store
+      .messagesWaitingIn(sessionId)
+      .some((row) => !accepted?.has(row.messageId) && isRunnableHeldMessage(row))
+  }
+
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
     launches: () => this.launches,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
     reattached: (session) =>
       this.windowLooksAndClaims.serverReattached(session.id, livenessFor(session)),
+    paused: () => this.everythingPaused.paused,
+    hasRunnableMessagesWaitingIn: (id) => this.hasRunnableMessagesWaitingIn(id),
+    wakeForItsWords: (id, stillGoes) =>
+      this.reconciliationNotices.wakeReconciliationRecipient(
+        id,
+        () => this.hasRunnableMessagesWaitingIn(id) && stillGoes(),
+      ),
     slot: (id) => this.slots.get(id),
     slots: () => this.slots.values(),
     quitting: () => this.quitRecorded,

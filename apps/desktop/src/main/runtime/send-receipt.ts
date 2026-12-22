@@ -11,6 +11,8 @@ type ConversationReads = Parameters<typeof describeConversation>[0]
 type DeliveryFacts = Pick<SendReceipt, 'attachments'> & {
   readonly to: string
   readonly senderHistoryUnconfirmed?: true
+  /** This app starts it again by itself once its server can be reached. */
+  readonly startsOnceItsServerIsBack?: boolean
 }
 
 type Recorded = SendReceipt['recorded']
@@ -125,7 +127,7 @@ function assembleReceipt(
   const person = state.needsPerson === true ? ' Ask the person to fix it, with request_action.' : ''
   return {
     receipt,
-    said: `${task} is recorded in ${target} ${conversation}${activity}, but it could not start: ${cause}. The work is kept. Once the cause is fixed, send a message to this address to try starting it again.${person} ${contextInTheReceipt(facts.context)}`,
+    said: `${task} is recorded in ${target} ${conversation}${activity}, but it could not start: ${cause}. The work is kept. ${facts.startsOnceItsServerIsBack === true ? "BroCrew starts it once the server is back, so don't give it again. If BroCrew restarts first, any message to this address starts it." : 'Once the cause is fixed, send a message to this address to try starting it again.'}${person} ${contextInTheReceipt(facts.context)}`,
   }
 }
 
@@ -167,7 +169,7 @@ function outboundReceiptSaid(
       .replace(/\.$/, '')
     const person =
       state.needsPerson === true ? ' Ask the person to fix it, with request_action.' : ''
-    return `${subject} is recorded for ${conversation}, but it could not start: ${cause}. Once the cause is fixed, send a message to ${address} to try starting it again.${person}`
+    return `${subject} is recorded for ${conversation}, but it could not start: ${cause}. ${facts.startsOnceItsServerIsBack === true ? `BroCrew starts it and delivers this once the server is back, so don't send it again. If BroCrew restarts first, any new message to ${address} delivers this too.` : `Once the cause is fixed, send a message to ${address} to try starting it again.`}${person}`
   }
   if (isQuestion) {
     const went = state.kind === 'started' ? 'sent to' : 'queued for'

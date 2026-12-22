@@ -21,7 +21,12 @@ export async function stoppedWhileOutOfReach(
   }: {
     provider?: 'codex' | 'claude'
     resumeTimeoutMs?: number
-    watching?: (app: RuntimeHost, sink: RecordingSink, id: string) => Promise<void>
+    watching?: (
+      app: RuntimeHost,
+      sink: RecordingSink,
+      id: string,
+      made: ReturnType<typeof fixture>,
+    ) => Promise<void>
   } = {},
 ) {
   const warned = vi.spyOn(console, 'warn').mockImplementation(() => {})
@@ -52,6 +57,7 @@ export async function stoppedWhileOutOfReach(
   const app = made.host(false, {
     idleStopAfterMs: IDLE_STOP_MS,
     closeDrainTimeoutMs: 200,
+    startGapMs: 10,
     ...(resumeTimeoutMs === undefined ? {} : { resumeTimeouts: { [provider]: resumeTimeoutMs } }),
   })
   const sink = new RecordingSink('fictional-window')
@@ -68,16 +74,20 @@ export async function stoppedWhileOutOfReach(
   try {
     await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'Before.' })
     await vi.waitFor(() => expect(made.world.store.theOpenTurn(id)).toBeNull())
-    await watching?.(app, sink, id)
+    await watching?.(app, sink, id, made)
     if (unnoticed) made.loseTheLinkUnnoticed()
     else made.client.close()
     await vi.waitFor(() =>
       expect(sink.liveness.map(({ state }) => state)).toContain('disconnected'),
     )
     // Its idle countdown runs out only now, while the server cannot be reached.
-    await vi.waitFor(() => expect(idle.waiting()).toBeGreaterThan(0))
-    idle.runOut()
-    await vi.waitFor(() => expect(app.sessionIds).not.toContain(id), { timeout: 5_000 })
+    await vi.waitFor(
+      () => {
+        idle.runOut()
+        expect(app.sessionIds).not.toContain(id)
+      },
+      { timeout: 5_000 },
+    )
   } catch (error) {
     await done()
     throw error
@@ -123,7 +133,6 @@ function heldIdleStops() {
     clear(countdown)
   }) as typeof clearTimeout)
   return {
-    waiting: () => countdowns.size,
     runOut: () => {
       for (const [countdown, run] of [...countdowns]) {
         countdowns.delete(countdown)

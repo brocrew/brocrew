@@ -35,6 +35,8 @@ interface LaunchingHost {
   rejectedConnectionTermination(error: unknown, launch: Launch): Promise<void> | undefined
   keyChange(): number
   rememberHomeLaunch(provider: Provider, profileId: string, launch: Launch): void
+  /** A start failed, whoever asked for it. */
+  aStartFailed(sessionId: string, error: unknown): void
   /** A reopen's launch failed, perhaps after this app stopped waiting for it. */
   aReopenFailed(sessionId: string, error: unknown): void
   stateMayHaveMoved(conversation: string): void
@@ -173,7 +175,9 @@ export class Launching {
     this.host.stateMayHaveMoved(slot.id)
   }
 
-  async cleanUpAFailedStart(slot: SessionSlot): Promise<void> {
+  /** `error` is why the start failed; none when its reservation is only given back. */
+  async cleanUpAFailedStart(slot: SessionSlot, error?: unknown): Promise<void> {
+    if (error !== undefined) this.host.aStartFailed(slot.id, error)
     if (slot.session !== null) await this.host.finalize(slot.session, 'stream-failed')
     else {
       this.abandon(slot)
