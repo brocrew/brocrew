@@ -4,7 +4,7 @@ import type { ResumableSessionInfo, UnresumableSessionInfo } from '../../src/sha
 let seq = 0
 
 /** The stamp every test window's listing carries, and the epoch it reads before asking for it. */
-export const TEST_WINDOW_EPOCH = { run: 'test-window', n: 0 }
+const TEST_WINDOW_EPOCH = { run: 'test-window', n: 0 }
 
 /**
  * `listConversations` for a test window or client: the two lists it gives, read together and

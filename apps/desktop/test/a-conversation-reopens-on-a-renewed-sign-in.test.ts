@@ -63,7 +63,6 @@ class Window {
       return structuredClone(answered) as T
     }
     const bridge: Partial<RuntimeBridge> = {
-      ...emptyStateReads(),
       createSession: (input) => run('createSession', { ...input }),
       resume: async (input) => {
         const handed = await run<ResumedSession>('resume', { ...input })
@@ -84,7 +83,7 @@ class Window {
       onLiveness: () => () => {},
       attachOpen: () => run<ResumedSession[]>('attachOpen'),
     }
-    return everythingOverTheWire(bridge) as RuntimeBridge
+    return everythingOverTheWire({ ...emptyStateReads(), ...bridge }) as RuntimeBridge
   }
 }
 
@@ -208,8 +207,7 @@ describe('D-004 · R101 — a login renewed elsewhere reopens the conversation i
     authChanges = []
   })
 
-  const waitFor = (predicate: () => boolean, what: string) =>
-    pollUntil(predicate, what, { attempts: 400, intervalMs: 5 })
+  const waitFor = (a: () => boolean, b: string) => pollUntil(a, b, { attempts: 400, intervalMs: 5 })
 
   const eventsOf = (sessionId: string): TranscriptEvent[] =>
     ledger.events(sessionId).map((entry) => entry.event)
