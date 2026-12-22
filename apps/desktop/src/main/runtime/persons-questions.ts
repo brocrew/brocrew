@@ -1,6 +1,6 @@
 import type { PersonsQuestionsRead } from '../../shared/persons-questions-read'
 import { CHANNEL_REFUSAL_SENTENCES } from '@brobot2/runtime'
-import { eachOrSkipped, ledgersSkippedOf } from '../db/session-store'
+import { eachOrSkipped, ledgersSkippedOf, oncePerAnswer } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type { SessionStore } from '../db/session-store'
 import {
@@ -62,19 +62,14 @@ export class PersonsQuestions {
     const read = this.reads.store.questionsAPersonMustAnswer(unread)
     const escalated = this.reads.shown(read, (row) => row.askedBy)
     // Memoised: one store read per conversation across the whole answer.
-    const waiting = new Map<string, RoutedRequest | null>()
-    const openQuestionOf = (sessionId: string): RoutedRequest | null => {
-      const held = waiting.get(sessionId)
-      if (held !== undefined) return held
-      // The question this conversation raised to its parent, not ones raised at it. A question
-      // addressed to a person does not block the hop above.
-      const mine =
+    // The question this conversation raised to its parent, not ones raised at it. A question
+    // addressed to a person does not block the hop above.
+    const openQuestionOf = oncePerAnswer(
+      (sessionId): RoutedRequest | null =>
         this.reads.store
           .routedRequestsOf(sessionId, unread)
-          .find((one) => REQUEST_IS_OPEN[one.state] && one.went.to === 'the-parent') ?? null
-      waiting.set(sessionId, mine)
-      return mine
-    }
+          .find((one) => REQUEST_IS_OPEN[one.state] && one.went.to === 'the-parent') ?? null,
+    )
     const name = this.reads.oneNamingPerAnswer()
     // One piece read per asker, shared by `work` and the piece lookup below.
     const raisedIn = this.reads.oneQuestionReadPerAnswer()
