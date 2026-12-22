@@ -803,7 +803,12 @@ describe('one conversation’s folds, carried forward', () => {
         'answered',
       ])
       expect(wholeRoutedFolds()).toBe(1)
-      raw('c', 'user_decision', { type: 'user_decision', requestId: 'r2', outcome: 'answered' }, NOW)
+      raw(
+        'c',
+        'user_decision',
+        { type: 'user_decision', requestId: 'r2', outcome: 'answered' },
+        NOW,
+      )
       routed('c', 'r2')
       ran.length = 0
       expect(store.routedRequestsOf('c', rowsUnreadOnce()).map((one) => one.state)).toEqual([
