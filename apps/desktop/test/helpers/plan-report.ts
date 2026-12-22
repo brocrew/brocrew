@@ -35,10 +35,16 @@ export default function setup(): () => void {
       if (names.size === 0) none.push(row.sql)
     }
     console.info(`PLANX statements recorded ${String(unique.size)}, unexplained ${String(errors)}`)
-    for (const [name, sqls] of [...byIndex].sort((a, b) => a[0].localeCompare(b[0]))) {
-      console.info(`PLANX INDEX ${name} used by ${String(sqls.length)} statements`)
-      for (const sql of sqls.slice(0, 14)) console.info(`PLANX   ${name} :: ${sql.slice(0, 500)}`)
+    const perStatement = new Map<string, string[]>()
+    for (const row of unique.values()) {
+      const names = new Set<string>()
+      for (const detail of row.plan ?? []) {
+        const found = /INDEX (events_\w+|sqlite_autoindex_events_\d+)/.exec(detail)
+        if (found) names.add(found[1]!)
+      }
+      perStatement.set(row.sql, [...names].sort())
     }
+    for (const [sql, names] of perStatement) console.info(`PLANX S ${names.join(',') || '-'} :: ${sql.slice(0, 600)}`)
     console.info(`PLANX statements naming events but using no events plan line: ${String(none.length)}`)
     for (const sql of none.slice(0, 30)) console.info(`PLANX NONE :: ${sql.slice(0, 260)}`)
   }
