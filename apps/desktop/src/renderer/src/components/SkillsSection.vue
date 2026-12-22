@@ -82,7 +82,7 @@ onBeforeUnmount(() => {
   <section class="skills-section" data-cy="skills-section">
     <h2>Skills</h2>
     <p class="skills-intro">Every agent can use these skills, and add or edit them.</p>
-    <LoadingCards v-if="loading && !loaded" data-cy="skills-loading" />
+    <LoadingCards v-if="loading && !loaded && !status" data-cy="skills-loading" />
     <p v-if="saving" role="status">Saving…</p>
     <p v-if="status" role="alert" data-cy="skills-status">{{ status }}</p>
     <p v-if="loaded && items.length === 0" data-cy="skills-empty">No skills yet.</p>

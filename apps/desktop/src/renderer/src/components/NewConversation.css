@@ -136,10 +136,6 @@ h2 {
   color: var(--text-soft);
 }
 
-.why.consequence .chev {
-  color: var(--waiting);
-}
-
 .why + .note {
   margin-top: var(--space-3);
 }

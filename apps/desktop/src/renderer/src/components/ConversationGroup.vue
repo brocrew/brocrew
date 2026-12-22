@@ -54,7 +54,7 @@ const onSelect = (section: RailSectionKey, sessionId: string): void =>
       :title="section.holdsTheOneOnScreen ? 'The conversation on screen is in here' : undefined"
       @click="emit('fold')"
     >
-      <svg class="icon chev" :class="{ down: section.open }" aria-hidden="true">
+      <svg class="icon bb-chevron" :class="{ open: section.open }" aria-hidden="true">
         <use href="#i-chevron" />
       </svg>
       <span class="section-name" :title="section.heading">{{ section.heading }}</span>

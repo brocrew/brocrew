@@ -46,6 +46,18 @@ it('a failed initial read is never presented as an empty folder', async () => {
   expect(m.q('skills-status').textContent).toBe('Skills could not be read: fictional read failure')
   expect(m.all('skills-empty')).toHaveLength(0)
 })
+it('a retry after a failed first read keeps the error and draws no loading cards', async () => {
+  let asked = 0
+  const { m } = await ready(() => {
+    if (++asked === 1) return Promise.reject(new Error('fictional read failure'))
+    return new Promise(() => {})
+  })
+  window.dispatchEvent(new Event('focus'))
+  await nextTick()
+  expect(asked).toBe(2)
+  expect(m.q('skills-status').textContent).toContain('fictional read failure')
+  expect(m.all('skills-loading')).toHaveLength(0)
+})
 it('lists built-in and shared text without versions, agent choices or an editor', async () => {
   const { m } = await ready()
   expect(m.all('skill-row')).toHaveLength(2)

@@ -12,7 +12,7 @@ defineEmits<{ toggle: [row: string] }>()
     :data-cy="`info-why-${row}`"
     @click="$emit('toggle', row)"
   >
-    <svg class="icon chev" :class="{ down: open.has(row) }"><use href="#i-chevron" /></svg>
+    <svg class="icon bb-chevron" :class="{ open: open.has(row) }"><use href="#i-chevron" /></svg>
     what this is
   </button>
   <div v-if="open.has(row)" class="note" :data-cy="`info-note-${row}`"><slot /></div>
@@ -59,5 +59,3 @@ defineEmits<{ toggle: [row: string] }>()
   color: var(--text-soft);
 }
 </style>
-
-<style scoped src="../styles/disclosure-chevron.css"></style>

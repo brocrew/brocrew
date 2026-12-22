@@ -15,6 +15,7 @@ import type {
 } from '../../../shared/conversation-title'
 import { fullTime } from '../lib/clock'
 import { readableError } from '../lib/session-record'
+import LoadingCards from './LoadingCards.vue'
 
 type TitlePage = Extract<ConversationTitleHistory, { kind: 'titles' }>
 
@@ -101,7 +102,8 @@ onBeforeUnmount(() => {
         {{ page.rowsUnread }} {{ page.rowsUnread === 1 ? 'title' : 'titles' }} couldn’t be read.
       </p>
       <p v-else-if="page && !page.titles.length && !page.next">No saved titles.</p>
-      <p v-if="pending" role="status">Reading titles…</p>
+      <LoadingCards v-if="pending && !page" :count="1" />
+      <p v-else-if="pending" role="status">Reading titles…</p>
       <button
         v-if="page?.next"
         type="button"

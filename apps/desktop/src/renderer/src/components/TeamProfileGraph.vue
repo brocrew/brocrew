@@ -499,7 +499,6 @@ h4 {
   font-size: var(--type-body);
 }
 button:focus-visible,
-input:focus-visible,
 select:focus-visible,
 canvas:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);

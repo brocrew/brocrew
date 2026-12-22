@@ -80,16 +80,8 @@
   font-size: var(--type-caption);
 }
 
-.settled-line .chevron {
-  width: 10px;
-  height: 10px;
-  flex: 0 0 auto;
+.settled-line .bb-chevron {
   color: var(--faint);
-  transition: transform var(--dur-fast) ease;
-}
-
-.settled-line .chevron.open {
-  transform: rotate(90deg);
 }
 
 .settled .permission-body {

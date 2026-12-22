@@ -297,7 +297,7 @@ onBeforeUnmount(() => {
 
 <template>
   <SheetTab class="own-notes" data-cy="own-notes">
-    <LoadingCards v-if="loading" />
+    <LoadingCards v-if="loading && !unreadable" />
     <div v-if="unreadable" class="notice">
       <p role="alert" data-cy="own-notes-unreadable">Couldn't load notes.</p>
       <button type="button" @click="read">Try again</button>

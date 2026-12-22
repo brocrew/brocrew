@@ -206,7 +206,10 @@ const bars = computed(() => {
           :title="rowTitle(row)"
           @click="toggle(row)"
         >
-          <svg class="icon chev" :class="{ hidden: !expandable(row) }">
+          <svg
+            class="icon bb-chevron"
+            :class="{ open: expanded === row.path, hidden: !expandable(row) }"
+          >
             <use href="#i-chevron" />
           </svg>
           <span class="st" :class="`st-${row.status}`" :title="row.status">{{
@@ -358,7 +361,6 @@ const bars = computed(() => {
   line-height: 1.55;
 }
 
-/* 081's faceless dashed ring. Never a zero. */
 .list {
   padding: var(--space-4) var(--space-5) var(--space-3);
 }
@@ -395,19 +397,12 @@ const bars = computed(() => {
   background: var(--wash-2);
 }
 
-.chev {
-  width: 13px;
-  height: 13px;
+.bb-chevron {
   color: var(--faint);
-  transition: transform var(--dur-fast) var(--ease-out);
 }
 
-.chev.hidden {
+.bb-chevron.hidden {
   visibility: hidden;
-}
-
-.file.open .chev {
-  transform: rotate(90deg);
 }
 
 .st {
@@ -598,11 +593,5 @@ const bars = computed(() => {
   color: var(--faint);
   font-size: var(--role-prose);
   line-height: 1.55;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .chev {
-    transition: none;
-  }
 }
 </style>

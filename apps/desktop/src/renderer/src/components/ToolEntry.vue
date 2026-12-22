@@ -246,7 +246,7 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
           did not finish
         </span>
         <span v-else-if="!item.result" class="took">running…</span>
-        <svg class="icon chevron"><use href="#i-chevron" /></svg>
+        <svg class="icon bb-chevron" :class="{ open: !folded }"><use href="#i-chevron" /></svg>
       </span>
     </button>
     <!-- Stops only this command and leaves the turn running.
@@ -495,17 +495,8 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
   color: var(--faint);
 }
 
-.chevron {
-  transform: rotate(90deg);
-  transition: transform var(--dur-fast) ease;
-}
-
 .tool-entry.folded .tool-open {
   display: none;
-}
-
-.tool-entry.folded .chevron {
-  transform: none;
 }
 
 .took.amiss {

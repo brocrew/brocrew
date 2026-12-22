@@ -93,7 +93,7 @@ describe('one tool call, one component', () => {
   it('on its own, in a run and in the whole-answer panel, the call is drawn by ToolEntry', async () => {
     const alone = await pane([asked], null)
     const aloneEntry = theOneDrawing(alone.host, 'on its own')
-    const chevron = aloneEntry.querySelector('.chevron')!
+    const chevron = aloneEntry.querySelector('.bb-chevron')!
     const name = aloneEntry.querySelector('.tool-summary strong')!.getBoundingClientRect()
     const summary = aloneEntry.querySelector('.tool-summary code')!.getBoundingClientRect()
     expect(summary.left - name.right, 'the name and the summary are apart').toBeGreaterThan(0)

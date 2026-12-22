@@ -403,7 +403,7 @@ function decide(outcome: PermissionOutcome): void {
       <span v-if="answeredBy" class="who" data-cy="permission-answered-by">{{ answeredBy }}</span>
       <span v-if="item.note" class="note" data-cy="permission-note">{{ item.note }}</span>
       <CardTime :at="clockTime(item.at)" :title="fullTime(item.at)" />
-      <svg class="icon chevron" :class="{ open }"><use href="#i-chevron" /></svg>
+      <svg class="icon bb-chevron" :class="{ open }"><use href="#i-chevron" /></svg>
     </button>
 
     <div v-if="!answered && !compact" class="permission-top">

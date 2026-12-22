@@ -476,8 +476,6 @@ const outputName = computed(() => {
 }
 
 .wf-phase-head .bb-chevron {
-  width: 10px;
-  height: 10px;
   margin-left: auto;
   color: var(--faint);
 }
