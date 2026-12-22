@@ -62,14 +62,21 @@ async function uploadControl(tabId: string) {
   return ref!
 }
 
-// A machine's first Chrome start reads the whole program from disk: up to 17 s measured on hosted
+const HEADLESS_CHROME = {
+  channel: 'chrome',
+  headless: true,
+  // Let Chrome resolve the Windows account paths when checking the disposable profile.
+  ...(process.platform === 'win32' ? { env: browserEnvironment() } : {}),
+}
+
+// A machine's first Chrome start reads the whole program from disk: up to 26 s measured on hosted
 // Linux, against 0.4 s for every later one. Two runs timed out while opening the page, most likely
 // in it. Wait for that start here, so each test's limit covers what the plugin does, and always say
 // how long it took. A Chrome that never starts still fails, at Playwright's launch limit (180 s)
 // with its output.
 beforeAll(async () => {
   const startedAt = Date.now()
-  const first = await chromium.launch({ channel: 'chrome', headless: true }).finally(() => {
+  const first = await chromium.launch(HEADLESS_CHROME).finally(() => {
     console.log(`The first Chrome start took ${Date.now() - startedAt} ms.`)
   })
   await first.close()
@@ -83,12 +90,7 @@ beforeEach(() => {
   browser = new ChromeBrowser({
     dirOf: store.dirOf,
     launchContext: ({ profileDir }) =>
-      chromium.launchPersistentContext(profileDir, {
-        channel: 'chrome',
-        headless: true,
-        // Let Chrome resolve the Windows account paths when checking the disposable profile.
-        ...(process.platform === 'win32' ? { env: browserEnvironment() } : {}),
-      }),
+      chromium.launchPersistentContext(profileDir, HEADLESS_CHROME),
   })
   tabs = new TabRegistry()
   tools = createAgentChromeTools({
