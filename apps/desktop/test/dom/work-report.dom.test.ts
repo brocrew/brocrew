@@ -463,66 +463,53 @@ describe('406 · the work report, on a real screen', () => {
       ),
     ]
 
-    it('🔴 the press is on the row, reads as a destination, and shares the meta row’s line', async () => {
-      // ⛔ **The whole reason it is not a `<button>` with a border**: the meta row is 22px and a
-      // form control would grow it, moving every entry under it. ⚠️ Measured rather than argued —
-      // the press sits on the SAME baseline as the heading it follows.
+    it('🔴 the press is on the card’s line, once, and reads as a destination', async () => {
+      // ⚑ **1617 · the way to the conversation is the card line's**, as on every other card, so the
+      // opened report does not draw it a second time.
       const m = await mount(
         ConversationPane,
         paneProps({ record: record(NAMED), held: ['sess_other'] }),
         { width: 1200, height: 808 },
       )
       await openWorkReports(m)
-      const press = m.q('work-report-where')
+      expect(m.all('exchange-where')).toHaveLength(1)
+      const press = m.q('exchange-where')
       expect(visible(press)).toBe(true)
+      expect(press.closest('[data-cy="exchange-head"]')).not.toBeNull()
       // ⚑ **D-017b · the one press's words** — a conversation this window does not hold opens in
       // its full view like any other, so the row no longer says *Take it over and open it*.
       expect(press.textContent?.trim()).toBe('Open the conversation')
-      const heading = m.q('work-report-heading').getBoundingClientRect()
+      const toggle = m.q('exchange-toggle').getBoundingClientRect()
       const box = press.getBoundingClientRect()
-      // ⚠️ **CENTRES and not tops**, which is what `align-items: center` actually guarantees: the
-      // heading is `--text-sm` and this is `--text-3xs`, so two boxes of different heights sharing
-      // one line have different tops by construction. A `top` equality would have been an
-      // assertion about the font sizes wearing a layout claim's clothes.
-      //
-      // ⚠️ **Within half a pixel, and not two `Math.round`s compared.** The centres agree to a
-      // layout unit (1/64 px), and two rounded values still split whenever that shared centre
-      // lands on a `.5` — which the 14px conversation text above this row put it on under CI's
-      // Linux fonts. A row that lost `align-items: center` is still a whole pixel out.
-      expect(box.top + box.height / 2).toBeCloseTo(heading.top + heading.height / 2, 0)
+      // ⚠️ **CENTRES and not tops**, within half a pixel: two boxes of different heights sharing
+      // one line have different tops by construction.
+      expect(box.top + box.height / 2).toBeCloseTo(toggle.top + toggle.height / 2, 0)
       expect(box.height).toBeLessThanOrEqual(22)
       // ⚑ **Underlined, because that is the affordance every other in-text destination here
       // uses** — `places.ts`'s `.go-to-project`, to the declaration.
       expect(getComputedStyle(press).textDecorationLine).toContain('underline')
     })
 
-    it('⛔ the meta row does not overflow at the app’s minimum width, and the clock survives', async () => {
-      // ⚠️ **`--app-min-w` is 1180.** The longest of the two sentences plus the heading, the
-      // author line and the clock all share one 22px row; a press that pushed the clock out would
-      // be this dispatch taking a fact off the row to add a control to it.
+    it('⛔ the card’s line does not overflow at the app’s minimum width, and the clock survives', async () => {
+      // ⚠️ **`--app-min-w` is 1180.** A press that pushed the clock out would be taking a fact off
+      // the line to add a control to it.
       const m = await mount(
         ConversationPane,
         paneProps({ record: record(NAMED), held: ['sess_other'] }),
         { width: 1180, height: 808 },
       )
       await openWorkReports(m)
-      const press = m.q('work-report-where')
-      const meta = press.closest('.msg-meta') as HTMLElement
-      expect(meta.scrollWidth).toBeLessThanOrEqual(meta.clientWidth + 1)
+      const press = m.q('exchange-where')
+      const line = m.q('exchange-head')
+      expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth + 1)
       const box = press.getBoundingClientRect()
-      const row = meta.getBoundingClientRect()
+      const row = line.getBoundingClientRect()
       expect(box.right).toBeLessThanOrEqual(row.right)
-      // ⚑ **The clock keeps its slot at the far right** — `.time` is `margin-left: auto`, so the
-      // press has to sit BEFORE it rather than push it out of the row.
-      //
-      // ⚠️ **Its box is measured for POSITION and not for width, and that is stated because it
-      // reads like a weak assertion.** This directory's `record()` folds events with no `at`, so
-      // every clock in every fixture here renders empty — a `visible()` check would be asserting a
-      // property of the harness. What is load-bearing is the ORDER, and that is what is read.
-      const clock = meta.querySelector('.time') as HTMLElement
+      // ⚑ **The clock keeps its place**, BEFORE the press on this line; its box is measured for
+      // position, because this directory's `record()` folds events with no `at`.
+      const clock = line.querySelector('.exchange-time') as HTMLElement
       expect(clock).not.toBeNull()
-      expect(clock.getBoundingClientRect().left).toBeGreaterThanOrEqual(box.right)
-      expect(clock.getBoundingClientRect().right).toBeLessThanOrEqual(row.right + 1)
+      expect(clock.getBoundingClientRect().right).toBeLessThanOrEqual(box.left)
     })
 
     it('⚑ …and the SAME row draws nothing when this window already holds the conversation', async () => {
@@ -535,12 +522,12 @@ describe('406 · the work report, on a real screen', () => {
         { width: 1200, height: 808 },
       )
       await openWorkReports(m)
-      expect(m.q('work-report-where').textContent?.trim()).toBe('Open the conversation')
+      expect(m.q('exchange-where').textContent?.trim()).toBe('Open the conversation')
     })
 
     it('⛔ a pane handed no held set draws no press, and the row is otherwise whole', async () => {
       const m = await pane(NAMED)
-      expect(m.all('work-report-where')).toHaveLength(0)
+      expect(m.all('exchange-where')).toHaveLength(0)
       expect(m.all('work-report')).toHaveLength(1)
       expect(visible(m.q('work-report-outcome'))).toBe(true)
     })
@@ -589,11 +576,9 @@ describe('406 · the work report, on a real screen', () => {
       expect(getComputedStyle(press).textDecorationLine).toContain('underline')
     })
 
-    it('⛔ TWO presses and the clock still fit at the app’s minimum width', async () => {
-      // 🔴 **This is the assertion the dispatch could have failed on.** `--app-min-w` is 1180, and
-      // `506` measured ONE press plus the heading, the author line and the clock on a single 22px
-      // row. ⚠️ Its own comment named the cost of a second: *"a press that pushed the clock out
-      // would be this dispatch taking a fact off the row to add a control to it."*
+    it('⛔ both presses and both clocks still fit at the app’s minimum width', async () => {
+      // 🔴 `--app-min-w` is 1180. The conversation press is on the card's line and the document
+      // press on the opened report's meta row; neither may push its row's clock out.
       const m = await mount(
         ConversationPane,
         paneProps({
@@ -604,31 +589,24 @@ describe('406 · the work report, on a real screen', () => {
         { width: 1180, height: 808 },
       )
       await openWorkReports(m)
-      const where = m.q('work-report-where')
+      const where = m.q('exchange-where')
+      const line = m.q('exchange-head')
+      expect(line.scrollWidth).toBeLessThanOrEqual(line.clientWidth + 1)
+      expect(where.getBoundingClientRect().right).toBeLessThanOrEqual(
+        line.getBoundingClientRect().right,
+      )
       const document = m.q('work-report-document')
       const meta = document.closest('.msg-meta') as HTMLElement
       expect(meta.scrollWidth).toBeLessThanOrEqual(meta.clientWidth + 1)
       const row = meta.getBoundingClientRect()
       const clock = meta.querySelector('.time') as HTMLElement
       expect(clock).not.toBeNull()
-      // ⚑ **Both landmarks present before anything is compared.** `506 M13` survived its first
-      // verification because an ordering assertion sliced on a string the mutation deleted, and
-      // `-1 < positive` read as *the order is right*.
-      for (const [what, box] of [
-        ['where', where.getBoundingClientRect()],
-        ['document', document.getBoundingClientRect()],
-      ] as const) {
-        expect(box.width, what).toBeGreaterThan(0)
-        expect(box.right, what).toBeLessThanOrEqual(row.right)
-      }
-      // ⛔ The order on the line: the conversation, then the document, then the clock at the far
-      // right — `.time` is `margin-left: auto`, so a press that pushed it out would fail here.
-      expect(where.getBoundingClientRect().right).toBeLessThanOrEqual(
-        document.getBoundingClientRect().left,
-      )
-      expect(clock.getBoundingClientRect().left).toBeGreaterThanOrEqual(
-        document.getBoundingClientRect().right,
-      )
+      // ⚑ **Both landmarks present before anything is compared.**
+      const box = document.getBoundingClientRect()
+      expect(box.width).toBeGreaterThan(0)
+      expect(box.right).toBeLessThanOrEqual(row.right)
+      // ⛔ The document, then the clock at the far right — `.time` is `margin-left: auto`.
+      expect(clock.getBoundingClientRect().left).toBeGreaterThanOrEqual(box.right)
       expect(clock.getBoundingClientRect().right).toBeLessThanOrEqual(row.right + 1)
     })
 
@@ -654,7 +632,7 @@ describe('406 · the work report, on a real screen', () => {
       )
       await openWorkReports(m)
       expect(m.all('work-report-document')).toHaveLength(0)
-      expect(visible(m.q('work-report-where'))).toBe(true)
+      expect(visible(m.q('exchange-where'))).toBe(true)
     })
 
     it('🔴 a document opened in one conversation does not float over the next', async () => {

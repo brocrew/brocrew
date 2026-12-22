@@ -120,7 +120,11 @@ describe('durable card facts in the conversation', () => {
       expect(body.textContent).toContain('Which menu?')
       expect(body.textContent).toContain('The full notice ends here.')
       if (by === null) {
-        expect(m.q('app-notice-message').textContent?.trim()).toBe(ANSWER_NOTICE)
+        // 1617 · its Markdown is drawn, as the relayed answer's is: bold, not asterisks.
+        expect(m.q('app-notice-message').textContent?.trim()).toBe(
+          ANSWER_NOTICE.replace(/\*\*/g, ''),
+        )
+        expect(m.q('app-notice-message').querySelector('strong')?.textContent).toBe('Keep')
         // An app notice opens to what the model got too, closed by default and outside its words.
         expect(visible(m.q('model-got-switch'))).toBe(true)
         expect(m.q('app-notice-message').contains(m.q('model-got-switch'))).toBe(false)
@@ -287,7 +291,7 @@ describe('durable card facts in the conversation', () => {
     const { m } = pane([old])
     await expandAgentCards(m)
     expect(m.all('answered-question')).toHaveLength(0)
-    expect(m.q('app-notice-message').textContent?.trim()).toBe(ANSWER_NOTICE)
+    expect(m.q('app-notice-message').textContent?.trim()).toBe(ANSWER_NOTICE.replace(/\*\*/g, ''))
     expect(m.all('app-notice-why')).toHaveLength(0)
   })
 })

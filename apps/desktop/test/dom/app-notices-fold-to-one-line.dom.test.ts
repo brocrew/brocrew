@@ -34,6 +34,10 @@ describe('app notices fold to one line', () => {
       'false',
     ])
     expect(m.all('app-notice-message')).toHaveLength(0)
+    // 1617 · the fold arrow is drawn as the app's other line arrows: a stroke in the line's ink.
+    const chevron = getComputedStyle(cards[0]!.querySelector('[data-cy="exchange-toggle"] svg')!)
+    expect(chevron.fill).toBe('none')
+    expect(chevron.stroke).not.toBe('none')
     expect(cards[0]!.querySelector('.exchange-heading')!.textContent).toBe(
       'This app · Message from a plugin',
     )

@@ -184,6 +184,13 @@ describe('a report a person has to act on folds too, and its line keeps the mark
     expect(visible(m.q('exchange-attention'))).toBe(true)
     expect(m.q('exchange-attention').textContent?.trim()).toBe('a person has to act')
     expect(visible(m.q('exchange-outcome'))).toBe(true)
+    // 1617 · a preview with no room for a word drops off the line rather than showing one letter.
+    const toggle = m.q('exchange-toggle').getBoundingClientRect()
+    const preview = m.q('exchange-preview').getBoundingClientRect()
+    const dropped = preview.top >= toggle.bottom - 0.5
+    expect(dropped || preview.width >= 40, `the preview is ${preview.width}px on the line`).toBe(
+      true,
+    )
   })
 
   it('so does work waiting on a person or on an answer, like a plain answered report', () => {

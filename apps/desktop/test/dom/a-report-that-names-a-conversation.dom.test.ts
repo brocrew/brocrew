@@ -34,7 +34,7 @@ const row = (
 describe('506 · the row takes a person to the conversation it names', () => {
   it('🔴 a conversation this window holds · *Open the conversation*, and no adoption is claimed', async () => {
     const html = await row({ held: ['sess_child'] })
-    expect(html).toContain('data-cy="work-report-where"')
+    expect(html).toContain('data-cy="exchange-where"')
     expect(html).toContain('Open the conversation')
     expect(html).toContain('data-held="true"')
     // ⛔ **The paired negative**: the other arm's words are the ones that disclose an adoption,
@@ -46,7 +46,7 @@ describe('506 · the row takes a person to the conversation it names', () => {
   // runs it: the press opens it in its one full view, and a press there takes it for this window.
   it('🔴 a conversation it does not hold · the same one press, *Open the conversation*', async () => {
     const html = await row({ held: [] })
-    expect(html).toContain('data-cy="work-report-where"')
+    expect(html).toContain('data-cy="exchange-where"')
     expect(html).toContain('>Open the conversation<')
     expect(html).toContain('data-held="false"')
     // ⛔ The press it used to be, which named a take-over this window no longer asks a person for.
@@ -61,7 +61,7 @@ describe('506 · the row takes a person to the conversation it names', () => {
     const html = await row()
     // ⚠️ **`ReadingPane` and `ChildWorkViewer` render this entry over a recording** — `106`: a
     // control that cannot act is absent rather than greyed.
-    expect(html).not.toContain('data-cy="work-report-where"')
+    expect(html).not.toContain('data-cy="exchange-where"')
     // ⛔ **The positive that makes that negative a measurement**: the row itself rendered, in full.
     expect(html).toContain('data-cy="work-report"')
     expect(html).toContain('W1.5')
@@ -72,18 +72,18 @@ describe('506 · the row takes a person to the conversation it names', () => {
     const old = report()
     delete (old as { owner?: string }).owner
     const html = await row({ report: old, held: [] })
-    expect(html).not.toContain('data-cy="work-report-where"')
+    expect(html).not.toContain('data-cy="exchange-where"')
     expect(html).toContain('data-cy="work-report-heading"')
     expect(html).toContain('data-cy="work-report-outcome"')
   })
 
-  it('🔴 the press is in the META row and NOT on the facts line', async () => {
+  it('🔴 the press is on the card’s line and NOT on the facts line', async () => {
     // ⛔ **`WorkFacts` carries *"No control, no count, no live region"* as its own ruling**, and it
     // is shared with the queued twin. ⚠️ Measured by position rather than asserted in prose: the
     // facts line opens after the meta row closes, so a control inside it would appear after
     // `work-facts` in the markup.
     const html = await row({ held: [] })
-    const press = html.indexOf('data-cy="work-report-where"')
+    const press = html.indexOf('data-cy="exchange-where"')
     const facts = html.indexOf('data-cy="work-facts"')
     expect(press).toBeGreaterThan(-1)
     expect(facts).toBeGreaterThan(-1)

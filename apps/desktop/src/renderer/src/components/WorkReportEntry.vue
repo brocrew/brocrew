@@ -113,21 +113,8 @@ const exchange = computed(() => {
              identical grey sentences competing with the words they explain. ⚑ `ContinuationEntry`
              can afford its own `.why` because a go-ahead happens once; reports arrive in runs. -->
         <span class="about" data-cy="work-report-about">{{ WORK_REPORT_MARK }}</span>
-        <!-- 🔴 **506 · the row names a conversation, so it can take you there.** ⛔ In the META row
-             and NOT on the facts line: `WorkFacts` carries *"No control, no count, no live region"*
-             as its own ruling and is shared with the queued twin. ⚠️ And not a second prose line
-             under the body either — `406`'s photograph settled that, and the words here are the
-             gesture rather than a restatement of the sentence. -->
-        <button
-          v-if="where"
-          class="press"
-          type="button"
-          data-cy="work-report-where"
-          :data-held="String(where.held)"
-          @click="emit('openConversation', where.conversation)"
-        >
-          {{ where.action }}
-        </button>
+        <!-- 🔴 **506 · the way to the conversation is on the card's line**, as on every other card,
+             so the opened report does not say it a second time. -->
         <!-- 🔴 **510 · the row names the files kept with the reply, so it can open them.** ⛔ The
              META row again, for `506`'s reason and `WorkFacts`' own: that line carries *"No
              control, no count, no live region"* and is shared with the queued twin. ⚠️ **And not a

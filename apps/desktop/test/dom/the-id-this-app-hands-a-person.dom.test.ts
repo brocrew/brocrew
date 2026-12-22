@@ -94,7 +94,7 @@ describe('510 · the row opens the document it names', () => {
     // ⚠️ **Order matters and is asserted with BOTH landmarks present**, because `506 M13` survived
     // its first verification on an `indexOf` that returned `-1` for a string the mutation deleted.
     const html = await row({ canOpenDocument: true })
-    const where = html.indexOf('data-cy="work-report-where"')
+    const where = html.indexOf('data-cy="exchange-where"')
     const document = html.indexOf('data-cy="work-report-document"')
     const clock = html.indexOf('class="time"')
     // ⛔ `held` is not bound here, so the conversation press is absent — which is what makes the

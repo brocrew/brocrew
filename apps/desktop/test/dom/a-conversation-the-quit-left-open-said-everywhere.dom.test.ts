@@ -374,7 +374,7 @@ async function pane(events: TranscriptEvent[], held: readonly string[] = ['sess_
 describe('§5 · `701` F-4 — a report’s link to its holder', () => {
   it('🔴 one press whatever the holder is doing: *Open the conversation*, not held, and the press opens it', async () => {
     const { m, opened } = await pane(ANSWERED)
-    const link = m.q('work-report-where')
+    const link = m.q('exchange-where')
     expect(visible(link)).toBe(true)
     expect(text(link)).toBe(OPEN_THE_CONVERSATION)
     // ⛔ `held` stays the WINDOW's fact — this window is not running it.
@@ -386,8 +386,8 @@ describe('§5 · `701` F-4 — a report’s link to its holder', () => {
 
   it('⚑ THE CONTROL — the holder held HERE: `data-held` says so, and the words do not move', async () => {
     const { m } = await pane(ANSWERED, ['sess_worker'])
-    expect(m.q('work-report-where').dataset['held']).toBe('true')
-    expect(text(m.q('work-report-where'))).toBe(OPEN_THE_CONVERSATION)
+    expect(m.q('exchange-where').dataset['held']).toBe('true')
+    expect(text(m.q('exchange-where'))).toBe(OPEN_THE_CONVERSATION)
   })
 
   /*
