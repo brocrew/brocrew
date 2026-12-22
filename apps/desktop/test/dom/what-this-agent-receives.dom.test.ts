@@ -607,26 +607,6 @@ describe('F144 · the tools’ namespace line', () => {
 })
 
 describe('when the read fails', () => {
-  it('says what to do', async () => {
-    ;(window as { api?: unknown }).api = {
-      runtime: { whatThisAgentWasGiven: vi.fn(async () => Promise.reject(new Error('gone'))) },
-    }
-    const m = mount(
-      AgentInputPopup as never,
-      {
-        sessionId: 'sess_1',
-        provider: 'claude',
-        who: 'Ada',
-        profile: null,
-        state: null,
-        startLoaded: true,
-      },
-      { width: 1000, height: 800 },
-    )
-    await settle()
-    expect(m.q('input-popup-why').textContent).toContain('Try Read again')
-  })
-
   it.each([
     [
       'a reason with its stop',
@@ -654,7 +634,7 @@ describe('when the read fails', () => {
       'Couldn’t read what it was given. Try Read again.',
       'Cannot read properties of undefined',
     ],
-  ])('joins %s as sentences and keeps code under Details', async (_, error, said, detail) => {
+  ])('says what to do: joins %s as sentences and keeps code under Details', async (_, error, said, detail) => {
     ;(window as { api?: unknown }).api = {
       runtime: { whatThisAgentWasGiven: vi.fn(async () => Promise.reject(error)) },
     }
