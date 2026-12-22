@@ -260,9 +260,7 @@ it.each([false, true])(
       await f.app.recheckDisconnectedServers()
       expect(linesShown(f)).toEqual([GO_ONCE_BACK])
       // Opened again later, the app no longer promises to send them by itself.
-      expect(linesShown(f, Date.now() + 1)).toEqual([
-        'Its server can’t be reached. Messages go with your next one.',
-      ])
+      expect(linesShown(f, Date.now() + 1)).toEqual([GO_WITH_THE_NEXT])
       if (restarted) {
         await f.app.recordOpenForQuit()
         await f.app.closeAll()

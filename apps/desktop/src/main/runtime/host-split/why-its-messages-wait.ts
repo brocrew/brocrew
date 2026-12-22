@@ -4,6 +4,8 @@ import type { TranscriptEvent } from '../../../shared/conversation-events'
 import { unavailableOn } from '../session-unavailable'
 import { aLaunchThatDidNotStart } from '../tool-families/launch-failures'
 
+const COULD_NOT_START = 'Couldn’t start. Messages go with your next one.'
+
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
 
 /**
@@ -20,12 +22,12 @@ export function whyItsMessagesWait(
   const words =
     aServerNotReached(error) !== null && it.startsByItself
       ? {
-          message: 'Its server can’t be reached. Messages go with your next one.',
+          message: COULD_NOT_START,
           whileOpen: 'Its server can’t be reached. Messages go once it’s back.',
         }
       : it.onAServer && (signIn === 'sign-in' || signIn === 'no-sign-in-to-copy')
         ? { message: 'Not signed in on its server. Sign in, then send a message.' }
-        : { message: 'Couldn’t start. Messages go with your next one.' }
+        : { message: COULD_NOT_START }
   return {
     type: 'error',
     message: errorMessage(error),
