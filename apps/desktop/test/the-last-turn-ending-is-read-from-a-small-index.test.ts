@@ -59,6 +59,14 @@ function aWorld() {
   return { db, prepared, statements, store: first }
 }
 
+/** What SQLite says it will do for a statement, one line to a step. */
+const planOf = (db: ReturnType<typeof aWorld>['db'], sql: string, ...values: unknown[]) =>
+  db
+    .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+    .all(...values)
+    .map((row) => (row as { detail: string }).detail)
+    .join('\n')
+
 const endings = (store: ReturnType<typeof aWorld>['store']) =>
   Object.fromEntries(
     [...store.catalogue().resumable, ...store.catalogue().unresumable].map((row) => [
@@ -95,12 +103,7 @@ it('names the index in every statement that reads an ending, and the plan reads 
   const reading = statements().filter((sql) => sql.includes('last_end_reason'))
   expect(reading).toHaveLength(3)
   for (const sql of reading) expect(sql).toContain(`INDEXED BY ${LAST_ENDING_INDEX.name}`)
-  const plan = db
-    .prepare(`EXPLAIN QUERY PLAN ${reading[0]!}`)
-    .all()
-    .map((row) => (row as { detail: string }).detail)
-    .join('\n')
-  expect(plan).toContain(`COVERING INDEX ${LAST_ENDING_INDEX.name}`)
+  expect(planOf(db, reading[0]!)).toContain(`COVERING INDEX ${LAST_ENDING_INDEX.name}`)
 })
 
 /**
@@ -165,4 +168,57 @@ it('says a conversation has events exactly as the events index says, for each ki
   })
   for (const { id, has } of events.filter(({ id }) => ledgers.includes(id)))
     expect(said[id], id).toBe(has === 1)
+})
+
+/**
+ * Card 1649: a list build asks each conversation that is not running whether its newest turn is
+ * open. That is in the small index too, so the turn's row, which holds its prompt, is read only for
+ * a turn that is open; the answer is the one the turn table gives.
+ */
+it('says which turn is open exactly as the turn table does, reading its row only for an open one', () => {
+  const { db, prepared, statements, store } = aWorld()
+  store.create({
+    id: 'old-open',
+    provider: 'claude',
+    profileId: 'old-open',
+    cwd: '/fictional',
+    approvalMode: 'ask',
+  })
+  const turn = db.prepare(
+    `INSERT INTO turn (id, session_id, ordinal, prompt, opened_at, closed_at, end_reason, generation)
+     VALUES (?, 'old-open', ?, 'words', 1, ?, ?, 0)`,
+  )
+  // An older turn that was never closed is not the open one once a newer turn is closed.
+  turn.run('old-open-0', 0, null, null)
+  turn.run('old-open-1', 1, 2, 'completed')
+  const ids = ['closed-last', 'open-last', 'no-turns', 'earlier-life', 'two-lives', 'old-open']
+  const open = (reading: typeof store) =>
+    Object.fromEntries(ids.map((id) => [id, reading.theOpenTurn(id)?.id ?? null]))
+  const without = open(store)
+  expect(without).toEqual({
+    'closed-last': null,
+    'open-last': 'open-last-0-1',
+    'no-turns': null,
+    'earlier-life': null,
+    'two-lives': null,
+    'old-open': null,
+  })
+
+  createRoutingParentIndex(db)
+  prepared.mockClear()
+  const withIndex = createSessionStore(db, () => 1)
+
+  // The turn's own row is read once in all: for the one conversation whose newest turn is open.
+  const at = prepared.mock.calls.findIndex(([sql]) =>
+    String(sql).includes('blocked_at, opened_at FROM ('),
+  )
+  const turnRowReads = vi.spyOn(prepared.mock.results[at]!.value as { get(): unknown }, 'get')
+  expect(open(withIndex)).toEqual(without)
+  expect(turnRowReads).toHaveBeenCalledTimes(1)
+  const reading = statements().filter((sql) => sql.includes('SELECT closed_at FROM turn'))
+  expect(reading).toHaveLength(1)
+  expect(reading[0]).toContain(`INDEXED BY ${LAST_ENDING_INDEX.name}`)
+  expect(planOf(db, reading[0]!, 'a-conversation', 0)).toContain(
+    `COVERING INDEX ${LAST_ENDING_INDEX.name}`,
+  )
 })
