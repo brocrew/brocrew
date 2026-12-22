@@ -1,4 +1,5 @@
 {
   "name": "WhatsApp",
-  "description": "Lets agents read your WhatsApp chats when you allow it, and send to the groups you choose."
+  "description": "Lets agents read your WhatsApp chats when you allow it, and send to the groups you choose.",
+  "minAppVersion": "0.2.71"
 }
