@@ -792,5 +792,19 @@ describe('543 · who called whom', () => {
       // The given work read in the worker is what the card says its conversation waits on.
       expect(listed(w3)?.state.is).toBe('waiting-on-a-worker')
     })
+
+    it('get_agent_status reads what the conversation gave in the window worker, not on main', async () => {
+      const w3 = conversation('sess_w3', 'organiser')
+      const helper = conversation('sess_helper', 'worker', { parent: w3 })
+      giveWork(w3, helper, 'work_open')
+      const by = { ownerId: 'window' }
+      const onMain = host.agentCard(w3, by, null)
+      const foldedOnMain = vi.spyOn(store, 'piecesGivenBy')
+
+      const status = await host.agentStatus(w3, by, helper)
+      expect(foldedOnMain).not.toHaveBeenCalled()
+      expect(status?.card).toEqual(onMain)
+      expect(status?.card.state.is).toBe('waiting-on-a-worker')
+    })
   })
 })
