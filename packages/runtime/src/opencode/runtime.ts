@@ -13,6 +13,7 @@ import type { SessionRef } from '../session-ref'
 import { MESSAGE_ACT_META, messageActMetadata } from '../message-act'
 import { planPhaseOf } from '../next-turn'
 import { prepareLaunch, spawnOpencodeAcp, type OpencodeTransportFactory } from './launch'
+import { unusableModels } from './model-limits'
 import { endpointModels } from './models'
 import { OpencodeSessionHandle } from './session-handle'
 import type { OpencodeStart } from './start'
@@ -40,11 +41,18 @@ export class OpencodeRuntime implements AgentRuntime {
   /** The endpoint's own list; OpenCode is told the same one at each launch. */
   async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
     const models = await endpointModels(this.connection, context.signal)
-    return models.map((model, index) => ({
-      id: model.id,
-      label: model.id,
-      ...(index === 0 && { isDefault: true as const }),
-    }))
+    const ids = models.map((model) => model.id)
+    const { unusable } = await unusableModels(this.connection, ids, context.signal)
+    const first = ids.find((id) => !unusable.has(id))
+    return ids.map((id) => {
+      const why = unusable.get(id)
+      return {
+        id,
+        label: id,
+        ...(id === first && { isDefault: true as const }),
+        ...(why !== undefined && { unusable: why }),
+      }
+    })
   }
 
   private async launch(

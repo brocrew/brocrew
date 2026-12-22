@@ -5,7 +5,9 @@ import { routeAtHost, type HostedToolCheck } from '../agent-tools'
 import { agentGitHubEnv, buildChildEnv } from '../internal/child-env'
 import { SpawnStdioTransport, type StdioTransport } from '../internal/stdio-transport'
 import { managedPluginHttpServers } from '../managed-plugin-mcp'
-import type { ProviderRuntimeContext } from '../runtime'
+import { StartRefused, type ProviderRuntimeContext } from '../runtime'
+import { CANT_USE_TOOLS } from './model-failure'
+import { unusableModels } from './model-limits'
 import { endpointModels, type EndpointModel } from './models'
 import type { OpencodeStart } from './start'
 import { opencodeName } from './tool-naming'
@@ -97,6 +99,7 @@ export interface PreparedLaunch {
   readonly mcpServers: readonly string[]
   /** The profile's memory folder, as written and as the file system resolves it. */
   readonly memoryFolders: readonly string[]
+  readonly onOllama: boolean
   close(): Promise<void>
 }
 
@@ -112,6 +115,10 @@ export async function prepareLaunch(
   const listed = await endpointModels(start, context.signal)
   // A named model the list leaves out, such as an alias, is still the one that was asked for.
   const models = listed.some((model) => model.id === asked) ? listed : [...listed, { id: asked }]
+  const limits = await unusableModels(start, [asked], context.signal)
+  const unusable = limits.unusable.get(asked)
+  if (unusable !== undefined)
+    throw new StartRefused('opencode', 'the model', CANT_USE_TOOLS, { cause: unusable })
   const home = context.providerHome
   const folders = {
     XDG_CONFIG_HOME: join(home, 'config'),
@@ -183,6 +190,7 @@ export async function prepareLaunch(
       }),
     },
     mcpServers: Object.keys(servers),
+    onOllama: limits.onOllama,
     memoryFolders: [home, await realpath(home)].map((folder) => join(folder, 'memory')),
     async close() {
       if (instructions) await rm(instructions, { force: true })

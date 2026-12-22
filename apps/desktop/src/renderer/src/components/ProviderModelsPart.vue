@@ -2,7 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import type { Provider } from '../../../shared/runtime-ipc'
 import { modelListSays, newConversationModelWords } from '../lib/provider-card-says'
-import type { ModelLists } from '../lib/model-lists'
+import { withArticle, type ModelLists } from '../lib/model-lists'
 import DeleteModelButton from './DeleteModelButton.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import LoadingCards from './LoadingCards.vue'
@@ -165,7 +165,7 @@ function readModelsAgain(): void {
       data-cy="provider-model-add-open"
       @click="adding = true"
     >
-      + Add a {{ name }} model…
+      + Add {{ withArticle(name) }} model…
     </button>
     <p v-if="modelSaid" class="line warn" role="status">{{ modelSaid }}</p>
   </section>
