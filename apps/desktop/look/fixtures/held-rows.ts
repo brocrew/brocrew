@@ -35,20 +35,29 @@ const LONG_HEADING = {
 
 const Rows = defineComponent({
   setup: () => () =>
-    h('div', { style: 'display:block;width:100%;padding-top:16px' }, [
-      h(QueuedMessage, {
-        item: RETRACTED as never,
-        identities: null,
-        ownAgent: null,
-        mayCarryOn: false,
-      }),
-      h(QueuedMessage, {
-        item: LONG_HEADING as never,
-        identities: null,
-        ownAgent: 'project-manager-ledger',
-        mayCarryOn: false,
-      }),
-    ]),
+    h(
+      'div',
+      {
+        // The conversation's own ground and reading theme, as the pane draws them.
+        class: 'bb-conversation-ground',
+        'data-chat-theme': 'light',
+        style: 'display:block;width:100%;min-height:100%;padding-top:16px',
+      },
+      [
+        h(QueuedMessage, {
+          item: RETRACTED as never,
+          identities: null,
+          ownAgent: null,
+          mayCarryOn: false,
+        }),
+        h(QueuedMessage, {
+          item: LONG_HEADING as never,
+          identities: null,
+          ownAgent: 'project-manager-ledger',
+          mayCarryOn: false,
+        }),
+      ],
+    ),
 })
 
 export async function heldRows(stage: LookStage): Promise<Mounted> {
