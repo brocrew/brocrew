@@ -2,23 +2,22 @@ import { askOr } from './read-or-null'
 import { readableError, reopenAtLatest, type SessionRecord } from './session-record'
 import type { SessionCommands } from './session-store-commands'
 import type { SessionStore } from './session-store-contract'
-import { A_COMMAND_IS_WAITED_ON_MS } from './session-store-wire'
 
 /**
  * The host applies a pick only after it has read the model list, so a message sent meanwhile would
- * run on the model picked before. An unanswered pick lets go as any command does.
+ * run on the model picked before. Sends wait for the host's own answer: it can still apply a pick
+ * long after a command's bound, so nothing lets go sooner.
  */
-function holdSends(record: SessionRecord): () => void {
-  record.switching = (record.switching ?? 0) + 1
-  let held = true
-  const release = (): void => {
-    if (!held) return
-    held = false
-    clearTimeout(bound)
-    record.switching = (record.switching ?? 1) - 1
+async function whileSwitching<T>(
+  record: SessionRecord | undefined,
+  pick: () => Promise<T>,
+): Promise<T> {
+  if (record) record.switching = (record.switching ?? 0) + 1
+  try {
+    return await pick()
+  } finally {
+    if (record) record.switching = (record.switching ?? 1) - 1
   }
-  const bound = setTimeout(release, A_COMMAND_IS_WAITED_ON_MS)
-  return release
 }
 
 /** Controls on one open conversation: jumping to the latest, closing, compacting and its settings. */
@@ -143,16 +142,17 @@ export function createSessionControls(
     async setSessionSetting(sessionId, body, refusals = 'record') {
       if (!sessions.has(sessionId))
         return (await bridge.setSessionSetting({ sessionId, body })).thePick
-      const release = body.kind === 'planMode' ? undefined : holdSends(sessions.get(sessionId)!)
-      const { value: changed, refused } = await forSessionSaying(sessionId, () =>
-        bridge.setSessionSetting({ sessionId, body }),
-      )
-      if (refused !== null && refusals === 'throw') throw refused
-      const record = sessions.get(sessionId)
-      if (changed && record?.meta) record.meta = { ...record.meta, settings: changed.settings }
-      // After the new settings are drawn, so no send slips between the two.
-      release?.()
-      return changed?.thePick
+      const pick = async () => {
+        const { value: changed, refused } = await forSessionSaying(sessionId, () =>
+          bridge.setSessionSetting({ sessionId, body }),
+        )
+        if (refused !== null && refusals === 'throw') throw refused
+        const record = sessions.get(sessionId)
+        if (changed && record?.meta) record.meta = { ...record.meta, settings: changed.settings }
+        return changed?.thePick
+      }
+      // Plan mode names no model. The hold ends with the new settings already drawn.
+      return body.kind === 'planMode' ? pick() : whileSwitching(sessions.get(sessionId), pick)
     },
     async endPlanMode(sessionId, text) {
       // Spread rather than assigned, so leaving sends a payload with NO `text` key at all —
