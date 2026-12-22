@@ -212,6 +212,24 @@ export function refuseTool(
   }
 }
 
+/**
+ * Malformed: the caller's own problems, then up to three fields it sent that `tool` does not take.
+ * A new detail object, so names the caller sent stay outside this app's own words.
+ */
+export function unknownFieldsRefused(
+  tool: string,
+  use: string,
+  unknown: readonly string[],
+  detail: { readonly problems: readonly string[] },
+): ToolRefusalPayload {
+  const names = unknown.slice(0, 3).map((key) => {
+    const name = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(key) ? key : 'unknown field'
+    return `${name}: not a field of ${tool}; use ${use}`
+  })
+  if (unknown.length > 3) names.push('Other unknown fields were also sent.')
+  return refuseTool('malformed-request', { problems: [...detail.problems, ...names] })
+}
+
 export function refusalSaid(reason: string): string {
   if (reason.startsWith('Not sent:')) return reason
   const words = reason.replace(/,? so nothing was sent(?=[.;]|$)/u, '')

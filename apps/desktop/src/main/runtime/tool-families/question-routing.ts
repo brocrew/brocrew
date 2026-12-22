@@ -16,7 +16,7 @@ import {
 import { answer, refusalAnswer, refusedAsk, sendAnswer } from './answers'
 import { THE_ANSWER_ARRIVES_AS_A_MESSAGE } from '../send-receipt'
 import { sendResourcesInput, sendResourcesProblem } from './send-resources'
-import { carryQuestionRefusal, refuseTool } from './refusals'
+import { carryQuestionRefusal, refuseTool, unknownFieldsRefused } from './refusals'
 import { workRequestRefused } from '../spawn-rails'
 import { z } from 'zod'
 import {
@@ -182,14 +182,8 @@ export function createAskQuestionTool(
           const detail = workRequestRefused(problems, args, fields)
           const unknown = Object.keys(args).filter((key) => !fields.includes(key))
           if (unknown.length === 0) return refusalAnswer(refuseTool('malformed-request', detail))
-          const names = unknown.slice(0, 3).map((key) => {
-            const name = /^[A-Za-z_][A-Za-z0-9_]{0,79}$/.test(key) ? key : 'unknown field'
-            return `${name}: not a field of ask_question; use ${fields.join(', ')}`
-          })
-          if (unknown.length > 3) names.push('Other unknown fields were also sent.')
-          // Caller-named problems stay outside the app-composed identity marker.
           return refusalAnswer(
-            refuseTool('malformed-request', { problems: [...detail.problems, ...names] }),
+            unknownFieldsRefused('ask_question', fields.join(', '), unknown, detail),
           )
         }
         // The host reports an unknown address as the caller spelled it.
