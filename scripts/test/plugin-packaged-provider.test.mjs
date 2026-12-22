@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Client } from '../../apps/desktop/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js'
 import { StreamableHTTPClientTransport } from '../../apps/desktop/node_modules/@modelcontextprotocol/sdk/dist/esm/client/streamableHttp.js'
 import { createRepoAwarePluginVerifier } from '../../apps/desktop/src/main/plugins/package-verifier.ts'
+import { removalsSettled } from '../../apps/desktop/src/main/plugins/supervisor/recovery-proof.ts'
 import { preparePluginNodeRuntime } from '../../apps/desktop/src/main/plugins/node-runtime.ts'
 import { createPluginNodeHost } from '../../apps/desktop/src/main/plugins/node-host.ts'
 import { ownedPluginNodeProcess } from '../../apps/desktop/src/main/plugins/supervisor/node-host.ts'
@@ -53,6 +54,8 @@ const protocolInstalled = fs.existsSync(
 afterEach(async () => {
   const ownedRoots = roots.splice(0)
   for (const close of cleanup.splice(0).reverse()) await close()
+  // A clean stop removes the runs it proved in the background; the folders go after it ends.
+  await removalsSettled()
   for (const root of ownedRoots) fs.rmSync(root, { recursive: true, force: true })
 })
 function scratch() {
