@@ -559,8 +559,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     forget(sessionId) {
       const record = sessions.get(sessionId)
       if (record === undefined) return
-      // Being handed over, or a command for it still out: let go once that settles.
-      if (record.handover > 0 || commandsOutFor(record) > 0) {
+      // Handed over, or a command or a pick still out, however late: let go once that settles.
+      if (record.handover > 0 || commandsOutFor(record) > 0 || record.switching) {
         leftWhileBusy.add(sessionId)
         return
       }
