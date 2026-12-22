@@ -78,7 +78,11 @@ describe('a tree delete', () => {
       if (!reading) return
       const streamed = streamedLeft()
       if (streamed > 0 && streamed < STREAMED && world.store.recordedOne(id) !== null)
-        between.push({ results: left('tool_result'), asked: left('user_turn'), sent: left('message_sent') })
+        between.push({
+          results: left('tool_result'),
+          asked: left('user_turn'),
+          sent: left('message_sent'),
+        })
       setImmediate(read)
     }
     setImmediate(read)
