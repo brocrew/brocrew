@@ -9,7 +9,7 @@ import * as runtime from '../src/runtime'
 /**
  * # 🔴 716 · R66 — Claude's missing program, as a type, measured through the SDK's own resolver
  *
- * ⚑ **PM ruling R66** (`710` F-2): *"… Claude's 'Native CLI binary … not found', thrown before any
+ * ⚑ **Ruling R66** (`710` F-2): *"… Claude's 'Native CLI binary … not found', thrown before any
  * spawn, get[s] R51's permanent word, not a broken tool. … The Claude adapter throws a typed error for
  * the missing binary, so the word is chosen by type, never by matching message text."*
  *

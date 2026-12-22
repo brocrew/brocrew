@@ -8,7 +8,7 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * 🔴 **475 · the two projects the digest still read *partly*** — `466`'s remainder, and the
- * SELECTION question the PM asked underneath it.
+ * SELECTION question underneath it.
  *
  * ## ⛔ What the measurement was, and why only one of five moved
  *

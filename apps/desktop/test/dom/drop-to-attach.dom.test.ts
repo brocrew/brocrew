@@ -631,7 +631,7 @@ describe('the picker and the drop end in the same place (218, acceptance 7)', ()
 })
 
 /**
- * # 🔴 Two drops, one list (236 §4, from `231` #10 — the PM's own measurement)
+ * # 🔴 Two drops, one list (236 §4, from `231` #10)
  *
  * ⛔ **`stage` batches WITHIN one drop and nothing serialised two.** `props.attachments` does not
  * change when the parent writes it; it changes when the parent RE-RENDERS, a scheduler tick later.

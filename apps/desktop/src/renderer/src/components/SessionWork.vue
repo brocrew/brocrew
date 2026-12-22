@@ -35,7 +35,7 @@ import MarkdownWords from './MarkdownWords.vue'
  * its LIST above the composer and gave the panel a SENTENCE plus a boolean; this one puts its list
  * in the same drawer the person is already looking at and gives the panel the same two things —
  * see `PANEL_EMPTY_WORDS.gaveWork`. ⚠️ The composer bar was the other candidate and it is further
- * from what he asked for: it is not the right panel at all.
+ * from what is wanted: it is not the right panel at all.
  *
  * ## ⛔ Nothing is invented, and every blank is a different fact
  *

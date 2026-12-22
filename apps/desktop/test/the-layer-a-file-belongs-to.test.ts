@@ -177,7 +177,7 @@ describe('reading one file the provider reported (356 §2)', () => {
 
   it('🔴 731 · reads a text file the PROVIDER put on the list, `auth.json` included (R92)', () => {
     // ⛔ On `main` both were refused `not-readable`: a Markdown-only allow-list kept a credential off
-    // the screen on a provider's say-so. The PM, ruling on `726` §9: *"a text viewer opens any
+    // the screen on a provider's say-so. The rule (`726` §9): *"a text viewer opens any
     // readable text file a person names, `auth.json` included."* ⚠️ Planted text, never a credential.
     const at = scratch()
     const credential = join(at, 'auth.json')

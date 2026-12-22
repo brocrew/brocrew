@@ -54,7 +54,7 @@ const migrationsFolder = join(here, '../src/main/db/migrations')
  *
  * ⛔ **§5 enumerates what is newly reachable and §6 enumerates what is NOT**, because the comfort
  * available to a narrowing is not available here: every combination this dispatch newly admits has
- * to be named, and checked against the rule rather than against what nobody pictured.
+ * to be named, and checked against the rule.
  *
  * ## ⚑ A REAL local MCP server, because registration is a HANDSHAKE
  *

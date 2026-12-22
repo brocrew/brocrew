@@ -467,7 +467,7 @@ describe('476 · every compact answer that reaches the host, plus the blocked pe
     )
   })
 
-  // 🔴 743 · re-aimed — `739` F-1, ruled by the PM: *"a surface that offers the choices offers ALL of
+  // 🔴 743 · re-aimed — `739` F-1: *"a surface that offers the choices offers ALL of
   // them … Neither is card-only while the other is not."* It pinned the grant card-only.
   it('🔴 the wholesale allow_all choice is on the person’s row too — after the row, under its warning', async () => {
     const { session } = await open('claude')

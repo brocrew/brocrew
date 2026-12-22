@@ -335,7 +335,7 @@ describe('§4 · `HO-080` §2 — two records, one sentence, and it does not ove
       NOW,
     )
 
-  it('🔴 his screenshot: two records, ONE condition, and the unknown is admitted in it', () => {
+  it('🔴 as seen on screen: two records, ONE condition, and the unknown is admitted in it', () => {
     // > ⛔ *"If one wall has no known reset, knowing the other lifts at 04:10 does not
     // > tell a person Claude works at 04:10. Two sentences let them read the reassuring one."*
     const records = twoProviderLimits()

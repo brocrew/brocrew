@@ -12,7 +12,7 @@ import { mount, unmountAll, visible, type Mounted } from './harness'
 /**
  * ⛔ **Attention existed in the state and not on the screen** (203, from 195 H3).
  *
- * The PM measured his own running app days ago and found `data-dot="false"`, an avatar swap and an
+ * The running app was measured and had `data-dot="false"`, an avatar swap and an
  * `aria-label`. 195 found why, and it was three separate things:
  *
  *  - **no live count anywhere.** The only number on the rail was the Home badge, derived from the

@@ -118,7 +118,7 @@ function answer(request: AttentionRequest, response: UserInputResponse): void {
               tail: 'attention-who',
             }"
           />
-          <!-- HOW LONG it has been waiting. The PM's 63 seconds is why this is on the row. -->
+          <!-- HOW LONG it has been waiting. A wait of 63 seconds is why this is on the row. -->
           <span class="request-age" data-cy="attention-age">{{ age(request) }}</span>
         </header>
 

@@ -502,7 +502,7 @@ describe('543 · who called whom', () => {
      *
      * ⛔ **This test pinned the RAISE** and said why: *"LOUD is the safe direction … and because a
      * later repair that made this statement tolerant would silently move it into `rowsUnread`'s
-     * territory."* ⚑ **`671` is that repair, made on the PM's ruling, and it moves the row there
+     * territory."* ⚑ **`671` is that repair, and it moves the row there
      * LOUDLY**: every walk answers and every walk carries the count. ⚠️ Rule 26, strip AND re-aim —
      * the torn row, the four readers and the finished-work control all stay; what each asserts moved
      * from *throws* to *answers, and says so*. ⛔ **`664` F1's growth of the blast radius is gone with

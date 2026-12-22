@@ -687,8 +687,8 @@ describe('§7 · what the band deliberately does not say', () => {
  *
  * ## The ordering remains measured after the layout changes
  *
- * ⚠️ **His words:** *"'No permissions, questions or proposals are on a card here' should be after
- * the list of agents avatars."* ⛔ **What changed is not the arithmetic — it is what the band IS.**
+ * ⚠️ *No permissions, questions or proposals are on a card here* comes after
+ * the list of agents' avatars. ⛔ **What changed is not the arithmetic — it is what the band IS.**
  * `577` measured a band that opened with two paragraphs about spawned conversations; since `631`
  * its first element is the row of child avatars a person came to the panel to read, and burying
  * those under a sentence about their absence inverts the ask.

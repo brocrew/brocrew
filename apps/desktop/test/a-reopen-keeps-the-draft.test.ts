@@ -33,7 +33,7 @@ import { emptyStateReads } from './lib/listing-of'
 /**
  * # 🔴 678 · R26 — a reopen KEEPS the other conversation's draft, measured through the real stores
  *
- * ⚑ **The PM's ruling:** *"the draft survives the reopen. A person's typing is never thrown away by
+ * ⚑ **The rule:** *"the draft survives the reopen. A person's typing is never thrown away by
  * an act they did not ask for."* ⛔ **`672` measured that it did not** (`656` F5): a reopen from the
  * grant sheet CLOSES a conversation first, the close takes it out of `store.open` (`store.live`
  * since D-017b), and the draft

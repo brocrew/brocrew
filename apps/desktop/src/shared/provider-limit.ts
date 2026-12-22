@@ -12,7 +12,7 @@ import { PROVIDER_NAME } from './provider-names'
  *
  * ## Preserve observed provider-limit conditions
  *
- * ⚠️ **Two real test runs, two days, both providers, and he saw neither:**
+ * ⚠️ **Two real test runs, two days, both providers, and neither was seen:**
  *
  * | run | the event, verbatim, non-fatal | occurrences |
  * |---|---|---:|
@@ -667,7 +667,7 @@ function providerConditionSays(
  *
  * ## Use one condition row per provider
  *
- * ⚠️ **His screenshot held two claude rows** (`585`): one `rate_limit_event` with `five_hour` and a
+ * ⚠️ **One screen held two claude rows** (`585`): one `rate_limit_event` with `five_hour` and a
  * reset, and one assistant-level `error: 'rate_limit'` with no window and no reset. ⛔ They fold
  * under `claude five_hour` and `claude ` — two different keys, both `stopped`, both true — **and on
  * screen they read as one condition contradicting itself.** 🔴 The band even gave both rows the

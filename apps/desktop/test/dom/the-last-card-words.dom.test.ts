@@ -23,7 +23,7 @@ import { mount, visible, windowCleanup, type Mounted } from './harness'
 /**
  * # 🔴 743 · The last card words, DRAWN — `739` F-1 (ruled), F-7 and F-8 where a person reads them
  *
- * ⚑ **The ruling** (the PM, 2026-09-27, on `739` F-1): *"a surface that offers the choices offers
+ * ⚑ **The ruling** (`739` F-1): *"a surface that offers the choices offers
  * ALL of them. Where Always allow is a one-click answer (Home, the person's queue), Allow for this
  * conversation is too. Neither is card-only while the other is not."* ⚑ **F-7**: a settled card's
  * `persistence` row shows what WAS granted. ⚑ **F-8**: the wholesale warning says *for this

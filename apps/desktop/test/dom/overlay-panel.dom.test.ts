@@ -264,7 +264,7 @@ const PROSE = 4.5
  * near-black page it stays at 3.63:1. That is a real number on a real affordance, and it is NOT
  * this viewer's: the Claude transcript importer emits no `compaction` event, so
  * no child file this door opens can contain one. Asserting the popup against a state it cannot
- * enter would be a red for someone else's surface. The measurement is in the response, for the PM.
+ * enter would be a red for someone else's surface.
  */
 const RICH: TranscriptEvent[] = [
   { type: 'user_turn', text: 'Return a fixture that breaks a one-line row.' },

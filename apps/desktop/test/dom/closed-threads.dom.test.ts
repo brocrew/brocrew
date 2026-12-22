@@ -337,7 +337,7 @@ describe('a row that cannot take input does not offer a button that would (118)'
 /**
  * 119 · The sentence that named an action nothing performed.
  *
- * ⛔ **`118` §8.3, and the PM's ruling on it: *"put it on the row"*.** The meta line has said
+ * ⛔ **`118` §8.3, and the ruling on it: *"put it on the row"*.** The meta line has said
  * *"prior messages not imported yet"* since 087. `106` forbade a control that looks like it does
  * something and does not; a sentence naming an action with no control anywhere is the same lie told
  * by omission. The Library's Import could not be widened to cover it — that command takes the
@@ -482,9 +482,8 @@ describe('a profile that is not the default, on the surfaces that show one (167 
    * The row’s subject is its identity.
    *
    * ⛔ **It read *"the rail shows no profile, by ruling"*** and asserted that a non-default row does
-   * not carry its identity anywhere. ⚠️ **He asked for the opposite, over a screenshot of three
-   * rows that could not be told apart:** *"in the left conversation list panel, can we actually
-   * show the role? now it shows `brobot-workspace` and that is not a relevant information."*
+   * not carry its identity anywhere. ⚠️ **It must do the opposite: three rows on screen could
+   * not be told apart**, because each showed `brobot-workspace`, which says nothing about the role.
    *
    * ⚑ **What survives is `151`'s ONE-FACT rule, and that is what this test is for now**: the row
    * says who and where on one `<small>`, and still carries none of the page-scale facts

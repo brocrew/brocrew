@@ -16,8 +16,8 @@ import { assetUrl } from '../src/shared/asset-url'
  * its test below now pins the opposite.
  *
  * 🔴 **731 · and the type asked is only *is it text*.** Until `731` it also had to carry one of eight
- * text extensions, whose point was *"that a private key is not on it"*; the PM ruled that allow-list
- * away (`726` §9). ⚠️ The fixtures named like credentials here are planted text, never a real one.
+ * text extensions, whose point was *"that a private key is not on it"*; that allow-list
+ * went (`726` §9). ⚠️ The fixtures named like credentials here are planted text, never a real one.
  *
  * ⚠️ **Driven against real files, real symlinks and a real fifo**, exactly as `asset-protocol`'s own
  * tests are — the whole point of this module is a filesystem boundary, and a mocked `fs` would

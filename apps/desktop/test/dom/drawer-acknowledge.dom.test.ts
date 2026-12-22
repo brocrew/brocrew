@@ -142,8 +142,8 @@ describe('212 §3 · the drawer says it noticed, in the flush that handles the c
     // Events body that is worth 148-171 ms. It would also open a window in which the strip names one
     // tab while the body still shows another — measured at up to a second in a window the OS has
     // marked hidden, because a deferral has to be a TASK to yield a paint and background tasks are
-    // throttled there. ⚑ That is a design call with an instrument cost, so it belongs to the PM and
-    // not to a "while I'm here"; what belongs here is that the app cannot drift into either
+    // throttled there. ⚑ That is a design call with an instrument cost, so it is
+    // not a "while I'm here"; what belongs here is that the app cannot drift into either
     // behaviour without a test saying so.
     const { mounted } = host('open')
     expect(slowMounts, 'nothing has been built for a tab nobody has selected').toBe(0)

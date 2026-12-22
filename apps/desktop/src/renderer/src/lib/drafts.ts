@@ -427,7 +427,7 @@ export function liveDraftSlots(open: readonly { sessionId: string }[], onScreen:
 /**
  * 🔴 **678 · R26 — the sweep, and the one gesture that holds a slot through it.**
  *
- * ⚑ **The PM's ruling: *"the draft survives the reopen. A person's typing is never thrown away by an
+ * ⚑ **The rule: *"the draft survives the reopen. A person's typing is never thrown away by an
  * act they did not ask for."*** ⛔ **`672` measured that it did not** (`656` F5): a reopen from the
  * grant sheet CLOSES the conversation first, the close takes it out of `store.open`, and this sweep
  * — which keeps only the open slots and the one on screen — deleted its words and attachments before

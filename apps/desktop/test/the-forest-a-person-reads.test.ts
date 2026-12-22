@@ -199,8 +199,7 @@ describe('§2 · 637 §5 — the three moments, and the two `is` tests', () => {
 
 describe('§3 · the shape the person asked for — person, then conversations, then children, then tasks', () => {
   /**
-   * ⚑ **His words:** *"we see the user at the top, followed by all brobot conversations right
-   * after, and each brobot converation with its own children etc."*
+   * ⚑ The person is at the top, then every BroBot conversation, each with its own children.
    * ⛔ **Depth is the generation (the indent until `668`) and the ORDER is pre-order**, so a row's
    * parent is always the nearest row above it with a smaller depth.
    */

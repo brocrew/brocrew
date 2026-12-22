@@ -239,7 +239,7 @@ export interface StalledWork {
   readonly owner: string
   /**
    * What the AGENT holding it is called, in a sentence a person reads —
-   * `RuntimeHost.whatToCallTheConversation`, the identity's name (PM ruling R41).
+   * `RuntimeHost.whatToCallTheConversation`, the identity's name (R41).
    *
    * 🔴 **732 · `729` F-1 — its folder until now** (`nameForAPerson`, `398`): in the default folder
    * the band read *"…with brobot-workspace is not being worked on, and brobot-workspace — which gave
@@ -298,7 +298,7 @@ interface StalledWorkAsk {
   /**
    * 🔴 **The asking conversation, named by its agent and the piece it owns** (D-016 · commit 7 · R3)
    * — `RuntimeHost.nameByItsWork`: `Ada (the owner of W1.2 · Build the pages)`, or the agent's name
-   * alone when it holds no piece. The agent's name is the identity's (PM ruling R41: *"every
+   * alone when it holds no piece. The agent's name is the identity's (R41: *"every
    * identity a person reads is NAMED, never by slug"*): its name, or its folded slug when nobody has
    * named it, or `an agent this app cannot name`. `null` when {@link asker} is. ⛔ Never the id
    * (`HO-095` §5.3).

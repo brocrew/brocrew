@@ -35,7 +35,7 @@ import {
  *
  * ⚑ The tests that never start the script — the source censuses, the manifest's constants, the
  * `planCleanBase` / `planProviderHomes` units — went back to
- * `scripts/test/clean-base-without-running-it.test.mjs` (the PM's ruling R45), so the mutation rows
+ * `scripts/test/clean-base-without-running-it.test.mjs` (R45), so the mutation rows
  * they kill can be re-verified RED by `verify_row.py` again. ⚠️ Every test left here runs
  * `node scripts/clean-base.mjs`, so this file runs only inside the whole `pnpm run ci`
  * (`vitest.gate-only.config.ts`), and the rows only it kills keep the verdicts they last earned.

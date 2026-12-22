@@ -20,7 +20,7 @@ import { runEvidence, runScratch } from './run-paths'
 
 /**
  * 🔴 **695 · R35 — does a conversation's Stop spare the background agent a person can stop one by
- * one?** `680` F1, ruled by the PM: BroBot draws a per-task stop (`BackgroundBar.vue`, wired to
+ * one?** `680` F1: BroBot draws a per-task stop (`BackgroundBar.vue`, wired to
  * `Query.stopTask`), so it DECLARES `perTaskStopAffordance` and the conversation's Stop must leave
  * background tasks to it.
  *

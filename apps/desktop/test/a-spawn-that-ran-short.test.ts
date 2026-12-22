@@ -44,7 +44,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 /**
  * # 🔴 707 · R39, extended — a spawn that ran short is not a broken tool
  *
- * ⚑ **PM ruling R39, extended** (`705` F-2): *"`spawn_agent` meets a transient shortage (`EMFILE`)
+ * ⚑ **Ruling R39, extended** (`705` F-2): *"`spawn_agent` meets a transient shortage (`EMFILE`)
  * too — it gets the retryable word, never a broken tool."*
  *
  * ⛔ **What `spawn_agent` answered on `main` (`224e1f45`), for a machine that ran short for a

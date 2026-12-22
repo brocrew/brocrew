@@ -506,7 +506,7 @@ describe('§1 · R80 — the card Codex raises before an MCP tool runs', () => {
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 describe('§2 · R80 — Home’s row for the same request', () => {
-  // 🔴 743 · re-aimed — `739` F-1, ruled by the PM: *"Where Always allow is a one-click answer
+  // 🔴 743 · re-aimed — `739` F-1: *"Where Always allow is a one-click answer
   // (Home, the person's queue), Allow for this conversation is too."* It pinned the sentence saying
   // the grant was not offered here.
   it('🔴 offers *Allow once*, and the conversation’s grant — the tool, the server — in R80’s words, under the card’s warning', async () => {

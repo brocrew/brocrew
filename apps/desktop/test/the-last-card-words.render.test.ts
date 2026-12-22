@@ -29,7 +29,7 @@ import {
 /**
  * # 🔴 743 · The last card words — `739` F-1 (ruled), F-7 and F-8
  *
- * ⚑ **The ruling, pasted whole** (the PM, 2026-09-27, on `739` F-1): *"a surface that offers the
+ * ⚑ **The ruling, pasted whole** (`739` F-1): *"a surface that offers the
  * choices offers ALL of them. Where Always allow is a one-click answer (Home, the person's queue),
  * Allow for this conversation is too. Neither is card-only while the other is not."*
  * ⚑ **F-7**: *"a settled card's `persistence` row shows what WAS granted (Allowed once → once), never

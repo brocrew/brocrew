@@ -415,7 +415,7 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
   })
 
   it('and the sentence beside it agrees with its own count — at ONE and at TWO (181 §2)', async () => {
-    // ⛔ **"1 file change were approved"**, live, in the PM's own conversation. The noun was
+    // ⛔ **"1 file change were approved"**, live, in a real conversation. The noun was
     // pluralised inline and the verb was hard-coded, so the line was ungrammatical at exactly the
     // count it is most often seen at — one approval.
     //

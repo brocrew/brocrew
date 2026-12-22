@@ -40,7 +40,7 @@ import { mount, unmountAll, visible, type Mounted } from './harness'
 
 const NOW = Date.UTC(2026, 8, 18, 12, 0, 0)
 
-/** MEASURED — `533` §0, off his own ledger, five times in one conversation. */
+/** MEASURED — `533` §0, off a real ledger, five times in one conversation. */
 const CLAUDE_SAID =
   'claude is approaching its rate limit (seven_day); resets 2026-09-23T11:00:00.000Z'
 /** MEASURED — `533` §0, twice in one conversation. */

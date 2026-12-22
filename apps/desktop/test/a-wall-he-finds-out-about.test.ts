@@ -32,7 +32,7 @@ import { WALK_COVERS } from '../src/shared/questions'
 /**
  * 🔴 **533 · a wall he finds out about before he hits it** (HO-052 §4).
  *
- * ## ⛔ Measured twice, from his own ledger, and he saw neither
+ * ## ⛔ Measured twice, from a real ledger, and neither was seen
  *
  * | run | the event, verbatim, non-fatal | occurrences |
  * |---|---|---:|
@@ -82,7 +82,7 @@ const seen = (said: string, at = NOW - 60_000): ProviderLimitSeen => {
   return wall as ProviderLimitSeen
 }
 
-describe('§1 · the two lines off his ledger are read as walls', () => {
+describe('§1 · the two lines off a real ledger are read as walls', () => {
   it('🔴 claude: the provider, the window it names, and when it comes back', () => {
     const wall = seen(CLAUDE_SAID)
     expect(wall.provider).toBe('claude')
@@ -368,7 +368,7 @@ describe('§4 · consequence first, and never more than the provider said', () =
         expect(providerLimitSays(wall, NOW)).not.toContain(PROVIDER_LIMIT_SAYS.stopped)
       }
     }
-    // ⚑ **And 99% is still an approach**, which is the number off his own ledger: the strongest
+    // ⚑ **And 99% is still an approach**, which is the number off a real ledger: the strongest
     // measurement either provider reported without walling.
     expect(seen(CODEX_SAID).standing).toBe('about-to-stop')
   })

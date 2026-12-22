@@ -62,7 +62,7 @@ import type { SpawnEdge, WhoCalledWhom, WorkEdge } from '../src/shared/who-calle
  * which**: the forest says its subject's standing in visible words; the band says a TASK's wait on
  * its status mark's `title` and `aria-label`, and to the eye only by the ○, by `631`'s ruled line
  * grammar — `654`'s tint for the ONE wait a person owes went with the given-out lines, the only
- * ones it could fire on (PM ruling, 2026-10-01). `651`'s first version called the band *"reads no wait at all"*; its review found that
+ * ones it could fire on. `651`'s first version called the band *"reads no wait at all"*; its review found that
  * false. §3 holds the proofs for both, and `DOTS` names the weaker one as weaker.
  *
  * ## 🔴 668 · the forest's task line has NO dot any more — and that is the ruling kept, not dropped
@@ -358,8 +358,7 @@ const isDot = (tag: PlateTag): boolean => 'px' in tag.size && isDotOnly(tag.size
  */
 /**
  * ⚑ **The declarations a dot can take.** `said-only-by-its-mark` is the band's — a wait said on
- * hover and in the label. ⛔ `654`'s third member, for a tinted mark, went with the tint (PM ruling,
- * 2026-10-01).
+ * hover and in the label. ⛔ `654`'s third member, for a tinted mark, went with the tint.
  */
 type DotKind = 'said-on-its-own-row' | 'said-only-by-its-mark'
 

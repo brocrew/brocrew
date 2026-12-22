@@ -64,8 +64,7 @@ interface ListCoverage {
 /** One piece of work on this band, as a card draws it. */
 /**
  * ⚑ **631 · one task line** — the piece, plus the plate and name of the conversation that GAVE it:
- * every line is work this conversation was given, since the given-out lines went (PM ruling,
- * 2026-10-01). ⛔ The plate is the CARD's, not a second `plateOf` call, so one agent cannot wear
+ * every line is work this conversation was given, since the given-out lines went. ⛔ The plate is the CARD's, not a second `plateOf` call, so one agent cannot wear
  * two faces.
  */
 export interface CastTask {

@@ -35,7 +35,7 @@ import { NOTHING_TO_SEND } from '../src/shared/something-to-send'
 
 /**
  * 🔴 **735 · `701` F-8 — a first message to a conversation the quit left open, and the start it
- * causes, in ONE act** (PM ruling R34: *"a conversation the app closed ONLY because it quit comes
+ * causes, in ONE act** (R34: *"a conversation the app closed ONLY because it quit comes
  * back OPEN at the next launch; its provider starts when something is sent to it, never at
  * launch."*).
  *

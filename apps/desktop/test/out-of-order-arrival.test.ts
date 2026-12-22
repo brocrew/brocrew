@@ -11,9 +11,9 @@ import {
 /**
  * 🔴 **What the renderer DOES with an arrival that is out of order** (320 §4.2).
  *
- * ⚠️ **Written to MEASURE, not to argue.** The PM asked two things I could not answer by reading:
- * whether the late event is silently dropped, and whether the two notices he photographed are all
- * of them. Both answers are here as assertions, and both surprised me.
+ * ⚠️ **Written to MEASURE, not to argue.** Reading alone could not answer two things:
+ * whether the late event is silently dropped, and whether the two notices that were seen are all
+ * of them. Both answers are here as assertions.
  *
  * ⛔ **The producer of a low arrival is gone** — `320` fixed `runtime-host.ts` so a `memory_note`
  * can no longer overtake the status that caused it. This file is deliberately NOT about that fix.

@@ -61,7 +61,7 @@ const REPO = dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url)))))
 const CLI = join(REPO, 'scripts', 'clean-base.mjs')
 
 /**
- * The five profiles his machine had. ⚠️ **`default` alone could not have caught this**: it is in
+ * The five profiles a real machine had. ⚠️ **`default` alone could not have caught this**: it is in
  * the menu whether or not it is on disk (`provider-homes.ts:164`), so a one-profile fixture reports
  * the same `['default']` before and after and the assertion measures nothing.
  */

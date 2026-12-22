@@ -140,7 +140,7 @@ export type DrawnAs =
  *
  * ⛔ Until `731` two text viewers took only a short list of extensions (a workflow's output; the
  * instruction files a provider reported), and the list also meant nothing but prose ever opened on
- * the Markdown view. The PM ruled the list away (`726` §9: *"a text viewer opens any readable text
+ * the Markdown view. The list went (`726` §9: *"a text viewer opens any readable text
  * file a person names"*), so a `.sh` or a `.py` now arrives too — and rendered as Markdown its
  * `# comment` is a heading. ⚑ So: **Markdown first only for prose** (the prose members of the old
  * list, `.md`, `.markdown`, `.output`, `.txt`), Raw first for everything else, and a page is

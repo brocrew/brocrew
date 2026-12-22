@@ -173,7 +173,7 @@ const fileManager = fileManagerHere()
         <!-- 🔴 **529 · what this conversation does when you are not the one asking** (`HO-050`
              §1.2). ⛔ **Two ROWS in the index's own idiom**, not a block of their own: a value on
              the line and the sentence behind a *what this is*, which is `356 §1`'s rule for this
-             panel. ⚑ Both are the conversation's — apply that test and neither survives it.
+             panel. ⚑ Both are the conversation's: neither outlives it.
              ⚠️ **Absent when there is nothing to say**, which is the ordinary conversation. -->
         <!-- 🔴 739 · `730` F-1 — *not asked again*, and without what was KEPT here (the agent's
              group lists that). -->

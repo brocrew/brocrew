@@ -476,7 +476,7 @@ describe('the four surfaces answer once (099)', () => {
     // ⚑ **449 · the row gained WHERE it is working**, and the equality is kept end-to-end rather
     // than loosened to a `toContain`: what this file is for is two surfaces saying one thing, and a
     // substring match would stop noticing a third fact arriving on one of them.
-    // ⚑ **F023 · the PM's phrase, with what it is running** — the row's own command, as the bar
+    // ⚑ **F023 · the phrase, with what it is running** — the row's own command, as the bar
     // names it.
     await expect
       .poll(() => railWord?.textContent?.trim())

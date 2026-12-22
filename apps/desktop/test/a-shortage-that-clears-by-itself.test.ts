@@ -44,7 +44,7 @@ vi.mock('node:child_process', async (importOriginal) => {
 /**
  * # 🔴 705 · R39 — a shortage that clears by itself is not *until a person changes it*
  *
- * ⚑ **PM ruling R39** (`697` H-c): *"a transient setup failure (`spawn EMFILE`) is never until a
+ * ⚑ **Ruling R39** (`697` H-c): *"a transient setup failure (`spawn EMFILE`) is never until a
  * person changes it — a retryable word that says so."*
  *
  * ⛔ **What a wake answered on `main`, for a machine that ran short for a moment**: the one word a

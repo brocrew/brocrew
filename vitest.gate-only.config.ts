@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config'
 import { THE_GUARD, theTestsEnv } from './scripts/lib/tests-run-in-a-fictional-home.mjs'
 
 /**
- * ⛔ **706 · the tests that run `clean-base`, and ONLY `pnpm run ci` runs them** (PM ruling, `702` F-1).
+ * ⛔ **706 · the tests that run `clean-base`, and ONLY `pnpm run ci` runs them** (ruling, `702` F-1).
  *
  * ⚑ **Standing rule §6**: *"Never run `clean-base`, not even `--dry-run`"* — and *"`pnpm run ci` IS
  * PERMITTED, whole."* Two tests spawn the real `node scripts/clean-base.mjs --dir <temp>`, and until

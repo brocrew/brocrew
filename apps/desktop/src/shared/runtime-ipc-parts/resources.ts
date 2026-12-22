@@ -360,7 +360,7 @@ export type OpenMessagePathResult =
  * 🔴 **733 · one config file of this session's home, read now** — the Info panel's Open.
  *
  * ⛔ **Until `733` that panel offered only Finder for these files, and said why in a credential's
- * terms** (`auth.json` is one of them). The PM, on `731` F-2, under R92 and R93: *"Offer Open as
+ * terms** (`auth.json` is one of them). The rule (`731` F-2, R92 and R93): *"Offer Open as
  * for any other file, and drop the credential wording."* ⚑ So it is the provider-reported file's
  * Open ({@link InstructionSourceResult}) on another row: the renderer names the FILE by the name
  * {@link ProviderConfigFile} gave it, and main looks the path up in the session it launched.

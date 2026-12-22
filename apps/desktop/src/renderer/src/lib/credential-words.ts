@@ -6,7 +6,7 @@ import type { AuthState } from '../../../shared/runtime-ipc'
  *
  * 🔴 **`733` · and no longer a promise about the files.** From 384 §1.1 until `733` this module also
  * held `CREDENTIAL_FILES_ARE_NOT_READ` — *"Nothing here reads a credential file … Reveal raises it in
- * Finder rather than opening it"* — the promise the design's paths view makes by hand. ⚑ The PM, on
+ * Finder rather than opening it"* — the promise the design's paths view makes by hand. ⚑ Since
  * `731` F-2, under R92 and R93: *"Offer Open as for any other file, and drop the credential
  * wording."* The Info panel's Open reads `auth.json` onto the app's paper like any other file, so
  * the promise is false and went with the rule it described; the design map files the design's

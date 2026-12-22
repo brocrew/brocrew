@@ -325,8 +325,8 @@ export function acceptEvent(record: SessionRecord, message: RuntimeEventMessage)
   // ⛔ **ADVANCES — it never goes backwards** (320, measured). This was an assignment, and a late
   // arrival therefore walked the counter BACK: 181 landing after 182 reset it from 183 to 182, so
   // the NEXT event, 183, arriving in perfect sequence, was reported as a gap as well. One reorder,
-  // **three** notices — the third dated to whatever the user did next, which is why he photographed
-  // two and would have got a third the moment he typed. ⚠️ An instrument that manufactures a false
+  // **three** notices — the third dated to whatever the user did next, which is why two
+  // were seen, with a third due at the next message. ⚠️ An instrument that manufactures a false
   // positive out of a true one is one you stop believing, which is the whole cost of this line.
   //
   // ⚑ **A deliberate rewind is somebody else's assignment, not this one.** `openWindow` re-anchors

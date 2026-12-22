@@ -20,7 +20,7 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
 /**
  * # 🔴 729 · the words that were lost, and who asked
  *
- *  - **§1 · PM ruling R89** (`724` F-1, extends R84) — *"Lost is lost, whatever lost it. An answer is
+ *  - **§1 · Ruling R89** (`724` F-1, extends R84) — *"Lost is lost, whatever lost it. An answer is
  *    not delivered when it never reached the giver, by any road: refused (`reply_undelivered`), or
  *    held for a busy giver and then abandoned by a Close, a quit, a crash or a sign-in latch. Its
  *    `list_tasks` row carries the summary in every one of those cases."* ⛔ On `main` an answer
@@ -38,7 +38,7 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
  *  - **§2 · the answer a held message carries** — the predicate both writers ask, over the shapes it
  *    must tell apart (an app notice carrying the same report is not the answer — R48's line was one,
  *    until D-030 retired it).
- *  - **PM ruling R90** (`724` F-2) — the reader's own ask, said as its own act. The push and
+ *  - **Ruling R90** (`724` F-2) — the reader's own ask, said as its own act. The push and
  *    `list_tasks`' line, for both provider shapes and with the other asker still named, are measured
  *    on the product path in `state-a-supervisor-can-trust.test.ts` (`729` · R90). No correction
  *    carries a stall any more (D-016c), so no other composer says that clause.

@@ -72,8 +72,7 @@ const page = (from: number, count: number, rest: Partial<HistoryWindow> = {}): H
 /**
  * Replay a measured session shape with 5,015 events, ordinals 0…5014, and 13 turns.
  *
- * Read from his ledger with a read-only `sqlite3` snapshot while his app was closed, and every
- * number here is one of his:
+ * Read from a real ledger with a read-only `sqlite3` snapshot while its app was closed:
  *
  * | | |
  * |---|---|

@@ -859,7 +859,7 @@ describe('model probes are owned (070, from 068 finding 7)', () => {
 })
 
 /**
- * ⛔ **`terminated` must mean terminated** (233, from 229 H1, verified by the PM).
+ * ⛔ **`terminated` must mean terminated** (233, from 229 H1).
  *
  * ## The shape no test in this repository could hold
  *

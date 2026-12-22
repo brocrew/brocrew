@@ -25,8 +25,8 @@ import { runEvidence, runScratch } from './run-paths'
  * ## ⛔ The question, and why nothing in the repository could answer it
  *
  * `HO-032` §1 ruled that Cancel on an agent-tool card must send the interrupt instead of latching
- * a local bit. ⚠️ **The one thing to measure here:** *"An agent blocked awaiting
- * a tool result may not interrupt tidily, and that is yours to measure."* ⛔ **Against the
+ * a local bit. ⚠️ **The one thing to measure here:** does an agent blocked awaiting
+ * a tool result interrupt tidily? ⛔ **Against the
  * provider, not against our adapter's expectations** — when `492` wrote this, the adapter had never
  * sent `turn/interrupt` on this path and every test asserted the frame's ABSENCE. ⚑ `492` itself
  * changed that: `codex-runtime.ts`'s `handleAgentToolCall` now sends it on Cancel, and

@@ -123,7 +123,7 @@ export function nextWake(jobs: readonly ScheduledRow[], now: number): number | n
 
 // ─── The state ──────────────────────────────────────────────────────────────────────────────────
 
-/** ⚑ The one word for work a conversation left running — the PM's own phrase (F023). */
+/** ⚑ The one word for work a conversation left running (F023). */
 export const IN_THE_BACKGROUND = 'running in the background'
 
 /**

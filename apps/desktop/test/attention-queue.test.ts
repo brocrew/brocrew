@@ -15,7 +15,7 @@ import type { CreatedSession, RuntimeEvent } from '../src/shared/runtime-ipc'
  * **Everything that needs you, in one place** (Slice 2 · 205, from 195 H3).
  *
  * 195 H3: *"They cannot see the requested action, scope, available decisions, age, or an answer
- * control. F can remain frozen indefinitely."* The PM drove two parallel Claude sessions and one sat
+ * control. F can remain frozen indefinitely."* Of two parallel Claude sessions, one sat
  * frozen on a permission for **63 seconds** while work happened in the other — the rail said
  * `waiting`, and nothing said what was being asked or offered a way to answer.
  *

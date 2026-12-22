@@ -27,7 +27,7 @@ import { codesFrom } from './fixtures/error-codes-down-a-cause-chain'
 /**
  * # 🔴 707 · R39, extended — a START that ran short says so too
  *
- * ⚑ **PM ruling R39, extended** (`705` F-2): *"`spawn_agent` meets a transient shortage (`EMFILE`)
+ * ⚑ **Ruling R39, extended** (`705` F-2): *"`spawn_agent` meets a transient shortage (`EMFILE`)
  * too — it gets the retryable word, never a broken tool."* ⛔ **This file is the adapters' half**: a
  * word can only be chosen by the errno's code if the errno is on the error `start()` rejects with.
  * `705` taught both adapters' RESUME that; measured on `main` (`224e1f45`), their START:

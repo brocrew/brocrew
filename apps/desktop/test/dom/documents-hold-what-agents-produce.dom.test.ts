@@ -154,7 +154,7 @@ describe('635 · a page is shown, never run', () => {
 
   it('🔴 731 · …and points at no project folder — the kept copy was never there', () => {
     // ⛔ On `main` both sentences ended *"— open the project folder to look at it"*: `HO-097`'s
-    // premise, which the PM ruled a habit (`726` §9). The copy is in this app's resources folder.
+    // premise, which is only a habit (`726` §9). The copy is in this app's resources folder.
     for (const [form, name] of [
       ['image', '002-response.png'],
       ['pdf', '003-response.pdf'],

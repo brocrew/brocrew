@@ -467,7 +467,7 @@ describe('203 · the word a row shows names what it is waiting for (195 H3)', ()
               expect(NEEDING_WORD[needing as Needing]).toContain(needing as string)
             } else if (standing === 'background') {
               running += 1
-              // ⚑ **F023 · the PM's phrase** — with no details handed in, the stem alone. The ENUM
+              // ⚑ **F023 · the phrase** — with no details handed in, the stem alone. The ENUM
               // stays `background` because `data-standing` is a selector; the WORD is what a person
               // reads.
               expect(word, where).toBe('running in the background')

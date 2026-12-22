@@ -49,7 +49,7 @@ import type { PromptIdentity } from '../../shared/instruction-types'
  * ⚠️ **Until then: do not measure it and do not build the re-assert** (HO-062 §1). ⛔ The question
  * *does every provider mode preserve our string byte-for-byte* was being asked on behalf of a
  * requirement that does not exist — the security block that looked like it needed one is tooling
- * discipline for the PM's own dispatches, and this app renders none of it to any agent.
+ * discipline for written dispatches, and this app renders none of it to any agent.
  */
 
 /**

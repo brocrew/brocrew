@@ -389,7 +389,7 @@ describe('250 §2 · one derivation, three projections — they cannot disagree'
       background: 'Still running',
       idle: 'Idle',
     }[standing] as string
-    // ⚑ **F023 · the PM's phrase.** This file pins the word's STEM — `surfaces()` asks
+    // ⚑ **F023.** This file pins the word's STEM — `surfaces()` asks
     // `standingWord` without the details the rail appends (the command, the wake-up time), which
     // `status-agreement.dom.test.ts` pins on the real row.
     // ⚑ **UI-004** — and a running turn's word is the one state's *active*.
