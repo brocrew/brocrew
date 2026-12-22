@@ -16,9 +16,11 @@ export async function stoppedWhileOutOfReach(
   unnoticed = false,
   {
     provider = 'codex',
+    resumeTimeoutMs,
     watching,
   }: {
     provider?: 'codex' | 'claude'
+    resumeTimeoutMs?: number
     watching?: (app: RuntimeHost, sink: RecordingSink, id: string) => Promise<void>
   } = {},
 ) {
@@ -47,7 +49,11 @@ export async function stoppedWhileOutOfReach(
   made.resume.mockImplementation((ref, options) =>
     withItsExit(FakeRuntime.prototype.resume.call(made.fake, ref, options)),
   )
-  const app = made.host(false, { idleStopAfterMs: IDLE_STOP_MS, closeDrainTimeoutMs: 200 })
+  const app = made.host(false, {
+    idleStopAfterMs: IDLE_STOP_MS,
+    closeDrainTimeoutMs: 200,
+    ...(resumeTimeoutMs === undefined ? {} : { resumeTimeouts: { [provider]: resumeTimeoutMs } }),
+  })
   const sink = new RecordingSink('fictional-window')
   const id = await create(app, sink, made.connection.id, undefined, provider)
   const done = async () => {
