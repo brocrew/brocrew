@@ -31,7 +31,9 @@ export const opencodeLocal: ConnectionKind<OpencodeStart> = {
   id: 'opencode-local',
   provider: 'opencode',
   label: 'Ollama server',
-  fields: [{ ...baseUrlField, label: 'Ollama address', initial: OLLAMA_HERE, placeholder: OLLAMA_HERE }],
+  fields: [
+    { ...baseUrlField, label: 'Ollama address', initial: OLLAMA_HERE, placeholder: OLLAMA_HERE },
+  ],
   note: 'This computer or another; compatible servers work too.',
   help: { label: 'Set up Ollama', url: 'https://docs.ollama.com/integrations/opencode' },
   modelUrl,

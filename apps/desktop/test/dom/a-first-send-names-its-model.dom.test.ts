@@ -18,10 +18,7 @@ const connectionId = 'claude:sign-in'
 const listedDefault = 'fictional-new-model'
 const chosen = 'fictional-earlier-model'
 
-function stoppedWithNoModel(
-  lastPicked: ModelAndEffort | null,
-  cannotWork = new Set<string>(),
-) {
+function stoppedWithNoModel(lastPicked: ModelAndEffort | null, cannotWork = new Set<string>()) {
   const prior = record([])
   prior.phase = 'recorded'
   prior.meta = {
