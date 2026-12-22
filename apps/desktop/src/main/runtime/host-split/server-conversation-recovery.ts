@@ -282,7 +282,12 @@ export class ServerConversationRecovery {
           live.stopping = Promise.resolve(false)
           this.host.deliver(live, { type: 'status', state: 'ended' })
           await this.host.finalize(live, 'stream-ended')
-        } else await this.host.terminate(sessionId)
+        } else {
+          // Its open cards end with it, as a live one's do: nothing is left to take their answers.
+          const ended = { type: 'status', state: 'ended' } as const
+          store.append(sessionId, store.nextOrdinal(sessionId), ended, Date.now())
+          await this.host.terminate(sessionId)
+        }
         const handover = this.host.recordedHandover(sessionId, sink)
         return {
           ...handover,
