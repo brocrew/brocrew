@@ -20,9 +20,10 @@ import { callOn } from './helpers/call-tool'
 import { waitFor } from './helpers/test-timing'
 
 /**
- * Card 1344: the window's waiting tab took each running conversation's open given work from the
- * main thread's store, though the worker answer it is composed from already carries it. A cold
- * giver froze main (0.7 s on 0.2.84). It is now read from that answer, and says the same.
+ * Card 1344: the window's waiting tab took each running conversation's open given work, and the
+ * questions raised in it, from the main thread's store, though the worker answer it is composed
+ * from already carries both. A cold giver froze main (0.7 s on 0.2.84). Both are now read from
+ * that answer, and the tab says the same.
  */
 let userData: string
 let root: string
@@ -96,19 +97,20 @@ it("the window's waiting tab reads open given work from the worker, and says wha
   const kept = (host as unknown as Kept).workspaceAnswers.listingAnswersKept
   const composed = () => {
     kept.clear()
-    const givenReads = vi.spyOn(store, 'piecesGivenBy')
+    const reads = [vi.spyOn(store, 'piecesGivenBy'), vi.spyOn(store, 'questionsRaisedIn')]
     try {
       const { conversations } = host.whatEachConversationIsWaitingOn()
-      return { conversations, givenReadsOnMain: givenReads.mock.calls.length }
+      return { conversations, readsOnMain: reads.map((read) => read.mock.calls.length) }
     } finally {
-      givenReads.mockRestore()
+      for (const read of reads) read.mockRestore()
     }
   }
   const forTheWindow = await host.readForWindow(composed)
   const onMain = composed()
 
-  expect(forTheWindow.givenReadsOnMain).toBe(0)
-  expect(onMain.givenReadsOnMain).toBeGreaterThan(0)
+  // Open given work and raised questions, each read on main only when no window read is open.
+  expect(forTheWindow.readsOnMain).toEqual([0, 0])
+  expect(onMain.readsOnMain.every((count) => count > 0)).toBe(true)
   expect(forTheWindow.conversations).toEqual(onMain.conversations)
   const adas = forTheWindow.conversations.find((one) => one.conversation === ada)
   // The stopped-work line is drawn from the worker answer's label and stall time.

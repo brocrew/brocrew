@@ -319,7 +319,7 @@ export class WorkCardReads {
     sessionId: string,
     reads: CardReads,
     unread: RowsUnread,
-    ledger: ItsLedger,
+    ledger: StateLedger,
     workOut: WorkOutOf<StateWork>,
     waiting: (id: string) => WhatAConversationIsWaitingOn,
   ): Pick<
