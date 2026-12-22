@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { chromium } from 'playwright-core'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeAll, beforeEach, expect, it } from 'vitest'
 import { ChromeBrowser } from '../src/browser/chromeBrowser.js'
 import { createProfileStore } from '../src/profiles/store.js'
 import { browserEnvironment } from '../src/shared/browser/browser-environment.js'
@@ -62,6 +62,26 @@ async function uploadControl(tabId: string) {
   return ref!
 }
 
+const HEADLESS_CHROME = {
+  channel: 'chrome',
+  headless: true,
+  // Let Chrome resolve the Windows account paths when checking the disposable profile.
+  ...(process.platform === 'win32' ? { env: browserEnvironment() } : {}),
+}
+
+// A machine's first Chrome start reads the whole program from disk: up to 26 s measured on hosted
+// Linux, against 0.4 s for every later one. Two runs timed out while opening the page, most likely
+// in it. Wait for that start here, so each test's limit covers what the plugin does, and always say
+// how long it took. A Chrome that never starts still fails, at Playwright's launch limit (180 s)
+// with its output.
+beforeAll(async () => {
+  const startedAt = Date.now()
+  const first = await chromium.launch(HEADLESS_CHROME).finally(() => {
+    console.log(`The first Chrome start took ${Date.now() - startedAt} ms.`)
+  })
+  await first.close()
+}, 220_000)
+
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'brocrew-file-chooser-'))
   const store = createProfileStore({ home })
@@ -70,12 +90,7 @@ beforeEach(() => {
   browser = new ChromeBrowser({
     dirOf: store.dirOf,
     launchContext: ({ profileDir }) =>
-      chromium.launchPersistentContext(profileDir, {
-        channel: 'chrome',
-        headless: true,
-        // Let Chrome resolve the Windows account paths when checking the disposable profile.
-        ...(process.platform === 'win32' ? { env: browserEnvironment() } : {}),
-      }),
+      chromium.launchPersistentContext(profileDir, HEADLESS_CHROME),
   })
   tabs = new TabRegistry()
   tools = createAgentChromeTools({
