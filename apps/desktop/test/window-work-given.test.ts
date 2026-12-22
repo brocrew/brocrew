@@ -19,6 +19,7 @@ import { startAWindowReader } from './helpers/start-a-window-reader'
 import { RecordingSink } from './lib/host-fixture'
 import { withoutBrief } from './helpers/window-incident-cases'
 import { answerOn } from './helpers/call-tool'
+import { waitFor } from './helpers/test-timing'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 
 const cleanup: (() => void | Promise<void>)[] = []
@@ -462,6 +463,7 @@ it('admits Files and listing while two Work replies still hold their reader perm
             new Promise((resolve) => setTimeout(() => resolve('waiting'), 200)),
           ])
         // Both are admitted. The worker runs one read at a time, so it holds only the first reply.
+        await waitFor(() => held.length > 0, 'the worker to answer its first read')
         expect(await meanwhile(files)).toBe('waiting')
         expect(await meanwhile(listing)).toBe('waiting')
         expect(held).toHaveLength(1)
