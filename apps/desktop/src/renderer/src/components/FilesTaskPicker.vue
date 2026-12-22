@@ -11,6 +11,7 @@ import {
 } from '../../../shared/files-library'
 import { libraryFailureSays, type LibraryApi } from '../composables/useFilesLibrary'
 import OverlayHost from './OverlayHost.vue'
+import CloseOverlayButton from './CloseOverlayButton.vue'
 
 const props = withDefaults(
   defineProps<{
@@ -107,9 +108,7 @@ onUnmounted(() => {
     <section class="task-picker" data-cy="files-task-picker">
       <header>
         <h2>Choose a task</h2>
-        <button type="button" aria-label="Close task picker" @click="emit('close')">
-          <svg class="icon"><use href="#i-x" /></svg>
-        </button>
+        <CloseOverlayButton aria-label="Close task picker" @click="emit('close')" />
       </header>
       <div class="picker-body">
         <label

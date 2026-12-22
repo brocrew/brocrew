@@ -609,7 +609,7 @@ export class StallNotices {
     return { ok: true, name, ...snapshot }
   }
 
-  mayReadTheTranscriptOf(target: string): boolean {
+  private mayReadTheTranscriptOf(target: string): boolean {
     return this.host.slots().has(target) || this.deps.store.recordedOne(target) !== null
   }
 }
