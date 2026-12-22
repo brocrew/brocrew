@@ -66,7 +66,7 @@ func main() {
 			fail("data")
 		}
 	}
-	cleanScratch(cfg.ScratchDir)
+	cleanLeftovers(cfg)
 	stop := make(chan struct{}, 1)
 	unlinked := func() {
 		select {

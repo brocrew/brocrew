@@ -282,6 +282,7 @@ export class ChromeBrowser implements ProfileBrowser {
       check()
     }
     const stagingDir = this.privateDownloadStage(dir)
+    const dropStage = () => new PrivateDownloadFiles(this.downloadRoot(dir)).removeEmpty(stagingDir)
     const helped = extensions && this.opts.helperSource !== undefined
     const helperSwitch = () => this.opts.helperFor?.(e.name) ?? 'on'
     // Chrome forgets the helper, and the person's switch, at any start; read it first. A Turn on
@@ -296,7 +297,7 @@ export class ChromeBrowser implements ProfileBrowser {
     const base: ChromiumLaunchOptions = {
       profileDir: dir,
       ...launchTarget(found ? { ...this.choice, executablePath: found } : this.choice),
-      ...(stagingDir ? { downloadsPath: stagingDir } : {}),
+      downloadsPath: stagingDir,
       ...(this.opts.noSandbox === true ? {} : { chromiumSandbox: true }),
       ignoreAllDefaultArgs: true,
       args: launchArgs({
@@ -327,19 +328,20 @@ export class ChromeBrowser implements ProfileBrowser {
         this.logger.warn('browser launch failed: no browser found', {
           channel: this.choice.channel,
         })
-        if (stagingDir) new PrivateDownloadFiles(this.downloadRoot(dir)).removeEmpty(stagingDir)
+        dropStage()
         throw new BrowserNotFoundError()
       }
       this.logger.warn('browser launch failed', {
         errorName: err instanceof Error ? err.name : 'unknown',
       })
-      if (stagingDir) new PrivateDownloadFiles(this.downloadRoot(dir)).removeEmpty(stagingDir)
+      dropStage()
       throw err
     }
     try {
       check()
     } catch (error) {
       await this.closeNow(e, signal, ctx).catch(() => undefined)
+      dropStage()
       throw error
     }
     let nativeDownloads: Entry['downloads']
@@ -355,7 +357,7 @@ export class ChromeBrowser implements ProfileBrowser {
       check()
     } catch (error) {
       await this.closeNow(e, signal, ctx)
-      new PrivateDownloadFiles(this.downloadRoot(dir)).removeEmpty(stagingDir)
+      dropStage()
       throw error
     }
     const generation = ++this.generations
