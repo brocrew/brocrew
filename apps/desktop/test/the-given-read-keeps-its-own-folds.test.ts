@@ -5,9 +5,8 @@ import { aFilesWorkspace, aGivenTaskTold } from './helpers/a-given-task-told'
 import { countFoldRows } from './helpers/fold-counting-engine'
 
 /**
- * Card 359 D6: a given read without an unread counter keeps the folds it makes under its own key,
- * so its next read walks no piece rows. A counted read keeps the shared fold, carried forward as
- * before.
+ * Card 359 D6: a given read without an unread counter keeps the folds it makes, so its next read
+ * walks no piece rows. Counted or not, it shares one kept fold per holder, carried forward.
  */
 afterEach(() => vi.restoreAllMocks())
 
@@ -24,7 +23,7 @@ function aGiverWithAHolder() {
   return { f, given, store, counted, read }
 }
 
-it('an uncounted given read walks each holder once, then answers the same from its own fold', () => {
+it('an uncounted given read walks each holder once, then answers the same from the kept fold', () => {
   const g = aGiverWithAHolder()
   const first = g.read()
   expect(first.map((one) => one.piece)).toEqual([g.given.id])

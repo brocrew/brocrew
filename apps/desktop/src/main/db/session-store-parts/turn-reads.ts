@@ -478,25 +478,23 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     routedRequestsKept(sessionId, noteSkip).answer
   const questionsRaisedInSession = keptUntilItsLedgerGrows(
     foldQuestionsRaisedInSession,
-    // The newest row of a question is the question: appended rows are read on top of the kept map.
-    (sessionId, generation, after, held) => {
+    questionsCarriedForward((question) => question),
+    'questions',
+  )
+  // The newest row of a question is the question: the rows after `after` are read over `held`.
+  function questionsCarriedForward<T>(project: (question: RaisedQuestion) => T) {
+    return (sessionId: string, generation: number, after: number, held: ReadonlyMap<string, T>) => {
       if (selectQuestionsRaisedMoved.get({ session: sessionId, generation, after }) === undefined)
         return held
       let readable = true
       const rows = selectQuestionsRaised.iterate(sessionId, generation, after)
-      const added = wordsIn(
-        sessionId,
-        rows as Iterable<RaisedQuestionRow>,
-        () => {
-          readable = false
-        },
-        (question) => question,
-      )
-      if (!readable) return null
-      return added.size === 0 ? held : new Map([...held, ...added])
-    },
-    'questions',
-  )
+      const unread = () => {
+        readable = false
+      }
+      const added = wordsIn(sessionId, rows as Iterable<RaisedQuestionRow>, unread, project)
+      return !readable ? null : added.size === 0 ? held : new Map([...held, ...added])
+    }
+  }
   function recordedTurnOpeningOf(sessionId: string, turnId: string): UserTurnEvent | null {
     const generation = activeGeneration(sessionId)
     const owned = (selectTurnOwned ??= db.prepare(
@@ -988,6 +986,7 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     theKeptOnly,
     routedRequestsOfSession,
     questionsRaisedInSession,
+    questionsCarriedForward,
     recordedTurnOpeningOf,
     pieceFoldFloors,
     reconciliationCut,

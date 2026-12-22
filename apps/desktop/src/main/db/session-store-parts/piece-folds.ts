@@ -47,6 +47,7 @@ type FromTurnReads = Pick<
   | 'activeGeneration'
   | 'keptUntilItsLedgerGrows'
   | 'pieceFoldFloors'
+  | 'questionsCarriedForward'
   | 'questionsRaisedInSession'
   | 'reconciliationCut'
   | 'recordedTurnOpeningOf'
@@ -85,6 +86,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     activeGeneration,
     keptUntilItsLedgerGrows,
     pieceFoldFloors,
+    questionsCarriedForward,
     questionsRaisedInSession,
     reconciliationCut,
     recordedTurnOpeningOf,
@@ -335,27 +337,21 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     return next.value
   }
   const piecesKept = keptUntilItsLedgerGrows(foldPiecesKept, carryThePiecesForward(false), 'pieces')
-  const piecesOfSession = (owner: string, noteSkip?: SkipNote) => {
+  // The pieces fold skips a row it cannot read whether or not it is told, so a read that keeps no
+  // count is told only so that what it folds is kept.
+  const untold: SkipNote = () => {}
+  const piecesOfSession = (owner: string, noteSkip: SkipNote = untold) => {
     const kept = piecesKept(owner, noteSkip)
     // A kept fold read back from the window checkpoint brings its stall evidence with it.
     pieceStallOrdinals.set(kept.answer, kept.stalled)
     return kept.answer
   }
-  // Folds into its own 'pieces-given' keeper, not the shared one that `theKeptOnly` readers answer
-  // from.
-  const piecesGivenKept = keptUntilItsLedgerGrows(
-    (owner: string, noteSkip?: SkipNote) => foldPiecesKept(owner, noteSkip),
-    carryThePiecesForward(false),
-    'pieces-given',
-  )
-  const piecesGivenUncounted = (owner: string) =>
-    piecesKept(owner, undefined, (cold) => piecesGivenKept(cold, () => {})).answer
   const turnBlockPiecesKept = keptUntilItsLedgerGrows(
     (owner, noteSkip) => foldPiecesKept(owner, noteSkip, true),
     carryThePiecesForward(true),
     'turn-pieces',
   )
-  const turnBlockPiecesOfSession = (owner: string, noteSkip?: SkipNote) =>
+  const turnBlockPiecesOfSession = (owner: string, noteSkip: SkipNote = untold) =>
     turnBlockPiecesKept(owner, noteSkip).answer
   const stallsToldToSession = keptUntilItsLedgerGrows(
     foldStallsToldToSession,
@@ -366,21 +362,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   const questionState = ({ piece, raisedBy }: RaisedQuestion) => ({ piece, raisedBy })
   const questionStatesInSession = keptUntilItsLedgerGrows(
     (sessionId, noteSkip) => readRaisedQuestions(sessionId, noteSkip, questionState),
-    // The newest row of a question names its state: appended rows are read on top of the kept map.
-    (sessionId, generation, after, held) => {
-      let readable = true
-      const rows = selectQuestionsRaised.iterate(sessionId, generation, after)
-      const added = wordsIn(
-        sessionId,
-        rows as Iterable<RaisedQuestionRow>,
-        () => {
-          readable = false
-        },
-        questionState,
-      )
-      if (!readable) return null
-      return added.size === 0 ? held : new Map([...held, ...added])
-    },
+    questionsCarriedForward(questionState),
     'question-states',
   )
 
@@ -847,11 +829,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
 
   function piecesGivenBySession(giver: string, unread?: RowsUnread): readonly PieceRow[] {
     return (selectOwnersGivenWorkBy.all(giver) as GivenWorkRow[])
-      .flatMap((row) => [
-        ...(unread === undefined
-          ? piecesGivenUncounted(row.id)
-          : piecesOfSession(row.id, unread.in(row.id))),
-      ])
+      .flatMap((row) => piecesOfSession(row.id, unread?.in(row.id)))
       .filter((piece) => piece.giver === giver)
       .sort((left, right) => left.givenAt - right.givenAt || (left.piece < right.piece ? -1 : 1))
   }
