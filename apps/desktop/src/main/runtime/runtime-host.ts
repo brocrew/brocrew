@@ -3560,7 +3560,8 @@ export class RuntimeHost implements LiveHost {
       runningStateOf: (...args) => this.listingReads.runningStateOf(...args),
       atTheListing: (...args) => this.workspaceAnswers.atTheListing(...args),
       oneLedgerReadPerAnswer: (...args) => this.perAnswerReads.oneLedgerReadPerAnswer(...args),
-      oneWorkOutReadPerAnswer: (...args) => this.perAnswerReads.oneWorkOutReadPerAnswer(...args),
+      oneStateWorkOutReadPerAnswer: (...args) =>
+        this.perAnswerReads.oneStateWorkOutReadPerAnswer(...args),
       oneWaitReadPerAnswer: (...args) => this.perAnswerReads.oneWaitReadPerAnswer(...args),
       cardReads: (...args) => this.workCardReads.cardReads(...args),
       whatItIsOwed: (...args) => this.workCardReads.whatItIsOwed(...args),

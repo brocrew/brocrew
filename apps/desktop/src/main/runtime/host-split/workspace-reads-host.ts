@@ -9,6 +9,7 @@ import type { LastReported } from '../../../shared/who-called-whom'
 import type { ArchivedConversations } from '../../archived-file'
 import type { InstructionAskWaiting } from '../../../shared/own-instructions'
 import type { RowsUnread } from '../../../shared/rows-unread'
+import type { StateWork } from '../../../shared/task-contracts'
 import type { ItsLedger, WorkOutOf } from '../work-records'
 import type { CardReads } from './answer-reads'
 import type { WorkCardReads } from './work-card-reads'
@@ -37,7 +38,7 @@ export interface WorkspaceReadsHost {
   runningStateOf(sessionId: string): RunningState
   atTheListing<T>(name: string, compose: () => T, complete?: (value: T) => boolean): T
   oneLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => ItsLedger
-  oneWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf
+  oneStateWorkOutReadPerAnswer(unread?: RowsUnread): WorkOutOf<StateWork>
   oneWaitReadPerAnswer: PerAnswerReads['oneWaitReadPerAnswer']
   cardReads(): CardReads
   whatItIsOwed: WorkCardReads['whatItIsOwed']

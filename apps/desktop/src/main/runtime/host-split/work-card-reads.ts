@@ -320,7 +320,7 @@ export class WorkCardReads {
     reads: CardReads,
     unread: RowsUnread,
     ledger: ItsLedger,
-    workOut: WorkOutOf,
+    workOut: WorkOutOf<StateWork>,
     waiting: (id: string) => WhatAConversationIsWaitingOn,
   ): Pick<
     ConversationWaiting,
@@ -362,11 +362,11 @@ export class WorkCardReads {
     }
   }
 
-  theWorkThatStopped(
-    given: readonly PieceRow[],
+  theWorkThatStopped<T extends StateWork>(
+    given: readonly T[],
     waiting: (id: string) => WhatAConversationIsWaitingOn,
     answer?: RowsUnread,
-  ): readonly (PieceRow & { readonly at: number })[] {
+  ): readonly (T & { readonly at: number })[] {
     const stalled = given.filter((piece) => piece.state === 'stalled')
     if (stalled.length === 0) return []
     return composeWhatEachPieceIsWaitingOn(stalled, waiting).flatMap((piece) =>

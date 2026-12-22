@@ -180,8 +180,16 @@ export function projectWindowPieces(
   }
 }
 
-export function stateWork({ piece, parent, owner, state, givenAt }: PieceRow): StateWork {
-  return { piece, parent, owner, state, givenAt }
+export function stateWork({
+  piece,
+  parent,
+  owner,
+  state,
+  givenAt,
+  label,
+  stalledAt,
+}: PieceRow): StateWork {
+  return { piece, parent, owner, state, givenAt, label, stalledAt }
 }
 
 /**
