@@ -13,6 +13,9 @@ import { emptyStateReads } from '../lib/listing-of'
 
 const stores: SessionStore[] = []
 const NOW = Date.now()
+const forbidden = async () => {
+  throw new Error('A limit display must not start, send, or read history')
+}
 const current = {
   providerBlockStatus: 'current',
   providerBlock: { provider: 'claude', resetsAt: NOW + 3600000 },
@@ -54,9 +57,6 @@ describe('The real store receives current provider facts on its liveness channel
           },
         ],
       },
-    }
-    const forbidden = async () => {
-      throw new Error('A limit display must not start, send, or read history')
     }
     const store = createSessionStore({
       ...emptyStateReads(),
@@ -171,9 +171,6 @@ describe('Liveness facts arriving before adoption', () => {
           },
         ],
       },
-    }
-    const forbidden = async () => {
-      throw new Error('A limit display must not start, send, or read history')
     }
     const store = createSessionStore({
       ...emptyStateReads(),
