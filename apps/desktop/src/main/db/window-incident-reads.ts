@@ -4,7 +4,11 @@ import type { SessionStore } from './session-store'
 import { rowsUnreadOnce, type RowsUnread } from '../../shared/rows-unread'
 import type { LimitsWriterStamp } from '../database/limits-checks'
 import type { WindowWriterStamp } from '../database/window-writer-stamp'
-import { sameWindowContent, type WindowContentStamp } from '../database/window-stamps'
+import {
+  sameWindowContent,
+  sampleWindowContent,
+  type WindowContentStamp,
+} from '../database/window-stamps'
 import {
   type IncidentReading,
   type IncidentFact,
@@ -88,18 +92,8 @@ export class WindowIncidentReads {
     return { state: row.history.states.find(([id]) => id === piece)?.[1] ?? null }
   }
 
-  private sample(): WindowContentStamp | null {
-    try {
-      const window = this.window()
-      const content = this.content()
-      return window === null || content === null ? null : { window, content }
-    } catch {
-      return null
-    }
-  }
-
   private read<T>(key: string, read: (unread: RowsUnread) => T, unread?: RowsUnread): T {
-    const before = this.sample()
+    const before = sampleWindowContent(this.window, this.content)
     if (!sameWindowContent(this.stamp, before)) this.invalidate()
     this.stamp = before
     const kept = this.kept.get(key)
@@ -123,7 +117,7 @@ export class WindowIncidentReads {
       },
     }
     const value = read(counting)
-    const after = this.sample()
+    const after = sampleWindowContent(this.window, this.content)
     if (epoch !== this.epoch || !sameWindowContent(before, after)) {
       this.invalidate()
       return value

@@ -27,3 +27,26 @@ export function rowsUnreadOnce(): RowsUnread {
     },
   }
 }
+
+/**
+ * `own`, whose notes also reach `answer`: a read that decides from what it alone could not read,
+ * and is part of an answer that says how much it could not read.
+ */
+export function notedInBoth(own: RowsUnread, answer: RowsUnread): RowsUnread {
+  return {
+    in: (sessionId) => {
+      const mine = own.in(sessionId)
+      const theirs = answer.in(sessionId)
+      return (ordinal) => {
+        mine(ordinal)
+        theirs(ordinal)
+      }
+    },
+    get count() {
+      return own.count
+    },
+    get ledgersSkipped() {
+      return own.ledgersSkipped
+    },
+  }
+}

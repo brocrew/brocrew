@@ -1,6 +1,7 @@
 import { deserialize, serialize } from 'node:v8'
 import { z } from 'zod'
 import type { AppDatabase } from './connection'
+import { inTheSchema } from './statements'
 import { buildIdentity } from '../build-identity'
 import { FOLD_TERM, FOLD_TYPE_LIST } from './fold-index'
 import type { KeptFold, SnapshotFoldAnswers } from './ledger-fold-state'
@@ -265,9 +266,5 @@ export function writeCheckpointRows(
 }
 
 function present(db: AppDatabase): boolean {
-  return (
-    db
-      .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-      .get(CHECKPOINT_TABLE) !== undefined
-  )
+  return inTheSchema(db, 'table', CHECKPOINT_TABLE)
 }

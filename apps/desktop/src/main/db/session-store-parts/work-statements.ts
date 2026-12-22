@@ -11,7 +11,8 @@ import {
 import type { ChildDescent } from '../../adopt/discover-sessions'
 import { NORMALIZER_VERSION } from '../../archive/normalizer'
 import { committedChangesOf } from '../../database/committed-changes'
-import type { AppDatabase, AppStatement } from '../connection'
+import type { AppDatabase } from '../connection'
+import { preparedOnFirstUse } from '../statements'
 import { currentWorkTitle } from '../current-work-title'
 import {
   agentIdentityRowId,
@@ -68,32 +69,7 @@ type WorkStatementsMethods = Pick<
 
 export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
   const { db, now, random, oneSnapshot, committed, connection, activeGeneration, appendTx } = deps
-  let spawnStatements: {
-    listIdentities: AppStatement
-    identityPage: AppStatement
-    countIdentities: AppStatement
-    ensureIdentityRow: AppStatement
-    identityNameById: AppStatement
-    identityById: AppStatement
-    identityBySlug: AppStatement
-    namesInUse: AppStatement
-    writeProvider: AppStatement
-    writeDisplayName: AppStatement
-    deleteIdentity: AppStatement
-    conversationsPerIdentity: AppStatement
-    startedOnOf: AppStatement
-    identityOfSession: AppStatement
-    writeIdentityOnSession: AppStatement
-    readApprovalDefault: AppStatement
-    writeApprovalDefault: AppStatement
-    readParent: AppStatement
-    writeParent: AppStatement
-    spawnedBy: AppStatement
-    startedHereCounts: AppStatement
-    conversationBinding: AppStatement
-  } | null = null
-  const spawnSql = (): NonNullable<typeof spawnStatements> =>
-    (spawnStatements ??= {
+  const spawnSql = preparedOnFirstUse(() => ({
       listIdentities: db.prepare(`SELECT ${IDENTITY_COLUMNS} FROM agent_identity ORDER BY slug`),
       identityPage: db.prepare(
         `SELECT id, slug, display_name AS displayName, created_at AS createdAt
@@ -164,7 +140,7 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
           WHERE s.id = ?`,
       ),
       writeParent: db.prepare(`UPDATE provider_session SET parent_session_id = ? WHERE id = ?`),
-    })
+    }))
 
   const IDENTITY_COLUMNS = 'id, slug, display_name, provider, created_at, created_by'
 
@@ -243,18 +219,14 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
     `SELECT id FROM provider_session
       WHERE provider = ? AND json_extract(external_ref, '$.sessionId') = ?`,
   )
-  let launchStatements:
-    | { readonly write: AppStatement; readonly select: AppStatement; readonly name: AppStatement }
-    | undefined
-  const launchSql = (): NonNullable<typeof launchStatements> =>
-    (launchStatements ??= {
+  const launchSql = preparedOnFirstUse(() => ({
       write: db.prepare(`UPDATE provider_session SET launched_as = ? WHERE id = ?`),
       select: db.prepare(`SELECT id FROM provider_session WHERE provider = ? AND launched_as = ?`),
       name: db.prepare(
         `UPDATE provider_session SET external_ref = ?
           WHERE id = ? AND external_ref IS NULL AND launched_as = ?`,
       ),
-    })
+    }))
   const writeGeneration = db.prepare(
     `INSERT INTO derived_generation
        (session_id, active, normalizer_version, derived_through, building, highest, failure, updated_at)
@@ -265,48 +237,7 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
        updated_at = excluded.updated_at`,
   )
 
-  let workStatements: {
-    bump: AppStatement
-    last: AppStatement
-    insert: AppStatement
-    byId: AppStatement
-    rootNumbered: AppStatement
-    childNumbered: AppStatement
-    rootOwnedBy: AppStatement
-    rootOwners: AppStatement
-    firstOwnedBy: AppStatement
-    firstNonRootOwnedBy: AppStatement
-    children: AppStatement
-    countChildrenAfter: AppStatement
-    doneCondition: AppStatement
-    newestLine: AppStatement
-    turnRootLine: AppStatement
-    retitlesIn: AppStatement
-    conversationsOf: AppStatement
-    recentGivenFrom: AppStatement
-    newestHeldIn: AppStatement
-    heldInCount: AppStatement
-    insertResource: AppStatement
-    resourcesOf: AppStatement
-    countResourcesAfter: AppStatement
-    filesOnPiece: AppStatement
-    filesAddedBy: AppStatement
-    filesUnder: AppStatement
-    madeBy: AppStatement
-    madeByCount: AppStatement
-    keptPosition: AppStatement
-    newestKeptAnywhere: AppStatement
-    keptAnywhereCount: AppStatement
-    newestKeptUnder: AppStatement
-    keptUnderCount: AppStatement
-    resourceById: AppStatement
-    untitledResources: AppStatement
-    titleResource: AppStatement
-    titledResources: AppStatement
-    retitleResource: AppStatement
-  } | null = null
-  const workSql = (): NonNullable<typeof workStatements> =>
-    (workStatements ??= {
+  const workSql = preparedOnFirstUse(() => ({
       bump: db.prepare(
         `INSERT INTO work_sequence (scope, last) VALUES (?, 1)
            ON CONFLICT(scope) DO UPDATE SET last = last + 1`,
@@ -503,7 +434,7 @@ export function createWorkStatementsPart(deps: WorkStatementsPartDeps) {
         `UPDATE work_resource SET title = @title
           WHERE id = @id AND title = @was AND @title <> @was`,
       ),
-    })
+    }))
 
   const bumpSequence = (scope: string): number => {
     workSql().bump.run(scope)

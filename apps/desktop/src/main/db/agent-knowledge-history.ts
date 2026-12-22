@@ -1,5 +1,6 @@
 import { DEFAULT_IDENTITY_PROVIDER } from '@brobot2/shared'
 import type { AppDatabase, AppStatement } from './connection'
+import { preparedOnFirstUse } from './statements'
 import {
   agentIdentityRowId,
   foldProfileName,
@@ -98,17 +99,7 @@ export function createAgentKnowledgeHistory(
   identityBySlug: () => AppStatement,
   identityNameById: () => AppStatement,
 ): AgentKnowledgeHistory {
-  let ownInstructionStatements: {
-    versionsOf: AppStatement
-    newestOf: AppStatement
-    insertVersion: AppStatement
-    versionOf: AppStatement
-    seenOf: AppStatement
-    markSeen: AppStatement
-    newestDirect: AppStatement
-  } | null = null
-  const ownInstructionSql = (): NonNullable<typeof ownInstructionStatements> =>
-    (ownInstructionStatements ??= {
+  const ownInstructionSql = preparedOnFirstUse(() => ({
       versionsOf: db.prepare(
         `SELECT version, text, wrote_it, author, by, conversation_id, said, brought_back, created_at
            FROM identity_instruction WHERE identity_id = ? ORDER BY version DESC`,
@@ -133,7 +124,7 @@ export function createAgentKnowledgeHistory(
         ON CONFLICT(identity_id) DO UPDATE SET seen_through = max(seen_through, excluded.seen_through)`),
       newestDirect: db.prepare(`SELECT max(version) AS version FROM identity_instruction
         WHERE identity_id = ? AND wrote_it = 'an-agent-direct'`),
-    })
+    }))
 
   /** One `identity_instruction` row as `better-sqlite3` hands it back. */
   type OwnInstructionRow = {
@@ -196,15 +187,7 @@ export function createAgentKnowledgeHistory(
     return { current: currentOwnInstructionsOf(profileSlug) }
   })
 
-  let memoryAmendmentStatements: {
-    amendmentsOf: AppStatement
-    newestOf: AppStatement
-    newestForEntry: AppStatement
-    amendmentById: AppStatement
-    insertAmendment: AppStatement
-  } | null = null
-  const memoryAmendmentSql = (): NonNullable<typeof memoryAmendmentStatements> =>
-    (memoryAmendmentStatements ??= {
+  const memoryAmendmentSql = preparedOnFirstUse(() => ({
       amendmentsOf: db.prepare(
         `SELECT id, seq, provider, entry, act, by, text_before, text_after, created_at, source_id, outcome, actual, settled_by, settled_at
            FROM identity_memory_amendment WHERE identity_id = ? ORDER BY seq DESC`,
@@ -224,7 +207,7 @@ export function createAgentKnowledgeHistory(
            (id, identity_id, seq, provider, entry, act, by, text_before, text_after, created_at, source_id, outcome)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ),
-    })
+    }))
 
   /** One `identity_memory_amendment` row as `better-sqlite3` hands it back. */
   type MemoryAmendmentRow = {

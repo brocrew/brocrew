@@ -1,4 +1,5 @@
 import type { AppDatabase, AppStatement } from './connection'
+import { itsOwn, preparingWith } from './statements'
 
 const hint = /\s+INDEXED\s+BY\s+[A-Za-z_]\w*/gi
 const rejectedHint = (error: unknown): boolean =>
@@ -16,55 +17,48 @@ const rejectedHint = (error: unknown): boolean =>
 export const WORKER_KEEPS_ITS_HINT = '/* worker keeps its index hint */ '
 
 /** Workers leave planning to SQLite, except for statements that start with the mark above. */
-export function withOptionalIndexes(db: AppDatabase): AppDatabase {
-  return new Proxy(db, {
-    get(database, key) {
-      if (key === 'prepare')
-        return (sql: string) => {
-          const unhinted = sql.replace(hint, '')
-          if (unhinted === sql || (database.readonly && !sql.startsWith(WORKER_KEEPS_ITS_HINT)))
-            return database.prepare(unhinted)
-          let statement: AppStatement
-          try {
-            statement = database.prepare(sql)
-          } catch (error) {
-            if (rejectedHint(error)) return database.prepare(unhinted)
-            throw error
+export function withOptionalIndexes(database: AppDatabase): AppDatabase {
+  return preparingWith(database, (sql) => {
+    const unhinted = sql.replace(hint, '')
+    if (unhinted === sql || (database.readonly && !sql.startsWith(WORKER_KEEPS_ITS_HINT)))
+      return database.prepare(unhinted)
+    let statement: AppStatement
+    try {
+      statement = database.prepare(sql)
+    } catch (error) {
+      if (rejectedHint(error)) return database.prepare(unhinted)
+      throw error
+    }
+    // SQLite can recompile a prepared read after another connection drops an index.
+    return new Proxy(statement, {
+      get(_native, method) {
+        if (method === 'iterate')
+          return function* (...args: unknown[]) {
+            let yielded = false
+            try {
+              for (const row of statement.iterate(...args)) {
+                yielded = true
+                yield row
+              }
+            } catch (error) {
+              if (yielded || !rejectedHint(error)) throw error
+              statement = database.prepare(unhinted)
+              yield* statement.iterate(...args)
+            }
           }
-          // SQLite can recompile a prepared read after another connection drops an index.
-          return new Proxy(statement, {
-            get(_native, method) {
-              if (method === 'iterate')
-                return function* (...args: unknown[]) {
-                  let yielded = false
-                  try {
-                    for (const row of statement.iterate(...args)) {
-                      yielded = true
-                      yield row
-                    }
-                  } catch (error) {
-                    if (yielded || !rejectedHint(error)) throw error
-                    statement = database.prepare(unhinted)
-                    yield* statement.iterate(...args)
-                  }
-                }
-              if (method === 'all' || method === 'get')
-                return (...args: unknown[]) => {
-                  try {
-                    return statement[method](...args)
-                  } catch (error) {
-                    if (!rejectedHint(error)) throw error
-                    statement = database.prepare(unhinted)
-                    return statement[method](...args)
-                  }
-                }
-              const value: unknown = Reflect.get(statement, method, statement)
-              return typeof value === 'function' ? value.bind(statement) : value
-            },
-          })
-        }
-      const value: unknown = Reflect.get(database, key, database)
-      return typeof value === 'function' ? value.bind(database) : value
-    },
+        if (method === 'all' || method === 'get')
+          return (...args: unknown[]) => {
+            try {
+              return statement[method](...args)
+            } catch (error) {
+              if (!rejectedHint(error)) throw error
+              statement = database.prepare(unhinted)
+              return statement[method](...args)
+            }
+          }
+        // The statement read now, which is the unhinted one once it has fallen back.
+        return itsOwn(statement, method)
+      },
+    })
   })
 }

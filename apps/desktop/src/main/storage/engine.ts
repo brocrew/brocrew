@@ -82,15 +82,11 @@ export class StorageEngine {
       this.observedRoots.add(safe)
       return safe
     }
-    let planned = await canonicalStorageRoots(
-      this.roots,
-      this.canonicalData,
-      inspect,
-      (part, error) => {
-        if (storageReason(error) === 'cancelled') throw error
-        if (!missing(error)) this.rootErrors.set(part, storageReason(error))
-      },
-    )
+    const noteRootError = (part: StoragePartId, error: unknown) => {
+      if (storageReason(error) === 'cancelled') throw error
+      if (!missing(error)) this.rootErrors.set(part, storageReason(error))
+    }
+    let planned = await canonicalStorageRoots(this.roots, this.canonicalData, inspect, noteRootError)
     this.plan = new StorageAccounting(planned)
     const others: string[] = []
     const discoverPhase = (phase: 'roaming' | 'external') =>
@@ -126,10 +122,7 @@ export class StorageEngine {
           planned,
           this.canonicalData,
           inspect,
-          (part, error) => {
-            if (storageReason(error) === 'cancelled') throw error
-            if (!missing(error)) this.rootErrors.set(part, storageReason(error))
-          },
+          noteRootError,
           true,
         )
         this.plan = new StorageAccounting(planned, others)

@@ -17,8 +17,8 @@ import { windowLooksOnly } from './helpers/window-looks-only'
 import {
   WindowReaderLifetime,
   WindowWorkerReader,
-  type WindowReadWorker,
 } from '../src/main/db/window-worker-reader'
+import type { ReaderWorker } from '../src/main/db/reader-worker-lifetime'
 import {
   type WindowReadQuery,
   type WindowReadResult,
@@ -738,7 +738,7 @@ describe('canonical window worker folds and independent live-store reads', () =>
      * until it is closed.
      */
     const aReaderWhoseWorker = (reply: 'fails' | 'exits' | 'holds'): WindowWorkerReader => {
-      class FictionalWorker extends EventEmitter implements WindowReadWorker {
+      class FictionalWorker extends EventEmitter implements ReaderWorker {
         postMessage(message: unknown): void {
           const { type, id } = message as { type: string; id?: number }
           if (type === 'read' && reply === 'holds') return

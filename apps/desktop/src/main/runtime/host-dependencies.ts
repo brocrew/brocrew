@@ -6,8 +6,7 @@ import type {
   LimitsReaderLifetime,
   WorkSearchReader,
   LimitsWriterStamp,
-  WindowWriterStamp,
-  WindowReadQuery,
+  WindowWriterSampler,
   WindowStoreReader,
   ModelLinkReader,
 } from '../database/index'
@@ -215,10 +214,7 @@ export interface RuntimeHostDeps {
   filesLibraryRevision?: () => string | null
   teamProfileGraphs?: TeamProfileGraphWindows
   teamProfileGraphRevision?: () => string | null
-  windowWriterStamp?: ((query: WindowReadQuery) => WindowWriterStamp | null) & {
-    changedOwners?: (before: WindowWriterStamp, now: WindowWriterStamp) => readonly string[] | null
-    touchedOwners?: (before: WindowWriterStamp, now: WindowWriterStamp) => readonly string[] | null
-  }
+  windowWriterStamp?: WindowWriterSampler
   workSearchReader?: WorkSearchReader
   pastWorkSearchReader?: Pick<PastWorkSearchReader, 'read' | 'close'>
   readAgentTranscript?(

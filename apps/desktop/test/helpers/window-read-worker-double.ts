@@ -1,9 +1,9 @@
 import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
-import type { WindowReadWorker } from '../../src/main/db/window-worker-reader'
+import type { ReaderWorker } from '../../src/main/db/reader-worker-lifetime'
 
 /** A window reader's worker that records what it is sent and answers nothing until told to. */
-export class ReadWorker extends EventEmitter implements WindowReadWorker {
+export class ReadWorker extends EventEmitter implements ReaderWorker {
   readonly sent: unknown[] = []
   postMessage(message: unknown): void {
     this.sent.push(message)

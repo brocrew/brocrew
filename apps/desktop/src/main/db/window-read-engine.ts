@@ -1,5 +1,6 @@
 import { TURN_HELPER_PAGE } from '../../shared/turn-helper-bounds'
 import { openWorkerReader, type AppDatabase } from './connection'
+import { preparingWith, statementWith } from './statements'
 import { findTargetPosition } from './target-history'
 import { randomUUID } from 'node:crypto'
 import type { SnapshotFoldAnswers } from './ledger-fold-state'
@@ -336,58 +337,43 @@ export class WindowReadEngine {
     // One snapshot: a repeated `get` with the same SQL and all-string arguments reuses the row;
     // noteRead still runs on every call.
     const rowsRead = new Map<string, Record<string, string | number | null> | undefined>()
-    const cancellable = new Proxy(this.db, {
-      get: (database, key) => {
-        if (key === 'prepare')
-          return (sql: string) => {
-            const statement = database.prepare(sql)
-            return new Proxy(statement, {
-              get: (native, method) => {
-                if (method === 'all')
-                  return (...args: unknown[]) => {
-                    this.noteRead(args)
-                    const result: unknown[] = []
-                    for (const row of native.iterate(...args)) {
-                      checkCancelled()
-                      result.push(row)
-                    }
-                    return result
-                  }
-                if (method === 'get')
-                  return (...args: unknown[]) => {
-                    this.noteRead(args)
-                    checkCancelled()
-                    if (!args.every((arg) => typeof arg === 'string')) return native.get(...args)
-                    const key = `${sql}\u0000${JSON.stringify(args)}`
-                    if (rowsRead.has(key)) {
-                      const kept = rowsRead.get(key)
-                      return kept === undefined ? undefined : { ...kept }
-                    }
-                    const row: unknown = native.get(...args)
-                    if (row === undefined || scalarRow(row)) {
-                      rowsRead.set(key, row)
-                      return row === undefined ? undefined : { ...row }
-                    }
-                    return row
-                  }
-                if (method === 'iterate') {
-                  const noteRead = (args: unknown[]) => this.noteRead(args)
-                  return function* (...args: unknown[]) {
-                    noteRead(args)
-                    for (const row of native.iterate(...args)) {
-                      checkCancelled()
-                      yield row
-                    }
-                  }
-                }
-                const value: unknown = Reflect.get(native, method, native)
-                return typeof value === 'function' ? value.bind(native) : value
-              },
-            })
+    const cancellable = preparingWith(this.db, (sql) => {
+      const native = this.db.prepare(sql)
+      const noteRead = (args: unknown[]) => this.noteRead(args)
+      return statementWith(native, {
+        all: (...args: unknown[]) => {
+          noteRead(args)
+          const result: unknown[] = []
+          for (const row of native.iterate(...args)) {
+            checkCancelled()
+            result.push(row)
           }
-        const value: unknown = Reflect.get(database, key, database)
-        return typeof value === 'function' ? value.bind(database) : value
-      },
+          return result
+        },
+        get: (...args: unknown[]) => {
+          noteRead(args)
+          checkCancelled()
+          if (!args.every((arg) => typeof arg === 'string')) return native.get(...args)
+          const key = `${sql}\u0000${JSON.stringify(args)}`
+          if (rowsRead.has(key)) {
+            const kept = rowsRead.get(key)
+            return kept === undefined ? undefined : { ...kept }
+          }
+          const row: unknown = native.get(...args)
+          if (row === undefined || scalarRow(row)) {
+            rowsRead.set(key, row)
+            return row === undefined ? undefined : { ...row }
+          }
+          return row
+        },
+        *iterate(...args: unknown[]) {
+          noteRead(args)
+          for (const row of native.iterate(...args)) {
+            checkCancelled()
+            yield row
+          }
+        },
+      })
     })
     this.db.exec('BEGIN')
     try {
@@ -574,18 +560,18 @@ export class WindowReadEngine {
         const readings: IncidentReading[] = []
         const projected = new Map<string, WindowPieces>()
         const reported = new Map<string, IncidentFact<readonly string[]>>()
+        const readWhatWasReportedTo = (pieces: readonly { readonly giver: string | null }[]) => {
+          for (const { giver } of pieces)
+            if (giver !== null && !reported.has(giver))
+              reported.set(giver, read(() => [...store.workReportedTo(giver)]))
+        }
         for (const sessionId of owners) {
           checkCancelled()
           const kept = this.readings.get(sessionId)?.incident?.value
           if (kept !== undefined) {
             readings.push(kept.reading)
             projected.set(sessionId, kept.projected)
-            for (const piece of kept.reading.pieces)
-              if (piece.giver !== null && !reported.has(piece.giver))
-                reported.set(
-                  piece.giver,
-                  read(() => [...store.workReportedTo(piece.giver!)]),
-                )
+            readWhatWasReportedTo(kept.reading.pieces)
             continue
           }
           const asked = new Set<string>([sessionId])
@@ -664,12 +650,7 @@ export class WindowReadEngine {
             stopSkipped: [...stopSkipped],
           }
           this.asking = undefined
-          for (const piece of pieces)
-            if (piece.giver !== null && !reported.has(piece.giver))
-              reported.set(
-                piece.giver,
-                read(() => [...store.workReportedTo(piece.giver!)]),
-              )
+          readWhatWasReportedTo(pieces)
           readings.push(reading)
           // A fact that could not be read this time, or a read bound to no id, is read again next time.
           if (unread || asked.has(UNBOUND)) continue
