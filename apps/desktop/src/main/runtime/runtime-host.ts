@@ -402,7 +402,7 @@ import type {
 } from '../../shared/conversation-events'
 import type { KeptPromptStart } from '../../shared/instruction-contracts'
 import { aPersonsOwnWords } from '../../shared/a-persons-own-words'
-import { ledgersSkippedOf } from '../db/session-store'
+import { ledgersSkippedOf, oncePerAnswer } from '../db/session-store'
 import { rowsUnreadOnce } from '../../shared/rows-unread'
 import type {
   ResumableSession,
@@ -2671,14 +2671,7 @@ export class RuntimeHost implements LiveHost {
     const unread = rowsUnreadOnce()
     const inReach = this.deps.store.conversationsOf(agent.profile)
     const shown = inReach.slice(0, CONVERSATIONS_ON_A_RECORD)
-    const agentsNamed = new Map<string, string>()
-    const agentOf = (conversation: string): string => {
-      const known = agentsNamed.get(conversation)
-      if (known !== undefined) return known
-      const name = this.whatToCallTheConversation(conversation)
-      agentsNamed.set(conversation, name)
-      return name
-    }
+    const agentOf = oncePerAnswer((conversation) => this.whatToCallTheConversation(conversation))
     const conversations = shown.map((one): ConversationOnARecord => {
       const archivedAt = this.archived.archivedAt(one.conversation)
       return {

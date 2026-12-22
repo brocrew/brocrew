@@ -7,6 +7,7 @@ import {
   type WhoseConversation,
 } from '../agent-directory'
 import { type AgentRecord } from '../host-split/host-command-contracts'
+import { oncePerAnswer } from '../../db/session-store'
 import { PROFILES_PER_PAGE, type ProfileReport } from '../agent-records'
 import {
   type AgentToolDefinition,
@@ -270,14 +271,7 @@ function agentRecordText(
   nameByItsWork: (conversation: string) => string,
 ): string {
   const at = (when: number): string => clockTimeFrom(when, record.readAt)
-  const conversationNames = new Map<string, string>()
-  const theConversation = (conversation: string): string => {
-    const cached = conversationNames.get(conversation)
-    if (cached !== undefined) return cached
-    const name = nameByItsWork(conversation)
-    conversationNames.set(conversation, name)
-    return name
-  }
+  const theConversation = oncePerAnswer(nameByItsWork)
   const some = (count: number, what: string): string =>
     `${String(count)} ${what} ${count === 1 ? 'one' : 'ones'}`
   const rules =

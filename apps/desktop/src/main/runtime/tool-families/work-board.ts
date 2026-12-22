@@ -1,6 +1,7 @@
 import { type AConversation } from '../../../shared/last-exchange'
 import { type AgentCard } from '../agent-directory'
 import { type RootOnTheBoard } from '../work-records'
+import { oncePerAnswer } from '../../db/session-store'
 import { type AgentToolDefinition, toolArgumentsAtHandler } from '@brobot2/runtime'
 import { type AgentToolHost } from './host'
 import { type Caller } from '../conversation-caller'
@@ -379,17 +380,10 @@ export function createListTasksTool(
       /**
        * Live state comes from the holder's card, not the row: a row is a pure fold of its ledger.
        */
-      const seen = new Map<string, AgentCard | null>()
-      const cardOf = (row: PieceRow): AgentCard | null => {
-        const held = seen.get(row.owner)
-        if (held !== undefined) return held
-        const card = host.agentCard(row.owner, by, me) ?? null
-        seen.set(row.owner, card)
-        return card
-      }
-      const ownerIs = (row: PieceRow): AgentCard['state'] | null => cardOf(row)?.state ?? null
+      const cardOf = oncePerAnswer((owner) => host.agentCard(owner, by, me) ?? null)
+      const ownerIs = (row: PieceRow): AgentCard['state'] | null => cardOf(row.owner)?.state ?? null
       const ownerFacts = (row: PieceRow): Readonly<Record<string, unknown>> => {
-        const card = cardOf(row)
+        const card = cardOf(row.owner)
         if (card === null) return {}
         return {
           owner: card.agent,
@@ -399,7 +393,7 @@ export function createListTasksTool(
         }
       }
       const ownerWords = (row: PieceRow): string => {
-        const card = cardOf(row)
+        const card = cardOf(row.owner)
         return card?.whose.is === 'an-identity-this-app-holds' ? ` · ${whoseText(card.whose)}` : ''
       }
       const servicePieces = new Map<string, string | null | undefined>()
@@ -410,34 +404,23 @@ export function createListTasksTool(
       /** At a service, only the piece it is working on carries the stop. */
       const stopOf = (row: PieceRow): AgentCard['stoppedOnAPerson'] => {
         if (!TASK_IS_OPEN[row.state] || row.owner === me) return null
-        const stop = cardOf(row)?.stoppedOnAPerson ?? null
+        const stop = cardOf(row.owner)?.stoppedOnAPerson ?? null
         if (stop === null) return null
         const activeServicePiece = servicePieceOf(row.owner)
         if (activeServicePiece !== undefined && activeServicePiece !== row.piece) return null
         return stop
       }
-      const waits = new Map<string, string | null>()
-      const heldBecause = (row: PieceRow): string | null => {
-        // A row the caller holds itself is about its own conversation: nothing to say here.
-        if (!TASK_IS_OPEN[row.state] || row.owner === me || ownerIs(row) === null) return null
-        const known = waits.get(row.owner)
-        if (known !== undefined) return known
-        const why = host.whyWhatIsHeldWaits(
-          row.owner,
-          (cardOf(row)?.stoppedOnAPerson ?? null) !== null,
-        )
-        waits.set(row.owner, why)
-        return why
-      }
-      const holders = new Map<string, string>()
-      const heldByName = (row: PieceRow): string | null => {
-        if (row.owner === me) return null
-        const known = holders.get(row.owner)
-        if (known !== undefined) return known
-        const name = host.nameByItsWork(row.owner)
-        holders.set(row.owner, name)
-        return name
-      }
+      const waitOf = oncePerAnswer((owner) =>
+        host.whyWhatIsHeldWaits(owner, (cardOf(owner)?.stoppedOnAPerson ?? null) !== null),
+      )
+      // A row the caller holds itself is about its own conversation: nothing to say here.
+      const heldBecause = (row: PieceRow): string | null =>
+        !TASK_IS_OPEN[row.state] || row.owner === me || ownerIs(row) === null
+          ? null
+          : waitOf(row.owner)
+      const nameOf = oncePerAnswer((owner) => host.nameByItsWork(owner))
+      const heldByName = (row: PieceRow): string | null =>
+        row.owner === me ? null : nameOf(row.owner)
       const line = (row: PieceRow, includeDetail = true): string =>
         pieceText(
           row,
