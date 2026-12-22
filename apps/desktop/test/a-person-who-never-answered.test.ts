@@ -260,9 +260,7 @@ describe('465 · a person who never answered', () => {
 
     const line = digestOf().lines.find((one) => one.kind === 'request-answered')
     expect(line?.count).toBe(2)
-    expect(line?.text).toBe(
-      '2 requests were answered. Nobody is recorded as answering them.',
-    )
+    expect(line?.text).toBe('2 requests were answered. Nobody is recorded as answering them.')
   })
 
   // ───────────────────────────────────────────────────────────────────────────────────────────

@@ -171,7 +171,7 @@ describe('the rail draws what main pushed over the list it read', () => {
     const badge = m.q('rail-needs-you')
     expect(visible(badge)).toBe(true)
     expect(said(badge)).toBe('1')
-    expect(badge.getAttribute('title')).toBe('needs you: 1')
+    expect(badge.getAttribute('title')).toBeNull()
     expect(drawnOrder(m)).toHaveLength(3)
     // A push moves a word, never an order.
     expect(drawnOrder(m)).toEqual(['sess_a', 'sess_b', 'sess_c'])
