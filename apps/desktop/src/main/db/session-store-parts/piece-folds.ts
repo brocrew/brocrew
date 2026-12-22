@@ -829,9 +829,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
 
   function piecesGivenBySession(giver: string, unread?: RowsUnread): readonly PieceRow[] {
     return (selectOwnersGivenWorkBy.all(giver) as GivenWorkRow[])
-      .flatMap((row) => [
-        ...piecesOfSession(row.id, unread?.in(row.id)),
-      ])
+      .flatMap((row) => piecesOfSession(row.id, unread?.in(row.id)))
       .filter((piece) => piece.giver === giver)
       .sort((left, right) => left.givenAt - right.givenAt || (left.piece < right.piece ? -1 : 1))
   }

@@ -481,26 +481,18 @@ export function createTurnReadsPart(deps: TurnReadsPartDeps) {
     questionsCarriedForward((question) => question),
     'questions',
   )
-  /**
-   * A kept map of questions carried over the rows after `after`, each projected; null when one of
-   * them cannot be read. The newest row of a question is the question, so they are read on top.
-   */
+  // The newest row of a question is the question: the rows after `after` are read over `held`.
   function questionsCarriedForward<T>(project: (question: RaisedQuestion) => T) {
     return (sessionId: string, generation: number, after: number, held: ReadonlyMap<string, T>) => {
       if (selectQuestionsRaisedMoved.get({ session: sessionId, generation, after }) === undefined)
         return held
       let readable = true
       const rows = selectQuestionsRaised.iterate(sessionId, generation, after)
-      const added = wordsIn(
-        sessionId,
-        rows as Iterable<RaisedQuestionRow>,
-        () => {
-          readable = false
-        },
-        project,
-      )
-      if (!readable) return null
-      return added.size === 0 ? held : new Map([...held, ...added])
+      const unread = () => {
+        readable = false
+      }
+      const added = wordsIn(sessionId, rows as Iterable<RaisedQuestionRow>, unread, project)
+      return !readable ? null : added.size === 0 ? held : new Map([...held, ...added])
     }
   }
   function recordedTurnOpeningOf(sessionId: string, turnId: string): UserTurnEvent | null {
