@@ -1,4 +1,4 @@
-# Plugin configuration host (slice 12a)
+# Plugin configuration host
 
 `openPluginConfigurationView` creates a sandboxed `WebContentsView` with a fresh,
 nonpersistent session and origin. It copies only verified, digest-checked UI assets
@@ -11,7 +11,7 @@ The controller supplies the verified package and its authenticated, immutable
 `PluginUiBinding` (plugin/release/install/incarnation/lease), an adapter to that
 plugin's own process, a current-binding predicate, and a revocation registration.
 The controller must pair the verified package with the matching release digest;
-it must not accept those authorities from page input. Slice 12a never starts or
+it must not accept those authorities from page input. This host never starts or
 selects a process, handles a credential, or writes configuration. The adapter
 returns public UI snapshots and proposals only. `propose` is the BroCrew-owned
 handoff to the later person-only Apply flow; its acknowledgment is not a commit.
@@ -36,7 +36,7 @@ download attempts also revoke locally. Revocation immediately removes RPC
 registration and aborts calls/subscriptions, then closes the contents, waits for
 Electron's destruction event, and clears the private session. Explicit `close`
 rejects if destruction cannot be confirmed within ten seconds. Reopen creates a
-new origin and session. Settings rendering and Apply integration are slice 12b.
+new origin and session. [Settings → Plugins](settings-plugins.md) renders it and handles Apply.
 
 ## Accepted limit
 

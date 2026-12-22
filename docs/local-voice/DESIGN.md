@@ -29,13 +29,13 @@ Click Stop to finalize, Cancel to discard. The recognizer ending the recording i
 
 Compile the helper on macOS during beforePack for the target architecture with the system Swift toolchain; copy it outside asar to `Contents/Helpers/brocrew-voice` with Mac-only `extraFiles`. Source dev uses the same explicitly built helper and reports if it is missing. Never compile at runtime. Add `NSMicrophoneUsageDescription` and `NSSpeechRecognitionUsageDescription` to the app Info.plist and embed the same usage strings plus a stable helper identifier in the helper's `__info_plist` section. Explicitly list the helper as a signing binary so electron-builder signs it with the app's current identity (ad-hoc in beta) and inherited Electron runtime plus audio-input entitlements before sealing the containing app; never sign with `--deep`; preserve Electron's existing JIT entitlements and add `com.apple.security.device.audio-input` to the app/helper entitlements. No sandbox, developer certificate, notarization or updater change is introduced.
 
-Ad-hoc signing does not establish stable TCC consent across rebuilt binaries. Packaged permission attribution, prompt appearance, denial/retry and offline recognition require the app owner's manual check on the actual candidate app. Missing SDK/compiler or local language assets must be reported, not treated as a successful native gate.
+Ad-hoc signing does not establish stable TCC consent across rebuilt binaries. Packaged permission attribution, prompt appearance, denial/retry and offline recognition need a manual check in the packaged app. Missing SDK/compiler or local language assets must be reported, not treated as a successful native gate.
 
-## Checks and release hold
+## Checks
 
 Fake-engine tests: exclusive ownership; permission/error/timeout/cancel cleanup; malformed/oversized output; process exit; no cross-window controls. Composer tests: all states, existing edits retained, no auto-send, cancel/navigation discards late text, Windows hidden. Build/compile the real helper without requesting permission. Generate a short fictional WAV using local macOS speech synthesis and provide an opt-in real-engine fixture runner; run recognition only when authorization is already granted, otherwise report the precise skip. Never trigger an unattended speech/mic prompt for a test. No mic capture is automated.
 
-Before shipping, the app owner must try: both permission prompts; allow/deny and System Settings recovery; offline speech in his language; Stop/Cancel, and a long recording with pauses; existing draft edits and explicit Send; conversation/window switching; app restart and rebuilt-app consent. Shipment stays on hold until the app owner has tried the mic.
+Check by hand in the packaged app: both permission prompts; allow/deny and System Settings recovery; offline speech; Stop/Cancel, and a long recording with pauses; existing draft edits and explicit Send; conversation/window switching; app restart and rebuilt-app consent.
 
 ## Checked sources (1 November 2026)
 

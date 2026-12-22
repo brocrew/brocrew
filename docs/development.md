@@ -1,10 +1,10 @@
-# Developing BroBot
+# Developing BroCrew
 
 ## Contributing
 
-BroCrew has only just been released as open source. Issues and pull requests are welcome. Since it's so new, please open an issue before a large pull request, so the approach can be discussed first. Working on BroCrew itself? See [docs/development.md](#requirements).
+BroCrew has only just been released as open source. Issues and pull requests are welcome. Since it's so new, please open an issue before a large pull request, so the approach can be discussed first.
 
-How BroBot is built, tested and run while working on it, and where the agents it runs can reach.
+How BroCrew is built, tested and run while working on it, and where the agents it runs can reach.
 
 An Electron + Vue 3 desktop app over better-sqlite3 + Drizzle. It runs Claude Code and Codex
 conversations, lets agents give each other work, and keeps every conversation in a local database.
@@ -61,13 +61,13 @@ No other test run reaches them, and nobody runs them outside the whole gate.
 
 BroBot behaves like the CLIs it runs: it adds no file- or folder-access restriction of its own. What follows from that is written here, and tests hold the code to it.
 
-**"Never merge" and "never mutate PROD" are not rules of this product.** They describe how one person runs one body of work, and BroBot is generic: it can run a coding workflow, and it can plan a vacation. A person who holds such a rule tells their agents, and the rule lives with that person's own instructions, on their work and nowhere else.
+**Rules about a project are the person's, not the app's.** A rule such as "never merge" or "never touch production" belongs in the instructions a person gives their agents. BroBot is generic: it can run a coding workflow, and it can plan a vacation.
 
 **Where an agent can be pointed stays written down, because it is a real fact.** `checkSessionCwd` admits any existing searchable directory, and a conversation starts in its profile's own home unless a person or the give names a folder — so a conversation can be pointed at a real repository today. Agents run as the OS user, with nobody necessarily watching and credentials at reachable paths. That is as true of a vacation-planning agent with a browser as of a coding one.
 
 **Approval modes on new conversations.** A conversation started by a give inherits the giver's approval mode. Each provider applies its own approval and sandbox behavior for that mode. A give to an existing conversation uses the mode it already runs in.
 
-**The posture today:** BroBot is a single-operator tool, run by the person whose machine it is, **with agent-created sessions running no wider than whoever started them**. A conversation an agent starts inherits that agent's approval mode, and one that would act past its folder with nobody asked, where that agent is still asked or sandboxed, is refused as it is started. It is compared on what each side keeps between a write or a command past its folder and that act running unasked, and neither on the mode's name nor on what each mode removed: `ask` keeps an OS sandbox on Codex that it never had on Claude, and `auto` keeps nothing on either, so a Claude `auto` parent's Codex `auto` child is no wider and is given. Reads are not compared, so the rule as built would give an `ask` parent a child in the third mode; the paragraph above is why that mode needs its own decision on this rule before it exists. A Claude `ask` parent's Codex `ask` child writes and runs commands in its folder, reads outside it and runs a server tool its server marks read-only, all unasked, and is given; whether that is wider is still open. It is the interim, and it is narrow: it buys that nobody's tree is quietly wider than its root. It buys nothing about what a session a person _did_ choose may reach.
+**The posture today:** BroBot is a single-operator tool, run by the person whose machine it is, **with agent-created sessions running no wider than whoever started them**. A conversation an agent starts inherits that agent's approval mode, and one that would act past its folder with nobody asked, where that agent is still asked or sandboxed, is refused as it is started. It is compared on what each side keeps between a write or a command past its folder and that act running unasked, and neither on the mode's name nor on what each mode removed: `ask` keeps an OS sandbox on Codex that it never had on Claude, and `auto` keeps nothing on either, so a Claude `auto` parent's Codex `auto` child is no wider and is given. Reads are not compared. A Claude `ask` parent's Codex `ask` child writes and runs commands in its folder, reads outside it and runs a server tool its server marks read-only, all unasked, and is given. The rule is narrow: it keeps a tree from being quietly wider than its root, and says nothing about what a session a person _did_ choose may reach.
 
 ## Live smokes
 
@@ -85,7 +85,7 @@ pnpm run smoke:ui          # screenshots + a per-line log land in /tmp/brobot2-u
 icon), and stops its whole process group when it ends. It refuses `:9222`
 (`scripts/lib/smoke-target.mjs`) and `:9444`, which is the person's own running BroBot.
 
-A seat that needs a dev app of its own launches it the same way — every port free, its own
+To run a second dev app beside another, launch it the same way — every port free, its own
 `--user-data-dir`, the switch after `--`, and `ELECTRON_RUN_AS_NODE` cleared (an agent's shell may
 export it, and Electron then boots as plain Node):
 
@@ -115,6 +115,6 @@ externalized — so it is ABI-agnostic.
 ## Ports
 
 The renderer dev server is pinned to **5290** (HMR **24679**) with `strictPort`, deliberately off
-Vite's default 5173 (in use by other local dev on this machine). Change them in
+Vite's default 5173, which other local projects often use. Change them in
 `apps/desktop/electron.vite.config.ts`, or per launch with `BROBOT_RENDERER_PORT` and
 `BROBOT_RENDERER_HMR_PORT` — how a second instance runs beside one already open.

@@ -1,4 +1,4 @@
-# Global plugin supervisor — slice 5
+# Global plugin supervisor
 
 One POSIX owner holds the existing process-shared SQLite fence at the explicit global
 plugin root for its entire lifetime. Workspaces do not open the global state database.
@@ -42,7 +42,7 @@ proofs from that same handle's `exited` result. Only literal `exited:true` passe
 rejected or pending proofs, other runs' receipts and successful stop commands grant no credit.
 A process killed while owning leaves an uncertain record: even when its OS lock is free,
 another process refuses takeover. Live migration/automatic upgrade/recovery of uncertain
-descendants are deliberately unsupported, as specified for this slice.
+descendants are deliberately unsupported.
 
 The control folder is kept current outside restore sets. A missing descriptor with an
 existing ownership fence is uncertain, not a new installation, and is refused too.
@@ -54,7 +54,7 @@ cleanup and blocks replacement. `owner.adopt()` is only for synchronous spawn an
 registration with no intervening await. The host owns descendant tracking and must not
 resolve exit evidence from a timeout.
 The POSIX process-group helper is for detached owned groups; it does not claim to find
-descendants that deliberately escaped that group. Slice 6 supplies the real browser-tree
+descendants that deliberately escaped that group. The plugin host supplies the real browser-tree
 cleanup proof. Tests use an inert Node parent/descendant and prove their group is gone.
 
 ## App lifetime and delivery boundary

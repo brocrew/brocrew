@@ -8,7 +8,7 @@ export function exportChromePlugin(destination) {
   exportPluginRepository(root, destination, 'chrome', { readme, releaseTest, workflow })
 }
 const readme =
-  '# Chrome plugin for BroCrew\n\nThis repository is a clean source export of the Chrome plugin maintained and integration-tested with BroCrew. It contains no app history or client data. Its release workflow builds a deterministic archive, runs tests with fake browsers and emits the entry for BroCrew’s plugin list. Users install from Settings → Plugins; they run no commands and supply no key or token.\n\nThe first supported app target is macOS arm64. Windows and Linux app hosts are not enabled by this release. App-level archive verification and lifecycle tests remain in the BroCrew source repository.\n'
+  '# Chrome plugin for BroCrew\n\nLets BroCrew’s agents use Google Chrome with its own separate profiles, on macOS (Apple silicon) and Windows (x64). Install it in BroCrew from Settings → Plugins; there is nothing to run and no key to enter.\n\nThis repository holds the plugin’s source, its tests, which use fake browsers, and its releases. The source is developed in [brocrew/brocrew](https://github.com/brocrew/brocrew), so please open issues and pull requests there.\n'
 const releaseTest = `import fs from 'node:fs'
 import path from 'node:path'
 import { createHash } from 'node:crypto'

@@ -16,8 +16,6 @@ Before the first Codex turn, supplied managed plugin routes get a readiness wait
 
 Local controls use loopback HTTP/SSE with an inert plugin and fake provider entry points, plus the actual adapters' fake start/resume controls. They cover headers, isolation, revocation, resource denial, absent unsupported surfaces, namespace collisions and secret-bearing success/error replies. Readiness controls cover held discovery, failed servers, the wait bound and cancellation. These controls do not establish real CLI behaviour.
 
-The native proof is a separate sealed check that is not included in this tree.
-
 
 ## Tool health
 

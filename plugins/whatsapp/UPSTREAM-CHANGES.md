@@ -21,7 +21,7 @@ Rewritten as the Node server's tools: `list_chats`, `read_messages`, `search_mes
 
 ## Source project's additions
 
-- **Group sending** keeps the 🤖 start of each message from its Python group tools. The allowlist is the person's "Can write" switches instead of labels. The original quotas and repeat-message block were removed at the person's request.
-- **File typing** (`sniff.go`) is copied with its tests; archives are typed by their bytes, not by the names inside. The original outgoing-file size cap was removed at the person's request.
-- **The bridge's own limiter** (forty an hour, two seconds apart) and bounded media transport were removed at the person's request.
+- **Group sending** keeps the 🤖 start of each message from its Python group tools. The allowlist is the person's "Can write" switches instead of labels. The original quotas and repeat-message block were removed.
+- **File typing** (`sniff.go`) is copied with its tests; archives are typed by their bytes, not by the names inside. The original outgoing-file size cap was removed.
+- **The bridge's own limiter** (forty an hour, two seconds apart) and bounded media transport were removed.
 - **Not ported:** drafts, the security code sent to another messenger, the notify-me tool, its panels, its container build.
