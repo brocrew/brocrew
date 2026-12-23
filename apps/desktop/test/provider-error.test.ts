@@ -429,6 +429,7 @@ for (const refusal of [
   { cause: 'auth' as const },
   { cause: 'auth_stale' as const },
   { billingRefused: true as const },
+  { billingRefused: true as const, overSpendingLimit: true as const },
 ]) {
   it(`v4 a refused key has one short remedy despite six provider diagnostics: ${JSON.stringify(refusal)}`, () => {
     const state = createTranscript()
@@ -446,9 +447,11 @@ for (const refusal of [
       { type: 'turn', state: 'failed' },
     )
     expect(notices(state)).toEqual([
-      'billingRefused' in refusal
-        ? 'No credit left on this key. Add credit or use another key.'
-        : 'Key refused. Replace the key or switch connection.',
+      'overSpendingLimit' in refusal
+        ? 'Spending limit reached on this key. Raise it or use another key.'
+        : 'billingRefused' in refusal
+          ? 'No credit left on this key. Add credit or use another key.'
+          : 'Key refused. Replace the key or switch connection.',
       'turn failed',
     ])
     expect(

@@ -1,4 +1,8 @@
-import { KEY_REJECTED, KEY_WITHOUT_CREDIT } from '../shared/api-key-error'
+import {
+  KEY_OVER_ITS_SPENDING_LIMIT,
+  KEY_REJECTED,
+  KEY_WITHOUT_CREDIT,
+} from '../shared/api-key-error'
 import { errorPresentationSchema, type ErrorPresentation } from '@brobot2/runtime'
 import { SUPPORTED_PROVIDERS, providerDescriptor, type Provider } from '@brobot2/shared'
 import type { TranscriptEvent } from '../shared/conversation-events'
@@ -95,7 +99,12 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       observed.billingRefused === true)
   )
     return presented(observed, {
-      message: observed.billingRefused === true ? KEY_WITHOUT_CREDIT : KEY_REJECTED,
+      message:
+        observed.billingRefused !== true
+          ? KEY_REJECTED
+          : observed.overSpendingLimit === true
+            ? KEY_OVER_ITS_SPENDING_LIMIT
+            : KEY_WITHOUT_CREDIT,
       level: 'error',
       terminal: observed.billingRefused === true ? false : observed.fatal,
       repeat: 'same-message-once',
