@@ -246,13 +246,18 @@ export function foldEvent(
       if (typeof presentation === 'string' && presentation !== '') {
         // Display words come from the provider boundary; raw diagnostics still identify repeats.
         const shown = presentation
-        if (event.presentation?.repeat !== 'same-message-once' || state.lastError?.shown !== shown)
-          notice(
+        if (
+          event.presentation?.repeat !== 'same-message-once' ||
+          state.lastError?.shown !== shown
+        ) {
+          const said = notice(
             state,
             event.presentation?.level ?? (event.fatal ? 'error' : 'warn'),
             shown,
             event.presentation?.providersWords === true,
           )
+          if (event.cause === 'auth' && event.onAKey !== true) said.signInRefused = true
+        }
         state.lastError = { raw: event.message, shown, diagnostic: sentence }
         if (event.presentation?.terminal ?? event.fatal)
           markTerminal(state, NOTHING_WAITS_FOR_THIS_ANSWER)
