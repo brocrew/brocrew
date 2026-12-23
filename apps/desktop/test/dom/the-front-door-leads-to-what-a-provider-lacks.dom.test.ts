@@ -1,0 +1,171 @@
+import { expect, it, vi } from 'vitest'
+import { defineComponent, h, provide } from 'vue'
+import type { Provider } from '@brobot2/shared'
+import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
+import type { ClientProviderApi } from '../../src/shared/client-provider-api'
+import type { OfferedConnection } from '../../src/shared/provider-launch'
+import type { AuthState } from '../../src/shared/runtime-ipc'
+import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
+import { asClient, desktopClient } from '../lib/desktop-client'
+import { createModelLists } from '../lib/model-lists-fixture'
+import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
+import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
+import NewConversation from '../../src/renderer/src/components/NewConversation.vue'
+import { mount } from './harness'
+import { providerLaunchFixture, settleProviderLaunch as settle } from './provider-launch.fixture'
+
+providerLaunchFixture()
+
+const NAMES = { claude: 'Claude', codex: 'Codex' } as const
+type Named = keyof typeof NAMES
+
+const REFUSED = { state: 'stale', reason: 'Key refused.' } as const
+const SIGNED_OUT: AuthState = {
+  state: 'absent',
+  reason: 'This fictional profile has no sign-in yet.',
+}
+
+const connection = (
+  provider: Provider,
+  authMethod: 'api-key' | 'sign-in',
+  auth: AuthState,
+): OfferedConnection => ({
+  id: `${provider}:${authMethod}`,
+  provider,
+  name: authMethod,
+  authMethod,
+  credentialSource: authMethod === 'api-key' ? 'provider-api-key' : 'provider-sign-in',
+  enabled: true,
+  kind: `${provider}-${authMethod === 'api-key' ? 'api-key' : 'subscription'}`,
+  auth,
+})
+
+/** The start page on one connection that can't start, beside the provider's other ones. */
+async function frontDoor(
+  provider: Provider,
+  on: OfferedConnection,
+  others: readonly OfferedConnection[] = [],
+  touch = false,
+) {
+  const api: ClientProviderApi = {
+    ...desktopClient(
+      () => window.api.runtime,
+      () => undefined,
+    ),
+    providerLaunchChoices: async (input) => {
+      const asked =
+        input.provider === provider ? on : connection(input.provider, 'sign-in', SIGNED_OUT)
+      const auth = asked.auth!
+      return {
+        list: {
+          provider: input.provider,
+          models: [],
+          notAsked: null,
+          standIn: null,
+          lastPicked: null,
+          startsOn: null,
+        },
+        auth,
+        ready: auth.state === 'unknown' ? null : false,
+        ...(auth.state === 'usable' ? {} : { reason: auth.reason }),
+        connections: input.provider === provider ? [on, ...others] : [],
+        defaultConnectionId: asked.id,
+        defaultModel: null,
+        defaultModelToSend: null,
+      }
+    },
+  }
+  const lists = createModelLists(() => api)
+  await Promise.all(OFFERED_PROVIDERS.map((one) => lists.read(one)))
+  const openProviders = vi.fn()
+  const m = mount(
+    defineComponent({
+      setup() {
+        provide(CLIENT_PROVIDERS, asClient(api))
+        return () =>
+          h(NewConversation, {
+            busy: false,
+            error: null,
+            draft: 'Keep these fictional words.',
+            handing: createAttachmentBook().handing(draftKey('fictional-needs-setup-door')),
+            defaultProvider: provider,
+            providerReadiness: Object.fromEntries(OFFERED_PROVIDERS.map((one) => [one, false])),
+            defaultApprovalMode: 'ask',
+            approvalDefaultChosen: true,
+            capabilities: null,
+            choices: NO_LAUNCH_CHOICES,
+            lists,
+            touch,
+            onOpenProviders: openProviders,
+          })
+      },
+    }),
+    {},
+    { width: 1000, height: 900 },
+  )
+  await settle()
+  const all = (cy: string) =>
+    [...m.host.querySelectorAll(`[data-cy="${cy}"]`)].map((one) => one.textContent?.trim())
+  return { m, openProviders, all }
+}
+
+const providers = Object.keys(NAMES) as Named[]
+
+it.each(providers)('%s: a refused key beside another connection leads to Providers', async (p) => {
+  const key = connection(p, 'api-key', REFUSED)
+  const { m, openProviders, all } = await frontDoor(p, key, [
+    connection(p, 'sign-in', { state: 'stale', reason: 'A fictional sign-in ended.' }),
+  ])
+  expect(all('send-blocked')).toHaveLength(1)
+  expect(m.q('send-blocked').textContent).toContain('Key refused.')
+  expect(all('notice-fix')).toEqual(['Set up a provider'])
+  m.q('notice-fix').click()
+  expect(openProviders).toHaveBeenCalledExactlyOnceWith(p)
+})
+
+const NO_CREDIT = { state: 'absent', reason: 'Add credit or replace the API key.' } as const
+it.each(
+  providers.flatMap(
+    (p) =>
+      [
+        [p, 'refused', REFUSED],
+        [p, 'without credit', NO_CREDIT],
+      ] as const,
+  ),
+)('%s: a key %s, alone, is said as a key and not as a sign-in', async (p, _, auth) => {
+  const { all } = await frontDoor(p, connection(p, 'api-key', auth))
+  // The other providers are in the same list, so the line names its own.
+  expect(all('provider-readiness-failure')).toContain(`${NAMES[p]}: ${auth.reason}`)
+  expect(all('provider-readiness-failure')).not.toContain(`${NAMES[p]} isn't signed in.`)
+  expect(all('new-provider-setup')).toEqual(['Set up a provider'])
+})
+
+it.each(providers)('%s: no sign-in is said in plain words beside a refused key', async (p) => {
+  const { m, all } = await frontDoor(p, connection(p, 'sign-in', SIGNED_OUT), [
+    connection(p, 'api-key', REFUSED),
+  ])
+  expect(m.q('send-blocked').textContent).toContain(`${NAMES[p]} isn't signed in.`)
+  expect(m.host.textContent).not.toContain('profile')
+  expect(all('notice-fix')).toEqual(['Set up a provider'])
+})
+
+it('a check that could not run offers no set-up', async () => {
+  const { m, all } = await frontDoor(
+    'codex',
+    connection('codex', 'sign-in', { state: 'unknown', reason: 'The fictional check failed.' }),
+    [connection('codex', 'api-key', REFUSED)],
+  )
+  expect(m.q('send-blocked').textContent).toContain('The fictional check failed.')
+  expect(all('notice-fix')).toEqual([])
+})
+
+it('a phone says why and offers no button, since providers are set up on the computer', async () => {
+  const { m, all } = await frontDoor(
+    'codex',
+    connection('codex', 'api-key', REFUSED),
+    [connection('codex', 'sign-in', { state: 'stale', reason: 'A fictional sign-in ended.' })],
+    true,
+  )
+  expect(m.q('send-blocked').textContent).toContain('Key refused.')
+  expect(all('notice-fix')).toEqual([])
+})

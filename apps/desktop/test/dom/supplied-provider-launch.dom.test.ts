@@ -210,7 +210,8 @@ it.each(['usable', 'unknown'] as const)(
     await out.lists.read('codex', undefined, { connectionId: 'codex:sign-in' })
     const { m, start } = frontDoor(out, NO_LAUNCH_CHOICES, 'codex', false)
     await settle()
-    expect(m.host.textContent?.includes(reason)).toBe(state === 'unknown')
+    expect(m.host.textContent).not.toContain(reason)
+    expect(m.host.textContent?.includes("Codex isn't signed in.")).toBe(state === 'unknown')
     if (state === 'usable') {
       expect(m.q('model-picker-face').textContent).toContain('Choose a model')
       m.q('send-prompt').click()
