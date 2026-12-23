@@ -154,10 +154,13 @@ async function takeBackForAPerson(piece: string): Promise<string> {
   return said
 }
 
-async function loadOlderForActive(): Promise<void> {
-  const id = activeId.value
-  if (id) await store.loadOlder(id)
+/** A read of the conversation on screen, whichever that is when it is asked. */
+const ofActive = (read: (id: string) => Promise<void>) => async (): Promise<void> => {
+  if (activeId.value) await read(activeId.value)
 }
+const loadOlderForActive = ofActive((id) => store.loadOlder(id))
+const loadNewerForActive = ofActive((id) => store.loadNewer(id))
+const jumpToLatestForActive = ofActive((id) => store.jumpToLatest(id))
 
 async function readInstructionForActive(index: number): Promise<InstructionSourceResult> {
   const id = activeId.value
@@ -236,11 +239,6 @@ async function readToolAnswer(toolCallId: string): Promise<ToolAnswer | null> {
   const sessionId = activeId.value
   if (!sessionId) return null
   return store.readToolAnswer(sessionId, toolCallId)
-}
-
-async function jumpToLatestForActive(): Promise<void> {
-  const id = activeId.value
-  if (id) await store.jumpToLatest(id)
 }
 
 const onScreenNow = computed(() => (place.value === null ? activeId.value : null))
@@ -826,6 +824,7 @@ onUnmounted(() => {
             :held="heldHere"
             :launching="store.isLaunching(active.sessionId)"
             :on-load-older="loadOlderForActive"
+            :on-load-newer="loadNewerForActive"
             :on-take-back="takeBackForAPerson"
             :on-jump-to-latest="jumpToLatestForActive"
             :on-read-workflow-output="readWorkflowOutputForActive"

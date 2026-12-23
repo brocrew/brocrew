@@ -273,6 +273,11 @@ async function loadOlderForActive(): Promise<void> {
   if (id) await conversationStore.value?.loadOlder(id)
 }
 
+async function loadNewerForActive(): Promise<void> {
+  const id = active.value?.sessionId
+  if (id) await conversationStore.value?.loadNewer(id)
+}
+
 async function jumpToLatestForActive(): Promise<void> {
   const id = active.value?.sessionId
   if (id) await conversationStore.value?.jumpToLatest(id)
@@ -584,6 +589,7 @@ onUnmounted(() => {
           :launching="conversationStore.isLaunching(active.sessionId)"
           :first-model-picker="firstChoice.picker.value"
           :on-load-older="loadOlderForActive"
+          :on-load-newer="loadNewerForActive"
           :on-jump-to-latest="jumpToLatestForActive"
           :submit="send"
           :send-away="sendAfterAttaching"

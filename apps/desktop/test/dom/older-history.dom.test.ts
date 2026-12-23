@@ -1,8 +1,10 @@
 import { scrollLines as run } from './scroll-lines'
 import { afterEach, describe, expect, it } from 'vitest'
 import { paged } from './paged-transcript.fixture'
-import { nextTick } from 'vue'
-import { unmountAll } from './harness'
+import { computed, defineComponent, h, nextTick, ref, type Component } from 'vue'
+import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
+import { foldWindow } from '../../src/renderer/src/lib/transcript-window'
+import { mount, unmountAll } from './harness'
 
 /**
  * # 🔴 Paging back, in a box that really has layout (299 §2, from 297 findings 4 and 4b)
@@ -191,5 +193,65 @@ describe('the follow, once a reader has paged back (299 §2, finding 4b)', () =>
     expect(atBottom(page.box()), 'a following transcript stopped following').toBe(true)
     await page.append()
     expect(atBottom(page.box()), 'and it goes on following').toBe(true)
+  })
+})
+
+describe('going on below the last row of a window that let go of the newest end', () => {
+  const frames = async (): Promise<void> => {
+    for (let at = 0; at < 3; at += 1)
+      await new Promise((done) => requestAnimationFrame(() => setTimeout(done)))
+  }
+
+  /** Rows 1000 to 1059 of a conversation that went on to 1099; each page adds 20 and lets go of 20. */
+  function leftBehind() {
+    const NEWEST = 1_099
+    const from = ref(1_000)
+    const to = ref(1_059)
+    const left = ref(false)
+    const items = computed(() => foldWindow(run(from.value, to.value - from.value + 1)).items)
+    const Host = defineComponent({
+      setup: () => () =>
+        h(TranscriptView as Component, {
+          items: items.value,
+          atTail: !left.value || to.value >= NEWEST,
+          jumpToLatest: async () => undefined,
+          loadNewer: async () => {
+            from.value += 20
+            to.value += 20
+          },
+        }),
+    })
+    const view = mount(Host, {}, { width: 900, height: 600 })
+    return { to, left, box: () => view.q('transcript'), say: () => void (to.value += 1) }
+  }
+
+  it('keeps the reader on their row while they scroll down, then follows the newest', async () => {
+    const page = leftBehind()
+    await frames()
+    const box = page.box()
+    box.scrollTop -= 1_500
+    page.left.value = true
+    await frames()
+    expect(page.to.value, 'nothing is added while they read further up').toBe(1_059)
+
+    for (const newest of [1_079, 1_099]) {
+      const end = box.scrollHeight - box.clientHeight
+      const row = [...box.querySelectorAll<HTMLElement>('.entry[data-ordinal]')].at(-6)!
+      const ordinal = row.dataset['ordinal']!
+      box.scrollTop = end - 350
+      const wasAt = seen(box, row)
+      await frames()
+      expect(page.to.value).toBe(newest)
+      const now = box.querySelector<HTMLElement>(`.entry[data-ordinal="${ordinal}"]`)
+      expect(now, 'the row they read is still there').not.toBeNull()
+      expect(Math.abs(seen(box, now!) - wasAt)).toBeLessThan(2)
+      expect(box.scrollHeight - box.scrollTop - box.clientHeight).toBeGreaterThan(400)
+    }
+
+    box.scrollTop = box.scrollHeight
+    await frames()
+    page.say()
+    await frames()
+    expect(box.scrollHeight - box.scrollTop - box.clientHeight).toBeLessThan(2)
   })
 })

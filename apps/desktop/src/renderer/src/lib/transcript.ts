@@ -112,6 +112,9 @@ function replayAncestry(
   }
 }
 
+/** Room for the ids one event gives out; no event comes near it. */
+const IDS_PER_EVENT = 1_000
+
 /**
  * Fold one event and stamp added rows with its ledger time and ordinal.
  * Mutated rows keep the time they were created with.
@@ -129,6 +132,9 @@ export function applyEvent(
   if (workAncestry !== undefined) acceptWorkAncestry(state, workAncestry)
   replayAncestry(state, workAncestry?.baseline ?? [], false)
   replayAncestry(state, ancestryContext ?? [], true)
+  // Counted from the event's place in the ledger, so a re-fold gives every row the id it had, and a
+  // row that stays on the page is the same row: not drawn again, and open where it was open.
+  if (ordinal !== undefined) state.seq = Math.max(state.seq, ordinal * IDS_PER_EVENT)
   const before = state.seq
   const from = state.items.length
   startHumanAnswer(state.humanAnswers, event, ordinal ?? state.seq)

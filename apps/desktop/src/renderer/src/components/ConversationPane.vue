@@ -10,6 +10,7 @@ import {
   provide,
   reactive,
   ref,
+  watch,
   watchEffect,
 } from 'vue'
 
@@ -20,6 +21,8 @@ import {
   profileItRunsAs,
   requestDraft,
   type RequestDraft,
+  showNewest,
+  type SessionRecord,
 } from '../lib/session-record'
 import {
   GO_AHEAD_LABEL,
@@ -203,16 +206,18 @@ const leavePlanTitle = LEAVE_PLAN_TITLE
 const view = ref<InstanceType<typeof TranscriptView> | null>(null)
 
 // A full window keeps its oldest entries under a reader who is away from its end.
-watchEffect(
-  (onCleanup) => {
-    const window = props.record.window
-    window.readerAway = view.value?.endInView === false
-    onCleanup(() => {
-      window.readerAway = false
-    })
-  },
-  { flush: 'post' },
+watchEffect(() => (props.record.window.readerAway = view.value?.endInView === false), {
+  flush: 'post',
+})
+function readerLeft(record: SessionRecord): void {
+  record.window.readerAway = false
+  showNewest(record)
+}
+watch(
+  () => props.record,
+  (_, left) => readerLeft(left),
 )
+onUnmounted(() => readerLeft(props.record))
 
 const main = ref<InstanceType<typeof ConversationMain> | null>(null)
 
@@ -531,6 +536,7 @@ const fromPane: PanelFromThePane = {
           :has-older="props.record.window.hasOlder"
           :turn-aligned="props.record.window.turnAligned"
           :load-older="props.onLoadOlder"
+          :load-newer="props.onLoadNewer"
           :take-back="props.onTakeBack"
           :at-tail="props.record.window.atTail"
           :jump-to-latest="props.onJumpToLatest"

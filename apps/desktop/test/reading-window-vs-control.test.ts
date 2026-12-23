@@ -6,17 +6,21 @@ import type { HistoryWindow, RuntimeEventMessage } from '../src/shared/runtime-i
 import {
   NOT_REACHED_THIS_WINDOW,
   acceptEvent,
+  appendNewer,
   controlHoldsTheStart,
   createSessionRecord,
+  heldAfter,
   openWindow,
   prependOlder,
   refold,
   reopenAtLatest,
   requestDraft,
+  showNewest,
   type SessionRecord,
 } from '../src/renderer/src/lib/session-record'
 import {
   WINDOW_MAX_EVENTS,
+  WINDOW_RELEASE_CHUNK,
   carryForward,
   foldWindow,
   liveDisposition,
@@ -127,10 +131,62 @@ describe('a full window and a reader who has scrolled up', () => {
     expect(sessionPanel(record.control).waiting).toBe(1)
   })
 
-  it('drops its oldest entries for a reader at the end', () => {
+  it('goes on below their last row without a gap, and is the live window again at the end', () => {
     const record = full()
+    record.window.readerAway = true
+    const missed = WINDOW_RELEASE_CHUNK + 500
+    for (let at = 0; at < missed; at += 1)
+      acceptEvent(record, message(record.nextOrdinal, chatter(record.nextOrdinal)))
+    const newest = record.nextOrdinal - 1
+    const lastRead = record.transcript.items.at(-1)!
+
+    appendNewer(record, heldAfter(record)!)
+    expect(record.window.atTail, 'a slab is not all of it').toBe(false)
+    expect(record.transcript.items.find((item) => item.ordinal === lastRead.ordinal)?.id).toBe(
+      lastRead.id,
+    )
+    appendNewer(record, heldAfter(record)!)
+
+    expect(record.window.atTail).toBe(true)
+    expect(record.control).toBe(record.transcript)
+    expect(record.tail).toBeNull()
+    const ordinals = record.window.entries.map((entry) => entry.ordinal)
+    expect(ordinals.at(-1)).toBe(newest)
+    expect(ordinals).toEqual(ordinals.map((_, at) => ordinals[0]! + at))
+    expect(ordinals.length).toBeLessThanOrEqual(WINDOW_MAX_EVENTS)
+    acceptEvent(record, message(newest + 1, chatter(newest + 1)))
+    expect(record.transcript.items.at(-1)).toMatchObject({ text: `reply ${newest + 1}` })
+  })
+
+  it('opens at the newest again for a reader who left the conversation', () => {
+    for (const missed of [500, WINDOW_MAX_EVENTS + 500]) {
+      const record = full()
+      record.window.readerAway = true
+      for (let at = 0; at < missed; at += 1)
+        acceptEvent(record, message(record.nextOrdinal, chatter(record.nextOrdinal)))
+      const newest = record.nextOrdinal - 1
+
+      showNewest(record)
+
+      expect(record.window.atTail).toBe(true)
+      expect(record.control).toBe(record.transcript)
+      const ordinals = record.window.entries.map((entry) => entry.ordinal)
+      expect(ordinals.at(-1)).toBe(newest)
+      expect(ordinals).toEqual(ordinals.map((_, at) => ordinals[0]! + at))
+      expect(record.window.from).toBe(ordinals[0])
+      expect(record.window.hasOlder).toBe(true)
+      expect(ordinals.length).toBeLessThanOrEqual(WINDOW_MAX_EVENTS)
+    }
+  })
+
+  it('drops its oldest entries for a reader at the end, and every row that stays is the same row', () => {
+    const record = full()
+    const before = new Map(record.transcript.items.map((item) => [item.ordinal, item.id]))
     acceptEvent(record, message(record.nextOrdinal, chatter(record.nextOrdinal)))
     expect(record.window.atTail).toBe(true)
+    const kept = record.transcript.items.slice(0, -1)
+    expect(kept.length).toBeGreaterThan(1_000)
+    expect(kept.map((item) => item.id)).toEqual(kept.map((item) => before.get(item.ordinal)))
     expect(record.window.entries.length).toBeLessThan(WINDOW_MAX_EVENTS)
     expect(record.window.from).toBeGreaterThan(0)
   })

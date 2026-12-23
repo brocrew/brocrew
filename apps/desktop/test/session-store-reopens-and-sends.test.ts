@@ -2,7 +2,11 @@ import { describe, expect, it, vi } from 'vitest'
 import { nextTick } from 'vue'
 import { createSessionStore } from '../src/renderer/src/lib/session-store'
 import { createAttachmentBook, draftKey } from '../src/renderer/src/lib/drafts'
-import { WINDOW_MAX_EVENTS } from '../src/renderer/src/lib/transcript-window'
+import {
+  WINDOW_MAX_EVENTS,
+  WINDOW_RELEASE_CHUNK,
+  tailWindow,
+} from '../src/renderer/src/lib/transcript-window'
 import { fakeBridge, hello, reply } from './lib/session-store-double'
 
 /**
@@ -468,6 +472,51 @@ describe('the session store', () => {
     expect(bridge.__calls).toContain(`queueMessage:${id}`)
     // The whole point: had it read the READING fold it would have seen `idle` and sent plainly.
     expect(bridge.__calls).not.toContain(`send:${id}`)
+    store.dispose()
+  })
+
+  it('goes on below a window that left the newest end, from the ledger where the tail is short', async () => {
+    const bridge = fakeBridge()
+    const store = createSessionStore(bridge)
+    const id = 'sess_going_on'
+    const newest = 2_999
+    bridge.__history.set(
+      id,
+      Array.from({ length: newest + 1 }, (_, ordinal) => ({
+        ordinal,
+        at: 1_000,
+        event: reply(`words ${ordinal}`),
+      })),
+    )
+    await store.claim(id)
+    const record = store.get(id)!
+    // A reader far back, while more was said than the tail still holds.
+    const all = [...record.window.entries]
+    record.window.entries = all.slice(0, 100)
+    record.window.atTail = false
+    record.tail = tailWindow(all.slice(2_900))
+    // The host gives a page at a time, and never a whole slab at once.
+    const earlier = bridge.earlierHistory
+    bridge.earlierHistory = async (input) => {
+      const page = await earlier(input)
+      const entries = page.entries.slice(-700)
+      return { ...page, entries, from: entries[0]!.ordinal, hasOlder: true }
+    }
+
+    await store.loadNewer(id)
+    expect(record.window.entries.map((entry) => entry.ordinal)).toEqual(
+      Array.from({ length: 100 + WINDOW_RELEASE_CHUNK }, (_, at) => at),
+    )
+    expect(record.window.atTail).toBe(false)
+
+    await store.loadNewer(id)
+    await store.loadNewer(id)
+    expect(record.window.entries.map((entry) => entry.ordinal)).toEqual(
+      Array.from({ length: newest + 1 }, (_, at) => at),
+    )
+    expect(record.window.atTail).toBe(true)
+    expect(record.control).toBe(record.transcript)
+    expect(record.transcript.items.at(-1)).toMatchObject({ text: `words ${newest}` })
     store.dispose()
   })
 

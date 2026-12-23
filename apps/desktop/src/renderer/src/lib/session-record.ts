@@ -29,6 +29,7 @@ import { itemById } from './transcript-parts/items'
 import { copyHumanAnswers } from './human-answers'
 import {
   WINDOW_MAX_EVENTS,
+  WINDOW_RELEASE_CHUNK,
   appendLive,
   carryForward,
   createWindow,
@@ -521,6 +522,67 @@ export function prependOlder(record: SessionRecord, page: HistoryWindow): void {
   record.transcript = refold(record, record.window.entries, carry, page.toolsInForce ?? null)
   // Nothing was released, so the window still holds the tail and there is still one projection.
   if (record.tail === null) record.control = record.transcript
+}
+
+/** What was said after the window's last event, where the tail still holds all of it. */
+export function heldAfter(record: SessionRecord): readonly RuntimeEventMessage[] | null {
+  const next = (record.window.entries.at(-1)?.ordinal ?? -1) + 1
+  const held = record.tail?.entries ?? []
+  const at = held.findIndex((entry) => entry.ordinal === next)
+  return at < 0 ? null : held.slice(at)
+}
+
+/** The window's rows from now on, without its start where they are more than it may hold. */
+function holdEntries(window: WindowState, entries: RuntimeEventMessage[]): void {
+  window.entries = entries
+  if (entries.length <= WINDOW_MAX_EVENTS) return
+  window.entries = entries.slice(-(WINDOW_MAX_EVENTS - WINDOW_RELEASE_CHUNK))
+  window.from = window.entries[0]!.ordinal
+  window.hasOlder = true
+  window.turnAligned = false
+}
+
+/** The window holds the newest event again, so the two projections are one. */
+function liveAgain(record: SessionRecord): void {
+  const window = record.window
+  record.transcript = foldWindow(
+    window.entries,
+    record.liveFrom,
+    carryForward(record.control, window.entries, true),
+  )
+  record.control = record.transcript
+  record.tail = null
+  window.atTail = true
+  delete window.targeted
+  window.behind = 0
+}
+
+/**
+ * Goes on below the window's last event, a slab at a time, for a reader who scrolls down to it by
+ * hand, until it is the live window again.
+ */
+export function appendNewer(
+  record: SessionRecord,
+  following: readonly RuntimeEventMessage[],
+): void {
+  const window = record.window
+  holdEntries(window, [...window.entries, ...following.slice(0, WINDOW_RELEASE_CHUNK)])
+  if ((window.entries.at(-1)?.ordinal ?? -1) + 1 >= record.nextOrdinal) liveAgain(record)
+  else record.transcript = refold(record, window.entries, record.transcript)
+}
+
+/** The reader left a conversation whose window had let go of the newest end: it opens there again. */
+export function showNewest(record: SessionRecord): void {
+  const window = record.window
+  if (window.atTail || window.targeted || record.tail === null) return
+  const held = heldAfter(record)
+  if (held === null) window.from = record.tail.from
+  holdEntries(window, held === null ? record.tail.entries : [...window.entries, ...held])
+  if (held === null) {
+    window.hasOlder = true
+    window.turnAligned = false
+  }
+  liveAgain(record)
 }
 
 export function reopenAtLatest(record: SessionRecord, page: HistoryWindow): void {

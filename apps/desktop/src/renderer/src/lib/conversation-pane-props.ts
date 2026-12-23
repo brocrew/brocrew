@@ -119,6 +119,7 @@ export interface ConversationPaneProps {
   launching?: boolean
   /** A prop, not an emit: the scroll restore needs scrollHeight on both sides of the fetch. */
   onLoadOlder?: () => Promise<void>
+  onLoadNewer?: () => Promise<void>
   /** Takes a piece back from the service it is on, as a person, and answers in words. */
   onTakeBack?: (piece: string) => Promise<string>
   /** Re-read the newest page after the window has left the tail. */

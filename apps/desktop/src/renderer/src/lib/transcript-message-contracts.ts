@@ -406,9 +406,8 @@ interface Timed {
 }
 
 /**
- * Ledger ordinal of the event that built this row. Unlike `id`, a per-fold counter that
- * changes when the transcript is folded again, it stays stable, and useOlderHistory uses it
- * to keep the reader's row in place after older history loads. Optional, as `at` is.
+ * Ledger ordinal of the event that built this row. useOlderHistory uses it to keep the reader's row
+ * in place when a page is added. Optional, as `at` is.
  */
 interface Placed {
   ordinal?: number

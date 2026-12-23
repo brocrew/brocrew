@@ -262,6 +262,11 @@ export interface SessionStore {
    * `error`.
    */
   loadOlder(sessionId: string): Promise<void>
+  /**
+   * Adds what was said after the last row of a window that left the newest end, for a reader who
+   * scrolls down to it. Resolves as `loadOlder` does.
+   */
+  loadNewer(sessionId: string): Promise<void>
   ensureTargetWindow(
     sessionId: string,
     target: TranscriptTarget,

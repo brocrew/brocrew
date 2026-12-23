@@ -1,10 +1,13 @@
-import type { HistoryWindow } from '../../../shared/runtime-ipc'
+import type { HistoryWindow, RuntimeEventMessage } from '../../../shared/runtime-ipc'
 import { askOr, readOrNull } from './read-or-null'
-import { prependOlder, refold } from './session-record'
+import { appendNewer, heldAfter, prependOlder, refold } from './session-record'
 import { askedQuestionItemIn, briefItemIn, type TranscriptState } from './transcript'
-import { createWindow, openAt } from './transcript-window'
+import { createWindow, historyMessage, openAt, WINDOW_RELEASE_CHUNK } from './transcript-window'
 import type { SessionCommands } from './session-store-commands'
 import type { SessionStore } from './session-store-contract'
+
+/** The most turns one history read may ask for. */
+const MOST_TURNS = 100
 
 const refusedAs =
   <Reason extends string>(reason: Reason) =>
@@ -18,6 +21,7 @@ export function createSessionReads(
   | 'readCommandOutput'
   | 'readToolAnswer'
   | 'loadOlder'
+  | 'loadNewer'
   | 'ensureTargetWindow'
   | 'readWorkflowOutput'
   | 'readInstructionSource'
@@ -52,6 +56,34 @@ export function createSessionReads(
       const latest = sessions.get(sessionId)
       if (latest !== record || latest.window !== window || window.from !== before) return
       prependOlder(latest, page)
+    },
+
+    async loadNewer(sessionId) {
+      const record = sessions.get(sessionId)
+      if (!record || record.window.atTail) return
+      const window = record.window
+      const last = window.entries.at(-1)?.ordinal ?? -1
+      const held = last + 1 < record.nextOrdinal ? heldAfter(record) : []
+      if (held !== null) return appendNewer(record, held)
+      // More was said than the tail holds, so the next slab comes from the ledger: a read gives what
+      // is before an ordinal, and is asked again until it reaches the window's last event.
+      const following: RuntimeEventMessage[] = []
+      let before = last + 1 + WINDOW_RELEASE_CHUNK
+      while (before > last + 1) {
+        const { ok, value: page } = await forSession(sessionId, () =>
+          bridge.earlierHistory({ sessionId, before, turns: MOST_TURNS }),
+        )
+        if (!ok || !page || page.from >= before) return
+        if (sessions.get(sessionId) !== record || record.window !== window) return
+        if (window.atTail || window.entries.at(-1)?.ordinal !== last) return
+        following.unshift(
+          ...page.entries
+            .filter((entry) => entry.ordinal > last)
+            .map((entry) => historyMessage(entry, sessionId)),
+        )
+        before = page.from
+      }
+      if (following.length > 0) appendNewer(record, following)
     },
 
     async ensureTargetWindow(sessionId, target, current) {

@@ -46,6 +46,7 @@ const props = withDefaults(defineProps<TranscriptViewProps>(), {
   hasOlder: false,
   turnAligned: true,
   loadOlder: undefined,
+  loadNewer: undefined,
   atTail: true,
   jumpToLatest: undefined,
   touch: false,
@@ -170,6 +171,10 @@ const older = useOlderHistory({
   load: async () => {
     await props.loadOlder?.()
   },
+  hasNewer: () => props.loadNewer !== undefined && !props.atTail,
+  loadNewer: async () => {
+    await props.loadNewer?.()
+  },
   // Release the follow before the older-page anchor writes scrollTop. The Load earlier button can
   // be reachable while the follow is still armed, even without a scroll.
   releaseFollow,
@@ -185,6 +190,14 @@ function onScroll(): void {
   // Not without a loader, and not while the end is in view: the follow's own scrollTop writes
   // fire scroll too, and on short content they land in the fetch band.
   if (props.loadOlder && !endInView.value) older.onScroll()
+  void goOnBelow()
+}
+
+/** A window that let go of the newest end goes on under a reader who scrolls down to its last row. */
+async function goOnBelow(): Promise<void> {
+  if (!(await older.onScrollDown())) return
+  // Back at the newest row with nothing left to scroll, so no scroll will say they arrived.
+  if (props.atTail && endInView.value) resumeFollow()
 }
 
 const jumping = ref(false)
