@@ -4,7 +4,7 @@ let forestDrawings = 0
 </script>
 
 <script setup lang="ts">
-import { computed, nextTick, ref } from 'vue'
+import { computed, nextTick, ref, shallowReactive, watch } from 'vue'
 import {
   Handle,
   Position,
@@ -21,7 +21,8 @@ import LoadingCards from './LoadingCards.vue'
 import type { ForestRow, ForestView } from '../lib/the-forest'
 import type { RootFiles } from '../lib/files-kept'
 import { forestNodes, waitsOnIt, type GraphNode } from '../lib/forest-graph'
-import { rightwardForest } from '../lib/forest-layout'
+import { rightwardForest, type PlacedCard } from '../lib/forest-layout'
+import { keptIfSame, keptRowsIfSame } from '../lib/kept-if-same'
 import { ROWS_UNREAD_LEAD } from '../lib/rows-unread'
 
 /** Draw the given tree with Vue Flow, keeping each conversation's work on its card. */
@@ -59,7 +60,28 @@ const UNMEASURED = 96
 /** ⚑ The smallest zoom the first view takes — below it a card cannot be read, so it centres instead. */
 const LEAST_ZOOM = 0.6
 
-const cards = computed(() => (props.view === null ? null : forestNodes(props.view, true)))
+/** A read in which a card did not change keeps that card. */
+const cards = computed<readonly GraphNode[] | null>((was) =>
+  props.view === null
+    ? null
+    : keptRowsIfSame(was, forestNodes(props.view, true), (node) => node.row.conversation),
+)
+
+/** Each card by its conversation, read one by one, so a change of one draws that one. */
+const cardOf = shallowReactive(new Map<string, GraphNode>())
+watch(
+  cards,
+  (now) => {
+    const drawn = new Set(now?.map((node) => node.row.conversation))
+    for (const id of cardOf.keys()) if (!drawn.has(id)) cardOf.delete(id)
+    for (const node of now ?? []) cardOf.set(node.row.conversation, node)
+  },
+  { immediate: true },
+)
+const cardAt = (id: string): GraphNode[] => {
+  const card = cardOf.get(id)
+  return card ? [card] : []
+}
 
 /** ⚑ **One Vue Flow store per drawing** — the Team page and a conversation's tab never share one. */
 forestDrawings += 1
@@ -79,18 +101,26 @@ function measured(changes: NodeChange[]): void {
   if (next) heights.value = next
 }
 
+/** Which cards there are and what each hangs on: only that, and a height, moves a card. */
+const placed = computed<readonly PlacedCard[]>((was) =>
+  keptIfSame(
+    was,
+    (cards.value ?? []).map(({ row, parent }) => ({
+      row: { conversation: row.conversation },
+      parent,
+    })),
+  ),
+)
+
 /** Place measured cards with Dagre, one column per generation, left to right. */
-const nodes = computed((): Node<GraphNode>[] => {
-  const drawn = cards.value
-  if (drawn === null) return []
-  const coordinates = rightwardForest(drawn, heights.value, CARD, BAND, GUTTER, UNMEASURED)
-  return drawn.map((node) => ({
-    id: node.row.conversation,
+const nodes = computed((): Node[] => {
+  const coordinates = rightwardForest(placed.value, heights.value, CARD, BAND, GUTTER, UNMEASURED)
+  return placed.value.map(({ row }) => ({
+    id: row.conversation,
     type: 'agent',
-    position: coordinates.get(node.row.conversation)!,
+    position: coordinates.get(row.conversation)!,
     sourcePosition: Position.Right,
     targetPosition: Position.Left,
-    data: node,
     draggable: false,
     selectable: false,
     connectable: false,
@@ -102,19 +132,22 @@ const nodes = computed((): Node<GraphNode>[] => {
  * on the child: while the child holds an open piece its parent gave it ({@link waitsOnIt}). ⛔ It was
  * dashed while the child was mid-turn, which said nothing about the work between them.
  */
-const edges = computed((): Edge[] =>
-  (cards.value ?? []).flatMap((node): Edge[] =>
-    node.parent === null
-      ? []
-      : [
-          {
-            id: `forest-edge-${node.row.conversation}`,
-            source: node.parent,
-            target: node.row.conversation,
-            type: 'smoothstep',
-            animated: waitsOnIt(node),
-          },
-        ],
+const edges = computed<Edge[]>((was) =>
+  keptIfSame(
+    was,
+    (cards.value ?? []).flatMap((node): Edge[] =>
+      node.parent === null
+        ? []
+        : [
+            {
+              id: `forest-edge-${node.row.conversation}`,
+              source: node.parent,
+              target: node.row.conversation,
+              type: 'smoothstep',
+              animated: waitsOnIt(node),
+            },
+          ],
+    ),
   ),
 )
 
@@ -134,20 +167,20 @@ async function firstView(): Promise<void> {
   viewed = true
   await nextTick()
   await flow.fitView({ padding: 0.12, maxZoom: 1, minZoom: LEAST_ZOOM })
-  const here = currentHere.value ? nodes.value.find((node) => isCurrent(node.data!)) : undefined
+  const current = currentHere.value ? cards.value?.find(isCurrent) : undefined
+  const here = nodes.value.find((node) => node.id === current?.row.conversation)
   if (here && flow.viewport.value.zoom <= LEAST_ZOOM + 0.001) {
     const height = heights.value.get(here.id) ?? UNMEASURED
     await flow.setCenter(here.position.x + CARD / 2, here.position.y + height / 2, { zoom: 0.85 })
   }
 }
 
-/** ⚑ The node a card is, from Vue Flow's own slot — typed once, here. */
-const asNode = (data: unknown): GraphNode => data as GraphNode
 const isCurrent = (node: GraphNode): boolean =>
   node.row.conversation === currentHere.value ||
   node.members?.some((member) => member.row.conversation === currentHere.value) === true
-function pressNode(data: unknown): void {
-  const node = asNode(data)
+function pressNode(id: string): void {
+  const node = cardOf.get(id)
+  if (!node) return
   if (node.members) toggle(node.row.conversation)
   else emit('press', node.row)
 }
@@ -248,11 +281,10 @@ function toggle(conversation: string): void {
           :max-zoom="1.5"
           @nodes-change="measured"
           @nodes-initialized="firstView"
-          @node-click="({ node }) => pressNode(node.data)"
+          @node-click="({ node }) => pressNode(node.id)"
         >
-          <template #node-agent="{ data }">
-            <!-- ⚑ One name for the node Vue Flow hands the slot, so the card reads as it did. -->
-            <template v-for="node in [asNode(data)]" :key="node.row.key">
+          <template #node-agent="{ id }">
+            <template v-for="node in cardAt(id)" :key="node.row.key">
               <div
                 class="node"
                 :class="{ 'context-parent': node.row.conversationRow?.context }"
