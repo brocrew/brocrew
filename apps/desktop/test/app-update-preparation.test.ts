@@ -134,6 +134,7 @@ it('a held quit whose drafts could not be kept leaves a later update free to qui
     },
     prepare: () => lifetime.prepareForQuit(),
     quitting: () => lifetime.shuttingDown !== null,
+    running: () => true,
     reopen: () => log.push('reopen'),
     stayStopped: () => log.push('stays stopped'),
     remember: () => {},

@@ -129,7 +129,7 @@ export function linesAsRows(path: string, wholeRecordsOnly = false): ExportRows 
  */
 export type BetweenBatches = () => Promise<void>
 
-const yieldToLoop: BetweenBatches = () => new Promise((resolve) => setImmediate(resolve))
+export const yieldToLoop: BetweenBatches = () => new Promise((resolve) => setImmediate(resolve))
 
 async function writeStreamed(
   path: string,

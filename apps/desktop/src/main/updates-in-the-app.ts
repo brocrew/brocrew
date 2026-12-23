@@ -172,6 +172,14 @@ export function startUpdates(options: {
     request: requestWorkspaceUpdate,
     prepare: options.prepareForQuit,
     quitting: options.quitting,
+    running: ({ pid }) => {
+      try {
+        process.kill(pid, 0)
+        return true
+      } catch (error) {
+        return (error as NodeJS.ErrnoException).code !== 'ESRCH'
+      }
+    },
     // A later turn, so the reply to the workspace that asked is written before this one quits.
     reopen: () =>
       setImmediate(() => {

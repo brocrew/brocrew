@@ -24,6 +24,8 @@ export interface ArchiveCoordinator {
    * cancelled, and drain waits for it.
    */
   background<T>(work: (cancelled: () => boolean) => Promise<T>): Promise<T>
+  /** Runs at once, beside the queue; cancelled and drained at the quit as a background job is. */
+  alongside<T>(work: (cancelled: () => boolean) => Promise<T>): Promise<T>
   /** Refuse new work and cancel what is in flight. Idempotent; never un-done. */
   rejectNewBackgroundWork(): void
   /**
@@ -69,6 +71,11 @@ export function createArchiveCoordinator(): ArchiveCoordinator {
         () => {},
       )
       return track(result)
+    },
+
+    alongside<T>(work: (cancelled: () => boolean) => Promise<T>): Promise<T> {
+      if (gate !== 'open') return Promise.reject(new Error(REFUSED))
+      return track(work(() => gate !== 'open'))
     },
 
     rejectNewBackgroundWork(): void {

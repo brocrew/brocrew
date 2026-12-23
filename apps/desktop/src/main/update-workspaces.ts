@@ -41,6 +41,8 @@ interface WorkspaceUpdateDeps {
   stayStopped(): void
   /** Whether any quit of this workspace is under way, including one the update started. */
   quitting(): boolean
+  /** Whether the process of this workspace still runs. */
+  running(workspace: UpdateWorkspaceId): boolean
   remember(version: string, folders: readonly string[]): void
   /** Take back what {@link remember} wrote, for an update that did not happen. */
   forget(): void
@@ -222,9 +224,12 @@ export function workspaceUpdate(deps: WorkspaceUpdateDeps) {
 
   return {
     details,
-    /** The person asked to quit: true holds it until the update ends, which then carries it out. */
+    /**
+     * The person asked to quit: true holds it until the update ends, which then carries it out.
+     * An owner that is gone can never end it, so nothing is held for one.
+     */
     holdQuit: (): boolean => {
-      const held = owner !== null && !quitChosen
+      const held = owner !== null && !quitChosen && deps.running(owner)
       if (held) quitHeld = true
       return held
     },
