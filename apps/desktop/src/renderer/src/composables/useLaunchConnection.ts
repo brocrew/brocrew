@@ -66,17 +66,16 @@ export function useLaunchConnection(
     return offered !== undefined && !offered.some(({ id }) => id === held)
   })
   const asking = (connectionId?: string): boolean =>
-    lists.value.readiness(props.defaultProvider, undefined, connectionId).state === 'pending'
+    lists.value.readiness(props.defaultProvider, props.team?.profileId, connectionId).state ===
+    'pending'
   /** The server used last until its own models are read: the page doesn't wait for it alone. */
   const awaitedServer = computed(() => {
-    const server = props.team
-      ? undefined
-      : recorded.value.find(
-          (row) =>
-            row.id === props.lastUsedConnection &&
-            row.provider === props.defaultProvider &&
-            runsOnServer(row),
-        )
+    const server = recorded.value.find(
+      (row) =>
+        row.id === props.lastUsedConnection &&
+        row.provider === props.defaultProvider &&
+        runsOnServer(row),
+    )
     if (server === undefined) return undefined
     return asking() || (readConnectionId.value === server.id && asking(server.id))
       ? server

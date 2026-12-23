@@ -105,6 +105,8 @@ function placementAuthChanged(profileId: string): void {
 
 // A provider answer belongs to the exact overlay request, including a same-profile reopening.
 const overlayProvider = ref<Provider | null>(null)
+/** The connection its next conversation starts on; known before that connection is read. */
+const overlayLastUsed = ref<string>()
 const overlayProviderLoading = ref(false)
 const overlayProviderError = ref<string | null>(null)
 const overlayProviderBody = ref<HTMLElement | null>(null)
@@ -116,6 +118,7 @@ async function resolveOverlayProvider(): Promise<void> {
   const ours = ++overlayProviderRead
   if (overlay !== providerOverlay) {
     overlayProvider.value = null
+    overlayLastUsed.value = undefined
     launchChoices.value = { ...NO_LAUNCH_CHOICES }
   }
   providerOverlay = overlay
@@ -141,6 +144,7 @@ async function resolveOverlayProvider(): Promise<void> {
       focusArrivedSheet =
         document.activeElement?.closest('[data-cy="overlay-provider-status"]') != null
       overlayProvider.value = answer.provider
+      overlayLastUsed.value = answer.connectionId
       answered = true
     }
   } catch (error) {
@@ -327,6 +331,7 @@ function overlayLabel(overlay: Overlay): string {
             <NewConversation
               :team="placement"
               :default-provider="placementProvider"
+              :last-used-connection="overlayLastUsed"
               :provider-readiness="placementReadiness"
               :default-approval-mode="props.defaultApprovalMode"
               :capabilities="props.capabilities"
