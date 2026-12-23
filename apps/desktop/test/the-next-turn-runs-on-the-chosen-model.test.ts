@@ -13,7 +13,10 @@ import { isWorking } from '../src/renderer/src/lib/who-is-idle'
 import { providerIsYetToStart } from '../src/shared/agent-state'
 import { answerOn } from './helpers/call-tool'
 import { RecordingSink, fixtureProviderConfig } from './lib/host-fixture'
-import { homesPerProfileUnder, hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import {
+  homesPerProfileUnder,
+  hostsOverAScratchDatabase,
+} from './lib/hosts-over-a-scratch-database'
 
 /**
  * Once a person has picked a model, the next turn runs on it, whoever starts that turn. The pick
@@ -454,7 +457,8 @@ describe('the turn after a model pick', () => {
     const send = vi.mocked(FakeSessionHandle.prototype.send)
     const sends = send.getMockImplementation()!
     send.mockImplementation(async function (this: FakeSessionHandle, ...args) {
-      if (args[0].includes('work that is not taken')) throw new Error('The fictional program ended.')
+      if (args[0].includes('work that is not taken'))
+        throw new Error('The fictional program ended.')
       return sends.apply(this, args)
     })
     const setModel = FakeSessionHandle.prototype.setModel
