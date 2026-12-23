@@ -314,11 +314,16 @@ export class Launching {
       if (terminated !== undefined) this.host.launches().finish(slot.launch, terminated)
       timing.end(slot.launch.signal.aborted ? 'cancelled' : 'failed')
       if (!slot.launch.signal.aborted) throw error
-      throw new SessionUnavailable(
-        this.host.launches().closed ? 'shutting-down' : 'cancelled',
-        `session ${slot.id} was stopped while its provider was starting: ${errorMessage(error)}`,
-      )
+      throw this.stoppedWhileStarting(slot, error)
     }
+  }
+
+  /** What a start that was cancelled, or ended by a quit, is refused with. */
+  stoppedWhileStarting(slot: SessionSlot, error: unknown): SessionUnavailable {
+    return new SessionUnavailable(
+      this.host.launches().closed ? 'shutting-down' : 'cancelled',
+      `session ${slot.id} was stopped while its provider was starting: ${errorMessage(error)}`,
+    )
   }
 
   private timeTheLaunch(

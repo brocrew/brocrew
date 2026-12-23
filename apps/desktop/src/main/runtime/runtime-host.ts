@@ -4107,12 +4107,18 @@ export class RuntimeHost implements LiveHost {
     }
     await this.homeCopyJobs.get(key)
     const renewedForIt = this.renewedForItsReopen.delete(sessionId)
-    const launched = await this.deps.door.launchAgent({
-      ...agent,
-      isCurrent: () => this.launching.whyNotOurs(slot) === null && !slot.launch.signal.aborted,
-      inUseUntil: slot.launch.settled,
-      owned: (what, run) => this.withProviderLaunch(what, run),
-    })
+    const { signal } = slot.launch
+    const launched = await this.deps.door
+      .launchAgent({
+        ...agent,
+        isCurrent: () => this.launching.whyNotOurs(slot) === null && !signal.aborted,
+        signal,
+        inUseUntil: slot.launch.settled,
+        owned: (what, run) => this.withProviderLaunch(what, run),
+      })
+      .catch((error: unknown) => {
+        throw signal.aborted ? this.launching.stoppedWhileStarting(slot, error) : error
+      })
     return { ...launched, loginRenewed: renewedForIt || launched.loginRenewed }
   }
 

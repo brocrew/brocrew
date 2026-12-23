@@ -31,10 +31,10 @@ export function agentHostLinkOver(
         }
       }
     },
-    prepare: async (of: Target, request: WirePrepareRequest) => {
+    prepare: async (of: Target, request: WirePrepareRequest, signal?: AbortSignal) => {
       const bridge = agentHostBridge(of)
       try {
-        return await bridge.ask<WirePrepareAnswer>('prepare', request)
+        return await bridge.ask<WirePrepareAnswer>('prepare', request, signal)
       } catch (error) {
         throw aServerLostBy(bridge, error) ?? error
       }

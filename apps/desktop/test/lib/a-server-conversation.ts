@@ -66,6 +66,7 @@ export function fixture(
   let beforeCloseReply: (() => Promise<void>) | undefined
   let beforeStatusReply: (() => Promise<void>) | undefined
   let nextInputDropped: (() => void) | undefined
+  let hangsAtPrepare = false
   let nextWriteFails: true | string | undefined
   let cutUnnoticed = () => {}
   let goSilent = () => {}
@@ -125,10 +126,12 @@ export function fixture(
     { resolveCwd: () => world.folder, readProviderConfig: fixtureProviderConfig },
     {
       runtime: (_of, onStarted) => createRemoteRuntime(provider, client, { onStarted }),
-      prepare: async () => ({
-        cwd,
-        providerHome,
-      }),
+      prepare: (_of, _request, signal) =>
+        hangsAtPrepare
+          ? new Promise((_answer, refuse) => {
+              signal?.addEventListener('abort', () => refuse(signal.reason), { once: true })
+            })
+          : Promise.resolve({ cwd, providerHome }),
       files: () => ({
         copy: async (paths) => expect(paths).toEqual([]),
         pathOf: (path) => path,
@@ -203,6 +206,10 @@ export function fixture(
     /** Break the pipe at the next write, or at the next call of this session method. */
     failNextWrite: (method?: string) => {
       nextWriteFails = method ?? true
+    },
+    /** The server stays connected and never answers a start's preparation; false: it answers again. */
+    hangAtPrepare: (hangs: boolean) => {
+      hangsAtPrepare = hangs
     },
     close: () => client.close(),
     /**
