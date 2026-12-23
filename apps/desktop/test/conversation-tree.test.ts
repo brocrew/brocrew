@@ -9,6 +9,7 @@ import {
   deleteTheTree,
   piecesHeldOutsideBelow,
   providerSessionsOf,
+  removeRowsBeforeTheDelete,
 } from '../src/main/db/conversation-tree'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -259,5 +260,134 @@ describe('the provider sessions a conversation had', () => {
       { sessionId: 'cleared', cwd: '/elsewhere' },
       { sessionId: 'thread-1', cwd: folder },
     ])
+  })
+})
+
+describe('a file a tree sent on to a conversation outside it, while the tree’s rows go in batches', () => {
+  let next = 100
+  const append = (conversation: string, event: Record<string, unknown>): void => {
+    db.prepare(
+      `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+       VALUES (?, ?, 0, ?, ?, ?, 1)`,
+    ).run(`${conversation}-${next}`, conversation, next, event.type, JSON.stringify(event))
+    next++
+  }
+  const SENT = `res_${'3'.repeat(32)}`
+  const sha = 'e'.repeat(64)
+  const lands = (receiver: string): void =>
+    append(receiver, { type: 'user_turn', text: `the notes, ${SENT}`, relayedFrom: 'a' })
+  const fileIsWith = (): string | undefined =>
+    (
+      db.prepare(`SELECT work_id FROM work_resource WHERE id = ?`).get(SENT) as
+        { work_id: string } | undefined
+    )?.work_id
+
+  /** `a` holds a piece with a file and tells `y` (outside, if it exists) about it in a message. */
+  function aTreeThatSentAFile(): string[] {
+    aConversation('a')
+    aConversation('b', 'a')
+    aPiece('w_a', 'a', null, rootPieceOf('a'), sha)
+    db.prepare(`UPDATE work_resource SET id = ? WHERE id = 'res_w_a'`).run(SENT)
+    // Streamed chatter goes in batches; the status rows and the sent message stay for the delete to read.
+    for (let n = 0; n < 700; n++) append('a', { type: 'assistant_delta', text: 'words' })
+    for (let n = 0; n < 20; n++) append('a', { type: 'status', state: 'idle' })
+    append('a', { type: 'message_sent', to: 'y', text: 'the notes' })
+    return conversationTree(db, 'a')
+  }
+  /** The batches of the removal, with `during` run once after the first batch that removed rows. */
+  function batches(tree: readonly string[], during?: () => void, stopAfter = Infinity): number {
+    let batchesRun = 0
+    for (const stage of ['what-the-window-does-not-show', 'the-rest'] as const)
+      for (const id of tree)
+        while (batchesRun < stopAfter && removeRowsBeforeTheDelete(db, id, tree, stage) > 0) {
+          if (++batchesRun === 1) during?.()
+        }
+    return batchesRun
+  }
+
+  it('is kept with the receiver when the message reaches it after the first batch', () => {
+    const tree = aTreeThatSentAFile()
+    aConversation('y')
+
+    expect(batches(tree, () => lands('y'))).toBeGreaterThan(0)
+    const deleted = deleteTheTree(db, tree)
+
+    expect(fileIsWith()).toBe(rootPieceOf('y'))
+    expect(deleted.filesNoOneNames).toEqual([])
+  })
+
+  it('is kept with the receiver when the receiver comes into being while the rows go', () => {
+    const tree = aTreeThatSentAFile()
+
+    batches(tree, () => {
+      aConversation('y')
+      lands('y')
+    })
+    const deleted = deleteTheTree(db, tree)
+
+    expect(fileIsWith()).toBe(rootPieceOf('y'))
+    expect(deleted.filesNoOneNames).toEqual([])
+  })
+
+  it('stays with the tree’s piece when the delete stops at once and the receiver is deleted instead', () => {
+    const tree = aTreeThatSentAFile()
+    aConversation('y')
+    lands('y')
+    batches(tree, undefined, 0)
+
+    // The person deletes the receiver and keeps the tree.
+    const receiver = conversationTree(db, 'y')
+    batches(receiver)
+    const deleted = deleteTheTree(db, receiver)
+
+    expect(fileIsWith()).toBe('w_a')
+    expect(deleted.filesNoOneNames).toEqual([])
+    expect(db.prepare(`SELECT 1 FROM provider_session WHERE id = 'a'`).get()).toBeDefined()
+  })
+
+  it('is kept with the receiver when the message arrives after a stop and the delete is run again', () => {
+    const tree = aTreeThatSentAFile()
+    aConversation('y')
+    batches(tree, undefined, 2)
+    expect(fileIsWith()).toBe('w_a')
+    // The receiver gets the message while the app is closed or the dialog is shut.
+    lands('y')
+
+    batches(tree)
+    const deleted = deleteTheTree(db, tree)
+
+    expect(fileIsWith()).toBe(rootPieceOf('y'))
+    expect(deleted.filesNoOneNames).toEqual([])
+  })
+
+  it('is kept with the receiver when it was held outside the tree, below its work, and sent on late', () => {
+    const tree = aTreeThatSentAFile()
+    aConversation('z')
+    aConversation('y')
+    aPiece('w_z', 'z', 'a', rootPieceOf('a'), 'f'.repeat(64))
+    // The file the tree's own piece held is not the one under test; the holder's is.
+    db.prepare(`DELETE FROM work_resource WHERE id = ?`).run(SENT)
+    db.prepare(`UPDATE work_resource SET id = ? WHERE id = 'res_w_z'`).run(SENT)
+    append('z', { type: 'message_sent', to: 'y', text: 'the notes' })
+
+    batches(tree, () => lands('y'))
+    const deleted = deleteTheTree(db, tree)
+
+    expect(fileIsWith()).toBe(rootPieceOf('y'))
+    expect(deleted.filesNoOneNames).toEqual([])
+    expect(db.prepare(`SELECT 1 FROM provider_session WHERE id = 'z'`).get()).toBeDefined()
+  })
+
+  it('stays with the tree’s piece when the delete stops part way, until the delete is run again', () => {
+    const tree = aTreeThatSentAFile()
+    aConversation('y')
+    lands('y')
+    batches(tree, undefined, 2)
+    expect(fileIsWith()).toBe('w_a')
+
+    batches(tree)
+    deleteTheTree(db, tree)
+
+    expect(fileIsWith()).toBe(rootPieceOf('y'))
   })
 })

@@ -181,6 +181,51 @@ describe('a tree delete', () => {
     expect(rowsOfKind(helper, 'message_sent')).toBe(4)
   })
 
+  it('keeps a file sent on to a conversation outside the tree when the host’s delete stops at its first batch and the receiver is deleted instead', async () => {
+    const { pm, helper, piece } = await aGroup()
+    const receiver = await world.personOpens('receiver')
+    const sent = `res_${'e'.repeat(32)}`
+    for (const id of [pm, helper]) streamed(id)
+    world.db
+      .prepare(
+        `INSERT INTO work_resource (id, work_id, role, name, sha256, bytes, created_at)
+         VALUES (?, ?, 'input', 'notes.md', '${'f'.repeat(64)}', 1, 9000000)`,
+      )
+      .run(sent, piece)
+    moreRows(helper, 'message_sent', JSON.stringify({ type: 'message_sent', to: receiver }), 1)
+    moreRows(
+      receiver,
+      'user_turn',
+      JSON.stringify({ type: 'user_turn', text: `the notes, ${sent}`, relayedFrom: helper }),
+      1,
+    )
+    const fileWith = () =>
+      (
+        world.db.prepare('SELECT work_id FROM work_resource WHERE id = ?').get(sent) as
+          { work_id: string } | undefined
+      )?.work_id
+
+    // The app stops the tree's delete at its first batch.
+    const removing = world.store.removeRowsBeforeTheDelete.bind(world.store)
+    let removed = 0
+    vi.spyOn(world.store, 'removeRowsBeforeTheDelete').mockImplementation((...args) => {
+      if (removed >= 1) throw new Error('the app quit')
+      const went = removing(...args)
+      if (went > 0) removed++
+      return went
+    })
+    const first = await deletes(pm)
+    vi.restoreAllMocks()
+    expect(first.done && first.recordsKept).toBe(PARTLY_GONE)
+    expect(fileWith()).toBe(piece)
+
+    // The person deletes the receiver and keeps the tree.
+    expect(await deletes(receiver)).toMatchObject({ done: true, recordsKept: null })
+    expect(world.store.recordedOne(receiver)).toBeNull()
+    expect(fileWith()).toBe(piece)
+    expect(world.store.recordedOne(pm)).not.toBeNull()
+  })
+
   it('finds a piece given after its rows went', async () => {
     const { pm, helper, helperLabel, workerProfile } = await aGroup()
     statuses(pm)
