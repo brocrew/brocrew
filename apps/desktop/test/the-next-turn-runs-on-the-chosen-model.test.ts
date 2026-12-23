@@ -410,6 +410,87 @@ describe('the turn after a model pick', () => {
     expect(turnsOf(worker).map(({ model }) => model)).toEqual(['fern-first'])
   })
 
+  /** The provider never answers being given `fern-large`; every other model it takes at once. */
+  const oneModelNeverAnswers = () => {
+    const setModel = FakeSessionHandle.prototype.setModel
+    vi.spyOn(FakeSessionHandle.prototype, 'setModel').mockImplementation(function (
+      this: FakeSessionHandle,
+      model,
+    ) {
+      const taken = setModel.call(this, model)
+      return model === 'fern-large' ? new Promise(() => {}) : taken
+    })
+    answerTheList()
+  }
+
+  it('an effort picked after a model that is never answered does not wait past the next model', async () => {
+    const { worker } = await aWorker('running')
+    oneModelNeverAnswers()
+    void pick(worker, 'fern-large')
+    void host.setSessionSetting(worker, { kind: 'reasoningEffort', effort: 'high' }, window)
+    const sent = host.send(worker, 'the next words', window)
+    await aFewMacrotasks()
+    expect(turnsOf(worker)).toEqual([])
+    await Promise.all([pick(worker, 'fern-small'), sent])
+    await vi.waitFor(() => expect(turnsOf(worker)).toHaveLength(1))
+    expect(turnsOf(worker)[0]?.model).toBe('fern-small')
+  })
+
+  it('a compaction behind a pick that is never answered goes after the next one, then the words', async () => {
+    const { worker } = await aWorker('running')
+    oneModelNeverAnswers()
+    void pick(worker, 'fern-large')
+    const compacted = host.compactForAPerson(worker)
+    const sent = host.send(worker, 'the next words', window)
+    await aFewMacrotasks()
+    expect(turnsOf(worker)).toEqual([])
+    await Promise.all([pick(worker, 'fern-small'), compacted, sent])
+    await vi.waitFor(() => expect(turnsOf(worker)).toHaveLength(1))
+    expect(turnsOf(worker)[0]?.model).toBe('fern-small')
+  })
+
+  it('a give that reaches nobody leaves the pick it would have replaced', async () => {
+    const { other, worker } = await aWorker('running')
+    const send = vi.mocked(FakeSessionHandle.prototype.send)
+    const sends = send.getMockImplementation()!
+    send.mockImplementation(async function (this: FakeSessionHandle, ...args) {
+      if (args[0].includes('work that is not taken')) throw new Error('The fictional program ended.')
+      return sends.apply(this, args)
+    })
+    const setModel = FakeSessionHandle.prototype.setModel
+    let answerThePick = (): void => {}
+    const asked = new Promise<void>((resolve) => (answerThePick = resolve))
+    vi.spyOn(FakeSessionHandle.prototype, 'setModel').mockImplementation(function (
+      this: FakeSessionHandle,
+      model,
+    ) {
+      return model === 'fern-large'
+        ? asked.then(() => setModel.call(this, model))
+        : setModel.call(this, model)
+    })
+    answerTheList()
+    const picked = pick(worker, 'fern-large')
+    await aFewMacrotasks()
+    const given = await answerOn(agentToolsFor(host, other), 'give_work', {
+      to: worker,
+      profile: 'worker',
+      title: 'work that is not taken',
+      brief: 'work that is not taken',
+      definition_of_done: 'Done.',
+      model: 'fern-small',
+    })
+    expect(given.structured, given.text).not.toMatchObject({ outcome: 'ok' })
+    const sent = host.send(worker, 'the next words', window)
+    const compacted = host.compactForAPerson(worker)
+    await aFewMacrotasks()
+    expect(turnsOf(worker)).toEqual([])
+    answerThePick()
+    await Promise.all([picked, sent, compacted])
+    await vi.waitFor(() => expect(turnsOf(worker)).toHaveLength(1))
+    expect(turnsOf(worker)[0]?.model).toBe('fern-large')
+    expect(scratch.store.findLive(worker)?.model).toBe('fern-large')
+  })
+
   it('a compaction waits for the pick', async () => {
     const { worker } = await aWorker('running')
     const handle = handles.at(-1)!

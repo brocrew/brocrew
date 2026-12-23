@@ -84,22 +84,37 @@ interface SetAlongside {
   effort?: string
 }
 
+interface Wait {
+  readonly over: Promise<void>
+  readonly end: () => void
+}
+function aWait(): Wait {
+  let end = (): void => {}
+  const over = new Promise<void>((resolve) => (end = resolve))
+  return { over, end }
+}
+
 /** A model or effort a person picked that is not on its conversation's row yet: no turn starts. */
 interface PendingPick {
   readonly sessionId: string
   readonly of: PickOnItsWay
   readonly pressed: PressStamp
-  /** Settles once the pick is answered or refused. */
-  readonly done: Promise<void>
+  /** Open until the pick is answered, refused or replaced: an answer may never come. */
+  wait: Wait
   /** What they picked; a part only a provider's list could name is left out. */
   readonly picked: {
     readonly model?: string
     readonly effort?: string
     readonly connectionId?: string
   }
+  /** Set once its press has been answered. */
+  answered?: true
   /** Set once the quit has saved it: its change then touches nothing more and answers this. */
   keptByTheQuit?: SessionSettingChanged
 }
+
+/** Why a pick was not made: work given after it replaced it, and that work reached nobody. */
+const NOT_MADE = 'Work given meanwhile named another, and was not delivered. Pick again.'
 
 /** A conversation's mode, model, effort or plan mode, changed live or kept for its next start. */
 export class SessionSettings {
@@ -172,20 +187,38 @@ export class SessionSettings {
       if (picks.length === 0) return
       // A quit leaves its picks on their way, so what waits for them never goes in this run.
       if (this.quitHasBegun) throw new Error('BroCrew is closing.')
-      await Promise.all(picks.map(([, pick]) => pick.done))
+      await Promise.all(picks.map(([, pick]) => pick.wait.over))
     }
   }
 
-  /** A give named a model or an effort after these picks: they write nothing, and hold nothing. */
+  /**
+   * A give named a model or an effort after these picks: they write nothing, and hold nothing.
+   * Answers how to put them back where that give then reached nobody.
+   */
   aGiveNamed(
     sessionId: string,
     named: { readonly model: boolean; readonly effort: boolean },
-  ): void {
+  ): () => void {
     const replaced = this.picksOnTheirWay(sessionId).filter(
       ([, pick]) => named.model || (named.effort && pick.of === 'effort'),
     )
-    for (const [pressed] of replaced) this.newestSettingPress.delete(pressed)
+    for (const [pressed, pick] of replaced) {
+      this.newestSettingPress.delete(pressed)
+      pick.wait.end()
+    }
     if (replaced.length > 0) this.letGo(sessionId)
+    return () => {
+      for (const [pressed, pick] of replaced) {
+        if (this.newestSettingPress.has(pressed)) continue
+        if (pick.answered !== true) {
+          pick.wait = aWait()
+          this.newestSettingPress.set(pressed, pick)
+        } else {
+          const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session
+          if (session != null) this.host.aPickWasRefused(session, pick, NOT_MADE)
+        }
+      }
+    }
   }
 
   private letGo(sessionId: string): void {
@@ -243,16 +276,16 @@ export class SessionSettings {
     // An effort picked after a model is set after it, so the model's own effort never replaces it.
     const modelFirst =
       change.kind === 'reasoningEffort'
-        ? this.newestSettingPress.get(`model:${sessionId}`)?.done
+        ? this.newestSettingPress.get(`model:${sessionId}`)?.wait.over
         : undefined
-    let done = (): void => {}
     const pick: PendingPick = {
       sessionId,
       of: change.kind === 'model' ? 'model' : 'effort',
       pressed: this.host.stampAPress(sessionId),
-      done: new Promise((resolve) => (done = resolve)),
+      wait: aWait(),
       picked: this.whatWasPicked(sessionId, change),
     }
+    this.newestSettingPress.get(pressed)?.wait.end()
     this.newestSettingPress.delete(pressed)
     this.newestSettingPress.set(pressed, pick)
     this.host.stateMayHaveMoved(sessionId)
@@ -279,11 +312,12 @@ export class SessionSettings {
       }
       throw error
     } finally {
+      pick.answered = true
       if (stands() && pick.keptByTheQuit === undefined) {
         this.newestSettingPress.delete(pressed)
         this.letGo(sessionId)
       }
-      done()
+      pick.wait.end()
     }
   }
 
