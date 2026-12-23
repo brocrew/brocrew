@@ -51,6 +51,7 @@ import { StallWatchdog } from '../internal/stall-watchdog'
 import type { KeptRuleLists } from './persisted-rules'
 import { FileEdits } from './file-edits'
 import { ClaudeMemoryStore } from './memory-store'
+import { refusesTheModel } from './assistant-error'
 import { AnnouncedCli } from './provider-refusal'
 import { ClaudeFinalAnswers } from './final-answers'
 import { ClaudeContextWindow } from './context-window'
@@ -803,6 +804,7 @@ export class ClaudeSessionHandle implements SessionHandle {
         if (this.machine.activeTurnId === applyingTurnId)
           this.machine.failTurn(`could not apply the queued settings: ${errorMessage(error)}`, {
             neverSent: true,
+            refusedOver: refusesTheModel(errorMessage(error)) ? 'model' : undefined,
           })
       })
     } catch (error) {

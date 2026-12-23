@@ -48,7 +48,7 @@ export {
   claudeConversationReset,
   refAfterReset,
   ClaudeLimitWatch,
-  ClaudeBillingWatch,
+  ClaudeRefusalWatch,
   claudeResultOutcome,
 } from './normalize-parts/turn-outcome'
 

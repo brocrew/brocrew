@@ -1,4 +1,5 @@
 import { isCodexUnauthorized } from '../auth-probe'
+import type { RefusedOver } from '../../events'
 import { readField, readString } from '../../wire-values'
 import type { TurnStatus } from '../protocol/v2/TurnStatus'
 
@@ -26,6 +27,11 @@ export function isCodexUsageLimitCode(code: unknown): boolean {
     code === 'projectSpendLimitExceeded' ||
     code === 'organizationSpendLimitExceeded'
   )
+}
+
+/** What Codex refused the turn over, by its error code, where the next step is a person's. */
+export function codexRefusedOver(code: unknown): RefusedOver | undefined {
+  return code === 'modelNotFound' ? 'model' : undefined
 }
 
 export function codexTurnHitItsUsageLimit(params: unknown): boolean {

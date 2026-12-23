@@ -1,4 +1,4 @@
-import { errorPresentationSchema, type ErrorPresentation } from '@brobot2/runtime'
+import { errorPresentationSchema, type ErrorPresentation, type RefusedOver } from '@brobot2/runtime'
 import { SUPPORTED_PROVIDERS, providerDescriptor, type Provider } from '@brobot2/shared'
 import type { TranscriptEvent } from '../shared/conversation-events'
 import type { ErrorFacts } from '../shared/error-facts'
@@ -18,6 +18,11 @@ const GENERIC_STALE_NOTICE =
   'The sign-in this conversation was launched with is no longer valid. Its transcript is kept. ' +
   'Check the provider’s sign-in in Providers before continuing.'
 const KEY_REFUSED_NOTICE = 'Key refused. Check its balance or switch connection.'
+
+/** What a person does next where the provider's own words don't say it: the same for every provider. */
+const NEXT_STEP: Record<RefusedOver, string> = {
+  model: 'Choose another model, then send your message again.',
+}
 
 export function billingNotice(name: string | undefined, onAKey: boolean): string {
   if (onAKey) return KEY_REFUSED_NOTICE
@@ -144,6 +149,8 @@ export function transcriptEventForDisplay(
   event: TranscriptEvent,
   owner?: Provider,
 ): TranscriptEvent {
+  if (event.type === 'turn' && event.refusedOver !== undefined)
+    return { ...event, nextStep: NEXT_STEP[event.refusedOver] }
   const provider =
     event.type === 'unknown' ? SUPPORTED_PROVIDERS.find((one) => one === event.provider) : owner
   const projected =

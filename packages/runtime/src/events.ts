@@ -96,6 +96,7 @@ export type TurnLimit = NonNullable<Extract<RuntimeEvent, { type: 'turn' }>['lim
 export type ProviderTurnFailure = NonNullable<
   Extract<RuntimeEvent, { type: 'turn' }>['providerFailure']
 >
+export type RefusedOver = NonNullable<Extract<RuntimeEvent, { type: 'turn' }>['refusedOver']>
 export type ProviderTurnBlock = NonNullable<Extract<RuntimeEvent, { type: 'turn' }>['blocked']>
 
 /** `unknown` means no provider has reported a reading yet; show it as no reading, never as 0%. */

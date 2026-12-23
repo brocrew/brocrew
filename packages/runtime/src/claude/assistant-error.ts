@@ -38,6 +38,13 @@ export function assistantErrorWords(error: string): string {
   )
 }
 
+/** Whether Claude Code answered a change of model by refusing the model, not by failing to check it. */
+export function refusesTheModel(said: string): boolean {
+  return /' (not found|is not in the list of available models|is not available\.|isn['’]t (available for your account|included in your plan))/.test(
+    said,
+  )
+}
+
 /**
  * The one error word that means the credential this session holds has stopped working. The others
  * stay visible errors on an open session because reopening does not fix them: `oauth_org_not_allowed`

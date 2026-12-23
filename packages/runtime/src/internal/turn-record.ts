@@ -1,3 +1,4 @@
+import type { RefusedOver } from '../events'
 import type { ProviderBlock } from '../provider-block'
 
 /**
@@ -14,6 +15,8 @@ export interface RefusedLoginSaid {
    * no session; {@link onAKey} beside it says the account is the saved key's.
    */
   readonly billingRefused?: true
+  /** On a failed turn only: what the provider refused it over. */
+  readonly refusedOver?: RefusedOver
 }
 
 export interface TrackedTurn {

@@ -72,6 +72,10 @@ export const turnEventSchema = z.object({
    * A flag rather than a new state, so older builds still see a failed turn.
    */
   billingRefused: z.literal(true).optional(),
+  /** What a failed turn was refused over, where a person has a next step the provider doesn't name. */
+  refusedOver: z.enum(['model']).optional(),
+  /** That next step, in the app's words; set for display and never recorded. */
+  nextStep: z.string().optional(),
   /**
    * The commands this turn's stop ended, each by the id of the tool call that started it.
    * Recorded in the ending so the giver's notice and the stopped agent's next turn can read them.

@@ -566,7 +566,12 @@ describe('F084 · a Codex stop ends the commands its turn started', () => {
       )
       await vi.waitFor(() =>
         expect(endingsIn(session.events)).toEqual([
-          { type: 'turn', state: 'failed', providerFailure: { message, code } },
+          {
+            type: 'turn',
+            state: 'failed',
+            providerFailure: { message, code },
+            refusedOver: 'model',
+          },
         ]),
       )
       expect(
@@ -601,7 +606,9 @@ describe('F084 · a Codex stop ends the commands its turn started', () => {
               type: 'turn',
               state: 'failed',
               wordOf: 'this-app',
-              ...(failure === 'start refusal' ? { providerFailure: { message, code } } : {}),
+              ...(failure === 'start refusal'
+                ? { providerFailure: { message, code }, refusedOver: 'model' }
+                : {}),
             },
           ]),
         )
