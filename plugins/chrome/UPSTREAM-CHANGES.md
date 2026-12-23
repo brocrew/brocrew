@@ -22,7 +22,7 @@ Paths on the left are below `servers/`; destinations are relative to `plugins/ch
 | agent-chrome/src/tools/index.ts                | port     | src/tools/index.ts:361 uses commit waits only for back/forward; direct URL and reload keep domcontentloaded.                                                                                                                        |
 | shared/src/browser/browser-launch.ts           | adapt    | src/shared/browser/browser-launch.ts:35 forwards ignoreDefaultArgs:true only through the explicit guarded option, retaining both private-directory checks around import.                                                            |
 | shared/src/browser/browser-launch.test.ts      | adapt    | test/upstream-parity.test.ts:28 uses an inert Playwright driver to assert complete-default forwarding and refusals.                                                                                                                 |
-| shared/src/browser/launchGuard.ts              | adapt    | src/shared/browser/launchGuard.ts:79 permits all-default removal only with exactly one argument equal to the validated private profile; retains private-folder validation and the approved generic refusal.                         |
+| shared/src/browser/launchGuard.ts              | adapt    | src/shared/browser/launchGuard.ts:79 permits all-default removal only with exactly one argument equal to the validated private profile; retains private-folder validation and the generic refusal.                                  |
 | shared/src/browser/launchGuard.test.ts         | adapt    | test/upstream-parity.test.ts:28 covers exact/duplicate/foreign/missing owned arguments and the legacy refusal; test/launch-guard.test.ts:7 preserves ordinary/default-profile fences.                                               |
 
 ## Headline parity already in the matched base
@@ -36,7 +36,7 @@ Paths on the left are below `servers/`; destinations are relative to `plugins/ch
 
 ## BroCrew adaptations retained
 
-Every download remains under private staging; CDP stays allowAndName in both modes. There is no OS Downloads fallback. The explicit private data/config roots, separate person/tool authentication, authenticated readiness, host-owned executable, IPC receipt, exact-run exit proof and removed person-step records are unchanged. A new invalid all-default launch uses only the already approved “Plugin unavailable. Try again.” wording. No product UI or tool description is changed.
+Every download remains under private staging; CDP stays allowAndName in both modes. There is no OS Downloads fallback. The explicit private data/config roots, separate person/tool authentication, authenticated readiness, host-owned executable, IPC receipt, exact-run exit proof and removed person-step records are unchanged. A new invalid all-default launch uses only the “Plugin unavailable. Try again.” wording.
 
 The server runtime version comes from manifest-template.json, the same release metadata used by the builder. The shared MCP factory requires an explicit version, with no literal fallback. Built-archive health and MCP initialization are checked against the emitted manifest; the app-only integration also runs the real Node host through ready and exact-run exit with an inert browser.
 
@@ -48,7 +48,6 @@ Not an upstream change. On Windows, `src/browser/processes.ts` no longer ends a 
 
 One-time code adaptation of supplied changes `296a675119ec1cdf12432641c415144a5c1b8e53`
 and `618961de6b7def58d2030d9a5c1fb8aaf18c40b2`; no source-project dependency or address.
-Patch author headers and client-specific implementation were not imported.
 
 - Context-scoped Chromium window tracking implements most-recent-created/tool-used selection,
   explicit same-profile `windowOf`, numeric window observations, and bounded marker-owned creation.
@@ -64,10 +63,7 @@ Patch author headers and client-specific implementation were not imported.
 - Added window metadata awaits recheck live tab/profile permission before page actions or
   HTTP fetches. Launch guards, branded credential-store policy and private download fencing stay.
 
-Native AppKit/Space behavior was qualified once by a manual harness, since removed (card 563;
-see the README). Headless runtime checks do not establish focus behavior, and neither does the
-packaged HTTPS receipt for the `open_tab` fix or its pending release-candidate check. Neither the source import nor a dry build authorizes
-publication or deployment.
+Headless runtime checks do not cover macOS focus or Space behavior.
 
 ## BroCrew helper and background placement
 
@@ -97,5 +93,4 @@ short metadata mutex, immutable helper versions and journalled rename-only migra
 The host capability is explicit and verified; scratch/no-capability runs retain their own local
 home. Temporary profiles and files/downloads/restore state remain workspace-scoped.
 Global delete confirmations and per-command authorization epochs prevent stale person or agent
-work from adopting changed permissions. Real migration remains gated pending native sign-in and
-legacy-owner retirement qualification; no personal profile data is used by the tests.
+work from adopting changed permissions. Migration is on for macOS and Windows; no personal profile data is used by the tests.

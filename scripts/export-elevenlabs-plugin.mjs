@@ -8,7 +8,7 @@ export function exportElevenLabsPlugin(destination) {
   exportPluginRepository(root, destination, 'elevenlabs', { readme, releaseTest, workflow })
 }
 const readme =
-  '# ElevenLabs speech plugin for BroCrew\n\nThis repository is a clean source export of the ElevenLabs plugin maintained and integration-tested with BroCrew. It contains no app history, no key and no audio. Its release workflow builds the archives for macOS arm64 and Windows x64, runs the tests against a made-up ElevenLabs, and emits the entry for BroCrew’s plugin list. People install it from Settings → Plugins and enter their own ElevenLabs key on its page; they run no commands.\n\nThe text agents send to speak goes to ElevenLabs and uses credits on the person’s own account. Playback and the built-in intro voice on Windows have not been run on a real Windows PC.\n'
+  '# ElevenLabs speech plugin for BroCrew\n\nLets BroCrew’s agents speak with ElevenLabs voices, on macOS (Apple silicon) and Windows (x64). Install it in BroCrew from Settings → Plugins and enter your own ElevenLabs key on its page.\n\nThis repository holds the plugin’s source, its tests, which use a made-up ElevenLabs, and its releases. The source is developed in [brocrew/brocrew](https://github.com/brocrew/brocrew), so please open issues and pull requests there.\n\nThe text agents send to speak goes to ElevenLabs and uses credits on the person’s own account. Playback and the built-in intro voice on Windows have not been run on a real Windows PC.\n'
 const names = ['elevenlabs-darwin-arm64', 'elevenlabs-win32-x64']
 // The plugin needs the app's caller-identity feature, first in app 0.2.77; an older app lists it
 // as unavailable instead of failing to install it.

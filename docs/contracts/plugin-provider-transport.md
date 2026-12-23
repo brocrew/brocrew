@@ -6,7 +6,7 @@ Managed plugin routes are distinct from the person's existing external-MCP regis
 
 A plugin credential is exactly 64 lowercase hex characters, and the host starts each plugin with a loopback `http://127.0.0.1:<port>` endpoint. `createPrivatePluginPort` itself checks only that the endpoint parses as a URL; it takes the credential as given. The port holds the plugin credential only in a private closure and speaks authenticated Streamable HTTP to a configured loopback endpoint. Redirects are refused. The provider receives only the per-launch broker bearer. Downstream response streams are byte-capped before decoding; raw exceptions are suppressed. Decoded reply strings and object keys containing the exact private credential fail closed, including successful content or nested metadata; this check does not rely on JSON escaping. No transport logger accepts raw requests, replies, credentials or error objects. Curated plugins still run with user rights; this is not a general malicious-plugin exfiltration sandbox.
 
-Tool results require a natural terminal reply and owned client/stream closure before quiescence. Closing a cancelled/failed connection is not proof the remote operation stopped: that path rejects quiescence and the core makes the epoch unavailable. No successor is admitted on a guessed cancellation receipt. This layer proves request/transport completion, not process or browser-descendant exit; the later supervisor owns those gates.
+Tool results require a natural terminal reply and owned client/stream closure before quiescence. Closing a cancelled/failed connection is not proof the remote operation stopped: that path rejects quiescence and the core makes the epoch unavailable. No successor is admitted on a guessed cancellation receipt. This layer proves request/transport completion, not process or browser-descendant exit; the supervisor checks those.
 
 The streamed surface here is MCP Streamable HTTP/SSE tool replies, followed by each provider's normal model streaming; no incremental tool-content API or progress-notification forwarding is introduced. The transport does not install plugins or attach RuntimeHost automatically. The host supplies live routes through the optional runtime field.
 
@@ -15,8 +15,6 @@ The streamed surface here is MCP Streamable HTTP/SSE tool replies, followed by e
 Before the first Codex turn, supplied managed plugin routes get a readiness wait of up to ten seconds on that thread. A failed or slow plugin does not prevent the turn from starting; an unavailable result produces a bounded diagnostic without raw provider errors. Cancellation stops the waiting turn. Claude keeps its existing start behaviour.
 
 Local controls use loopback HTTP/SSE with an inert plugin and fake provider entry points, plus the actual adapters' fake start/resume controls. They cover headers, isolation, revocation, resource denial, absent unsupported surfaces, namespace collisions and secret-bearing success/error replies. Readiness controls cover held discovery, failed servers, the wait bound and cancellation. These controls do not establish real CLI behaviour.
-
-The native proof is a separate sealed check that is not included in this tree.
 
 
 ## Tool health

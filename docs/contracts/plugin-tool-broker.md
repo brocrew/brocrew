@@ -14,7 +14,7 @@ Publication reuses `externalMcpNameRefusal` and `collidingToolNames` with host-s
 
 ## Resource boundary
 
-Each curated tool requires a trusted `prepare` function: it validates/normalizes its arguments and names every resource/key/read-or-write effect that the operation may use. A global metadata-only tool may explicitly return an empty claim list. These bindings are reviewed host configuration, never accepted from a plugin reply or caller-supplied claims.
+Each curated tool requires a trusted `prepare` function: it validates/normalizes its arguments and names every resource/key/read-or-write effect that the operation may use. A global metadata-only tool may explicitly return an empty claim list. These bindings are host configuration, never accepted from a plugin reply or caller-supplied claims.
 
 Before dispatch, the broker freezes copied normalized arguments/claims, checks claims against verified resource declarations and consults current person-selected read/write policy. `isAllowed` must be a synchronous pure lookup; only literal true allows a claim. There is no cached enqueue-time permission. Attachment validity is checked again after preparation. No await or diagnostic callback intervenes between authorization and dispatch. The trusted transport/plugin must honor those admitted arguments and claims; the broker cannot sandbox curated Node code running with the person's rights.
 
@@ -30,13 +30,13 @@ A tool asking a person to act later must return a normal result and a genuine qu
 
 Inputs are copied strict JSON, at most 64 KiB; result data is copied/frozen strict JSON, at most 8 MiB to accommodate browser images. The later wire adapter must cap bytes before decoding too. It tags all transport/MCP errors as failed outcomes, never successful error payloads. The core is not a secret scanner for ordinary successful tool data.
 
-Errors have closed internal codes and only the approved “Plugin unavailable. Try again.” / “Plugin busy. Try again.” messages. Raw exceptions, causes, stacks, identity labels, arguments, results, server credentials and resource keys are never sent to diagnostics. Optional audit events contain only a closed event/code/reason vocabulary; audit failure cannot change the request result. The port owns any downstream credential privately; no credential field exists on the broker API.
+Errors have closed internal codes and only the fixed “Plugin unavailable. Try again.” / “Plugin busy. Try again.” messages. Raw exceptions, causes, stacks, identity labels, arguments, results, server credentials and resource keys are never sent to diagnostics. Optional audit events contain only a closed event/code/reason vocabulary; audit failure cannot change the request result. The port owns any downstream credential privately; no credential field exists on the broker API.
 
 ## Verification
 
 `pnpm exec vitest run --project desktop apps/desktop/test/plugin-tool-broker.test.ts` exercises an inert fake server. No process, browser, provider, real token or filesystem state is involved. The fixtures cover reach, capability forgery/revocation/epoch boundaries, execution-time resource changes, immutable arguments, parallel calls that a hung call never delays, the in-flight cap, abort, result-versus-proof separation, failed/late proof and secret-bearing upstream errors.
 
-Host ownership, authentication probes, adapters, real server cancellation/exit receipts and UI/person admission remain separate integration gates under the main plugins contract.
+Host ownership, authentication probes, adapters, real server cancellation/exit receipts and UI/person admission are covered by the main plugins contract, not here.
 
 
 Tool failures go to the calling process's log: `logs/brocrew.log` for the app or `service.log` in the plugin root for the separate service. Settings > General > Debug mode shows both paths. Each line records the host-owned plugin ID, a fixed failure-reason code and, when known, the failing stage, cause, correlation ID and real error message. Both admission refusals and failures after dispatch are logged. Proof rejection and cancellation failure are distinct. Logging never changes execution or ownership. See [Logging](../logging.md) for detail and rotation settings.
