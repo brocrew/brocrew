@@ -139,8 +139,12 @@ export function jsonValue(value: unknown): string {
   if (text === undefined) text = 'null'
   return capped(text)
 }
+/**
+ * The reason a page call failed. When Chrome goes away, Playwright adds Chrome's launch log to it,
+ * with folder paths; that log helps only when Chrome did not start, and those errors keep it.
+ */
 export function describeError(e: unknown): string {
-  return e instanceof Error ? e.message : String(e)
+  return (e instanceof Error ? e.message : String(e)).split('\nBrowser logs:', 1)[0]
 }
 /**
  * The wait before a tab action ends within the tool's own timeout or when the call is cancelled.
@@ -333,6 +337,9 @@ export async function onTab<T>(
           throw new TabError(`${note}. The action's completion is unknown; do not replay it.`)
         if (fileChooserNotes.length)
           throw new TabError(`${fileChooserNotes.join(' ')} ${describeError(error)}`)
+        const reason = describeError(error)
+        // A cancelled call's own error is read-only, and never carries a log.
+        if (error instanceof Error && error.message !== reason) error.message = reason
         throw error
       }
     })
