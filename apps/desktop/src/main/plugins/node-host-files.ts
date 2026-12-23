@@ -10,7 +10,7 @@ import {
   syncDirectory,
   syncDirectoryAt,
 } from './private-files'
-import { pathExists } from '../recovery/files'
+import { pathExists, retrying } from '../recovery/files'
 
 export class PluginHostError extends Error {
   constructor(
@@ -82,10 +82,9 @@ export async function publishPrivateDirectory(
       await checked(stage)
       await syncPrivateTree(stage)
       try {
-        await rename(stage, kept)
+        await retrying(() => rename(stage, kept))
       } catch (error) {
-        if (!['EEXIST', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code ?? ''))
-          throw error
+        if (!(await pathExists(kept))) throw error
         // Another complete publication won; mismatches still refuse without modifying it.
         await checked(kept)
       }
@@ -224,7 +223,7 @@ export async function removePrivateCode(
       if (!again || again.dev !== final.dev || again.ino !== final.ino || (await stat(retired)))
         throw new PluginHostError('paths')
       // One bounded move under the lifecycle writer fence. Published bytes stay intact until here.
-      await rename(published, retired)
+      await retrying(() => rename(published, retired))
       trash = await stat(retired)
       if (!trash || trash.dev !== final.dev || trash.ino !== final.ino)
         throw new PluginHostError('paths')
@@ -239,7 +238,7 @@ export async function removePrivateCode(
       const again = await stat(retired)
       if (!again || again.dev !== trash.dev || again.ino !== trash.ino)
         throw new PluginHostError('paths')
-      await rm(retired, { recursive: true })
+      await retrying(() => rm(retired, { recursive: true }))
     }
     await checkParent()
     syncDirectory(parent)
