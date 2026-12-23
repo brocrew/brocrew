@@ -24,11 +24,15 @@ const NOTICES = {
 }
 const COPIED = 'Copied.'
 const NOT_COPIED = 'Couldn’t copy it.'
+const CONNECT_OPENS = 'Your browser opens.'
+// Google comes back to this computer, so the link works only here.
+const LINK_OPENS = 'Open the link in a browser on this computer.'
 let drawn = ''
 let snapshot = null
 let confirming = null
 
 async function propose(payload) {
+  if (payload.action === 'connect') $('opens').textContent = CONNECT_OPENS
   try {
     await rpc('proposeConfig', payload)
     await refresh()
@@ -162,7 +166,10 @@ function draw(next) {
     $('connect').textContent =
       next.accounts.length === 0 ? 'Connect account' : 'Add another account'
     $('waiting').hidden = !next.signIn.waiting
-    if (!next.signIn.waiting) $('copied').textContent = ''
+    if (!next.signIn.waiting) {
+      $('copied').textContent = ''
+      $('opens').textContent = CONNECT_OPENS
+    }
     const problem = next.signIn.error ? PROBLEMS[next.signIn.error] : NOTICES[next.notice]
     $('problem').hidden = !problem
     $('problem').textContent = problem ?? ''
@@ -193,7 +200,10 @@ async function copyLink() {
   if (closed) return
   draw(next)
   const link = next.signIn.link
-  if (typeof link === 'string') copied.textContent = window.copyText(link) ? COPIED : NOT_COPIED
+  if (typeof link !== 'string') return
+  const done = window.copyText(link)
+  copied.textContent = done ? COPIED : NOT_COPIED
+  if (done) $('opens').textContent = LINK_OPENS
 }
 $('copy-link').addEventListener('click', () => void copyLink())
 $('connect').addEventListener('click', () => propose({ action: 'connect' }))

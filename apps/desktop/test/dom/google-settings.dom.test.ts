@@ -108,7 +108,22 @@ async function settingsPage(
   const failReads = () =>
     ((frame.contentWindow as unknown as { fixture: { failReads: boolean } }).fixture.failReads =
       true)
-  return { doc, text, rows, press, sent, copied, refuseCopy: () => (refuse = true), failReads }
+  const endSignIn = () =>
+    Object.assign(
+      (frame.contentWindow as unknown as { fixture: { snapshot: object } }).fixture.snapshot,
+      { signIn: { waiting: false, error: null } },
+    )
+  return {
+    doc,
+    text,
+    rows,
+    press,
+    sent,
+    copied,
+    refuseCopy: () => (refuse = true),
+    failReads,
+    endSignIn,
+  }
 }
 
 const two: Account[] = [
@@ -187,6 +202,22 @@ it('has a Copy link beside Connect account that puts the sign-in link on the cli
   expect(p.sent()).toEqual([{ action: 'copy-link' }])
   expect(p.text('#copied')).toBe('Copied.')
   expect(p.doc.querySelector('textarea')).toBeNull()
+})
+
+it('says after Copy link that the person opens the link, and after Connect that the browser opens', async () => {
+  const p = await settingsPage([])
+  expect(p.text('#opens')).toBe('Your browser opens.')
+  p.press('Copy link', '#accounts')
+  await vi.waitFor(() => expect(p.text('#copied')).toBe('Copied.'))
+  expect(p.text('#opens')).toBe('Open the link in a browser on this computer.')
+  p.press('Connect account', '#accounts')
+  expect(p.text('#opens')).toBe('Your browser opens.')
+  p.press('Copy link', '#accounts')
+  await vi.waitFor(() =>
+    expect(p.text('#opens')).toBe('Open the link in a browser on this computer.'),
+  )
+  p.endSignIn()
+  await vi.waitFor(() => expect(p.text('#opens')).toBe('Your browser opens.'), 4000)
 })
 
 it('copies the link of the sign-in already waiting, and says when it cannot copy', async () => {
