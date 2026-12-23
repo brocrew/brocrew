@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { useId } from 'vue'
 import type { HumanTurnAnswer } from '../../../shared/human-answer-contracts'
 
+import ListDialogShell from './ListDialogShell.vue'
 import MarkdownWords from './MarkdownWords.vue'
 import OverlayHost from './OverlayHost.vue'
 
@@ -12,15 +14,18 @@ defineProps<{
   documents?: readonly string[]
 }>()
 defineEmits<{ close: []; openDocument: [resourceId: string] }>()
+const titleId = useId()
 </script>
 
 <template>
   <OverlayHost label="Answer to you" @close="$emit('close')">
-    <section class="answer-dialog" data-cy="human-answer-dialog">
-      <header>
-        <h2>Answer to you</h2>
-        <button type="button" class="btn" @click="$emit('close')">Close</button>
-      </header>
+    <ListDialogShell
+      class="answer-dialog"
+      :title-id="titleId"
+      data-cy="human-answer-dialog"
+      @close="$emit('close')"
+    >
+      <template #title>Answer to you</template>
       <div class="answer-scroll">
         <h3>You asked</h3>
         <MarkdownWords
@@ -39,31 +44,13 @@ defineEmits<{ close: []; openDocument: [resourceId: string] }>()
           @open-document="(resourceId) => $emit('openDocument', resourceId)"
         />
       </div>
-    </section>
+    </ListDialogShell>
   </OverlayHost>
 </template>
 
 <style scoped>
 .answer-dialog {
-  width: min(760px, calc(100% - 2 * var(--lane-clear)));
-  max-height: 85vh;
-  display: flex;
-  flex-direction: column;
-  padding: 20px;
-  color: var(--text);
-  background: var(--panel);
-  border: var(--border-width) solid var(--line-strong);
-  border-radius: var(--radius-sm);
-}
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-h2 {
-  font-size: var(--type-heading);
-  margin: 0;
+  --list-dialog-w: 760px;
 }
 h3 {
   font-size: var(--type-small);
@@ -72,6 +59,7 @@ h3 {
 }
 .answer-scroll {
   min-height: 0;
+  padding: 0 var(--dialog-padding) var(--dialog-padding);
   overflow: auto;
   overflow-wrap: anywhere;
   color: var(--text-soft);

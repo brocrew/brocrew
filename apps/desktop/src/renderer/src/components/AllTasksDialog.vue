@@ -13,6 +13,7 @@ import type { TranscriptState } from '../lib/transcript'
 import { taskGivenToThisOne, type CastCard, type CastTask } from '../lib/working-together'
 import { ROWS_UNREAD_LEAD, unreadSays } from '../lib/rows-unread'
 import { briefsOf } from '../lib/piece-briefs'
+import LoadingCards from './LoadingCards.vue'
 import TaskList from './TaskList.vue'
 
 /**
@@ -192,7 +193,7 @@ const briefs = computed(() => briefsOf(props.state))
       </p>
     </template>
     <template #results>
-      <p v-if="pending && !page" class="list-count" role="status">Reading tasks…</p>
+      <LoadingCards v-if="pending && !page" />
       <p v-if="failed" class="list-count" role="alert">Could not read this conversation’s tasks.</p>
       <TaskList
         :conversation="props.conversation"
@@ -209,8 +210,8 @@ const briefs = computed(() => briefsOf(props.state))
       <p v-else-if="found === 0" class="list-empty" data-cy="all-tasks-empty">
         No task matches this view.
       </p>
-      <p v-if="gaps" class="list-count" data-cy="all-tasks-unread">
-        {{ ROWS_UNREAD_LEAD }}. {{ gaps }}
+      <p v-if="gaps" class="bb-note-box" data-cy="all-tasks-unread">
+        <strong>{{ ROWS_UNREAD_LEAD }}</strong> {{ gaps }}
       </p>
       <button
         v-if="page?.next || (failed && !page)"

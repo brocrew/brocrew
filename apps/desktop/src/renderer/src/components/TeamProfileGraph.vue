@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import ProviderLabel from './ProviderLabel.vue'
 import LoadingCards from './LoadingCards.vue'
+import SearchBox from './SearchBox.vue'
 import { computed, nextTick, onScopeDispose, reactive, ref, watch } from 'vue'
 import { useTeamProfileGraph } from '../composables/useTeamProfileGraph'
 import { useTeamProfileCanvas } from '../composables/useTeamProfileCanvas'
@@ -291,15 +292,16 @@ onScopeDispose(() => controller?.setActive(false))
     <p>Positions are approximate, not exact rankings or distances.</p>
     <div v-if="reading" class="graph-content">
       <div class="agents-list">
-        <label
-          >Find an agent
+        <SearchBox>
           <input
             ref="search"
             v-model="query"
             type="search"
-            placeholder="Name or profile"
+            placeholder="Find an agent by name or profile"
+            aria-label="Find an agent"
             aria-controls="profile-graph-agents"
-        /></label>
+          />
+        </SearchBox>
         <h4 aria-live="polite" aria-atomic="true">
           Agents · {{ listed.length }} of {{ view?.nodes.length ?? 0 }} shown
         </h4>
@@ -497,7 +499,6 @@ h4 {
   font-size: var(--type-body);
 }
 button:focus-visible,
-input:focus-visible,
 select:focus-visible,
 canvas:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring-color);

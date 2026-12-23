@@ -435,7 +435,7 @@ const pending = computed(() => history.value.some((one) => one.outcome === 'pend
 
     <template v-if="view === 'history'">
       <h3>Changes</h3>
-      <p v-if="historyLoading" class="hint" role="status">Reading change history…</p>
+      <LoadingCards v-if="historyLoading" />
       <div v-if="historyError" class="notice">
         <p role="alert" data-cy="methods-history-error">{{ historyError }}</p>
         <button type="button" @click="refresh">Try again</button>

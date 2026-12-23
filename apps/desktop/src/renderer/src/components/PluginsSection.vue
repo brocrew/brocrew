@@ -2,6 +2,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import ProgressBar from './ProgressBar.vue'
 import LoadingCards from './LoadingCards.vue'
+import SearchBox from './SearchBox.vue'
 import { loadPluginConfiguration } from '../lib/plugin-configuration-load'
 import { useClientApi } from '../client-provider/injection'
 import {
@@ -490,15 +491,16 @@ onUnmounted(() => {
     :aria-busy="listState === null"
     data-cy="plugins-section"
   >
-    <label v-if="!selected" class="plugin-search"
-      ><span>Search plugins</span
-      ><input
+    <SearchBox v-if="!selected">
+      <input
         v-model="query"
         type="search"
         maxlength="128"
         placeholder="Search plugins"
+        aria-label="Search plugins"
         data-cy="plugins-search"
-    /></label>
+      />
+    </SearchBox>
     <LoadingCards v-if="listState === null" :count="3" data-cy="plugins-list-loading" />
     <p v-if="listMessage" role="status" class="plugin-error" data-cy="plugins-list-status">
       {{ listMessage }}
@@ -799,23 +801,6 @@ onUnmounted(() => {
   margin: 0;
   max-width: 62ch;
   line-height: 1.6;
-}
-.plugin-search {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  font-weight: var(--fw-bold);
-}
-.plugin-search input {
-  width: 100%;
-  min-width: 0;
-  box-sizing: border-box;
-  padding: 12px 14px;
-  border: var(--border-width) solid var(--line);
-  border-radius: var(--radius-card);
-  background: var(--panel-2);
-  color: var(--text);
-  font: inherit;
 }
 .plugin-cards {
   display: flex;

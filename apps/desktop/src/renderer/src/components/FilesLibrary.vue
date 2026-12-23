@@ -8,6 +8,7 @@ import {
 } from '../composables/useFilesLibrary'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
 import { useModalDepth } from './OverlayHost.vue'
+import CardEmpty from './CardEmpty.vue'
 import FilesTaskPicker from './FilesTaskPicker.vue'
 import FileRows from './FileRows.vue'
 import LoadingCards from './LoadingCards.vue'
@@ -303,10 +304,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
           class="empty"
           data-cy="files-empty"
         >
-          <svg class="icon" aria-hidden="true"><use href="#i-file" /></svg>
-          <p>
-            {{ library.page.value.scopeKeeps === 0 ? 'No files yet.' : 'No files match.' }}
-          </p>
+          <CardEmpty
+            icon="#i-file"
+            :says="library.page.value.scopeKeeps === 0 ? 'No files yet.' : 'No files match.'"
+          />
           <button
             v-if="library.page.value.scopeKeeps > 0"
             type="button"
@@ -492,10 +493,6 @@ button:hover:not(:disabled) {
   text-align: center;
   color: var(--muted);
   font-size: var(--type-body);
-}
-.empty .icon {
-  width: 30px;
-  height: 30px;
 }
 .load-more {
   padding: 12px;

@@ -31,7 +31,9 @@ const { open, toggle, linePressed } = useLineFold()
         :aria-label="open ? 'Collapse summary' : 'Expand summary'"
         @click="toggle"
       >
-        <svg class="icon line-chevron" aria-hidden="true"><use href="#i-chevron" /></svg>
+        <svg class="icon bb-chevron" :class="{ open }" aria-hidden="true">
+          <use href="#i-chevron" />
+        </svg>
       </button>
       <svg class="icon line-icon" aria-hidden="true">
         <use :href="item.kind === 'turnSummary' ? '#i-check' : '#i-terminal'" />

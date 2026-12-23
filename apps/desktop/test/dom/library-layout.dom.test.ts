@@ -417,7 +417,7 @@ describe('a row with nothing wrong says nothing about completeness (065, 104 §2
     // A rebuild in flight is the answer already happening: a line, a spinner, and no second press.
     const flight = m.q('library-behind-home::rebuilding')
     expect(flight.textContent).toContain('Rebuilding; showing the previous transcript')
-    expect(flight.querySelectorAll('.spin')).toHaveLength(1)
+    expect(flight.querySelectorAll('.bb-spinner')).toHaveLength(1)
     expect(m.all('library-rebuild-home::rebuilding')).toEqual([])
   })
 

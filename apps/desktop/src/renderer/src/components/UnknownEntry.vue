@@ -57,7 +57,7 @@ const raw = computed(() => {
           item.label ? ` · ${item.label}` : ''
         }}</span
       >
-      <svg class="icon chevron"><use href="#i-chevron" /></svg>
+      <svg class="icon bb-chevron" :class="{ open: !folded }"><use href="#i-chevron" /></svg>
     </button>
     <pre class="unknown-body">{{ raw }}</pre>
   </div>
@@ -108,20 +108,12 @@ const raw = computed(() => {
   white-space: nowrap;
 }
 
-.chevron {
-  width: 14px;
-  height: 14px;
+.bb-chevron {
   margin-left: auto;
-  flex: 0 0 auto;
-  transition: transform var(--dur-fast) ease;
 }
 
 .unknown-entry.folded .unknown-body {
   display: none;
-}
-
-.unknown-entry.folded .chevron {
-  transform: rotate(90deg);
 }
 
 .unknown-body {

@@ -624,18 +624,18 @@ function chipWord(card: CastCard): string | undefined {
            ⚠️ **The heading stays for this line alone**: it says *a piece of work may be missing
            here*, and with no flat list left, *here* needs its name (`678`). -->
       <p v-if="view.gaveOutShort" class="tgroup" data-cy="cast-tasks-heading">Assigned by it</p>
-      <p v-if="view.gaveOutShort" class="gap bb-note-box" data-cy="cast-given-short">
+      <p v-if="view.gaveOutShort" class="bb-note-box" data-cy="cast-given-short">
         <strong>{{ ROWS_UNREAD_LEAD }}</strong>
         {{ view.gaveOutShort }}
       </p>
       <!-- `SessionPanel` supplies the work given to this conversation separately from the child strip. -->
 
       <!-- Keep children in the strip and task navigation in work rows rather than repeat full child cards here. Retain `cast-children-empty`, `-doubt` and `-short`: they disclose whether an empty or shortened read can be trusted. -->
-      <p v-if="view.childList.doubt" class="gap bb-note-box" data-cy="cast-children-doubt">
+      <p v-if="view.childList.doubt" class="bb-note-box" data-cy="cast-children-doubt">
         <strong>The list of spawned conversations may not be current</strong>
         {{ LIST_DOUBT_WORDS[view.childList.doubt] }}
       </p>
-      <p v-if="view.childList.short > 0" class="gap bb-note-box" data-cy="cast-children-short">
+      <p v-if="view.childList.short > 0" class="bb-note-box" data-cy="cast-children-short">
         <strong>That list is short</strong>
         Couldn’t read {{ view.childList.short }} {{ view.childList.short === 1 ? 'row' : 'rows' }}.
         A conversation may be missing.
@@ -643,7 +643,7 @@ function chipWord(card: CastCard): string | undefined {
       <!-- Omit the general coverage reassurance but retain incomplete-read warnings: `cast-children-doubt` for unreadable sources, `cast-children-short` for dropped rows and `cast-children-empty` only for a real zero. -->
 
       <!-- Show one refusal for the whole round trip because `answered` describes one read. If it did not answer, the strip, lists and timestamp are the last successful reading and must be marked as possibly stale through `THE_READ_DID_NOT_ANSWER` (`working-together.ts`). -->
-      <p v-if="view.refusal" class="gap bb-note-box" data-cy="cast-refusal">
+      <p v-if="view.refusal" class="bb-note-box" data-cy="cast-refusal">
         <strong>This may not be current</strong>
         {{ view.refusal }}
       </p>
@@ -657,8 +657,6 @@ function chipWord(card: CastCard): string | undefined {
     </template>
   </section>
 </template>
-
-<style scoped src="./read-gap-presentation.css"></style>
 
 <style scoped>
 /* ⚑ The register this band already used for a group label, kept so the two headings read as

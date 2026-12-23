@@ -9,7 +9,7 @@ const says = computed(() => describeDerived(props.derived))
 
 <template>
   <div class="behind" :data-derived="derived">
-    <span v-if="derived === 'rebuilding'" class="spin" aria-hidden="true"></span>
+    <span v-if="derived === 'rebuilding'" class="bb-spinner" aria-hidden="true"></span>
     <span v-if="says" class="txt">{{ says }}</span>
     <slot />
   </div>
@@ -42,21 +42,5 @@ const says = computed(() => describeDerived(props.derived))
 
 .behind[data-derived='rebuilding'] .txt {
   color: var(--text-soft);
-}
-
-.spin {
-  width: 11px;
-  height: 11px;
-  flex: 0 0 auto;
-  border: 1.6px solid var(--line-strong); /* raw: glyph stroke, drawn at its own width */
-  border-top-color: var(--muted);
-  border-radius: var(--radius-pill);
-  animation: recording-spin 0.8s linear infinite;
-}
-
-@keyframes recording-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 </style>

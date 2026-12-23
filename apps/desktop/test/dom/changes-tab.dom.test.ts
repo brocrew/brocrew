@@ -367,14 +367,13 @@ describe('reports a release let go of are said, not swallowed (299 §2)', () => 
 })
 
 describe('every blank renders, and nothing is fabricated (092 §3)', () => {
-  it('nothing changed → a faceless dashed ring, and NOT a zero', async () => {
+  it('nothing changed → a dashed box, and NOT a zero', async () => {
     const m = pane([])
     await nextTick()
     const empty = m.q('changes-empty')
     expect(empty.textContent).toContain('No file changes in this conversation')
     expect(empty.textContent, '081: never a zero').not.toMatch(/\b0\b/)
-    const ring = empty.querySelector('.ring')!
-    expect(getComputedStyle(ring).borderStyle).toBe('dashed')
+    expect(getComputedStyle(empty).borderStyle).toBe('dashed')
     // …and the summary header is not drawn at all, so there is no `0 files` line either.
     expect(m.all('changes-files')).toHaveLength(0)
   })

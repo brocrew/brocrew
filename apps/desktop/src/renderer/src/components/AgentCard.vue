@@ -716,7 +716,7 @@ const fileManager = fileManagerHere()
             >
           </p>
           <!-- 🔴 **678 · F-R18a** — the walk behind it counted rows it could not read. -->
-          <p v-if="props.tasksShort" class="gap bb-note-box" data-cy="cast-taken-short">
+          <p v-if="props.tasksShort" class="bb-note-box" data-cy="cast-taken-short">
             <strong>{{ ROWS_UNREAD_LEAD }}</strong>
             {{ props.tasksShort }}
           </p>

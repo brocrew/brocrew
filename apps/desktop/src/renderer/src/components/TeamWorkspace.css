@@ -282,12 +282,12 @@
 .team-controls {
   margin: var(--space-10) 0;
 }
-.team-controls input,
 .team-controls select,
 .team-actions input {
   min-width: 0;
 }
-.team-controls input {
+.team-controls .search-box {
+  min-width: 0;
   flex: 1;
 }
 .team-controls select {

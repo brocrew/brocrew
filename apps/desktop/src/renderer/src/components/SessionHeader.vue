@@ -275,7 +275,7 @@ const panelToggleName = computed(() =>
         role="status"
         data-cy="session-starting"
       >
-        <span class="spin"></span>Starting…
+        <span class="bb-spinner" aria-hidden="true"></span>Starting…
       </span>
 
       <!-- Rendered only when there is a name to render: with no session and no default handed in
@@ -634,21 +634,6 @@ const panelToggleName = computed(() =>
   font-weight: var(--fw-semibold);
   gap: var(--space-3);
   white-space: nowrap;
-}
-
-.starting-read .spin {
-  width: 10px;
-  height: 10px;
-  border: 1.5px solid var(--accent-border); /* raw: glyph stroke, drawn at its own width */
-  border-radius: var(--radius-pill);
-  border-top-color: var(--accent-text);
-  animation: launch-spin 0.8s linear infinite;
-}
-
-@keyframes launch-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 .pending-tag {

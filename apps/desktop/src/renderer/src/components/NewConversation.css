@@ -136,10 +136,6 @@ h2 {
   color: var(--text-soft);
 }
 
-.why.consequence .chev {
-  color: var(--waiting);
-}
-
 .why + .note {
   margin-top: var(--space-3);
 }
@@ -156,14 +152,6 @@ h2 {
   letter-spacing: var(--tracking-label);
   line-height: var(--leading-normal);
   text-transform: uppercase;
-}
-
-.glance {
-  color: var(--text-soft);
-}
-
-.why.consequence .glance {
-  color: var(--waiting);
 }
 
 .approval {

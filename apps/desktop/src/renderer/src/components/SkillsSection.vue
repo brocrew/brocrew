@@ -3,6 +3,7 @@ import { useClientApi } from '../client-provider/injection'
 import { readableError } from '../lib/session-record'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import type { SharedSkill, SkillsWindow } from '../../../shared/skills-window'
+import LoadingCards from './LoadingCards.vue'
 
 const client = useClientApi()
 const items = ref<readonly SharedSkill[]>([])
@@ -81,7 +82,7 @@ onBeforeUnmount(() => {
   <section class="skills-section" data-cy="skills-section">
     <h2>Skills</h2>
     <p class="skills-intro">Every agent can use these skills, and add or edit them.</p>
-    <p v-if="loading && !loaded" role="status" data-cy="skills-loading">Reading skills…</p>
+    <LoadingCards v-if="loading && !loaded && !status" data-cy="skills-loading" />
     <p v-if="saving" role="status">Saving…</p>
     <p v-if="status" role="alert" data-cy="skills-status">{{ status }}</p>
     <p v-if="loaded && items.length === 0" data-cy="skills-empty">No skills yet.</p>

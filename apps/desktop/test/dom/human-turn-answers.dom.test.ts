@@ -133,6 +133,46 @@ describe('human final answer surfaces', () => {
     expect(document.activeElement).toBe(m.q('card-latest'))
   })
 
+  it.each([
+    [
+      'its close button',
+      (dialog: HTMLElement) =>
+        dialog.querySelector<HTMLButtonElement>('.list-head button')!.click(),
+    ],
+    [
+      'a press outside it',
+      (dialog: HTMLElement) =>
+        dialog
+          .closest('[data-cy="overlay-host"]')!
+          .dispatchEvent(new MouseEvent('mousedown', { bubbles: true })),
+    ],
+  ])('closes the answer with %s and gives the focus back', async (_, close) => {
+    const state = stateOf([
+      { type: 'user_turn', text: 'Question', humanInitiated: true },
+      { type: 'assistant_message', text: 'Answer', phase: 'final' },
+    ])
+    const m = mount(
+      AgentCard,
+      {
+        state,
+        fromPane: { shown: state },
+        panel: sessionPanel(state),
+        canOpen: true,
+        facets: facetsOfState({ is: 'idle' }),
+        conversation: 's',
+      },
+      { width: 360, height: 800 },
+    )
+    m.q('card-latest').focus()
+    m.q('card-latest').click()
+    await nextTick()
+    await nextTick()
+    close(m.q('human-answer-dialog'))
+    await nextTick()
+    expect(m.all('human-answer-dialog')).toHaveLength(0)
+    expect(document.activeElement).toBe(m.q('card-latest'))
+  })
+
   it.each(['no human', 'pending', 'interrupted'] as const)(
     'preserves the existing click for %s',
     async (which) => {

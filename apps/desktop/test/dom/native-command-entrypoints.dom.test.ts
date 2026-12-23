@@ -53,7 +53,7 @@ it.each(['command', 'job', 'monitor'] as const)(
       expect(calls[0]!.querySelectorAll('[data-cy=tool-input]')).toHaveLength(1)
     }
     const conversationCall = m.q('tool-entry')
-    const chevron = conversationCall.querySelector<SVGElement>('.chevron')!
+    const chevron = conversationCall.querySelector<SVGElement>('.bb-chevron')!
     expect(getComputedStyle(chevron).transform).toBe('none')
     const name = conversationCall.querySelector('strong')!.getBoundingClientRect()
     const summary = conversationCall.querySelector('code')!.getBoundingClientRect()

@@ -178,10 +178,6 @@ defineExpose({ focus: () => button.value?.focus() })
   background: var(--accent);
   flex: none;
 }
-.bb-spinner {
-  width: 10px;
-  height: 10px;
-}
 .progress-bar {
   margin-top: var(--space-1);
 }

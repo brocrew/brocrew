@@ -124,7 +124,7 @@ const heading = computed(() => {
           :aria-description="exchange.stateDetail"
           @click="toggle"
         >
-          <svg class="icon chev" :class="{ down: expanded }" aria-hidden="true">
+          <svg class="icon bb-chevron" :class="{ open: expanded }" aria-hidden="true">
             <use href="#i-chevron" />
           </svg>
           <strong class="exchange-heading" :title="heading">{{ heading }}</strong>
@@ -360,5 +360,3 @@ const heading = computed(() => {
   padding-top: var(--space-4);
 }
 </style>
-
-<style scoped src="../styles/disclosure-chevron.css"></style>

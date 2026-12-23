@@ -12,6 +12,7 @@ import { ROWS_UNREAD_LEAD, unreadSays } from '../lib/rows-unread'
 import { workReading } from '../lib/work-report'
 import type { CastTask } from '../lib/working-together'
 import CardEmpty from './CardEmpty.vue'
+import LoadingCards from './LoadingCards.vue'
 import TaskList from './TaskList.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
@@ -83,7 +84,7 @@ const status = computed(() => props.page?.current?.statusLine ?? null)
 
 <template>
   <p v-if="error" class="task-note" role="alert">{{ error }}</p>
-  <p v-else-if="!page" class="task-note" role="status">Reading tasks…</p>
+  <LoadingCards v-else-if="!page" :count="1" />
   <template v-if="page">
     <TaskList
       :conversation="page.conversation"
@@ -142,7 +143,7 @@ const status = computed(() => props.page?.current?.statusLine ?? null)
       {{ page.counts.active }} active · {{ page.counts.open }} open ·
       {{ page.counts.closed }} closed
     </p>
-    <p v-if="gaps" class="task-note" data-cy="cast-taken-short">
+    <p v-if="gaps" class="bb-note-box" data-cy="cast-taken-short">
       <strong>{{ ROWS_UNREAD_LEAD }}</strong> {{ gaps }}
     </p>
     <div v-if="status" class="task-status" data-cy="card-task-status">

@@ -188,7 +188,7 @@ const angleOf = (chevron: Element): number => {
 }
 
 const chevronOf = (m: Mounted, section: 'needs-you' | 'recent'): Element =>
-  m.q(`rail-toggle-${section}`).querySelector('.chev')!
+  m.q(`rail-toggle-${section}`).querySelector('.bb-chevron')!
 
 describe('the rail says what it could not read, and which sections are open', () => {
   it('🔴 a list that could not be read says what it could not read', async () => {

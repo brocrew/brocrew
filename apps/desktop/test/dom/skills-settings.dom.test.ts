@@ -34,7 +34,7 @@ it('shows loading before an empty answer and a real empty state only afterwards'
     {},
   )
   await nextTick()
-  expect(m.q('skills-loading').textContent).toContain('Reading skills…')
+  expect(m.q('skills-loading').getAttribute('aria-busy')).toBe('true')
   expect(m.all('skills-empty')).toHaveLength(0)
   release()
   await vi.waitFor(() => expect(m.q('skills-empty').textContent).toBe('No skills yet.'))
@@ -45,6 +45,18 @@ it('a failed initial read is never presented as an empty folder', async () => {
   })
   expect(m.q('skills-status').textContent).toBe('Skills could not be read: fictional read failure')
   expect(m.all('skills-empty')).toHaveLength(0)
+})
+it('a retry after a failed first read keeps the error and draws no loading cards', async () => {
+  let asked = 0
+  const { m } = await ready(() => {
+    if (++asked === 1) return Promise.reject(new Error('fictional read failure'))
+    return new Promise(() => {})
+  })
+  window.dispatchEvent(new Event('focus'))
+  await nextTick()
+  expect(asked).toBe(2)
+  expect(m.q('skills-status').textContent).toContain('fictional read failure')
+  expect(m.all('skills-loading')).toHaveLength(0)
 })
 it('lists built-in and shared text without versions, agent choices or an editor', async () => {
   const { m } = await ready()
