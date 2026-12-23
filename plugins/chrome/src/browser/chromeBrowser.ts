@@ -756,7 +756,7 @@ export class ChromeBrowser implements ProfileBrowser {
       this.releaseLease(e)
       return
     }
-    const closing = this.beginClose(e, ctx, false)
+    const closing = this.beginClose(e, ctx, e.closing?.failed === true)
     const closed = settledWithin(closing.closed, this.closeMs).then(async (finished) => ({
       ok: finished && (await closing.closed),
     }))

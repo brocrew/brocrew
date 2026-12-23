@@ -12,6 +12,7 @@ export interface ClosingBrowser {
   closed: Promise<boolean>
   exited: AbortSignal
   graceful: boolean
+  /** It ran out of time. The next call that needs this Chrome gone looks again. */
   failed?: boolean
   foreign?: boolean
   sweep?: Promise<boolean>

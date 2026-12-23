@@ -1,5 +1,6 @@
 import type { BrowserContext, Page } from 'playwright-core'
 import { afterEach, expect, it, vi } from 'vitest'
+import * as chromeLiveness from '../src/profiles/chromeLiveness.js'
 import { harness, removeHarness } from './fakes.js'
 import {
   browserFixture,
@@ -94,4 +95,24 @@ it('ends a start whose Chrome goes away before it takes its first setting', asyn
   await until(() => settings().length === 1)
   f.context.emit('close')
   await refused
+})
+
+it('looks again for a Chrome that took too long to end, and opens a new one once it has', async () => {
+  const f = browserFixture({ closeMs: 40 })
+  Object.assign(f.context.driver, { isConnected: () => false })
+  const inspect = vi.spyOn(chromeLiveness, 'inspectChrome').mockReturnValue('live')
+  vi.spyOn(chromeLiveness, 'readChromeProcessList').mockResolvedValue('fictional listing')
+  f.launch
+    .mockResolvedValueOnce(f.context as unknown as BrowserContext)
+    .mockResolvedValueOnce(new Context() as unknown as BrowserContext)
+  await f.browser.ensure('fern')
+  await f.browser.requestClose('fern', new AbortController().signal, true)
+  await vi.waitFor(() => expect(f.browser.closeStatus('fern')).toBe('unconfirmed'))
+  await expect(f.browser.ensure('fern')).rejects.toThrow('Chrome hasn’t closed. Try again.')
+  await vi.waitFor(() => expect(f.browser.closeStatus('fern')).toBe('unconfirmed'))
+  expect(f.launch).toHaveBeenCalledOnce()
+
+  inspect.mockReturnValue('ended')
+  expect((await f.browser.ensure('fern')).generation).toBe(2)
+  expect(f.launch).toHaveBeenCalledTimes(2)
 })
