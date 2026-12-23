@@ -380,9 +380,9 @@ export class SessionSettings {
           .keepAPersonsChoice(sessionId, this.theChoiceNamed(named, requestedConnection))
         this.setAlongside(named, press)
         // A start that read the row before that write runs what it read until it is told.
-        const started = this.host.slots().get(sessionId)?.session
-        if (started != null) {
-          tellTheHandle(started.handle, sessionId, {
+        const slot = this.host.slots().get(sessionId)
+        if (slot !== undefined && slot.session !== null && !onItsWayOut(slot)) {
+          tellTheHandle(slot.session.handle, sessionId, {
             ...(named.kind === 'model' ? { model: named.model } : {}),
             ...(named.effort === undefined ? {} : { effort: { value: named.effort ?? undefined } }),
           })
