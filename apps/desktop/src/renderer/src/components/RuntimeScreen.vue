@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { moveRequestFromWindow } from '../lib/move-request'
-import { computed, nextTick, onMounted, onUnmounted, provide, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, provide, ref, shallowRef } from 'vue'
 import type { AppInfo } from '@brobot2/shared'
 import type {
   ChildWorkInput,
@@ -130,13 +130,11 @@ const pane = ref<InstanceType<typeof ConversationPane> | null>(null)
 const screen = useSurface(store)
 const { place, activeId, active, surface, view, openLauncher, showConversation } = screen
 const settingsTab = ref<SettingsTab>('providers')
-const setupProvider = ref<Provider | null>(null)
-function openProviderSettings(provider?: Provider): void {
-  setupProvider.value = provider ?? null
+const setup = shallowRef<{ provider: Provider; signIn: boolean } | null>(null)
+function openProviderSettings(provider?: Provider, signIn = false): void {
+  const asked = (setup.value = provider === undefined ? null : { provider, signIn })
   openSettings('providers')
-  void nextTick(() => {
-    if (setupProvider.value === provider) setupProvider.value = null
-  })
+  void nextTick(() => setup.value === asked && (setup.value = null))
 }
 
 function openSettings(tab: SettingsTab = 'providers'): void {
@@ -764,7 +762,8 @@ onUnmounted(() => {
             v-else-if="surface === 'settings'"
             data-chat-theme="light"
             v-model:tab="settingsTab"
-            :setup-provider="setupProvider"
+            :setup-provider="setup?.provider"
+            :setup-for-sign-in="setup?.signIn"
             :capabilities="capabilities"
             :warnings="persons.limits.value"
             :clock="clock"
@@ -852,7 +851,7 @@ onUnmounted(() => {
             :on-read-command-output="readCommandOutput"
             :on-read-tool-answer="readToolAnswer"
             @reopen-sign-in="activeId && reopenSignIn(activeId)"
-            @open-providers="openProviderSettings"
+            @open-providers="(provider) => openProviderSettings(provider, true)"
             @cancel-queued="cancelQueued"
             @stop-queued="stopQueued"
             @hand-back="activeId && handBack(activeId)"
