@@ -69,15 +69,15 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
 
   it('a provider that is not answering is one line that counts up', () => {
     expect(rowsOf(provider, [tried(1), tried(2), tried(3)])).toEqual([
-      `${name} isn’t answering. Trying again (3 of 10).`,
+      `No answer from ${name} yet. Trying again (3 of 10).`,
     ])
   })
 
   it('a second outage in the same turn, after the agent went on, is a line of its own', () => {
     const wentOn: RuntimeEvent = { type: 'assistant_message', text: 'Fictional progress.' }
     expect(rowsOf(provider, [tried(1), tried(2), wentOn, tried(1)])).toEqual([
-      `${name} isn’t answering. Trying again (2 of 10).`,
-      `${name} isn’t answering. Trying again (1 of 10).`,
+      `No answer from ${name} yet. Trying again (2 of 10).`,
+      `No answer from ${name} yet. Trying again (1 of 10).`,
     ])
   })
 
@@ -86,7 +86,7 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
     expect(
       rowsOf(provider, [waiting, waiting, ...refused('Fictional connection lost.', undefined)]),
     ).toEqual([
-      `${name} isn’t answering. Trying again.`,
+      `No answer from ${name} yet. Trying again.`,
       'Fictional connection lost.',
       'turn failed',
     ])

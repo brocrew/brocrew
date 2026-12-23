@@ -28,7 +28,7 @@ const NEXT_STEP: Record<RefusedOver, string> = {
 function unansweredNotice(name: string, { attempt, of }: Unanswered): string {
   const count =
     attempt === undefined ? '' : of === undefined ? ` (${attempt})` : ` (${attempt} of ${of})`
-  return `${name} isn’t answering. Trying again${count}.`
+  return `No answer from ${name} yet. Trying again${count}.`
 }
 
 export function billingNotice(name: string | undefined, onAKey: boolean): string {
@@ -114,7 +114,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
     })
   if (observed.unanswered !== undefined)
     return presented(observed, {
-      message: unansweredNotice(name ?? 'The provider', observed.unanswered),
+      message: unansweredNotice(name ?? 'the provider', observed.unanswered),
       level: 'warn',
       terminal: false,
       repeat: 'in-place',
