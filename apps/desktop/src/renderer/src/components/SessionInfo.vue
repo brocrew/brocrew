@@ -13,6 +13,7 @@ import { agentName } from '../../../shared/runtime-ipc'
 import { useDiskFileReading } from '../composables/useDiskFileReading'
 import { whereItCameFrom } from '../lib/session-record'
 import DiskFileRow from './DiskFileRow.vue'
+import FolderButton from './FolderButton.vue'
 import WhatThisIs from './WhatThisIs.vue'
 import { PROFILE_OWNS } from '../lib/profile-words'
 import {
@@ -147,16 +148,13 @@ const fileManager = fileManagerHere()
         <dd>
           <div class="line">
             <span class="path" data-cy="session-cwd">{{ session.cwd }}</span>
-            <button
+            <FolderButton
               v-if="props.onRevealPath"
-              class="act"
-              type="button"
               data-cy="info-reveal-cwd"
               @click="reveal('cwd', { of: 'cwd' })"
             >
-              <svg class="icon"><use href="#i-folder" /></svg>
               {{ fileManager }}
-            </button>
+            </FolderButton>
           </div>
           <!-- 🔴 **357's one required change, and it is a LABEL rather than a path** (356 §3). The
                instruction files a provider finds on this chain are the PROJECT's — *"it must never be
@@ -239,16 +237,13 @@ const fileManager = fileManagerHere()
         <dd>
           <div class="line">
             <span class="path" data-cy="session-home">{{ config.home }}</span>
-            <button
+            <FolderButton
               v-if="props.onRevealPath"
-              class="act"
-              type="button"
               data-cy="info-reveal-home"
               @click="reveal('home', { of: 'home' })"
             >
-              <svg class="icon"><use href="#i-folder" /></svg>
               {{ fileManager }}
-            </button>
+            </FolderButton>
           </div>
           <!-- The home IS the memory boundary, so say whose it is right next to it (085).
                ⚠️ **The same three things the launcher names, and the same label for `default`** (167
