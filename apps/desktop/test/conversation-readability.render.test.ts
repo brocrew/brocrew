@@ -13,10 +13,10 @@ import type {
  *
  * Two things here are geometry, which a unit test cannot see, and two are markup, which is where
  * the geometry is decided. What this file pins is the second kind: WHICH elements exist in each
- * state, because that is what the stylesheet keys off and what the live smoke then measures.
+ * state, because that is what the stylesheet keys off.
  *
  * The expand-again half of the disclosure is deliberately NOT here — it needs a real click on a
- * real DOM, so `smoke:ui` owns it. An SSR test that reached into the component's `open` ref to
+ * real DOM. An SSR test that reached into the component's `open` ref to
  * fake the click would assert that the template can render, which is not the claim.
  */
 

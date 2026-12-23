@@ -67,7 +67,7 @@ async function answerACardThenEndTheStream(
  * `turn/interrupt` written after the `turn/start` RESPONSE binds the id but before Codex starts the
  * turn is REFUSED (`-32600`: `no active turn to interrupt`, or `expected active turn id … but found …`
  * while the turn before still holds Codex's active slot) — which `sendInterruptRpc` swallows — and
- * Codex then runs the turn to its end. That is `smoke:ui` step 48's red on the hidden `main` baseline:
+ * Codex then runs the turn to its end. Seen through the app:
  * interrupt-and-send pressed 82 ms after Send, the count run to sixty, the person's replacement
  * refused by the host five seconds later. ⚑ `turn/started` is the moment the turn becomes
  * interruptible, so an interrupt asked for this turn is sent again there.

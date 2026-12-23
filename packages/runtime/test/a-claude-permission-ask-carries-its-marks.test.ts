@@ -252,7 +252,7 @@ describe('the WHOLESALE session grant an opaque tool can be asked for (058)', ()
     // sent, and `sdkToolCall` deliberately does not model that engine — an earlier draft of this
     // test asserted through it and hung, because the model correctly fell back to `canUseTool` and
     // raised the card the real SDK would not have. Testing the yield is testing our decision; the
-    // rest is `ui-live-smoke.mjs`'s to prove.
+    // rest is the real CLI's.
     const guard = sdkOptions().hooks?.PreToolUse?.[0]?.hooks?.[0]
     if (!guard) throw new Error('the PreToolUse guard is missing')
     const ask = (command: string): Promise<unknown> =>

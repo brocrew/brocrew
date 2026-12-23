@@ -11,7 +11,6 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { liveScriptSource } from './live-script-source.mjs'
 
 import {
   GATE_SOCKET,
@@ -36,8 +35,8 @@ const roots = []
  * 142 bytes against a limit of 103.
  *
  * This file's own base, never a shared one: the ownership test pushes the parent onto `roots`, where
- * `afterEach` removes it, and the same base as `host-gate-witness.test.mjs` would let this teardown
- * delete directories that file binds live sockets in (both run in parallel forks). Own your own
+ * `afterEach` removes it, and a base shared with another file would let this teardown
+ * delete that file's directories (they run in parallel forks). Own your own
  * name, and only remove what you made under it.
  */
 const BASE = 'b2t-run'
@@ -200,104 +199,6 @@ describe('242 · the gate socket has to FIT, and the root is what decides', () =
     // …and the same root still refused anywhere a socket is a path.
     expect(() => smokeUserDataDir(evidence, 'user-data', 'darwin')).toThrow(/sun_path holds 103/)
     expect(() => smokeUserDataDir(evidence, 'user-data', 'linux')).toThrow(/sun_path holds 103/)
-  })
-
-  /**
-   * Pinned to the two halves of the repair by source grep, since neither can be observed without
-   * launching an app: an evidence root built with `join(tmpdir(), ...)`, or a `launchApp` that stops
-   * witnessing, would put every script back to reporting green over a feature that cannot run.
-   */
-  it('🔴 all three live smokes take the short root AND witness the gate', () => {
-    for (const name of ['ui-live-smoke.mjs', 'resume-live-smoke.mjs', 'packaged-smoke.mjs']) {
-      const source = liveScriptSource(name)
-      expect(source, `${name} builds its evidence root itself`).toContain('smokeTmpRoot(')
-      expect(source, `${name} still roots its evidence in os.tmpdir()`).not.toMatch(
-        /evidenceRoot: join\(tmpdir\(\)/,
-      )
-      expect(source, `${name} does not budget its userData`).toContain('smokeUserDataDir(')
-      expect(source, `${name} never asks whether the gate engaged`).toContain('await witnessGate(')
-    }
-  })
-
-  /**
-   * The host's out-of-order alarm is a bare `console.error` in the main process, which is on no CDP
-   * target, so a smoke has to write the app's output to a file and sweep it.
-   * `ui-live-smoke.mjs` and `resume-live-smoke.mjs` do; `packaged-smoke.mjs` accumulates the app's
-   * stderr into `output` but nothing reads it.
-   */
-  describe("the app's output has somewhere to land (345)", () => {
-    const smoke = (name) => liveScriptSource(name)
-
-    /**
-     * Windowed on the app's own spawn, not on the file: both smokes spawn other things with output
-     * discarded on purpose (`caffeinate`, a diagnostic shell redirecting to its own path), so a
-     * whole-file `stdio: 'ignore'` grep fails correct lines. `owned-process.test.mjs`'s `indexOf`
-     * windowing is the house answer.
-     */
-    const appSpawnIn = (name) => {
-      const source = smoke(name)
-      const at = source.indexOf("'electron-vite',")
-      expect(
-        at,
-        `${name} no longer spawns electron-vite — this window reads nothing`,
-      ).toBeGreaterThan(0)
-      return source.slice(at, source.indexOf('detached: true', at))
-    }
-
-    it.each(['ui-live-smoke.mjs', 'resume-live-smoke.mjs'])(
-      '⛔ %s does not throw the app’s stdout and stderr away',
-      (name) => {
-        const spawnBlock = appSpawnIn(name)
-        expect(spawnBlock, `${name} declares no stdio at all in its app spawn`).toContain('stdio:')
-        expect(spawnBlock, `${name} still spawns the app with all output ignored`).not.toMatch(
-          /stdio: (\['ignore', 'ignore', 'ignore'|'ignore')/,
-        )
-        // By the call rather than a variable's name: `APP_LOG` and `logPath` are both spelled in the tree.
-        expect(smoke(name), `${name} opens no file for the app to write to`).toContain('openSync(')
-      },
-    )
-
-    it.each(['ui-live-smoke.mjs', 'resume-live-smoke.mjs'])(
-      '⛔ %s reads what it captured, rather than only capturing it',
-      (name) => {
-        expect(smoke(name), `${name} never looks for an out-of-order publish`).toContain(
-          'went out after',
-        )
-        // And says how much it read: "0 out-of-order publishes" is what a healthy run and a run with an
-        // empty log both report; the byte count is what separates them.
-        expect(smoke(name), `${name} sweeps without saying how much it swept`).toContain(
-          'B of host log swept',
-        )
-      },
-    )
-
-    /**
-     * The grep is bound to the product's own words: the hand-typed sentence in the instrument is pinned
-     * to its source, so a rewording fails `ci` instead of turning both sweeps into permanent all-clears.
-     */
-    it('🔴 the sentence both sweeps look for is still the sentence the host writes', () => {
-      const host = readFileSync(
-        join(
-          import.meta.dirname,
-          '../../apps/desktop/src/main/runtime/host-split/ledger-writes.ts',
-        ),
-        'utf8',
-      )
-      expect(
-        host,
-        'the out-of-order tripwire no longer says "went out after" — both live sweeps are now matching nothing',
-      ).toContain('went out after')
-    })
-
-    /** Named, not fixed: the one that captures and never reads. */
-    it('⚠️ packaged-smoke still accumulates the app’s output without reading it', () => {
-      const source = smoke('packaged-smoke.mjs')
-      expect(source).toContain('child.stderr?.on(')
-      expect(
-        source,
-        'packaged-smoke started sweeping — update this test and 345’s response',
-      ).not.toContain('went out after')
-    })
   })
 
   // Windows uses named pipes and has no Unix socket path limit.

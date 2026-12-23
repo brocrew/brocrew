@@ -37,29 +37,6 @@ export function checkProbeGatePath(userDataDir) {
 }
 
 /**
- * What a live smoke cannot reach: behaviour the product has that no live run executes, and what
- * the nearest step actually proves.
- *
- * | # | axis | what cannot happen | what the smoke claims |
- * |---|---|---|---|
- * | 1 | path length | the one-host gate | witnessed on every launch (see `checkProbeGatePath`) |
- * | 2 | a populated upgrade | every run starts on an EMPTY database, so migrations `0001…0015` have never been applied to real rows | "a fresh install is empty", and only that |
- * | 3 | the real silence window | `BROBOT_SILENCE_WINDOW_MS=2000` against a shipped two minutes | "provider liveness goes silent" proves the mechanism, never the value |
- * | 4 | the user's own home | `~/.claude` and `~/.codex` adoption (`adopt/user-homes.ts`), which `personal-home-guard.mjs` forbids | nothing claims it |
- * | 5 | packaged/dev split | `electron-vite dev` means `app.isPackaged === false`: dev DevTools, `isDevDocument` in the navigation guard, an `http://localhost` origin instead of `file://`, so `localStorage`, CSP and the file-URL branch of `window-navigation.ts` differ | `smoke:packaged` covers binary resolution (`apps/desktop/src/main/providers/codex/program.ts`) and the bundle with 7 steps |
- * | 6 | first launch as an app | the bundle is signed (`Apple Development`, no provisioning profile) but not Developer ID or notarized, and starts from a terminal, so Gatekeeper, the quarantine bit and TCC prompts are skipped and the app inherits the terminal's grants | nothing claims it |
- * | 7 | a case-sensitive volume | APFS here folds case; path comparisons that would differ are untested | nothing claims it |
- * | 8 | a real OS drag | the drag step drives `Input.dispatchDragEvent` (Chromium's drag, not the window server's) and a synthesised DataTransfer is read-only | "a file DRAGGED onto the composer" is a Chromium drag |
- * | 9 | a window nobody is looking at | a hidden document runs no animation frames and throttles timers ~9x; a window the run launches is never shown and runs unthrottled, so only an attached, covered one is hidden | the hidden-page step skips itself when the page is hidden and says so |
- * | 10 | env-gated maintenance | a rebuild named by `BROBOT_REDERIVE` | it is a tool, not a user path |
- * | 11 | a reopen inside one window | `smoke:resume` quits and relaunches, so its reopen lands in a new renderer holding no record for the session; the one in-window reopen (`smoke:ui` 11b) is a Claude conversation, and Claude emits nothing between `register` and the answer | "the session is offered back" and "reopen it and find the prior transcript" are true but are not an in-window reopen |
- *
- * #11 needs a Codex conversation closed and reopened without quitting the app. An assertion
- * written for it in `smoke:resume` still passed with the fix reverted, so it was removed: a
- * check nobody proves can fail proves nothing.
- */
-
-/**
  * A base short enough that the gate can exist, and private enough to hold provider homes.
  *
  * `os.tmpdir()` is `/var/folders/<2>/<28>/T` on macOS (48 bytes); `/tmp` is 4. Chromium resolves
@@ -133,11 +110,10 @@ export function smokeUserDataDir(evidence, name, platform = process.platform) {
  * or failing with no gap between check and claim. A leftover lock from a killed run is reported
  * with its owner, not stolen, since stealing puts two runs back in one tree.
  *
- * `latest` is a symlink to the newest run, so a stable path like
- * `/tmp/brobot2-ui-smoke/latest/smoke.log` still opens something.
+ * `latest` is a symlink to the newest run, so one stable path still
+ * opens something.
  *
- * Old runs are pruned; `keep` is the caller's, because a resume smoke and a 60-step UI smoke do
- * not cost the same. A run marked with {@link KEPT_MARK} is spared.
+ * Old runs are pruned; `keep` is the caller's, because runs do not cost the same. A run marked with {@link KEPT_MARK} is spared.
  *
  * `longestUserData` is the budget declaration: the longest directory the caller will hand an app
  * as `--user-data-dir`. It is checked before the lock and before any `mkdir`, so a run whose gate

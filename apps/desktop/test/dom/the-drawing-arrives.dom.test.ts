@@ -42,11 +42,11 @@ import { mount, unmountAll, windowCleanup } from './harness'
  * ⛔ §3 shows what it would cost if the premise broke: eleven pixels off the window is eleven off
  * the panel, one for one.
  *
- * ⛔ **And the premise is MEASURED elsewhere, because it cannot be measured here.** This runner
+ * ⛔ **And the premise was MEASURED elsewhere, because it cannot be measured here.** This runner
  * draws overlay bars, so `clientWidth === innerWidth` holds whatever `base.css` says — the
- * comparison below is a recorded premise, not a detector. `pnpm run probe:lane-geometry` reads
- * both axes in a real Electron window at four widths, and at the one under `--app-min-w` the
- * height axis reads **11** while the width axis reads **0**: the control that makes the zero
+ * comparison below is a recorded premise, not a detector. In a real Electron
+ * window, read at four widths, the one under `--app-min-w` gave **11** on the height axis and
+ * **0** on the width axis: the control that makes the zero
  * mean something.
  */
 
@@ -174,8 +174,7 @@ describe('§2 · the viewport is the window, not a scrolled box', () => {
    * eating width would move the reference and the subject together and be invisible. ⛔ **This
    * runner cannot make that happen**: its bars are overlay bars and take nothing out of
    * `clientWidth`, so the comparison below holds whatever `base.css` says. ⚠️ What it records is
-   * the state the shipped window must also be in — and `probe:lane-geometry` is where that is
-   * actually read, in a real window, against a control that fires.
+   * the state the shipped window must also be in.
    */
   it('⚑ clientWidth is innerWidth is the width that was asked for', async () => {
     for (const geometry of WIDTHS) {
@@ -223,8 +222,8 @@ describe('§3 · the panel width is a function of the window, one pixel for one'
     // ⛔ **The LITERAL, not a constant this test also fed in.** A `BAR` used as both the input and
     // the expected value is an identity that passes for any number
     // (`a-bound-written-as-the-constant-cannot-pin-it`) — `app-frame-reachable.dom.test.ts` makes
-    // the same point about the same 11. ⚑ **11 is what the shipped window measures**, at `338` and
-    // again in `probe:lane-geometry`'s control row.
+    // the same point about the same 11. ⚑ **11 is what the shipped window measures**, at `338`
+    // and again under `--app-min-w`.
     const short = await at(1169)
     expect(round(full.sheet.width) - round(short.sheet.width), 'the panel did not follow').toBe(11)
     // ⚠️ **And a second, different step**, so the section measures a SLOPE rather than one

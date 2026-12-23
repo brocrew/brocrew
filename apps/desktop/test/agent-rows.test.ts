@@ -19,10 +19,9 @@ import { RecordingSink, neutralHostDeps } from './lib/host-fixture'
  * provider says nothing until a turn's `system/init` — which the CLI emits when the first prompt is
  * sent, not when the session opens. So a REOPENED conversation could not name its model until
  * somebody typed into it, while the app held that id on the row it had just replayed into the
- * provider. Measured three ways: `pnpm run probe:resume-agent-info` (the handle is `undefined`
- * between a resume and its first turn, and names the model after it), `BROBOT_SMOKE_PROVIDER=claude
- * pnpm run smoke:resume` (the string above, in the real app), and the same smoke on Codex, which is
- * GREEN because its handshake reports the model at resume.
+ * provider. Measured three ways: on the adapter (the handle is `undefined` between a resume and
+ * its first turn, and names the model after it), in the real app on Claude (the string above), and
+ * in the real app on Codex, whose handshake reports the model at resume.
  *
  * ⚠️ **`FakeRuntime` has no `agentInfo` at all** — deliberately, since the double stands in for a
  * provider that has not spoken — which is exactly the state this dispatch is about, and is why the

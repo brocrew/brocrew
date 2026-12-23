@@ -215,9 +215,8 @@ const fileManager = fileManagerHere()
         <dt>ref</dt>
         <!-- ⛔ **`data-announced` says which of the two this is, because the TEXT cannot** (163). The
              placeholder is a non-empty string, so `textContent.length > 0` is true from the moment
-             this row exists — and `smoke:ui` step 44 waited on exactly that, read the em-dash as a
-             thread id, and killed the app before the provider had named anything. A test that asks
-             "has the ref been announced" now gets an answer that is not a sentence it has to parse. -->
+             this row exists. A test that asks "has the ref been announced" gets an answer that is not a
+             sentence it has to parse. -->
         <dd data-cy="session-ref" :data-announced="sessionRef ? 'yes' : 'no'">
           {{ sessionRef ? sessionRef.sessionId : '— (not announced yet)' }}
         </dd>

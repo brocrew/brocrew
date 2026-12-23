@@ -1,9 +1,6 @@
 import type { TranscriptEvent } from '../../src/shared/conversation-events'
 import { afterEach, describe, expect, it } from 'vitest'
 import { nextTick } from 'vue'
-// The live smokes' tab-ownership walk — a plain `.mjs` module, imported here for the one hook this
-// file mounts and the shared drawer fixture does not. See the assertion at the end of §2's test.
-import { tabOfHook } from '../../../../scripts/lib/tab-flow.mjs'
 
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
 import { markPermissionAnswered } from '../../src/renderer/src/lib/transcript'
@@ -442,12 +439,6 @@ describe('every blank renders, and nothing is fabricated (092 §3)', () => {
       expect(note).toContain('file names not reported')
       m.unmount()
     }
-    // ⛔ **And the walk's table is asked about the new hook, HERE** (178's lesson). The shared drawer
-    // fixture never renders an under-disclosed row, so `tab-flow.dom.test.ts` cannot see this name —
-    // it lands in that file's `unrendered` list and nothing checks it. A live step reading it off
-    // the wrong tab would then find `null` and assert against an absence it caused, which is the one
-    // class 097 exists to remove. This is the state that mounts it, so this is where it is claimed.
-    expect(tabOfHook('changes-under-disclosed-note')).toBe('changes')
   })
 
   it('…but a change still waiting on an answer claims nothing at all', async () => {

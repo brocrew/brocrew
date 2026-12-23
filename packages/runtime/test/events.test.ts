@@ -601,11 +601,10 @@ describe('235 · a degraded frame says what it was', () => {
     }
   })
 
-  it('⛔ a provider cannot forge the marker in the one field a live step reads', () => {
-    // `label` is the provider's own kind string, copied verbatim (072) — and it is what
-    // `ui-live-smoke.mjs` greps. A Codex item whose `type` is
+  it('⛔ a provider cannot forge the marker in the one field that names it', () => {
+    // `label` is the provider's own kind string, copied verbatim (072). A Codex item whose `type` is
     // literally `degraded:tool_call` would otherwise have produced a row byte-identical to a real
-    // erasure and made a live step report a tool call that was never lost.
+    // erasure, reporting a tool call that was never lost.
     const forged = wrapUnknown(
       'codex',
       { type: 'degraded:tool_call' },

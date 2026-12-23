@@ -686,7 +686,7 @@ export function stopOpenToolCalls(state: TranscriptState, sparing?: ReadonlySet<
   // which the turn's own sweep passes as `sparing` (`stopRunningSubAgents`' rule since `695`). A
   // workflow outlives the turn that launched it; marking it here drew *"did not finish"* with its
   // agents not live, while the bar beside it listed it running, until the next progress frame
-  // revived it (0.5–10 s, `smoke:ui` 57). The session boundaries pass nothing.
+  // revived it (0.5–10 s). The session boundaries pass nothing.
   for (const run of Object.values(state.workflows)) {
     if (!run.running) continue
     if (sparing?.has(run.taskId) === true) continue

@@ -849,7 +849,7 @@ const fileManager = fileManagerHere()
         </p>
       </CardSection>
 
-      <!-- Show generated images after open work so pending actions remain first. Each tile contains the image, filename and file kind, with the generation prompt in its title. Use Images for generated pictures and Files for artifacts kept on work. Preserve the `panel-assets` hook used by `tab-flow.mjs`. -->
+      <!-- Show generated images after open work so pending actions remain first. Each tile contains the image, filename and file kind, with the generation prompt in its title. Use Images for generated pictures and Files for artifacts kept on work. -->
       <CardSection
         v-if="props.panel.assets.length > 0"
         class="card-images"

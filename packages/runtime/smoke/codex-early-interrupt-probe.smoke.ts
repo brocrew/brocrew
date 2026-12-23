@@ -39,7 +39,7 @@ import { runEvidence, runScratch } from './run-paths'
  *
  * ## ⛔ The question, and the run that asked it
  *
- * `smoke:ui` step 48 went red on the hidden `main` baseline and green in `695`'s run (`695` F-b,
+ * A step driven through the app went red on `main` and green in `695`'s run (`695` F-b,
  * measured in `697`'s response §9; `697` H-e). The four runs' ledgers and Codex's own rollouts
  * named it (704's response §1): interrupt-and-send was pressed 33 ms and 82 ms after Send in the
  * two runs where it misbehaved, **before Codex's `task_started`**

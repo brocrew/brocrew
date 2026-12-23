@@ -321,14 +321,10 @@ const panel = computed(() => sessionPanel(props.state))
       @compact-now="(intent) => emit('compactNow', intent)"
     >
       <!-- 🔴 **547 · who called whom** — the conversations around this one, and the work that
-             passed between them. ⛔ **Props and NOT a slot**, and the slot was written first: with the
-             band handed in as slot content, `SessionDrawer` would be the component that imports it —
-             and `tab-flow.reach.test.mjs` derives *which tab can reach this hook* from the import
-             graph rooted at each tab's own body. ⚠️ The band's hooks would have been claimed by
-             `open` and reachable from nothing, which is a census going quiet rather than a design
-             improving. ⚑ Forwarded whole either way: this component decides the block's PLACE and
-             nothing about its content, exactly as it does for `SessionBot`, and `506` §1.4's founding
-             sentence stays literally true — *nothing here subscribes to anything*.
+             passed between them. Handed in as props and forwarded whole: this component decides the
+             block's PLACE and nothing about its content, exactly as it does for `SessionBot`, and
+             `506` §1.4's founding sentence stays literally true — *nothing here subscribes to
+             anything*.
 
              ⚠️ **BELOW everything that wants something from you, and that ordering is this panel's
              own.** The sections above are a priority — a permission freezes the composer, a question

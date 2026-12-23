@@ -17,7 +17,7 @@ import { aTurnIsOpen } from './fixtures/a-turn-is-open'
  *
  * ⛔ **What it replaces.** `SessionMachine.completeTurn` renamed ANY provider outcome `interrupted`
  * once an interrupt had been asked — so `probe:codex-early-interrupt`, on `main`'s adapter before
- * `704`, recorded four turns Codex COMPLETED as `interrupted`, and a `smoke:ui` step passed on a
+ * `704`, recorded four turns Codex COMPLETED as `interrupted`, and a run through the app passed on a
  * count Codex ran to sixty.
  *
  * | § | what | the provider's word |

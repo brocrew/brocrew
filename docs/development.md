@@ -45,7 +45,6 @@ docs/                   the guides (installing, API keys, Codex, the data folder
 | `pnpm run engine:check`                                     | Refuse a `node` below `engines.node`, before anything measures the wrong function.  |
 | `pnpm typecheck` / `pnpm lint` / `pnpm test` / `pnpm build` | Individual gates.                                                                   |
 | `pnpm run db:generate`                                      | Regenerate the committed Drizzle migration from `schema.ts`, stamped so it runs.    |
-| `pnpm run smoke:ui`                                         | Launch its own hidden app and drive it against live providers (see below).          |
 
 `pnpm run ci` runs, in this order, and stops at the first that fails: `engine:check` → `typecheck`
 → `lint` → `format:check` → `db:check` → `gate-only:check` → `test` → `build` → `window:check` →
@@ -71,22 +70,12 @@ BroBot behaves like the CLIs it runs: it adds no file- or folder-access restrict
 
 ## Live smokes
 
-`smoke:claude` / `smoke:codex` exercise the adapters directly; `smoke:ui` exercises the whole
-path — renderer → preload → IPC → main-process host → adapter → provider — by clicking an app it
-launches itself, over the Chrome DevTools Protocol. All three talk to the live providers over the
-network, so none is part of `pnpm run ci`.
+`smoke:claude` / `smoke:codex` exercise the adapters directly. Both talk to the live providers over
+the network, so neither is part of `pnpm run ci`.
 
-```
-pnpm run smoke:ui          # screenshots + a per-line log land in /tmp/brobot2-ui-smoke
-```
-
-`smoke:ui` needs no second terminal: it launches this tree's app on a free CDP port with its own
-`--user-data-dir`, **hidden** (`--brobot-hidden` — never shown, titled `BroBot — test`, no Dock
-icon), and stops its whole process group when it ends. It refuses `:9222`
-(`scripts/lib/smoke-target.mjs`) and `:9444`, which is the person's own running BroBot.
-
-To run a second dev app beside another, launch it the same way — every port free, its own
-`--user-data-dir`, the switch after `--`, and `ELECTRON_RUN_AS_NODE` cleared (an agent's shell may
+To run a second dev app beside another, launch it **hidden** (`--brobot-hidden` — never shown,
+titled `BroBot — test`, no Dock icon) — every port free, its own `--user-data-dir`, the switch after
+`--`, and `ELECTRON_RUN_AS_NODE` cleared (an agent's shell may
 export it, and Electron then boots as plain Node):
 
 ```

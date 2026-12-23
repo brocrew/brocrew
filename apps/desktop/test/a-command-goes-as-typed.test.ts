@@ -60,7 +60,7 @@ import { anUnblockingWait } from './helpers/permission-card-on'
  *
  * ⚠️ **What this cannot say**: whether the CLI then RAN the command. That is the provider's half and
  * it is measured where it can be — `probe:claude-command-as-typed` (the CLI, bare vs framed, stamped
- * vs not) and `smoke:ui` steps 62 and 70 (the CLI's own transcript, through the app).
+ * vs not).
  */
 
 const here = dirname(fileURLToPath(import.meta.url))

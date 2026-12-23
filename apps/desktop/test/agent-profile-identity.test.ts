@@ -20,7 +20,7 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
  *
  * ⛔ **What is asserted here is the identity, and what is NOT is one-live-per-profile.** The domain
  * model's *"at most one live provider session per profile"* cannot be armed against this app: one
- * real `smoke:ui` pass has 232 overlapping same-profile live pairs, 83 of them both mid-turn, 5 even
+ * real run had 232 overlapping same-profile live pairs, 83 of them both mid-turn, 5 even
  * when scoped to a single folder — and 166's shipped *"a developer remembers across projects"* is
  * one of them. `§"a profile may hold more than one LIVE session, and that is measured rather than
  * assumed"` pins that decision so it cannot be quietly reversed.
@@ -168,7 +168,7 @@ describe('the agent-profile identity', () => {
         .get(agentIdentityRowId('developer'))
       // ⛔ **Two live sessions for one profile, on purpose.** The first domain model said *"at most one
       // live provider session"*, and a partial unique index over live rows would enforce it — at the
-      // cost of refusing 232 launches measured in a single real `smoke:ui` pass, 166's
+      // cost of refusing 232 launches measured in a single real run, 166's
       // two-projects-one-`developer` among them.
       expect(live).toEqual({ n: 2 })
     })

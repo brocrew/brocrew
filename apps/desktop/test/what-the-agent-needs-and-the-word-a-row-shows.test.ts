@@ -241,11 +241,9 @@ describe('a stale activity cannot make an idle session look busy (099)', () => {
     const state = createTranscript()
     feed(state, { type: 'status', state: 'working' })
     feed(state, { type: 'activity', phase: 'tool', detail: 'Bash' })
-    // ⚠️ **The `turn` event clears it, asserted HERE for the first time.** Until 099 the only thing
-    // holding this was `ui-live-smoke`'s "the activity pill outlived the turn" — and the precedence
-    // fix above now suppresses that pill on an idle session whatever the field says, so a fold that
-    // stopped clearing would have gone from caught to invisible. Named in the response as coverage
-    // this change moved rather than coverage it added.
+    // ⚠️ **The `turn` event clears it, asserted HERE.** The precedence above hides the
+    // pill on an idle session whatever the field says, so on screen a fold that stopped clearing
+    // would be invisible.
     feed(state, { type: 'turn', state: 'completed' })
     expect(state.activity).toBeNull()
 
