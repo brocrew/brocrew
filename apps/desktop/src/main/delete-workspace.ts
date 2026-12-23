@@ -9,6 +9,7 @@ import { PASTED_PART, isSentFileFolderName, pastedImagesRoot } from './runtime/p
 import { WORKSPACE_DIRNAME } from './runtime/workspace'
 import { isAProfilesWork, providerDefinitions, workspaceInstructionNames } from './providers/index'
 import { PROVIDER_HOMES_DIRNAME } from './profiles'
+import { processRuns } from './process-tree'
 import { insideBySpelling, sameFolder, samePath } from './same-folder'
 import { asStartedOn, BROBOT_FOLDER_SIGNS, forgetWorkspace, isBroBotsFolder } from './workspaces'
 
@@ -165,12 +166,7 @@ function aBrowserHolds(folder: string): 'open' | 'closed' | null {
   if (named === null || !Number.isSafeInteger(pid) || pid <= 0) return null
   // ⚑ Its process, whatever host it names: this Mac renamed since the lock was taken, or a copy
   // from another computer, is open only while that process runs here (card 1647).
-  try {
-    process.kill(pid, 0)
-    return 'open'
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ESRCH' ? 'closed' : 'open'
-  }
+  return processRuns(pid) ? 'open' : 'closed'
 }
 
 /**

@@ -14,6 +14,8 @@ import {
   writeNativeExport,
   nativeExportPath,
   EmptyNativeTranscript,
+  EXPORT_FRAME_BATCH,
+  yieldToLoop,
   type SessionBundle,
 } from '../../archive/export-session'
 import { readBundleFile } from '../../archive/read-bundle'
@@ -57,7 +59,11 @@ export class SessionBundles {
     return this.readDeps()
   }
 
-  async exportSession(said: ExportAsked): Promise<ExportedSession> {
+  async exportSession(said: ExportAsked, cancelled: () => boolean): Promise<ExportedSession> {
+    const betweenBatches = async (): Promise<void> => {
+      await yieldToLoop()
+      if (cancelled()) throw new Error('BroCrew is closing, so the export stopped.')
+    }
     const { sessionId } = said
     const kind = said.exportKind
     const targetDir = this.deps.exportDirectory()
@@ -97,15 +103,19 @@ export class SessionBundles {
     }
     if (kind === 'bundle') {
       const sourceSessionIds = this.deps.store.sourceSessionIds(sessionId)
-      const written = await writeBundleExport(join(targetDir, `${sessionId}.brobot-session.json`), {
-        meta: { ...meta, ...(sourceSessionIds.length === 0 ? {} : { sourceSessionIds }) },
-        format: support.format,
-        frames: linesAsRows(path),
-        // The ledger is windowed for the same reason the frames are: a bundle carries BOTH, so
-        // streaming only the file would have been a bound in name only.
-        ledger: (from, limit) => this.deps.store.eventsFrom(sessionId, from, limit),
-        generation: () => this.deps.store.theActiveGeneration(sessionId),
-      })
+      const written = await writeBundleExport(
+        join(targetDir, `${sessionId}.brobot-session.json`),
+        {
+          meta: { ...meta, ...(sourceSessionIds.length === 0 ? {} : { sourceSessionIds }) },
+          format: support.format,
+          frames: linesAsRows(path),
+          // The ledger is windowed for the same reason the frames are: a bundle carries BOTH, so
+          // streaming only the file would have been a bound in name only.
+          ledger: (from, limit) => this.deps.store.eventsFrom(sessionId, from, limit),
+          generation: () => this.deps.store.theActiveGeneration(sessionId),
+        },
+        { betweenBatches },
+      )
       return {
         kind,
         path: written.path,
@@ -119,6 +129,8 @@ export class SessionBundles {
     const written = await writeNativeExport(
       nativeExportPath(row.provider, targetDir, row.ref, row.createdAt, path),
       linesAsRows(path, true),
+      EXPORT_FRAME_BATCH,
+      betweenBatches,
     ).catch((error: unknown) => {
       if (error instanceof EmptyNativeTranscript) {
         throw new Error(

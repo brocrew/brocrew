@@ -318,6 +318,11 @@ export class LibraryImport {
     return this.archives.drain()
   }
 
+  /** Work of the person's own that a quit stops and waits for. */
+  untilTheQuit<T>(work: (cancelled: () => boolean) => Promise<T>): Promise<T> {
+    return this.archives.alongside(work)
+  }
+
   async listLibrary(query: LibraryQuery = {}): Promise<LibraryPage> {
     return readLibrary(this.libraryDeps(), query)
   }

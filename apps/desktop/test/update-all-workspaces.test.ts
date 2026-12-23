@@ -77,6 +77,7 @@ function cluster(held = false, ownerReady = false) {
       },
       install: () => journal.push(`native install ${i}`),
       quitting: () => quitting.has(folder),
+      running: (workspace) => actors.has(workspace.folder),
       reopen: () => journal.push(`reopen ${i}`),
       stayStopped: () => journal.push(`stays stopped ${i}`),
     })
@@ -321,6 +322,15 @@ it('a ready workspace whose own earlier attempt ended still says it stopped for 
   await expect(c.second.restart('0.2.24')).rejects.toThrow('disk full')
   expect(c.journal.filter((step) => step.startsWith('stays stopped'))).toEqual(['stays stopped 1'])
   expect(c.first.stoppedWithoutUpdate()).toBe(true)
+})
+
+it('a workspace prepared by one that then disappears can still be quit', async () => {
+  const c = cluster()
+  const owner = { folder: '/workspace-0', pid: 1 }
+  await c.first.receive({ kind: 'prepare', owner })
+  expect(c.first.holdQuit()).toBe(true)
+  c.actors.delete(owner.folder)
+  expect(c.first.holdQuit()).toBe(false)
 })
 
 it('does not elect a different installer when the workspace owning an active operation disappears', async () => {

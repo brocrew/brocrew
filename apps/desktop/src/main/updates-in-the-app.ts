@@ -10,6 +10,7 @@ import { defaultDataFolder, workspaceOf } from './data-folder'
 import { feedOfTheApp } from './release-feed'
 import { otherDataFolder } from './launch-presentation'
 import { macAppProcesses, otherBroBotsRunning } from './other-brobots'
+import { processRuns } from './process-tree'
 import { readWorkspaceForUpdate, requestWorkspaceUpdate } from './one-host-gate'
 import { readWorkspaceList, workspaceListFile } from './workspaces'
 import { packagedWorkspaceOwners } from './workspace-routing-store'
@@ -172,6 +173,7 @@ export function startUpdates(options: {
     request: requestWorkspaceUpdate,
     prepare: options.prepareForQuit,
     quitting: options.quitting,
+    running: ({ pid }) => processRuns(pid),
     // A later turn, so the reply to the workspace that asked is written before this one quits.
     reopen: () =>
       setImmediate(() => {

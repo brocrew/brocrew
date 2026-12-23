@@ -6895,7 +6895,9 @@ export class RuntimeHost implements LiveHost {
   })
 
   exportSession(said: ExportAsked): Promise<ExportedSession> {
-    return this.sessionBundles.exportSession(said)
+    return this.libraryImport.untilTheQuit((cancelled) =>
+      this.sessionBundles.exportSession(said, cancelled),
+    )
   }
 
   importBundleFile(path: string): Promise<ImportedBundle> {
