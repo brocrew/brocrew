@@ -1,6 +1,6 @@
 import { scrollLines } from './scroll-lines'
 import { afterEach, describe, expect, it } from 'vitest'
-import { defineComponent, h, nextTick, type Component } from 'vue'
+import { defineComponent, h, nextTick, ref, type Component } from 'vue'
 import TranscriptView from '../../src/renderer/src/components/TranscriptView.vue'
 import { foldWindow } from '../../src/renderer/src/lib/transcript-window'
 import type { PermissionItem, PermissionOutcome } from '../../src/renderer/src/lib/transcript'
@@ -114,5 +114,113 @@ describe('Jump to latest where the newest messages are not loaded', () => {
     const last = mounted.host.querySelector<HTMLElement>('.entry[data-item="item_card"]')!
     const covered = last.getBoundingClientRect().bottom - jump!.getBoundingClientRect().top
     expect(covered, 'Jump to latest covers the last row').toBeLessThanOrEqual(0)
+  })
+})
+
+describe('an answer to a card the reader had to scroll up to', () => {
+  /** A press on Approve with `after` rows below the card. `taken` settles it and adds `more` rows. */
+  async function pressed(after: number) {
+    const outcome = ref<PermissionOutcome | null>(null)
+    const later = ref(0)
+    const rows = (from: number, count: number) => foldWindow(scrollLines(from, count)).items
+    const Host = defineComponent({
+      name: 'AnswerHost',
+      setup: () => () =>
+        h(TranscriptView as Component, {
+          items: [
+            ...rows(1, 40),
+            { ...card, outcome: outcome.value },
+            ...rows(41, after),
+            ...rows(141, later.value),
+          ],
+          jumpToLatest: async () => {},
+        }),
+    })
+    const mounted = mount(Host, {}, { width: 600, height: 430 })
+    await drawnReady()
+    await settle()
+    const box = mounted.q('transcript')
+    const left = () => box.scrollHeight - box.scrollTop - box.clientHeight
+    const allow = mounted.q('permission-allow')
+    allow.scrollIntoView({ block: 'end' })
+    await settle()
+    expect(left(), 'the end is in view at the press').toBeGreaterThan(40)
+    allow.click()
+    await settle()
+    const write = async (more: number) => {
+      later.value += more
+      await settle()
+    }
+    const taken = async (more: number) => {
+      outcome.value = 'allow'
+      await write(more)
+    }
+    const height = async (px: number) => {
+      mounted.host.style.height = `${px}px`
+      await settle()
+    }
+    return { box, left, taken, write, height }
+  }
+
+  it.each([0, 5])('follows what comes next, %i rows arriving with it', async (more) => {
+    const { left, taken, write } = await pressed(0)
+    await taken(more)
+    expect(left()).toBeLessThanOrEqual(1)
+    await write(3)
+    expect(left()).toBeLessThanOrEqual(1)
+  })
+
+  it('follows someone who moved down a little before the answer was taken', async () => {
+    const { box, left, taken, write } = await pressed(0)
+    box.scrollTop += 20
+    await settle()
+    expect(left()).toBeGreaterThan(0)
+    await taken(0)
+    await write(3)
+    expect(left()).toBeLessThanOrEqual(1)
+  })
+
+  it('leaves someone reading further up where they are, also when the window grows to the end', async () => {
+    const { box, left, taken, write, height } = await pressed(20)
+    const was = box.scrollTop
+    await taken(3)
+    await write(3)
+    expect(box.scrollTop).toBe(was)
+    await height(430 + left() + 20)
+    expect(left()).toBeLessThanOrEqual(1)
+    await write(5)
+    // The browser may shift the box a little by itself; a follow would take it to the end.
+    expect(left()).toBeGreaterThan(200)
+    await height(430)
+    expect(left()).toBeGreaterThan(300)
+  })
+
+  it('leaves someone reading the rows that came before the answer was taken', async () => {
+    const { box, left, taken, write } = await pressed(0)
+    await write(20)
+    box.scrollTop += left() / 2
+    await settle()
+    const was = box.scrollTop
+    await taken(0)
+    // The card above them folds up, and the browser keeps the row they read in its place.
+    expect(left()).toBeGreaterThan(300)
+    expect(box.scrollTop).toBeLessThanOrEqual(was)
+    const then = box.scrollTop
+    await write(5)
+    expect(box.scrollTop).toBe(then)
+  })
+
+  it('leaves someone who scrolled up after the press, also when the window grows to the end', async () => {
+    const { box, left, taken, write, height } = await pressed(0)
+    box.scrollTop -= 300
+    await settle()
+    const was = box.scrollTop
+    await taken(0)
+    expect(box.scrollTop).toBe(was)
+    await height(430 + left() + 20)
+    expect(left()).toBeLessThanOrEqual(1)
+    await write(5)
+    await height(430)
+    expect(left()).toBeGreaterThan(300)
   })
 })
