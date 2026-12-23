@@ -202,7 +202,11 @@ const idle = computed(() => props.busy === 'idle')
     <!-- ⚠️ When a remedy is NOT on offer, the provider's own reason takes its place. The renderer
          owns no copy of its own for this, so a reason that goes stale is fixed in one place — and
          the two are shown separately because they are two different facts (098 review). -->
-    <p v-if="remedies && !canSignIn" class="sign-in-caveat" data-cy="sign-in-unavailable">
+    <p
+      v-if="remedies && !canSignIn && !props.offerProviders"
+      class="sign-in-caveat"
+      data-cy="sign-in-unavailable"
+    >
       Sign-in unavailable.
     </p>
     <p v-if="remedies && !canReprovision" class="sign-in-caveat" data-cy="sign-in-no-copy">
