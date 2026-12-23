@@ -433,7 +433,7 @@ async function updateTheWayTheOldBuildDoes(label, installerArgs, oldRun, folderA
   }
   await sleep(60_000)
   facts.firstListEnded = done !== null
-  facts.secondsToListAfterItCameBack = done === null ? null : seconds(Date.now() - began)
+  facts.secondsFromTheUpdateToTheList = done === null ? null : seconds(stampOf(logLines().filter((line) => /first-list end/.test(line) && stampOf(line) >= startedAt).at(0)) - startedAt)
   facts.mainProcessesAfterAMinute = mainOnes(processesOf(folder)).length
   facts.newLaunchesInTheLog = launchIds().filter((id) => !oldIds.has(id)).length
   facts.indexesBuilt = builtCount()
@@ -451,11 +451,28 @@ async function updateTheWayTheOldBuildDoes(label, installerArgs, oldRun, folderA
 /** The default workspace's data folder: the one an old build started with no data folder makes. */
 function defaultFolderMade(sinceMs) {
   const roots = [process.env.APPDATA, process.env.LOCALAPPDATA].filter(Boolean)
-  for (const root of roots)
-    for (const name of readdirSync(root)) {
-      const logs = join(root, name, 'logs', 'brocrew.log')
-      if (existsSync(logs) && statSync(logs).mtimeMs >= sinceMs - 5000) return join(root, name)
+  const look = (dir, depth) => {
+    if (depth > 3 || !existsSync(dir)) return null
+    const log = join(dir, 'logs', 'brocrew.log')
+    if (existsSync(log) && statSync(log).mtimeMs >= sinceMs - 5000) return dir
+    for (const name of readdirSync(dir)) {
+      if (/^(Programs|Temp|Microsoft|Packages|pip|npm|NuGet)$/i.test(name)) continue
+      const inner = join(dir, name)
+      try {
+        if (statSync(inner).isDirectory()) {
+          const found = look(inner, depth + 1)
+          if (found !== null) return found
+        }
+      } catch {
+        // A folder that cannot be read is no candidate.
+      }
     }
+    return null
+  }
+  for (const root of roots) {
+    const found = look(root, 0)
+    if (found !== null) return found
+  }
   return null
 }
 
@@ -530,6 +547,12 @@ async function main() {
     }
   }
 
+  if (DEFAULT_UPDATE) {
+    // The old build was put back for the default workspace's case; the new one goes over it again.
+    const back = runInstaller(NEW, 'new again, for the cases that follow')
+    update.folder = back.folder
+    update.exe = back.exe
+  }
   // The first start after the update, with the picture and the timeline, from the old build's state.
   resetToTheOldState()
   const started = await startAndFinish(update.exe, 'U-first-start-after-update')
