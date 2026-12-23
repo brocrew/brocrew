@@ -80,7 +80,6 @@ function stateAt(step: SetupStep, facts: SetupFacts): SetupState | null {
       }
       if (auth.state === 'stale') return { step, kind: 'expired' }
       if (auth.state === 'unknown') return { step, kind: 'cannot-check' }
-      if (auth.why === 'unreadable') return { step, kind: 'cannot-check' }
       if (auth.why === 'expired') return { step, kind: 'expired' }
       return { step, kind: 'sign-in' }
     }
