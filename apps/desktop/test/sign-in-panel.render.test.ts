@@ -103,7 +103,7 @@ describe('SignInPanel — the two ways out, and the difference between them (098
     expect(codex).not.toContain('data-cy="sign-in-unavailable"')
 
     // ⚠️ The pairing, and the whole of 039's rule: nothing in the component names a provider. Hand
-    // it Claude's real declarations and BOTH buttons go, replaced by the ADAPTER's own reasons.
+    // it Claude's real declarations and BOTH buttons go.
     const claude = await render({
       ...base,
       state: ABSENT,
@@ -113,7 +113,6 @@ describe('SignInPanel — the two ways out, and the difference between them (098
     })
     expect(claude).not.toContain('data-cy="sign-in-start"')
     expect(claude).toContain('data-cy="sign-in-unavailable"')
-    expect(claude).toContain('With no API key saved')
   })
 
   it('beside the way to Providers it does not call the sign-in unavailable', async () => {
@@ -141,8 +140,8 @@ describe('SignInPanel — the two ways out, and the difference between them (098
       reprovision: CLAUDE_COPY,
     })
     expect(claude).not.toContain('data-cy="sign-in-reprovision"')
-    expect(claude).toContain('data-cy="sign-in-no-copy"')
-    expect(claude).toContain('Claude uses this computer')
+    // Nor does it say why: nobody missing a sign-in is looking for a copy.
+    expect(claude).not.toContain('Nothing to copy')
     // And the choice-between-two-remedies sentence is withheld, because there is no choice here.
     expect(claude).not.toContain('data-cy="sign-in-caveat"')
 
@@ -150,7 +149,6 @@ describe('SignInPanel — the two ways out, and the difference between them (098
     const codex = await render({ ...base, state: STALE })
     expect(codex).toContain('data-cy="sign-in-reprovision"')
     expect(codex).toContain('data-cy="sign-in-caveat"')
-    expect(codex).not.toContain('data-cy="sign-in-no-copy"')
   })
 
   it('shows a Cancel only while a sign-in is actually waiting on the browser', async () => {
