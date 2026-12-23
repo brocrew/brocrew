@@ -229,6 +229,7 @@ export class FirstLaunches {
         ? {}
         : { handedOnTheServer: agent.handedOnTheServer }),
       ...(onAServer(connection) ? { configNow: () => agent.afterStart().config } : {}),
+      readSavedMethods: agent.readSavedMethods,
       id,
       provider: input.provider,
       cwd,

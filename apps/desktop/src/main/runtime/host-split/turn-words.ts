@@ -95,7 +95,7 @@ interface TurnWordsHost {
 
 type TurnWordsDeps = { readonly store: SessionStore } & Pick<
   RuntimeHostDeps,
-  'plugins' | 'providerHomePath' | 'readPromptSkills' | 'readSavedMethodsFor'
+  'plugins' | 'providerHomePath' | 'readPromptSkills'
 >
 
 /** The words a turn carries: what this life owes, the facts at hand, what a stop ended, and the stamp. */
@@ -202,9 +202,10 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     const profile = foldProfileName(profileId)
     const notes = this.deps.store.currentOwnNotesOf(profile)?.notes
     const rules = this.host.currentRulesOf(profile)
+    const itsOnAServer = onAServer(session.connection)
     const plugins = pluginInstructionSection(
       readPluginInstructions(this.deps.plugins),
-      onAServer(session.connection),
+      itsOnAServer,
     )
     const starter = this.host.promptStarter(this.host.slots().get(session.id)?.spawnedBy ?? null)
     const roster = this.profilePeers(profile, session.id)
@@ -262,8 +263,8 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
         at: rules.writtenAt,
       })
     }
-    const reading = this.deps.readSavedMethodsFor?.(profile, now)
-    const leftOutMethods = reading?.kind === 'read' ? reading.leftOutEntries : undefined
+    const reading = session.readSavedMethods(profile, now)
+    const leftOutFiles = (reading?.kind === 'read' ? reading.leftOutFiles : undefined) ?? []
     if (reading !== undefined) {
       const refused = reading.kind === 'refused'
       const text = refused
@@ -274,7 +275,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
         revision: refused ? reading.refusal.kind : 'available',
         description: SAVED_METHODS,
         text,
-        at: now,
+        at: reading.readAt,
         observed: true,
         empty: !refused,
       })
@@ -282,14 +283,14 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
     if (reading !== undefined && reading.kind !== 'refused') {
       readCollections.push('method:')
       const leftOut = savedMethodsLeftOutNotice(reading)
-      const omittedEntries = [...(leftOutMethods ?? [])].sort(([a], [b]) => a.localeCompare(b))
+      const omittedEntries = [...leftOutFiles].sort(([a], [b]) => a.localeCompare(b))
       promptUpdates.push({
         key: 'methods-left-out',
         revision:
           leftOut === null ? '' : sha256Hex(Buffer.from(JSON.stringify([leftOut, omittedEntries]))),
         description: SAVED_METHODS,
         text: leftOut ?? 'No saved-method entries are left out.',
-        at: now,
+        at: reading.readAt,
         observed: true,
         empty: leftOut === null,
       })
@@ -302,13 +303,14 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
           ),
           description: savedMethodsHeading(reading.folder),
           text: savedMethodLine(method),
-          at: now,
+          at: reading.readAt,
           observed: true,
           group: true,
         })
       }
     }
-    const skills = this.deps.readPromptSkills?.()
+    // This computer's shared skills and memory folders are not on a server.
+    const skills = itsOnAServer ? undefined : this.deps.readPromptSkills?.()
     if (skills !== undefined) {
       readCollections.push(PROMPT_SKILL_PREFIX)
       for (const skill of skills.entries) {
@@ -322,7 +324,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
       }
     }
     const editableMemoryFolders: string[] = []
-    for (const provider of SUPPORTED_PROVIDERS) {
+    for (const provider of itsOnAServer ? [] : SUPPORTED_PROVIDERS) {
       const own = provider === session.provider
       const home = own ? session.providerHome : this.deps.providerHomePath(provider, profileId)
       const memory = providerKnowledge[provider].memory
@@ -345,7 +347,7 @@ ${this.whatThisAppAddsAtItsEnd(session, facts)}`
       promptUpdates,
       readCollections,
       editableMemoryFolders,
-      leftOutMethods,
+      leftOutMethods: new Set(leftOutFiles.map(([path]) => path)),
     }
   }
 

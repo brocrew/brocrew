@@ -44,7 +44,8 @@ export type SavedMethodsReading =
       readonly methods: readonly SavedMethod[]
       readonly leftOut: number
       readonly leftOutReasons?: SavedMethodsLeftOut
-      readonly leftOutEntries?: ReadonlyMap<string, readonly SavedMethodLeftOutReason[]>
+      /** By full path; pairs, since a server sends its reading as text and a map is not text. */
+      readonly leftOutFiles?: readonly (readonly [string, readonly SavedMethodLeftOutReason[]])[]
       /**
        * The index as sent: a heading naming the folder, then one line per kept method; empty
        * when no method was kept.
@@ -122,14 +123,14 @@ export function readSavedMethods(folder: string, now: number): SavedMethodsReadi
     const methods: SavedMethod[] = []
     let leftOut = 0
     const leftOutReasons: Partial<Record<SavedMethodLeftOutReason, number>> = {}
-    const leftOutEntries = new Map<string, SavedMethodLeftOutReason[]>()
+    const leftOutFiles = new Map<string, SavedMethodLeftOutReason[]>()
     const leaveOut = (reason: SavedMethodLeftOutReason, file?: string): void => {
       leftOut += 1
       leftOutReasons[reason] = (leftOutReasons[reason] ?? 0) + 1
       if (file !== undefined) {
         const path = join(folder, file)
-        const reasons = leftOutEntries.get(path)
-        if (reasons === undefined) leftOutEntries.set(path, [reason])
+        const reasons = leftOutFiles.get(path)
+        if (reasons === undefined) leftOutFiles.set(path, [reason])
         else reasons.push(reason)
       }
     }
@@ -163,7 +164,7 @@ export function readSavedMethods(folder: string, now: number): SavedMethodsReadi
       readAt: now,
       methods,
       leftOut,
-      ...(leftOut === 0 ? {} : { leftOutReasons, leftOutEntries }),
+      ...(leftOut === 0 ? {} : { leftOutReasons, leftOutFiles: [...leftOutFiles] }),
       index: sent,
     }
   } catch (error) {

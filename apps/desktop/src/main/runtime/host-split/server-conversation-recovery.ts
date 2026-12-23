@@ -431,6 +431,8 @@ export class ServerConversationRecovery {
           cwd: row.cwd,
           providerHome: '',
           configNow: () => NO_PROVIDER_CONFIG,
+          // The server says them after a start, and this program started before.
+          readSavedMethods: () => undefined,
           memoryNotes: { dir: null, names: new Set() },
           handedOnTheServer: result.server.files,
           createdApprovalMode: store.findLive(sessionId)?.approvalMode ?? 'ask',

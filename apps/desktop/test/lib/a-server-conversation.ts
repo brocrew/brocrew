@@ -6,8 +6,10 @@ import { expect, vi } from 'vitest'
 import { withAgentLaunch } from '../../src/main/agent-launch'
 import { addServerConnection } from '../../src/main/connections/records'
 import type { PluginInstructionSource } from '../../src/main/plugins/instructions'
+import type { RuntimeHostDeps } from '../../src/main/runtime/host-dependencies'
 import { RuntimeHost } from '../../src/main/runtime/runtime-host'
 import { executeRuntimeCommand } from '../../src/main/runtime/ipc'
+import type { SavedMethodsReading } from '../../src/main/saved-methods'
 import { aDoor, aSignInRecord } from '../helpers/a-door'
 import { aServiceWorld } from '../helpers/a-service-world'
 import { deferredRelease } from '../helpers/test-timing'
@@ -29,6 +31,8 @@ export function fixture(
   routes: readonly (typeof A_ROUTE)[] = [],
   plugins?: PluginInstructionSource,
   provider: 'codex' | 'claude' = 'codex',
+  /** What the server reads of its own saved methods once a program there has started. */
+  savedMethodsThere: () => SavedMethodsReading | undefined = () => undefined,
 ) {
   const world = aServiceWorld()
   const connection = addServerConnection(world.db, {
@@ -59,6 +63,7 @@ export function fixture(
       afterStart: () => ({
         config: fixtureProviderConfig(provider, providerHome),
         memoryNotes: { dir: null, names: [] },
+        savedMethods: savedMethodsThere(),
       }),
     })
   const turns = serverTurns()
@@ -151,10 +156,12 @@ export function fixture(
       startGapMs?: number
       resumeTimeouts?: Partial<Record<'codex' | 'claude', number>>
     } = {},
+    ofThisComputer: Pick<RuntimeHostDeps, 'readPromptSkills' | 'readSavedMethodsFor'> = {},
   ) =>
     new RuntimeHost({
       ...timing,
       ...fixtureHostPaths(() => world.folder),
+      ...ofThisComputer,
       store: world.store,
       door,
       deferStartupUntilFirstList,
