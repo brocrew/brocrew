@@ -10,7 +10,7 @@ A person tests the release once on the RC. That human acceptance carries to the 
 
 ## Required full-size made-up workspace qualification before every cut
 
-Before creating a version tag, run the full fictional workspace qualification on the exact selected release commit, on a machine with room for a full-size made-up workspace, which the test builds itself in a temporary folder. The checkout must contain the release commit. The command is:
+Before creating a version tag, run the full fictional workspace qualification on the exact selected release commit, on a machine with room for a full-size made-up workspace, which the test builds itself in a temporary folder. Run this in a checkout at that commit:
 
 ```sh
 release_sha="$(git -C "$release_checkout" rev-parse HEAD)"
@@ -18,8 +18,6 @@ pnpm exec vitest run --config vitest.gate-only.config.ts \
   --project gate-only-desktop \
   apps/desktop/gate-only/window-workspace-memory.test.ts --maxWorkers=1
 ```
-
-Run it in the checkout at `release_sha`.
 
 Retain the full source SHA/tree, command, machine, fixture counts, query timings and terminal output. This qualification uses 1,960 fictional conversations, 115,640 turns and 10,291,960 events, with the production worker limits of 128 MB old generation and 16 MB young generation. Require all 1,960 expected conversation IDs, complete legacy list reads, zero worker OOMs, zero main-thread history reads and the asserted query deadline. A missing receipt, failure or different release source stops the cut; qualify the actual selected source before proceeding.
 

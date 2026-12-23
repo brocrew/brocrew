@@ -19,8 +19,7 @@ configuration itself. The controller's BroCrew-owned proposal callback remains
 responsible for person confirmation and revision-checked Apply.
 
 The Chrome page's reply decoder uses the host's `ok/data` and `ok:false/error` shape.
-The page groups tabs within their profile card using text nodes, and has a neutral light/dark palette with BroCrew’s font stack, rounded controls and cards. The isolated page follows the OS colour scheme. `plugins/chrome/UI-PROVENANCE.json` pins the
-source/destination digests. The offline smoke helper rebuilds the
+The page groups tabs within their profile card using text nodes, and has a neutral light/dark palette with BroCrew’s font stack, rounded controls and cards. The isolated page follows the OS colour scheme. The offline smoke helper rebuilds the
 archive, preserves its server/runtime bytes, updates file digests and manifest,
 and verifies it using an in-memory fictional catalogue and package digests. It publishes
 no catalogue.
