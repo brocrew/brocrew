@@ -253,6 +253,7 @@ describe('the window changes size', () => {
         await frame()
         await frame()
         await page.append()
+        expect(fromBottom(box), 'the new text was followed').toBeGreaterThan(0)
       }
       expect(fromBottom(box)).toBeGreaterThanOrEqual(300)
       box.scrollTop = box.scrollHeight
