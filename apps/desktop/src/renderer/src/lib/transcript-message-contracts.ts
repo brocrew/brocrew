@@ -311,6 +311,8 @@ export interface NoticeItem {
    * the whole text on the title.
    */
   providersWords?: true
+  /** What a warning about a usage limit warned of, so the refusal it warned of can replace it. */
+  limitWarned?: Extract<TranscriptEvent, { type: 'error' }>['providerLimit']
   /**
    * What the refused call was told, quoted from its tool receipt or the host's kept copy,
    * with sess_ handles replaced (withoutHandles). tellItsRefusal sets it only when exactly one
