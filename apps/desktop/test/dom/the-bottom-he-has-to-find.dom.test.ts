@@ -223,4 +223,43 @@ describe('the window changes size', () => {
     expect(Math.abs(row.getBoundingClientRect().top - top() - was)).toBeLessThanOrEqual(1)
     expect(fromBottom(box)).toBeGreaterThan(500)
   })
+
+  // The browser moves a box up when it grows past its end or its text gets shorter, and says so before
+  // or after the size is seen.
+  it.each([
+    ['before', true],
+    ['after', false],
+  ])(
+    'taller and back: a reader a little way up is not taken to the end, the scroll told %s the size',
+    async (_, laidOutAtOnce) => {
+      const page = paged(run(1_000, 60))
+      await frame()
+      const box = page.box()
+      box.scrollTop -= 300
+      await frame()
+      await frame()
+      for (const height of [900, 500]) {
+        page.view.host.style.height = `${height}px`
+        if (laidOutAtOnce) box.getBoundingClientRect()
+        await frame()
+        await frame()
+        const [other, last] = page.rows().slice(-2)
+        other!.style.display = 'none'
+        await frame()
+        await frame()
+        // The browser can move the box along when the text it holds on to is pushed down.
+        last!.style.paddingBottom = '24px'
+        if (fromBottom(box) <= 24) box.scrollTop = box.scrollHeight
+        await frame()
+        await frame()
+        await page.append()
+      }
+      expect(fromBottom(box)).toBeGreaterThanOrEqual(300)
+      box.scrollTop = box.scrollHeight
+      await frame()
+      await frame()
+      await page.append()
+      expect(fromBottom(box)).toBe(0)
+    },
+  )
 })

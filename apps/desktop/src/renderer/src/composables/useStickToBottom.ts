@@ -15,10 +15,12 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
   const endInView = ref(true)
 
   /**
-   * After a gesture released the follow: whether the end has left the view since, or `null` when
-   * nothing released it. While the end has not left, no scroll re-arms the follow: a jump's first
-   * frames still sit near the end, and a scroll event the follow's own pin queued can arrive after
-   * the release. Once it has left, arriving at the end again re-arms it, wherever the end now is.
+   * After a gesture released the follow, or the end came into the view of a reader who had left it
+   * without their scroll, as when the window grows: whether the end has left the view since, or
+   * `null` when neither happened. While the end has not left, no scroll re-arms the follow: a jump's
+   * first frames still sit near the end, a scroll event the follow's own pin queued can arrive after
+   * the release, and the browser can move the box along with the text. Once it has left, arriving at
+   * the end again re-arms it, wherever the end now is.
    */
   let leftTheEnd: boolean | null = null
 
@@ -28,6 +30,8 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
    * ResizeObserver is about to bring the box back to it.
    */
   let lookedAt = ''
+  /** Where the last scroll event found the box. */
+  let was = 0
   const sizeOf = (node: HTMLElement): string => `${node.clientWidth}x${node.clientHeight}`
 
   function measure(node: HTMLElement): boolean {
@@ -38,8 +42,14 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
 
   function onScroll(): void {
     const node = el.value
-    if (!node || (stuck && sizeOf(node) !== lookedAt)) return
+    if (!node) return
+    const down = node.scrollTop > was
+    was = node.scrollTop
+    if (stuck && sizeOf(node) !== lookedAt) return
     const atEnd = measure(node)
+    // A reader arrives at the end on the way down. A box that grew, or whose text got shorter, is
+    // moved up by the browser until its end is in view.
+    if (atEnd && !stuck && !down) leftTheEnd = false
     if (leftTheEnd === false) return
     if (atEnd) leftTheEnd = null
     stuck = atEnd
@@ -65,7 +75,8 @@ export function useStickToBottom(signal: () => unknown, thresholdPx = 40) {
     if (stuck && node.scrollHeight - node.clientHeight - node.scrollTop >= 1)
       node.scrollTop = node.scrollHeight
     lookedAt = sizeOf(node)
-    measure(node)
+    const away = !endInView.value
+    if (measure(node) && away && !stuck) leftTheEnd = false
   }
 
   function resume(): void {
