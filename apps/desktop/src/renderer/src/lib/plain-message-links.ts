@@ -1,7 +1,7 @@
 /** Person messages are literal text; only bare work labels acquire controls. */
 export function personMessageParts(source: string): Array<{ text: string; label: boolean }> {
   const parts: Array<{ text: string; label: boolean }> = []
-  const labels = /(?<![\w./\\-])W\d+(?:\.\d+)*(?![\w/\\-]|\.[\w/\\])/g
+  const labels = /(?<![\w./\\-])W[1-9]\d*(?:\.[1-9]\d*)*(?![\w/\\-]|\.[\w/\\])/g
   let end = 0
   for (const hit of source.matchAll(labels)) {
     parts.push({ text: source.slice(end, hit.index), label: false })

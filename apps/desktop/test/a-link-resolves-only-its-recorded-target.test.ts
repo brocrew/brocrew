@@ -20,6 +20,8 @@ const missing = (kind = 'conversation') => ({
 })
 
 const deleted = (kind = 'conversation') => ({ ...missing(kind), state: 'deleted' })
+/** The definite no: no work holds this label. */
+const nothing = { ...missing('piece'), state: 'none' }
 
 describe('a link resolves only its recorded target', () => {
   let world: AServiceWorld
@@ -141,11 +143,35 @@ describe('a link resolves only its recorded target', () => {
 
   it('never calls a label deleted: nothing tells a deleted label from one never given', async () => {
     const root = world.store.rootOf(conversation)!
-    const labels = [root.label, 'W999.999', `${root.label}.999`]
+    const labels = [root.label, 'W999.999', `${root.label}.999`, 'W1234567890.1234567890']
     expect((await host.deleteConversation(conversation, ['records'], world.window)).done).toBe(true)
     for (const label of labels)
       for (const target of [label, conversationLink(label), pieceLink(label)])
-        expect(await host.resolveLink(target)).toEqual(missing('piece'))
+        expect(await host.resolveLink(target)).toEqual(nothing)
+  })
+
+  it('answers a label no work holds with the definite no, and the work given later with its owner', async () => {
+    world.anAgent('helper', 'normal')
+    const root = world.store.rootOf(conversation)!
+    const coming = `${root.label}.1`
+    expect(await host.resolveLink(coming)).toEqual(nothing)
+    const given = await world.gives(host, conversation, 'helper', { title: 'Check the train' })
+    if (!given.ok) throw new Error(given.refusal.reason)
+    expect(given.label).toBe(coming)
+    expect(await host.resolveLink(coming)).toMatchObject({
+      state: 'available',
+      kind: 'piece',
+      opens: { sessionId: given.owner },
+    })
+  })
+
+  it('does not call a label no work holds when the lookup itself failed', async () => {
+    const root = world.store.rootOf(conversation)!
+    vi.spyOn(world.store, 'workByLabel').mockImplementation(() => {
+      throw new Error('fictional unread record')
+    })
+    expect(await host.resolveLink(root.label)).toEqual(missing('piece'))
+    expect(await host.resolveLink(conversationLink(root.label))).toEqual(missing('piece'))
   })
 
   it('a label written where the id belongs opens what the label alone opens, at any depth', async () => {
@@ -218,10 +244,10 @@ describe('a link resolves only its recorded target', () => {
   })
 
   it.each(['W9007199254740992', 'W1.9007199254740992'])(
-    'keeps an invalid numeric label %s unavailable without a piece lookup',
+    'answers an invalid numeric label %s with the definite no, without a piece lookup',
     async (target) => {
       const lookup = vi.spyOn(world.store, 'workByLabel')
-      expect(await host.resolveLink(target)).toEqual(missing('piece'))
+      expect(await host.resolveLink(target)).toEqual(nothing)
       expect(lookup).not.toHaveBeenCalled()
     },
   )
