@@ -854,6 +854,7 @@ onUnmounted(() => {
             :on-read-command-output="readCommandOutput"
             :on-read-tool-answer="readToolAnswer"
             @reopen-sign-in="activeId && reopenSignIn(activeId)"
+            @open-providers="openProviderSettings"
             @cancel-queued="cancelQueued"
             @stop-queued="stopQueued"
             @hand-back="activeId && handBack(activeId)"
