@@ -27,7 +27,7 @@ import { installAgentHost, NODE_VERSION, removeAgentHost } from '../src/main/rem
 import type { Provider, ProviderConnection } from '@brobot2/shared'
 import type { ServerLink } from '../src/main/connections/server-link'
 import { aDoorOverServers } from './helpers/a-door'
-import { pollUntil } from './helpers/test-timing'
+import { deferredRelease, pollUntil } from './helpers/test-timing'
 
 vi.mock('node:child_process', async (importOriginal) => {
   const childProcess = await importOriginal<typeof import('node:child_process')>()
@@ -395,7 +395,11 @@ describe.skipIf(process.platform === 'win32')(
     })
 
     /** The app's door over connections on the stand-in server, which a test removes from. */
-    function aDoorOnTheBox(first: readonly [string, Provider][]) {
+    function aDoorOnTheBox(
+      first: readonly [string, Provider][],
+      /** Holds what a removal does on the server. */
+      mayRemove: Promise<void> = Promise.resolve(),
+    ) {
       const onTheBox = (id: string, provider: Provider): ProviderConnection => ({
         id,
         provider,
@@ -409,7 +413,8 @@ describe.skipIf(process.platform === 'win32')(
       const link: ServerLink = {
         check: (of, signal) => checkAgentHost(of, program, options({ signal })),
         models: (of, signal) => agentHostModels(of, options({ signal })),
-        remove: (of) => removeAgentHost(of.host, of.connection, options().ssh),
+        remove: (of) =>
+          mayRemove.then(() => removeAgentHost(of.host, of.connection, options().ssh)),
         runtime: () => {
           throw new Error('No turn runs in this test')
         },
@@ -505,6 +510,23 @@ describe.skipIf(process.platform === 'win32')(
         expect(calls('systemctl.log', `--user enable ${serviceName(CONNECTION)}`)).toBe(enabled)
       },
     )
+
+    it('sets a connection up after its removal, when it is added again while that still runs', async () => {
+      say('linger', 'yes')
+      const slow = deferredRelease()
+      const { door, add } = aDoorOnTheBox([[CONNECTION, 'claude']], slow.promise)
+      expect((await door.ownStanding(CONNECTION))?.offered).toBe(true)
+      const removed = door.connections.remove(CONNECTION, 'claude')
+      await vi.waitFor(() =>
+        expect(door.recorded().some((one) => one.id === CONNECTION)).toBe(false),
+      )
+      add(CONNECTION, 'claude')
+      const standing = door.ownStanding(CONNECTION)
+      slow.release()
+      await removed
+      expect((await standing)?.offered).toBe(true)
+      expect(unitOf(CONNECTION)).toEqual({ running: true, enabled: true })
+    })
 
     it.each(['runs to its end', 'is ended by its ssh being gone'] as const)(
       'leaves nothing of a connection removed while its first setup runs on the server, which %s, and no other service is touched',

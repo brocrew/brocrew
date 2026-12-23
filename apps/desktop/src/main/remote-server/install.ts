@@ -129,13 +129,13 @@ export async function installAgentHost(
     if (ran.code === A_TURN_RUNS) throw new OlderOneRunsATurn()
     if (ran.code !== 0) throw new Error(`Install failed: ${lastLineOf(ran.stderr)}`)
   }
-  const put = () => run(putAgentHost(connection, options.startWait ?? 10, program.length), program)
+  const put = putAgentHost(connection, options.startWait ?? 10, program.length)
   done(await run(GET_NODE))
-  const ran = await put()
+  const ran = await run(put, program)
   if (ran.code !== WAS_REMOVED) return done(ran)
   // Only a connection the app has is set up, and a removal ends its setups: this one was added again.
-  done(await run(`rm -f "${agentHostFolder('$HOME', connection)}/removed"`))
-  done(await put())
+  const markGone = `rm -f "${agentHostFolder('$HOME', connection)}/removed"`
+  done(await run(`${markGone}\n${put}`, program))
 }
 
 /**
