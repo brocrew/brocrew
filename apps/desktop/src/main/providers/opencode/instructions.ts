@@ -1,3 +1,4 @@
+import { opencodeMemoryDir } from '@brobot2/runtime/opencode'
 import type { InjectedInstruction, RefusedInstruction } from '../../../shared/instruction-contracts'
 import { INSTRUCTION_FILE_CAP, INSTRUCTION_TOTAL_CAP } from '../../../shared/instruction-limits'
 import type { InstructionInputs, SessionLaunchRead } from '../../../shared/instruction-types'
@@ -13,7 +14,7 @@ import {
 import { readInstructionFile } from '../instruction-io'
 import type { InstructionPolicy } from '../knowledge-policy'
 import { given } from './given'
-import { MEMORY_INDEX, memoryDir, readOpencodeMemory } from './memory'
+import { MEMORY_INDEX, readOpencodeMemory } from './memory'
 
 const NOTE =
   'BroCrew sends the profile’s instructions, its memory index and this conversation’s text in ' +
@@ -46,7 +47,7 @@ function profileInstructions(
 
 /** Where the agent's memory is, and its index when there is one. */
 function memorySection(home: string): string {
-  const dir = memoryDir(home)
+  const dir = opencodeMemoryDir(home)
   const index = readInstructionFile(`${dir}/${MEMORY_INDEX}`, INSTRUCTION_FILE_CAP)
   const text = index.ok ? index.text.trim() : ''
   return [

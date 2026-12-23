@@ -7,7 +7,9 @@ import {
   type UserInputQuestion,
   type UserInputResponse,
 } from '../permission'
+import { qualifyWith } from '../tool-inventory'
 import { isRecord, readOptionalString, readString } from '../wire-values'
+import { OPENCODE_TOOL_NAMING } from './tool-naming'
 
 /** The suffix OpenCode gives the field for a typed answer beside a list of choices. */
 const CUSTOM = '_custom'
@@ -32,7 +34,7 @@ export function permissionCard(
     type: 'permission_request',
     id,
     kind: call['kind'] === 'edit' ? 'file' : 'command',
-    action: mcp === undefined ? name : `mcp__${mcp.server}__${mcp.tool}`,
+    action: mcp === undefined ? name : qualifyWith(OPENCODE_TOOL_NAMING, mcp.server, mcp.tool),
     ...boundPermissionDetail(detailOf(call, input)),
     ...(readOptionalString(call, 'title') && { summary: readString(call, 'title') }),
     ...(mcp && {

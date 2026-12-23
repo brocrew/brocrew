@@ -14,6 +14,8 @@ export class ScriptedAcp {
   /** The answer owed for the prompt that is out. */
   prompt: { resolve(value: unknown): void; reject(error: unknown): void } | undefined
   resumeError: unknown
+  /** A session option the program refuses to set. */
+  refusedOption: string | undefined
   /** A run with no prompt out, as the steering method finds it. */
   running = false
   private readonly queue = new AsyncQueue<StdioIncoming>()
@@ -56,6 +58,8 @@ export class ScriptedAcp {
         if (this.resumeError !== undefined) return Promise.reject(this.resumeError)
         return Promise.resolve(this.configOptions())
       case 'session/set_config_option':
+        if (frame['configId'] === this.refusedOption)
+          return Promise.reject(new StdioRequestRefused(method, { message: 'no such mode' }))
         // A newly picked model starts at no level of its own.
         if (frame['configId'] === 'model') this.settings.delete('effort')
         this.settings.set(frame['configId'] as string, frame['value'] as string)

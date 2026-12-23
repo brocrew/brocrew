@@ -209,7 +209,7 @@ export interface UnavailableContext {
   /** For `its-session-is-gone`: the conversation's address, for the person to point a new one at. */
   address?: string
   /**
-   * What its provider said when it refused, quoted to the person. Absent when it gave no reason.
+   * What its provider said when it refused, shown as it is. Absent when it gave no reason.
    */
   providerSaid?: string
   requiredToolsTimedOut?: true
@@ -402,11 +402,10 @@ export function describeUnavailable(reason: Unavailable, context: UnavailableCon
       if (context.requiredToolsTimedOut === true) {
         return 'BroCrew’s tools didn’t load in time. Try again.'
       }
-      const said = context.providerSaid
-      const saying = said === undefined ? ' and gave no reason' : `, saying “${said}”`
-      return context.reopening === true
-        ? `This conversation did not continue: its provider refused to start it again${saying}. The conversation is kept, and its provider will refuse it the same way until what it refused is changed.`
-        : `This conversation did not open: its provider refused to start it${saying}. No conversation was made, and starting it again will be refused the same way until what its provider refused is changed.`
+      return (
+        context.providerSaid ??
+        'The provider refused to start this conversation. Try again or choose another model.'
+      )
     }
     case 'nothing-names-a-model': {
       if (context.listUnread === undefined) {

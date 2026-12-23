@@ -6,6 +6,10 @@ export const OPENCODE_TOOL_NAMING: ToolNaming = { prefix: 'mcp__', separator: '_
 /** OpenCode names an MCP tool `server_tool`, writing `_` for other characters in either name. */
 export const opencodeName = (name: string): string => name.replace(/[^a-zA-Z0-9_-]/g, '_')
 
+/** The name OpenCode declares a server's tool under. */
+export const opencodeToolName = (server: string, tool: string): string =>
+  `${opencodeName(server)}_${opencodeName(tool)}`
+
 /** The declared server and the tool an OpenCode tool name stands for, if it is one of theirs. */
 export function mcpToolOf(
   servers: readonly string[],

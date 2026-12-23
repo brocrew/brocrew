@@ -763,9 +763,7 @@ describe('§5 · Codex’s own launch failures, as the app reads them', () => {
         () => new Error('createSession RESOLVED'),
         (error: unknown) => error as Error,
       )
-      expect(thrown.message).toBe(
-        `This conversation did not open: its provider refused to start it, saying “${SAID_AT_START}”. No conversation was made, and starting it again will be refused the same way until what its provider refused is changed.`,
-      )
+      expect(thrown.message).toBe(SAID_AT_START)
       // ⛔ Never the protocol's envelope.
       expect(thrown.message).not.toContain('-32600')
       expect(thrown.message).not.toContain('{"code"')
@@ -788,7 +786,7 @@ describe('§5 · Codex’s own launch failures, as the app reads them', () => {
         (error: unknown) => error as Error,
       )
       expect(reopened.message).toBe(
-        'This conversation did not continue: its provider refused to start it again, saying “failed to load thread history for thread …: Too many open files (os error 24)”. The conversation is kept, and its provider will refuse it the same way until what it refused is changed.',
+        'failed to load thread history for thread …: Too many open files (os error 24)',
       )
       expect(reopened.message).not.toContain(THREAD)
       expect(reopened.message).not.toContain('-32600')
@@ -1261,16 +1259,12 @@ describe('§6 to §8 · what a failed start says at each door', () => {
         ...extra,
       })
 
-    const NOT_OPENED =
-      'No conversation was made, and starting it again will be refused the same way until what its provider refused is changed.'
-
-    it('New Conversation: a provider’s refusal reads what failed, in its words, and that the same start will be refused; the launcher is answered `launch`', async () => {
+    it('New Conversation: a provider’s refusal is read in its words alone; the launcher is answered `launch`', async () => {
       const logged = vi.spyOn(console, 'warn').mockImplementation(() => {})
       gate.startFails = () => refusedStart(SAID)
-      const said = `This conversation did not open: its provider refused to start it, saying “${SAID}”. ${NOT_OPENED}`
-      await expect(personOpens('writer')).rejects.toThrow(said)
-      // ⛔ Not the raw refusal's words …
+      // ⛔ Its words alone: nothing around them, and not the raw refusal's …
       const raw = await personOpens('writer').catch((error: Error) => error.message)
+      expect(raw).toBe(SAID)
       expect(raw).not.toContain('codex refused thread/start')
       // ⚑ … which the log keeps, whole.
       expect(
@@ -1278,13 +1272,13 @@ describe('§6 to §8 · what a failed start says at each door', () => {
       ).toBe(true)
       // The launcher that asks is answered the word `launch`, with the same sentence.
       expect(await create({ answerARefusal: true })).toMatchObject({
-        refused: { reason: 'launch', said },
+        refused: { reason: 'launch', said: SAID },
       })
 
       // The controls: no reason given, a plain error, and a start that failed otherwise.
       gate.startFails = () => refusedStart(null)
       await expect(personOpens('writer')).rejects.toThrow(
-        `This conversation did not open: its provider refused to start it and gave no reason. ${NOT_OPENED}`,
+        'The provider refused to start this conversation. Try again or choose another model.',
       )
       gate.startFails = () => new Error('the provider said no')
       await expect(personOpens('writer')).rejects.toThrow('the provider said no')
@@ -1296,19 +1290,18 @@ describe('§6 to §8 · what a failed start says at each door', () => {
       expect(failed).not.toContain('stderr tail')
     })
 
-    it('a message to a stopped conversation and the reopen under it say the refusal as a reopen, and the person’s words are not sent', async () => {
+    it('a message to a stopped conversation and the reopen under it say the refusal in its words, and the person’s words are not sent', async () => {
       const sessionId = await personOpens('writer')
       await host.close(sessionId, window)
       vi.spyOn(console, 'warn').mockImplementation(() => {})
       gate.resumeFails = () => aResumeRefusedWith(refusedStart(SAID))
-      const said = `This conversation did not continue: its provider refused to start it again, saying “${SAID}”. The conversation is kept, and its provider will refuse it the same way until what it refused is changed.`
 
       const answer = await host.startAndSend(sessionId, 'carry on', window)
       expect('notSent' in answer ? answer.notSent : null).toMatchObject({
         refusedBy: 'the-start',
-        said,
+        said: SAID,
       })
-      await expect(host.resumeSession(sessionId, window)).rejects.toThrow(said)
+      await expect(host.resumeSession(sessionId, window)).rejects.toThrow(SAID)
       // ⛔ The person's words were not sent: no turn of theirs is in the ledger.
       expect(userTurns(store.events(sessionId).map((entry) => entry.event))).toEqual([])
 

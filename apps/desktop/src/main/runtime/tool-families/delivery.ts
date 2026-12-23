@@ -1,3 +1,4 @@
+import { aSentence } from '../../../shared/a-sentence'
 import { type EndedPieceDetail } from '../work-records'
 import {
   type NewBriefDelivery,
@@ -178,11 +179,11 @@ export function whereTheReplyWent(
     case 'held':
       return replied.why === undefined
         ? `it is held until ${giver} is free, then goes out ${WITH_WHATEVER_ELSE_IS_HELD}.${inItsPlace}`
-        : `it is held for ${giver}. ${replied.why}${inItsPlace}`
+        : `it is held for ${giver}. ${aSentence(replied.why)}${inItsPlace}`
     case 'kept':
       return `kept on ${label}; ${giver} gets it when it next starts, or later if its provider’s usage limit holds then.${inItsPlace}`
     case 'not-delivered':
-      return `${giver} could not be told: ${replied.why} Your answer stays on ${label}, where ${giver} can read it with list_tasks, but nothing will tell it to look: tell the person here.`
+      return `${giver} could not be told: ${aSentence(replied.why)} Your answer stays on ${label}, where ${giver} can read it with list_tasks, but nothing will tell it to look: tell the person here.`
   }
 }
 

@@ -14,28 +14,11 @@ import { z } from 'zod'
 import { StdioRequestRefused } from '../src/internal/stdio-transport'
 import { OpencodeRuntime, readEndpointModels } from '../src/opencode'
 import { OpencodeSessionHandle } from '../src/opencode/session-handle'
+import { StoppedBeforeSend } from '../src/managed-plugin-session'
 import { ResumeError, type SessionHandle, type StartOptions } from '../src/runtime'
 import type { AgentToolset, RuntimeEvent } from '../src/index'
-import { ScriptedAcp, type Frame } from './helpers/scripted-opencode-acp'
-
-const toolset: AgentToolset = {
-  server: 'brobot',
-  instructions: 'How to use these tools.',
-  tools: [
-    {
-      name: 'list_tasks',
-      description: 'List tasks.',
-      input: { state: z.string().optional() },
-      call: async () => ({ text: 'none' }),
-    },
-    {
-      name: 'interrupt_agent',
-      description: 'Stop another agent.',
-      input: {},
-      call: async () => ({ text: 'stopped' }),
-    },
-  ],
-}
+import { heardFrom, permission, toolset } from './helpers/opencode-session'
+import { ScriptedAcp } from './helpers/scripted-opencode-acp'
 
 let home: string
 /** The endpoint takes requests without a key, and what each one carried. */
@@ -120,17 +103,7 @@ async function started(more: Partial<StartOptions> = {}) {
   const acp = new ScriptedAcp()
   const handle = await runtimeOver(acp).start(options(more))
   handles.push(handle)
-  const events: RuntimeEvent[] = []
-  void (async () => {
-    for await (const event of handle.events()) events.push(event)
-  })()
-  const seen = <T extends RuntimeEvent['type']>(type: T) =>
-    events.filter((event): event is Extract<RuntimeEvent, { type: T }> => event.type === type)
-  const arrived = async <T extends RuntimeEvent['type']>(type: T) => {
-    await vi.waitFor(() => expect(seen(type).length).toBeGreaterThan(0))
-    return seen(type).at(-1)!
-  }
-  return { acp, handle, events, seen, arrived }
+  return { acp, handle, ...heardFrom(handle) }
 }
 
 const configOf = (acp: ScriptedAcp) =>
@@ -221,7 +194,13 @@ describe('an OpenCode launch', () => {
       handles.push(await runtime.start(options({ model: 'vendor/model:7b' })))
       expect(sentKeys).toEqual([undefined])
       const config = configOf(acp)
-      expect(config.providers['brocrew']!.settings).toEqual({ baseURL: baseUrl, apiKey: '' })
+      // It may read a first message for longer than a paid endpoint is given to begin its answer.
+      expect(config.providers['brocrew']!.settings).toEqual({
+        baseURL: baseUrl,
+        apiKey: '',
+        headerTimeout: 3_600_000,
+        chunkTimeout: 3_600_000,
+      })
       expect(config.model).toBe('brocrew/vendor/model:7b')
       expect(Object.keys(config.providers['brocrew']!.models)).toContain('vendor/model:7b')
       expect(acp.requests.map((request) => request.method)).toContain('session/new')
@@ -387,8 +366,8 @@ describe('an OpenCode turn a model cannot run', () => {
     loaded = [{ name: 'other-model', context_length: 4_096, runner: 'llamacpp' }]
     await handle.setModel('other-model')
     // A send that is rejected gives the message back; each one asks the server again.
-    await expect(handle.send('go')).rejects.toThrow(TOO_LITTLE)
-    await expect(handle.send('go')).rejects.toThrow(TOO_LITTLE)
+    await expect(handle.send('go')).rejects.toThrow('Not sent: other-model has')
+    await expect(handle.send('go')).rejects.toThrow('Not sent: other-model has')
     const shown = expect.objectContaining({ message: TOO_LITTLE, repeat: 'same-message-once' })
     await vi.waitFor(() =>
       expect(seen('error')).toEqual([
@@ -414,12 +393,12 @@ describe('an OpenCode turn a model cannot run', () => {
     const sent = handle.send('go')
     await vi.waitFor(() => expect(loads).toBe(before + 1))
     await handle.interrupt()
-    await sent
+    await expect(sent).rejects.toBeInstanceOf(StoppedBeforeSend)
     expect(seen('turn').at(-1)).toMatchObject({ state: 'interrupted' })
 
     isLoading = false
     loaded = [{ name: 'other-model', context_length: 4_096, runner: 'llamacpp' }]
-    await expect(handle.send('go')).rejects.toThrow(TOO_LITTLE)
+    await expect(handle.send('go')).rejects.toThrow('Not sent: other-model has')
     expect(acp.requests.filter((one) => one.method === 'session/prompt')).toEqual([])
   })
 
@@ -538,6 +517,34 @@ describe('an OpenCode turn', () => {
     expect(handle.status()).toBe('idle')
   })
 
+  it('says it is still working after two silent minutes, and is still working', async () => {
+    const { acp, handle, seen } = await started()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await handle.send('go')
+      await vi.advanceTimersByTimeAsync(119_000)
+      expect(seen('error')).toEqual([])
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(seen('error')).toEqual([expect.objectContaining({ stall: true, fatal: false })])
+      expect(handle.status()).toBe('working')
+      acp.prompt!.resolve({ stopReason: 'end_turn' })
+    } finally {
+      vi.useRealTimers()
+    }
+    await vi.waitFor(() => expect(handle.status()).toBe('idle'))
+  })
+
+  it('delivers text that streams in quickly as one piece', async () => {
+    const { acp, handle, seen, arrived } = await started()
+    await handle.send('go')
+    for (const text of ['Rye', ' and', ' oat']) {
+      const content = { type: 'text', text }
+      acp.update({ sessionUpdate: 'agent_message_chunk', messageId: 'm1', content })
+    }
+    expect(await arrived('assistant_delta')).toMatchObject({ text: 'Rye and oat' })
+    expect(seen('assistant_delta')).toHaveLength(1)
+  })
+
   it('gives each send its own receipt, whatever order the results come in', async () => {
     const act = (digit: string) => `message_act_${digit.repeat(8)}-0000-4000-8000-000000000000`
     const send: AgentToolset['tools'][number] = {
@@ -597,9 +604,22 @@ describe('an OpenCode turn', () => {
     await handle.setPlanMode(true)
     const sending = handle.send('go')
     await handle.interrupt()
-    await sending
+    await expect(sending).rejects.toBeInstanceOf(StoppedBeforeSend)
     expect(await arrived('turn')).toMatchObject({ state: 'interrupted' })
     expect(acp.requests.map((request) => request.method)).not.toContain('session/prompt')
+  })
+
+  it('gives a message back when its settings cannot be applied, and takes the next', async () => {
+    const { acp, handle, arrived } = await started()
+    acp.refusedOption = 'mode'
+    await handle.setPlanMode(true)
+    await expect(handle.send('go')).rejects.toThrow('no such mode')
+    expect(await arrived('turn')).toMatchObject({ state: 'failed' })
+    expect(acp.requests.map((request) => request.method)).not.toContain('session/prompt')
+    acp.refusedOption = undefined
+    await handle.send('go')
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    await vi.waitFor(() => expect(handle.status()).toBe('idle'))
   })
 
   it('offers compact and skills, and says a command cannot run', async () => {
@@ -614,7 +634,7 @@ describe('an OpenCode turn', () => {
         'a-skill',
       ]),
     )
-    await handle.send('/init now')
+    await expect(handle.send('/init now')).rejects.toThrow('Not sent: /init can’t run here.')
     expect(await arrived('turn')).toMatchObject({ state: 'failed' })
     expect(await arrived('error')).toMatchObject({
       message: 'OpenCode’s /init can’t run here yet.',
@@ -697,6 +717,52 @@ describe('an OpenCode turn', () => {
     acp.prompt!.resolve({ stopReason: 'end_turn' })
   })
 
+  it('keeps what was asked for apart from what is in effect until the next turn', async () => {
+    const { acp, handle } = await started()
+    await handle.setApprovalMode('auto')
+    await handle.setReasoningEffort('high')
+    handle.setWorkFolders!(['/orchard'])
+    expect(handle.approval).toEqual({ effective: 'ask', requested: 'auto' })
+    expect(handle.settings.reasoningEffort).toEqual({ effective: undefined, requested: 'high' })
+    expect(handle.workFolders).toEqual({ effective: [], requested: ['/orchard'] })
+    expect(handle.blanketGrants).toEqual([])
+
+    await handle.send('go')
+    expect(acp.requests).toContainEqual({
+      method: 'session/resume',
+      params: expect.objectContaining({ additionalDirectories: ['/orchard'] }),
+    })
+    expect(handle.approval).toEqual({ effective: 'auto', requested: 'auto' })
+    expect(handle.workFolders).toEqual({ effective: ['/orchard'], requested: ['/orchard'] })
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+  })
+
+  it('waits for a person until the wait is released, once', async () => {
+    const { acp, handle } = await started()
+    await handle.send('go')
+    const release = handle.waitForAPerson!()
+    const other = handle.waitForAPerson!()
+    release()
+    release()
+    expect(handle.status()).toBe('waiting_permission')
+    other()
+    expect(handle.status()).toBe('working')
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+  })
+
+  it('takes no more settings once it is closing', async () => {
+    const { handle } = await started()
+    expect(handle.providerPid).toBe(4242)
+    expect(handle.isRetiring!()).toBe(false)
+    const closed = handle.close()
+    expect(handle.isRetiring!()).toBe(true)
+    await closed
+    await handle.awaitProcessExit!()
+    await expect(handle.setModel('other-model')).rejects.toThrow('no longer active')
+    await expect(handle.setReasoningEffort('low')).rejects.toThrow('no longer active')
+    await expect(handle.setPlanMode(true)).rejects.toThrow('no longer active')
+  })
+
   it('compacts as a turn and says that instructions are not read', async () => {
     const { acp, handle } = await started()
     expect(await handle.compact('keep the numbers')).toEqual({
@@ -762,147 +828,6 @@ describe('a run OpenCode starts by itself', () => {
     acp.prompt!.resolve({ stopReason: 'end_turn' })
     await vi.waitFor(() => expect(seen('turn')).toHaveLength(3))
     expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' })
-  })
-})
-
-const permission = (name: string, more: Frame = {}) => ({
-  toolCall: { toolCallId: 't1', name, kind: 'other', rawInput: more },
-  options: [{ optionId: 'once' }, { optionId: 'always' }, { optionId: 'reject' }],
-})
-
-describe('an OpenCode permission request', () => {
-  it('is a card in ask mode, and the answer selects OpenCode’s option', async () => {
-    const { acp, handle, arrived } = await started()
-    await handle.send('go')
-    acp.ask(7, 'session/request_permission', permission('shell', { command: 'rm -rf build' }))
-    const card = await arrived('permission_request')
-    expect(card).toMatchObject({ action: 'shell', detail: 'rm -rf build', kind: 'command' })
-    expect(handle.status()).toBe('waiting_permission')
-    await expect(handle.respondPermission(card.id, { outcome: 'allow_always' })).rejects.toThrow(
-      'did not offer',
-    )
-    await handle.respondPermission(card.id, { outcome: 'allow' })
-    await vi.waitFor(() =>
-      expect(acp.responses).toEqual([
-        { id: 7, result: { outcome: { outcome: 'selected', optionId: 'once' } } },
-      ]),
-    )
-    expect(handle.status()).toBe('working')
-    await expect(handle.respondPermission(card.id, { outcome: 'allow' })).rejects.toThrow()
-  })
-
-  it('leaves registered BroCrew tools to their rails and cards an unknown tool', async () => {
-    const { acp, handle, arrived, seen } = await started()
-    await handle.send('go')
-    acp.ask(1, 'session/request_permission', permission('brobot_list_tasks'))
-    await vi.waitFor(() => expect(acp.responses).toHaveLength(1))
-    expect(seen('permission_request')).toHaveLength(0)
-    acp.ask(2, 'session/request_permission', permission('brobot_interrupt_agent'))
-    await vi.waitFor(() => expect(acp.responses).toHaveLength(2))
-    expect(seen('permission_request')).toHaveLength(0)
-    acp.ask(3, 'session/request_permission', permission('brobot_unknown_tool'))
-    expect(await arrived('permission_request')).toMatchObject({
-      action: 'mcp__brobot__unknown_tool',
-      mcpToolCall: { server: 'brobot', tool: 'unknown_tool' },
-    })
-  })
-
-  it('lets the agent edit its own memory without a card, and nothing beside it', async () => {
-    const { acp, handle, arrived, seen } = await started()
-    await handle.send('go')
-    const edit = (path: string) => ({
-      toolCall: { toolCallId: 't1', name: 'write', kind: 'edit', locations: [{ path }] },
-      options: [],
-    })
-    acp.ask(1, 'session/request_permission', edit(join(home, 'memory', 'MEMORY.md')))
-    await vi.waitFor(() => expect(acp.responses).toHaveLength(1))
-    expect(seen('permission_request')).toHaveLength(0)
-    acp.ask(2, 'session/request_permission', edit(join(home, 'memory', '..', 'config', 'a')))
-    expect(await arrived('permission_request')).toMatchObject({ kind: 'file', action: 'write' })
-  })
-
-  it('is answered once without a card in auto mode', async () => {
-    const { acp, handle, seen } = await started({ approvalMode: 'auto' })
-    await handle.send('go')
-    acp.ask(3, 'session/request_permission', permission('shell', { command: 'ls' }))
-    await vi.waitFor(() =>
-      expect(acp.responses).toEqual([
-        { id: 3, result: { outcome: { outcome: 'selected', optionId: 'once' } } },
-      ]),
-    )
-    expect(seen('permission_request')).toHaveLength(0)
-  })
-})
-
-describe('an open OpenCode card', () => {
-  it('is cancelled once by a stop, and by the person’s own cancel', async () => {
-    const { acp, handle, arrived } = await started()
-    await handle.send('go')
-    acp.ask(4, 'session/request_permission', permission('shell', { command: 'sleep 9' }))
-    await arrived('permission_request')
-    await handle.interrupt()
-    await vi.waitFor(() =>
-      expect(acp.responses).toEqual([{ id: 4, result: { outcome: { outcome: 'cancelled' } } }]),
-    )
-    expect(acp.notified).toHaveLength(1)
-    acp.prompt!.resolve({ stopReason: 'cancelled' })
-    expect(await arrived('turn')).toMatchObject({ state: 'interrupted' })
-
-    await handle.send('again')
-    acp.ask(5, 'session/request_permission', permission('shell', { command: 'sleep 9' }))
-    await vi.waitFor(async () => {
-      await handle.respondPermission('permission-2', { outcome: 'cancel' })
-    })
-    await vi.waitFor(() => expect(acp.notified).toHaveLength(2))
-  })
-
-  it('closes without writing to the program it has stopped', async () => {
-    const { acp, handle, arrived } = await started()
-    await handle.send('go')
-    acp.ask(6, 'session/request_permission', permission('shell', { command: 'sleep 9' }))
-    await arrived('permission_request')
-    await handle.close()
-    expect(handle.status()).toBe('ended')
-    expect(acp.notified).toEqual([])
-  })
-})
-
-describe('an OpenCode question', () => {
-  it('asks the person and sends the choice back as form content', async () => {
-    const { acp, handle, arrived } = await started()
-    await handle.send('go')
-    acp.ask(9, 'elicitation/create', {
-      mode: 'form',
-      message: 'Questions',
-      requestedSchema: {
-        type: 'object',
-        properties: {
-          q0: {
-            type: 'string',
-            title: 'Day',
-            description: 'Which day?',
-            oneOf: [{ const: 'Friday' }],
-          },
-          q0_custom: { type: 'string', title: 'Day (other)' },
-        },
-      },
-    })
-    const card = await arrived('user_input_request')
-    expect(card.questions).toEqual([
-      {
-        id: 'q0',
-        prompt: 'Which day?',
-        header: 'Day',
-        options: [{ label: 'Friday' }],
-        allowOther: true,
-      },
-    ])
-    await handle.respondUserInput(card.id, { kind: 'answer', answers: { q0: 'Monday' } })
-    await vi.waitFor(() =>
-      expect(acp.responses).toEqual([
-        { id: 9, result: { action: 'accept', content: { q0_custom: 'Monday' } } },
-      ]),
-    )
   })
 })
 

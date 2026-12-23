@@ -3,6 +3,7 @@ import type { Provider } from '@brobot2/shared'
 import type { AgentToolset } from '@brobot2/runtime'
 import { given as claude } from '../src/main/providers/claude/given'
 import { given as codex } from '../src/main/providers/codex/given'
+import { given as opencode } from '../src/main/providers/opencode/given'
 import {
   whatItWasGiven,
   toolsetFingerprint,
@@ -329,6 +330,11 @@ describe('provider declarations through the read model and request order', () =>
       ).toEqual(names.map((name) => `tool:${name}`))
     },
   )
+
+  it('names an OpenCode tool as OpenCode declares it', () => {
+    const names = opencode.toolNames('rye bakery', ['knead', 'bake.bread'], null, [])
+    expect(names.declarations).toEqual(['rye_bakery_knead', 'rye_bakery_bake_bread'])
+  })
 
   it('keeps absence distinct from an empty published inventory in both native policies', () => {
     for (const policy of [claude, codex]) {
