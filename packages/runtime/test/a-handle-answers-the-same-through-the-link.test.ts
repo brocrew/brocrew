@@ -515,6 +515,7 @@ async function failures(runtime: AgentRuntime, standIn: StandIn) {
   standIn.failWith = new StartRefused('codex', 'thread/resume', 'first line\nprovider detail', {
     cause: undefined,
     requiredToolsTimedOut: true,
+    isOurWords: true,
   })
   const refused = await runtime
     .start({ cwd: '/work', providerHome: '/homes/codex' })
@@ -525,8 +526,14 @@ async function failures(runtime: AgentRuntime, standIn: StandIn) {
       message: refused.message,
       said: refused.said,
       requiredToolsTimedOut: refused.requiredToolsTimedOut,
+      isOurWords: refused.isOurWords,
     },
   ])
+  standIn.failWith = new StartRefused('codex', 'thread/resume', 'its words', { cause: undefined })
+  const inItsWords = await runtime
+    .start({ cwd: '/work', providerHome: '/homes/codex' })
+    .catch((error: unknown) => error)
+  expect(inItsWords).toMatchObject({ said: 'its words', isOurWords: false })
   standIn.failWith = new AuthUnavailableError('codex', 'Codex has no sign-in in this folder.')
   const unsigned = await runtime
     .start({ cwd: '/work', providerHome: '/homes/codex' })

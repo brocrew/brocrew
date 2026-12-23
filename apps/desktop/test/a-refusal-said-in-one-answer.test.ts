@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { CHANNEL_REFUSAL_SENTENCES, type AgentToolAnswer } from '@brobot2/runtime'
+import { CHANNEL_REFUSAL_SENTENCES, StartRefused, type AgentToolAnswer } from '@brobot2/runtime'
 import {
   CREATED_UNDER_ITS_PROFILE_NAME,
   DONE,
@@ -30,6 +30,12 @@ import {
   type AnswerWordsContext,
 } from '../src/main/runtime/agent-tool-answer-words'
 import { refuseTool, refusalIn, TOOL_REFUSALS } from '../src/main/runtime/agent-tools'
+import {
+  aLaunchRefused,
+  aLaunchThatDidNotStart,
+  aWakeRefused,
+  aWakeThatDidNotHappen,
+} from '../src/main/runtime/tool-families/launch-failures'
 import { refuse, SPAWN_RAILS } from '../src/main/runtime/spawn-rails'
 import { refuseModel, MODEL_RAILS } from '../src/main/models/model-rails'
 import { refuseReply, REPLY_RAILS } from '../src/main/runtime/reply-rails'
@@ -416,6 +422,36 @@ describe('each actionable detail, in words', () => {
         }),
       ),
       ` Its provider said: “model not allowed for this account”. ${UNTIL}`,
+    ],
+    [
+      'this app’s own reason, not as its provider’s',
+      answered(
+        aLaunchRefused(
+          aLaunchThatDidNotStart(
+            new StartRefused('opencode', 'the model', 'Choose another model.', {
+              cause: undefined,
+              isOurWords: true,
+            }),
+          )!,
+          { profile: 'helper' },
+        ),
+      ),
+      ` This app said: Choose another model. ${UNTIL}`,
+    ],
+    [
+      'this app’s own reason at a wake',
+      answered(
+        aWakeRefused(
+          aWakeThatDidNotHappen(
+            new StartRefused('opencode', 'the model', 'Choose another model.', {
+              cause: undefined,
+              isOurWords: true,
+            }),
+          )!,
+          'sess_typed',
+        ),
+      ),
+      ` This app said: Choose another model. ${UNTIL}`,
     ],
     [
       'what this app said, where nothing else says why',

@@ -197,9 +197,10 @@ it.each([
   ['tools', { agentTools: bakery }],
 ])('refuses a model whose context does not hold the %s', async (_, more) => {
   loaded = [{ name: 'rye', context_length: 4_096, runner: 'llamacpp' }]
-  await expect(told('rye', undefined, more)).rejects.toThrow(
-    'Too little context for BroCrew. Raise Ollama’s context to 64,000+ or choose another model.',
-  )
+  await expect(told('rye', undefined, more)).rejects.toMatchObject({
+    said: 'Too little context for BroCrew. Raise Ollama’s context to 64,000+ or choose another model.',
+    isOurWords: true,
+  })
 })
 
 it.each([

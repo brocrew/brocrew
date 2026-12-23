@@ -227,9 +227,10 @@ describe('an OpenCode launch', () => {
 
   it('refuses a key the endpoint refuses, before any program starts', async () => {
     const acp = new ScriptedAcp()
-    await expect(runtimeOver(acp, 'wrong').start(options())).rejects.toThrow(
-      'did not accept this key.',
-    )
+    await expect(runtimeOver(acp, 'wrong').start(options())).rejects.toMatchObject({
+      said: expect.stringContaining('did not accept this key.') as string,
+      isOurWords: true,
+    })
     expect(acp.launch).toBeUndefined()
   })
 
@@ -288,7 +289,10 @@ describe('a model the server says cannot use tools', () => {
 
   it('is refused at a start before any program starts', async () => {
     const acp = new ScriptedAcp()
-    await expect(onAServer(acp).start(options())).rejects.toThrow('can’t use tools')
+    await expect(onAServer(acp).start(options())).rejects.toMatchObject({
+      said: 'This model can’t use tools. Pick another model.',
+      isOurWords: true,
+    })
     expect(acp.requests).toEqual([])
   })
 

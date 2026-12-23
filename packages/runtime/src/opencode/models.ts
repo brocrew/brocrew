@@ -107,5 +107,8 @@ export async function endpointModels(
   if ('models' in read) return read.models
   const { refused, answered, cause } = read
   if (!answered) throw new StartFailed(refused.reason, { cause })
-  throw new StartRefused('opencode', 'for the model list', refused.reason, { cause: refused })
+  throw new StartRefused('opencode', 'for the model list', refused.reason, {
+    cause: refused,
+    isOurWords: true,
+  })
 }

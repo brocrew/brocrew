@@ -158,7 +158,10 @@ export async function prepareLaunch(
   const limits = await unusableModels(start, [asked], context.signal)
   const unusable = limits.unusable.get(asked)
   if (unusable !== undefined)
-    throw new StartRefused('opencode', 'the model', CANT_USE_TOOLS, { cause: unusable })
+    throw new StartRefused('opencode', 'the model', CANT_USE_TOOLS, {
+      cause: unusable,
+      isOurWords: true,
+    })
   const contextsFor = async (model: string, ids: readonly string[], signal?: AbortSignal) =>
     limits.onOllama ? ollamaContexts(start, model, ids, signal) : new Map<string, ModelContext>()
   const least = ownTokens(context)
@@ -167,7 +170,10 @@ export async function prepareLaunch(
   const contexts = await contextsFor(asked, ids, context.signal)
   if (!isEnough(contexts.get(asked))) {
     const cause = `${String(contexts.get(asked)?.tokens)} tokens, and ${String(least)} are needed`
-    throw new StartRefused('opencode', 'the model', tooLittleContext(true), { cause })
+    throw new StartRefused('opencode', 'the model', tooLittleContext(true), {
+      cause,
+      isOurWords: true,
+    })
   }
   const home = context.providerHome
   const folders = {
