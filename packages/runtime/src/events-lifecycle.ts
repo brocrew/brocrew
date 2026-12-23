@@ -181,6 +181,8 @@ export const errorEventSchema = z.object({
   billingRefused: z.literal(true).optional(),
   /** With `billingRefused`: a limit someone set on the spending, not an account without credit. */
   overSpendingLimit: z.literal(true).optional(),
+  /** With `billingRefused`: the agent runs on a server, which no key saved in this app reaches. */
+  onAServer: z.literal(true).optional(),
   /**
    * The runtime's own notice that the provider has been silent. It is not provider progress: it
    * neither restarts the silence it reports nor changes what the last provider event was.

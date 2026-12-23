@@ -28,7 +28,7 @@ const NEXT_STEP: Record<RefusedOver, string> = {
   model: 'Choose another model, then send your message again.',
 }
 
-export function billingNotice(name: string | undefined): string {
+export function billingNotice(name: string | undefined, onAServer = false): string {
   if (name === undefined) {
     return (
       'The provider would not run this turn on the account this conversation runs on, because of ' +
@@ -38,8 +38,11 @@ export function billingNotice(name: string | undefined): string {
   return (
     `This turn was refused on the account this conversation’s ${name} login belongs to, ` +
     'because of that account’s billing. Check its plan and billing, then send this ' +
-    `conversation a message to carry on. Or save an API key under “API key” on the ${name} ` +
-    'card in Providers; conversations started after that run on it.'
+    'conversation a message to carry on.' +
+    (onAServer
+      ? ''
+      : ` Or save an API key under “API key” on the ${name} card in Providers; conversations ` +
+        'started after that run on it.')
   )
 }
 
@@ -125,7 +128,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
   }
   if (observed.billingRefused === true)
     return presented(observed, {
-      message: billingNotice(name),
+      message: billingNotice(name, observed.onAServer === true),
       level: 'error',
       terminal: false,
       repeat: 'same-message-once',

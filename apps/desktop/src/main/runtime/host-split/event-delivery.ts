@@ -398,9 +398,14 @@ export class EventDelivery {
     const at = this.host.now()
     const wire = toWireEvent(
       session.provider,
-      event.type === 'scheduled_work' && event.receipt !== undefined
-        ? { ...event, receipt: { ...event.receipt, stamp: receiptStamp(this.host.itsCalendar()) } }
-        : event,
+      event.type === 'error' && event.billingRefused === true && onAServer(session.connection)
+        ? { ...event, onAServer: true }
+        : event.type === 'scheduled_work' && event.receipt !== undefined
+          ? {
+              ...event,
+              receipt: { ...event.receipt, stamp: receiptStamp(this.host.itsCalendar()) },
+            }
+          : event,
     )
     this.host.takeTheLevels(session, event)
     const wasReplying = session.beingDone.current.streaming
