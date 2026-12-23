@@ -52,11 +52,24 @@ export function endpointModelOf(value: string): string | null {
   return value.startsWith(`${PROVIDER_ID}/`) ? value.slice(PROVIDER_ID.length + 1) : null
 }
 
+/**
+ * A local model can read for longer than OpenCode's five minutes before it says anything, and
+ * OpenCode then sends the same request again. Some servers answer at once and are silent after.
+ */
+const LOCAL_SILENCE_MS = 3_600_000
+
 function connectionProvider(start: OpencodeStart, models: readonly EndpointModel[]) {
   return {
     name: 'OpenCode',
     package: '@opencode/ai/providers/openai-compatible',
-    settings: { baseURL: start.baseUrl, apiKey: start.apiKey ?? '' },
+    settings: {
+      baseURL: start.baseUrl,
+      apiKey: start.apiKey ?? '',
+      ...(start.apiKey === undefined && {
+        headerTimeout: LOCAL_SILENCE_MS,
+        chunkTimeout: LOCAL_SILENCE_MS,
+      }),
+    },
     models: Object.fromEntries(
       models.map((model) => [
         model.id,

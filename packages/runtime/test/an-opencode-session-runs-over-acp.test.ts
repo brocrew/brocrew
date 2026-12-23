@@ -222,7 +222,13 @@ describe('an OpenCode launch', () => {
       handles.push(await runtime.start(options({ model: 'vendor/model:7b' })))
       expect(sentKeys).toEqual([undefined])
       const config = configOf(acp)
-      expect(config.providers['brocrew']!.settings).toEqual({ baseURL: baseUrl, apiKey: '' })
+      // It may read a first message for longer than a paid endpoint is given to begin its answer.
+      expect(config.providers['brocrew']!.settings).toEqual({
+        baseURL: baseUrl,
+        apiKey: '',
+        headerTimeout: 3_600_000,
+        chunkTimeout: 3_600_000,
+      })
       expect(config.model).toBe('brocrew/vendor/model:7b')
       expect(Object.keys(config.providers['brocrew']!.models)).toContain('vendor/model:7b')
       expect(acp.requests.map((request) => request.method)).toContain('session/new')
