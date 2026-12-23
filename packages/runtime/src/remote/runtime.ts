@@ -235,7 +235,14 @@ class RemoteSession implements RemoteSessionHandle {
     }
     if (state.methods.includes('awaitProcessExit')) {
       // Whoever took it at the launch still holds it after the quit, so it settles then too.
-      const exited = Promise.race([this.call<void>('awaitProcessExit'), this.quitLetGo])
+      // A lost link says nothing of its end on a server, which stays open until that quit.
+      const exited = Promise.race([
+        this.call<void>('awaitProcessExit').catch((error: unknown) => {
+          if (this.onTheAppsMachine || !this.link.lost(error)) throw error
+          return this.quitLetGo
+        }),
+        this.quitLetGo,
+      ])
       // A host may ask after close, when the server has released its session entry.
       Object.assign(this, {
         awaitProcessExit: () => (this.detachedForQuit ? undefined : exited),
