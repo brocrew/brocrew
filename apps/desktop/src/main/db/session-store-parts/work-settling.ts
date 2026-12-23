@@ -541,7 +541,9 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
     alreadyTold: boolean,
     ...[counted, noOpenPieces, work]: Parameters<SessionStore['stalledWorkNobodyWasToldAbout']>
   ) {
-    const holders = selectOwnersOfPiecesAConversationGave.all() as { id: string }[]
+    const holders =
+      work?.ownersOfGivenWork?.map((id) => ({ id })) ??
+      (selectOwnersOfPiecesAConversationGave.all() as { id: string }[])
     const unread = counted ?? rowsUnreadOnce()
     const toldAbout = oncePerAnswer((giver) => stallsToldToSession(giver, unread.in(giver)))
     const waiting = oneWaitReadPerHolder(unread, work)

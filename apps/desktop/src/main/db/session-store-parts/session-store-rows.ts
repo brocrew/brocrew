@@ -185,6 +185,11 @@ export type PieceHeld = PieceForAName
 export interface WindowOpenWork {
   ownedBy(owner: string, noteSkip?: SkipNote): readonly PieceRow[]
   givenBy(giver: string, unread?: RowsUnread): readonly PieceRow[]
+  /**
+   * The conversations that hold a piece somebody gave, in id order, as the window's kept work
+   * readings already know them. Without it the store asks the work table.
+   */
+  readonly ownersOfGivenWork?: readonly string[]
 }
 
 export interface GivenWorkRow {
