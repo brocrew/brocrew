@@ -40,15 +40,15 @@ describe('a Claude start on an expired login', () => {
     expect(login.order).toEqual(['renew', 'prepare'])
   })
 
-  it('🔴 a run that did not renew it: the start says so, and how to renew it by hand', async () => {
+  it('🔴 a run that did not renew it: the start says so, and to try again', async () => {
     const login = anExpiredLogin('not-renewed')
     const refused = prepareOnTheLogin(login.prepare, login.renew)
     await expect(refused).rejects.toBeInstanceOf(AuthUnavailableError)
     await expect(refused).rejects.toThrow(claudeLoginNotRenewed('not-renewed'))
   })
 
-  it('🔴 the way to renew it by hand names the Claude Code that was found, as the shell runs it', async () => {
-    const login = anExpiredLogin('not-renewed')
+  it('🔴 the way to renew it by hand names Claude Code as the shell runs it', async () => {
+    const login = anExpiredLogin('not-installed')
     const command = "& 'C:\\Users\\Jo Example\\.local\\bin\\claude.exe'"
     await expect(prepareOnTheLogin(login.prepare, login.renew, () => command)).rejects.toThrow(
       `run \`${command}\``,
