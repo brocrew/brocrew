@@ -220,6 +220,8 @@ export type PluginAction = z.infer<typeof PluginActionSchema>
 export interface PluginCard {
   id: string
   name: string
+  /** What the plugin does, as the public list says it to agents too. */
+  description?: string
   /** null means storage could not establish presence; never permission to install. */
   installed: boolean | null
   state: PluginState

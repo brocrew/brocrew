@@ -519,7 +519,12 @@ onUnmounted(() => {
       />
     </SearchBox>
     <LoadingCards v-if="listState === null" :count="3" data-cy="plugins-list-loading" />
-    <p v-if="listMessage" role="status" class="plugin-error" data-cy="plugins-list-status">
+    <p
+      v-if="listMessage"
+      role="status"
+      class="plugin-error plugins-list-message"
+      data-cy="plugins-list-status"
+    >
       {{ listMessage }}
       <button
         v-if="listRetryable"
@@ -535,7 +540,7 @@ onUnmounted(() => {
     <p
       v-if="refreshFailed && !selected"
       role="status"
-      class="plugin-trust"
+      class="plugin-trust plugins-list-message"
       data-cy="plugins-refresh-notice"
     >
       Couldn't check for updates. Check your connection.
@@ -593,6 +598,7 @@ onUnmounted(() => {
       >
         <div class="plugin-card-copy">
           <h2>{{ card.name }}</h2>
+          <p v-if="card.description" data-cy="plugin-description">{{ card.description }}</p>
           <span class="plugin-state"
             ><span data-cy="plugin-state">{{ card.state }}</span
             ><span v-if="card.installed && card.installedVersion" data-cy="plugin-version">
@@ -837,6 +843,12 @@ onUnmounted(() => {
   margin: 0;
   max-width: 62ch;
   line-height: 1.6;
+}
+.plugins-list-message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
 }
 .plugin-cards {
   display: flex;

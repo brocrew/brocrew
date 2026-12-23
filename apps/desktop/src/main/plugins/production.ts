@@ -128,10 +128,16 @@ export function productionPluginController() {
         : null,
     }))
   }
+  const descriptionOf = (id: string) =>
+    catalogueEntries?.entries.find((one) => one.id === id)?.description
+  const described = (card: PluginCard): PluginCard => {
+    const description = descriptionOf(card.id)
+    return description ? { ...card, description } : card
+  }
   const unavailable = async () => {
     const evidence = await observeSaved()
     if (ended) return fail()
-    return unavailableCards(entries ?? [], evidence)
+    return unavailableCards(entries ?? [], evidence).map(described)
   }
   let refreshFailed = false
   let listFailure: PluginListError | undefined
@@ -312,7 +318,7 @@ export function productionPluginController() {
       entries = cards.map((card) => ({
         id: card.id,
         name: names[card.id] ?? card.id,
-        description: catalogueEntries!.entries.find((one) => one.id === card.id)?.description,
+        description: descriptionOf(card.id),
         state: card.state,
         // An absent installation has no tools; other tool access stays unknown.
         tools: card.installed === false ? 'none' : 'unknown',
@@ -325,7 +331,7 @@ export function productionPluginController() {
         ...(card.toolsCause ? { toolsCause: card.toolsCause } : {}),
         service: card.state === 'Running' ? (names[card.id] ?? card.id) : null,
       }))
-      return cards
+      return cards.map(described)
     } catch (error) {
       if (ended || connected !== connection) return fail()
       startupCatalogueVerifiedAt = undefined

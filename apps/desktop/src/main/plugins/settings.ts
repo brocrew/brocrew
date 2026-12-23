@@ -189,6 +189,7 @@ export function registerPluginSettings(
             [
               'id',
               'name',
+              'description',
               'state',
               'installed',
               'priorityClamped',
