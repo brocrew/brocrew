@@ -25,10 +25,10 @@ const NEXT_STEP: Record<RefusedOver, string> = {
   model: 'Choose another model, then send your message again.',
 }
 
-function unreachedNotice(name: string, { attempt, of, noNetwork }: Unreached): string {
+function unreachedNotice(name: string, { attempt, of }: Unreached): string {
   const count =
     attempt === undefined ? '' : of === undefined ? ` (${attempt})` : ` (${attempt} of ${of})`
-  return `Can’t reach ${name}. Trying again${count}.${noNetwork === true ? ' Check your connection.' : ''}`
+  return `Can’t reach ${name}. Trying again${count}.`
 }
 
 export function billingNotice(name: string | undefined, onAKey: boolean): string {

@@ -1,5 +1,4 @@
 import { wrapUnknown, type RuntimeEvent, type UnknownCategory } from '../../events'
-import { unreached } from '../../internal/unreached'
 import { readField, readString } from '../../wire-values'
 import type { ServerNotification } from '../protocol/ServerNotification'
 
@@ -62,7 +61,7 @@ export function codexUnreached(params: unknown, said: string) {
   if (readField(params, 'willRetry') !== true || readField(lost, 'httpStatusCode') !== null)
     return {}
   const [, attempt, of] = /(\d+)\/(\d+)$/.exec(said) ?? []
-  return attempt === undefined ? unreached() : unreached(Number(attempt), Number(of))
+  return { unreached: attempt === undefined ? {} : { attempt: Number(attempt), of: Number(of) } }
 }
 
 export function warningMessage(method: string, params: unknown): string {

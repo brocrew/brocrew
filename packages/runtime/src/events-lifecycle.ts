@@ -195,8 +195,6 @@ export const errorEventSchema = z.object({
       /** Which try is next, and of how many, where the provider says so. */
       attempt: z.number().optional(),
       of: z.number().optional(),
-      /** The machine the agent runs on has no network at all. */
-      noNetwork: z.literal(true).optional(),
     })
     .optional(),
   /** Set when this app wrote the line about the conversation: no fault in the turn it came during. */

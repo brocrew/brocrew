@@ -37,7 +37,7 @@ const refused = (
 ): RuntimeEvent[] => [
   { type: 'error', message: said, fatal: false },
   { type: 'error', message: `turn failed: ${said}`, fatal: false },
-  { type: 'turn', state: 'failed', ...(over && { refusedOver: over }), ...more },
+  { type: 'turn', state: 'failed', ...(over && { refusedOver: over }) },
 ]
 
 describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
@@ -59,23 +59,17 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
     ])
   })
 
-  const tried = (attempt: number, more: object = {}): RuntimeEvent => ({
+  const tried = (attempt: number): RuntimeEvent => ({
     type: 'error',
     message: `fictional failure; retrying (attempt ${attempt}/10)`,
     fatal: false,
-    unreached: { attempt, of: 10, ...more },
+    unreached: { attempt, of: 10 },
   })
   const name = providerDescriptor(provider).displayName
 
   it('a provider that is not reached is one line that counts up', () => {
     expect(rowsOf(provider, [tried(1), tried(2), tried(3)])).toEqual([
       `Can’t reach ${name}. Trying again (3 of 10).`,
-    ])
-  })
-
-  it('says to check the connection only where the machine has no network', () => {
-    expect(rowsOf(provider, [tried(1), tried(2, { noNetwork: true })])).toEqual([
-      `Can’t reach ${name}. Trying again (2 of 10). Check your connection.`,
     ])
   })
 

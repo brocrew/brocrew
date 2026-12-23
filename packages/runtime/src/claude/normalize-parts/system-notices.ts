@@ -3,7 +3,6 @@ import { providerDescriptor } from '@brobot2/shared'
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk'
 import { assistantErrorWords } from '../assistant-error'
 import { truncateToolSummary as truncate } from '../tool-summary'
-import { unreached } from '../../internal/unreached'
 import { readField, readNumber, readString } from '../../wire-values'
 
 export function informationalLevel(message: Extract<SDKMessage, { type: 'system' }>): string {
@@ -59,7 +58,7 @@ export function apiRetryMessage(message: Extract<SDKMessage, { type: 'system' }>
 /** Claude Code writes null for the status of a request that got no answer at all. */
 export function claudeUnreached(message: Extract<SDKMessage, { type: 'system' }>) {
   return readField(message, 'error_status') === null
-    ? unreached(readNumber(message, 'attempt'), readNumber(message, 'max_retries'))
+    ? { unreached: { attempt: readNumber(message, 'attempt'), of: readNumber(message, 'max_retries') } }
     : {}
 }
 
