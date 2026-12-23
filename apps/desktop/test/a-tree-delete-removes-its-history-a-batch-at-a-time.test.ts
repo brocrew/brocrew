@@ -106,7 +106,8 @@ describe('a tree delete', () => {
     expect(await deletes(id)).toMatchObject({ done: true, recordsKept: PARTLY_GONE })
     expect(world.store.recordedOne(id)).not.toBeNull()
     expect(streamedLeft()).toBe(0)
-    expect(left('user_turn') + left('message_sent')).toBe(2)
+    // It holds no work for a giver outside and no file, so nothing it reads is kept.
+    expect(left('user_turn') + left('message_sent')).toBe(0)
 
     expect(await deletes(id)).toMatchObject({ done: true, recordsKept: null })
     expect(world.store.recordedOne(id)).toBeNull()

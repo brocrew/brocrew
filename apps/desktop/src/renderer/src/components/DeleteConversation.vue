@@ -41,6 +41,8 @@ const verdict = shallowRef<DeleteVerdict | null>(null)
 const ticked = ref<readonly string[]>([])
 const outcome = shallowRef<DeleteOutcome | null>(null)
 const busy = ref(false)
+/** Set while the delete itself runs: Cancel then closes the sheet and stops nothing. */
+const deleting = ref(false)
 const archiveRefused = ref<string | null>(null)
 
 const listed = computed(() => {
@@ -95,6 +97,7 @@ async function confirm(): Promise<void> {
   const asked = listed.value
   if (asked === null || busy.value || ticked.value.length === 0) return
   busy.value = true
+  deleting.value = true
   try {
     const did = await deleteTicked(
       client.sessions,
@@ -106,6 +109,7 @@ async function confirm(): Promise<void> {
     if (recordsWent(did)) emit('deleted', theTreeOf(asked))
   } finally {
     busy.value = false
+    deleting.value = false
   }
 }
 
@@ -252,7 +256,7 @@ onMounted(() => void read())
 
         <div class="actions">
           <button type="button" class="bb-button" data-cy="delete-cancel" @click="emit('close')">
-            Cancel
+            {{ deleting ? 'Close' : 'Cancel' }}
           </button>
           <button
             type="button"

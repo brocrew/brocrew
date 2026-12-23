@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { aToolWatchingWorld, type ToolWatchingWorld } from './lib/tool-watching-world'
 import { ToolWatchingResumeRuntime } from './lib/provider-double'
-import { newConversationGive } from './lib/give-fixture'
+import { aGroupIn } from './lib/a-group-given-work'
 import { waitFor } from './lib/f093-host'
 import { createSessionStore } from '../src/main/db/session-store'
 import { THE_APP_ITSELF } from '../src/main/runtime/conversation-caller'
@@ -30,29 +30,7 @@ const worldOptions = {
 
 /** What each test does to its world. */
 function inThe(world: ToolWatchingWorld) {
-  /** A group: a PM and the helper it gave work to, parked mid-turn. */
-  const aGroup = async () => {
-    const { pm, workerProfile } = await world.aPmAndItsWorkerProfile()
-    const given = await world
-      .toolsOf(pm)
-      .call('give_work', newConversationGive(workerProfile, 'the pages', 'Write the pages.'))
-    expect(given['outcome'], JSON.stringify(given)).toBe('ok')
-    const helper = given['agent'] as string
-    await waitFor(() => world.rowsOf(helper, 'permission_request').length > 0, 'its turn')
-    return { pm, helper, helperLabel: given['label'] as string, workerProfile }
-  }
-  /** `giver` gives the conversation `label` names a piece; its id and label. */
-  const gives = async (giver: string, profile: string, label: string, title: string) => {
-    const given = await world.toolsOf(giver).call('give_work', {
-      profile,
-      to: label,
-      title,
-      brief: `Do ${title}.`,
-      definition_of_done: `${title} is done.`,
-    })
-    expect(given['outcome'], JSON.stringify(given)).toBe('ok')
-    return { piece: given['piece'] as string, label: given['label'] as string }
-  }
+  const { aGroup, gives } = aGroupIn(world)
   /** 'ok', or the words the person is refused with. */
   const whatDeletingSays = (id: string): string => {
     const verdict = world.host.deleteVerdict(id)

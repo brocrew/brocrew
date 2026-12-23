@@ -75,7 +75,7 @@ import type {
   NewAgent,
   LedgerStatus,
 } from '../../../shared/runtime-ipc'
-import { type ProviderSessionOf, type TreeDeleted } from '../conversation-tree'
+import { type ProviderSessionOf, type RemovalStage, type TreeDeleted } from '../conversation-tree'
 import { type ForestStore } from '../forest-store'
 import type { CheckpointRow } from '../window-fold-checkpoint'
 import { type LedgerWriteStamp } from '../ledger-write-stamp'
@@ -649,8 +649,14 @@ export interface SessionStore
   providerSessionsOf(conversation: string): ProviderSessionOf[]
   /** Also deletes pieces held outside below it, in one transaction (`conversation-tree.ts`). */
   deleteTheTree(tree: readonly string[]): TreeDeleted
+  /** The conversations of a tree that may hold work a conversation outside it gave (`conversation-tree.ts`). */
+  ownersOfWorkGivenFromOutside(tree: readonly string[]): string[]
   /** Up to one batch of the conversation's rows its tree's delete does not read; how many went. */
-  removeRowsBeforeTheDelete(conversation: string): number
+  removeRowsBeforeTheDelete(
+    conversation: string,
+    tree: readonly string[],
+    stage: RemovalStage,
+  ): number
   conversationBinding(sessionId: string): ConversationBinding | null
   workThisOneGaveOut(sessionId: string): LedgerWalk<WorkEdge>
   workThisOneWasGiven(sessionId: string): LedgerWalk<WorkEdge>
