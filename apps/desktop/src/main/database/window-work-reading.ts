@@ -309,6 +309,8 @@ export function readWindowWork(
       for (const ordinal of skipped) unread?.in(owner)(ordinal)
   }
   const work: WindowOpenWork = {
+    // The ids are plain text, so this is the order the work table's owner index gives them in.
+    ownersOfGivenWork: [...new Set(edges.map(({ owner }) => owner))].sort(),
     ownedBy: (owner, noteSkip) => {
       const reading = readings.get(owner)!
       for (const [, skipped] of reading.skipped) for (const ordinal of skipped) noteSkip?.(ordinal)
