@@ -325,14 +325,14 @@ describe('raw style values outside the token file', () => {
 
   /**
    * The literals kept on purpose, counted, so a new exception is a decision someone sees rather
-   * than a comment that slipped in: seven glyph strokes, two separating rings, and the name of the
+   * than a comment that slipped in: three glyph strokes, two separating rings, and the name of the
    * bundled face.
    */
-  it('the literals marked raw are the ten known ones', () => {
+  it('the literals marked raw are the six known ones', () => {
     const marks = [...tree].flatMap(([file, text]) =>
       [...text.matchAll(/\/\*\s*raw:\s*([^*]*?)\s*\*\//g)].map((m) => `${file}: ${m[1]}`),
     )
-    expect(marks).toHaveLength(10)
+    expect(marks).toHaveLength(6)
   })
 
   it('⛔ a literal border width put back into a real component is caught', () => {
