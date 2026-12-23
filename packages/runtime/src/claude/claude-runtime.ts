@@ -52,6 +52,7 @@ import {
   type ClaudeAuthTokenProvider,
   type ClaudeAuthTokenProviderAsync,
 } from './auth'
+import type { ClaudeStart } from './start'
 import { agentGitHubEnv, buildChildEnv } from '../internal/child-env'
 import { assertNotCancelled, cancelWith, withDeadline } from '../internal/bounded'
 import type { SessionConfinement } from '../internal/confinement'
@@ -470,6 +471,7 @@ export class ClaudeRuntime implements AgentRuntime {
     private readonly managedProviderHomesRoot?: string,
     private readonly readableFolders: readonly string[] = [],
     private readonly configuration: 'profile' | 'default' = 'profile',
+    private readonly loginNow?: ClaudeStart['loginNow'],
   ) {
     this.queryFactory = queryFactory
     this.sessionExists = sessionExists
@@ -535,6 +537,7 @@ export class ClaudeRuntime implements AgentRuntime {
       opts.managedPluginMcp,
       opts.observeManagedPlugins,
       this.configuration === 'default',
+      this.loginNow,
     )
     handle.noteAlwaysRulesFile(opts.agentFolder)
     const auth = await this.authForALaunch()
@@ -742,6 +745,7 @@ export class ClaudeRuntime implements AgentRuntime {
         options.managedPluginMcp,
         options.observeManagedPlugins,
         this.configuration === 'default',
+        this.loginNow,
       )
       handle.noteAlwaysRulesFile(options.agentFolder)
 
