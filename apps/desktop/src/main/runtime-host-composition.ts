@@ -182,7 +182,6 @@ export async function composeRuntimeHost(
   const skillHome: ProviderHomePath = providerHomePaths.providerHomePath
   const sharedSkills = new SharedSkillLibrary(userData, skillHome)
   const skillsReady = firstWindowLoad.then(() => convertSharedSkills(userData, database, skillHome))
-  void skillsReady.catch(() => console.warn('Skills could not be read.'))
 
   const originalStore = createSessionStore(database, Date.now, mainThreadWork)
   const committed = committedChangesOf(database)

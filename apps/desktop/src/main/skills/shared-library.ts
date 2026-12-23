@@ -124,13 +124,15 @@ export class SharedSkillLibrary {
       await syncFolder(this.off, this.fs, this.platform)
     })
   }
-  /** Try to hide retained originals whose shared copies are turned off. */
+  /** Try to hide retained originals whose shared copies are turned off; a turn goes on without. */
   async beforeOffer(): Promise<void> {
     return serialized(resolve(this.userData), async () => {
       await this.folders()
       await assertSkillPathsAreReal(this.userData, [this.marker], this.fs)
       await this.hideRetained(await this.readConversion())
-    })
+    }).catch((error: unknown) =>
+      console.warn(`${this.marker}: skills that are off could not be hidden: ${String(error)}`),
+    )
   }
   private async hideRetained(state: Conversion): Promise<void> {
     const commit = () => writeAtomically(this.marker, `${JSON.stringify(state)}\n`, this.fs)
@@ -186,7 +188,11 @@ export class SharedSkillLibrary {
       }
     }
   }
-  async convert(personal: () => Promise<readonly SavedPersonalSkill[]>): Promise<void> {
+  /**
+   * Moves skills from old places into the shared folders. Only the app's start hands over `personal`,
+   * the person's own old skills: without them, none is marked as moved.
+   */
+  async convert(personal?: () => Promise<readonly SavedPersonalSkill[]>): Promise<void> {
     return serialized(resolve(this.userData), async () => {
       await this.folders()
       await assertSkillPathsAreReal(this.userData, [this.marker], this.fs)
@@ -306,7 +312,7 @@ export class SharedSkillLibrary {
           throw error
         }
       }
-      if (!state.catalogueDone) {
+      if (!state.catalogueDone && personal !== undefined) {
         for (const skill of await personal()) {
           await importOne(`catalogue/${skill.id}`, skill.name, async (stage) => {
             await this.fs.mkdir(stage, { mode: 0o700 })
@@ -326,11 +332,11 @@ export class SharedSkillLibrary {
         const sourceRoot = join(homes, profile, legacySharedSkillProvider, 'skills')
         await assertSkillPathsAreReal(this.userData, [sourceRoot], this.fs)
         if (!(await exists(sourceRoot, this.fs))) continue
-        for (const name of (await this.fs.readdir(sourceRoot)).sort()) {
-          if (name.startsWith('.') || !segment(name)) continue
+        const moveOne = async (name: string): Promise<void> => {
+          if (name.startsWith('.') || !segment(name)) return
           const source = join(sourceRoot, name)
           const stat = await this.fs.stat(source)
-          if (!stat.isDirectory() || !(await exists(join(source, 'SKILL.md'), this.fs))) continue
+          if (!stat.isDirectory() || !(await exists(join(source, 'SKILL.md'), this.fs))) return
           const before = await ordinarySkillTree(source, this.fs)
           let target: string | undefined
           for (const root of [this.active, this.off]) {
@@ -396,6 +402,13 @@ export class SharedSkillLibrary {
           })
           await commit()
         }
+        // One skill that cannot be moved stays where it is and holds back no other.
+        for (const name of (await this.fs.readdir(sourceRoot)).sort())
+          await moveOne(name).catch((error: unknown) =>
+            console.warn(
+              `${join(sourceRoot, name)}: ${String(error)}; trying again at the next start.`,
+            ),
+          )
       }
     })
   }
