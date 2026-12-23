@@ -445,12 +445,21 @@ export class ReconciliationNotices {
   providerFailureNoticeStillGoes(target: string, messageId: string, holder: string): boolean {
     try {
       if (!this.host.reconciliationMayWake(target)) return false
-      const episode = this.deps.store.providerFailureEpisode(holder)
-      if (typeof episode === 'string') return false
+      const newest = this.deps.store.providerFailureEpisode(holder)
+      if (typeof newest === 'string') return false
       const receipts = this.deps.store.reconciliationReceiptsForOwner(holder)
-      const receipt = this.host.providerFailureReceipt(receipts, target, episode)
-      if (receipt?.messageId !== messageId || receipt.outcome !== 'planned') return false
-      const audience = this.host.providerFailureRecipients(holder, episode)
+      const receipt = [...receipts]
+        .reverse()
+        .find((one) => one.kind === 'provider-turn-failed' && one.messageId === messageId)
+      if (receipt?.kind !== 'provider-turn-failed' || receipt.outcome !== 'planned') return false
+      // A notice about an earlier refusal still goes while turns keep being refused.
+      const isNewest =
+        newest.generation === receipt.episode.generation &&
+        newest.terminalOrdinal === receipt.episode.terminalOrdinal
+      const audience = this.host.providerFailureRecipients(
+        holder,
+        isNewest ? newest : { ...newest, ...receipt.episode, asks: [] },
+      )
       return audience.complete && audience.recipients.has(target)
     } catch {
       return false
