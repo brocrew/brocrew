@@ -344,7 +344,12 @@ describe('an OpenCode turn a model cannot run', () => {
     const { acp, handle, seen } = await onOllama()
     await handle.send('go')
     acp.prompt!.reject(new StdioRequestRefused('session/prompt', { code: -32603, message: raw }))
-    await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'failed' }))
+    await vi.waitFor(() =>
+      expect(seen('turn').at(-1)).toMatchObject({
+        state: 'failed',
+        providerFailure: { message: line },
+      }),
+    )
     expect(seen('error')).toEqual([
       expect.objectContaining({
         message: raw,
@@ -617,7 +622,7 @@ describe('an OpenCode turn', () => {
     const { acp, handle, arrived } = await started()
     acp.refusedOption = 'mode'
     await handle.setPlanMode(true)
-    await expect(handle.send('go')).rejects.toThrow('no such mode')
+    await expect(handle.send('go')).rejects.toThrow(/^no such mode$/)
     expect(await arrived('turn')).toMatchObject({ state: 'failed' })
     expect(acp.requests.map((request) => request.method)).not.toContain('session/prompt')
     acp.refusedOption = undefined
@@ -678,6 +683,19 @@ describe('an OpenCode turn', () => {
     expect(await arrived('turn')).toMatchObject({ state: 'interrupted' })
   })
 
+  it('says on the failed turn why its model was turned down', async () => {
+    const { acp, handle, arrived } = await started()
+    await handle.send('go')
+    const message = 'Internal error: The model small-model does not exist.'
+    acp.prompt!.reject(new StdioRequestRefused('session/prompt', { code: -32603, message }))
+    expect(await arrived('turn')).toEqual({
+      type: 'turn',
+      state: 'failed',
+      providerFailure: { message },
+    })
+    expect(await arrived('error')).toMatchObject({ message })
+  })
+
   it('fails the turn in the program’s words, marking a refused key', async () => {
     const { acp, handle, arrived } = await started()
     await handle.send('go')
@@ -692,6 +710,7 @@ describe('an OpenCode turn', () => {
       loginRefused: true,
       onAKey: true,
     })
+    expect(await arrived('turn')).not.toHaveProperty('providerFailure')
     expect(await arrived('error')).toMatchObject({ message: 'Authentication required' })
   })
 
