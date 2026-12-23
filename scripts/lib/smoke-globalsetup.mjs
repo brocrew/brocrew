@@ -10,7 +10,7 @@ import { beginSmokeRun, smokeTmpRoot } from './smoke-run.mjs'
  */
 export default function setup() {
   const run = beginSmokeRun({
-    // ⛔ 242 §1 — the same short root the three live smokes moved to. A probe that launches an app
+    // ⛔ 242 §1 — a short root. A probe that launches an app
     // under its own evidence gets a gate that can bind; one that does not loses nothing by it.
     evidenceRoot: smokeTmpRoot('brobot2-probe-runs'),
     scratchRoot: join(homedir(), 'brobot2-scratch', 'probes'),
