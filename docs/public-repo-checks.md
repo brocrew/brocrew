@@ -27,14 +27,16 @@ A commit that fails was made before it was pushed. Reword it, then push again.
 
 ## The secret scan
 
-gitleaks, a pinned version checked against the sha256 its release publishes, scans the whole history with its own rules and `--redact`.
+gitleaks, a pinned version checked against the sha256 its release publishes, scans the whole history of every branch and tag with its own rules and `--redact`.
 
-The scan itself runs without `--verbose`, which would print the text around a finding: the log carries gitleaks' summary, and a finding is printed from its redacted report as rule, file, line and commit. A scan that read no commit fails, since it would prove nothing.
+The scan itself runs without `--verbose`, which would print the text around a finding: the log carries gitleaks' summary, and a finding is printed from its redacted report as rule, file, line, commit and the branches and tags that hold it. A pushed branch is public, so a finding on any branch fails every run, main's too: delete that branch, or allow a made-up value as below, and revoke a real secret. A scan that read no commit fails, since it would prove nothing.
 
 A made-up value that gitleaks' rules match is allowed narrowly:
 
 - on its line, with `gitleaks:allow` and the reason (a test's made-up key);
 - in `.gitleaks.toml`, by its exact shape, when the file cannot carry a comment (a recorded fixture).
+
+`gitleaks:allow` counts only in the commit that adds the line: added later, it leaves the earlier commit a finding, and that commit has to be rewritten. A `.gitleaks.toml` entry clears a run only once it is in that run's commit, so main's runs only once it is on main.
 
 To move to a newer gitleaks, change the version and the sha256 in `public-checks.yml` together, reading the sha256 from that release's `checksums.txt`.
 

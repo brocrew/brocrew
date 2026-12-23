@@ -125,11 +125,6 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Setup Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: '.nvmrc'
-
       # Pinned: this version, and the sha256 its release publishes for this file. A new version is
       # a change to both lines, read against that release's `checksums.txt`.
       - name: Install gitleaks
@@ -147,28 +142,36 @@ jobs:
           tar -xzf "$archive" -C "$RUNNER_TEMP/bin" gitleaks
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      # The whole history, which in the public repository begins at its first commit, the fresh
-      # export. A made-up value the rules match is allowed in .gitleaks.toml or on its line.
-      # gitleaks answers 0 when git fails under it and it scanned nothing, so the step also
-      # requires its own count of the commits it scanned to be more than none.
+      # The whole history of every branch and tag, which in the public repository begins at its
+      # first commit, the fresh export. A pushed branch is public, so a finding on any branch fails
+      # every run, main's too, until that branch is deleted. A made-up value the rules match is
+      # allowed in .gitleaks.toml or on its line. gitleaks answers 0 when git fails under it and it
+      # scanned nothing, so the step also requires its own count of the commits it scanned to be
+      # more than none.
       - name: Scan the history
         shell: bash
         # Not `--verbose`, which prints the text around a finding: the log carries gitleaks' own
-        # summary only, and a finding is printed from its redacted report as rule, file, line and
-        # commit.
+        # summary only, and a finding is printed from its redacted report as rule, file, line,
+        # commit and the branches and tags that hold it. `shell: bash` stops at the first failing
+        # command, and gitleaks fails exactly when it finds something, so its answer is caught.
         run: |
           set -uo pipefail
           log="$RUNNER_TEMP/gitleaks.log"
           report="$RUNNER_TEMP/gitleaks.json"
+          found=0
           gitleaks git . --config .gitleaks.toml --redact --no-banner --exit-code 1 \
-            --report-format json --report-path "$report" > "$log" 2>&1
-          found=$?
+            --report-format json --report-path "$report" > "$log" 2>&1 || found=$?
           sed 's/\x1b\[[0-9;]*m//g' "$log"
           if [ "$found" -ne 0 ]; then
             if [ -s "$report" ]; then
-              jq -r '.[] | "\(.RuleID)  \(.File):\(.StartLine)  commit \(.Commit[0:9])"' "$report"
+              jq -r '.[] | [.RuleID, .File, .StartLine, .Commit] | @tsv' "$report" |
+                while IFS=$'\t' read -r rule file line commit; do
+                  on="$(git for-each-ref --contains "$commit" --format='%(refname:short)' \
+                    refs/remotes refs/tags | paste -sd ' ' - || true)"
+                  echo "$rule  $file:$line  commit ${commit:0:9}  on ${on:-no branch or tag}"
+                done
             fi
-            echo "gitleaks stopped the scan (exit $found): findings above by rule, file, line and commit"
+            echo "gitleaks stopped the scan (exit $found): findings above by rule, file, line, commit and branch"
             exit 1
           fi
           scanned="$(sed 's/\x1b\[[0-9;]*m//g' "$log" | sed -n 's/.* \([0-9][0-9]*\) commits scanned.*/\1/p' | tail -1)"
