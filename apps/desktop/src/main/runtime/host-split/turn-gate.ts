@@ -25,8 +25,8 @@ import type { SessionSlot } from './session-slot'
 interface TurnGateHost {
   itStoppedUnder(session: HostedSession): boolean
   noPickIsOnItsWay(sessionId: string): Promise<void>
-  /** Refuses where the provider does not take the model and effort the conversation shows. */
-  itRunsWhatItsRowHolds(session: HostedSession): Promise<void>
+  /** Refuses where the provider does not take the model the conversation shows. */
+  itsProviderHoldsItsModel(session: HostedSession): Promise<void>
   anEarlierSendIsUnsettled(conversation: string, pressed: PressStamp): boolean
   theProgramLoginReaches(session: HostedSession): boolean
   commandListWaitMs(): number
@@ -106,7 +106,7 @@ export class TurnGate {
     this.assertAcceptsMessages(session, verb)
     if (session.nextConnectionPick() === undefined) await this.assertSignInCurrent(session, verb)
     if (aPickComesFirst(session)) throw new TurnInProgress()
-    if (verb === 'send') await this.host.itRunsWhatItsRowHolds(session)
+    if (verb === 'send') await this.host.itsProviderHoldsItsModel(session)
     return this.whatTheseWordsAre(session, content)
   }
 
@@ -114,7 +114,7 @@ export class TurnGate {
   async readyWithNoWords(session: HostedSession): Promise<void> {
     await this.host.noPickIsOnItsWay(session.id)
     await this.assertSignInCurrent(session, 'send')
-    await this.host.itRunsWhatItsRowHolds(session)
+    await this.host.itsProviderHoldsItsModel(session)
   }
 
   async whatTheseWordsAre(

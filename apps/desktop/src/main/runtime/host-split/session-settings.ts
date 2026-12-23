@@ -169,17 +169,19 @@ export class SessionSettings {
   }
 
   /**
-   * Before a turn: the provider runs the model and effort the conversation's row holds, or the turn
-   * does not start. A give's own switch is told without waiting, and a program kept running on its
-   * server while this app was closed never heard what was saved meanwhile.
+   * Before a turn: the provider holds the model the conversation's row does, or the turn does not
+   * start. They differ only where a switch was not taken: a give's own is told without waiting, and
+   * a program its server kept running while this app was closed never heard what was saved. Where
+   * they agree nothing is asked of the provider, a model it no longer offers included. An effort
+   * never stops a turn: a provider starts without one it does not know.
    */
-  async itRunsWhatItsRowHolds(session: HostedSession): Promise<void> {
-    const row = this.deps.store.findLive(session.id)
-    if (row?.model == null) return
-    const { model, reasoningEffort } = session.handle.settings
-    const effort = resolveReasoningEffort(row)
-    if (model.requested !== row.model) await session.handle.setModel(row.model)
-    if (reasoningEffort.requested !== effort) await session.handle.setReasoningEffort(effort)
+  async itsProviderHoldsItsModel(session: HostedSession): Promise<void> {
+    const row = this.deps.store.whatItRunsOn(session.id)
+    if (row?.model == null || session.handle.settings.model.requested === row.model) return
+    await session.handle.setModel(row.model)
+    tellTheHandle(session.handle, session.id, {
+      effort: { value: row.reasoningEffort ?? undefined },
+    })
   }
 
   /** A give named a model or an effort after these picks: they write nothing, and hold nothing. */

@@ -409,6 +409,27 @@ describe('the turn after a model pick', () => {
     },
   )
 
+  it.each(['running', 'stopped'] as const)(
+    'an ordinary turn asks its provider nothing, on a model and an effort it no longer offers (%s)',
+    async (state) => {
+      const { worker } = await aWorker('stopped')
+      scratch.store.setModel(worker, 'fern-withdrawn')
+      scratch.store.setReasoningEffort(worker, 'an effort no longer offered')
+      answerTheList()
+      const setModel = vi.spyOn(FakeSessionHandle.prototype, 'setModel')
+      // As Claude, which starts without an effort it does not know, and refuses to be given it.
+      const setEffort = vi
+        .spyOn(FakeSessionHandle.prototype, 'setReasoningEffort')
+        .mockRejectedValue(new Error('this provider does not offer that effort'))
+      if (state === 'running') await host.send(worker, 'the words before', window)
+      await host.send(worker, 'the next words', window)
+      await vi.waitFor(() => expect(turnsOf(worker)).toHaveLength(1))
+      expect(turnsOf(worker)[0]?.model).toBe('fern-withdrawn')
+      expect(setModel).not.toHaveBeenCalled()
+      expect(setEffort).not.toHaveBeenCalled()
+    },
+  )
+
   it('a program that missed a saved model is told it before the next turn', async () => {
     const { worker } = await aWorker('running')
     // As a program its server kept running while the choice was saved by a quit.
