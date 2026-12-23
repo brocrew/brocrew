@@ -502,6 +502,56 @@ describe.skipIf(process.platform === 'win32')(
       expect(calls('systemctl.log', 'restart')).toBe(2)
     })
 
+    it('has the answers of an older program taken in while it still runs, and of none other', async () => {
+      say('linger', 'yes')
+      const beforeReplacing = vi.fn(async () => {
+        expect(installed().equals(program.bytes)).toBe(true)
+        expect(calls('systemctl.log', 'restart')).toBe(1)
+        return true
+      })
+      await checkAgentHost(TARGET, program, options({ beforeReplacing }))
+      await checkAgentHost(TARGET, program, options({ beforeReplacing }))
+      expect(beforeReplacing).not.toHaveBeenCalled()
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      expect((await checkAgentHost(TARGET, newer, options({ beforeReplacing }))).state).toBe(
+        'ready',
+      )
+      expect(beforeReplacing).toHaveBeenCalledOnce()
+      expect(installed().equals(newer.bytes)).toBe(true)
+    })
+
+    it('replaces an older program all the same once an answer has not arrived for 30 seconds', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      const beforeReplacing = vi.fn(() => {
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+        setImmediate(() => {
+          vi.advanceTimersByTime(30_000)
+          vi.useRealTimers()
+        })
+        return new Promise<boolean>(() => {})
+      })
+      expect((await checkAgentHost(TARGET, newer, options({ beforeReplacing }))).state).toBe(
+        'ready',
+      )
+      expect(beforeReplacing).toHaveBeenCalledOnce()
+      expect(installed().equals(newer.bytes)).toBe(true)
+    })
+
+    it('leaves an older program that began a turn while its answers were taken in', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      const beforeReplacing = async () => {
+        say('running', '1')
+        return true
+      }
+      const answer = await checkAgentHost(TARGET, newer, options({ beforeReplacing }))
+      expect(answer.state).toBe('cannot-connect')
+      expect(installed().equals(program.bytes)).toBe(true)
+    })
+
     it('leaves an older program that is running a turn, and says so', async () => {
       say('linger', 'yes')
       await checkAgentHost(TARGET, program, options())
