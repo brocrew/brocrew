@@ -412,7 +412,7 @@ export class OpencodeSessionHandle implements SessionHandle {
     const command = /^\/(\S+)/.exec(text.trim())?.[1]
     if (command !== undefined && this.unrunnable.has(command)) {
       this.machine.failTurn(`OpenCode’s /${command} can’t run here yet.`, { neverSent: true })
-      return
+      throw new Error(`Not sent: /${command} can’t run here.`)
     }
     this.accepted = onInputAccepted
     void this.transport

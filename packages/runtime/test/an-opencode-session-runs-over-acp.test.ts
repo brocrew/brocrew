@@ -662,7 +662,7 @@ describe('an OpenCode turn', () => {
         'a-skill',
       ]),
     )
-    await handle.send('/init now')
+    await expect(handle.send('/init now')).rejects.toThrow('Not sent: /init can’t run here.')
     expect(await arrived('turn')).toMatchObject({ state: 'failed' })
     expect(await arrived('error')).toMatchObject({
       message: 'OpenCode’s /init can’t run here yet.',
