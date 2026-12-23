@@ -26,11 +26,7 @@ import { MAX_HANDED_PATHS } from '../../src/shared/text-budgets'
  * is dispatched by hand, and the bridge is stubbed — so what is asserted here is the COMPOSER's
  * half: which of the two doors it opens for which clipboard, what it stages, what it refuses, what
  * the chip says, and what it deliberately does NOT do to the event.
- *
- * ⚑ **The other half is measured live**, in `ui-live-smoke.mjs` step `76`, where a real image goes
- * on the real macOS clipboard, a real ⌘V reaches a real Electron window, main writes the file, and
- * a real provider comes back with the token that was only ever in the PIXELS. Neither half is the
- * claim on its own.
+ * The real clipboard, main's file and the provider's reading of the pixels are not covered here.
  */
 
 interface Bridge {

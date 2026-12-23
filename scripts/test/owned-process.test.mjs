@@ -4,7 +4,6 @@ import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { liveScriptSource } from './live-script-source.mjs'
 import {
   childAfterItsLauncher,
   fakeProcesses,
@@ -829,31 +828,5 @@ describe('ownership-scoped teardown', () => {
     expect(signals).toEqual([[-contender.pid, 'SIGTERM']])
     expect(fake.processes.has(incumbent.pid)).toBe(true)
     expect(fake.processes.has(listener.pid)).toBe(true)
-  })
-
-  it('wires launchApp through saved identities, including the spawn-only contender path', () => {
-    const source = liveScriptSource('ui-live-smoke.mjs')
-    const supervisor = readFileSync(join(HERE, '../lib/owned-launcher.mjs'), 'utf8')
-    const launch = source.slice(
-      source.indexOf('async function launchApp('),
-      source.indexOf('\n}\n', source.indexOf('async function launchApp(')),
-    )
-
-    expect(launch).toContain('createOwnedProcessLifecycle({')
-    expect(launch).toContain("process.execPath,\n    [\n      OWNED_LAUNCHER,\n      'pnpm'")
-    expect(launch).toMatch(
-      /let lifecycle = null[\s\S]*createOwnedProcessLifecycle\([\s\S]*await claimOwnedLauncher\(child\)[\s\S]*catch \(error\) \{\s*if \(lifecycle\) lifecycle\.stop\(\)\s*if \(child\.connected\) child\.disconnect\(\)/,
-    )
-    expect(launch).toContain('if (contender) return handle')
-    expect(launch).toMatch(
-      /if \(contender\) return handle\s+try \{[\s\S]*\} catch \(error\) \{\s*stop\(\)\s*throw error\s*\}\s*return handle/,
-    )
-    expect(launch).not.toContain("process.on('exit', stop)")
-    expect(launch).not.toContain("execFileSync('lsof'")
-    expect(source).toMatch(/user-data-sole-instance[\s\S]*contender: true/)
-    expect(supervisor).toContain("process.kill(-process.pid, 'SIGKILL')")
-    expect(supervisor).toContain("process.once('disconnect', failClosed)")
-    expect(supervisor).toContain("process.on('SIGINT', () => {})")
-    expect(supervisor).toContain("process.on('SIGTERM', () => {})")
   })
 })

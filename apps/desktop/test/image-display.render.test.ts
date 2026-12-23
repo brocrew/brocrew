@@ -25,8 +25,7 @@ import { isVisibleIn } from '../src/renderer/src/lib/transcript-mode'
  *
  * ⚠️ What it deliberately does not claim: that the bytes arrive. There is no protocol handler in an
  * SSR render and no network of any kind — the `src` is asserted, and whether the main process
- * serves it is `asset-protocol.test.ts`'s job and the live smoke's. Two halves, neither pretending
- * to be the other.
+ * serves it is `asset-protocol.test.ts`'s job.
  */
 
 const PATH =

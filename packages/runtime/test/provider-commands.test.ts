@@ -15,8 +15,8 @@ import { capabilitiesFor, parseRuntimeEvent, type RuntimeEvent } from '../src/in
 /**
  * **The commands the agent already has** (279) — the runtime half.
  *
- * ⛔ **Every fixture below is verbatim from `probe:provider-commands`**, not composed from the
- * vendored types. That probe opened a real Claude login with a prompt that never yields (no turn, no
+ * ⛔ **Every fixture below is verbatim from a live reading**, not composed from the
+ * vendored types. It opened a real Claude login with a prompt that never yields (no turn, no
  * tokens) and asked the bundled Codex binary before any thread started; what came back is the whole
  * reason this dispatch's copy says what it says:
  *

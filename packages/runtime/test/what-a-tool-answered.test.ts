@@ -22,9 +22,8 @@ import { TOOL_SUMMARY_MAX } from '../src/claude/normalize'
  *
  * ## ⚑ Measured off the wire before anything was built
  *
- * `packages/runtime/smoke/codex-tool-answer-probe.smoke.ts` drives the PINNED app-server with a
- * loopback Responses endpoint, no credential, and reproduces the defect in under two seconds. It
- * is the source of the three facts this file is built on:
+ * The PINNED app-server was driven with a loopback Responses endpoint, no credential, which
+ * reproduced the defect. It gave the three facts this file is built on:
  *
  * | fact | measured |
  * |---|---|

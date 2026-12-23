@@ -194,13 +194,17 @@ export class OpencodeSessionHandle implements SessionHandle {
 
   get agentInfo(): AgentInfo {
     const model = endpointModelOf(this.offered.get('model')?.current ?? '')
-    // `default` is OpenCode naming no level, not a level it reports.
-    const effort = this.offered.get('effort')?.current
+    const effort = this.heldEffort
     return {
       ...(model !== null && { model }),
-      ...(effort !== undefined &&
-        effort !== 'default' && { reasoningEffort: effort, reasoningEffortReported: true }),
+      ...(effort !== undefined && { reasoningEffort: effort, reasoningEffortReported: true }),
     }
+  }
+
+  /** The level the program sends; `default` is OpenCode naming none. */
+  private get heldEffort(): ReasoningEffort | undefined {
+    const held = this.offered.get('effort')?.current
+    return held === 'default' ? undefined : held
   }
 
   get approval(): ApprovalModeState {
@@ -481,12 +485,10 @@ export class OpencodeSessionHandle implements SessionHandle {
     await set('mode', this.plan.requested === 'planning' ? 'plan' : 'build')
     this.plan.adopt()
     // Offered only for a model that has levels to choose between.
-    const effort = this.offered.get('effort')
-    if (effort !== undefined) {
-      const asked = this.efforts.requested ?? 'default'
-      if (effort.values.has(asked)) await set('effort', asked)
-    }
-    this.efforts.adopt()
+    const asked = this.efforts.requested ?? 'default'
+    if (this.offered.get('effort')?.values.has(asked)) await set('effort', asked)
+    // In effect is the level the program holds: it keeps its own when the one asked for is not offered.
+    this.efforts.adoptSent(this.heldEffort)
   }
 
   /** Keep the options an answer or an update states. */

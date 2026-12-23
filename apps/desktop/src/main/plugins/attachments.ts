@@ -67,6 +67,10 @@ export class WorkspacePluginAttachments {
       ...(caller ? { caller } : {}),
     }
     let closed = false
+    let launch: string | undefined
+    let lastRead: string | undefined
+    /** Whether the provider has reported each server it was given. */
+    const reported = new Map<string, boolean>()
     return {
       observe: (event) => {
         if (closed) return
@@ -78,7 +82,9 @@ export class WorkspacePluginAttachments {
           provider: provider.success ? provider.data : undefined,
           failureStage: event.failureStage,
         } as const
+        launch = event.launch
         if (event.discovery) {
+          if (event.discovery.outcome !== 'unknown') reported.set(event.discovery.server, true)
           const server = event.servers.find((one) => one.name === event.discovery!.server)
           trace.emit('launch-discovery', {
             ...detail,
@@ -92,13 +98,21 @@ export class WorkspacePluginAttachments {
                 }),
           })
         } else {
-          trace.emit('launch-attachment', {
-            ...detail,
-            serverCount: event.servers.length,
+          const read = {
+            plugins: event.servers.map((one) => one.pluginId ?? one.name).sort(),
             pending: event.pending,
             off: event.off,
             unknown: event.unknown,
+          }
+          const asRead = JSON.stringify(read)
+          trace.emit('launch-attachment', {
+            ...detail,
+            ...read,
+            serverCount: event.servers.length,
+            unchanged: asRead === lastRead,
           })
+          lastRead = asRead
+          for (const { name } of event.servers) if (!reported.has(name)) reported.set(name, false)
           for (const server of event.servers)
             trace.emit('launch-attachment', {
               ...detail,
@@ -120,6 +134,16 @@ export class WorkspacePluginAttachments {
       close: async () => {
         if (!closed) {
           closed = true
+          // A provider that reports none, or ended before it could, says nothing of any one plugin.
+          const some = [...reported.values()].includes(true)
+          for (const [server, was] of reported)
+            if (some && !was)
+              trace.emit('launch-discovery', {
+                launch,
+                stage: 'provider-discovery',
+                outcome: 'unknown',
+                server,
+              })
           await this.owner.agentRoutes({ ...input, release: true })
         }
       },

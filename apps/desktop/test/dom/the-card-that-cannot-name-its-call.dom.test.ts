@@ -36,7 +36,7 @@ import { mount, unmountAll, visible } from './harness'
  * ## ⛔ Nothing here spells the card's sentence twice
  *
  * ⚑ The expectations are built from `externalMcpElicitationPrompt` and `elicitationQuestions` —
- * the adapter's own composers, fed the frame `probe:codex-external-mcp` arm F recorded off the
+ * the adapter's own composers, fed the frame recorded off the
  * bundled 0.146.0 binary. ⚠️ **So this goes red the day the card and the adapter stop saying one
  * thing, whichever of them moved**, and it cannot pass because a string was copied into it.
  */
@@ -45,7 +45,7 @@ afterEach(unmountAll)
 
 const NOW = 1_700_000_000_000
 
-/** The frame the app-server really sent — `probe:codex-external-mcp` arm F, field for field. */
+/** The frame the app-server really sent, field for field. */
 const FRAME = {
   // ⚠️ **The thread id is the only field a re-run changes**, so it is the one thing here that is
   // not "field for field" in any lasting sense — every other value is the frame's own shape.

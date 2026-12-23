@@ -532,8 +532,7 @@ describe('app lifetime (051)', () => {
 
       stopping.resolve()
       await lifetime.shuttingDown
-      // ⛔ **The ORDER, through five signals, not just the membership.** This is what step 38 proves
-      // live and what nothing proved here: `drainArchiveWork` still runs after the sessions are
+      // ⛔ **The ORDER, through five signals, not just the membership.** `drainArchiveWork` still runs after the sessions are
       // down, and `closeDatabase` still runs after the archive that closing them created. A repeat
       // that skipped either is the whole of 068 finding 1.
       //

@@ -131,8 +131,8 @@ function readModelsAgain(): void {
           <span v-if="row.resolvesTo" class="tag">→ {{ row.resolvesTo }}</span>
           <span v-if="row.addedBy === 'a-person'" class="tag">added by you</span>
         </span>
-        <span class="tag model-efforts">{{
-          (row.efforts ?? []).map((effort) => effort.label).join(' · ') || 'No effort levels'
+        <span v-if="row.efforts?.length" class="tag model-efforts">{{
+          row.efforts.map((effort) => effort.label).join(' · ')
         }}</span>
         <DeleteModelButton
           v-if="row.addedBy === 'a-person' && !brief"

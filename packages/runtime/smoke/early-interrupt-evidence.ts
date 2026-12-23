@@ -10,7 +10,7 @@
  * ⚠️ **Codex's word decides the verdict, never the product's.** Until `709`,
  * `SessionMachine.completeTurn` relabelled ANY provider outcome `interrupted` once an interrupt was
  * asked, so the product's own `turn` event could not tell an interrupt Codex honoured from one it
- * ignored — which is exactly how `smoke:ui` step 48's run of 03:04 passed *"turn closed
+ * ignored — which is exactly how one run through the app passed *"turn closed
  * interrupted"* over a count Codex ran to the end (704's response §1).
  *
  * 🔴 **709 · R43 — and the product's word is now CHECKED against Codex's** ({@link renamed}): the

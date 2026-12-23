@@ -61,7 +61,13 @@ function connectionProvider(start: OpencodeStart, models: readonly EndpointModel
         model.id,
         {
           name: model.id,
-          capabilities: { tools: true, input: ['text'], output: ['text'] },
+          capabilities: {
+            tools: true,
+            input: ['text'],
+            output: ['text'],
+            // Said for every model: OpenCode makes up levels for one it is told nothing about.
+            reasoning: { supported: true, ...(model.efforts && { effort: model.efforts }) },
+          },
           ...(model.context !== undefined && { limit: { context: model.context } }),
         },
       ]),
@@ -113,8 +119,12 @@ export async function prepareLaunch(
   const model = opencodeModel(context.model)
   const asked = context.model!
   const listed = await endpointModels(start, context.signal)
-  // A named model the list leaves out, such as an alias, is still the one that was asked for.
-  const models = listed.some((model) => model.id === asked) ? listed : [...listed, { id: asked }]
+  // A named model the list leaves out, such as an alias, is still the one that was asked for. The
+  // picker offers it every level the others have.
+  const every = [...new Set(listed.flatMap((model) => model.efforts ?? []))]
+  const models = listed.some((model) => model.id === asked)
+    ? listed
+    : [...listed, { id: asked, ...(every.length > 0 && { efforts: every }) }]
   const limits = await unusableModels(start, [asked], context.signal)
   const unusable = limits.unusable.get(asked)
   if (unusable !== undefined)

@@ -192,15 +192,13 @@ describe('a row that cannot take input does not offer a button that would (118)'
     expect(view.q('library-read-sess_parent').textContent?.trim()).toContain('Open')
     expect(view.q('library-read-sess_child').textContent?.trim()).toContain('Open')
 
-    // ⚑ **The selector the live smokes now use, run against the real markup** —
-    // `resumeFromTheReopenList` presses `sessions-open-<id>`, so the expression is pinned here
-    // rather than only in a script nothing gates. Both rows are pickable.
+    // Both rows are pickable.
     const pickable = [...view.host.querySelectorAll<HTMLElement>('[data-cy^="library-row-"]')]
       .filter((row) => row.querySelector('button[data-cy^="library-read-"]'))
       .map((row) => row.dataset.sessionId)
     expect(pickable).toEqual(['sess_parent', 'sess_child'])
     // ⛔ …and the old one names no BUTTON at all: `library-why-…` is the child's <p>, the one
-    // element left under that prefix, so a smoke still selecting on it would press nothing.
+    // element left under that prefix.
     expect(
       [...view.host.querySelectorAll<HTMLElement>('[data-cy^="library-row-"]')].filter((row) =>
         row.querySelector('button[data-cy^="resume-"]'),

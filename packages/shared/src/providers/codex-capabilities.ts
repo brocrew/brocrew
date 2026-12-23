@@ -167,7 +167,7 @@ export const CODEX_CAPABILITIES: ProviderCapabilities = {
     reason:
       'A command Codex leaves running in the background never reaches the model again when it ends, so it drives nothing: work whose turn ended over one is stalled, as any other.',
     checkedAgainst:
-      '`smoke/codex-background-probe.smoke.ts` against the bundled codex-cli 0.146.0 (`275`): no `item/completed` ever arrives for a background terminal, the stream names none, and `turn/completed` does not wait for it.',
+      'A live capture of the bundled codex-cli 0.146.0 (`275`): no `item/completed` ever arrives for a background terminal, the stream names none, and `turn/completed` does not wait for it.',
   },
   /**
    * `absent`: no field of `TurnStartParams` or any `UserInput` variant names who sent a message.

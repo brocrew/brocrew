@@ -10,7 +10,7 @@ import {
 describe('the effort control says what it asks for in plain words', () => {
   it('an effort the model does not offer', () => {
     expect(theEffortToPick('fictional', [])).toBe(
-      'Leave the effort out: “fictional” offers no effort level.',
+      'Leave the effort out: “fictional” reports no effort levels.',
     )
     expect(theEffortToPick('fictional', ['low', 'high'])).toBe(
       'Pick an effort “fictional” offers: “low”, “high”.',

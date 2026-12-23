@@ -163,10 +163,8 @@ describe('a conversation that is still opening can be walked away from (102)', (
   })
 
   it('does NOT answer to the name a running turn answers to', () => {
-    // ⚠️ **The name is the load-bearing part.** A quarter of `ui-live-smoke.mjs` waits on
-    // `interrupt-session` to mean "a turn is running", and its `startSession` returns while the app
-    // is still on the launcher — so a launcher that rendered that name while busy would satisfy
-    // those waits on a surface with no turn on it, and the step would type into the wrong box.
+    // ⚠️ **The name is the load-bearing part.** `interrupt-session` means "a turn is running",
+    // so a launcher that rendered that name while busy would claim a turn on a surface with none.
     const { m } = surface({ busy: true })
 
     expect(m.all('interrupt-session')).toHaveLength(0)

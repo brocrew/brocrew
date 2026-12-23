@@ -17,7 +17,7 @@ import { startedOnAFakeQuery } from './fixtures/claude-scheduling-query'
  *
  * ⛔ **Every payload below is a shape a live capture produced**, not one invented to be convenient.
  * {@link LIVE} is `250`'s row verbatim; `253`'s own capture
- * (`smoke/scheduled-work-probe.smoke.ts`) produced the identical four fields with different values,
+ * produced the identical four fields with different values,
  * which is the interesting half — the shape is the provider's, not one run's accident. The two
  * properties this file exists to pin are the two that cost `247` real defects: the level's
  * ABSENT/EMPTY distinction, and a producer that can emit a string its own schema rejects.

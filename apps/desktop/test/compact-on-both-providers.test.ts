@@ -51,7 +51,7 @@ import { callOn } from './helpers/call-tool'
  *
  * ⚠️ **A person's `/compact` on Codex did nothing, before `708` and after it.** Codex's app-server has
  * no slash commands (`279`), so the words reached the model and the model answered them
- * (`probe:codex-command-as-typed`). Its compaction is a request of its own, `thread/compact/start`.
+ * (measured). Its compaction is a request of its own, `thread/compact/start`.
  *
  * ## ⚑ What this file holds
  *

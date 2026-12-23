@@ -110,7 +110,7 @@ const providerStanza = (port: number): string =>
     envKey: 'BROBOT_677_CAPTURE_KEY',
   })
 
-/** A completed one-word turn — the shape `codex-tool-answer-probe`'s closing turn streams. */
+/** A completed one-word turn. */
 function streamDone(response: ServerResponse, index: number): void {
   const send = (kind: string, payload: Record<string, unknown>): void => {
     response.write(`event: ${kind}\ndata: ${JSON.stringify({ type: kind, ...payload })}\n\n`)

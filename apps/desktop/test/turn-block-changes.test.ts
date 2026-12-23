@@ -1,6 +1,7 @@
 import type { PersistedEventInfo, TranscriptEvent } from '../src/shared/conversation-events'
 import { describe, expect, it } from 'vitest'
 import { derivePieces } from '../src/shared/tasks'
+import { withTheirChangeTimes } from '../src/shared/piece-rows'
 
 import { EMPTY_TURN_BLOCK, turnBlockChanges } from '../src/main/runtime/turn-block-changes'
 import {
@@ -477,7 +478,7 @@ describe('turn block changes', () => {
     const entries: PersistedEventInfo[] = []
     const add = (at: number, event: TranscriptEvent) =>
       entries.push({ ordinal: entries.length + 1, at, event })
-    const read = () => derivePieces('worker', entries, { trackChanges: true })[0]!
+    const read = () => withTheirChangeTimes(derivePieces('worker', entries))[0]!
     add(10, {
       type: 'work_given',
       piece: 'piece',

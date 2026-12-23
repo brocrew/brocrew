@@ -251,7 +251,7 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
     </button>
     <!-- Stops only this command and leaves the turn running.
 
-         ⚑ **Measured before it was drawn** (`probe:command-output` §C): with a turn blocked on
+         ⚑ **Measured before it was drawn**: with a turn blocked on
          `sleep 300.52243`, the key on this very card stopped the process, the OS confirmed it, and
          the turn went on to complete with an honest failed receipt. Ending a command is not ending
          a conversation, and until now the app had no way to say so.

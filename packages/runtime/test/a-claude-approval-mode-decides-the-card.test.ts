@@ -282,8 +282,8 @@ describe('auto-approve mode — Claude (078)', () => {
 
   it('🔴 the search vocabulary is on EVERY launch, and it is not a permission (164 §1)', async () => {
     // ⛔ The mechanism the ticket asked to be named: the CLI drops `Grep`/`Glob` from its base pool
-    // wherever `Bash` exists, and a launch option puts them back. `smoke/toolset-probe.smoke.ts`
-    // measured both levers against a real login — `tools` adds the two names and nothing else;
+    // wherever `Bash` exists, and a launch option puts them back. Both levers were
+    // measured against a real login — `tools` adds the two names and nothing else;
     // `allowedTools` adds the same two AND emits `CLAUDE_SDK_CAN_USE_TOOL_SHADOWED`, *"canUseTool
     // will not be invoked for: Grep, Glob"*, which is 001 non-negotiable 1 in the SDK's own words.
     // …on a plain ask-mode start,
@@ -338,7 +338,7 @@ describe('auto-approve mode — Claude (078)', () => {
     // is not "let the provider use its own": the SDK turns an absent field into an EMPTY system
     // prompt, so every session whose cwd held no instruction file
     // ran with no Claude Code preset at all — no tool guidance, no environment block, and no memory
-    // section. A four-arm live matrix is what found it; see `smoke/auto-memory-probe.smoke.ts`.
+    // section. A four-arm live matrix is what found it.
     //
     // ⚠️ **`append` is still absent, and that is the half this test was always about**: appending an
     // empty string is a different statement from appending nothing, and 158's drawer reports exactly

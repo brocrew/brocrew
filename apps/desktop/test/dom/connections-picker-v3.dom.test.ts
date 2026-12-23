@@ -102,7 +102,7 @@ async function picker(
   return { m, take }
 }
 
-it('puts provider first, then only that provider’s connections before model and effort', async () => {
+it('puts provider first, then only that provider’s connections, then the model', async () => {
   const { m } = await picker()
   const providerRows = m.q('model-picker-providers').querySelectorAll('label')
   expect([...providerRows].map((row) => row.textContent?.trim())).toEqual(['Claude', 'Codex'])
@@ -119,11 +119,12 @@ it('puts provider first, then only that provider’s connections before model an
       .all('model-picker-connection')
       .every((row) => row.querySelector('input[type="radio"]') !== null),
   ).toBe(true)
+  // This model reports no effort levels, so no effort section follows it.
   expect(
     [...m.q('model-picker-panel').querySelectorAll('legend,h4')].map((node) =>
       node.textContent?.trim(),
     ),
-  ).toEqual(['Provider', 'Connection', 'Model', 'Effort'])
+  ).toEqual(['Provider', 'Connection', 'Model'])
   expect(m.q('model-picker-panel').textContent).not.toMatch(
     /Writing and research|Metered experiments|Not checked/,
   )

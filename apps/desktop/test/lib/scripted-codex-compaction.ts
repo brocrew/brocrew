@@ -48,7 +48,7 @@ export class Wire<T> implements AsyncIterable<T> {
 }
 
 /**
- * ⚑ **The app-server, scripted from what `probe:codex-command-as-typed` measured on 0.146.0.**
+ * ⚑ **The app-server, scripted from what was measured on 0.146.0.**
  *
  * - `turn/start` → its id, then (after the answer, as Codex writes it) `turn/started`, one agent
  *   message and `turn/completed` — an ordinary turn.

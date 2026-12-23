@@ -1,6 +1,12 @@
 import type { ApiKeyCheck } from '../provider-auth-policy'
 import { StartFailed, StartRefused } from '../runtime'
-import { isRecord, readNumber, readOptionalString } from '../wire-values'
+import {
+  isRecord,
+  readField,
+  readNumber,
+  readOptionalString,
+  readStringArray,
+} from '../wire-values'
 import type { OpencodeStart } from './start'
 
 const LIST_ANSWERS_WITHIN_MS = 30_000
@@ -9,6 +15,10 @@ export interface EndpointModel {
   readonly id: string
   /** The context the endpoint says the model has; most do not say. */
   readonly context?: number
+  /** The effort levels the endpoint says the model takes; most do not say. */
+  readonly efforts?: readonly string[]
+  /** The one of them it uses when a request names none. */
+  readonly defaultEffort?: string
 }
 
 export type EndpointListing =
@@ -19,6 +29,18 @@ export type EndpointListing =
       readonly answered: boolean
       readonly cause?: unknown
     }
+
+/** The levels are the values the endpoint takes as `reasoning_effort`. */
+function effortsOf(entry: unknown): Pick<EndpointModel, 'efforts' | 'defaultEffort'> {
+  const effort = readField(entry, 'effort')
+  const efforts = readStringArray(effort, 'supported_levels')
+  if (efforts === undefined) return {}
+  const defaultEffort = readOptionalString(effort, 'default_level')
+  return {
+    efforts,
+    ...(defaultEffort !== undefined && efforts.includes(defaultEffort) && { defaultEffort }),
+  }
+}
 
 /**
  * The models the connection's endpoint serves, as it lists them, or why not. A connection check
@@ -71,7 +93,7 @@ export async function readEndpointModels(
       readNumber(entry, 'context_length') ??
       readNumber(entry, 'context_window') ??
       readNumber(entry, 'max_model_len')
-    return [{ id, ...(context !== undefined && context > 0 && { context }) }]
+    return [{ id, ...(context !== undefined && context > 0 && { context }), ...effortsOf(entry) }]
   })
   return models.length === 0 ? refused(`${host} lists no models.`) : { models }
 }

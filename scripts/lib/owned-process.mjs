@@ -538,13 +538,11 @@ export function createOwnedProcessLifecycle({
   }
 
   /**
-   * Signal one remembered process by its saved identity: the app's own main process, for the second
-   * quit in `smoke:ui`.
+   * Signal one remembered process by its saved identity: the app's own main process.
    *
    * {@link signalWhy} reaches the group only through the launcher, and the launcher does not outlive
-   * `pnpm`: `owned-launcher.mjs` exits when its child does, and a group SIGINT ends `pnpm` in
-   * milliseconds while Electron spends about a second on its ordered shutdown. A second SIGINT 50 ms
-   * after the first therefore met a launcher that read `gone`. The app is still there, so this
+   * `pnpm`: a group SIGINT ends `pnpm` in milliseconds while Electron spends about a second on its
+   * ordered shutdown. The app is still there when the launcher already reads `gone`, so this
    * reaches it with the authority teardown already uses for a remembered pid (`allowInitReparent`),
    * and refuses in {@link signalWhy}'s words, naming the state.
    *

@@ -5,6 +5,7 @@ import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import { moveOriginOf, moveReceiptOf } from '../../../shared/move-request'
 import { pieceNumbersOf } from '../../../shared/piece-called'
 import type { PieceFold } from '../../../shared/piece-fold'
+import { besideItsChangeTimes, withTheirChangeTimes } from '../../../shared/piece-rows'
 import type { RaisedQuestion } from '../../../shared/question-contracts'
 import { aPersonOwesAnAnswerIn, openQuestionsByWork } from '../../../shared/questions'
 import { theMessagesOf } from '../../../shared/runtime-ipc'
@@ -13,9 +14,12 @@ import { derivePieces } from '../../../shared/tasks'
 import { TASK_IS_OPEN } from '../../../shared/work-report-contracts'
 import { actedByFrom } from '../../../shared/who-did-it'
 import type { AppDatabase } from '../connection'
+import { PIECE_ROW_PAYLOAD, PIECE_ROW_TERM, PIECES_COVER_INDEX } from '../fold-cover-indexes'
 import { FOLD_TERM } from '../fold-index'
 import type { EventRow, PersistedEvent } from '../ledger-row-types'
 import { piecesAtTheCutAndNow } from '../piece-fold-cut'
+import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
+import { inTheSchema } from '../statements'
 import { inOrdinalOrder } from '../turn-fold-index'
 import { type RowsUnread, type SkipNote, THE_WHOLE_LEDGER } from '../../../shared/rows-unread'
 import {
@@ -176,6 +180,40 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       ORDER BY ordinal LIMIT @limit`,
   )
   theFoldIndexHolds(selectMessagesWaitingIn)
+  // A conversation's held messages and their endings without the words. The rows are found
+  // through the kind index, which leads with the type and so walks the messages and nothing else;
+  // each is then looked up by its ordinal in the covering index, which holds its id and not its
+  // text. The covering index leads with the conversation, so walking it for the messages would
+  // read every status, turn and work row beside them. `selectHeldMessageWords` then reads the text
+  // of the few that may still be waiting.
+  const heldMessageEra = `generation = COALESCE(
+              (SELECT d.active FROM derived_generation d WHERE d.session_id = @session), 0)`
+  const heldOrdinals = (kind: 'message_queued' | 'message_unqueued') =>
+    `SELECT type AS held_type, ordinal AS held_ordinal
+       FROM events INDEXED BY events_kind_owner_idx
+      WHERE type = '${kind}' AND session_id = @session AND ${heldMessageEra}`
+  const selectMessageRowsWithoutWords = inTheSchema(db, 'index', PIECES_COVER_INDEX.name)
+    ? db.prepare(
+        `${WORKER_KEEPS_ITS_HINT}SELECT held_type AS type, held_ordinal AS ordinal, created_at,
+                json_valid(${PIECE_ROW_PAYLOAD}) AS valid,
+                CASE WHEN json_valid(${PIECE_ROW_PAYLOAD})
+                     THEN json_extract(${PIECE_ROW_PAYLOAD}, '$.messageId') END AS message_id,
+                NULL AS payload
+           FROM (SELECT held_type, held_ordinal FROM (
+                   ${heldOrdinals('message_queued')}
+                   UNION ALL
+                   ${heldOrdinals('message_unqueued')}
+                 ) ORDER BY held_ordinal LIMIT @limit)
+           CROSS JOIN events INDEXED BY ${PIECES_COVER_INDEX.name}
+             ON session_id = @session AND ${heldMessageEra}
+            AND ordinal = held_ordinal AND type = held_type AND ${PIECE_ROW_TERM}
+          ORDER BY held_ordinal`,
+      )
+    : undefined
+  const selectHeldMessageWords = db.prepare(
+    `SELECT payload FROM events
+      WHERE session_id = @session AND ${heldMessageEra} AND ordinal = @ordinal`,
+  )
   const selectMessagesMoved = db.prepare(
     `SELECT 1 FROM events INDEXED BY events_kind_owner_idx
       WHERE ${FOLD_TERM} AND session_id = @session AND generation = @generation
@@ -336,7 +374,12 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     }
     return next.value
   }
-  const piecesKept = keptUntilItsLedgerGrows(foldPiecesKept, carryThePiecesForward(false), 'pieces')
+  const piecesKept = keptUntilItsLedgerGrows(
+    foldPiecesKept,
+    (owner, generation, after, held) =>
+      carryThePieces(owner, generation, after, held)?.kept ?? null,
+    'pieces',
+  )
   // The pieces fold skips a row it cannot read whether or not it is told, so a read that keeps no
   // count is told only so that what it folds is kept.
   const untold: SkipNote = () => {}
@@ -346,13 +389,12 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     pieceStallOrdinals.set(kept.answer, kept.stalled)
     return kept.answer
   }
-  const turnBlockPiecesKept = keptUntilItsLedgerGrows(
-    (owner, noteSkip) => foldPiecesKept(owner, noteSkip, true),
-    carryThePiecesForward(true),
-    'turn-pieces',
-  )
+  /**
+   * The same kept pieces, each with when it last changed as the fold saw it, for the turn block.
+   * Only the app's own store reads it: the window's saved folds hold the rows without those times.
+   */
   const turnBlockPiecesOfSession = (owner: string, noteSkip: SkipNote = untold) =>
-    turnBlockPiecesKept(owner, noteSkip).answer
+    withTheirChangeTimes(piecesKept(owner, noteSkip).answer)
   const stallsToldToSession = keptUntilItsLedgerGrows(
     foldStallsToldToSession,
     (session, generation, after, held) =>
@@ -413,7 +455,6 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     const pieces = foldPiecesOfSession(
       owner,
       skipped,
-      false,
       undefined,
       (at) => {
         fold = at
@@ -460,7 +501,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     const cutAgain = typeof before === 'number' && before !== held.before
     if (cutAgain && before <= after) return null
     const cut = cutAgain ? before : undefined
-    const carried = carryThePieces(owner, generation, after, held.kept, false, cut)
+    const carried = carryThePieces(owner, generation, after, held.kept, cut)
     if (carried === null || (cutAgain && carried.atTheCut === null)) return null
     const pieces = carried.kept.answer
     const atTheCut =
@@ -486,7 +527,10 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     maximumRows?: number,
   ): ReturnType<SessionStore['messagesWaitingIn']> {
     const bound = maximumRows === undefined ? Number.MAX_SAFE_INTEGER : maximumRows + 1
-    const read = selectMessagesWaitingIn.all({ session: sessionId, limit: bound }) as {
+    const read = (selectMessageRowsWithoutWords ?? selectMessagesWaitingIn).all({
+      session: sessionId,
+      limit: bound,
+    }) as {
       type: string
       ordinal: number
       created_at: number
@@ -510,13 +554,29 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       if (row.valid === 1) ended.set(row.message_id, row.ordinal)
       else lastTornEnding = Math.max(lastTornEnding, row.ordinal)
     }
+    const mayWait = (row: (typeof read)[number]) =>
+      row.type === 'message_queued' &&
+      row.valid === 1 &&
+      row.message_id !== null &&
+      lastTornEnding <= row.ordinal
+    if (selectMessageRowsWithoutWords !== undefined) {
+      // A message whose ending comes after its newest row cannot be waiting, whatever its words
+      // say, so only the others are read in full.
+      const newest = new Map<unknown, number>()
+      for (const row of read) if (mayWait(row)) newest.set(row.message_id, row.ordinal)
+      for (const row of read) {
+        if (!mayWait(row)) continue
+        const ending = ended.get(row.message_id)
+        if (ending !== undefined && ending >= newest.get(row.message_id)!) continue
+        row.payload =
+          (
+            selectHeldMessageWords.get({ session: sessionId, ordinal: row.ordinal }) as
+              { payload: string | null } | undefined
+          )?.payload ?? null
+      }
+    }
     const rows = read.filter(
-      (row): row is typeof row & { payload: string } =>
-        row.type === 'message_queued' &&
-        row.valid === 1 &&
-        row.message_id !== null &&
-        row.payload !== null &&
-        lastTornEnding <= row.ordinal,
+      (row): row is typeof row & { payload: string } => mayWait(row) && row.payload !== null,
     )
     const latest = new Map(rows.map((row) => [row.message_id, row]))
     const readSendStates = new Set<unknown>()
@@ -593,17 +653,12 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       () => selectPieceTurns.iterate(owner, generation, from, before) as Iterable<EventRow>,
     )
 
-  function foldPiecesKept(owner: string, noteSkip?: SkipNote, trackChanges = false): PiecesKept {
+  function foldPiecesKept(owner: string, noteSkip?: SkipNote): PiecesKept {
     const kept: { fold?: PieceFold } = {}
-    const answer = foldPiecesOfSession(owner, noteSkip, trackChanges, undefined, (at) => {
+    const answer = foldPiecesOfSession(owner, noteSkip, undefined, (at) => {
       kept.fold = at
     })
     return { answer, fold: kept.fold ?? null, stalled: pieceStallOrdinals.get(answer) ?? new Map() }
-  }
-
-  function carryThePiecesForward(trackChanges: boolean) {
-    return (owner: string, generation: number, after: number, held: PiecesKept) =>
-      carryThePieces(owner, generation, after, held, trackChanges)?.kept ?? null
   }
 
   /**
@@ -616,7 +671,6 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     generation: number,
     after: number,
     held: PiecesKept,
-    trackChanges: boolean,
     cut?: number,
   ): { readonly kept: PiecesKept; readonly atTheCut: readonly PieceRow[] | null } | null {
     try {
@@ -635,7 +689,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       const stalled = new Map(held.stalled)
       const kept: { fold?: PieceFold } = {}
       const options = {
-        ...pieceFoldOptions(owner, trackChanges, stalled),
+        ...pieceFoldOptions(owner, stalled),
         from: held.fold,
         keep: (at: PieceFold) => {
           kept.fold = at
@@ -656,7 +710,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     }
   }
 
-  function pieceFoldOptions(owner: string, trackChanges: boolean, stalled: Map<string, number>) {
+  function pieceFoldOptions(owner: string, stalled: Map<string, number>) {
     const row = selectProviderOf.get(owner) as
       { provider: string; server: string | null } | undefined
     const provider = row?.provider
@@ -673,7 +727,6 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           }),
       backgroundWakesIt:
         supported !== undefined && isAvailable(capabilitiesFor(supported).backgroundWake),
-      trackChanges,
       onStall: (piece: string, ordinal: number) => stalled.set(piece, ordinal),
       ...(supported === undefined ? {} : { provider: supported }),
       ...(row?.server == null ? {} : { server: row.server }),
@@ -683,14 +736,13 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   function foldPiecesOfSession(
     owner: string,
     noteSkip?: SkipNote,
-    trackChanges = false,
     before?: number,
     keep?: (fold: PieceFold) => void,
     cut?: { readonly before: number; readonly read: (pieces: readonly PieceRow[] | null) => void },
   ): readonly PieceRow[] {
     const generation = activeGeneration(owner)
     const stalled = new Map<string, number>()
-    const options = pieceFoldOptions(owner, trackChanges, stalled)
+    const options = pieceFoldOptions(owner, stalled)
     let complete = true
     const skipped: SkipNote = (ordinal) => {
       complete = false
@@ -723,10 +775,13 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         return pieces
       }
       // A skipped revision can change any piece's condition; absence is unknown on this read.
-      return pieces.map(({ definitionOfDone: _condition, ...piece }) => {
-        void _condition
-        return piece
-      })
+      return besideItsChangeTimes(
+        pieces,
+        pieces.map(({ definitionOfDone: _condition, ...piece }) => {
+          void _condition
+          return piece
+        }),
+      )
     })
   }
 

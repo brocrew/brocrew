@@ -160,7 +160,7 @@ describe('twelve frames, one tree (108)', () => {
 /**
  * 🔴 **D-003 · `738` P-3 — a running workflow read *"did not finish"* at every turn end**, with its
  * agents not live, while the background bar listed it running — until the next progress frame
- * revived it, 0.5 to 10 s later (`smoke:ui` 57). ⚑ The level named the run by its own `task_id`
+ * revived it, 0.5 to 10 s later. ⚑ The level named the run by its own `task_id`
  * (`wdrzvugu5` in batch 2) before the turn completed.
  */
 describe('D-003 · a turn ending spares the run the level still lists', () => {

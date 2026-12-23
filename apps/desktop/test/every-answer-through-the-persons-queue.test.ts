@@ -67,8 +67,8 @@ import { pollUntil } from './helpers/test-timing'
  * structuredClone -> executeRuntimeCommand -> SQLite ledger + FakeRuntime broker/tool effect`.
  *
  * This is not an Electron process boundary: native `structuredClone` is applied to the command at
- * the exact point Electron would clone it, but the main-side runtime is the repo's FakeRuntime. The
- * existing live smoke owns the process boundary, and the adapter suites own real Claude/Codex
+ * the exact point Electron would clone it, but the main-side runtime is the repo's FakeRuntime. No
+ * test here crosses the process boundary, and the adapter suites own the Claude/Codex
  * translations; this fixture makes the renderer/clone/host join deterministic.
  * ⛔ **That sentence used to end here**: *"`every-answer-and-what-it-actually-did.test.ts` owns
  * the four permission attempts: on this pre-473 base each reaches the real clone and fails there,

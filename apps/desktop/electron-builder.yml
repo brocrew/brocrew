@@ -1,7 +1,7 @@
 # Packaging wiring for the desktop app (014, BUILT AND PROVEN in 020).
 #
-# This file has now been executed. `pnpm run package` builds it, and `pnpm run smoke:packaged`
-# drives the result — so the claims below are measurements, not intentions.
+# This file has now been executed. `pnpm run package` builds it and the result was
+# driven — so the claims below are measurements, not intentions.
 #
 # What IS verified, on the built artifact:
 #   - the build runs end to end: electron-builder 26.15.3, macOS arm64, dmg + dir
@@ -22,8 +22,8 @@
 # launch. So the archive holds no Agent SDK platform package
 # (`@anthropic-ai/claude-agent-sdk-<platform>`, the SDK's optional dependencies), each a whole
 # Claude Code binary of 200 MB and more: the negation under `files:` keeps them out. The SDK's own
-# JavaScript still ships; it starts the person's Claude Code. `smoke:packaged` and both platforms'
-# packaged checks fail a build that carries a platform package or a `claude`.
+# JavaScript still ships; it starts the person's Claude Code. Both platforms' packaged
+# checks fail a build that carries a platform package or a `claude`.
 #
 # Measured on this machine (Apple silicon, macOS 25.3): a build's time goes to copying, not to the
 # Electron download. In the installed .app, Electron is 275 MB, the codex vendor tree 308 MB and the
@@ -158,8 +158,7 @@ mac:
     - target: dmg
       arch: [arm64]
     # `dir` is not a second product: it is what KEEPS dist/mac-arm64/BroCrew.app on disk after the
-    # dmg is wrapped, and that unpacked bundle is the thing `pnpm run smoke:packaged` drives. Drop
-    # it and the proof silently has nothing to run against.
+    # dmg is wrapped, and that unpacked bundle is what `scripts/macos-packaged-check.mjs` checks.
     - target: dir
       arch: [arm64]
 # Windows x64: release tags can sign with DEVERP's eSigner account. windows.yml and CI builds stay

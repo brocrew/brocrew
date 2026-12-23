@@ -148,7 +148,7 @@ const validEvents: Record<RuntimeEvent['type'], RuntimeEvent> = {
     usage: { tokens: 30982, toolCalls: 4, ms: 20985 },
     source: 'task_progress',
   },
-  // 247 · the level, verbatim from the live capture in `background-reach-probe.smoke.ts`.
+  // 247 · the level, verbatim from a live capture.
   background_work: {
     type: 'background_work',
     running: [
@@ -172,8 +172,8 @@ const validEvents: Record<RuntimeEvent['type'], RuntimeEvent> = {
   // is the row with aliases) and one carrying only a name, because a skill whose author wrote no
   // description is a state the schema must admit rather than merely tolerate.
   // 358 · ⛔ **The `published` half is a REAL Claude reading**, cut down: the qualified name really
-  // is `mcp__brobot__spawn_agent` and the built-in really is `Bash` — measured by
-  // `probe:tool-inventory`, whose control arm listed the built-in and none of the five.
+  // is `mcp__brobot__spawn_agent` and the built-in really is `Bash` — measured
+  // live, where the control arm listed the built-in and none of the five.
   tool_inventory: {
     type: 'tool_inventory',
     naming: { prefix: 'mcp__', separator: '__' },
@@ -601,11 +601,10 @@ describe('235 · a degraded frame says what it was', () => {
     }
   })
 
-  it('⛔ a provider cannot forge the marker in the one field a live step reads', () => {
-    // `label` is the provider's own kind string, copied verbatim (072) — and it is what
-    // `ui-live-smoke.mjs` greps. A Codex item whose `type` is
+  it('⛔ a provider cannot forge the marker in the one field that names it', () => {
+    // `label` is the provider's own kind string, copied verbatim (072). A Codex item whose `type` is
     // literally `degraded:tool_call` would otherwise have produced a row byte-identical to a real
-    // erasure and made a live step report a tool call that was never lost.
+    // erasure, reporting a tool call that was never lost.
     const forged = wrapUnknown(
       'codex',
       { type: 'degraded:tool_call' },

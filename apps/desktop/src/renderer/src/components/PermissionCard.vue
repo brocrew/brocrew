@@ -371,9 +371,8 @@ function decide(outcome: PermissionOutcome): void {
 
 <template>
   <!-- `data-outcome` is a style hook (it drives the spine and verdict colours below); `data-open` is
-       a TEST one — `smoke:ui` step 4b re-finds the card it just expanded with
-       `[data-cy=permission-card][data-open=true]`. No CSS reads `data-open` and none should: the
-       fold is the `v-if` on the body, and it is announced by `aria-expanded`, not by an attribute. -->
+       a TEST one. No CSS reads `data-open` and none should: the fold is the `v-if` on the body, and it
+       is announced by `aria-expanded`, not by an attribute. -->
   <article
     class="permission-card"
     :class="{ settled: answered, compact, 'stack-answers': stackAnswers }"

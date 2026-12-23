@@ -116,7 +116,7 @@ export const DECLARED = {
 }
 
 /**
- * ⚑ **The real 37-name reading**, verbatim from `probe:tool-inventory`'s instrumented arm — the
+ * ⚑ **The real 37-name reading**, verbatim from a live Claude session — the
  * longest published list this app has ever seen, which is what makes the wrap assertion mean
  * something.
  */

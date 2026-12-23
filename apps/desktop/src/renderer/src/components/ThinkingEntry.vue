@@ -60,9 +60,7 @@ const label = computed(() => {
     </span>
 
     <div v-if="open && hasText" class="body">
-      <!-- ⚑ Hooked (237 §4). A live step asserts this sentence is here, and reading it off `.caption`
-           made a stylesheet rename able to red a step with "the app misleads users about whose
-           words these are". A `data-cy` is what a test is allowed to depend on. -->
+      <!-- ⚑ Hooked (237 §4). A `data-cy` is what a test is allowed to depend on. -->
       <p class="caption" data-cy="thinking-caption">
         summary of the reasoning — not the model's own words
       </p>

@@ -55,7 +55,6 @@ import { nativeTranscriptPath } from './archive/native-file'
 import { createSessionStore } from './db/session-store'
 import { createSqliteMemoryAmendmentJournal } from './database/sqlite/agents/knowledge'
 import { committedChangesOf } from './database/committed-changes'
-import { DEFAULT_SILENCE_WINDOW_MS } from './runtime/liveness'
 import { agentFoldersOver } from './agent-folders'
 import { withAgentLaunch } from './agent-launch'
 import { agentHostLinkOver } from './remote-server/link'
@@ -498,7 +497,6 @@ export async function composeRuntimeHost(
           { found: [], skipped: [] },
         ),
     readProviderConfig: agentFolders.readProviderConfig,
-    liveness: { windowMs: readSilenceWindowMs() },
     announce: (change) => windowChangeNotices.announce(change),
     waitingCountMoved,
     pause: pauseKeptIn(userData),
@@ -547,9 +545,4 @@ export async function composeRuntimeHost(
     () => {},
   )
   return runtimeHost
-}
-
-function readSilenceWindowMs(): number {
-  const raw = Number(process.env['BROBOT_SILENCE_WINDOW_MS'])
-  return Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_SILENCE_WINDOW_MS
 }

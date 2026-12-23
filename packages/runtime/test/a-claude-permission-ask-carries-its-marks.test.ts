@@ -252,7 +252,7 @@ describe('the WHOLESALE session grant an opaque tool can be asked for (058)', ()
     // sent, and `sdkToolCall` deliberately does not model that engine — an earlier draft of this
     // test asserted through it and hung, because the model correctly fell back to `canUseTool` and
     // raised the card the real SDK would not have. Testing the yield is testing our decision; the
-    // rest is `ui-live-smoke.mjs`'s to prove.
+    // rest is the real CLI's.
     const guard = sdkOptions().hooks?.PreToolUse?.[0]?.hooks?.[0]
     if (!guard) throw new Error('the PreToolUse guard is missing')
     const ask = (command: string): Promise<unknown> =>
@@ -415,7 +415,7 @@ describe('the WHOLESALE session grant an opaque tool can be asked for (058)', ()
     // 058's second stated hazard. 050's fix was that the guard reads the mode through a FUNCTION and
     // is installed in every query, so turning yolo off starts prompting again. The grant work sits
     // inside that same guard, one line below the mode check, which is exactly the sort of edit that
-    // could capture a value by accident. Asserted at the unit level; smoke step 22 does it live.
+    // could capture a value by accident. Asserted at the unit level.
     const { fq, handle, events, consumer, sdkOptions } = await startFake({ approvalMode: 'auto' })
     expect(
       await sdkToolCall(sdkOptions(), 'Bash', { command: 'echo ALPHA' }, toolOpts('tu_1')),

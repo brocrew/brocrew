@@ -8,14 +8,9 @@ import { LAUNCHER, useSurface } from '../src/renderer/src/composables/useSurface
  *
  * The measured symptom: *"a user who reopens a conversation and then starts a new one gets thrown
  * back into the old one mid-sentence. What was typed is not lost — it stays in the `new` draft slot
- * — but the surface is taken away with no indication."* The smoke saw it as `the app replaced the
- * launcher with conversation sess_… while its settings were being filled in`.
+ * — but the surface is taken away with no indication."*
  *
- * ⚠️ **These are the assertions the live step could not be**, and that matters here specifically:
- * step 52 is red *because of* this bug, so it is the acceptance test for the fix and not a
- * regression test for it — a run of the smoke is a run of two providers and twenty minutes. What
- * follows is the same claim in milliseconds, with the race made deterministic by holding the
- * resume's promise open by hand.
+ * The race is made deterministic here by holding the resume's promise open by hand.
  */
 
 /** A record the way the store makes one: `meta` is what tells the pane there is anything to draw. */

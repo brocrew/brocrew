@@ -430,10 +430,8 @@ defineExpose({
 </script>
 
 <template>
-  <!-- The BAND the composer sits in, hooked so the smoke can compare what it is painted on against
-       the header at the other end of the conversation (080). The two are the top and bottom edges
-       of one reading surface, and a run where they disagree is a theme scope that lost one of
-       them — which is a thing you see instantly and no SSR test can. -->
+  <!-- The BAND the composer sits in. It and the header are the bottom and top edges of one reading
+       surface, so both are painted on the same ground. -->
   <div class="composer-wrap" :class="{ touch, compact }" data-cy="composer-band">
     <!-- Call send() so Vue does not pass the SubmitEvent as a truthy interrupt request. -->
     <!-- The whole composer accepts drops when canStage, matching the paperclip's opt-in. -->
@@ -761,8 +759,8 @@ defineExpose({
         >
       </p>
 
-      <!-- Keep cancel-launch distinct from interrupt-session. The latter is the smoke test's
-           signal that a turn is running. -->
+      <!-- Keep cancel-launch distinct from interrupt-session. The latter means a
+           turn is running. -->
       <button
         v-if="state === 'starting'"
         class="cancel-launch"

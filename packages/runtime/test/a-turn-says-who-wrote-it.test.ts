@@ -15,8 +15,7 @@ import { FakeRuntime } from './fake-runtime'
  * a hosted model's obedience to the text."*
  *
  * ⚠️ **And what the CLI then hands the model is a different question.** A `peer` stamp changes
- * nothing the model is handed; `packages/runtime/smoke/claude-origin-wire-probe.smoke.ts` measures
- * it on the wire. This file pins the half the app controls, which is that each arm leaves here as
+ * nothing the model is handed (measured on the wire). This file pins the half the app controls, which is that each arm leaves here as
  * the SDK spells it.
  */
 

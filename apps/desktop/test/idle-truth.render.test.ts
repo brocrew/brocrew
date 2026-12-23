@@ -176,11 +176,9 @@ describe('250 · the header pill', () => {
     expect(html).toContain('Still running')
   })
 
-  it('⚠️ the `data-status` three live smokes read is UNTOUCHED — it is the host’s word', async () => {
+  it('⚠️ the `data-status` attribute is UNTOUCHED — it is the host’s word', async () => {
     // ⛔ `SessionHeader` carries two attributes and they answer different questions. `data-status` is
-    // `props.status`, the host's raw lifecycle word, and `ui-live-smoke` reads it; `data-standing` is
-    // the derived one this dispatch changed. Widening the first would have been a silent change to
-    // an instrument, which is `162`'s finding.
+    // `props.status`, the host's raw lifecycle word; `data-standing` is the derived one.
     const chip = tag(await pane(TURN_OVER), 'session-status')
     expect(chip).toContain('data-status="idle"')
     expect(chip).toContain('data-standing="background"')
@@ -375,9 +373,8 @@ describe('258 · the header pill and the bar it points at', () => {
     expect(html).not.toContain('data-cy="schedule-open-e3826cc5"')
   })
 
-  it('⚠️ the `data-status` three live smokes read is UNTOUCHED — it is still the host’s word', async () => {
-    // `162`'s finding, kept: `data-status` is `props.status` and an instrument reads it; only the
-    // derived `data-standing` moves.
+  it('⚠️ the `data-status` attribute is UNTOUCHED — it is still the host’s word', async () => {
+    // `data-status` is `props.status`; only the derived `data-standing` moves.
     const chip = tag(await pane(TURN_SCHEDULED), 'session-status')
     expect(chip).toContain('data-status="idle"')
     expect(chip).toContain('data-standing="scheduled"')
