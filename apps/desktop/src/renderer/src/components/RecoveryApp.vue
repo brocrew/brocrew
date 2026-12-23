@@ -53,6 +53,15 @@ const percent = computed(() => {
   return Math.max(0, Math.min(100, Math.round((at.done / at.total) * 100)))
 })
 
+const updating = computed(() => verdict.value?.kind === 'working' && verdict.value.what === 'update')
+
+/** Which of the update's steps is being built, said as it is: the third of six. */
+const stepOfTheUpdate = computed(() => {
+  const at = progress.value
+  if (!updating.value || !at || at.total <= 0) return null
+  return `Step ${Math.min(at.done + 1, at.total)} of ${at.total}`
+})
+
 const writtenSize = computed(() => {
   const at = progress.value
   const written = storageSize(at?.done ?? 0)
@@ -411,14 +420,12 @@ const messagePaths = useMessagePaths(
               :detail="words.detail"
               data-cy="recovery-detail"
             />
-            <div
-              v-if="busy || (verdict?.kind === 'working' && verdict.what !== 'update')"
-              class="progress"
-              data-cy="recovery-progress"
-            >
+            <div v-if="busy || verdict?.kind === 'working'" class="progress" data-cy="recovery-progress">
               <span v-if="busy">{{ busy }}</span>
+              <span v-else-if="stepOfTheUpdate" data-cy="recovery-step">{{ stepOfTheUpdate }}</span>
+              <!-- The update's steps are unequal in length, so its bar only moves: it never fills. -->
               <ProgressBar
-                :phase="percent === null ? 'checking' : 'downloading'"
+                :phase="percent === null || updating ? 'checking' : 'downloading'"
                 :received="percent ?? 0"
                 :total="100"
                 :aria-label="busy ?? words.heading"

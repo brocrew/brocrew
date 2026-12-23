@@ -1,0 +1,39 @@
+# Scratch (never merged): two pictures of one message, before and after the change. Tag update-window-*.
+name: Update window picture
+on:
+  push:
+    tags: ['update-window-*']
+permissions:
+  contents: read
+jobs:
+  picture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: ${{ github.workspace }}/.browsers
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - run: pnpm --filter @brobot2/desktop exec playwright install chromium
+      - name: After
+        run: VITE_PICTURE=after pnpm exec vitest run --project dom apps/desktop/test/dom/scratch-update-window.dom.test.ts
+      - name: Before (the sources as main has them)
+        run: |
+          git fetch --depth=1 origin c4b0d764876ba5e41ffc6dd6ff1fcdc0bb9fae3f 2>/dev/null || true
+          git checkout c4b0d764 -- apps/desktop/src
+          VITE_PICTURE=before pnpm exec vitest run --project dom apps/desktop/test/dom/scratch-update-window.dom.test.ts
+      - name: The pictures
+        if: always()
+        run: |
+          mkdir -p pictures
+          find . -newer package.json -name '*.png' -not -path './node_modules/*' -not -path './.browsers/*' -not -path './apps/*/node_modules/*' | head -20
+          find . \( -name "*after-*.png" -o -name "*before-*.png" \) -not -path './node_modules/*' -exec sh -c 'cp "$1" "pictures/$(basename "$1")"' _ {} \;
+          ls -la pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: update-window-pictures
+          path: pictures
