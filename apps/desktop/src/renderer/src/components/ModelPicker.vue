@@ -13,6 +13,7 @@ import {
   modelPickerDefaults,
   type ModelPickerProps,
 } from '../lib/model-picker-section'
+import type { OfferedConnection } from '../../../shared/provider-launch'
 import { statusSaid } from '../lib/connection-kinds'
 import {
   inTheListsSpelling,
@@ -118,6 +119,17 @@ function thePickItsRowsHold(provider: Provider): PickedModel | null {
   const own = props.requireLaunchPair ? theFormStartsOn(choices) : choices?.defaultModel
   return own ? { provider, model: own.model, effort: own.effort } : null
 }
+/** One being asked for the first time is being checked; any other says what is known of it. */
+function says(provider: Provider, connection: OfferedConnection): string {
+  const { id, auth } = connection
+  const asked =
+    id === props.checkingConnection ||
+    (id === readConnection(provider) &&
+      store.value.held(provider, props.profileId, id)?.state === 'asking')
+  return auth === undefined && asked
+    ? 'Checking…'
+    : statusSaid(kinds.attention(provider, connection.kind), connection.auth)
+}
 const sections = computed(() =>
   props.providers.map((provider) =>
     modelPickerSection(
@@ -136,7 +148,8 @@ const sections = computed(() =>
         : undefined,
       readConnection(provider),
       props.recordedConnection ? shownConnection(provider) : undefined,
-      (connection) => statusSaid(kinds.attention(provider, connection.kind), connection.auth),
+      (connection) => says(provider, connection),
+      props.recordedMeanwhile,
     ),
   ),
 )
@@ -734,9 +747,7 @@ async function focusAddOpen(provider: Provider): Promise<void> {
                 connection.name
               }}</span>
               <ConnectionStatusBadge
-                :status="
-                  statusSaid(kinds.attention(section.provider, connection.kind), connection.auth)
-                "
+                :status="says(section.provider, connection)"
                 data-cy="model-picker-connection-status"
               />
             </label>
