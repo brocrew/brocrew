@@ -19,7 +19,11 @@ const GENERIC_STALE_NOTICE =
   'Check the provider’s sign-in in Providers before continuing.'
 const KEY_REFUSED_NOTICE = 'Key refused. Check its balance or switch connection.'
 
-export function billingNotice(name: string | undefined, onAKey: boolean): string {
+export function billingNotice(
+  name: string | undefined,
+  onAKey: boolean,
+  onAServer = false,
+): string {
   if (onAKey) return KEY_REFUSED_NOTICE
   if (name === undefined) {
     return (
@@ -30,8 +34,11 @@ export function billingNotice(name: string | undefined, onAKey: boolean): string
   return (
     `This turn was refused on the account this conversation’s ${name} login belongs to, ` +
     'because of that account’s billing. Check its plan and billing, then send this ' +
-    `conversation a message to carry on. Or save an API key under “API key” on the ${name} ` +
-    'card in Providers; conversations started after that run on it.'
+    'conversation a message to carry on.' +
+    (onAServer
+      ? ''
+      : ` Or save an API key under “API key” on the ${name} card in Providers; conversations ` +
+        'started after that run on it.')
   )
 }
 
@@ -112,7 +119,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
   }
   if (observed.billingRefused === true)
     return presented(observed, {
-      message: billingNotice(name, observed.onAKey === true),
+      message: billingNotice(name, false, observed.onAServer === true),
       level: 'error',
       terminal: false,
       repeat: 'same-message-once',
