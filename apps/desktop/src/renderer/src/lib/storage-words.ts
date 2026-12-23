@@ -55,7 +55,7 @@ export function storageParts(
     'temp-files': {
       name: 'Temporary files',
       meaning: 'Agents’ throwaway files, deleted after 7 unused days',
-      colour: '#9a7f5b',
+      colour: '#5b9a6f',
     },
     'tool-caches': {
       name: 'Developer tool caches',
