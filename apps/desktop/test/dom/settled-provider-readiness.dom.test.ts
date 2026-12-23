@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { defineComponent, h, provide } from 'vue'
 import type { AuthState } from '@brobot2/runtime'
 import type { Provider } from '../../src/shared/runtime-ipc'
@@ -193,15 +193,16 @@ it.each(['unknown auth', 'refused catalogue', 'rejected read', 'omitted reason']
 )
 
 /** The front door starting on a server whose last check could not reach it. */
-async function doorOnAnUnreachedServer() {
+async function doorOnAnUnreachedServer(
+  unreached: AuthState = { state: 'unknown', reason: 'Disconnected.', server: 'disconnected' },
+) {
   const door = doorWithHeldReads()
   const { gates, read, reads } = door
   await settle()
-  const unreached: AuthState = { state: 'unknown', reason: 'Disconnected.', server: 'disconnected' }
-  const answer = (provider: Provider): ProviderLaunchChoices =>
+  const answer = (provider: Provider, auth = unreached): ProviderLaunchChoices =>
     provider === 'codex'
       ? {
-          ...providerLaunchChoices(list(provider, null), unreached),
+          ...providerLaunchChoices(list(provider, null), auth),
           defaultConnectionId: 'fir-box',
           connections: [
             {
@@ -213,7 +214,7 @@ async function doorOnAnUnreachedServer() {
               sshHost: 'fir-box',
               enabled: true,
               kind: 'codex-server',
-              auth: unreached,
+              auth,
             },
           ],
         }
@@ -222,7 +223,10 @@ async function doorOnAnUnreachedServer() {
   for (const provider of providers) gates.get(provider)!.resolve(answer(provider))
   await Promise.all(reads)
   await settle()
-  return door
+  return {
+    ...door,
+    comesBack: () => read.mockImplementation(async ({ provider }) => answer(provider, usable)),
+  }
 }
 
 it('says a server it starts on cannot be reached, offers no Send on the list it gave before, and names no sign-in', async () => {
@@ -252,4 +256,66 @@ it('offers Check again for a server it cannot reach, not provider setup, and che
   expect(read).toHaveBeenCalledWith(
     expect.objectContaining({ provider: 'codex', connectionId: 'fir-box' }),
   )
+})
+
+describe('a page left open on a server', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }))
+  afterEach(() => vi.useRealTimers())
+
+  it('asks a disconnected one again every 30 seconds, and offers Send once it is back', async () => {
+    const { view, read, comesBack } = await doorOnAnUnreachedServer()
+    read.mockClear()
+    vi.advanceTimersByTime(29_999)
+    expect(read).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(1)
+    await settle()
+    expect(read).toHaveBeenCalledOnce()
+    expect(read).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: 'codex', connectionId: 'fir-box' }),
+    )
+    expect(view.all('server-check')).toHaveLength(1)
+    comesBack()
+    vi.advanceTimersByTime(30_000)
+    await settle()
+    expect(read).toHaveBeenCalledTimes(2)
+    expect(view.host.innerText).not.toContain("Fir box can't be reached.")
+    expect(view.all('send-prompt')).toHaveLength(1)
+    vi.advanceTimersByTime(90_000)
+    await settle()
+    expect(read).toHaveBeenCalledTimes(2)
+  })
+
+  it('changes nothing on the page while it asks, and keeps the caret in the folder', async () => {
+    const { view, read } = await doorOnAnUnreachedServer()
+    const folder = view.q('server-folder') as HTMLInputElement
+    folder.focus()
+    const before = view.host.innerText
+    read.mockImplementation(() => new Promise(() => {}))
+    read.mockClear()
+    vi.advanceTimersByTime(30_000)
+    await settle()
+    expect(read).toHaveBeenCalledOnce()
+    expect(view.host.innerText).toBe(before)
+    expect(document.activeElement).toBe(folder)
+  })
+
+  it('stops asking once the page is closed', async () => {
+    const { view, read } = await doorOnAnUnreachedServer()
+    read.mockClear()
+    view.unmount()
+    vi.advanceTimersByTime(90_000)
+    expect(read).not.toHaveBeenCalled()
+  })
+
+  it('leaves one that was never reached to Check again', async () => {
+    const { view, read } = await doorOnAnUnreachedServer({
+      state: 'unknown',
+      reason: 'ssh: Could not resolve hostname fir-box',
+      server: 'cannot-connect',
+    })
+    expect(view.all('server-check')).toHaveLength(1)
+    read.mockClear()
+    vi.advanceTimersByTime(90_000)
+    expect(read).not.toHaveBeenCalled()
+  })
 })

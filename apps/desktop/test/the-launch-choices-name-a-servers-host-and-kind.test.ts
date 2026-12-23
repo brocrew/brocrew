@@ -209,6 +209,23 @@ for (const [stopped, failing, reason] of [
   })
 }
 
+it('asks a server once in a read of its own choices, so its row and the read agree', async () => {
+  const { checks, answers } = await aHostOverTheRealDoor()
+  await host.providerLaunchChoices('codex', 'brobot', server.id)
+  await settled()
+  checks.length = 0
+  // Its link comes back right after the first answer.
+  answers(async () =>
+    checks.length === 1
+      ? { state: 'cannot-connect', reason: 'Fictional link lost.', linkFailed: true }
+      : { state: 'ready', reason: '' },
+  )
+  const { auth, connections } = await host.providerLaunchChoices('codex', 'brobot', server.id)
+  expect(auth).toMatchObject({ state: 'unknown', server: 'disconnected' })
+  expect(connections?.find((one) => one.id === server.id)?.auth).toEqual(auth)
+  expect(checks).toHaveLength(1)
+})
+
 it('has two asks share one running check, and an ask after it settles checks afresh without reading again', async () => {
   const { checks, moved, mine, listed, answers } = await aHostOverTheRealDoor()
   let checkEnds: () => void = () => undefined
