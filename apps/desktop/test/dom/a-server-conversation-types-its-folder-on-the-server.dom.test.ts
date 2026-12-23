@@ -34,7 +34,7 @@ const sentCwd = (started: ReturnType<typeof vi.fn>): unknown =>
 it('a conversation on a server types its folder there, and the start carries it as typed', async () => {
   const { m, started } = await frontDoor(SERVER)
   const field = m.q('server-folder') as HTMLInputElement
-  expect(field.placeholder).toBe('Empty: home folder')
+  expect(field.placeholder).toBe('Empty: the agent’s own folder')
   expect(document.body.textContent).toContain('Folder on the server')
   await typeInto(m, 'server-folder', '~/work/my repo ')
   await send(m)
@@ -42,7 +42,7 @@ it('a conversation on a server types its folder there, and the start carries it 
   expect(sentCwd(started)).toBe('~/work/my repo ')
 })
 
-it('an empty server folder sends none, so the server uses its home', async () => {
+it('an empty server folder sends none, so the agent works in its own folder there', async () => {
   const { m, started } = await frontDoor(SERVER)
   await typeInto(m, 'server-folder', '/work/gone')
   await typeInto(m, 'server-folder', '   ')
