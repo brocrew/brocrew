@@ -23,8 +23,8 @@ if [ ! -x "$dest/bin/node" ]; then
   mv "$tmp" "$dest"
 fi`
 
-/** Said when an older program is left in place for the turn it runs. */
-export const OLDER_ONE_RUNS_A_TURN = 'An older version of the agent host is still running a turn.'
+/** An older program was left in place, for the turn it runs. */
+export class OlderOneRunsATurn extends Error {}
 /** The script's exit status for it. */
 const A_TURN_RUNS = 75
 /**
@@ -122,7 +122,7 @@ export async function installAgentHost(
   if (system.code !== 0 || lastLineOf(system.stdout) !== 'Linux') throw new Error(LINUX_ONLY)
   const step = async (script: string, stdin?: Uint8Array) => {
     const ran = await runSsh(host, inSh(script), seams, { stdin, signal: options.signal })
-    if (ran.code === A_TURN_RUNS) throw new Error(OLDER_ONE_RUNS_A_TURN)
+    if (ran.code === A_TURN_RUNS) throw new OlderOneRunsATurn()
     if (ran.code !== 0) throw new Error(`Install failed: ${lastLineOf(ran.stderr)}`)
   }
   await step(GET_NODE)
