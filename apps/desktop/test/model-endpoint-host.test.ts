@@ -29,6 +29,9 @@ async function setup() {
   const recorded = () => listProviderConnections(db, provider)
   const native = new FakeProviderSessions()
   const prepared: ProviderConnection[] = []
+  /** The models the server has now. */
+  const served = ['fictional-small']
+  const moved: unknown[] = []
   let serial = 0
   const running = new RuntimeHost(
     withADoor({
@@ -37,6 +40,7 @@ async function setup() {
       resolveCwd: () => folder,
       providerHomePath: () => folder,
       readProviderConfig: fixtureProviderConfig,
+      providersMoved: (message) => moved.push(message),
       listProfiles: () => ['brobot', 'fern'],
       newSessionId: () => `fictional-endpoint-${++serial}`,
       door: aDoor(() => folder, [], {
@@ -49,13 +53,19 @@ async function setup() {
             asked === undefined || asked === provider ? connections.list(provider) : [],
         },
         keys: connections.keys,
+        programLogin: {
+          check: async () => ({ state: 'usable', login: 'none', expiresAt: null }),
+          probe: async () => ({ state: 'usable', login: 'none', expiresAt: null }),
+        } as never,
         launch: async (id) => {
           prepared.push(
             resolveProviderConnection(db, { provider, connectionId: id, keySaved: false }),
           )
           return {
             folder,
-            runtime: new FakeRuntime(provider, { sessions: native }),
+            runtime: Object.assign(new FakeRuntime(provider, { sessions: native }), {
+              listModels: async () => served.map((id) => ({ id, label: id })),
+            }),
             revision: connections.revision(provider, id),
           }
         },
@@ -67,6 +77,8 @@ async function setup() {
     host: running,
     db,
     prepared,
+    served,
+    moved,
     window,
     run: (command: Record<string, unknown>) => executeRuntimeCommand(running, window, command),
   }
@@ -125,6 +137,27 @@ it('reopens only the conversation whose model URL changed', async () => {
     prepared.filter(({ id }) => id === first.connection.id).map((row) => row.baseUrl),
   ).toContain(nextUrl)
   expect(otherLaunches()).toHaveLength(initialOtherLaunchCount)
+})
+
+it('lists a model downloaded meanwhile once the connection is checked again', async () => {
+  const { host: running, run, served, moved } = await setup()
+  const { connection } = (await run({
+    kind: 'addProviderConnection',
+    provider,
+    kindId: localKind,
+    name: 'Fictional endpoint',
+    fields: { baseUrl: 'http://127.0.0.1:11434/v1' },
+  })) as { connection: ProviderConnection }
+  const listed = async () =>
+    (await running.modelList(provider, 'fern', connection.id)).models.map(({ id }) => id)
+  expect(await listed()).toEqual(['fictional-small'])
+  served.push('fictional-large')
+  expect(await listed()).toEqual(['fictional-small'])
+
+  moved.length = 0
+  await running.checkProviderAuth(provider, 'fern', true, connection.id)
+  expect(moved).toContainEqual({ what: 'models', provider })
+  expect(await listed()).toEqual(['fictional-small', 'fictional-large'])
 })
 
 describe('a new OpenCode conversation names its connection and its model', () => {

@@ -53,7 +53,10 @@ import { NOTHING_SET_UP, nothingSetUp } from '../host-connections'
 interface ProviderCredentialsHost {
   slots(): ReadonlyMap<string, SessionSlot>
   launches(): LaunchRegistry
-  modelCatalogues(): Pick<ModelCatalogues, 'setProviderVersion' | 'forgetProviderModels'>
+  modelCatalogues(): Pick<
+    ModelCatalogues,
+    'setProviderVersion' | 'forgetProviderModels' | 'listsMoved'
+  >
   providerLimitFacts(): Pick<CurrentProviderLimitFacts, 'retireHistory'>
   homeCopyJobs(): ReadonlyMap<string, Promise<void>>
   rejectedMachineLogins(): Map<string, object>
@@ -431,6 +434,10 @@ export class ProviderCredentials {
     if (held !== undefined) return held
     const work = this.runProviderAuthCheck(provider, profileId, true, connection).finally(() => {
       if (this.manualAuthChecks.get(key) === work) this.manualAuthChecks.delete(key)
+      // A model server's list changes without BroCrew, as when a model is downloaded.
+      if (connection.baseUrl === undefined) return
+      this.host.modelCatalogues().forgetProviderModels(provider, connection.id)
+      this.host.modelCatalogues().listsMoved(provider)
     })
     this.manualAuthChecks.set(key, work)
     return work
