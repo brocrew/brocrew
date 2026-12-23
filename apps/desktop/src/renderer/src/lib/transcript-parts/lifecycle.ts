@@ -550,16 +550,15 @@ export function isAwaitingAnswer(item: TranscriptItem): boolean {
  * What a list should key this item on — and for a CARD it is deliberately not `item.id` (064,
  * 061 finding 8).
  *
- * `item.id` is `${kind}_${seq}`, and `seq` restarts at zero in every fold. A re-fold therefore
- * renumbers everything; a list keyed on it sees rows it has never seen before, so it destroys the
- * components and builds new ones. For a message that is invisible. For a card it is what 061
- * measured: *"remounts existing interactive cards, discards typed answers, resets disclosure, and
- * can make an already-submitted permission decision clickable again."*
+ * `item.id` is `${kind}_${seq}`, and `seq` counts from the event's place in the ledger, so a
+ * re-fold gives a row whose event is still held the id it had. A card can outlive its event, and a
+ * list that sees it as a row it has never seen before builds it anew, which is what 061 measured:
+ * *"remounts existing interactive cards, discards typed answers, resets disclosure, and can make an
+ * already-submitted permission decision clickable again."*
  *
- * A card has a name a re-fold cannot change — the provider's own request id, the same string the
- * decision goes back on. Everything else keeps its position, because for everything else position
- * IS the identity: an assistant block has no name of its own, and inventing one would be identity
- * theatre.
+ * A card has a name nothing here can change — the provider's own request id, the same string the
+ * decision goes back on. Everything else is known by its place, because an assistant block has no
+ * name of its own, and inventing one would be identity theatre.
  *
  * Exported and living here rather than inside the component for the same reason
  * {@link isAwaitingAnswer} is: it is a rule about the fold, and a rule written inside a `.vue` file
