@@ -547,22 +547,60 @@ describe.skipIf(process.platform === 'win32')(
         say('running', '1')
         return true
       }
-      const answer = await checkAgentHost(TARGET, newer, options({ beforeReplacing }))
-      expect(answer.state).toBe('cannot-connect')
+      expect((await checkAgentHost(TARGET, newer, options({ beforeReplacing }))).state).toBe(
+        'ready',
+      )
       expect(installed().equals(program.bytes)).toBe(true)
     })
 
-    it('leaves an older program that is running a turn, and says so', async () => {
+    it('leaves an older program that is running a turn, and uses it meanwhile', async () => {
       say('linger', 'yes')
       await checkAgentHost(TARGET, program, options())
       say('running', '1')
       const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
-      const answer = await checkAgentHost(TARGET, newer, options())
-      expect(answer.state).toBe('cannot-connect')
-      expect(answer.reason).toMatch(/turn/)
-      expect(answer.command).toBeUndefined()
+      expect((await checkAgentHost(TARGET, newer, options())).state).toBe('ready')
       expect(installed().equals(program.bytes)).toBe(true)
       expect(calls('systemctl.log', 'restart')).toBe(1)
+    })
+
+    it('leaves an older program whose turn began while the new one was on its way', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      // The server is asked for its system after the app was told that no turn runs.
+      const begins = `#!/bin/sh\necho 1 > "${server}/running"\necho Linux\n`
+      writeFileSync(join(server, 'bin', 'uname'), begins, { mode: 0o755 })
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      expect((await checkAgentHost(TARGET, newer, options())).state).toBe('ready')
+      expect(installed().equals(program.bytes)).toBe(true)
+      expect(calls('systemctl.log', 'restart')).toBe(1)
+      const left = readdirSync(agentHostFolder(home, CONNECTION))
+      expect(left.filter((file) => file.startsWith('server.mjs.'))).toEqual([])
+      // Once the turn is over, the next check replaces it.
+      writeFileSync(join(server, 'bin', 'uname'), UNAME(server), { mode: 0o755 })
+      say('running', '0')
+      expect((await checkAgentHost(TARGET, newer, options())).state).toBe('ready')
+      expect(installed().equals(newer.bytes)).toBe(true)
+    })
+
+    it('replaces an older program that does not say how many turns it runs', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      say('running', 'no number')
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      expect((await checkAgentHost(TARGET, newer, options())).state).toBe('ready')
+      expect(installed().equals(newer.bytes)).toBe(true)
+    })
+
+    it('replaces an older program that no longer runs, though its socket is still there', async () => {
+      say('linger', 'yes')
+      await checkAgentHost(TARGET, program, options())
+      stopUnit(serviceName(CONNECTION))
+      const socket = join(agentHostFolder(home, CONNECTION), 'server.sock')
+      await pollUntil(() => !unitOf(CONNECTION).running, 'the older program to end')
+      expect(existsSync(socket)).toBe(true)
+      const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
+      expect((await checkAgentHost(TARGET, newer, options())).state).toBe('ready')
+      expect(installed().equals(newer.bytes)).toBe(true)
     })
 
     it('asks for the admin command when the service would stop at logout', async () => {

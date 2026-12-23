@@ -32,7 +32,14 @@ export type AgentHostReply =
       readonly details?: Record<string, unknown>
     }
 
-/** The agent host's answer to `status`: which build it is, and how many turns it is running. */
+/**
+ * The agent host's answer to `status`: which build it is, and how many turns it is running.
+ *
+ * One that runs a turn stays across an update of the app, so an older build may be on the other end
+ * of every request, for conversations it already has and for new ones. A change it could not serve,
+ * to a request, its arguments or an answer, needs a number here that the app compares before it
+ * uses an older build. One that reports no number is from before the first such change.
+ */
 export interface AgentHostStatus {
   readonly version: string
   readonly running: number

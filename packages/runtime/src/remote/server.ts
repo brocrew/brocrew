@@ -194,7 +194,10 @@ const PLUGIN_ROUTE_CALLS = new Set<string>([
   'managedPluginHealth',
 ])
 
-/** Live handles and the most recent result belong to the service, not a bridge. */
+/**
+ * Live handles and the most recent result belong to the service, not a bridge. The app on the other
+ * end may be newer than this build: see AgentHostStatus before changing what is asked or answered.
+ */
 export function turnOperations(deps: {
   runtimeFor(provider: Provider, startsOn?: unknown): AgentRuntime
   afterStart?(provider: Provider, options: StartOptions): unknown

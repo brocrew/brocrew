@@ -473,10 +473,8 @@ it.skipIf(config === undefined)(
     })
     await session.send('hold')
     const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// next build\n')]))
-    expect(await checkAgentHost(target, newer, { ssh })).toMatchObject({
-      state: 'cannot-connect',
-      reason: expect.stringContaining('still running a turn'),
-    })
+    // The older program stays for the turn, and says how the server is meanwhile.
+    expect(await checkAgentHost(target, newer, { ssh })).toMatchObject({ state: 'ready' })
     await session.interrupt()
     expect(session.status()).toBe('idle')
     const ref = session.ref!

@@ -7,7 +7,7 @@ import {
   type AgentHostStatus,
 } from '@brobot2/shared/remote-server'
 import { askAgentHost, NoAnswer, SshFailed } from './ask'
-import { installAgentHost } from './install'
+import { installAgentHost, OlderOneRunsATurn } from './install'
 import type { SshSeams } from './ssh'
 
 /** The agent host as this build of the app carries it. */
@@ -143,15 +143,11 @@ async function checkOnce(
       // An answer taken in can let the next message go to it.
       if (asked) running = await status()
     }
-    if (running?.version !== program.version) {
-      if (running !== null && running.running > 0) {
-        return {
-          state: 'cannot-connect',
-          reason: 'An older version of the agent host is still running a turn.',
-        }
-      }
-      await installAgentHost(host, connection, program.bytes, ssh, options)
-    }
+    // An older one that runs a turn stays for it, and answers the app meanwhile.
+    if (running?.version !== program.version && !(running !== null && running.running > 0))
+      await installAgentHost(host, connection, program.bytes, ssh, options).catch((error) => {
+        if (!(error instanceof OlderOneRunsATurn)) throw error
+      })
     // A first readiness installs the provider on the server, which may take as long as it allows.
     const answer = await ask<ServerState>('readiness', { provider }, AGENT_HOST_STEP_LIMIT_MS)
     // A sign-in or an admin step is done by the person, in a terminal on the Mac: the server's

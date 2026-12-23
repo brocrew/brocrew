@@ -23,6 +23,27 @@ if [ ! -x "$dest/bin/node" ]; then
   mv "$tmp" "$dest"
 fi`
 
+/** An older program was left in place, for the turn it runs. */
+export class OlderOneRunsATurn extends Error {}
+/** The script's exit status for it. */
+const A_TURN_RUNS = 75
+/**
+ * Prints how many turns the program at a socket runs. One that is not running, or does not answer
+ * within 5 seconds, counts as running none. The script holds it in double quotes.
+ */
+const TURNS_RUNNING = `
+  const link = require(\\"net\\").connect(process.argv[1]), end = String.fromCharCode(10)
+  const says = (turns) => { console.log(turns); process.exit() }
+  let said = String()
+  setTimeout(says, 5000, 0)
+  link.on(\\"error\\", () => says(0))
+  link.on(\\"data\\", (part) => {
+    said += part
+    if (said.includes(end)) says(JSON.parse(said.split(end)[0]).value.running)
+  })
+  link.write(JSON.stringify({ id: 1, op: \\"status\\" }) + end)
+`
+
 /**
  * Puts the program (read from stdin) in place, as a user service that starts at boot. A dropped
  * link ends the stream rather than failing it, so a program that arrives short is not put in place.
@@ -55,7 +76,6 @@ got=$(wc -c < "$new")
 if cmp -s "$new" "$dir/server.mjs" && systemctl --user is-active --quiet ${service}; then
   rm -f "$new"; exit 0
 fi
-mv "$new" "$dir/server.mjs"
 cat > "$HOME/.config/systemd/user/${service}.service" <<UNIT
 [Unit]
 Description=BroCrew server program (${connection})
@@ -67,6 +87,13 @@ WantedBy=default.target
 UNIT
 systemctl --user daemon-reload
 systemctl --user enable ${service}
+# A turn may have begun while this was copied: the program that runs it stays. One whose answer
+# cannot be read is replaced. Asked last, so that hardly any turn begins before the restart.
+if [ -S "$dir/server.sock" ]; then
+  running=$("${nodeFolder('$HOME', NODE_VERSION)}/bin/node" -e "${TURNS_RUNNING}" "$dir/server.sock") || running=0
+  if [ "$running" -gt 0 ] 2>/dev/null; then rm -f "$new"; exit ${A_TURN_RUNS}; fi
+fi
+mv "$new" "$dir/server.mjs"
 rm -f "$dir/server.sock"
 systemctl --user restart ${service}
 [ ! -e "$dir/removed" ] || { echo "This connection was removed." >&2; exit 1; }
@@ -95,6 +122,7 @@ export async function installAgentHost(
   if (system.code !== 0 || lastLineOf(system.stdout) !== 'Linux') throw new Error(LINUX_ONLY)
   const step = async (script: string, stdin?: Uint8Array) => {
     const ran = await runSsh(host, inSh(script), seams, { stdin, signal: options.signal })
+    if (ran.code === A_TURN_RUNS) throw new OlderOneRunsATurn()
     if (ran.code !== 0) throw new Error(`Install failed: ${lastLineOf(ran.stderr)}`)
   }
   await step(GET_NODE)
