@@ -474,7 +474,7 @@ it('takes away the record of a worktree that names it by a relative path', () =>
 })
 
 it.skipIf(windows || process.getuid?.() === 0)(
-  'leaves the record of a worktree while part of its item could not be deleted',
+  'frees the branch of a worktree although part of its item could not be deleted yet',
   () => {
     const main = repository(join(root, 'elsewhere', 'main'))
     git(main, 'worktree', 'add', '-q', '-b', 'work', join(tmp, 'job', 'tree'))
@@ -483,7 +483,7 @@ it.skipIf(windows || process.getuid?.() === 0)(
     clearAfter(8)
     const [left] = readdirSync(tmp)
     chmodSync(join(tmp, left!, 'fixed'), 0o755)
-    expect(git(main, 'worktree', 'list', '--porcelain').match(/^worktree /gm)).toHaveLength(2)
+    git(main, 'switch', '-q', 'work')
     // The next run finishes it.
     clearAfter(8)
     expect(readdirSync(tmp)).toEqual([])

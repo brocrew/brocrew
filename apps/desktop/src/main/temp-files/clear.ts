@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { existsSync, lstatSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { lstatSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs'
 import type { Stats } from 'node:fs'
 import { join } from 'node:path'
 import type { KeptWhy } from '../../shared/storage'
@@ -145,9 +145,10 @@ export function clearTempFiles(data: string, seams: Seams = SEAMS): TempFilesCle
       held.push(name)
       continue
     }
+    // First, or a quit in the middle of the deleting leaves the worktree's branch in use for good.
+    records.forEach(forgetWorktree)
     remove(going)
     cleared.push(name)
-    if (!existsSync(going)) records.forEach(forgetWorktree)
   }
   return result
 }
