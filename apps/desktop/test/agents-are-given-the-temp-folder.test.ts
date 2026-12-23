@@ -40,7 +40,7 @@ it('gives a start the shared folder, and one of its own named by its address', a
     provider: 'claude',
     connectionId: 'fictional',
     profileId: 'mira',
-    address: 'W4.1430.195.2481',
+    address: 'W3.7.12',
     folder: '/work',
     context: () => context,
     pack: undefined,
@@ -51,7 +51,7 @@ it('gives a start the shared folder, and one of its own named by its address', a
   expect(launched.folderOptions).toEqual({
     providerHome: '/home',
     tempFolder: tempFolder(data),
-    scratchFolder: join(tempFolder(data), 'W4.1430.195.2481'),
+    scratchFolder: join(tempFolder(data), 'W3.7.12'),
   })
   expect(existsSync(tempFolder(data))).toBe(true)
 })
