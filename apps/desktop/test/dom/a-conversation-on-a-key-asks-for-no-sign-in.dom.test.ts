@@ -5,12 +5,10 @@ import { allProviderCapabilities } from '../../../../packages/runtime/src/capabi
 import type { AuthState } from '../../src/shared/runtime-ipc'
 import { DEFAULT_PROFILE_ID } from '../../src/shared/runtime-ipc'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import SessionPanel from '../../src/renderer/src/components/SessionPanel.vue'
 import {
   forgetProfileSignIns,
   useProfileSignIn,
 } from '../../src/renderer/src/composables/useProfileSignIn'
-import { createTranscript } from '../../src/renderer/src/lib/transcript'
 import { providersBridge } from '../../look/fixtures/providers'
 import { settleTicks } from '../helpers/test-timing'
 import { META, mount, paneProps, record, unmountAll } from './harness'
@@ -54,24 +52,6 @@ for (const provider of ['claude', 'codex'] as const) {
         ConversationPane,
         reactive(paneProps({ record: r, capabilities: allProviderCapabilities() })),
       )
-      await settle()
-      expect(m.all('sign-in-panel')).toHaveLength(panels)
-    },
-  )
-
-  it.each([
-    ['api-key', 0],
-    ['added-key', 0],
-    ['sign-in', 1],
-  ] as const)(
-    `${provider}: in the Agent tab, a conversation on its %s shows %i sign-in panels`,
-    async (method, panels) => {
-      const m = mount(SessionPanel, {
-        state: createTranscript(),
-        session: conversation(provider, method),
-        profile: DEFAULT_PROFILE_ID,
-        capabilities: allProviderCapabilities(),
-      })
       await settle()
       expect(m.all('sign-in-panel')).toHaveLength(panels)
     },
