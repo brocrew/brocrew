@@ -49,6 +49,7 @@ slow) D exec $2 tc qdisc replace dev eth0 root netem delay ${3}ms && echo "$2 an
 model) # off: nothing on the server reaches its model provider any more; on: as before
   D exec -u walk $2 bash -c "export XDG_RUNTIME_DIR=/run/user/1001; systemctl --user $([ "$3" = off ] && echo stop || echo start) walk-mock" && echo "model $3" ;;
 skills) D exec $2 bash -c 'for d in /home/walk/.brocrew/c/*/profiles/*/*; do [ -d "$d" ] && echo "$(basename "$(dirname "$d")")/$(basename "$d"): $(find -L "$d" -maxdepth 6 -name SKILL.md 2>/dev/null | sed "s|/SKILL.md||;s|.*/||" | sort -u | paste -sd, -)"; done' | paste -sd'|' - ;;
+file) D exec $2 bash -c 'find /home/walk /tmp -name "*walk-note*" -type f 2>/dev/null | while read -r f; do echo "$f: $(cat "$f")"; done; grep -c "walk-note" /run/user/1001/turns.log' | paste -sd'|' - ;;
 stuck) D exec $2 touch /home/walk/stuck && echo "the first conversation asked about gets no answer" ;;
 restart) D exec -u walk $2 bash -c 'export XDG_RUNTIME_DIR=/run/user/1001; pkill -KILL -f "server.mjs serve"; sleep 2; systemctl --user list-units --plain --no-legend "brocrew*" | cut -c1-90' ;;
 signout)
