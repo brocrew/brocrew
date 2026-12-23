@@ -62,7 +62,13 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   ;(appClosing as Ref<boolean>).value = false
 })
+/** Hides this window, or brings it back, as the browser says it. */
+const sight = (state: DocumentVisibilityState) => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state })
+  document.dispatchEvent(new Event('visibilitychange'))
+}
 afterEach(() => {
+  Reflect.deleteProperty(document, 'visibilityState')
   unmountAll()
   api.api = previous
   vi.useRealTimers()
@@ -389,4 +395,67 @@ it('reads nothing while there is nothing to read from, and stops retrying when t
   void list.refreshListed()
   await tick()
   expect(read).toHaveBeenCalledTimes(3)
+})
+
+it('reads nothing while the window is hidden, and once when it is back', async () => {
+  const read = vi.fn().mockResolvedValue(answer(1, 1, ['kept']))
+  const view = rail(read)
+  await tick()
+  // Overtaken just before the window is hidden: the read owed to that waits too.
+  read.mockResolvedValue(answer(1, 2, ['kept'], true))
+  await refresh(view)
+  expect(read).toHaveBeenCalledTimes(2)
+  sight('hidden')
+  let answered = 0
+  for (let n = 0; n < 5; n += 1) {
+    void refresh(view).then(() => (answered += 1))
+    await vi.advanceTimersByTimeAsync(60_000)
+  }
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(answered, 'whoever asked waits for the list that answers them').toBe(0)
+  // What an agent is doing is pushed, so the list still knows it.
+  ;(view.vm.hearStates as (message: RuntimeStatesMessage) => void)({
+    moved: [{ conversation: 'kept', state: { is: 'needs-you' } }],
+    kept: [],
+    published: { epoch, seq: 2 },
+  })
+  await tick()
+  expect(listed(view, 'kept')?.state.is).toBe('needs-you')
+
+  read.mockResolvedValue(answer(3, 3, ['new']))
+  sight('visible')
+  await tick()
+  expect(read).toHaveBeenCalledTimes(3)
+  expect(answered).toBe(5)
+  expect(listed(view, 'new')).not.toBeNull()
+  expect(listed(view, 'kept')).toBeNull()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(read).toHaveBeenCalledTimes(3)
+})
+
+it('reads nothing on coming back when nothing was asked meanwhile', async () => {
+  const read = vi.fn().mockResolvedValue(answer(1, 1, ['kept']))
+  rail(read)
+  await tick()
+  sight('hidden')
+  await vi.advanceTimersByTimeAsync(60_000)
+  sight('visible')
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(read).toHaveBeenCalledOnce()
+})
+
+it('reads the first list in a hidden window, and tries again until it has one', async () => {
+  sight('hidden')
+  const read = vi.fn().mockRejectedValueOnce(new Error('fictional read failure'))
+  read.mockResolvedValue(answer(1, 1, ['first']))
+  const view = rail(read)
+  await tick()
+  expect(read).toHaveBeenCalledOnce()
+  await vi.advanceTimersByTimeAsync(1_000)
+  await tick()
+  expect(read).toHaveBeenCalledTimes(2)
+  expect(listed(view, 'first')).not.toBeNull()
+  void refresh(view)
+  await vi.advanceTimersByTimeAsync(5_000)
+  expect(read).toHaveBeenCalledTimes(2)
 })
