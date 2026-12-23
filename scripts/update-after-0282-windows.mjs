@@ -639,6 +639,12 @@ function ledgersOfTheStates() {
     for (const { s, status: st } of status) (out[s] ??= {})._status = st
     const reminders = db.prepare(`SELECT id, next_due_at AS due, delivered_at AS delivered FROM scheduled_work WHERE id LIKE 'state-%'`).all()
     out._reminders = reminders
+    out._details = db
+      .prepare(
+        `SELECT session_id AS s, type AS t, substr(payload, 1, 220) AS p FROM events WHERE session_id LIKE 'state-%' AND type NOT IN ('assistant_delta', 'launched', 'user_turn', 'message_queued', 'question_asked', 'request_routed') ORDER BY session_id, ordinal`,
+      )
+      .all()
+    out._turnEnds = db.prepare(`SELECT id, closed_at AS closed, end_reason AS why FROM turn WHERE session_id LIKE 'state-%'`).all()
     return out
   } finally {
     db.close()
