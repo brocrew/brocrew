@@ -519,6 +519,7 @@ export class EventDelivery {
     if (event.type === 'turn') {
       if (!endsOnlyProviderWork(event))
         keepGoing(() => this.host.settleUsageRefusableInput(session, event, at), undefined)
+      if (event.state === 'completed') delete session.refusedUnsent
       if (event.state === 'completed' || event.state === 'interrupted') {
         session.questionWakeDue = { at, completed: event.state === 'completed' }
       } else delete session.questionWakeDue

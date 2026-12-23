@@ -562,6 +562,7 @@ export class SessionSettings {
     const thePick =
       list === null ? null : await this.aPersonPickedItFor(sessionId, session.provider, pair, list)
     this.host.publishStateIfChanged(session)
+    delete session.refusedUnsent
     return { settings: settingsDisclosure(session), thePick }
   }
 
