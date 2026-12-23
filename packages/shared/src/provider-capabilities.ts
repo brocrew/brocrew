@@ -99,7 +99,10 @@ export interface ProviderCapabilities {
    * What the yolo end of the approvals control does here. Both are `available`;
    * the note says what each mode buys, since `auto` means different things.
    */
-  readonly approvals: CapabilityStatus
+  readonly approvals: CapabilityStatus & {
+    /** Where an agent in `ask` works in its own folders with no card; nowhere if absent. */
+    readonly worksInItsFoldersUnasked?: readonly ('mac' | 'windows' | 'server')[]
+  }
   /** Whether a person's registered MCP server can be granted to an identity on this provider. */
   readonly externalMcpServers: CapabilityStatus
   /**

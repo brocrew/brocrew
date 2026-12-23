@@ -5,7 +5,7 @@ import { isNotImported, type LibraryOrigin } from '../../../shared/runtime-ipc'
 
 /** Where a conversation came from, in one chip. */
 interface OriginChip {
-  kind: 'ours' | 'imported' | 'home' | 'only' | 'restored'
+  kind: 'imported' | 'home' | 'only' | 'restored'
   label: string
 }
 
@@ -15,6 +15,7 @@ interface OriginChip {
  *
  * `only here` is the one worth emphasis and it is **not** a warning: it means the provider has
  * already deleted its copy and ours is the last one. That is the sweep's whole value, said quietly.
+ * One that ran here has no chip: that is the ordinary case.
  */
 export function originChipOf(
   entry: {
@@ -24,8 +25,8 @@ export function originChipOf(
     onDisk: boolean
   },
   suppliedName?: string | null,
-): OriginChip {
-  if (entry.origin === 'ours') return { kind: 'ours', label: 'ours' }
+): OriginChip | null {
+  if (entry.origin === 'ours') return null
   // ⛔ **Named for the gesture that produced it** (214 §1). A restored bundle is the one row whose
   // provider has no copy on this machine at all, so `imported` — which means *"the file is still in
   // the provider's folder and we archived it"* — would be false about it in both halves.
@@ -210,15 +211,19 @@ function rowView(entry: LibraryEntry): ConversationRowView {
             },
           ]
         : []),
-      adoptedFromAgent.value
-        ? {
-            key: 'origin',
-            text: 'adopted',
-            tone: 'imported',
-            hint: "Found in an agent's folder",
-            cy: 'resumable-adopted',
-          }
-        : { key: 'origin', text: origin.label, tone: origin.kind },
+      ...(adoptedFromAgent.value
+        ? [
+            {
+              key: 'origin',
+              text: 'adopted',
+              tone: 'imported',
+              hint: "Found in an agent's folder",
+              cy: 'resumable-adopted',
+            },
+          ]
+        : origin === null
+          ? []
+          : [{ key: 'origin', text: origin.label, tone: origin.kind }]),
       ...(entry.archivedAt !== undefined
         ? [
             {

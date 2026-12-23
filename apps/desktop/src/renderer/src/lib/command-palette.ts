@@ -241,7 +241,7 @@ export function buildCommands(input: PaletteInput): PaletteCommand[] {
   commands.push({
     id: 'go-team',
     title: 'Team',
-    detail: 'Every agent identity on this machine, run or not',
+    detail: 'Every agent on this machine, run or not',
     group: 'go',
     keywords: ['agent', 'agents', 'identity', 'identities', 'roster', 'team', 'people', 'who'],
     action: { kind: 'go', place: 'team' },

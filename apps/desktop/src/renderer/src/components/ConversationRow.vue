@@ -373,14 +373,13 @@ const tailParts = computed(() =>
   white-space: nowrap;
   gap: var(--space-2);
 }
-.row-mark:is(.ours, .imported, .home, .only, .restored, .child)::before {
+.row-mark:is(.imported, .home, .only, .restored, .child)::before {
   width: 5px;
   height: 5px;
   border-radius: var(--radius-pill);
   background: var(--faint);
   content: '';
 }
-.row-mark.ours::before,
 .row-mark.home::before {
   background: var(--accent);
 }

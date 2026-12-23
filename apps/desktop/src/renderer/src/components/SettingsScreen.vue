@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { tabDestination } from '../lib/tab-destination'
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
-import { useClientApi } from '../client-provider/injection'
+import { useClientApi, useClientProviders } from '../client-provider/injection'
 import type { Provider, ProviderCapabilityMap } from '../../../shared/runtime-ipc'
 import type { ProviderLimitsView } from '../lib/persons-queue'
 import type { AgentStore } from '../lib/agent-store'
@@ -14,6 +14,8 @@ import {
   type DockLabelColour,
 } from '../../../shared/dock-label'
 import { platformHere } from '../lib/this-computer'
+import { askMeansByDefault } from '../lib/approval-mode'
+import { useProviderNames } from '../composables/useProviderNames'
 import ProvidersScreen from './ProvidersScreen.vue'
 import LoadingCards from './LoadingCards.vue'
 import ToolsRegister from './ToolsRegister.vue'
@@ -50,6 +52,7 @@ const emit = defineEmits<{
 }>()
 
 const client = useClientApi()
+const providerName = useProviderNames(useClientProviders())
 const pluginEnabled = ref(Boolean(props.plugins))
 let live = true
 onUnmounted(() => {
@@ -250,7 +253,7 @@ async function tabKey(event: KeyboardEvent, current: SettingsTab): Promise<void>
             {{
               props.store.identities.value?.defaultApprovalMode === 'auto'
                 ? 'Runs without asking.'
-                : 'Asks before acting.'
+                : askMeansByDefault(props.capabilities, providerName)
             }}
           </p>
           <p v-if="approvalError" role="alert">{{ approvalError }}</p>

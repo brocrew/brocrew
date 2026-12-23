@@ -97,7 +97,7 @@ const someClaimed = computed(() => props.reading?.lines.some((line) => line.regi
         </p>
 
         <div v-if="says === 'nothing-recorded'" class="state" data-cy="activity-empty">
-          <p>No activity recorded in the last {{ windowWords }}.</p>
+          <p>No tasks between agents in the last {{ windowWords }}.</p>
           <p class="hint">Try a longer time window.</p>
         </div>
 

@@ -38,6 +38,7 @@ import { useLaunchConnection } from '../composables/useLaunchConnection'
 import { CHANGEABLE_LIVE_IN, launchFailureWords } from '../lib/front-door-words'
 import { joiningTheBox, shouldRestoreDraft } from '../lib/drafts'
 import type { SendBlock } from '../lib/composer-notice'
+import { askMeans } from '../lib/approval-mode'
 import { createSignInGesture } from '../lib/sign-in-gesture'
 import { signInFact } from '../composables/useProfileSignIn'
 import { useClientApi, useClientProviders } from '../client-provider/injection'
@@ -351,6 +352,9 @@ const needsApproval = computed(
 )
 const launchMode = computed(
   () => firstApproval.value ?? (needsApproval.value ? null : (props.defaultApprovalMode ?? 'ask')),
+)
+const askSays = computed(() =>
+  askMeans(props.capabilities?.[props.defaultProvider]?.approvals, onAServer.value),
 )
 /** Read by useFrontDoorResolve through the frontDoor template ref. */
 const signInUp = computed(
@@ -773,7 +777,7 @@ watch(
                   </button>
                 </div>
                 <p v-if="launchMode" class="note" data-cy="first-approval-description">
-                  {{ launchMode === 'ask' ? 'Asks before acting.' : 'Runs without asking.' }}
+                  {{ launchMode === 'ask' ? askSays : 'Runs without asking.' }}
                 </p>
               </div>
             </div>

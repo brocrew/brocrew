@@ -155,7 +155,7 @@ it('draws the six kinds once through the shared row and applies the same search 
   )
   for (const row of rows()) expect(row.querySelectorAll('.conversation-row')).toHaveLength(1)
   const recorded = view.q('library-row-library-recorded')
-  expect(recorded.querySelector('.row-title-line strong')?.textContent).toBe('Release notes')
+  expect(recorded.querySelector('strong')?.textContent).toBe('Release notes')
   expect(
     recorded.querySelector('.rail-standing-profile:not(.rail-standing-provider)')?.textContent,
   ).toBe(DEFAULT_PROFILE_LABEL)

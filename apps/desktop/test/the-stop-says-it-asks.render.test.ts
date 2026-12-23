@@ -133,6 +133,7 @@ const approval = (over: Partial<CreatedSession>, fixed = false) =>
   useConversationControls({
     session: () => ({ ...SESSION, ...over }),
     capabilities: () => null,
+    onServer: () => false,
     fixed: () => fixed,
     recorded: () => fixed,
     setApprovalMode: () => {},

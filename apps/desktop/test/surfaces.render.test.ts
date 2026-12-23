@@ -139,7 +139,7 @@ describe('neither destination claims the whole app is quiet (211 §2)', () => {
     const away = await render(RecentActivity, nothingRecorded)
 
     expect(queue).toContain('data-cy="loading-cards"')
-    expect(away).toContain('No activity recorded in the last 12 hours.')
+    expect(away).toContain('No tasks between agents in the last 12 hours.')
     for (const claim of WHOLE_APP_CLAIMS) {
       expect(away, `the quiet page claims "${claim}"`).not.toContain(claim)
       expect(queue, `the quiet queue claims "${claim}"`).not.toContain(claim)

@@ -312,23 +312,39 @@ describe('a readable row is the target, and carries no action-column button (104
     }
   })
 
+  it('the head counts in plain words, and names imported ones only when there are some', async () => {
+    const none = { ours: 1, userHome: 0, restored: 0, imported: 0, notImported: 0, onlyHere: 0 }
+    const said = async (counts: object) => {
+      const m = await open(page({ counts: { ...page().counts, ...none, ...counts } }))
+      return m.q('library-counts').textContent?.replace(/\s+/g, ' ').trim()
+    }
+    expect(await said({ total: 1 })).toBe('1 conversation')
+    expect(await said({ total: 2, ours: 2 })).toBe('2 conversations')
+    expect(await said({ total: 5, userHome: 3, imported: 3 })).toBe('5 conversations · 3 imported')
+    expect(await said({ total: 4, userHome: 2, notImported: 2 })).toBe(
+      '4 conversations · 2 not imported',
+    )
+  })
+
   it('the origin chip says which of the four a row is, from the same fields the phrase reads', () => {
-    const chip = (e: Omit<Parameters<typeof originChipOf>[0], 'provider'>): string =>
-      originChipOf({ provider: 'claude', ...e }).label
-    expect(chip({ origin: 'ours', recordId: 'r', onDisk: false })).toBe('ours')
+    const chip = (e: Omit<Parameters<typeof originChipOf>[0], 'provider'>) =>
+      originChipOf({ provider: 'claude', ...e })?.label
+    // One that ran here is the ordinary case, and says nothing.
+    expect(chip({ origin: 'ours', recordId: 'r', onDisk: false })).toBeUndefined()
     // 169 §2 · the chip reads the row's own provider rather than naming the layer it lives in.
     expect(chip({ origin: 'user-home', recordId: null, onDisk: true })).toBe("in Claude's folder")
     expect(
-      originChipOf({ provider: 'codex', origin: 'user-home', recordId: null, onDisk: true }).label,
+      originChipOf({ provider: 'codex', origin: 'user-home', recordId: null, onDisk: true })?.label,
     ).toBe("in Codex's folder")
     expect(chip({ origin: 'user-home', recordId: 'r', onDisk: true })).toBe('imported')
     // The one the sweep exists for: we hold it and the provider does not.
     expect(chip({ origin: 'user-home', recordId: 'r', onDisk: false })).toBe('only here')
   })
 
-  it('the chip is rendered, once per row, and “only here” is not painted as a caution', async () => {
+  it('the chip is rendered once on every row that did not run here, and “only here” is not painted as a caution', async () => {
     const m = await open(page())
-    for (const e of ZOO) expect(rowOf(m, e.id).querySelectorAll('.row-mark')).toHaveLength(1)
+    for (const e of ZOO)
+      expect(rowOf(m, e.id).querySelectorAll('.row-mark')).toHaveLength(e.origin === 'ours' ? 0 : 1)
     const only = rowOf(m, 'only::here').querySelector('.row-mark')!
     expect(only.textContent!.trim()).toBe('only here')
     // 104's rule: it is the sweep's value, not a warning. The amber ramp is reserved for `behind`.

@@ -55,7 +55,7 @@ onUnmounted(() => {
 <template>
   <section class="source-guide bb-card">
     <p class="reads" data-cy="library-reads">
-      Includes conversations from {{ ALL_PROVIDER_FOLDERS }}, read-only. {{ checkHomesLabel }}
+      Includes conversations from {{ ALL_PROVIDER_FOLDERS }}, read-only. “{{ checkHomesLabel }}”
       searches agent folders separately.
     </p>
 

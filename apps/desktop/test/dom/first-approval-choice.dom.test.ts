@@ -8,6 +8,7 @@ import CardApproval from '../../src/renderer/src/components/CardApproval.vue'
 import type { ApprovalControl } from '../../src/renderer/src/composables/useConversationControls'
 import { createAttachmentBook, NEW_CONVERSATION } from '../../src/renderer/src/lib/drafts'
 import { createLaunchGuard, saveFirstApproval } from '../../src/renderer/src/lib/first-approval'
+import { allProviderCapabilities } from '../../../../packages/runtime/src/capabilities'
 import type { CreateSessionInput } from '../../src/shared/runtime-ipc'
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
 
@@ -83,6 +84,33 @@ it.each(['ask', 'auto'] as const)(
     expect(m.all('launch-approval')).toHaveLength(0)
   },
 )
+
+it.each([
+  [
+    'codex',
+    'MacIntel',
+    'Works in this folder without asking. Asks before most changes outside it.',
+  ],
+  ['codex', 'Win32', 'Asks before acting.'],
+  ['claude', 'MacIntel', 'Asks before acting.'],
+] as const)('says what Ask does for %s on %s', async (provider, platform, said) => {
+  const own = Object.getOwnPropertyDescriptor(navigator, 'platform')
+  Object.defineProperty(navigator, 'platform', { value: platform, configurable: true })
+  try {
+    providersBridge()
+    const m = mountLauncher(vi.fn(), {
+      defaultApprovalMode: 'ask',
+      defaultProvider: provider,
+      lists: listsWithLastPick(provider),
+      capabilities: allProviderCapabilities(),
+    })
+    await settle()
+    expect(m.q('first-approval-description').textContent?.trim()).toBe(said)
+  } finally {
+    if (own) Object.defineProperty(navigator, 'platform', own)
+    else Reflect.deleteProperty(navigator, 'platform')
+  }
+})
 
 it.each([null, 'ask', 'auto'] as const)(
   'an unread default sends nothing by button or keyboard, with %s chosen',

@@ -17,7 +17,8 @@ import ActivityPill from './ActivityPill.vue'
 import { fullTime } from '../lib/clock'
 import { handBackOffer } from '../lib/handing-it-back'
 import { basenameOf } from '../lib/paths'
-import { YOLO_MEANS } from '../lib/approval-mode'
+import { askMeans, YOLO_MEANS } from '../lib/approval-mode'
+import { onAServer } from '@brobot2/shared'
 import type { SessionHeaderProps } from '../lib/session-header-props'
 import ConversationTitleEditor from './ConversationTitleEditor.vue'
 import { useProviderConnections } from '../composables/useProviderConnections'
@@ -105,12 +106,12 @@ watch(
  */
 const providerChip = computed(() => props.session?.provider ?? props.defaultProvider ?? '')
 const connections = useProviderConnections(() => props.desktopActions !== false)
-const connectionName = computed(
-  () =>
-    connections.value.find(
-      (row) => row.provider === props.session?.provider && row.id === props.session?.connectionId,
-    )?.name,
+const connection = computed(() =>
+  connections.value.find(
+    (row) => row.provider === props.session?.provider && row.id === props.session?.connectionId,
+  ),
 )
+const connectionName = computed(() => connection.value?.name)
 
 /** No session yet: the bar is titling the launcher. */
 const unstarted = computed(() => props.session === null)
@@ -128,8 +129,9 @@ const providerDetail = computed(() => {
 
 const yoloTitle = computed(() => {
   const session = props.session
-  if (session?.approvalMode === 'ask') return 'Asks before acting. Change it in Agent.'
   const status = session ? props.capabilities?.[session.provider]?.approvals : undefined
+  if (session?.approvalMode === 'ask')
+    return `${askMeans(status, onAServer(connection.value))} Change it in Agent.`
   const declared = status?.state === 'available' ? status.note : undefined
   return `${YOLO_MEANS} ${declared ?? ''} Change it in Agent.`.replace(/\s+/g, ' ')
 })
