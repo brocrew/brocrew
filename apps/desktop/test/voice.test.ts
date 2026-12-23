@@ -100,7 +100,7 @@ describe('the native pipe', () => {
       'transcribing',
     ])
   })
-  it.each(['microphone', 'speech', 'local', 'empty', 'recognition'] as const)(
+  it.each(['microphone', 'speech', 'local', 'dictation', 'empty', 'recognition'] as const)(
     'keeps %s refusal plain',
     async (error) => {
       const { child, session, frame } = fakeChild()

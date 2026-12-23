@@ -14,6 +14,7 @@ export const VOICE_ERRORS = {
   microphone: 'Microphone not allowed.',
   speech: 'Speech recognition not allowed.',
   audio: 'The microphone could not start. Check your input device and try again.',
+  dictation: 'Turn on Dictation in System Settings → Keyboard, then try again.',
   recognition: 'Speech could not be transcribed on this Mac. Try again.',
   empty: 'No speech was recognized. Try again.',
   timeout: 'Voice input took too long. Try again.',
