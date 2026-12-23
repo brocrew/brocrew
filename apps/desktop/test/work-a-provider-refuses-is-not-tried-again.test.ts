@@ -50,6 +50,8 @@ describe.each(PLACES)(
     let query: FakeQuery
     let child: EventEmitter
     let handed: number
+    /** Everything the program was handed, as it received it. */
+    let received: string[]
     let asked: number
     /** What the program answers a model change, or null when it takes it. */
     let refusal: string | null
@@ -79,6 +81,7 @@ describe.each(PLACES)(
               for await (const message of params.prompt) {
                 query = mine
                 handed += 1
+                received.push(JSON.stringify(message.message.content))
                 if (isAnswering) setTimeout(endTheTurn, 3)
                 yield message
               }
@@ -134,6 +137,7 @@ describe.each(PLACES)(
 
     beforeEach(() => {
       handed = 0
+      received = []
       asked = 0
       refusal = null
       isAnswering = false
@@ -199,18 +203,14 @@ describe.each(PLACES)(
       ['a person’s cancel and a message', () => cancel().then(message), ['Hello.']],
     ])('beside refused work, %s arrives once and nothing is left', async (_, act, arrives) => {
       await refusedOats(NOT_FOUND)
-      const before = eventsOf(theWorker()).length
+      const before = received.length
       refusal = null
       isAnswering = true
       await act()
 
-      const words = ['Hello.', 'Which oats?', 'Count the barley.', 'Count the oats.']
-      const arrived = () =>
-        eventsOf(theWorker())
-          .slice(before)
-          .flatMap((event) =>
-            event.type === 'user_turn' ? words.filter((one) => event.text.includes(one)) : [],
-          )
+      // A task's title, which the app names above its brief as “W1.2 · title”, is no copy of it.
+      const words = /(?<!· )(?:Hello\.|Which oats\?|Count the barley\.|Count the oats\.)/g
+      const arrived = () => received.slice(before).flatMap((one) => one.match(words) ?? [])
       await vi.waitFor(() => expect(arrived()).toHaveLength(arrives.length), 5000)
       await pause(150)
       expect(arrived()).toEqual(arrives)

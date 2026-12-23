@@ -83,6 +83,9 @@ class AClaude extends FakeRuntime {
   }
 }
 
+/** A busy machine can take more than a second to restart on the other account. */
+const soon = (check: () => void) => vi.waitFor(check, 5_000)
+
 describe('a Codex give refused after its profile changed account carries on once', () => {
   let userData: string
   let db: AppDatabase
@@ -266,12 +269,10 @@ describe('a Codex give refused after its profile changed account carries on once
       ): Promise<void> {
         const from = store.nextOrdinal(helper)
         for (const event of events) says(codex.handles.at(-1)!, event)
-        await vi.waitFor(() =>
-          expect(store.eventsFrom(helper, from, 400)).toHaveLength(events.length),
-        )
+        await soon(() => expect(store.eventsFrom(helper, from, 400)).toHaveLength(events.length))
       }
       async function reopenedWithoutCarrying(helper: string): Promise<void> {
-        await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)), 5_000)
+        await soon(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)))
         await settled()
         expect(codex.carriedOn).toBe(0)
         expect(codex.sent).toHaveLength(1)
@@ -281,10 +282,10 @@ describe('a Codex give refused after its profile changed account carries on once
       it('classified lifecycle and input echoes let an existing conversation carry its give on once', async () => {
         const { helper, giver } = await given()
         codex.answerTheOpenTurn()
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['completed']))
+        await soon(() => expect(endingsOf(helper)).toEqual(['completed']))
         for (let n = 1; n < 28; n++) {
           await host.send(helper, 'Fictional earlier input.', watching)
-          await vi.waitFor(() => expect(endingsOf(helper)).toHaveLength(n + 1))
+          await soon(() => expect(endingsOf(helper)).toHaveLength(n + 1))
         }
         const brief = 'Check the fictional release with its housekeeping frames.'
         codex.turnModes.push('held-open')
@@ -298,7 +299,7 @@ describe('a Codex give refused after its profile changed account carries on once
         if (!result.ok) throw new Error('fictional give refused')
         expect(result.owner).toBe(helper)
         const piece = result.piece
-        await vi.waitFor(() => expect(codex.sent).toHaveLength(29))
+        await soon(() => expect(codex.sent).toHaveLength(29))
         await heardBeforeRefusal(helper, beforeRefusal)
         const opened = store.newestOfType?.(helper, 'user_turn')
         if (opened?.event.type !== 'user_turn') throw new Error('fictional give not retained')
@@ -313,8 +314,8 @@ describe('a Codex give refused after its profile changed account carries on once
           'turn',
         ]
         switchAndRefuse()
-        await vi.waitFor(() => expect(codex.carriedOn).toBe(1))
-        await vi.waitFor(() => expect(endingsOf(helper).at(-1)).toBe('completed'))
+        await soon(() => expect(codex.carriedOn).toBe(1))
+        await soon(() => expect(endingsOf(helper).at(-1)).toBe('completed'))
         expect(
           store
             .eventsFrom(helper, opened.ordinal + 1, untilEnd.length)
@@ -356,7 +357,7 @@ describe('a Codex give refused after its profile changed account carries on once
             const from = store.nextOrdinal(helper)
             says(handle, housekeeping('mcpServer/startupStatus/updated'))
             says(handle, { ...emptyTerminals, dropped: 0 })
-            await vi.waitFor(() =>
+            await soon(() =>
               expect(store.eventsFrom(helper, from, 400).length).toBeGreaterThanOrEqual(2),
             )
             return false
@@ -477,7 +478,7 @@ describe('a Codex give refused after its profile changed account carries on once
           codex.asItResumes = (handle) => {
             says(handle, event)
             codex.checksItsSignIn = async () => {
-              await vi.waitFor(() => expect(rowsOf(helper)).toContainEqual(event))
+              await soon(() => expect(rowsOf(helper)).toContainEqual(event))
               if (malformedRunning) {
                 const row = store.newestOfType?.(helper, 'background_work')
                 if (row === null || row === undefined) throw new Error('fictional level missing')
@@ -503,7 +504,7 @@ describe('a Codex give refused after its profile changed account carries on once
         ])
         aHelperHolding(ANOTHER_ACCOUNT)
         codex.refuseTheOpenTurn(false)
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['failed']))
+        await soon(() => expect(endingsOf(helper)).toEqual(['failed']))
         await settled()
         expect(codex.carriedOn).toBe(0)
         expect(starts.at(-1)).toBe(digestOf(DEAD))
@@ -515,7 +516,7 @@ describe('a Codex give refused after its profile changed account carries on once
         await heardBeforeRefusal(helper, beforeRefusal)
         aHelperHolding(ANOTHER_ACCOUNT)
         codex.refuseTheOpenTurn(false)
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['failed']))
+        await soon(() => expect(endingsOf(helper)).toEqual(['failed']))
         await settled()
         expect(codex.carriedOn).toBe(0)
         expect(starts.at(-1)).toBe(digestOf(DEAD))
@@ -528,7 +529,7 @@ describe('a Codex give refused after its profile changed account carries on once
         const original = newest(helper, 'user_turn')
         if (original?.event.type !== 'user_turn') throw new Error('the give has no retained input')
         switchAndRefuse()
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['failed', 'completed']))
+        await soon(() => expect(endingsOf(helper)).toEqual(['failed', 'completed']))
         expect(codex.carriedOn).toBe(1)
         expect(codex.sent).toHaveLength(1)
         expect(codex.answeredInputs).toHaveLength(1)
@@ -556,7 +557,7 @@ describe('a Codex give refused after its profile changed account carries on once
         expect(codex.carriedOn).toBe(0)
         expect(endingsOf(helper)).toEqual(['failed'])
         await host.pause('resume', watching)
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['failed', 'completed']))
+        await soon(() => expect(endingsOf(helper)).toEqual(['failed', 'completed']))
         expect(codex.carriedOn).toBe(1)
         expect(codex.sent).toHaveLength(1)
       }
@@ -565,7 +566,7 @@ describe('a Codex give refused after its profile changed account carries on once
         const { helper } = await given()
         await host.pause('pause', watching)
         switchAndRefuse()
-        await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)), 5_000)
+        await soon(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)))
         await heldUntilResume(helper)
       })
 
@@ -597,8 +598,8 @@ describe('a Codex give refused after its profile changed account carries on once
           Object.assign(codex.handles.at(-1)!, { checkSignIn: async () => true })
         }
         switchAndRefuse()
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['failed', 'failed']))
-        await vi.waitFor(() => expect(starts).toEqual(digests(DEAD, DEAD, ANOTHER_ACCOUNT, DEAD)))
+        await soon(() => expect(endingsOf(helper)).toEqual(['failed', 'failed']))
+        await soon(() => expect(starts).toEqual(digests(DEAD, DEAD, ANOTHER_ACCOUNT, DEAD)))
         await settled()
         expect(codex.carriedOn).toBe(1)
         expect(codex.sent).toHaveLength(1)
@@ -630,7 +631,7 @@ describe('a Codex give refused after its profile changed account carries on once
         expect(next.owner).toBe(helper)
         expect(codex.sent).toHaveLength(1)
         codex.answerTheOpenTurn()
-        await vi.waitFor(() => expect(codex.sent).toHaveLength(2))
+        await soon(() => expect(codex.sent).toHaveLength(2))
         const completed = watching.nextCompletedTurn(helper)
         switchAndRefuse()
         await completed
@@ -659,7 +660,7 @@ describe('a Codex give refused after its profile changed account carries on once
           housekeeping('thread/status/changed'),
         ])
         codex.answerTheOpenTurn()
-        await vi.waitFor(() => expect(codex.sent).toHaveLength(2))
+        await soon(() => expect(codex.sent).toHaveLength(2))
         if (effect !== undefined) says(codex.handles.at(-1)!, effect)
         const skills = () =>
           rowsOf(helper).filter((row) => row.type === 'unknown' && row.label === 'skills/changed')
@@ -696,7 +697,7 @@ describe('a Codex give refused after its profile changed account carries on once
           text: 'A partial answer.',
         })
         switchAndRefuse()
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['completed', 'failed']))
+        await soon(() => expect(endingsOf(helper)).toEqual(['completed', 'failed']))
         await settled()
         expect(codex.carriedOn).toBe(0)
         expect(codex.sent).toHaveLength(2)
@@ -705,7 +706,7 @@ describe('a Codex give refused after its profile changed account carries on once
       it('a same-text rebrief is still not a first give and is never carried on', async () => {
         const { giver, helper, piece } = await given()
         codex.answerTheOpenTurn()
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['completed']))
+        await soon(() => expect(endingsOf(helper)).toEqual(['completed']))
         codex.turnModes.push('held-open')
         const changed = await host.updateWork(
           {
@@ -725,10 +726,10 @@ describe('a Codex give refused after its profile changed account carries on once
         await host.queueMessage(helper, 'Carry on with the brief.', {
           ownerId: agentCallerId(giver),
         })
-        await vi.waitFor(() => expect(codex.sent).toHaveLength(2))
+        await soon(() => expect(codex.sent).toHaveLength(2))
         expect(codex.sent[1]).toContain(MESSAGE)
         switchAndRefuse()
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['completed', 'failed']))
+        await soon(() => expect(endingsOf(helper)).toEqual(['completed', 'failed']))
         await settled()
         expect(codex.carriedOn).toBe(0)
       })
@@ -770,7 +771,7 @@ describe('a Codex give refused after its profile changed account carries on once
             )
           expect(codex.sent).toHaveLength(1)
           codex.answerTheOpenTurn()
-          await vi.waitFor(() => expect(turnsOf(helper).at(-1)?.parts).toHaveLength(2))
+          await soon(() => expect(turnsOf(helper).at(-1)?.parts).toHaveLength(2))
           expect(codex.sent).toHaveLength(2)
           expect(codex.sent[1]).toContain(brief)
           expect(codex.sent[1]).toContain(other)
@@ -798,7 +799,7 @@ describe('a Codex give refused after its profile changed account carries on once
           if (sampled?.type !== 'user_turn') throw new Error('the opening row disappeared')
           expect(sampled.text).toContain(other)
           switchAndRefuse()
-          await vi.waitFor(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)), 5_000)
+          await soon(() => expect(starts.at(-1)).toBe(digestOf(ANOTHER_ACCOUNT)))
           await settled()
           expect(codex.carriedOn).toBe(0)
           expect(endingsOf(helper)).toEqual(['completed', 'failed'])
@@ -816,7 +817,7 @@ describe('a Codex give refused after its profile changed account carries on once
         const { helper } = await given()
         says(codex.handles.at(-1)!, { type: 'assistant_delta', text: 'A partial answer.' })
         switchAndRefuse()
-        await vi.waitFor(() => expect(endingsOf(helper)).toEqual(['failed']))
+        await soon(() => expect(endingsOf(helper)).toEqual(['failed']))
         await settled()
         expect(codex.carriedOn).toBe(0)
         expect(codex.sent).toHaveLength(1)
@@ -833,7 +834,7 @@ describe('a Codex give refused after its profile changed account carries on once
             })
         }
         switchAndRefuse()
-        await vi.waitFor(() => expect(release).not.toBeNull())
+        await soon(() => expect(release).not.toBeNull())
         return {
           helper,
           release: () => {
@@ -893,7 +894,7 @@ describe('a Codex give refused after its profile changed account carries on once
           'note',
         )
         switchAndRefuse()
-        await vi.waitFor(() => expect(starts).toEqual(digests(DEAD, ANOTHER_ACCOUNT)))
+        await soon(() => expect(starts).toEqual(digests(DEAD, ANOTHER_ACCOUNT)))
         await settled()
         expect(codex.carriedOn).toBe(0)
         expect(codex.sent).toHaveLength(1)
