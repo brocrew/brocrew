@@ -85,7 +85,7 @@ import { ProcessMemoryReads } from './host-split/process-memory-reads'
 import { SendAndQueue } from './host-split/send-and-queue'
 import { WaitsStaleAndLevels } from './host-split/waits-stale-and-levels'
 import { DeliveryAndWindow } from './host-split/delivery-and-window'
-import { theSameLevel } from './state-publication-inputs'
+import { theSameLevel, type OnlyTakesOff } from './state-publication-inputs'
 import { LocationAccess } from './host-split/location-access'
 import type { RuntimeHostDeps } from './host-dependencies'
 export type { RuntimeHostDeps } from './host-dependencies'
@@ -2070,13 +2070,13 @@ export class RuntimeHost implements LiveHost {
     workOutAsLastRead: () => this.workOutAsLastRead,
   })
 
-  private theWorldMoved(what: RuntimeChangeMessage['what']): void {
-    this.changeTracking.theWorldMoved(what)
+  private theWorldMoved(what: RuntimeChangeMessage['what'], only?: OnlyTakesOff): void {
+    this.changeTracking.theWorldMoved(what, only)
     if (what === 'conversations') this.scheduledWork.recipientMayHaveChanged()
   }
 
-  private stateMayHaveMoved(conversation: string): void {
-    this.changeTracking.stateMayHaveMoved(conversation)
+  private stateMayHaveMoved(conversation: string, only?: OnlyTakesOff): void {
+    this.changeTracking.stateMayHaveMoved(conversation, only)
     this.scheduledWork.recipientMayHaveChanged(conversation)
   }
 
@@ -3180,7 +3180,7 @@ export class RuntimeHost implements LiveHost {
     openWorkOfEach: (conversations) => this.openWorkOfEach(conversations),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
     theResetItWaitsFor: (provider, account) => this.limitHold.theResetItWaitsFor(provider, account),
-    theWorldMoved: (what) => this.theWorldMoved(what),
+    theWorldMoved: (...args) => this.theWorldMoved(...args),
     whatStillRunsIn: (sessionId) => this.whatStillRunsIn(sessionId),
     whatToCallTheConversation: (conversation) => this.whatToCallTheConversation(conversation),
     upSince: () => this.upSince,
@@ -3201,10 +3201,10 @@ export class RuntimeHost implements LiveHost {
   }
 
   /** The person's queue's inputs moved: what a window holds of it is older than the next answer. */
-  private moveThePersons(): void {
+  private moveThePersons(only?: OnlyTakesOff): void {
     this.personsVersion++
     this.publicationSeq++
-    this.listingsAndWindowReads.waitingCountMayHaveMoved()
+    this.listingsAndWindowReads.waitingCountMayHaveMoved(only)
   }
 
   waitingOnAPerson(): number {

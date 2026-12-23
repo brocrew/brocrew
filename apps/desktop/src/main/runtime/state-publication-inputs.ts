@@ -80,6 +80,24 @@ export const MOVES_WHAT_A_PERSON_IS_ASKED: ReadonlySet<TranscriptEvent['type']> 
   'scheduled_work',
 ])
 
+/**
+ * The conversations of a change that can only take something of theirs off the person's count, so
+ * its read may wait; left out for any other change.
+ */
+export type OnlyTakesOff = readonly string[]
+
+/**
+ * A turn's start, and words queued for one, can take a piece off what waits on a person and never
+ * put one on. A background or scheduled level is not among them: its end can put one on.
+ */
+export const onlyTakesOffWhatWaits = (row: {
+  readonly rowType: TranscriptEvent['type']
+  readonly state?: string
+}): boolean =>
+  row.rowType === 'user_turn' ||
+  row.rowType === 'message_queued' ||
+  (row.rowType === 'status' && row.state === 'working')
+
 /** The reconciliation steps that list or resolve a person incident; the holder and giver steps don't. */
 export const ASKS_A_PERSON_STEPS: ReadonlySet<string> = new Set(['person', 'resolved'])
 

@@ -7,7 +7,7 @@ import type {
   WhatAConversationIsWaitingOn,
   WorkStallTold,
 } from '../../../shared/task-contracts'
-import { howItsWorkIsDrawn } from '../state-publication-inputs'
+import { howItsWorkIsDrawn, type OnlyTakesOff } from '../state-publication-inputs'
 import type { HostedSession } from './hosted-session'
 import { type RuntimeEvent, capabilitiesFor } from '@brobot2/runtime'
 import { composeWhatEachPieceIsWaitingOn } from '../../../shared/task-wait-vocabulary'
@@ -83,7 +83,7 @@ interface StallNoticesHost {
   openWorkOfEach(conversations: readonly string[]): Promise<WorkOutOf>
   theOneInItsPlace(sessionId: string): string
   theResetItWaitsFor(provider: Provider, account: string | null): number | null
-  theWorldMoved(what: RuntimeChangeMessage['what']): void
+  theWorldMoved(what: RuntimeChangeMessage['what'], only?: OnlyTakesOff): void
   whatStillRunsIn(sessionId: string): string[]
   whatToCallTheConversation(conversation: string): string
 }
@@ -245,18 +245,18 @@ export class StallNotices {
     const now = howItsWorkIsDrawn(composed)
     const before = this.host.heldAsLastRead().get(holder)
     this.host.heldAsLastRead().set(holder, now)
-    const moved =
-      before === undefined
-        ? now.size > 0
-        : composed.some((piece) => {
-            const drawn = now.get(piece.piece)
-            if (drawn === undefined) return false
-            const was = before.get(piece.piece)
-            return was === undefined
-              ? piece.state !== 'working' && piece.state !== 'waiting'
-              : was !== drawn
-          })
-    if (moved) this.host.theWorldMoved('work')
+    const moved = composed.filter((piece) => {
+      const drawn = now.get(piece.piece)
+      if (drawn === undefined) return false
+      if (before === undefined) return true
+      const was = before.get(piece.piece)
+      return was === undefined
+        ? piece.state !== 'working' && piece.state !== 'waiting'
+        : was !== drawn
+    })
+    // Work that is worked on again waits on nobody: it can only come off the person's count.
+    const onlyWorkedOn = moved.every((piece) => piece.state === 'working')
+    if (moved.length > 0) this.host.theWorldMoved('work', onlyWorkedOn ? [holder] : undefined)
   }
 
   sayWhetherALevelMovedItsWork(

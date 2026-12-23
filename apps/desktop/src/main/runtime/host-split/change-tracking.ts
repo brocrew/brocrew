@@ -9,6 +9,8 @@ import {
   MOVES_ITS_GIVERS_WAIT,
   MOVES_ITS_NAME,
   MOVES_WHAT_A_PERSON_IS_ASKED,
+  onlyTakesOffWhatWaits,
+  type OnlyTakesOff,
 } from '../state-publication-inputs'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { ConversationIdle } from '../conversation-idle'
@@ -64,7 +66,7 @@ interface ChangeTrackingHost {
   itsNameMayHaveMoved(conversation: string): void
   ledgerAsKept(read: (id: string) => ItsLedger): (id: string) => ItsLedger
   moveTheListing(): void
-  moveThePersons(): void
+  moveThePersons(only?: OnlyTakesOff): void
   oneLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => ItsLedger
   oneOwedReadPerAnswer(ledgerOf: (id: string) => StateLedger): OwedBy
   oneStateLedgerReadPerAnswer(unread?: RowsUnread): (id: string) => StateLedger
@@ -80,7 +82,7 @@ interface ChangeTrackingHost {
   ): Promise<T>
   reconcileWork(holders?: ReadonlySet<string>): void
   refreshWorkerReadings(recheck?: boolean): void
-  stateMayHaveMoved(conversation: string): void
+  stateMayHaveMoved(conversation: string, only?: OnlyTakesOff): void
   stateOf: WorkCardReads['stateOf']
   statesThatMoved(asked: readonly string[]): readonly AgentStateMoved[]
   theAnswersItOwesMoved(conversation: string): void
@@ -181,11 +183,11 @@ export class ChangeTracking {
     return this.host.stateSaid()
   }
 
-  theWorldMoved(what: RuntimeChangeMessage['what']): void {
+  theWorldMoved(what: RuntimeChangeMessage['what'], only?: OnlyTakesOff): void {
     if (what !== 'starred-conversations' && what !== 'scheduled-work') {
       this.host.linkAnswers().invalidate()
       this.host.moveTheListing()
-      this.host.moveThePersons()
+      this.host.moveThePersons(only)
     }
     if (what === 'agents') this.namesMayHaveMoved()
     try {
@@ -208,10 +210,10 @@ export class ChangeTracking {
     this.askTheFlush()
   }
 
-  stateMayHaveMoved(conversation: string): void {
+  stateMayHaveMoved(conversation: string, only?: OnlyTakesOff): void {
     this.host.linkAnswers().invalidate()
     this.host.moveTheListing()
-    this.host.moveThePersons()
+    this.host.moveThePersons(only)
     this.host.aServiceMayTakeItsNext(conversation)
     this.host.conversationIdle().countTheIdleMinutes(conversation)
     this.theStateWasAskedFor(conversation)
@@ -301,16 +303,19 @@ export class ChangeTracking {
       if (shows.seen) this.host.moveTheListing()
       for (const row of change.rows) this.host.aRowWasWritten(row.session, row)
       if (change.rows.some((row) => row.opensItsConversation)) this.theWorldMoved('conversations')
-      if (
-        shows.personsMoved ||
-        change.rows.some(
-          (row) =>
-            MOVES_WHAT_A_PERSON_IS_ASKED.has(row.rowType) &&
-            (row.rowType !== 'status' || aWaitReads(row.rowType, row.state)) &&
-            (row.rowType !== 'work_reconciliation' || ASKS_A_PERSON_STEPS.has(row.step ?? '')),
-        )
+      const asked = change.rows.filter(
+        (row) =>
+          MOVES_WHAT_A_PERSON_IS_ASKED.has(row.rowType) &&
+          (row.rowType !== 'status' || aWaitReads(row.rowType, row.state)) &&
+          (row.rowType !== 'work_reconciliation' || ASKS_A_PERSON_STEPS.has(row.step ?? '')),
       )
-        this.theWorldMoved('persons')
+      if (shows.personsMoved || asked.length > 0)
+        this.theWorldMoved(
+          'persons',
+          !shows.personsMoved && asked.every(onlyTakesOffWhatWaits)
+            ? asked.map((row) => row.session)
+            : undefined,
+        )
       const kept = new Map<string, { resource: string }[]>()
       for (const { piece, resource } of change.kept) {
         const resources = kept.get(piece)
@@ -392,7 +397,10 @@ export class ChangeTracking {
       this.host.stateMayHaveMoved(conversation)
       this.host.aCardMayHaveEnded(conversation)
     } else if (MOVES_A_LIVE_FACT.has(type) || MOVES_A_PIECE_THAT_WAITS_ON_WHO_WROTE.has(type)) {
-      this.host.stateMayHaveMoved(conversation)
+      this.host.stateMayHaveMoved(
+        conversation,
+        onlyTakesOffWhatWaits(event) ? [conversation] : undefined,
+      )
     }
     if (MOVES_ITS_NAME.has(type)) this.host.itsNameMayHaveMoved(conversation)
     if (type === 'request_routed' && event.parent !== undefined && event.to !== undefined) {

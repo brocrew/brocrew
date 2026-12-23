@@ -77,6 +77,7 @@ import type { PersonsQuestions } from '../persons-questions'
 import { pendingCardsIn } from './pending-cards'
 import { personsCoverage } from '../persons-coverage'
 import { WaitingCount, theWorkListsPieces, waitingTotal } from '../waiting-count'
+import type { OnlyTakesOff } from '../state-publication-inputs'
 
 /** An incidents reading, with what it is exact at. */
 interface StampedIncidents {
@@ -168,6 +169,8 @@ export class ListingsAndWindowReads {
   /** Passing this time invalidates the queue stamp for the next incident read. */
   private nextTimeBoundary = Number.POSITIVE_INFINITY
   private unreadWaitingRows = 0
+  /** Whose turn could take something off the number last read; null when it read only a part. */
+  private behindTheCount: ReadonlySet<string | null> | null = null
   private readonly waitingCount = new WaitingCount(
     () => this.waitingOnAPersonForTheDock(this.host.initialReconciliation()),
     (count, unread) => this.deps.waitingCountMoved?.(count, unread),
@@ -187,8 +190,14 @@ export class ListingsAndWindowReads {
     return this.unreadWaitingRows
   }
 
-  waitingCountMayHaveMoved(): void {
-    this.waitingCount.mayHaveMoved()
+  /**
+   * A turn's start waits only when nothing counted is that conversation's. What it takes off is
+   * told at once: the Dock bounces on a rise, so a drop held back would hide the next question.
+   */
+  waitingCountMayHaveMoved(only?: OnlyTakesOff): void {
+    const behind = this.behindTheCount
+    const mayWait = only !== undefined && behind !== null && !only.some((id) => behind.has(id))
+    this.waitingCount.mayHaveMoved(mayWait ? 'spaced' : 'at-once')
   }
 
   closeWaitingCount(): void {
@@ -202,8 +211,10 @@ export class ListingsAndWindowReads {
         // The window's own reading of the same moment: one composition serves both.
         const queue = this.host.workspaceReads().readWorkspace().needsYou
         const incidents = this.readWorkIncidentsForAPerson()
-        const others = [this.stalledWorkForAPerson(), this.stoppedWorkForAPerson()]
-        const work = theWorkListsPieces(incidents, ...others)
+        const stalled = this.stalledWorkForAPerson()
+        const stopped = this.stoppedWorkForAPerson()
+        const work = theWorkListsPieces(incidents, stalled, stopped)
+        const parked = this.parkedOnACardNothingRouted()
         const count = waitingTotal({
           queue: queue.counted === 'not-at-all' ? 0 : queue.count,
           incidents: incidents.rows.length,
@@ -211,7 +222,7 @@ export class ListingsAndWindowReads {
           providers: this.host
             .identityUseNow(this.deps.store.agentIdentities())
             .filter((use) => use.runsOn.from === 'its-conversations-differ').length,
-          unrouted: this.cardsNothingRouted(),
+          unrouted: parked.length,
         })
         // A walk that skipped a whole record is short with no row to count: it counts as one.
         const unread =
@@ -219,21 +230,29 @@ export class ListingsAndWindowReads {
           this.instructionAsksCounted().rowsUnread +
           this.mcpServerRequestsCounted().rowsUnread +
           work.unread
-        return { count, unread }
+        const behind = new Set([
+          ...incidents.rows.flatMap((one) => [one.holder, one.giver]),
+          ...stalled.rows.flatMap((one) => [one.owner, one.giver]),
+          ...stopped.rows.flatMap((one) => [one.holder, one.giver]),
+          ...parked,
+        ])
+        return { count, unread, behind }
       },
       // A short answer is composed again at the next ask.
       (answer) => answer.unread === 0,
     )
     this.unreadWaitingRows = reading.unread
+    this.behindTheCount = reading.unread === 0 ? reading.behind : null
     return reading.count
   }
 
-  /** A conversation parked on a card its provider holds, with no open routed request behind it. */
-  private cardsNothingRouted(): number {
-    let parked = 0
+  /** Conversations parked on a card their provider holds, with no open routed request behind it. */
+  private parkedOnACardNothingRouted(): readonly string[] {
+    const parked: string[] = []
     for (const [id, slot] of this.host.slots()) {
       if (onItsWayOut(slot) || slot.session?.handle.status() !== 'waiting_permission') continue
-      if (!this.deps.store.routedRequestsOf(id).some((one) => REQUEST_IS_OPEN[one.state])) parked++
+      if (!this.deps.store.routedRequestsOf(id).some((one) => REQUEST_IS_OPEN[one.state]))
+        parked.push(id)
     }
     return parked
   }

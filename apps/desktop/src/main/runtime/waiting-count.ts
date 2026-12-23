@@ -1,16 +1,29 @@
+/** The least time between the reads a turn's start or queued words ask for. */
+export const WAITING_COUNT_SPACING_MS = 15_000
+
+/** `spaced`: the change can have nothing to take off the number, so its read may wait. */
+export type CountMove = 'at-once' | 'spaced'
+
 /**
  * 731 · **How much waits on the person, kept in the main process** — one number with one owner, read
  * by the Dock and by every window, with or without a window open.
  *
  * ⚑ The host composes it ({@link RuntimeHost.waitingOnAPerson}) from what it already holds; this class
  * only says *when*: a move of the person's queue marks it, and one read per turn of the loop tells
- * the composition root if the number changed. ⛔ It never reads on a clock, and it keeps no
- * second copy: the number is what the last read said.
+ * the composition root if the number changed. A `spaced` move reads at once unless a read has
+ * succeeded in the last {@link WAITING_COUNT_SPACING_MS}; then it reads once that time is up, unless
+ * another read came first.
+ * ⛔ It never reads with nothing moved, and it keeps no second copy: the number is what the last
+ * read said.
  */
 export class WaitingCount {
   private last: number | null = null
   private lastUnread = 0
   private armed: ReturnType<typeof setImmediate> | null = null
+  /** Runs for the spacing after each read that succeeded; none runs while one is read. */
+  private spacing: ReturnType<typeof setTimeout> | null = null
+  /** A spaced move since that read waits for the spacing to end. */
+  private movedMeanwhile = false
   private closed = false
   /** A read served by the window worker is in flight; a move meanwhile reads once more after it. */
   private reading = false
@@ -28,9 +41,13 @@ export class WaitingCount {
   ) {}
 
   /** The person's queue (or what it is read from) moved: read once the loop has finished. */
-  mayHaveMoved(): void {
+  mayHaveMoved(when: CountMove = 'at-once'): void {
     this.retried = false
     if (this.closed || !this.started || this.armed !== null) return
+    if (when === 'spaced' && this.spacing !== null) {
+      this.movedMeanwhile = true
+      return
+    }
     this.armed = setImmediate(() => {
       this.armed = null
       this.tell()
@@ -45,6 +62,7 @@ export class WaitingCount {
       this.readAgain = true
       return this.last
     }
+    this.stopSpacing()
     let read: number | Promise<number>
     try {
       read = this.read()
@@ -77,7 +95,22 @@ export class WaitingCount {
     return this.last
   }
 
+  private stopSpacing(): void {
+    this.movedMeanwhile = false
+    if (this.spacing !== null) clearTimeout(this.spacing)
+    this.spacing = null
+  }
+
+  private spaceTheNext(): void {
+    this.spacing = setTimeout(() => {
+      this.spacing = null
+      if (this.movedMeanwhile) this.tell()
+    }, WAITING_COUNT_SPACING_MS)
+    this.spacing.unref()
+  }
+
   private settle(count: number): number {
+    this.spaceTheNext()
     const unread = this.rowsUnread()
     if (count !== this.last || unread !== this.lastUnread) {
       this.last = count
@@ -91,6 +124,7 @@ export class WaitingCount {
     this.closed = true
     if (this.armed !== null) clearImmediate(this.armed)
     this.armed = null
+    this.stopSpacing()
   }
 }
 
