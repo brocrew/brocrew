@@ -151,12 +151,13 @@ createServer((req, res) => {
     const id = `resp_${n}_${Date.now()}`
     send({ type: 'response.created', response: { id } })
     const last = mine.at(-1) ?? ''
-    const does = /RUN (.+?) THEN/.exec(last)?.[1]
+    // "RUN! <command> THEN" asks to run it outside the sandbox, so a person is asked first.
+    const does = /RUN!? (.+?) THEN/.exec(last)?.[1], outside = /RUN! /.test(last)
     if (does && pending === undefined) {
       const said = /<cwd>(.*?)<\/cwd>/.exec(body)?.[1]
       note(`turn ${n}: works in ${said}`)
       note(`turn ${n}: runs ${does}`)
-      const source = `const names = Object.keys(tools).filter((one) => /exec|shell/.test(one));\nconst r = await (tools.exec_command ? tools.exec_command({ cmd: ${JSON.stringify(does)} }) : tools.shell_command({ command: ${JSON.stringify(does)} }));\ntext(names.join(',') + ' ' + (typeof r === 'string' ? r : JSON.stringify(r)))`
+      const source = `const names = Object.keys(tools).filter((one) => /exec|shell/.test(one));\nconst r = await (tools.exec_command ? tools.exec_command(${JSON.stringify({ cmd: does, ...(outside ? { sandbox_permissions: 'require_escalated', justification: 'A made-up step', prefix_rule: [does.split(' ')[0]] } : {}) })}) : tools.shell_command({ command: ${JSON.stringify(does)} }));\ntext(names.join(',') + ' ' + (typeof r === 'string' ? r : JSON.stringify(r)))`
       send({ type: 'response.output_item.done', item: { type: 'custom_tool_call', id: `ctc_${n}`, call_id: `call_${n}`, name: 'exec', input: source } })
       send({ type: 'response.completed', response: { id, usage: { input_tokens: 10, input_tokens_details: null, output_tokens: 10, output_tokens_details: null, total_tokens: 20 } } })
       res.end()

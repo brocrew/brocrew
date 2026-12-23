@@ -49,6 +49,20 @@ slow) D exec $2 tc qdisc replace dev eth0 root netem delay ${3}ms && echo "$2 an
 model) # off: nothing on the server reaches its model provider any more; on: as before
   D exec -u walk $2 bash -c "export XDG_RUNTIME_DIR=/run/user/1001; systemctl --user $([ "$3" = off ] && echo stop || echo start) walk-mock" && echo "model $3" ;;
 skills) D exec $2 bash -c 'for d in /home/walk/.brocrew/c/*/profiles/*/*; do [ -d "$d" ] && echo "$(basename "$(dirname "$d")")/$(basename "$d"): $(find -L "$d" -maxdepth 6 -name SKILL.md 2>/dev/null | sed "s|/SKILL.md||;s|.*/||" | sort -u | paste -sd, -)"; done' | paste -sd'|' - ;;
+address) ip $2 ;;
+move) # the server is reached at another address from now on, and no longer at the old one
+  D network inspect walk-new > /dev/null 2>&1 || D network create walk-new > /dev/null; D network connect walk-new $2 && D network disconnect bridge $2; echo "$2 is at $(ip $2)" ;;
+byname) # what the help page says: the new address after HostName, then ssh once
+  python3 - "$2" "$(ip $2)" <<'P'
+import re,sys,os
+p=os.path.expanduser('~/.ssh/config'); s=open(p).read(); s=re.sub(r'(Host '+re.escape(sys.argv[1])+r'\n  HostName )\S+',r'\g<1>'+sys.argv[2],s); open(p,'w').write(s)
+P
+  ssh $2 'echo once by name: $(hostname)' 2>&1 | paste -sd'|' - ;;
+anykey) printf 'Host *\n  IdentityFile ~/.ssh/walk\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' >> ~/.ssh/config ;;
+byaddress) # the old address after Host, the new one after HostName
+  printf 'Host %s\n  HostName %s\n%s' "$3" "$(ip $2)" "$(cat ~/.ssh/config)" > ~/.ssh/config.new && printf '\n' >> ~/.ssh/config.new && mv ~/.ssh/config.new ~/.ssh/config && chmod 600 ~/.ssh/config
+  ssh "walk@$3" 'echo once by the old address: $(hostname)' 2>&1 | paste -sd'|' - ;;
+rules) D exec $2 bash -c 'find /home/walk -name "settings.local.json" -o -name "default.rules" -o -name "*tool-approvals*" 2>/dev/null | while read -r f; do echo "$f: $(tr -s "\n " " " < "$f" | cut -c1-400)"; done; [ -n "$(find /home/walk -name kept-a.txt)" ] && echo "kept-a.txt was made"' | paste -sd'|' - ;;
 made) D exec $2 bash -c 'f=$(find / -name "made-by-the-agent.txt" -not -path "/proc/*" -not -path "/mnt/*" 2>/dev/null); [ -n "$f" ] && ls -l $f || echo "no such file anywhere"; echo "the home folder: $(ls -A /home/walk | paste -sd" " -)"; ls -d /home/walk/.brocrew/c/*/profiles/*/* 2>/dev/null; grep -o "runs .*\|tool answered.*\|works in .*" /run/user/1001/turns.log | tail -4 | cut -c1-300' | paste -sd'|' - ;;
 wipe) # the help page's own lines, word for word
   D exec -u walk $2 bash -c 'export HOME=/home/walk XDG_RUNTIME_DIR=/run/user/1001; for f in ~/.config/systemd/user/brocrew-server-*.service; do systemctl --user disable --now "$(basename "$f")"; done

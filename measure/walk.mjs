@@ -9,7 +9,7 @@ const CASE = KIND === 'restart' ? 'program' : KIND.startsWith('gap') ? 'network'
 let mark = t0
 const log = (...said) => console.log('STEP', ((Date.now() - t0) / 1000).toFixed(1) + 's', `[${((Date.now() - mark) / 1000).toFixed(0)}]`, ...said)
 const sh = (...args) => { try { return execFileSync(join(here, 'measure/servers.sh'), args, { encoding: 'utf8', timeout: 90000 }).trim() } catch (e) { return 'FAILED ' + String(e.stdout ?? '') + String(e.stderr ?? e).slice(0, 300) } }
-let appDir = join(here, process.env.PART === 'older' ? 'other/apps/desktop' : 'apps/desktop')
+let appDir = join(here, process.env.PART === 'older' || (process.env.PART === 'rules' && process.env.QUEUE === '1') ? 'other/apps/desktop' : 'apps/desktop')
 const open = async () => {
   const app = await _electron.launch({ args: [appDir, `--user-data-dir=${join(root, 'data')}`, '--no-sandbox', '--password-store=basic'], executablePath: process.env.ELECTRON, env: { ...process.env, HOME: root }, timeout: 60000 })
   app.process().stdout.on('data', (d) => String(d).split('\n').filter((l) => /server|link|remote|interrupt|stop|clos|wait|put away|reopen|quit|shut/i.test(l)).forEach((l) => log('APP', l.slice(0, 260))))
@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older|folder|rules|address/.test(process.env.PART ?? '')
     if (process.env.PART === 'together') await begin('L-1', LOCAL, 'Local one: hello.')
     if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -186,6 +186,46 @@ try {
       writeFileSync('/tmp/walk-refuse', ''); await again('both refused', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000)
       await say('L-1', 'Local 1.'); await say('H-1', 'Together 7.'); await wait(9000); for (const t of [1, 2]) { await seen(`5 look ${t}`, 'L-1', t === 2); await seen(`5 look ${t}`, 'H-1', t === 2); await wait(6000) }
       rmSync('/tmp/walk-refuse'); await end()
+    }
+    if (PART === 'address') {
+      // A server gets a new address: once it was added by a name from ssh's settings, once by its address.
+      const free = async () => until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 150)
+      const moved = async (name, box, text, fix) => {
+        await go(name); log('OLD ADDRESS', sh('address', box)); log('MOVED', sh('move', box)); await wait(70000); log('WITHOUT THE NEW ADDRESS', name, (await main()).slice(0, 200)); await page.locator('[data-cy=prompt-input]').first().fill(text); log('SEND', await page.locator('[data-cy=send-prompt]').first().isDisabled() ? 'off' : 'on'); await shot(`address-${name}-lost`)
+        log('SETTINGS CHANGED', fix()); const from = Date.now(); log('SEND IS FREE AFTER', await free()); await say(name, text); await wait(8000); log('CARRIES ON', name, ((Date.now() - from) / 1000).toFixed(0) + 's', (await words('[data-cy=transcript]')).slice(-420)); await shot(`address-${name}-back`)
+      }
+      await moved('H-1', hung, 'After the move, by name.', () => sh('byname', hung))
+      const old = sh('address', 'helper-box'); sh('anykey')
+      const added = await page.evaluate((c) => window.api.runtime.addServerConnection(c), { provider: P, name: 'By address', host: `walk@${old}` }); log('ADDED BY ITS ADDRESS', added.host ?? added.sshHost ?? JSON.stringify(added).slice(0, 200)); await wait(3000)
+      const ready_ = async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(700); return page.evaluate(() => [...document.querySelectorAll('[data-cy=provider-connection]')].find((e) => e.textContent.includes('By address'))?.textContent.replace(/\s+/g, ' ').slice(0, 120)) }
+      log('READY', await until(async () => /Ready/.test((await ready_()) ?? ''), 120), await ready_())
+      await begin('A-1', 'By address', 'Address one: hello.'); await moved('A-1', 'helper-box', 'After the move, by address.', () => sh('byaddress', 'helper-box', old))
+      for (const n of ['H-1', 'A-1']) { await go(n); await wait(700); log(n, 'turn failed', ((await words('[data-cy=transcript]')).match(/turn failed/g) ?? []).length) }
+      await end()
+    }
+    if (PART === 'rules') {
+      // "Always allow" in a conversation on the server: what the one list shows of it, and whether Remove takes it back.
+      const places = async () => page.locator('[data-cy=kept-rules-place]').allInnerTexts().then((all) => JSON.stringify(all.map((t) => t.replace(/\s+/g, ' ').trim())).slice(0, 1200)).catch((e) => String(e).slice(0, 80))
+      const details = async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(1500); const did = await page.evaluate((p) => { const b = [...document.querySelectorAll('[data-cy=provider-details]')].find((e) => e.offsetParent); b?.click(); return b ? 'opened' : 'no Details' }, P); await wait(700); return did }
+      const closed = async () => { await page.keyboard.press('Escape'); await wait(500) }
+      const read = async () => until(async () => { const t = await places(); return t.length > 4 && !/Checking…/.test(t) }, 45)
+      if (process.env.QUEUE === '1') {
+        // The released program still runs a turn there when the next version opens.
+        await say('H-1', 'Busy 1, a slow 120 one.'); await wait(1500); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); appDir = join(here, 'apps/desktop'); mark = Date.now(); ({ app, page } = await open()); await wait(5000)
+        log('DETAILS', await details(), 'read', await read()); log('PLACES WITH THE RELEASED PROGRAM', await places()); await shot('rules-older-program'); await closed(); await begin('N-1', H, 'New one: hello.')
+      } else {
+        const ask = P === 'codex' ? 'RUN! touch kept-a.txt THEN once.' : 'RUN touch kept-a.txt THEN once.', card = () => page.locator('[data-cy=permission-card]').last().innerText({ timeout: 3000 }).then((t) => t.replace(/\s+/g, ' ').slice(0, 700), () => 'no card')
+        const always = async () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=permission-allow_always]')].at(-1); if (!b) return 'no such button'; b.click(); return 'pressed' })
+        const open_ = () => page.locator('[data-cy=permission-allow], [data-cy=permission-deny]').count()
+        await begin('R-1', H, ask); log('ASKS', await until(async () => (await open_()) > 0, 40), await card()); await shot('rules-asks'); log('ALWAYS ALLOW', await always()); await wait(P === 'codex' ? 14000 : 6000); log('AFTER', (await main()).slice(-300)); log('ON THE SERVER', sh('rules', hung))
+        await say('R-1', ask); await wait(P === 'codex' ? 14000 : 6000); log('ASKED AGAIN WHILE KEPT', await open_())
+        log('DETAILS', await details(), 'read', await read()); log('PLACES', await places()); await page.locator('[data-cy=kept-rules]').scrollIntoViewIfNeeded().catch(() => {}); await shot('rules-listed')
+        log('REMOVE', await page.evaluate((box) => { const place = [...document.querySelectorAll('[data-cy=kept-rules-place]')].find((e) => e.innerText.includes(box)); const b = place?.querySelector('[data-cy=kept-rule-remove]'); b?.click(); return b ? 'pressed' : 'none' }, H)); await wait(4000); log('PLACES AFTER', await places()); await shot('rules-removed'); log('ON THE SERVER', sh('rules', hung))
+        await closed(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); mark = Date.now(); ({ app, page } = await open()); await wait(4000)
+        await begin('R-2', H, ask.replace('once', 'after removing')); log('ASKS AFTER REMOVING', await until(async () => (await open_()) > 0, 40), await card()); await shot('rules-asks-again')
+        log('SERVER OFF', sh('door', hung, 'shut')); log('DETAILS', await details(), 'read', await read()); log('PLACES WITH THE SERVER OFF', await places()); await shot('rules-server-off'); sh('door', hung, 'open')
+      }
+      await end()
     }
     if (PART === 'folder') {
       // A conversation on the server with nothing typed as its folder: where its agent works, and what is left after Remove and after the help page's commands.
