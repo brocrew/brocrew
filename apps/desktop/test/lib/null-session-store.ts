@@ -248,6 +248,7 @@ export const NULL_SESSION_STORE: SessionStore = {
     throw new Error('there is no database to delete a conversation from')
   },
   ownersOfWorkGivenFromOutside: () => [],
+  handFilesOver: () => undefined,
   removeRowsBeforeTheDelete: () => 0,
   conversationBinding: () => null,
   workThisOneGaveOut: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),

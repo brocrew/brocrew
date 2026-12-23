@@ -11,6 +11,7 @@ import type { AppDatabase } from '../connection'
 import {
   conversationTree,
   deleteTheTree,
+  handFilesOver,
   ownersOfWorkGivenFromOutside,
   piecesHeldOutsideBelow,
   providerSessionsOf,
@@ -124,6 +125,7 @@ type WorkGivenMethods = Pick<
   | 'piecesHeldOutsideBelow'
   | 'providerSessionsOf'
   | 'deleteTheTree'
+  | 'handFilesOver'
   | 'ownersOfWorkGivenFromOutside'
   | 'removeRowsBeforeTheDelete'
   | 'spawnedBy'
@@ -732,6 +734,10 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
         ledgerWrites.delete(id)
       }
       return deleted
+    },
+
+    handFilesOver(tree) {
+      handFilesOver(db, tree)
     },
 
     ownersOfWorkGivenFromOutside(tree) {

@@ -7,8 +7,10 @@ import { type AppDatabase, openDatabase } from '../src/main/db/connection'
 import {
   conversationTree,
   deleteTheTree,
+  handFilesOver,
   piecesHeldOutsideBelow,
   providerSessionsOf,
+  removeRowsBeforeTheDelete,
 } from '../src/main/db/conversation-tree'
 import { applyMigrations } from '../src/main/db/migrate'
 import { createSessionStore, type SessionStore } from '../src/main/db/session-store'
@@ -259,5 +261,151 @@ describe('the provider sessions a conversation had', () => {
       { sessionId: 'cleared', cwd: '/elsewhere' },
       { sessionId: 'thread-1', cwd: folder },
     ])
+  })
+})
+
+describe('a tree’s files sent on to a conversation outside it, handed over before its rows go', () => {
+  let next = 100
+  const append = (conversation: string, event: Record<string, unknown>): void => {
+    db.prepare(
+      `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+       VALUES (?, ?, 0, ?, ?, ?, 1)`,
+    ).run(`${conversation}-${next}`, conversation, next, event.type, JSON.stringify(event))
+    next++
+  }
+  const SENT = `res_${'3'.repeat(32)}`
+  const sha = 'e'.repeat(64)
+
+  /** `a` holds a piece with a file it sent to `y` (outside) in a message; `b` is below `a`. */
+  function aTreeThatSentAFile(receiverHistory = 0): string[] {
+    aConversation('a')
+    aConversation('b', 'a')
+    aConversation('y')
+    aPiece('w_a', 'a', null, rootPieceOf('a'), sha)
+    db.prepare(`UPDATE work_resource SET id = ? WHERE id = 'res_w_a'`).run(SENT)
+    for (const id of ['a', 'b']) {
+      append(id, { type: 'status', state: 'idle' })
+      append(id, { type: 'message_queued', messageId: 'm', text: 'words', kind: 'work' })
+      append(id, { type: 'turn', state: 'completed' })
+    }
+    append('a', { type: 'message_sent', to: 'y', text: 'the notes' })
+    for (let n = 0; n < receiverHistory; n++)
+      append('y', { type: 'user_turn', text: `a talk ${n}` })
+    append('y', { type: 'user_turn', text: `the notes, ${SENT}` })
+    return conversationTree(db, 'a')
+  }
+  const fileIsWith = (conversation: string): boolean =>
+    (
+      db.prepare(`SELECT work_id FROM work_resource WHERE id = ?`).get(SENT) as
+        { work_id: string } | undefined
+    )?.work_id === rootPieceOf(conversation)
+  const rowsOfTheTree = (tree: readonly string[]): number =>
+    (
+      db
+        .prepare(
+          `SELECT count(*) AS n FROM events WHERE session_id IN (SELECT value FROM json_each(?))`,
+        )
+        .get(JSON.stringify(tree)) as { n: number }
+    ).n
+  const batchesAreRemoved = (tree: readonly string[], stopAfter = Infinity): void => {
+    let batches = 0
+    for (const stage of ['what-the-window-does-not-show', 'the-rest'] as const)
+      for (const id of tree)
+        while (batches < stopAfter && removeRowsBeforeTheDelete(db, id, tree, stage) > 0) batches++
+  }
+
+  it('moves to the conversation it was sent to, and leaves the tree and its rows as they were', () => {
+    const tree = aTreeThatSentAFile()
+    const rows = rowsOfTheTree(tree)
+
+    handFilesOver(db, tree)
+
+    expect(fileIsWith('y')).toBe(true)
+    expect(conversationTree(db, 'a')).toEqual(tree)
+    expect(rowsOfTheTree(tree)).toBe(rows)
+    expect(db.prepare(`SELECT 1 FROM work WHERE id = 'w_a'`).get()).toBeDefined()
+  })
+
+  it('lets every row the delete does not read go in batches, though a file is held', () => {
+    const tree = aTreeThatSentAFile()
+    handFilesOver(db, tree)
+
+    batchesAreRemoved(tree)
+
+    expect(rowsOfTheTree(tree)).toBe(0)
+    expect(fileIsWith('y')).toBe(true)
+  })
+
+  it('keeps a file sent on whatever the receiver’s history, through the delete to its end', () => {
+    const tree = aTreeThatSentAFile(2_000)
+    handFilesOver(db, tree)
+    batchesAreRemoved(tree)
+
+    const deleted = deleteTheTree(db, tree)
+
+    expect(fileIsWith('y')).toBe(true)
+    expect(deleted.filesNoOneNames).toEqual([])
+    expect(db.prepare(`SELECT 1 FROM provider_session WHERE id = 'a'`).get()).toBeUndefined()
+    expect(db.prepare(`SELECT 1 FROM provider_session WHERE id = 'y'`).get()).toBeDefined()
+  })
+
+  it.each([0, 1, 2, 4])(
+    'keeps a file sent on when the delete stops after %i batches, whether or not it is run again',
+    (stopAfter) => {
+      const tree = aTreeThatSentAFile(50)
+      handFilesOver(db, tree)
+      batchesAreRemoved(tree, stopAfter)
+      // The app is quit or killed here: the tree is still listed, and the file is with its receiver.
+      expect(fileIsWith('y')).toBe(true)
+      expect(db.prepare(`SELECT 1 FROM provider_session WHERE id = 'a'`).get()).toBeDefined()
+
+      // Delete again: the hand-over finds nothing more to move and the delete goes on to its end.
+      handFilesOver(db, tree)
+      batchesAreRemoved(tree)
+      const deleted = deleteTheTree(db, tree)
+
+      expect(fileIsWith('y')).toBe(true)
+      expect(deleted.filesNoOneNames).toEqual([])
+    },
+  )
+
+  it('hands over what was sent even when the delete is run without the first step', () => {
+    const tree = aTreeThatSentAFile()
+
+    const deleted = deleteTheTree(db, tree)
+
+    expect(fileIsWith('y')).toBe(true)
+    expect(deleted.filesNoOneNames).toEqual([])
+  })
+
+  it('leaves a file nobody was sent with the tree, and names its bytes for removal', () => {
+    aConversation('a')
+    aConversation('b', 'a')
+    aPiece('w_a', 'a', null, rootPieceOf('a'), sha)
+    const tree = conversationTree(db, 'a')
+    handFilesOver(db, tree)
+    expect(db.prepare(`SELECT work_id FROM work_resource WHERE id = 'res_w_a'`).get()).toEqual({
+      work_id: 'w_a',
+    })
+    batchesAreRemoved(tree)
+
+    const deleted = deleteTheTree(db, tree)
+
+    expect(deleted.filesNoOneNames).toEqual([{ sha256: sha, name: 'notes.md' }])
+    expect(db.prepare(`SELECT 1 FROM work_resource WHERE id = 'res_w_a'`).get()).toBeUndefined()
+  })
+
+  it('moves nothing the second time', () => {
+    const tree = aTreeThatSentAFile()
+    handFilesOver(db, tree)
+    const after = db
+      .prepare(`SELECT id, work_id, added_by_session_id FROM work_resource ORDER BY id`)
+      .all()
+
+    handFilesOver(db, tree)
+
+    expect(
+      db.prepare(`SELECT id, work_id, added_by_session_id FROM work_resource ORDER BY id`).all(),
+    ).toEqual(after)
   })
 })

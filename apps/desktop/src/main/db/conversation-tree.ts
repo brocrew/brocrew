@@ -127,6 +127,50 @@ function keepWithWhoWasSentThem(
   }
 }
 
+/**
+ * Hands each file the tree's pieces, and the pieces held outside it below them, sent to a conversation
+ * outside the tree over to a piece of that conversation, and returns those pieces. It reads the tree's
+ * messages, routed requests and turns, and the receivers' turns.
+ */
+function handFilesToReceivers(
+  db: AppDatabase,
+  tree: readonly string[],
+  committed: CommittedChanges,
+): { readonly own: string[]; readonly outside: string[] } {
+  const ids = JSON.stringify(tree)
+  // The tree's own pieces, and those held outside it below them, which go with them; a file
+  // either's holder sent on stays with whoever was sent it.
+  const own = (
+    db
+      .prepare(`SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?))`)
+      .all(ids) as { id: string }[]
+  ).map(({ id }) => id)
+  const outside = piecesHeldOutsideBelow(db, tree)
+  const holders = (
+    db
+      .prepare(
+        `SELECT DISTINCT owner_session_id AS id FROM work WHERE id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(JSON.stringify(outside)) as { id: string }[]
+  ).map(({ id }) => id)
+  keepWithWhoWasSentThem(db, ids, JSON.stringify(own), ids, committed)
+  keepWithWhoWasSentThem(db, JSON.stringify(holders), JSON.stringify(outside), ids, committed)
+  return { own, outside }
+}
+
+/**
+ * The first step of a tree's delete, in a transaction of its own: a file sent to a conversation
+ * outside the tree moves to that conversation's piece, so the rows that say who was sent it can go
+ * before the delete's last transaction. A file nobody was sent stays with the tree's piece and goes
+ * with it. Done again it moves nothing, and it can run on a tree whose delete stopped part way.
+ */
+export function handFilesOver(db: AppDatabase, tree: readonly string[]): void {
+  const committed = committedChangesOf(db)
+  db.transaction(() => {
+    handFilesToReceivers(db, tree, committed)
+  }).immediate()
+}
+
 export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDeleted {
   const ids = JSON.stringify(tree)
   const committed = committedChangesOf(db)
@@ -135,23 +179,7 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
     named.get(sha256, name) === undefined
   const run = db.transaction((): TreeDeleted => {
     for (const id of tree) committed.whole(id, 'deleted')
-    // The tree's own pieces, and those held outside it below them, which go with them; a file
-    // either's holder sent on stays with whoever was sent it.
-    const own = (
-      db
-        .prepare(`SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?))`)
-        .all(ids) as { id: string }[]
-    ).map(({ id }) => id)
-    const outside = piecesHeldOutsideBelow(db, tree)
-    const holders = (
-      db
-        .prepare(
-          `SELECT DISTINCT owner_session_id AS id FROM work WHERE id IN (SELECT value FROM json_each(?))`,
-        )
-        .all(JSON.stringify(outside)) as { id: string }[]
-    ).map(({ id }) => id)
-    keepWithWhoWasSentThem(db, ids, JSON.stringify(own), ids, committed)
-    keepWithWhoWasSentThem(db, JSON.stringify(holders), JSON.stringify(outside), ids, committed)
+    const { own, outside } = handFilesToReceivers(db, tree, committed)
     const pieces = JSON.stringify([...own, ...outside])
     const kept = db
       .prepare(
@@ -193,8 +221,9 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
 }
 
 /**
- * The rows the delete reads of a conversation: its folds (what it holds, and what it is waiting on)
- * and the messages its files were sent in ({@link keepWithWhoWasSentThem}).
+ * The rows the first stretch of the removal leaves: a conversation's folds (what it holds, and what
+ * it is waiting on) and its sent messages, which the window shows; the second stretch takes them
+ * too, unless the delete still reads them.
  */
 const READ_BY_THE_DELETE = [...FOLD_EVENT_TYPES, 'message_sent']
 const ROWS_PER_BATCH = 300
@@ -238,10 +267,10 @@ export type RemovalStage = 'what-the-window-does-not-show' | 'the-rest'
  *
  * The first stage removes what the window does not show, the second the rest of what the delete
  * does not read. It reads a conversation's folds only to find the work it holds for a giver outside
- * the tree, and its messages, routed requests and turns only when a piece of the tree carries a
- * file ({@link keepWithWhoWasSentThem}). Both are asked again for each batch: a piece or file given
- * while the rows go brings rows written after the ones removed, and a conversation that holds one
- * by then keeps what the first stage left.
+ * the tree; the files sent on to a conversation outside it were handed over before the first batch
+ * ({@link handFilesOver}), so no row of the tree is kept for them. The holder question is asked
+ * again for each batch: a piece given while the rows go brings rows written after the ones removed,
+ * and a conversation that holds one by then keeps what the first stage left.
  */
 export function removeRowsBeforeTheDelete(
   db: AppDatabase,
@@ -251,7 +280,6 @@ export function removeRowsBeforeTheDelete(
 ): number {
   const kept =
     stage === 'what-the-window-does-not-show' ||
-    filesAreHeld(db, tree) ||
     holdersOfWorkGivenFromOutside(db, tree, conversation).size > 0
       ? READ_BY_THE_DELETE
       : []
@@ -265,19 +293,6 @@ export function removeRowsBeforeTheDelete(
     conversation,
     'trimmed',
     () => remove.run(conversation).changes,
-  )
-}
-
-/** Whether a piece a conversation of `tree` holds carries a file. */
-function filesAreHeld(db: AppDatabase, tree: readonly string[]): boolean {
-  return (
-    db
-      .prepare(
-        `SELECT 1 FROM work_resource
-          WHERE work_id IN (SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?)))
-          LIMIT 1`,
-      )
-      .get(JSON.stringify(tree)) !== undefined
   )
 }
 

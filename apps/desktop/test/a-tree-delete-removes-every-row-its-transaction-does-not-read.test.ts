@@ -11,7 +11,7 @@ import { REQUEST_IS_OPEN } from '../src/shared/questions'
  * Card 1638, the last part: before the delete's one transaction, a tree's rows go in batches,
  * those the window does not show first and the rest after, except the rows the transaction still
  * reads. It reads a conversation's folds only to find the work it holds for a giver outside the
- * tree, and its messages, routed requests and turns only when a piece of the tree carries a file.
+ * tree; files sent to a conversation outside it were handed over before the first batch.
  */
 const STREAMED = 600
 const FILLER = 400
@@ -157,7 +157,7 @@ describe('a tree delete', () => {
     await waitFor(() => toldItsPieceEnded(giver), 'the giver to be told its piece ended')
   })
 
-  it('removes only what the window does not show when a piece of the tree carries a file', async () => {
+  it('removes every row it does not read when a piece of the tree carries a file, once the files are handed over', async () => {
     const { pm, helper, piece } = await aGroup()
     for (const id of [pm, helper]) {
       streamed(id)
@@ -171,14 +171,15 @@ describe('a tree delete', () => {
       )
       .run(piece)
     const tree = world.store.conversationTree(pm)
+    world.store.handFilesOver(tree)
     for (const stage of ['what-the-window-does-not-show', 'the-rest'] as const)
       for (const id of tree) while (world.store.removeRowsBeforeTheDelete(id, tree, stage) > 0);
-    // What the file hand-over reads is read as before: every fold row and the sent messages stay.
+    // Nothing is kept for the files: they were handed over before the first batch.
     for (const id of [pm, helper]) {
       expect(rowsOfKind(id, 'assistant_delta')).toBe(0)
-      expect(rowsOfKind(id, 'status')).toBeGreaterThanOrEqual(FILLER)
+      expect(rowsOfKind(id, 'status')).toBe(0)
     }
-    expect(rowsOfKind(helper, 'message_sent')).toBe(4)
+    expect(rowsOfKind(helper, 'message_sent')).toBe(0)
   })
 
   it('finds a piece given after its rows went', async () => {
@@ -312,13 +313,13 @@ describe('a tree delete', () => {
       .map((request) => request.requestId)
 
   describe.each([
-    // About eight batches in all without a file, four with one (the rest stays until the end).
+    // About eight batches in all, with or without a file.
     { files: false, stopAfter: 1 },
     { files: false, stopAfter: 4 },
     { files: false, stopAfter: 7 },
     { files: true, stopAfter: 1 },
-    { files: true, stopAfter: 2 },
-    { files: true, stopAfter: 3 },
+    { files: true, stopAfter: 4 },
+    { files: true, stopAfter: 7 },
   ])('a quit after $stopAfter batches, with files kept: $files', ({ files, stopAfter }) => {
     it('starts nothing, sends no delivered message again and tells no one anything false, and deleting again finishes', async () => {
       const { pm, helper, helperLabel, piece, workerProfile } = await aGroup()

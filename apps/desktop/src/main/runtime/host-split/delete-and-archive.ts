@@ -412,6 +412,9 @@ export class DeleteAndArchive {
       let takenBackBelow: readonly { readonly ready: TakeBackReady; readonly show: () => void }[]
       let rowsRemoved = false
       try {
+        // Files sent to a conversation outside the tree go to it first, in a short transaction of
+        // their own, so that no row of the tree is kept for them through the batches below.
+        this.deps.store.handFilesOver(tree)
         // What the delete does not read goes first, a batch at a time with main free between
         // batches, so the one transaction below holds main only for the rows its decisions read.
         // What the window does not show goes before what it does, so the tree keeps its turns, its

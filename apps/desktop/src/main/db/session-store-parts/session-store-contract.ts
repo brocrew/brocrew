@@ -651,6 +651,11 @@ export interface SessionStore
   deleteTheTree(tree: readonly string[]): TreeDeleted
   /** The conversations of a tree that may hold work a conversation outside it gave (`conversation-tree.ts`). */
   ownersOfWorkGivenFromOutside(tree: readonly string[]): string[]
+  /**
+   * First step of a tree's delete, in its own transaction: files sent to a conversation outside the tree
+   * move to it, so no row of the tree is kept for them (`conversation-tree.ts`).
+   */
+  handFilesOver(tree: readonly string[]): void
   /** Up to one batch of the conversation's rows its tree's delete does not read; how many went. */
   removeRowsBeforeTheDelete(
     conversation: string,
