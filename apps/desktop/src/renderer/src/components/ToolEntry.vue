@@ -14,6 +14,7 @@ import { useStickToBottom } from '../composables/useStickToBottom'
 import { ANSWER_NOT_HELD } from '../lib/tool-answer'
 import { TOOL_OUTCOME_WORD, didNotPlainlySucceed, toolOutcome, toolTook } from '../lib/tool-outcome'
 import type { ToolItem, TranscriptItem } from '../lib/transcript'
+import PathFailure from './PathFailure.vue'
 import PrintedText from './PrintedText.vue'
 import SubAgentEntry from './SubAgentEntry.vue'
 import WorkflowEntry from './WorkflowEntry.vue'
@@ -321,14 +322,7 @@ const { el: tailBox, onScroll: followTail } = useStickToBottom(() => props.tail?
               :paths="props.paths"
               @failure="(why) => (printedFailure = why)"
             />
-            <p
-              v-if="printedFailure"
-              class="message-path-failure"
-              role="status"
-              data-cy="message-path-failure"
-            >
-              {{ printedFailure }}
-            </p>
+            <PathFailure :why="printedFailure" />
           </template>
           <MarkdownWords
             v-else

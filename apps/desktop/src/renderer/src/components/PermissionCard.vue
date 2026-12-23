@@ -38,6 +38,7 @@ import { escaped } from '../lib/named-in-a-reply'
 import { usePathsIn, type PathsHere } from '../composables/useMessagePaths'
 import AnswerElsewhere from './AnswerElsewhere.vue'
 import CopyButton from './CopyButton.vue'
+import PathFailure from './PathFailure.vue'
 import PathsInText from './PathsInText.vue'
 import MarkdownWords from './MarkdownWords.vue'
 
@@ -501,14 +502,7 @@ function decide(outcome: PermissionOutcome): void {
         ⚠️ {{ item.request.detailOmitted.toLocaleString() }} more characters not shown. Approving
         allows the whole request.
       </p>
-      <p
-        v-if="paths.failure.value"
-        class="message-path-failure"
-        role="status"
-        data-cy="message-path-failure"
-      >
-        {{ paths.failure.value }}
-      </p>
+      <PathFailure :why="paths.failure.value" />
 
       <!-- The whole scope, as the provider stated it. A card that showed only the command would be
            hiding what approving it actually grants. -->

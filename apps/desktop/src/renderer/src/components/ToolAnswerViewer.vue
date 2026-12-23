@@ -12,6 +12,7 @@ import {
   SHORT_FORM_KEPT,
 } from '../lib/tool-answer'
 import type { ToolItem, TranscriptItem } from '../lib/transcript'
+import PathFailure from './PathFailure.vue'
 import ToolEntry from './ToolEntry.vue'
 import DocumentViewerFrame from './DocumentViewerFrame.vue'
 import SegmentedControl from './SegmentedControl.vue'
@@ -171,14 +172,7 @@ const frame = computed(() =>
               :text="props.shortForm"
               :paths="props.paths"
             />
-            <p
-              v-if="printed && shortFormFailure"
-              class="message-path-failure"
-              role="status"
-              data-cy="message-path-failure"
-            >
-              {{ shortFormFailure }}
-            </p>
+            <PathFailure v-if="printed" :why="shortFormFailure" />
           </section>
 
           <template v-if="!absence">
@@ -226,14 +220,7 @@ const frame = computed(() =>
                       :text="part.text"
                       :paths="props.paths"
                     />
-                    <p
-                      v-if="printed && partFailures[index]"
-                      class="message-path-failure"
-                      role="status"
-                      data-cy="message-path-failure"
-                    >
-                      {{ partFailures[index] }}
-                    </p>
+                    <PathFailure v-if="printed" :why="partFailures[index]" />
                     <!-- ⛔ **A COUNT, never an ellipsis** (092) — and it says the END is missing, which is
                          the opposite end from a command's tail and is stated rather than left to guess. -->
                     <p

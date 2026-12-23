@@ -174,7 +174,7 @@ const view = computed(() =>
       </div>
 
       <!-- ⛔ **The list may not be current, and the tab says WHICH of the two reasons** (434). -->
-      <p v-if="view.doubt" class="gap" data-cy="work-doubt">
+      <p v-if="view.doubt" class="gap bb-note-box" data-cy="work-doubt">
         <strong>This list may not be current</strong>
         {{ WORK_DOUBT_WORDS[view.doubt] }}
       </p>
@@ -184,7 +184,7 @@ const view = computed(() =>
       <!-- 🔴 **678 · F-R18 — the one sentence** (`rows-unread.ts`). ⚠️ It said *"This list is short …
            work this conversation gave out may be missing from it"*; since `671` the count also
            covers a row a drawn piece's STATE was composed from. -->
-      <p v-if="view.short" class="gap" data-cy="work-short">
+      <p v-if="view.short" class="gap bb-note-box" data-cy="work-short">
         <strong>{{ ROWS_UNREAD_LEAD }}</strong>
         {{ view.short }}
       </p>

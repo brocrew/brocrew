@@ -69,7 +69,7 @@ defineExpose({ focus: () => button.value?.focus() })
         data-cy="rail-version"
         @click="emit('toggle')"
       >
-        <span v-if="busy" class="spinner" aria-hidden="true"></span
+        <span v-if="busy" class="bb-spinner" aria-hidden="true"></span
         ><span
           v-else-if="offered"
           class="update-dot"
@@ -178,14 +178,9 @@ defineExpose({ focus: () => button.value?.focus() })
   background: var(--accent);
   flex: none;
 }
-.spinner {
+.bb-spinner {
   width: 10px;
   height: 10px;
-  border: calc(var(--border-width) * 2) solid var(--line);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  flex: none;
-  animation: turn 1s linear infinite;
 }
 .progress-bar {
   margin-top: var(--space-1);
@@ -208,15 +203,5 @@ defineExpose({ focus: () => button.value?.focus() })
 }
 .collapsed .refresh-button {
   display: none;
-}
-@keyframes turn {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
 }
 </style>
