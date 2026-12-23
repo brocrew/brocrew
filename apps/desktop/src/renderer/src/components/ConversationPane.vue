@@ -645,7 +645,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             :busy="profileSignIn.busy"
             :notice="profileSignIn.notice"
             :notice-summary="profileSignIn.noticeSummary"
-            @check="profileSignIn.check(true)"
+            @check="profileSignIn.checkAgain()"
             @reprovision="profileSignIn.copyMachineSignIn()"
             @sign-in="profileSignIn.signIn()"
             @cancel-sign-in="profileSignIn.cancel()"

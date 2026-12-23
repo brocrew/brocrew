@@ -52,8 +52,6 @@ export function signInProblem(state: AuthState | null): string {
   if (checkRanOutOfTime(state)) return 'The check timed out.'
   if (state.state === 'stale') return 'Sign-in no longer works.'
   if (state.state === 'absent' && state.why === 'expired') return 'Sign-in expired.'
-  if (state.state === 'unknown' || (state.state === 'absent' && state.why === 'unreadable')) {
-    return "Couldn't check the sign-in."
-  }
+  if (state.state === 'unknown') return "Couldn't check the sign-in."
   return 'Not signed in.'
 }
