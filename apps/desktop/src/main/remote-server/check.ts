@@ -7,7 +7,7 @@ import {
   type AgentHostStatus,
 } from '@brobot2/shared/remote-server'
 import { askAgentHost, NoAnswer, SshFailed } from './ask'
-import { installAgentHost } from './install'
+import { installAgentHost, OLDER_ONE_RUNS_A_TURN } from './install'
 import type { SshSeams } from './ssh'
 
 /** The agent host as this build of the app carries it. */
@@ -147,7 +147,7 @@ async function checkOnce(
       if (running !== null && running.running > 0) {
         return {
           state: 'cannot-connect',
-          reason: 'An older version of the agent host is still running a turn.',
+          reason: OLDER_ONE_RUNS_A_TURN,
         }
       }
       await installAgentHost(host, connection, program.bytes, ssh, options)
