@@ -161,7 +161,18 @@ try {
       const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }, since = () => ((Date.now() - mark) / 1000).toFixed(1) + 's'
       const row_ = async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(900); return (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 260) }
       const check = async () => page.evaluate((H) => { const e = [...document.querySelectorAll('[data-cy=provider-connection]')].find((x) => x.textContent.includes(H)); const b = e?.querySelector('[data-cy=server-check]') ?? document.querySelector('[data-cy=server-check]'); b?.click(); return b ? 'pressed' : 'no button' }, H)
-      const seen = async (n) => { await go(n); await wait(800); const t = await words('[data-cy=transcript]'); return `${n}: ${/Waits here[^]*Answer \d+\./.test(t.slice(t.lastIndexOf('Waits here'))) ? 'ANSWER THERE' : 'no answer'}${/turn failed/.test(t) ? ', turn failed' : ''} | ${(await main()).slice(0, 150)}` }
+      const seen = async (n) => { await go(n); await wait(800); const t = await words('[data-cy=transcript]'); return `${n}: ${/Answer \d+\. I see/.test(t.slice(t.lastIndexOf(`Waits here ${n}, a slow 8 one. Show`))) ? 'ANSWER THERE' : 'no answer'}${/turn failed/.test(t) ? ', turn failed' : ''} | ${(await main()).slice(0, 150)}` }
+      if (PART === 'idle' && process.env.QUEUE === '1') {
+        if (ms !== '0') log('SLOW', sh('slow', hung, ms))
+        const base = [join(here, 'other/apps/desktop'), join(here, 'other/apps/desktop-next')], fix = [OLD, NEXT], took = { without: [], with: [] }
+        for (let i = 1; i <= Number(process.env.TRIES ?? 6); i++) for (const [name, pair] of i % 2 ? [['without', base], ['with', fix]] : [['with', fix], ['without', base]]) {
+          for (const [k, dir] of pair.entries()) {
+            await quit(); const was = version(); appDir = dir; mark = Date.now(); ({ app, page } = await open()); const at0 = Date.now()
+            const changed = await until(async () => version() !== was, 90); if (k === 1) { took[name].push(((Date.now() - at0) / 1000).toFixed(1)); log('ORDINARY UPDATE', name, 'the fix', changed) } await wait(2500)
+          }
+        }
+        log('ALL', JSON.stringify(took)); await quit(); log('THE END'); process.exit(0)
+      }
       if (PART === 'idle') {
         if (ms !== '0') log('SLOW', sh('slow', hung, ms))
         for (let i = 1; i <= 4; i++) {
@@ -181,7 +192,7 @@ try {
       for (let i = 0; i < 80 && when === null; i++) { if (version() !== old) { when = since(); log('PROGRAM REPLACED at', when) } await wait(500) }
       log('ROW LATER', since(), await row_()); await shot(`${PART}-row`); log('CONVERSATIONS', await seen('H-1'), '||', await seen('H-2')); await shot(`${PART}-conversation`)
       if (when === null) { log('SERVICE RESTARTED', sh('restart', hung)); await wait(4000); log('ROW', await row_()); log('CHECK AGAIN', await check()); log('PROGRAM', await until(async () => version() !== old, 60)); await wait(8000); log('ROW', await row_()); log('CONVERSATIONS', await seen('H-1'), '||', await seen('H-2')) }
-      for (const n of ['H-1', 'H-2']) { await say(n, `Afterwards ${n}.`); log('SENT AFTERWARDS', n, await until(async () => { const t = await words('[data-cy=transcript]'); return /Answer \d+\./.test(t.slice(t.lastIndexOf('Afterwards'))) && t.includes(`Afterwards ${n}`) }, 40)) }
+      for (const n of ['H-1', 'H-2']) { await say(n, `Afterwards ${n}.`); log('SENT AFTERWARDS', n, await until(async () => { const t = await words('[data-cy=transcript]'); const i = t.lastIndexOf(`Afterwards ${n}. Show`); return i >= 0 && /Answer \d+\. I see/.test(t.slice(i)) }, 40)) }
       await quit(); log('THE END'); process.exit(0)
     }
     if (PART === 'network') {
