@@ -12,7 +12,8 @@ const REFUSED: RuntimeEvent = {
   fatal: false,
   billingRefused: true,
 }
-const CHECK_THE_PLAN = 'Check its plan and billing, then send this conversation a message to carry on.'
+const CHECK_THE_PLAN =
+  'Check its plan and billing, then send this conversation a message to carry on.'
 
 it.each(['claude', 'codex'] as const)(
   '%s on a server: the bill, and no key to save',
@@ -43,9 +44,12 @@ it.each(['claude', 'codex'] as const)(
   },
 )
 
-it.each(['claude', 'codex'] as const)('%s on this computer: a key is still a way out', (provider) => {
-  const shown = transcriptMessageForDisplay({ event: REFUSED }, provider).event
-  const said = shown.type === 'error' ? shown.presentation?.message : undefined
-  expect(said).toContain(CHECK_THE_PLAN)
-  expect(said).toContain('Or save an API key')
-})
+it.each(['claude', 'codex'] as const)(
+  '%s on this computer: a key is still a way out',
+  (provider) => {
+    const shown = transcriptMessageForDisplay({ event: REFUSED }, provider).event
+    const said = shown.type === 'error' ? shown.presentation?.message : undefined
+    expect(said).toContain(CHECK_THE_PLAN)
+    expect(said).toContain('Or save an API key')
+  },
+)

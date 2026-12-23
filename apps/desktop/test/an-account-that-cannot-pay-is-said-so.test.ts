@@ -91,7 +91,9 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
       { type: 'turn', state: 'failed', billingRefused: true, onAKey: true },
     )
     const errors = notices.filter((notice) => notice.level === 'error')
-    expect(errors.map((notice) => notice.text)).toEqual(['Key refused. Check its balance or switch connection.'])
+    expect(errors.map((notice) => notice.text)).toEqual([
+      'Key refused. Check its balance or switch connection.',
+    ])
     expect(notices.map((notice) => notice.text).join(' ')).not.toContain(BILLING)
   })
 
@@ -123,7 +125,9 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
   it('⚑ control: an error the provider did not mark is its own sentence, as before', () => {
     const notices = noticesFor(started('claude'), { type: 'error', message: BILLING, fatal: false })
     expect(notices.map((notice) => notice.text)).toContain(BILLING)
-    expect(notices.map((notice) => notice.text)).not.toContain('Key refused. Check its balance or switch connection.')
+    expect(notices.map((notice) => notice.text)).not.toContain(
+      'Key refused. Check its balance or switch connection.',
+    )
   })
 })
 
