@@ -1,3 +1,4 @@
+import { KEY_REJECTED, KEY_WITHOUT_CREDIT } from '../shared/api-key-error'
 import { errorPresentationSchema, type ErrorPresentation } from '@brobot2/runtime'
 import { SUPPORTED_PROVIDERS, providerDescriptor, type Provider } from '@brobot2/shared'
 import type { TranscriptEvent } from '../shared/conversation-events'
@@ -17,11 +18,9 @@ const AUTH_ERROR_NOTICE =
 const GENERIC_STALE_NOTICE =
   'The sign-in this conversation was launched with is no longer valid. Its transcript is kept. ' +
   'Check the provider’s sign-in in Providers before continuing.'
-const KEY_REJECTED_NOTICE = 'Key refused. Replace the key or switch connection.'
-const KEY_WITHOUT_CREDIT_NOTICE = 'Key refused. Check its balance or switch connection.'
 
 export function billingNotice(name: string | undefined, onAKey: boolean): string {
-  if (onAKey) return KEY_WITHOUT_CREDIT_NOTICE
+  if (onAKey) return KEY_WITHOUT_CREDIT
   if (name === undefined) {
     return (
       'The provider would not run this turn on the account this conversation runs on, because of ' +
@@ -96,7 +95,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       observed.billingRefused === true)
   )
     return presented(observed, {
-      message: observed.billingRefused === true ? KEY_WITHOUT_CREDIT_NOTICE : KEY_REJECTED_NOTICE,
+      message: observed.billingRefused === true ? KEY_WITHOUT_CREDIT : KEY_REJECTED,
       level: 'error',
       terminal: observed.billingRefused === true ? false : observed.fatal,
       repeat: 'same-message-once',

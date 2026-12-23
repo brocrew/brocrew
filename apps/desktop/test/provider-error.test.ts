@@ -447,7 +447,7 @@ for (const refusal of [
     )
     expect(notices(state)).toEqual([
       'billingRefused' in refusal
-        ? 'Key refused. Check its balance or switch connection.'
+        ? 'No credit left on this key. Add credit or use another key.'
         : 'Key refused. Replace the key or switch connection.',
       'turn failed',
     ])

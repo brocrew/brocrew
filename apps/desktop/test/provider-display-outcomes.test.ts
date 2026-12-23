@@ -35,7 +35,7 @@ describe('core-supplied error display outcomes', () => {
         expect(event).not.toHaveProperty('presentation')
         if (onAKey) {
           expect(live.presentation?.message).toBe(
-            'Key refused. Check its balance or switch connection.',
+            'No credit left on this key. Add credit or use another key.',
           )
         } else if (owner === undefined) {
           expect(live.presentation?.message).toBe(

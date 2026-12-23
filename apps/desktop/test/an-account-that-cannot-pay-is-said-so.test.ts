@@ -93,7 +93,7 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
     const errors = notices.filter((notice) => notice.level === 'error')
     expect(errors.map((notice) => notice.text)).toEqual([billingNotice('claude', true)])
     const said = billingNotice('claude', true)
-    expect(said).toBe('Key refused. Check its balance or switch connection.')
+    expect(said).toBe('No credit left on this key. Add credit or use another key.')
     expect(notices.map((notice) => notice.text).join(' ')).not.toContain(BILLING)
   })
 
@@ -111,7 +111,7 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
       (one) => one.level === 'error',
     )
     expect(notice?.text).toBe(billingNotice('codex', true))
-    expect(notice?.text).toBe('Key refused. Check its balance or switch connection.')
+    expect(notice?.text).toBe('No credit left on this key. Add credit or use another key.')
   })
 
   it('⚑ a second refusal in the same turn is said once', () => {
