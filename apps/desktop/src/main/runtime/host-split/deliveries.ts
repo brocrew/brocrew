@@ -14,6 +14,7 @@ import {
   unavailableOf,
   type Unavailable,
 } from '../session-unavailable'
+import { goesWhenItsServerIsBack } from '../send-receipt'
 import { type QueueOutcome } from '../../../shared/runtime-ipc'
 import type {
   MessageSentEvent,
@@ -324,7 +325,7 @@ function whyItWasNotDelivered(error: unknown): string {
 const ITS_RECORD_WOULD_NOT_TAKE_IT = 'BroCrew could not write it into that conversation’s record.'
 
 function anAnswerKeptForItsServer(asker: string): string {
-  return `The answer is recorded for ${asker}, but it could not start: its server cannot be reached just now. BroCrew starts it and delivers this once the server is back, so don't send it again. If BroCrew restarts first, any new message to it delivers this too.`
+  return `The answer is recorded for ${asker}, but it could not start: its server cannot be reached just now. ${goesWhenItsServerIsBack('it')}`
 }
 
 function anAnswerKeptForItsStart(asker: string, why: string): string {

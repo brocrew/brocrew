@@ -485,7 +485,10 @@ describe('BroCrew scheduled work', () => {
       type: 'error',
       fatal: false,
       message: 'the machine refused to spawn',
-      presentation: { message: 'Couldn’t start. Scheduled delivery is queued.' },
+      presentation: {
+        message: 'Couldn’t start. Write to try again.',
+        repeat: 'same-message-once',
+      },
     })
   })
 
