@@ -33,6 +33,12 @@
   flex-direction: column;
 }
 
+/* The pane gives the conversation its height. Without this the browser also tries it at the height
+   of its content, where it has no scrollbar, and lays every row out again for each streamed line. */
+.live-transcript {
+  contain: size;
+}
+
 .plan-bar {
   display: flex;
   flex: 0 0 auto;
