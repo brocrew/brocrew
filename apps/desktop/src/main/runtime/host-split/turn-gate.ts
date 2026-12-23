@@ -1,4 +1,5 @@
-import { aPickComesFirst, type HostedSession } from './hosted-session'
+import type { HostedSession } from './hosted-session'
+import { thePickThatComesFirst } from '../session-disclosures'
 import type { PressStamp } from '../../../shared/mailbox'
 import { ItStoppedUnderTheDelivery } from './deliveries'
 import type { WhatTheGateIsAsked, WhatTheGateDecided } from './whose-words'
@@ -91,7 +92,7 @@ export class TurnGate {
     if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt) return false
     this.assertAcceptsMessages(session, 'send')
     if (this.keyChangedSinceStart(session)) this.signInMoved(session, 'send', true)
-    if (aPickComesFirst(session)) throw new TurnInProgress()
+    if (thePickThatComesFirst(session) !== null) throw new TurnInProgress()
     // A plain Send may pass Queue, but cannot pass an earlier Send still preparing its input.
     return pressed === undefined || !this.host.anEarlierSendIsUnsettled(session.id, pressed)
   }
@@ -103,7 +104,7 @@ export class TurnGate {
   ): Promise<WhatTheGateDecided> {
     this.assertAcceptsMessages(session, verb)
     if (session.nextConnectionPick() === undefined) await this.assertSignInCurrent(session, verb)
-    if (aPickComesFirst(session)) throw new TurnInProgress()
+    if (thePickThatComesFirst(session) !== null) throw new TurnInProgress()
     return this.whatTheseWordsAre(session, content)
   }
 

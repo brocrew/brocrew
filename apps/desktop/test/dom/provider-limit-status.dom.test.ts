@@ -256,8 +256,8 @@ describe('The full live queue carries provider reasons by message ID', () => {
         expect(read(m.all('queued-state')[0]!)).toContain(
           'on its list as W1.2 · these words are held',
         )
-      expect(read(m.all('queued-state')[1]!)).toBe('waiting to be sent')
-      expect(read(m.all('queued-state')[2]!)).toBe('waiting to be sent')
+      expect(read(m.all('queued-state')[1]!)).toBe('not sent · waiting for the turn to end')
+      expect(read(m.all('queued-state')[2]!)).toBe('not sent · waiting for the turn to end')
       const omitted = queue.map((q) => ({ id: q.id, kind: q.kind, text: q.text, since: q.since }))
       acceptLiveness(one, liveness({ queued: omitted }))
       await nextTick()
@@ -283,9 +283,13 @@ describe('The full live queue carries provider reasons by message ID', () => {
       acceptLiveness(one, liveness({ queued: queue.map((q) => ({ ...q, holdReason: null })) }))
       await nextTick()
       expect(read(m.all('queued-state')[0]!)).toBe(
-        label ? 'on its list as W1.2 · these words are waiting to be sent' : 'waiting to be sent',
+        label
+          ? 'on its list as W1.2 · these words go when the turn ends'
+          : 'not sent · waiting for the turn to end',
       )
-      expect(m.all('queued-state').slice(1).map(read)).toEqual(Array(2).fill('waiting to be sent'))
+      expect(m.all('queued-state').slice(1).map(read)).toEqual(
+        Array(2).fill('not sent · waiting for the turn to end'),
+      )
       expect(m.q('exchange-toggle').getAttribute('aria-description')).toBeNull()
       m.q('exchange-toggle').click()
       await nextTick()
@@ -427,7 +431,7 @@ describe('A clipped typed answer keeps its hold and clock detail', () => {
     expect(visible(m.q('answer-body-cut'))).toBe(true)
     acceptLiveness(one, liveness({ queued: [{ ...queue, holdReason: null }] }))
     await nextTick()
-    expect(read(m.q('queued-state'))).toBe('waiting to be sent')
+    expect(read(m.q('queued-state'))).toBe('not sent · waiting for the turn to end')
     expect(read(m.q('exchange-state'))).toBe(BODY_WAS_CUT)
     expect(m.all('answer-body-cut')).toHaveLength(0)
     expect(m.q('exchange-toggle').getAttribute('aria-description')).toBeNull()

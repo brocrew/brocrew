@@ -334,10 +334,3 @@ export {
   type WhoseTurnItIs,
   type WordsForTheNextStart,
 }
-
-/** Whether words wait for a pick: a connection its next start runs on, or a model on its way. */
-export function aPickComesFirst(
-  session: Pick<HostedSession, 'nextConnectionPick' | 'thePickOnItsWay'>,
-): boolean {
-  return session.nextConnectionPick() !== undefined || session.thePickOnItsWay() !== null
-}

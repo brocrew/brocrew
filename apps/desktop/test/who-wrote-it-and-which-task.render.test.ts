@@ -518,7 +518,7 @@ describe('688 · draw who wrote it, and which task', () => {
       // ⛔ **R22** — never the person's two controls.
       expect(textsOf(drawn, 'cancel-queued')).toEqual([])
       expect(textsOf(drawn, 'restore-queued')).toEqual([])
-      expect(textsOf(drawn, 'queued-state')).toEqual(['waiting to be sent'])
+      expect(textsOf(drawn, 'queued-state')).toEqual(['not sent · waiting for the turn to end'])
 
       // ⚑ **THE CONTROL**: the person's own held row, as the same window drew it while it waited.
       const mine = held(theWindow(sessionId, whileMineWaited).transcript, 'and here is mine')

@@ -23,6 +23,7 @@ import {
   type Startable,
   type WhoOwesIt,
 } from './deliveries'
+import { whatHeldWordsWaitFor } from '../session-disclosures'
 import type { ItsLedger, QuestionLedger, StateLedger, WorkOutOf } from '../work-records'
 import { REQUEST_IS_OPEN, aPersonOwesAnAnswerIn } from '../../../shared/questions'
 import { notedInBoth, rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
@@ -190,9 +191,7 @@ export class WorkCardReads {
       this.deps.store.theOpenTurn(sessionId) !== null &&
       recordedServerLaunch(this.deps.store, sessionId) !== undefined
     const waitingForAPick =
-      session !== null && status === 'idle' && somethingRunnableIsHeld(session)
-        ? session.thePickOnItsWay()
-        : null
+      session !== null && somethingRunnableIsHeld(session) ? whatHeldWordsWaitFor(session) : null
     const active =
       detachedTurn ||
       waitingForAPick !== null ||

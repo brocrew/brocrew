@@ -131,7 +131,7 @@ describe('§1 · the transcript', () => {
       .all('queued-state')
       .filter(visible)
       .map((el) => el.innerText.trim())
-    expect(states).toContain('on its list as W1.4 · these words are waiting to be sent')
+    expect(states).toContain('on its list as W1.4 · these words go when the turn ends')
     // ⚑ **the planted control** — a cancelled row names no piece and is unchanged
     expect(states).toContain('not sent · you cancelled it')
     expect(states).toHaveLength(2)

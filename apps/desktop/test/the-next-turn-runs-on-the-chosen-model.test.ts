@@ -8,6 +8,7 @@ import type { SessionSettingChanged } from '../src/shared/model-choice-contracts
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { whatHeldWordsWaitFor } from '../src/main/runtime/session-disclosures'
 import { answerOn } from './helpers/call-tool'
 import { RecordingSink, fixtureProviderConfig } from './lib/host-fixture'
 import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
@@ -21,8 +22,7 @@ import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 const ROWS: ModelChoice[] = ['fern-first', 'fern-large', 'fern-small'].map((id) => ({
   id,
   label: id,
-  efforts:
-    id === 'fern-first' ? [] : ['low', 'high'].map((level) => ({ id: level, label: level })),
+  efforts: id === 'fern-first' ? [] : ['low', 'high'].map((level) => ({ id: level, label: level })),
   ...(id === 'fern-first' ? {} : { defaultEffort: 'low' }),
   ...(id === 'fern-first' ? { isDefault: true as const } : {}),
 }))
@@ -466,4 +466,12 @@ describe('the turn after a model pick', () => {
     answerTheList()
     await picked
   })
+})
+
+it('held words name a pick of another connection too, and a running turn before either', () => {
+  const picked = { connectionId: 'fictional:key', model: 'fern-large', effort: null }
+  const held = (status: 'idle' | 'working') =>
+    whatHeldWordsWaitFor({ handle: { status: () => status }, nextConnectionPick: () => picked })
+  expect(held('idle')).toBe('model')
+  expect(held('working')).toBeNull()
 })

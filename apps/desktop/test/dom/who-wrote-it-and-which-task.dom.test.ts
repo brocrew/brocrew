@@ -121,7 +121,7 @@ describe('688 §1 · R22 — a held go-ahead is BroBot’s row, and its press na
 
   it('⛔ a row written before 354 has no name, and offers no Cancel it — main holds nothing by no name, and the head is a different message', async () => {
     const { m, pressed } = await aRow(heldRow({ text: 'an old one' }))
-    expect(words(m.q('queued-state'))).toBe('waiting to be sent')
+    expect(words(m.q('queued-state'))).toBe('not sent · waiting for the turn to end')
     expect(m.all('cancel-queued')).toHaveLength(0)
     // ⚑ …and not the ending's control either: it has not ended
     expect(m.all('restore-queued')).toHaveLength(0)

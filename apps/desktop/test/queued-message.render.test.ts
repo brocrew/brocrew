@@ -207,7 +207,7 @@ describe('the bubble says it has not been sent', () => {
     expect(html).toContain('data-cy="queued-entry"')
     expect(html).toContain('do this next')
     expect(html).toContain('not sent')
-    expect(html).toContain('waiting to be sent')
+    expect(html).toContain('waiting for the turn to end')
     expect(html).toContain('data-cy="cancel-queued"')
     // ⚠️ Paired with the positives above: it must not be mistakable for a sent turn. `user-message`
     // is the bubble that means "this went to the agent".

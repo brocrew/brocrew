@@ -368,11 +368,9 @@ export class ServerConversationRecovery {
           : { ...handover, liveness: { ...handover.liveness, detail: failure } }
       }
       const handle = result.session
-      // Its program ran on through the outage, so it never heard a model or effort saved since. A
-      // model saved with another connection is for the next start there, never for this program.
+      // Its program ran on through the outage, so it never heard a model or effort saved since.
       const saved = store.whatItRunsOn(sessionId)
-      const savedFor = store.connectionOf(sessionId) ?? launch.connectionId
-      if (!handle.released && saved?.model != null && savedFor === launch.connectionId) {
+      if (!handle.released && saved?.model != null) {
         const { model, reasoningEffort } = handle.settings
         const effort = saved.reasoningEffort ?? undefined
         tellTheHandle(handle, sessionId, {

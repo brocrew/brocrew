@@ -1,11 +1,7 @@
-import {
-  aPickComesFirst,
-  type HostedSession,
-  type WordsForTheNextStart,
-} from './hosted-session'
+import type { HostedSession, WordsForTheNextStart } from './hosted-session'
 import type { WorkRecoveryEvent } from '../../../shared/reconciliation-contracts'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { aRefusedLoginStoppedText } from '../session-disclosures'
+import { aRefusedLoginStoppedText, thePickThatComesFirst } from '../session-disclosures'
 import { isRunnableHeldMessage, type IntoItsLedger, type WhereHeldWordsWait } from './deliveries'
 import { providerAuthPolicies } from '../../providers/index'
 import { ItsSignInMovedOn } from './sign-ins'
@@ -278,7 +274,7 @@ export class SignInReopens {
   }
 
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean {
-    if (error instanceof TurnInProgress && aPickComesFirst(session)) return true
+    if (error instanceof TurnInProgress && thePickThatComesFirst(session) !== null) return true
     if (!(error instanceof ItsSignInMovedOn)) return false
     return !aPersonIsAsking(by) || !this.host.itsReopenDidNotHelp(session)
   }

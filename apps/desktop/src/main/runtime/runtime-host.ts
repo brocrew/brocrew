@@ -204,6 +204,7 @@ import {
   type WhatAFailedTurnWasFor,
   type HeldGrant,
   type SessionEnding,
+  thePickThatComesFirst,
 } from './session-disclosures'
 export type { WhatAFailedTurnWasFor } from './session-disclosures'
 import { theSameIsSaid, whatItSaysIsNotStarted } from './schedule-notices'
@@ -551,7 +552,7 @@ import {
   sqliteWorkRecords,
   sqliteWorkReplies,
 } from '../database/index'
-import { aPickComesFirst, type HostedSession, livenessFor } from './host-split/hosted-session'
+import { type HostedSession, livenessFor } from './host-split/hosted-session'
 import {
   type WhatAReopenWaitsFor,
   REOPEN_LOOP_GUARD_MS,
@@ -4210,7 +4211,7 @@ export class RuntimeHost implements LiveHost {
         const aCopy =
           error instanceof ItsSignInMovedOn &&
           this.homeCopies.get(session.provider)?.get(sessionSignInKey(session))?.state === 'pending'
-        const aPick = error instanceof TurnInProgress && aPickComesFirst(session)
+        const aPick = error instanceof TurnInProgress && thePickThatComesFirst(session) !== null
         if (!aCopy && !aPick) throw error
         itWaitsFor = error
       }
@@ -4239,7 +4240,7 @@ export class RuntimeHost implements LiveHost {
     }
     const moveHandoff = this.turnHandover.beginMoveHandoff(session, false)
     try {
-      if (itWaitsFor === undefined && aPickComesFirst(session))
+      if (itWaitsFor === undefined && thePickThatComesFirst(session) !== null)
         itWaitsFor = new TurnInProgress()
       if (itWaitsFor !== undefined) throw itWaitsFor
       session.wordsJustHandedOver = text

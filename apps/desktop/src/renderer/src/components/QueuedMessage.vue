@@ -368,9 +368,10 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
             <template v-if="arrived !== null">
               on its list as {{ arrived }} · these words
               <template v-if="providerHold">are held · {{ providerHold.heldWord }}</template>
-              <template v-else>{{
-                withTheNextMessage ? 'go with the next message' : 'are waiting to be sent'
-              }}</template>
+              <template v-else
+                >go
+                {{ withTheNextMessage ? 'with the next message' : 'when the turn ends' }}</template
+              >
             </template>
             <template v-else-if="providerHold">{{ providerHold.word }}</template>
             <!-- ⚑ **D-017 · R3** — held in a conversation drawn from its ledger: it goes first. -->
@@ -379,7 +380,9 @@ const arrived = computed(() => (props.item.outcome === null ? (props.item.label 
                 ? 'held · not sent'
                 : 'not sent · it goes before the next message'
             }}</template>
-            <template v-else-if="item.outcome === null">waiting to be sent</template>
+            <template v-else-if="item.outcome === null"
+              >not sent · waiting for the turn to end</template
+            >
             <!-- ⚑ **688 · R33** — the go-ahead was TAKEN BACK with its own control, so the state
                  names that act; the sentence under the words says what follows. -->
             <template v-else-if="item.outcome === 'cancelled' && goAhead"
