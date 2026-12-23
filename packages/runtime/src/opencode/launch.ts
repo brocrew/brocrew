@@ -7,7 +7,7 @@ import { SpawnStdioTransport, type StdioTransport } from '../internal/stdio-tran
 import { managedPluginHttpServers } from '../managed-plugin-mcp'
 import { StartRefused, type ProviderRuntimeContext } from '../runtime'
 import { CANT_USE_TOOLS } from './model-failure'
-import { unusableModels } from './model-limits'
+import { ollamaContexts, unusableModels } from './model-limits'
 import { endpointModels, type EndpointModel } from './models'
 import type { OpencodeStart } from './start'
 import { opencodeName } from './tool-naming'
@@ -119,6 +119,14 @@ export async function prepareLaunch(
   const unusable = limits.unusable.get(asked)
   if (unusable !== undefined)
     throw new StartRefused('opencode', 'the model', CANT_USE_TOOLS, { cause: unusable })
+  const contexts = limits.onOllama
+    ? await ollamaContexts(
+        start,
+        asked,
+        models.map(({ id }) => id),
+        context.signal,
+      )
+    : undefined
   const home = context.providerHome
   const folders = {
     XDG_CONFIG_HOME: join(home, 'config'),
@@ -164,7 +172,12 @@ export async function prepareLaunch(
     model,
     update: 'disable',
     automations: false,
-    providers: { [PROVIDER_ID]: connectionProvider(start, models) },
+    providers: {
+      [PROVIDER_ID]: connectionProvider(
+        start,
+        models.map((model) => ({ context: contexts?.get(model.id), ...model })),
+      ),
+    },
     policies: ONLY_THE_CONNECTION,
     permissions: askRules(Object.keys(servers)),
     agents: stillDenied(Object.keys(servers)),

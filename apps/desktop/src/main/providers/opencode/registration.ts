@@ -26,7 +26,8 @@ export const opencodeFacts: ProviderFacts = {
     ],
   },
   deletionWords: [],
-  launch: { freshTimeoutMs: 30_000, resumeTimeoutMs: 60_000 },
+  // A start on a local model server waits for its model to load.
+  launch: { freshTimeoutMs: 90_000, resumeTimeoutMs: 90_000 },
   workspaceInstructionFile,
   usageWindow: (window) => usageWindowDetails(window, null),
   authPolicy,

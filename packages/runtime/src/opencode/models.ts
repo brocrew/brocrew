@@ -66,8 +66,11 @@ export async function readEndpointModels(
   const models = body['data'].flatMap((entry) => {
     const id = readOptionalString(entry, 'id')
     if (id === undefined) return []
-    // The two names compatible servers use for it.
-    const context = readNumber(entry, 'context_length') ?? readNumber(entry, 'max_model_len')
+    // The names compatible servers use for it.
+    const context =
+      readNumber(entry, 'context_length') ??
+      readNumber(entry, 'context_window') ??
+      readNumber(entry, 'max_model_len')
     return [{ id, ...(context !== undefined && context > 0 && { context }) }]
   })
   return models.length === 0 ? refused(`${host} lists no models.`) : { models }
