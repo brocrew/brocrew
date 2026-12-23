@@ -101,7 +101,7 @@ const restoreNote = computed<string | null>(() => {
 
 <style scoped>
 /* ⛔ The return path (214 §1). Its own row under the header rather than a fourth button beside
-   "Check homes": it takes a path, and a control that opens a field is not the same shape as one
+   "Find more": it takes a path, and a control that opens a field is not the same shape as one
    that acts on press. Quiet by default — this is the rarer of the two gestures on this screen. */
 .restore {
   display: grid;

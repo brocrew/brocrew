@@ -70,16 +70,3 @@
 .team-header h1 {
   margin: var(--space-2) 0;
 }
-.eyebrow,
-.team-lede {
-  color: var(--paper-muted);
-}
-.eyebrow {
-  margin: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-  font-size: var(--type-caption);
-}
-.team-lede {
-  margin: 0;
-}

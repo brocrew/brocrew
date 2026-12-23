@@ -111,7 +111,7 @@ describe('Recent activity', () => {
   it('a window read whole with nothing in it says so, and offers a longer window', () => {
     const { m } = page(reading([]))
     expect(m.q('activity-empty').textContent).toContain(
-      'No activity recorded in the last 12 hours.',
+      'No tasks between agents in the last 12 hours.',
     )
     expect(m.q('activity-empty').textContent).toContain('Try a longer time window.')
     expect(m.all('activity-not-read')).toHaveLength(0)

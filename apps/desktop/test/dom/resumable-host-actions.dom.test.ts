@@ -108,7 +108,7 @@ describe('recorded conversations host actions', () => {
     expect(runtime.listLibrary).toHaveBeenCalledTimes(1)
   })
 
-  it('recovers from a list failure using Check homes and opens an unresumable recording', async () => {
+  it('recovers from a list failure using Find more and opens an unresumable recording', async () => {
     const runtime = host([])
     runtime.listLibrary.mockRejectedValueOnce(new Error('Recorded conversations are unavailable.'))
     const open = vi.fn()

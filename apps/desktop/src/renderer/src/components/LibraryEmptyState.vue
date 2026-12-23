@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { LibraryPage } from '../../../shared/runtime-ipc'
 import { A_PROVIDER_FOLDER } from '../../../shared/runtime-ipc'
+import { counted } from '../../../shared/count-words'
 import type { Constraint } from '../lib/library-filters'
 
 /**
@@ -36,7 +37,7 @@ const emit = defineEmits<{
       <h2 data-cy="library-filtered-empty">No conversations match this combination</h2>
       <p>
         Nothing
-        <template v-if="counts">across your {{ counts.total }} conversations </template>
+        <template v-if="counts">across your {{ counted(counts.total, 'conversation') }} </template>
         matches all these filters. Remove one.
       </p>
 

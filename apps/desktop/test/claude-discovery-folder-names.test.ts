@@ -7,7 +7,7 @@ import { discovery as claudeDiscovery } from '../src/main/providers/claude/disco
 import type { Discovery } from '../src/main/adopt/discovery-types'
 
 /**
- * Check homes finds a Claude conversation in every project folder Claude's own lookup reads for
+ * Find more finds a Claude conversation in every project folder Claude's own lookup reads for
  * its working directory, not only in the folder whose name is the whole encoded path.
  */
 describe('Claude discovery reads project folders by Claude’s own rule', () => {

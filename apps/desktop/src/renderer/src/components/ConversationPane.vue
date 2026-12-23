@@ -51,7 +51,9 @@ import ProviderSetupProgress from './ProviderSetupProgress.vue'
 import SessionHeader from './SessionHeader.vue'
 import SessionShelf from './SessionShelf.vue'
 import TranscriptView from './TranscriptView.vue'
+import { onAServer } from '@brobot2/shared'
 import { useClientMessagePaths } from '../composables/useMessagePaths'
+import { useProviderConnections } from '../composables/useProviderConnections'
 import { useConversationSignIn } from '../composables/useConversationSignIn'
 import { useConversationOverlays } from '../composables/useConversationOverlays'
 import { useToolRowControls } from '../composables/useToolRowControls'
@@ -322,6 +324,7 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKey)
 })
 
+const connections = useProviderConnections(() => props.desktopActions !== false)
 /** Getters, so the changing fields stay reactive. */
 const fromPane: PanelFromThePane = {
   canOpenInputs: true,
@@ -330,6 +333,12 @@ const fromPane: PanelFromThePane = {
   },
   get fixed() {
     return settingsFixed.value
+  },
+  get onServer() {
+    const { provider, connectionId } = props.record.meta ?? {}
+    return onAServer(
+      connections.value.find((row) => row.provider === provider && row.id === connectionId),
+    )
   },
   get recorded() {
     return props.record.phase === 'recorded'

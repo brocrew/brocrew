@@ -209,7 +209,7 @@ const rowsOf = (member: TeamMemberView): readonly DirectoryRow[] =>
 
       <div class="team-count-bar" data-cy="team-count-bar">
         <span class="team-count" data-cy="team-count">{{ view.total }}</span>
-        <span>{{ view.total === 1 ? 'identity' : 'identities' }}</span>
+        <span>{{ view.total === 1 ? 'agent' : 'agents' }}</span>
         <span
           v-if="view.homeFoldersWithoutIdentity.length > 0"
           class="team-count-note"
@@ -222,7 +222,7 @@ const rowsOf = (member: TeamMemberView): readonly DirectoryRow[] =>
 
       <p v-if="view.total === 0" data-cy="team-none">No agents yet. Create one with New agent.</p>
       <p v-else-if="view.members.length === 0" data-cy="team-no-match">
-        No identity here matches that.
+        No agent here matches that.
       </p>
 
       <section class="team-grid" data-cy="team-members" aria-label="Team members">
@@ -343,7 +343,7 @@ const rowsOf = (member: TeamMemberView): readonly DirectoryRow[] =>
                     class="bb-button"
                     type="button"
                     :disabled="!member.canRemove || busy === member.identity.slug"
-                    :title="member.canRemove ? 'Remove identity' : member.heldSays.join('; ')"
+                    :title="member.canRemove ? 'Remove agent' : member.heldSays.join('; ')"
                     :data-cy="`team-remove-${member.identity.slug}`"
                     @click="remove(member.identity.slug)"
                   >

@@ -17,5 +17,38 @@
  * Keep the CLI allow-all modes: Claude's `--dangerously-skip-permissions` and Codex's `--yolo`. Describe that behavior accurately without inventing an allowlist mode or parsing shell commands here.
  */
 
+import type { Provider, ProviderCapabilities } from '@brobot2/shared'
+import type { ProviderCapabilityMap } from '../../../shared/runtime-ipc'
+import { platformHere } from './this-computer'
+
+const ASKS_FIRST = 'Asks before acting.'
+const ASKS_OUTSIDE = 'Works in this folder without asking. Asks before most changes outside it.'
+
+const PLACES = { mac: 'a Mac', windows: 'Windows', server: 'a Linux server' } as const
+
+/** What Ask does as the default for new conversations, whichever provider and place each one has. */
+export function askMeansByDefault(
+  capabilities: ProviderCapabilityMap | null,
+  nameOf: (provider: Provider) => string | undefined,
+): string {
+  const exceptions = Object.entries(capabilities ?? {}).flatMap(([provider, { approvals }]) => {
+    const name = nameOf(provider as Provider)
+    const places = approvals?.worksInItsFoldersUnasked?.map((place) => PLACES[place]).join(' or ')
+    return name && places
+      ? [`On ${places}, ${name} works in the conversation's folder without asking.`]
+      : []
+  })
+  return [ASKS_FIRST, ...exceptions].join(' ')
+}
+
+/** What Ask does for one provider's agent, which runs on this computer or on a server. */
+export function askMeans(
+  approvals: ProviderCapabilities['approvals'] | undefined,
+  onServer: boolean,
+): string {
+  const where = onServer ? 'server' : /mac/i.test(platformHere()) ? 'mac' : 'windows'
+  return approvals?.worksInItsFoldersUnasked?.includes(where) ? ASKS_OUTSIDE : ASKS_FIRST
+}
+
 /** Describes the selected mode without adding another permission rule. */
 export const YOLO_MEANS = 'Runs without asking. It can reach all your files.'

@@ -699,7 +699,7 @@ describe('one scan, surfaced twice (120 §7)', () => {
 
 /* ------------------------------------------------------------------ 8 · one scan */
 
-describe('Check homes', () => {
+describe('Find more', () => {
   it('Sessions runs it, and re-reads the list the scan just changed', async () => {
     const m = await open()
     expect(scans).toBe(0)

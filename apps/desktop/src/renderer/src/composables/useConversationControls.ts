@@ -5,7 +5,7 @@ import {
   type SetSessionSettingInput,
 } from '../../../shared/runtime-ipc'
 import { LEAVE_PLAN_UNAVAILABLE } from '../lib/plan-mode'
-import { YOLO_MEANS } from '../lib/approval-mode'
+import { askMeans, YOLO_MEANS } from '../lib/approval-mode'
 
 /**
  * A conversation's plan and approval mode, and what is queued for its next message, as the agent
@@ -15,6 +15,8 @@ import { YOLO_MEANS } from '../lib/approval-mode'
 export interface ConversationControlsSources {
   readonly session: () => CreatedSession | null
   readonly capabilities: () => ProviderCapabilityMap | null
+  /** Whether the conversation runs on a server rather than on this computer. */
+  readonly onServer: () => boolean
   readonly saving?: () => boolean
   /** Whether this host offers approval and planning changes. */
   readonly fixed: () => boolean
@@ -142,13 +144,12 @@ export function useConversationControls(
     const pending = session.pendingApprovalMode
     const auto = mode === 'auto'
     const word = modeWord(mode)
-    const nowSays = auto ? YOLO_MEANS : 'Asks before acting.'
+    // Indexed by the session's provider, never compared to one.
+    const status = sources.capabilities()?.[session.provider]?.approvals
+    const nowSays = auto ? YOLO_MEANS : askMeans(status, sources.onServer())
     const now = pending
       ? `${nowSays} ${modeWord(pending)} starts with your next message.`
       : `${nowSays} ${CHANGES_APPLY_NEXT}`
-    // Indexed by the session's provider, never compared to one.
-    const capabilities = sources.capabilities()
-    const status = capabilities?.[session.provider]?.approvals
     const changeable = !sources.fixed()
     const next = (pending ?? mode) === 'auto' ? 'ask' : 'auto'
     const pendingLine = pending ? `${modeWord(pending)} starts with your next message.` : null

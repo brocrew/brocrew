@@ -21,6 +21,8 @@ export interface PanelFromThePane extends FromThePane {
   /** Drawn from its ledger: its next start leaves planning, so plan first is not offered. */
   readonly recorded?: boolean | undefined
   readonly approvalSaving?: boolean | undefined
+  /** The conversation runs on a server rather than on this computer. */
+  readonly onServer?: boolean | undefined
 }
 </script>
 
@@ -229,6 +231,7 @@ const modelPick = useConversationModelPick({
   capabilities: () => props.capabilities ?? null,
 })
 const controls = useConversationControls({
+  onServer: () => props.fromPane?.onServer ?? false,
   session: () => props.session ?? null,
   capabilities: () => props.capabilities ?? null,
   fixed: () => props.fromPane?.fixed ?? true,

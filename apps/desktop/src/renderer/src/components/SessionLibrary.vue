@@ -23,6 +23,7 @@ import type {
   LibraryPage,
 } from '../../../shared/runtime-ipc'
 import { agentName, LIBRARY_QUERY_MAX } from '../../../shared/runtime-ipc'
+import { counted } from '../../../shared/count-words'
 import { useHomeScan } from '../lib/home-scan'
 import { useClientApi } from '../client-provider/injection'
 import { useLibraryRowActions } from '../composables/useLibraryRowActions'
@@ -115,7 +116,7 @@ const filters = ref<LibraryFilters>({ ...NO_FILTERS })
 const applied = ref({ filters: { ...NO_FILTERS }, query: '' })
 const loading = ref(false)
 const readFailed = ref(false)
-const CHECK_HOMES = 'Check homes'
+const CHECK_HOMES = 'Find more'
 const selectedClientApi = useClientApi()
 const nameOfProvider = useProviderNames(selectedClientApi)
 const homeScan = useHomeScan(selectedClientApi.sessions)
@@ -467,10 +468,10 @@ const groups = computed(() => {
           <h1 class="bb-page-title">All conversations</h1>
 
           <p v-if="counts" class="counts" data-cy="library-counts">
-            {{ counts.total }} conversations · {{ counts.ours }} ours · {{ counts.imported }}
-            imported ·
-            <span :class="{ emphasis: counts.notImported > 0 }">
-              {{ counts.notImported }} not imported
+            {{ counted(counts.total, 'conversation') }}
+            <template v-if="counts.imported > 0"> · {{ counts.imported }} imported</template>
+            <span v-if="counts.notImported > 0" class="emphasis">
+              · {{ counts.notImported }} not imported
             </span>
             <span v-if="counts.onlyHere > 0" class="only">
               · {{ counts.onlyHere }} of them survive only here

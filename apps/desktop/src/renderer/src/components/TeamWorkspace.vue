@@ -151,11 +151,7 @@ function pressForest(row: ForestRow): void {
     data-chat-theme="light"
   >
     <header class="team-header">
-      <div>
-        <p class="eyebrow">Workspace directory</p>
-        <h1 class="bb-page-title">Team</h1>
-        <p class="team-lede">Identities persist before and between conversations.</p>
-      </div>
+      <h1 class="bb-page-title">Team</h1>
       <button
         class="bb-button bb-button--primary"
         type="button"

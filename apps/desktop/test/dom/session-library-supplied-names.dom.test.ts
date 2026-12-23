@@ -123,8 +123,9 @@ it('uses selected names in home provenance while keeping recorded and imported o
   expect(row.querySelector('.row-mark.home')?.textContent?.trim()).toBe("in Fern's folder")
   expect(row.textContent).toContain("in Fern's own folder, not imported")
   expect(
-    out.view.q('library-row-claude:a').querySelector('.row-mark.ours')?.textContent?.trim(),
-  ).toBe('ours')
+    out.view.q('library-row-claude:a').querySelector('.row-mark'),
+    'one that ran here has no mark',
+  ).toBeNull()
   expect(
     out.view.q('library-row-codex:behind').querySelector('.row-mark.imported')?.textContent?.trim(),
   ).toBe('imported')
@@ -207,9 +208,9 @@ it('keeps unread and explicitly empty selected names distinct on home and gone p
     onDisk: true,
   }
   holdTheCatalogue()
-  expect(originChipOf(homeFact).label).toBe("in Claude's folder")
-  expect(originChipOf(homeFact, null).label).toBe("in the provider's folder")
-  expect(originChipOf(homeFact, '').label).toBe("in 's folder")
+  expect(originChipOf(homeFact)?.label).toBe("in Claude's folder")
+  expect(originChipOf(homeFact, null)?.label).toBe("in the provider's folder")
+  expect(originChipOf(homeFact, '')?.label).toBe("in 's folder")
 
   const out = await library('', true, '')
   const home = () => out.view.q('library-row-claude:unimported')

@@ -214,7 +214,7 @@ describe('Team workspace fold and door', () => {
     // ⚑ The premise: the filter really did empty the list, so this is about the sentence.
     expect(all.all('team-card-default')).toHaveLength(0)
     // ⛔ The count is the machine's and does not move…
-    expect(all.q('team-count').textContent).toBe('4')
+    expect(all.q('team-count-bar').textContent).toMatch(/^4\s*agents/)
     // …and the page says the FILTER found nothing, not that the machine has nobody.
     expect(all.all('team-none')).toHaveLength(0)
     expect(all.q('team-no-match').textContent).toContain('matches that')
