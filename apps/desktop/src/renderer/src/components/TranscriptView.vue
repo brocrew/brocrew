@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onScopeDispose, ref } from 'vue'
+import { computed, nextTick, onScopeDispose, ref, shallowRef, watch } from 'vue'
 import { cardLoadingWords, useCardJump } from '../composables/useCardJump'
 import { useOlderHistory } from '../composables/useOlderHistory'
 import { useLogging } from '../composables/useLogging'
 import { useStickToBottom } from '../composables/useStickToBottom'
 import { repliedAfter } from '../lib/asked-without-waiting'
-import { isAwaitingAnswer, itemKey, type ImageItem } from '../lib/transcript'
+import { isAwaitingAnswer, itemKey, type ImageItem, type TranscriptItem } from '../lib/transcript'
 import { drawsAsACard } from '../lib/draws-as-a-card'
 import { visibleItems } from '../lib/transcript-mode'
 import { takenBackGoAheadsThatMayCarryOn } from '../lib/plan-mode'
@@ -160,6 +160,55 @@ const {
   const last = shown.value.at(-1)
   return `${shown.value.length}:${last && 'text' in last ? last.text.length : 0}:${props.footprint}`
 })
+
+/**
+ * What the person answered here, with the last row and their place at that moment, until the answer
+ * is taken. A card folds up then. If that leaves the last row in view, they had only scrolled up to
+ * answer, and what comes next is followed. Someone who reads further up, or has gone on down to
+ * rows that came since, stays where they are.
+ */
+const answered = shallowRef<{ asked: string; last: HTMLElement; top: number } | null>(null)
+
+const lastRow = (box: HTMLElement): HTMLElement | undefined =>
+  [...box.querySelectorAll<HTMLElement>('.entry')].at(-1)
+
+function onAnswer(asked: string): void {
+  const box = el.value!
+  const last = props.atTail ? lastRow(box) : undefined
+  answered.value = last ? { asked, last, top: box.scrollTop } : null
+}
+
+function stillAsks(item: TranscriptItem, asked: string): boolean {
+  if (item.kind === 'permission' || item.kind === 'userInput')
+    return item.request.id === asked && isAwaitingAnswer(item)
+  if (item.kind === 'assistant') return item.id === asked && !answeredAssistantIds.value.has(asked)
+  const words = item.kind === 'tool' ? item.outgoing : undefined
+  const question = words && 'asked' in words ? words.asked : null
+  return (
+    question?.requestId === asked &&
+    question.answered === undefined &&
+    question.closed === undefined &&
+    question.note === undefined
+  )
+}
+
+watch(
+  () => {
+    const asked = answered.value?.asked
+    return asked !== undefined && !props.items.some((item) => stillAsks(item, asked))
+  },
+  async (taken) => {
+    if (!taken || !answered.value || !el.value) return
+    const { last, top } = answered.value
+    answered.value = null
+    // Read before the card folds up: the browser then moves the box along with the text in it.
+    const wentDown = el.value.scrollTop > top + 1 && lastRow(el.value) !== last
+    await nextTick()
+    if (wentDown || !last.isConnected || !el.value) return
+    const below = last.getBoundingClientRect().bottom - el.value.getBoundingClientRect().bottom
+    if (below <= 40) resumeFollow()
+  },
+)
 
 /**
  * Shares the follow's element and its single @scroll handler, so the order of the two is explicit.
@@ -415,7 +464,7 @@ defineExpose({ focusItem })
           :paths="props.paths"
           :can-answer="props.canSendAnswers && !answeredAssistantIds.has(row.item.id)"
           @open-document="(resourceId) => $emit('openDocument', resourceId)"
-          @answer="(text) => $emit('sendAnswer', text)"
+          @answer="(text) => (onAnswer(row.item.id), $emit('sendAnswer', text))"
         />
         <!-- Render calls that speak to another conversation as outgoing cards, as classified by the fold. Questions on those cards use the same `respond` action as other question cards. -->
         <OutgoingEntry
@@ -438,8 +487,8 @@ defineExpose({ focusItem })
           :take-back="props.takeBack"
           @open-conversation="(sessionId, briefOf) => $emit('openConversation', sessionId, briefOf)"
           @open-document="(resourceId) => $emit('openDocument', resourceId)"
-          @respond="(id, response) => $emit('respond', id, response)"
-          @move="(id, decision) => $emit('move', id, decision)"
+          @respond="(id, response) => (onAnswer(id), $emit('respond', id, response))"
+          @move="(id, decision) => (onAnswer(id), $emit('move', id, decision))"
           @open-answer="(callId, name) => $emit('openToolAnswer', callId, name)"
         />
         <ToolEntry
@@ -469,7 +518,9 @@ defineExpose({ focusItem })
           :provider="props.provider ?? null"
           :taken-without-this-window="props.takenWithoutThisWindow"
           :paths="props.paths"
-          @decide="(id, decision) => $emit('decide', id, decision, row.item.ordinal)"
+          @decide="
+            (id, decision) => (onAnswer(id), $emit('decide', id, decision, row.item.ordinal))
+          "
           @take-it-over="$emit('takeItOver')"
         />
         <QuestionCard
@@ -480,7 +531,9 @@ defineExpose({ focusItem })
           :own-agent="props.ownAgent ?? null"
           :taken-without-this-window="props.takenWithoutThisWindow"
           :paths="props.paths"
-          @respond="(id, response) => $emit('respond', id, response, row.item.ordinal)"
+          @respond="
+            (id, response) => (onAnswer(id), $emit('respond', id, response, row.item.ordinal))
+          "
           @take-it-over="$emit('takeItOver')"
         />
         <ThinkingEntry v-else-if="row.item.kind === 'thinking'" :item="row.item" />
