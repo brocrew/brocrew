@@ -1,0 +1,77 @@
+# Scratch (never merged): the update after 0.2.82 on Windows over a made-up workspace, and the way back. One size a run,
+# named by the tag: update-after-0282-win-<smoke|s200|s1000|s2000>-<n>.
+name: Update after 0.2.82 on Windows
+
+on:
+  push:
+    tags: ['update-after-0282-win-*']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  update:
+    runs-on: windows-2022
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: The two installers and the size
+        id: sizes
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_REF_NAME" in
+            *-smoke-*) n=20;; *-s200-*) n=200;; *-s1000-*) n=1000;; *-s2000-*) n=2000;; *) n=200;;
+          esac
+          echo "conversations=$n" >> "$GITHUB_OUTPUT"
+          new=$(node -p "require('./scripts/update-after-0282.json').new")
+          mkdir -p /c/bc/installers && cd /c/bc/installers
+          gh run download 51348978612 --repo "$GITHUB_REPOSITORY" -n brobot2-windows -D olddl
+          cp "$(find olddl -name 'BroCrew-Setup-*.exe' | head -1)" old.exe
+          gh run download "$new" --repo "$GITHUB_REPOSITORY" -n brobot2-windows -D newdl
+          cp "$(find newdl -name 'BroCrew-Setup-*.exe' | head -1)" new.exe
+          sha256sum old.exe new.exe; df -h /c | tail -1
+      - name: 0.2.82's own first start writes its workspace
+        shell: bash
+        run: |
+          node scripts/update-after-0282-windows.mjs --phase old --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size old
+      - name: Made-up conversations and the states left mid-work, with the app closed
+        shell: bash
+        continue-on-error: true
+        env:
+          FS_MODE: fill
+          FS_STATES: '1'
+          FS_FILE: C:\bc\data\brobot2.sqlite
+          FS_CONV: ${{ steps.sizes.outputs.conversations }}
+        run: |
+          df -h /c | tail -1
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart.test.ts --maxWorkers=1 > /c/bc/fill.log 2>&1 || true
+          sed 's/\x1b\[[0-9;]*m//g' /c/bc/fill.log | tail -25
+          grep -q "^FS filled" /c/bc/fill.log
+          df -h /c | tail -1
+      - name: Today's main goes over it and starts
+        shell: bash
+        run: |
+          node scripts/update-after-0282-windows.mjs --phase new --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size new
+      - name: 0.2.82 is put back over it
+        shell: bash
+        run: |
+          node scripts/update-after-0282-windows.mjs --phase back --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size back
+      - name: Keep the evidence, whatever happened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-after-0282-${{ steps.sizes.outputs.conversations }}
+          path: |
+            C:\bc\evidence
+            C:\bc\fill.log
+          if-no-files-found: warn
