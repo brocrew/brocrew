@@ -12,8 +12,6 @@ import { takesAMessage, type ComposerState } from '../lib/composer-state'
 import { isWorking } from '../lib/who-is-idle'
 import type { ConversationPaneProps } from '../lib/conversation-pane-props'
 
-const SWITCHING_BLOCK = 'Switching model…'
-
 /** What the composer may do now: its state, what blocks a send, the go-ahead and Stop. */
 export function useComposerFacts(
   props: Pick<ConversationPaneProps, 'draft' | 'handing' | 'identities' | 'launching' | 'record'>,
@@ -105,7 +103,6 @@ export function useComposerFacts(
     // not the card's advice.
     if (props.record.phase === 'closing') reasons.push({ words: CLOSING_BLOCK })
     if (!takesAMessage(composerState.value)) return reasons
-    if ((props.record.switching ?? 0) > 0) reasons.push({ words: SWITCHING_BLOCK })
     if (signInSuperseded.value) reasons.push({ words: SIGN_IN_SUPERSEDED_BLOCK })
     const command = aCommandInTheBox(props.draft, control.value.commands)
     if (command !== null && props.handing.staged.length > 0)

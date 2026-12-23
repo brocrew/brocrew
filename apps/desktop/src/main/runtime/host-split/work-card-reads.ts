@@ -23,6 +23,7 @@ import {
   type Startable,
   type WhoOwesIt,
 } from './deliveries'
+import { whatHeldWordsWaitFor } from '../session-disclosures'
 import type { ItsLedger, QuestionLedger, StateLedger, WorkOutOf } from '../work-records'
 import { REQUEST_IS_OPEN, aPersonOwesAnAnswerIn } from '../../../shared/questions'
 import { notedInBoth, rowsUnreadOnce, type RowsUnread } from '../../../shared/rows-unread'
@@ -189,8 +190,11 @@ export class WorkCardReads {
       slot === undefined &&
       this.deps.store.theOpenTurn(sessionId) !== null &&
       recordedServerLaunch(this.deps.store, sessionId) !== undefined
+    const waitingForAPick =
+      session !== null && somethingRunnableIsHeld(session) ? whatHeldWordsWaitFor(session) : null
     const active =
       detachedTurn ||
+      waitingForAPick !== null ||
       this.host.startsInFlight().has(sessionId) ||
       this.host.arrivals().has(sessionId) ||
       (slot !== undefined && !going && (slot.session === null || status === 'working' || replying))
@@ -213,6 +217,7 @@ export class WorkCardReads {
         active,
         ...(status === 'waiting_permission' ? { parkedOnACard: true } : {}),
         ...(starting ? { starting } : {}),
+        ...(waitingForAPick === null ? {} : { waitingForAPick }),
         waitingOnTheAnswerOf: owed.waitingOnTheAnswerOf,
         waitingOnTheAnswerSince: owed.waitingOnTheAnswerSince,
         owesAnAnswerTo: owed.owesAnAnswerTo,

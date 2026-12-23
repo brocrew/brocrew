@@ -6,7 +6,7 @@ import { create, fixture } from './lib/a-server-conversation'
 import { RecordingSink } from './lib/host-fixture'
 
 /**
- * The window holds sends until a pick is answered. A server's model list is read over an ssh run of
+ * The next turn waits until a pick is answered. A server's model list is read over an ssh run of
  * its own, so a server that goes away mid-read ends that ssh, which has to answer the pick.
  */
 

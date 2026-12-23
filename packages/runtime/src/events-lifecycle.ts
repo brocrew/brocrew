@@ -184,6 +184,8 @@ export const errorEventSchema = z.object({
   thinking: z.literal(true).optional(),
   /** The adapter ended the session after a check failed; the provider did not stop on its own. */
   endedByItsAdapter: z.literal(true).optional(),
+  /** Set when this app wrote the line about the conversation: no fault in the turn it came during. */
+  wordOf: z.literal('this-app').optional(),
 })
 
 /**

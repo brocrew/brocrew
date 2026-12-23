@@ -16,7 +16,7 @@ import {
 import type { Provider } from '@brobot2/shared'
 import type { ProviderLimitAccountLife, ProviderLimitSeen } from '../../../shared/provider-limit'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import type { ProviderLimitDisclosure } from '../session-disclosures'
+import { type ProviderLimitDisclosure, whatHeldWordsWaitFor } from '../session-disclosures'
 import { type ReadingInUse, limitsOfTheAccountInUse } from '../../usage-readings/limits-in-use'
 import type { RuntimeHostDeps } from '../host-dependencies'
 import { type SessionSlot, onItsWayOut } from './session-slot'
@@ -248,7 +248,7 @@ export class ProviderLimitReads {
 
   providerLimitDisclosures(
     session: HostedSession,
-    queued = queuedDisclosure(session.mailbox),
+    queued = queuedDisclosure(session.mailbox, whatHeldWordsWaitFor(session)),
   ): ProviderLimitDisclosure {
     const now = this.host.now()
     const origins = new Map(session.mailbox.map((message) => [message.id, aPersonsOwn(message)]))

@@ -86,8 +86,6 @@ export interface SessionRecord {
   missingBeyondTheList: number
 
   busy: boolean
-  /** Model or effort picks not yet answered; a message waits for them. */
-  switching?: number
   /** The last failure from a command for this session. */
   error: string | null
   errorRefusedAs?: LaunchRefusal | null

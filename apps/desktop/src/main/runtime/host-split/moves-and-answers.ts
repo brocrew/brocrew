@@ -74,6 +74,7 @@ interface MovesAndAnswersHost {
   aPersonsWindowTakesIt(sessionId: string, window: RuntimeEventSink | null): ResumedSession | null
   appendInTheTransaction(conversation: string, event: IntoItsLedger): () => void
   assertCanTakeTurn: TurnGate['assertCanTakeTurn']
+  noPickIsOnItsWay(sessionId: string): Promise<void>
   deliverAnswer(
     ...answered: Parameters<QuestionsItRaises['deliverAnswer']>
   ): ReturnType<QuestionsItRaises['deliverAnswer']>
@@ -395,6 +396,7 @@ export class MovesAndAnswers {
     if (this.host.runsNow(offer.destination)) {
       try {
         this.host.aPersonsWindowTakesIt(offer.destination, theSurfaceAsking(by))
+        await this.host.noPickIsOnItsWay(offer.destination)
         const targetSession = this.host.requireToMessage(offer.destination, by)
         await this.host.assertCanTakeTurn(targetSession, 'queue', {
           text: original.event.text,

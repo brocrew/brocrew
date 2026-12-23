@@ -242,8 +242,16 @@ export class GiveWorkDoors {
   }
 
   switchedFor(conversation: string, choice: ModelAndEffort): WhatItRunsOn['how'] {
+    const isTheChoice = (model: string, effort: string | null): boolean =>
+      sameModel(model, choice.model) && effort === choice.effort
     const now = this.thePairItRunsOn(conversation)
-    if (now !== null && sameModel(now.model, choice.model) && now.effort === choice.effort) {
+    // The saved pair too: a program out of reach is told that one once it is met again.
+    const saved = this.host.deps().store.whatItRunsOn(conversation)
+    if (
+      now !== null &&
+      isTheChoice(now.model, now.effort) &&
+      (saved?.model == null || isTheChoice(saved.model, saved.reasoningEffort))
+    ) {
       return 'unchanged'
     }
     this.thePairSetOn(conversation, choice)
@@ -251,8 +259,9 @@ export class GiveWorkDoors {
   }
 
   switchedBack(conversation: string, wrote: ModelAndEffort, was: ModelAndEffort | null): void {
-    const now = this.thePairItRunsOn(conversation)
-    if (now === null || now.model !== wrote.model || now.effort !== wrote.effort) return
+    // The saved pair, not the provider's: a program out of reach never took the one it was told.
+    const now = this.host.deps().store.whatItRunsOn(conversation)
+    if (now?.model !== wrote.model || now.reasoningEffort !== wrote.effort) return
     this.thePairSetOn(conversation, was)
   }
 

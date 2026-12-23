@@ -8,7 +8,8 @@ import { type Provider } from '@brobot2/shared'
 import { prepareHandedFiles } from './handed-files'
 import type { RuntimeChangeMessage } from '../../../shared/runtime-ipc'
 import { MAX_TURN_PARTS } from '../../../shared/runtime-ipc'
-import type { PressStamp } from '../../../shared/mailbox'
+import type { PickOnItsWay } from '../../../shared/agent-state-contracts'
+import { heldOrder, type PressStamp } from '../../../shared/mailbox'
 import type { HandedPath } from '../../../shared/attachment-contracts'
 import type { QueuedMessageEvent, MailboxKind } from '../../../shared/conversation-events'
 import type { WaitingMessage } from '../../db/session-store'
@@ -264,6 +265,28 @@ export class HeldQueue {
       ...queued.authorship,
     })
     this.host.publishStateIfChanged(session)
+  }
+
+  /**
+   * A pick was refused: the conversation says so, and a person's words sent after it end here,
+   * unsent, since they were meant for what it set. The rest go on what it still runs on.
+   */
+  aPickWasRefused(
+    session: HostedSession,
+    { of, pressed }: { readonly of: PickOnItsWay; readonly pressed: PressStamp },
+    why: string,
+  ): void {
+    const press = { pressed, since: pressed.at }
+    for (const queued of session.mailbox.filter(aPersonsOwn)) {
+      if (heldOrder(press, queued) < 0) this.abandonHeldMessage(session, queued, why)
+    }
+    this.host.publishOurs(session, {
+      type: 'error',
+      message: why,
+      presentation: { message: `Couldn’t switch the ${of}.` },
+      fatal: false,
+      wordOf: 'this-app',
+    })
   }
 
   goesAlone(session: HostedSession, text: string, from: TurnOrigin | null): boolean {

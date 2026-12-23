@@ -114,7 +114,8 @@ export function standingWord(facets: AgentFacets, state?: AgentState): string {
     return facets.waiting === undefined ? standing : WORK_STATE_WORD[facets.waiting]
   }
   if (standing === 'stalled') return WORK_STATE_WORD.stalled
-  if (standing === 'working') return agentStateWords({ is: 'active' })
+  if (standing === 'working')
+    return agentStateWords(state?.is === 'active' ? state : { is: 'active' })
   if (standing === 'answered') {
     const outcome = facets.work?.state === 'answered' ? facets.work.outcome : null
     return outcome === null ? WORK_STATE_WORD.answered : `${WORK_STATE_WORD.answered} (${outcome})`

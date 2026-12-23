@@ -293,6 +293,7 @@ export class SendBlock {
       if (
         how.ifItLosesTheRace === 'hold-it' &&
         (aPersonIsAsking(by) ||
+          error instanceof TurnInProgress ||
           this.host.homeCopies.get(session.provider)?.get(sessionSignInKey(session))?.state ===
             'pending') &&
         this.host.aReopenCarriesIt(error, by, session)

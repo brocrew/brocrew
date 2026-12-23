@@ -1,3 +1,4 @@
+import type { PickOnItsWay } from '../../shared/agent-state-contracts'
 import type { AgentInfo, RuntimeEvent, SessionHandle } from '@brobot2/runtime'
 import { providerDescriptor, type Provider } from '@brobot2/shared'
 import {
@@ -143,6 +144,28 @@ export function approvalDisclosure(session: {
   }
 }
 
+interface PicksOfASession {
+  nextConnectionPick?: () => SessionSettingsDisclosure['nextConnection']
+  thePickOnItsWay?: () => PickOnItsWay | null
+}
+
+/**
+ * The pick that comes before the next turn: a model or effort still being applied, or another
+ * connection, which its next start runs on and is a model switch to whoever picked it.
+ */
+export function thePickThatComesFirst(session: PicksOfASession): PickOnItsWay | null {
+  return (
+    session.thePickOnItsWay?.() ?? (session.nextConnectionPick?.() === undefined ? null : 'model')
+  )
+}
+
+/** The pick held words wait for, once no turn they also wait for is running. */
+export function whatHeldWordsWaitFor(
+  session: PicksOfASession & { handle: Pick<SessionHandle, 'status'> },
+): PickOnItsWay | null {
+  return session.handle.status() === 'idle' ? thePickThatComesFirst(session) : null
+}
+
 /**
  * Read from the handle on every call, never cached; `publishStateIfChanged`
  * dedupes on this object's JSON.
@@ -154,6 +177,7 @@ export function sessionDisclosures(session: {
   currentProviderLimits?: () => ProviderLimitDisclosure
   reportedBefore?: ReportedModel | null
   nextConnectionPick?: () => SessionSettingsDisclosure['nextConnection']
+  thePickOnItsWay?: () => PickOnItsWay | null
   grants?: readonly HeldGrant[]
   recordedOn?: string
 }): {
@@ -176,7 +200,7 @@ export function sessionDisclosures(session: {
     approval: approvalDisclosure(session),
     plan: { planNeedsGoAhead: session.handle.planNeedsGoAhead },
     settings,
-    queued: queuedDisclosure(session.mailbox),
+    queued: queuedDisclosure(session.mailbox, whatHeldWordsWaitFor(session)),
     ...session.currentProviderLimits?.(),
     // The latched flag: `checkSignIn()` can need a Keychain read, too costly on every publish.
     ...(session.handle.signInSuperseded === undefined

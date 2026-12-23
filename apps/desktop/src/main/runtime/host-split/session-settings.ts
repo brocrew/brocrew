@@ -22,6 +22,10 @@ import {
 import { type Provider } from '@brobot2/shared'
 import type { RecordedSession, SessionStore } from '../../db/session-store'
 import type { SessionSettingRows } from '../../database/index'
+import type { PickOnItsWay } from '../../../shared/agent-state-contracts'
+import type { PressStamp } from '../../../shared/mailbox'
+import { errorMessage } from '@brobot2/runtime/wire-values'
+import { tellTheHandle } from './tell-the-handle'
 import { whyNoSettingForItsNextStart } from './reopens'
 import type { HostedSession } from './hosted-session'
 import { onItsWayOut, type SessionSlot } from './session-slot'
@@ -50,6 +54,16 @@ interface SessionSettingsHost {
   require(sessionId: string, by: Caller): HostedSession
   stateMayHaveMoved(conversation: string): void
   theOneInItsPlace(sessionId: string): string
+  /** Where a press stands among a person's messages to that conversation. */
+  stampAPress(conversation: string): PressStamp
+  /** What a refused pick held: a person's words sent after it end unsent, and it is said. */
+  aPickWasRefused(
+    session: HostedSession,
+    pick: { readonly of: PickOnItsWay; readonly pressed: PressStamp },
+    why: string,
+  ): void
+  /** What a pick on its way held may go. */
+  letWhatAPickHeldGo(session: HostedSession): void
   thePairItRunsOn(conversation: string): ModelAndEffort | null
   noteUserCommand(
     sessionId: string,
@@ -70,18 +84,37 @@ interface SetAlongside {
   effort?: string
 }
 
-/** A model or effort a person picked that is not on its conversation's row yet. */
+interface Wait {
+  readonly over: Promise<void>
+  readonly end: () => void
+}
+function aWait(): Wait {
+  let end = (): void => {}
+  const over = new Promise<void>((resolve) => (end = resolve))
+  return { over, end }
+}
+
+/** A model or effort a person picked that is not on its conversation's row yet: no turn starts. */
 interface PendingPick {
   readonly sessionId: string
+  readonly of: PickOnItsWay
+  readonly pressed: PressStamp
+  /** Open until the pick is answered, refused or replaced: an answer may never come. */
+  wait: Wait
   /** What they picked; a part only a provider's list could name is left out. */
   readonly picked: {
     readonly model?: string
     readonly effort?: string
     readonly connectionId?: string
   }
+  /** Set once its press has been answered. */
+  answered?: true
   /** Set once the quit has saved it: its change then touches nothing more and answers this. */
   keptByTheQuit?: SessionSettingChanged
 }
+
+/** Why a pick was not made: work given after it replaced it, and that work reached nobody. */
+const NOT_MADE = 'Work given meanwhile named another, and was not delivered. Pick again.'
 
 /** A conversation's mode, model, effort or plan mode, changed live or kept for its next start. */
 export class SessionSettings {
@@ -127,11 +160,72 @@ export class SessionSettings {
 
   private quitHasBegun = false
 
+  /** The picks stay on their way, so nothing they hold goes out while the app closes. */
   keepThePendingPicks(): void {
     this.quitHasBegun = true
-    const pending = [...this.newestSettingPress.values()]
-    this.newestSettingPress.clear()
-    for (const pick of pending) this.keepAsPicked(pick)
+    for (const pick of this.newestSettingPress.values()) this.keepAsPicked(pick)
+  }
+
+  /** The picks still being applied there, by what was pressed; each kept under the id it was made on. */
+  private picksOnTheirWay(sessionId: string): [string, PendingPick][] {
+    const itself = this.host.theOneInItsPlace(sessionId)
+    return [...this.newestSettingPress].filter(
+      ([, pick]) => this.host.theOneInItsPlace(pick.sessionId) === itself,
+    )
+  }
+
+  /** What the next turn waits for: a model pick still being applied, else an effort's, else none. */
+  thePickOnItsWay(sessionId: string): PickOnItsWay | null {
+    const kinds = this.picksOnTheirWay(sessionId).map(([, pick]) => pick.of)
+    return kinds.includes('model') ? 'model' : (kinds[0] ?? null)
+  }
+
+  /** For a turn with no words to hold: waits until no pick is on its way. */
+  async noPickIsOnItsWay(sessionId: string): Promise<void> {
+    for (;;) {
+      const picks = this.picksOnTheirWay(sessionId)
+      if (picks.length === 0) return
+      // A quit leaves its picks on their way, so what waits for them never goes in this run.
+      if (this.quitHasBegun) throw new Error('BroCrew is closing.')
+      await Promise.all(picks.map(([, pick]) => pick.wait.over))
+    }
+  }
+
+  /**
+   * A give named a model or an effort after these picks: they write nothing, and hold nothing.
+   * Answers how to put them back where that give then reached nobody.
+   */
+  aGiveNamed(
+    sessionId: string,
+    named: { readonly model: boolean; readonly effort: boolean },
+  ): () => void {
+    const replaced = this.picksOnTheirWay(sessionId).filter(
+      ([, pick]) => named.model || (named.effort && pick.of === 'effort'),
+    )
+    for (const [pressed, pick] of replaced) {
+      this.newestSettingPress.delete(pressed)
+      pick.wait.end()
+    }
+    if (replaced.length > 0) this.letGo(sessionId)
+    return () => {
+      for (const [pressed, pick] of replaced) {
+        if (this.newestSettingPress.has(pressed)) continue
+        if (pick.answered !== true) {
+          pick.wait = aWait()
+          this.newestSettingPress.set(pressed, pick)
+        } else {
+          const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session
+          if (session != null) this.host.aPickWasRefused(session, pick, NOT_MADE)
+        }
+      }
+    }
+  }
+
+  private letGo(sessionId: string): void {
+    if (this.thePickOnItsWay(sessionId) !== null) return
+    const session = this.host.slots().get(this.host.theOneInItsPlace(sessionId))?.session ?? null
+    this.host.stateMayHaveMoved(sessionId)
+    if (session !== null) this.host.letWhatAPickHeldGo(session)
   }
 
   /** Saved with no list asked; its change then writes nothing more and answers what the row holds. */
@@ -174,29 +268,71 @@ export class SessionSettings {
     by: Caller,
     alongside: SetAlongside,
   ): Promise<SessionSettingChanged> {
+    if (change.kind === 'planMode') {
+      return this.onceStarted(sessionId, (now) => this.applyTheSetting(now, change, by))
+    }
     sessionId = this.host.theOneInItsPlace(sessionId)
-    const starting = this.host.slots().get(sessionId)
-    if (starting?.session === null && !onItsWayOut(starting)) {
-      await Promise.allSettled([starting.arrived])
-      sessionId = this.host.theOneInItsPlace(sessionId)
-    }
-    // Gate before asking any provider list, then check again after the await.
-    if (change.kind !== 'planMode' && this.aSettingForItsNextStart(sessionId, by) === null) {
-      this.host.require(sessionId, by)
-    }
-    if (change.kind === 'planMode') return this.applyTheSetting(sessionId, change, by)
     const pressed = `${change.kind}:${sessionId}`
-    const pick: PendingPick = { sessionId, picked: this.whatWasPicked(sessionId, change) }
-    if (this.quitHasBegun) return this.keepAsPicked(pick)
+    // An effort picked after a model is set after it, so the model's own effort never replaces it.
+    const modelFirst =
+      change.kind === 'reasoningEffort'
+        ? this.newestSettingPress.get(`model:${sessionId}`)?.wait.over
+        : undefined
+    const pick: PendingPick = {
+      sessionId,
+      of: change.kind === 'model' ? 'model' : 'effort',
+      pressed: this.host.stampAPress(sessionId),
+      wait: aWait(),
+      picked: this.whatWasPicked(sessionId, change),
+    }
+    this.newestSettingPress.get(pressed)?.wait.end()
     this.newestSettingPress.delete(pressed)
     this.newestSettingPress.set(pressed, pick)
+    this.host.stateMayHaveMoved(sessionId)
+    if (this.quitHasBegun) return this.keepAsPicked(pick)
+    const stands = (): boolean => this.newestSettingPress.get(pressed) === pick
     try {
+      // Gate before asking any provider list, then check again after the await.
+      sessionId = await this.onceStarted(sessionId, (now) => {
+        if (this.aSettingForItsNextStart(now, by) === null) this.host.require(now, by)
+        return now
+      })
+      await modelFirst
       return await this.applyTheSetting(sessionId, change, by, { pressed, pick, alongside })
     } catch (error) {
       if (pick.keptByTheQuit !== undefined) return pick.keptByTheQuit
+      if (stands()) {
+        // Words sent after it were meant for what it picked; a start under way holds them till then.
+        await this.onceStarted(sessionId, (now) => {
+          const session = this.host.slots().get(now)?.session ?? null
+          if (session !== null && stands()) {
+            this.host.aPickWasRefused(session, pick, errorMessage(error))
+          }
+        })
+      }
       throw error
     } finally {
-      if (this.newestSettingPress.get(pressed) === pick) this.newestSettingPress.delete(pressed)
+      pick.answered = true
+      if (stands() && pick.keptByTheQuit === undefined) {
+        this.newestSettingPress.delete(pressed)
+        this.letGo(sessionId)
+      }
+      pick.wait.end()
+    }
+  }
+
+  /** Runs `then` on the conversation there now, in the same step as finding no start under way. */
+  private async onceStarted<T>(
+    sessionId: string,
+    then: (sessionId: string) => T | Promise<T>,
+  ): Promise<T> {
+    let waitedFor: SessionSlot | undefined
+    for (;;) {
+      const now = this.host.theOneInItsPlace(sessionId)
+      const slot = this.host.slots().get(now)
+      if (slot?.session !== null || slot === waitedFor || onItsWayOut(slot)) return then(now)
+      waitedFor = slot
+      await Promise.allSettled([slot.arrived])
     }
   }
 
@@ -244,11 +380,28 @@ export class SessionSettings {
     by: Caller,
     press?: { readonly pressed: string; readonly pick: PendingPick; alongside: SetAlongside },
   ): Promise<SessionSettingChanged> {
-    const { named, list, provider } =
-      change.kind === 'planMode'
-        ? { named: change, list: null, provider: undefined }
-        : await this.theSettingNamed(sessionId, change)
-    sessionId = this.host.theOneInItsPlace(sessionId)
+    if (change.kind === 'planMode') {
+      return this.applyWhatItNames(sessionId, { named: change, list: null }, by)
+    }
+    const named = await this.theSettingNamed(sessionId, change)
+    // A message can have begun a start while the list was read.
+    return this.onceStarted(sessionId, (now) => this.applyWhatItNames(now, named, by, press))
+  }
+
+  private async applyWhatItNames(
+    sessionId: string,
+    {
+      named,
+      list,
+      provider,
+    }: {
+      readonly named: PickNamed | Extract<SettingChange, { kind: 'planMode' }>
+      readonly list: TheListAsked | null
+      readonly provider?: Provider
+    },
+    by: Caller,
+    press?: { readonly pressed: string; readonly pick: PendingPick; alongside: SetAlongside },
+  ): Promise<SessionSettingChanged> {
     if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
     const overtaken =
       press !== undefined && this.newestSettingPress.get(press.pressed) !== press.pick
@@ -269,6 +422,14 @@ export class SessionSettings {
           .settingRows()
           .keepAPersonsChoice(sessionId, this.theChoiceNamed(named, requestedConnection))
         this.setAlongside(named, press)
+        // A start that read the row before that write runs what it read until it is told.
+        const slot = this.host.slots().get(sessionId)
+        if (slot !== undefined && slot.session !== null && !onItsWayOut(slot)) {
+          tellTheHandle(slot.session.handle, sessionId, {
+            ...(named.kind === 'model' ? { model: named.model } : {}),
+            ...(named.effort === undefined ? {} : { effort: { value: named.effort ?? undefined } }),
+          })
+        }
       }
       const row = this.deps.store.findLive(sessionId)
       const connectionId = this.deps.store.connectionOf(sessionId)
@@ -324,12 +485,16 @@ export class SessionSettings {
         // A later press, made while the model was set, sets its own effort.
         if (
           named.effort !== undefined &&
+          press?.pick.keptByTheQuit === undefined &&
           (press === undefined || this.newestSettingPress.get(press.pressed) === press.pick)
         ) {
           await session.handle.setReasoningEffort(named.effort ?? undefined)
           this.setAlongside(named, press)
         }
         if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
+        if (this.aGiveReplaced(press)) {
+          return { settings: settingsDisclosure(session), thePick: null }
+        }
         await this.host.recordCommand(
           session,
           () => {
@@ -347,6 +512,9 @@ export class SessionSettings {
       case 'reasoningEffort':
         await session.handle.setReasoningEffort(named.effort ?? undefined)
         if (press?.pick.keptByTheQuit !== undefined) return press.pick.keptByTheQuit
+        if (this.aGiveReplaced(press)) {
+          return { settings: settingsDisclosure(session), thePick: null }
+        }
         await this.host.recordCommand(
           session,
           () =>
@@ -395,6 +563,11 @@ export class SessionSettings {
       list === null ? null : await this.aPersonPickedItFor(sessionId, session.provider, pair, list)
     this.host.publishStateIfChanged(session)
     return { settings: settingsDisclosure(session), thePick }
+  }
+
+  /** Whether a give took this press's place while the provider was told: the give wrote its own. */
+  private aGiveReplaced(press: { readonly pressed: string } | undefined): boolean {
+    return press !== undefined && !this.newestSettingPress.has(press.pressed)
   }
 
   /** An effort the person named with a model, once set, where it is not the one it ran at. */

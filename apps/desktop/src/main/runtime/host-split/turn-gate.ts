@@ -1,4 +1,5 @@
 import type { HostedSession } from './hosted-session'
+import { thePickThatComesFirst } from '../session-disclosures'
 import type { PressStamp } from '../../../shared/mailbox'
 import { ItStoppedUnderTheDelivery } from './deliveries'
 import type { WhatTheGateIsAsked, WhatTheGateDecided } from './whose-words'
@@ -24,6 +25,7 @@ import type { SessionSlot } from './session-slot'
 /** What TurnGate reaches in RuntimeHost, each read only when called. */
 interface TurnGateHost {
   itStoppedUnder(session: HostedSession): boolean
+  noPickIsOnItsWay(sessionId: string): Promise<void>
   anEarlierSendIsUnsettled(conversation: string, pressed: PressStamp): boolean
   theProgramLoginReaches(session: HostedSession): boolean
   commandListWaitMs(): number
@@ -90,7 +92,7 @@ export class TurnGate {
     if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt) return false
     this.assertAcceptsMessages(session, 'send')
     if (this.keyChangedSinceStart(session)) this.signInMoved(session, 'send', true)
-    if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
+    if (thePickThatComesFirst(session) !== null) throw new TurnInProgress()
     // A plain Send may pass Queue, but cannot pass an earlier Send still preparing its input.
     return pressed === undefined || !this.host.anEarlierSendIsUnsettled(session.id, pressed)
   }
@@ -102,8 +104,14 @@ export class TurnGate {
   ): Promise<WhatTheGateDecided> {
     this.assertAcceptsMessages(session, verb)
     if (session.nextConnectionPick() === undefined) await this.assertSignInCurrent(session, verb)
-    if (session.nextConnectionPick() !== undefined) throw new TurnInProgress()
+    if (thePickThatComesFirst(session) !== null) throw new TurnInProgress()
     return this.whatTheseWordsAre(session, content)
+  }
+
+  /** For a turn with no words to hold, such as a compaction: it goes once a pick has ended. */
+  async readyWithNoWords(session: HostedSession): Promise<void> {
+    await this.host.noPickIsOnItsWay(session.id)
+    await this.assertSignInCurrent(session, 'send')
   }
 
   async whatTheseWordsAre(

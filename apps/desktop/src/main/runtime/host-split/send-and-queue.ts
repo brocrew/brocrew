@@ -19,6 +19,7 @@ import {
 import { recheckHandedPaths } from '../handed-path'
 import { admitInterrupt } from '../interrupt-rails'
 import type { FactsAQueueCarries } from '../message-records'
+import { TurnInProgress } from '@brobot2/runtime'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import type { TurnOrigin } from '../turn-origin'
 import { AStartAfterItsWordsWereKept } from './deliveries'
@@ -126,7 +127,8 @@ export class SendAndQueue {
           from: this.host.originOf(by),
         })
       } catch (error) {
-        if (!aPersonIsAsking(by) || !this.host.aReopenCarriesIt(error, by, session)) throw error
+        if (!aPersonIsAsking(by) && !(error instanceof TurnInProgress)) throw error
+        if (!this.host.aReopenCarriesIt(error, by, session)) throw error
         await this.host.whatTheseWordsAre(session, {
           text,
           attached: attachments.length,
@@ -259,7 +261,7 @@ export class SendAndQueue {
   }
 
   /** Never before anything already held there, so a clock set back cannot put a press ahead. */
-  private stampAPress(conversation: string): PressStamp {
+  stampAPress(conversation: string): PressStamp {
     const held = this.host.slots().get(this.host.theOneInItsPlace(conversation))?.session?.mailbox
     const newest = Math.max(
       0,

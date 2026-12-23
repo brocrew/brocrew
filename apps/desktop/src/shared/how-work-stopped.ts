@@ -72,9 +72,9 @@ export interface StopReading {
 const NOTHING_HAS_SAID: StopReading = { how: 'nothing-has-said', who: null, asker: null }
 
 /**
- * Takes one turn's rows only; the caller narrows by turn_id. Any error row marks a fault, fatal or
- * not, because a recoverable failure emits error{fatal:false} before turn failed. The last ask
- * wins.
+ * Takes one turn's rows only; the caller narrows by turn_id. Any error row but this app's own marks
+ * a fault, fatal or not, because a recoverable failure emits error{fatal:false} before turn failed.
+ * The last ask wins.
  */
 export function howWorkStopped(entries: readonly PersistedEventInfo[]): StopReading {
   let asked: StopReading['who'] = null
@@ -101,7 +101,7 @@ export function howWorkStopped(entries: readonly PersistedEventInfo[]): StopRead
       continue
     }
     if (event.type === 'error') {
-      faulted = true
+      if (event.wordOf !== 'this-app') faulted = true
       continue
     }
     if (event.type === 'turn') ended = event.state

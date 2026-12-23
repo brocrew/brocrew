@@ -1,4 +1,4 @@
-import type { AgentState } from '../agent-state-contracts'
+import type { AgentState, PickOnItsWay } from '../agent-state-contracts'
 import type { MailboxKind, PersistedEventInfo, TranscriptEvent } from '../conversation-events'
 import type {
   ConversationProviderBlock,
@@ -175,6 +175,8 @@ export interface QueuedMessageDisclosure {
   /** An additional provider hold on these words; a person's own words are exempt. */
   readonly holdReason?: ProviderLimitHoldReason | null
   readonly holdReasonStatus?: 'current' | 'unavailable'
+  /** Held until a model or effort pick has been applied. */
+  readonly waitsForAPick?: PickOnItsWay
   /** Required here; older ledger rows lack it. */
   kind: MailboxKind
   /**

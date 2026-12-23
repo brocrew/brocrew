@@ -16,6 +16,7 @@ import type {
   ReplacesEvent,
   ReplacedByEvent,
   RestoredFromTheArchiveEvent,
+  TranscriptEvent,
 } from '../../../shared/conversation-events'
 import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import type {
@@ -53,6 +54,8 @@ import type {
  * straight into the ledger.
  */
 export type RecordedOurs =
+  // A model or effort pick that was refused.
+  | Extract<TranscriptEvent, { type: 'error' }>
   | WorkReconciliationEvent
   | ProviderFailureReconciliationEvent
   | WorkRecoveryEvent
