@@ -99,6 +99,9 @@ interface LaunchTraceDetail extends TraceContext {
   configuredCount?: number
   discoveredCount?: number
   serverCount?: number
+  plugins?: readonly string[]
+  /** The same plugins as at the read before. */
+  unchanged?: boolean
   pending?: readonly string[]
   off?: readonly string[]
   unknown?: boolean
@@ -142,7 +145,31 @@ export function createRouteAdmissionTrace(sink?: RouteAdmissionSink) {
   })
 }
 
-/** A route admission step, as one log line carrying whatever the event holds. */
+/** Steps that say only that a route came, was read again or went, unless they carry a failure. */
+const ROUTINE: ReadonlySet<AdmissionEventName> = new Set([
+  'route-configured',
+  'route-issued',
+  'route-close-start',
+  'route-close-complete',
+  'source-refresh',
+  'release-received',
+  'source-retired',
+])
+
+function allIsWell(event: RouteAdmissionEvent): boolean {
+  if (event.condition || event.error || event.failureStage) return false
+  if (event.event === 'launch-discovery')
+    return event.outcome === 'discovered' && event.discoveredCount !== 0
+  // The read names every plugin; its line for each one, and a read that found the same, add nothing.
+  if (event.event === 'launch-attachment')
+    return event.outcome !== 'failed' && (event.server !== undefined || event.unchanged === true)
+  return ROUTINE.has(event.event)
+}
+
+/**
+ * A route admission step, as one log line carrying whatever the event holds. When all is well an
+ * agent leaves one, at its start, naming its plugins, and another only when those change.
+ */
 export function recordRouteAdmissionTrace(event: RouteAdmissionEvent): void {
-  logInfo('route', event.event, { ...event })
+  if (!allIsWell(event)) logInfo('route', event.event, { ...event })
 }
