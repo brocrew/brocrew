@@ -86,7 +86,8 @@ export interface ModelLists {
   /**
    * Read one list. ⚑ Joins a read already out, and never re-asks a list the provider answered.
    * `once` (a screen warming up) re-asks nothing already held; without it (a person opening the
-   * picker) a failed list is asked again. `afresh` asks this one again whatever is held.
+   * picker) a failed list is asked again. `afresh` asks this one again whatever is held, and
+   * `quiet` shows and judges by the answer held until the new one is here.
    */
   read(
     provider: Provider,
@@ -94,6 +95,7 @@ export interface ModelLists {
     options?: {
       readonly once?: boolean
       readonly afresh?: boolean
+      readonly quiet?: boolean
       readonly connectionId?: string
     },
   ): Promise<void>
@@ -176,6 +178,7 @@ export function createModelLists(
     provider: Provider,
     profileId: string | undefined,
     connectionId?: string,
+    quiet = false,
   ): Promise<void> {
     const key = keyOf(provider, profileId, connectionId)
     const slot = key
@@ -198,7 +201,7 @@ export function createModelLists(
     // Keep the last answer visible while its replacement is pending.
     const previous = lists.value[slot]
     if (previous?.state !== 'answered') put(slot, { state: 'asking' })
-    else lists.value = { ...lists.value, [slot]: { ...previous, refreshing: true } }
+    else if (!quiet) lists.value = { ...lists.value, [slot]: { ...previous, refreshing: true } }
     const read = async (): Promise<void> => {
       try {
         const resolved = await bridge().providerLaunchChoices({
@@ -343,7 +346,7 @@ export function createModelLists(
       const key = keyOf(provider, profileId, connectionId)
       const running = inFlight.get(key)
       if (running !== undefined) return running
-      if (options?.afresh === true) return ask(provider, profileId, connectionId)
+      if (options?.afresh === true) return ask(provider, profileId, connectionId, options.quiet)
       const now = heldFor(provider, profileId, connectionId)
       if (
         now?.state === 'answered' &&
