@@ -8,6 +8,7 @@ import {
   errorCode,
   nodeFs,
   pathExists as exists,
+  retrying,
   syncFolder,
   writeAtomically,
   type RecoveryFs,
@@ -118,7 +119,7 @@ export class SharedSkillLibrary {
       if (await exists(to, this.fs)) throw new Error(`${to}: already exists`)
       const stat = await this.fs.stat(from)
       if (!stat.isDirectory()) throw new Error(`${from}: not a directory`)
-      await this.fs.rename(from, to)
+      await retrying(() => this.fs.rename(from, to))
       await syncFolder(this.active, this.fs, this.platform)
       await syncFolder(this.off, this.fs, this.platform)
     })
@@ -252,7 +253,7 @@ export class SharedSkillLibrary {
             [join(this.active, receipt.target!)],
             this.fs,
           )
-          await this.fs.rename(stage, join(this.active, receipt.target!))
+          await retrying(() => this.fs.rename(stage, join(this.active, receipt.target!)))
           await syncFolder(imports, this.fs)
           await syncFolder(this.active, this.fs, this.platform)
         }
@@ -353,7 +354,7 @@ export class SharedSkillLibrary {
               const stage = join(imports, randomUUID())
               try {
                 await ordinarySkillTree(source, this.fs, stage)
-                await this.fs.rename(stage, target!)
+                await retrying(() => this.fs.rename(stage, target!))
               } finally {
                 await this.fs.rm(stage, { recursive: true, force: true })
               }
@@ -362,7 +363,7 @@ export class SharedSkillLibrary {
             else {
               await flushSkillTree(source, this.fs, this.platform, this.userData)
               try {
-                await this.fs.rename(source, target)
+                await retrying(() => this.fs.rename(source, target!))
               } catch (error) {
                 if (errorCode(error) !== 'EXDEV') throw error
                 await copy()

@@ -27,6 +27,10 @@ export function readProviderDatabase<T>(
   } catch {
     return null
   } finally {
-    if (scratch !== null) rmSync(scratch, { recursive: true, force: true })
+    try {
+      if (scratch !== null) rmSync(scratch, { recursive: true, force: true })
+    } catch {
+      // A copy another program still holds (Windows) must not cost what was read.
+    }
   }
 }

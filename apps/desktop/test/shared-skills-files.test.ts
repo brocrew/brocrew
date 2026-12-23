@@ -70,6 +70,25 @@ describe('one writable shared skills tree', () => {
     )
     await expect(library.save('../escape/SKILL.md', body())).rejects.toThrow()
   })
+  it('brings a skill in and turns it off when another program briefly holds its folder', async () => {
+    const refused = new Set<string>()
+    const held: RecoveryFs = {
+      ...nodeFs,
+      rename: async (from, to) => {
+        if (!refused.has(from)) {
+          refused.add(from)
+          throw Object.assign(new Error('fictional held folder'), { code: 'EPERM' })
+        }
+        await nodeFs.rename(from, to)
+      },
+    }
+    await source('cora', body('From a profile.'))
+    const library = new SharedSkillLibrary(root, homesIn(root), held)
+    await library.convert(personal)
+    expect(await folders(library.active)).toHaveLength(2)
+    await library.setEnabled('recipe-check', false)
+    expect(await folders(library.off)).toEqual(['recipe-check'])
+  })
   it('moves complete managed Codex folders, deduplicates identical sources and keeps differing collisions', async () => {
     const a = await source('cora')
     await source('davi')

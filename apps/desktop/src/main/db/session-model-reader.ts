@@ -5,16 +5,18 @@ type Reply = { launches: UnrecordedLaunch[] } | { failed: string }
 
 /**
  * Reads the launches of the once-only model link in a worker that lives for one read, so the
- * ledger read never holds the main thread. `close` stops a read in flight and settles once the
- * worker has exited, so none of its database connections outlives a quit.
+ * ledger read never holds the main thread. `close` asks a read in flight to stop and settles once
+ * its worker has exited, so none of its database connections outlives a quit. The worker sees the
+ * ask between two conversations: ending it inside a SQLite call would take the whole app down.
  */
-export function modelLinkReaderIn(start: () => Worker): ModelLinkReader {
-  let reading: Worker | undefined
+export function modelLinkReaderIn(start: (stop: Int32Array) => Worker): ModelLinkReader {
+  const stop = new Int32Array(new SharedArrayBuffer(4))
+  let exited: Promise<void> | undefined
   return {
     read: () =>
       new Promise((resolve, reject) => {
-        const worker = start()
-        reading = worker
+        const worker = start(stop)
+        exited = new Promise((gone) => worker.once('exit', () => gone()))
         let replied = false
         worker.once('message', (reply: Reply) => {
           replied = true
@@ -23,12 +25,12 @@ export function modelLinkReaderIn(start: () => Worker): ModelLinkReader {
         })
         worker.once('error', reject)
         worker.once('exit', () => {
-          reading = undefined
           if (!replied) reject(new Error('the model link read stopped before it answered'))
         })
       }),
     close: async () => {
-      await reading?.terminate()
+      Atomics.store(stop, 0, 1)
+      await exited
     },
   }
 }

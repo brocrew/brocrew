@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { FakeRuntime } from '@brobot2/runtime/testing'
 import type { UnrecordedLaunch } from '../src/main/database/session-models'
 import { modelLinkReaderIn } from '../src/main/db/session-model-reader'
@@ -109,7 +109,7 @@ it.each(TOOLS.flatMap((tool) => LINK_WORKER_FAILURES.map((how) => [tool, how] as
   async (tool, how) => {
     const fake = aFakeLinkWorker(how)
     const host = aHost({
-      modelLinkReader: modelLinkReaderIn(() => fake.worker),
+      modelLinkReader: modelLinkReaderIn(fake.start),
       modelLinkDeadlineMs: 150,
     })
     const { target, message, tools } = await aLegacyConversation(tool, host)
@@ -121,7 +121,7 @@ it.each(TOOLS.flatMap((tool) => LINK_WORKER_FAILURES.map((how) => [tool, how] as
     expect(refused).toMatchObject({ outcome: 'refused', rail: 'name-the-connection-and-model' })
     expect(refused.reason).toContain('Connections:')
     await failed
-    if (how === 'never answers') expect(fake.terminate).toHaveBeenCalled()
+    await vi.waitFor(() => expect(fake.exited).toHaveBeenCalled())
     expect(scratch.store.events(target)).toEqual(before)
     expect(modelOf(target)).toBeNull()
     expect(scratch.db.pragma('user_version', { simple: true })).toBe(0)
