@@ -40,4 +40,13 @@ it("the turn block's first read takes the pieces already kept, with when each la
   const carried = store.turnBlockPiecesOwnedBy(given.holder, rowsUnreadOnce())
   expect(carried).toEqual(cold())
   expect(carried.find((row) => row.piece === given.id)?.lastRecordedChangeAt).toBe(9)
+
+  // A row nobody can read changes none of the times the other rows said.
+  f.db
+    .prepare(
+      `INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at)
+       VALUES ('fictional-torn-row', ?, 0, ?, 'work_status_set', '{torn', 10)`,
+    )
+    .run(given.holder, f.store.nextOrdinal(given.holder))
+  expect(cold().find((row) => row.piece === given.id)?.lastRecordedChangeAt).toBe(9)
 })

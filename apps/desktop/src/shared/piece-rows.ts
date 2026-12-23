@@ -335,6 +335,15 @@ export class PieceRows {
 /** When each piece of a fold's answer last changed, held beside the rows, which stay as they are. */
 const changeTimesOf = new WeakMap<readonly PieceRow[], ReadonlyMap<string, { at: number }>>()
 
+/** `rows`, made from a fold's `answer`, with the same change times beside them. */
+export function besideItsChangeTimes(
+  answer: readonly PieceRow[],
+  rows: readonly PieceRow[],
+): readonly PieceRow[] {
+  changeTimesOf.set(rows, changeTimesOf.get(answer)!)
+  return rows
+}
+
 /** A fold's answer, each row with when it last changed: what the turn block reads. */
 export function withTheirChangeTimes(rows: readonly PieceRow[]): PieceRow[] {
   const times = changeTimesOf.get(rows)

@@ -5,7 +5,7 @@ import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import { moveOriginOf, moveReceiptOf } from '../../../shared/move-request'
 import { pieceNumbersOf } from '../../../shared/piece-called'
 import type { PieceFold } from '../../../shared/piece-fold'
-import { withTheirChangeTimes } from '../../../shared/piece-rows'
+import { besideItsChangeTimes, withTheirChangeTimes } from '../../../shared/piece-rows'
 import type { RaisedQuestion } from '../../../shared/question-contracts'
 import { aPersonOwesAnAnswerIn, openQuestionsByWork } from '../../../shared/questions'
 import { theMessagesOf } from '../../../shared/runtime-ipc'
@@ -352,7 +352,10 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     pieceStallOrdinals.set(kept.answer, kept.stalled)
     return kept.answer
   }
-  /** The same kept pieces, each with when it last changed as the fold saw it, for the turn block. */
+  /**
+   * The same kept pieces, each with when it last changed as the fold saw it, for the turn block.
+   * Only the app's own store reads it: the window's saved folds hold the rows without those times.
+   */
   const turnBlockPiecesOfSession = (owner: string, noteSkip: SkipNote = untold) =>
     withTheirChangeTimes(piecesKept(owner, noteSkip).answer)
   const stallsToldToSession = keptUntilItsLedgerGrows(
@@ -716,10 +719,13 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
         return pieces
       }
       // A skipped revision can change any piece's condition; absence is unknown on this read.
-      return pieces.map(({ definitionOfDone: _condition, ...piece }) => {
-        void _condition
-        return piece
-      })
+      return besideItsChangeTimes(
+        pieces,
+        pieces.map(({ definitionOfDone: _condition, ...piece }) => {
+          void _condition
+          return piece
+        }),
+      )
     })
   }
 
