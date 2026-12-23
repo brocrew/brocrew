@@ -1,0 +1,273 @@
+import { mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Provider } from '@brobot2/shared'
+import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
+import { FakeRuntime, FakeSessionHandle } from '@brobot2/runtime/testing'
+import type { SessionSettingChanged } from '../src/shared/model-choice-contracts'
+import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { executeRuntimeCommand } from '../src/main/runtime/ipc'
+import { answerOn } from './helpers/call-tool'
+import { RecordingSink, fixtureProviderConfig } from './lib/host-fixture'
+import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+
+/**
+ * Once a person has picked a model, the next turn runs on it, whoever starts that turn. The pick
+ * reads the provider's model list first; each case starts a turn while that read is still out.
+ */
+
+/** Neither `fern-large` nor `fern-small` offers an effort, so only the list says how each runs. */
+const ROWS: ModelChoice[] = ['fern-first', 'fern-large', 'fern-small'].map((id) => ({
+  id,
+  label: id,
+  efforts: [],
+  ...(id === 'fern-first' ? { isDefault: true as const } : {}),
+}))
+
+const aMacrotask = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+const aFewMacrotasks = async (): Promise<void> => {
+  for (let turn = 0; turn < 20; turn++) await aMacrotask()
+}
+
+describe('the turn after a model pick', () => {
+  const scratch = hostsOverAScratchDatabase('brobot2-next-turn-')
+  const window = new RecordingSink('webContents:1')
+  let root: string
+  let host: RuntimeHost
+  let listReads: number
+  let holding: boolean
+  let answerTheList: () => void
+  let listAnswer: Promise<void>
+  /** Each turn a provider took: its conversation there, its words and the model it ran on. */
+  let turns: { readonly at: string; readonly text: string; readonly model: string | undefined }[]
+
+  beforeEach(() => {
+    root = scratch.folder('brobot2-next-turn-root-')
+    listReads = 0
+    holding = false
+    listAnswer = new Promise((resolve) => (answerTheList = resolve))
+    turns = []
+    const send = FakeSessionHandle.prototype.send
+    vi.spyOn(FakeSessionHandle.prototype, 'send').mockImplementation(async function (
+      this: FakeSessionHandle,
+      ...args
+    ) {
+      await send.apply(this, args)
+      turns.push({
+        at: this.ref?.sessionId ?? '',
+        text: args[0],
+        model: this.settings.model.effective,
+      })
+    })
+    class HeldCatalogue extends FakeRuntime {
+      override async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
+        await super.listModels(context)
+        listReads++
+        if (holding) await listAnswer
+        return ROWS
+      }
+    }
+    host = scratch.host({
+      createRuntime: (provider: Provider) => new HeldCatalogue(provider),
+      prepareProviderHome: (provider: Provider, profileId?: string) => {
+        const home = join(scratch.dir, 'provider-homes', profileId ?? 'brobot', provider)
+        mkdirSync(home, { recursive: true })
+        return home
+      },
+      listProfiles: () => ['brobot', 'worker'],
+      readProviderConfig: fixtureProviderConfig,
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const start = async (profileId: string): Promise<string> => {
+    const { sessionId } = await host.createSession(
+      {
+        provider: 'claude',
+        profileId,
+        cwd: root,
+        approvalMode: 'auto',
+        connectionId: 'claude:sign-in',
+        model: 'fern-first',
+      },
+      window,
+    )
+    return sessionId
+  }
+
+  /** A worker on `fern-first`, running or stopped, and the agent that writes to it. */
+  const aWorker = async (state: 'running' | 'stopped') => {
+    const agent = { slug: 'worker', displayName: null, provider: 'claude' as const }
+    expect(scratch.store.createAgentIdentity(agent, { by: 'a-person' })).not.toBeNull()
+    const other = await start('brobot')
+    const worker = await start('worker')
+    if (state === 'stopped') await host.close(worker, window)
+    // The list is asked again, as after a restart, and does not answer yet.
+    host.providerSetupCompleted('claude', 'install')
+    await aFewMacrotasks()
+    holding = true
+    return { other, worker }
+  }
+
+  const pick = (sessionId: string, model: string) =>
+    executeRuntimeCommand(host, window, {
+      kind: 'setSessionSetting',
+      sessionId,
+      body: { kind: 'model', value: model },
+    }) as Promise<SessionSettingChanged>
+
+  /** The worker's turns that carry these words; what its giver hears about them is not one. */
+  const turnsOf = (sessionId: string, words = 'the next words') => {
+    const at = scratch.store.recordedOne(sessionId)?.ref?.sessionId
+    return turns.filter((turn) => turn.at === at && turn.text.includes(words))
+  }
+
+  /** How each message held in a conversation ended, with the reason the row gives. */
+  const endingsOf = (sessionId: string) =>
+    scratch.store
+      .events(sessionId)
+      .flatMap(({ event }) =>
+        event.type === 'message_unqueued'
+          ? [{ text: event.text, reason: event.reason, detail: event.detail }]
+          : [],
+      )
+
+  /** What each sender does; every one of them starts a turn in the worker. */
+  const SENDERS = {
+    'a person’s message': ({ worker }: { worker: string }) =>
+      host.send(worker, 'the next words', window),
+    'a person’s queued message': ({ worker }: { worker: string }) =>
+      host.queueMessage(worker, 'the next words', window),
+    'a person’s Stop and send': ({ worker }: { worker: string }) =>
+      host.sendInterrupting(worker, 'the next words', window),
+    'an agent’s message': ({ other, worker }: { other: string; worker: string }) =>
+      answerOn(agentToolsFor(host, other), 'message_agent', {
+        agent: worker,
+        text: 'the next words',
+      }),
+    'an agent’s give that names no model': ({ other, worker }: { other: string; worker: string }) =>
+      answerOn(agentToolsFor(host, other), 'give_work', {
+        to: worker,
+        profile: 'worker',
+        title: 'the next words',
+        brief: 'the next words',
+        definition_of_done: 'Done.',
+      }),
+  }
+
+  describe.each(['running', 'stopped'] as const)('in a %s conversation', (state) => {
+    it.each(Object.keys(SENDERS) as (keyof typeof SENDERS)[])(
+      '%s runs on the picked model, once',
+      async (sender) => {
+        const who = await aWorker(state)
+        const picked = pick(who.worker, 'fern-large')
+        const sent = SENDERS[sender](who)
+        await aFewMacrotasks()
+        answerTheList()
+        await Promise.all([picked, sent])
+        await vi.waitFor(() => expect(turnsOf(who.worker)).not.toHaveLength(0))
+        await aFewMacrotasks()
+        expect(turnsOf(who.worker).map(({ model }) => model)).toEqual(['fern-large'])
+        expect(scratch.store.findLive(who.worker)?.model).toBe('fern-large')
+      },
+    )
+
+    it('a give that names a model runs on the model it names', async () => {
+      const { other, worker } = await aWorker(state)
+      const given = answerOn(agentToolsFor(host, other), 'give_work', {
+        to: worker,
+        profile: 'worker',
+        title: 'the next words',
+        brief: 'the next words',
+        definition_of_done: 'Done.',
+        model: 'fern-small',
+      })
+      await aFewMacrotasks()
+      answerTheList()
+      expect((await given).structured).toMatchObject({ outcome: 'ok' })
+      await vi.waitFor(() => expect(turnsOf(worker)).not.toHaveLength(0))
+      expect(turnsOf(worker).map(({ model }) => model)).toEqual(['fern-small'])
+    })
+
+    it('a give that names a model replaces a pick still on its way, and the pick answers so', async () => {
+      const { other, worker } = await aWorker(state)
+      const picked = pick(worker, 'fern-large')
+      const given = answerOn(agentToolsFor(host, other), 'give_work', {
+        to: worker,
+        profile: 'worker',
+        title: 'the next words',
+        brief: 'the next words',
+        definition_of_done: 'Done.',
+        model: 'fern-small',
+      })
+      await aFewMacrotasks()
+      answerTheList()
+      expect((await given).structured).toMatchObject({ outcome: 'ok' })
+      const { settings } = await picked
+      await vi.waitFor(() => expect(turnsOf(worker)).not.toHaveLength(0))
+      expect(turnsOf(worker).map(({ model }) => model)).toEqual(['fern-small'])
+      expect(settings.pendingModel?.value ?? settings.model).toBe('fern-small')
+      expect(scratch.store.findLive(worker)?.model).toBe('fern-small')
+    })
+
+    it('what waits runs on the newest of two picks, in the order it was sent', async () => {
+      const { worker } = await aWorker(state)
+      const first = pick(worker, 'fern-large')
+      const one = host.send(worker, 'the next words, one', window)
+      await aMacrotask()
+      const second = pick(worker, 'fern-small')
+      const two = host.send(worker, 'the next words, two', window)
+      await aFewMacrotasks()
+      answerTheList()
+      await Promise.all([first, one, second, two])
+      await vi.waitFor(() => expect(turnsOf(worker, 'two')).toHaveLength(1))
+      expect(new Set(turnsOf(worker).map(({ model }) => model))).toEqual(new Set(['fern-small']))
+      const said = turnsOf(worker)
+        .map(({ text }) => text)
+        .join('\n')
+      expect(said.match(/the next words, (one|two)/g)).toEqual([
+        'the next words, one',
+        'the next words, two',
+      ])
+    })
+
+    it('a refused pick gives a person’s words back unsent, and lets an agent’s go', async () => {
+      const { other, worker } = await aWorker(state)
+      vi.spyOn(FakeSessionHandle.prototype, 'setModel').mockRejectedValue(
+        new Error('That fictional model is not available.'),
+      )
+      const refused = expect(pick(worker, 'fern-large')).rejects.toThrow('is not available')
+      const typed = host.send(worker, 'the next words, typed', window)
+      const told = answerOn(agentToolsFor(host, other), 'message_agent', {
+        agent: worker,
+        text: 'the next words, told',
+      })
+      await aFewMacrotasks()
+      answerTheList()
+      await Promise.all([refused, typed, told])
+      await vi.waitFor(() => expect(turnsOf(worker, 'told')).toHaveLength(1))
+      await aFewMacrotasks()
+      expect(turnsOf(worker, 'typed')).toEqual([])
+      expect(turnsOf(worker, 'told').map(({ model }) => model)).toEqual(['fern-first'])
+      expect(endingsOf(worker)).toContainEqual({
+        text: 'the next words, typed',
+        reason: 'abandoned',
+        detail: expect.stringContaining('is not available') as string,
+      })
+    })
+  })
+
+  it('reads the list for the pick', async () => {
+    const { worker } = await aWorker('running')
+    const before = listReads
+    const picked = pick(worker, 'fern-large')
+    await aFewMacrotasks()
+    expect(listReads).toBe(before + 1)
+    answerTheList()
+    await picked
+  })
+})
