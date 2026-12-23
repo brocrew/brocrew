@@ -498,8 +498,8 @@ describe('starting up', () => {
     expect(labels(view)).toEqual([])
   })
 
-  it('an update after a copy that reported all its progress draws a bar with no value, at every step', async () => {
-    const { view, bridge } = await open({ verdict: { kind: 'working', what: 'checkpoint' } })
+  it('an update after other work that reported all its progress draws a bar with no value, at every step', async () => {
+    const { view, bridge } = await open({ verdict: { kind: 'working', what: 'restore' } })
     bridge.reportProgress(3, 3)
     await settle()
     expect(view.q('recovery-progress').querySelector('progress')?.value).toBe(100)
@@ -513,6 +513,22 @@ describe('starting up', () => {
     await settle()
     expect(view.q('recovery-heading').textContent?.trim()).toBe('Updating…')
     expect(bar()?.hasAttribute('value')).toBe(false)
+  })
+
+  it('the copy made before an update draws a bar with no value, whatever step it has reported', async () => {
+    const { view, bridge } = await open({ verdict: { kind: 'working', what: 'checkpoint' } })
+    const bar = () => view.q('recovery-progress').querySelector('progress')
+    expect(bar()?.hasAttribute('value')).toBe(false)
+    for (const [done, total] of [
+      [0, 3],
+      [1, 3],
+      [3, 3],
+    ] as const) {
+      bridge.reportProgress(done, total)
+      await settle()
+      expect(bar()?.hasAttribute('value')).toBe(false)
+    }
+    expect(view.q('recovery-heading').textContent).toContain('Making a checked copy')
   })
 
   it('an update says which of its steps is running, once there is more than one', async () => {
