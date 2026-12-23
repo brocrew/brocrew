@@ -1,4 +1,4 @@
-import { stageAtomicWriteSync } from '@brobot2/runtime/atomic-write'
+import { retryingSync, stageAtomicWriteSync } from '@brobot2/runtime/atomic-write'
 import { lstatSync, readdirSync, unlinkSync } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import {
@@ -231,8 +231,10 @@ export function removeMemoryEntry(
     const { guard } = selected
     guard()
     seams.beforeMemoryUnlink?.()
-    guard()
-    unlinkSync(selected.location.entry)
+    retryingSync(() => {
+      guard()
+      unlinkSync(selected.location.entry)
+    })
     return {
       ok: true,
       entry: selected.location.entry,

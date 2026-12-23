@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 import type { BrowserContext, CDPSession, Worker } from 'playwright-core'
+import { retry } from '../../../shared/atomic-file.js'
 import { HELPER_ID, listExtensions } from '../extensions.js'
 import type { Logger } from '../logger.js'
 import { privateFolder } from '../privatePaths.js'
@@ -92,14 +93,14 @@ export function copyHelper(source: string, profileDir: string, helperDir?: strin
     for (const file of files)
       fs.writeFileSync(path.join(staging, file.name), file.bytes, { flag: 'wx', mode: 0o600 })
     try {
-      fs.renameSync(staging, folder)
+      retry(() => fs.renameSync(staging, folder))
     } catch (error) {
-      if (!['EEXIST', 'ENOTEMPTY'].includes((error as NodeJS.ErrnoException).code ?? ''))
-        throw error
+      // Another start put the same files there first; they are verified below.
+      if (!fs.existsSync(folder)) throw error
     }
     verify()
   } finally {
-    fs.rmSync(staging, { recursive: true, force: true })
+    retry(() => fs.rmSync(staging, { recursive: true, force: true }))
   }
   return folder
 }

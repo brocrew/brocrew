@@ -146,7 +146,13 @@ export function serverFiles(
     const remote = posix.isAbsolute(serverPath) ? serverPath : posix.join(cwd, serverPath)
     const name = posix.basename(remote)
     const folder = mkdtempSync(join(into, 'brocrew-server-file-'))
-    const release = () => rmSync(folder, { recursive: true, force: true })
+    const release = () => {
+      try {
+        rmSync(folder, { recursive: true, force: true })
+      } catch {
+        // A copy another program still holds (Windows) must not cost the call it was brought for.
+      }
+    }
     const path = join(folder, name)
     try {
       const result = await runSftp(host, [`get ${quoted(remote)} ${quoted(path)}`], seams, signal)

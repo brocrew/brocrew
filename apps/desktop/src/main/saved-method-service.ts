@@ -1,3 +1,4 @@
+import { retryingSync } from '@brobot2/runtime/atomic-write'
 import { unlinkSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { isPathSegment } from '../shared/runtime-ipc'
@@ -385,8 +386,10 @@ export async function createSavedMethodService(deps: SavedMethodServiceInputs) {
         if (stage !== undefined) stage.install(file.before !== null, guard)
         else if (file.after === null && file.before !== null) {
           deps.seams?.beforeUnlink?.(file.name)
-          guard()
-          unlinkSync(join(inputs.folder, file.name))
+          retryingSync(() => {
+            guard()
+            unlinkSync(join(inputs.folder, file.name))
+          })
         }
         expected.set(file.name, {
           base64: file.after === null ? null : content(file.after),

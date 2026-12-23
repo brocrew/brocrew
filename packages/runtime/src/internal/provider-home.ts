@@ -9,13 +9,14 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
-  renameSync,
   statSync,
   unlinkSync,
   writeSync,
 } from 'node:fs'
+import { rename } from 'node:fs/promises'
 import { hostname } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
+import { retrying } from './briefly-held.ts'
 
 /** Bound the wait for the per-home provisioning lock, then fail rather than hang. */
 const LOCK_TIMEOUT_MS = 10_000
@@ -80,16 +81,17 @@ function removed(path: string): boolean {
   }
 }
 
-function releaseOwnedLock(path: string): void {
+async function releaseOwnedLock(path: string): Promise<void> {
   if (process.platform !== 'win32') {
     removed(path)
     return
   }
 
-  // Windows can deny exclusive creation while a delete handle still owns the name.
+  // Windows can deny exclusive creation while a delete handle still owns the name. A lock left
+  // behind names this process, so the home would stay locked until it ends.
   const released = join(dirname(path), `.provider-lock-${randomUUID()}`)
   try {
-    renameSync(path, released)
+    await retrying(() => rename(path, released))
   } catch {
     return
   }
@@ -288,7 +290,7 @@ export async function withProviderHomeLock<T>(
     return await fn()
   } finally {
     closeQuietly(fd)
-    releaseOwnedLock(lockPath)
+    await releaseOwnedLock(lockPath)
   }
 }
 

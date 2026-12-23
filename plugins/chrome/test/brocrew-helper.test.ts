@@ -17,6 +17,7 @@ import {
 } from '../src/browser/brocrewHelper.js'
 import { HELPER_ID, listExtensions } from '../src/extensions.js'
 import { removeTempHomes } from '../../shared/test/remove-temp-home.js'
+import { holdBriefly } from '../../../packages/runtime/test/helpers/held-file.js'
 
 const shipped = fileURLToPath(new URL('../helper/', import.meta.url))
 const workerSource = fs.readFileSync(path.join(shipped, 'worker.js'), 'utf8')
@@ -382,6 +383,34 @@ describe('installing the helper', () => {
     fs.symlinkSync(home, path.join(profileDir, 'brocrew-helper'))
     expect(() => copyHelper(shipped, profileDir)).toThrow()
   })
+  it.runIf(process.platform === 'win32')(
+    'puts the helper in place although another program briefly holds one of its files',
+    () => {
+      const { profileDir } = setup()
+      const rename = fs.renameSync
+      vi.spyOn(fs, 'renameSync').mockImplementationOnce((from, to) => {
+        holdBriefly(path.join(String(from), 'worker.js'))
+        rename(from, to)
+      })
+      const folder = copyHelper(shipped, profileDir)
+      expect(fs.readdirSync(folder).sort()).toEqual(['manifest.json', 'worker.js'])
+      expect(fs.readdirSync(path.dirname(folder))).toEqual([HELPER_VERSION])
+    },
+    30_000,
+  )
+  it.runIf(process.platform === 'win32')(
+    'uses the helper another start put in place first',
+    () => {
+      const { profileDir } = setup()
+      const rename = fs.renameSync
+      vi.spyOn(fs, 'renameSync').mockImplementationOnce((from, to) => {
+        fs.cpSync(String(from), String(to), { recursive: true })
+        rename(from, to)
+      })
+      expect(path.basename(copyHelper(shipped, profileDir))).toBe(HELPER_VERSION)
+    },
+    30_000,
+  )
   it('coexists with other immutable helper versions in an explicit shared root', () => {
     const { profileDir, home } = setup()
     const root = path.join(home, 'shared-helper')
