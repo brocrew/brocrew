@@ -593,6 +593,20 @@ export function useRuntimeScreenReadings({
   }
 
   /**
+   * One list can answer everyone who asked while the window was hidden, all at the same moment. They
+   * look once, after the last of them.
+   */
+  let lookDue = false
+  function lookOncePerAnswer(): void {
+    if (lookDue) return
+    lookDue = true
+    queueMicrotask(() => {
+      lookDue = false
+      lookAgainIfItMoved()
+    })
+  }
+
+  /**
    * The row's state, so a view drawn from its ledger says what its row says; `null` until
    * the list names it.
    */
@@ -710,7 +724,7 @@ export function useRuntimeScreenReadings({
       'starred-conversations': () => void refreshConversationStars(),
       'scheduled-work': () => undefined,
       conversations: () => {
-        void rail.value?.refreshResumable().then(lookAgainIfItMoved)
+        void rail.value?.refreshResumable().then(lookOncePerAnswer)
         void library.value?.reread()
         void rereadTheCast()
         void readOwnForest()

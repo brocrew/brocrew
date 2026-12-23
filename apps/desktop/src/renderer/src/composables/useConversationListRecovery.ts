@@ -1,4 +1,4 @@
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { AgentState as OneState } from '../../../shared/agent-state-contracts'
 import type { ClientSessionApi } from '../../../shared/client-session-api'
 import type {
@@ -74,11 +74,10 @@ export function useConversationListRecovery(workspace: () => string | null, rese
       owed = []
       return generation
     },
-    /** Settles once the read owed to a refresh asked while another read ran has finished. */
+    /** Settles once a read that began after this call has finished. */
     owed: (): Promise<void> =>
-      reading && current(generation)
-        ? new Promise((resolve) => owed.push(resolve))
-        : Promise.resolve(),
+      current(generation) ? new Promise((resolve) => owed.push(resolve)) : Promise.resolve(),
+    isOwed: (): boolean => owed.length > 0,
     current,
     succeeded: () => {
       failedSince = undefined
@@ -211,7 +210,18 @@ export function useRecoveredConversationList(
     void refreshListed()
   })
 
+  const outOfSight = (): boolean => document.visibilityState === 'hidden'
+  /** The one read owed for everything asked while nobody could see the list. */
+  function readWhatWasMissed(): void {
+    if (!outOfSight() && listRecovery.isOwed()) void refreshListed()
+  }
+  onMounted(() => document.addEventListener('visibilitychange', readWhatWasMissed))
+  onBeforeUnmount(() => document.removeEventListener('visibilitychange', readWhatWasMissed))
+
   async function refreshListed(): Promise<void> {
+    // The first list is read wherever the window is; after that, one nobody can see waits until the
+    // window is back, and so does whoever asked for it. Pushed states still arrive meanwhile.
+    if (looked.value && outOfSight()) return listRecovery.owed()
     const cycle = listRecovery.begin()
     // Asked while a read runs: that read began before what was asked about, so the caller waits for
     // the read owed to it.
