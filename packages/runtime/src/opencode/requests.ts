@@ -79,6 +79,18 @@ export function permissionAnswer(decision: PermissionDecision): Record<string, u
   return { outcome: { outcome: 'selected', optionId } }
 }
 
+/** A property's choices as a person reads them, each with the value its answer carries. */
+function choicesOf(property: Record<string, unknown>) {
+  const items = isRecord(property['items']) ? property['items'] : undefined
+  const choices = Array.isArray(items?.['anyOf']) ? items['anyOf'] : property['oneOf']
+  if (!Array.isArray(choices)) return undefined
+  return choices.filter(isRecord).map((choice) => {
+    const value = readString(choice, 'const')
+    const description = readOptionalString(choice, 'description')
+    return { value, label: readOptionalString(choice, 'title') || value, description }
+  })
+}
+
 /** An ACP form `elicitation/create` as the app's questions. */
 export function questionsOf(params: Record<string, unknown>): UserInputQuestion[] {
   const schema = isRecord(params['requestedSchema']) ? params['requestedSchema'] : {}
@@ -87,18 +99,11 @@ export function questionsOf(params: Record<string, unknown>): UserInputQuestion[
     // The typed answer is the same question's, not a second one.
     if (!isRecord(property) || (id.endsWith(CUSTOM) && id.slice(0, -CUSTOM.length) in properties))
       return []
-    const items = isRecord(property['items']) ? property['items'] : undefined
-    const choices = Array.isArray(items?.['anyOf']) ? items['anyOf'] : property['oneOf']
-    const options = Array.isArray(choices)
-      ? choices.filter(isRecord).map((choice) => ({
-          label: readString(choice, 'const'),
-          ...(readOptionalString(choice, 'description') && {
-            description: readString(choice, 'description'),
-          }),
-        }))
-      : property['type'] === 'boolean'
-        ? [{ label: 'Yes' }, { label: 'No' }]
-        : []
+    const options =
+      choicesOf(property)?.map(({ label, description }) => ({
+        label,
+        ...(description && { description }),
+      })) ?? (property['type'] === 'boolean' ? [{ label: 'Yes' }, { label: 'No' }] : [])
     const header = readOptionalString(property, 'title')
     return [
       {
@@ -130,8 +135,12 @@ export function elicitationAnswer(
     const custom = `${question.id}${CUSTOM}`
     // A typed answer to a list of choices travels in the field beside it.
     if (typed !== undefined && custom in properties) content[custom] = typed
-    const chosen = custom in properties ? all.filter((value) => value !== typed) : all
-    const type = readString(properties[question.id], 'type')
+    const property = properties[question.id]
+    const choices = isRecord(property) ? choicesOf(property) : undefined
+    const chosen = (custom in properties ? all.filter((value) => value !== typed) : all).map(
+      (label) => choices?.find((choice) => choice.label === label)?.value ?? label,
+    )
+    const type = readString(property, 'type')
     if (type === 'array') content[question.id] = chosen
     else if (chosen[0] !== undefined) content[question.id] = valueOf(type, chosen[0])
   }
