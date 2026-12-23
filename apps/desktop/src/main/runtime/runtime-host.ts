@@ -4161,6 +4161,7 @@ export class RuntimeHost implements LiveHost {
     settingRows: () => this.settingRows,
     stateMayHaveMoved: (conversation) => this.stateMayHaveMoved(conversation),
     theOneInItsPlace: (sessionId) => this.deliveryAndWindow.theOneInItsPlace(sessionId),
+    flushQueued: (session) => this.flushQueued(session),
     thePairItRunsOn: (conversation) => this.giveWorkDoors.thePairItRunsOn(conversation),
     noteUserCommand: (...args) => this.noteUserCommand(...args),
   })

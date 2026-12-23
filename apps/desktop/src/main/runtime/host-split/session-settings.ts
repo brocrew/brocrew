@@ -50,6 +50,7 @@ interface SessionSettingsHost {
   require(sessionId: string, by: Caller): HostedSession
   stateMayHaveMoved(conversation: string): void
   theOneInItsPlace(sessionId: string): string
+  flushQueued(session: HostedSession): void
   thePairItRunsOn(conversation: string): ModelAndEffort | null
   noteUserCommand(
     sessionId: string,
@@ -394,6 +395,8 @@ export class SessionSettings {
     const thePick =
       list === null ? null : await this.aPersonPickedItFor(sessionId, session.provider, pair, list)
     this.host.publishStateIfChanged(session)
+    delete session.refusedUnsent
+    this.host.flushQueued(session)
     return { settings: settingsDisclosure(session), thePick }
   }
 
