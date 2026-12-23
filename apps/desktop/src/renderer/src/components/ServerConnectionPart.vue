@@ -13,7 +13,7 @@ import ServerCheckButton from './ServerCheckButton.vue'
  * check reported, and what the host offers on it. Nothing of this Mac's sign-in or keys is here.
  */
 const props = defineProps<{
-  connection: ConnectionView
+  connection: Pick<ConnectionView, 'id' | 'provider' | 'host'>
   /** What the host says its kind offers. */
   actions: ConnectionKindView['actions']
   /** The connection's own reading and its check. */
