@@ -180,6 +180,7 @@ export function sessionDisclosures(session: {
   thePickOnItsWay?: () => PickOnItsWay | null
   grants?: readonly HeldGrant[]
   recordedOn?: string
+  itsSignInMovedOn?: true
 }): {
   connectionId?: string
   agent: { label: string; value: string }[]
@@ -202,10 +203,13 @@ export function sessionDisclosures(session: {
     settings,
     queued: queuedDisclosure(session.mailbox, whatHeldWordsWaitFor(session)),
     ...session.currentProviderLimits?.(),
-    // The latched flag: `checkSignIn()` can need a Keychain read, too costly on every publish.
+    // The latched flag: `checkSignIn()` can need a Keychain read, too costly on every publish. Shown
+    // once this app has said so: a conversation it reopens by itself, unasked, shows nothing.
     ...(session.handle.signInSuperseded === undefined
       ? {}
-      : { signInSuperseded: session.handle.signInSuperseded }),
+      : {
+          signInSuperseded: session.handle.signInSuperseded && session.itsSignInMovedOn === true,
+        }),
     ...(session.handle.stopBackgroundWork === undefined ? {} : { canStopBackgroundWork: true }),
     // Per session, unlike the per-provider `commandOutput` capability: a recording has no
     // handle, so this stays absent even where the provider's capability is available.
