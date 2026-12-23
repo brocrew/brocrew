@@ -107,7 +107,6 @@ describe('the first step to do', () => {
     expect(at({ state: 'stale', reason: 'expired' })).toEqual({ step: 'sign-in', kind: 'expired' })
     expect(at({ state: 'absent', reason: 'r', why: 'expired' })?.kind).toBe('expired')
     expect(at({ state: 'unknown', reason: 'r' })?.kind).toBe('cannot-check')
-    expect(at({ state: 'absent', reason: 'r', why: 'unreadable' })?.kind).toBe('cannot-check')
     expect(at(ON_A_KEY, true)).toEqual({ step: 'sign-in', kind: 'key-refused' })
     expect(at(ON_A_KEY)).toEqual({ step: 'ready', kind: 'ready' })
     // Whether a refused key is what would run is the caller's to say.

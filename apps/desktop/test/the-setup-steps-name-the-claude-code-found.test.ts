@@ -182,7 +182,7 @@ describe('the setup steps name the Claude Code BroBot found', () => {
     expect(host.providerSetup().claude?.signInCommand).toBe('claude')
   })
 
-  it('🔴 a start whose login could not be renewed says to run the program found', async () => {
+  it('🔴 a start whose login no Claude Code could renew says how to run it', async () => {
     const program = '/Users/some one/.local/bin/claude'
     let asked = 0
     host = hostWith(
@@ -190,7 +190,7 @@ describe('the setup steps name the Claude Code BroBot found', () => {
         asked += 1
         return program
       },
-      { renew: async () => 'not-renewed', refused: true },
+      { renew: async () => 'not-installed', refused: true },
     )
     await expect(host.createSession({ provider: 'claude' }, sink)).rejects.toThrow(
       `\`${claudeCommandIn(program, process.platform)}\``,

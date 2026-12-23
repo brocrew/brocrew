@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AuthUnavailableError } from '@brobot2/runtime'
 import {
   claudeCommandIn,
@@ -100,6 +100,9 @@ function modelListLaunch(run: Run, key: string | null = null) {
 beforeEach(() => {
   store.login = null
 })
+afterEach(() => {
+  vi.useRealTimers()
+})
 
 describe('a Claude login whose access token has expired', () => {
   it('reads as ready once the existing renewal renews it', async () => {
@@ -114,15 +117,35 @@ describe('a Claude login whose access token has expired', () => {
     expect(run).toHaveBeenCalledTimes(1)
   })
 
-  it('asks for a sign-in when the renewal fails, and does not run again for that login', async () => {
+  it('says it could not check while the login is still there, and is ready once a later try renews it', async () => {
     store.login = login('fictional-old', Date.now() - HOUR)
     const run = vi.fn(async () => ({ code: 1, timedOut: false }))
     // The command is written for this computer's shell, as the check writes it.
     const command = claudeCommandIn('/fictional/claude', process.platform)
     const said = claudeLoginNotRenewed('not-renewed', 'darwin', command)
     const checkNow = check(run)
-    expect(await checkNow()).toEqual({ state: 'absent', reason: said, why: 'expired' })
-    expect(await checkNow()).toEqual({ state: 'absent', reason: said, why: 'expired' })
+    expect(await checkNow()).toEqual({ state: 'unknown', reason: said })
+    expect(await checkNow()).toEqual({ state: 'unknown', reason: said })
+    expect(run).toHaveBeenCalledTimes(1)
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 15_000 })
+    run.mockImplementation(async () => {
+      store.login = login('fictional-new', Date.now() + 8 * HOUR)
+      return { code: 0, timedOut: false }
+    })
+    expect(await checkNow()).toMatchObject({ state: 'usable', login: 'account' })
+    expect(run).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks for a sign-in when the provider refused the renewal, which empties the login', async () => {
+    store.login = login('fictional-old', Date.now() - HOUR)
+    const run = vi.fn(async () => {
+      store.login = login('', Date.now() - HOUR)
+      return { code: 1, timedOut: false }
+    })
+    const checkNow = check(run)
+    expect(await checkNow()).toMatchObject({ state: 'absent', why: 'no-login' })
+    expect(await checkNow()).toMatchObject({ state: 'absent', why: 'no-login' })
     expect(run).toHaveBeenCalledTimes(1)
   })
 
@@ -163,6 +186,18 @@ describe('the model list on a Claude login whose access token has expired', () =
     await expect(modelListLaunch(run)).resolves.toMatchObject({
       home: '/fictional/homes/fern/claude',
     })
+    expect(run).toHaveBeenCalledTimes(1)
+  })
+
+  it('says to sign in, not to try again, when the provider refused the renewal', async () => {
+    store.login = login('fictional-old', Date.now() - HOUR)
+    const run = vi.fn(async () => {
+      store.login = login('', Date.now() - HOUR)
+      return { code: 1, timedOut: false }
+    })
+    const refused = modelListLaunch(run)
+    await expect(refused).rejects.toBeInstanceOf(AuthUnavailableError)
+    await expect(refused).rejects.not.toThrow(claudeLoginNotRenewed('not-renewed'))
     expect(run).toHaveBeenCalledTimes(1)
   })
 
