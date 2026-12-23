@@ -18,6 +18,7 @@ import {
 } from '../../shared/work-search'
 import type { PieceRow, StatusLine } from '../../shared/task-contracts'
 import { derivePieces } from '../../shared/tasks'
+import { pieceNumbersOf } from '../../shared/piece-called'
 import { formOfName } from '../../shared/documents'
 import { pathTail } from '../../shared/path-tail'
 import { workFileGroup } from '../../shared/work-file-groups'
@@ -436,13 +437,22 @@ export class WorkSearchEngine {
     if (high === undefined) return result(true)
     checkpoint?.({ ok: true, page: result(false) })
 
+    // The scan below reads newest first and stops when its time is up, so a task's number is looked
+    // up here: an old conversation would not be reached.
+    const number = (query.words ?? '').trim().toUpperCase()
+    const looksUp = titleFirst && query.titlesAndBriefs !== true && pieceNumbersOf(number) !== null
+    const showsTitles = titleFirst && (detailsPage || titleThrough !== null)
+    // One store for both: building one costs a good part of a page's time.
+    const titleStore = looksUp || showsTitles ? createSessionStore(this.db, this.now) : null
+    const numbered = looksUp ? (titleStore?.workByLabel(number)?.piece ?? null) : null
     const titles = titleFirst
-      ? matchingWorkTitles(this.db, high, includeMetadata, (title) => fieldsMatch(words, [title]))
+      ? matchingWorkTitles(this.db, high, includeMetadata, numbered, (title) =>
+          fieldsMatch(words, [title]),
+        )
       : []
     const titleIds = new Set(titles.map(({ id }) => id))
     const toEnrich: { candidate: Candidate; titleIndex: number }[] = []
-    if (titleFirst && (detailsPage || titleThrough !== null)) {
-      const store = createSessionStore(this.db, this.now)
+    if (showsTitles && titleStore !== null) {
       const readStatus = detailsPage ? null : titleStatusReader(this.db, this.now, pageBudget)
       const range = titleDetails
       const titleStart = detailsPage ? range?.after : titleThrough
@@ -455,7 +465,7 @@ export class WorkSearchEngine {
       let lastTitle: Point | undefined
       for (const title of remaining) {
         if (hits.length >= query.limit) break
-        const hit = this.titleHit(title, store, this.db, readStatus?.(title.id) ?? null)
+        const hit = this.titleHit(title, titleStore, this.db, readStatus?.(title.id) ?? null)
         if (JSON.stringify([...hits, hit]).length > WORK_SEARCH_BOUNDS.responseUnits - 2200) break
         toEnrich.push({
           candidate: {

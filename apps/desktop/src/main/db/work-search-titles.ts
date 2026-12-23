@@ -12,7 +12,8 @@ export interface WorkSearchTitleMatch extends TitlePoint {
   readonly profile: string | null
   readonly provider: Provider | null
   readonly archivedAt: number | null
-  readonly tasks: { id: string; title: string }[]
+  /** A task found by its number can have no title. */
+  readonly tasks: { id: string; title: string | null }[]
 }
 
 interface TitleRow {
@@ -28,11 +29,15 @@ interface TitleRow {
   created_at: number | null
 }
 
-/** Read the small title catalogue separately from the ledgers used to describe search hits. */
+/**
+ * Read the small title catalogue separately from the ledgers used to describe search hits.
+ * `numbered` is the task the search names by its number: it is a match whatever its title.
+ */
 export function matchingWorkTitles(
   db: AppDatabase,
   high: TitlePoint,
   includeMetadata: boolean,
+  numbered: string | null,
   matches: (title: string) => boolean,
 ): WorkSearchTitleMatch[] {
   const rows = db.prepare(
@@ -70,7 +75,8 @@ export function matchingWorkTitles(
   const found = new Map<string, WorkSearchTitleMatch>()
   for (const row of rows.iterate(high.at, high.id) as Iterable<TitleRow>) {
     const title = titleFrom(row)
-    if (title === null || !matches(title)) continue
+    const isNumbered = numbered !== null && row.piece === numbered
+    if (!isNumbered && (title === null || !matches(title))) continue
     let hit = found.get(row.conversation)
     if (hit === undefined) {
       hit = {
