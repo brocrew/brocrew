@@ -6,6 +6,8 @@ import type { ProfileBrowser } from '../browser/profileBrowser.js'
 
 const unavailable = () =>
   new ToolError('profile is unavailable — check Settings → Plugins → Chrome')
+/** Chrome closed or restarted while the call ran. Nothing is wrong in Settings. */
+const gone = () => new ToolError('the page was closed — call open_tab again')
 type SharedAccess = {
   identity(name: string): string
   admission(name: string): { identity: string }
@@ -81,7 +83,7 @@ export function fenceToolDefs(defs: ToolDef[]): ToolDef[] {
           return value
         const valid = () => {
           check()
-          if ((deps.browser.state(name)?.generation ?? null) !== generation) throw unavailable()
+          if ((deps.browser.state(name)?.generation ?? null) !== generation) throw gone()
         }
         const key = `${name}:${generation}`
         let cached = handles.get(value)
@@ -157,8 +159,7 @@ export function fenceToolDefs(defs: ToolDef[]): ToolDef[] {
             const done = (result: unknown) => {
               check()
               if (prop === 'newPage') {
-                if ((deps.browser.state(name)?.generation ?? null) !== generation)
-                  throw unavailable()
+                if ((deps.browser.state(name)?.generation ?? null) !== generation) throw gone()
                 return handle(result, name, generation)
               }
               return result
