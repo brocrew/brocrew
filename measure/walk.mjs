@@ -103,12 +103,12 @@ try {
       const row = await until(async () => page.evaluate(([m, box]) => { const l = [...document.querySelectorAll('[data-cy=model-picker-connection]')].find((e) => e.textContent.includes(box)); if (!l?.querySelector('input')?.checked) return false; const r = [...document.querySelectorAll('[data-cy=model-picker-row]')].find((x) => new RegExp(m, 'i').test(x.dataset.model)); if (!r) return false; (r.querySelector('input') ?? r).click(); return true }, [modelOf(box), box]), 60)
       await wait(400); return `${opened} listed ${there} models ${row} took ${await press('[data-cy=model-picker-take]')}`
     }
-    const begin = async (name, box, text) => {
+    const begin = async (name, box, text, mode = 'choose-ask') => {
       const before = new Set(await ids()), from = Date.now()
       await press('[data-cy=new-conversation]')
       const shown = await until(async () => (await page.locator('[data-cy=model-picker-face]').count()) > 0, 240), picked = await pick(box); await wait(600)
       if (!(await face()).includes(box)) { log('BEGIN', name, 'WRONG CONNECTION', picked, await face()); await shot(`${name}-wrong`); await page.keyboard.press('Escape'); await wait(300); return false }
-      await page.locator('[data-cy=prompt-input]').first().fill(text, { timeout: 5000 }).catch(() => {}); await press('[data-cy=choose-ask]'); await wait(300)
+      await page.locator('[data-cy=prompt-input]').first().fill(text, { timeout: 5000 }).catch(() => {}); await press(`[data-cy=${mode}]`); await wait(300)
       if (await page.locator('[data-cy=server-folder]').count()) await page.locator('[data-cy=server-folder]').first().fill('/home/walk/w')
       const free = await until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 60), sent = await press('[data-cy=send-prompt]')
       const row = await until(async () => (conv[name] = (await ids()).find((id) => !before.has(id))) !== undefined, 40)
@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early/.test(process.env.PART ?? '')
     if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
     if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
@@ -141,6 +141,26 @@ try {
       const again_ = Date.now(), before = new Set(await ids()); log('START BESIDE', await begun(OK, 'Beside it: hello.')); log('ANSWERED BESIDE', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !before.has(id)), 60), 'whole', ((Date.now() - again_) / 1000).toFixed(1) + 's'); await shot('dropped-beside')
       const third = Date.now(), had = new Set(await ids()); log('A LOCAL START', await begun(LOCAL, 'Local beside it: hello.')); log('ANSWERED LOCALLY', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !had.has(id)), 60), 'whole', ((Date.now() - third) / 1000).toFixed(1) + 's')
       log('BACK', sh('heal', 'network', hung)); await wait(5000); log('START THERE AGAIN', await begun(H, 'Back again: hello.')); log('ANSWERED THERE', await until(async () => /Answer \d+\./.test(await words('main')), 60), '|', (await main()).slice(0, 160)); await end()
+    }
+    if (PART === 'early') {
+      // A person writes to a conversation on the server right after opening the next version, while the program there is still to be replaced.
+      const OLD = appDir, NEXT = join(here, 'apps/desktop-next'), ms = process.env.DELAY ?? '0', version = () => sh('version', hung), old = version()
+      const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }, since = () => ((Date.now() - mark) / 1000).toFixed(1) + 's'
+      await begin('A-1', H, 'The careful one: hello.', 'choose-auto'); if (ms !== '0') log('SLOW', sh('slow', hung, ms)); let i = 0
+      for (const after of ms === '0' ? [0, 700, 1500, 2500, 4000] : [500, 4000, 9000, 16000, 25000]) {
+        i += 1; const said = P === 'claude' ? `RUN echo ${i} >> /home/walk/w/ran.txt THEN early ${i}, a slow 45 one.` : `Early ${i}, a slow 45 one.`, key = new RegExp(`early ${i}, a slow`, 'i')
+        await quit(); appDir = NEXT; mark = Date.now(); ({ app, page } = await open()); const shown = since(); await wait(after); await record()
+        log(`TRY ${i}`, '| window', shown, '| written', since(), await say('A-1', said)); let replaced = null, last = ''
+        for (const end = Date.now() + 110000; Date.now() < end; ) {
+          if (replaced === null && version() !== old) { replaced = since(); log(`TRY ${i}`, 'PROGRAM REPLACED at', replaced) }
+          const t = await words('main'), head = t.slice(0, 190), now = [/Disconnected\./.test(head) ? 'Disconnected' : /Checking…/.test(head) ? 'Checking' : /Starting/.test(head) ? 'Starting' : / Active/.test(head) ? 'Active' : 'Idle', 'in transcript ' + (await page.locator('[data-cy=user-message]').allInnerTexts()).filter((x) => key.test(x)).length, 'in box ' + key.test(await page.locator('[data-cy=prompt-input]').first().inputValue().catch(() => page.locator('[data-cy=prompt-input]').first().innerText().catch(() => ''))), 'failed ' + (t.match(/turn failed/g) ?? []).length].join(', ')
+          if (now !== last) { log(`TRY ${i}`, since(), now); last = now } await wait(700)
+        }
+        const t = await words('[data-cy=transcript]'); log(`TRY ${i}`, 'THE END OF IT', t.slice(-420)); await shot(`early-${i}`); await recorded(`early ${i}`)
+        log(`TRY ${i}`, 'ASKED OF THE MODEL', sh('turns', hung).split('\n').filter((l) => key.test(l.slice(l.lastIndexOf('",')))).length, 'times | ran', (sh('ran', hung).match(new RegExp(`^${i}$`, 'gm')) ?? []).length, 'times | program', version() === old ? 'NOT replaced' : 'replaced')
+        await quit(); appDir = OLD; mark = Date.now(); ({ app, page } = await open()); log('BACK', i, await until(async () => version() === old, 120)); await wait(4000)
+      }
+      await quit(); log('THE END'); process.exit(0)
     }
     if (PART === 'many') {
       // Many agents finish while BroCrew is closed. The server is out of reach as the next version opens; then a check finds it back and asks for all of them at once.
