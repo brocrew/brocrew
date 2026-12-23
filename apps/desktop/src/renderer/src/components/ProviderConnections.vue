@@ -65,6 +65,8 @@ const heading = useId()
 const reading = shallowRef<readonly ConnectionView[] | null>(null)
 const failed = shallowRef(false)
 const pending = shallowRef(true)
+/** This computer's key or sign-in changed, so their rows are out until the next read. */
+const moved = shallowRef(false)
 let ticket = 0
 let open = true
 let stopListening: (() => void) | undefined
@@ -73,7 +75,7 @@ const editing = shallowRef<ConnectionView | null>(null)
 /** The list keeps what an edit saved, without reading it again. */
 function renamed(changed: ProviderConnection): void {
   const { baseUrl } = changed
-  const moved = editing.value?.fields?.baseUrl !== baseUrl
+  const otherAddress = editing.value?.fields?.baseUrl !== baseUrl
   reading.value =
     reading.value?.map((row) =>
       row.id === changed.id
@@ -86,13 +88,15 @@ function renamed(changed: ProviderConnection): void {
         : row,
     ) ?? null
   // What the last check said was of the old address.
-  if (moved && editing.value)
+  if (otherAddress && editing.value)
     void (checkedAlone(editing.value)
       ? servers.of(changed.id).check()
       : keys.of(changed.id).apiKey.checkKey())
   editing.value = null
   ticket++
   pending.value = false
+  // Unless rows are out: the read just passed over was to bring them back.
+  if (moved.value) void read()
 }
 
 async function readOnce(): Promise<void> {
@@ -107,9 +111,10 @@ async function readOnce(): Promise<void> {
     ])
     if (open && mine === ticket) {
       reading.value =
-        keeping.value && reading.value !== null
+        keeping.value && reading.value !== null && !moved.value
           ? reading.value.map((row) => ours.find(({ id }) => id === row.id) ?? row)
           : ours
+      moved.value = false
     }
   } catch {
     if (open && mine === ticket) failed.value = true
@@ -117,21 +122,30 @@ async function readOnce(): Promise<void> {
     if (open && mine === ticket) pending.value = false
   }
 }
+type Known = readonly [unknown, boolean?, (number | null)?, (boolean | null)?, string?]
+/** Whether the key or the sign-in is another one; a first answer only says which one it is. */
+const changed = (next: Known, before: Known): boolean =>
+  (before[1] !== undefined && (next[1] !== before[1] || next[2] !== before[2])) ||
+  (before[3] !== null && (next[3] !== before[3] || next[4] !== before[4]))
 let read: () => Promise<void>
 watch(
   [
     () => props.provider,
     () => props.keyStatus?.set,
     () => props.keyStatus?.setAt,
-    () => props.signInAuth?.state === 'usable',
+    () => props.signInAuth && props.signInAuth.state === 'usable',
     () => (props.signInAuth?.state === 'usable' ? props.signInAuth.account : undefined),
   ],
   (next, before) => {
     if (before?.[0] !== next[0]) {
       reading.value = null
       editing.value = null
-    } else if (!keeping.value) {
-      reading.value = null
+      moved.value = false
+    } else if (!keeping.value && changed(next, before)) {
+      // A server has a sign-in of its own, so its row stays, with what a person opened in it.
+      const staying = reading.value?.filter(checkedAlone) ?? []
+      reading.value = staying.length > 0 ? staying : null
+      moved.value = true
     }
     ticket++
     const scopedRead = oneReadAtATime(async () => {
@@ -212,6 +226,8 @@ const known = computed(
     props.signInAuth !== null &&
     props.keyStatus !== null,
 )
+/** As {@link known}, and nothing is out of the list for the next read. */
+const settled = computed(() => known.value && !moved.value)
 watch(
   rows,
   (listed) => {
@@ -230,7 +246,8 @@ const localLater = computed(
 /** A kind that signs in is offered until it is set up; a key can be added again and again. */
 const addable = computed(() =>
   kinds.value.filter(
-    (kind) => takesAKey(kind) || !rows.value.some((row) => row.id === kind.connectionId),
+    (kind) =>
+      takesAKey(kind) || (!moved.value && !rows.value.some((row) => row.id === kind.connectionId)),
   ),
 )
 /** The marks a kind's controls carry, and what its first-run tile says. */
@@ -302,7 +319,7 @@ const root = ref<HTMLElement | null>(null)
 // read again, so what left is looked for once the list is back.
 let left: string[] = []
 watch(
-  [rows, known],
+  [rows, settled],
   ([now, back], [before]) => {
     const listed = (id: string) => now.some((row) => row.id === id)
     left.push(...before.map(({ id }) => id).filter((id) => !listed(id)))
@@ -345,7 +362,7 @@ const selected = computed(
 
 watch(
   // Without the program, nothing signs in here, so the list counts once it is read.
-  () => (known.value || (props.missing && reading.value !== null) ? rows.value.length : null),
+  () => (settled.value || (props.missing && reading.value !== null) ? rows.value.length : null),
   (count) => emit('listed', count),
   { immediate: true },
 )
@@ -447,7 +464,7 @@ function status(row: ConnectionView): string {
     <h3 :id="heading">Connections</h3>
     <slot v-if="!rows.some(signsIn)" name="unlisted" />
     <p v-if="failed" class="note" role="status">Connections could not be read.</p>
-    <LoadingCards v-else-if="!known && !props.missing" :count="2" />
+    <LoadingCards v-else-if="!known && !props.missing && rows.length === 0" :count="2" />
     <p v-else-if="pending && editing !== null" class="note" role="status">Reading…</p>
 
     <div v-if="rows.length > 0" class="split">
