@@ -22,8 +22,8 @@ import { createSessionStore, type SessionStore } from '../src/main/db/session-st
 import { NO_DISCOVERY } from '../src/main/adopt/discover-sessions'
 import { RuntimeHost } from './helpers/test-host'
 import { executeRuntimeCommand } from '../src/main/runtime/ipc'
-import { agentToolsFor, toolsToldInTextFor } from '../src/main/runtime/agent-tools'
-import { conversationBlock, readSessionInstructions } from '../src/main/runtime/instructions'
+import { agentToolsFor } from '../src/main/runtime/agent-tools'
+import { conversationBlock } from '../src/main/runtime/instructions'
 import {
   toolsetFingerprint,
   oneMessageAsTheModelGotIt,
@@ -43,15 +43,12 @@ import {
   type WhatALaunchGave,
   type WhatThisAgentWasGiven,
 } from '../src/shared/what-this-agent-was-given'
-import { profileBundleSpans, thisConversationSpans } from '../src/main/runtime/factory-text'
-import { profileBundleAt, publishProfileBundle } from '../src/main/runtime/profile-bundle'
-import { CLAUDE_INSTRUCTIONS_FILE } from '../src/main/providers/claude/layout.mjs'
-import { brobotWorkspace, workspaceOwnFilesIn } from '../src/main/runtime/workspace'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
 import { SNAPSHOT_FILES, snapshotFor } from '../src/main/provider-snapshots'
 import { DEFAULT_PROFILE_ID } from '../src/shared/runtime-ipc'
 import { withoutWhatThisAppAdds } from './lib/what-this-app-adds'
 import { howYouWork } from './lib/the-core'
+import { instructionsAsTheAppReadsThem } from './lib/f093-host'
 import { RecordingSink, fixtureProviderConfig } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
 
@@ -124,34 +121,9 @@ describe('what an agent was given', () => {
       whichBuild: () => ({ id: 'abc1234', commit: 'abc1234def', dirty: false, schema: 7 }),
       // `main/index.ts`'s own wiring: the snapshots this build carries.
       providerSnapshot: (provider, model) => snapshotFor(provider, model),
-      // `main/index.ts`'s own wiring, copied: compile, publish, read.
       ...(withInstructions
         ? {
-            readInstructions: (provider, cwd, providerHome, context, _pack, use) => {
-              const composed = profileBundleSpans(context)
-              const bundle =
-                use === 'a-launch'
-                  ? publishProfileBundle(provider, providerHome, composed.text)
-                  : profileBundleAt(provider, providerHome, composed.text)
-              const read = readSessionInstructions({
-                provider,
-                cwd,
-                providerHome,
-                bundle,
-                bundleComposed: composed,
-                thisConversation: thisConversationSpans(context, toolsToldInTextFor(provider)),
-                workspaceFile: join(brobotWorkspace(userData), CLAUDE_INSTRUCTIONS_FILE),
-                workspaceOwnFiles: workspaceOwnFilesIn(userData),
-                home: userData,
-              })
-              return {
-                instructions: read.instructions,
-                systemHint: read.systemHint ?? undefined,
-                ...(read.firstTurnLead === null ? {} : { firstTurnLead: read.firstTurnLead }),
-                memoryLoaded: read.memoryLoaded,
-                profileFile: read.profileFile,
-              }
-            },
+            readInstructions: instructionsAsTheAppReadsThem(userData),
           }
         : {}),
     })
