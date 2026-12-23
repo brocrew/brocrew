@@ -7,7 +7,7 @@
 // tool; the turn then ends with the tool's answer quoted word for word.
 // usage: node mock.mjs <port> <log file>
 import { createServer } from 'node:http'
-import { appendFileSync } from 'node:fs'
+import { appendFileSync, existsSync } from 'node:fs'
 
 const [port, logFile] = process.argv.slice(2)
 let turns = 0
@@ -106,6 +106,12 @@ createServer((req, res) => {
   let body = ''
   req.on('data', (chunk) => (body += chunk))
   req.on('end', async () => {
+    // A key this machine's provider no longer takes, while the test says so.
+    if (existsSync('/tmp/walk-refuse')) {
+      note(`${req.method} ${req.url.split('?')[0]} -> 401`)
+      res.writeHead(401, { 'content-type': 'application/json' }).end(JSON.stringify({ type: 'error', error: { type: 'authentication_error', message: 'invalid x-api-key' } }))
+      return
+    }
     if (req.method === 'POST' && req.url.includes('/v1/messages')) {
       await answerClaude(req, res, body)
       return

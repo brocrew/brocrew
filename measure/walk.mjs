@@ -118,7 +118,8 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together/.test(process.env.PART ?? '')
+    if (process.env.PART === 'together') await begin('L-1', LOCAL, 'Local one: hello.')
     if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
     if (!UPDATE) { await begin('OK-1', OK, 'Healthy one: hello.'); await begin('L-1', LOCAL, 'Local one: hello.') }
@@ -141,6 +142,33 @@ try {
       const again_ = Date.now(), before = new Set(await ids()); log('START BESIDE', await begun(OK, 'Beside it: hello.')); log('ANSWERED BESIDE', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !before.has(id)), 60), 'whole', ((Date.now() - again_) / 1000).toFixed(1) + 's'); await shot('dropped-beside')
       const third = Date.now(), had = new Set(await ids()); log('A LOCAL START', await begun(LOCAL, 'Local beside it: hello.')); log('ANSWERED LOCALLY', await until(async () => /Answer \d+\./.test(await words('main')) && (await ids()).some((id) => !had.has(id)), 60), 'whole', ((Date.now() - third) / 1000).toFixed(1) + 's')
       log('BACK', sh('heal', 'network', hung)); await wait(5000); log('START THERE AGAIN', await begun(H, 'Back again: hello.')); log('ANSWERED THERE', await until(async () => /Answer \d+\./.test(await words('main')), 60), '|', (await main()).slice(0, 160)); await end()
+    }
+    if (PART === 'together') {
+      // The sign-in changes together: which boxes a conversation shows, how many, where, and what becomes of its messages. No button that opens a browser is pressed.
+      const { writeFileSync, rmSync } = await import('node:fs')
+      const seen = async (what, name = 'H-1', shoot = false) => {
+        await go(name); await wait(500)
+        const state = await page.evaluate(() => {
+          const vis = (e) => e.getClientRects().length > 0, txt = (e) => e.innerText.replace(/\s+/g, ' ').trim().slice(0, 230), at = (e) => { const b = e.getBoundingClientRect(); return `${Math.round(b.left)}-${Math.round(b.right)}` }
+          const boxes = [...document.querySelectorAll('[data-cy=pane-server-sign-in], [data-cy=pane-sign-in], [data-cy=sign-in-superseded], [data-cy=credential-notice]')].filter(vis).map((e) => `${e.dataset.cy} @${at(e)}: ${txt(e)}`), box = document.querySelector('.composer')
+          const all = document.querySelector('[data-cy=transcript]')?.innerText ?? ''
+          return { boxes, field: box ? at(box) : 'none', notice: [...document.querySelectorAll('[data-cy=composer-notice], [data-cy=session-error], .turn-error')].filter(vis).map(txt), turnFailed: (all.match(/turn failed/g) ?? []).length, login: (all.match(/run \/login/g) ?? []).length, queued: (all.match(/not sent|Queued|goes before/g) ?? []).length, tail: all.replace(/\s+/g, ' ').slice(-260) }
+        })
+        log(what, name, '| boxes', state.boxes.length, JSON.stringify(state.boxes), '| field', state.field, '| notice', JSON.stringify(state.notice), '| turn failed', state.turnFailed, '| /login', state.login, '| waiting', state.queued, '|', state.tail); if (shoot) await shot(`together-${what.replace(/[^a-z0-9]+/gi, '-')}-${name}`)
+      }
+      const over = async (what, times, name) => { let t0 = Date.now(); for (const t of times) { await wait(Math.max(0, t0 + t * 1000 - Date.now())); await seen(`${what} ${t} s`, name, t === times.at(-1)) } }
+      const arrived = (text) => log('ARRIVED THERE', text, sh('turns', hung).split('\n').filter((l) => l.slice(l.lastIndexOf('",')).includes(text) || new RegExp(`\\["${text}`).test(l)).length, 'times')
+      const inBox = async () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=pane-server-sign-in] button')].find((e) => e.innerText.trim() === 'Check again'); b?.click(); return b ? 'pressed' : 'no such button' })
+      await again('signed out while closed', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000); await go('H-1'); await over('1 before sending', [1, 6], 'H-1')
+      await say('H-1', 'Together 1.'); await over('1 sent', [2, 8, 16], 'H-1')
+      await say('H-1', 'Together 2.'); await say('H-1', 'Together 3.'); await over('2 two more', [3, 12], 'H-1')
+      log('CHECK AGAIN WHILE SIGNED OUT', await inBox()); await over('2 checked signed out', [2, 10], 'H-1')
+      log('SIGNED IN', sh('signin', hung)); log('CHECK AGAIN', await inBox()); await over('3 checked signed in', [2, 10], 'H-1')
+      await say('H-1', 'Together 4.'); await over('3 sent', [6, 20], 'H-1'); for (const n of [1, 2, 3, 4]) arrived(`Together ${n}.`)
+      log('MODEL', sh('model', hung, 'off')); await say('H-1', 'Together 5.'); await over('4 no way to the model', [5, 30, 90], 'H-1'); log('MODEL', sh('model', hung, 'on')); await over('4 back', [15, 60], 'H-1'); await say('H-1', 'Together 6.'); await over('4 sent after', [10, 45], 'H-1'); arrived('Together 5.'); arrived('Together 6.')
+      writeFileSync('/tmp/walk-refuse', ''); await again('both refused', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000)
+      await say('L-1', 'Local 1.'); await say('H-1', 'Together 7.'); await wait(9000); for (const t of [1, 2]) { await seen(`5 look ${t}`, 'L-1', t === 2); await seen(`5 look ${t}`, 'H-1', t === 2); await wait(6000) }
+      rmSync('/tmp/walk-refuse'); await end()
     }
     if (PART === 'early') {
       // A person writes to a conversation on the server right after opening the next version, while the program there is still to be replaced.
