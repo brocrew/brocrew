@@ -43,7 +43,8 @@ import { sessionRefSchema, type SessionRef } from '../session-ref'
 import { AsyncQueue } from '../internal/async-queue'
 import { sameFolder } from '../internal/real-path'
 import type { ClaudeAuthTokenProviderAsync } from './auth'
-import { providerSignInWords, rejectedCredentialCause } from './credential-rejection'
+import type { ClaudeStart } from './start'
+import { providerSignInWords, rejectedCredentialCause, storedLogin } from './credential-rejection'
 import { didNotAnswerInTime, withDeadline, withTimeout } from '../internal/bounded'
 import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { endsOpenSubAgents, OpenSubAgents } from '../internal/open-sub-agents'
@@ -211,6 +212,8 @@ export class ClaudeSessionHandle implements SessionHandle {
     managedPluginMcp: readonly ManagedPluginMcpServer[] = [],
     managedPluginObserver?: ManagedPluginObserver,
     private readonly ownSignIn = false,
+    /** The Keychain's login read once, with whether its access token has ended. */
+    private readonly loginNow?: ClaudeStart['loginNow'],
   ) {
     this._targetRef = targetRef ?? null
     this.approvals = new ApprovalModeSwitch(approvalMode)
@@ -824,15 +827,12 @@ export class ClaudeSessionHandle implements SessionHandle {
     return null
   }
 
-  async checkSignIn(): Promise<boolean> {
+  /** What {@link storedLogin} says, kept once the login was replaced. */
+  async checkSignIn(): Promise<boolean | 'ended'> {
     if (this._signInSuperseded) return true
-    if (this.launchCredential === null || !this.authTokenProviderAsync) return false
-
-    const current = await this.authTokenProviderAsync()
-    if (current === null) return false
-    if (current === this.launchCredential) return false
-    this._signInSuperseded = true
-    return true
+    const now = await storedLogin(this.launchCredential, this.authTokenProviderAsync, this.loginNow)
+    if (now === true) this._signInSuperseded = true
+    return now
   }
 
   get signInSuperseded(): boolean {
