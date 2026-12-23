@@ -392,14 +392,15 @@ const providerChecks = computed(() =>
     ),
   })),
 )
-/** The server the page starts on, when it could not be reached, and whether it was before. */
+/** What to say of the server the page starts on while it is not reached; whether it was before. */
 const unreached = computed(() => {
   const row = launchChoices.value?.connections?.find(({ id }) => id === readConnectionId.value)
-  return row?.auth?.state === 'unknown' && row.auth.server !== undefined
-    ? { name: row.name, disconnected: row.auth.server === 'disconnected' }
-    : null
+  if (row?.auth?.state !== 'unknown' || row.auth.server === undefined) return null
+  // A model server's own reason says what to do; one over SSH gives only a state.
+  const said = row.sshHost === undefined ? row.auth.reason : serverNotReached(row.name)
+  return { said, disconnected: row.auth.server === 'disconnected' }
 })
-const unreachedServer = computed(() => unreached.value?.name ?? null)
+const unreachedServer = computed(() => unreached.value?.said ?? null)
 /** The way back from a server that could not be reached: check it again, then read its list. */
 const checkingServer = ref(false)
 async function checkServer(): Promise<void> {
@@ -453,7 +454,7 @@ function keyProblem(provider: Provider): string | null {
 }
 function problemSaid(provider: Provider): string {
   if (provider === props.defaultProvider && unreachedServer.value !== null)
-    return serverNotReached(unreachedServer.value)
+    return unreachedServer.value
   const ofItsKey = keyProblem(provider)
   return ofItsKey === null
     ? notReady(provider)
