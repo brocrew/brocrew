@@ -31,7 +31,6 @@ type RowCheckpoint = Pick<
 >
 
 interface RowObservation {
-  readonly trackChanges?: boolean
   readonly onStall?: (piece: string, ordinal: number) => void
 }
 
@@ -99,7 +98,6 @@ export class PieceRows {
 
   private noteChange(before: PieceRow, after: PieceRow): void {
     if (
-      this.observation.trackChanges &&
       (theStateAsRead(before) !== theStateAsRead(after) ||
         before.statusLine !== after.statusLine ||
         before.providerTurnFailure !== after.providerTurnFailure ||
@@ -329,11 +327,16 @@ export class PieceRows {
   }
 
   result(): readonly PieceRow[] {
-    return this.observation.trackChanges
-      ? this.rows.map((row) => ({
-          ...row,
-          lastRecordedChangeAt: this.changeTimes.get(row.piece)?.at ?? null,
-        }))
-      : this.rows
+    changeTimesOf.set(this.rows, this.changeTimes)
+    return this.rows
   }
+}
+
+/** When each piece of a fold's answer last changed, held beside the rows, which stay as they are. */
+const changeTimesOf = new WeakMap<readonly PieceRow[], ReadonlyMap<string, { at: number }>>()
+
+/** A fold's answer, each row with when it last changed: what the turn block reads. */
+export function withTheirChangeTimes(rows: readonly PieceRow[]): PieceRow[] {
+  const times = changeTimesOf.get(rows)
+  return rows.map((row) => ({ ...row, lastRecordedChangeAt: times?.get(row.piece)?.at ?? null }))
 }

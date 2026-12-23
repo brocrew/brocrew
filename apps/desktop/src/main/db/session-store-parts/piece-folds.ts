@@ -5,6 +5,7 @@ import type { UserTurnEvent } from '../../../shared/human-answer-contracts'
 import { moveOriginOf, moveReceiptOf } from '../../../shared/move-request'
 import { pieceNumbersOf } from '../../../shared/piece-called'
 import type { PieceFold } from '../../../shared/piece-fold'
+import { withTheirChangeTimes } from '../../../shared/piece-rows'
 import type { RaisedQuestion } from '../../../shared/question-contracts'
 import { aPersonOwesAnAnswerIn, openQuestionsByWork } from '../../../shared/questions'
 import { theMessagesOf } from '../../../shared/runtime-ipc'
@@ -336,7 +337,12 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     }
     return next.value
   }
-  const piecesKept = keptUntilItsLedgerGrows(foldPiecesKept, carryThePiecesForward(false), 'pieces')
+  const piecesKept = keptUntilItsLedgerGrows(
+    foldPiecesKept,
+    (owner, generation, after, held) =>
+      carryThePieces(owner, generation, after, held)?.kept ?? null,
+    'pieces',
+  )
   // The pieces fold skips a row it cannot read whether or not it is told, so a read that keeps no
   // count is told only so that what it folds is kept.
   const untold: SkipNote = () => {}
@@ -346,13 +352,9 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     pieceStallOrdinals.set(kept.answer, kept.stalled)
     return kept.answer
   }
-  const turnBlockPiecesKept = keptUntilItsLedgerGrows(
-    (owner, noteSkip) => foldPiecesKept(owner, noteSkip, true),
-    carryThePiecesForward(true),
-    'turn-pieces',
-  )
+  /** The same kept pieces, each with when it last changed as the fold saw it, for the turn block. */
   const turnBlockPiecesOfSession = (owner: string, noteSkip: SkipNote = untold) =>
-    turnBlockPiecesKept(owner, noteSkip).answer
+    withTheirChangeTimes(piecesKept(owner, noteSkip).answer)
   const stallsToldToSession = keptUntilItsLedgerGrows(
     foldStallsToldToSession,
     (session, generation, after, held) =>
@@ -413,7 +415,6 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     const pieces = foldPiecesOfSession(
       owner,
       skipped,
-      false,
       undefined,
       (at) => {
         fold = at
@@ -460,7 +461,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     const cutAgain = typeof before === 'number' && before !== held.before
     if (cutAgain && before <= after) return null
     const cut = cutAgain ? before : undefined
-    const carried = carryThePieces(owner, generation, after, held.kept, false, cut)
+    const carried = carryThePieces(owner, generation, after, held.kept, cut)
     if (carried === null || (cutAgain && carried.atTheCut === null)) return null
     const pieces = carried.kept.answer
     const atTheCut =
@@ -593,17 +594,12 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       () => selectPieceTurns.iterate(owner, generation, from, before) as Iterable<EventRow>,
     )
 
-  function foldPiecesKept(owner: string, noteSkip?: SkipNote, trackChanges = false): PiecesKept {
+  function foldPiecesKept(owner: string, noteSkip?: SkipNote): PiecesKept {
     const kept: { fold?: PieceFold } = {}
-    const answer = foldPiecesOfSession(owner, noteSkip, trackChanges, undefined, (at) => {
+    const answer = foldPiecesOfSession(owner, noteSkip, undefined, (at) => {
       kept.fold = at
     })
     return { answer, fold: kept.fold ?? null, stalled: pieceStallOrdinals.get(answer) ?? new Map() }
-  }
-
-  function carryThePiecesForward(trackChanges: boolean) {
-    return (owner: string, generation: number, after: number, held: PiecesKept) =>
-      carryThePieces(owner, generation, after, held, trackChanges)?.kept ?? null
   }
 
   /**
@@ -616,7 +612,6 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     generation: number,
     after: number,
     held: PiecesKept,
-    trackChanges: boolean,
     cut?: number,
   ): { readonly kept: PiecesKept; readonly atTheCut: readonly PieceRow[] | null } | null {
     try {
@@ -635,7 +630,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
       const stalled = new Map(held.stalled)
       const kept: { fold?: PieceFold } = {}
       const options = {
-        ...pieceFoldOptions(owner, trackChanges, stalled),
+        ...pieceFoldOptions(owner, stalled),
         from: held.fold,
         keep: (at: PieceFold) => {
           kept.fold = at
@@ -656,7 +651,7 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
     }
   }
 
-  function pieceFoldOptions(owner: string, trackChanges: boolean, stalled: Map<string, number>) {
+  function pieceFoldOptions(owner: string, stalled: Map<string, number>) {
     const row = selectProviderOf.get(owner) as
       { provider: string; server: string | null } | undefined
     const provider = row?.provider
@@ -673,7 +668,6 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
           }),
       backgroundWakesIt:
         supported !== undefined && isAvailable(capabilitiesFor(supported).backgroundWake),
-      trackChanges,
       onStall: (piece: string, ordinal: number) => stalled.set(piece, ordinal),
       ...(supported === undefined ? {} : { provider: supported }),
       ...(row?.server == null ? {} : { server: row.server }),
@@ -683,14 +677,13 @@ export function createPieceFoldsPart(deps: PieceFoldsPartDeps) {
   function foldPiecesOfSession(
     owner: string,
     noteSkip?: SkipNote,
-    trackChanges = false,
     before?: number,
     keep?: (fold: PieceFold) => void,
     cut?: { readonly before: number; readonly read: (pieces: readonly PieceRow[] | null) => void },
   ): readonly PieceRow[] {
     const generation = activeGeneration(owner)
     const stalled = new Map<string, number>()
-    const options = pieceFoldOptions(owner, trackChanges, stalled)
+    const options = pieceFoldOptions(owner, stalled)
     let complete = true
     const skipped: SkipNote = (ordinal) => {
       complete = false

@@ -717,7 +717,7 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
       const folded =
         before === undefined
           ? piecesOfSession(owner, unread.in(owner))
-          : foldPiecesOfSession(owner, unread.in(owner), false, before)
+          : foldPiecesOfSession(owner, unread.in(owner), before)
       if (unread.count !== 0 || unread.ledgersSkipped !== 0)
         throw new Error('the cut work could not be read')
       return piecesThatDrove(owner, folded, this.recordedTurnOpening(owner, turn))

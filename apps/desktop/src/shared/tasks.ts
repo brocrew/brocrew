@@ -55,7 +55,6 @@ export function derivePieces(
   owner: string,
   entries: Iterable<PersistedEventInfo>,
   options: {
-    readonly trackChanges?: boolean
     readonly checkState?: (state: readonly unknown[], complete?: boolean) => void
     /** The source ordinal of each observed stall, kept outside the public piece row. */
     readonly onStall?: (piece: string, ordinal: number) => void
