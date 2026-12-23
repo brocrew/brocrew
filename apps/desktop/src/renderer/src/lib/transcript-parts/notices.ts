@@ -62,6 +62,13 @@ export function notice(
   return item
 }
 
+/** Takes rows this turn drew back out, for one that says it better. */
+export function removeRows(state: TranscriptState, rows: readonly NoticeItem[]): void {
+  const gone = new Set(rows.map((row) => row.id))
+  state.items = state.items.filter((row) => !gone.has(row.id))
+  state.turnErrorRows = state.turnErrorRows.filter((row) => !gone.has(row.id))
+}
+
 /** The terminal's block replaces matching reasons while distinct diagnostics remain visible. */
 export function blockNotice(
   state: TranscriptState,
@@ -78,11 +85,8 @@ export function blockNotice(
   first.text = block.message
   first.level = 'warn'
   first.providersWords = true
-  const duplicates = new Set(matches.map((row) => row.id))
-  state.items = state.items.filter((row) => !duplicates.has(row.id))
-  state.turnErrorRows = state.turnErrorRows.filter(
-    (row) => row !== first && !duplicates.has(row.id),
-  )
+  removeRows(state, matches)
+  state.turnErrorRows = state.turnErrorRows.filter((row) => row !== first)
 }
 
 export function signInNotice(
@@ -232,10 +236,7 @@ export function followTheTurnsErrors(
   const continued =
     event.attribution === 'app_authored' && event.appNotice === 'a-turn-continued-after-sign-in'
   if (continued && renewed !== null) {
-    for (const row of state.turnErrorRows) {
-      const index = state.items.indexOf(row)
-      if (index >= 0) state.items.splice(index, 1)
-    }
+    removeRows(state, state.turnErrorRows)
     renewed.line.text = `${renewed.name} sign-in changed. The agent is carrying on.`
   } else if (event.carriesOn === true && renewed !== null) {
     if (event.carriedOnAfterAccountChange === true) {

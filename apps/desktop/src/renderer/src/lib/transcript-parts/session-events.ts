@@ -14,6 +14,7 @@ import {
   signInNotice,
   currentSignInNotice,
   endSignInRetry,
+  removeRows,
 } from './notices'
 import {
   closeStreaming,
@@ -172,6 +173,12 @@ export function foldEvent(
       state.provisionalId = null
       // Keep lastError through the ending: it identifies a repeated terminal cause.
       // A subsequent turn clears it, so an old failure cannot silence a new one.
+      // Refused for the limit, it no longer "approaches" it or "may stall".
+      if (event.state === 'failed' && event.limit !== undefined)
+        removeRows(
+          state,
+          state.turnErrorRows.filter((row) => row.limitWarning),
+        )
       if (event.blocked !== undefined) {
         blockNotice(state, event.blocked)
         if (event.state === 'failed' && event.limit !== undefined)
@@ -291,7 +298,8 @@ export function foldEvent(
           return
         }
         const shown = sentence
-        notice(state, event.fatal ? 'error' : 'warn', shown, true)
+        const row = notice(state, event.fatal ? 'error' : 'warn', shown, true)
+        if (event.providerLimit !== undefined) row.limitWarning = true
         state.lastError = { raw: event.message, shown, diagnostic: sentence }
       }
       if (event.fatal) markTerminal(state, NOTHING_WAITS_FOR_THIS_ANSWER)
@@ -309,15 +317,11 @@ export function foldEvent(
       ) {
         // This app replaced the refused copy itself: the turn's error rows and the reopen are one
         // line. Until a turn carries on, the message has to be sent again.
-        for (const row of state.turnErrorRows) {
-          const index = state.items.indexOf(row)
-          if (index >= 0) state.items.splice(index, 1)
-        }
+        removeRows(state, state.turnErrorRows)
         const name = heldProviderName(state.ref.provider) ?? 'Provider'
         notice(state, 'warn', A_RENEWED_SIGN_IN_SAYS.sendAgain(name))
         const line = state.items[state.items.length - 1]
         if (line?.kind === 'notice') state.renewedLine = { line, name, replacedCopy: true }
-        state.turnErrorRows = []
       } else if (event.because === 'the-sign-in-was-renewed') {
         notice(state, 'warn', REOPENED_ON_A_RENEWED_SIGN_IN)
         const line = state.items[state.items.length - 1]

@@ -311,6 +311,8 @@ export interface NoticeItem {
    * the whole text on the title.
    */
   providersWords?: true
+  /** A warning about a usage limit, which a request refused for one replaces. */
+  limitWarning?: true
   /**
    * What the refused call was told, quoted from its tool receipt or the host's kept copy,
    * with sess_ handles replaced (withoutHandles). tellItsRefusal sets it only when exactly one
