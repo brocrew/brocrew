@@ -25,7 +25,10 @@ const servers = shallowRef<
   readonly { id: string; provider: Provider; name: string; at: ReturnType<typeof placeRead> }[]
 >([])
 const removing = ref(false)
-/** How many reads have failed and removals been refused, so each one is news, even repeated. */
+/**
+ * How many reads of this computer have failed and removals been refused, so each one is news, even
+ * repeated. A server that is off or not updated yet is not: its words wait where they are.
+ */
 const failures = ref(0)
 
 /** The rules kept in one place, on this computer or on the server of the connection named. */
@@ -42,7 +45,7 @@ function placeRead(connectionId?: string) {
       unread.value = null
     } catch (error) {
       unread.value = readableError(error)
-      failures.value += 1
+      if (connectionId === undefined) failures.value += 1
     }
   }
 

@@ -77,6 +77,19 @@ it('says when a server’s older program can’t tell its rules yet, and why ano
   )
 })
 
+it('leaves a folded list folded when a server can’t be read', async () => {
+  let fail = (_: Error): void => {}
+  const { m, places } = aPage((id) =>
+    id === 'c1' ? new Promise((_, reject) => (fail = reject)) : Promise.resolve(NONE),
+  )
+  await vi.waitFor(() => expect(places()).toHaveLength(3))
+  m.q('kept-rules-fold').click()
+  fail(new Error('ssh: no route'))
+  await vi.waitFor(() => expect(places()[1]).toContain('ssh: no route'))
+  expect(m.q('kept-rules-fold').getAttribute('aria-expanded')).toBe('false')
+  m.q('kept-rules-fold').click()
+})
+
 it('removes a rule on the server it is listed under', async () => {
   const { m, places, remove } = aPage((id, time) =>
     Promise.resolve(id === 'c1' && time === 1 ? ONE : NONE),
