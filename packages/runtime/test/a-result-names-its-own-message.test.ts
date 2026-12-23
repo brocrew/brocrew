@@ -23,8 +23,8 @@ import { AsyncQueue } from '../src/internal/async-queue'
  *    settings were refused never left this app, so the wake runs on (`failTurn`'s `neverSent`);
  *  - §5 · a Stop asked of a wake is its word when the stream dies before the Stop lands;
  *  - §6 · Claude Code before 2.1.265 leaves some of our results unnamed, and before 2.1.216 all of
- *    them: those end the turn, a loop of its own with nothing to say does not, and neither does a
- *    stopped turn's late one.
+ *    them: those end the turn; a loop of its own, which says its origin, does not, and neither does
+ *    a stopped turn's late one.
  *
  * ⚑ The double here does NOT stamp results (`TheCliAnswersInOrder` would): each test says, frame by
  * frame, which message a result names.
@@ -368,8 +368,11 @@ describe('§5 · a Stop asked of a wake is its word when the stream dies first',
 
 describe('§6 · an older Claude Code leaves some results of ours unnamed', () => {
   const answered = { ...done, num_turns: 1 }
-  const emptyLoop = { ...done, num_turns: 0 }
+  const nothingSaid = { ...done, num_turns: 0 }
   const refused = { ...done, is_error: true, num_turns: 1 }
+  const from = (result: Record<string, unknown>, kind: string) => ({ ...result, origin: { kind } })
+  /** A loop Claude ran by itself, as every version tried marks its result. */
+  const itsOwn = (result: Record<string, unknown>) => from(result, 'task-notification')
 
   /** A sent message, an unnamed result, then whether that result ended its turn. */
   async function ends(version: string, text: string, result: Record<string, unknown>) {
@@ -386,38 +389,46 @@ describe('§6 · an older Claude Code leaves some results of ours unnamed', () =
   }
 
   it.each([
-    ['2.1.200', 'go', answered],
-    ['2.1.215', 'go', answered],
-    ['2.1.215', 'go', refused],
-    ['2.1.215', '/cost', emptyLoop],
-    ['2.1.216', 'go', refused],
-    ['2.1.263', '/compact', emptyLoop],
-    ['2.1.264', 'go', refused],
-    ['1.0.500', 'go', answered],
-  ])('🔴 %s, "%s": the unnamed result ends the turn', async (version, text, result) => {
-    expect(await ends(version, text, result)).toBe(true)
+    ['2.1.200', 'an answer', answered],
+    ['2.1.215', 'a refusal', refused],
+    ['2.1.215', 'a command with nothing to say', nothingSaid],
+    ['2.1.216', 'a refusal', refused],
+    ['2.1.263', 'a command with nothing to say', nothingSaid],
+    ['2.1.264', 'a refusal', refused],
+    ['1.0.500', 'an answer', answered],
+    ['2.1.215', 'a person’s message', from(answered, 'human')],
+    ['2.1.215', 'an agent’s message', from(answered, 'peer')],
+  ])('🔴 %s, %s: the unnamed result ends the turn', async (version, _what, result) => {
+    expect(await ends(version, 'go', result)).toBe(true)
   })
 
   it.each([
-    ['2.1.215', 'go', emptyLoop],
-    ['2.1.216', 'go', answered],
-    ['2.1.263', 'go', answered],
-    ['2.1.263', 'go', emptyLoop],
-    ['2.1.265', 'go', refused],
-    ['2.1.357', '/cost', emptyLoop],
-    ['2.2.0', 'go', refused],
-    ['not a version', 'go', refused],
-  ])('⛔ %s, "%s": the unnamed result leaves the turn open', async (version, text, result) => {
-    expect(await ends(version, text, result)).toBe(false)
+    ['2.1.215', 'its own empty loop', itsOwn(nothingSaid)],
+    ['2.1.215', 'its own loop with an answer', itsOwn(answered)],
+    ['2.1.263', 'its own loop that failed', itsOwn(refused)],
+    ['2.1.263', 'a delivery this app did not send', from(answered, 'coordinator')],
+    ['2.1.265', 'a refusal', refused],
+    ['2.1.357', 'a command with nothing to say', nothingSaid],
+    ['2.2.0', 'a refusal', refused],
+    ['not a version', 'a refusal', refused],
+  ])('⛔ %s, %s: the unnamed result leaves the turn open', async (version, _what, result) => {
+    expect(await ends(version, 'go', result)).toBe(false)
   })
 
-  it('🔴 2.1.215: the empty loop before our answer does not end our turn', async () => {
+  it.each([
+    ['go', answered],
+    ['/compact', nothingSaid],
+    ['/tmp/x.log fails', answered],
+  ])('🔴 2.1.215, "%s": its own empty loop first does not end our turn', async (text, result) => {
     const { fq, handle, events, done: finish } = await aSession('2.1.215')
-    await handle.send('go')
+    await handle.send(text)
     await uuidOf(fq, 0)
-    fq.emit(emptyLoop)
+    fq.emit(itsOwn(nothingSaid))
     fq.emit(says('the answer'))
-    fq.emit(answered)
+    fq.emit(aSubAgentsCall('toolu_marker_5'))
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'tool_call')).toBe(true))
+    expect(turns(events)).toEqual([])
+    fq.emit(result)
     await vi.waitFor(() => expect(turns(events)).toHaveLength(1))
     expect(events.some((e) => e.type === 'provider_turn')).toBe(false)
     await finish()

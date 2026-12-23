@@ -474,11 +474,7 @@ export class ClaudeSessionHandle implements SessionHandle {
 
   private readonly todoPlan = new TodoPlan()
 
-  private sentForTheTurn: {
-    readonly turnId: number
-    readonly uuid: string
-    readonly command: boolean
-  } | null = null
+  private sentForTheTurn: { readonly turnId: number; readonly uuid: string } | null = null
   private readonly limits = new ClaudeLimitWatch()
 
   private readonly endings = new ClaudeEndingWatch()
@@ -671,16 +667,16 @@ export class ClaudeSessionHandle implements SessionHandle {
   }
 
   /**
-   * Before 2.1.265 Claude Code leaves a refusal and a command's result unnamed, and before 2.1.216
-   * every result. A loop it ran by itself with nothing to say succeeds after no turns.
+   * Before 2.1.265 Claude Code leaves some of our results unnamed. A result of a loop it ran by
+   * itself says where it came from (`origin`); ours say nothing, or what this app sends.
    */
   private mayBeTheTurnsUnnamed(message: SDKMessage): boolean {
     const sent = this.sentForTheTurn
     if (sent === null || sent.turnId !== this.machine.activeTurnId) return false
     if (message.type !== 'result' || !this.announced.isBefore(265)) return false
     if ('user_message_uuid' in message || 'user_message_uuids' in message) return false
-    if (message.is_error || sent.command) return true
-    return this.announced.isBefore(216) && message.num_turns > 0
+    const origin = message.origin?.kind
+    return origin === undefined || origin === 'human' || origin === 'peer'
   }
 
   private resultIsTheTurns(message: SDKMessage): boolean {
@@ -846,7 +842,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     const stamped = claudeOriginOf(origin)
 
     const uuid = randomUUID()
-    this.sentForTheTurn = { turnId, uuid, command: text.startsWith('/') }
+    this.sentForTheTurn = { turnId, uuid }
     this.input.push({
       type: 'user',
       message: { role: 'user', content: text },
