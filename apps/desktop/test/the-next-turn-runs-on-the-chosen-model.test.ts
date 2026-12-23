@@ -494,9 +494,11 @@ describe('the turn after a model pick', () => {
     vi.spyOn(FakeSessionHandle.prototype, 'setModel').mockRejectedValue(outOfReach)
     vi.mocked(FakeSessionHandle.prototype.send).mockRejectedValue(outOfReach)
     answerTheList()
+    // Saved by an earlier give, and never heard by the program.
+    scratch.store.setModel(worker, 'fern-large')
     const given = await giveTo({ other, worker }, 'work that is not taken', 'fern-small')
     expect(given.structured, given.text).not.toMatchObject({ outcome: 'ok' })
-    expect(scratch.store.findLive(worker)?.model).toBe('fern-first')
+    expect(scratch.store.findLive(worker)?.model).toBe('fern-large')
   })
 
   it('a compaction waits for the pick', async () => {

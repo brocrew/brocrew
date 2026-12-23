@@ -285,7 +285,10 @@ export class GiveWork {
           this.keepFirstChoice(to, choice, asked.connectionId)
           applied.how = 'switched'
         } else {
-          const was = h.thePairItRunsOn(to)
+          // The saved pair: a program out of reach may not hold what an earlier give named.
+          const saved = store.whatItRunsOn(to)
+          const was =
+            saved?.model == null ? null : { model: saved.model, effort: saved.reasoningEffort }
           applied.how = h.switchedFor(to, choice)
           if (applied.how === 'switched') return was
         }
