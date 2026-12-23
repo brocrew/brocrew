@@ -160,6 +160,7 @@ public class Wins {
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
   public static int Close(uint wanted) {
     int n = 0;
     EnumWindows((h, l) => {
@@ -167,7 +168,7 @@ public class Wins {
       if (pid == wanted) {
         var kind = new StringBuilder(256); var title = new StringBuilder(256);
         GetClassName(h, kind, 256); GetWindowText(h, title, 256);
-        if (kind.ToString() == "Chrome_WidgetWin_1" && title.Length > 0) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); n++; }
+        if (kind.ToString() == "Chrome_WidgetWin_1" && IsWindowVisible(h)) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); n++; }
       }
       return true;
     }, IntPtr.Zero);
@@ -367,8 +368,13 @@ async function startAndFinish(exe, label) {
 async function stopRun(run, way) {
   const began = Date.now()
   let asked = null
-  if (way === 'quit') asked = askToClose(run.child.pid)
-  else taskkill(run.child.pid)
+  if (way === 'quit') {
+    // The window may not be up yet: ask again until a window has been asked.
+    await until(() => {
+      asked = askToClose(run.child.pid)
+      return asked > 0 || run.exitedAt !== null
+    }, 30_000, 250)
+  } else taskkill(run.child.pid)
   const gone = await until(() => run.exitedAt !== null, 120_000, 200)
   if (gone === null && way === 'quit') taskkill(run.child.pid)
   await sleep(1500)
@@ -516,8 +522,14 @@ async function main() {
       stdio: 'ignore',
     })
     const folder = await until(() => defaultFolderMade(since), 180_000, 1000)
-    if (folder === null) summary.notes.push('no default data folder was made by the old build')
-    else {
+    if (folder === null) {
+      const names = (root) => (root && existsSync(root) ? readdirSync(root).slice(0, 60).join(',') : '')
+      summary.notes.push(
+        `no default data folder was made by the old build; probe exited ${String(probe.exitCode)}; APPDATA: ${names(process.env.APPDATA)}; LOCALAPPDATA: ${names(process.env.LOCALAPPDATA)}`,
+      )
+      for (const row of processesOf(again.folder)) taskkill(row.ProcessId)
+    }
+    if (folder !== null) {
       askToClose(probe.pid)
       await sleep(8000)
       taskkill(probe.pid)
