@@ -34,6 +34,8 @@ export interface FromThePane {
   readonly compaction?: CompactionFacts | null | undefined
   /** ⚑ **F093** · `true` where "What this agent receives" can open — absent draws no button. */
   readonly canOpenInputs?: boolean | undefined
+  /** Leads to the provider's sign-in in Settings, where the sign-in panel has none of its own. */
+  readonly openProviders?: (() => void) | undefined
   /** `false` while the conversation is still opening: what Jobs holds is not yet read, not zero. */
   readonly jobsRead?: boolean | undefined
 }
@@ -609,6 +611,11 @@ const fileManager = fileManagerHere()
         :busy="props.profileSignIn.busy"
         :notice="props.profileSignIn.notice"
         :notice-summary="props.profileSignIn.noticeSummary"
+        :offer-providers="
+          props.fromPane?.openProviders !== undefined &&
+          (props.signInCapability?.state ?? 'available') !== 'available'
+        "
+        @open-providers="props.fromPane?.openProviders?.()"
         @check="props.profileSignIn.checkAgain()"
         @reprovision="props.profileSignIn.copyMachineSignIn()"
         @sign-in="props.profileSignIn.signIn()"

@@ -135,6 +135,7 @@ const {
   providerName,
   profileSignIn,
   signInRefused,
+  refusalHasItsButton,
   serverSignIn,
   signInTarget,
   signInRenewedFor,
@@ -358,9 +359,16 @@ onUnmounted(() => {
 })
 
 const connections = useProviderConnections(() => props.desktopActions !== false)
+
+function openProviders(): void {
+  const provider = props.record.meta?.provider
+  if (provider !== undefined) emit('openProviders', provider)
+}
+
 /** Getters, so the changing fields stay reactive. */
 const fromPane: PanelFromThePane = {
   canOpenInputs: true,
+  openProviders,
   get approvalSaving() {
     return props.record.busy
   },
@@ -540,12 +548,10 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           :identities="props.identities ?? null"
           :provider="props.record.meta?.provider ?? null"
           :can-recover-sign-in="
-            signInRefused !== null &&
+            refusalHasItsButton &&
             props.record.phase !== 'closing' &&
-            (props.record.meta?.cannotTakeAMessage ?? null) === null &&
             profileSignIn !== null &&
-            canReopenSignIn &&
-            control.ended
+            canReopenSignIn
           "
           :sign-in-expired="signInNeeded"
           :sign-in-renewed="signInRenewedFor === props.record.sessionId"
@@ -643,7 +649,7 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           Cancel sign-in
         </button>
         <div
-          v-if="profileSignIn && signInNeeded && !signInRefused"
+          v-if="profileSignIn && signInNeeded && !refusalHasItsButton"
           class="pane-sign-in"
           data-cy="pane-sign-in"
         >
@@ -660,6 +666,11 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
             :busy="profileSignIn.busy"
             :notice="profileSignIn.notice"
             :notice-summary="profileSignIn.noticeSummary"
+            :offer-providers="
+              (props.capabilities?.[props.record.meta!.provider]?.signIn.state ?? 'available') !==
+              'available'
+            "
+            @open-providers="openProviders()"
             @check="profileSignIn.checkAgain()"
             @reprovision="profileSignIn.copyMachineSignIn()"
             @sign-in="profileSignIn.signIn()"

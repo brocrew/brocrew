@@ -78,8 +78,10 @@ function scene(
   refusal: TranscriptEvent = refused,
   width = 1000,
   content = events,
+  busy = false,
 ) {
   const r = record([])
+  r.busy = busy
   r.meta = {
     ...META,
     provider: 'claude',
@@ -154,6 +156,43 @@ describe('Claude sign-in recovery where the error is read', () => {
         element: m.host,
         path: `${import.meta.env.VITE_CLAUDE_CAPTURE}/after-details.png`,
       })
+  })
+
+  it('🔴 where the refusal cannot offer its button yet, the sign-in panel stands below it', async () => {
+    bridge(STALE)
+    // The conversation counts as open, as after a start that failed for a message still waiting.
+    const opened = vi.fn()
+    const capabilities = {
+      ...CAPABILITY_FIXTURE,
+      // As Claude declares it: the panel has no sign-in of its own to offer.
+      claude: {
+        ...CAPABILITY_FIXTURE.claude,
+        signIn: { state: 'absent', reason: 'Sign in to Claude in Providers.', checkedAgainst: '' },
+      },
+    }
+    const m = scene({ drawerOpen: true, capabilities, onOpenProviders: opened }, {
+      ...refused,
+      fatal: false,
+    } as TranscriptEvent)
+    await settled()
+    expect(m.q('what-the-notice-says').innerText).toBe('Claude sign-in expired.')
+    expect(m.all('claude-sign-in-action')).toHaveLength(0)
+    // The panel cannot sign in to Claude itself, so there and on the agent's card it leads to Providers.
+    for (const place of ['pane-sign-in', 'card-sign-in']) {
+      expect(m.all(place)).toHaveLength(1)
+      expect(m.q(place).innerText).not.toContain('Sign-in unavailable.')
+      m.q(place).querySelector<HTMLElement>('[data-cy="sign-in-open-providers"]')!.click()
+    }
+    expect(opened.mock.calls).toEqual([['claude'], ['claude']])
+  })
+
+  it('⛔ while a command runs its button is only briefly away, and no panel steps in', async () => {
+    bridge(STALE)
+    const m = scene({}, refused, 1000, events, true)
+    await settled()
+    expect(m.q('what-the-notice-says').innerText).toBe('Claude sign-in expired.')
+    expect(m.all('claude-sign-in-action')).toHaveLength(0)
+    expect(m.all('pane-sign-in')).toHaveLength(0)
   })
 
   it('an invalid machine login offers the existing native sign-in and its browser link', async () => {
