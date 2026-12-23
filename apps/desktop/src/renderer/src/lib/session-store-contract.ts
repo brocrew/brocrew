@@ -136,9 +136,10 @@ export interface SessionStore {
   look(sessionId: string, by?: LookedBy): Promise<string | null>
   /**
    * Drops a recorded record and tells the host this window stopped looking; a live one is kept.
-   * While a hand-over or command is out, the drop waits for it.
+   * While a hand-over or command is out, the drop waits for it. Why its last message did not go is
+   * kept for the next press, unless the person left nothing unsent there.
    */
-  forget(sessionId: string): void
+  forget(sessionId: string, nothingUnsent?: boolean): void
   /**
    * Holds a conversation just made here until the answer is called: one that ends before the page
    * turns to it would otherwise be let go, and the page would open on nothing.
