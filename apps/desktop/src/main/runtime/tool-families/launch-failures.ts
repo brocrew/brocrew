@@ -2,6 +2,7 @@ import { providerAuthPolicies } from '../../providers/index'
 import {
   AuthUnavailableError,
   ResumeError,
+  type StartRefused,
   folderAPersonMustFixOf,
   spawnNoWaitClearsOf,
   startFailureOf,
@@ -22,6 +23,21 @@ function theServerWasNotReached(said: string | null) {
   }
 }
 
+/** Whose sentence it is decides who may read it, so it is one or the other. */
+function theReasonOf({ said, isOurWords }: StartRefused): {
+  readonly providerSaid?: string
+  readonly ourReason?: string
+} {
+  if (said === null) return {}
+  return isOurWords ? { ourReason: said } : { providerSaid: said }
+}
+
+/** A refused start's reason as a refusal's detail names it. */
+const theReasonAsDetail = (refused: ReturnType<typeof theReasonOf>) => ({
+  ...(refused.providerSaid !== undefined && { providerSaid: refused.providerSaid }),
+  ...(refused.ourReason !== undefined && { said: refused.ourReason }),
+})
+
 export function aLaunchThatDidNotStart(error: unknown): {
   readonly rail:
     | 'agent-did-not-start'
@@ -34,6 +50,8 @@ export function aLaunchThatDidNotStart(error: unknown): {
     'program' | 'folder' | 'provider-refused' | 'sign-in' | 'no-sign-in-to-copy' | 'settings'
   /** The provider's own reason (StartRefused.said); absent when it gave none. */
   readonly providerSaid?: string
+  /** The reason, when it is this app's own sentence. */
+  readonly ourReason?: string
   /** What a server's link said as it closed. */
   readonly linkSaid?: string
   readonly provider?: Provider
@@ -66,7 +84,7 @@ export function aLaunchThatDidNotStart(error: unknown): {
       rail: 'agent-could-not-be-started',
       because: 'its-provider-refused-it',
       what: 'provider-refused',
-      ...(refused.said === null ? {} : { providerSaid: refused.said }),
+      ...theReasonOf(refused),
     }
   }
   if (startFailureOf(error) !== null) {
@@ -120,6 +138,8 @@ export function aWakeThatDidNotHappen(error: unknown): {
     | 'no-sign-in-to-copy'
     | 'settings'
   readonly providerSaid?: string
+  /** As aLaunchThatDidNotStart's. */
+  readonly ourReason?: string
   /** What a server's link said as it closed. */
   readonly linkSaid?: string
   readonly provider?: Provider
@@ -138,7 +158,7 @@ export function aWakeThatDidNotHappen(error: unknown): {
       rail: 'that-conversation-could-not-be-resumed',
       because: 'its-provider-refused-it',
       what: 'provider-refused',
-      ...(refused.said === null ? {} : { providerSaid: refused.said }),
+      ...theReasonOf(refused),
     }
   }
   // Same answer as the ResumeError arm, for one the host's refusal has wrapped.
@@ -192,12 +212,12 @@ export const A_WAKE_WHOSE_PROGRAM_COULD_NOT_RUN =
 export const A_WAKE_WHOSE_FOLDER_IS_GONE =
   'that conversation could not be started again, so nothing was sent. Sending again will not help until a person has looked: the folder it ran in is no longer there, and a person has to put it back.'
 
-/** The provider's words go in the detail (providerSaid), never in this sentence. */
+/** The reason goes in the detail, as the provider's words or this app's, never in this sentence. */
 export const A_PROVIDER_REFUSED_THE_START =
-  'that agent\u2019s conversation could not be started, so nothing was given. Giving it again will not help until a person has looked: its provider refused to start it, and the detail gives its reason when it gave one. Meanwhile, give the work to another agent or do it yourself.'
+  'that agent\u2019s conversation could not be started, so nothing was given. Giving it again will be refused the same way until its cause is changed; the detail gives the reason when there is one. Meanwhile, give the work to another agent or do it yourself.'
 
 export const A_WAKE_ITS_PROVIDER_REFUSED =
-  'that conversation could not be started again, so nothing was sent. Sending again will not help until a person has looked: its provider refused to start it, and the detail gives its reason when it gave one. Meanwhile, reach another agent or do it yourself.'
+  'that conversation could not be started again, so nothing was sent. Sending again will be refused the same way until its cause is changed; the detail gives the reason when there is one. Meanwhile, reach another agent or do it yourself.'
 
 export const A_WAKE_WHOSE_FOLDER_COULD_NOT_BE_MADE =
   'that conversation could not be started again, so nothing was sent. Sending again will not help until a person has looked: BroCrew could not make or write a folder it needs \u2014 the disk refused it, is read-only or full, or a file is in the way. The detail names the error.'
@@ -235,12 +255,7 @@ export function aLaunchRefused(
 ): ToolRefusalPayload {
   if (failed.what === 'provider-refused') {
     return {
-      ...refuseTool(
-        failed.rail,
-        failed.providerSaid === undefined
-          ? detail
-          : { ...detail, providerSaid: failed.providerSaid },
-      ),
+      ...refuseTool(failed.rail, { ...detail, ...theReasonAsDetail(failed) }),
       reason: A_PROVIDER_REFUSED_THE_START,
     }
   }
@@ -267,11 +282,9 @@ export function aWakeRefused(
   agent: string,
 ): ToolRefusalPayload {
   if (unwoken.what === 'provider-refused') {
-    const { because, providerSaid } = unwoken
-    const detail =
-      providerSaid === undefined ? { agent, because } : { agent, because, providerSaid }
+    const { because } = unwoken
     return {
-      ...refuseTool(unwoken.rail, detail),
+      ...refuseTool(unwoken.rail, { agent, because, ...theReasonAsDetail(unwoken) }),
       reason: A_WAKE_ITS_PROVIDER_REFUSED,
     }
   }

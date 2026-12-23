@@ -177,7 +177,12 @@ const A_START_DID_NOT_HAPPEN_BECAUSE: Readonly<Record<string, string>> = {
 /** For a provider whose program is missing, which carries no error code to name. */
 export const THE_PROVIDER_PROGRAM_IS_UNAVAILABLE = 'The provider program is unavailable.'
 
-const theErrorAndItsProvider: DetailSaid = (detail) => {
+const thisAppSaid: DetailSaid = (detail) => {
+  const said = aText(detail['said'])
+  return said === undefined ? [] : [aSentence(`This app said: ${said}`)]
+}
+
+const theErrorAndItsProvider: DetailSaid = (detail, context) => {
   const said: string[] = []
   const because = aText(detail['because'])
   if (because === 'provider-binary-unavailable') said.push(THE_PROVIDER_PROGRAM_IS_UNAVAILABLE)
@@ -190,12 +195,7 @@ const theErrorAndItsProvider: DetailSaid = (detail) => {
         : `Its provider said: “${provider}”.`,
     )
   }
-  return said
-}
-
-const thisAppSaid: DetailSaid = (detail) => {
-  const said = aText(detail['said'])
-  return said === undefined ? [] : [aSentence(`This app said: ${said}`)]
+  return [...said, ...thisAppSaid(detail, context)]
 }
 
 /**

@@ -59,6 +59,7 @@ function kindOf(error: unknown): Record<string, unknown> {
       kind: 'start-refused',
       said: error.said,
       requiredToolsTimedOut: error.requiredToolsTimedOut,
+      isOurWords: error.isOurWords,
     }
   if (error instanceof StartFailed) return { kind: 'start-failed' }
   if (error instanceof AuthUnavailableError) return { kind: 'auth', provider: error.provider }
@@ -173,6 +174,7 @@ function typed(
       const refused = new StartRefused(provider, 'server start', details['said'] as string | null, {
         cause: cause ?? error,
         requiredToolsTimedOut: details['requiredToolsTimedOut'] === true,
+        isOurWords: details['isOurWords'] === true,
       })
       // On the app's machine a refusal reads as the provider's own: what was asked, every line.
       if (onTheAppsMachine) refused.message = error.message

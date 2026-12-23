@@ -130,8 +130,8 @@ import {
  * {@link ACT} (336 and 289 characters; the act ends at 104 in each). ⚠️ The commit-3 note above,
  * that it had lost its act and sat in {@link NO_ACT}, was already stale before D-038.
  * ⚑ **D-039 · R2** (a start its provider refused) added two — the doors' sentences in place of their
- * words' own, `A_PROVIDER_REFUSED_THE_START` at `give_work` (309 characters; its act ends at 163) and
- * `A_WAKE_ITS_PROVIDER_REFUSED` at a wake (305; its act ends at 170), in {@link OVERRIDES}.
+ * words' own, `A_PROVIDER_REFUSED_THE_START` at `give_work` (250 characters; its act ends at 179) and
+ * `A_WAKE_ITS_PROVIDER_REFUSED` at a wake (234; its act ends at 186), in {@link OVERRIDES}.
  * ⚠️ **D-039's** `THE_NEW_AGENT_WAS_MADE`, a give's only, is no row of its own: it is said AFTER
  * whichever launch sentence a give with `new: true` met, so every row's act keeps its place — see
  * the note in {@link OVERRIDES}.
@@ -581,7 +581,7 @@ const ACT: Readonly<Record<string, string>> = {
   // ⚑ **D-039 · R2** — the same act at a give whose provider refused the start: *Giving*, since a
   // give is what the caller would repeat; what it may do meanwhile comes after it, past the cut.
   'TOOL_REFUSALS|agent-could-not-be-started/its-provider-refused-it':
-    'Giving it again will not help until a person has looked',
+    'Giving it again will be refused the same way until its cause is changed',
   // ⚑ A start refused on the agent's sign-in, or its Codex settings: what a person does, first.
   'TOOL_REFUSALS|agent-did-not-start/its-sign-in-or-settings':
     'Ask a person to sign in on the Codex card in Providers',
@@ -628,7 +628,7 @@ const ACT: Readonly<Record<string, string>> = {
     'Sending again will not help until a person has looked',
   // ⚑ **D-039 · R2** — a wake its provider refused: the wake's act, the same at every door.
   'TOOL_REFUSALS|that-conversation-could-not-be-resumed/its-provider-refused-it':
-    'Sending again will not help until a person has looked',
+    'Sending again will be refused the same way until its cause is changed',
   // ⚑ 705 · R39 — the act first, and inside the cut with the rail's 45 characters counted.
   'TOOL_REFUSALS|that-conversation-could-not-be-woken-just-now':
     'Make the same call again in a moment',

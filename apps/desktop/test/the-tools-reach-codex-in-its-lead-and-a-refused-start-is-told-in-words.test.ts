@@ -1003,8 +1003,9 @@ describe('§6 to §8 · what a failed start says at each door', () => {
    * A provider's refusal of a start, as the Codex adapter makes one: the protocol's own refusal, with
    * its JSON envelope, is the cause.
    */
-  const refusedStart = (words: string | null): StartRefused =>
+  const refusedStart = (words: string | null, isOurWords?: true): StartRefused =>
     new StartRefused('codex', 'thread/start', words, {
+      ...(isOurWords && { isOurWords }),
       cause: new CodexRequestRefused('thread/start', { code: -32600, message: words }),
     })
 
@@ -1051,6 +1052,9 @@ describe('§6 to §8 · what a failed start says at each door', () => {
       const silentReceipt = expectRecordedCannotRun(silent, 'task', refused, false)
       expect(silent.started).toBe(false)
       expect(silentReceipt.recipient.state).toMatchObject({ cause: { reason: refused } })
+      gate.startFails = () => refusedStart('This app’s own reason.', true)
+      const ours = await giveWork(pm, { title: 'A third piece' })
+      expectRecordedCannotRun(ours, 'task', 'did not start: This app’s own reason.', false)
       gate.startFails = undefined
       const retry = await giveWork(pm, { to: silent.label, title: 'Continue the work' })
       expect(retry).toMatchObject({ outcome: 'ok', agent: silent.agent })
@@ -1143,6 +1147,9 @@ describe('§6 to §8 · what a failed start says at each door', () => {
       expect(host.sessionIds).toEqual(sessionsBefore)
       expect(store.piecesOwnedBy(worker)).toEqual(piecesBefore)
 
+      gate.resumeFails = () => aResumeRefusedWith(refusedStart('This app’s own reason.', true))
+      const own = await wakeByMessage(pm, worker, label)
+      recordedMessageWakeFailure(store, worker, own, 'could-not-start', /start: This app’s own/)
       // The controls: a provider that failed with a plain cause is the generic word with no reason
       // of the provider's …
       gate.resumeFails = () => aResumeRefusedWith(new Error('the handshake died'))

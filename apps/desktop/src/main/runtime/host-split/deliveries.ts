@@ -299,7 +299,7 @@ function whyItWasNotDelivered(error: unknown): string {
     return 'This conversation did not start: the folder it ran in is no longer there.'
   }
   if (unwoken?.what === 'provider-refused') {
-    return 'This conversation did not start: its provider refused to start it.'
+    return `This conversation did not start: ${unwoken.ourReason ?? 'its provider refused to start it.'}`
   }
   if (unwoken?.provider !== undefined && unwoken.what === 'sign-in') {
     return `This conversation did not start: its ${PROVIDER_NAME[unwoken.provider]} sign-in could not be used.`

@@ -409,13 +409,19 @@ export const START_REFUSED_SAID_MAX = 300
 export class StartRefused extends Error {
   readonly said: string | null
   readonly requiredToolsTimedOut: boolean
+  /** {@link said} is this app's own sentence, which any agent may read, and not the provider's. */
+  readonly isOurWords: boolean
 
   constructor(
     provider: Provider,
     /** What the provider was asked, for the log — e.g. `thread/start`. */
     asked: string,
     providerWords: string | null,
-    options: { readonly cause: unknown; readonly requiredToolsTimedOut?: boolean },
+    options: {
+      readonly cause: unknown
+      readonly requiredToolsTimedOut?: boolean
+      readonly isOurWords?: boolean
+    },
   ) {
     // Keep the complete provider message in the log; said is the displayed first line.
     super(`${provider} refused ${asked}: ${providerWords ?? 'it gave no reason'}`, {
@@ -423,6 +429,7 @@ export class StartRefused extends Error {
     })
     this.said = firstLineOf(providerWords)
     this.requiredToolsTimedOut = options.requiredToolsTimedOut === true
+    this.isOurWords = options.isOurWords === true
   }
 }
 
