@@ -33,6 +33,12 @@ import {
   theConnectionAConversationIsOn,
 } from '../host-connections'
 
+/** The waiting gives that named a model, oldest first, and the pair saved before the first. */
+interface AskedByGives {
+  readonly before: ModelAndEffort | null
+  readonly gives: readonly { readonly piece: string; readonly asked: ModelAndEffort }[]
+}
+
 export class GiveWorkDoors {
   constructor(private readonly host: GiveWorkDoorsHost) {}
 
@@ -241,12 +247,20 @@ export class GiveWorkDoors {
       : STAYS_ON_ITS_MACHINE
   }
 
-  switchedFor(conversation: string, choice: ModelAndEffort): WhatItRunsOn['how'] {
+  /** By conversation, for this run of the app only. */
+  private readonly askedByGives = new Map<string, AskedByGives>()
+
+  switchedFor(conversation: string, choice: ModelAndEffort, piece: string): WhatItRunsOn['how'] {
     const isTheChoice = (model: string, effort: string | null): boolean =>
       sameModel(model, choice.model) && effort === choice.effort
     const now = this.thePairItRunsOn(conversation)
     // The saved pair too: a program out of reach is told that one once it is met again.
     const saved = this.host.deps().store.whatItRunsOn(conversation)
+    this.noteWhatItAsked(
+      conversation,
+      { piece, asked: choice },
+      saved?.model == null ? null : { model: saved.model, effort: saved.reasoningEffort },
+    )
     if (
       now !== null &&
       isTheChoice(now.model, now.effort) &&
@@ -258,11 +272,44 @@ export class GiveWorkDoors {
     return 'switched'
   }
 
-  switchedBack(conversation: string, wrote: ModelAndEffort, was: ModelAndEffort | null): void {
+  private noteWhatItAsked(
+    conversation: string,
+    one: AskedByGives['gives'][number],
+    saved: ModelAndEffort | null,
+  ): void {
+    const { before, gives } = this.askedByGives.get(conversation) ?? { before: saved, gives: [] }
+    if (gives.some(({ piece }) => piece === one.piece)) return
+    const waiting = this.host.deps().store.messagesWaitingIn(conversation)
+    const isWaited = gives.some(({ piece }) => waiting.some((held) => held.piece === piece))
+    this.askedByGives.set(
+      conversation,
+      isWaited ? { before, gives: [...gives, one] } : { before: saved, gives: [one] },
+    )
+  }
+
+  /** What a person chose stays, whatever becomes of the work given before. */
+  aPersonChose(conversation: string): void {
+    this.askedByGives.delete(conversation)
+  }
+
+  /**
+   * A give ended without being sent. If the model and effort it asked for are still the saved ones,
+   * what the newest give left asked for comes back, or the pair before them all.
+   */
+  aGiveLeftUnsent(conversation: string, piece: string): void {
+    const note = this.askedByGives.get(conversation)
+    const asked = note?.gives.find((one) => one.piece === piece)?.asked
+    if (note === undefined || asked === undefined) return
+    const gives = note.gives.filter((one) => one.piece !== piece)
+    this.askedByGives.set(conversation, { ...note, gives })
     // The saved pair, not the provider's: a program out of reach never took the one it was told.
-    const now = this.host.deps().store.whatItRunsOn(conversation)
-    if (now?.model !== wrote.model || now.reasoningEffort !== wrote.effort) return
-    this.thePairSetOn(conversation, was)
+    const saved = this.host.deps().store.whatItRunsOn(conversation)
+    if (saved?.model !== asked.model || saved.reasoningEffort !== asked.effort) return
+    const back = gives.at(-1)?.asked ?? note.before
+    if (back?.model === asked.model && back.effort === asked.effort) return
+    this.thePairSetOn(conversation, back)
+    const session = this.host.slots().get(conversation)?.session ?? null
+    if (session !== null) this.host.theModelWentBack(session)
   }
 
   thePairSetOn(conversation: string, pair: ModelAndEffort | null): void {
