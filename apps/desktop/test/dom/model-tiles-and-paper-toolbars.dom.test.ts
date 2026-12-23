@@ -96,10 +96,14 @@ function catalogue(provider: Provider): ModelList {
         label: 'Recommended',
         resolvesTo: 'listed-model',
         isDefault: true,
-        efforts: [],
+        efforts: [{ id: 'high', label: 'high' }],
         addedBy: 'the-provider',
       },
-      { id: 'own-model', label: 'Own model', efforts: [], addedBy: 'a-person' },
+      {
+        id: 'own-model',
+        label: 'Own model',
+        addedBy: 'a-person',
+      },
     ],
   }
 }
@@ -155,8 +159,9 @@ it.each(PROVIDERS)(
     expect(rows[0]!.textContent).toContain('listed-model')
     expect(rows[1]!.textContent).toContain('added by you')
     const texts = [...view.q('provider-model-rows').querySelectorAll('.model-name, .tag')]
-    // Each model's efforts are a tag too.
-    expect(texts).toHaveLength(6)
+    // A model's efforts are a tag too, and one whose efforts are not reported says nothing of them.
+    expect(texts).toHaveLength(5)
+    expect(rows[1]!.textContent).not.toMatch(/effort/i)
     console.info('model-colours', JSON.stringify({ theme, provider, readings: texts.map(reading) }))
     for (const text of texts) readable(text)
     view.unmount()

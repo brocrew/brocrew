@@ -466,13 +466,15 @@ describe('§3 · the choices are reachable from THIS screen, and they reach the 
     expect(none(refused.m)).toBe('Codex could not be asked which efforts “gpt-5.6-terra” offers.')
     refused.m.unmount()
 
-    // ⚑ The paired positive: with a list, the sentence IS about the provider's row, and says so.
+    // ⚑ With a list, a row that reports no efforts shows nothing, and never claims there are none.
     const listed = open()
     listed.answers.value = { claude: REFUSED, codex: MEASURED_CLAUDE }
     await nextTick()
     await openPicker(listed.m)
     await draftRow(listed.m, 'codex', 'haiku')
-    expect(none(listed.m)).toBe('“haiku” has no effort levels.')
+    expect(listed.m.all('model-picker-efforts')).toHaveLength(0)
+    await draftRow(listed.m, 'codex', 'opus')
+    expect(listed.m.all('model-picker-effort').length).toBeGreaterThan(0)
   })
 
   it('⛔ …from this screen, not from a settings surface a person has to know about', async () => {

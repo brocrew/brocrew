@@ -44,6 +44,14 @@ async function screen(
   providersBridge()
   if (noReadings)
     window.api.runtime.providerUsage = async () => ({ claude: [], codex: [], opencode: [] })
+  // The first model of each list reports its effort levels; the others say nothing of theirs.
+  const { modelList } = window.api.runtime
+  window.api.runtime.modelList = async (input) => {
+    const list = await modelList(input)
+    const efforts = ['low', 'high'].map((id) => ({ id, label: id }))
+    const models = list.models.map((row, at) => (at === 0 ? { ...row, efforts } : row))
+    return { ...list, models }
+  }
   // A saved key too, so there are two connections to move between.
   window.api.runtime.apiKeyStatus = async ({ provider }) => ({
     provider,
@@ -127,11 +135,13 @@ it.each([
   },
 )
 
-it('shows each model with its efforts on the page, and the way to the whole list', async () => {
+it('shows each model with the efforts it reports, and the way to the whole list', async () => {
   const m = await screen()
   const shown = () => m.q('provider-models-fold')
-  await vi.waitFor(() => expect(shown().querySelectorAll('li.model').length).toBeGreaterThan(0))
-  expect(shown().querySelector('li.model .model-efforts')).not.toBeNull()
+  await vi.waitFor(() => expect(shown().querySelectorAll('li.model').length).toBeGreaterThan(1))
+  const [reports, silent] = shown().querySelectorAll('li.model')
+  expect(reports!.querySelector('.model-efforts')!.textContent).toBe('low · high')
+  expect(silent!.querySelector('.model-efforts')).toBeNull()
   shown().querySelector<HTMLElement>('[data-cy="provider-models-all"]')!.click()
   await vi.waitFor(() => expect(inBody('provider-models-sheet')).not.toBeNull())
 })

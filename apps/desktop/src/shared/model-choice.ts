@@ -156,7 +156,7 @@ const quoted = (values: readonly string[]): string => values.map((one) => `“${
  */
 export function theEffortToPick(model: string, offered: readonly string[]): string {
   return offered.length === 0
-    ? `Leave the effort out: “${model}” offers no effort level.`
+    ? `Leave the effort out: “${model}” reports no effort levels.`
     : `Pick an effort “${model}” offers: ${quoted(offered)}.`
 }
 

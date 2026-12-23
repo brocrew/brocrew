@@ -226,9 +226,7 @@ export function modelPickerWords(providerName: (provider: Provider) => string | 
         ? null
         : !offered.known
           ? `${providerName(draft.provider) ?? 'This provider'} could not be asked which efforts “${model}” offers.`
-          : offered.levels.length === 0
-            ? `“${model}” has no effort levels.`
-            : null
+          : null
     const wanted =
       model !== null && effort === undefined
         ? theEffortToPick(
