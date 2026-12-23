@@ -4,7 +4,12 @@ import { basename, dirname, join, resolve } from 'node:path'
 import type { Provider } from '@brobot2/shared'
 import type { StartOptions } from '@brobot2/runtime'
 import { agentFoldersOver } from '../main/agent-folders'
-import { prepareForTheWire, readAfterStart, type WirePrepareRequest } from '../main/prepare-agent'
+import {
+  FolderNotThere,
+  prepareForTheWire,
+  readAfterStart,
+  type WirePrepareRequest,
+} from '../main/prepare-agent'
 
 /** The portable folder implementation bound to this connection's own server state. */
 export function agentHostFolders(root: string, accountHome = homedir()) {
@@ -23,7 +28,7 @@ export function agentHostFolders(root: string, accountHome = homedir()) {
       } catch {
         /* The start reports the same missing-folder answer. */
       }
-      throw new Error('That folder isn’t on the server. Pick another.')
+      throw new FolderNotThere('That folder isn’t on the server. Pick another.')
     },
     // The app sends its one verified skill catalogue and bodies with prepare.
     shipped: () => {

@@ -67,6 +67,7 @@ export function fixture(
   let beforeStatusReply: (() => Promise<void>) | undefined
   let nextInputDropped: (() => void) | undefined
   let hangsAtPrepare = false
+  let isFolderGone = false
   let nextWriteFails: true | string | undefined
   let cutUnnoticed = () => {}
   let goSilent = () => {}
@@ -131,7 +132,11 @@ export function fixture(
           ? new Promise((_answer, refuse) => {
               signal?.addEventListener('abort', () => refuse(signal.reason), { once: true })
             })
-          : Promise.resolve({ cwd, providerHome }),
+          : Promise.resolve(
+              isFolderGone
+                ? { refused: 'Fictional: not there. Pick another.', folderNotThere: true }
+                : { cwd, providerHome },
+            ),
       files: () => ({
         copy: async (paths) => expect(paths).toEqual([]),
         pathOf: (path) => path,
@@ -210,6 +215,10 @@ export function fixture(
     /** The server stays connected and never answers a start's preparation; false: it answers again. */
     hangAtPrepare: (hangs: boolean) => {
       hangsAtPrepare = hangs
+    },
+    /** The folder conversations run in is removed on the server. */
+    removeTheFolder: () => {
+      isFolderGone = true
     },
     close: () => client.close(),
     /**

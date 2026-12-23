@@ -12,6 +12,7 @@ import type { InstructionContext } from './runtime/factory-text'
 import {
   contextForAnotherMachine,
   type AfterStartRead,
+  FolderNotThere,
   prepareBeforeStart,
   readAfterStart,
   skillsAsSent,
@@ -177,7 +178,8 @@ export function withAgentLaunch(
           },
           agent.signal,
         )
-        if ('refused' in answer) throw new Error(answer.refused)
+        if ('refused' in answer)
+          throw new (answer.folderNotThere ? FolderNotThere : Error)(answer.refused)
         const builtInSkills = answer.builtInSkills && {
           ...answer.builtInSkills,
           isCurrent: agent.isCurrent,
