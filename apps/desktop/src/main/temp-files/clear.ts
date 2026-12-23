@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import { lstatSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync } from 'node:fs'
 import type { Stats } from 'node:fs'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { KeptWhy } from '../../shared/storage'
 import { tempFolder } from './folder'
-import { forgetWorktree, unsavedWorkIn, type GitFolder } from './unsaved-work'
+import { unsavedWorkIn, type GitFolder } from './unsaved-work'
 import { isOpenOnWindows, openIn, openPaths } from './open-files'
 
 export const UNUSED_FOR_MS = 7 * 24 * 60 * 60 * 1000
@@ -85,11 +85,18 @@ function remove(path: string): void {
   }
 }
 
+/** Removes the main copy's record of a deleted worktree, which frees its branch. Nothing else goes. */
+function forgetWorktree(record: string): void {
+  if (basename(dirname(record)) === 'worktrees') remove(record)
+}
+
 /**
  * Deletes each item directly in the workspace's temp folder in which nothing changed for seven days.
  * What cannot be judged is kept.
  */
 export function clearTempFiles(data: string, seams: Seams = SEAMS): TempFilesCleared {
+  // Electron shows a file named `.asar` as a folder, which it can't delete.
+  process.noAsar = true
   const cleared: string[] = []
   const kept: { name: string; why: KeptWhy }[] = []
   const held: string[] = []

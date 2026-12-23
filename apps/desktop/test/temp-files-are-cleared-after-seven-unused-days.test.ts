@@ -18,6 +18,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -36,9 +37,9 @@ beforeEach(() => {
   tmp = join(data, 'tmp')
   mkdirSync(tmp, { recursive: true })
 })
-afterEach(() => {
+afterEach(async () => {
   // A test that failed to keep to the temp folder must not take the evidence with it silently.
-  rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
 })
 
 const write = (path: string, text = 'words'): string => {
@@ -258,29 +259,39 @@ it.skipIf(process.platform !== 'darwin')('keeps an open item whatever its name',
   }
 })
 
-it('does not lose the files of a program that still runs from an item', async () => {
-  const program = join(tmp, 'tool', windows ? 'server.exe' : 'server')
-  write(join(tmp, 'tool', 'data.json'), '{}')
-  copyFileSync(process.execPath, program)
-  chmodSync(program, 0o755)
-  const child = spawn(program, ['-e', 'console.log(1); setInterval(() => {}, 1000)'], {
-    cwd: root,
-    stdio: ['ignore', 'pipe', 'ignore'],
-  })
-  const gone = new Promise((ended) => child.once('exit', ended))
-  try {
-    await new Promise((started) => child.stdout.once('data', started))
-    // Asked by itself too: a scanner may hold a new program for a moment, which looks the same.
-    if (windows) expect(isOpenOnWindows(join(tmp, 'tool'), [program])).toBe(true)
-    expect(clearAfter(8, windows ? [] : openPaths()).held).toEqual(['tool'])
-    expect(readdirSync(join(tmp, 'tool')).sort()).toHaveLength(2)
-  } finally {
-    child.kill()
-    await gone
-  }
-  await vi.waitFor(() =>
-    expect(clearAfter(8, windows ? [] : openPaths()).cleared).toEqual(['tool']),
-  )
+// Electron's program does not start without the files beside it.
+it.skipIf(process.versions.electron)(
+  'does not lose the files of a program that still runs from an item',
+  async () => {
+    const program = join(tmp, 'tool', windows ? 'server.exe' : 'server')
+    write(join(tmp, 'tool', 'data.json'), '{}')
+    copyFileSync(process.execPath, program)
+    chmodSync(program, 0o755)
+    const child = spawn(program, ['-e', 'console.log(1); setInterval(() => {}, 1000)'], {
+      cwd: root,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    const gone = new Promise((ended) => child.once('exit', ended))
+    try {
+      await new Promise((started) => child.stdout.once('data', started))
+      // Asked by itself too: a scanner may hold a new program for a moment, which looks the same.
+      if (windows) expect(isOpenOnWindows(join(tmp, 'tool'), [program])).toBe(true)
+      expect(clearAfter(8, windows ? [] : openPaths()).held).toEqual(['tool'])
+      expect(readdirSync(join(tmp, 'tool')).sort()).toHaveLength(2)
+    } finally {
+      child.kill()
+      await gone
+    }
+    await vi.waitFor(() =>
+      expect(clearAfter(8, windows ? [] : openPaths()).cleared).toEqual(['tool']),
+    )
+  },
+)
+
+it('deletes a copy of an Electron app, whose archive looks like a folder there', () => {
+  write(join(tmp, 'app', 'resources', 'app.asar'))
+  expect(clearAfter(8).cleared).toEqual(['app'])
+  expect(readdirSync(tmp)).toEqual([])
 })
 
 it.skipIf(windows)('says when the open files could not be read', () => {

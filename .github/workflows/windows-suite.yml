@@ -125,6 +125,19 @@ jobs:
           done
           exit "$failed"
 
+      # The app deletes with Electron's own file calls. On Windows they differ from Node's: a recursive
+      # `rmSync` there empties a folder that a link points to.
+      - name: The tests of deleting temp files, inside Electron
+        if: matrix.shard == 1
+        env:
+          ELECTRON_RUN_AS_NODE: '1'
+        run: |
+          # The first use downloads the program, and says so where the path is printed.
+          pnpm --filter @brobot2/desktop exec node -e "require('electron')"
+          electron="$(pnpm --filter @brobot2/desktop exec node -p "require('electron')")"
+          "$electron" node_modules/vitest/vitest.mjs run --project desktop --pool=forks \
+            temp-files-are-cleared-after-seven-unused-days
+
       - name: Shard ${{ matrix.shard }} part ${{ matrix.part }} ran exactly its list
         if: ${{ always() && matrix.part }}
         run: |

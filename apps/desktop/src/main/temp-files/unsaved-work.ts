@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, readFileSync, realpathSync, rmSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { existsSync, readFileSync, realpathSync } from 'node:fs'
+import { dirname, join, resolve } from 'node:path'
 import { isInside } from '@brobot2/shared/paths'
 import type { KeptWhy } from '../../shared/storage'
 
@@ -147,15 +147,5 @@ export function unsavedWorkIn(
     return used ? 'unsure' : null
   } catch {
     return 'unsure'
-  }
-}
-
-/** Removes the main copy's record of a deleted worktree, which frees its branch. Nothing else goes. */
-export function forgetWorktree(record: string): void {
-  if (basename(dirname(record)) !== 'worktrees') return
-  try {
-    rmSync(record, { recursive: true, force: true, maxRetries: 3 })
-  } catch {
-    // Git drops the record itself later.
   }
 }
