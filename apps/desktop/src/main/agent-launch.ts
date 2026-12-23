@@ -62,6 +62,8 @@ export interface AgentToLaunch {
   readonly pack: TextPackRead | undefined
   /** Whether the launch is still wanted, and when its program is confirmed gone. */
   readonly isCurrent: () => boolean
+  /** Aborted once the launch is not wanted any more: whatever a server still owes it is let go of. */
+  readonly signal?: AbortSignal
   readonly inUseUntil: Promise<void>
   /** Runs a login renewal inside a launch the caller owns, so a quit reaches it. */
   readonly owned: Parameters<DoorOfTheHost['launch']>[2]
@@ -162,15 +164,19 @@ export function withAgentLaunch(
         if (servers === undefined) throw new Error('This build cannot reach servers.')
         await door.launch(agent.connectionId, profileId, agent.owned)
         const target = { host: record.sshHost!, connection: record.id, provider }
-        const answer = await servers.prepare(target, {
-          provider,
-          profileId,
-          cwd,
-          context: contextForAnotherMachine(agent.context()),
-          ...(folders.skillsToSend
-            ? { skills: skillsAsSent(folders.skillsToSend(agent.pack)) }
-            : {}),
-        })
+        const answer = await servers.prepare(
+          target,
+          {
+            provider,
+            profileId,
+            cwd,
+            context: contextForAnotherMachine(agent.context()),
+            ...(folders.skillsToSend
+              ? { skills: skillsAsSent(folders.skillsToSend(agent.pack)) }
+              : {}),
+          },
+          agent.signal,
+        )
         if ('refused' in answer) throw new Error(answer.refused)
         const builtInSkills = answer.builtInSkills && {
           ...answer.builtInSkills,
