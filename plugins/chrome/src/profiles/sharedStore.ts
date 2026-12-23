@@ -23,7 +23,7 @@ import type {
   SharedProfileAdmission,
 } from './sharedTypes.js'
 import { readVolumeIdentity } from './volumeIdentity.js'
-import { retryAsync } from '../../../shared/atomic-file.js'
+import { retry, retryAsync } from '../../../shared/atomic-file.js'
 import { inspectChrome, type ChromeState } from './chromeLiveness.js'
 import { endedProfileLeases, sharedLeaseHandle } from './profileUsage.js'
 import { foreignCloseTarget } from './foreignClose.js'
@@ -940,7 +940,7 @@ export function createSharedProfileStore(
           continue
         }
         try {
-          ;(o.rename ?? fs.renameSync)(source, destination)
+          retry(() => (o.rename ?? fs.renameSync)(source, destination))
           if (process.platform !== 'win32')
             for (const parent of [path.dirname(source), path.dirname(destination)]) {
               const fd = fs.openSync(parent, 'r')
