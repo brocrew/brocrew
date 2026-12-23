@@ -50,6 +50,8 @@ export interface NewConversationProps {
   handing: DraftHanding
   providerReadiness?: Readonly<Partial<Record<Provider, boolean | null>>> | null
   defaultProvider: Provider
+  /** The connection used last, which the page starts on once it has been read. */
+  lastUsedConnection?: string
   /** Null means the person's approval default has not been read; it must not display as Ask. */
   defaultApprovalMode: 'ask' | 'auto' | null
   approvalDefaultChosen?: boolean

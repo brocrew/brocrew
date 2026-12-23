@@ -43,6 +43,10 @@ export interface ModelPickerProps {
   /** Faceless hosts supply opener buttons that name this panel and receive focus back. */
   faceless?: boolean
   lists?: ModelLists
+  /** Connections to offer while the server used last hasn't answered; each is checked once chosen. */
+  recordedMeanwhile?: readonly ProviderConnection[]
+  /** The server used last while it is asked for the first time. */
+  checkingConnection?: string
 }
 
 export const modelPickerDefaults = {
@@ -65,6 +69,8 @@ export const modelPickerDefaults = {
   readOnly: false,
   faceless: false,
   lists: undefined,
+  recordedMeanwhile: () => [],
+  checkingConnection: undefined,
 }
 
 export function modelPickerSection(
@@ -79,6 +85,7 @@ export function modelPickerSection(
   recordedConnectionId?: string,
   /** Where a connection stands, in its kind's words. */
   said: (connection: OfferedConnection) => string = (row) => statusSaid(undefined, row.auth),
+  recordedMeanwhile: readonly ProviderConnection[] = [],
 ) {
   const held = lists.held(provider, profileId, readConnectionId)
   const list = held?.state === 'answered' ? held.list : null
@@ -88,6 +95,14 @@ export function modelPickerSection(
     (held?.state === 'answered' ? held.connections : undefined) ??
     (providerHeld?.state === 'answered' ? providerHeld.connections : undefined) ??
     []
+  /** While the server used last is asked, every recorded row keeps its place, read or not. */
+  const inRecordedOrder = (read: readonly OfferedConnection[]): readonly OfferedConnection[] => {
+    const rows = recordedMeanwhile.filter((row) => row.provider === provider)
+    return [
+      ...read.filter((one) => !rows.some((row) => row.id === one.id)),
+      ...rows.map((row) => read.find((one) => one.id === row.id) ?? { ...row, kind: '' }),
+    ]
+  }
   const recorded =
     recordedConnectionId === undefined
       ? undefined
@@ -106,7 +121,7 @@ export function modelPickerSection(
       : lists.choices(provider, profileId, recordedConnectionId)
   const connections =
     recordedConnectionId === undefined
-      ? allConnections
+      ? inRecordedOrder(allConnections)
       : recordedChoices === null
         ? []
         : (recordedChoices.conversationConnections ?? allConnections)

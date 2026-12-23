@@ -146,6 +146,7 @@ export function useFrontDoorResolve({
   const signInUp = (): boolean => form.value?.signInUp === true
   const {
     provider: frontDoorProvider,
+    lastUsedConnection,
     readiness: launchReadiness,
     resolving: frontDoorResolving,
     error: frontDoorChoiceError,
@@ -178,6 +179,7 @@ export function useFrontDoorResolve({
     pickModelForActive,
     resolveFrontDoor,
     frontDoorProvider,
+    lastUsedConnection,
     frontDoorResolving,
     frontDoorChoiceError,
     programs,

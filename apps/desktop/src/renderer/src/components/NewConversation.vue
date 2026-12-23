@@ -301,6 +301,8 @@ const {
   onAServer,
   launchReadiness,
   connectionPickable,
+  awaitedServer,
+  recordedMeanwhile,
 } = useLaunchConnection(props, () =>
   choose({ connectionId: undefined, model: '', reasoningEffort: '' }),
 )
@@ -316,7 +318,9 @@ const shownPick = computed(() => {
   return pair === null ? null : { provider: props.defaultProvider, connectionId, ...pair }
 })
 
-const shownEmpty = 'Choose a model'
+const shownEmpty = computed(() =>
+  awaitedServer.value === undefined ? 'Choose a model' : `${awaitedServer.value.name} · Checking…`,
+)
 
 /**
  * Picking only records the choice, provider included, with the parent. Nothing is sent until
@@ -451,10 +455,13 @@ const approvalBlocked = computed(
           ? 'Choose Ask or Auto before sending.'
           : null),
 )
+const connectionChosen = computed(
+  () => modelMatchesProvider.value && props.choices.connectionId !== undefined,
+)
 const canPickReadyServer = computed(
   () =>
     !props.team &&
-    !(modelMatchesProvider.value && props.choices.connectionId !== undefined) &&
+    !connectionChosen.value &&
     !onAServer.value &&
     providers.value.some((provider) =>
       lists.value
@@ -465,10 +472,21 @@ const canPickReadyServer = computed(
     ),
 )
 const launchBlocked = computed<SendBlock[]>(() => {
-  if (approvalBlocked.value === null) return shownPick.value === null ? [{ words: shownEmpty }] : []
+  if (awaitedServer.value !== undefined && !connectionChosen.value)
+    return [{ words: shownEmpty.value }]
+  if (approvalBlocked.value === null)
+    return shownPick.value === null ? [{ words: shownEmpty.value }] : []
   const choosingServer =
     launchReadiness.value?.[props.defaultProvider] === false && canPickReadyServer.value
-  return [{ words: choosingServer ? shownEmpty : approvalBlocked.value }]
+  if (choosingServer) return [{ words: shownEmpty.value }]
+  return unreachedServer.value === null || providerFailure.value === null
+    ? [{ words: approvalBlocked.value }]
+    : [
+        {
+          words: approvalBlocked.value,
+          fix: { label: 'Check again', press: () => void checkServer() },
+        },
+      ]
 })
 
 const recentHeadingId = useId()
@@ -729,6 +747,8 @@ watch(
                     :take="startOn"
                     :reaches="() => startsOnSays"
                     :lists="lists"
+                    :recorded-meanwhile="recordedMeanwhile"
+                    :checking-connection="awaitedServer?.id"
                   />
                 </div>
               </div>
