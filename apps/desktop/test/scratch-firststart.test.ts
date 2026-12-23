@@ -81,7 +81,7 @@ function states(db: AppDatabase, directory: string): void {
     put('state-busy', 1, { type: 'user_turn', text: 'A made-up request.', sent: 'A made-up request.' })
     for (let n = 2; n < 7; n++) put('state-busy', n, { type: 'assistant_delta', text: 'Working on it' })
     db.prepare("INSERT INTO turn (id, session_id, generation, ordinal, prompt, opened_at, closed_at, end_reason) VALUES ('state-busy-turn', 'state-busy', 0, 0, 'A made-up request.', 1000, NULL, NULL)").run()
-    db.prepare("UPDATE provider_session SET status = 'running' WHERE id = 'state-busy'").run()
+    db.prepare("UPDATE provider_session SET status = 'working' WHERE id = 'state-busy'").run()
     add('state-waiting')
     put('state-waiting', 0, { type: 'message_queued', messageId: 'wait-1', text: 'A made-up note that is still waiting.', kind: 'work' })
     add('state-question')
