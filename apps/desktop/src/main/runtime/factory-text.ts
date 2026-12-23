@@ -255,7 +255,7 @@ function dynamicLayer(context: InstructionContext): string[] {
     ...(context.tempFolder === undefined
       ? []
       : [
-          `- Put throwaway files in \`${context.tempFolder}\`, one folder per job. BroCrew deletes what is unused for 7 days.`,
+          `- Put throwaway files in \`${context.tempFolder}\`, one folder per job. BroCrew deletes what is unused for 7 days, code copies too: keep what is worth keeping in your own folder.`,
         ]),
     '- Ask when something is destructive or ambiguous.',
   ]

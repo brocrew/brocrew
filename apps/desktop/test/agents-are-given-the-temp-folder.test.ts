@@ -60,7 +60,7 @@ it('tells an agent the folder and that it is cleared, and says nothing where the
   const told = (more: Partial<InstructionContext>): string =>
     thisConversationSpans({ ...context, ...more }, undefined, 'claude').text
   expect(told({ tempFolder: '/data/tmp' })).toContain(
-    '- Put throwaway files in `/data/tmp`, one folder per job. BroCrew deletes what is unused for 7 days.',
+    '- Put throwaway files in `/data/tmp`, one folder per job. BroCrew deletes what is unused for 7 days, code copies too: keep what is worth keeping in your own folder.',
   )
   expect(told({})).not.toContain('throwaway')
 })

@@ -338,6 +338,22 @@ it('deletes a code copy whose work is all saved elsewhere', () => {
   expect(readdirSync(tmp)).toEqual([])
 })
 
+it('deletes the files git ignores with a copy, but only one unused and with nothing else unsaved', () => {
+  const source = repository(join(root, 'source'))
+  write(join(source, '.gitignore'), '.env\n')
+  git(source, 'add', '.')
+  git(source, 'commit', '-qm', 'ignore')
+  for (const name of ['done', 'at work']) write(join(clone(join(tmp, name)), '.env'), 'made here')
+  write(join(tmp, 'at work', 'new.txt'))
+  expect(clearAfter(6.9)).toEqual({ cleared: [], kept: [], held: [] })
+  expect(clearAfter(8)).toEqual({
+    cleared: ['done'],
+    kept: [{ name: 'at work', why: 'unsaved' }],
+    held: [],
+  })
+  expect(existsSync(join(tmp, 'at work', '.env'))).toBe(true)
+})
+
 const UNSAVED: Record<string, (copy: string) => void> = {
   'a changed file': (copy) => writeFileSync(join(copy, 'notes.txt'), 'changed'),
   'a staged file': (copy) => {
