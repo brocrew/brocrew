@@ -719,7 +719,7 @@ watch(
               data-cy="start-as-agent-use-home"
               @click="useAgentHome"
             >
-              Use its own
+              Use its own folder
             </button>
           </div>
           <p
