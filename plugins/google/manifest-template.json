@@ -175,8 +175,16 @@
         "text": "Couldn’t copy it."
       },
       {
+        "id": "connect-opens",
+        "text": "Your browser opens."
+      },
+      {
+        "id": "link-opens",
+        "text": "Open the link in a browser on this computer."
+      },
+      {
         "id": "hint",
-        "text": "Your browser opens. Google may say it hasn't verified this app: choose Advanced, then Continue."
+        "text": "Google may say it hasn't verified this app: choose Advanced, then Continue."
       },
       {
         "id": "waiting",
