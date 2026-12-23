@@ -34,11 +34,13 @@ import { errorMessage } from '@brobot2/runtime/wire-values'
 import {
   aReplacementGoesFirst,
   ItStoppedUnderTheDelivery,
+  isRunnableHeldMessage,
   somethingRunnableIsHeld,
 } from './deliveries'
 import { ACommandTakesNoAttachments } from '../a-command-goes-as-typed'
 import { RecordWriteFailed } from '../record-write'
 import { TurnInProgress } from '@brobot2/runtime'
+import { aServerNotReached } from '@brobot2/runtime/remote'
 import {
   newQueuedMessageId,
   rowOfHeldMessage,
@@ -239,7 +241,8 @@ export class QueuedDeliveries {
     if (session.mailbox.length === 0 || session.flushing) return
     this.host.dropObsoleteReconciliationNotices(session)
     this.host.letGoOfAContinuationNotForThisLife(session)
-    if (!somethingRunnableIsHeld(session)) return
+    const refused = session.refusedUnsent
+    if (!session.mailbox.some((one) => isRunnableHeldMessage(one) && !refused?.has(one.id))) return
     if (this.host.cutHoldsTheFirstBatch(session.id) && !session.mailbox.some(aPersonsOwn)) return
     const atItsLimit = this.host.itWaitsForItsLimit(session, false)
     // The host is deliberately putting a turn on this session right now, so the queue waits its
@@ -285,7 +288,7 @@ export class QueuedDeliveries {
     let personalHandover: number | undefined
     let moveHandoff: object | undefined
     let askAttempt: RecordedAskAttempt | undefined
-    let handover: ProviderHandover
+    let handover: ProviderHandover | undefined
     try {
       const [only] = going
       await this.host.assertCanTakeTurn(session, 'send', {
@@ -471,9 +474,18 @@ export class QueuedDeliveries {
       )
       if (!(error instanceof TurnInProgress) && !session.itsSignInMovedOn) {
         const failure = theProviderLostIt(error) ? 'missing-session' : 'handoff-unconfirmed'
+        // The end of the refused turn can arrive after the refusal and free the queue again. A
+        // server out of reach refused nothing, and its words go once it is back.
+        const isRefused = handover !== undefined && aServerNotReached(error) === null
+        const why = isRefused ? errorMessage(error) : undefined
         for (const { queued } of sending) {
-          if (heldQueue.holdsQueued(session, queued))
-            this.host.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure)
+          if (!heldQueue.holdsQueued(session, queued)) continue
+          // A new brief drives nothing itself: it still goes with the next words that do.
+          if (isRefused && isRunnableHeldMessage(queued)) {
+            ;(session.refusedUnsent ??= new Set()).add(queued.id)
+            delete queued.alone
+          }
+          this.host.tellGiverOfItsUnstartedBrief(session.id, queued, queued.id, failure, why)
         }
       }
       return false

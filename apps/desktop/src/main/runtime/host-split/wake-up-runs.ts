@@ -356,6 +356,8 @@ export class WakeUpRuns {
     briefId: string,
     failure:
       'missing-session' | 'handoff-unconfirmed' | 'start-unconfirmed' | 'restart-unconfirmed',
+    /** What the provider said when it refused the brief. */
+    why?: string,
   ): void {
     if (this.host.launches().closed || brief.kind !== 'work' || brief.rebrief === true) return
     const pieceId = brief.piece
@@ -368,10 +370,14 @@ export class WakeUpRuns {
       const target = this.host.theOneInItsPlace(given.givenBy)
       const name = this.host.nameByItsWork(holder)
       const subject = `task ${given.label} in ${name}`
+      const because = why
+        ?.replace(/\s+/g, ' ')
+        .slice(0, 300)
+        .replace(/[\s.]+$/, '')
       const unconfirmed = `Startup or brief delivery is still unconfirmed for ${subject}.`
       const text = {
         'missing-session': `Task ${given.label} in ${name} could not start because its provider session file is missing. To continue, give the work to a new conversation and point it at the original record.`,
-        'handoff-unconfirmed': `The provider did not confirm receiving the brief for ${subject}. Check that conversation before giving the work again.`,
+        'handoff-unconfirmed': `The provider did not confirm receiving the brief for ${subject}${because ? `: ${because}` : ''}. Check that conversation before giving the work again.`,
         'start-unconfirmed': unconfirmed,
         'restart-unconfirmed': `${unconfirmed} The app cannot tell whether the earlier Give result reached you.`,
       }[failure]
