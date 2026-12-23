@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs'
+
 import { checklistRun } from '../../native-run'
 import { readCodexSkill, codexErrorIsAUsageLimit } from '../normalize'
 import { boundCommands } from '../../provider-commands'
@@ -50,6 +52,19 @@ export function validateCodexProtocolVersion(response: unknown): void {
   )
 }
 
+// Codex answers a resume with the folder's resolved path, so a folder reached through a link is
+// written two ways. One folder has one device and file number, however it is written.
+function sameFolder(written: string, answered: string): boolean {
+  if (written === answered) return true
+  try {
+    const one = statSync(written, { bigint: true })
+    const other = statSync(answered, { bigint: true })
+    return one.ino !== 0n && one.ino === other.ino && one.dev === other.dev
+  } catch {
+    return false
+  }
+}
+
 // A resume must prove both id and cwd in the response; only a start may use its known launch cwd.
 export function validatedThreadRef(
   response: unknown,
@@ -74,12 +89,17 @@ export function validatedThreadRef(
     )
   }
   if (opening === 'resumed' && targetRef) {
-    if (candidate.sessionId !== targetRef.sessionId || candidate.cwd !== targetRef.cwd) {
+    if (
+      candidate.sessionId !== targetRef.sessionId ||
+      !sameFolder(targetRef.cwd, parsed.data.cwd)
+    ) {
       throw new StartFailed(
         `codex resume mismatch: expected ${targetRef.sessionId}@${targetRef.cwd}, ` +
           `got ${candidate.sessionId}@${candidate.cwd}`,
       )
     }
+    // The conversation keeps the folder as it was written.
+    return { ...parsed.data, cwd: targetRef.cwd }
   }
   return parsed.data
 }
