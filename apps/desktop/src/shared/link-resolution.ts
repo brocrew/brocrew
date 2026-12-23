@@ -1,7 +1,8 @@
 export type LinkKind = 'conversation' | 'agent' | 'piece'
 
 export interface LinkResolution {
-  readonly state: 'available' | 'archived' | 'deleted' | 'unavailable'
+  /** `none`: a work label that nothing holds. `unavailable`: the lookup did not give an answer. */
+  readonly state: 'available' | 'archived' | 'deleted' | 'unavailable' | 'none'
   readonly kind: LinkKind
   readonly title: string | null
   readonly status: string | null
@@ -14,7 +15,7 @@ export type LinkTarget =
 
 export const LINK_TARGET_LIMIT = 4096
 
-const A_LABEL = /^W[1-9]\d*(?:\.[1-9]\d*)*$/
+export const A_LABEL = /^W[1-9]\d*(?:\.[1-9]\d*)*$/
 
 export function linkKindOf(target: string): LinkKind {
   const scheme = /^brocrew:\/\/(conversation|agent|piece)\//.exec(target)
@@ -48,4 +49,8 @@ export function unavailableLink(kind: LinkKind = 'conversation'): LinkResolution
 
 export function deletedLink(kind: LinkKind): LinkResolution {
   return { state: 'deleted', kind, title: null, status: null, opens: null }
+}
+
+export function noOwnerLink(): LinkResolution {
+  return { state: 'none', kind: 'piece', title: null, status: null, opens: null }
 }

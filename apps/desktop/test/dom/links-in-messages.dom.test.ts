@@ -30,9 +30,15 @@ const available = (over: Partial<ResolvedMessageLink> = {}): ResolvedMessageLink
   ...over,
 })
 
-function fixture(text: string, answer = available()) {
+type Answering =
+  | ResolvedMessageLink
+  | ((target: string) => ResolvedMessageLink | Promise<ResolvedMessageLink>)
+
+function fixture(text: string, answer: Answering = available()) {
   const words = ref(text)
-  const resolve = vi.fn<(target: string) => Promise<ResolvedMessageLink>>(async () => answer)
+  const resolve = vi.fn<(target: string) => Promise<ResolvedMessageLink>>(async (target) =>
+    typeof answer === 'function' ? answer(target) : answer,
+  )
   const open = vi.fn<(answer: ResolvedMessageLink) => Promise<boolean>>(async () => true)
   const Holder = defineComponent({
     setup: () => () =>
@@ -758,4 +764,87 @@ it('resolves and opens archived links once in nested scopes before and after tel
     unmountAll()
     target.remove()
   }
+})
+
+const nothingHolds = (): ResolvedMessageLink => ({
+  state: 'none',
+  kind: 'piece',
+  title: null,
+  status: null,
+  opens: null,
+})
+const MAJIDS_NUMBER = 'W1234567890.1234567890'
+
+it('a number that nothing holds is plain text again, exactly as typed, beside one that a conversation holds', async () => {
+  const typed = `See ${MAJIDS_NUMBER} and W2.1.`
+  const { view, resolve } = fixture(typed, (target) =>
+    target === 'W2.1' ? available() : nothingHolds(),
+  )
+  await expect.poll(() => view.all('message-link').length).toBe(1)
+  expect(view.all('message-link')[0]!.dataset.brocrewTarget).toBe('W2.1')
+  await expect.poll(() => view.q('message-link').dataset.linkState).toBe('available')
+  expect(resolve).toHaveBeenCalledTimes(2)
+  expect(view.host.querySelectorAll('svg.message-link-indicator')).toHaveLength(1)
+  expect(view.host.textContent).toContain(`See ${MAJIDS_NUMBER} and `)
+  expect(view.host.textContent).not.toContain('Unavailable')
+  const selection = window.getSelection()!
+  selection.removeAllRanges()
+  selection.selectAllChildren(view.host)
+  expect(selection.toString()).toContain(`See ${MAJIDS_NUMBER} and `)
+})
+
+it('a number whose lookup is slow or failed stays a link', async () => {
+  const slow = fixture('W5.5', () => new Promise(() => {}))
+  await new Promise((done) => setTimeout(done, 300))
+  expect(slow.view.all('message-link')).toHaveLength(1)
+  expect(slow.view.q('message-link').dataset.linkState).toBeUndefined()
+  const failed = fixture('W6.6', () => Promise.reject(new Error('fictional failed read')))
+  await expect.poll(() => failed.view.q('message-link').dataset.linkState).toBe('unavailable')
+  expect(failed.view.q('message-link').textContent).toContain('Unavailable')
+})
+
+it('a number that gets an owner later becomes a link when the message is drawn again, and is not asked again before', async () => {
+  let held = false
+  const { view, words, resolve } = fixture('W9.9', () => (held ? available() : nothingHolds()))
+  await expect.poll(() => view.all('message-link').length).toBe(0)
+  words.value = 'W9.9 once more'
+  await nextTick()
+  await new Promise((done) => setTimeout(done, 100))
+  expect(resolve).toHaveBeenCalledTimes(1)
+  held = true
+  await new Promise((done) => setTimeout(done, 3100))
+  words.value = 'W9.9 again'
+  await expect.poll(() => view.q('message-link').dataset.linkState).toBe('available')
+  expect(resolve).toHaveBeenCalledTimes(2)
+}, 15_000)
+
+it('a link written with a title keeps its place when nothing holds its label, and says so when pressed', async () => {
+  const { view } = fixture(`[W9.9 · A fictional plan](brocrew://conversation/W9.9)`, nothingHolds())
+  await expect.poll(() => view.q('message-link').dataset.linkState).toBe('unavailable')
+  view.q('message-link').click()
+  await expect
+    .poll(() => view.q('message-link-failure').textContent)
+    .toContain("Couldn't open this link.")
+})
+
+it("a person's own message draws a number nothing holds as its text, and keeps the rest", async () => {
+  const text = `Is ${MAJIDS_NUMBER} done? W4.12 is.`
+  const item = record([{ type: 'user_turn', text } as never]).transcript.items.find(
+    (one) => one.kind === 'user',
+  )!
+  const resolve = vi.fn(async (target: string) =>
+    target === 'W4.12' ? available() : nothingHolds(),
+  )
+  const Holder = defineComponent({
+    setup: () => () =>
+      h(
+        MessageLinks,
+        { resolve, press: () => async () => true },
+        { default: () => h(UserMessage, { item }) },
+      ),
+  })
+  const view = mount(Holder, {})
+  await expect.poll(() => view.all('message-link').length).toBe(1)
+  expect(view.all('message-link')[0]!.dataset.brocrewTarget).toBe('W4.12')
+  expect(view.q('user-message').textContent).toBe(text)
 })

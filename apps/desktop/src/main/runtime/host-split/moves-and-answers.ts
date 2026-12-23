@@ -12,7 +12,12 @@ import {
   type RuntimeEventSink,
   type Caller,
 } from '../conversation-caller'
-import { deletedLink, parseLinkTarget, unavailableLink } from '../../../shared/link-resolution'
+import {
+  deletedLink,
+  noOwnerLink,
+  parseLinkTarget,
+  unavailableLink,
+} from '../../../shared/link-resolution'
 import { LINK_TITLE_CHARS } from '../../../shared/links'
 import {
   moveOfferDecisions,
@@ -216,16 +221,20 @@ export class MovesAndAnswers {
         }
       }
       if (parsed.kind === 'piece' && 'label' in parsed && pieceNumbersOf(parsed.label) === null)
-        return { answer: unavailableLink('piece') }
+        return { answer: noOwnerLink() }
       const piece =
         parsed.kind === 'piece'
           ? 'label' in parsed
             ? this.deps.store.workByLabel(parsed.label)
             : this.deps.store.workById(parsed.id)
           : null
-      // Only an id can be said to be deleted: nothing here tells a deleted label from one never given.
+      // Only an id can be said to be deleted: nothing here tells a deleted label from one never
+      // given. A label with no work is the definite no that a plain number is drawn as text on; the
+      // answer is not kept, for the work may be given a moment later.
       if (parsed.kind === 'piece' && piece === null)
-        return { answer: 'label' in parsed ? unavailableLink('piece') : deletedLink('piece') }
+        return 'label' in parsed
+          ? { answer: noOwnerLink(), cacheable: false }
+          : { answer: deletedLink('piece') }
       const sessionId = parsed.kind === 'conversation' ? parsed.id : piece!.owner
       if (this.host.settingAside().has(sessionId)) return { answer: unavailableLink(parsed.kind) }
       if (this.deps.store.recordedOne(sessionId) === null)
