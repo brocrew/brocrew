@@ -2,34 +2,43 @@ import { publishedServerForDisplay } from '../../../../packages/runtime/src/clau
 import { page } from 'vitest/browser'
 import { defineComponent, h, nextTick, type PropType } from 'vue'
 import OverlayHost from '../../src/renderer/src/components/OverlayHost.vue'
-import SessionTools from '../../src/renderer/src/components/SessionTools.vue'
-import type { ToolRegistry } from '../../src/renderer/src/lib/transcript'
+import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.vue'
+import { createTranscript, type ToolRegistry } from '../../src/renderer/src/lib/transcript'
 import { mount, unmountAll } from './harness'
 
 /**
- * The tools workbench in its sheet, the registries it is shown, and the helpers that open and
- * measure it.
+ * The tools workbench inside "Instructions, memory and tools", where the app draws it, the
+ * registries it is shown, and the helpers that open and measure it.
  */
 
 const ORIGINAL = { width: window.innerWidth, height: window.innerHeight }
 
 export async function cleanUp(): Promise<void> {
   unmountAll()
-  // ⚠️ **444 · the band is a ROOT token now**, so a test that moves it has to put it back or
-  // every later test in this file measures a lane it never set.
-  document.documentElement.style.removeProperty('--lane-w')
+  delete (window as { api?: unknown }).api
   await page.viewport(ORIGINAL.width, ORIGINAL.height)
 }
 
-/** Where the sheet sits in the app: inside an `OverlayHost`, which is the backdrop and the scope. */
-const Sheet = defineComponent({
-  name: 'ToolsSheetUnderTest',
+/** The popup while what the agent was given is still being read, which already shows the tools. */
+const Popup = defineComponent({
+  name: 'ToolsInTheirPopup',
   props: { tools: { type: Object as PropType<ToolRegistry>, required: true } },
   setup: (props) => () =>
     h(
       OverlayHost,
       { label: 'A sheet' },
-      { default: () => [h(SessionTools, { tools: props.tools })] },
+      {
+        default: () => [
+          h(AgentInputPopup, {
+            sessionId: 'sess_1',
+            provider: 'claude',
+            who: 'Ada',
+            profile: null,
+            state: { ...createTranscript(), tools: props.tools },
+            startLoaded: true,
+          }),
+        ],
+      },
     ),
 })
 
@@ -239,11 +248,14 @@ export const ours = (bare: string): string => row(`mcp__brobot__${bare}`)
 
 export async function open(tools: ToolRegistry, width = 1200, height = 808) {
   await page.viewport(width, height)
+  ;(window as { api?: unknown }).api = {
+    runtime: { whatThisAgentWasGiven: () => new Promise(() => {}) },
+  }
   // ⚠️ The box is 10px because the sheet must never be measured against it: `OverlayHost` is
   // `position: fixed`, so a wide host div would silently supply the width the viewport should.
-  const m = mount(Sheet, { tools }, { width: 10, height: 10 })
+  const m = mount(Popup, { tools }, { width: 10, height: 10 })
   await nextTick()
-  return { m, sheet: m.q('session-tools') }
+  return { m, sheet: m.q('session-tools'), popup: m.q('input-popup') }
 }
 
 export async function type(input: HTMLElement, text: string): Promise<void> {

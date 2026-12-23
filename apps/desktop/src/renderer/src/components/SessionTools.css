@@ -1,34 +1,5 @@
-/* The sheet shell — declarations, never borrowed as class names:
-   every style block in this app is scoped, so a shared-looking name matches nothing here.
-
-   🔴 **The width is 390's, not v2.5.1's, and the arithmetic is the reason.** The mock's workbench is
-   `min(964px, 100vw - 32px)`. `SpawnStopLane` — the emergency stop `OverlayHost` draws on this same
-   layer — sits at `left: var(--space-5)` (10px) and is `--lane-w` wide, so it owns the leftmost
-   210px of the window. A 964px sheet centred in the app's own floor (`--app-min-w: 1180px`) starts
-   at 108px, which is UNDER the stop. ⛔ `--lane-clear` is that band plus one step, doubled and
-   taken off.
-
-   🔴 **444 wrote `220px` as `var(--lane-clear)` and the ruling is in the token, not here.** It was
-   a literal that happened to equal `10 + 200 + 10`, so moving the lane's width would have left
-   this sheet reserving the old band with nothing red. ⚠️ **The number did not change**; what
-   changed is that it now derives, and `session-tools.dom.test.ts` §2 proves it derives by moving
-   `--lane-w` and watching the gutter follow.
-
-   ⚠️ **The bound this buys is AT AND ABOVE the 1000px breakpoint, and nowhere else.** Review caught
-   the first version of this comment claiming it *"whatever the window"*: below 1000px the media
-   query replaces this rule with a flat 560px cap, and a 560px sheet centred at 900px starts at
-   170px — inside the lane's band. ⚑ **What still holds there is the property that matters**: the
-   lane is `position: absolute; z-index: 2` inside a host whose panel creates no stacking context,
-   so it paints ON TOP of the sheet rather than behind it, and `§2` of the dom test asserts that at
-   the narrow width as well as the gutter at the three wide ones. ⛔ The app cannot reach the narrow
-   width today — `--app-min-w` is 1180px — so this is the dom runner's geometry and a future
-   smaller window's, not one a person is in. */
-.tools-sheet {
-  width: min(940px, calc(100% - 2 * var(--lane-clear)));
-}
-
-/* Inside another sheet's tab it takes the tab's width and sits on its paper, not above it. */
-.tools-sheet.in-tab {
+/* It takes the width of the tab it is drawn in and sits on its paper, not above it. */
+.tools-sheet.bb-knowledge-sheet {
   width: 100%;
   max-height: none;
   margin-top: var(--space-6);
@@ -73,21 +44,15 @@
   text-transform: uppercase;
 }
 
-.icon,
-.bb-knowledge-close :deep(.icon) {
+.icon {
   width: 14px;
   height: 14px;
 }
 
-/* ⛔ `min-height: 0` is what lets this scroll instead of growing past the sheet's `overflow:
-   hidden` — the property the clip guard measures in both directions. */
 .sheet-body {
   display: flex;
-  min-height: 0;
-  flex: 1;
   flex-direction: column;
   padding: var(--space-7) var(--space-9) var(--space-8);
-  overflow-y: auto;
   gap: var(--space-4);
 }
 
@@ -636,25 +601,9 @@
   color: var(--muted);
 }
 
-/* ⛔ **One pane at a time below this width, with a way back** (392 §5) — not two squeezed columns.
-
-   🔴 **1000px rather than v2.5.1's 620px, and the sheet's own width rule is the reason.** This sheet
-   gives `--lane-clear` of gutter back to `SpawnStopLane` at each edge, so at a 900px window it is
-   460px wide — and a 274px catalogue beside it leaves a 146px detail pane in which every argument
-   row, every evidence cell and the standing line all overflow. Measured, before this number moved.
-   ⚑ The narrow cap below is `1000px - 2 * var(--lane-clear)` — **560px**, computed rather than
-   typed (444): the sheet's width is CONTINUOUS across the breakpoint rather than jumping at it,
-   and it stays continuous if the lane ever moves.
-
-   ⚠️ **The app itself cannot reach this layout today** — `--app-min-w` is 1180px and the window
-   refuses to render narrower — so it is the dom runner and a future smaller window that see it. It
-   is built and photographed rather than deferred because the alternative is a squeeze that only
-   appears the day somebody lowers the floor. */
+/* One pane at a time below this width, with a way back: two columns would leave the detail too narrow
+   for its own rows. */
 @media (max-width: 1000px) {
-  .tools-sheet {
-    width: min(calc(1000px - 2 * var(--lane-clear)), calc(100% - 2 * var(--space-8)));
-  }
-
   .inventory-browser {
     display: block;
     height: 380px;

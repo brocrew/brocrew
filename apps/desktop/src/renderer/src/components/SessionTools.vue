@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import CloseOverlayButton from './CloseOverlayButton.vue'
 import { computed, ref, watch } from 'vue'
 import {
   catalogue,
@@ -20,16 +19,13 @@ import type { ToolRegistry } from '../lib/transcript'
 
 /**
  * Read-only view of the tools the provider reported, joined to what BroCrew declared.
- * It draws no control that changes or runs a tool. No data-chat-theme: OverlayHost sets it.
+ * It draws no control that changes or runs a tool. Drawn inside "Instructions, memory and tools",
+ * which owns the closing.
  */
 const props = defineProps<{
   /** No provider prop: tool-name spelling arrives with the registry as data. */
   tools: ToolRegistry
-  /** Drawn inside a tab of another sheet, which owns the closing. */
-  inTab?: boolean
 }>()
-
-const emit = defineEmits<{ close: [] }>()
 
 const reading = computed(() => readInventory(props.tools))
 const summary = computed(() => inventorySummary(reading.value))
@@ -221,11 +217,7 @@ const emptiness = computed<string | null>(() => {
 </script>
 
 <template>
-  <section
-    class="tools-sheet bb-knowledge-sheet"
-    :class="{ 'in-tab': props.inTab }"
-    data-cy="session-tools"
-  >
+  <section class="tools-sheet bb-knowledge-sheet" data-cy="session-tools">
     <div class="sheet-header bb-knowledge-header">
       <div class="sheet-glyph bb-knowledge-glyph">
         <svg class="icon glyph-icon"><use href="#i-tool" /></svg>
@@ -243,11 +235,6 @@ const emptiness = computed<string | null>(() => {
         READING[reading.kind].label
       }}</span>
       <span class="read-only" data-cy="tools-read-only">read-only</span>
-      <CloseOverlayButton
-        v-if="!props.inTab"
-        class="icon-button bb-knowledge-close"
-        @click="emit('close')"
-      />
     </div>
 
     <div class="sheet-body">

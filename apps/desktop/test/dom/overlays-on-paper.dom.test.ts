@@ -1,12 +1,13 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { defineComponent, h, nextTick, type Component } from 'vue'
+import AgentInputPopup from '../../src/renderer/src/components/AgentInputPopup.vue'
+import { createTranscript } from '../../src/renderer/src/lib/transcript'
 import ImageViewer from '../../src/renderer/src/components/ImageViewer.vue'
 import OverlayHost from '../../src/renderer/src/components/OverlayHost.vue'
 import CapabilitiesSheet from '../../src/renderer/src/components/CapabilitiesSheet.vue'
 import { createAgentStore, type AgentStore } from '../../src/renderer/src/lib/agent-store'
 import type { RuntimeBridge } from '../../src/shared/runtime-ipc'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
-import SessionTools from '../../src/renderer/src/components/SessionTools.vue'
 import { TeamLauncherFixture } from './team-launcher.fixture'
 import ToastStack from '../../src/renderer/src/components/ToastStack.vue'
 import { useOverlays } from '../../src/renderer/src/lib/overlay-store'
@@ -60,7 +61,8 @@ import {
  */
 const stubbed = (): { api?: unknown } => window as unknown as { api?: unknown }
 stubbed().api = {
-  runtime: {},
+  // Never answers, so the popup shows the tools while it reads.
+  runtime: { whatThisAgentWasGiven: () => new Promise(() => {}) },
   chooseCwd: async () => null,
 }
 
@@ -128,43 +130,51 @@ interface Overlay {
 const OVERLAYS: readonly Overlay[] = [
   {
     /**
-     * 🔴 **358's sheet, and it is on this list because this list is HAND-WRITTEN.** There is no
+     * 🔴 **358's inventory, and it is on this list because this list is HAND-WRITTEN.** There is no
      * completeness check tying it to what the app hosts, so a panel omitted here is silently
      * unchecked rather than red — which is exactly how a new surface comes to be the one nobody
      * measured. ⚑ Raised by `ConversationPane`'s own host, INSIDE a surface that has carried the
      * light scope since `344`, so it inherits and declares nothing.
      */
-    what: 'the tools sheet, which is a per-conversation inventory rather than a document',
-    component: SessionTools,
+    what: 'the instructions, memory and tools popup, with the tools the conversation reported',
+    component: AgentInputPopup,
     props: {
-      tools: {
-        set: {
-          naming: { prefix: 'mcp__', separator: '__' },
-          declared: {
-            server: 'brobot',
-            tools: [
-              {
-                name: 'spawn_agent',
-                description: 'Create another agent.',
-                parameters: [{ name: 'profile_slug', type: 'string', required: true }],
-              },
-            ],
+      sessionId: 'sess_1',
+      provider: 'claude',
+      who: 'Ada',
+      profile: null,
+      startLoaded: true,
+      state: {
+        ...createTranscript(),
+        tools: {
+          set: {
+            naming: { prefix: 'mcp__', separator: '__' },
+            declared: {
+              server: 'brobot',
+              tools: [
+                {
+                  name: 'spawn_agent',
+                  description: 'Create another agent.',
+                  parameters: [{ name: 'profile_slug', type: 'string', required: true }],
+                },
+              ],
+            },
+            published: {
+              tools: ['Bash', 'mcp__brobot__spawn_agent'],
+              servers: [{ name: 'brobot', status: 'connected' }],
+            },
           },
-          published: {
-            tools: ['Bash', 'mcp__brobot__spawn_agent'],
-            servers: [{ name: 'brobot', status: 'connected' }],
-          },
+          dropped: 0,
+          // ⛔ **444 relay 1 made this REQUIRED and this literal was still missed**, because
+          // `Overlay.props` is `Record<string, unknown>` — so `vue-tsc` checks nothing here and the
+          // sheet mounted for real with `at: undefined`, drawing a dangling `Stated .` that none of
+          // this file's three assertions can see. ⚑ Found reviewing the diff; the formatter is
+          // guarded now as well, so this is the belt and `inventoryAsOf` is the braces.
+          at: Date.UTC(2023, 4, 17, 9, 41, 7),
         },
-        dropped: 0,
-        // ⛔ **444 relay 1 made this REQUIRED and this literal was still missed**, because
-        // `Overlay.props` is `Record<string, unknown>` — so `vue-tsc` checks nothing here and the
-        // sheet mounted for real with `at: undefined`, drawing a dangling `Stated .` that none of
-        // this file's three assertions can see. ⚑ Found reviewing the diff; the formatter is
-        // guarded now as well, so this is the belt and `inventoryAsOf` is the braces.
-        at: Date.UTC(2023, 4, 17, 9, 41, 7),
       },
     },
-    cy: 'session-tools',
+    cy: 'input-popup',
     minElements: 15,
     // ⛔ **`false` — it renders no `.doc-paper`, and that is a ruling rather than an omission.** The
     // document-viewer standard is about a DOCUMENT: Markdown/Raw views on white paper, wherever one
@@ -176,7 +186,7 @@ const OVERLAYS: readonly Overlay[] = [
   {
     /**
      * 🔴 **510 · the canonical document a work report names, and it is on this list because the
-     * list is HAND-WRITTEN.** ⛔ The paragraph on `SessionTools` above predicted exactly this:
+     * list is HAND-WRITTEN.** ⛔ The paragraph on the first row above predicted exactly this:
      * *"a panel omitted here is silently unchecked rather than red — which is exactly how a new
      * surface comes to be the one nobody measured."* ⚑ Nothing in the suite went red when this
      * panel shipped; the only thing that put a row here was a person reading that sentence.

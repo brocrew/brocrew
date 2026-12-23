@@ -35,8 +35,8 @@ import {
  *    `not.toContain` about a hidden row passes just as happily over a sheet that rendered nothing.
  *  - **the list/detail split.** Which pane is on screen is a media query's answer, and a string has
  *    no width.
- *  - **it does not clip, and it does not cover the emergency stop.** Both are geometry, and
- *    `getBoundingClientRect` does not exist for a string.
+ *  - **it does not clip.** That is geometry, and `getBoundingClientRect` does not exist for a
+ *    string.
  *
  * ⛔ **The viewport is shared across this whole directory** — `page.viewport()` resizes the runner's
  * iframe — so it is captured before the first resize and restored after every test.
@@ -57,14 +57,14 @@ describe('§1 · the workbench fits the geometry the app opens at', () => {
     { label: '460×760 — the narrow layout this dispatch photographs', width: 460, height: 760 },
   ]) {
     it(`is inside the window and cuts nothing at ${geometry.label}`, async () => {
-      const { sheet } = await open(CLAUDE, geometry.width, geometry.height)
+      const { sheet, popup } = await open(CLAUDE, geometry.width, geometry.height)
 
-      const box = sheet.getBoundingClientRect()
+      const box = popup.getBoundingClientRect()
       const viewport = document.documentElement.clientWidth
-      expect(Math.round(box.left), 'the sheet starts left of the window').toBeGreaterThanOrEqual(0)
+      expect(Math.round(box.left), 'the popup starts left of the window').toBeGreaterThanOrEqual(0)
       expect(
         Math.round(box.right),
-        `the sheet's right edge is ${Math.round(box.right - viewport)}px outside a ${viewport}px window`,
+        `the popup's right edge is ${Math.round(box.right - viewport)}px outside a ${viewport}px window`,
       ).toBeLessThanOrEqual(viewport)
       expect(Math.round(box.bottom)).toBeLessThanOrEqual(document.documentElement.clientHeight)
 
@@ -115,168 +115,6 @@ describe('§1 · the workbench fits the geometry the app opens at', () => {
       'a published name is wider than the row it is drawn in',
     ).toBeLessThanOrEqual(1)
     expect(overflowing(sheet)).toEqual([])
-  })
-})
-
-/* ──────────────────────────────────── §2 · the gutter 390's emergency stop owns, and this sheet ── */
-
-/**
- * 🔴 **v2.5.1's workbench is 964px wide and this one is not, and the reason is a safety control.**
- *
- * ⛔ **`SpawnStopLane` sits at `left: 10px` and is `200px` wide**, so it owns the leftmost 210px of
- * the overlay layer at every window size. A 964px sheet centred at the app's own floor
- * (`--app-min-w: 1180px`) starts at 108px — under the stop. ⚑ The lane's `z-index: 2` means it
- * still PAINTS on top and `390`'s `reachable()` still passes, which is exactly why this needed its
- * own assertion: the instrument that would have caught it samples one point and that point is clear.
- *
- * ⚠️ **This is a coupling between two components and neither file can see the other**, so it is
- * asserted here, where both are on screen.
- */
-describe('§2 · the workbench never grows into the stop’s gutter (390)', () => {
-  for (const width of [1440, 1200, 1180]) {
-    it(`⛔ at ${width}px the sheet stops short of the lane's right edge`, async () => {
-      const { m, sheet } = await open(CLAUDE, width, 808)
-      const lane = m
-        .q('overlay-host')
-        .querySelector<HTMLElement>('.overlay-corner')!
-        .getBoundingClientRect()
-      const box = sheet.getBoundingClientRect()
-
-      expect(lane.width, 'the lane did not render, so this measures nothing').toBeGreaterThan(0)
-      expect(
-        Math.round(box.left),
-        `the sheet starts at ${Math.round(box.left)}px and the lane ends at ${Math.round(lane.right)}px`,
-      ).toBeGreaterThanOrEqual(Math.round(lane.right))
-    })
-  }
-
-  /**
-   * 🔴 **THE RULING, pinned by equality** (444, `411` §6 item 5 — a decision owed since `411`).
-   *
-   * ⛔ **The lane OCCUPIES 210 and this sheet CLEARS 220.** The three assertions above are `>=`,
-   * which is the right shape for *"does not cover the stop"* and the wrong shape for the number:
-   * set the gutter to the lane's own 210 and every one of them stays green, because tangency
-   * satisfies `>=`. ⚠️ **`411` §2.1 reported *"DOM tests pin the 220 gutter"* — they did not, and
-   * `persons-queue.dom.test.ts` had already pinned the lane's 210 by equality at the commit `411`
-   * measured.** So the 10px was undefended in the one direction the ruling is about.
-   *
-   * ⚑ **1180 and 1200 only.** From 1380px up the `940px` cap decides the width instead of the
-   * gutter, so at 1440 the gap is 250 and pinning 10 there would be pinning the cap.
-   */
-  for (const width of [1200, 1180]) {
-    it(`🔴 at ${String(width)}px the gap between sheet and lane is exactly one --space-5 step`, async () => {
-      const { m, sheet } = await open(CLAUDE, width, 808)
-      const lane = m
-        .q('overlay-host')
-        .querySelector<HTMLElement>('.overlay-corner')!
-        .getBoundingClientRect()
-      const box = sheet.getBoundingClientRect()
-      const step = Number.parseInt(
-        getComputedStyle(document.documentElement).getPropertyValue('--space-5').trim(),
-        10,
-      )
-      expect(step, 'the spacing ladder is gone from tokens.css').toBe(10)
-      expect(
-        Math.round(box.left) - Math.round(lane.right),
-        'the sheet is tangent to the lane, or has drifted off the ladder',
-      ).toBe(step)
-    })
-  }
-
-  /**
-   * 🔴 **One token, two readers — proved by moving it** (444).
-   *
-   * ⛔ **This is the assertion that makes `--lane-clear` a derivation rather than a second
-   * literal that happens to agree.** Before this dispatch `OverlayHost` said `200px` and
-   * `SessionTools` said `220px`, in two files neither of which imports the other; widening the
-   * lane would have left the sheet reserving the old band with nothing red anywhere.
-   *
-   * ⚑ **Planted and found with ONE derivation**: the expected numbers below are computed from the
-   * value this test sets, not typed beside it.
-   */
-  it('🔴 widening the lane widens the gutter — both read one token', async () => {
-    const planted = 240
-    const step = 10
-    document.documentElement.style.setProperty('--lane-w', `${String(planted)}px`)
-    const { m, sheet } = await open(CLAUDE, 1180, 808)
-
-    const band = m.q('overlay-host').querySelector<HTMLElement>('.overlay-corner')!
-    expect(Math.round(band.getBoundingClientRect().width), 'the lane ignored the token').toBe(
-      planted,
-    )
-    const lane = m
-      .q('overlay-host')
-      .querySelector<HTMLElement>('.overlay-corner')!
-      .getBoundingClientRect()
-    expect(Math.round(lane.right)).toBe(step + planted)
-
-    const box = sheet.getBoundingClientRect()
-    // ⛔ The sheet's own rule, evaluated: `100% - 2 * (10 + planted + 10)`, under the 940 cap.
-    const expected = Math.min(940, 1180 - 2 * (step + planted + step))
-    expect(Math.round(box.width), 'the sheet did not follow the lane').toBe(expected)
-    expect(
-      Math.round(box.left) - Math.round(lane.right),
-      'the clearance step did not survive the move',
-    ).toBe(step)
-  })
-
-  /**
-   * ⚠️ **The control for the test above, and it is the state it falls back to.** With no override
-   * the same two numbers are the shipped ones — so the widening really was the token's doing and
-   * not something the mount does at any lane width.
-   */
-  it('⚠️ …and with the token left alone it is the shipped 210 / 220', async () => {
-    const { m, sheet } = await open(CLAUDE, 1180, 808)
-    const lane = m
-      .q('overlay-host')
-      .querySelector<HTMLElement>('.overlay-corner')!
-      .getBoundingClientRect()
-    expect(Math.round(lane.right)).toBe(210)
-    expect(Math.round(sheet.getBoundingClientRect().width)).toBe(1180 - 2 * 220)
-  })
-
-  /**
-   * 🔴 **Below the breakpoint the gutter is GONE and the safety property still holds** — and the
-   * two are different claims. The narrow rule caps the sheet at 560px, which at 900px starts at
-   * 170px, inside the lane's band; what keeps the stop reachable there is `z-index: 2` on a lane
-   * whose sibling panel creates no stacking context, so it paints ON TOP rather than behind.
-   * ⚠️ Review caught the first version of this file asserting only the gutter and the comment
-   * claiming it held *"whatever the window"*.
-   */
-  it('⛔ at 460px the sheet reaches into the queue gutter', async () => {
-    const { m, sheet } = await open(CLAUDE, 460, 760)
-    const lane = m
-      .q('overlay-host')
-      .querySelector<HTMLElement>('.overlay-corner')!
-      .getBoundingClientRect()
-    const box = sheet.getBoundingClientRect()
-    expect(
-      Math.round(box.left),
-      'the narrow sheet no longer overlaps the lane, so this measures the wrong thing',
-    ).toBeLessThan(Math.round(lane.right))
-  })
-
-  /**
-   * ⛔ **The control, and it is the mock's own number.** Widened to v2.5.1's 964px the sheet really
-   * does reach under the lane at the app's floor — so the assertion above is measuring the width
-   * rule and not a gutter every sheet would have had anyway.
-   */
-  it('…and at v2.5.1’s 964px it would not', async () => {
-    const { m, sheet } = await open(CLAUDE, 1180, 808)
-    const before = sheet.getBoundingClientRect()
-    const lane = m
-      .q('overlay-host')
-      .querySelector<HTMLElement>('.overlay-corner')!
-      .getBoundingClientRect()
-    expect(Math.round(before.left)).toBeGreaterThanOrEqual(Math.round(lane.right))
-
-    sheet.style.width = '964px'
-    sheet.style.maxWidth = '964px'
-    await nextTick()
-    expect(
-      Math.round(sheet.getBoundingClientRect().left),
-      'the mock’s own width would have cleared the lane, so this test proves nothing',
-    ).toBeLessThan(Math.round(lane.right))
   })
 })
 
@@ -790,7 +628,6 @@ describe('§6 · a read-only explorer, enforced rather than intended (392 §3.1)
    * it is one of the entries this reading has and for no other reason.
    */
   const ADMITTED = new Set([
-    'close-overlay',
     'tools-clear-filters',
     'tools-clear-from-empty',
     'tools-filter-all',
@@ -840,14 +677,14 @@ describe('§6 · a read-only explorer, enforced rather than intended (392 §3.1)
     ['untold, no list at all', UNTOLD, async () => {}],
   ]
 
-  it('⚑ the admitted vocabulary really is the nine the titles below name', () => {
+  it('⚑ the admitted vocabulary really is the eight the titles below name', () => {
     // ⛔ `a-title-that-names-a-count-the-assertion-never-checks` — the number in the four titles
     // below is checked here rather than only written there.
-    expect(ADMITTED.size).toBe(9)
+    expect(ADMITTED.size).toBe(8)
   })
 
   it.each(STATES)(
-    '⛔ every control in the workbench is a row or one of nine named affordances — %s',
+    '⛔ every control in the workbench is a row or one of eight named affordances — %s',
     async (_label, tools, drive) => {
       const { m, sheet } = await open(tools)
       await drive(m)
