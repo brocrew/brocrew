@@ -2,7 +2,7 @@ import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
 import { aServerNotReached, theKeyAfter, type ForwardedServer } from '@brobot2/runtime/remote'
 import type { Provider } from '@brobot2/shared'
 import { errorMessage } from '@brobot2/runtime/wire-values'
-import { withDeadline } from '@brobot2/runtime'
+import { AuthUnavailableError, withDeadline } from '@brobot2/runtime'
 import type { ResumedSession } from '../../../shared/runtime-ipc'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
@@ -61,7 +61,30 @@ interface ConversationHost {
    * Starts it for the words it holds, one conversation at a time as after a restart, if
    * `stillGoes` says so when its turn comes. Not one a person stopped, archived or deleted.
    */
-  wakeForItsWords(id: string, stillGoes: () => boolean): Promise<unknown>
+  wakeForItsWords(
+    id: string,
+    stillGoes: () => boolean,
+    refused: (error: unknown) => void,
+  ): Promise<unknown>
+  /** Whether it would be started for the words it holds: not one a person stopped or archived. */
+  startsForItsWords(id: string): boolean
+  /** Its server is back and the start made for the words it holds is refused. */
+  itsWordsStillWait(id: string, error: unknown, started: boolean): void
+}
+
+/** How long a server may take to say whether it is signed in before the start is made anyway. */
+const SIGNED_IN_ANSWER_MS = 20_000
+
+/** Only its plain answer counts: one that cannot tell, or not in time, is started as before. */
+async function saysItIsSignedOut(
+  server: ReturnType<NonNullable<RuntimeHostDeps['door']['serverFor']>>,
+): Promise<boolean> {
+  try {
+    const answer = await server?.check(AbortSignal.timeout(SIGNED_IN_ANSWER_MS))
+    return answer?.state === 'not-signed-in'
+  } catch {
+    return false
+  }
 }
 
 export class ServerConversationRecovery {
@@ -150,15 +173,29 @@ export class ServerConversationRecovery {
     // One that never ran left nothing there to ask about: whether its server answers is enough.
     const store = this.deps.store
     const row = store.recordedOne(sessionId)
-    if (row && !recordedServerLaunch(store, sessionId)) {
-      const connectionId = store.connectionOf(sessionId)
-      if (connectionId !== null)
-        await this.deps.door.serverFor?.(row.provider, connectionId)?.runtime.checkStatus(sessionId)
+    const connectionId = store.connectionOf(sessionId)
+    const server =
+      row && connectionId !== null
+        ? this.deps.door.serverFor?.(row.provider, connectionId)
+        : undefined
+    if (!recordedServerLaunch(store, sessionId)) await server?.runtime.checkStatus(sessionId)
+    // Claude would start there and fail its turn with the words in it: they are kept instead.
+    if (row && this.host.startsForItsWords(sessionId) && (await saysItIsSignedOut(server))) {
+      if (this.waitingForTheirServer.delete(sessionId))
+        this.host.itsWordsStillWait(
+          sessionId,
+          new AuthUnavailableError(row.provider, 'Not signed in on its server'),
+          false,
+        )
+      return
     }
     // Tried once now that its server answers, as on this Mac. Losing it again asks again.
     await this.host.wakeForItsWords(
       sessionId,
       () => !this.host.paused() && this.waitingForTheirServer.delete(sessionId),
+      (error) => {
+        if (aServerNotReached(error) === null) this.host.itsWordsStillWait(sessionId, error, true)
+      },
     )
   }
 

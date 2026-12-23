@@ -67,10 +67,12 @@ async function besideAHelper(
     helper: string,
     program: FakeSessionHandle,
   ) => Promise<string>,
+  provider: 'codex' | 'claude' = 'codex',
 ): Promise<OutOfReach & Beside> {
   let helper = ''
   let asked = ''
   const f = await stoppedWhileOutOfReach(false, {
+    provider,
     watching: async (app, sink, id, made) => {
       const program = (await made.start.mock.results[0]!.value) as FakeSessionHandle
       const started = vi.spyOn(FakeRuntime.prototype, 'start')
@@ -314,6 +316,7 @@ it.each([
       expect(f.made.resume).toHaveBeenCalledOnce()
       expect(f.made.world.store.messagesWaitingIn(f.id)).toHaveLength(1)
       expect(linesShown(f)).toEqual([GO_ONCE_BACK, says])
+      expect(heardBy(f)).toEqual([expect.stringContaining('“The words.”')])
       const refused = await callAs(f.app, f.helper, 'message_agent', {
         agent: f.id,
         text: 'More words.',
@@ -415,6 +418,70 @@ it.each(['another message', 'the person’s Send'] as const)(
   30_000,
 )
 
+/** What the helper is told of messages it sent that did not go after all. */
+const heardBy = (f: OutOfReach & Beside) =>
+  f.made.world.store
+    .events(f.helper)
+    .flatMap(({ event }) =>
+      event.type === 'message_queued' && event.appNotice === 'a-provider-turn-failed'
+        ? [event.text]
+        : [],
+    )
+
+it.each(['codex', 'claude'] as const)(
+  'a %s server that comes back signed out keeps the words, and says so to both sides once',
+  async (provider) => {
+    const f = await besideAHelper(undefined, provider)
+    try {
+      for (const text of ['First words.', 'Second words.'])
+        await callAs(f.app, f.helper, 'message_agent', { agent: f.id, text })
+      f.made.check.mockResolvedValue({ state: 'not-signed-in', reason: 'Not signed in.' })
+      f.made.nextLink()
+      for (let check = 0; check < 3; check += 1) await f.app.recheckDisconnectedServers()
+      expect(f.made.resume).not.toHaveBeenCalled()
+      expect(f.made.check).toHaveBeenCalledOnce()
+      expect(linesShown(f)).toEqual([GO_ONCE_BACK, 'Sign in on its server, then write.'])
+      expect(heardBy(f)).toEqual([
+        expect.stringMatching(
+          /couldn't run: Not signed in on its server\.\n\nWhat you sent is kept .*“First words\.”, “Second words\.”\./s,
+        ),
+      ])
+
+      // Signed in again, nothing starts by itself: the next message brings them in, once each.
+      f.made.check.mockResolvedValue({ state: 'ready', reason: 'Ready.' })
+      await f.app.recheckDisconnectedServers()
+      expect(f.made.resume).not.toHaveBeenCalled()
+      await callAs(f.app, f.helper, 'message_agent', { agent: f.id, text: 'Next.' })
+      for (const words of ['First words.', 'Second words.', 'Next.'])
+        await vi.waitFor(() => expect(turnsWith(f, words)).toBe(1))
+      expect(heardBy(f)).toHaveLength(1)
+    } finally {
+      await f.done()
+    }
+  },
+  30_000,
+)
+
+it.each(['cannot say whether it is signed in', 'fails to answer that'] as const)(
+  'a server that %s is started for the words as before',
+  async (how) => {
+    const f = await besideAHelper()
+    try {
+      await callAs(f.app, f.helper, 'message_agent', { agent: f.id, text: 'The words.' })
+      if (how === 'fails to answer that')
+        f.made.check.mockRejectedValue(new Error('It did not answer in time.'))
+      else f.made.check.mockResolvedValue({ state: 'cannot-connect', reason: 'An older version.' })
+      f.made.nextLink()
+      await f.app.recheckDisconnectedServers()
+      await vi.waitFor(() => expect(turnsWith(f, 'The words.')).toBe(1))
+      expect(heardBy(f)).toEqual([])
+    } finally {
+      await f.done()
+    }
+  },
+  30_000,
+)
+
 it('a person’s refused Send, whose words go back in the box, writes no line', async () => {
   const f = await besideAHelper()
   try {
@@ -444,6 +511,7 @@ it.each(['stopped it', 'archived it', 'deleted it', 'paused everything'] as cons
       f.made.nextLink()
       for (let check = 0; check < 3; check += 1) await f.app.recheckDisconnectedServers()
       expect(f.made.resume).not.toHaveBeenCalled()
+      expect(heardBy(f)).toEqual([])
       if (act !== 'paused everything') return
       await f.app.pause('resume', f.sink)
       await f.app.recheckDisconnectedServers()

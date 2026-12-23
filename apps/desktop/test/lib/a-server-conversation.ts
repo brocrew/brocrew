@@ -2,6 +2,7 @@ import { PassThrough, Transform } from 'node:stream'
 import { RemoteLink } from '@brobot2/shared/remote-link'
 import { createRemoteRuntime, turnOperations } from '@brobot2/runtime/remote'
 import { FakeRuntime } from '@brobot2/runtime/testing'
+import type { ServerState } from '@brobot2/shared/remote-server'
 import { expect, vi } from 'vitest'
 import { withAgentLaunch } from '../../src/main/agent-launch'
 import { addServerConnection } from '../../src/main/connections/records'
@@ -38,6 +39,8 @@ export function fixture(
   })
   const fake = new FakeRuntime(provider)
   const resume = vi.spyOn(fake, 'resume')
+  /** What the server answers when asked how it stands, as its row in Providers asks. */
+  const check = vi.fn(async (): Promise<ServerState> => ({ state: 'ready', reason: 'Ready.' }))
   const answerMayLeave = deferredRelease()
   const start = vi.spyOn(fake, 'start').mockImplementation(async (options) => {
     const handle = await FakeRuntime.prototype.start.call(fake, options)
@@ -133,6 +136,7 @@ export function fixture(
         copy: async (paths) => expect(paths).toEqual([]),
         pathOf: (path) => path,
       }),
+      check,
     },
   )
   const host = (
@@ -170,6 +174,7 @@ export function fixture(
     world,
     start,
     resume,
+    check,
     client,
     turns,
     connection,

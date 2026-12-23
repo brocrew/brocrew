@@ -6,6 +6,7 @@ import {
   type ProviderConnection,
   type ServerTarget,
 } from '@brobot2/shared'
+import type { ServerState } from '@brobot2/shared/remote-server'
 import type { ProviderConfigInfo } from '../shared/runtime-ipc'
 import type { DoorOfTheHost } from './providers'
 import type { InstructionContext } from './runtime/factory-text'
@@ -42,6 +43,8 @@ export interface ServerPreparer {
   runtime(of: ServerTarget, onStarted: (facts: unknown) => void): RemoteRuntime
   /** What a conversation there does with the files attached to its turns. */
   files(of: ServerTarget): HandedOnTheServer
+  /** How the server stands, as its row in Providers asks. */
+  check?(of: ServerTarget, signal?: AbortSignal): Promise<ServerState>
 }
 
 /**
@@ -102,7 +105,13 @@ export type AgentDoor = DoorOfTheHost & {
     provider: Provider,
     connectionId: string,
   ):
-    { connection: ProviderConnection; runtime: RemoteRuntime; files: HandedOnTheServer } | undefined
+    | {
+        connection: ProviderConnection
+        runtime: RemoteRuntime
+        files: HandedOnTheServer
+        check: (signal: AbortSignal) => Promise<ServerState> | undefined
+      }
+    | undefined
   /**
    * The folder a conversation runs in, which a start asks about first: a folder named that is not
    * there is refused, and none named is the profile's own home. On a server the text typed is the
@@ -147,6 +156,7 @@ export function withAgentLaunch(
         connection,
         runtime: servers.runtime(target, () => {}),
         files: servers.files(target),
+        check: (signal) => servers.check?.(target, signal),
       }
     },
     workingFolder: (profileId, asked, connectionId) =>

@@ -621,7 +621,7 @@ describe('624 · a message says who wrote it', () => {
           )
         } else if (notice === 'a-provider-turn-failed') {
           expect(sentence).toBe(
-            "This app added this note because a conversation's turn failed with a recorded provider error.",
+            "This app added this note because a conversation couldn't run what it was sent.",
           )
         } else if (notice === 'a-scheduled-reminder') {
           expect(sentence).toBe('BroCrew delivered a scheduled reminder to this conversation.')

@@ -68,6 +68,7 @@ import {
 import { SchedulePlanning } from './host-split/schedule-planning'
 import { QuestionAnswers } from './host-split/question-answers'
 import { LedgerWrites } from './host-split/ledger-writes'
+import { SendersOfWaitingMessages } from './host-split/senders-of-waiting-messages'
 import { whyItsMessagesWait } from './host-split/why-its-messages-wait'
 import { Launching } from './host-split/launching'
 import { StallNotices } from './host-split/stall-notices'
@@ -5141,8 +5142,9 @@ export class RuntimeHost implements LiveHost {
     howItsQuestionEnded: (...args) => this.movesAndAnswers.howItsQuestionEnded(...args),
     limitAccountOf: (...args) => this.limitHold.limitAccountOf(...args),
     originOf: (...args) => this.sendNotices.originOf(...args),
-    providerFailureNoticeStillGoes: (...args) =>
-      this.reconciliation.providerFailureNoticeStillGoes(...args),
+    providerFailureNoticeStillGoes: (target, notice, holder) =>
+      this.sendersOfWaitingMessages.stillGoes(notice, holder) ||
+      this.reconciliation.providerFailureNoticeStillGoes(target, notice, holder),
     publishOurs: (...args) => this.publishOurs(...args),
     publishStateIfChanged: (...args) => this.publishStateIfChanged(...args),
     rebuiltFromItsRow: (...args) => this.movesAndAnswers.rebuiltFromItsRow(...args),
@@ -7115,6 +7117,17 @@ export class RuntimeHost implements LiveHost {
     }
   }
 
+  private readonly sendersOfWaitingMessages = new SendersOfWaitingMessages(() => this.deps.store, {
+    theOneInItsPlace: (id) => this.deliveryAndWindow.theOneInItsPlace(id),
+    named: (id) => {
+      const { address, title } = this.perAnswerReads.conversationForRead(id)
+      return `${address} · ${title}`
+    },
+    holdUntilItStarts: (...args) => this.ledgerWrites.holdUntilItStarts(...args),
+    wake: (target, stillGoes) =>
+      this.reconciliationNotices.wakeReconciliationRecipient(target, stillGoes),
+  })
+
   private hasRunnableMessagesWaitingIn(sessionId: string): boolean {
     const accepted = this.acceptedWithoutReceipt.get(sessionId)
     return this.deps.store
@@ -7129,11 +7142,18 @@ export class RuntimeHost implements LiveHost {
       this.windowLooksAndClaims.serverReattached(session.id, livenessFor(session)),
     paused: () => this.everythingPaused.paused,
     hasRunnableMessagesWaitingIn: (id) => this.hasRunnableMessagesWaitingIn(id),
-    wakeForItsWords: (id, stillGoes) =>
+    wakeForItsWords: (id, stillGoes, refused) =>
       this.reconciliationNotices.wakeReconciliationRecipient(
         id,
         () => this.hasRunnableMessagesWaitingIn(id) && stillGoes(),
+        refused,
       ),
+    startsForItsWords: (id) =>
+      this.hasRunnableMessagesWaitingIn(id) && this.startsOnceItsServerIsBack(id),
+    itsWordsStillWait: (id, error, started) => {
+      if (!started) this.sayWhyItsMessagesWait(id, error)
+      this.sendersOfWaitingMessages.tell(id, errorMessage(error))
+    },
     slot: (id) => this.slots.get(id),
     slots: () => this.slots.values(),
     quitting: () => this.quitRecorded,

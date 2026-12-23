@@ -174,7 +174,7 @@ export const NOTICE_MEANS: Readonly<Record<AppNotice, string>> = {
   'a-given-brief-could-not-start':
     'This app reported a brief delivery problem. The notice was not sent on anybody’s behalf.',
   'a-provider-turn-failed':
-    "This app added this note because a conversation's turn failed with a recorded provider error.",
+    "This app added this note because a conversation couldn't run what it was sent.",
   'a-person-gave-new-work':
     'This app added this note: a person gave new work to an agent this conversation gave work to. You did not write it, and it is not a go-ahead.',
   'an-answer-to-a-question':
