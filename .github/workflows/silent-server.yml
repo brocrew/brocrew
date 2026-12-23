@@ -1,0 +1,30 @@
+name: Silent server walk
+on: { push: { branches: [scratch-silent-server] } }
+permissions: { contents: read }
+jobs:
+  walk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    strategy: { fail-fast: false, matrix: { include: [{ kind: every, provider: claude, part: dropped, delay: 0, shard: 1, queue: 0, sha: 8c5832f9ee9f072dc4f84188e758130c9ac7ec3c }, { kind: every, provider: claude, part: dropped, delay: 0, shard: 2, queue: 0, sha: 8c5832f9ee9f072dc4f84188e758130c9ac7ec3c }, { kind: every, provider: claude, part: dropped, delay: 0, shard: 1, queue: 0, sha: a8eadbbdd92de182b4e9f62fa104391764797079 }, { kind: every, provider: codex, part: dropped, delay: 0, shard: 1, queue: 0, sha: 8c5832f9ee9f072dc4f84188e758130c9ac7ec3c }, { kind: every, provider: codex, part: dropped, delay: 0, shard: 2, queue: 0, sha: 8c5832f9ee9f072dc4f84188e758130c9ac7ec3c }, { kind: every, provider: codex, part: dropped, delay: 0, shard: 1, queue: 0, sha: a8eadbbdd92de182b4e9f62fa104391764797079 }] } }
+    env: { KIND: '${{ matrix.kind }}', PROVIDER: '${{ matrix.provider }}', PART: '${{ matrix.part }}', DELAY: '${{ matrix.delay }}', QUEUE: '${{ matrix.queue }}', AWAY: '${{ matrix.away }}', BROCREW_RELEASE_BUILD: '0', BROCREW_SKIP_UPDATE_CHECK: '1' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, fetch-depth: 0 }
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with: { node-version-file: .nvmrc }
+      - run: |
+          cp -r measure /tmp/measure; git fetch -q origin ${{ matrix.sha }}; git checkout -q ${{ matrix.sha }}; mkdir -p measure; cp /tmp/measure/* measure/; chmod +x measure/servers.sh
+          set -o pipefail; measure/servers.sh up > servers.log 2>&1 & up=$!
+          pnpm install --frozen-lockfile 2>&1 | tail -2; pnpm run build 2>&1 | tail -2; cp -a apps/desktop apps/desktop-next; printf '\n// the next version\n' >> apps/desktop-next/resources/brocrew-server/server.mjs; sha256sum apps/desktop*/resources/brocrew-server/server.mjs; if ! wait $up; then cat servers.log; exit 1; fi; tail -5 servers.log
+      - run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 > /dev/null || true
+          cp measure/walk.mjs apps/desktop/smoke/walk.mjs; mkdir -p shots
+          # a stand-in model for this machine's own Claude; nothing here can reach a provider
+          sudo mkdir -p /etc/claude-code; sudo cp measure/managed-settings.json /etc/claude-code/; sudo mkdir -p /etc/codex; printf 'openai_base_url = "http://127.0.0.1:8765/v1"\n' | sudo tee /etc/codex/config.toml > /dev/null; echo '127.0.0.1 api.anthropic.com api.openai.com chatgpt.com' | sudo tee -a /etc/hosts > /dev/null
+          nohup node measure/mock.mjs 8765 "$PWD/local-turns.log" > /dev/null 2>&1 &
+          export ELECTRON="$PWD/apps/desktop/node_modules/electron/dist/electron"; ls "$ELECTRON" || node apps/desktop/node_modules/electron/install.js
+          timeout 2900 xvfb-run -a -s "-screen 0 1280x900x24" node apps/desktop/smoke/walk.mjs 2>&1 | cut -c1-2200 | tee shots/walk.log; echo LOCAL TURNS; grep turn local-turns.log | cut -c1-300
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: 'shots-${{ matrix.kind }}${{ matrix.provider }}${{ matrix.part }}${{ matrix.delay }}${{ matrix.shard }}-${{ matrix.sha }}', path: shots, retention-days: 5 }

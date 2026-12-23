@@ -1,0 +1,59 @@
+#!/bin/bash
+# servers.sh up | login <box> | hit <case> <box> | heal <case> <box> | look <box>
+set -uo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+D() { sudo docker "$@"; }
+ip() { D inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$1"; }
+case "$1" in
+up)
+  mkdir -p ~/.ssh; [ -f ~/.ssh/walk ] || ssh-keygen -q -t ed25519 -N '' -f ~/.ssh/walk; cp ~/.ssh/walk.pub "$here/key.pub"
+  D build -q -t walkbox "$here"
+  for b in claude-box codex-box helper-box; do
+    sudo truncate -s 4G /mnt/$b.img; sudo mkfs.ext4 -q -m 0 /mnt/$b.img; sudo mkdir -p /mnt/$b; sudo mount -o loop /mnt/$b.img /mnt/$b
+    c=$(D create walkbox); D cp -a $c:/home /mnt/$b/ > /dev/null; D rm $c > /dev/null; sudo chown -R 1001:1001 /mnt/$b/home/walk; sudo mkdir -p /mnt/$b/tmp /mnt/$b/vartmp; sudo chmod 1777 /mnt/$b/tmp /mnt/$b/vartmp
+    D run -d --name $b --privileged --cgroupns=private --tmpfs /run --tmpfs /run/lock -v /mnt/$b/home:/home -v /mnt/$b/tmp:/tmp -v /mnt/$b/vartmp:/var/tmp walkbox > /dev/null
+    printf 'Host %s\n  HostName %s\n  User walk\n  IdentityFile ~/.ssh/walk\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' $b "$(ip $b)" >> ~/.ssh/config
+  done
+  chmod 600 ~/.ssh/config; sleep 6
+  for b in claude-box codex-box helper-box; do for i in 1 2 3 4 5 6 7 8 9 10; do ssh -o BatchMode=yes $b 'mkdir -p ~/w ~/mock; systemctl --user is-system-running' && break; sleep 2; done; ssh -o BatchMode=yes $b 'cat > ~/mock/mock.mjs' < "$here/mock.mjs" || { echo "SERVER $b NOT REACHED"; D logs $b | tail; D exec $b ls -lan /home /home/walk; exit 1; }; done; echo SERVERS UP ;;
+login)
+  ssh $2 'C=$(find ~/.brocrew/codex -path "*vendor*" -name codex -type f 2>/dev/null | head -1)
+    [ -z "$C" ] || printf %s sk-fictional-walk-not-a-real-key | CODEX_HOME=$HOME/.brocrew/codex-home "$C" login --with-api-key 2>&1 | tail -1
+    N=$(ls -d ~/.brocrew/node/v24*/bin/node); mkdir -p ~/.config/systemd/user
+    printf "[Service]\nExecStart=%s %s/mock/mock.mjs 8765 /run/user/1001/turns.log\nRestart=always\n[Install]\nWantedBy=default.target\n" "$N" "$HOME" > ~/.config/systemd/user/walk-mock.service
+    systemctl --user daemon-reload; systemctl --user enable --now walk-mock 2>&1 | tail -1; sleep 1; tail -1 /run/user/1001/turns.log' ;;
+hit)
+  case "$2" in
+  program) D exec $3 pkill -STOP -f 'server.mjs serve' ;;
+  provider) D exec $3 bash -c 'for p in $(pgrep -u walk); do c=$(tr "\0" " " < /proc/$p/cmdline); case "$c" in *server.mjs*|*mock.mjs*|*systemd*|*sd-pam*|*sshd*|*dbus*) ;; *claude*|*codex*) kill -STOP $p; echo stopped $(ps -o comm= -p $p);; esac; done' ;;
+  whole) D pause $3 > /dev/null ;;
+  network) i=$(ip $3); sudo iptables -I INPUT -s $i -j DROP; sudo iptables -I OUTPUT -d $i -j DROP ;;
+  disk) D exec $3 bash -c 'dd if=/dev/zero of=/home/fill bs=1M 2>/dev/null; dd if=/dev/zero of=/home/fill2 bs=1k 2>/dev/null; df -h /home | tail -1' ;;
+  esac ;;
+heal)
+  case "$2" in
+  ended) D exec $3 pkill -KILL -f 'server.mjs serve' ;;
+  program) D exec $3 pkill -CONT -f 'server.mjs serve' ;;
+  provider) D exec $3 bash -c 'pkill -CONT -u walk' ;;
+  whole) D unpause $3 > /dev/null ;;
+  network) i=$(ip $3); sudo iptables -D INPUT -s $i -j DROP; sudo iptables -D OUTPUT -d $i -j DROP ;;
+  disk) D exec $3 bash -c 'rm -f /home/fill /home/fill2; df -h /home | tail -1' ;;
+  esac ;;
+ran) D exec $2 bash -c 'wc -l /home/walk/w/ran.txt 2>&1; cat /home/walk/w/ran.txt 2>/dev/null' ;;
+door) # shut: the server refuses every new ssh connection and ends the old ones; open: as before
+  if [ "$3" = shut ]; then D exec $2 bash -c 'systemctl stop ssh; pkill -f "sshd.*walk" || true'; else D exec $2 systemctl start ssh; fi; echo "door $3" ;;
+version) D exec -u walk $2 bash -c 'for f in /home/walk/.brocrew/c/*/server.mjs; do sha256sum "$f" | cut -c1-12; done; systemctl --user show -p ActiveEnterTimestamp $(systemctl --user list-units --plain --no-legend "brocrew*" 2>/dev/null | cut -d" " -f1) 2>/dev/null >/dev/null' 2>/dev/null | sort | paste -sd, ;;
+answers) D exec $2 bash -c 'grep -E "answered|holding|caller left" /run/user/1001/turns.log | tail -2 | paste -sd"|"' ;;
+turns) D exec $2 bash -c 'grep -E "person messages" /run/user/1001/turns.log | cut -c12-900' ;;
+slow) D exec $2 tc qdisc replace dev eth0 root netem delay ${3}ms && echo "$2 answers ${3} ms later" ;;
+signout)
+  # only the made-up sign-ins of these throwaway servers
+  D exec $2 bash -c 'printf "%s" "{\"env\": {\"ANTHROPIC_BASE_URL\": \"http://127.0.0.1:8765\", \"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC\": \"1\"}}" > /etc/claude-code/managed-settings.json'
+  D exec -u walk $2 bash -c 'export HOME=/home/walk; C=$(find ~/.brocrew/codex -path "*vendor*" -name codex -type f 2>/dev/null | head -1); [ -z "$C" ] || CODEX_HOME=$HOME/.brocrew/codex-home "$C" logout 2>&1 | tail -1'; echo signed out ;;
+signin)
+  D cp "$here/managed-settings.json" $2:/etc/claude-code/managed-settings.json
+  D exec -u walk $2 bash -c 'export HOME=/home/walk; C=$(find ~/.brocrew/codex -path "*vendor*" -name codex -type f 2>/dev/null | head -1); [ -z "$C" ] || printf %s sk-fictional-walk-not-a-real-key | CODEX_HOME=$HOME/.brocrew/codex-home "$C" login --with-api-key 2>&1 | tail -1'; echo signed in ;;
+off) D stop -t 3 $2 > /dev/null; echo stopped ;;
+look)
+  timeout 20 sudo docker exec $2 bash -c 'echo "-- turns"; grep -E "turn|call" /run/user/1001/turns.log | cut -c1-700; echo "-- programs"; ps -eo pid=,stat=,etimes=,comm= | grep -Ei "claude|codex|node|MainThread" ; echo "-- journal"; journalctl --no-pager -n 25 _UID=1001 2>/dev/null | cut -c1-300' ;;
+esac
