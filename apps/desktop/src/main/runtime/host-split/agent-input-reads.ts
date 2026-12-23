@@ -28,6 +28,7 @@ import { AGENT_MEMORY_NOTES_SHOWN } from '../instructions'
 import type { SnapshotAnswer } from '../../../shared/provider-snapshots'
 import type { SessionSlot } from './session-slot'
 import { type HostedSession, NO_INSTRUCTIONS } from './hosted-session'
+import { instructionsFor } from '../session-disclosures'
 import type { ProviderVersion } from '../../../shared/runtime-ipc'
 import type { TurnAsSent } from '../../../shared/turn-as-sent'
 import type { ResumableSession, SessionStore } from '../../db/session-store'
@@ -302,7 +303,7 @@ export class AgentInputReads {
     })
     return {
       ...given,
-      instructions: live?.instructions ?? read?.instructions ?? NO_INSTRUCTIONS,
+      instructions: live !== null ? instructionsFor(live) : (read?.instructions ?? NO_INSTRUCTIONS),
     }
   }
 

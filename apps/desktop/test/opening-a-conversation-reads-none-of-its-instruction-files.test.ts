@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import type { LaunchInstructionsRead } from '../src/main/prepare-agent'
 import { NO_INSTRUCTIONS } from '../src/main/runtime/host-split/hosted-session'
@@ -48,6 +49,18 @@ it('a running conversation opens without a read, and its launch record is what i
 
   const given = await host.whatThisAgentWasGiven(sessionId)
   expect(given.instructions?.composed).toBe('As the agent was told.')
+  expect(reads).toEqual([])
+})
+
+it('a running Codex conversation lists the files Codex reported, without a read', async () => {
+  const file = join(world.project, 'AGENTS.md')
+  world.end.reportedSources = [file]
+  const sessionId = await world.open(host, 'codex', 'organiser')
+  reads = []
+
+  expect((await host.look(sessionId, otherWindow, false)).instructions).toBeUndefined()
+  const given = await host.whatThisAgentWasGiven(sessionId)
+  expect(given.instructions?.provider.map((one) => one.path)).toEqual([file])
   expect(reads).toEqual([])
 })
 
