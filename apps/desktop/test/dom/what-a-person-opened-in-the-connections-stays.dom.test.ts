@@ -152,30 +152,54 @@ it('a name saved while a row is out brings that row back', async () => {
   expect(all('provider-connection')).toHaveLength(2)
 })
 
-it('the question stays in view when the server answers above it', async () => {
-  const { host, facts, listed, slowDown, serverSays } = await stillLoading()
-  facts.signInAuth = signedInAs('fern@example.test')
-  facts.keyStatus = NO_KEY
-  await listed()
-  slowDown()
+/** The question is open in a small box, and the server is about to answer again. */
+async function askedInASmallBox() {
+  const page = await stillLoading()
+  page.facts.signInAuth = signedInAs('fern@example.test')
+  page.facts.keyStatus = NO_KEY
+  await page.listed()
+  page.slowDown()
   await press('server-check')
-  host.style.cssText = 'height: 320px; overflow: auto'
   await press('server-remove')
+  const { host } = page
+  // The browser's own way of holding a place isn't there in every such change.
+  host.style.cssText = 'height: 320px; overflow: auto; overflow-anchor: none'
   const question = all('server-remove-confirm')[0]!
   question.scrollIntoView({ block: 'nearest' })
-  // The browser's own way of holding a place isn't there in every such change.
-  host.style.overflowAnchor = 'none'
+  return {
+    host,
+    question,
+    async serverAnswers() {
+      page.serverSays({
+        state: 'unknown',
+        server: 'cannot-connect',
+        reason: "Can't reach the server.",
+        command: 'ssh harbor-box',
+      })
+      await settle()
+      expect(all('server-line')[0]!.textContent).toContain("Can't reach the server.")
+    },
+  }
+}
 
-  serverSays({
-    state: 'unknown',
-    server: 'cannot-connect',
-    reason: "Can't reach the server.",
-    command: 'ssh harbor-box',
-  })
-  await settle()
+it('the question stays in view when the server answers above it', async () => {
+  const { host, question, serverAnswers } = await askedInASmallBox()
+  await serverAnswers()
   const seen = host.getBoundingClientRect()
   const now = question.getBoundingClientRect()
-  expect(all('server-line')[0]!.textContent).toContain("Can't reach the server.")
   expect(now.top).toBeGreaterThanOrEqual(seen.top)
   expect(now.bottom).toBeLessThanOrEqual(seen.bottom)
+})
+
+it.each([
+  { what: 'another connection is chosen', leave: () => all('connection-row')[0]!.click() },
+  { what: 'someone scrolled up', leave: () => {} },
+])('the page stays where it is when $what', async ({ leave }) => {
+  const { host, serverAnswers } = await askedInASmallBox()
+  leave()
+  await settle()
+  host.scrollTop = 0
+  await settle()
+  await serverAnswers()
+  expect(host.scrollTop).toBe(0)
 })
