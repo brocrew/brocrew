@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { defineComponent, h, provide } from 'vue'
+import { defineComponent, h, provide, ref } from 'vue'
 import type { Provider } from '@brobot2/shared'
 import { OFFERED_PROVIDERS } from '@brobot2/shared/providers'
 import type { ClientProviderApi } from '../../src/shared/client-provider-api'
@@ -7,6 +7,8 @@ import type { OfferedConnection } from '../../src/shared/provider-launch'
 import type { AuthState } from '../../src/shared/runtime-ipc'
 import { CLIENT_PROVIDERS } from '../../src/renderer/src/client-provider/injection'
 import { asClient, desktopClient } from '../lib/desktop-client'
+import { resolveProviderLaunch } from '../../src/main/models/launch'
+import { useLaunchProvider } from '../../src/renderer/src/composables/useLaunchProvider'
 import { createModelLists } from '../lib/model-lists-fixture'
 import { createAttachmentBook, draftKey } from '../../src/renderer/src/lib/drafts'
 import { NO_LAUNCH_CHOICES } from '../../src/renderer/src/lib/launch-choices'
@@ -46,12 +48,15 @@ async function frontDoor(
   on: OfferedConnection,
   others: readonly OfferedConnection[] = [],
   touch = false,
+  /** Whether the app chooses the provider, as on the start page when nobody named one. */
+  chosenByTheApp = false,
 ) {
   const api: ClientProviderApi = {
     ...desktopClient(
       () => window.api.runtime,
       () => undefined,
     ),
+    resolveProviderLaunch: async (input) => resolveProviderLaunch(input, null),
     providerLaunchChoices: async (input) => {
       const asked =
         input.provider === provider ? on : connection(input.provider, 'sign-in', SIGNED_OUT)
@@ -82,13 +87,17 @@ async function frontDoor(
     defineComponent({
       setup() {
         provide(CLIENT_PROVIDERS, asClient(api))
+        const chosen = chosenByTheApp
+          ? useLaunchProvider(lists, ref(NO_LAUNCH_CHOICES), ref(null)).provider
+          : ref(provider)
         return () =>
+          chosen.value !== null &&
           h(NewConversation, {
             busy: false,
             error: null,
             draft: 'Keep these fictional words.',
             handing: createAttachmentBook().handing(draftKey('fictional-needs-setup-door')),
-            defaultProvider: provider,
+            defaultProvider: chosen.value,
             providerReadiness: Object.fromEntries(OFFERED_PROVIDERS.map((one) => [one, false])),
             defaultApprovalMode: 'ask',
             approvalDefaultChosen: true,
@@ -121,6 +130,21 @@ it.each(providers)('%s: a refused key beside another connection leads to Provide
   expect(all('notice-fix')).toEqual(['Set up a provider'])
   m.q('notice-fix').click()
   expect(openProviders).toHaveBeenCalledExactlyOnceWith(p)
+})
+
+it('starts on the provider whose key was refused, not on one nobody set up', async () => {
+  const { m, openProviders, all } = await frontDoor(
+    'claude',
+    connection('claude', 'api-key', REFUSED),
+    [connection('claude', 'sign-in', { state: 'stale', reason: 'A fictional sign-in ended.' })],
+    false,
+    true,
+  )
+  expect(m.q('send-blocked').textContent).toContain('Key refused.')
+  expect(m.host.textContent).not.toContain('Codex')
+  expect(all('notice-fix')).toEqual(['Set up a provider'])
+  m.q('notice-fix').click()
+  expect(openProviders).toHaveBeenCalledExactlyOnceWith('claude')
 })
 
 const NO_CREDIT = { state: 'absent', reason: 'Add credit or replace the API key.' } as const

@@ -23,6 +23,7 @@ export function resolveProviderLaunchSchema(profileId: z.ZodOptional<z.ZodString
           })
           .nullable()
           .optional(),
+        setUp: z.boolean().optional(),
       }),
     ),
   })

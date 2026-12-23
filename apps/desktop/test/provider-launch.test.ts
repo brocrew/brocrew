@@ -184,6 +184,27 @@ describe('core provider launch choices', () => {
     ).toMatchObject({ defaultModel: last, defaultModelToSend: last })
   })
 
+  it('starts on what a person set up when nothing can start, unless a provider was named', () => {
+    const nothing = { provider: 'codex', ready: false, setUp: false } as const
+    const refusedKey = { provider: 'claude', ready: false, setUp: true } as const
+    const startsOn = (
+      providers: Parameters<typeof resolveProviderLaunch>[0]['providers'],
+      askedProvider: 'claude' | 'codex' | null = null,
+      identity: 'claude' | 'codex' | null = null,
+    ) => resolveProviderLaunch({ askedProvider, providers }, identity).provider
+    expect(DEFAULT_CONVERSATION_PROVIDER).toBe('codex')
+    expect(startsOn([nothing, refusedKey])).toBe('claude')
+    // Set up as well: the first choice stays.
+    expect(startsOn([{ ...nothing, setUp: true }, refusedKey])).toBe('codex')
+    // Not known yet, or able to start.
+    expect(startsOn([{ ...nothing, ready: null }, refusedKey])).toBe('codex')
+    expect(startsOn([{ ...nothing, ready: true, setUp: true }, refusedKey])).toBe('codex')
+    // Named by the person, or an agent's own.
+    expect(startsOn([nothing, refusedKey], 'codex')).toBe('codex')
+    expect(startsOn([nothing, refusedKey], null, 'codex')).toBe('codex')
+    expect(startsOn([nothing, { ...refusedKey, setUp: false }])).toBe('codex')
+  })
+
   it('separates root identity fallback from picker selection and retains supplied order', () => {
     const providers = [
       { provider: 'claude', ready: true },

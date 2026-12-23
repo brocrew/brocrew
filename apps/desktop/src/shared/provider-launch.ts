@@ -70,6 +70,8 @@ export interface ResolveProviderLaunchInput {
     readonly provider: Provider
     readonly ready: boolean | null
     readonly program?: Pick<ProviderProgram, 'standing'> | null
+    /** Whether a person set something up on it, which may have stopped working since. */
+    readonly setUp?: boolean
   }[]
 }
 
