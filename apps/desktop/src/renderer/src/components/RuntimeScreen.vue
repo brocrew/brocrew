@@ -101,9 +101,7 @@ const openProfile = (profileSlug: string, section: ProfileSection) =>
  * AgentIdentities.foldersWithoutARow lists folders that have no row.
  */
 const agentStore = useAgentStore()
-/**
- * Called on agents and conversations notices; identity rows are also written outside this window.
- */
+/** Called on agents and conversations notices: other windows write identity rows too. */
 const refreshAgents = (): void => void agentStore.load()
 
 const persons = usePersonsQueue()
