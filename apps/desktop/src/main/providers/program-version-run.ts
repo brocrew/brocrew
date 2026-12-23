@@ -1,5 +1,6 @@
 import { execFile } from 'node:child_process'
-import { accessSync, constants, mkdtempSync, rmSync, statSync } from 'node:fs'
+import { accessSync, constants, mkdtempSync, statSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { VERSION_TIMEOUT_MS } from './program-policy'
@@ -40,7 +41,9 @@ export async function runVersionInItsOwnHome(
       )
     })
   } finally {
-    if (home !== null) rmSync(home, { recursive: true, force: true })
+    // A folder still held after the retries (Windows) must not cost the answer.
+    if (home !== null)
+      await rm(home, { recursive: true, force: true, maxRetries: 3 }).catch(() => undefined)
   }
 }
 
