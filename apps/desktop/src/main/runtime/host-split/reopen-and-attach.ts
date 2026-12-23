@@ -89,16 +89,21 @@ export class ReopenAndAttach {
     )
     // Everything in the agent's folders for this reopen, as at a start: the sign-in, the skills and
     // the instruction files, which a reopen reads again (158).
-    const agent = await this.host.launchAnAgent(slot, {
-      provider: row.provider,
-      connectionId: connection.id,
-      profileId,
-      folder: row.cwd,
-      context: () =>
-        this.host.instructionContext(row.profileId, row.cwd, slot.spawnedBy, sessionId),
-      // One reading of a text pack for the whole launch, as at a start.
-      pack: this.host.deps.readTextPack?.(),
-    })
+    const agent = await this.host
+      .launchAnAgent(slot, {
+        provider: row.provider,
+        connectionId: connection.id,
+        profileId,
+        folder: row.cwd,
+        context: () =>
+          this.host.instructionContext(row.profileId, row.cwd, slot.spawnedBy, sessionId),
+        // One reading of a text pack for the whole launch, as at a start.
+        pack: this.host.deps.readTextPack?.(),
+      })
+      .catch((error: unknown) => {
+        // A server looks for the folder before it starts anything.
+        throw this.host.aFolderThatIsGoneAsARefusal(error, row.cwd, sessionId, () => false)
+      })
     const { providerHome, loginRenewed, renewal, builtInSkills } = agent
     const currentInstructions = agent.instructions
     // A missing mode resumes prompting, never automatic approval.

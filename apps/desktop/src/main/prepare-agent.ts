@@ -214,9 +214,12 @@ export interface WirePrepareRequest {
   readonly skills?: WireSkills
 }
 
+/** A folder an agent is to run in isn't there, on the machine that prepares it. */
+export class FolderNotThere extends Error {}
+
 /** What it answers: why not, or what is ready, every path being its own. */
 export type WirePrepareAnswer =
-  | { readonly refused: string }
+  | { readonly refused: string; readonly folderNotThere?: true }
   | {
       readonly cwd: string
       readonly providerHome: string
@@ -239,7 +242,10 @@ export async function prepareForTheWire(
   try {
     cwd = folders.resolveCwd(profileId, request.cwd.trim() === '' ? providerHome : request.cwd)
   } catch (error) {
-    return { refused: error instanceof Error ? error.message : String(error) }
+    return {
+      refused: error instanceof Error ? error.message : String(error),
+      ...(error instanceof FolderNotThere && { folderNotThere: true }),
+    }
   }
   const { instructions, builtInSkills } = await prepareBeforeStart(
     folders,

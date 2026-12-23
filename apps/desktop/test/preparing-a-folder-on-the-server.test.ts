@@ -44,6 +44,7 @@ it('prepares default and typed folders on the server, with server skills and sta
   expect(await folders.prepare({ ...request, cwd: typed })).toMatchObject({ cwd: typed })
   expect(await folders.prepare({ ...request, cwd: join(account, 'missing') })).toEqual({
     refused: 'That folder isn’t on the server. Pick another.',
+    folderNotThere: true,
   })
 })
 

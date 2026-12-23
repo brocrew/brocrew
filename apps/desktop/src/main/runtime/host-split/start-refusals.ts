@@ -5,6 +5,7 @@ import {
   startFailureOf,
   transientSetupFailureOf,
 } from '@brobot2/runtime'
+import { FolderNotThere } from '../../prepare-agent'
 import { SessionUnavailable, saidOfAReopen, whatAFolderRefused } from '../session-unavailable'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { theProviderLostIt } from './reopens'
@@ -73,7 +74,10 @@ export function aFolderThatIsGoneAsARefusal(
   id: string,
   folderIsGone: (cwd: string) => boolean,
 ): unknown {
-  if (spawnNoWaitClearsOf(error) !== 'ENOENT' || !folderIsGone(cwd)) return error
+  const isGone =
+    error instanceof FolderNotThere ||
+    (spawnNoWaitClearsOf(error) === 'ENOENT' && folderIsGone(cwd))
+  if (!isGone) return error
   return new SessionUnavailable(
     'its-folder-is-gone',
     `session ${id} was not reopened: the folder it ran in is gone (${cwd}): ${errorMessage(error)}`,
