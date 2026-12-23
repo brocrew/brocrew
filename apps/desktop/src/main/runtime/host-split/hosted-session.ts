@@ -255,6 +255,8 @@ interface HostedSession extends LiveHistoryState {
   >
   stopStillAsked: Promise<void> | null
   handingOver: readonly QueuedMessage[]
+  /** How many inputs its provider was handed and has not taken yet: until it has, it reads idle. */
+  inputsNotYetTaken: number
   usageRefusableInput?: readonly QueuedMessage[]
   diedOnAStaleSignIn?: true
   /** The window that ran it is leaving, so its stop does not keep that window looking at it. */
@@ -298,6 +300,22 @@ function livenessFor(
   }
 }
 
+/** Counts one input until its provider has taken or refused it; `moved` then looks at it again. */
+function countedUntilTaken<T>(
+  session: HostedSession,
+  taken: Promise<T>,
+  moved: (conversation: string) => void,
+): Promise<T> {
+  session.inputsNotYetTaken += 1
+  const answered = (): void => {
+    session.inputsNotYetTaken -= 1
+    // An idle countdown that ran out meanwhile is armed again if the input was refused.
+    moved(session.id)
+  }
+  taken.then(answered, answered)
+  return taken
+}
+
 const TURN_ENDINGS: ReadonlySet<SessionStatus> = new Set<SessionStatus>([
   'idle',
   'ended',
@@ -316,6 +334,7 @@ const NO_INSTRUCTIONS: SessionInstructions = {
 }
 
 export {
+  countedUntilTaken,
   type HostedSession,
   type ItsToolsMoved,
   livenessFor,
