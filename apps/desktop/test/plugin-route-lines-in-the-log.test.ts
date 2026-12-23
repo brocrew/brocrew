@@ -149,20 +149,17 @@ it('a provider that speaks of no plugin leaves no such line', async () => {
   expect(written).toHaveLength(1)
 })
 
-it('a read that fails says so with its stage, each time', async () => {
+it('a read that fails says so with its stage, and for each plugin, each time', async () => {
   const agent = await anAgent(() => 'discovered')
   agent.failReads()
   await agent.handle.send('One.')
   await agent.handle.send('Two.')
-  expect(written.slice(1)).toEqual(
-    Array.from({ length: 2 }, () =>
-      expect.objectContaining({
-        stage: 'before-send-read',
-        outcome: 'failed',
-        failureStage: 'attachment-read',
-      }),
-    ),
-  )
+  const failed = { stage: 'before-send-read', outcome: 'failed', failureStage: 'attachment-read' }
+  const oneRead = [
+    expect.objectContaining({ ...failed, plugins: PLUGINS }),
+    ...PLUGINS.map((plugin) => expect.objectContaining({ ...failed, plugin })),
+  ]
+  expect(written.slice(1)).toEqual([...oneRead, ...oneRead])
 })
 
 it.each([
