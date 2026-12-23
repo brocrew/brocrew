@@ -159,6 +159,16 @@ try {
       const over = async (what, times, name) => { let t0 = Date.now(); for (const t of times) { await wait(Math.max(0, t0 + t * 1000 - Date.now())); await seen(`${what} ${t} s`, name, t === times.at(-1)) } }
       const arrived = (text) => log('ARRIVED THERE', text, sh('turns', hung).split('\n').filter((l) => l.slice(l.lastIndexOf('",')).includes(text) || new RegExp(`\\["${text}`).test(l)).length, 'times')
       const inBox = async () => page.evaluate(() => { const b = [...document.querySelectorAll('[data-cy=pane-server-sign-in] button')].find((e) => e.innerText.trim() === 'Check again'); b?.click(); return b ? 'pressed' : 'no such button' })
+      if (process.env.QUEUE === '1') {
+        // Leaving a refused conversation and coming back; then a message that already waits when the server is signed out.
+        await again('signed out while closed', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000)
+        await say('H-1', 'Together 1.'); await over('A sent', [3], 'H-1'); await go('L-1'); await wait(2500); await over('B come back', [0, 1, 3, 8, 15], 'H-1')
+        await press('[data-cy=new-conversation]'); await wait(2000); await over('B come back from the start page', [1, 6], 'H-1')
+        log('SIGNED IN', sh('signin', hung)); await inBox(); await wait(3000); await say('H-1', 'Together 2, a slow 40 one.'); await wait(3000); await say('H-1', 'Together 3.'); await seen('C one waits')
+        log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)); await over('C signed out while one waits', [5, 45, 75], 'H-1')
+        await say('H-1', 'Together 4.'); await over('C sent meanwhile', [3, 12], 'H-1'); log('SIGNED IN', sh('signin', hung)); log('CHECK AGAIN', await inBox()); await over('D checked signed in', [3], 'H-1')
+        await say('H-1', 'Together 5.'); await over('D sent', [8, 25], 'H-1'); for (const n of [1, 3, 4, 5]) arrived(`Together ${n}.`); log('TURNS', sh('turns', hung).slice(-1500)); await end()
+      }
       await again('signed out while closed', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000); await go('H-1'); await over('1 before sending', [1, 6], 'H-1')
       await say('H-1', 'Together 1.'); await over('1 sent', [2, 8, 16], 'H-1')
       await say('H-1', 'Together 2.'); await say('H-1', 'Together 3.'); await over('2 two more', [3, 12], 'H-1')
