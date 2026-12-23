@@ -25,7 +25,8 @@ export function isCodexUsageLimitCode(code: unknown): boolean {
     code === 'usageLimitExceeded' ||
     code === 'apiKeySpendLimitExceeded' ||
     code === 'projectSpendLimitExceeded' ||
-    code === 'organizationSpendLimitExceeded'
+    code === 'organizationSpendLimitExceeded' ||
+    code === 'gatewaySpendLimitExceeded'
   )
 }
 
