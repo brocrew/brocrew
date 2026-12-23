@@ -389,8 +389,10 @@ export class OpencodeSessionHandle implements SessionHandle {
       await this.apply()
     } catch (error) {
       this.machine.failTurn(wordsOf(error), { neverSent: true })
-      // Rejecting gives the message back to who sent it, here and below.
-      throw error
+      // Rejecting gives the message back to who sent it, here and below, in the program's words.
+      throw error instanceof StdioRequestRefused
+        ? new Error(wordsOf(error), { cause: error })
+        : error
     }
     const model = this.models.effective
     const isUnchecked = model !== undefined && model !== this.fitting
@@ -471,7 +473,12 @@ export class OpencodeSessionHandle implements SessionHandle {
    * itself, so no other ending is owed that it could be.
    */
   private completePrompt(outcome: TurnOutcome, message?: string, login?: RefusedLoginSaid): void {
-    this.machine.completeTurn(outcome, message, undefined, 'the-open-turn', login)
+    // Says why to whoever gave the work, in the line a person reads. A refused key has its own mark
+    // and way forward.
+    const plain = modelFailure(message ?? '', this.prepared.onOllama)?.presentation.message
+    const why =
+      message === undefined || login !== undefined ? undefined : { message: plain ?? message }
+    this.machine.completeTurn(outcome, message, undefined, 'the-open-turn', login, why)
   }
 
   /**
