@@ -11,6 +11,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import {
   appendFileSync,
+  copyFileSync,
   existsSync,
   mkdirSync,
   readdirSync,
@@ -36,7 +37,8 @@ const CUT = Number(arg('cut', '2'))
 const PORT = 9447
 const DATA = join(BASE, 'data')
 const DB = join(DATA, 'brobot2.sqlite')
-const LOG = join(DATA, 'logs', 'brocrew.log')
+let LOG = join(DATA, 'logs', 'brocrew.log')
+const DEFAULT_UPDATE = arg('default-update', '0') === '1'
 const SIX = [
   'events_turn_fold_idx',
   'events_routed_status_idx',
@@ -83,9 +85,23 @@ const rowsOf = (json) => {
 function installedEntries() {
   const script = [
     "$keys = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'",
-    'foreach ($key in $keys) { if (Test-Path $key) { Get-ChildItem $key | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like "BroCrew*" } | Select-Object DisplayName,DisplayVersion,InstallLocation,UninstallString } } | ConvertTo-Json -Compress',
+    '$rows = @(foreach ($key in $keys) { if (Test-Path $key) { Get-ChildItem $key | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like "BroCrew*" } | Select-Object DisplayName,DisplayVersion,InstallLocation,UninstallString } })',
+    'ConvertTo-Json -Compress -InputObject $rows',
   ].join('\n')
-  return rowsOf(powershell(script).stdout)
+  const answer = powershell(script)
+  if (answer.status !== 0) say('registry read failed', String(answer.stderr).slice(0, 300))
+  return rowsOf(answer.stdout)
+}
+function usualFolder() {
+  const root = join(process.env.LOCALAPPDATA ?? '', 'Programs')
+  if (!existsSync(root)) return null
+  for (const name of readdirSync(root)) {
+    const inner = join(root, name)
+    if (existsSync(join(inner, 'BroCrew.exe'))) return inner
+    for (const deeper of existsSync(inner) && statSync(inner).isDirectory() ? readdirSync(inner) : [])
+      if (existsSync(join(inner, deeper, 'BroCrew.exe'))) return join(inner, deeper)
+  }
+  return null
 }
 function installFolder(entry) {
   if (entry?.InstallLocation) return entry.InstallLocation.replace(/[\\/]+$/, '')
@@ -96,7 +112,7 @@ function runInstaller(installer, label) {
   const began = Date.now()
   const done = spawnSync(installer, ['/S'], { timeout: 900_000, windowsHide: true })
   const entries = installedEntries()
-  const folder = installFolder(entries[0])
+  const folder = installFolder(entries[0]) ?? usualFolder()
   const exe =
     folder === null || !existsSync(folder)
       ? null
@@ -115,10 +131,19 @@ function runInstaller(installer, label) {
   say('installer', JSON.stringify(facts))
   return facts
 }
+function exeOf(folder) {
+  if (folder === null || !existsSync(folder)) return null
+  return (
+    readdirSync(folder)
+      .filter((name) => /\.exe$/i.test(name) && !/^(uninstall|elevate)/i.test(name))
+      .map((name) => join(folder, name))
+      .sort((a, b) => statSync(b).size - statSync(a).size)[0] ?? null
+  )
+}
 function processesOf(folder) {
   if (folder === null) return []
   const escaped = folder.replace(/'/g, "''")
-  const script = `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith('${escaped}', [StringComparison]::OrdinalIgnoreCase) } | Select-Object ProcessId,Name | ConvertTo-Json -Compress`
+  const script = `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith('${escaped}', [StringComparison]::OrdinalIgnoreCase) } | Select-Object ProcessId,Name,CommandLine | ConvertTo-Json -Compress`
   return rowsOf(powershell(script).stdout)
 }
 const taskkill = (pid) =>
@@ -350,6 +375,90 @@ async function stopRun(run, way) {
   return { way, windowsAsked: asked, exited: gone !== null, secondsToExit: seconds((run.exitedAt ?? Date.now()) - began) }
 }
 
+
+// ---- the update the way the old build itself does it (reopen-after-update.ts of 0.2.71)
+const mainOnes = (rows) => rows.filter((row) => !String(row.CommandLine ?? '').includes('--type='))
+function startInstallerDetached(installer, args) {
+  const child = spawn(installer, args, { detached: true, stdio: 'ignore' })
+  child.unref()
+  return child.pid
+}
+const launchIds = () =>
+  [...new Set(logLines().map((line) => /launch: '([^']+)'/.exec(line)?.[1]).filter(Boolean))]
+
+/**
+ * The running old build closes itself (WM_CLOSE) and, as it does on its way out, starts the new
+ * installer detached with the options the old build uses; then nothing is touched. Says whether
+ * BroCrew came back by itself, on the data, and only once.
+ */
+async function updateTheWayTheOldBuildDoes(label, installerArgs, oldRun, folderAfter) {
+  const startedAt = Date.now()
+  const oldIds = new Set(launchIds())
+  const asked = askToClose(oldRun.child.pid)
+  await sleep(300)
+  const installerPid = startInstallerDetached(NEW, installerArgs)
+  say('update', label, 'closing the old build, installer started with', installerArgs.join(' '))
+  const entries = () => installedEntries()
+  // The new program starts by itself after the install.
+  const exe = await until(() => {
+    const folder = installFolder(entries()[0])
+    if (folder === null || !existsSync(folder)) return null
+    const found = mainOnes(processesOf(folder))
+    return found.length > 0 ? { folder, found } : null
+  }, 600_000, 2000)
+  const facts = {
+    label,
+    installerArgs,
+    oldClosedByWindowsAsked: asked,
+    oldExited: oldRun.exitedAt !== null,
+    cameBackByItself: exe !== null,
+    secondsUntilItCameBack: exe === null ? null : seconds(Date.now() - startedAt),
+    installedVersion: entries().map((one) => one.DisplayVersion),
+    pictures: [],
+  }
+  if (exe === null) {
+    desktopShot(`${label}-nothing-came-back`)
+    say('update', JSON.stringify(facts))
+    return { facts, folder: installFolder(entries()[0]) }
+  }
+  const folder = exe.folder
+  const began = Date.now()
+  const listEndedAfter = () =>
+    logLines().some((line) => /first-list end/.test(line) && stampOf(line) >= startedAt)
+  const done = await until(() => listEndedAfter(), 1_500_000, 1000)
+  for (const at of [5, 20, 60]) {
+    // Pictures of the screen while it starts; the page is not reachable (no debugging port).
+    if ((Date.now() - began) / 1000 < at) await sleep(Math.max(0, at * 1000 - (Date.now() - began)))
+    desktopShot(`${label}-${at}s-after-it-came-back`)
+  }
+  await sleep(60_000)
+  facts.firstListEnded = done !== null
+  facts.secondsToListAfterItCameBack = done === null ? null : seconds(Date.now() - began)
+  facts.mainProcessesAfterAMinute = mainOnes(processesOf(folder)).length
+  facts.newLaunchesInTheLog = launchIds().filter((id) => !oldIds.has(id)).length
+  facts.indexesBuilt = builtCount()
+  facts.timeline = timelineOf(startedAt).filter(([offset]) => offset >= 0)
+  facts.theOnlyOne = facts.mainProcessesAfterAMinute === 1 && facts.newLaunchesInTheLog === 1
+  say('update', JSON.stringify({ ...facts, timeline: undefined }))
+  for (const row of mainOnes(processesOf(folder))) {
+    askToClose(row.ProcessId)
+  }
+  await until(() => mainOnes(processesOf(folder)).length === 0, 120_000, 500)
+  for (const row of processesOf(folder)) taskkill(row.ProcessId)
+  return { facts, folder }
+}
+
+/** The default workspace's data folder: the one an old build started with no data folder makes. */
+function defaultFolderMade(sinceMs) {
+  const roots = [process.env.APPDATA, process.env.LOCALAPPDATA].filter(Boolean)
+  for (const root of roots)
+    for (const name of readdirSync(root)) {
+      const logs = join(root, name, 'logs', 'brocrew.log')
+      if (existsSync(logs) && statSync(logs).mtimeMs >= sinceMs - 5000) return join(root, name)
+    }
+  return null
+}
+
 // ---- the cases
 async function main() {
   const old = runInstaller(OLD, 'old')
@@ -357,30 +466,72 @@ async function main() {
   if (old.exe === null || !existsSync(DB)) throw new Error('no old program or no seed database')
   say('the data folder holds', Math.round(statSync(DB).size / 1e6), 'MB')
 
-  // U: the old build runs on the data; the new installer is run over it.
+  // U: the old build runs on the data and updates itself the way it does: it closes, and as it goes
+  // starts the new installer with the options it uses for a data folder of its own, which reopens it.
   resetToTheOldState()
   const first = launch(old.exe, 'old-running')
   await watch(first, async () => hasFirstListEnd(), 180_000, [10, 40])
   await sleep(5000)
   const oldShot = await shot('old-running-ready')
   summary.oldRunning = { page: oldShot.map((row) => row.text?.slice(0, 80)), indexes: builtCount() }
-  const before = processesOf(old.folder)
-  const update = runInstaller(NEW, 'new, over the running old build')
-  const after = processesOf(update.folder ?? old.folder)
-  summary.update = {
-    ...update,
-    oldProcessesBefore: before.length,
-    oldProcessesAfterInstall: after.length,
-    oldChildExited: first.exitedAt !== null,
-  }
+  const viaTheApp = await updateTheWayTheOldBuildDoes(
+    'U-folder',
+    ['--updated', '/S', `--brobot-reopen=${DATA}`],
+    first,
+  )
+  summary.updateByFolder = viaTheApp.facts
   save()
-  for (const row of after) taskkill(row.ProcessId)
-  await sleep(2000)
+  for (const row of processesOf(old.folder)) taskkill(row.ProcessId)
   if (first.exitedAt === null) taskkill(first.child.pid)
   await sleep(2000)
+  const update = { folder: viaTheApp.folder, exe: exeOf(viaTheApp.folder) }
+  summary.update = { ...update, entries: installedEntries().map((one) => one.DisplayVersion) }
   if (update.exe === null) throw new Error('the new installer left no program')
 
-  // U, then C
+  // U2: the default workspace, which the installer's own restart reopens (--force-run), in the same way.
+  if (DEFAULT_UPDATE) {
+    resetToTheOldState()
+    const again = runInstaller(OLD, 'old again, over the new one')
+    summary.oldAgain = again
+    const since = Date.now()
+    const probe = spawn(again.exe, [`--remote-debugging-port=${PORT}`], {
+      env: { ...process.env, BROCREW_QA: '1', BROCREW_SKIP_UPDATE_CHECK: '1' },
+      stdio: 'ignore',
+    })
+    const folder = await until(() => defaultFolderMade(since), 180_000, 1000)
+    if (folder === null) summary.notes.push('no default data folder was made by the old build')
+    else {
+      askToClose(probe.pid)
+      await sleep(8000)
+      taskkill(probe.pid)
+      for (const name of ['brobot2.sqlite', 'brobot2.sqlite-wal', 'brobot2.sqlite-shm'])
+        rmSync(join(folder, name), { force: true })
+      copyFileSync(DB, join(folder, 'brobot2.sqlite'))
+      LOG = join(folder, 'logs', 'brocrew.log')
+      const run = spawn(again.exe, [`--remote-debugging-port=${PORT}`], {
+        env: { ...process.env, BROCREW_QA: '1', BROCREW_SKIP_UPDATE_CHECK: '1' },
+        stdio: 'ignore',
+      })
+      const record = { child: run, exitedAt: null }
+      run.on('exit', () => {
+        record.exitedAt = Date.now()
+      })
+      await until(() => hasFirstListEnd(), 180_000, 1000)
+      await sleep(5000)
+      const byDefault = await updateTheWayTheOldBuildDoes(
+        'U-default',
+        ['--updated', '/S', '--force-run'],
+        record,
+      )
+      summary.updateByDefault = { ...byDefault.facts, defaultFolderFiles: readdirSync(folder).slice(0, 12) }
+      for (const row of processesOf(again.folder)) taskkill(row.ProcessId)
+      LOG = join(DATA, 'logs', 'brocrew.log')
+      save()
+    }
+  }
+
+  // The first start after the update, with the picture and the timeline, from the old build's state.
+  resetToTheOldState()
   const started = await startAndFinish(update.exe, 'U-first-start-after-update')
   const check = [checkDatabase('after the first start (still running)')]
   summary.cases.push({ case: 'U', ...started.facts })
