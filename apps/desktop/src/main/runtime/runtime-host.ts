@@ -4158,6 +4158,8 @@ export class RuntimeHost implements LiveHost {
       .catch((error: unknown) => {
         throw signal.aborted ? this.launching.stoppedWhileStarting(slot, error) : error
       })
+    // A launch that renewed the login itself has no recovery behind it to move the idle ones.
+    if (launched.loginRenewed) this.signInReopening.theLoginWasRenewed(provider, this.now())
     return { ...launched, loginRenewed: renewedForIt || launched.loginRenewed }
   }
 
@@ -7677,12 +7679,10 @@ export class RuntimeHost implements LiveHost {
     now: () => this.now(),
     keptStopped: (sessionId) => this.finalizeAndArchive.keptStopped(sessionId),
     signInReopens: () => this.signInReopens,
-    writeIntoItsLedger: (sessionId, row, landed) =>
-      this.ledgerWrites.writeIntoItsLedger(sessionId, row, landed),
+    writeIntoItsLedger: (...args) => this.ledgerWrites.writeIntoItsLedger(...args),
     timedReopen: (phase, work) => this.timedReopen(phase, work),
     runsNow: (sessionId) => this.runsNow(sessionId),
-    aSignInChanged: (provider, lifeSince, oldTag, reporter) =>
-      this.aSignInChanged(provider, lifeSince, oldTag, reporter),
+    aSignInChanged: (...args) => this.aSignInChanged(...args),
     withProviderLaunch: (what, run) => this.withProviderLaunch(what, run),
     whatACarryOnWouldAnswer: (life, onlyAGive) =>
       whatACarryOnWouldAnswer(this.deps.store, this.livesWithUnrecordedWrites, life, onlyAGive),
@@ -7698,9 +7698,9 @@ export class RuntimeHost implements LiveHost {
       this.ledgerWrites.holdUntilItStarts(sessionId, text, facts, kind, kept, id, left),
     forgetARefusedLogin: (key, provider) =>
       this.providerCredentials.forgetARefusedLogin(key, provider),
-    carryOnAfterARepair: (sessionId, decided, continuation) =>
-      this.carryOnAfterARepair(sessionId, decided, continuation),
+    carryOnAfterARepair: (...args) => this.carryOnAfterARepair(...args),
     aReopenIsDecided: (sessionId) => this.aReopenIsDecided(sessionId),
+    close: (sessionId, by) => this.close(sessionId, by),
   })
 
   private reopenForWhatWaits(
