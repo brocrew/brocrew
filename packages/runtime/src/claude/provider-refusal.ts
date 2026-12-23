@@ -56,6 +56,13 @@ export class AnnouncedCli {
     this.version = typeof version === 'string' && version !== '' ? version : null
     this.model = typeof model === 'string' && model !== '' ? model : null
   }
+
+  /** Whether it is older than 2.1.`patch`. A version not said, or not read, counts as newer. */
+  isBefore(patch: number): boolean {
+    const [, major, minor, at] = /^(\d+)\.(\d+)\.(\d+)/.exec(this.version ?? '') ?? []
+    if (major === undefined) return false
+    return (Number(major) - 2 || Number(minor) - 1 || Number(at) - patch) < 0
+  }
 }
 
 /**

@@ -474,7 +474,11 @@ export class ClaudeSessionHandle implements SessionHandle {
 
   private readonly todoPlan = new TodoPlan()
 
-  private sentForTheTurn: { readonly turnId: number; readonly uuid: string } | null = null
+  private sentForTheTurn: {
+    readonly turnId: number
+    readonly uuid: string
+    readonly command: boolean
+  } | null = null
   private readonly limits = new ClaudeLimitWatch()
 
   private readonly endings = new ClaudeEndingWatch()
@@ -631,7 +635,7 @@ export class ClaudeSessionHandle implements SessionHandle {
             outcome.outcome,
             outcome.message,
             limit,
-            this.resultIsTheTurns(message) ? 'the-open-turn' : 'not-the-open-turn',
+            this.whoseResult(message),
             said,
           )
           this.endings.settled(consumed, this.machine.openTurnId)
@@ -654,6 +658,29 @@ export class ClaudeSessionHandle implements SessionHandle {
     } catch {
       return ''
     }
+  }
+
+  /**
+   * Which turn a `result` ends. It names the message it answers, and one that names no message of
+   * the open turn is not its ending. {@link mayBeTheTurnsUnnamed} leaves an older Claude Code's to
+   * the session machine, as for a provider that cannot say.
+   */
+  private whoseResult(message: SDKMessage): 'the-open-turn' | 'not-the-open-turn' | undefined {
+    if (this.resultIsTheTurns(message)) return 'the-open-turn'
+    return this.mayBeTheTurnsUnnamed(message) ? undefined : 'not-the-open-turn'
+  }
+
+  /**
+   * Before 2.1.265 Claude Code leaves a refusal and a command's result unnamed, and before 2.1.216
+   * every result. A loop it ran by itself with nothing to say succeeds after no turns.
+   */
+  private mayBeTheTurnsUnnamed(message: SDKMessage): boolean {
+    const sent = this.sentForTheTurn
+    if (sent === null || sent.turnId !== this.machine.activeTurnId) return false
+    if (message.type !== 'result' || !this.announced.isBefore(265)) return false
+    if ('user_message_uuid' in message || 'user_message_uuids' in message) return false
+    if (message.is_error || sent.command) return true
+    return this.announced.isBefore(216) && message.num_turns > 0
   }
 
   private resultIsTheTurns(message: SDKMessage): boolean {
@@ -819,7 +846,7 @@ export class ClaudeSessionHandle implements SessionHandle {
     const stamped = claudeOriginOf(origin)
 
     const uuid = randomUUID()
-    this.sentForTheTurn = { turnId, uuid }
+    this.sentForTheTurn = { turnId, uuid, command: text.startsWith('/') }
     this.input.push({
       type: 'user',
       message: { role: 'user', content: text },
