@@ -30,8 +30,7 @@ import ErrorDetails from './ErrorDetails.vue'
  * There is no `provider === …` anywhere in this file. Whether signing in is possible is asked of
  * {@link signIn}, the capability the adapters declare — Codex says `available`, Claude says `absent`
  * with the reason *"Claude sessions use your machine login directly"*, and this renders whichever it
- * is given. That is also why the absent branch shows the provider's REASON rather than copy of its
- * own: a reason that goes stale is then fixed in one place.
+ * is given. Where signing in is absent, the provider's own reason is under Details.
  *
  * 🔒 **No credential is rendered here, and none is available to be.** {@link AuthState} carries an
  * account identity at most (an email, a plan) — never a token, a refresh token or a key. See
@@ -106,11 +105,6 @@ const canReprovision = computed(() => props.reprovision.state === 'available')
  */
 const signInNote = computed(() =>
   props.signIn.state === 'available' ? (props.signIn.note ?? '') : props.signIn.reason,
-)
-const reprovisionNote = computed(() =>
-  props.reprovision.state === 'available'
-    ? (props.reprovision.note ?? '')
-    : props.reprovision.reason,
 )
 /**
  * The sentence about the two remedies, shown ONLY when both are on offer.
@@ -199,18 +193,12 @@ const idle = computed(() => props.busy === 'idle')
     <p v-if="explainsTheChoice" class="sign-in-caveat" data-cy="sign-in-caveat">
       Sign in here to keep this login separate.
     </p>
-    <!-- ⚠️ When a remedy is NOT on offer, the provider's own reason takes its place. The renderer
-         owns no copy of its own for this, so a reason that goes stale is fixed in one place — and
-         the two are shown separately because they are two different facts (098 review). -->
     <p
       v-if="remedies && !canSignIn && !props.offerProviders"
       class="sign-in-caveat"
       data-cy="sign-in-unavailable"
     >
       Sign-in unavailable.
-    </p>
-    <p v-if="remedies && !canReprovision" class="sign-in-caveat" data-cy="sign-in-no-copy">
-      {{ reprovisionNote }}
     </p>
 
     <ErrorDetails v-if="details" :detail="details" />
