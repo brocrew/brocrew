@@ -246,6 +246,16 @@ describe('bounded process lifecycle', () => {
     expect(f.service.busy).toBe(false)
     expect(f.service.state()).toMatchObject({ phase: 'cancelled', authUrl: null })
   })
+  it.each([
+    ['signIn', 'Sign-in cancelled.'],
+    ['install', 'Claude Code setup was cancelled.'],
+  ] as const)('says what was cancelled: %s', (kind, said) => {
+    const f = fixture('darwin', kind === 'signIn')
+    f.service[kind]()
+    f.service.cancel()
+    f.child.emit('close', null)
+    expect(f.service.state()).toMatchObject({ phase: 'cancelled', progress: said })
+  })
   it('times out sign-in and never returns sign-in diagnostics', async () => {
     vi.useFakeTimers()
     const f = fixture('darwin', true)

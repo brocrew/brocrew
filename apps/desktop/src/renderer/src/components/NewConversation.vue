@@ -168,9 +168,15 @@ const stillAsking = (asked: { readonly provider: Provider; readonly profileId: s
 const signInClient = useClientProviders()
 const providerName = useProviderNames(signInClient)
 const connectionKinds = useConnectionKinds(signInClient)
+/** Whether this computer lacks the program the provider would be signed in to with. */
+const programMissing = (provider: Provider): boolean =>
+  props.programs?.[provider]?.standing === 'missing' &&
+  !(provider === props.defaultProvider && onAServer.value)
 /** A provider whose kinds offer no sign-in is set up by adding a connection. */
 const lacking = (provider: Provider): string =>
-  connectionKinds.of(provider)?.some(runsOnSignIn) === false ? 'set up' : 'signed in'
+  connectionKinds.of(provider)?.some(runsOnSignIn) === false || programMissing(provider)
+    ? 'set up'
+    : 'signed in'
 const notReady = (provider: Provider): string =>
   `${providerName(provider) ?? 'This provider'} isn't ${lacking(provider)}.`
 const signInHere = createSignInGesture({
