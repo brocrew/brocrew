@@ -17,12 +17,17 @@ export function agentHostLinkOver(
   agentHostFile: string,
   /** The folder this Mac's plugin host keeps for a plugin, when there is one. */
   pluginHome?: (plugin: string) => string | undefined,
+  /** Takes in the answers a connection's agent host still keeps, before it is replaced. */
+  takeInAnswers?: (connection: string) => Promise<boolean>,
 ) {
   const program = () => readFile(agentHostFile).then(agentHostFrom)
   return {
     check: async (of: Target, signal?: AbortSignal) => {
       try {
-        return await checkAgentHost(of, await program(), { signal })
+        return await checkAgentHost(of, await program(), {
+          signal,
+          beforeReplacing: takeInAnswers && (() => takeInAnswers(of.connection)),
+        })
       } catch (error) {
         if (signal?.aborted) throw error
         return {

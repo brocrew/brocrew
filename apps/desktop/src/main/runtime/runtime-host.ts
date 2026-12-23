@@ -7171,6 +7171,10 @@ export class RuntimeHost implements LiveHost {
     return this.serverConversations.retryDisconnected()
   }
 
+  takeInAnswersFrom(connectionId: string): Promise<boolean> {
+    return this.serverConversations.takeInAnswersFrom(connectionId)
+  }
+
   stopLooking(sessionId: string, ownerId: string): void {
     this.windowLooksAndClaims.stopLooking(sessionId, ownerId)
   }
