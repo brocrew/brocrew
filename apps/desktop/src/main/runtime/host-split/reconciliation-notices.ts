@@ -461,8 +461,9 @@ export class ReconciliationNotices {
   }
 
   /**
-   * The refused turn a notice is about. A giver or an asker is told only while it is the newest;
-   * a message's or an answer's sender is told of it even after newer turns, since it stays refused.
+   * The refused turn a notice is about. An asker is told only while it is the newest, a giver while
+   * no newer turn has worked; a message's or an answer's sender is told of it even then, since it
+   * stays refused.
    */
   refusedTurnForNotice(
     holder: string,
@@ -476,7 +477,8 @@ export class ReconciliationNotices {
     )
       return { episode: newest, newest: true }
     const episode = this.deps.store.providerFailureEpisode(holder, undefined, undefined, at)
-    return typeof episode === 'string' ? null : { episode, newest: false }
+    if (typeof episode === 'string') return null
+    return { episode: { ...episode, asks: [] }, newest: typeof newest !== 'string' }
   }
 
   providerFailureReceipt(

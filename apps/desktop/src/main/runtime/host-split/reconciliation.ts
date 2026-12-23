@@ -559,6 +559,18 @@ export class Reconciliation {
       if (audience.complete)
         for (const recipient of audience.recipients.values())
           for (const piece of recipient.pieces.keys()) pieces.add(piece)
+      // While turns keep being refused, a reminder of a piece told of before is one more refused turn.
+      const receipts = this.deps.store.reconciliationReceiptsForOwner(holder)
+      for (const { piece, giver, providerTurnFailure } of this.deps.store.openPiecesOf(holder)) {
+        if (giver === null || providerTurnFailure === undefined) continue
+        const target = this.host.theOneInItsPlace(giver)
+        const its = { ...episode, terminalOrdinal: providerTurnFailure.turnOrdinal }
+        const told = this.providerFailureReceipt(receipts, target, its)
+        if (told === undefined) continue
+        const progress = this.deps.store.providerFailureNoticeProgress(target, told.messageId)
+        if (told.outcome !== 'planned' || !this.plannedNoticeGoesAgain(told, progress))
+          pieces.add(piece)
+      }
     } catch {
       // Without the current audience, the ordinary reminders still apply.
     }
