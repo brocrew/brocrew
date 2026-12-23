@@ -274,13 +274,13 @@ it.each(LINK_WORKER_FAILURES)(
     launched({ model: older })
     const fake = aFakeLinkWorker(how)
     const failing = scratch.host({
-      modelLinkReader: modelLinkReaderIn(() => fake.worker),
+      modelLinkReader: modelLinkReaderIn(fake.start),
       modelLinkDeadlineMs: 100,
     })
 
     await expect(failing.linkOlderConversations()).rejects.toThrow()
 
-    if (how === 'never answers') expect(fake.terminate).toHaveBeenCalled()
+    await vi.waitFor(() => expect(fake.exited).toHaveBeenCalled())
     expect(dataVersion()).toBe(0)
     expect(row()?.model).toBeNull()
 
@@ -297,7 +297,7 @@ it('says in words that the link did not finish when its worker never answers', a
   launched({ model: older })
   const logProgress = vi.fn()
   const failing = scratch.host({
-    modelLinkReader: modelLinkReaderIn(() => aFakeLinkWorker('never answers').worker),
+    modelLinkReader: modelLinkReaderIn(aFakeLinkWorker('never answers').start),
     modelLinkDeadlineMs: 50,
   })
 

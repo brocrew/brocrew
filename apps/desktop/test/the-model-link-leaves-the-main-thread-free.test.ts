@@ -52,7 +52,9 @@ async function theWorkersReader() {
     scratch.dir,
     'session-model-launches.cjs',
   )
-  return modelLinkReaderIn(() => new Worker(file, { workerData: { file: scratch.db.name } }))
+  return modelLinkReaderIn(
+    (stop) => new Worker(file, { workerData: { file: scratch.db.name, stop } }),
+  )
 }
 
 it('reads the same launches in a worker as on the store’s own connection', async () => {
@@ -78,6 +80,16 @@ it('reads the same launches in a worker as on the store’s own connection', asy
     { id: 'legacy-conversation', provider: 'codex', model: 'fictional-model', settings: null },
   ])
   expect(launches).toEqual(scratch.store.unrecordedLaunches())
+})
+
+it('stops between two conversations when it is closed during the read', async () => {
+  conversationsWithLargeLaunchRecords(0, 1)
+  const reader = await theWorkersReader()
+  const reading = expect(reader.read()).rejects.toThrow('asked to stop')
+
+  await reader.close()
+
+  await reading
 })
 
 it('links a large old workspace without holding the main thread while it reads', async () => {

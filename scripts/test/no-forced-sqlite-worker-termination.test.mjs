@@ -26,11 +26,13 @@ export async function terminates(
   other: threads.Worker,
   aliased: Thread,
   injected: Worker['terminate'],
+  maybe: Worker | undefined,
 ): Promise<void> {
   await worker.terminate() // reported
   await other.terminate() // reported
   await aliased.terminate() // reported
   await worker?.['terminate']() // reported
+  await maybe?.terminate() // reported
   await injected() // reported
   const saved = worker.terminate // reported
   await worker.terminate.bind(worker)() // reported
@@ -117,7 +119,7 @@ it('reports every way a Node worker is ended, and no other terminate', async () 
         }),
     ),
   ]
-  expect(marked(TERMINATES)).toHaveLength(7)
+  expect(marked(TERMINATES)).toHaveLength(8)
   expect(lines('terminates.ts')).toEqual(marked(TERMINATES))
   expect(lines('joins.ts')).toEqual([])
 }, 60_000)
