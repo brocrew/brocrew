@@ -114,6 +114,8 @@ export interface DeliveryAndWindowHost {
     briefId: string,
     failure:
       'missing-session' | 'handoff-unconfirmed' | 'start-unconfirmed' | 'restart-unconfirmed',
+    /** What the provider said when it refused the brief. */
+    why?: string,
   ): void
   tellWhoeverGaveTheWork(holder: string): void
   theServiceOf(

@@ -327,6 +327,7 @@ export class HeldQueue {
       if (
         queued.cancelBeforeSend !== undefined ||
         queued.retryAfterUsageRefusal !== undefined ||
+        session.refusedUnsent?.has(queued.id) === true ||
         (onlyAPersons && !aPersonsOwn(queued))
       )
         continue

@@ -235,6 +235,11 @@ interface HostedSession extends LiveHistoryState {
   telling: Promise<void>
   flushing: Promise<void> | null
   holdingQueue: number
+  /**
+   * Held messages this program refused before taking them, by id. They stay held and are not tried
+   * again until a turn completes or a setting changes.
+   */
+  refusedUnsent?: Set<string>
   /** Whether the last flush passed over a person's press, behind one still in its checks. */
   passedOverAPress?: boolean
   /**
