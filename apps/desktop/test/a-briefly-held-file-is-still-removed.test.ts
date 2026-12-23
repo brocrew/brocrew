@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { claudeAutoMemoryDir } from '@brobot2/runtime/claude'
+import { withProviderHomeLock } from '@brobot2/runtime/provider-home'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { holdBriefly } from '../../../plugins/shared/test/held-file'
 import { digest } from '../src/main/plugins/node-host-files'
@@ -17,6 +18,15 @@ describe.runIf(process.platform === 'win32')('while another program briefly hold
     root = await realpath(await mkdtemp(join(tmpdir(), 'fictional-held-')))
   })
   afterEach(() => rm(root, { recursive: true, force: true }))
+
+  it('lets an agent’s folder lock go', async () => {
+    const home = join(root, 'fern')
+
+    await withProviderHomeLock(home, () => holdBriefly(`${home}.lock`))
+
+    expect(existsSync(`${home}.lock`)).toBe(false)
+    expect(await withProviderHomeLock(home, () => 'next', { timeoutMs: 100 })).toBe('next')
+  }, 30_000)
 
   it('removes a memory a person deletes', async () => {
     const homesRoot = join(root, 'homes')
