@@ -4,6 +4,7 @@ import { useSignInOfConversation, type ProfileSignIn } from './useProfileSignIn'
 import { useClientApi } from '../client-provider/injection'
 import { useProviderNames } from './useProviderNames'
 import { useProviderSetup } from './useProviderSetup'
+import { useServerSignIn } from './useServerSignIn'
 import { profileItRunsAs, type SessionRecord } from '../lib/session-record'
 import type { NoticeItem } from '../lib/transcript'
 import { reopeningHeldBy, reopeningSays } from '../lib/reopening'
@@ -56,6 +57,12 @@ export function useConversationSignIn(
   const signInRefused = computed(() => noticeSince((item) => item.signIn?.state === 'refused'))
   /** One whose notice only says it: the panel under it offers the sign-in. */
   const signInRefusedInWords = computed(() => noticeSince((item) => item.signInRefused === true))
+  const serverSignIn = useServerSignIn(
+    () => props.record,
+    () => signInRefusedInWords.value,
+    signInClient,
+    props.desktopActions !== false,
+  )
   const signInTarget = ref<string | null>(null)
   const signInRenewedFor = ref<string | null>(null)
   const signInSetup = useProviderSetup(
@@ -159,6 +166,7 @@ export function useConversationSignIn(
     providerName,
     profileSignIn,
     signInRefused,
+    serverSignIn,
     signInTarget,
     signInRenewedFor,
     signInSetup,
