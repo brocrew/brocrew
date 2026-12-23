@@ -24,7 +24,10 @@ const textOf = (item) =>
     .trim()
 
 /** The person's words in a message: its text, without reminders, and before BroCrew's footer. */
-const personSaid = (text) => text.split('\n\n—\nThis app adds')[0].trim().split('\n\n').at(-1)
+const personSaid = (text) => {
+  const said = text.split('\n\n—\nThis app adds')[0].trim().split('\n\n')
+  return said.find((one) => /slow \d/.test(one)) ?? said.at(-1)
+}
 
 /** Claude Code's Messages API: every turn answered with the person messages it was sent. */
 async function answerClaude(req, res, body) {
