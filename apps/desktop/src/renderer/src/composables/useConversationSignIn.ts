@@ -125,6 +125,32 @@ export function useConversationSignIn(
     const state = profileSignIn.value?.auth?.state
     return state === 'stale' || state === 'absent'
   })
+  const signInBoxed = computed(() => signInNeeded.value || serverSignIn.saysWhy.value)
+  /**
+   * The refused sign-in whose words wait for what is known now: a box has said it, or the person
+   * comes back to it and may have put it right meanwhile.
+   */
+  const waitsForACheck = ref<string | null>(null)
+  watch(
+    () => [props.record.sessionId, serverSignIn.refusedMessage.value, signInBoxed.value] as const,
+    ([sessionId, message, boxed], before) => {
+      if (boxed || sessionId !== before?.[0]) waitsForACheck.value = message
+      else if (message !== before[1]) waitsForACheck.value = null
+    },
+    { immediate: true },
+  )
+  /** Its words stay away while a box says it, while it is checked, and once it works. */
+  const refusalLeftToTheBox = computed(() => {
+    const message = serverSignIn.refusedMessage.value
+    if (props.desktopActions === false || message === null || message !== waitsForACheck.value)
+      return false
+    const own = profileSignIn.value
+    const access = serverSignIn.access.value
+    if (own === null && access === null) return serverSignIn.unread.value
+    const auth = own?.auth ?? access?.auth.value ?? null
+    const asking = (own?.busy ?? access?.authBusy.value) === 'checking'
+    return signInBoxed.value || asking || auth === null || auth.state === 'usable'
+  })
 
   /**
    * **What the Reopen button would destroy if it were live right now** (149, from 148 M3).
@@ -178,6 +204,7 @@ export function useConversationSignIn(
     signInRefused,
     refusalHasItsButton,
     serverSignIn,
+    refusalLeftToTheBox,
     signInTarget,
     signInRenewedFor,
     signInSetup,
