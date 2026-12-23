@@ -31,13 +31,17 @@ it('refreshes the Team recorded count when another window deletes a conversation
     await expect
       .poll(() => screen.all('team-recorded-editor')[0]?.textContent?.trim())
       .toBe('1 conversation')
+    screen.q('team-tab-forest').click()
     await expect.poll(() => screen.all('forest-drawn')[0]?.textContent).toBe('1 conversation')
 
     count = 0
     changed({ what: 'conversations' })
     changed({ what: 'work' })
     await expect.poll(() => screen.all('forest-empty').length).toBe(1)
-    expect(screen.q('team-recorded-editor').textContent?.trim()).toBe('0 conversations')
+    screen.q('team-tab-roster').click()
+    await expect
+      .poll(() => screen.q('team-recorded-editor').textContent?.trim())
+      .toBe('0 conversations')
   } finally {
     runtime.agentIdentities.mockImplementation(roster)
   }

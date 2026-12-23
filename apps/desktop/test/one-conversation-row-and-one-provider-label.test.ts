@@ -36,7 +36,7 @@ const CONVERSATION_SURFACES = [
   'SessionLibraryRow.vue',
   'CommandPalette.vue',
   'ForestCard.vue',
-  'TeamWorkspace.vue',
+  'TeamDirectory.vue',
   'WorkingTogether.vue',
   'SessionHeader.vue',
   'AttentionQueue.vue',
@@ -62,7 +62,7 @@ describe('one conversation row', () => {
     )
     // The team card's plate stands for an agent profile, not for one of its conversations.
     expect(own).toEqual([
-      'TeamWorkspace.vue: <AgentState size="card" v-bind="member.facets" :label="member.heading" />',
+      'TeamDirectory.vue: <AgentState size="card" v-bind="member.facets" :label="member.heading" />',
     ])
   })
 })

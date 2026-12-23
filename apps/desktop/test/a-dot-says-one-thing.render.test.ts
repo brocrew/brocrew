@@ -429,7 +429,7 @@ describe('§1 · the roster is read, whole, from the import AND the tag', () => 
       'components/SessionPanel.vue',
       'components/SubAgentEntry.vue',
       'components/TaskList.vue',
-      'components/TeamWorkspace.vue',
+      'components/TeamDirectory.vue',
     ])
       expect(ROSTER.get(file)?.tags.length ?? 0, file).toBeGreaterThan(0)
   })

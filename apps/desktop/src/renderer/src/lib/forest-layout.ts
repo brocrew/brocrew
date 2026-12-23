@@ -1,9 +1,14 @@
 import { graphlib, layout } from '@dagrejs/dagre'
-import type { GraphNode } from './forest-graph'
+
+/** What the layout reads of a card: which it is, and what it hangs on. */
+export interface PlacedCard {
+  readonly row: { readonly conversation: string }
+  readonly parent: string | null
+}
 
 /** Dagre receives measured cards and parent links; Vue Flow uses their top-left positions. */
 export function rightwardForest(
-  nodes: readonly GraphNode[],
+  nodes: readonly PlacedCard[],
   heights: ReadonlyMap<string, number>,
   width: number,
   rankGap: number,

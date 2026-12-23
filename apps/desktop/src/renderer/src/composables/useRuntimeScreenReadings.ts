@@ -182,10 +182,17 @@ export function useRuntimeScreenReadings({
   })
   watch(lastSeen.since, () => void readActivity())
 
+  /** The conversations this window holds; the same list until one is added or gone. */
+  const conversationsHeld = computed<readonly string[]>((was) =>
+    keptIfSame(
+      was,
+      store.live.value.map((record) => record.sessionId),
+    ),
+  )
   const forestFacts = () => ({
     waits: conversationWaits.value,
     identities: agentStore.identities.value?.identities ?? null,
-    held: new Set(store.live.value.map((record) => record.sessionId)),
+    held: new Set(conversationsHeld.value),
     said: cast.railSays.value,
   })
   const beingDone = ref<WhatIsBeingDone | null>(null)
@@ -536,14 +543,11 @@ export function useRuntimeScreenReadings({
     if (was !== null) store.forget(was)
     if (now !== null) store.keep(now)
   })
-  watch(
-    () => store.live.value.map((record) => record.sessionId),
-    (now, before) => {
-      for (const sessionId of before ?? []) {
-        if (!now.includes(sessionId) && sessionId !== onScreenNow.value) store.forget(sessionId)
-      }
-    },
-  )
+  watch(conversationsHeld, (now, before) => {
+    for (const sessionId of before ?? []) {
+      if (!now.includes(sessionId) && sessionId !== onScreenNow.value) store.forget(sessionId)
+    }
+  })
 
   /** The conversations the host's list named at its last answer, `null` before it first answered. */
   let listedLastTime: ReadonlySet<string> | null = null
@@ -836,6 +840,7 @@ export function useRuntimeScreenReadings({
     activityRead,
     activityReading,
     sinceLastHere,
+    conversationsHeld,
     beingDone,
     forestWindow,
     theForest,
