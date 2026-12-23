@@ -354,7 +354,7 @@ for (const provider of ['claude', 'codex'] as const) {
   })
 }
 
-it('a provider change clears old rows and cancels the original setup intent on its owner', async () => {
+it('a provider change clears old rows and leaves the original sign-in running', async () => {
   const f = await drawer('claude')
   let finish!: () => void
   const pending = new Promise<{ ok: true }>((resolve) => {
@@ -368,7 +368,7 @@ it('a provider change clears old rows and cancels the original setup intent on i
   f.changeProvider('codex')
   await settle()
   expect(f.m.all('provider-connection')).toHaveLength(0)
-  expect(f.cancel).toHaveBeenCalledExactlyOnceWith('claude')
+  expect(f.cancel).not.toHaveBeenCalled()
   metadata.resolve([])
   finish()
   await settle()
