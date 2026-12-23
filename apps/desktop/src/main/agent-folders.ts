@@ -81,6 +81,7 @@ export function agentFoldersOver(inputs: AgentFolderInputs): AgentFolderOps {
         provider,
         identity: { profileSlug: context.profileSlug, displayName: context.displayName },
         cwd,
+        ...(context.profileFolder === undefined ? {} : { agentFolder: context.profileFolder }),
         providerHome,
         bundle,
         bundleComposed: composed,

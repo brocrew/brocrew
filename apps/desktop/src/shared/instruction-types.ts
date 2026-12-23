@@ -42,6 +42,8 @@ export interface InstructionInputs {
   provider: Provider
   identity?: PromptIdentity
   cwd: string
+  /** The agent's own folder, when `cwd` is another one the app chose inside it. */
+  agentFolder?: string
   providerHome: string
   /** The app's own generated workspace instruction file, so a file BroBot wrote is labelled as such. */
   workspaceFile?: string
