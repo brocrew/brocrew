@@ -1,4 +1,5 @@
 import { checklistRun } from '../../native-run'
+import { sameFolder } from '../../internal/real-path'
 import { readCodexSkill, codexErrorIsAUsageLimit } from '../normalize'
 import { boundCommands } from '../../provider-commands'
 import { CODEX_COMMAND_PREFIX } from '../command-prefix'
@@ -74,12 +75,18 @@ export function validatedThreadRef(
     )
   }
   if (opening === 'resumed' && targetRef) {
-    if (candidate.sessionId !== targetRef.sessionId || candidate.cwd !== targetRef.cwd) {
+    // Codex records a thread's folder resolved and answers a resume with that record.
+    if (
+      candidate.sessionId !== targetRef.sessionId ||
+      !sameFolder(targetRef.cwd, parsed.data.cwd)
+    ) {
       throw new StartFailed(
         `codex resume mismatch: expected ${targetRef.sessionId}@${targetRef.cwd}, ` +
           `got ${candidate.sessionId}@${candidate.cwd}`,
       )
     }
+    // The conversation keeps the folder as it was written.
+    return { ...parsed.data, cwd: targetRef.cwd }
   }
   return parsed.data
 }
