@@ -165,7 +165,7 @@ export class AgentInputReads {
     return versions.find((one) => one.text.trim() === rendered)?.version ?? null
   }
 
-  composesInItsOwnHome(providerHome: string): boolean {
+  private composesInItsOwnHome(providerHome: string): boolean {
     const root = this.deps.providerHomesRoot?.()
     if (root === undefined) return true
     const inside = relative(resolvePath(root), resolvePath(providerHome))
