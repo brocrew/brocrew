@@ -52,8 +52,8 @@ export function validateCodexProtocolVersion(response: unknown): void {
   )
 }
 
-// Codex answers a resume with the folder's resolved path, so a folder reached through a link is
-// written two ways. One folder has one device and file number, however it is written.
+// Codex records a thread's folder resolved and answers a resume with that record, so a folder
+// reached through a link is written two ways. One folder has one device and file number.
 function sameFolder(written: string, answered: string): boolean {
   if (written === answered) return true
   try {

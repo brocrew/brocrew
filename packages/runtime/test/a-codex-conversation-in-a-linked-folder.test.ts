@@ -1,4 +1,4 @@
-// Codex answers a resume with the folder's resolved path, whichever way the resume wrote it.
+// Codex records a conversation's folder resolved when it starts, and answers a resume with that.
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
