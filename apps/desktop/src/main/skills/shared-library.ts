@@ -60,6 +60,10 @@ async function serialized<T>(root: string, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** What cannot be moved stays where it is and holds back nothing else. */
+const leftAt = (path: string) => (error: unknown) =>
+  console.warn(`${path}: ${String(error)}; trying again at the next start.`)
+
 async function privateDir(path: string, fs: RecoveryFs): Promise<void> {
   await fs.mkdir(path, { recursive: true, mode: 0o700 })
   if (!(await fs.stat(path)).isDirectory()) throw new Error(`${path}: not a directory`)
@@ -325,13 +329,13 @@ export class SharedSkillLibrary {
       const homes = join(providerHomesRoot(this.userData), HOME_FOLDER)
       await assertSkillPathsAreReal(this.userData, [homes], this.fs)
       if (!(await exists(homes, this.fs))) return
-      for (const profile of (await this.fs.readdir(homes)).sort()) {
-        if (!segment(profile)) continue
+      const moveFrom = async (profile: string): Promise<void> => {
+        if (!segment(profile)) return
         const profileStats = await this.fs.stat(join(homes, profile))
-        if (!profileStats.isDirectory()) continue
+        if (!profileStats.isDirectory()) return
         const sourceRoot = join(homes, profile, legacySharedSkillProvider, 'skills')
         await assertSkillPathsAreReal(this.userData, [sourceRoot], this.fs)
-        if (!(await exists(sourceRoot, this.fs))) continue
+        if (!(await exists(sourceRoot, this.fs))) return
         const moveOne = async (name: string): Promise<void> => {
           if (name.startsWith('.') || !segment(name)) return
           const source = join(sourceRoot, name)
@@ -402,14 +406,11 @@ export class SharedSkillLibrary {
           })
           await commit()
         }
-        // One skill that cannot be moved stays where it is and holds back no other.
         for (const name of (await this.fs.readdir(sourceRoot)).sort())
-          await moveOne(name).catch((error: unknown) =>
-            console.warn(
-              `${join(sourceRoot, name)}: ${String(error)}; trying again at the next start.`,
-            ),
-          )
+          await moveOne(name).catch(leftAt(join(sourceRoot, name)))
       }
+      for (const profile of (await this.fs.readdir(homes)).sort())
+        await moveFrom(profile).catch(leftAt(join(homes, profile)))
     })
   }
   async recentImports(from: number, to: number): Promise<readonly SkillImportNotice[]> {

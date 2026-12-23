@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { homesIn } from './lib/skill-library-homes'
 import {
   chmod,
@@ -39,6 +39,16 @@ async function source(profile: string, text = body()) {
   await writeFile(join(folder, 'check.sh'), '#!/bin/sh\nexit 0\n')
   await chmod(join(folder, 'check.sh'), 0o700)
   return folder
+}
+/** Moves old skills, and says what the log then holds about those that stayed. */
+const whatStayed = async (library: SharedSkillLibrary) => {
+  const log = vi.spyOn(console, 'warn').mockImplementation(() => {})
+  try {
+    await library.convert(async () => [])
+    return log.mock.calls.join('\n')
+  } finally {
+    log.mockRestore()
+  }
 }
 const folders = async (path: string) =>
   (await readdir(path)).filter((one) => !one.startsWith('.')).sort()
@@ -159,9 +169,9 @@ describe('one writable shared skills tree', () => {
         await nodeFs.rename(from, to)
       },
     }
-    await expect(
-      new SharedSkillLibrary(root, homesIn(root), broken, () => 600).convert(async () => []),
-    ).rejects.toThrow('fictional publication stop')
+    expect(
+      await whatStayed(new SharedSkillLibrary(root, homesIn(root), broken, () => 600)),
+    ).toContain('fictional publication stop')
     expect(await library.recentImports(0, 1000)).toEqual([])
     await library.convert(async () => [])
     expect(await library.recentImports(0, 1000)).toHaveLength(1)
@@ -305,12 +315,10 @@ describe('one writable shared skills tree', () => {
         return nodeFs.open(...args)
       },
     }
-    await expect(
-      new SharedSkillLibrary(root, homesIn(root), fs).convert(async () => []),
-    ).rejects.toThrow(failed)
-    await expect(
-      new SharedSkillLibrary(root, homesIn(root), fs).convert(async () => []),
-    ).rejects.toThrow('EACCES')
+    const stayed = await whatStayed(new SharedSkillLibrary(root, homesIn(root), fs))
+    expect(stayed).toContain(failed)
+    expect(stayed).toContain('EACCES')
+    expect(await readFile(failed, 'utf8')).toBe(body('Another skill.'))
   })
   it('flushes a prepared personal import directory before recording the pending publication', async () => {
     const imports = join(root, 'skills-off/.imports')
@@ -444,9 +452,9 @@ describe('one writable shared skills tree', () => {
         return nodeFs.open(...args)
       },
     }
-    await expect(
-      new SharedSkillLibrary(root, homesIn(root), failCopy).convert(async () => []),
-    ).rejects.toThrow('fictional copy stop')
+    expect(await whatStayed(new SharedSkillLibrary(root, homesIn(root), failCopy))).toContain(
+      'fictional copy stop',
+    )
     expect(await readFile(join(home, 'SKILL.md'), 'utf8')).toBe(body('A later source.'))
     expect(await folders(library.active)).toEqual(['recipe-check'])
   })
@@ -538,9 +546,7 @@ describe('one writable shared skills tree', () => {
         },
       }
       const library = new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'darwin')
-      await expect(library.convert(async () => [])).rejects.toThrow(
-        'fictional destination flush stop',
-      )
+      expect(await whatStayed(library)).toContain('fictional destination flush stop')
       expect(await readFile(join(home, 'SKILL.md'), 'utf8')).toBe(body())
       expect(await readFile(join(target, 'SKILL.md'), 'utf8')).toBe(body())
       stop = false
@@ -606,9 +612,9 @@ describe('one writable shared skills tree', () => {
         }
       },
     }
-    await expect(
-      new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'win32').convert(async () => []),
-    ).rejects.toThrow('fictional file flush stop')
+    expect(
+      await whatStayed(new SharedSkillLibrary(root, homesIn(root), fs, Date.now, 'win32')),
+    ).toContain('fictional file flush stop')
     expect(await readFile(join(home, 'SKILL.md'), 'utf8')).toBe(body())
     expect(await readFile(join(target, 'SKILL.md'), 'utf8')).toBe(body())
   })

@@ -70,6 +70,8 @@ describe.each(['claude', 'codex'] as const)('a %s agent', (provider) => {
   it('starts although an old skill cannot be moved, and has the other skills', async () => {
     const bad = anOldSkill('broken-recipe')
     const link = thatCannotBeMoved(bad)
+    const gone = join(world.userData, 'provider-homes/default/ada')
+    symlinkSync(join(world.userData, 'a-home-that-is-gone'), gone, 'junction')
     anOldSkill('recipe-check')
     const host = theAppStarts()
 
@@ -78,6 +80,7 @@ describe.each(['claude', 'codex'] as const)('a %s agent', (provider) => {
     expect(skills()).toEqual(['recipe-check'])
     expect(existsSync(join(bad, 'SKILL.md'))).toBe(true)
     expect(logged.join('\n')).toContain(bad)
+    expect(logged.join('\n')).toContain(gone)
 
     rmSync(link, { recursive: true, force: true })
     await world.open(host, provider, 'cora')
