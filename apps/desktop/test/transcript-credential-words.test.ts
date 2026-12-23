@@ -80,7 +80,7 @@ describe('core credential words reach the transcript without native client decod
       ),
     )
     expect(notice.level).toBe('error')
-    expect(notice.text).toContain('sign in again')
+    expect(notice.text).toContain('Sign in again in Settings → Providers')
     expect(notice.text).not.toContain('refresh token')
   })
 })
