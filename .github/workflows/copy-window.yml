@@ -1,0 +1,80 @@
+# Scratch (never merged): a start that makes the copy and then builds the indexes, on Windows, over made-up
+# workspaces of three sizes, with a quit and a kill in the middle of the copy. Started by a tag named copy-window-win-*.
+name: Copy window on Windows
+
+on:
+  push:
+    tags: ['copy-window-win-*']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.sizes.outputs.matrix }}
+    steps:
+      # A tag with "smoke" in its name runs the small one alone; any other runs three sizes.
+      - id: sizes
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF_NAME" == *smoke* ]]; then
+            matrix='{"include":[{"size":"small","conversations":20,"cuts":1}]}'
+          else
+            matrix='{"include":[{"size":"medium","conversations":200,"cuts":1},{"size":"large","conversations":1000,"cuts":1},{"size":"huge","conversations":2000,"cuts":0}]}'
+          fi
+          echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
+
+  proof:
+    name: ${{ matrix.size }}
+    needs: plan
+    runs-on: windows-2022
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: The branch's installer
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run=$(node -p "require('./scripts/update-window-windows.json').run")
+          artifact=$(node -p "require('./scripts/update-window-windows.json').artifact")
+          mkdir -p /c/bc/installers && cd /c/bc/installers
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n "$artifact" -D newdl
+          find newdl -name '*.exe' | head -3
+          cp "$(find newdl -name 'BroCrew-Setup-*.exe' | head -1)" new.exe
+          sha256sum new.exe
+          df -h /c | tail -1
+      - name: Made-up data in the old build's state (disk before and after)
+        shell: bash
+        env:
+          FS_MODE: seed
+          FS_FILE: C:\bc\data\brobot2.sqlite
+          FS_CONV: ${{ matrix.conversations }}
+        run: |
+          df -h /c | tail -1
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart.test.ts --maxWorkers=1 2>&1 | grep -E "^FS |FAIL|Error" ; ls -la /c/bc/data | head
+      - name: The first start, watched with pictures a second apart
+        shell: bash
+        run: |
+          node scripts/copy-window-proof-windows.mjs --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size '${{ matrix.size }}' --cuts '${{ matrix.cuts }}'
+      - name: Keep the evidence, whatever happened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: copy-window-${{ matrix.size }}
+          path: |
+            C:\bc\evidence
+            C:\bc\data\logs
+          if-no-files-found: warn
