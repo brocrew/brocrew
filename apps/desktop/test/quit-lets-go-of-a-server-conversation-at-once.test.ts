@@ -18,7 +18,7 @@ afterEach(() => {
   console.warn = realWarn
 })
 
-it.each(['idle', 'working'] as const)(
+it.each(['idle', 'working', 'idle, its link lost', 'working, its link lost'] as const)(
   "the app's quit lets go of a conversation on a server (%s) without waiting for its program there",
   async (state) => {
     const made = fixture('normal')
@@ -26,16 +26,22 @@ it.each(['idle', 'working'] as const)(
     made.start.mockImplementation(async (options) => {
       const handle = await FakeRuntime.prototype.start.call(made.fake, options)
       handle.awaitProcessExit = () => exit.exited
-      if (state === 'working') handle.holdNextTurn()
+      if (state.startsWith('working')) handle.holdNextTurn()
       return handle
     })
     const app = made.host()
     const sink = new RecordingSink('fictional-window')
     const id = await create(app, sink, made.connection.id)
     await executeRuntimeCommand(app, sink, { kind: 'send', sessionId: id, text: 'A turn.' })
-    if (state === 'working')
+    if (state.startsWith('working'))
       await vi.waitFor(() => expect(made.world.store.theOpenTurn(id)).not.toBeNull())
     else await vi.waitFor(() => expect(made.world.store.theOpenTurn(id)).toBeNull())
+    if (state.endsWith('its link lost')) {
+      made.client.close()
+      await vi.waitFor(() =>
+        expect(sink.liveness.map((one) => one.state)).toContain('disconnected'),
+      )
+    }
     try {
       await app.recordOpenForQuit()
       const started = Date.now()
