@@ -1,0 +1,436 @@
+// Scratch (never merged): the first start of the new public build on Windows for someone coming from
+// the old one, over made-up data in the old build's state, on a hosted runner. Node built-ins only.
+//
+//   --old <installer> --new <installer> --seed <the made-up database, in the data folder>
+//   --base <folder for the data and the logs> --out <folder for the evidence> --size <label>
+//   --tries <cuts per way> --cut <the number of indexes built when the cut is made>
+//
+// The cases: U = the new installer run silently over the running old build, then the first start;
+// C = the start again; Q = an ordinary quit part way through the build (WM_CLOSE, as the close
+// button), then the check and the start again; K = a kill (taskkill /T /F) part way, the same.
+import { spawn, spawnSync } from 'node:child_process'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+
+const arg = (name, fallback) => {
+  const at = process.argv.indexOf(`--${name}`)
+  return at < 0 ? fallback : process.argv[at + 1]
+}
+const OLD = arg('old')
+const NEW = arg('new')
+const OUT = arg('out')
+const BASE = arg('base')
+const SIZE = arg('size', 'run')
+const TRIES = Number(arg('tries', '2'))
+const CUT = Number(arg('cut', '2'))
+const PORT = 9447
+const DATA = join(BASE, 'data')
+const DB = join(DATA, 'brobot2.sqlite')
+const LOG = join(DATA, 'logs', 'brocrew.log')
+const SIX = [
+  'events_turn_fold_idx',
+  'events_routed_status_idx',
+  'events_pieces_keys_idx',
+  'events_routed_keys_idx',
+  'events_questions_payload_idx',
+  'turn_last_ending_idx',
+]
+const summary = { size: SIZE, cases: [], notes: [] }
+mkdirSync(OUT, { recursive: true })
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const say = (...parts) => {
+  const line = `[${new Date().toISOString()}] ${parts.join(' ')}`
+  console.log(line)
+  appendFileSync(join(OUT, 'run.log'), `${line}\n`)
+}
+const save = () => writeFileSync(join(OUT, `summary-${SIZE}.json`), JSON.stringify(summary, null, 1))
+const seconds = (ms) => Math.round(ms / 100) / 10
+
+async function until(test, ms, step = 100) {
+  const end = Date.now() + ms
+  for (;;) {
+    const value = await test()
+    if (value) return value
+    if (Date.now() > end) return null
+    await sleep(step)
+  }
+}
+const powershell = (script, timeout = 120_000) =>
+  spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+    encoding: 'utf8',
+    timeout,
+    windowsHide: true,
+  })
+const rowsOf = (json) => {
+  const text = String(json ?? '').trim()
+  if (text === '') return []
+  const parsed = JSON.parse(text)
+  return Array.isArray(parsed) ? parsed : [parsed]
+}
+
+// ---- the installer, the running app, the screen
+function installedEntries() {
+  const script = [
+    "$keys = 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'",
+    'foreach ($key in $keys) { if (Test-Path $key) { Get-ChildItem $key | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like "BroCrew*" } | Select-Object DisplayName,DisplayVersion,InstallLocation,UninstallString } } | ConvertTo-Json -Compress',
+  ].join('\n')
+  return rowsOf(powershell(script).stdout)
+}
+function installFolder(entry) {
+  if (entry?.InstallLocation) return entry.InstallLocation.replace(/[\\/]+$/, '')
+  const uninstaller = /^"([^"]+)"/.exec(String(entry?.UninstallString ?? ''))?.[1]
+  return uninstaller === undefined ? null : uninstaller.replace(/[\\/][^\\/]+$/, '')
+}
+function runInstaller(installer, label) {
+  const began = Date.now()
+  const done = spawnSync(installer, ['/S'], { timeout: 900_000, windowsHide: true })
+  const entries = installedEntries()
+  const folder = installFolder(entries[0])
+  const exe =
+    folder === null || !existsSync(folder)
+      ? null
+      : readdirSync(folder)
+          .filter((name) => /\.exe$/i.test(name) && !/^(uninstall|elevate)/i.test(name))
+          .map((name) => join(folder, name))
+          .sort((a, b) => statSync(b).size - statSync(a).size)[0]
+  const facts = {
+    label,
+    exit: done.status,
+    seconds: seconds(Date.now() - began),
+    entries: entries.map((one) => ({ name: one.DisplayName, version: one.DisplayVersion })),
+    folder,
+    exe,
+  }
+  say('installer', JSON.stringify(facts))
+  return facts
+}
+function processesOf(folder) {
+  if (folder === null) return []
+  const escaped = folder.replace(/'/g, "''")
+  const script = `Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith('${escaped}', [StringComparison]::OrdinalIgnoreCase) } | Select-Object ProcessId,Name | ConvertTo-Json -Compress`
+  return rowsOf(powershell(script).stdout)
+}
+const taskkill = (pid) =>
+  spawnSync('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true, timeout: 60_000 })
+
+/** WM_CLOSE to each titled top-level window of the process, as the close button does. */
+function askToClose(pid) {
+  const script = `$source = @'
+using System; using System.Text; using System.Collections.Generic; using System.Runtime.InteropServices;
+public class Wins {
+  public delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool EnumWindows(Each e, IntPtr l);
+  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint message, IntPtr w, IntPtr l);
+  public static int Close(uint wanted) {
+    int n = 0;
+    EnumWindows((h, l) => {
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (pid == wanted) {
+        var kind = new StringBuilder(256); var title = new StringBuilder(256);
+        GetClassName(h, kind, 256); GetWindowText(h, title, 256);
+        if (kind.ToString() == "Chrome_WidgetWin_1" && title.Length > 0) { PostMessage(h, 0x10, IntPtr.Zero, IntPtr.Zero); n++; }
+      }
+      return true;
+    }, IntPtr.Zero);
+    return n;
+  }
+}
+'@
+Add-Type -TypeDefinition $source
+[Wins]::Close(${pid})`
+  return Number(String(powershell(script).stdout).trim().split(/\s+/).pop() ?? 0)
+}
+function desktopShot(label) {
+  const path = join(OUT, `${label}-desktop.png`).replace(/'/g, "''")
+  powershell(
+    `Add-Type -AssemblyName System.Windows.Forms,System.Drawing; $b=[System.Windows.Forms.SystemInformation]::VirtualScreen; $bmp=New-Object System.Drawing.Bitmap $b.Width,$b.Height; $g=[System.Drawing.Graphics]::FromImage($bmp); $g.CopyFromScreen($b.Location,[System.Drawing.Point]::Empty,$b.Size); $bmp.Save('${path}')`,
+    60_000,
+  )
+}
+
+// ---- the page, through the debugging port
+async function pagesNow() {
+  try {
+    const answer = await fetch(`http://127.0.0.1:${PORT}/json/list`, {
+      signal: AbortSignal.timeout(3000),
+    })
+    return (await answer.json()).filter((page) => page.type === 'page')
+  } catch {
+    return []
+  }
+}
+function cdp(url, method, params = {}) {
+  return new Promise((resolve, reject) => {
+    const socket = new WebSocket(url)
+    const timer = setTimeout(() => {
+      socket.close()
+      reject(new Error(`${method} timed out`))
+    }, 20_000)
+    socket.onopen = () => socket.send(JSON.stringify({ id: 1, method, params }))
+    socket.onmessage = (message) => {
+      const body = JSON.parse(message.data)
+      if (body.id !== 1) return
+      clearTimeout(timer)
+      socket.close()
+      resolve(body.result)
+    }
+    socket.onerror = () => {
+      clearTimeout(timer)
+      reject(new Error(`${method} failed`))
+    }
+  })
+}
+async function shot(label) {
+  const rows = []
+  let n = 0
+  for (const page of await pagesNow()) {
+    n++
+    try {
+      const png = await cdp(page.webSocketDebuggerUrl, 'Page.captureScreenshot', { format: 'png' })
+      writeFileSync(join(OUT, `${label}-${n}.png`), Buffer.from(png.data, 'base64'))
+      const text = await cdp(page.webSocketDebuggerUrl, 'Runtime.evaluate', {
+        expression: 'document.body ? document.body.innerText.slice(0, 500) : ""',
+        returnByValue: true,
+      })
+      rows.push({ url: page.url.slice(0, 120), text: text.result?.value ?? '' })
+    } catch (error) {
+      rows.push({ url: page.url.slice(0, 120), error: String(error) })
+    }
+  }
+  try {
+    desktopShot(label)
+  } catch {
+    // The desktop picture is a bonus.
+  }
+  writeFileSync(join(OUT, `${label}.json`), JSON.stringify(rows, null, 1))
+  return rows
+}
+
+// ---- the log, the database
+const logLines = () => (existsSync(LOG) ? readFileSync(LOG, 'utf8').split(/\r?\n/) : [])
+const stampOf = (line) => Date.parse(/^\[([^\]]+)\]/.exec(line)?.[1] ?? '')
+const builtCount = () => logLines().filter((line) => /built the index /.test(line)).length
+function timelineOf(began) {
+  return logLines()
+    .filter((line) =>
+      /built the index|database-migration (start|end)|first-list (start|end)|workspace-admission end|\(stall\)|workspace-recovery (start|end)/.test(
+        line,
+      ),
+    )
+    .map((line) => [seconds(stampOf(line) - began), line.replace(/^\[[^\]]+\]\s*/, '').slice(0, 140)])
+}
+function indexesPresent() {
+  const db = new DatabaseSync(DB, { readOnly: false })
+  try {
+    const names = db
+      .prepare(
+        `SELECT name FROM sqlite_master WHERE type = 'index' AND name IN (${SIX.map((n) => `'${n}'`).join(',')})`,
+      )
+      .all()
+      .map((row) => row.name)
+    return names
+  } finally {
+    db.close()
+  }
+}
+function checkDatabase(label) {
+  const began = Date.now()
+  const db = new DatabaseSync(DB, { readOnly: false })
+  try {
+    const names = db
+      .prepare(
+        `SELECT name FROM sqlite_master WHERE type = 'index' AND name IN (${SIX.map((n) => `'${n}'`).join(',')})`,
+      )
+      .all()
+      .map((row) => row.name)
+    const quick = db.prepare('PRAGMA quick_check').all()
+    const facts = {
+      label,
+      indexes: names.length,
+      which: names.map((name) => name.replace(/_idx$/, '')),
+      quickCheck: quick.map((row) => Object.values(row)[0]).join(';'),
+      checkSeconds: seconds(Date.now() - began),
+    }
+    say('database', JSON.stringify(facts))
+    return facts
+  } finally {
+    db.close()
+  }
+}
+function resetToTheOldState() {
+  const db = new DatabaseSync(DB, { readOnly: false })
+  try {
+    for (const name of SIX) db.exec(`DROP INDEX IF EXISTS ${name}`)
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)')
+  } finally {
+    db.close()
+  }
+  rmSync(join(DATA, 'logs'), { recursive: true, force: true })
+}
+
+// ---- one launch
+function launch(exe, label) {
+  rmSync(join(DATA, 'logs'), { recursive: true, force: true })
+  const began = Date.now()
+  const child = spawn(exe, [`--user-data-dir=${DATA}`, `--remote-debugging-port=${PORT}`], {
+    env: { ...process.env, BROCREW_QA: '1', BROCREW_SKIP_UPDATE_CHECK: '1' },
+    stdio: 'ignore',
+  })
+  const run = { label, began, child, exitedAt: null, code: null, firstPageAt: null, shots: {} }
+  child.on('exit', (code) => {
+    run.exitedAt = Date.now()
+    run.code = code
+  })
+  say('launched', label, 'pid', child.pid)
+  return run
+}
+/** Pictures at fixed offsets and the first page's time, until `done` or `ms` is up. */
+async function watch(run, done, ms, picturesAt = [3, 8, 20, 45, 90, 180]) {
+  const end = Date.now() + ms
+  const taken = new Set()
+  while (Date.now() < end && run.exitedAt === null) {
+    const offset = (Date.now() - run.began) / 1000
+    if (run.firstPageAt === null && (await pagesNow()).length > 0) run.firstPageAt = Date.now()
+    for (const at of picturesAt)
+      if (offset >= at && !taken.has(at)) {
+        taken.add(at)
+        run.shots[at] = (await shot(`${run.label}-${at}s`)).map((row) => row.text?.slice(0, 80) ?? '')
+      }
+    if (await done()) return true
+    await sleep(200)
+  }
+  return false
+}
+const hasFirstListEnd = () => logLines().some((line) => /first-list end/.test(line))
+
+async function startAndFinish(exe, label) {
+  const run = launch(exe, label)
+  const finished = await watch(run, hasFirstListEnd, 1_500_000)
+  const usableAt = Date.now()
+  await sleep(1500)
+  const facts = {
+    label,
+    finished,
+    secondsToFirstPage: run.firstPageAt === null ? null : seconds(run.firstPageAt - run.began),
+    secondsToList: finished
+      ? seconds(
+          stampOf(logLines().filter((line) => /first-list end/.test(line)).at(-1)) - run.began,
+        )
+      : null,
+    indexesBuilt: builtCount(),
+    timeline: timelineOf(run.began),
+    whatThePersonSaw: run.shots,
+    secondsWatched: seconds(usableAt - run.began),
+  }
+  say('start', JSON.stringify({ ...facts, timeline: undefined }))
+  return { run, facts }
+}
+async function stopRun(run, way) {
+  const began = Date.now()
+  let asked = null
+  if (way === 'quit') asked = askToClose(run.child.pid)
+  else taskkill(run.child.pid)
+  const gone = await until(() => run.exitedAt !== null, 120_000, 200)
+  if (gone === null && way === 'quit') taskkill(run.child.pid)
+  await sleep(1500)
+  return { way, windowsAsked: asked, exited: gone !== null, secondsToExit: seconds((run.exitedAt ?? Date.now()) - began) }
+}
+
+// ---- the cases
+async function main() {
+  const old = runInstaller(OLD, 'old')
+  summary.oldInstall = old
+  if (old.exe === null || !existsSync(DB)) throw new Error('no old program or no seed database')
+  say('the data folder holds', Math.round(statSync(DB).size / 1e6), 'MB')
+
+  // U: the old build runs on the data; the new installer is run over it.
+  resetToTheOldState()
+  const first = launch(old.exe, 'old-running')
+  await watch(first, async () => hasFirstListEnd(), 180_000, [10, 40])
+  await sleep(5000)
+  const oldShot = await shot('old-running-ready')
+  summary.oldRunning = { page: oldShot.map((row) => row.text?.slice(0, 80)), indexes: builtCount() }
+  const before = processesOf(old.folder)
+  const update = runInstaller(NEW, 'new, over the running old build')
+  const after = processesOf(update.folder ?? old.folder)
+  summary.update = {
+    ...update,
+    oldProcessesBefore: before.length,
+    oldProcessesAfterInstall: after.length,
+    oldChildExited: first.exitedAt !== null,
+  }
+  save()
+  for (const row of after) taskkill(row.ProcessId)
+  await sleep(2000)
+  if (first.exitedAt === null) taskkill(first.child.pid)
+  await sleep(2000)
+  if (update.exe === null) throw new Error('the new installer left no program')
+
+  // U, then C
+  const started = await startAndFinish(update.exe, 'U-first-start-after-update')
+  const check = [checkDatabase('after the first start (still running)')]
+  summary.cases.push({ case: 'U', ...started.facts })
+  save()
+  summary.quitAfterFirstStart = await stopRun(started.run, 'quit')
+  check.push(checkDatabase('after an ordinary quit of the first start'))
+  summary.cases.push({ case: 'U-quit', check: check.at(-1), quit: summary.quitAfterFirstStart })
+  const again = await startAndFinish(update.exe, 'C-start-again')
+  summary.cases.push({ case: 'C', ...again.facts })
+  await stopRun(again.run, 'quit')
+  save()
+
+  // Q and K: cut part way through the build, check, start again, check.
+  for (const way of ['quit', 'kill'])
+    for (let attempt = 1; attempt <= TRIES; attempt++) {
+      const label = `${way === 'quit' ? 'Q' : 'K'}${attempt}`
+      resetToTheOldState()
+      const run = launch(update.exe, `${label}-cut`)
+      const cutAt = await watch(run, async () => builtCount() >= CUT, 1_500_000, [3, 8, 20])
+      const beforeCut = { built: builtCount(), seconds: seconds(Date.now() - run.began) }
+      const stopped = cutAt ? await stopRun(run, way) : { way, notCut: true }
+      const cutCheck = checkDatabase(`${label}: right after the cut`)
+      const restart = await startAndFinish(update.exe, `${label}-start-again`)
+      const finalStop = await stopRun(restart.run, 'quit')
+      const finalCheck = checkDatabase(`${label}: after the start again and a quit`)
+      summary.cases.push({
+        case: label,
+        way,
+        cutAfterIndexes: beforeCut.built,
+        cutAtSeconds: beforeCut.seconds,
+        stopped,
+        afterTheCut: cutCheck,
+        startAgain: restart.facts,
+        finalStop,
+        afterTheRestart: finalCheck,
+      })
+      save()
+    }
+  say('done')
+}
+
+main()
+  .catch((error) => {
+    summary.notes.push(`failed: ${error?.stack ?? error}`)
+    say('FAILED', String(error?.stack ?? error))
+    process.exitCode = 1
+  })
+  .finally(() => {
+    save()
+    // Whatever is still running of the new or old build is ended by its folder.
+    for (const folder of [summary.update?.folder, summary.oldInstall?.folder])
+      for (const row of processesOf(folder ?? null)) taskkill(row.ProcessId)
+  })

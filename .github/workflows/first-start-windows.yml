@@ -1,0 +1,78 @@
+# Scratch (never merged): the first start of a new build on Windows for someone coming from the old
+# public one, over made-up data, with cuts. Started by a tag named first-start-win-*.
+name: First start on Windows
+
+on:
+  push:
+    tags: ['first-start-win-*']
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  first-start:
+    name: ${{ matrix.size }}
+    # A tag with "smoke" in its name runs the small one alone; any other runs the two real sizes.
+    if: ${{ contains(github.ref_name, 'smoke') == (matrix.size == 'small') }}
+    runs-on: windows-2022
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - size: small
+            conversations: 20
+            tries: 1
+            cut: 1
+          - size: medium
+            conversations: 200
+            tries: 2
+            cut: 1
+          - size: large
+            conversations: 1000
+            tries: 1
+            cut: 2
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: The two installers
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /c/bc/installers && cd /c/bc/installers
+          curl -fsSL -o old.exe https://github.com/brocrew/brocrew/releases/download/v0.2.71/BroCrew-Setup-0.2.71-x64.exe
+          echo "6e133373cf46f86083242a10cc41bd7a4c0d0caaf6f2c1631caba269a5224ac9  old.exe" | sha256sum -c -
+          run=$(node -p "require('$GITHUB_WORKSPACE/scripts/first-start-windows.json').run")
+          artifact=$(node -p "require('$GITHUB_WORKSPACE/scripts/first-start-windows.json').artifact")
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" -n "$artifact" -D newdl
+          find newdl -name '*.exe' | head -3
+          cp "$(find newdl -name 'BroCrew-Setup-*-x64.exe' | head -1)" new.exe
+          sha256sum old.exe new.exe
+          df -h /c | tail -1
+      - name: Made-up data in the old build's state
+        shell: bash
+        env:
+          FS_MODE: seed
+          FS_FILE: C:\bc\data\brobot2.sqlite
+          FS_CONV: ${{ matrix.conversations }}
+        run: pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart.test.ts --maxWorkers=1 2>&1 | grep -E "^FS |FAIL|Error" ; ls -la /c/bc/data | head; df -h /c | tail -1
+      - name: First start, cuts, update over the running old build
+        shell: bash
+        run: |
+          node scripts/first-start-windows.mjs --old 'C:\bc\installers\old.exe' --new 'C:\bc\installers\new.exe' \
+            --base 'C:\bc' --out 'C:\bc\evidence' --size '${{ matrix.size }}' \
+            --tries '${{ matrix.tries }}' --cut '${{ matrix.cut }}'
+      - name: Keep the evidence, whatever happened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: first-start-windows-${{ matrix.size }}
+          path: |
+            C:\bc\evidence
+            C:\bc\data\logs
+          if-no-files-found: warn
