@@ -73,7 +73,7 @@ export const turnEventSchema = z.object({
    */
   billingRefused: z.literal(true).optional(),
   /** What a failed turn was refused over, where a person has a next step the provider doesn't name. */
-  refusedOver: z.enum(['model']).optional(),
+  refusedOver: z.enum(['model', 'length']).optional(),
   /** That next step, in the app's words; set for display and never recorded. */
   nextStep: z.string().optional(),
   /**

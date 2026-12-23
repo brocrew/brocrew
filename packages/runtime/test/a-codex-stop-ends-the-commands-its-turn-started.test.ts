@@ -550,7 +550,10 @@ describe('F084 · a Codex stop ends the commands its turn started', () => {
     const message = 'The selected model is unavailable for this account.'
     const code = 'modelNotFound'
 
-    it('keeps only the provider cause for the response-bound turn', async () => {
+    it.each([
+      ['modelNotFound', 'model'],
+      ['contextWindowExceeded', 'length'],
+    ])('keeps only the provider cause for the response-bound turn: %s', async (code, over) => {
       const session = await aSession()
       const turnId = await aTurnRuns(session, 'Run the work')
       session.server.notification(
@@ -570,7 +573,7 @@ describe('F084 · a Codex stop ends the commands its turn started', () => {
             type: 'turn',
             state: 'failed',
             providerFailure: { message, code },
-            refusedOver: 'model',
+            refusedOver: over,
           },
         ]),
       )
