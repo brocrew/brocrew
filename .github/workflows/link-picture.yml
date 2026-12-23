@@ -30,7 +30,7 @@ jobs:
         run: |
           mkdir -p pictures
           find . -newer package.json -name '*.png' -not -path './node_modules/*' -not -path './.browsers/*' -not -path './apps/*/node_modules/*' | head -20
-          find . \( -name after.png -o -name before.png \) -not -path './node_modules/*' -exec sh -c 'cp "$1" "pictures/$(echo "$1" | tr / _)"' _ {} \;
+          find . \( -name after.png -o -name before.png \) -not -path './node_modules/*' -exec sh -c 'cp "$1" "pictures/$(basename "$1")"' _ {} \;
           ls -la pictures
       - uses: actions/upload-artifact@v4
         if: always()
