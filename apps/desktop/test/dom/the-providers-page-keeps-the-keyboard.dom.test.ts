@@ -40,6 +40,8 @@ function programSignIn() {
     },
     install: async () => ({ ok: true }),
     signIn: async () => {
+      // The main process reports it a moment after the press.
+      await new Promise((resolve) => setTimeout(resolve, 0))
       move('signing-in')
       return { ok: true }
     },
