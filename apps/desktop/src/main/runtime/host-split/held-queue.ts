@@ -268,8 +268,8 @@ export class HeldQueue {
   }
 
   /**
-   * A pick was refused: a person's words sent after it end here, unsent, since they were meant for
-   * what it set. The rest go on what the conversation still runs on, and the conversation says so.
+   * A pick was refused: the conversation says so, and a person's words sent after it end here,
+   * unsent, since they were meant for what it set. The rest go on what it still runs on.
    */
   aPickWasRefused(
     session: HostedSession,
@@ -280,7 +280,6 @@ export class HeldQueue {
     for (const queued of session.mailbox.filter(aPersonsOwn)) {
       if (heldOrder(press, queued) < 0) this.abandonHeldMessage(session, queued, why)
     }
-    if (!somethingRunnableIsHeld(session)) return
     this.host.publishOurs(session, {
       type: 'error',
       message: why,

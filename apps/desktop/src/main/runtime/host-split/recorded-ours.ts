@@ -54,7 +54,7 @@ import type {
  * straight into the ledger.
  */
 export type RecordedOurs =
-  // A pick that was refused while messages waited for it.
+  // A model or effort pick that was refused.
   | Extract<TranscriptEvent, { type: 'error' }>
   | WorkReconciliationEvent
   | ProviderFailureReconciliationEvent
