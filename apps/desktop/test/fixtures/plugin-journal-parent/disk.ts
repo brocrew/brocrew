@@ -19,9 +19,9 @@ import {
   type BigIntStats,
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
+import { isInside } from '@brobot2/shared/paths'
 import { createFreshFile, openNotThroughALink } from '@brobot2/runtime/provider-home'
 import {
-  isWithinOrSame,
   openDirectoryNotThroughALink,
   realPath,
   syncDirectory,
@@ -100,7 +100,7 @@ class PluginJournalReader {
         if (!stat.isDirectory()) refuseState('unsafe-path')
         return { path, stat }
       })
-      if (workspaces.some((workspace) => isWithinOrSame(workspace.path, canonicalRoot)))
+      if (workspaces.some((workspace) => isInside(workspace.path, canonicalRoot)))
         refuseState('unsafe-path')
       // Canonical string comparison is supplemented by physical ancestry for case aliases.
       for (let ancestor = create ? canonicalParent : canonicalRoot; workspaces.length > 0;) {

@@ -10,17 +10,13 @@ import {
   type BigIntStats,
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { isInside } from '@brobot2/shared/paths'
 import { stageAtomicWriteSync } from '@brobot2/runtime/atomic-write'
 import { openNotThroughALink } from '@brobot2/runtime/provider-home'
 import { OwnerRecord, PluginSupervisorError, refuse, StopRecord } from './protocol'
 import { isSocketFile, localEndpoint } from '../local-endpoint'
 import { ensureSocketFolder, pluginSocketPath, SOCKET_PATH_BYTES } from '../socket-path'
-import {
-  isWithinOrSame,
-  openDirectoryNotThroughALink,
-  realPath,
-  syncDirectory,
-} from '../private-files'
+import { openDirectoryNotThroughALink, realPath, syncDirectory } from '../private-files'
 
 const same = (a: BigIntStats, b: BigIntStats) => a.dev === b.dev && a.ino === b.ino
 const missing = (error: unknown) =>
@@ -71,7 +67,7 @@ export class SupervisorStorage {
         const canonical = realPath(workspace),
           stat = lstatSync(canonical, { bigint: true })
         if (!stat.isDirectory()) refuse()
-        if (isWithinOrSame(canonical, intended)) refuse()
+        if (isInside(canonical, intended)) refuse()
         for (let path = existingRoot ? root : dirname(root); ;) {
           if (same(lstatSync(path, { bigint: true }), stat)) refuse()
           const parent = dirname(path)

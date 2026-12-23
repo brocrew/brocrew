@@ -23,7 +23,7 @@
     "imports": {
       "../../../src/main/plugins/contributions": "../contributions",
       "../../../src/main/plugins/node-policy": "../node-policy",
-      "../../../src/main/plugins/catalogue/newer-version": "../catalogue/newer-version",
+      "../../../src/main/newer-version": "../catalogue/newer-version",
       "../../../src/main/plugins/catalogue/repo-list": "../catalogue/repo-list",
       "../plugin-configuration-parent/profile-ledger": "./profile-ledger",
       "../plugin-configuration-parent/adapters": "./adapters",

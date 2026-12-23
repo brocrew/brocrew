@@ -15,7 +15,7 @@ import { createContributionRegistry } from '../contributions'
 import { logInfo } from '../../logging/log'
 import { disclosureChanges, releaseDisclosure } from '../mutation-disclosure'
 import { pluginNodePolicy } from '../node-policy'
-import { newerPluginVersion } from '../catalogue/newer-version'
+import { newerVersion } from '../../newer-version'
 import { PluginProfiles, type ProfileChange } from './profiles'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -695,7 +695,7 @@ export class PluginLifecycleController {
       !release ||
       release.legacy ||
       this.reviewNeeded.has(release.archive.sha256) ||
-      !newerPluginVersion(release.version, before.release.version) ||
+      !newerVersion(release.version, before.release.version) ||
       !this.preparation.runsHere(release)
     )
       return
@@ -791,7 +791,7 @@ export class PluginLifecycleController {
         if (
           !before ||
           !release ||
-          !newerPluginVersion(release.version, before.release.version) ||
+          !newerVersion(release.version, before.release.version) ||
           !this.preparation.runsHere(release)
         )
           return refuse()

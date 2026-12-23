@@ -13,7 +13,7 @@ import {
 } from '../../../../../../plugins/shared/conversation-messages'
 import { SupervisorStorage } from './storage'
 import { releasedDrainStalled } from './released-drain'
-import { isWithinOrSame } from '../private-files'
+import { isInside } from '@brobot2/shared/paths'
 import { workspacePluginRoot } from '../root-selection'
 import {
   compatible,
@@ -967,7 +967,7 @@ export function pluginSupervisorRoot(options: {
   }
   const root = options.scratchRoot
   if (!root) return null
-  if (!isAbsolute(root) || isWithinOrSame(options.appData, root)) refuse()
+  if (!isAbsolute(root) || isInside(options.appData, root)) refuse()
   return root
 }
 

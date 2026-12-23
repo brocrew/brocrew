@@ -1,7 +1,6 @@
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, openSync } from 'node:fs'
 import { realpathSync, type BigIntStats } from 'node:fs'
 import { lstat, open, type FileHandle } from 'node:fs/promises'
-import { posix, win32 } from 'node:path'
 
 type Platform = NodeJS.Platform
 
@@ -125,24 +124,4 @@ function linked(path: string): Error {
 /** Where `path` really is: on Windows by its long name, which the JS realpath leaves short (8.3). */
 export function realPath(path: string, platform: Platform = process.platform): string {
   return platform === 'win32' ? realpathSync.native(path) : realpathSync(path)
-}
-
-/**
- * Whether `child` is `parent` or inside it, both already canonical. Windows compares without case
- * and by its own separator; a path on another drive is never inside.
- */
-export function isWithinOrSame(
-  parent: string,
-  child: string,
-  platform: Platform = process.platform,
-): boolean {
-  const paths = platform === 'win32' ? win32 : posix
-  const below =
-    platform === 'win32'
-      ? win32.relative(parent.toLowerCase(), child.toLowerCase())
-      : posix.relative(parent, child)
-  return (
-    below === '' ||
-    (below !== '..' && !below.startsWith(`..${paths.sep}`) && !paths.isAbsolute(below))
-  )
 }

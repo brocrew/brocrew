@@ -1,12 +1,12 @@
-/** Compare release versions without offering a downgrade or an unrecognized version. */
-export function newerPluginVersion(candidate: string, installed: string): boolean {
+/** Whether `candidate` is a later release than `current`; `unreadable` when either is no version. */
+export function newerVersion(candidate: string, current: string, unreadable = false): boolean {
   const parse = (value: string) =>
     /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(
       value,
     )
   const next = parse(candidate),
-    before = parse(installed)
-  if (!next || !before) return false
+    before = parse(current)
+  if (!next || !before) return unreadable
   for (let i = 1; i <= 3; i++) {
     const a = BigInt(next[i]!),
       b = BigInt(before[i]!)

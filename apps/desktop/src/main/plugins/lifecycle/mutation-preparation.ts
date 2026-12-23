@@ -6,7 +6,7 @@ import {
   pluginDownloadFailure,
 } from '../catalogue/download'
 import { PluginListError } from '../catalogue/list-error'
-import { newerPluginVersion } from '../catalogue/newer-version'
+import { newerVersion } from '../../newer-version'
 import { PLUGIN_LIMITS, pluginSha256 } from '../package-digests'
 import { createRepoAwarePluginVerifier } from '../package-verifier'
 import type { PluginRelease } from '../package-schema'
@@ -277,7 +277,7 @@ export class MutationPreparation {
       if (
         (action === 'install' && current) ||
         (action === 'update' &&
-          (!current || !newerPluginVersion(checked.release.version, current.release.version)))
+          (!current || !newerVersion(checked.release.version, current.release.version)))
       )
         throw new PluginSupervisorError('policy-refused')
       return this.prepared(action, id, releaseDigest, catalogueDigest, current?.installId ?? null)

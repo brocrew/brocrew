@@ -17,7 +17,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pluginSupervisorRoot } from '../src/main/plugins/supervisor/client'
-import { realPath, isWithinOrSame } from '../src/main/plugins/private-files'
+import { realPath } from '../src/main/plugins/private-files'
 import { pluginPersonCapability } from '../src/main/plugins/catalogue/capability'
 import {
   connectPersonPluginControl,
@@ -309,15 +309,6 @@ describe('workspace opt-in keeps every other plugin setup unchanged', () => {
         pluginSupervisorRoot({ appData: f.appData, hidden: true, scratchRoot }),
       ).toThrow()
   })
-  it.each(['posix', 'win32'] as const)(
-    'does not confuse sibling root prefixes on %s',
-    (platform) => {
-      const base = platform === 'win32' ? 'C:\\fictional\\plugins' : '/fictional/plugins'
-      expect(isWithinOrSame(base, `${base}-p1`, platform === 'win32' ? 'win32' : 'linux')).toBe(
-        false,
-      )
-    },
-  )
 })
 
 it('person endpoints route to the chosen plugin root', async () => {

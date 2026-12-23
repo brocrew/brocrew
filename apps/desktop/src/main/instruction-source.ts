@@ -1,13 +1,9 @@
 import { basename } from 'node:path'
+import type { InstructionSourceResult } from '../shared/runtime-ipc'
 import { readTextFile, realPathOf } from './read-text-file'
 
 /** Larger files are cut; `bytes` keeps the file's real size. */
 const MAX_INSTRUCTION_BYTES = 512 * 1024
-
-/** What one instruction file reads as, or why it did not. */
-export type InstructionSourceResult =
-  | { ok: true; path: string; name: string; text: string; truncated: boolean; bytes: number }
-  | { ok: false; reason: 'no-source' | 'gone' | 'not-readable' | 'unreadable' }
 
 /**
  * The provider reports paths, not contents, so this reads from disk now.
