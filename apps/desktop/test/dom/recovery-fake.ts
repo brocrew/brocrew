@@ -63,6 +63,8 @@ export interface FakeRecoveryBridge extends RecoveryBridge {
   readonly pathsShown: MessagePathTarget[]
   /** Pushes a verdict to every `onVerdict` listener, as main does after a step commits. */
   deliver(verdict: StartupVerdict): void
+  /** Pushes progress to every `onProgress` listener, as main does for work it is doing for the window. */
+  reportProgress(done: number, total: number): void
 }
 
 export function fakeRecoveryBridge(script: RecoveryScript): FakeRecoveryBridge {
@@ -105,6 +107,9 @@ export function fakeRecoveryBridge(script: RecoveryScript): FakeRecoveryBridge {
     },
     deliver(verdict) {
       for (const listener of verdictListeners) listener(verdict)
+    },
+    reportProgress(done, total) {
+      for (const listener of listeners) listener(done, total)
     },
     async verdict() {
       calls.push({ call: 'verdict' })

@@ -486,14 +486,50 @@ describe('starting up', () => {
     })
   }
 
-  it('an update in progress asks to stay open, as the copy does, with no bar and nothing to press', async () => {
+  it('an update in progress asks to stay open, as the copy does, with a bar that only moves and nothing to press', async () => {
     const { view } = await open({ verdict: { kind: 'working', what: 'update' } })
     expect(view.q('recovery-heading').textContent?.trim()).toBe('Updating…')
     expect(view.all('recovery-body').map((line) => line.textContent?.trim())).toEqual([
       'Keep BroCrew open until this finishes.',
     ])
-    expect(view.all('recovery-progress')).toHaveLength(0)
+    expect(view.all('recovery-progress')).toHaveLength(1)
+    // No value: the browser draws it moving, so it never claims how far along the update is.
+    expect(view.q('recovery-progress').querySelector('progress')?.hasAttribute('value')).toBe(false)
     expect(labels(view)).toEqual([])
+  })
+
+  it('an update after a copy that reported all its progress draws a bar with no value, at every step', async () => {
+    const { view, bridge } = await open({ verdict: { kind: 'working', what: 'checkpoint' } })
+    bridge.reportProgress(3, 3)
+    await settle()
+    expect(view.q('recovery-progress').querySelector('progress')?.value).toBe(100)
+
+    bridge.deliver({ kind: 'working', what: 'update' })
+    await settle()
+    const bar = () => view.q('recovery-progress').querySelector('progress')
+    expect(bar()?.hasAttribute('value')).toBe(false)
+
+    bridge.deliver({ kind: 'working', what: 'update', step: { done: 1, total: 6 } })
+    await settle()
+    expect(view.q('recovery-heading').textContent?.trim()).toBe('Updating…')
+    expect(bar()?.hasAttribute('value')).toBe(false)
+  })
+
+  it('an update says which of its steps is running, once there is more than one', async () => {
+    const { view, bridge } = await open({
+      verdict: { kind: 'working', what: 'update', step: { done: 2, total: 6 } },
+    })
+    const lines = () => view.all('recovery-body').map((line) => line.textContent?.trim())
+    expect(lines()).toEqual(['Keep BroCrew open until this finishes.', 'Step 3 of 6'])
+    expect(view.q('recovery-progress').querySelector('progress')?.hasAttribute('value')).toBe(false)
+
+    bridge.deliver({ kind: 'working', what: 'update', step: { done: 3, total: 6 } })
+    await settle()
+    expect(lines()).toEqual(['Keep BroCrew open until this finishes.', 'Step 4 of 6'])
+
+    bridge.deliver({ kind: 'working', what: 'update', step: { done: 0, total: 1 } })
+    await settle()
+    expect(lines()).toEqual(['Keep BroCrew open until this finishes.'])
   })
 
   it('a working verdict is replaced by the next one main delivers', async () => {

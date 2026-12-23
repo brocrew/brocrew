@@ -39,6 +39,10 @@ const verdict = shallowRef<StartupVerdict | null>(null)
 /** What is running: drawn as a progress line, and every press waits for it. */
 const busy = ref<string | null>(null)
 const progress = ref<{ done: number; total: number } | null>(null)
+/** The update's steps differ in length, so its bar only moves, whatever progress the window was given before. */
+const updating = computed(
+  () => verdict.value?.kind === 'working' && verdict.value.what === 'update',
+)
 const compacting = computed(
   () => verdict.value?.kind === 'working' && verdict.value.what === 'compact',
 )
@@ -101,12 +105,15 @@ onBeforeUnmount(() => stopListening.forEach((stop) => stop()))
 
 function show(next: StartupVerdict): void {
   generation += 1
+  // The same work saying how far it is has the cursor where it was, not back at the heading.
+  const sameWork =
+    next.kind === 'working' && verdict.value?.kind === 'working' && verdict.value.what === next.what
   verdict.value = next
   conversations.value = null
   listTrouble.value = null
   chosen.value = null
   if (next.kind === 'history-only') void loadConversations()
-  focusHeading()
+  if (!sameWork) focusHeading()
 }
 
 /** Runs one call that answers a verdict, with progress drawn while it runs. */
@@ -412,13 +419,13 @@ const messagePaths = useMessagePaths(
               data-cy="recovery-detail"
             />
             <div
-              v-if="busy || (verdict?.kind === 'working' && verdict.what !== 'update')"
+              v-if="busy || verdict?.kind === 'working'"
               class="progress"
               data-cy="recovery-progress"
             >
               <span v-if="busy">{{ busy }}</span>
               <ProgressBar
-                :phase="percent === null ? 'checking' : 'downloading'"
+                :phase="percent === null || updating ? 'checking' : 'downloading'"
                 :received="percent ?? 0"
                 :total="100"
                 :aria-label="busy ?? words.heading"

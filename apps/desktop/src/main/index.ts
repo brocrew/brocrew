@@ -194,6 +194,7 @@ const startupRecovery = createWorkspaceStartupRecovery({
   checking: recoveryWindow.checking,
   settled: recoveryWindow.stopCheckingTheData,
   working: recoveryWindow.sayWorkingIfItTakesLong,
+  indexing: recoveryWindow.sayStep,
   progress: recoveryWindow.progress,
 })
 
