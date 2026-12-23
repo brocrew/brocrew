@@ -1,9 +1,12 @@
 import { execFileSync, spawn } from 'node:child_process'
 import {
   appendFileSync,
+  chmodSync,
   closeSync,
+  copyFileSync,
   cpSync,
   existsSync,
+  linkSync,
   mkdirSync,
   mkdtempSync,
   openSync,
@@ -17,7 +20,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, relative } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { clearTempFiles, UNUSED_FOR_MS } from '../src/main/temp-files/clear'
 import { openPaths } from '../src/main/temp-files/open-files'
 
@@ -111,10 +114,71 @@ it('deletes an item nothing changed in for seven days, and keeps one with a newe
   expect(readdirSync(tmp).sort()).toEqual(['mixed', 'new folder'])
 })
 
-it('deletes nothing six days after the last change', () => {
+it('deletes nothing an hour before the seven days are over', () => {
   write(join(tmp, 'folder', 'a.txt'))
-  expect(clearAfter(6)).toEqual({ cleared: [], kept: [], held: [] })
+  expect(clearAfter(7 - 1 / 24)).toEqual({ cleared: [], kept: [], held: [] })
   expect(existsSync(join(tmp, 'folder', 'a.txt'))).toBe(true)
+})
+
+/** Clears as of seven days after `mark`: what was there before it is unused, what came after is not. */
+const clearFrom = (mark: number, open: () => readonly string[] | null = () => []) =>
+  clearTempFiles(data, { now: () => mark + UNUSED_FOR_MS, open, platform: process.platform })
+async function mark(): Promise<number> {
+  await pause(60)
+  const now = Date.now()
+  await pause(60)
+  return now
+}
+
+it('keeps something old that was only just moved in', async () => {
+  write(join(root, 'elsewhere', 'folder', 'a.txt'))
+  write(join(root, 'elsewhere', 'file.txt'))
+  const moved = await mark()
+  for (const name of ['folder', 'file.txt'])
+    renameSync(join(root, 'elsewhere', name), join(tmp, name))
+  expect(clearFrom(moved).cleared).toEqual([])
+  expect(readdirSync(tmp).sort()).toEqual(['file.txt', 'folder'])
+})
+
+it('goes by the item alone: not by what a link in it points to, nor by a new link to its file', async () => {
+  const outside = join(root, 'outside')
+  mkdirSync(outside)
+  mkdirSync(join(tmp, 'links'))
+  symlinkSync(outside, join(tmp, 'links', 'inner'), windows ? 'junction' : 'dir')
+  const shared = write(join(tmp, 'shared', 'a.txt'))
+  linkSync(shared, join(outside, 'first.txt'))
+  const later = await mark()
+  write(join(outside, 'new.txt'))
+  linkSync(shared, join(outside, 'second.txt'))
+  expect(clearFrom(later).cleared).toEqual(['links', 'shared'])
+  expect(readdirSync(outside).sort()).toEqual(['first.txt', 'new.txt', 'second.txt'])
+})
+
+it.skipIf(windows)('looks once more just before an item goes', async () => {
+  write(join(tmp, 'folder', 'a.txt'))
+  const later = await mark()
+  const result = clearFrom(later, () => {
+    write(join(tmp, 'folder', 'b.txt'))
+    return []
+  })
+  expect(result).toEqual({ cleared: [], kept: [], held: [] })
+  expect(readdirSync(join(tmp, 'folder')).sort()).toEqual(['a.txt', 'b.txt'])
+})
+
+it.skipIf(process.platform !== 'darwin')('does not enter a disk mounted in an item', () => {
+  const at = join(tmp, 'job', 'disk')
+  const image = join(root, 'disk.dmg')
+  mkdirSync(at, { recursive: true })
+  const disk = (...args: string[]) => execFileSync('hdiutil', args, { stdio: 'ignore' })
+  disk('create', '-size', '10m', '-fs', 'APFS', '-volname', 'Fictional', image)
+  disk('attach', image, '-nobrowse', '-mountpoint', at)
+  try {
+    write(join(at, 'keep.txt'))
+    expect(clearAfter(8).kept).toEqual([{ name: 'job', why: 'unsure' }])
+    expect(existsSync(join(at, 'keep.txt'))).toBe(true)
+  } finally {
+    disk('detach', at, '-force')
+  }
 })
 
 it('touches nothing outside the temp folder', () => {
@@ -191,6 +255,36 @@ it.skipIf(process.platform !== 'darwin')('keeps an open item whatever its name',
     closeSync(handle)
     expect(clearAfter(8, openPaths()).cleared, JSON.stringify(name)).toEqual([name])
   }
+})
+
+it('keeps a program that runs from an item, its working folder elsewhere', async () => {
+  const program = join(tmp, 'tool', windows ? 'server.exe' : 'server')
+  write(join(tmp, 'tool', 'data.json'), '{}')
+  copyFileSync(process.execPath, program)
+  chmodSync(program, 0o755)
+  const child = spawn(program, ['-e', 'console.log(1); setInterval(() => {}, 1000)'], {
+    cwd: root,
+    stdio: ['ignore', 'pipe', 'ignore'],
+  })
+  const gone = new Promise((ended) => child.once('exit', ended))
+  try {
+    await new Promise((started) => child.stdout.once('data', started))
+    expect(clearAfter(8, windows ? [] : openPaths()).held).toEqual(['tool'])
+    expect(readdirSync(join(tmp, 'tool')).sort()).toHaveLength(2)
+  } finally {
+    child.kill()
+    await gone
+  }
+  await vi.waitFor(() =>
+    expect(clearAfter(8, windows ? [] : openPaths()).cleared).toEqual(['tool']),
+  )
+})
+
+it.skipIf(windows)('says when the open files could not be read', () => {
+  const nobody = vi.spyOn(process, 'getuid').mockReturnValue(987_654)
+  expect(openPaths()).toBeNull()
+  nobody.mockRestore()
+  expect(openPaths()).not.toBeNull()
 })
 
 it('keeps an item a program is running in', async () => {
@@ -326,6 +420,8 @@ it('keeps a git folder whose files are elsewhere', () => {
 })
 
 it('keeps a git folder git cannot read', () => {
+  // Nor may it take one higher up for this one.
+  git(root, 'init', '-q')
   write(join(tmp, 'broken', '.git'), 'gitdir: /nowhere/at/all')
   write(join(tmp, 'hollow', '.git', 'description'))
   expect(clearAfter(8).kept).toEqual([
@@ -383,6 +479,20 @@ it('never touches a worktree elsewhere of which a copy is in the folder', () => 
   })
   expect(contents(live)).toEqual(before)
   expect(git(live, 'status', '--porcelain')).toBe('?? new.txt')
+})
+
+it('keeps a code copy with a change in its submodule', () => {
+  const files = ['-c', 'protocol.file.allow=always']
+  const source = repository(join(root, 'source'))
+  git(source, ...files, 'submodule', '--quiet', 'add', repository(join(root, 'lib')), 'lib')
+  git(source, 'config', '-f', '.gitmodules', 'submodule.lib.ignore', 'all')
+  git(source, 'commit', '-qam', 'lib')
+  const copy = clone(join(tmp, 'job'))
+  git(copy, ...files, 'submodule', '--quiet', 'update', '--init')
+  git(join(copy, 'lib'), 'remote', 'set-url', 'origin', 'https://example.invalid/lib.git')
+  expect(clearAfter(6.9).kept).toEqual([])
+  writeFileSync(join(copy, 'lib', 'notes.txt'), 'changed')
+  expect(clearAfter(8).kept).toEqual([{ name: 'job', why: 'unsaved' }])
 })
 
 it('keeps a worktree with a submodule, whose commits are in its record', () => {

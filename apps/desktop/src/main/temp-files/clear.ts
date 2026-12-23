@@ -27,24 +27,33 @@ interface Seams {
 }
 const SEAMS: Seams = { now: Date.now, open: openPaths, platform: process.platform }
 
-/** A new link to a file elsewhere changes its ctime, so a linked file goes by its other times. */
+/** A new link to a file elsewhere changes its ctime, so a linked file goes by what was last written. */
 const changedAt = (one: Stats): number =>
-  Math.max(one.mtimeMs, one.birthtimeMs, one.isFile() && one.nlink > 1 ? 0 : one.ctimeMs)
+  Math.max(one.mtimeMs, one.isFile() && one.nlink > 1 ? 0 : one.ctimeMs)
 
 const codeOf = (error: unknown): string | undefined => (error as NodeJS.ErrnoException).code
 
+interface Inside {
+  readonly repositories: GitFolder[]
+  /** Files Windows runs as they are, without keeping the folder they are in. */
+  readonly programs: string[]
+}
+const PROGRAM = /\.(exe|com|dll|node)$/i
+
 /**
- * What is in an item: `recent` as soon as one thing in it is, else the git folders found. A link is
+ * What is in an item: `recent` as soon as one thing in it is, else what has to be asked about. A link is
  * looked at and never followed, and another disk mounted inside is not entered: that is `unsure`.
  */
-function lookThrough(item: string, disk: number, since: number): 'recent' | 'unsure' | GitFolder[] {
+function lookThrough(item: string, disk: number, since: number): 'recent' | 'unsure' | Inside {
   const found: GitFolder[] = []
+  const programs: string[] = []
   const left = [item]
   try {
     while (left.length > 0) {
       const path = left.pop()!
       const one = lstatSync(path)
       if (changedAt(one) > since) return 'recent'
+      if (one.isFile() && PROGRAM.test(path)) programs.push(path)
       if (!one.isDirectory()) continue
       if (one.dev !== disk) return 'unsure'
       const names = readdirSync(path)
@@ -59,7 +68,7 @@ function lookThrough(item: string, disk: number, since: number): 'recent' | 'uns
     // Something went away while it was read: a program is at work there.
     return codeOf(error) === 'ENOENT' ? 'recent' : 'unsure'
   }
-  return found
+  return { repositories: found, programs }
 }
 
 /** Deletes a folder or a link itself; on a failure what is left is tried again next time. */
@@ -107,7 +116,7 @@ export function clearTempFiles(data: string, seams: Seams = SEAMS): TempFilesCle
       continue
     }
     const records: string[] = []
-    const why = inside
+    const why = inside.repositories
       .map((repo) => unsavedWorkIn(repo, item, records))
       .reduce<KeptWhy | null>((worst, one) => (worst === 'unsaved' ? worst : (one ?? worst)), null)
     if (why !== null) {
@@ -116,7 +125,7 @@ export function clearTempFiles(data: string, seams: Seams = SEAMS): TempFilesCle
     }
     if (seams.platform === 'win32') {
       // Windows refuses to rename a folder with something open in it, but not always an open file.
-      if (isOpenOnWindows(item)) {
+      if (isOpenOnWindows(item, inside.programs)) {
         held.push(name)
         continue
       }
@@ -128,7 +137,7 @@ export function clearTempFiles(data: string, seams: Seams = SEAMS): TempFilesCle
       }
     }
     // Judging took a moment; look once more just before it goes.
-    if (inside.length > 0 && !Array.isArray(lookThrough(item, disk, since))) continue
+    if (typeof lookThrough(item, disk, since) === 'string') continue
     const going = join(folder, GOING + randomUUID())
     try {
       renameSync(item, going)

@@ -45,13 +45,22 @@ export function openIn(open: readonly string[], folder: string, name: string): b
 
 /** Opens a file with nobody else allowed, which fails while a program has it open. */
 const ALONE = 0x10000000
-
-export function isOpenOnWindows(item: string): boolean {
-  if (!lstatSync(item).isFile()) return false
+const canOpen = (file: string, how: number): boolean => {
   try {
-    closeSync(openSync(item, constants.O_RDONLY | ALONE))
-    return false
-  } catch {
+    closeSync(openSync(file, how | ALONE))
     return true
+  } catch {
+    return false
   }
+}
+
+/**
+ * What Windows would let go all the same: a file on its own that is open, and the files of a program
+ * that runs, which can't be opened for writing.
+ */
+export function isOpenOnWindows(item: string, programs: readonly string[]): boolean {
+  return (
+    (lstatSync(item).isFile() && !canOpen(item, constants.O_RDONLY)) ||
+    programs.some((file) => !canOpen(file, constants.O_RDWR))
+  )
 }
