@@ -77,6 +77,7 @@ function retirePreparation(cancel = false) {
 }
 const selected = ref<PluginCard | null>(null),
   confirmation = ref<PluginCard | null>(null),
+  section = ref<HTMLElement | null>(null),
   stage = ref<HTMLElement | null>(null),
   configurationState = ref<'loading' | 'ready' | 'error'>('loading')
 const shown = computed(() =>
@@ -318,6 +319,17 @@ async function configure(card: PluginCard) {
   })
   if (stage.value) observer.observe(stage.value)
 }
+/** What a press opened in a card can lie below the window's edge. */
+async function showInCard(card: PluginCard, part: string) {
+  await nextTick()
+  section.value
+    ?.querySelector(`[data-plugin="${card.id}"] [data-cy="${part}"]`)
+    ?.scrollIntoView({ block: 'nearest' })
+}
+function askUninstall(card: PluginCard) {
+  confirmation.value = card
+  void showInCard(card, 'plugin-confirmation')
+}
 async function preview(action: 'install' | 'update', card: PluginCard) {
   if (busy.value || card.mutationBlocked) return
   retirePreparation(true)
@@ -355,6 +367,7 @@ async function preview(action: 'install' | 'update', card: PluginCard) {
   const { installed, changes } = parsed.data
   if (action === 'update' && installed && !changes.authors && !changes.permissions)
     await change('update', card)
+  else await showInCard(card, 'plugin-review-details')
 }
 async function cancelReview() {
   retirePreparation(true)
@@ -486,6 +499,7 @@ onUnmounted(() => {
 </script>
 <template>
   <section
+    ref="section"
     class="plugins-section"
     :class="{ configuring: selected }"
     :aria-busy="listState === null"
@@ -754,7 +768,7 @@ onUnmounted(() => {
             :disabled="busy"
             type="button"
             data-cy="plugin-uninstall"
-            @click="confirmation = card"
+            @click="askUninstall(card)"
           >
             Uninstall
           </button>

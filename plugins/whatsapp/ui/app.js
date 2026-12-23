@@ -64,9 +64,11 @@ function drawLink(state, snapshot) {
   $('account').textContent = state === 'linked' ? snapshot.status.account : ''
   show('account', state === 'linked' && snapshot.status.account !== '')
   const qr = state === 'pairing' ? snapshot.status.qr : null
+  const appears = qr !== null && $('pairing').hidden
   if (qr) drawCode(qr)
   else drawnCode = ''
   show('pairing', qr !== null)
+  if (appears) $('code').scrollIntoView({ block: 'nearest' })
   show('expired', state === 'unlinked' && snapshot.status.expired)
   show('remove-on-phone', snapshot.status.removeOnPhone === true)
   show('link-phone', state === 'unlinked' && !snapshot.status.expired)

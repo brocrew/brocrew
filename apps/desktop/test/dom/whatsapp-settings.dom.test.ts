@@ -78,6 +78,7 @@ async function settingsPage() {
         requests: Array<{ method: string; payload: { action?: string; enabled?: boolean } }>
         fail: boolean
         snapshot: {
+          status: { state: string; account: string; qr: { size: number; bits: string } | null }
           groups: Array<{ jid: string; name: string; canWrite: boolean; watching?: string[] }>
         }
       }
@@ -262,4 +263,24 @@ it('shows watching conversations on their existing group row and removes the lab
   group.watching = []
   await refresh()
   expect(p.doc.querySelector('.group-watchers')).toBeNull()
+})
+
+it.each([420, 200])('shows the whole code in a window part %i px high', async (height) => {
+  const p = await settingsPage()
+  const frame = p.doc.defaultView!.frameElement as HTMLIFrameElement
+  frame.style.height = `${String(height)}px`
+  const size = 61
+  p.fixture.snapshot.status = {
+    state: 'pairing',
+    account: '',
+    qr: { size, bits: '10'.repeat(size * size).slice(0, size * size) },
+  }
+  const code = p.doc.querySelector<HTMLCanvasElement>('#code')!
+  await vi.waitFor(() => expect(p.doc.querySelector<HTMLElement>('#pairing')!.hidden).toBe(false), {
+    timeout: 5000,
+  })
+  const box = code.getBoundingClientRect()
+  expect(box.width).toBeCloseTo(box.height, 0)
+  expect(box.top).toBeGreaterThanOrEqual(0)
+  expect(box.bottom).toBeLessThanOrEqual(p.doc.defaultView!.innerHeight)
 })
