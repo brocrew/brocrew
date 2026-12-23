@@ -211,8 +211,6 @@ export function buildFileToolDefs(): ToolDef[] {
       async run(a, deps) {
         const ms = timeoutOf(a)
         const tab = await useTab(deps, a)
-        deps.tabs.resolve(a.tabId as string, generationOf(deps))
-        usableProfile(deps, tab.profile)
         const now = Date.now()
         tab.pendingDownloads = tab.pendingDownloads.filter((d) => now - d.at <= PENDING_DOWNLOAD_MS)
         const waiting = tab.pendingDownloads.shift()

@@ -774,8 +774,6 @@ export function buildToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const tab = await useTab(deps, a)
-        deps.tabs.resolve(a.tabId as string, generationOf(deps))
-        usableProfile(deps, tab.profile)
         const applied = await answerDialog(tab, {
           accept: a.accept === true,
           ...(a.promptText !== undefined ? { promptText: a.promptText as string } : {}),
@@ -873,8 +871,6 @@ export function buildToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const tab = await useTab(deps, a)
-        deps.tabs.resolve(a.tabId as string, generationOf(deps))
-        usableProfile(deps, tab.profile)
         return {
           json: {
             last: tab.console.lastSeq,
@@ -898,8 +894,6 @@ export function buildToolDefs(): ToolDef[] {
       },
       async run(a, deps) {
         const tab = await useTab(deps, a)
-        deps.tabs.resolve(a.tabId as string, generationOf(deps))
-        usableProfile(deps, tab.profile)
         const type = typeof a.type === 'string' ? a.type.toLowerCase() : null
         const needle = typeof a.urlIncludes === 'string' ? a.urlIncludes.toLowerCase() : null
         const limit = typeof a.limit === 'number' ? a.limit : DEFAULT_NETWORK_LIMIT

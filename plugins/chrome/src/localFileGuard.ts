@@ -7,10 +7,9 @@ import {
   same,
   type PathApi,
 } from '../../shared/local-file-path.js'
-import { openResolvedFile } from '../../shared/file-reader.js'
+import { openResolvedFile, type ResolvedFileFs } from '../../shared/file-reader.js'
 import * as fs from 'node:fs'
 import * as os from 'node:os'
-import type { Readable } from 'node:stream'
 export class LocalFileGuardError extends Error {}
 export interface LocalFileGuardConfig {
   roots: string[]
@@ -21,30 +20,8 @@ export interface LocalFileGuardConfig {
   platform?: NodeJS.Platform
   fs?: GuardFs
 }
-type GuardFs = Pick<
-  typeof fs,
-  | 'lstatSync'
-  | 'fstatSync'
-  | 'statSync'
-  | 'openSync'
-  | 'closeSync'
-  | 'readSync'
-  | 'read'
-  | 'readlinkSync'
-  | 'constants'
-> & {
-  realpathSync: Pick<typeof fs.realpathSync, 'native'> & ((p: string) => string)
-}
-export interface GuardedFile {
-  fd: number
-  size: number
-  name: string
-  extension: string
-  realPath: string
-  stream(): Readable
-  readAll(): Buffer
-  close(): void
-}
+type GuardFs = ResolvedFileFs & Pick<typeof fs, 'readSync'>
+export type GuardedFile = ReturnType<typeof openResolvedFile> & { readAll(): Buffer }
 const DEFAULT_MAX_BYTES = 50 * 1024 * 1024
 interface ConfigOpts {
   platform?: NodeJS.Platform

@@ -16,6 +16,16 @@ function diskAccess<T>(
 ): T {
   return deps.store.shared ? deps.store.shared.withDiskAccess(name, write, work) : work()
 }
+/** Opens a visible window on a page and tells the agent what the person has to do there. */
+async function askInWindow(
+  deps: Parameters<ToolDef['run']>[1],
+  name: string,
+  url: string,
+  message: string,
+) {
+  await deps.windows.open(name, url, () => usableProfile(deps, name), deps.signal)
+  return { json: { status: 'opened', message: `${message} ${TABS_DIE}` } }
+}
 function checkUnpackedFolder(folder: string, guard: Parameters<typeof openGuardedFile>[1]): void {
   const file = openGuardedFile(path.join(folder, 'manifest.json'), guard)
   let manifest: unknown
@@ -70,37 +80,21 @@ export function buildProfileToolDefs(): ToolDef[] {
             )
           )
             return { json: { status: 'already-installed', id } }
-          await deps.windows.open(
+          return askInWindow(
+            deps,
             name,
             webStoreUrl(id),
-            () => usableProfile(deps, name),
-            deps.signal,
+            'A Chrome window opened on the extension page. The user has to press "Add to Chrome".',
           )
-          return {
-            json: {
-              status: 'opened',
-              message:
-                'A Chrome window opened on the extension page. The user has to press "Add to Chrome". ' +
-                TABS_DIE,
-            },
-          }
         }
         if (/^https?:/i.test(source)) throw new ToolError('only Chrome Web Store URLs are accepted')
         checkUnpackedFolder(source, deps.guard())
-        await deps.windows.open(
+        return askInWindow(
+          deps,
           name,
           'chrome://extensions',
-          () => usableProfile(deps, name),
-          deps.signal,
+          'A Chrome window opened on the extensions page. The user has to turn on Developer mode, press "Load unpacked" and pick the folder.',
         )
-        return {
-          json: {
-            status: 'opened',
-            message:
-              'A Chrome window opened on the extensions page. The user has to turn on Developer mode, press "Load unpacked" and pick the folder. ' +
-              TABS_DIE,
-          },
-        }
       },
     },
     {
@@ -145,20 +139,12 @@ export function buildProfileToolDefs(): ToolDef[] {
           )
         )
           throw new ToolError('that extension is not installed in this profile')
-        await deps.windows.open(
+        return askInWindow(
+          deps,
           name,
           `chrome://extensions/?id=${id}`,
-          () => usableProfile(deps, name),
-          deps.signal,
+          'A Chrome window opened on the extension. The user has to click "Remove".',
         )
-        return {
-          json: {
-            status: 'opened',
-            message:
-              'A Chrome window opened on the extension. The user has to click "Remove". ' +
-              TABS_DIE,
-          },
-        }
       },
     },
     {

@@ -153,45 +153,11 @@ func newAPI(cfg config, s *session, unlinked func()) http.Handler {
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"groups": groups})
 	})
-	post("/chats", func(w http.ResponseWriter, r *http.Request) {
-		var q listQuery
-		if code := decodeJSONBody(w, r, &q); code != "" {
-			writeCode(w, code)
-			return
-		}
-		rows, err := s.store.listChats(r.Context(), q)
-		if err != nil {
-			writeCode(w, "unavailable")
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"chats": rows})
-	})
-	post("/messages", func(w http.ResponseWriter, r *http.Request) {
-		var q listQuery
-		if code := decodeJSONBody(w, r, &q); code != "" {
-			writeCode(w, code)
-			return
-		}
-		rows, err := s.store.listMessages(r.Context(), q)
-		if err != nil {
-			writeCode(w, "unavailable")
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"messages": rows})
-	})
-	post("/contacts", func(w http.ResponseWriter, r *http.Request) {
-		var q listQuery
-		if code := decodeJSONBody(w, r, &q); code != "" {
-			writeCode(w, code)
-			return
-		}
-		rows, err := s.store.searchContacts(r.Context(), q.Query)
-		if err != nil {
-			writeCode(w, "unavailable")
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{"contacts": rows})
-	})
+	post("/chats", listed("chats", s.store.listChats))
+	post("/messages", listed("messages", s.store.listMessages))
+	post("/contacts", listed("contacts", func(ctx context.Context, q listQuery) ([]contactRow, error) {
+		return s.store.searchContacts(ctx, q.Query)
+	}))
 	post("/media", func(w http.ResponseWriter, r *http.Request) {
 		var request mediaRequest
 		if code := decodeJSONBody(w, r, &request); code != "" {
@@ -264,6 +230,23 @@ func newAPI(cfg config, s *session, unlinked func()) http.Handler {
 		writeSendResult(w, att, err)
 	})
 	return mux
+}
+
+// listed answers one kind of row from the message store, under its name.
+func listed[Row any](name string, list func(context.Context, listQuery) ([]Row, error)) func(http.ResponseWriter, *http.Request) {
+	return func(w http.ResponseWriter, r *http.Request) {
+		var q listQuery
+		if code := decodeJSONBody(w, r, &q); code != "" {
+			writeCode(w, code)
+			return
+		}
+		rows, err := list(r.Context(), q)
+		if err != nil {
+			writeCode(w, "unavailable")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{name: rows})
+	}
 }
 
 func writeSendResult(w http.ResponseWriter, att attachment, err error) {

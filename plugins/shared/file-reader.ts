@@ -49,7 +49,7 @@ export function fileReader(
   }
 }
 
-type ResolvedFileFs = Pick<
+export type ResolvedFileFs = Pick<
   typeof fs,
   | 'lstatSync'
   | 'fstatSync'
