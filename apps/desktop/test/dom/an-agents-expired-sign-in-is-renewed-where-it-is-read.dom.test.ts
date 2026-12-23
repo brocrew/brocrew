@@ -4,18 +4,17 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { answerTheCatalogue } from './answered-catalogue'
 import { nextTick, type Component } from 'vue'
 import ConversationPane from '../../src/renderer/src/components/ConversationPane.vue'
-import SessionDrawer from '../../src/renderer/src/components/SessionDrawer.vue'
 import {
   forgetProfileSignIns,
   useProfileSignIn,
 } from '../../src/renderer/src/composables/useProfileSignIn'
 import type { AuthState, CreatedSession } from '../../src/shared/runtime-ipc'
 import { CAPABILITY_FIXTURE } from '../provider-capability-fixture'
-import { drawerProps, META, mount, paneProps, record, unmountAll } from './harness'
+import { META, mount, paneProps, record, unmountAll } from './harness'
 
 /**
  * An agent's own profile sign-in, renewed where the person reads that it expired: in its
- * conversation, under the refusal, and on its card. The gestures name that agent's profile, never
+ * conversation, under the refusal. The gestures name that agent's profile, never
  * the default one.
  */
 
@@ -206,22 +205,20 @@ describe('an agent’s expired sign-in, renewed where it is read', () => {
     expect(m.host.querySelector('[data-cy="pane-sign-in"]')).toBeNull()
   })
 
-  it('🔴 its agent card shows the same panel, and its gesture names the agent’s profile', async () => {
-    const runtime = theBridge()
-    // The conversation has already learned the sign-in expired; the card reads the same answer.
-    await useProfileSignIn('codex', PROFILE).check()
+  it('with the agent’s card open beside it, the sign-in is offered once, in the conversation', async () => {
+    theBridge()
+    const r = record([])
+    r.meta = SESSION
+    r.error = EXPIRED.reason
     const m = mount(
-      SessionDrawer as never,
-      drawerProps({ session: SESSION, capabilities: CAPABILITY_FIXTURE, tab: 'open' }),
-      { width: 560, height: 900 },
+      ConversationPane as Component,
+      paneProps({ record: r, capabilities: CAPABILITY_FIXTURE, drawerOpen: true }),
+      { width: 1200, height: 900 },
     )
     await settled()
-
-    const card = m.q('card-sign-in')
-    expect(card.querySelector('[data-cy="sign-in-panel"]')).not.toBeNull()
-    card.querySelector<HTMLElement>('[data-cy="sign-in-start"]')!.click()
-    await settled()
-    expect(runtime.signInProvider).toHaveBeenCalledWith({ provider: 'codex', profileId: PROFILE })
+    expect(m.all('panel-body')).toHaveLength(1)
+    expect(m.all('sign-in-panel')).toHaveLength(1)
+    expect(m.q('pane-sign-in').querySelector('[data-cy="sign-in-panel"]')).not.toBeNull()
   })
 
   /** What the host answers for one sign-in: the plain check, then what a press asks. */
@@ -240,12 +237,6 @@ describe('an agent’s expired sign-in, renewed where it is read', () => {
     provider: 'claude',
     ref: { ...META.ref!, provider: 'claude' },
   }
-  const onTheCard = () =>
-    mount(
-      SessionDrawer as never,
-      drawerProps({ session: CLAUDE, capabilities: CAPABILITY_FIXTURE, tab: 'open' }),
-      { width: 560, height: 900 },
-    )
   const inTheConversation = () => {
     const r = record([])
     r.meta = CLAUDE
@@ -256,60 +247,45 @@ describe('an agent’s expired sign-in, renewed where it is read', () => {
     )
   }
 
-  it.each([
-    ['card-sign-in', onTheCard],
-    ['pane-sign-in', inTheConversation],
-  ])(
-    'Check again in %s asks the provider’s program about a refused sign-in',
-    async (where, open) => {
-      const runtime = answering(REFUSED, { state: 'usable', login: 'account', expiresAt: null })
-      await useProfileSignIn('claude', PROFILE).check()
-      const m = open()
-      await settled()
-      m.q(where).querySelector<HTMLElement>('[data-cy="sign-in-check"]')!.click()
-      await settled()
-      expect(runtime.checkProviderAuth).toHaveBeenLastCalledWith({
-        provider: 'claude',
-        profileId: PROFILE,
-        probe: true,
-      })
-      expect(m.host.querySelector('[data-cy="sign-in-panel"]')).toBeNull()
-    },
-  )
+  it('Check again asks the provider’s program about a refused sign-in', async () => {
+    const runtime = answering(REFUSED, { state: 'usable', login: 'account', expiresAt: null })
+    await useProfileSignIn('claude', PROFILE).check()
+    const m = inTheConversation()
+    await settled()
+    m.q('pane-sign-in').querySelector<HTMLElement>('[data-cy="sign-in-check"]')!.click()
+    await settled()
+    expect(runtime.checkProviderAuth).toHaveBeenLastCalledWith({
+      provider: 'claude',
+      profileId: PROFILE,
+      probe: true,
+    })
+    expect(m.host.querySelector('[data-cy="sign-in-panel"]')).toBeNull()
+  })
 
-  it.each([
-    ['card-sign-in', onTheCard],
-    ['pane-sign-in', inTheConversation],
-  ])(
-    'Check again in %s keeps the offer when the program could not say either',
-    async (where, open) => {
-      answering(REFUSED, COULD_NOT)
-      await useProfileSignIn('claude', PROFILE).check()
-      const m = open()
-      await settled()
-      const panel = m.q(where).querySelector('[data-cy="sign-in-panel"]')
-      m.q(where).querySelector<HTMLElement>('[data-cy="sign-in-check"]')!.click()
-      await settled()
-      // The same panel all along, so it never went away in between.
-      expect(m.q(where).querySelector('[data-cy="sign-in-panel"]')).toBe(panel)
-      expect(m.q(where).textContent).toContain('Sign-in no longer works.')
-    },
-  )
+  it('Check again keeps the offer when the program could not say either', async () => {
+    answering(REFUSED, COULD_NOT)
+    await useProfileSignIn('claude', PROFILE).check()
+    const m = inTheConversation()
+    await settled()
+    const panel = m.q('pane-sign-in').querySelector('[data-cy="sign-in-panel"]')
+    m.q('pane-sign-in').querySelector<HTMLElement>('[data-cy="sign-in-check"]')!.click()
+    await settled()
+    // The same panel all along, so it never went away in between.
+    expect(m.q('pane-sign-in').querySelector('[data-cy="sign-in-panel"]')).toBe(panel)
+    expect(m.q('pane-sign-in').textContent).toContain('Sign-in no longer works.')
+  })
 
-  it.each([
-    ['card-sign-in', onTheCard],
-    ['pane-sign-in', inTheConversation],
-  ])('Check again in %s keeps the offer to sign in while signed out', async (where, open) => {
+  it('Check again keeps the offer to sign in while signed out', async () => {
     const runtime = answering(SIGNED_OUT, COULD_NOT)
     await useProfileSignIn('claude', PROFILE).check()
-    const m = open()
+    const m = inTheConversation()
     await settled()
-    m.q(where).querySelector<HTMLElement>('[data-cy="sign-in-check"]')!.click()
+    m.q('pane-sign-in').querySelector<HTMLElement>('[data-cy="sign-in-check"]')!.click()
     await settled()
     expect(runtime.checkProviderAuth).toHaveBeenLastCalledWith({
       provider: 'claude',
       profileId: PROFILE,
     })
-    expect(m.q(where).querySelector('[data-cy="sign-in-panel"]')).not.toBeNull()
+    expect(m.q('pane-sign-in').querySelector('[data-cy="sign-in-panel"]')).not.toBeNull()
   })
 })
