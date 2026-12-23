@@ -540,7 +540,7 @@ export function useRuntimeScreenReadings({
    * over or with a command out, and `keep` cancels that if it comes back.
    */
   watch(onScreenNow, (now, was) => {
-    if (was !== null) store.forget(was)
+    if (was !== null) store.forget(was, !draftedConversations().includes(was))
     if (now !== null) store.keep(now)
   })
   watch(conversationsHeld, (now, before) => {
