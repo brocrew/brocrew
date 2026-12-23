@@ -133,6 +133,8 @@ const count = (m: Mounted, hook: string) => m.q(hook).textContent?.trim()
 
 it('uses a pointer and does not select text when dragged across sidebar controls', async () => {
   const m = await rail([row('browse', 'reviewer', 1)])
+  // A row moves when the app's font replaces the fallback, and the mouse is aimed where it was.
+  await drawnReady()
   const mouse = await cdp()
   const frame = window.frameElement?.getBoundingClientRect()
   const pageX = (x: number) => (frame ? frame.left + (x * frame.width) / window.innerWidth : x)
