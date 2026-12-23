@@ -13,7 +13,7 @@
       "path": "ui/app.js",
       "sourceSha256": "12d273181e62b6cca82618d94bb768e01cd358b8fb957f08e1e5a70bb767316d",
       "destinationSha256": "654ed310b362933ddf63feb01913d351f12fa8ea204bea2970fe63d8da810f96",
-      "change": "reply decoder from slice 12b plus draw()-only profile grouping; RPC/actions unchanged"
+      "change": "new reply decoder plus draw()-only profile grouping; RPC/actions unchanged"
     },
     {
       "path": "ui/style.css",
