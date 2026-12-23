@@ -47,11 +47,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          run=$(node -p "require('./scripts/first-start-windows.json').run")
+          artifact=$(node -p "require('./scripts/first-start-windows.json').artifact")
           mkdir -p /c/bc/installers && cd /c/bc/installers
           curl -fsSL -o old.exe https://github.com/brocrew/brocrew/releases/download/v0.2.71/BroCrew-Setup-0.2.71-x64.exe
           echo "6e133373cf46f86083242a10cc41bd7a4c0d0caaf6f2c1631caba269a5224ac9  old.exe" | sha256sum -c -
-          run=$(node -p "require('$GITHUB_WORKSPACE/scripts/first-start-windows.json').run")
-          artifact=$(node -p "require('$GITHUB_WORKSPACE/scripts/first-start-windows.json').artifact")
           gh run download "$run" --repo "$GITHUB_REPOSITORY" -n "$artifact" -D newdl
           find newdl -name '*.exe' | head -3
           cp "$(find newdl -name 'BroCrew-Setup-*-x64.exe' | head -1)" new.exe
