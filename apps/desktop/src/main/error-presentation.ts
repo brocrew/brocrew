@@ -20,8 +20,6 @@ type Display = Required<Omit<ErrorPresentation, 'providersWords' | 'whileOpen'>>
 /** When this app was opened: a line written before then may promise only what outlives a restart. */
 const OPENED_AT = Date.now()
 
-const AUTH_ERROR_NOTICE =
-  'This profile’s sign-in was rejected, so this conversation cannot continue. Start a new conversation to sign in again — the launcher will offer it.'
 const GENERIC_STALE_NOTICE =
   'The sign-in this conversation was launched with is no longer valid. Its transcript is kept. ' +
   'Check the provider’s sign-in in Providers before continuing.'
@@ -42,6 +40,10 @@ export function billingNotice(name: string | undefined, onAServer = false): stri
       : ` Or save an API key under “API key” on the ${name} card in Providers; conversations ` +
         'started after that run on it.')
   )
+}
+
+function refusedSignInNotice(name = 'The provider'): string {
+  return `${name} refused this sign-in. Sign in again in Settings → Providers.`
 }
 
 export function replacedSignInNotice(name: string): string {
@@ -155,7 +157,7 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
     const message =
       observed.replacesRefusedSignIn === true && name !== undefined
         ? replacedSignInNotice(name)
-        : AUTH_ERROR_NOTICE
+        : refusedSignInNotice(name)
     return presented(observed, {
       message,
       level: 'error',
