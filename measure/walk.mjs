@@ -222,9 +222,11 @@ try {
       await press('[data-cy=new-conversation]'); await wait(3000); await fill(); log('BEFORE', await now()); log('DROPPED', sh('hit', 'network', hung)); await press('[data-cy=send-prompt]'); await wait(6000); log('CANCEL', await cancel())
       log('NOTICED', await until(async () => /Disconnected|can.t|reach/i.test(await words('main')), 65), await now())
       if (!/Disconnected|can.t|reach/i.test(await words('main'))) { await press('[data-cy=rail-settings]'); await wait(1500); await press('[data-cy=new-conversation]'); log('OPENED DURING THE OUTAGE', await until(async () => /Disconnected\./.test(await words('main')), 100)); await fill(); log('NOTICED THEN', await now()) }
-      await shot('network-gone'); await record(); await wait(40000); await recorded('gone for 40 s more'); log('STILL GONE', await now()); await record(); log('BACK', sh('heal', 'network', hung)); const back = Date.now(), at_ = () => ((Date.now() - back) / 1000).toFixed(0) + ' s'
+      await shot('network-gone'); await page.locator('[data-cy=server-folder]').first().click().catch(() => {}); await page.keyboard.type('x'); await record(); await wait(40000); await recorded('gone for 40 s more')
+      const caret = async () => page.evaluate(() => `caret in ${document.activeElement?.dataset?.cy ?? document.activeElement?.tagName}, folder ${document.querySelector('[data-cy=server-folder]')?.value}`)
+      log('STILL GONE', await caret(), '|', await now()); await record(); log('BACK', sh('heal', 'network', hung)); const back = Date.now(), at_ = () => ((Date.now() - back) / 1000).toFixed(0) + ' s'
       for (const s of [5, 20, 40, 65, 95]) { await wait(Math.max(0, back + s * 1000 - Date.now())); log('PAGE LEFT ALONE', at_(), await now()) }
-      await recorded('left alone')
+      await recorded('left alone'); log('CARET', await caret())
       await shot('network-left-alone'); await press('[data-cy=rail-settings]'); await wait(1500); await press('[data-cy=new-conversation]'); await wait(4000); await fill(); log('PAGE OPENED ANEW', at_(), await now()); await wait(12000); log('PAGE OPENED ANEW', at_(), await now()); await shot('network-opened-anew')
       log('CHECK AGAIN', await page.evaluate(() => { const b = [...document.querySelectorAll('main button')].find((e) => /^Check again$/.test(e.innerText.trim())); b?.click(); return b ? 'pressed' : 'no such button' })); await wait(8000); await fill(); await wait(300); log('AFTER THE CHECK', at_(), await now())
       log('START', await press('[data-cy=send-prompt]'), await until(async () => /Answer \d+\./.test(await words('main')), 40)); await shot('network-the-end'); await end()
