@@ -380,7 +380,8 @@ describe('an answer is kept only while the same file answers', () => {
     const versions = join(dir, 'versions')
     mkdirSync(versions)
     const before = aClaude(join(versions, '2.1.290'), '2.1.290')
-    const after = aClaude(join(versions, '2.1.292'), '2.1.292')
+    // Above any tested version the app will name, so this test does not change with that number.
+    const after = aClaude(join(versions, '999.0.0'), '999.0.0')
     // Equal sizes and timestamps still name different files after an installer replaces a link.
     const sameTime = new Date(1_700_000_000_000)
     utimesSync(before, sameTime, sameTime)
@@ -399,7 +400,7 @@ describe('an answer is kept only while the same file answers', () => {
     if (process.platform === 'win32') linkSync(after, link)
     else symlinkSync(after, link)
     const { claude } = await read()
-    expect(claude.version).toBe('2.1.292')
+    expect(claude.version).toBe('999.0.0')
     expect(claude.program?.standing).toBe('newer-than-tested')
     // ⚑ The update that landed is said, until the next one.
     expect(claude.program?.updatedFrom).toBe('2.1.290')
