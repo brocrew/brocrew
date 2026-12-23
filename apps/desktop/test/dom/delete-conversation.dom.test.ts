@@ -35,6 +35,7 @@ function stub(
   answers: {
     verdict?: DeleteVerdict
     outcome?: DeleteOutcome
+    deleting?: Promise<DeleteOutcome>
     archived?: ArchiveOutcome
   } = {},
 ): void {
@@ -49,6 +50,7 @@ function stub(
       },
       deleteConversation: (input) => {
         deletes.push(input)
+        if (answers.deleting !== undefined) return answers.deleting
         return Promise.resolve(
           answers.outcome ?? { done: true, removed: input.parts, left: [], recordsKept: null },
         )
@@ -432,5 +434,31 @@ describe('keys and focus', () => {
     box.click()
     await nextTick()
     expect(ticks(m).records).toBe(false)
+  })
+})
+
+describe('the first button while the delete runs', () => {
+  const words = (m: Mounted): string => m.q('delete-cancel').textContent?.trim() ?? ''
+
+  it('says Close while the delete runs, because it stops nothing, and the failure view has its own Close', async () => {
+    let fails!: (outcome: DeleteOutcome) => void
+    stub({ deleting: new Promise<DeleteOutcome>((resolve) => (fails = resolve)) })
+    const { m, closed } = await open()
+    expect(words(m)).toBe('Cancel')
+
+    confirm(m).click()
+    await settle()
+    expect(deletes).toHaveLength(1)
+    expect(confirm(m).disabled).toBe(true)
+    expect(words(m)).toBe('Close')
+    // It still closes the sheet; the delete carries on in main.
+    m.q('delete-cancel').click()
+    expect(closed).toHaveLength(1)
+
+    // A delete that fails shows what happened, with a Close of its own and no Cancel.
+    fails({ done: false, refusal: 'Nothing was deleted: fictional.' })
+    await settle()
+    expect(m.all('delete-cancel')).toHaveLength(0)
+    expect(m.q('delete-close').textContent?.trim()).toBe('Close')
   })
 })

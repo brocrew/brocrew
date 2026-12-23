@@ -1,5 +1,6 @@
 import type { AppDatabase } from './connection'
 import { committedChangesOf, type CommittedChanges } from '../database/committed-changes'
+import { PIECE_EVENT_TYPES } from '../../shared/tasks'
 import { FOLD_EVENT_TYPES } from './fold-index'
 
 /** Every conversation in `root`'s tree: `root` first, each before the ones it started. */
@@ -192,25 +193,91 @@ export function deleteTheTree(db: AppDatabase, tree: readonly string[]): TreeDel
 }
 
 /**
- * The rows a tree's delete reads before it removes them: its folds (open pieces, routed questions)
+ * The rows the delete reads of a conversation: its folds (what it holds, and what it is waiting on)
  * and the messages its files were sent in ({@link keepWithWhoWasSentThem}).
  */
 const READ_BY_THE_DELETE = [...FOLD_EVENT_TYPES, 'message_sent']
-const ROWS_PER_BATCH = 1000
+const ROWS_PER_BATCH = 300
+const PIECE_TYPES = PIECE_EVENT_TYPES.map((type) => `'${type}'`).join(', ')
+
+/**
+ * Which conversations of `tree` hold a piece a conversation outside it gave, by the rows the pieces
+ * fold gives a piece its giver from: a `work_given` row naming a giver outside the tree. A
+ * conversation that was given work at any time counts, so more are named than hold work now.
+ */
+function holdersOfWorkGivenFromOutside(
+  db: AppDatabase,
+  tree: readonly string[],
+  conversation?: string,
+): Set<string> {
+  const rows = db
+    .prepare(
+      `SELECT DISTINCT session_id AS id FROM events
+        WHERE session_id IN (SELECT value FROM json_each(@tree))
+          ${conversation === undefined ? '' : 'AND session_id = @conversation'}
+          AND type IN (${PIECE_TYPES}) AND type = 'work_given' AND json_valid(payload)
+          AND json_extract(payload, '$.givenBy') IS NOT NULL
+          AND json_extract(payload, '$.givenBy') NOT IN (SELECT value FROM json_each(@tree))`,
+    )
+    .all({ tree: JSON.stringify(tree), ...(conversation === undefined ? {} : { conversation }) })
+  return new Set((rows as { id: string }[]).map(({ id }) => id))
+}
+
+/** The conversations of `tree` that may hold a piece a conversation outside it gave, in the tree's order. */
+export function ownersOfWorkGivenFromOutside(db: AppDatabase, tree: readonly string[]): string[] {
+  const holders = holdersOfWorkGivenFromOutside(db, tree)
+  return tree.filter((id) => holders.has(id))
+}
+
+/** The stretches of a tree's removal before its one transaction, in the order they run. */
+export type RemovalStage = 'what-the-window-does-not-show' | 'the-rest'
 
 /**
  * Removes up to {@link ROWS_PER_BATCH} of a conversation's rows that its tree's delete does not
  * read, so the delete's one transaction holds main only for the rest. Returns how many went.
+ *
+ * The first stage removes what the window does not show, the second the rest of what the delete
+ * does not read. It reads a conversation's folds only to find the work it holds for a giver outside
+ * the tree, and its messages, routed requests and turns only when a piece of the tree carries a
+ * file ({@link keepWithWhoWasSentThem}). Both are asked again for each batch: a piece or file given
+ * while the rows go brings rows written after the ones removed, and a conversation that holds one
+ * by then keeps what the first stage left.
  */
-export function removeRowsBeforeTheDelete(db: AppDatabase, conversation: string): number {
+export function removeRowsBeforeTheDelete(
+  db: AppDatabase,
+  conversation: string,
+  tree: readonly string[],
+  stage: RemovalStage,
+): number {
+  const kept =
+    stage === 'what-the-window-does-not-show' ||
+    filesAreHeld(db, tree) ||
+    holdersOfWorkGivenFromOutside(db, tree, conversation).size > 0
+      ? READ_BY_THE_DELETE
+      : []
+  // Oldest first: a delete stopped part way then leaves the end of a ledger, where nothing is left
+  // that an ending in the removed part would have closed.
   const remove = db.prepare(`DELETE FROM events WHERE rowid IN (
       SELECT rowid FROM events
-       WHERE session_id = ? AND type NOT IN (${READ_BY_THE_DELETE.map((type) => `'${type}'`).join(', ')})
-       LIMIT ${ROWS_PER_BATCH})`)
+       WHERE session_id = ?${kept.length === 0 ? '' : ` AND type NOT IN (${kept.map((type) => `'${type}'`).join(', ')})`}
+       ORDER BY rowid LIMIT ${ROWS_PER_BATCH})`)
   return committedChangesOf(db).wholeStatement(
     conversation,
     'trimmed',
     () => remove.run(conversation).changes,
+  )
+}
+
+/** Whether a piece a conversation of `tree` holds carries a file. */
+function filesAreHeld(db: AppDatabase, tree: readonly string[]): boolean {
+  return (
+    db
+      .prepare(
+        `SELECT 1 FROM work_resource
+          WHERE work_id IN (SELECT id FROM work WHERE owner_session_id IN (SELECT value FROM json_each(?)))
+          LIMIT 1`,
+      )
+      .get(JSON.stringify(tree)) !== undefined
   )
 }
 

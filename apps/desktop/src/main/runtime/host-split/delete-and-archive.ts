@@ -414,12 +414,16 @@ export class DeleteAndArchive {
       try {
         // What the delete does not read goes first, a batch at a time with main free between
         // batches, so the one transaction below holds main only for the rows its decisions read.
-        for (const conversation of tree) {
-          for (;;) {
-            if (this.deps.store.removeRowsBeforeTheDelete(conversation) === 0) break
-            rowsRemoved = true
-            // A real turn of the event loop, whatever a caller has done to its timers.
-            await nextTurn()
+        // What the window does not show goes before what it does, so the tree keeps its turns, its
+        // status and its queued messages until the last stretch.
+        for (const stage of ['what-the-window-does-not-show', 'the-rest'] as const) {
+          for (const conversation of tree) {
+            for (;;) {
+              if (this.deps.store.removeRowsBeforeTheDelete(conversation, tree, stage) === 0) break
+              rowsRemoved = true
+              // A real turn of the event loop, whatever a caller has done to its timers.
+              await nextTurn()
+            }
           }
         }
         for (;;) {
@@ -444,14 +448,17 @@ export class DeleteAndArchive {
             )
             const starred = this.host.libraryImport().hasStarredRecord(tree)
             // Read in the stretch that deletes them: the open pieces it holds for a giver outside.
-            const given = tree.flatMap((owner) =>
-              this.deps.store
-                .openPiecesOf(owner)
-                .filter(
-                  (piece): piece is PieceAConversationGave =>
-                    piece.giver !== null && !tree.includes(piece.giver),
-                ),
-            )
+            // Only a conversation that holds a piece a giver outside gave can hold one.
+            const given = this.deps.store
+              .ownersOfWorkGivenFromOutside(tree)
+              .flatMap((owner) =>
+                this.deps.store
+                  .openPiecesOf(owner)
+                  .filter(
+                    (piece): piece is PieceAConversationGave =>
+                      piece.giver !== null && !tree.includes(piece.giver),
+                  ),
+              )
             // Taken back in the transaction that deletes them, deepest first: a delete that fails
             // takes nothing back.
             const takenBack = below.ready.map((ready) => ({

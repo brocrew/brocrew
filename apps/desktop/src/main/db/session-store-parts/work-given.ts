@@ -11,6 +11,7 @@ import type { AppDatabase } from '../connection'
 import {
   conversationTree,
   deleteTheTree,
+  ownersOfWorkGivenFromOutside,
   piecesHeldOutsideBelow,
   providerSessionsOf,
   removeRowsBeforeTheDelete,
@@ -123,6 +124,7 @@ type WorkGivenMethods = Pick<
   | 'piecesHeldOutsideBelow'
   | 'providerSessionsOf'
   | 'deleteTheTree'
+  | 'ownersOfWorkGivenFromOutside'
   | 'removeRowsBeforeTheDelete'
   | 'spawnedBy'
   | 'startedHereCounts'
@@ -732,8 +734,12 @@ export function createWorkGivenPart(deps: WorkGivenPartDeps) {
       return deleted
     },
 
-    removeRowsBeforeTheDelete(conversation) {
-      return removeRowsBeforeTheDelete(db, conversation)
+    ownersOfWorkGivenFromOutside(tree) {
+      return ownersOfWorkGivenFromOutside(db, tree)
+    },
+
+    removeRowsBeforeTheDelete(conversation, tree, stage) {
+      return removeRowsBeforeTheDelete(db, conversation, tree, stage)
     },
 
     spawnedBy(sessionId) {
