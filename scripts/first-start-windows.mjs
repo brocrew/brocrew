@@ -527,6 +527,20 @@ async function main() {
       summary.notes.push(
         `no default data folder was made by the old build; probe exited ${String(probe.exitCode)}; APPDATA: ${names(process.env.APPDATA)}; LOCALAPPDATA: ${names(process.env.LOCALAPPDATA)}`,
       )
+      const tree = (dir, depth) =>
+        !existsSync(dir) || depth > 4
+          ? []
+          : readdirSync(dir).flatMap((name) => {
+              const inner = join(dir, name)
+              try {
+                return statSync(inner).isDirectory()
+                  ? tree(inner, depth + 1)
+                  : [`${inner} ${statSync(inner).size}`]
+              } catch {
+                return []
+              }
+            })
+      summary.notes.push(`files under the app data folder: ${tree(join(process.env.APPDATA ?? '', '@brobot2'), 0).slice(0, 60).join(' | ')}`)
       for (const row of processesOf(again.folder)) taskkill(row.ProcessId)
     }
     if (folder !== null) {
