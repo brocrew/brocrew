@@ -60,6 +60,7 @@ it("a phone message's conversation link shows as available and opens it", async 
 
 async function phoneWithMessage(
   answer: (body: { kind: string } & Record<string, unknown>) => Promise<Response> | undefined,
+  text = 'Ask W10 about it.',
 ): Promise<{ host: HTMLElement; link: () => HTMLButtonElement | null }> {
   localStorage.clear()
   const mac = aPhoneWhoseMacAlsoAnswers(answer)
@@ -67,13 +68,40 @@ async function phoneWithMessage(
   await expect.poll(() => host.querySelector('nav button:last-child')).not.toBeNull()
   await linked(mac)
   const message = document.createElement('div')
-  message.innerHTML = renderChatMarkdown('Ask W10 about it.')
+  message.innerHTML = renderChatMarkdown(text)
   host.querySelector('[data-screen="waiting"]')!.append(message)
   return {
     host,
     link: () => message.querySelector<HTMLButtonElement>('button[data-brocrew-target]'),
   }
 }
+
+it('a link with a title and a label in the place of its id goes to the Mac as written and opens', async () => {
+  const resolved: string[] = []
+  const { host, link } = await phoneWithMessage((body) => {
+    if (body.kind === 'resolveLink') {
+      resolved.push(String(body.target))
+      const value = {
+        state: 'available',
+        kind: 'piece',
+        title: 'Plan the March trip',
+        status: 'idle',
+        opens: { sessionId: 'sess-w10' },
+      }
+      return Promise.resolve(Response.json({ value }))
+    }
+    if (body.kind === 'look')
+      return Promise.resolve(Response.json({ value: handedOver(String(body.sessionId)) }))
+    return undefined
+  }, '[W10 · Plan the March trip](brocrew://conversation/W10)')
+  await expect.poll(() => link()?.dataset.linkState).toBe('available')
+  expect(resolved).toContain('brocrew://conversation/W10')
+  expect(link()?.textContent).not.toContain('Unavailable')
+  link()!.click()
+  await expect
+    .poll(() => getComputedStyle(host.querySelector('[data-screen="conversation"]')!).display)
+    .not.toBe('none')
+})
 
 it('a link to a place the phone cannot open, such as an agent, shows as unavailable', async () => {
   const { link } = await phoneWithMessage((body) =>
