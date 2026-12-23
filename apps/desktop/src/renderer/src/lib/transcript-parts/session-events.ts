@@ -14,7 +14,6 @@ import {
   signInNotice,
   currentSignInNotice,
   endSignInRetry,
-  endItsLimitWarnings,
   removeRows,
 } from './notices'
 import {
@@ -174,8 +173,12 @@ export function foldEvent(
       state.provisionalId = null
       // Keep lastError through the ending: it identifies a repeated terminal cause.
       // A subsequent turn clears it, so an old failure cannot silence a new one.
+      // Refused for the limit, it no longer "approaches" it or "may stall".
       if (event.state === 'failed' && event.limit !== undefined)
-        endItsLimitWarnings(state, event.limit.window)
+        removeRows(
+          state,
+          state.turnErrorRows.filter((row) => row.limitWarning),
+        )
       if (event.blocked !== undefined) {
         blockNotice(state, event.blocked)
         if (event.state === 'failed' && event.limit !== undefined)
@@ -280,7 +283,7 @@ export function foldEvent(
         }
         const shown = sentence
         const row = notice(state, event.fatal ? 'error' : 'warn', shown, true)
-        if (event.providerLimit !== undefined) row.limitWarned = event.providerLimit
+        if (event.providerLimit !== undefined) row.limitWarning = true
         state.lastError = { raw: event.message, shown, diagnostic: sentence }
       }
       if (event.fatal) markTerminal(state, NOTHING_WAITS_FOR_THIS_ANSWER)

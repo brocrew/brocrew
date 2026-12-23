@@ -31,11 +31,6 @@ const FULL = (provider: Provider) =>
     window: '',
     usedPercent: 100,
   })
-const THE_WEEK = (provider: Provider) =>
-  warning(provider, `${provider} is approaching its rate limit (seven_day) — 92% used`, {
-    window: 'seven_day',
-    usedPercent: 92,
-  })
 
 function rowsOf(events: readonly RuntimeEvent[]): string[] {
   const state = createTranscript()
@@ -72,12 +67,6 @@ it.each([
   expect(rows).toHaveLength(2)
   expect(rows[0]).toBe(HIT)
   expect(rows[1]).toMatch(/usage limit was reached; it resets at /)
-})
-
-it('a warning of another limit stays: it is still true', () => {
-  const rows = rowsOf([THE_WEEK('claude'), MAY_STALL('claude'), ...refusedFor('claude')])
-  expect(rows).toHaveLength(3)
-  expect(rows[0]).toContain('seven_day')
 })
 
 it.each(['completed', 'failed'] as const)('a turn that %s without a limit keeps them', (state) => {

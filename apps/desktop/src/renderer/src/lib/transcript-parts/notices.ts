@@ -69,23 +69,6 @@ export function removeRows(state: TranscriptState, rows: readonly NoticeItem[]):
   state.turnErrorRows = state.turnErrorRows.filter((row) => !gone.has(row.id))
 }
 
-/**
- * A request refused for a usage limit is past every warning of it: "approaching" and "may stall" are
- * no longer true. A warning of another window still is.
- */
-export function endItsLimitWarnings(state: TranscriptState, window: string | undefined): void {
-  removeRows(
-    state,
-    state.turnErrorRows.filter(
-      ({ limitWarned: warned }) =>
-        warned &&
-        (warned.standing === 'stopped' ||
-          warned.window === window ||
-          (warned.usedPercent ?? 0) >= 100),
-    ),
-  )
-}
-
 /** The terminal's block replaces matching reasons while distinct diagnostics remain visible. */
 export function blockNotice(
   state: TranscriptState,
