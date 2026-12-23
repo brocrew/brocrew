@@ -21,7 +21,9 @@ jobs:
       - id: sizes
         shell: bash
         run: |
-          if [[ "$GITHUB_REF_NAME" == *cut1000* ]]; then
+          if [[ "$GITHUB_REF_NAME" == *nine* ]]; then
+            matrix='{"include":[{"size":"medium","conversations":200,"cuts":0}]}'
+          elif [[ "$GITHUB_REF_NAME" == *cut1000* ]]; then
             matrix='{"include":[{"size":"large","conversations":1000,"cuts":1}]}'
           elif [[ "$GITHUB_REF_NAME" == *rest* ]]; then
             matrix='{"include":[{"size":"medium","conversations":200,"cuts":1},{"size":"huge","conversations":2000,"cuts":0}]}'
@@ -72,7 +74,7 @@ jobs:
         shell: bash
         run: |
           node scripts/copy-window-proof-windows.mjs --new 'C:\bc\installers\new.exe' \
-            --base 'C:\bc' --out 'C:\bc\evidence' --size '${{ matrix.size }}' --cuts '${{ matrix.cuts }}'
+            --base 'C:\bc' --out 'C:\bc\evidence' --size '${{ matrix.size }}' --cuts '${{ matrix.cuts }}' --nine '${{ contains(github.ref_name, 'nine') && '1' || '0' }}'
       - name: Keep the evidence, whatever happened
         if: always()
         uses: actions/upload-artifact@v4

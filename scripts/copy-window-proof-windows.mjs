@@ -302,6 +302,10 @@ function resetToTheOldState() {
   const db = new DatabaseSync(DB, { readOnly: false })
   try {
     for (const name of SIX) db.exec(`DROP INDEX IF EXISTS ${name}`)
+    // A workspace from 0.2.55 also lacks these three, on the events table.
+    if (arg('nine', '0') === '1')
+      for (const name of ['events_card_target_idx', 'events_last_turn_ending_idx', 'events_queued_message_idx'])
+        db.exec(`DROP INDEX IF EXISTS ${name}`)
     // As the last release leaves it: the newest migration not yet applied, so this start makes the copy first.
     db.exec('DROP TABLE IF EXISTS scheduled_work')
     db.exec('DELETE FROM __drizzle_migrations WHERE created_at = (SELECT max(created_at) FROM __drizzle_migrations)')
