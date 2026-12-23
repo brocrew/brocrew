@@ -60,6 +60,13 @@ it.skipIf(process.platform === 'win32')(
   },
 )
 
+it("reads an Electron app's archive as the one file it is", async () => {
+  await file(join(data, 'tmp', 'app', 'app.asar'), 7)
+  const inside = await new StorageEngine(roots).children(at)
+  expect(inside.error).toBeUndefined()
+  expect(inside.entries).toEqual([{ name: 'app', bytes: 7, isDirectory: true }])
+})
+
 it('says how many were kept, and why beside each', async () => {
   await file(join(data, 'tmp', 'copy', 'a.bin'), 7)
   await file(join(data, 'tmp', 'new', 'a.bin'), 5)

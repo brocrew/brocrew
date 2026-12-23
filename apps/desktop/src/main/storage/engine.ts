@@ -48,6 +48,8 @@ export class StorageEngine {
     private readonly cancelled: () => boolean = () => false,
     private readonly progressed: () => void = () => {},
   ) {
+    // Electron shows a file named `.asar` as a folder, and keeps one it has looked in open.
+    process.noAsar = true
     this.plan = new StorageAccounting(roots)
     this.allowance = bounds.entries
   }
