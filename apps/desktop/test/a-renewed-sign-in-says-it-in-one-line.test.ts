@@ -226,7 +226,7 @@ describe('the rows of a sign-in this app renewed fold into its one line', () => 
     )
   })
 
-  it('⛔ an earlier turn’s failed ending stays: only the repaired turn folds', () => {
+  it('⛔ an earlier turn’s refusal stays: only the repaired turn folds', () => {
     const earlier = ev({ type: 'turn', state: 'failed', loginRefused: true })
     const state = folded(
       STARTED,
@@ -238,10 +238,8 @@ describe('the rows of a sign-in this app renewed fold into its one line', () => 
       FAILED,
       REOPENED,
     )
-    const endings = state.items.filter(
-      (item) => item.kind === 'notice' && item.text === 'turn failed',
-    )
-    expect(endings).toHaveLength(1)
+    const refusals = state.items.filter((item) => item.kind === 'notice' && item.signInRefused)
+    expect(refusals).toHaveLength(1)
     expect(rowsSaid(state)).toContain('Codex sign-in renewed. Send your message again.')
   })
 
