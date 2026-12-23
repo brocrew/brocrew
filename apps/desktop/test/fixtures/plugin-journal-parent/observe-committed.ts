@@ -2,7 +2,8 @@ import { constants, realpath, type BigIntStats } from 'node:fs'
 import { lstat, open, readdir, type FileHandle } from 'node:fs/promises'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { promisify } from 'node:util'
-import { isWithinOrSame, openFileNotThroughALink } from '../../../src/main/plugins/private-files'
+import { isInside } from '@brobot2/shared/paths'
+import { openFileNotThroughALink } from '../../../src/main/plugins/private-files'
 import { pluginSha256 } from '../../../src/main/plugins/package-digests'
 import type { PluginDiskOptions } from './disk'
 import { decodeState, JournalRecord, refuseState, STATE_LIMITS } from './format'
@@ -29,7 +30,7 @@ async function readCommitted(options: PluginDiskOptions) {
       options.workspaceRoots.map(async (path) => {
         const canonicalPath = await canonical(path),
           stat = await lstat(canonicalPath, { bigint: true })
-        if (!stat.isDirectory() || isWithinOrSame(canonicalPath, canonicalRoot))
+        if (!stat.isDirectory() || isInside(canonicalPath, canonicalRoot))
           refuseState('unsafe-path')
         return stat
       }),

@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import type { CheckpointManifest } from './contract'
 import type { RetainedRecoveryCopy } from '../../shared/recovery-retention'
 import type { HostGateVerdict } from '../one-host-gate'
+import { newerVersion } from '../newer-version'
 import type { BuildMigration } from './database-facts'
 import { nodeFs, pathExists, readTextOrNull, writeAtomically, type RecoveryFs } from './files'
 import {
@@ -96,7 +97,7 @@ export async function prune(
   for (const checkpoint of workspace.kind === 'id' ? ofThisWorkspace(workspace.id, folders) : []) {
     if (
       options.currentAppVersion !== undefined &&
-      newerAppVersion(checkpoint.manifest.madeBy.appVersion, options.currentAppVersion)
+      newerVersion(checkpoint.manifest.madeBy.appVersion, options.currentAppVersion, true)
     ) {
       continue
     }
@@ -173,37 +174,6 @@ function copyBytes(manifest: CheckpointManifest): number {
     manifest.database.bytes +
     manifest.files.reduce((total, file) => total + (file.present ? file.bytes : 0), 0)
   )
-}
-
-function newerAppVersion(candidate: string, current: string): boolean {
-  const parse = (version: string): RegExpMatchArray | null =>
-    version.match(/^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/)
-  const a = parse(candidate)
-  const b = parse(current)
-  if (a === null || b === null) return true
-  for (const part of [1, 2, 3]) {
-    const difference = Number(a[part]) - Number(b[part])
-    if (difference !== 0) return difference > 0
-  }
-  const aPre = a[4]
-  const bPre = b[4]
-  if (aPre === undefined) return bPre !== undefined
-  if (bPre === undefined) return false
-  const aParts = aPre.split('.')
-  const bParts = bPre.split('.')
-  for (let index = 0; index < Math.max(aParts.length, bParts.length); index += 1) {
-    const left = aParts[index]
-    const right = bParts[index]
-    if (left === undefined) return false
-    if (right === undefined) return true
-    if (left === right) continue
-    const leftNumber = /^\d+$/.test(left)
-    const rightNumber = /^\d+$/.test(right)
-    if (leftNumber && rightNumber) return Number(left) > Number(right)
-    if (leftNumber !== rightNumber) return !leftNumber
-    return left > right
-  }
-  return false
 }
 
 const RETENTION_FILE = 'retention.json'
@@ -283,7 +253,7 @@ export async function retainedCopyInfo(
   const copy = (await listOfferable(userData, lineage, fs)).find(
     ({ manifest }) =>
       options.currentAppVersion === undefined ||
-      !newerAppVersion(manifest.madeBy.appVersion, options.currentAppVersion),
+      !newerVersion(manifest.madeBy.appVersion, options.currentAppVersion, true),
   )
   if (!copy) return null
   return {
@@ -317,7 +287,7 @@ export async function deleteRetainedCopy(
       copy.manifest.id !== id ||
       !couldBeOffered(copy, lineage) ||
       (options.currentAppVersion !== undefined &&
-        newerAppVersion(copy.manifest.madeBy.appVersion, options.currentAppVersion)) ||
+        newerVersion(copy.manifest.madeBy.appVersion, options.currentAppVersion, true)) ||
       !(await isIntact(copy, fs))
     )
       return false

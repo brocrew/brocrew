@@ -12,7 +12,7 @@ import {
 import { catalogueBytes, packageFixture } from './plugin-package-fixtures'
 import { diskBytes } from './helpers/plugin-disk-bytes'
 import { PluginLifecycleController } from '../src/main/plugins/lifecycle/controller'
-import { newerPluginVersion } from '../src/main/plugins/catalogue/newer-version'
+import { newerVersion } from '../src/main/newer-version'
 import { servePersonPluginControl } from '../src/main/plugins/lifecycle/person-control'
 import { connectPluginSettings } from '../src/main/plugins/lifecycle/settings-client'
 import { pluginSha256 } from '../src/main/plugins/package-digests'
@@ -669,5 +669,7 @@ it.each([
   ['1.0.0-beta.10', '1.0.0-beta.2', true],
   ['fictional', '0.1.0', false],
 ] as const)('offers only a newer version (%s compared with %s)', (next, old, expected) =>
-  expect(newerPluginVersion(next, old)).toBe(expected),
+  expect(newerVersion(next, old)).toBe(expected),
 )
+it('takes a version it cannot read as newer where the caller says so', () =>
+  expect(newerVersion('fictional', '0.1.0', true)).toBe(true))

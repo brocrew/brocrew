@@ -1,6 +1,6 @@
 import { createContributionRegistry, pluginContributions } from '../../../src/main/plugins/lifecycle/../contributions'
 import { pluginNodePolicy } from '../../../src/main/plugins/lifecycle/../node-policy'
-import { newerPluginVersion } from '../../../src/main/plugins/lifecycle/../catalogue/newer-version'
+import { newerVersion as newerPluginVersion } from '../../../src/main/newer-version'
 import { parseRepoPluginList } from '../../../src/main/plugins/lifecycle/../catalogue/repo-list'
 import { PluginProfileLedger } from './profile-ledger'
 import { pluginAdapter } from '../plugin-configuration-parent/adapters'

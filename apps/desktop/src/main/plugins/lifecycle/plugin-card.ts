@@ -1,4 +1,4 @@
-import { newerPluginVersion } from '../catalogue/newer-version'
+import { newerVersion } from '../../newer-version'
 import type { PluginRelease } from '../package-schema'
 import type { WorkspaceAdmission } from '../state/store'
 import { toolsCause } from '../startup-failure'
@@ -42,7 +42,7 @@ export function pluginCard(
     ...(active ? { installedVersion: active.release.version } : {}),
     ...(active &&
     release &&
-    newerPluginVersion(release.version, active.release.version) &&
+    newerVersion(release.version, active.release.version) &&
     release.platforms.some(
       (one) => one.os === facts.options.target.os && one.cpu === facts.options.target.cpu,
     )

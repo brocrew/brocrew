@@ -48,7 +48,7 @@
       "imports": {
         "../../../src/main/plugins/lifecycle/../contributions": "../contributions",
         "../../../src/main/plugins/lifecycle/../node-policy": "../node-policy",
-        "../../../src/main/plugins/lifecycle/../catalogue/newer-version": "../catalogue/newer-version",
+        "../../../src/main/newer-version": "../catalogue/newer-version",
         "../../../src/main/plugins/lifecycle/../catalogue/repo-list": "../catalogue/repo-list",
         "./profile-ledger": "./profile-ledger",
         "../plugin-configuration-parent/adapters": "./adapters",

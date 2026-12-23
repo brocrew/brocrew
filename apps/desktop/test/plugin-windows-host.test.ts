@@ -16,7 +16,7 @@ import { setPriority, tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createHash } from 'node:crypto'
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
-import { immutableMode, isWithinOrSame } from '../src/main/plugins/private-files'
+import { immutableMode } from '../src/main/plugins/private-files'
 import { localEndpoint } from '../src/main/plugins/local-endpoint'
 import { PluginSupervisor } from '../src/main/plugins/supervisor/owner'
 import { PluginWorkspaceLease } from '../src/main/plugins/supervisor/client'
@@ -45,19 +45,6 @@ import {
 const scripts = resolve(__dirname, '../resources/plugin-host')
 
 describe('the plugin host on Windows, by its platform seams', () => {
-  it('compares Windows folders without case, by their own separator, and never across drives', () => {
-    expect(isWithinOrSame('C:\\Users\\Fern\\Data', 'c:\\users\\fern\\data\\plugins', 'win32')).toBe(
-      true,
-    )
-    expect(isWithinOrSame('C:\\Users\\Fern\\Data', 'C:\\Users\\Fern\\Data', 'win32')).toBe(true)
-    expect(isWithinOrSame('C:\\Users\\Fern\\Data', 'C:\\Users\\Fern\\Other', 'win32')).toBe(false)
-    expect(isWithinOrSame('C:\\Users\\Fern\\Data', 'C:\\Users\\Fern\\Data2', 'win32')).toBe(false)
-    expect(isWithinOrSame('C:\\Users\\Fern\\Data', 'D:\\Users\\Fern\\Data', 'win32')).toBe(false)
-    expect(isWithinOrSame('/fictional/data', '/fictional/data/plugins', 'darwin')).toBe(true)
-    expect(isWithinOrSame('/fictional/data', '/fictional/other', 'darwin')).toBe(false)
-    expect(isWithinOrSame('/fictional/data', '/fictional/data-p1', 'darwin')).toBe(false)
-    expect(isWithinOrSame('/fictional/data', '/Fictional/data/plugins', 'darwin')).toBe(false)
-  })
   it('creates writable package files and preserves executable behavior', () => {
     expect(immutableMode(true, 'win32')).toBe(0o666)
     expect(immutableMode(true, 'darwin')).toBe(0o755)

@@ -15,7 +15,8 @@ import {
 } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { z } from 'zod'
-import { isWithinOrSame, realPath } from './private-files'
+import { isInside } from '@brobot2/shared/paths'
+import { realPath } from './private-files'
 import { isSocketFile } from './local-endpoint'
 import { pluginSocketsPlaceable } from './socket-path'
 import { refuse } from './supervisor/protocol'
@@ -126,10 +127,7 @@ function plannedPluginRoot(
 ): string {
   if (identity(realPath(parent)) !== identity(parent)) refuse()
   const root = pluginSlotRoot(parent, slot)
-  if (
-    isWithinOrSame(workspace, root) ||
-    selections.some((entry) => isWithinOrSame(entry.workspace, root))
-  )
+  if (isInside(workspace, root) || selections.some((entry) => isInside(entry.workspace, root)))
     refuse()
   if (isSocketFile() && !pluginSocketsPlaceable(root)) refuse()
   try {
