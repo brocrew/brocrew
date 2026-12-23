@@ -1,5 +1,3 @@
-import { mkdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Provider } from '@brobot2/shared'
 import { type ModelChoice, type ProviderRuntimeContext } from '@brobot2/runtime'
@@ -11,7 +9,7 @@ import { executeRuntimeCommand } from '../src/main/runtime/ipc'
 import { whatHeldWordsWaitFor } from '../src/main/runtime/session-disclosures'
 import { answerOn } from './helpers/call-tool'
 import { RecordingSink, fixtureProviderConfig } from './lib/host-fixture'
-import { hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
+import { homesPerProfileUnder, hostsOverAScratchDatabase } from './lib/hosts-over-a-scratch-database'
 
 /**
  * Once a person has picked a model, the next turn runs on it, whoever starts that turn. The pick
@@ -88,11 +86,7 @@ describe('the turn after a model pick', () => {
     }
     host = scratch.host({
       createRuntime: (provider: Provider) => new HeldCatalogue(provider),
-      prepareProviderHome: (provider: Provider, profileId?: string) => {
-        const home = join(scratch.dir, 'provider-homes', profileId ?? 'brobot', provider)
-        mkdirSync(home, { recursive: true })
-        return home
-      },
+      ...homesPerProfileUnder(() => scratch.dir),
       listProfiles: () => ['brobot', 'worker'],
       readProviderConfig: fixtureProviderConfig,
     })
@@ -155,6 +149,17 @@ describe('the turn after a model pick', () => {
           : [],
       )
 
+  /** The other agent gives the worker work, naming a model or none. */
+  const giveTo = (who: { other: string; worker: string }, brief: string, model?: string) =>
+    answerOn(agentToolsFor(host, who.other), 'give_work', {
+      to: who.worker,
+      profile: 'worker',
+      title: brief,
+      brief,
+      definition_of_done: 'Done.',
+      ...(model === undefined ? {} : { model }),
+    })
+
   /** What each sender does; every one of them starts a turn in the worker. */
   const SENDERS = {
     'a person’s message': ({ worker }: { worker: string }) =>
@@ -169,13 +174,7 @@ describe('the turn after a model pick', () => {
         text: 'the next words',
       }),
     'an agent’s give that names no model': ({ other, worker }: { other: string; worker: string }) =>
-      answerOn(agentToolsFor(host, other), 'give_work', {
-        to: worker,
-        profile: 'worker',
-        title: 'the next words',
-        brief: 'the next words',
-        definition_of_done: 'Done.',
-      }),
+      giveTo({ other, worker }, 'the next words'),
   }
 
   describe.each(['running', 'stopped'] as const)('in a %s conversation', (state) => {
@@ -197,14 +196,7 @@ describe('the turn after a model pick', () => {
 
     it('a give that names a model runs on the model it names', async () => {
       const { other, worker } = await aWorker(state)
-      const given = answerOn(agentToolsFor(host, other), 'give_work', {
-        to: worker,
-        profile: 'worker',
-        title: 'the next words',
-        brief: 'the next words',
-        definition_of_done: 'Done.',
-        model: 'fern-small',
-      })
+      const given = giveTo({ other, worker }, 'the next words', 'fern-small')
       await aFewMacrotasks()
       answerTheList()
       expect((await given).structured).toMatchObject({ outcome: 'ok' })
@@ -215,14 +207,7 @@ describe('the turn after a model pick', () => {
     it('a give that names a model replaces a pick still on its way, and the pick answers so', async () => {
       const { other, worker } = await aWorker(state)
       const picked = pick(worker, 'fern-large')
-      const given = answerOn(agentToolsFor(host, other), 'give_work', {
-        to: worker,
-        profile: 'worker',
-        title: 'the next words',
-        brief: 'the next words',
-        definition_of_done: 'Done.',
-        model: 'fern-small',
-      })
+      const given = giveTo({ other, worker }, 'the next words', 'fern-small')
       await aFewMacrotasks()
       answerTheList()
       expect((await given).structured).toMatchObject({ outcome: 'ok' })
@@ -471,14 +456,7 @@ describe('the turn after a model pick', () => {
     answerTheList()
     const picked = pick(worker, 'fern-large')
     await aFewMacrotasks()
-    const given = await answerOn(agentToolsFor(host, other), 'give_work', {
-      to: worker,
-      profile: 'worker',
-      title: 'work that is not taken',
-      brief: 'work that is not taken',
-      definition_of_done: 'Done.',
-      model: 'fern-small',
-    })
+    const given = await giveTo({ other, worker }, 'work that is not taken', 'fern-small')
     expect(given.structured, given.text).not.toMatchObject({ outcome: 'ok' })
     const sent = host.send(worker, 'the next words', window)
     const compacted = host.compactForAPerson(worker)
