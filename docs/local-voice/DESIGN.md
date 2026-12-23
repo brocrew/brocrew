@@ -17,7 +17,7 @@ BroCrew keeps audio in memory in its core-owned helper and requires on-device re
 
 Mac only: a mic button next to Send (including Queue/Stop layouts). Hidden on Windows/Linux for now.
 
-- Idle: “Dictate”; hint: “Your voice stays on this Mac. Review the text before sending.”
+- Idle: “Dictate”; hint: “Speech becomes text on this Mac. Review the text before sending.”
 - Waiting for macOS permission: “Waiting for permission…”; Cancel remains available.
 - Listening: clear active indicator, “Stop recording” and Cancel. Capture begins only after permission succeeds.
 - Transcribing: “Transcribing…”; Cancel remains available.

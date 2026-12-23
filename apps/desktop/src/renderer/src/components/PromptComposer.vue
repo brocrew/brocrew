@@ -591,7 +591,7 @@ defineExpose({
           :disabled="!canType || (voiceActive && voicePhase !== 'listening')"
           :aria-label="voicePhase === 'listening' ? 'Stop recording' : 'Dictate'"
           :aria-pressed="voicePhase === 'listening'"
-          title="Voice stays on this Mac."
+          title="Speech becomes text on this Mac."
           data-cy="voice-mic"
           @click="voicePhase === 'listening' ? voice.stop() : voice.start()"
         >
