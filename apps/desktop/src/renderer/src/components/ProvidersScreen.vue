@@ -66,6 +66,7 @@ const props = defineProps<{
   warnings: ProviderLimitsView | null
   clock: number
   setupProvider?: Provider | null
+  setupForSignIn?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -133,6 +134,8 @@ const listed = ref<Readonly<Record<string, number | null>>>({})
 /** The provider another screen asked for, until its card is drawn. */
 let pendingEntry: { provider: Provider; setup: boolean } | null = null
 const setupAsked = ref<Provider | null>(null)
+/** Read with the request itself, which its asker takes back at once. */
+const signInAsked = ref(false)
 function fulfillPendingEntry(): void {
   if (pendingEntry === null || !providers.value.includes(pendingEntry.provider)) return
   const { provider, setup: wanted } = pendingEntry
@@ -154,6 +157,7 @@ watch(
   (provider) => {
     if (!provider) return
     pendingEntry = { provider, setup: true }
+    signInAsked.value = props.setupForSignIn
     fulfillPendingEntry()
   },
   { immediate: true },
@@ -415,6 +419,7 @@ watch(
           :descriptor="descriptor"
           :access="accessFor(descriptor.id as Provider)"
           :setup-requested="setupAsked === descriptor.id"
+          :setup-for-sign-in="signInAsked"
           :capabilities="props.capabilities"
           :limit="limitOf(descriptor.id as Provider)"
           :limits-read="limitsRead"
