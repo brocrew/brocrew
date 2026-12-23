@@ -27,6 +27,7 @@ afterEach(() => {
 
 type ScreenProps = {
   setupProvider?: Provider | null
+  setupForSignIn?: boolean
 }
 
 function screen(api: ClientProviderApi, props: ScreenProps = {}) {
@@ -186,6 +187,20 @@ it('fulfills a setup request that arrives while the real catalogue is pending', 
   await settle()
   expect(m.all('provider-inline-setup')).toHaveLength(1)
   expect(on(m, 'provider-inline-setup')).toBe('codex')
+})
+
+it.each([
+  { came: 'to sign in', setupForSignIn: true, title: 'Sign in to Codex' },
+  { came: 'from elsewhere', setupForSignIn: false, title: 'Add connection' },
+])('the set-up of someone who came $came says $title', async ({ setupForSignIn, title }) => {
+  const props = reactive<ScreenProps>({ setupProvider: 'codex', setupForSignIn })
+  const m = screen({ ...client(), providerCatalogue: async () => suppliedProviders }, props)
+  // The screen that asked takes its request back at once.
+  await nextTick()
+  Object.assign(props, { setupProvider: null, setupForSignIn: undefined })
+  await settle()
+  expect(on(m, 'provider-inline-setup')).toBe('codex')
+  expect(m.q('setup-title').textContent).toBe(title)
 })
 
 it('uses the latest setup request made during catalogue loading', async () => {
