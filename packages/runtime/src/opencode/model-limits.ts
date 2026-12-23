@@ -16,6 +16,12 @@ export interface ModelLimits {
   readonly onOllama: boolean
 }
 
+export interface ModelContext {
+  readonly tokens: number
+  /** The server says it runs the model on the engine that cuts a longer request to this. */
+  readonly isKept: boolean
+}
+
 /** Ollama's own routes, beside its `/v1`. A keyed endpoint is not a model server to ask. */
 function ollamaAt(start: OpencodeStart): string | undefined {
   if (start.apiKey !== undefined || !start.baseUrl.endsWith('/v1')) return undefined
@@ -70,8 +76,8 @@ export async function ollamaContexts(
   asked: string,
   ids: readonly string[],
   signal?: AbortSignal,
-): Promise<ReadonlyMap<string, number>> {
-  const contexts = new Map<string, number>()
+): Promise<ReadonlyMap<string, ModelContext>> {
+  const contexts = new Map<string, ModelContext>()
   const ollama = ollamaAt(start)
   if (ollama === undefined) return contexts
   const limitsOf = async (model: string) => {
@@ -85,18 +91,20 @@ export async function ollamaContexts(
     }
   }
   await loadedOrWaited(`${ollama}/generate`, asked, signal)
-  const [inForce, itself, ...limits] = await Promise.all([
-    contextInForce(ollama, asked, signal),
+  const [running, itself, ...limits] = await Promise.all([
+    runningModel(ollama, asked, signal),
     limitsOf(asked),
     ...ids.map(limitsOf),
   ])
+  const inForce = readNumber(running, 'context_length') ?? NaN
+  const isCut = readString(running, 'runner') === 'llamacpp'
   // A context of the asked model's own, or cut to its maximum, is not what another would get.
   const isServers = !itself.mlx && !(itself.own > 0) && inForce < itself.most
   for (const [at, id] of ids.entries()) {
     const { most, own, mlx } = limits[at]!
     const given = id === asked ? inForce : own > 0 ? own : isServers ? inForce : NaN
     const room = mlx ? most : Math.min(given, most > 0 ? most : Infinity)
-    if (room > 0) contexts.set(id, room)
+    if (room > 0) contexts.set(id, { tokens: room, isKept: id === asked && isCut })
   }
   return contexts
 }
@@ -111,11 +119,10 @@ async function loadedOrWaited(url: string, model: string, signal?: AbortSignal):
   clearTimeout(waited)
 }
 
-/** The context a loaded model runs with, or `NaN` when the server does not say. */
-async function contextInForce(ollama: string, model: string, signal?: AbortSignal) {
+/** What the server says of a loaded model. */
+async function runningModel(ollama: string, model: string, signal?: AbortSignal) {
   const running = readField(await answered(`${ollama}/ps`, ANSWERS_WITHIN_MS, signal), 'models')
-  const itself = (Array.isArray(running) ? running : []).find((one) =>
+  return (Array.isArray(running) ? running : []).find((one) =>
     [model, `${model}:latest`].includes(readString(one, 'name')),
-  )
-  return readNumber(itself, 'context_length') ?? NaN
+  ) as unknown
 }

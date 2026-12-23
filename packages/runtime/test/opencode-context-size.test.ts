@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentToolset } from '../src/index'
 import { prepareLaunch, type PreparedLaunch } from '../src/opencode/launch'
 import { MODEL_LOAD_WAIT_MS } from '../src/opencode/model-limits'
 
@@ -76,10 +77,14 @@ afterEach(async () => {
 })
 
 /** The context OpenCode is told of each model at a start on `model`. */
-async function told(model: string, apiKey?: string) {
+async function told(
+  model: string,
+  apiKey?: string,
+  more: { systemHint?: string; agentTools?: AgentToolset } = {},
+) {
   const launch = await prepareLaunch(
     { baseUrl: `${root}/v1`, ...(apiKey && { apiKey }) },
-    { providerHome: home, model },
+    { providerHome: home, model, ...more },
     home,
     async () => ({ text: 'unused' }),
   )
@@ -173,3 +178,37 @@ it.each(['context_length', 'context_window', 'max_model_len'])(
     expect(asked).toEqual(['models'])
   },
 )
+
+/** At least 5,000 tokens of instructions, or of tools. */
+const words = 'Rye and oat. '.repeat(2_000)
+const bakery: AgentToolset = {
+  server: 'bakery',
+  atHost: () => Promise.resolve('http://127.0.0.1:9/bakery'),
+  tools: Array.from({ length: 50 }, (_, at) => ({
+    name: `bake_${String(at)}`,
+    description: words.slice(0, 510),
+    input: {},
+    call: () => Promise.resolve({ text: 'baked' }),
+  })),
+}
+
+it.each([
+  ['instructions', { systemHint: words }],
+  ['tools', { agentTools: bakery }],
+])('refuses a model whose context does not hold the %s', async (_, more) => {
+  loaded = [{ name: 'rye', context_length: 4_096, runner: 'llamacpp' }]
+  await expect(told('rye', undefined, more)).rejects.toThrow(
+    'Too little context for BroCrew. Raise Ollama’s context to 64,000+ or choose another model.',
+  )
+})
+
+it.each([
+  ['holds them, though only just', { context_length: 6_000, runner: 'llamacpp' }],
+  ['is not reported', { runner: 'llamacpp' }],
+  ['is a setting its engine does not keep to', { context_length: 4_096, runner: 'mlx' }],
+  ['is on an engine that is not named', { context_length: 4_096 }],
+])('starts when the context %s, whatever its details say', async (_, row) => {
+  loaded = [{ name: 'rye', ...row }]
+  shows['rye'] = { capabilities: ['completion', 'tools'] }
+  await expect(told('rye', undefined, { systemHint: words })).resolves.toHaveProperty('rye')
+})

@@ -43,6 +43,11 @@ let keyless = false
 let sentKeys: (string | undefined)[] = []
 /** What `/api/show` answers for a model; a model left out is one the server says nothing of. */
 let shows: Record<string, unknown> = {}
+/** What `/api/ps` answers of the models that are loaded. */
+let loaded: { name: string; context_length: number; runner: string }[] = []
+/** A model is still being read from disk, and how many loads were asked for. */
+let isLoading = false
+let loads = 0
 /** Set to have the endpoint answer something else. */
 let answers: { status: number; body?: string } | undefined
 let endpoint: Server
@@ -55,7 +60,16 @@ beforeEach(async () => {
   sentKeys = []
   answers = undefined
   shows = {}
+  loaded = []
+  isLoading = false
+  loads = 0
   endpoint = createServer((request, response) => {
+    if (request.url === '/api/generate' || request.url === '/api/ps') {
+      if (request.url === '/api/generate') loads += 1
+      if (isLoading) return
+      response.end(JSON.stringify({ models: loaded }))
+      return
+    }
     if (request.url === '/api/show') {
       let body = ''
       request.on('data', (chunk) => (body += chunk))
@@ -319,10 +333,10 @@ describe('an OpenCode turn a model cannot run', () => {
     shows = { 'small-model': { capabilities: ['completion', 'tools'] } }
   })
 
-  async function onOllama() {
+  async function onOllama(more: Partial<StartOptions> = {}) {
     const acp = new ScriptedAcp()
     const handle = await new OpencodeRuntime('/opt/opencode', { baseUrl }, () => acp).start(
-      options(),
+      options(more),
     )
     handles.push(handle)
     const events: RuntimeEvent[] = []
@@ -365,6 +379,48 @@ describe('an OpenCode turn a model cannot run', () => {
     })
     acp.prompt!.resolve({ stopReason: 'end_turn' })
     await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' }))
+  })
+
+  it('sends nothing to a model switched to with too little context, until it has enough', async () => {
+    const { acp, handle, seen } = await onOllama({ systemHint: 'Rye and oat. '.repeat(2_000) })
+    const prompts = () => acp.requests.filter((one) => one.method === 'session/prompt').length
+    loaded = [{ name: 'other-model', context_length: 4_096, runner: 'llamacpp' }]
+    await handle.setModel('other-model')
+    // A send that is rejected gives the message back; each one asks the server again.
+    await expect(handle.send('go')).rejects.toThrow(TOO_LITTLE)
+    await expect(handle.send('go')).rejects.toThrow(TOO_LITTLE)
+    const shown = expect.objectContaining({ message: TOO_LITTLE, repeat: 'same-message-once' })
+    await vi.waitFor(() =>
+      expect(seen('error')).toEqual([
+        expect.objectContaining({ presentation: shown }),
+        expect.objectContaining({ presentation: shown }),
+      ]),
+    )
+    expect(seen('turn').at(-1)).toMatchObject({ state: 'failed' })
+    expect(prompts()).toBe(0)
+
+    loaded = [{ name: 'other-model', context_length: 64_000, runner: 'llamacpp' }]
+    await handle.send('go')
+    await vi.waitFor(() => expect(prompts()).toBe(1))
+    acp.prompt!.resolve({ stopReason: 'end_turn' })
+    await vi.waitFor(() => expect(seen('turn').at(-1)).toMatchObject({ state: 'completed' }))
+  })
+
+  it('stops at once while a model switched to is loading, and asks again at the next send', async () => {
+    const { acp, handle, seen } = await onOllama({ systemHint: 'Rye and oat. '.repeat(2_000) })
+    isLoading = true
+    const before = loads
+    await handle.setModel('other-model')
+    const sent = handle.send('go')
+    await vi.waitFor(() => expect(loads).toBe(before + 1))
+    await handle.interrupt()
+    await sent
+    expect(seen('turn').at(-1)).toMatchObject({ state: 'interrupted' })
+
+    isLoading = false
+    loaded = [{ name: 'other-model', context_length: 4_096, runner: 'llamacpp' }]
+    await expect(handle.send('go')).rejects.toThrow(TOO_LITTLE)
+    expect(acp.requests.filter((one) => one.method === 'session/prompt')).toEqual([])
   })
 
   it.each(['refused', 'completed'])(

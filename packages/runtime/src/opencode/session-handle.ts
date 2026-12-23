@@ -44,7 +44,7 @@ import type { SessionRef } from '../session-ref'
 import type { ToolAnswer } from '../tool-answer'
 import { isRecord, readOptionalString, readString } from '../wire-values'
 import { endpointModelOf, opencodeModel, type PreparedLaunch } from './launch'
-import { modelFailure } from './model-failure'
+import { modelFailure, tooLittleContext } from './model-failure'
 import { OpencodeNormalizer, type MessageReceipt } from './normalize'
 import { mcpToolOf } from './tool-naming'
 import { elicitationAnswer, permissionAnswer, permissionCard, questionsOf } from './requests'
@@ -106,6 +106,10 @@ export class OpencodeSessionHandle implements SessionHandle {
   /** Set while a prompt is out, so it is told once that its input was taken. */
   private accepted: (() => void) | undefined
   private closing: Promise<void> | null = null
+  /** The model last found to have room for what every request carries. */
+  private fitting: string | undefined
+  /** Ends the wait for a model that is being loaded to see whether it has that room. */
+  private checking: AbortController | undefined
 
   constructor(
     private readonly transport: StdioTransport,
@@ -115,6 +119,7 @@ export class OpencodeSessionHandle implements SessionHandle {
     this.normalizer = new OpencodeNormalizer(prepared.mcpServers)
     this.approvals = new ApprovalModeSwitch(options.approvalMode)
     this.models = new NextTurnSetting(options.model)
+    this.fitting = options.model
     this.efforts = new NextTurnSetting(options.effort)
     this.plan = new NextTurnSetting(options.planPhase)
     this.folders = new NextTurnSetting<readonly string[]>([...options.workFolders])
@@ -320,6 +325,7 @@ export class OpencodeSessionHandle implements SessionHandle {
     this.settleCards()
     if (this.machine.hasActiveTurn) {
       this.machine.requestInterrupt()
+      this.checking?.abort()
       this.transport.notify('session/cancel', { sessionId: this.sessionRef.sessionId })
       return Promise.resolve()
     }
@@ -350,6 +356,7 @@ export class OpencodeSessionHandle implements SessionHandle {
 
   private async doClose(): Promise<void> {
     this.machine.beginClose()
+    this.checking?.abort()
     this.settleCards()
     await this.transport.close()
     await this.prepared.close()
@@ -383,11 +390,23 @@ export class OpencodeSessionHandle implements SessionHandle {
       this.machine.failTurn(wordsOf(error), { neverSent: true })
       return
     }
+    const model = this.models.effective
+    const isUnchecked = model !== undefined && model !== this.fitting
+    const isTooSmall =
+      isUnchecked && !this.machine.stopAskedOfTheOpenWork && !(await this.fits(model))
     // OpenCode ignores a cancel with no prompt out, so a stop asked meanwhile ends the turn here.
     if (this.machine.stopAskedOfTheOpenWork) {
       this.machine.failTurn('Stopped before it was sent.', { neverSent: true })
       return
     }
+    if (isTooSmall) {
+      // `modelFailure` knows this for a context that is too small by its words.
+      const said = `What every request carries exceeds the context length of ${model}.`
+      this.machine.failTurn(said, { neverSent: true })
+      // Rejecting gives the message back to who sent it.
+      throw new Error(tooLittleContext(this.prepared.onOllama))
+    }
+    this.fitting = model
     const command = /^\/(\S+)/.exec(text.trim())?.[1]
     if (command !== undefined && this.unrunnable.has(command)) {
       this.machine.failTurn(`OpenCode’s /${command} can’t run here yet.`, { neverSent: true })
@@ -403,6 +422,11 @@ export class OpencodeSessionHandle implements SessionHandle {
         (answer) => this.answered(answer),
         (error: unknown) => this.refused(error),
       )
+  }
+
+  private fits(model: string): Promise<boolean> {
+    this.checking = new AbortController()
+    return this.prepared.fits(model, this.checking.signal)
   }
 
   private takeInput(): void {
