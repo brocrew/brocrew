@@ -9,7 +9,7 @@ const CASE = KIND === 'restart' ? 'program' : KIND.startsWith('gap') ? 'network'
 let mark = t0
 const log = (...said) => console.log('STEP', ((Date.now() - t0) / 1000).toFixed(1) + 's', `[${((Date.now() - mark) / 1000).toFixed(0)}]`, ...said)
 const sh = (...args) => { try { return execFileSync(join(here, 'measure/servers.sh'), args, { encoding: 'utf8', timeout: 90000 }).trim() } catch (e) { return 'FAILED ' + String(e.stdout ?? '') + String(e.stderr ?? e).slice(0, 300) } }
-let appDir = join(here, 'apps/desktop')
+let appDir = join(here, process.env.PART === 'older' ? 'other/apps/desktop' : 'apps/desktop')
 const open = async () => {
   const app = await _electron.launch({ args: [appDir, `--user-data-dir=${join(root, 'data')}`, '--no-sandbox', '--password-store=basic'], executablePath: process.env.ELECTRON, env: { ...process.env, HOME: root }, timeout: 60000 })
   app.process().stdout.on('data', (d) => String(d).split('\n').filter((l) => /server|link|remote|interrupt|stop|clos|wait|put away|reopen|quit|shut/i.test(l)).forEach((l) => log('APP', l.slice(0, 260))))
@@ -118,7 +118,7 @@ try {
     const again = async (what, between = () => {}) => {
       const q = Date.now(); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]); log('QUIT took', ((Date.now() - q) / 1000).toFixed(1) + 's'); between(); mark = Date.now(); ({ app, page } = await open()); await record(); log('OPENED AGAIN', what)
     }
-    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy/.test(process.env.PART ?? '')
+    const UPDATE = /update|dropped|given|network|stuck|frozen|idle|many|early|together|busy|older/.test(process.env.PART ?? '')
     if (process.env.PART === 'together') await begin('L-1', LOCAL, 'Local one: hello.')
     if (process.env.PART === 'given') await begin('G-1', 'Helper box', 'The giver: hello.')
     if (process.env.PART === 'dropped') await begin('L-1', LOCAL, 'Local one: hello.')
@@ -179,6 +179,21 @@ try {
       writeFileSync('/tmp/walk-refuse', ''); await again('both refused', () => { log('SIGNED OUT', sh('signout', hung)); log('ENDED', sh('heal', 'ended', hung)) }); await wait(3000)
       await say('L-1', 'Local 1.'); await say('H-1', 'Together 7.'); await wait(9000); for (const t of [1, 2]) { await seen(`5 look ${t}`, 'L-1', t === 2); await seen(`5 look ${t}`, 'H-1', t === 2); await wait(6000) }
       rmSync('/tmp/walk-refuse'); await end()
+    }
+    if (PART === 'older') {
+      // An agent works on the server with the released version's program; the next version opens and starts new conversations on that program.
+      const version = () => sh('version', hung), old = version(), which = () => (version() === old ? 'OLD program' : 'NEW program')
+      const list = async () => { await press('[data-cy=new-conversation]'); await until(async () => (await face()).includes(H) && !/Checking/.test(await face()), 40); await press('[data-cy=model-picker-face]'); await wait(900); const t = await page.evaluate(() => [...document.querySelectorAll('[data-cy=model-picker-row]')].map((e) => e.dataset.model).join(', ')); await page.keyboard.press('Escape'); await wait(300); return t }
+      log('THE RELEASE', old, '| models', await list(), '| skills', sh('skills', hung)); await say('H-1', 'Busy 1, a slow 170 one.'); await wait(1500); await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))])
+      appDir = join(here, 'apps/desktop'); mark = Date.now(); ({ app, page } = await open()); await wait(5000); await press('[data-cy=new-conversation]'); await wait(6000); log('START PAGE', which(), await face(), '| send', await page.locator('[data-cy=send-prompt]').first().isEnabled().catch(() => null), '|', (await main()).slice(0, 200)); await shot('older-start-page')
+      log('MODELS', which(), await list()); await begin('N-1', H, 'New one: hello.'); log('PROGRAM', which()); await shot('older-new-conversation')
+      await begin('N-2', H, P === 'claude' ? 'RUN echo new >> /home/walk/w/ran.txt THEN new two.' : 'New two: hello.', 'choose-auto'); if (P === 'codex') { await say('N-2', 'CALL list_agents {}'); await wait(14000) } else await wait(5000)
+      log('A TOOL', which(), (await words('[data-cy=transcript]')).slice(-420), '| ran', sh('ran', hung)); log('SKILLS', sh('skills', hung)); await say('N-1', 'New one again.'); await wait(12000); log('SECOND MESSAGE', which(), (await words('[data-cy=transcript]')).slice(-240))
+      log('SETTINGS', await (async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(1500); return (await rows(P)).filter((x) => x.includes(H)).join(' | ').slice(0, 200) })())
+      await go('H-1'); log('THE FIRST ONE ENDS', await until(async () => /Answer \d+\. I see[^]*Busy 1/.test((await words('[data-cy=transcript]')).split('Show what was sent').at(-1)), 200), which())
+      await press('[data-cy=new-conversation]'); await wait(1000); log('REPLACED ONCE QUIET', await until(async () => version() !== old, 60)); await wait(6000); log('MODELS', which(), await list())
+      await say('N-1', 'On the new program.'); await wait(14000); log('CARRIES ON', which(), (await words('[data-cy=transcript]')).slice(-330)); await begin('N-3', H, 'New on the new program: hello.')
+      for (const n of ['H-1', 'N-1', 'N-2', 'N-3']) { await go(n); await wait(700); log(n, 'turn failed', ((await words('[data-cy=transcript]')).match(/turn failed/g) ?? []).length) } await end()
     }
     if (PART === 'busy') {
       // Agents on the server work without a pause across an update: what a person can still do there, and when the older program goes.
