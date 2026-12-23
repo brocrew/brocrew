@@ -501,6 +501,18 @@ describe('the turn after a model pick', () => {
     expect(scratch.store.findLive(worker)?.model).toBe('fern-large')
   })
 
+  it('a give naming what the program holds is saved over what an earlier give named', async () => {
+    const { other, worker } = await aWorker('running')
+    // Saved by an earlier give, and never heard by the program.
+    scratch.store.setModel(worker, 'fern-large')
+    answerTheList()
+    const given = await giveTo({ other, worker }, 'the next words', 'fern-first')
+    expect(given.structured, given.text).toMatchObject({ outcome: 'ok' })
+    await vi.waitFor(() => expect(turnsOf(worker)).toHaveLength(1))
+    expect(turnsOf(worker)[0]?.model).toBe('fern-first')
+    expect(scratch.store.findLive(worker)?.model).toBe('fern-first')
+  })
+
   it('a compaction waits for the pick', async () => {
     const { worker } = await aWorker('running')
     const handle = handles.at(-1)!
