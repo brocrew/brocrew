@@ -1,10 +1,12 @@
 import type { HandedPath } from '../../shared/attachment-contracts'
-import { lstat, realpath, stat } from 'node:fs/promises'
+import { plainPromises } from '@brobot2/runtime/plain-files'
 import { isTheSameFile, type FileIdentity } from '@brobot2/runtime'
 import { expandHome } from './scratch-cwd'
 import { isAbsolute, relative, sep, win32 } from 'node:path'
 import { quotedLiteral, type DroppedPathVerdict } from '../../shared/runtime-ipc'
 import { MAX_HANDED_PATHS, MAX_PATH_CHARS } from '../../shared/text-budgets'
+
+const { lstat, realpath, stat } = plainPromises
 
 /**
  * `gone` is true when the name is missing or is a dangling link.

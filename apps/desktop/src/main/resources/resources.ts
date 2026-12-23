@@ -1,18 +1,7 @@
 import { writeAtomicallySync } from '@brobot2/runtime/atomic-write'
 import { isUtf8 } from 'node:buffer'
 import { createHash } from 'node:crypto'
-import {
-  closeSync,
-  constants,
-  fstatSync,
-  lstatSync,
-  mkdirSync,
-  openSync,
-  readSync,
-  realpathSync,
-  rmSync,
-  rmdirSync,
-} from 'node:fs'
+import { constants } from 'node:fs'
 import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import type { RailPermanence, RefusalRemedy } from '../../shared/refusals'
 import {
@@ -23,7 +12,20 @@ import {
   type DocumentForm,
   type DrawnAs,
 } from '../../shared/documents'
+import { plainFs } from '@brobot2/runtime/plain-files'
 import { prepareResourceClone } from './resource-clone'
+
+const {
+  closeSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readSync,
+  realpathSync,
+  rmSync,
+  rmdirSync,
+} = plainFs
 
 /** Input and result files are atomically kept at `resources/<sha256>/<name>`. */
 

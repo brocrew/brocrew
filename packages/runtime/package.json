@@ -19,6 +19,10 @@
       "types": "./src/atomic-write.ts",
       "default": "./src/atomic-write.ts"
     },
+    "./plain-files": {
+      "types": "./src/plain-files.ts",
+      "default": "./src/plain-files.ts"
+    },
     "./sized-read": {
       "types": "./src/sized-read.ts",
       "default": "./src/sized-read.ts"

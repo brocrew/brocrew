@@ -1,5 +1,5 @@
 import { readlinkSync, realpathSync } from 'node:fs'
-import { lstat, readdir, realpath, stat } from 'node:fs/promises'
+import { plainPromises } from '@brobot2/runtime/plain-files'
 import { dirname, join, relative, resolve, sep } from 'node:path'
 import type { WorkspaceDeleted, WorkspaceDeleteVerdict } from '../shared/workspaces'
 import { EXPORTS_DIRNAME } from '../../../../scripts/lib/data-folder.mjs'
@@ -12,6 +12,8 @@ import { PROVIDER_HOMES_DIRNAME } from './profiles'
 import { processRuns } from './process-tree'
 import { insideBySpelling, sameFolder, samePath } from './same-folder'
 import { asStartedOn, BROBOT_FOLDER_SIGNS, forgetWorkspace, isBroBotsFolder } from './workspaces'
+
+const { lstat, readdir, realpath, stat } = plainPromises
 
 /**
  * Deletes a workspace by moving its folder, and its <folder>-pasted-images sibling when that

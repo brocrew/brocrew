@@ -1,15 +1,29 @@
 import { execFileSync } from 'node:child_process'
-import {
-  constants,
+import { constants } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { plainFs } from '@brobot2/runtime/plain-files'
+
+const {
   copyFileSync,
   linkSync,
   lstatSync,
   mkdtempSync,
   renameSync,
-  rmSync,
   statfsSync,
-} from 'node:fs'
-import { dirname, join } from 'node:path'
+  rmdirSync,
+  unlinkSync,
+} = plainFs
+
+/** One by one: on Windows Electron's recursive `rmSync` refuses the link to a read-only file. */
+function removeStaging(staging: string): void {
+  for (const name of ['source', 'copy'])
+    try {
+      unlinkSync(join(staging, name))
+    } catch {
+      // It was never made, or the copy has already been moved to its place.
+    }
+  rmdirSync(staging)
+}
 
 export function prepareResourceClone(
   source: string,
@@ -41,6 +55,6 @@ export function prepareResourceClone(
   } catch {
     return false
   } finally {
-    if (staging !== undefined) rmSync(staging, { recursive: true, force: true })
+    if (staging !== undefined) removeStaging(staging)
   }
 }

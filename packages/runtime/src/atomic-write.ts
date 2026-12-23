@@ -13,6 +13,7 @@ import {
 } from 'node:fs'
 import * as nodeFs from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
+import { plainFs } from './plain-files.ts'
 
 export {
   isBrieflyHeld,
@@ -98,7 +99,7 @@ export async function flushFile(path: string, fs: AtomicWriteFs): Promise<void> 
 function syncAfterCommit(path: string, remainingRetryMs?: () => number): void {
   const fd = retryingSync(
     () =>
-      openSync(
+      plainFs.openSync(
         process.platform === 'win32' ? path : dirname(path),
         process.platform === 'win32' ? 'r+' : 'r',
       ),
