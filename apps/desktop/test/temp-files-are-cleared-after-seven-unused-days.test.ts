@@ -169,7 +169,7 @@ it.skipIf(process.platform !== 'darwin')('does not enter a disk mounted in an it
   const at = join(tmp, 'job', 'disk')
   const image = join(root, 'disk.dmg')
   mkdirSync(at, { recursive: true })
-  const disk = (...args: string[]) => execFileSync('hdiutil', args, { stdio: 'ignore' })
+  const disk = (...args: string[]) => execFileSync('/usr/bin/hdiutil', args, { stdio: 'ignore' })
   disk('create', '-size', '10m', '-fs', 'APFS', '-volname', 'Fictional', image)
   disk('attach', image, '-nobrowse', '-mountpoint', at)
   try {
