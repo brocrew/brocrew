@@ -8,7 +8,7 @@ import { shownVersion } from './build-identity'
 import { freeBytesOn } from './archive/native-io'
 import { defaultDataFolder, workspaceOf } from './data-folder'
 import { feedOfTheApp } from './release-feed'
-import { otherDataFolder } from './launch-presentation'
+import { otherDataFolder, PERSONS_TITLE } from './launch-presentation'
 import { macAppProcesses, otherBroBotsRunning } from './other-brobots'
 import { processRuns } from './process-tree'
 import { readWorkspaceForUpdate, requestWorkspaceUpdate } from './one-host-gate'
@@ -184,6 +184,8 @@ export function startUpdates(options: {
       if (options.hidden) return
       void dialog.showMessageBox({
         type: 'warning',
+        // Without one, Windows shows the app's internal name.
+        title: PERSONS_TITLE,
         message: 'BroCrew did not update',
         detail: `${STOPPED_FOR_NOTHING} Quitting it installs the update this workspace downloaded.`,
       })
