@@ -285,6 +285,7 @@ export class HeldQueue {
       message: why,
       presentation: { message: `Couldn’t switch the ${of}.` },
       fatal: false,
+      wordOf: 'this-app',
     })
   }
 

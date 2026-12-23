@@ -303,6 +303,17 @@ describe('the turn after a model pick', () => {
     return { worker, handle }
   }
 
+  it('a pick refused during a turn that is then stopped is no fault in that turn', async () => {
+    const { worker, handle } = await aWorkerAtWork()
+    vi.spyOn(handle, 'setModel').mockRejectedValue(new Error('That model is not available.'))
+    answerTheList()
+    await expect(pick(worker, 'fern-large')).rejects.toThrow('is not available')
+    await host.interrupt(worker, window)
+    await vi.waitFor(() => expect(handle.status()).toBe('idle'))
+    await aFewMacrotasks()
+    expect(scratch.store.lastEndedTurn(worker)?.how).toBe('it-was-stopped')
+  })
+
   it.each(['the pick', 'the stop'] as const)(
     'Stop and send runs on the picked model when %s ends first',
     async (first) => {
