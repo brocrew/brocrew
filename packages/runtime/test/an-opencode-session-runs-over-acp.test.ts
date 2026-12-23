@@ -538,6 +538,34 @@ describe('an OpenCode turn', () => {
     expect(handle.status()).toBe('idle')
   })
 
+  it('says it is still working after two silent minutes, and is still working', async () => {
+    const { acp, handle, seen } = await started()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      await handle.send('go')
+      await vi.advanceTimersByTimeAsync(119_000)
+      expect(seen('error')).toEqual([])
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(seen('error')).toEqual([expect.objectContaining({ stall: true, fatal: false })])
+      expect(handle.status()).toBe('working')
+      acp.prompt!.resolve({ stopReason: 'end_turn' })
+    } finally {
+      vi.useRealTimers()
+    }
+    await vi.waitFor(() => expect(handle.status()).toBe('idle'))
+  })
+
+  it('delivers text that streams in quickly as one piece', async () => {
+    const { acp, handle, seen, arrived } = await started()
+    await handle.send('go')
+    for (const text of ['Rye', ' and', ' oat']) {
+      const content = { type: 'text', text }
+      acp.update({ sessionUpdate: 'agent_message_chunk', messageId: 'm1', content })
+    }
+    expect(await arrived('assistant_delta')).toMatchObject({ text: 'Rye and oat' })
+    expect(seen('assistant_delta')).toHaveLength(1)
+  })
+
   it('gives each send its own receipt, whatever order the results come in', async () => {
     const act = (digit: string) => `message_act_${digit.repeat(8)}-0000-4000-8000-000000000000`
     const send: AgentToolset['tools'][number] = {

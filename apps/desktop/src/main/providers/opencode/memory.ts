@@ -1,13 +1,12 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { opencodeMemoryDir } from '@brobot2/runtime/opencode'
 import { AGENT_MEMORY_NOTES_SHOWN } from '../../../shared/instruction-limits'
 import type { AgentMemoryStoreRead } from '../../../shared/instruction-types'
 import { byName, memoryDirNames, readMemoryStore, realPath } from '../instruction-io'
 import { createMemoryPolicy } from '../memory-policy'
 
-/** BroCrew's own memory for an agent: OpenCode keeps none of its own. */
 export const MEMORY_INDEX = 'MEMORY.md'
-export const memoryDir = (home: string): string => join(home, 'memory')
 const isNote = (name: string): boolean => name.endsWith('.md') && name !== MEMORY_INDEX
 
 function listNotes(folder: string) {
@@ -16,15 +15,15 @@ function listNotes(folder: string) {
 }
 
 const index = (home: string, realHome: string) => ({
-  path: join(memoryDir(home), MEMORY_INDEX),
-  derived: join(memoryDir(realHome), MEMORY_INDEX),
+  path: join(opencodeMemoryDir(home), MEMORY_INDEX),
+  derived: join(opencodeMemoryDir(realHome), MEMORY_INDEX),
   kind: 'agent-memory' as const,
   reach: 'prompt' as const,
 })
 
 export function readOpencodeMemory(home: string): AgentMemoryStoreRead & { notes: number } {
-  const dir = memoryDir(home)
-  const realDir = memoryDir(realPath(home))
+  const dir = opencodeMemoryDir(home)
+  const realDir = opencodeMemoryDir(realPath(home))
   const notes = listNotes(dir)
   const read = readMemoryStore([
     index(home, realPath(home)),
@@ -41,14 +40,14 @@ export function readOpencodeMemory(home: string): AgentMemoryStoreRead & { notes
 }
 
 export const memory = createMemoryPolicy(readOpencodeMemory, {
-  editableFolders: (home) => [memoryDir(home)],
+  editableFolders: (home) => [opencodeMemoryDir(home)],
   entryOrigin: () => 'an-agent',
-  root: memoryDir,
+  root: opencodeMemoryDir,
   fixed: (home, realHome) => [index(home, realHome)],
-  notesFolder: memoryDir,
+  notesFolder: opencodeMemoryDir,
   listNotes,
   notesOrder: byName,
   listedKind: 'agent-memory-note',
   acceptsNote: isNote,
-  noteDirectory: memoryDir,
+  noteDirectory: opencodeMemoryDir,
 })

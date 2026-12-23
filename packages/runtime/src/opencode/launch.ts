@@ -76,6 +76,9 @@ function connectionProvider(start: OpencodeStart, models: readonly EndpointModel
   }
 }
 
+/** BroCrew's own memory for an agent on OpenCode, which keeps none of its own. */
+export const opencodeMemoryDir = (providerHome: string): string => join(providerHome, 'memory')
+
 type Rule = { action: string; resource: '*'; effect: 'ask' | 'deny' }
 
 const rules = (effect: Rule['effect'], actions: readonly string[]): Rule[] =>
@@ -231,7 +234,7 @@ export async function prepareLaunch(
     mcpServers: Object.keys(servers),
     onOllama: limits.onOllama,
     fits: async (model, signal) => isEnough((await contextsFor(model, [model], signal)).get(model)),
-    memoryFolders: [home, await realpath(home)].map((folder) => join(folder, 'memory')),
+    memoryFolders: [home, await realpath(home)].map(opencodeMemoryDir),
     async close() {
       if (instructions) await rm(instructions, { force: true })
     },

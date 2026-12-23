@@ -1,5 +1,5 @@
-import { isAbsolute, relative } from 'node:path'
 import type { SessionStatus } from '@brobot2/shared'
+import { isInside } from '@brobot2/shared/paths'
 import { AnswerRefused } from '../answer-refused'
 import type { AgentToolset } from '../agent-tools'
 import { ApprovalModeSwitch } from '../approval-mode'
@@ -10,13 +10,14 @@ import {
 } from '../internal/stdio-transport'
 import type { RuntimeEvent } from '../events'
 import { AsyncQueue } from '../internal/async-queue'
-import { isProviderWork } from '../internal/provider-work'
+import { DeltaCoalescer } from '../internal/delta-coalescer'
 import { RequestBroker } from '../internal/request-broker'
 import {
   SessionMachine,
   type RefusedLoginSaid,
   type TurnOutcome,
 } from '../internal/session-machine'
+import { StallWatchdog } from '../internal/stall-watchdog'
 import { NextTurnSetting, requestPlanMode, sessionSettings, type PlanPhase } from '../next-turn'
 import {
   answerToForward,
@@ -72,11 +73,16 @@ type Offered = ReadonlyMap<string, { current: string; values: ReadonlySet<string
 
 export class OpencodeSessionHandle implements SessionHandle {
   private readonly queue = new AsyncQueue<RuntimeEvent>()
-  private currentStatus: SessionStatus = 'idle'
-  private readonly machine = new SessionMachine((event) => {
-    if (event.type === 'status') this.currentStatus = event.state
-    this.emit(event)
-  })
+  private readonly coalescer = new DeltaCoalescer((event) => this.deliver(event))
+  private readonly machine = new SessionMachine((event) => this.emit(event))
+  private readonly stallWatchdog = new StallWatchdog(
+    StallWatchdog.reporterFor(
+      this.machine,
+      () => this.isShuttingDown,
+      () => this.machine.deliveredStatus,
+      (event) => this.emit(event),
+    ),
+  )
   private readonly normalizer: OpencodeNormalizer
   private readonly permissions = new RequestBroker<PermissionDecision>(
     () => this.isShuttingDown,
@@ -182,7 +188,7 @@ export class OpencodeSessionHandle implements SessionHandle {
   }
 
   status(): SessionStatus {
-    return this.currentStatus
+    return this.machine.deliveredStatus
   }
 
   isRetiring(): boolean {
@@ -282,13 +288,7 @@ export class OpencodeSessionHandle implements SessionHandle {
   }
 
   waitForAPerson(): () => void {
-    this.machine.beginWait()
-    let held = true
-    return (): void => {
-      if (!held) return
-      held = false
-      this.machine.endWait()
-    }
+    return this.machine.holdWait()
   }
 
   respondPermission(id: string, decision: PermissionDecision): Promise<void> {
@@ -535,18 +535,21 @@ export class OpencodeSessionHandle implements SessionHandle {
   }
 
   private emit(event: RuntimeEvent): void {
-    this.queue.push(
+    this.coalescer.feed(
       event.type === 'error'
         ? { ...event, ...modelFailure(event.message, this.prepared.onOllama) }
         : event,
     )
   }
 
-  private push(event: RuntimeEvent): void {
-    if (this.machine.isTerminal) return
-    if (isProviderWork(event)) this.machine.noteProviderWork(event.type)
-    this.emit(event)
+  private deliver(event: RuntimeEvent): void {
+    this.machine.noteDelivered(event, this.stallWatchdog)
+    this.queue.push(event)
     if (!this.following && this.isOwnRun()) void this.followOwnRun()
+  }
+
+  private push(event: RuntimeEvent): void {
+    if (!this.machine.isTerminal) this.emit(event)
   }
 
   /** A run OpenCode started by itself is going, or was and has not been ended. */
@@ -680,7 +683,9 @@ export class OpencodeSessionHandle implements SessionHandle {
       locations.length > 0 &&
       locations.every((location) => {
         const path = readString(location, 'path')
-        return this.prepared.memoryFolders.some((folder) => isInside(folder, path))
+        return this.prepared.memoryFolders.some((folder) =>
+          isInside(folder, path, { orSame: false }),
+        )
       })
     )
   }
@@ -742,11 +747,6 @@ export class OpencodeSessionHandle implements SessionHandle {
 }
 
 type Phase = 'initialize-sent' | 'initialized' | 'thread-sent' | 'thread-answered' | 'validated'
-
-function isInside(folder: string, path: string): boolean {
-  const below = relative(folder, path)
-  return below !== '' && !below.startsWith('..') && !isAbsolute(below)
-}
 
 function notPending(id: string): AnswerRefused {
   return new AnswerRefused('not-pending', `request ${id} is not pending`)

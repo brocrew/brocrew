@@ -1,3 +1,4 @@
+import { opencodeToolName } from '@brobot2/runtime/opencode'
 import { sizesAdded, type GivenDeferral } from '../../../shared/what-this-agent-was-given'
 import { mcpNamesOfEach, type GivenPolicy } from '../given-policy'
 import { conventionFileIn, repositoryConventionChain } from '../repository-instructions'
@@ -14,8 +15,7 @@ export const given: GivenPolicy = {
       (dir) => conventionFileIn(dir, [workspaceInstructionFile]) ?? [],
     ),
   toolNames: (server, names, published, externalServers) => {
-    // OpenCode declares an MCP tool to its model as `server_tool`.
-    const declarations = names.map((name) => `${server}_${name}`)
+    const declarations = names.map((name) => opencodeToolName(server, name))
     return {
       declarations,
       namesOnlyText: declarations.join('\n'),

@@ -3,8 +3,9 @@ import type { PlanStep, RuntimeEvent } from '../events'
 import { wrapUnknown } from '../events'
 import { ToolAnswers, type ToolAnswer } from '../tool-answer'
 import { MAX_CHANGED_FILES, type FileChange } from '../file-change'
+import { qualifyWith } from '../tool-inventory'
 import { clip, isRecord, readNumber, readOptionalString, readString } from '../wire-values'
-import { mcpToolOf } from './tool-naming'
+import { mcpToolOf, OPENCODE_TOOL_NAMING } from './tool-naming'
 
 /** Set on the updates of a sub-agent's own session, which arrive in the same stream. */
 const CHILD_META = 'opencode/child-session'
@@ -175,7 +176,7 @@ export class OpencodeNormalizer {
   /** `server_tool` as the app names an MCP tool, `mcp__server__tool`, like the other providers. */
   private named(name: string): string {
     const mcp = mcpToolOf(this.mcpServers, name)
-    return mcp === undefined ? name : `mcp__${mcp.server}__${mcp.tool}`
+    return mcp === undefined ? name : qualifyWith(OPENCODE_TOOL_NAMING, mcp.server, mcp.tool)
   }
 
   private compaction(update: Record<string, unknown>): RuntimeEvent[] {
