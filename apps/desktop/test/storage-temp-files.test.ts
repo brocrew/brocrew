@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -44,6 +45,20 @@ it('counts the temp folder on its own, and not in other app data', async () => {
   const bytes = (id: string) => reading.parts.find((part) => part.id === id)?.bytes
   expect([bytes('temp-files'), bytes('other-app-data')]).toEqual([7, 3])
 })
+
+it.skipIf(process.platform === 'win32')(
+  'reads the folder of a running program, whose socket takes no space',
+  async () => {
+    await file(join(data, 'tmp', 'W3', 'a.bin'), 7)
+    execFileSync('/usr/bin/mkfifo', [join(data, 'tmp', 'W3', 'one'), join(data, 'tmp', 'two')])
+    const whole = await new StorageEngine(roots).measure()
+    expect(whole.parts.find((part) => part.id === 'temp-files')).toMatchObject({ bytes: 7 })
+    expect(whole.parts.find((part) => part.id === 'temp-files')?.partial).toBe(false)
+    const inside = await new StorageEngine(roots).children(at)
+    expect(inside.error).toBeUndefined()
+    expect(inside.entries).toEqual([{ name: 'W3', bytes: 7, isDirectory: true }])
+  },
+)
 
 it('says how many were kept, and why beside each', async () => {
   await file(join(data, 'tmp', 'copy', 'a.bin'), 7)
