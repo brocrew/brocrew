@@ -200,6 +200,14 @@ export class BrocrewHelper implements TabPlacer {
   private live(): Worker | undefined {
     return this.o.context.serviceWorkers().find((worker) => worker.url() === WORKER_URL)
   }
+  /** Playwright keeps listing a worker whose process ended, and calls to it never answer: ask Chrome. */
+  private async running(
+    session: CDPSession,
+    signal = this.closed.signal,
+  ): Promise<Worker | undefined> {
+    const { targetInfos } = await this.wait(session.send('Target.getTargets'), signal)
+    return targetInfos.some((one) => one.url === WORKER_URL) ? this.live() : undefined
+  }
   /** Loads the copy and resolves with the worker that started after the load was asked for. */
   private async load(
     session: CDPSession,
@@ -307,7 +315,7 @@ export class BrocrewHelper implements TabPlacer {
       }
       // Not loaded (removed, or off since launch), or Chrome cannot say: never load it here.
       if (enabled !== true || !this.folder) return undefined
-      const worker = this.live() ?? (await this.load(session, this.folder))
+      const worker = (await this.running(session)) ?? (await this.load(session, this.folder))
       await this.answers(worker)
       // Switched back on in chrome://extensions during this session.
       if (this.current === 'off') this.o.remember(false)
@@ -366,7 +374,12 @@ export class BrocrewHelper implements TabPlacer {
     while (this.installing && !signal.aborted)
       await untilAbort(this.installing.ready, signal).catch(() => undefined)
     if (signal.aborted || this.current === 'unavailable' || !this.o.allowed()) return unplaced()
-    let worker = this.current === 'ready' ? this.live() : undefined
+    let worker =
+      this.current === 'ready'
+        ? await this.withSession((session) => this.running(session, signal), signal).catch(
+            () => undefined,
+          )
+        : undefined
     if (!worker) worker = await untilAbort(this.wake(), signal).catch(() => undefined)
     if (signal.aborted || !worker || this.current !== 'ready' || !this.o.allowed())
       return unplaced()

@@ -60,6 +60,8 @@ export function waitForDownload(
     page.on('crash', pageGone)
     if (signal?.aborted) abort()
     else signal?.addEventListener('abort', abort, { once: true })
+    // A tab that closed while the wait was set up doesn't say so again.
+    if (page.isClosed()) pageGone()
   })
 }
 class DownloadTooLarge extends Error {}

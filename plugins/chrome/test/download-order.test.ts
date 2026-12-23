@@ -56,6 +56,16 @@ it.each(['close', 'crash'] as const)(
       expect(f.page.listenerCount(name)).toBe(before[name])
   },
 )
+it('wait_for_download ends at once when its tab closed while the wait was set up', async () => {
+  const f = await setup()
+  f.h.browser.captureDownloads = async <T>(_profile: string, page: Page, fn: () => Promise<T>) => {
+    await page.close()
+    return fn()
+  }
+  await expect(f.h.call('wait_for_download', { tabId: f.tabId, timeoutMs: 3_000 })).rejects.toThrow(
+    'the tab closed before its download arrived',
+  )
+})
 it('cancels one private artifact only once when its path wait is revoked', async () => {
   const f = await setup()
   const download = f.download('cancel-once.txt')
