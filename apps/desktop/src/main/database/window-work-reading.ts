@@ -207,6 +207,8 @@ export interface WholeTableReadings {
     readonly routedTo: ReturnType<SessionStore['whoRoutedToWhom']>
     readonly askers: readonly string[]
   }
+  /** The ledgers that belong to no conversation row, found once. */
+  orphans?: readonly string[]
 }
 
 function stampOf(db: AppDatabase, rows: string, newest: string): string {
@@ -271,20 +273,33 @@ export function readWindowWork(
   kept: WholeTableReadings = {},
   previousRaised?: ReadonlyMap<string, WindowWorkReading['raised'][number]>,
 ): WindowWorkReading {
-  // The ledgers are found one index step each, not by walking every row of every ledger.
-  const ids = db
-    .prepare(
-      `WITH RECURSIVE ledger(id) AS (
+  // A ledger with no conversation row cannot appear while the app runs, because every writer has
+  // foreign keys on, so those are looked for once, one index step for each ledger, and kept with the
+  // other whole-table readings until a cold read forgets them. Every other id is asked for each time.
+  kept.orphans ??= (
+    db
+      .prepare(
+        `WITH RECURSIVE ledger(id) AS (
       SELECT (SELECT min(session_id) FROM events)
       UNION ALL SELECT (SELECT min(session_id) FROM events WHERE session_id > ledger.id)
         FROM ledger WHERE ledger.id IS NOT NULL
     )
-    SELECT id FROM provider_session
-    UNION SELECT id FROM ledger WHERE id IS NOT NULL
+    SELECT id FROM ledger WHERE id IS NOT NULL AND id NOT IN (SELECT id FROM provider_session)
+    ORDER BY id`,
+      )
+      .all() as { id: string }[]
+  ).map(({ id }) => id)
+  const known = db
+    .prepare(
+      `SELECT id FROM provider_session
     UNION SELECT owner_session_id AS id FROM work
     UNION SELECT given_by_session_id AS id FROM work WHERE given_by_session_id IS NOT NULL`,
     )
     .all() as { id: string }[]
+  const ids =
+    kept.orphans.length === 0
+      ? known
+      : [...new Set([...known.map(({ id }) => id), ...kept.orphans])].sort().map((id) => ({ id }))
   const readings = new Map(
     ids.map(({ id }) => [
       id,

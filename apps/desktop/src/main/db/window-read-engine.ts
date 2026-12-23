@@ -900,6 +900,7 @@ export class WindowReadEngine {
     this.routing.length = 0
     delete this.wholeTables.work
     delete this.wholeTables.routed
+    delete this.wholeTables.orphans
   }
 
   private aNewToken(): string {
