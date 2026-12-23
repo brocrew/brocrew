@@ -98,6 +98,20 @@ function overflow(record: SessionRecord, extra = 10): SessionRecord {
   return record
 }
 
+it('a window that drops its oldest entries gives every row that stays the id it had', () => {
+  const record = opened(0, 3)
+  while (record.window.entries.length < WINDOW_MAX_EVENTS)
+    acceptEvent(record, message(record.nextOrdinal, chatter(record.nextOrdinal)))
+  const before = new Map(record.transcript.items.map((item) => [item.ordinal, item.id]))
+
+  acceptEvent(record, message(record.nextOrdinal, chatter(record.nextOrdinal)))
+
+  const stayed = record.transcript.items.slice(0, -1)
+  expect(record.window.from).toBeGreaterThan(0)
+  expect(stayed.length).toBeGreaterThan(1_000)
+  expect(stayed.map((item) => item.id)).toEqual(stayed.map((item) => before.get(item.ordinal)))
+})
+
 describe('one fold, two projections (061 finding 5)', () => {
   it('is literally the same object while the window holds the tail', () => {
     // Not "kept in step" — the same state. There is no second fold to pay for, and nothing that
