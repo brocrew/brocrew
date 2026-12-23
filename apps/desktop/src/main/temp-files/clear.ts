@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { lstatSync, readdirSync, realpathSync, renameSync, rmSync } from 'node:fs'
+import { lstatSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync } from 'node:fs'
 import type { Stats } from 'node:fs'
 import { join } from 'node:path'
 import type { KeptWhy } from '../../shared/storage'
@@ -71,10 +71,15 @@ function lookThrough(item: string, disk: number, since: number): 'recent' | 'uns
   return { repositories: found, programs }
 }
 
-/** Deletes a folder or a link itself; on a failure what is left is tried again next time. */
+/**
+ * Deletes a folder, or a link itself; what fails is tried again next time. One by one, as Electron's
+ * `rmSync` stops at a read-only file on Windows, and Git's own files are read-only.
+ */
 function remove(path: string): void {
   try {
-    rmSync(path, { recursive: true, force: true, maxRetries: 3 })
+    if (!lstatSync(path).isDirectory()) return unlinkSync(path)
+    for (const name of readdirSync(path)) remove(join(path, name))
+    rmdirSync(path)
   } catch {
     // Kept under its clearing name.
   }
