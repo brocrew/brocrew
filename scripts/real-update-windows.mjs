@@ -37,7 +37,7 @@ const rows = (json) => {
   return Array.isArray(v) ? v : [v]
 }
 function installedVersion() {
-  const script = "$k='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'; $r=@(Get-ChildItem $k | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'BroCrew*' } | Select-Object DisplayName,DisplayVersion,InstallLocation); ConvertTo-Json -Compress -InputObject $r"
+  const script = "$k='HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall'; $r=@(Get-ChildItem $k | ForEach-Object { Get-ItemProperty $_.PSPath } | Where-Object { $_.DisplayName -like 'BroCrew*' } | Select-Object DisplayName,DisplayVersion,InstallLocation,UninstallString); ConvertTo-Json -Compress -InputObject $r"
   return rows(ps(script).stdout)
 }
 function mains() {
@@ -70,7 +70,8 @@ async function main() {
   const install = spawnSync(OLD, ['/S'], { timeout: 900_000, windowsHide: true })
   const entries = installedVersion()
   say('old installed', install.status, JSON.stringify(entries))
-  const folder = entries[0]?.InstallLocation?.replace(/[\\/]+$/, '')
+  const uninstaller = /^"([^"]+)"/.exec(String(entries[0]?.UninstallString ?? ''))?.[1]
+  const folder = entries[0]?.InstallLocation?.replace(/[\\/]+$/, '') ?? (uninstaller === undefined ? join(process.env.LOCALAPPDATA ?? '', 'Programs', 'BroCrew') : uninstaller.replace(/[\\/][^\\/]+$/, ''))
   const exe = join(folder, 'BroCrew.exe')
   summary.old = { exit: install.status, entries }
   // The real feed: no QA flag and no skip of the update check.
