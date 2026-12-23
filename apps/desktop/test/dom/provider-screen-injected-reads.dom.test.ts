@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { settleTicks } from '../helpers/test-timing'
 import { nextTick, reactive } from 'vue'
-import { providerDescriptor } from '@brobot2/shared'
+import { providerDescriptor, type ProviderConnection } from '@brobot2/shared'
 import type { ConnectionView } from '../../src/shared/connection-views'
 import { connectionKindFixtures } from '../../look/fixtures/connection-reads'
 import type { ClientApi } from '../../src/shared/client-api'
@@ -167,8 +167,8 @@ it('uses injected versions and resources on arrival and focus, then stops after 
   window.dispatchEvent(new Event('focus'))
   await settle()
   expect(out.api.providerResources).toHaveBeenCalledTimes(2)
-  // The screen's listener, the card's connections and their records, and the open details' servers.
-  expect(out.off).toHaveBeenCalledTimes(4)
+  // The screen's listener, and the card's connections and their records.
+  expect(out.off).toHaveBeenCalledTimes(3)
   expect(out.usageOff).toHaveBeenCalledTimes(1)
   expect(out.forbidden).not.toHaveBeenCalled()
 })
@@ -199,6 +199,38 @@ it('says the program is installed when a person comes back to the window after i
   await settle()
   expect(m.all('install-missing')).toHaveLength(0)
   expect(m.q('provider-band-facts').textContent).toContain('8.0')
+})
+
+it('opens the details of a provider that runs only on a server', async () => {
+  const out = fixture()
+  out.api.providerVersions.mockImplementation(async () => ({
+    claude: version(true),
+    codex: version(false),
+    opencode: version(false),
+  }))
+  const onServer = (id: string, enabled: boolean): ProviderConnection => ({
+    id,
+    provider: 'claude',
+    name: id,
+    authMethod: 'sign-in',
+    credentialSource: 'provider-sign-in',
+    enabled,
+    sshHost: 'build-box',
+  })
+  out.api.providerConnections.mockImplementation(async () => [
+    onServer('Build box', true),
+    onServer('Removed box', false),
+  ])
+  const m = surface(ProvidersScreen, out.api, {
+    capabilities: null,
+    warnings: null,
+    clock: Date.now(),
+  })
+  await settle()
+  m.q('provider-details').click()
+  await settle()
+  expect(m.all('kept-rules-place')).toHaveLength(2)
+  expect(m.q('provider-details-sheet').textContent).toContain('Build box')
 })
 
 function connectionProps() {

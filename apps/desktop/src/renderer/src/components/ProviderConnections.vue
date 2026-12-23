@@ -13,7 +13,7 @@ import {
   watch,
 } from 'vue'
 import ConnectionEditor from './ConnectionEditor.vue'
-import type { Provider, ProviderConnection } from '@brobot2/shared'
+import { onAServer, type Provider, type ProviderConnection } from '@brobot2/shared'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useConnectionKinds } from '../composables/useConnectionKinds'
 import { runsOnSignIn, statusSaid, takesAKey, takesAKeyAlone } from '../lib/connection-kinds'
@@ -330,7 +330,6 @@ watch(
   },
   { flush: 'post' },
 )
-defineExpose({ addKey: openKeySheet })
 function menuKey(event: KeyboardEvent): void {
   if (!menuOpen.value) return
   const by = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0
@@ -367,6 +366,11 @@ watch(
   { immediate: true },
 )
 const records = useProviderConnections()
+/** The provider's connections on servers, as recorded: they stay while the list is read again. */
+const onServers = computed(() =>
+  records.value.filter((one) => one.enabled && one.provider === props.provider && onAServer(one)),
+)
+defineExpose({ addKey: openKeySheet, onServers })
 const usage = useConnectionUsage(
   undefined,
   () => records.value,

@@ -425,6 +425,7 @@ useFocusKept(
     null,
 )
 const connections = ref<InstanceType<typeof ProviderConnections> | null>(null)
+const servers = computed(() => connections.value?.onServers ?? [])
 /** A key has one way in: the new-key sheet, which never writes over a saved one. */
 function addKeyInstead(): void {
   closeSetup()
@@ -518,8 +519,9 @@ defineExpose({ beginSetup })
         :program="props.version.program"
       />
       <ProviderBandFacts v-else :version="props.version" :running="bandRunning" />
+      <!-- A provider that runs on a server has details, kept rules among them, without a program here. -->
       <button
-        v-if="!programMissing"
+        v-if="!programMissing || servers.length > 0"
         type="button"
         class="bb-button provider-act"
         data-cy="provider-details"
@@ -815,6 +817,7 @@ defineExpose({ beginSetup })
       v-if="detailsOpen"
       :provider="props.provider"
       :name="name"
+      :servers="servers"
       @close="detailsOpen = false"
       @check="aPersonChecksAgain()"
     >

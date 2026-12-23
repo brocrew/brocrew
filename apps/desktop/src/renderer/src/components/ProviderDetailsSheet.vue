@@ -1,21 +1,17 @@
 <script setup lang="ts">
-import { computed } from 'vue'
-import { onAServer } from '@brobot2/shared'
-import { useProviderConnections } from '../composables/useProviderConnections'
+import type { ProviderConnection } from '@brobot2/shared'
 import type { Provider } from '../../../shared/runtime-ipc'
 import KeptRules from './KeptRules.vue'
 import TitledSheet from './TitledSheet.vue'
 
 /** What belongs to a provider rather than a connection, over the page. */
-const props = defineProps<{ provider: Provider; name: string }>()
+const props = defineProps<{
+  provider: Provider
+  name: string
+  /** Its connections on servers. */
+  servers: readonly ProviderConnection[]
+}>()
 const emit = defineEmits<{ close: []; check: [] }>()
-
-const connections = useProviderConnections()
-const servers = computed(() =>
-  connections.value.filter(
-    (one) => one.enabled && one.provider === props.provider && onAServer(one),
-  ),
-)
 </script>
 
 <template>
@@ -28,7 +24,7 @@ const servers = computed(() =>
     @close="emit('close')"
   >
     <slot />
-    <KeptRules :providers="[props.provider]" :servers="servers" />
+    <KeptRules :providers="[props.provider]" :servers="props.servers" />
     <template #actions>
       <button type="button" class="bb-button" @click="emit('check')">Check again</button>
       <button type="button" class="bb-button" @click="emit('close')">Close</button>
