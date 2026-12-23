@@ -41,6 +41,7 @@ async function stillLoading() {
       slow ? new Promise((resolve) => held.push(resolve)) : Promise.resolve(LISTED),
     checkProviderAuth: async () => ({ state: 'usable', login: 'account', expiresAt: null }),
     onProvidersChanged: () => () => {},
+    updateProviderConnection: async (change: { name: string }) => ({ ...LISTED[1]!, ...change }),
   })
   const facts = reactive<{ signInAuth: AuthState | null; keyStatus: ApiKeyStatus | null }>({
     signInAuth: null,
@@ -127,4 +128,20 @@ it.each([
   await listed()
   expect(all('provider-connection')).toHaveLength(2)
   expect(all('server-remove-confirm')[0]).toBe(question)
+})
+
+it('a name saved while a row is out brings that row back', async () => {
+  const { facts, listed, slowDown } = await stillLoading()
+  facts.signInAuth = signedInAs('fern@example.test')
+  facts.keyStatus = NO_KEY
+  await listed()
+  await press('connection-edit')
+  type(all('connection-name')[0]!, 'Harbor')
+  slowDown()
+  facts.signInAuth = signedInAs('cedar@example.test')
+  await settle()
+  expect(all('provider-connection')).toHaveLength(1)
+  await press('connection-save')
+  await listed()
+  expect(all('provider-connection')).toHaveLength(2)
 })

@@ -75,7 +75,7 @@ const editing = shallowRef<ConnectionView | null>(null)
 /** The list keeps what an edit saved, without reading it again. */
 function renamed(changed: ProviderConnection): void {
   const { baseUrl } = changed
-  const moved = editing.value?.fields?.baseUrl !== baseUrl
+  const otherAddress = editing.value?.fields?.baseUrl !== baseUrl
   reading.value =
     reading.value?.map((row) =>
       row.id === changed.id
@@ -88,13 +88,15 @@ function renamed(changed: ProviderConnection): void {
         : row,
     ) ?? null
   // What the last check said was of the old address.
-  if (moved && editing.value)
+  if (otherAddress && editing.value)
     void (checkedAlone(editing.value)
       ? servers.of(changed.id).check()
       : keys.of(changed.id).apiKey.checkKey())
   editing.value = null
   ticket++
   pending.value = false
+  // Unless rows are out: the read just passed over was to bring them back.
+  if (moved.value) void read()
 }
 
 async function readOnce(): Promise<void> {
