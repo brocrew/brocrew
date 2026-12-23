@@ -15,7 +15,8 @@ export default {
     }
     const checker = services.program.getTypeChecker()
     const isWorkerTerminate = (node) => {
-      const type = checker.getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(node))
+      const at = services.esTreeNodeToTSNodeMap.get(node)
+      const type = checker.getNonNullableType(checker.getTypeAtLocation(at))
       return type.getCallSignatures().some((signature) => {
         const declaration = signature.getDeclaration()
         return (

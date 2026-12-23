@@ -99,7 +99,10 @@ export function createSqliteSessionModels(db: AppDatabase, now: () => number): S
  * The newest named launch of each conversation with no model and no provider report, read from its
  * ledger. This is the slow read of the link: it takes a connection of its own off the main thread.
  */
-export function readUnrecordedLaunches(db: AppDatabase): UnrecordedLaunch[] {
+export function readUnrecordedLaunches(
+  db: AppDatabase,
+  stopped = (): boolean => false,
+): UnrecordedLaunch[] {
   const withoutModel = db.prepare<[], { id: string; provider: Provider }>(
     `SELECT id, provider FROM provider_session
        WHERE model IS NULL AND COALESCE(trim(reported_model), '') = ''`,
@@ -131,6 +134,7 @@ export function readUnrecordedLaunches(db: AppDatabase): UnrecordedLaunch[] {
   )
   const launches: UnrecordedLaunch[] = []
   for (const { id, provider } of withoutModel.all()) {
+    if (stopped()) throw new Error('the read was asked to stop')
     const launch = newestNamedLaunch.get({ session: id })
     if (launch !== undefined) launches.push({ id, provider, ...launch })
   }
