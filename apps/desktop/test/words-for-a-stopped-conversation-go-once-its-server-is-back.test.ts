@@ -18,8 +18,8 @@ afterEach(() => {
 const SAYS_IT_STARTS =
   /it could not start: its server cannot be reached just now\..* BroCrew starts it.* once the server is back, so don't (send|give) it again\./
 
-const GO_ONCE_BACK = 'Its server can’t be reached. Messages go once it’s back.'
-const GO_WITH_THE_NEXT = 'Couldn’t start. Messages go with your next one.'
+const GO_ONCE_BACK = 'Server away. Sends when it’s back.'
+const GO_WITH_THE_NEXT = 'Couldn’t start. Write to try again.'
 
 /** The lines a window that opens the conversation now shows about it, the app opened then. */
 function linesShown(f: OutOfReach, openedAt = 0, id = f.id): string[] {
@@ -27,7 +27,7 @@ function linesShown(f: OutOfReach, openedAt = 0, id = f.id): string[] {
   for (const row of f.made.world.store.events(id))
     applyEvent(shown, transcriptMessageForDisplay(row, 'codex', openedAt).event)
   return shown.items.flatMap((item) =>
-    item.kind === 'notice' && /server|start\./.test(item.text) ? [item.text] : [],
+    item.kind === 'notice' && /[Ss]erver|start\./.test(item.text) ? [item.text] : [],
   )
 }
 
@@ -300,7 +300,7 @@ it.each([
   [new Error('The fictional folder is gone.'), GO_WITH_THE_NEXT],
   [
     new AuthUnavailableError('codex', 'This fictional profile has no sign-in.'),
-    'Not signed in on its server. Sign in, then send a message.',
+    'Sign in on its server, then write.',
   ],
 ])(
   'a start refused once its server is back is not tried again: %s',
