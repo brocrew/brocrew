@@ -1,3 +1,14 @@
+import type { BrowserContext } from 'playwright-core'
+
+/**
+ * Ends when this Chrome does. When Chrome goes away, Playwright settles the calls waiting on its
+ * main connection, but never those on a side session, so each of them is waited for with this.
+ */
+export function endOf(context: BrowserContext): AbortSignal {
+  const ended = new AbortController()
+  context.once('close', () => ended.abort(new Error('Chrome closed')))
+  return ended.signal
+}
 export function untilAbort<T>(
   work: Promise<T>,
   signal: AbortSignal,

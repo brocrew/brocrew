@@ -41,7 +41,7 @@ import {
 } from './chromeClose.js'
 import type { ClosingBrowser } from './chromeClose.js'
 import type { requestMacProfileQuit } from './macProfileQuit.js'
-import { untilAbort } from './waitForBrowser.js'
+import { endOf, untilAbort } from './waitForBrowser.js'
 // A native lock can belong to another Chrome whose exit we do not control. Allow a brief
 // handoff before reporting it busy. The managed close of our own context is awaited separately.
 const LOCK_WAIT_MS = 5000
@@ -111,6 +111,7 @@ interface Entry {
     dir: string
     files: PrivateDownloadFiles
     session: CDPSession
+    gone: AbortSignal
     captures: number
     privateMode: boolean
     chain: Promise<void>
@@ -483,6 +484,7 @@ export class ChromeBrowser implements ProfileBrowser {
     check: () => void,
     e: Entry,
   ): Promise<NonNullable<Entry['downloads']>> {
+    const gone = endOf(ctx)
     const session = await ctx.browser()!.newBrowserCDPSession()
     check()
     let ending: Promise<void> | undefined
@@ -505,15 +507,16 @@ export class ChromeBrowser implements ProfileBrowser {
       dir,
       files,
       session,
+      gone,
       captures: 0,
       privateMode: true,
       chain: Promise.resolve(),
       pending: [],
       router,
     }
-    await session.send(
-      'Browser.setDownloadBehavior',
-      this.downloadBehavior(dir, e.agentCalls > 0, 0),
+    await untilAbort(
+      session.send('Browser.setDownloadBehavior', this.downloadBehavior(dir, e.agentCalls > 0, 0)),
+      gone,
     )
     downloads.privateMode = e.agentCalls > 0
     return downloads
@@ -542,11 +545,13 @@ export class ChromeBrowser implements ProfileBrowser {
         if (!this.authorized(e)) throw new Error('profile authorization changed')
         const policy = this.downloadBehavior(d.dir, e.agentCalls > 0, d.captures)
         if (policy.behavior !== 'default') d.privateMode = true
-        await d.session.send('Browser.setDownloadBehavior', policy)
+        await untilAbort(d.session.send('Browser.setDownloadBehavior', policy), d.gone)
         // Keep late private events owned until Chrome acknowledges normal routing.
         d.privateMode = policy.behavior !== 'default'
       })
       .catch(async (error: unknown) => {
+        // A Chrome that has closed needs no setting; the call goes on with the next one.
+        if (d.gone.aborted) return
         if (e.ctx === ctx) await this.closeNow(e, signal)
         throw error
       })
@@ -681,7 +686,7 @@ export class ChromeBrowser implements ProfileBrowser {
         held.session ??= ctx.newCDPSession(unwrapBrowserHandle(page))
         const session = await held.session
         check()
-        const tree = (await session.send('Page.getFrameTree')) as {
+        const tree = (await untilAbort(session.send('Page.getFrameTree'), d.gone)) as {
           frameTree: FrameTree
         }
         check()
@@ -751,7 +756,7 @@ export class ChromeBrowser implements ProfileBrowser {
       this.releaseLease(e)
       return
     }
-    const closing = this.beginClose(e, ctx, false)
+    const closing = this.beginClose(e, ctx, e.closing?.failed === true)
     const closed = settledWithin(closing.closed, this.closeMs).then(async (finished) => ({
       ok: finished && (await closing.closed),
     }))

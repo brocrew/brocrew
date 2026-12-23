@@ -12,6 +12,7 @@ export interface ClosingBrowser {
   closed: Promise<boolean>
   exited: AbortSignal
   graceful: boolean
+  /** It ran out of time. The next call that needs this Chrome gone looks again. */
   failed?: boolean
   foreign?: boolean
   sweep?: Promise<boolean>
@@ -64,7 +65,8 @@ export async function closeChromiumGracefully(
         void late.detach().catch(() => undefined)
       })
       try {
-        await untilAbort(session.send('Browser.close'), signal)
+        // Chrome can be gone before it replies; Playwright then never settles this call.
+        await Promise.race([untilAbort(session.send('Browser.close'), signal), disconnected])
       } catch (error) {
         if (browser.isConnected() || signal.aborted) throw error
       } finally {
