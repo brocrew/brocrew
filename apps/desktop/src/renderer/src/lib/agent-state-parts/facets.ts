@@ -51,6 +51,8 @@ export interface RailSays {
   readonly detail?: string
   readonly facets: AgentFacets
   readonly word: string
+  /** Open in another window; never on a conversation this window holds. */
+  readonly elsewhere?: true
   /**
    * Model and effort the provider reported, else the host row's own, for the
    * agent panel's cards. Absent when neither.

@@ -146,6 +146,7 @@ function recentRow(row: ListedConversation): ConversationRowView {
         standing: standingOf(said.facets),
         word: said.word,
         detail: said.detail,
+        elsewhere: said.elsewhere === true,
       }
     : listed
   return conversationRowView(shown, {
