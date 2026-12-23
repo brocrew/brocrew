@@ -345,6 +345,39 @@ describe('a file a tree sent on to a conversation outside it, while the tree’s
     expect(db.prepare(`SELECT 1 FROM provider_session WHERE id = 'a'`).get()).toBeDefined()
   })
 
+  it('is kept with the receiver when the message arrives after a stop and the delete is run again', () => {
+    const tree = aTreeThatSentAFile()
+    aConversation('y')
+    batches(tree, undefined, 2)
+    expect(fileIsWith()).toBe('w_a')
+    // The receiver gets the message while the app is closed or the dialog is shut.
+    lands('y')
+
+    batches(tree)
+    const deleted = deleteTheTree(db, tree)
+
+    expect(fileIsWith()).toBe(rootPieceOf('y'))
+    expect(deleted.filesNoOneNames).toEqual([])
+  })
+
+  it('is kept with the receiver when it was held outside the tree, below its work, and sent on late', () => {
+    const tree = aTreeThatSentAFile()
+    aConversation('z')
+    aConversation('y')
+    aPiece('w_z', 'z', 'a', rootPieceOf('a'), 'f'.repeat(64))
+    // The file the tree's own piece held is not the one under test; the holder's is.
+    db.prepare(`DELETE FROM work_resource WHERE id = ?`).run(SENT)
+    db.prepare(`UPDATE work_resource SET id = ? WHERE id = 'res_w_z'`).run(SENT)
+    append('z', { type: 'message_sent', to: 'y', text: 'the notes' })
+
+    batches(tree, () => lands('y'))
+    const deleted = deleteTheTree(db, tree)
+
+    expect(fileIsWith()).toBe(rootPieceOf('y'))
+    expect(deleted.filesNoOneNames).toEqual([])
+    expect(db.prepare(`SELECT 1 FROM provider_session WHERE id = 'z'`).get()).toBeDefined()
+  })
+
   it('stays with the tree’s piece when the delete stops part way, until the delete is run again', () => {
     const tree = aTreeThatSentAFile()
     aConversation('y')
