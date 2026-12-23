@@ -1,0 +1,42 @@
+# Scratch (never merged): the real update of the installed old build on Windows, started before the release
+# is published and left waiting for it. Tag real-update-win-*; a tag with "dry" in its name only looks once.
+name: Real update on Windows
+on:
+  push:
+    tags: ['real-update-win-*']
+permissions:
+  contents: read
+jobs:
+  update:
+    runs-on: windows-2022
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-desktop
+      - name: The old public installer and made-up data in its state
+        shell: bash
+        env:
+          FS_MODE: seed
+          FS_FILE: C:\bc\data\brobot2.sqlite
+          FS_CONV: 20
+        run: |
+          set -euo pipefail
+          mkdir -p /c/bc/installers && curl -fsSL -o /c/bc/installers/old.exe https://github.com/brocrew/brocrew/releases/download/v0.2.71/BroCrew-Setup-0.2.71-x64.exe
+          echo "6e133373cf46f86083242a10cc41bd7a4c0d0caaf6f2c1631caba269a5224ac9  /c/bc/installers/old.exe" | sha256sum -c -
+          pnpm exec vitest run --project desktop apps/desktop/test/scratch-firststart.test.ts --maxWorkers=1 2>&1 | grep -E "^FS |FAIL|Error"
+      - name: Wait for the release, then the app's own update
+        shell: bash
+        run: |
+          dry=""; case "$GITHUB_REF_NAME" in *dry*) dry="--dry";; esac
+          node scripts/real-update-windows.mjs --old 'C:\bc\installers\old.exe' --base 'C:\bc' --out 'C:\bc\evidence' --hours 5 $dry
+      - name: Keep the evidence, whatever happened
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: real-update-windows
+          path: |
+            C:\bc\evidence
+            C:\bc\data\logs
+          if-no-files-found: warn
