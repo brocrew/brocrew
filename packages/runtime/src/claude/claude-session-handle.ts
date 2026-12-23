@@ -809,10 +809,8 @@ export class ClaudeSessionHandle implements SessionHandle {
         if (this.machine.activeTurnId === applyingTurnId)
           this.machine.failTurn(`could not apply the queued settings: ${message}`, {
             neverSent: true,
-            ...(refusesTheModel(message) && {
-              refusedOver: 'model' as const,
-              providerFailure: { message },
-            }),
+            refusedOver: refusesTheModel(message) ? 'model' : undefined,
+            providerFailure: { message },
           })
       })
     } catch (error) {
