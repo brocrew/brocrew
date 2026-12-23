@@ -109,6 +109,8 @@ it('starts and reopens an agent with what its one launch call answers', async ()
   const created = await host.createSession({ provider: 'codex' }, sink)
 
   expect(asked).toHaveLength(1)
+  // Named before it starts by the number its own work then gets.
+  expect(asked[0]!.address).toBe('W1')
   // The folder is asked about on the connection the start will run on.
   expect(folderAskedOn).toEqual(['codex:sign-in'])
   expect(created).toMatchObject({
@@ -129,6 +131,8 @@ it('starts and reopens an agent with what its one launch call answers', async ()
 
   expect(asked).toHaveLength(2)
   expect(asked[1]!.folder).toBe(FOLDER)
+  expect(asked[1]!.address).toBe('W1')
+  expect(createSessionStore(db).rootOf(created.sessionId)?.label).toBe('W1')
   expect(reopened).toMatchObject({
     cwd: FOLDER,
     providerHome: HOME,

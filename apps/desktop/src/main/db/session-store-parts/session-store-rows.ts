@@ -100,6 +100,8 @@ export interface NewSessionRecord {
    */
   serviceStandingTitle?: string
   launchedAs?: string
+  /** The root number a start took before this row; absent, the root takes the next one. */
+  rootNumber?: number
 }
 
 export interface WaitingMessage {

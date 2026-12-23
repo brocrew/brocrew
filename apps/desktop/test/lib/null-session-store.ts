@@ -170,9 +170,8 @@ export const NULL_SESSION_STORE: SessionStore = {
   settleRestartedWork: () => 0,
   questionsAPersonMustAnswer: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),
   decisionsAwaitingAPerson: () => ({ rows: [], walk: 'no-ledger', ledgers: 0, rowsUnread: 0 }),
-  numberUnder: () => {
-    throw new Error('no database: a piece of work cannot be numbered')
-  },
+  // A start takes its number before anything is recorded.
+  numberUnder: () => 1,
   recordGive: () => {
     throw new Error('no database: a piece of work cannot be recorded')
   },

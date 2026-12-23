@@ -82,6 +82,7 @@ export class CodexRuntime implements AgentRuntime {
       context.observeManagedPlugins,
       this.apiKey,
       this.signIn,
+      context.tempFolder,
     )
   }
 

@@ -1,4 +1,5 @@
 import { toolRepliesFolder } from './runtime/tool-families/long-replies'
+import { makeTempFolder, tempFolder } from './temp-files/folder'
 import { keepTheWallsReadAhead } from './provider-walls-ahead'
 import { wholeOpenRequests, type RestoreSavedDraftsDeps } from './saved-drafts'
 import { providerKnowledge } from './providers/index'
@@ -332,7 +333,7 @@ export async function composeRuntimeHost(
     platform: process.platform,
     arch: process.arch,
     managedRoot: providerHomesRoot(userData),
-    readableFolders: [resourcesRoot(userData), toolRepliesFolder()],
+    readableFolders: [resourcesRoot(userData), toolRepliesFolder(), tempFolder(userData)],
     signal: stopProviderServices.signal,
     commandLine: app.commandLine,
     keys: apiKeys,
@@ -367,6 +368,7 @@ export async function composeRuntimeHost(
     providerHomes: providerHomesRoot(userData),
     savedMethodsFolder: (profile) => savedMethodsFolder(userData, profile),
     resolveCwd: (profileId, requested) => resolveSessionCwd(userData, profileId, requested),
+    tempFolder: () => makeTempFolder(userData),
     shipped: shippedSkills,
     readTextPack: () => readTextPack(process.env, app.isPackaged, shippedVersion),
     shared: {

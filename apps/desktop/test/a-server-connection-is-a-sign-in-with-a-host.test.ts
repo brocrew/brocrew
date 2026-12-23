@@ -443,6 +443,7 @@ describe('starting an agent on a server', () => {
     readProviderConfig: mac('provider folder'),
     readInstructions: mac('instruction files'),
     prepareBuiltInSkills: mac('skills'),
+    tempFolder: mac('temp folder'),
     readSavedMethodsFor: mac('saved methods'),
     skillsToSend: () => ({
       catalogue: { version: 'v1', skills: [] } as never,
@@ -493,6 +494,7 @@ describe('starting an agent on a server', () => {
     provider: 'codex',
     connectionId: server.id,
     profileId: 'brobot',
+    address: 'W1',
     folder,
     context: () =>
       ({
@@ -519,6 +521,7 @@ describe('starting an agent on a server', () => {
       providerHome: '/home/me/.brocrew/profiles/brobot/codex',
       builtInSkills: { root: '/srv/skills' },
     })
+    expect(launched.folderOptions).not.toHaveProperty('scratchFolder')
     expect(launched.folderIsGone('/anything')).toBe(false)
     // Its files are copied there too, which only a program on a server needs.
     expect(launched.handedOnTheServer).toBeDefined()

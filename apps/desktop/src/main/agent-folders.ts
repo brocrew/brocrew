@@ -20,6 +20,7 @@ interface AgentFolderInputs {
   /** The folder a profile's saved methods are in. */
   readonly savedMethodsFolder: (profile: string) => string
   readonly resolveCwd: AgentFolderOps['resolveCwd']
+  readonly tempFolder?: AgentFolderOps['tempFolder']
   /** The built-in skills this build ships. */
   readonly shipped: () => VerifiedBuiltInSkills
   /** The text pack read for a launch that brings none. */
@@ -40,6 +41,7 @@ export function agentFoldersOver(inputs: AgentFolderInputs): AgentFolderOps {
   return {
     resolveCwd: inputs.resolveCwd,
     ...inputs.shared,
+    ...(inputs.tempFolder ? { tempFolder: inputs.tempFolder } : {}),
     skillsToSend: (pack) => (pack?.kind === 'read' ? pack.pack.skills : inputs.shipped()),
     prepareBuiltInSkills: ({ pack, skills, ...input }) =>
       prepareBuiltInSkills({
@@ -54,6 +56,7 @@ export function agentFoldersOver(inputs: AgentFolderInputs): AgentFolderOps {
       // Told where this machine keeps the profile's saved methods, whoever composed the rest.
       const context = {
         ...asked,
+        ...(inputs.tempFolder ? { tempFolder: inputs.tempFolder() } : {}),
         ...(asked.profileSlug === null
           ? {}
           : { savedMethodsHelp: savedMethodsHelp(inputs.savedMethodsFolder(asked.profileSlug)) }),

@@ -4049,6 +4049,7 @@ export class RuntimeHost implements LiveHost {
     agentToolsForSession: (...args) => this.agentToolsForSession(...args),
     awaitLaunch: (...args) => this.launching.awaitLaunch(...args),
     runtimeWithPlugins: (...args) => this.runtimeWithPlugins(...args),
+    addressOf: (...args) => this.addressOf(...args),
     theWorkFoldersALaunchCarries: (...args) => this.theWorkFoldersALaunchCarries(...args),
     handBack: (...args) => this.launching.handBack(...args),
     whyNotOurs: (...args) => this.launching.whyNotOurs(...args),
@@ -4107,7 +4108,7 @@ export class RuntimeHost implements LiveHost {
     slot: SessionSlot,
     agent: Pick<
       AgentToLaunch,
-      'provider' | 'connectionId' | 'profileId' | 'folder' | 'context' | 'pack'
+      'provider' | 'connectionId' | 'profileId' | 'address' | 'folder' | 'context' | 'pack'
     >,
   ): Promise<LaunchedAgent> {
     const sessionId = slot.id
@@ -7078,6 +7079,7 @@ export class RuntimeHost implements LiveHost {
       awaitLaunch: (...args) => this.launching.awaitLaunch(...args),
       readThreadLeads: (...args) => this.conversationInspection.readThreadLeads(...args),
       runtimeWithPlugins: (...args) => this.runtimeWithPlugins(...args),
+      addressOf: (...args) => this.addressOf(...args),
       theWorkFoldersALaunchCarries: (...args) => this.theWorkFoldersALaunchCarries(...args),
       aFolderThatIsGoneAsARefusal: (...args) => this.aFolderThatIsGoneAsARefusal(...args),
       handBack: (...args) => this.launching.handBack(...args),

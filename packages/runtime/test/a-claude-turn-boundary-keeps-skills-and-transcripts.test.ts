@@ -151,6 +151,7 @@ describe('shared skills at a Claude turn boundary', () => {
         providerHome: home,
         builtInSkills,
         sharedSkillsRoot: join(home, 'skills'),
+        scratchFolder: join(home, 'tmp', 'W52'),
         approvalMode: 'ask' as const,
       }
       const handle =
@@ -160,6 +161,7 @@ describe('shared skills at a Claude turn boundary', () => {
               { provider: 'claude', sessionId: 'sess_shared', cwd: home, rotation: 0 },
               context,
             )
+      expect(options?.env?.['CLAUDE_CODE_TMPDIR']).toBe(context.scratchFolder)
       expect(options?.plugins).toEqual([
         { type: 'local', path: builtInSkills.root },
         { type: 'local', path: context.sharedSkillsRoot },

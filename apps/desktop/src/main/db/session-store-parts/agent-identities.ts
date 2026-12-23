@@ -609,7 +609,7 @@ export function createAgentIdentitiesPart(deps: AgentIdentitiesPartDeps) {
         true,
       )
     } else if (record.service !== true) {
-      openRoot(record.id, at)
+      openRoot(record.id, at, null, record.rootNumber)
     }
     if (record.worker !== undefined) {
       appendTx(record.id, 0, { type: 'worker_registered', ...record.worker }, at, 0, true)

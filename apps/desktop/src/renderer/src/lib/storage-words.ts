@@ -1,6 +1,7 @@
 import { allProviderNames, type ProviderNameLookup } from './provider-name-list'
 import type {
   StorageEntry,
+  KeptWhy,
   StorageError,
   StorageOverview,
   StoragePartId,
@@ -51,6 +52,11 @@ export function storageParts(
       meaning: 'Files kept from your conversations',
       colour: '#98999d',
     },
+    'temp-files': {
+      name: 'Temporary files',
+      meaning: 'Agents’ throwaway files, deleted after 7 unused days',
+      colour: '#9a7f5b',
+    },
     'tool-caches': {
       name: 'Developer tool caches',
       meaning: 'Not BroCrew’s files. Not counted above.',
@@ -58,6 +64,13 @@ export function storageParts(
     },
   }
 }
+/** Beside a temp item that was not deleted. */
+export const STORAGE_KEPT_WHY: Readonly<Record<KeptWhy, string>> = {
+  unsaved: 'Has unsaved work',
+  unsure: 'May have unsaved work',
+}
+export const storageKept = (count: number): string =>
+  count === 1 ? '1 kept: unsaved work' : `${count} kept: unsaved work`
 export function storageSize(bytes: number | null, partial = false): string {
   if (bytes === null) return 'Unavailable'
   if (bytes < 1024) return `${Math.max(0, partial ? Math.floor(bytes) : Math.round(bytes))} B`

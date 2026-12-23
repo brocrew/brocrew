@@ -40,6 +40,8 @@ export interface LaunchInstructionsRead {
 export interface AgentFolderOps {
   /** The directory the session runs in; its profile's own home when the caller asked for none. */
   resolveCwd(profileId: string, requested: string | undefined): string
+  /** The workspace's folder for throwaway files, made if missing. A server has none. */
+  tempFolder?: () => string
   sharedSkillsRoot?: () => Promise<string>
   prepareSharedSkills?: () => Promise<void>
   beforeSkillDiscovery?: () => Promise<void>

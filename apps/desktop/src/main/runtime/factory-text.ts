@@ -229,6 +229,8 @@ export interface InstructionContext {
    * another conversation started this one.
    */
   readonly root: string | 'not-yet-numbered' | null
+  /** The folder for throwaway files on the machine it runs on; absent: it has none. */
+  readonly tempFolder?: string
   /** The person's own instructions for this profile; null or blank adds no section. */
   readonly configured?: string | null
   /** Build metadata retained for callers; it is not printed in this block. */
@@ -250,6 +252,11 @@ function dynamicLayer(context: InstructionContext): string[] {
   const lines: string[] = [
     `- Your working directory is \`${context.cwd}\`.`,
     '- This folder persists: files you leave here are still here in later conversations.',
+    ...(context.tempFolder === undefined
+      ? []
+      : [
+          `- Put throwaway files in \`${context.tempFolder}\`, one folder per job. BroCrew deletes what is unused for 7 days.`,
+        ]),
     '- Ask when something is destructive or ambiguous.',
   ]
   if (context.startedBy !== null) {
