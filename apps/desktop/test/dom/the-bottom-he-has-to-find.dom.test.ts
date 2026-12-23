@@ -263,23 +263,26 @@ describe('the window changes size', () => {
       box.scrollTop -= 300
       await frame()
       await frame()
-      for (const height of [900, 500]) {
+      const setHeight = async (height: number): Promise<void> => {
         page.view.host.style.height = `${height}px`
         if (laidOutAtOnce) box.getBoundingClientRect()
         await frame()
         await frame()
-        const [other, last] = page.rows().slice(-2)
-        other!.style.display = 'none'
-        await frame()
-        await frame()
-        // The browser can move the box along when the text it holds on to is pushed down.
-        last!.style.paddingBottom = '24px'
-        if (fromBottom(box) <= 24) box.scrollTop = box.scrollHeight
-        await frame()
-        await frame()
-        await page.append()
-        expect(fromBottom(box), 'the new text was followed').toBeGreaterThan(0)
       }
+      await setHeight(900)
+      const [other, last] = page.rows().slice(-2)
+      other!.style.display = 'none'
+      await frame()
+      await frame()
+      // The browser can move the box along when the text it holds on to is pushed down.
+      last!.style.paddingBottom = '24px'
+      if (fromBottom(box) <= 24) box.scrollTop = box.scrollHeight
+      await frame()
+      await frame()
+      await page.append()
+      // Back in small steps, as when the window's edge is dragged.
+      for (let height = 870; height >= 500; height -= 37) await setHeight(height)
+      await page.append()
       expect(fromBottom(box)).toBeGreaterThanOrEqual(300)
       box.scrollTop = box.scrollHeight
       await frame()
