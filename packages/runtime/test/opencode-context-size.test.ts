@@ -196,21 +196,19 @@ it.each([
   ['instructions', { systemHint: words }],
   ['tools', { agentTools: bakery }],
 ])('refuses a model whose context does not hold the %s', async (_, more) => {
-  loaded = [{ name: 'rye', context_length: 4_096 }]
-  await expect(told('rye', undefined, more)).rejects.toThrow('Too little context for BroCrew.')
+  loaded = [{ name: 'rye', context_length: 4_096, runner: 'llamacpp' }]
+  await expect(told('rye', undefined, more)).rejects.toThrow(
+    'Too little context for BroCrew. Raise Ollama’s context to 64,000+ or choose another model.',
+  )
 })
 
 it.each([
-  ['holds them, though only just', () => (loaded = [{ name: 'rye', context_length: 6_000 }])],
-  ['is not reported', () => (loaded = [])],
-  [
-    'is a setting its engine does not keep to',
-    () => {
-      shows['rye'] = shown(4_096, { details: { runner: 'mlx' } })
-      loaded = [{ name: 'rye', context_length: 4_096 }]
-    },
-  ],
-])('starts when the context %s', async (_, arrange) => {
-  arrange()
+  ['holds them, though only just', { context_length: 6_000, runner: 'llamacpp' }],
+  ['is not reported', { runner: 'llamacpp' }],
+  ['is a setting its engine does not keep to', { context_length: 4_096, runner: 'mlx' }],
+  ['is on an engine that is not named', { context_length: 4_096 }],
+])('starts when the context %s, whatever its details say', async (_, row) => {
+  loaded = [{ name: 'rye', ...row }]
+  shows['rye'] = { capabilities: ['completion', 'tools'] }
   await expect(told('rye', undefined, { systemHint: words })).resolves.toHaveProperty('rye')
 })

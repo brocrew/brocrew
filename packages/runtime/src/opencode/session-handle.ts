@@ -44,7 +44,7 @@ import type { SessionRef } from '../session-ref'
 import type { ToolAnswer } from '../tool-answer'
 import { isRecord, readOptionalString, readString } from '../wire-values'
 import { endpointModelOf, opencodeModel, type PreparedLaunch } from './launch'
-import { modelFailure } from './model-failure'
+import { modelFailure, tooLittleContext } from './model-failure'
 import { OpencodeNormalizer, type MessageReceipt } from './normalize'
 import { mcpToolOf } from './tool-naming'
 import { elicitationAnswer, permissionAnswer, permissionCard, questionsOf } from './requests'
@@ -391,16 +391,20 @@ export class OpencodeSessionHandle implements SessionHandle {
       return
     }
     const model = this.models.effective
-    const isTooSmall = model !== undefined && model !== this.fitting && !(await this.fits(model))
+    const isUnchecked = model !== undefined && model !== this.fitting
+    const isTooSmall =
+      isUnchecked && !this.machine.stopAskedOfTheOpenWork && !(await this.fits(model))
     // OpenCode ignores a cancel with no prompt out, so a stop asked meanwhile ends the turn here.
     if (this.machine.stopAskedOfTheOpenWork) {
       this.machine.failTurn('Stopped before it was sent.', { neverSent: true })
       return
     }
     if (isTooSmall) {
+      // `modelFailure` knows this for a context that is too small by its words.
       const said = `What every request carries exceeds the context length of ${model}.`
       this.machine.failTurn(said, { neverSent: true })
-      return
+      // Rejecting gives the message back to who sent it.
+      throw new Error(tooLittleContext(this.prepared.onOllama))
     }
     this.fitting = model
     const command = /^\/(\S+)/.exec(text.trim())?.[1]
