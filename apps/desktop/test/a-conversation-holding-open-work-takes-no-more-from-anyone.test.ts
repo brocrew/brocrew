@@ -15,6 +15,7 @@ import { giverStallNotices, RuntimeHost } from './helpers/giver-notice-host'
 import { agentToolsFor, type ToolName } from '../src/main/runtime/agent-tools'
 import { TASK_IS_OPEN } from '../src/shared/work-report-contracts'
 import { derivePieces, theStateAsRead } from '../src/shared/tasks'
+import { withTheirChangeTimes } from '../src/shared/piece-rows'
 import { A_WAIT_ON_PURPOSE_OUTLASTS } from '../src/shared/stalled-work'
 import { numberedFixtureHostPaths, MessagesOnlySink } from './lib/host-fixture'
 import { waitFor } from './helpers/test-timing'
@@ -584,11 +585,13 @@ describe('F146 · what a parked piece reads as', () => {
         ]
       }
       const markedAt = ledger(true)[2]?.at
-      const [parked] = derivePieces('sess_worker', ledger(true), { trackChanges: true })
+      const changeTimes = (entries: PersistedEventInfo[]) =>
+        withTheirChangeTimes(derivePieces('sess_worker', entries))
+      const [parked] = changeTimes(ledger(true))
       expect(parked?.state).toBe('waiting-on-purpose')
       expect(parked?.lastRecordedChangeAt).toBe(markedAt)
       // ⚑ **The control**: the same turns under an unmarked line move the clock past it.
-      const [plain] = derivePieces('sess_worker', ledger(false), { trackChanges: true })
+      const [plain] = changeTimes(ledger(false))
       expect(plain?.lastRecordedChangeAt).toBeGreaterThan(markedAt ?? 0)
     })
   })

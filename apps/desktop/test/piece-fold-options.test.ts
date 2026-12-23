@@ -22,7 +22,6 @@ const entries: PersistedEventInfo[] = [
 it('calls a stall observer on the supplied options at the stall', () => {
   const calls: unknown[] = []
   const options = {
-    trackChanges: true,
     onStall(piece: string, ordinal: number) {
       calls.push([this === options, piece, ordinal])
     },
@@ -40,17 +39,4 @@ it('does not read a stall observer when no piece stalls', () => {
     },
   })
   expect(reads).toBe(0)
-})
-
-it('reads change tracking after the completion diagnostic', () => {
-  let tracking = false
-  const rows = derivePieces('owner', entries, {
-    get trackChanges() {
-      return tracking
-    },
-    checkState(_state, complete) {
-      if (complete) tracking = true
-    },
-  })
-  expect(rows[0]).toHaveProperty('lastRecordedChangeAt', null)
 })
