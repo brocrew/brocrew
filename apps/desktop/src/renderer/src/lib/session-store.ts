@@ -120,6 +120,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     // Another hand-over already adopted this life; checked after the round trip.
     // A slot made for early events has no `meta`; a `recorded` record is adopted again.
     if (record.meta !== null && record.phase !== 'recorded') return false
+    const isNew = record.meta === null
     // Drawn from the ledger with no running life; `settleHeld` deals with any held events.
     if (handed.handover === 'recorded') {
       record.liveFrom = handed.liveFrom ?? null
@@ -127,6 +128,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       replayInto(record, handed)
       record.meta = handed
       record.earlyLiveness = null
+      if (isNew) sayItDidNotGo(record)
       return true
     }
     // Set on every adoption, null included, so a reused record keeps no earlier
@@ -149,6 +151,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
     }
     record.phase = 'open'
     adoptSession(record, handed)
+    if (isNew) sayItDidNotGo(record)
     records.seed(record)
     // Folding the held events ended the life just adopted; look again for the current one.
     if (phaseOf(record) === 'recorded') void store.look(record.sessionId, 'again')
@@ -201,14 +204,16 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
   const leftWhileBusy = new Set<string>()
 
   /**
-   * Why a message did not go, said while the person was elsewhere or before their press had its
-   * record back: kept until a press shows the conversation, then said beside its box.
+   * Why a conversation's last message did not go, for its next record: a record is let go when the
+   * person leaves it, and its unsent words are not.
    */
-  const unseenRefusals = new Map<string, string>()
+  const refusals = new Map<string, { said: string; as: LaunchRefusal | null }>()
 
-  function keepForTheirReturn(record: SessionRecord, sessionId: string, said: string | null): void {
-    if (said !== null && (record.meta === null || leftWhileBusy.has(sessionId)))
-      unseenRefusals.set(sessionId, said)
+  function sayItDidNotGo(record: SessionRecord): void {
+    const refusal = refusals.get(record.sessionId)
+    if (refusal === undefined || record.meta === null) return
+    record.error = refusal.said
+    record.errorRefusedAs = refusal.as
   }
 
   function letGoIfLeft(sessionId: string): void {
@@ -519,13 +524,14 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           ...(by === 'check-status' ? { checkStatus: true } : {}),
         })
         const into = handed.sessionId === sessionId ? holding : slot(handed.sessionId)
+        const refusal = refusals.get(sessionId)
+        if (into !== holding && refusal !== undefined) {
+          // Another conversation took its place, so the reason is that one's to show and to clear.
+          refusals.delete(sessionId)
+          refusals.set(into.sessionId, refusal)
+        }
         adoptHandover(into, handed, providerReadAt)
         looked = true
-        const unseen = by === 'press' ? unseenRefusals.get(sessionId) : undefined
-        if (unseen !== undefined) {
-          unseenRefusals.delete(sessionId)
-          into.error = unseen
-        }
         // As in `resume`.
         return sessions.get(handed.sessionId) === into ? handed.sessionId : null
       } catch (cause) {
@@ -544,9 +550,12 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       }
     },
 
-    forget(sessionId) {
+    forget(sessionId, nothingUnsent = false) {
       const record = sessions.get(sessionId)
       if (record === undefined) return
+      // Its words are gone, or a later command had its own answer.
+      if (nothingUnsent || record.error !== refusals.get(sessionId)?.said)
+        refusals.delete(sessionId)
       // Being handed over, or a command for it still out: let go once that settles.
       if (record.handover > 0 || commandsOutFor(record) > 0) {
         leftWhileBusy.add(sessionId)
@@ -573,7 +582,7 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
       // Any refusal shown beside the box belongs to the previous message.
       starting.error = null
       starting.errorRefusedAs = null
-      unseenRefusals.delete(sessionId)
+      refusals.delete(sessionId)
       starting.handover += 1
       try {
         // This send's own failure: `resumeError` is shared by every conversation's start.
@@ -594,10 +603,10 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           },
         )
         if (answer === undefined) {
-          keepForTheirReturn(starting, sessionId, failed)
-          if (starting.meta === null) letGoUnlessAnotherHandOver(starting, sessionId)
           // Shown on the conversation's own record, beside the composer that got the words back.
-          else if (failed !== null) starting.error = failed
+          if (failed !== null) refusals.set(sessionId, { said: failed, as: null })
+          sayItDidNotGo(starting)
+          if (starting.meta === null) letGoUnlessAnotherHandOver(starting, sessionId)
           return null
         }
         const tookItsPlace = (handed: ResumedSession): string | null =>
@@ -623,8 +632,8 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
           const running = went === null ? starting : slot(went)
           adoptHandover(running, refusal.running, providerReadAt)
           if (this.isLive(went ?? sessionId)) {
-            running.error = said
-            running.errorRefusedAs = said === null ? null : refusal.launch
+            if (said !== null) refusals.set(running.sessionId, { said, as: refusal.launch })
+            sayItDidNotGo(running)
             return {
               sent: false,
               refusal,
@@ -633,13 +642,10 @@ export function createSessionStore(bridge: ClientSessionApi): SessionStore {
             }
           }
         }
-        // Nothing runs here: keep the sentence for a later press, or show it on the record.
-        keepForTheirReturn(starting, sessionId, said)
+        // Nothing runs here: show the sentence on the record, or keep it for a later press.
+        if (said !== null) refusals.set(sessionId, { said, as: refusal.launch })
+        sayItDidNotGo(starting)
         if (starting.meta === null) letGoUnlessAnotherHandOver(starting, sessionId)
-        else {
-          starting.error = said
-          starting.errorRefusedAs = said === null ? null : refusal.launch
-        }
         return { sent: false, refusal, openHere: false }
       } finally {
         starting.handover -= 1
