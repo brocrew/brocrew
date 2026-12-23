@@ -66,12 +66,19 @@ function addFiles(db: AppDatabase, share: number, sentShare: number, messagesEac
   const ev = db.prepare('INSERT INTO events (id, session_id, generation, ordinal, type, payload, created_at) VALUES (?, ?, 0, ?, ?, ?, 1000)')
   const next = db.prepare('SELECT coalesce(max(ordinal), -1) + 1 AS n FROM events WHERE session_id = ?')
   db.transaction(() => {
-    work.run('work-outside', 1_000_000, 'outside', 'outside piece')
+    const root = db.prepare('SELECT id FROM work WHERE owner_session_id = ? AND parent_id IS NULL')
+    const pieceOf = (owner: string, number: number): string => {
+      const found = root.get(owner) as { id: string } | undefined
+      if (found !== undefined) return found.id
+      work.run(`work-${owner}`, number, owner, `piece of ${owner}`)
+      return `work-${owner}`
+    }
+    pieceOf('outside', 1_000_000)
     for (let n = 0; n < N; n++) {
       if (n >= Math.ceil(N * share)) break
       const id = `tree-${n}`
-      work.run(`work-${n}`, n + 1, id, `piece ${n}`)
-      resource.run(`res_${String(n).padStart(32, '0')}`, `work-${n}`, `file-${n}.md`, SHA.slice(0, 63) + String(n % 10))
+      const piece = pieceOf(id, n + 1)
+      resource.run(`res_${String(n).padStart(32, '0')}`, piece, `file-${n}.md`, SHA.slice(0, 63) + String(n % 10))
       files++
       if (n < Math.ceil(N * sentShare)) {
         let ordinal = (next.get(id) as { n: number }).n
@@ -105,7 +112,7 @@ it('times a tree delete with files, by variant', async () => {
       { name: 'a file in every conversation, none sent on', share: 1, sentShare: 0, messages: 0 },
       { name: 'a file in every conversation, 10% sent on (20 messages each)', share: 1, sentShare: 0.1, messages: 20 },
     ]
-    for (const variant of variants) {
+    for (const variant of variants.filter((v) => process.env.BENCH_SKIP_NOFILES !== '1' || v.share > 0)) {
       const file = join(folder, `v.sqlite`)
       rmSync(file, { force: true })
       rmSync(`${file}-wal`, { force: true })
