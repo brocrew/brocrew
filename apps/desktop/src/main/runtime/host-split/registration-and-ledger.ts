@@ -36,6 +36,7 @@ import { nextConnectionPick } from '../host-connections'
 
 /** What RegistrationAndLedger reaches in RuntimeHost, each read only when called. */
 interface RegistrationHost {
+  aPickIsOnItsWay(sessionId: string): boolean
   deliveryFailures(): { session: HostedSession; errors: RecordWriteFailed[] } | null
   launches(): ReturnType<typeof createLaunchRegistry>
   livesWithUnrecordedWrites(): WeakSet<HostedSession>
@@ -144,6 +145,7 @@ export class RegistrationAndLedger {
         : { handedOnTheServer: options.handedOnTheServer }),
       currentProviderLimits: () => this.host.providerLimitDisclosures(session),
       nextConnectionPick: () => nextConnectionPick(this.deps, id, session.connection),
+      aPickIsOnItsWay: () => this.host.aPickIsOnItsWay(id),
       id,
       provider,
       cwd: options.cwd,

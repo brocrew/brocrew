@@ -154,6 +154,7 @@ export function sessionDisclosures(session: {
   currentProviderLimits?: () => ProviderLimitDisclosure
   reportedBefore?: ReportedModel | null
   nextConnectionPick?: () => SessionSettingsDisclosure['nextConnection']
+  aPickIsOnItsWay?: () => boolean
   grants?: readonly HeldGrant[]
   recordedOn?: string
 }): {
@@ -176,7 +177,7 @@ export function sessionDisclosures(session: {
     approval: approvalDisclosure(session),
     plan: { planNeedsGoAhead: session.handle.planNeedsGoAhead },
     settings,
-    queued: queuedDisclosure(session.mailbox),
+    queued: queuedDisclosure(session.mailbox, session.aPickIsOnItsWay?.() === true),
     ...session.currentProviderLimits?.(),
     // The latched flag: `checkSignIn()` can need a Keychain read, too costly on every publish.
     ...(session.handle.signInSuperseded === undefined

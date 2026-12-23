@@ -48,7 +48,9 @@ describe('the turn after a model pick', () => {
     readonly model: string | undefined
     readonly effort: string | undefined
   }[]
-  let handles: Map<string, FakeSessionHandle>
+  let handles: FakeSessionHandle[]
+  /** Each conversation's id at its provider, which a reopen keeps. */
+  let nativeIds: Map<string, string>
 
   beforeEach(() => {
     root = scratch.folder('brobot2-next-turn-root-')
@@ -56,7 +58,8 @@ describe('the turn after a model pick', () => {
     holding = false
     listAnswer = new Promise((resolve) => (answerTheList = resolve))
     turns = []
-    handles = new Map()
+    handles = []
+    nativeIds = new Map()
     const send = FakeSessionHandle.prototype.send
     vi.spyOn(FakeSessionHandle.prototype, 'send').mockImplementation(async function (
       this: FakeSessionHandle,
@@ -73,7 +76,7 @@ describe('the turn after a model pick', () => {
     class HeldCatalogue extends FakeRuntime {
       override async start(...args: Parameters<FakeRuntime['start']>) {
         const handle = await super.start(...args)
-        handles.set(handle.ref.sessionId, handle)
+        handles.push(handle)
         return handle
       }
       override async listModels(context: ProviderRuntimeContext): Promise<ModelChoice[]> {
@@ -111,6 +114,7 @@ describe('the turn after a model pick', () => {
       },
       window,
     )
+    nativeIds.set(sessionId, handles.at(-1)!.ref.sessionId)
     return sessionId
   }
 
@@ -137,7 +141,7 @@ describe('the turn after a model pick', () => {
 
   /** The worker's turns that carry these words; what its giver hears about them is not one. */
   const turnsOf = (sessionId: string, words = 'the next words') => {
-    const at = scratch.store.recordedOne(sessionId)?.ref?.sessionId
+    const at = nativeIds.get(sessionId)
     return turns.filter((turn) => turn.at === at && turn.text.includes(words))
   }
 
@@ -299,7 +303,7 @@ describe('the turn after a model pick', () => {
   /** The worker at work on a turn that ends only when stopped. */
   const aWorkerAtWork = async () => {
     const { worker } = await aWorker('running')
-    const handle = handles.get(scratch.store.recordedOne(worker)?.ref?.sessionId ?? '')!
+    const handle = handles.at(-1)!
     handle.holdNextTurn()
     await host.send(worker, 'the turn under way', window)
     await vi.waitFor(() => expect(handle.status()).toBe('working'))
@@ -333,14 +337,55 @@ describe('the turn after a model pick', () => {
     },
   )
 
+  it('says what it waits for, then nothing once the words have gone', async () => {
+    const { other, worker } = await aWorker('running')
+    const picked = pick(worker, 'fern-large')
+    const told = answerOn(agentToolsFor(host, other), 'message_agent', {
+      agent: worker,
+      text: 'the next words',
+    })
+    await aFewMacrotasks()
+    const looked = async () =>
+      (await answerOn(agentToolsFor(host, other), 'get_agent_status', { agent: worker })).text
+    expect(await looked()).toContain('waiting for the model switch')
+    const held = () => window.liveness.flatMap(({ queued }) => queued ?? [])
+    expect(held().at(-1)).toMatchObject({ text: 'the next words', waitsForAPick: true })
+    answerTheList()
+    await Promise.all([picked, told])
+    await vi.waitFor(() => expect(turnsOf(worker)).toHaveLength(1))
+    expect(await looked()).not.toContain('waiting for the model switch')
+  })
+
+  it('a second pick frees what waits behind one that is never answered', async () => {
+    const { worker } = await aWorker('running')
+    const setModel = FakeSessionHandle.prototype.setModel
+    vi.spyOn(FakeSessionHandle.prototype, 'setModel').mockImplementation(function (
+      this: FakeSessionHandle,
+      model,
+    ) {
+      const taken = setModel.call(this, model)
+      return model === 'fern-large' ? new Promise(() => {}) : taken
+    })
+    answerTheList()
+    void pick(worker, 'fern-large')
+    const sent = host.send(worker, 'the next words', window)
+    await aFewMacrotasks()
+    expect(turnsOf(worker)).toEqual([])
+    await pick(worker, 'fern-first')
+    await sent
+    await vi.waitFor(() => expect(turnsOf(worker)).toHaveLength(1))
+    await aFewMacrotasks()
+    expect(turnsOf(worker).map(({ model }) => model)).toEqual(['fern-first'])
+  })
+
   it('a compaction waits for the pick', async () => {
     const { worker } = await aWorker('running')
-    const compact = vi.spyOn(FakeSessionHandle.prototype, 'compact')
+    const handle = handles.at(-1)!
     const ranOn: (string | undefined)[] = []
-    compact.mockImplementation(function (this: FakeSessionHandle) {
-      ranOn.push(this.settings.model.requested)
-      return Promise.resolve({ compacted: true as const })
-    })
+    handle.compact = () => {
+      ranOn.push(handle.settings.model.requested)
+      return Promise.resolve({ compacted: true })
+    }
     const picked = pick(worker, 'fern-large')
     const compacted = host.compactForAPerson(worker)
     await aFewMacrotasks()

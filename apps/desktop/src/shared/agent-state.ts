@@ -133,6 +133,9 @@ export const IN_THE_BACKGROUND = 'running in the background'
  */
 export const SCHEDULED = 'scheduled'
 
+/** What a conversation and its held words wait for while a model or effort pick is applied. */
+export const WAITING_FOR_A_PICK = 'waiting for the model switch'
+
 /**
  * 🔴 **0.2.40 · the host names `active` before the provider has started anything** — a message on its
  * way in (a queued delivery, a start) is a turn being driven as far as the header is concerned, while
@@ -207,6 +210,7 @@ export function agentStateOf(facts: AgentStateFacts, now: number): AgentState {
     }
   }
   if (arm === 'active' && facts.starting === true) return { is: arm, starting: true }
+  if (arm === 'active' && facts.waitingForAPick === true) return { is: arm, waitingForAPick: true }
   if (arm === 'needs-you') {
     return facts.active && facts.parkedOnACard !== true ? { is: arm, working: true } : { is: arm }
   }
@@ -232,7 +236,7 @@ export function agentStateWords(state: AgentState): string {
     case 'needs-you':
       return 'needs you'
     case 'active':
-      return 'active'
+      return state.waitingForAPick === true ? WAITING_FOR_A_PICK : 'active'
     case 'waiting-on-an-answer':
       return `waiting on an answer from ${state.from}`
     case 'owes-an-answer': {

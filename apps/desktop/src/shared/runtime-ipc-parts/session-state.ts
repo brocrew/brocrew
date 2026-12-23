@@ -175,6 +175,8 @@ export interface QueuedMessageDisclosure {
   /** An additional provider hold on these words; a person's own words are exempt. */
   readonly holdReason?: ProviderLimitHoldReason | null
   readonly holdReasonStatus?: 'current' | 'unavailable'
+  /** Held until a model or effort pick has been applied. */
+  readonly waitsForAPick?: true
   /** Required here; older ledger rows lack it. */
   kind: MailboxKind
   /**

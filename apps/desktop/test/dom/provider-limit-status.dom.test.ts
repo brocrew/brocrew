@@ -283,13 +283,9 @@ describe('The full live queue carries provider reasons by message ID', () => {
       acceptLiveness(one, liveness({ queued: queue.map((q) => ({ ...q, holdReason: null })) }))
       await nextTick()
       expect(read(m.all('queued-state')[0]!)).toBe(
-        label
-          ? 'on its list as W1.2 · these words are waiting to be sent'
-          : 'waiting to be sent',
+        label ? 'on its list as W1.2 · these words are waiting to be sent' : 'waiting to be sent',
       )
-      expect(m.all('queued-state').slice(1).map(read)).toEqual(
-        Array(2).fill('waiting to be sent'),
-      )
+      expect(m.all('queued-state').slice(1).map(read)).toEqual(Array(2).fill('waiting to be sent'))
       expect(m.q('exchange-toggle').getAttribute('aria-description')).toBeNull()
       m.q('exchange-toggle').click()
       await nextTick()

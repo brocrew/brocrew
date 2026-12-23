@@ -107,6 +107,8 @@ interface HostedSession extends LiveHistoryState {
   /** How the login this life started on is renewed; absent where it runs on a key or none renews. */
   readonly renewal?: LoginRenewalOperations
   readonly nextConnectionPick: () => SessionSettingsDisclosure['nextConnection']
+  /** Whether a model or effort pick is still being applied: the next turn waits for it. */
+  readonly aPickIsOnItsWay: () => boolean
   readonly currentProviderLimits: () => ProviderLimitDisclosure
   readonly id: string
   readonly provider: Provider
@@ -330,4 +332,11 @@ export {
   TURN_ENDINGS,
   type WhoseTurnItIs,
   type WordsForTheNextStart,
+}
+
+/** Whether words wait for a pick: a connection its next start runs on, or a model on its way. */
+export function aPickComesFirst(
+  session: Pick<HostedSession, 'nextConnectionPick' | 'aPickIsOnItsWay'>,
+): boolean {
+  return session.nextConnectionPick() !== undefined || session.aPickIsOnItsWay()
 }

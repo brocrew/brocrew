@@ -92,8 +92,10 @@ export interface QueuedMessage {
  */
 export const queuedDisclosure = (
   mailbox: readonly QueuedMessage[] | null | undefined,
+  waitsForAPick = false,
 ): readonly QueuedMessageDisclosure[] =>
   (mailbox ?? []).map((queued) => ({
+    ...(waitsForAPick ? { waitsForAPick } : {}),
     id: queued.id,
     kind: queued.kind,
     text: queued.text,

@@ -160,6 +160,8 @@ export type AgentState =
       readonly is: 'active'
       /** Its start is on its way and no provider runs it yet: a person's Stop stops that start. */
       readonly starting?: true
+      /** No turn runs: words are held until a model or effort pick has been applied. */
+      readonly waitingForAPick?: true
     }
   | {
       readonly is: 'waiting-on-an-answer'
@@ -230,6 +232,8 @@ export interface AgentStateFacts {
   readonly parkedOnACard?: boolean
   /** A start is on its way and no provider runs it yet. */
   readonly starting?: boolean
+  /** No turn runs: words are held until a model or effort pick has been applied. */
+  readonly waitingForAPick?: boolean
   /**
    * What to call the conversation that owes an answer to a question it asked — named by the piece it
    * owns, as {@link AgentState}'s `from` is — or `null`.

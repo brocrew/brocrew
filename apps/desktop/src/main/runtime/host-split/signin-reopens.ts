@@ -1,4 +1,8 @@
-import type { HostedSession, WordsForTheNextStart } from './hosted-session'
+import {
+  aPickComesFirst,
+  type HostedSession,
+  type WordsForTheNextStart,
+} from './hosted-session'
 import type { WorkRecoveryEvent } from '../../../shared/reconciliation-contracts'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { aRefusedLoginStoppedText } from '../session-disclosures'
@@ -63,7 +67,6 @@ interface SignInReopensHost {
   reconcileWork(holders?: ReadonlySet<string>): void
   letGoOfItsMissedJobs(conversation: string, why: string, notice?: AppNotice): boolean
   itsReopenDidNotHelp(session: HostedSession): boolean
-  aPickComesFirst(session: HostedSession): boolean
   holdUntilItStarts(
     sessionId: string,
     text: string,
@@ -275,7 +278,7 @@ export class SignInReopens {
   }
 
   aReopenCarriesIt(error: unknown, by: Caller, session: HostedSession): boolean {
-    if (error instanceof TurnInProgress && this.host.aPickComesFirst(session)) return true
+    if (error instanceof TurnInProgress && aPickComesFirst(session)) return true
     if (!(error instanceof ItsSignInMovedOn)) return false
     return !aPersonIsAsking(by) || !this.host.itsReopenDidNotHelp(session)
   }

@@ -1,4 +1,4 @@
-import type { HostedSession } from './hosted-session'
+import { aPickComesFirst, type HostedSession } from './hosted-session'
 import type { PressStamp } from '../../../shared/mailbox'
 import { ItStoppedUnderTheDelivery } from './deliveries'
 import type { WhatTheGateIsAsked, WhatTheGateDecided } from './whose-words'
@@ -24,8 +24,6 @@ import type { SessionSlot } from './session-slot'
 /** What TurnGate reaches in RuntimeHost, each read only when called. */
 interface TurnGateHost {
   itStoppedUnder(session: HostedSession): boolean
-  /** Whether a model or effort pick is still being applied there. */
-  aPickIsOnItsWay(sessionId: string): boolean
   noPickIsOnItsWay(sessionId: string): Promise<void>
   anEarlierSendIsUnsettled(conversation: string, pressed: PressStamp): boolean
   theProgramLoginReaches(session: HostedSession): boolean
@@ -93,7 +91,7 @@ export class TurnGate {
     if (session.personalHandover !== startedAt || session.turnsEnded !== endedAt) return false
     this.assertAcceptsMessages(session, 'send')
     if (this.keyChangedSinceStart(session)) this.signInMoved(session, 'send', true)
-    if (this.aPickComesFirst(session)) throw new TurnInProgress()
+    if (aPickComesFirst(session)) throw new TurnInProgress()
     // A plain Send may pass Queue, but cannot pass an earlier Send still preparing its input.
     return pressed === undefined || !this.host.anEarlierSendIsUnsettled(session.id, pressed)
   }
@@ -105,13 +103,8 @@ export class TurnGate {
   ): Promise<WhatTheGateDecided> {
     this.assertAcceptsMessages(session, verb)
     if (session.nextConnectionPick() === undefined) await this.assertSignInCurrent(session, verb)
-    if (this.aPickComesFirst(session)) throw new TurnInProgress()
+    if (aPickComesFirst(session)) throw new TurnInProgress()
     return this.whatTheseWordsAre(session, content)
-  }
-
-  /** Whether words wait for a pick: a connection its next start runs on, or a model on its way. */
-  aPickComesFirst(session: HostedSession): boolean {
-    return session.nextConnectionPick() !== undefined || this.host.aPickIsOnItsWay(session.id)
   }
 
   /** For a turn with no words to hold, such as a compaction: it goes once a pick has ended. */
