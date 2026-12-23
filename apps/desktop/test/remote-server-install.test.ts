@@ -547,20 +547,18 @@ describe.skipIf(process.platform === 'win32')(
         say('running', '1')
         return true
       }
-      const answer = await checkAgentHost(TARGET, newer, options({ beforeReplacing }))
-      expect(answer.state).toBe('cannot-connect')
+      expect((await checkAgentHost(TARGET, newer, options({ beforeReplacing }))).state).toBe(
+        'ready',
+      )
       expect(installed().equals(program.bytes)).toBe(true)
     })
 
-    it('leaves an older program that is running a turn, and says so', async () => {
+    it('leaves an older program that is running a turn, and uses it meanwhile', async () => {
       say('linger', 'yes')
       await checkAgentHost(TARGET, program, options())
       say('running', '1')
       const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
-      const answer = await checkAgentHost(TARGET, newer, options())
-      expect(answer.state).toBe('cannot-connect')
-      expect(answer.reason).toMatch(/turn/)
-      expect(answer.command).toBeUndefined()
+      expect((await checkAgentHost(TARGET, newer, options())).state).toBe('ready')
       expect(installed().equals(program.bytes)).toBe(true)
       expect(calls('systemctl.log', 'restart')).toBe(1)
     })
@@ -572,9 +570,7 @@ describe.skipIf(process.platform === 'win32')(
       const begins = `#!/bin/sh\necho 1 > "${server}/running"\necho Linux\n`
       writeFileSync(join(server, 'bin', 'uname'), begins, { mode: 0o755 })
       const newer = agentHostFrom(Buffer.concat([program.bytes, Buffer.from('\n// newer\n')]))
-      const answer = await checkAgentHost(TARGET, newer, options())
-      expect(answer.state).toBe('cannot-connect')
-      expect(answer.reason).toMatch(/still running a turn/)
+      expect((await checkAgentHost(TARGET, newer, options())).state).toBe('ready')
       expect(installed().equals(program.bytes)).toBe(true)
       expect(calls('systemctl.log', 'restart')).toBe(1)
       const left = readdirSync(agentHostFolder(home, CONNECTION))
