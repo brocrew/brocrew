@@ -7,9 +7,9 @@ import { SessionMachine } from '@brobot2/runtime'
 import { FakeProviderSessions, type FakeSessionHandle } from '@brobot2/runtime/testing'
 import type { RuntimeEvent } from '@brobot2/runtime'
 import { ProviderDouble } from './lib/provider-double'
-import { providerDescriptor, type Provider } from '@brobot2/shared'
+import type { Provider } from '@brobot2/shared'
 import {
-  billingNotice as suppliedBillingNotice,
+  billingNotice,
   transcriptMessageForDisplay,
 } from '../src/main/error-presentation'
 import type { SessionStore } from '../src/main/db/session-store'
@@ -46,9 +46,6 @@ import { hostsOverAScratchDatabase, syntheticHomesUnder } from './lib/hosts-over
 // ─────────────────────────────────────────────────────────────────────────────────────────────
 
 const BILLING = 'Credit balance is too low'
-const billingNotice = (provider: Provider, onAKey: boolean) =>
-  suppliedBillingNotice(providerDescriptor(provider).displayName, onAKey)
-
 const started = (provider: Provider): RuntimeEvent => ({
   type: 'session',
   state: 'started',
@@ -101,7 +98,7 @@ describe('§1 · the billing refusal’s notice names the key and the ways out',
     const [notice] = noticesFor(started('claude'), refusedBill(BILLING, false)).filter(
       (one) => one.level === 'error',
     )
-    expect(notice?.text).toBe(billingNotice('claude'))
+    expect(notice?.text).toBe(billingNotice('Claude'))
     expect(notice?.text).not.toContain('the API key saved')
   })
 
