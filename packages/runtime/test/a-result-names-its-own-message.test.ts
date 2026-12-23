@@ -21,7 +21,10 @@ import { AsyncQueue } from '../src/internal/async-queue'
  *    while the replacement's own message is still waiting on its settings;
  *  - §4 · a message that joins a wake: its result ends the wake's turn, marked; and one whose queued
  *    settings were refused never left this app, so the wake runs on (`failTurn`'s `neverSent`);
- *  - §5 · a Stop asked of a wake is its word when the stream dies before the Stop lands.
+ *  - §5 · a Stop asked of a wake is its word when the stream dies before the Stop lands;
+ *  - §6 · Claude Code before 2.1.265 leaves some of our results unnamed, and before 2.1.216 all of
+ *    them: those end the turn; a loop of its own, which says its origin, does not, and neither does
+ *    a stopped turn's late one.
  *
  * ⚑ The double here does NOT stamp results (`TheCliAnswersInOrder` would): each test says, frame by
  * frame, which message a result names.
@@ -84,7 +87,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true })
 })
 
-async function aSession() {
+async function aSession(version?: string) {
   const root = mkdtempSync(join(tmpdir(), 'f080-own-result-'))
   roots.push(root)
   const fq = new WireQuery()
@@ -101,7 +104,13 @@ async function aSession() {
   const consumer = (async () => {
     for await (const event of handle.events()) events.push(event)
   })()
-  fq.emit({ type: 'system', subtype: 'init', session_id: 'sess_f080', cwd: root })
+  fq.emit({
+    type: 'system',
+    subtype: 'init',
+    session_id: 'sess_f080',
+    cwd: root,
+    ...(version === undefined ? {} : { claude_code_version: version }),
+  })
   await vi.waitFor(() => expect(events.some((e) => e.type === 'session')).toBe(true))
   const done = async (): Promise<void> => {
     fq.end()
@@ -353,6 +362,97 @@ describe('§5 · a Stop asked of a wake is its word when the stream dies first',
       startedBy: 'the-provider',
     })
     expect(handle.status()).toBe('errored')
+    await finish()
+  })
+})
+
+describe('§6 · an older Claude Code leaves some results of ours unnamed', () => {
+  const answered = { ...done, num_turns: 1 }
+  const nothingSaid = { ...done, num_turns: 0 }
+  const refused = { ...done, is_error: true, num_turns: 1 }
+  const from = (result: Record<string, unknown>, kind: string) => ({ ...result, origin: { kind } })
+  /** A loop Claude ran by itself, as every version tried marks its result. */
+  const itsOwn = (result: Record<string, unknown>) => from(result, 'task-notification')
+
+  /** A sent message, an unnamed result, then whether that result ended its turn. */
+  async function ends(version: string, text: string, result: Record<string, unknown>) {
+    const { fq, handle, events, done: finish } = await aSession(version)
+    await handle.send(text)
+    await uuidOf(fq, 0)
+    fq.emit(result)
+    fq.emit(aSubAgentsCall('toolu_marker_3'))
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'tool_call')).toBe(true))
+    const ended = turns(events).length === 1
+    expect(handle.status()).toBe(ended ? 'idle' : 'working')
+    await finish()
+    return ended
+  }
+
+  it.each([
+    ['2.1.200', 'an answer', answered],
+    ['2.1.215', 'a refusal', refused],
+    ['2.1.215', 'a command with nothing to say', nothingSaid],
+    ['2.1.216', 'a refusal', refused],
+    ['2.1.263', 'a command with nothing to say', nothingSaid],
+    ['2.1.264', 'a refusal', refused],
+    ['1.0.500', 'an answer', answered],
+    ['2.1.215', 'a person’s message', from(answered, 'human')],
+    ['2.1.215', 'an agent’s message', from(answered, 'peer')],
+  ])('🔴 %s, %s: the unnamed result ends the turn', async (version, _what, result) => {
+    expect(await ends(version, 'go', result)).toBe(true)
+  })
+
+  it.each([
+    ['2.1.215', 'its own empty loop', itsOwn(nothingSaid)],
+    ['2.1.215', 'its own loop with an answer', itsOwn(answered)],
+    ['2.1.263', 'its own loop that failed', itsOwn(refused)],
+    ['2.1.263', 'a delivery this app did not send', from(answered, 'coordinator')],
+    ['2.1.265', 'a refusal', refused],
+    ['2.1.357', 'a command with nothing to say', nothingSaid],
+    ['2.2.0', 'a refusal', refused],
+    ['not a version', 'a refusal', refused],
+  ])('⛔ %s, %s: the unnamed result leaves the turn open', async (version, _what, result) => {
+    expect(await ends(version, 'go', result)).toBe(false)
+  })
+
+  it.each([
+    ['go', answered],
+    ['/compact', nothingSaid],
+    ['/tmp/x.log fails', answered],
+  ])('🔴 2.1.215, "%s": its own empty loop first does not end our turn', async (text, result) => {
+    const { fq, handle, events, done: finish } = await aSession('2.1.215')
+    await handle.send(text)
+    await uuidOf(fq, 0)
+    fq.emit(itsOwn(nothingSaid))
+    fq.emit(says('the answer'))
+    fq.emit(aSubAgentsCall('toolu_marker_5'))
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'tool_call')).toBe(true))
+    expect(turns(events)).toEqual([])
+    fq.emit(result)
+    await vi.waitFor(() => expect(turns(events)).toHaveLength(1))
+    expect(events.some((e) => e.type === 'provider_turn')).toBe(false)
+    await finish()
+  })
+
+  it('🔴 2.1.215: a stopped turn’s late result does not end the replacement', async () => {
+    const { fq, handle, events, done: finish } = await aSession('2.1.215')
+    await handle.send('one')
+    await uuidOf(fq, 0)
+    fq.emit(says('working on one'))
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'assistant_message')).toBe(true))
+    await handle.interrupt()
+    await vi.waitFor(() => expect(turns(events)).toHaveLength(1))
+    await handle.send('two')
+    await uuidOf(fq, 1)
+    fq.emit({ type: 'result', subtype: 'error_during_execution', is_error: true, num_turns: 1 })
+    fq.emit(aSubAgentsCall('toolu_marker_4'))
+    await vi.waitFor(() => expect(events.some((e) => e.type === 'tool_call')).toBe(true))
+    expect(turns(events), 'the stopped turn’s result ended its replacement').toHaveLength(1)
+    fq.emit(says('the answer to two'))
+    fq.emit(answered)
+    await vi.waitFor(() => expect(turns(events)).toHaveLength(2))
+    expect(turns(events)[1]).toMatchObject({ state: 'completed' })
+    expect(handle.status()).toBe('idle')
     await finish()
   })
 })

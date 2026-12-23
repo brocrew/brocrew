@@ -631,7 +631,7 @@ export class ClaudeSessionHandle implements SessionHandle {
             outcome.outcome,
             outcome.message,
             limit,
-            this.resultIsTheTurns(message) ? 'the-open-turn' : 'not-the-open-turn',
+            this.whoseResult(message),
             said,
           )
           this.endings.settled(consumed, this.machine.openTurnId)
@@ -654,6 +654,29 @@ export class ClaudeSessionHandle implements SessionHandle {
     } catch {
       return ''
     }
+  }
+
+  /**
+   * Which turn a `result` ends. It names the message it answers, and one that names no message of
+   * the open turn is not its ending. {@link mayBeTheTurnsUnnamed} leaves an older Claude Code's to
+   * the session machine, as for a provider that cannot say.
+   */
+  private whoseResult(message: SDKMessage): 'the-open-turn' | 'not-the-open-turn' | undefined {
+    if (this.resultIsTheTurns(message)) return 'the-open-turn'
+    return this.mayBeTheTurnsUnnamed(message) ? undefined : 'not-the-open-turn'
+  }
+
+  /**
+   * Before 2.1.265 Claude Code leaves some of our results unnamed. A result of a loop it ran by
+   * itself says where it came from (`origin`); ours say nothing, or what this app sends.
+   */
+  private mayBeTheTurnsUnnamed(message: SDKMessage): boolean {
+    const sent = this.sentForTheTurn
+    if (sent === null || sent.turnId !== this.machine.activeTurnId) return false
+    if (message.type !== 'result' || !this.announced.isBefore(265)) return false
+    if ('user_message_uuid' in message || 'user_message_uuids' in message) return false
+    const origin = message.origin?.kind
+    return origin === undefined || origin === 'human' || origin === 'peer'
   }
 
   private resultIsTheTurns(message: SDKMessage): boolean {
