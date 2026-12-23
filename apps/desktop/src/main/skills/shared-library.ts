@@ -12,6 +12,7 @@ import {
   syncFolder,
   writeAtomically,
   type RecoveryFs,
+  type RetryOptions,
 } from '../recovery/files'
 import { ordinarySkillTree } from './ordinary-tree'
 import { HOME_FOLDER, providerHomesRoot } from '../profiles'
@@ -59,6 +60,12 @@ async function serialized<T>(root: string, run: () => Promise<T>): Promise<T> {
     if (lanes.get(root) === next) lanes.delete(root)
   }
 }
+
+/**
+ * For an agent's start or turn: one try at an old skill, since the next one tries again. The app's
+ * start waits out a file another program holds briefly.
+ */
+const ONE_TRY: RetryOptions = { delays: [] }
 
 /** What cannot be moved stays where it is and holds back nothing else. */
 const leftAt = (path: string) => (error: unknown) =>
@@ -133,12 +140,12 @@ export class SharedSkillLibrary {
     return serialized(resolve(this.userData), async () => {
       await this.folders()
       await assertSkillPathsAreReal(this.userData, [this.marker], this.fs)
-      await this.hideRetained(await this.readConversion())
+      await this.hideRetained(await this.readConversion(), ONE_TRY)
     }).catch((error: unknown) =>
       console.warn(`${this.marker}: skills that are off could not be hidden: ${String(error)}`),
     )
   }
-  private async hideRetained(state: Conversion): Promise<void> {
+  private async hideRetained(state: Conversion, retry: RetryOptions): Promise<void> {
     const commit = () => writeAtomically(this.marker, `${JSON.stringify(state)}\n`, this.fs)
     for (const receipt of state.receipts) {
       if (!receipt.retained) continue
@@ -184,7 +191,7 @@ export class SharedSkillLibrary {
         await assertSkillPathsAreReal(this.userData, [target], this.fs)
         if (!(await exists(target, this.fs))) continue
         await flushSkillTree(target, this.fs, this.platform, this.userData)
-        await retrying(() => this.fs.rm(hidden, { recursive: true }))
+        await retrying(() => this.fs.rm(hidden, { recursive: true }), retry)
         await syncFolder(parent, this.fs, this.platform)
         receipt.retained = false
         await commit()
@@ -201,7 +208,8 @@ export class SharedSkillLibrary {
       await this.folders()
       await assertSkillPathsAreReal(this.userData, [this.marker], this.fs)
       const state = await this.readConversion()
-      await this.hideRetained(state)
+      const retry = personal === undefined ? ONE_TRY : {}
+      await this.hideRetained(state, retry)
       const commit = () => writeAtomically(this.marker, `${JSON.stringify(state)}\n`, this.fs)
       const imports = join(this.off, '.imports')
       await assertSkillPathsAreReal(this.userData, [imports], this.fs)
@@ -373,7 +381,7 @@ export class SharedSkillLibrary {
             else {
               await flushSkillTree(source, this.fs, this.platform, this.userData)
               try {
-                await retrying(() => this.fs.rename(source, target!))
+                await retrying(() => this.fs.rename(source, target!), retry)
               } catch (error) {
                 if (errorCode(error) !== 'EXDEV') throw error
                 await copy()
@@ -383,7 +391,7 @@ export class SharedSkillLibrary {
           await flushSkillTree(target, this.fs, this.platform, this.userData)
           if (await exists(source, this.fs)) {
             await assertSkillPathsAreReal(this.userData, [source], this.fs)
-            await retrying(() => this.fs.rm(source, { recursive: true }))
+            await retrying(() => this.fs.rm(source, { recursive: true }), retry)
           }
           await syncFolder(sourceRoot, this.fs)
           for (const previous of state.receipts) {
