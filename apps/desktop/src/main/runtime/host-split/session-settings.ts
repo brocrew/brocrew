@@ -168,6 +168,20 @@ export class SessionSettings {
     }
   }
 
+  /**
+   * Before a turn: the provider runs the model and effort the conversation's row holds, or the turn
+   * does not start. A give's own switch is told without waiting, and a program kept running on its
+   * server while this app was closed never heard what was saved meanwhile.
+   */
+  async itRunsWhatItsRowHolds(session: HostedSession): Promise<void> {
+    const row = this.deps.store.findLive(session.id)
+    if (row?.model == null) return
+    const { model, reasoningEffort } = session.handle.settings
+    const effort = resolveReasoningEffort(row)
+    if (model.requested !== row.model) await session.handle.setModel(row.model)
+    if (reasoningEffort.requested !== effort) await session.handle.setReasoningEffort(effort)
+  }
+
   /** A give named a model or an effort after these picks: they write nothing, and hold nothing. */
   aGiveNamed(
     sessionId: string,
