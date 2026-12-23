@@ -57,11 +57,14 @@ byname) # what the help page says: the new address after HostName, then ssh once
 import re,sys,os
 p=os.path.expanduser('~/.ssh/config'); s=open(p).read(); s=re.sub(r'(Host '+re.escape(sys.argv[1])+r'\n  HostName )\S+',r'\g<1>'+sys.argv[2],s); open(p,'w').write(s)
 P
-  ssh $2 'echo once by name: $(hostname)' 2>&1 | paste -sd'|' - ;;
-anykey) printf 'Host *\n  IdentityFile ~/.ssh/walk\n  IdentitiesOnly yes\n  StrictHostKeyChecking accept-new\n' >> ~/.ssh/config ;;
+  grep -A2 "^Host $2\$" ~/.ssh/config | paste -sd'|' - ;;
+asks) sed -i 's/StrictHostKeyChecking accept-new/StrictHostKeyChecking ask/' ~/.ssh/config; echo "ssh asks about an address it doesn't know" ;;
+once) # a person runs ssh once and answers yes
+  ssh -o StrictHostKeyChecking=accept-new "$2" 'echo in: $(hostname)' 2>&1 | paste -sd'|' - ;;
+anykey) printf 'Host *\n  IdentityFile ~/.ssh/walk\n  IdentitiesOnly yes\n  StrictHostKeyChecking ask\n' >> ~/.ssh/config ;;
 byaddress) # the old address after Host, the new one after HostName
   printf 'Host %s\n  HostName %s\n%s' "$3" "$(ip $2)" "$(cat ~/.ssh/config)" > ~/.ssh/config.new && printf '\n' >> ~/.ssh/config.new && mv ~/.ssh/config.new ~/.ssh/config && chmod 600 ~/.ssh/config
-  ssh "walk@$3" 'echo once by the old address: $(hostname)' 2>&1 | paste -sd'|' - ;;
+  head -2 ~/.ssh/config | paste -sd'|' - ;;
 rules) D exec $2 bash -c 'find /home/walk -name "settings.local.json" -o -name "default.rules" -o -name "*tool-approvals*" 2>/dev/null | while read -r f; do echo "$f: $(tr -s "\n " " " < "$f" | cut -c1-400)"; done; [ -n "$(find /home/walk -name kept-a.txt)" ] && echo "kept-a.txt was made"' | paste -sd'|' - ;;
 made) D exec $2 bash -c 'f=$(find / -name "made-by-the-agent.txt" -not -path "/proc/*" -not -path "/mnt/*" 2>/dev/null); [ -n "$f" ] && ls -l $f || echo "no such file anywhere"; echo "the home folder: $(ls -A /home/walk | paste -sd" " -)"; ls -d /home/walk/.brocrew/c/*/profiles/*/* 2>/dev/null; grep -o "runs .*\|tool answered.*\|works in .*" /run/user/1001/turns.log | tail -4 | cut -c1-300' | paste -sd'|' - ;;
 wipe) # the help page's own lines, word for word

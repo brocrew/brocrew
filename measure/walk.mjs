@@ -190,12 +190,14 @@ try {
     if (PART === 'address') {
       // A server gets a new address: once it was added by a name from ssh's settings, once by its address.
       const free = async () => until(async () => !(await page.locator('[data-cy=send-prompt]').first().isDisabled()), 150)
+      let old = ''; sh('asks')
+      const rowOf = async (box) => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(700); const name = box === hung ? H : 'By address'; await page.evaluate((n) => { const e = [...document.querySelectorAll('[data-cy=provider-connection]')].find((x) => x.textContent.includes(n)); e?.querySelector('[data-cy=server-check]')?.click() }, name); await wait(6000); await shot(`address-row-${name.replace(' ', '-')}`); return page.evaluate((n) => [...document.querySelectorAll('[data-cy=provider-connection]')].find((x) => x.textContent.includes(n))?.innerText.replace(/\s+/g, ' ').slice(0, 420), name) }
       const moved = async (name, box, text, fix) => {
         await go(name); log('OLD ADDRESS', sh('address', box)); log('MOVED', sh('move', box)); await wait(70000); log('WITHOUT THE NEW ADDRESS', name, (await main()).slice(0, 200)); await page.locator('[data-cy=prompt-input]').first().fill(text); log('SEND', await page.locator('[data-cy=send-prompt]').first().isDisabled() ? 'off' : 'on'); await shot(`address-${name}-lost`)
-        log('SETTINGS CHANGED', fix()); const from = Date.now(); log('SEND IS FREE AFTER', await free()); await say(name, text); await wait(8000); log('CARRIES ON', name, ((Date.now() - from) / 1000).toFixed(0) + 's', (await words('[data-cy=transcript]')).slice(-420)); await shot(`address-${name}-back`)
+        log('SETTINGS CHANGED', fix()); await wait(40000); log('BEFORE SSH WAS RUN ONCE', name, (await main()).slice(0, 200)); log('ROW', await rowOf(box)); await go(name); log('SSH ONCE', sh('once', name === 'H-1' ? box : `walk@${old}`)); const from = Date.now(); log('SEND IS FREE AFTER', await free()); await say(name, text); await wait(8000); log('CARRIES ON', name, ((Date.now() - from) / 1000).toFixed(0) + 's', (await words('[data-cy=transcript]')).slice(-420)); await shot(`address-${name}-back`)
       }
       await moved('H-1', hung, 'After the move, by name.', () => sh('byname', hung))
-      const old = sh('address', 'helper-box'); sh('anykey')
+      old = sh('address', 'helper-box'); sh('anykey')
       const added = await page.evaluate((c) => window.api.runtime.addServerConnection(c), { provider: P, name: 'By address', host: `walk@${old}` }); log('ADDED BY ITS ADDRESS', added.host ?? added.sshHost ?? JSON.stringify(added).slice(0, 200)); await wait(3000)
       const ready_ = async () => { await press('[data-cy=rail-settings]'); await wait(700); await press('[data-cy=settings-tab-providers]'); await wait(700); await press(`[data-cy=provider-tile-${P}]`); await wait(700); return page.evaluate(() => [...document.querySelectorAll('[data-cy=provider-connection]')].find((e) => e.textContent.includes('By address'))?.textContent.replace(/\s+/g, ' ').slice(0, 120)) }
       log('READY', await until(async () => /Ready/.test((await ready_()) ?? ''), 120), await ready_())
