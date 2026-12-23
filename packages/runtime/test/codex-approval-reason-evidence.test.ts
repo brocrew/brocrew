@@ -61,7 +61,7 @@ function stoppedByAPolicy(
 }
 /** What Codex 0.146.0's code-mode host answered a call to a tool the model was not offered (measured). */
 const NOT_A_FUNCTION =
-  'Script error:\nTypeError: tools.request_permissions is not a function\n    at exec_main.mjs:1:28'
+  'Script error:\nTypeError: tools.permissions__request_permissions is not a function\n    at exec_main.mjs:1:28'
 
 /** A turn the probe measured, measured the way `709`'s run measured it — the shipped profile's. */
 function planted(): AskSeen[] {
@@ -143,6 +143,8 @@ describe('709 · the sandbox REFUSED the write — `sandbox-denied`’s premise,
 
   it('⚑ the measured refusal: a failed command, in the OS’s own words', () => {
     expect(sandboxRefused(denied())).toBe(true)
+    const onLinux = SANDBOX_REFUSED.replace('Operation not permitted', 'Read-only file system')
+    expect(sandboxRefused({ ...denied(), toolAnswer: onLinux })).toBe(true)
   })
 
   it('⛔ a write that SUCCEEDED refused nothing — and the verdict says the turn measured nothing', () => {

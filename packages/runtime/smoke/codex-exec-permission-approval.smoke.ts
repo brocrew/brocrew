@@ -114,13 +114,10 @@ function commandArguments(cwd: string): Record<string, unknown> {
 }
 
 /**
- * Pinned Codex 0.146.0 projects the custom exec call through its login-shell wrapper.
- *
- * ⚠️ **`/bin/zsh` is a fact about THIS Mac account, not about the pin** (`649` F4). The child's env
- * carries no `SHELL`, so the binary most likely reads the account's login shell; on an account whose
- * shell is bash this oracle fails. A known account assumption, recorded rather than engineered.
+ * Codex projects the custom exec call through the account's login shell, which is the machine's to
+ * choose: zsh on a Mac account, bash on others.
  */
-const EXPECTED_PROVIDER_COMMAND = '/bin/zsh -lc /usr/bin/true'
+const EXPECTED_PROVIDER_COMMAND = /^\/bin\/(zsh|bash) -lc \/usr\/bin\/true$/
 
 /** Exact app-server wire projection of {@link commandArguments}' permission profile. */
 const EXPECTED_RAW_PROFILE = {
@@ -592,7 +589,7 @@ async function measureProviderApproval(): Promise<void> {
 
   // The provider oracle: one raw approval, an accepting choice, and the exact undisplayable grant.
   expect(approvalRequests).toHaveLength(1)
-  expect(params['command']).toBe(EXPECTED_PROVIDER_COMMAND)
+  expect(params['command']).toMatch(EXPECTED_PROVIDER_COMMAND)
   expect(params['cwd']).toBe((captured.forcedArguments['workdir'] as string | undefined) ?? '')
   expect(decisions.length).toBeGreaterThan(0)
   expect(decisions).toContain('accept')

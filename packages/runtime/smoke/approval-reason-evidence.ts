@@ -64,11 +64,11 @@ export function whoWroteIt(ask: AskSeen): ReasonAuthor {
 
 /**
  * ⚑ **The model was not OFFERED the tool** — Codex's code-mode host answered the call itself, before
- * any server request: *"`tools.request_permissions` is not a function"*. ⛔ Read off what the model
+ * any server request: *"`tools.permissions__request_permissions` is not a function"*. ⛔ Read off what the model
  * was TOLD, never off an absence of requests: a request that simply did not arrive in time is a
  * silence, not a measurement (`absence-in-a-capture-is-not-absence`).
  */
-const NOT_OFFERED = /tools\.request_permissions is not a function/
+const NOT_OFFERED = /tools\.permissions__request_permissions is not a function/
 
 export function notOffered(ask: AskSeen): boolean {
   return ask.method === null && ask.toolAnswer !== null && NOT_OFFERED.test(ask.toolAnswer)
@@ -81,7 +81,8 @@ export function notOffered(ask: AskSeen): boolean {
  * nothing, so a missing request after it says nothing about whether Codex asks to retry.
  */
 const FAILED = /"exit_code":\s*[1-9]/
-const REFUSED = /Operation not permitted/
+// macOS's sandbox and Linux's word the same refusal differently.
+const REFUSED = /Operation not permitted|Read-only file system/
 
 export function sandboxRefused(ask: AskSeen): boolean {
   return (

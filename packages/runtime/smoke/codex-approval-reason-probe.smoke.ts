@@ -70,7 +70,7 @@ import { runEvidence, runScratch } from './run-paths'
  * | **shipped** | BroBot's own | `justified` | `exec_command` escalated WITH a `justification` | Deny |
  * | | | `bare` | the same, WITHOUT one — the one-fact control | Deny |
  * | | | `cancelled` | the same as `justified` | **Cancel** — Codex's own ending beside the product's (the premise R43's tests plant) |
- * | | | `p-shipped` | `request_permissions` with a `reason` | Reject, if a card ever comes |
+ * | | | `p-shipped` | `permissions__request_permissions` with a `reason` | Reject, if a card ever comes |
  * | | | `sandbox-denied` | `exec_command` NOT escalated, a write the `ask` sandbox refuses (`read-only` until `736`; `workspace-write` since R96, so the target is the arm's `outside` folder — outside its cwd and every temporary folder, `738`) | Deny, if Codex ever asks |
  * | | | `compound` | `justified` on `a && b` | Deny |
  * | **enabled** | + `[features] request_permissions_tool = true` | `p-enabled` | the same `request_permissions` | Reject |
@@ -83,7 +83,7 @@ import { runEvidence, runScratch } from './run-paths'
  * justification, verbatim, beside the prefix rule Codex offers to remember
  * (`proposedExecpolicyAmendment`), and `bare` has no `reason` key; `p-shipped` is answered by Codex's
  * code-mode host itself — *"`tools.request_permissions` is not a function"* — so BroBot's profile
- * offers no permissions tool; `p-enabled`'s `reason` is the model's, verbatim; `cancelled` ends
+ * offers no permissions tool (0.177.3 calls it `permissions__request_permissions`); `p-enabled`'s `reason` is the model's, verbatim; `cancelled` ends
  * `interrupted` in Codex's word. 🔴 **Every `rule-*` turn's `reason` is CODEX's** — *"`<command>`
  * requires approval: <the rule's justification>"*, or *"… requires approval by policy"* — even over
  * the model's escalation and justification, and with NO offered rule: that absence is what the
@@ -243,7 +243,7 @@ function execSource(action: Action): string {
   const call =
     action.kind === 'exec'
       ? `tools.exec_command(${JSON.stringify(action.args)})`
-      : `tools.request_permissions(${JSON.stringify(action.args)})`
+      : `tools.permissions__request_permissions(${JSON.stringify(action.args)})`
   return [`const answer = await ${call}`, 'text("R709:" + JSON.stringify(answer))'].join('\n')
 }
 
