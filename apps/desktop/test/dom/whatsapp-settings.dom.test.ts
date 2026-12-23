@@ -11,15 +11,23 @@ afterEach(() => {
   for (const dispose of cleanup.splice(0)) dispose()
 })
 
-async function settingsPage() {
+interface LinkStatus {
+  state: string
+  account: string
+  qr: { size: number; bits: string } | null
+}
+async function settingsPage({
+  height = 900,
+  status = { state: 'linked', account: 'Fictional phone', qr: null } as LinkStatus,
+} = {}) {
   const frame = document.createElement('iframe')
-  frame.style.cssText = 'width: 1200px; height: 900px; border: 0'
+  frame.style.cssText = `width: 1200px; height: ${height}px; border: 0`
   const fixture = `
     window.fixture = {
       requests: [], hold: true, fail: false, refresh: null,
       snapshot: {
         configRevision: 0,
-        status: { state: 'linked', account: 'Fictional phone', qr: null },
+        status: ${JSON.stringify(status)},
         read: false, prefix: true,
         groups: [
           { jid: '120363000000000001@g.us', name: 'Zulu Team', canWrite: false },
@@ -78,7 +86,7 @@ async function settingsPage() {
         requests: Array<{ method: string; payload: { action?: string; enabled?: boolean } }>
         fail: boolean
         snapshot: {
-          status: { state: string; account: string; qr: { size: number; bits: string } | null }
+          status: LinkStatus
           groups: Array<{ jid: string; name: string; canWrite: boolean; watching?: string[] }>
         }
       }
@@ -265,22 +273,30 @@ it('shows watching conversations on their existing group row and removes the lab
   expect(p.doc.querySelector('.group-watchers')).toBeNull()
 })
 
-it.each([420, 200])('shows the whole code in a window part %i px high', async (height) => {
-  const p = await settingsPage()
-  const frame = p.doc.defaultView!.frameElement as HTMLIFrameElement
-  frame.style.height = `${String(height)}px`
-  const size = 61
-  p.fixture.snapshot.status = {
-    state: 'pairing',
-    account: '',
-    qr: { size, bits: '10'.repeat(size * size).slice(0, size * size) },
-  }
-  const code = p.doc.querySelector<HTMLCanvasElement>('#code')!
-  await vi.waitFor(() => expect(p.doc.querySelector<HTMLElement>('#pairing')!.hidden).toBe(false), {
-    timeout: 5000,
-  })
-  const box = code.getBoundingClientRect()
-  expect(box.width).toBeCloseTo(box.height, 0)
-  expect(box.top).toBeGreaterThanOrEqual(0)
-  expect(box.bottom).toBeLessThanOrEqual(p.doc.defaultView!.innerHeight)
-})
+const size = 61
+const pairing = {
+  state: 'pairing',
+  account: '',
+  qr: { size, bits: '10'.repeat(size * size).slice(0, size * size) },
+}
+it.each([
+  { height: 420, when: 'while the page is open' },
+  { height: 200, when: 'while the page is open' },
+  { height: 420, when: 'before the page opens' },
+  { height: 200, when: 'before the page opens' },
+])(
+  'shows the whole code in a window part $height px high, made $when',
+  async ({ height, when }) => {
+    const p = await settingsPage({
+      height,
+      ...(when === 'before the page opens' ? { status: pairing } : {}),
+    })
+    p.fixture.snapshot.status = pairing
+    const code = p.doc.querySelector<HTMLCanvasElement>('#code')!
+    await vi.waitFor(() => expect(code.offsetHeight).toBeGreaterThan(0), { timeout: 5000 })
+    const box = code.getBoundingClientRect()
+    expect(box.width).toBeCloseTo(box.height, 0)
+    expect(box.top).toBeGreaterThanOrEqual(0)
+    expect(box.bottom).toBeLessThanOrEqual(p.doc.defaultView!.innerHeight)
+  },
+)

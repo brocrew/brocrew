@@ -64,11 +64,9 @@ function drawLink(state, snapshot) {
   $('account').textContent = state === 'linked' ? snapshot.status.account : ''
   show('account', state === 'linked' && snapshot.status.account !== '')
   const qr = state === 'pairing' ? snapshot.status.qr : null
-  const appears = qr !== null && $('pairing').hidden
   if (qr) drawCode(qr)
   else drawnCode = ''
   show('pairing', qr !== null)
-  if (appears) $('code').scrollIntoView({ block: 'nearest' })
   show('expired', state === 'unlinked' && snapshot.status.expired)
   show('remove-on-phone', snapshot.status.removeOnPhone === true)
   show('link-phone', state === 'unlinked' && !snapshot.status.expired)
@@ -129,6 +127,7 @@ function drawGroups() {
     list.append(empty)
   }
 }
+const codeShown = () => $('code').offsetHeight > 0
 function draw(snapshot) {
   if (
     !snapshot ||
@@ -141,12 +140,14 @@ function draw(snapshot) {
   )
     throw new Error('invalid')
   revision = snapshot.configRevision
+  const hadCode = codeShown()
   drawLink(snapshot.status.state, snapshot)
   drawSwitch('read', snapshot.read)
   drawSwitch('prefix', snapshot.prefix)
   groups = snapshot.groups.slice(0, 1024)
   drawGroups()
   window.settingsLoadState.ready()
+  if (!hadCode && codeShown()) $('code').scrollIntoView({ block: 'nearest' })
 }
 async function refresh() {
   try {
