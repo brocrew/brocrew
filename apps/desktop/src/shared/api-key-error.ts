@@ -2,6 +2,8 @@ import type { Provider } from '@brobot2/shared'
 
 export const SAVED_KEY_UNREADABLE = 'Saved key can’t be read, save it again in Settings.'
 export const KEY_REJECTED = 'Key refused. Replace the key or switch connection.'
+/** A key's standing keeps that it can't pay, not whether credit or a spending limit is the cause. */
+export const KEY_CANNOT_PAY = 'Key refused. Add credit or replace it.'
 export const KEY_WITHOUT_CREDIT = 'No credit left on this key. Add credit or use another key.'
 export const KEY_OVER_ITS_SPENDING_LIMIT =
   'Spending limit reached for this key. Raise it or use another key.'

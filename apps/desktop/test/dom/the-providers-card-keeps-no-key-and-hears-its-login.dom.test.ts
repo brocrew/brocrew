@@ -372,6 +372,26 @@ describe('§1 · 25cca325 · the API key field — a refused key stays in its fi
     expect(m.host.querySelector('[data-cy="provider-key"]')?.textContent).toContain(reason)
   })
 
+  it('says once that a checked key cannot pay, and not to try again', async () => {
+    let unpaid = false
+    const { m } = theCard({
+      apiKeyStatus: async () => ({
+        ...A_KEY,
+        ...(unpaid ? { refusedForBilling: { at: NOW, aLoginRunsWithoutIt: false } } : {}),
+      }),
+      checkApiKey: async () => {
+        unpaid = true
+        return { ok: false, cannotPay: true, reason: 'Fictional words from the provider.' }
+      },
+    })
+    await settled()
+    await open(m, 'API key')
+    m.q('provider-key-check').click()
+    await settled()
+    expect(text(m.q('provider-key-refused'))).toBe('Key refused. Add credit or replace it.')
+    expect(m.all('provider-key-said')).toHaveLength(0)
+  })
+
   it('⚑ Remove: the key connection needs a key, and the field is offered again', async () => {
     const { m, runtime } = theCard(savedKey(A_KEY))
     await settled()
@@ -674,7 +694,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
     expect(standingShown(m, 'API key')).toBe('API key needs attention')
     const line = text(m.q('provider-key-refused'))
     expect(line).toBe(
-      "This key's account can't pay. Add credit or replace the key, or choose a sign-in connection for a new conversation.",
+      'Key refused. Add credit or replace it. Or choose a sign-in connection for a new conversation.',
     )
     expect(m.q('provider-key-replace').hasAttribute('disabled')).toBe(false)
     expect(m.q('provider-key-check').hasAttribute('disabled')).toBe(false)
@@ -687,7 +707,7 @@ describe('§5 · a saved key whose account can’t pay is not ready', () => {
     })
     await settled()
     const line = text(m.q('provider-key-refused'))
-    expect(line).toBe("This key's account can't pay. Add credit or replace the key.")
+    expect(line).toBe('Key refused. Add credit or replace it.')
     expect(line).not.toContain('remove it')
   })
 

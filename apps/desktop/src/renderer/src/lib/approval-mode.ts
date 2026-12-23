@@ -26,14 +26,16 @@ const ASKS_OUTSIDE = 'Works in this folder without asking. Asks before most chan
 
 const PLACES = { mac: 'a Mac', windows: 'Windows', server: 'a Linux server' } as const
 
-/** What Ask does as the default for new conversations, whichever provider and place each one has. */
+/** What Ask does for these providers wherever they run, for a page that can't tell where. */
 export function askMeansByDefault(
-  capabilities: ProviderCapabilityMap | null,
+  capabilities: Partial<ProviderCapabilityMap> | null,
   nameOf: (provider: Provider) => string | undefined,
 ): string {
-  const exceptions = Object.entries(capabilities ?? {}).flatMap(([provider, { approvals }]) => {
+  const exceptions = Object.entries(capabilities ?? {}).flatMap(([provider, declared]) => {
     const name = nameOf(provider as Provider)
-    const places = approvals?.worksInItsFoldersUnasked?.map((place) => PLACES[place]).join(' or ')
+    const places = declared?.approvals.worksInItsFoldersUnasked
+      ?.map((place) => PLACES[place])
+      .join(' or ')
     return name && places
       ? [`On ${places}, ${name} works in the conversation's folder without asking.`]
       : []

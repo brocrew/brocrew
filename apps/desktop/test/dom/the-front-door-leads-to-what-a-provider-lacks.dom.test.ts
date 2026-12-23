@@ -50,6 +50,7 @@ async function frontDoor(
   touch = false,
   /** Whether the app chooses the provider, as on the start page when nobody named one. */
   chosenByTheApp = false,
+  elsewhere?: OfferedConnection,
 ) {
   const api: ClientProviderApi = {
     ...desktopClient(
@@ -58,8 +59,14 @@ async function frontDoor(
     ),
     resolveProviderLaunch: async (input) => resolveProviderLaunch(input, null),
     providerLaunchChoices: async (input) => {
-      const asked =
-        input.provider === provider ? on : connection(input.provider, 'sign-in', SIGNED_OUT)
+      // A sign-in nobody has made isn't listed as a connection.
+      const connections =
+        input.provider === provider
+          ? [on, ...others]
+          : elsewhere?.provider === input.provider
+            ? [elsewhere]
+            : []
+      const asked = connections[0] ?? connection(input.provider, 'sign-in', SIGNED_OUT)
       const auth = asked.auth!
       return {
         list: {
@@ -73,7 +80,7 @@ async function frontDoor(
         auth,
         ready: auth.state === 'unknown' ? null : false,
         ...(auth.state === 'usable' ? {} : { reason: auth.reason }),
-        connections: input.provider === provider ? [on, ...others] : [],
+        connections,
         defaultConnectionId: asked.id,
         defaultModel: null,
         defaultModelToSend: null,
@@ -147,7 +154,10 @@ it('starts on the provider whose key was refused, not on one nobody set up', asy
   expect(openProviders).toHaveBeenCalledExactlyOnceWith('claude')
 })
 
-const NO_CREDIT = { state: 'absent', reason: 'Add credit or replace the API key.' } as const
+const NO_CREDIT = {
+  state: 'absent',
+  reason: 'Key refused. Add credit or replace it.',
+} as const
 it.each(
   providers.flatMap(
     (p) =>
@@ -162,6 +172,20 @@ it.each(
   expect(all('provider-readiness-failure')).toContain(`${NAMES[p]}: ${auth.reason}`)
   expect(all('provider-readiness-failure')).not.toContain(`${NAMES[p]} isn't signed in.`)
   expect(all('new-provider-setup')).toEqual(['Set up a provider'])
+})
+
+it.each(providers)("%s: the other provider's key is said as a key too", async (p) => {
+  const other = p === 'claude' ? 'codex' : 'claude'
+  const { all } = await frontDoor(
+    p,
+    connection(p, 'sign-in', SIGNED_OUT),
+    [],
+    false,
+    false,
+    connection(other, 'api-key', NO_CREDIT),
+  )
+  expect(all('provider-readiness-failure')).toContain(`${NAMES[p]} isn't signed in.`)
+  expect(all('provider-readiness-failure')).toContain(`${NAMES[other]}: ${NO_CREDIT.reason}`)
 })
 
 it.each(providers)('%s: no sign-in is said in plain words beside a refused key', async (p) => {

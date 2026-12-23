@@ -125,7 +125,10 @@ for (const provider of ['claude', 'codex'] as const) {
       const choices = await host.providerLaunchChoices(provider, 'fern', `${provider}:sign-in`)
       expect(choices.connections?.map((row) => [row.id, row.auth])).toEqual([
         [`${provider}:sign-in`, signIn],
-        [`${provider}:api-key`, { state: 'absent', reason: 'Add credit or replace the API key.' }],
+        [
+          `${provider}:api-key`,
+          { state: 'absent', reason: 'Key refused. Add credit or replace it.' },
+        ],
       ])
     },
   )
