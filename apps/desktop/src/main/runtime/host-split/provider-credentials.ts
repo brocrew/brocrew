@@ -169,6 +169,15 @@ export class ProviderCredentials {
     }
   }
 
+  /** So a new sign-in to its own account leaves it current. False where no login names an account. */
+  private isOnTheAccountItsHomeHolds(session: HostedSession): boolean {
+    if (loginReaders[session.provider] === undefined) return false
+    const login = this.refusedLoginOfSession(session)
+    return (
+      login !== null && login === this.refusedLoginOfProfile(session.provider, session.profileId)
+    )
+  }
+
   forgetARefusedLogin(key: string | null, provider: Provider): boolean {
     if (key === null || !this.host.rejectedMachineLogins().delete(key)) return false
     this.host.providersMoved({ what: 'login', provider })
@@ -508,7 +517,9 @@ export class ProviderCredentials {
         reached.has(session.connection.id) &&
         (profileId === undefined || session.profileId === profileId)
       ) {
-        session.runsOnAnOlderLogin = true
+        if (changedKey === undefined && this.isOnTheAccountItsHomeHolds(session))
+          delete session.runsOnAnOlderLogin
+        else session.runsOnAnOlderLogin = true
       }
     }
     this.host.forgetTheUsageOfALogin(provider, changedKey)
