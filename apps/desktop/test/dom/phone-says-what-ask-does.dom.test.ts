@@ -68,7 +68,8 @@ it.each([
   await linked(mac)
   await expect.poll(() => host.querySelector('.phone-new')).not.toBeNull()
   host.querySelector<HTMLElement>('.phone-new')!.click()
-  await expect.poll(() => host.querySelector('[data-cy="choose-ask"]')).not.toBeNull()
+  // Off until the phone knows where a new conversation starts.
+  await expect.poll(() => host.querySelector('[data-cy="choose-ask"]:enabled')).not.toBeNull()
   host.querySelector<HTMLElement>('[data-cy="choose-ask"]')!.click()
   await expect
     .poll(() => host.querySelector('[data-cy="first-approval-description"]')?.textContent?.trim())
