@@ -54,6 +54,7 @@ export function workGivenOverALink(worker: 'claude' | 'codex') {
     scratch.store.events(conversation).map(({ event }) => event)
 
   return {
+    scratch,
     window,
     eventsOf,
 

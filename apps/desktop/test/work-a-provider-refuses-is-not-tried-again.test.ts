@@ -5,6 +5,7 @@ import { ClaudeRuntime } from '@brobot2/runtime/claude'
 import { FakeQuery } from '../../../packages/runtime/test/fake-claude-query'
 import { agentToolsFor } from '../src/main/runtime/agent-tools'
 import type { RuntimeHost } from '../src/main/runtime/runtime-host'
+import type { ToolName } from '../src/main/runtime/tool-families/catalog'
 import { answerOn } from './helpers/call-tool'
 import { OVER_A_LINK, pause, workGivenOverALink } from './lib/work-given-over-a-link'
 
@@ -25,6 +26,7 @@ const {
   giverOn,
   hostOver,
   reachedOverALink,
+  scratch,
   theWorker,
   toldTo,
   turnsOf,
@@ -48,9 +50,13 @@ describe.each(PLACES)(
     let query: FakeQuery
     let child: EventEmitter
     let handed: number
+    /** Everything the program was handed, as it received it. */
+    let received: string[]
     let asked: number
     /** What the program answers a model change, or null when it takes it. */
     let refusal: string | null
+    /** Whether the program ends each turn by itself. */
+    let isAnswering: boolean
 
     const runtime = () =>
       new ClaudeRuntime(
@@ -75,6 +81,8 @@ describe.each(PLACES)(
               for await (const message of params.prompt) {
                 query = mine
                 handed += 1
+                received.push(JSON.stringify(message.message.content))
+                if (isAnswering) setTimeout(endTheTurn, 3)
                 yield message
               }
             })(),
@@ -129,8 +137,10 @@ describe.each(PLACES)(
 
     beforeEach(() => {
       handed = 0
+      received = []
       asked = 0
       refusal = null
+      isAnswering = false
     })
 
     it('asks once, keeps the work and tells its giver why, once', async () => {
@@ -165,6 +175,46 @@ describe.each(PLACES)(
 
       await vi.waitFor(() => expect(handed).toBe(3))
       expect(turnsOf(theWorker()).at(-1)).toBe('Count the oats.')
+    })
+
+    const cancel = () => {
+      const waiting = scratch.store.messagesWaitingIn(theWorker())
+      const held = waiting.find((one) => one.text === 'Count the oats.')
+      return host.cancelQueuedMessage(theWorker(), held!.messageId, window)
+    }
+    const ask = (tool: ToolName, input: Record<string, unknown>) =>
+      answerOn(agentToolsFor(host, giver), tool, input)
+    const message = () => ask('message_agent', { agent: theWorker(), text: 'Hello.' })
+    const question = { who_answers: 'an-agent', question: 'Which oats?' }
+
+    it.each<[string, () => Promise<unknown>, string[]]>([
+      ['a message', message, ['Hello.', 'Count the oats.']],
+      [
+        'a question',
+        () => ask('ask_question', { ...question, agent: theWorker() }),
+        ['Which oats?', 'Count the oats.'],
+      ],
+      ['new work', () => give(host, giver, 'barley'), ['Count the barley.', 'Count the oats.']],
+      [
+        'its withdrawal and a message',
+        () => ask('update_work', { piece: 'W1.2', close: true }).then(message),
+        ['Hello.'],
+      ],
+      ['a person’s cancel and a message', () => cancel().then(message), ['Hello.']],
+    ])('beside refused work, %s arrives once and nothing is left', async (_, act, arrives) => {
+      await refusedOats(NOT_FOUND)
+      const before = received.length
+      refusal = null
+      isAnswering = true
+      await act()
+
+      // A task's title, which the app names above its brief as “W1.2 · title”, is no copy of it.
+      const words = /(?<!· )(?:Hello\.|Which oats\?|Count the barley\.|Count the oats\.)/g
+      const arrived = () => received.slice(before).flatMap((one) => one.match(words) ?? [])
+      await vi.waitFor(() => expect(arrived()).toHaveLength(arrives.length), 5000)
+      await pause(150)
+      expect(arrived()).toEqual(arrives)
+      expect(waitingIn(theWorker())).toEqual([])
     })
 
     it('sends a changed brief with the next message while refused work waits', async () => {
