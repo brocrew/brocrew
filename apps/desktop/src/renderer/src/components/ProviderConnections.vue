@@ -464,7 +464,7 @@ function status(row: ConnectionView): string {
     <h3 :id="heading">Connections</h3>
     <slot v-if="!rows.some(signsIn)" name="unlisted" />
     <p v-if="failed" class="note" role="status">Connections could not be read.</p>
-    <LoadingCards v-else-if="!known && !props.missing" :count="2" />
+    <LoadingCards v-else-if="!known && !props.missing && rows.length === 0" :count="2" />
     <p v-else-if="pending && editing !== null" class="note" role="status">Reading…</p>
 
     <div v-if="rows.length > 0" class="split">

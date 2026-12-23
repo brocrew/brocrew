@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import type { ConnectionKindView, ConnectionView } from '../../../shared/connection-views'
 import { useClientProviders } from '../client-provider/injection'
 import type { ProviderAccess } from '../lib/provider-access'
@@ -56,6 +56,11 @@ const command = computed(() => {
 const saysSomething = computed(() => Boolean(line.value || failed.value || command.value))
 
 const confirming = ref(false)
+const question = ref<HTMLElement | null>(null)
+// What the server said is drawn above the open question, which would otherwise slide out of view.
+watch([line, command], () => question.value?.scrollIntoView({ block: 'nearest' }), {
+  flush: 'post',
+})
 const removing = ref(false)
 /** Why the last remove failed, in the words the app was given. */
 const removeFailed = ref<string | null>(null)
@@ -109,7 +114,7 @@ async function remove(): Promise<void> {
   </section>
   <section v-else class="connection-details" data-cy="server-connection">
     <div class="part-body">
-      <div v-if="confirming" class="actions" data-cy="server-remove-confirmation">
+      <div v-if="confirming" ref="question" class="actions" data-cy="server-remove-confirmation">
         <p class="line">
           {{
             onServer

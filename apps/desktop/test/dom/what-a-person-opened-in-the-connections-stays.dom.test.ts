@@ -35,11 +35,15 @@ async function stillLoading() {
   providersBridge()
   const held: ((listed: readonly ConnectionView[]) => void)[] = []
   let slow = false
+  let serverSays: ((answer: AuthState) => void) | undefined
   Object.assign(window.api.runtime, {
     connectionKinds: async () => [...connectionKindFixtures('codex'), serverKindFixture('codex')],
     connectionViews: () =>
       slow ? new Promise((resolve) => held.push(resolve)) : Promise.resolve(LISTED),
-    checkProviderAuth: async () => ({ state: 'usable', login: 'account', expiresAt: null }),
+    checkProviderAuth: ({ connectionId }: { connectionId?: string }) =>
+      connectionId === 'codex:harbor-server' && slow
+        ? new Promise((resolve) => (serverSays = resolve))
+        : Promise.resolve({ state: 'usable', login: 'account', expiresAt: null }),
     onProvidersChanged: () => () => {},
     updateProviderConnection: async (change: { name: string }) => ({ ...LISTED[1]!, ...change }),
   })
@@ -47,13 +51,15 @@ async function stillLoading() {
     signInAuth: null,
     keyStatus: null,
   })
-  mountConnections('codex', facts, { 'sign-in': (): VNode => h('span') })
+  const { host } = mountConnections('codex', facts, { 'sign-in': (): VNode => h('span') })
   await settle()
   all('connection-row')[1]!.click()
   await settle()
   slow = true
   return {
+    host,
     facts,
+    serverSays: (answer: AuthState) => serverSays!(answer),
     /** From here on, the list takes its time again. */
     slowDown: () => (slow = true),
     /** The read still under way ends. */
@@ -144,4 +150,32 @@ it('a name saved while a row is out brings that row back', async () => {
   await press('connection-save')
   await listed()
   expect(all('provider-connection')).toHaveLength(2)
+})
+
+it('the question stays in view when the server answers above it', async () => {
+  const { host, facts, listed, slowDown, serverSays } = await stillLoading()
+  facts.signInAuth = signedInAs('fern@example.test')
+  facts.keyStatus = NO_KEY
+  await listed()
+  slowDown()
+  await press('server-check')
+  host.style.cssText = 'height: 320px; overflow: auto'
+  await press('server-remove')
+  const question = all('server-remove-confirm')[0]!
+  question.scrollIntoView({ block: 'nearest' })
+  // The browser's own way of holding a place isn't there in every such change.
+  host.style.overflowAnchor = 'none'
+
+  serverSays({
+    state: 'unknown',
+    server: 'cannot-connect',
+    reason: "Can't reach the server.",
+    command: 'ssh harbor-box',
+  })
+  await settle()
+  const seen = host.getBoundingClientRect()
+  const now = question.getBoundingClientRect()
+  expect(all('server-line')[0]!.textContent).toContain("Can't reach the server.")
+  expect(now.top).toBeGreaterThanOrEqual(seen.top)
+  expect(now.bottom).toBeLessThanOrEqual(seen.bottom)
 })
