@@ -196,4 +196,93 @@ describe('an agent’s expired sign-in, renewed where it is read', () => {
     await settled()
     expect(runtime.signInProvider).toHaveBeenCalledWith({ provider: 'codex', profileId: PROFILE })
   })
+
+  /** What the host answers for one sign-in: the plain check, then what a press asks. */
+  function answering(state: AuthState, probed: AuthState) {
+    const runtime = theBridge()
+    runtime.checkProviderAuth.mockImplementation(async (input?: { probe?: boolean }) =>
+      input?.probe ? probed : state,
+    )
+    return runtime
+  }
+  const REFUSED: AuthState = { state: 'stale', reason: 'Claude refused the current sign-in.' }
+  const SIGNED_OUT: AuthState = { state: 'absent', reason: 'Not signed in.', why: 'no-login' }
+  const COULD_NOT: AuthState = { state: 'unknown', reason: 'Claude Code could not check.' }
+  const CLAUDE: CreatedSession = {
+    ...SESSION,
+    provider: 'claude',
+    ref: { ...META.ref!, provider: 'claude' },
+  }
+  const onTheCard = () =>
+    mount(
+      SessionDrawer as never,
+      drawerProps({ session: CLAUDE, capabilities: CAPABILITY_FIXTURE, tab: 'open' }),
+      { width: 560, height: 900 },
+    )
+  const inTheConversation = () => {
+    const r = record([])
+    r.meta = CLAUDE
+    r.error = 'A previous turn could not run.'
+    return mount(
+      ConversationPane as Component,
+      paneProps({ record: r, capabilities: CAPABILITY_FIXTURE }),
+    )
+  }
+
+  it.each([
+    ['card-sign-in', onTheCard],
+    ['pane-sign-in', inTheConversation],
+  ])(
+    'Check again in %s asks the provider’s program about a refused sign-in',
+    async (where, open) => {
+      const runtime = answering(REFUSED, { state: 'usable', login: 'account', expiresAt: null })
+      await useProfileSignIn('claude', PROFILE).check()
+      const m = open()
+      await settled()
+      m.q(where).querySelector<HTMLElement>('[data-cy="sign-in-check"]')!.click()
+      await settled()
+      expect(runtime.checkProviderAuth).toHaveBeenLastCalledWith({
+        provider: 'claude',
+        profileId: PROFILE,
+        probe: true,
+      })
+      expect(m.host.querySelector('[data-cy="sign-in-panel"]')).toBeNull()
+    },
+  )
+
+  it.each([
+    ['card-sign-in', onTheCard],
+    ['pane-sign-in', inTheConversation],
+  ])(
+    'Check again in %s keeps the offer when the program could not say either',
+    async (where, open) => {
+      answering(REFUSED, COULD_NOT)
+      await useProfileSignIn('claude', PROFILE).check()
+      const m = open()
+      await settled()
+      const panel = m.q(where).querySelector('[data-cy="sign-in-panel"]')
+      m.q(where).querySelector<HTMLElement>('[data-cy="sign-in-check"]')!.click()
+      await settled()
+      // The same panel all along, so it never went away in between.
+      expect(m.q(where).querySelector('[data-cy="sign-in-panel"]')).toBe(panel)
+      expect(m.q(where).textContent).toContain('Sign-in no longer works.')
+    },
+  )
+
+  it.each([
+    ['card-sign-in', onTheCard],
+    ['pane-sign-in', inTheConversation],
+  ])('Check again in %s keeps the offer to sign in while signed out', async (where, open) => {
+    const runtime = answering(SIGNED_OUT, COULD_NOT)
+    await useProfileSignIn('claude', PROFILE).check()
+    const m = open()
+    await settled()
+    m.q(where).querySelector<HTMLElement>('[data-cy="sign-in-check"]')!.click()
+    await settled()
+    expect(runtime.checkProviderAuth).toHaveBeenLastCalledWith({
+      provider: 'claude',
+      profileId: PROFILE,
+    })
+    expect(m.q(where).querySelector('[data-cy="sign-in-panel"]')).not.toBeNull()
+  })
 })
