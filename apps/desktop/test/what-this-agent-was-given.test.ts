@@ -44,7 +44,7 @@ import {
   type WhatThisAgentWasGiven,
 } from '../src/shared/what-this-agent-was-given'
 import { profileBundleSpans, thisConversationSpans } from '../src/main/runtime/factory-text'
-import { publishProfileBundle } from '../src/main/runtime/profile-bundle'
+import { profileBundleAt, publishProfileBundle } from '../src/main/runtime/profile-bundle'
 import { CLAUDE_INSTRUCTIONS_FILE } from '../src/main/providers/claude/layout.mjs'
 import { brobotWorkspace, workspaceOwnFilesIn } from '../src/main/runtime/workspace'
 import { resolveSessionCwd } from '../src/main/runtime/scratch-cwd'
@@ -127,9 +127,12 @@ describe('what an agent was given', () => {
       // `main/index.ts`'s own wiring, copied: compile, publish, read.
       ...(withInstructions
         ? {
-            readInstructions: (provider, cwd, providerHome, context) => {
+            readInstructions: (provider, cwd, providerHome, context, _pack, use) => {
               const composed = profileBundleSpans(context)
-              const bundle = publishProfileBundle(provider, providerHome, composed.text)
+              const bundle =
+                use === 'a-launch'
+                  ? publishProfileBundle(provider, providerHome, composed.text)
+                  : profileBundleAt(provider, providerHome, composed.text)
               const read = readSessionInstructions({
                 provider,
                 cwd,
