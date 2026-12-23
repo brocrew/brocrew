@@ -54,6 +54,16 @@ export function isWarningMethod(method: string): method is WarningMethod {
   return (WARNING_METHODS as readonly string[]).includes(method)
 }
 
+/** Codex names every request it tries again a lost connection, a service that failed included. */
+export function codexUnanswered(params: unknown, said: string) {
+  const info = readField(readField(params, 'error'), 'codexErrorInfo')
+  const lost = readField(info, 'responseStreamDisconnected')
+  if (readField(params, 'willRetry') !== true || readField(lost, 'httpStatusCode') !== null)
+    return {}
+  const [, attempt, of] = /(\d+)\/(\d+)$/.exec(said) ?? []
+  return { unanswered: attempt === undefined ? {} : { attempt: Number(attempt), of: Number(of) } }
+}
+
 export function warningMessage(method: string, params: unknown): string {
   const summary = readString(params, 'summary')
   const details = readString(params, 'details')
