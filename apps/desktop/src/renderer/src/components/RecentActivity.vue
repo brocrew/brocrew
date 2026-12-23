@@ -258,7 +258,9 @@ const someClaimed = computed(() => props.reading?.lines.some((line) => line.regi
   color: var(--danger-text);
 }
 
+/* It keeps its own height, so a long list scrolls the page instead of being cut off. */
 .activity-card {
+  flex: none;
   padding: 0;
   overflow: hidden;
 }
