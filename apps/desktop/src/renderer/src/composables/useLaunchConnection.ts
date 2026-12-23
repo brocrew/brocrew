@@ -4,6 +4,7 @@ import { onAServer as runsOnServer } from '@brobot2/shared'
 import type { NewConversationProps } from '../lib/new-conversation-props'
 import { useModelLists } from './useModelLists'
 import { useConnectionKinds } from './useConnectionKinds'
+import { useProviderConnections } from './useProviderConnections'
 
 /** The connection the front door reads for its provider, and where it stands. It is also the one sent. */
 export function useLaunchConnection(
@@ -16,6 +17,7 @@ export function useLaunchConnection(
   /** ⚑ **The window's model lists** — see {@link props.lists}. */
   const lists = computed(() => props.lists ?? useModelLists())
   const kinds = useConnectionKinds()
+  const recorded = useProviderConnections()
 
   const modelMatchesProvider = computed(
     () => props.choices.provider === null || props.choices.provider === props.defaultProvider,
@@ -63,6 +65,34 @@ export function useLaunchConnection(
     const offered = lists.value.choices(props.defaultProvider)?.connections
     return offered !== undefined && !offered.some(({ id }) => id === held)
   })
+  const asking = (connectionId?: string): boolean =>
+    lists.value.readiness(props.defaultProvider, undefined, connectionId).state === 'pending'
+  /** The server used last until its own models are read: the page doesn't wait for it alone. */
+  const awaitedServer = computed(() => {
+    const server = props.team
+      ? undefined
+      : recorded.value.find(
+          (row) =>
+            row.id === props.lastUsedConnection &&
+            row.provider === props.defaultProvider &&
+            runsOnServer(row),
+        )
+    if (server === undefined) return undefined
+    return asking() || (readConnectionId.value === server.id && asking(server.id))
+      ? server
+      : undefined
+  })
+  /** What can be chosen meanwhile, as recorded here; each is checked once it's chosen. */
+  const recordedMeanwhile = computed(() =>
+    awaitedServer.value === undefined
+      ? []
+      : recorded.value.filter(
+          (row) =>
+            row.enabled &&
+            row.provider === props.defaultProvider &&
+            (!kinds.isBuiltIn(row.provider, row.id) || kinds.signsIn(row.provider, row.id)),
+        ),
+  )
   /**
    * Whether there is a connection to show a picker for: one the person chose, the one read when it
    * can run, or another of its provider's while it cannot.
@@ -70,6 +100,7 @@ export function useLaunchConnection(
   const connectionPickable = computed(
     () =>
       props.choices.connectionId !== undefined ||
+      recordedMeanwhile.value.some((row) => row.id !== awaitedServer.value?.id) ||
       OFFERED_PROVIDERS.some((provider) => {
         const connectionId = provider === props.defaultProvider ? readConnectionId.value : undefined
         const held = lists.value.held(provider, props.team?.profileId, connectionId)
@@ -105,5 +136,7 @@ export function useLaunchConnection(
     onAServer,
     launchReadiness,
     connectionPickable,
+    awaitedServer,
+    recordedMeanwhile,
   }
 }

@@ -24,6 +24,8 @@ export function useLaunchProvider(
   const enabled = hooks.enabled ?? (() => true)
   const defaultProfileKnown = hooks.defaultProfileKnown ?? (() => true)
   const frontDoorProvider = ref<Provider | null>(null)
+  /** The connection used last, which a new conversation starts on; known before it is read. */
+  const lastUsedConnection = ref<string>()
   const frontDoorResolving = ref(true)
   const frontDoorChoiceError = ref<string | null>(null)
   const heldLaunchReadiness = computed(
@@ -89,6 +91,7 @@ export function useLaunchProvider(
         // the door off it: only the person's own pick does.
         const pick = JSON.stringify([askedProvider, connectionId])
         if (!signInUp() || pick !== shownFor) frontDoorProvider.value = answer.provider
+        if (connectionId === undefined) lastUsedConnection.value = answer.connectionId
         shownFor = pick
       }
     } catch (error) {
@@ -125,6 +128,7 @@ export function useLaunchProvider(
   )
   return {
     provider: frontDoorProvider,
+    lastUsedConnection,
     readiness: launchReadiness,
     resolving: frontDoorResolving,
     error: frontDoorChoiceError,

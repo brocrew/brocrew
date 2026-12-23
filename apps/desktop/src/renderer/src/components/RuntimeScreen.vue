@@ -322,6 +322,7 @@ const capabilities = ref<ProviderCapabilityMap | null>(null)
 const {
   resolveFrontDoor,
   frontDoorProvider,
+  lastUsedConnection,
   frontDoorResolving,
   frontDoorChoiceError,
   programs,
@@ -935,6 +936,7 @@ onUnmounted(() => {
               :draft="drafts.read(draftSlot(null))"
               :handing="drafts.paths.handing(draftSlot(null))"
               :default-provider="frontDoorProvider"
+              :last-used-connection="lastUsedConnection"
               :provider-readiness="launchReadiness"
               :default-approval-mode="frontDoorApproval"
               :approval-default-chosen="agentStore.identities.value?.defaultApprovalModeChosen"

@@ -54,7 +54,8 @@ export function askAgentHost<T>(
       }
     })
     child.once('error', (error) => {
-      reject(deadline.aborted && pending.reason === deadline.reason ? deadline.reason : error)
+      const tooLate = deadline.aborted && pending.reason === deadline.reason
+      reject(tooLate ? new Error("The server didn't answer in time.") : error)
     })
     child.once('close', (code) => {
       if (answered) return
