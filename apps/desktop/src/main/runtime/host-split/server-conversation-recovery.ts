@@ -1,9 +1,10 @@
 import type { AgentToolset, RuntimeEvent } from '@brobot2/runtime'
 import { aServerNotReached, theKeyAfter, type ForwardedServer } from '@brobot2/runtime/remote'
 import type { Provider } from '@brobot2/shared'
+import { AGENT_HOST_ANSWER_LIMIT_MS, NO_ANSWER_IN_TIME } from '@brobot2/shared/remote-server'
 import { errorMessage } from '@brobot2/runtime/wire-values'
 import { withDeadline } from '@brobot2/runtime'
-import type { ResumedSession } from '../../../shared/runtime-ipc'
+import type { ResumedSession, SessionLiveness } from '../../../shared/runtime-ipc'
 import { REQUEST_IS_OPEN } from '../../../shared/questions'
 import { DEFAULT_PROFILE_ID } from '../../profiles'
 import { AGENT_TOOL_SERVER, agentCallerId } from '../agent-tools'
@@ -54,7 +55,7 @@ interface ConversationHost {
   ): Promise<ResumedSession>
   recordedHandover(id: string, sink: RuntimeEventSink): ResumedSession
   /** Tells the windows showing its record, so they look again at what it is now. */
-  serverAnswered(id: string): void
+  recordChanged(id: string): void
   /** Whether the person paused every conversation: no new turn starts. */
   paused(): boolean
   /** Whether words that would start it wait in this conversation. */
@@ -85,6 +86,11 @@ export class ServerConversationRecovery {
    * none is still closing by key once its next program is launched under it.
    */
   private readonly puttingAway = new Map<string, Promise<boolean>>()
+  /**
+   * What a window showing the record of a conversation says beside "disconnected": its server is
+   * being asked, or why it gave no answer.
+   */
+  private readonly asked = new Map<string, Pick<SessionLiveness, 'checking' | 'detail'>>()
   /** Conversations whose server said, in this run, that nothing it ran for them is left. */
   private readonly askedThisRun = new Set<string>()
 
@@ -276,6 +282,29 @@ export class ServerConversationRecovery {
     }
   }
 
+  whatItsServerSaid(sessionId: string): Pick<SessionLiveness, 'checking' | 'detail'> {
+    return this.asked.get(sessionId) ?? {}
+  }
+
+  /**
+   * The request itself waits as long as its server takes, and connects whenever that is. What the
+   * conversation says about it ends after the time the app waits for any answer of a server.
+   */
+  private sayItIsAsked(sessionId: string): void {
+    const asking = { checking: true } as const
+    this.asked.set(sessionId, asking)
+    this.host.recordChanged(sessionId)
+    setTimeout(() => {
+      if (this.asked.get(sessionId) === asking && !this.closed)
+        this.sayWhyNot(sessionId, NO_ANSWER_IN_TIME)
+    }, AGENT_HOST_ANSWER_LIMIT_MS).unref()
+  }
+
+  private sayWhyNot(sessionId: string, detail: string | undefined): void {
+    this.asked.set(sessionId, detail === undefined || detail === 'Disconnected.' ? {} : { detail })
+    this.host.recordChanged(sessionId)
+  }
+
   async checkStatus(
     sessionId: string,
     sink: RuntimeEventSink,
@@ -293,6 +322,7 @@ export class ServerConversationRecovery {
     const live = slot?.session
     if (!row || !launch || row.status === 'ended' || row.status === 'errored') return look()
     if (this.checking.has(sessionId)) {
+      if (!live && by !== THE_APP_ITSELF) this.sayItIsAsked(sessionId)
       return look(true, slot?.session === null ? slot.arrived : undefined)
     }
     if (slot && live?.liveness.current.state !== 'disconnected') return look(true)
@@ -326,9 +356,11 @@ export class ServerConversationRecovery {
     this.checking.add(sessionId)
     const stopped = () =>
       this.host.slot(sessionId) !== held || held.launch.signal.aborted || this.host.quitting()
+    // Later checks by the app itself leave what the last one said until there is an answer.
+    if (!live && (by !== THE_APP_ITSELF || !this.asked.has(sessionId))) this.sayItIsAsked(sessionId)
     let answered = false
+    let failure: string | undefined
     try {
-      let failure: string | undefined
       const reconnect = async () => {
         if (stopped()) return null
         const server = this.deps.door.serverFor?.(row.provider, launch.connectionId)
@@ -406,6 +438,7 @@ export class ServerConversationRecovery {
         }
       }
       if (!result?.session) {
+        if (!live) this.asked.set(sessionId, {})
         const handover = await look()
         return failure === undefined
           ? handover
@@ -543,7 +576,10 @@ export class ServerConversationRecovery {
         if (held.session === null) await this.host.finishReservation(held)
         held.settle()
       }
-      if (answered && !live) this.host.serverAnswered(sessionId)
+      if (answered && !live) {
+        this.asked.delete(sessionId)
+        this.host.recordChanged(sessionId)
+      } else if (!live && !this.host.quitting()) this.sayWhyNot(sessionId, failure)
       this.refreshRetry()
     }
   }

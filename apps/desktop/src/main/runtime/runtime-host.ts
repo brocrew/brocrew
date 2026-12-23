@@ -7107,6 +7107,7 @@ export class RuntimeHost implements LiveHost {
       theWorldMoved: (what) => this.theWorldMoved(what),
       recordedHandover: (sessionId, sink) =>
         this.windowLooksAndClaims.recordedHandover(sessionId, sink),
+      whatItsServerSaid: (sessionId) => this.serverConversations.whatItsServerSaid(sessionId),
     },
   )
 
@@ -7140,8 +7141,8 @@ export class RuntimeHost implements LiveHost {
   private readonly serverConversations = new ServerConversationRecovery(() => this.deps, {
     launches: () => this.launches,
     closeDrainTimeoutMs: () => this.closeDrainTimeoutMs,
-    serverAnswered: (id) =>
-      this.windowLooksAndClaims.serverAnswered(id, this.slots.get(id)?.session ?? null),
+    recordChanged: (id) =>
+      this.windowLooksAndClaims.recordChanged(id, this.slots.get(id)?.session ?? null),
     paused: () => this.everythingPaused.paused,
     hasRunnableMessagesWaitingIn: (id) => this.hasRunnableMessagesWaitingIn(id),
     wakeForItsWords: (id, stillGoes) =>

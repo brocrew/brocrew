@@ -97,6 +97,10 @@ export const AGENT_HOST_ROOT = '.brocrew'
 /** How long the agent host lets one step run, such as a provider install. The app waits as long. */
 export const AGENT_HOST_STEP_LIMIT_MS = 900_000
 
+/** How long the app waits for the agent host to answer a question, and what it says after that. */
+export const AGENT_HOST_ANSWER_LIMIT_MS = 30_000
+export const NO_ANSWER_IN_TIME = "The server didn't answer in time."
+
 /** Where one version of Node lives on the server; the program runs on it. */
 export function nodeFolder(home: string, version: string): string {
   return `${home}/${AGENT_HOST_ROOT}/node/${version}`

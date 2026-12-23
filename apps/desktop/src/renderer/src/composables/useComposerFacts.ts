@@ -95,7 +95,11 @@ export function useComposerFacts(
   const sendBlocked = computed<SendBlock[]>(() => {
     // Most important first: the composer's hint takes the first.
     const reasons: SendBlock[] = []
-    if (disconnected.value) reasons.push({ words: DISCONNECTED_BLOCK })
+    if (disconnected.value) {
+      // Said here and not under the header, where a line that comes and goes moves the page.
+      const { checking, detail } = props.record.meta!.liveness
+      reasons.push({ words: checking ? 'Checking…' : (detail ?? DISCONNECTED_BLOCK) })
+    }
     // Set by the host when it drew the view, in its own words.
     const cannot = props.record.meta?.cannotTakeAMessage ?? null
     if (cannot !== null) reasons.push({ words: cannot })
