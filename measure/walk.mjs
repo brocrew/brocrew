@@ -148,6 +148,7 @@ try {
       const quit = async () => { await Promise.race([app.close(), new Promise((r) => setTimeout(r, 60000))]) }
       for (let i = 1; i <= Number(process.env.TRIES ?? 5); i++) {
         const said = `Try ${i} words, a slow 8 one.`; await say('H-1', said); await wait(1500)
+        if (ms !== '0') log('WORKING THERE', await until(async () => /holding/.test(sh('answers', hung).split('|').at(-1)), 80))
         if (QUEUE) { await say('H-1', `Queued ${i} words.`); await wait(500) }
         log('BEFORE', i, (await main()).slice(0, 110)); await quit(); await new Promise((r) => setTimeout(r, 13000)); log('ON THE SERVER', i, sh('answers', hung))
         // Out of reach for a moment while the next version opens; then a person checks the server in Settings, or on the start page.
@@ -159,7 +160,7 @@ try {
           if (AWAY === 'page') { await press('[data-cy=new-conversation]'); await wait(1500); log('CHECKED ON THE START PAGE', await press('[data-cy=notice-fix]')); await wait(1500) }
           await wait(6000); await go('H-1')
         }
-        const last = async () => { const t = await words('[data-cy=transcript]'); return t.slice(t.lastIndexOf(QUEUE ? `Queued ${i} words.` : said)) }
+        const last = async () => { const t = await words('[data-cy=transcript]'); return t.slice(t.indexOf(said) + said.length) }
         const told = await until(async () => /Answer \d+\. I see|turn failed|error|refused/i.test(await last()), 60); await wait(6000)
         const t = await words('[data-cy=transcript]'), own = t.slice(t.indexOf(said)), answer = /Answer \d+\. I see[^]*?Try/.test(own.replace(said, ''))
         log('TRY', i, answer && !/turn failed/.test(own) ? 'ANSWERED' : 'LOST', 'after', told, '| program', version() === old ? 'not replaced' : 'replaced', '|', (await main()).slice(0, 100), '|', own.slice(0, 420)); await recorded(`try ${i}`); await shot(`update-try-${i}`)
