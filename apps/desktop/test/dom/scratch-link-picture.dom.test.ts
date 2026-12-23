@@ -45,14 +45,14 @@ it(`draws the message ${side} the change`, async () => {
               {
                 'data-chat-theme': 'light',
                 'data-picture': 'message',
-                style: 'width: 560px; padding: 24px; background: var(--panel); font-size: 16px;',
+                style: 'width: 340px; padding: 16px; background: #ffffff; color: #1c1c28; font-size: 16px; line-height: 1.5;',
               },
               [h(IconSprite), h(MarkdownWords, { text })],
             ),
         },
       ),
   })
-  const view = mount(Holder, {}, { width: 640, height: 220 })
+  const view = mount(Holder, {}, { width: 420, height: 320 })
   await expect.poll(() => view.all('message-link').length).toBeGreaterThan(0)
   await new Promise((done) => setTimeout(done, 1500))
   await page.screenshot({ element: view.q('message-link').closest('[data-picture]')!, path: `${side}.png` })
