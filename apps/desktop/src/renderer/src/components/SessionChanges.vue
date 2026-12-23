@@ -252,7 +252,7 @@ const bars = computed(() => {
       -->
       <div v-if="showUndisclosed" class="file">
         <div class="row partial" data-cy="changes-under-disclosed">
-          <span class="chev hidden"></span>
+          <span></span>
           <span class="st unknown">?</span>
           <span class="path"><span class="name">content not reported</span></span>
         </div>
