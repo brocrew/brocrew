@@ -1,4 +1,3 @@
-import { STALE_KEY_NOTICE } from './error-words'
 import { splitQualified } from '@brobot2/runtime'
 import {
   CLAUDE_TOOL_NAMING,
@@ -27,21 +26,6 @@ export function eventForDisplay(event: TranscriptEvent): TranscriptEvent {
       presentation: {
         message,
         level: observed.fatal ? 'error' : 'warn',
-        terminal: observed.fatal,
-        repeat: 'each',
-      },
-    }
-  if (
-    observed.presentation === undefined &&
-    observed.billingRefused !== true &&
-    observed.cause === 'auth_stale' &&
-    observed.onAKey === true
-  )
-    return {
-      ...observed,
-      presentation: {
-        message: STALE_KEY_NOTICE,
-        level: 'error',
         terminal: observed.fatal,
         repeat: 'each',
       },

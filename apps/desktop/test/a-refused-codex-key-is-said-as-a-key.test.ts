@@ -74,7 +74,7 @@ describe('§1 · the conversation’s notice names the credential Codex refused'
       (item) => item.level === 'error',
     )
     expect(notice?.level).toBe('error')
-    expect(notice?.text).toBe('Key refused. Check its balance or switch connection.')
+    expect(notice?.text).toBe('Key refused. Replace the key or switch connection.')
     expect(notice?.text).not.toMatch(/sign in|sign-in|launcher/)
     // ⚑ The provider's own words stay out of the notice, as for a sign-in (085's split).
     expect(notice?.text).not.toContain('Incorrect API key provided')
@@ -128,7 +128,7 @@ describe('§1b · a refused sign-in this app replaces by itself says so', () => 
 
   it('⛔ a saved API key keeps its own sentence, whatever the fact says', () => {
     const key = errorOf(started('codex'), REFUSED(true))
-    expect(key).toBe('Key refused. Check its balance or switch connection.')
+    expect(key).toBe('Key refused. Replace the key or switch connection.')
     expect(errorOf(started('codex'), replaced(true))).toBe(key)
   })
 

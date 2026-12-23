@@ -159,7 +159,7 @@ describe('Claude sign-in failures', () => {
     applyEvent(state, { ...refused, onAKey: true })
     expect(notices(state.items)[0]?.signIn).toBeUndefined()
     expect(notices(state.items)[0]?.text).toBe(
-      'Key refused. Check its balance or switch connection.',
+      'Key refused. Replace the key or switch connection.',
     )
     const codex = transcript()
     codex.ref = { ...codex.ref!, provider: 'codex' }

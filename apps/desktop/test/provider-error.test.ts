@@ -446,7 +446,9 @@ for (const refusal of [
       { type: 'turn', state: 'failed' },
     )
     expect(notices(state)).toEqual([
-      'Key refused. Check its balance or switch connection.',
+      'billingRefused' in refusal
+        ? 'Key refused. Check its balance or switch connection.'
+        : 'Key refused. Replace the key or switch connection.',
       'turn failed',
     ])
     expect(

@@ -79,7 +79,7 @@ describe('core-supplied error display outcomes', () => {
       fatal: true,
     }
     const key = projected({ ...event, onAKey: true }, 'claude')
-    expect(key.presentation?.message).toBe('Key refused. Check its balance or switch connection.')
+    expect(key.presentation?.message).toBe('Key refused. Replace the key or switch connection.')
     expect(key.presentation).toMatchObject({
       level: 'error',
       terminal: true,
@@ -94,7 +94,7 @@ describe('core-supplied error display outcomes', () => {
     expect(unknown.message).toBe(event.message)
   })
 
-  it('offers the same short balance or connection remedy for stale and rejected keys', () => {
+  it('offers the same short remedy for stale and rejected keys', () => {
     const event: ErrorEvent = {
       type: 'error',
       message: 'fictional key diagnostic',
@@ -106,7 +106,7 @@ describe('core-supplied error display outcomes', () => {
       const rejected = projected(event, owner)
       const stale = projected({ ...event, cause: 'auth_stale' }, owner)
       expect(rejected.presentation?.message).toBe(
-        'Key refused. Check its balance or switch connection.',
+        'Key refused. Replace the key or switch connection.',
       )
       expect(stale.presentation?.message).toBe(rejected.presentation?.message)
       expect(stale.message).toBe(event.message)
@@ -115,7 +115,7 @@ describe('core-supplied error display outcomes', () => {
     const fictional = errorForDisplay({ ...event, cause: 'auth_stale' }, 'Fern Harness')
     if (fictional.type !== 'error') throw new Error('Expected an error')
     expect(fictional.presentation?.message).toBe(
-      'Key refused. Check its balance or switch connection.',
+      'Key refused. Replace the key or switch connection.',
     )
     expect(fictional.presentation?.message).not.toMatch(/Claude|Codex|Anthropic/)
   })
