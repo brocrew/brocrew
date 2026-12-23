@@ -16,7 +16,7 @@ afterEach(() => {
 })
 
 const SAYS_IT_STARTS =
-  /it could not start: its server cannot be reached just now\..* BroCrew starts it.* once the server is back, so don't (send|give) it again\./
+  /it could not start: its server cannot be reached just now\..* BroCrew tries once to start it when the server is back.* so don't (send|give) it again\./
 
 const GO_ONCE_BACK = 'Server away. Sends when it’s back.'
 const GO_WITH_THE_NEXT = 'Couldn’t start. Write to try again.'
