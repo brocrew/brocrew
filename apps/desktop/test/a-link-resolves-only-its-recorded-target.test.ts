@@ -131,14 +131,57 @@ describe('a link resolves only its recorded target', () => {
       [conversationLink('missing'), 'conversation'],
       [agentLink('aid:missing'), 'agent'],
       [pieceLink('missing'), 'piece'],
-      ['W999.999', 'piece'],
     ])
       expect(await host.resolveLink(target!)).toEqual(deleted(kind))
     const root = world.store.rootOf(conversation)!
     expect((await host.deleteConversation(conversation, ['records'], world.window)).done).toBe(true)
     expect(await host.resolveLink(conversationLink(conversation))).toEqual(deleted())
     expect(await host.resolveLink(pieceLink(root.piece))).toEqual(deleted('piece'))
-    expect(await host.resolveLink(root.label)).toEqual(deleted('piece'))
+  })
+
+  it('never calls a label deleted: nothing tells a deleted label from one never given', async () => {
+    const root = world.store.rootOf(conversation)!
+    const labels = [root.label, 'W999.999', `${root.label}.999`]
+    expect((await host.deleteConversation(conversation, ['records'], world.window)).done).toBe(true)
+    for (const label of labels)
+      for (const target of [label, conversationLink(label), pieceLink(label)])
+        expect(await host.resolveLink(target)).toEqual(missing('piece'))
+  })
+
+  it('a label written where the id belongs opens what the label alone opens', async () => {
+    world.anAgent('helper', 'normal')
+    const given = await world.gives(host, conversation, 'helper', { title: 'Check the train' })
+    if (!given.ok) throw new Error(given.refusal.reason)
+    // One conversation, two labels: its own root's, and the piece it was given.
+    const labels = [world.store.ensurePersonalRoot(given.owner, world.clock).label, given.label]
+    expect(labels[0]).not.toBe(labels[1])
+    for (const label of labels) {
+      const alone = await host.resolveLink(label)
+      expect(alone).toMatchObject({
+        state: 'available',
+        kind: 'piece',
+        opens: { sessionId: given.owner },
+      })
+      for (const target of [
+        `brocrew://conversation/${encodeURIComponent(label)}`,
+        `brocrew://piece/${encodeURIComponent(label)}`,
+      ])
+        expect(await host.resolveLink(target)).toEqual(alone)
+    }
+  })
+
+  it('reads the label in a link only for a conversation or a piece, never for an agent', () => {
+    expect(parseLinkTarget('brocrew://conversation/W1.2')).toEqual({ kind: 'piece', label: 'W1.2' })
+    expect(parseLinkTarget('brocrew://piece/W1.2.3')).toEqual({ kind: 'piece', label: 'W1.2.3' })
+    expect(parseLinkTarget('brocrew://agent/W1.2')).toEqual({ kind: 'agent', id: 'W1.2' })
+    expect(parseLinkTarget('brocrew://conversation/W0.1')).toEqual({
+      kind: 'conversation',
+      id: 'W0.1',
+    })
+    expect(parseLinkTarget('brocrew://conversation/sess_W1.2')).toEqual({
+      kind: 'conversation',
+      id: 'sess_W1.2',
+    })
   })
 
   it('keeps setting-aside unavailable even after its record is gone', async () => {

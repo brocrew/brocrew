@@ -222,7 +222,9 @@ export class MovesAndAnswers {
             ? this.deps.store.workByLabel(parsed.label)
             : this.deps.store.workById(parsed.id)
           : null
-      if (parsed.kind === 'piece' && piece === null) return { answer: deletedLink('piece') }
+      // Only an id can be said to be deleted: nothing here tells a deleted label from one never given.
+      if (parsed.kind === 'piece' && piece === null)
+        return { answer: 'label' in parsed ? unavailableLink('piece') : deletedLink('piece') }
       const sessionId = parsed.kind === 'conversation' ? parsed.id : piece!.owner
       if (this.host.settingAside().has(sessionId)) return { answer: unavailableLink(parsed.kind) }
       if (this.deps.store.recordedOne(sessionId) === null)

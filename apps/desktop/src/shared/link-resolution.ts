@@ -14,6 +14,8 @@ export type LinkTarget =
 
 export const LINK_TARGET_LIMIT = 4096
 
+const A_LABEL = /^W[1-9]\d*(?:\.[1-9]\d*)*$/
+
 export function linkKindOf(target: string): LinkKind {
   const scheme = /^brocrew:\/\/(conversation|agent|piece)\//.exec(target)
   return scheme === null ? 'conversation' : (scheme[1] as LinkKind)
@@ -21,7 +23,7 @@ export function linkKindOf(target: string): LinkKind {
 
 export function parseLinkTarget(target: string): LinkTarget | null {
   if (target.length === 0 || target.length > LINK_TARGET_LIMIT) return null
-  if (/^W[1-9]\d*(?:\.[1-9]\d*)*$/.test(target)) return { kind: 'piece', label: target }
+  if (A_LABEL.test(target)) return { kind: 'piece', label: target }
   const match = /^brocrew:\/\/(conversation|agent|piece)\/([^/?#]+)$/.exec(target)
   if (match === null) return null
   try {
@@ -31,6 +33,9 @@ export function parseLinkTarget(target: string): LinkTarget | null {
       const point = id.charCodeAt(at)
       if (point < 32 || point === 127) return null
     }
+    // An agent that writes a label where the id belongs ([W1.2 · title](brocrew://conversation/W1.2))
+    // means the same as the label written alone; no conversation or piece id looks like one.
+    if (match[1] !== 'agent' && A_LABEL.test(id)) return { kind: 'piece', label: id }
     return { kind: match[1] as LinkKind, id }
   } catch {
     return null

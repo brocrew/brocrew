@@ -43,7 +43,8 @@ function fullRead(world: AServiceWorld, host: RuntimeHost, target: string): Link
         ? world.store.workByLabel(parsed.label)
         : world.store.workById(parsed.id)
       : null
-  if (parsed.kind === 'piece' && piece === null) return deletedLink('piece')
+  if (parsed.kind === 'piece' && piece === null)
+    return 'label' in parsed ? unavailableLink('piece') : deletedLink('piece')
   const id = parsed.kind === 'conversation' ? parsed.id : piece!.owner
   if (world.store.recordedOne(id) === null)
     return parsed.kind === 'conversation' ? deletedLink(parsed.kind) : unavailableLink(parsed.kind)
