@@ -117,6 +117,16 @@ describe('Recent activity', () => {
     expect(m.all('activity-not-read')).toHaveLength(0)
   })
 
+  it('a list longer than the page scrolls, down to its last line', () => {
+    const { m } = page(reading(Array.from({ length: 40 }, (_, n) => line('started', n))))
+    const list = m.q('activity-list')
+    const last = m.all('activity-line').at(-1)!
+    const seen = () => list.parentElement!.getBoundingClientRect()
+    expect(last.getBoundingClientRect().top).toBeGreaterThan(seen().bottom)
+    list.parentElement!.scrollTop = list.parentElement!.scrollHeight
+    expect(last.getBoundingClientRect().bottom).toBeLessThanOrEqual(seen().bottom)
+  })
+
   it('explains a kept skill collision as a dated activity line instead of an empty window', () => {
     const value = reading([])
     const { m } = page({
