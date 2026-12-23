@@ -45,6 +45,7 @@ import ConversationMain from './ConversationMain.vue'
 import SessionDrawer from './SessionDrawer.vue'
 import type { PanelFromThePane } from './SessionPanel.vue'
 import SignInPanel from './SignInPanel.vue'
+import ServerConnectionPart from './ServerConnectionPart.vue'
 import ErrorDetails from './ErrorDetails.vue'
 import { recordFailureWords } from '../lib/front-door-words'
 import { DISCONNECTED_BLOCK } from '../lib/send-refusals'
@@ -81,7 +82,8 @@ const transcript = computed(() => props.record.transcript)
 const errorShown = computed(() => {
   const { error } = props.record
   const last = transcript.value.items.filter((item) => item.kind === 'notice').at(-1)
-  return error === DISCONNECTED_BLOCK || last?.text === error ? null : error
+  const saidElsewhere = last?.text === error || serverSignIn.replaced.value === error
+  return error === DISCONNECTED_BLOCK || saidElsewhere ? null : error
 })
 
 /** Controls use the current state even when paging back releases the live tail from the view. */
@@ -133,6 +135,7 @@ const {
   providerName,
   profileSignIn,
   signInRefused,
+  serverSignIn,
   signInTarget,
   signInRenewedFor,
   signInSetup,
@@ -613,6 +616,18 @@ const revealPath = computed(() => (fromPane.onServer ? undefined : props.onRevea
           v-else-if="errorShown && props.record.errorDetail"
           :detail="props.record.errorDetail"
         />
+        <div
+          v-if="serverSignIn.signedOut.value && serverSignIn.server.value"
+          class="pane-sign-in"
+          data-cy="pane-server-sign-in"
+        >
+          <ServerConnectionPart
+            :connection="serverSignIn.server.value"
+            :actions="['check']"
+            :access="serverSignIn.access.value!"
+            half="said"
+          />
+        </div>
         <ProviderSetupProgress
           v-if="signInRefused && signInTarget === props.record.sessionId"
           :progress="signInSetup.state.value?.progress ?? ''"
