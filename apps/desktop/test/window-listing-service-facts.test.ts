@@ -21,7 +21,7 @@ it('uses worker structural facts for listing service classification with canonic
   ) {
     const isWriter = () => this === writer.current
     const statement = prepare.call(this, sql) as Database.Statement<unknown[], unknown>
-    if (!/^\s*SELECT\b/i.test(sql)) return statement
+    if (!/^\s*(\/\*.*?\*\/\s*)?SELECT\b/i.test(sql)) return statement
     return new Proxy(statement, {
       get(native, key) {
         if (key === 'get')

@@ -21,6 +21,7 @@ import {
 import { committedChangesOf } from '../../database/committed-changes'
 import type { AppDatabase, AppStatement } from '../connection'
 import { FOLD_TERM } from '../fold-index'
+import { WORKER_KEEPS_ITS_HINT } from '../optional-indexes'
 import { createProviderLimitReader, type SessionReadPhases } from '../provider-limit-reader'
 import { type RowsUnread, rowsUnreadOnce } from '../../../shared/rows-unread'
 import {
@@ -296,8 +297,10 @@ export function createWorkSettlingPart(deps: WorkSettlingPartDeps) {
        LEFT JOIN agent_identity AS i ON i.id = s.agent_identity_id
        WHERE (${legacyService}) OR EXISTS (${serviceBirth('s.id')})`,
   )
+  // Asked once per conversation by every window read: a worker that lets SQLite plan it pays
+  // about a third of a millisecond a call.
   const selectServiceBorn = db.prepare(
-    `SELECT 1 AS yes FROM provider_session AS s
+    `${WORKER_KEEPS_ITS_HINT}SELECT 1 AS yes FROM provider_session AS s
       WHERE s.id = ? AND ((${legacyService}) OR EXISTS (${serviceBirth('s.id')}))`,
   )
   const selectHoldsAGivenPiece = db.prepare(
