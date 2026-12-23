@@ -6,7 +6,7 @@ import { errorFactsForEvent } from '../shared/error-diagnostic'
 import { providerDefinitions } from './providers'
 
 type ErrorEvent = Extract<TranscriptEvent, { type: 'error' }>
-type Unreached = NonNullable<ErrorEvent['unreached']>
+type Unanswered = NonNullable<ErrorEvent['unanswered']>
 type Display = Required<Omit<ErrorPresentation, 'providersWords' | 'whileOpen'>> &
   Pick<ErrorPresentation, 'providersWords'>
 
@@ -25,10 +25,10 @@ const NEXT_STEP: Record<RefusedOver, string> = {
   model: 'Choose another model, then send your message again.',
 }
 
-function unreachedNotice(name: string, { attempt, of }: Unreached): string {
+function unansweredNotice(name: string, { attempt, of }: Unanswered): string {
   const count =
     attempt === undefined ? '' : of === undefined ? ` (${attempt})` : ` (${attempt} of ${of})`
-  return `Can’t reach ${name}. Trying again${count}.`
+  return `${name} isn’t answering. Trying again${count}.`
 }
 
 export function billingNotice(name: string | undefined, onAKey: boolean): string {
@@ -112,9 +112,9 @@ export function errorForDisplay(event: TranscriptEvent, name?: string): Transcri
       terminal: observed.billingRefused === true ? false : observed.fatal,
       repeat: 'same-message-once',
     })
-  if (observed.unreached !== undefined)
+  if (observed.unanswered !== undefined)
     return presented(observed, {
-      message: unreachedNotice(name ?? 'the provider', observed.unreached),
+      message: unansweredNotice(name ?? 'The provider', observed.unanswered),
       level: 'warn',
       terminal: false,
       repeat: 'in-place',

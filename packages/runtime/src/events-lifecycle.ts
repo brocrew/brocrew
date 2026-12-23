@@ -189,8 +189,8 @@ export const errorEventSchema = z.object({
   thinking: z.literal(true).optional(),
   /** The adapter ended the session after a check failed; the provider did not stop on its own. */
   endedByItsAdapter: z.literal(true).optional(),
-  /** The provider couldn't be reached and is tried again, so its tries are one line that counts up. */
-  unreached: z
+  /** The provider gave no answer and is tried again, so its tries are one line that counts up. */
+  unanswered: z
     .object({
       /** Which try is next, and of how many, where the provider says so. */
       attempt: z.number().optional(),

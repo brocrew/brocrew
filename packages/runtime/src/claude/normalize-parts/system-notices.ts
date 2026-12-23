@@ -55,11 +55,11 @@ export function apiRetryMessage(message: Extract<SDKMessage, { type: 'system' }>
   return `${why}; retrying${parts.length ? ` (${parts.join(', ')})` : ''}`
 }
 
-/** Claude Code writes null for the status of a request that got no answer at all. */
-export function claudeUnreached(message: Extract<SDKMessage, { type: 'system' }>) {
+/** Claude Code writes null for the status of a request without an answer: no connection, or one lost. */
+export function claudeUnanswered(message: Extract<SDKMessage, { type: 'system' }>) {
   return readField(message, 'error_status') === null
     ? {
-        unreached: {
+        unanswered: {
           attempt: readNumber(message, 'attempt'),
           of: readNumber(message, 'max_retries'),
         },

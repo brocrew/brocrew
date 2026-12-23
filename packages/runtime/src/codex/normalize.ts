@@ -19,7 +19,7 @@ import {
   rerouteMessage,
   safetyBufferingMessage,
   notificationCategory,
-  codexUnreached,
+  codexUnanswered,
   unrecognized,
 } from './normalize-parts/notification-methods'
 import {
@@ -155,7 +155,7 @@ export function normalizeNotification(
           message,
           fatal: false,
           ...(isCodexUnauthorized(turnError) ? { cause: 'auth' as const } : {}),
-          ...codexUnreached(params, message),
+          ...codexUnanswered(params, message),
         },
       ]
     }

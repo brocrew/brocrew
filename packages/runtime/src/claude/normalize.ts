@@ -32,7 +32,7 @@ import {
   apiRetryMessage,
   claudeBlock,
   refusalNotice,
-  claudeUnreached,
+  claudeUnanswered,
 } from './normalize-parts/system-notices'
 import {
   messageTypeCategory,
@@ -236,7 +236,7 @@ export function normalizeMessage(
             type: 'error',
             message: apiRetryMessage(message),
             fatal: false,
-            ...claudeUnreached(message),
+            ...claudeUnanswered(message),
           },
         ]
       }

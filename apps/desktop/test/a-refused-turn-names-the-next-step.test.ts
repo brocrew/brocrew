@@ -63,28 +63,32 @@ describe.each(OFFERED_PROVIDERS)('%s', (provider) => {
     type: 'error',
     message: `fictional failure; retrying (attempt ${attempt}/10)`,
     fatal: false,
-    unreached: { attempt, of: 10 },
+    unanswered: { attempt, of: 10 },
   })
   const name = providerDescriptor(provider).displayName
 
-  it('a provider that is not reached is one line that counts up', () => {
+  it('a provider that is not answering is one line that counts up', () => {
     expect(rowsOf(provider, [tried(1), tried(2), tried(3)])).toEqual([
-      `Can’t reach ${name}. Trying again (3 of 10).`,
+      `${name} isn’t answering. Trying again (3 of 10).`,
     ])
   })
 
   it('a second outage in the same turn, after the agent went on, is a line of its own', () => {
     const wentOn: RuntimeEvent = { type: 'assistant_message', text: 'Fictional progress.' }
     expect(rowsOf(provider, [tried(1), tried(2), wentOn, tried(1)])).toEqual([
-      `Can’t reach ${name}. Trying again (2 of 10).`,
-      `Can’t reach ${name}. Trying again (1 of 10).`,
+      `${name} isn’t answering. Trying again (2 of 10).`,
+      `${name} isn’t answering. Trying again (1 of 10).`,
     ])
   })
 
   it('without a count it is one line all the same, and the failure that ends it is its own', () => {
-    const waiting: RuntimeEvent = { ...tried(1), unreached: {} } as RuntimeEvent
+    const waiting: RuntimeEvent = { ...tried(1), unanswered: {} } as RuntimeEvent
     expect(
       rowsOf(provider, [waiting, waiting, ...refused('Fictional connection lost.', undefined)]),
-    ).toEqual([`Can’t reach ${name}. Trying again.`, 'Fictional connection lost.', 'turn failed'])
+    ).toEqual([
+      `${name} isn’t answering. Trying again.`,
+      'Fictional connection lost.',
+      'turn failed',
+    ])
   })
 })

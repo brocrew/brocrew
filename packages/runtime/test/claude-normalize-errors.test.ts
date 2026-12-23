@@ -231,7 +231,7 @@ describe('a refused credential (110)', () => {
         type: 'error',
         message: 'claude hit an API error; retrying (attempt 2/10, retrying in 1.1s)',
         fatal: false,
-        unreached: { attempt: 2, of: 10 },
+        unanswered: { attempt: 2, of: 10 },
       },
     ])
   })

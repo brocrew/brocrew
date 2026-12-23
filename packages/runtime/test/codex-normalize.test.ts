@@ -705,10 +705,10 @@ describe('normalizeNotification — full ThreadItem coverage + error shape (007 
     // The service answered, or nothing is tried again: not a connection being looked for.
     ['Reconnecting... 2/5', 503, true, undefined],
     ['stream disconnected before completion', null, false, undefined],
-  ])('"%s" with status %s, tried again %s: unreached %o', (said, status, again, fact) => {
+  ])('"%s" with status %s, tried again %s: unanswered %o', (said, status, again, fact) => {
     const event = lost(said, status, again)
     expect(event).toMatchObject({ type: 'error', message: said, fatal: false })
-    expect(event?.type === 'error' ? event.unreached : null).toEqual(fact)
+    expect(event?.type === 'error' ? event.unanswered : null).toEqual(fact)
   })
 })
 
