@@ -16,7 +16,7 @@ import type {
   ThemeSource,
 } from '../../shared/theme-library'
 import { assetPathProblem, LIMITS } from '../../shared/themes/assets'
-import { colourCss, mixOklab, over, parseColour } from '../../shared/themes/colour'
+import { colourCss, contrastRatio, mixOklab, over, parseColour } from '../../shared/themes/colour'
 import type { Theme, ThemeProblem } from '../../shared/themes/theme'
 import type { AdmittedThemeAsset, ThemeAssetRegistry } from './asset-protocol'
 import { readOfferedThemeAsset, readThemeFile, THEME_ID, THEME_JSON_BYTES } from './files'
@@ -256,9 +256,17 @@ export class ThemeStore implements ThemeAssetRegistry {
       : DEFAULT_THEME_BACKGROUND
   }
 
-  /** Whether the active theme's content is drawn light or dark. */
+  /**
+   * Whether the active theme is light or dark: as it says itself, else light text means dark.
+   * What a theme it extends says does not count, since its own colours may differ.
+   */
   scheme(): 'light' | 'dark' {
-    return this.registry.get(this.active)?.loaded?.resolved.content?.scheme ?? 'light'
+    const loaded = this.registry.get(this.active)?.loaded
+    const said = loaded?.theme.content?.scheme
+    if (said) return said
+    const ink = parseColour(loaded?.resolved.content?.ink ?? DEFAULT_SEEDS.content.ink)!
+    const against = (background: string) => contrastRatio(ink, parseColour(background)!)
+    return against('#000000') > against('#ffffff') ? 'dark' : 'light'
   }
 
   titleBar(): TitleBarPalette {
