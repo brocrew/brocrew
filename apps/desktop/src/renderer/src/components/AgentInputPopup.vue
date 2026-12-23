@@ -625,7 +625,6 @@ const versionLine = computed(() =>
       <SessionTools
         v-if="props.state?.tools && (given === null || shown?.key === 'tools')"
         :tools="props.state.tools"
-        in-tab
       />
 
       <InstructionOverviewDisclosures

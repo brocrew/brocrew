@@ -23,9 +23,7 @@ import ProvidersScreen from '../../src/renderer/src/components/ProvidersScreen.v
 import WorkSearchDialog from '../../src/renderer/src/components/WorkSearchDialog.vue'
 import FilesTaskPicker from '../../src/renderer/src/components/FilesTaskPicker.vue'
 import ScheduledJobDialog from '../../src/renderer/src/components/ScheduledJobDialog.vue'
-import SessionTools from '../../src/renderer/src/components/SessionTools.vue'
 import CanonicalDocumentViewer from '../../src/renderer/src/components/CanonicalDocumentViewer.vue'
-import type { ToolRegistry } from '../../src/renderer/src/lib/transcript'
 import type { AgentIdentities } from '../../src/shared/runtime-ipc'
 import { CHILD, OUTPUT } from './overlay-file-results.fixture'
 import { mount, unmountAll, type Mounted } from './harness'
@@ -36,8 +34,6 @@ const NOW = 1_700_000_000_000
 /** ⚠️ The identity keeps its pre-369 `agp:` id: nothing here reads the id's shape. */
 const identities = (over: Partial<AgentIdentities> = {}): AgentIdentities =>
   aRoster([anIdentity('pm', { id: 'agp:default:pm', createdAt: NOW })], [], over)
-
-const TOOLS: ToolRegistry = { set: null, dropped: 0, at: null }
 
 /**
  * ⚠️ **One stub for the whole file, installed before anything mounts.** `useAgentStore` memoises
@@ -260,12 +256,6 @@ const PATHS = [
     cy: 'workflow-output-viewer',
     open: () => h(ChildWorkViewer, { output: OUTPUT, label: 'find-flaky-tests' }),
   },
-  {
-    host: 'ConversationPane',
-    panel: 'SessionTools',
-    cy: 'session-tools',
-    open: () => h(SessionTools, { tools: TOOLS }),
-  },
   // the agent panel's two popups, at their widest: every piece, and every file.
   {
     host: 'SessionPanel',
@@ -432,7 +422,7 @@ const Layer = defineComponent({
 
 /**
  * ⚠️ **A 10px box.** `OverlayHost` is `position: fixed`, so a wide host div would silently supply
- * the width the VIEWPORT is supposed to — `session-tools.dom.test.ts`'s note, and it matters twice
+ * the width the VIEWPORT is supposed to — and it matters twice
  * as much here because the whole question is which layer is on top at a real coordinate.
  */
 async function overlay(
@@ -545,18 +535,25 @@ describe('Overlay dialogs', () => {
     }
   })
 
-  it('the input popup keeps clear of the stop lane at desktop width', async () => {
-    const path = PATHS.find((one) => one.cy === 'input-popup')!
-    const m = await overlay(path.open, 1200, 800)
-    const box = m.q('input-popup').getBoundingClientRect()
-    const probe = document.body.appendChild(document.createElement('div'))
-    probe.style.width = 'var(--lane-clear)'
-    const lane = probe.getBoundingClientRect().width
-    probe.remove()
-    expect(lane).toBeGreaterThan(0)
-    expect(box.left).toBeGreaterThanOrEqual(lane)
-    expect(box.width).toBeGreaterThan(900)
-  })
+  it.each([200, 240])(
+    'the input popup starts one step past a stop lane %s px wide',
+    async (lane) => {
+      const root = document.documentElement.style
+      root.setProperty('--lane-w', `${String(lane)}px`)
+      try {
+        const path = PATHS.find((one) => one.cy === 'input-popup')!
+        // At the app's smallest width the lane decides the popup's width, not its own widest.
+        const m = await overlay(path.open, 1180, 800)
+        const corner = m.q('overlay-host').querySelector('.overlay-corner')!.getBoundingClientRect()
+        const box = m.q('input-popup').getBoundingClientRect()
+        expect(corner.width).toBe(lane)
+        expect(Math.round(box.left - corner.right)).toBe(10)
+        expect(Math.round(1180 - box.right)).toBe(10)
+      } finally {
+        root.removeProperty('--lane-w')
+      }
+    },
+  )
 
   it('🔴 the panel is still centred in the window', async () => {
     const m = await overlay(() => h(CapabilitiesSheet, { profileSlug: 'pm', runsOn: 'codex' }))
