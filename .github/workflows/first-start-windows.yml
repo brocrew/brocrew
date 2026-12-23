@@ -54,7 +54,7 @@ jobs:
           echo "6e133373cf46f86083242a10cc41bd7a4c0d0caaf6f2c1631caba269a5224ac9  old.exe" | sha256sum -c -
           gh run download "$run" --repo "$GITHUB_REPOSITORY" -n "$artifact" -D newdl
           find newdl -name '*.exe' | head -3
-          cp "$(find newdl -name 'BroCrew-Setup-*-x64.exe' | head -1)" new.exe
+          cp "$(find newdl -name 'BroCrew-Setup-*.exe' | head -1)" new.exe
           sha256sum old.exe new.exe
           df -h /c | tail -1
       - name: Made-up data in the old build's state
